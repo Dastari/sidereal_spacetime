@@ -3,13 +3,16 @@
 Status: Accepted; lean contract since 2026-09-26
 Owners: Sidereal project
 
-## The wiki is the source of truth
+## The wiki is the source of truth for documentation; GitHub Issues track bugs and fixes
 
 Owner direction, 2026-09-26: *"The wiki should be our new primary source of truth, accessible by agents through MCP, and we need to remove all manual .md documents that have been superseded and those that have been migrated to the wiki."*
 
-- Design, data and authority contracts and specs (each lists the code paths it governs), decisions and ADRs, plans, handoffs, runbooks, playbooks, art direction, the art-library ledgers, reference boards and progress reviews live in the Sidereal wiki: https://wiki.sidereal.dastari.net/
-- Read and write them through the **`sidereal-wiki` MCP server** (user scope on CT107, `http://127.0.0.1:3312/mcp`): `search`, `read_page`, `list_pages`, `backlinks`, `write_page` (always pass `expected_sha`), `list_attachments`. Start at [Home](https://wiki.sidereal.dastari.net/Home), [Agents](https://wiki.sidereal.dastari.net/Agents) and [What lives where](https://wiki.sidereal.dastari.net/Agents/What%20Lives%20Where).
-- **Never add Markdown documents to this repository** (no new `docs/`, handoff, plan, ADR, spec, review or README files). Write or update a wiki page and link it from your PR; when code changes a contract, update its wiki page in the same piece of work.
+Owner direction, 2026-12-07: *"I'd like to update the workflow so that documentation stays in the wiki (I.e. design, future plans etc), but all issues/fixes get moved into github issues."*
+
+- **Sidereal wiki (`https://wiki.sidereal.dastari.net/`)** is the source of truth for durable project documentation: vision, design, data and authority contracts and specs (each lists the code paths it governs), decisions and ADRs, future plans and roadmaps, runbooks, playbooks, art direction, art-library ledgers, reference boards and progress reviews.
+- **GitHub Issues (`https://github.com/Dastari/sidereal_spacetime/issues`)** is the source of truth for all bugs, defects, performance issues, fix tasks and follow-up work tracking. Do not create new bug lists, fix trackers or issue-tracking pages in the wiki or in this repository; file and manage them in GitHub Issues (`gh issue ...`) and link relevant wiki contracts/specs from the issue body.
+- Read and write wiki documentation through the **`sidereal-wiki` MCP server** (user scope on CT107, `http://127.0.0.1:3312/mcp`): `search`, `read_page`, `list_pages`, `backlinks`, `write_page` (always pass `expected_sha`), `list_attachments`. Start at [Home](https://wiki.sidereal.dastari.net/Home), [Agents](https://wiki.sidereal.dastari.net/Agents) and [What lives where](https://wiki.sidereal.dastari.net/Agents/What%20Lives%20Where).
+- **Never add Markdown documents to this repository** (no new `docs/`, handoff, plan, ADR, spec, review, issue-tracker or README files). Put durable documentation on a wiki page and active issues/fixes in GitHub Issues, linking both from your PR; when code changes a contract, update its wiki page in the same piece of work.
 - Markdown kept here: this file, `CLAUDE.md`, `README.md`, `.agents/skills/**` (mirrored for Claude Code in `.claude/skills/`), `docs/public/shipyard.md` (served as dashboard help), the `PIVOT.md` root-marker stub and art-library notes pinned by hash. `scripts/check_docs.py` (in `npm run check` and CI) fails on any other tracked `.md`, on review media beside code or docs, and on tracked logs. The `sidereal-wiki` skill describes how to read and write the wiki.
 - Reference crops, boards, renders and review sheets: web-sized copies in the wiki, exact originals in `/root/sidereal-art-archive` with a SHA-256 manifest. Rebuild-program renders, VERIFY scores and lane logs in `/root/sidereal-progress` are published to the wiki automatically every 15 minutes.
 - The previous full text of this contract, with every dated owner refinement since 2026-09-08, is preserved on the wiki: [Operating contract history](https://wiki.sidereal.dastari.net/Agents/Documents/Operating%20Contract%20History).
@@ -29,9 +32,10 @@ Owner direction, 2026-09-26: *"The wiki should be our new primary source of trut
 - No sharding, graph-persistence reimplementation, native Rust game builds or borrowed legacy UI chrome.
 - Before completing changes run `npm run check` and `npm run build`; authority changes also run `npm run smoke` against an isolated test database; UI changes get a real browser review. Document scaffold versus implemented versus planned honestly (in the wiki).
 
-## Git Workflow
+## Git & Issue Workflow
 
-All substantive changes MUST be delivered through a GitHub Pull Request. Never commit or push directly to `main`, and never merge a PR unless explicitly instructed by the user. For every task: fetch; inspect branches and open PRs; branch from current upstream `main`; make changes; run the required checks; commit logical units; push; create or update the PR with `gh` (summary, changes, testing, risks, and the wiki pages you changed); return the PR URL. The task is not complete until the PR exists.
+- **GitHub Issues** (`Dastari/sidereal_spacetime`) track every bug, defect, performance bottleneck, fix task and follow-up. Before starting work or filing a new issue, inspect open issues (`gh issue list`) to avoid duplicates. Apply area/platform/priority labels (e.g. `bug`, `fix`, `performance`, `web-frontend`, `godot`, `area:*`, `priority:*`) and link any governing wiki contract or design page. When you discover an out-of-scope bug or follow-up during a task, file a GitHub Issue rather than logging it only in a wiki page or PR note.
+- **GitHub Pull Requests:** All substantive changes MUST be delivered through a GitHub Pull Request. Never commit or push directly to `main`, and never merge a PR unless explicitly instructed by the user. For every task: fetch; inspect branches, open PRs and open GitHub Issues; branch from current upstream `main`; make changes; run the required checks; commit logical units; push; create or update the PR with `gh` (summary, linked GitHub Issues via `Fixes #N` / `Closes #N` / `Refs #N`, changes, testing, risks, and any wiki documentation pages you changed); return the PR URL. The task is not complete until the PR exists.
 
 ## Agent Mail coordination
 
