@@ -43,16 +43,25 @@ const OFF: LocalLightDecision = Object.freeze({
   enabled: false,
   shadowEnabled: false,
 });
+const ON_NO_SHADOW: LocalLightDecision = Object.freeze({
+  enabled: true,
+  shadowEnabled: false,
+});
+const ON_SHADOW: LocalLightDecision = Object.freeze({
+  enabled: true,
+  shadowEnabled: true,
+});
+const EMPTY_PREVIOUS: ReadonlySet<string> = new Set();
 const finitePoint = (p: LightBudgetPoint) =>
-  [p.x, p.y, p.z].every(Number.isFinite);
+  Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
 export function normalizeLocalLightLimit(
   value: unknown,
   fallback: LocalLightLimit = LOCAL_LIGHT_DEFAULT,
 ): LocalLightLimit {
-  return LOCAL_LIGHT_LIMITS.some((limit) => limit === value)
-    ? (value as LocalLightLimit)
-    : fallback;
+  for (let i = 0; i < LOCAL_LIGHT_LIMITS.length; i++)
+    if (LOCAL_LIGHT_LIMITS[i] === value) return value as LocalLightLimit;
+  return fallback;
 }
 
 /** Deterministic greedy allocation with 15% incumbent score hysteresis.
@@ -63,29 +72,31 @@ export function selectLocalLights(
   candidates: readonly LocalLightCandidate[],
   frame: LocalLightBudgetFrame,
   limit: LocalLightLimit,
-  previous: ReadonlySet<string> = new Set(),
+  previous: ReadonlySet<string> = EMPTY_PREVIOUS,
 ): LocalLightSelection {
   const decisions = new Map<string, LocalLightDecision>();
-  for (const candidate of candidates) {
-    if (!candidate.id || decisions.has(candidate.id))
+  const hasFiniteFocus = finitePoint(frame.focus);
+  const fx = frame.focus.x;
+  const fy = frame.focus.y;
+  const fz = frame.focus.z;
+  const ranked: { candidate: LocalLightCandidate; score: number }[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    if (!c.id || decisions.has(c.id))
       throw new Error("Local lights need unique stable IDs");
-    decisions.set(candidate.id, OFF);
-  }
-  const ranked = candidates
-    .filter(
-      (c) =>
-        c.eligible &&
-        finitePoint(c.position) &&
-        finitePoint(frame.focus) &&
-        Number.isFinite(c.range) &&
-        c.range > 0 &&
-        (!c.requiresShadow || c.shadowEligible),
-    )
-    .map((c) => {
+    decisions.set(c.id, OFF);
+    if (
+      hasFiniteFocus &&
+      c.eligible &&
+      finitePoint(c.position) &&
+      Number.isFinite(c.range) &&
+      c.range > 0 &&
+      (!c.requiresShadow || c.shadowEligible)
+    ) {
       const distance = Math.hypot(
-        c.position.x - frame.focus.x,
-        c.position.y - frame.focus.y,
-        c.position.z - frame.focus.z,
+        c.position.x - fx,
+        c.position.y - fy,
+        c.position.z - fz,
       );
       const priority = Number.isFinite(c.priority)
         ? Math.min(4, Math.max(0, c.priority!))
@@ -93,11 +104,12 @@ export function selectLocalLights(
       const score =
         ((1 + priority) / (1 + distance / c.range)) *
         (previous.has(c.id) ? 1.15 : 1);
-      return { candidate: c, score };
-    })
-    .sort(
-      (a, b) => b.score - a.score || (a.candidate.id < b.candidate.id ? -1 : 1),
-    );
+      ranked.push({ candidate: c, score });
+    }
+  }
+  ranked.sort(
+    (a, b) => b.score - a.score || (a.candidate.id < b.candidate.id ? -1 : 1),
+  );
   const lightCap = limit === "all" ? Infinity : limit;
   const shadowCap =
     frame.maxShadowLights === undefined
@@ -107,11 +119,12 @@ export function selectLocalLights(
         : 0;
   const selectedIds = new Set<string>();
   let enabledShadowLights = 0;
-  for (const { candidate: c } of ranked) {
+  for (let i = 0; i < ranked.length; i++) {
+    const c = ranked[i].candidate;
     if (selectedIds.size >= lightCap) break;
     if (c.requiresShadow && enabledShadowLights >= shadowCap) continue;
     const shadowEnabled = c.requiresShadow;
-    decisions.set(c.id, { enabled: true, shadowEnabled });
+    decisions.set(c.id, shadowEnabled ? ON_SHADOW : ON_NO_SHADOW);
     selectedIds.add(c.id);
     if (shadowEnabled) enabledShadowLights++;
   }
@@ -162,11 +175,19 @@ export function createLocalLightBudget(storage?: Storage) {
     if (disposed) return selection;
     // Validate all IDs before changing any sink or lifecycle state.
     const next = selectLocalLights(candidates, frame, limit, previous);
-    const incoming = new Map(candidates.map((c) => [c.id, c]));
-    for (const [id, old] of managed)
-      if (!incoming.has(id) || incoming.get(id)!.apply !== old.apply)
-        old.apply(OFF);
-    for (const c of candidates) c.apply(next.decisions.get(c.id)!);
+    const incoming = new Map<string, ManagedLocalLight>();
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      incoming.set(c.id, c);
+    }
+    for (const [id, old] of managed) {
+      const replacement = incoming.get(id);
+      if (!replacement || replacement.apply !== old.apply) old.apply(OFF);
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      c.apply(next.decisions.get(c.id)!);
+    }
     managed = incoming;
     // Copy the focus so caller-owned mutable vectors cannot change a setting replay.
     lastFrame = { ...frame, focus: { ...frame.focus } };

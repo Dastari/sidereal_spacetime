@@ -45,6 +45,9 @@ export function createPlanetShadows(scene: Scene) {
   let coverage = 0;
   let selectedRadius = 0;
   const selectedScale = Vector3.Zero();
+  const scaledDirection = Vector3.Zero();
+  const meshesScratch: AbstractMesh[] = [];
+  const castScratch: AbstractMesh[] = [];
   let excluded: AbstractMesh[] = [];
   let addedExclusions: AbstractMesh[] = [];
   const previousReceive = new Map<AbstractMesh, boolean>();
@@ -109,55 +112,67 @@ export function createPlanetShadows(scene: Scene) {
       }[],
     ) {
       const camera = scene.activeCamera?.globalPosition;
-      const target =
-        camera &&
-        candidates
-          .filter(
-            (c) => c.lod === 0 && !c.node.isDisposed() && c.node.isEnabled(),
-          )
-          .sort(
-            (a, b) =>
-              Vector3.DistanceSquared(camera, a.node.getAbsolutePosition()) -
-              Vector3.DistanceSquared(camera, b.node.getAbsolutePosition()),
-          )[0];
-      if (!scene.lightsEnabled || !scene.shadowsEnabled || !target || !primary || !primary.isEnabled()) {
+      let target: (typeof candidates)[number] | undefined;
+      if (camera) {
+        let bestD2 = Infinity;
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          if (c.lod !== 0 || c.node.isDisposed() || !c.node.isEnabled())
+            continue;
+          const d2 = Vector3.DistanceSquared(
+            camera,
+            c.node.getAbsolutePosition(),
+          );
+          if (!target || d2 < bestD2) {
+            bestD2 = d2;
+            target = c;
+          }
+        }
+      }
+      if (
+        !scene.lightsEnabled ||
+        !scene.shadowsEnabled ||
+        !target ||
+        !primary ||
+        !primary.isEnabled()
+      ) {
         if (selected) release();
         return;
       }
-      const meshes = target.node
-        .getChildMeshes()
-        .filter(
-          (m) =>
-            m.metadata?.role === "planet" &&
-            !m.isDisposed() &&
-            m.isEnabled() &&
-            m.isVisible &&
-            m.visibility > 0 &&
-            m.material?.getClassName() === "PBRMaterial",
-        );
+      const children = target.node.getChildMeshes();
+      meshesScratch.length = 0;
+      for (let i = 0; i < children.length; i++) {
+        const m = children[i];
+        if (
+          m.metadata?.role === "planet" &&
+          !m.isDisposed() &&
+          m.isEnabled() &&
+          m.isVisible &&
+          m.visibility > 0 &&
+          m.material?.getClassName() === "PBRMaterial"
+        )
+          meshesScratch.push(m);
+      }
       // Empty includedOnlyMeshes means all meshes in Babylon, never enable that.
-      if (!meshes.length) {
+      if (!meshesScratch.length) {
         if (selected) release();
         return;
       }
       target.node.computeWorldMatrix(true);
       const worldScale = target.node.absoluteScaling;
-      const selectionChanged =
-        selected !== target.node ||
-        meshes.length !== excluded.length ||
-        meshes.some((m, i) => m !== excluded[i]);
+      let selectionChanged =
+        selected !== target.node || meshesScratch.length !== excluded.length;
+      for (let i = 0; !selectionChanged && i < meshesScratch.length; i++) {
+        if (meshesScratch[i] !== excluded[i]) selectionChanged = true;
+      }
       const coverageChanged =
         selectionChanged ||
         selectedRadius !== target.radius ||
         !selectedScale.equals(worldScale);
-      if (
-        selected !== target.node ||
-        meshes.length !== excluded.length ||
-        meshes.some((m, i) => m !== excluded[i])
-      ) {
+      if (selectionChanged) {
         release();
         selected = target.node;
-        excluded = meshes;
+        excluded = meshesScratch.slice();
         addedExclusions = excluded.filter(
           (mesh) => !primary!.excludedMeshes.includes(mesh),
         );
@@ -165,39 +180,51 @@ export function createPlanetShadows(scene: Scene) {
           ...primary.excludedMeshes,
           ...addedExclusions,
         ];
-        for (const mesh of excluded)
+        for (let i = 0; i < excluded.length; i++) {
+          const mesh = excluded[i];
           previousReceive.set(mesh, mesh.receiveShadows);
+        }
         key.includedOnlyMeshes = excluded;
 
         key.setEnabled(true);
       }
       if (coverageChanged) {
-        coverage = planetShadowCoverage(target.node, meshes, target.radius);
+        coverage = planetShadowCoverage(target.node, excluded, target.radius);
         selectedRadius = target.radius;
         selectedScale.copyFrom(worldScale);
       }
       // Planet surfaces default to casting/receiving; exceptional producers carry
       // explicit semantics, independent of names and shared weather flags.
-      shadows.getShadowMap()!.renderList = excluded.filter(
-        (mesh) => mesh.metadata?.planetShadow?.cast !== false,
-      );
-      for (const mesh of excluded)
+      castScratch.length = 0;
+      let ice = false;
+      for (let i = 0; i < excluded.length; i++) {
+        const mesh = excluded[i];
+        if (mesh.metadata?.planetShadow?.cast !== false)
+          castScratch.push(mesh);
         mesh.receiveShadows = mesh.metadata?.planetShadow?.receive !== false;
+        if (!ice && mesh.metadata?.style === "ice") ice = true;
+      }
+      const shadowMap = shadows.getShadowMap()!;
+      const currentList = shadowMap.renderList;
+      let castChanged =
+        !currentList || currentList.length !== castScratch.length;
+      for (let i = 0; !castChanged && i < castScratch.length; i++) {
+        if (currentList![i] !== castScratch[i]) castChanged = true;
+      }
+      if (castChanged) shadowMap.renderList = castScratch.slice();
       key.direction.copyFrom(primary.direction).normalize();
       key.diffuse.copyFrom(primary.diffuse);
       key.intensity = primary.intensity;
-      key.position.copyFrom(
-        target.node
-          .getAbsolutePosition()
-          .subtract(key.direction.scale(coverage * 4)),
-      );
+      key.direction.scaleToRef(coverage * 4, scaledDirection);
+      target.node
+        .getAbsolutePosition()
+        .subtractToRef(scaledDirection, key.position);
       key.shadowMinZ = coverage;
       key.shadowMaxZ = coverage * 7;
       key.shadowFrustumSize = Math.max(target.radius * 2.7, coverage * 2.05);
       // Ice's close snow/ice boundaries require a slightly larger normal offset.
       // The fixed-camera sweep preserves contact shadows at .003R; other
       // families retain their accepted setting.
-      const ice = meshes.some((mesh) => mesh.metadata?.style === "ice");
       shadows.normalBias = target.radius * (ice ? 0.003 : 0.0008);
     },
     dispose() {
@@ -205,6 +232,8 @@ export function createPlanetShadows(scene: Scene) {
       lightEpoch++;
       preparation.dispose();
       release();
+      meshesScratch.length = 0;
+      castScratch.length = 0;
       releaseDepthOffset();
       shadows.dispose();
       key.dispose();

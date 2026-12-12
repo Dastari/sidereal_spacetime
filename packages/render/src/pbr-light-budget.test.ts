@@ -977,3 +977,32 @@ test("a layout that never links falls back to the stock swap, and cap changes ne
   budget.dispose();
   mesh.subMeshes[0].setEffect(null);
 });
+
+test("re-enabling a previously restricted light whose inclusion list cleared during custom fallback invalidates local index", () => {
+  const { scene, mesh, material, budget } = setup();
+  const otherMesh = CreateBox("other-receiver", {}, scene);
+  otherMesh.material = material;
+  const lamp = local(scene, "restricted-lamp", 0);
+  const custom = local(scene, "custom-lamp", 50);
+  lamp.includedOnlyMeshes = [otherMesh];
+
+  // 1. Stock eligibility caches `lamp` under `otherMesh` only.
+  budget.update(focus);
+  expect(mesh.lightSources).not.toContain(lamp);
+  expect(otherMesh.lightSources).toContain(lamp);
+
+  // 2. Custom eligibility fallback runs while `lamp` is disabled and its
+  // inclusion list is cleared to unrestricted.
+  lamp.setEnabled(false);
+  const originalCanAffect = custom.canAffectMesh;
+  custom.canAffectMesh = (candidate) => originalCanAffect.call(custom, candidate);
+  budget.update(focus);
+  lamp.includedOnlyMeshes = [];
+
+  // 3. Stock eligibility resumes with `lamp` re-enabled: `mesh` must now see it.
+  custom.canAffectMesh = originalCanAffect;
+  lamp.setEnabled(true);
+  budget.update(focus);
+  expect(mesh.lightSources).toContain(lamp);
+  budget.dispose();
+});
