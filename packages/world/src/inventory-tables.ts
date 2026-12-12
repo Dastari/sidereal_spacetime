@@ -25,6 +25,7 @@ export const inventoryItem = table(
     x: t.i32(),
     y: t.i32(),
     rotated: t.bool(),
+    quantity: t.u32().default(1),
   },
 );
 export const inventoryContainer = table(

@@ -6,6 +6,7 @@
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { reachableCargoItems } from "./scoped-inventory-authority";
+import { visibleGroundItemsView } from "./inventory-operations";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -50,6 +51,7 @@ export function ownItemDefinitionPins(ctx: ReadContext) {
     for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
       ids.add(item.id);
   for (const item of reachableCargoItems(ctx)) ids.add(item.id);
+  for (const item of visibleGroundItemsView(ctx)) ids.add(item.id);
   return [...ids].flatMap((itemId) => {
     const pin = ctx.db.inventoryItemPin.itemId.find(itemId);
     return pin

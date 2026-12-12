@@ -13,6 +13,7 @@ import {
 export default __t.row({
   id: __t.string().primaryKey(),
   definitionId: __t.string().name("definition_id"),
+  quantity: __t.u32(),
   localX: __t.f64().name("local_x"),
   localY: __t.f64().name("local_y"),
   reachable: __t.bool(),

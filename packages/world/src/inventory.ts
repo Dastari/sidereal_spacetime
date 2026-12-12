@@ -13,6 +13,9 @@ import { createGroundAccess } from "./inventory-ground-access";
 import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
+import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
+import { clearAim } from "./combat";
+import { useItemInternal } from "./inventory-consumables";
 import {
   SenderError,
   t,
@@ -130,6 +133,7 @@ export const itemProjection = t.row("VisibleInventoryItem", {
   x: t.i32(),
   y: t.i32(),
   rotated: t.bool(),
+  quantity: t.u32(),
 });
 export const containerProjection = t.row("VisibleInventoryContainer", {
   placementId: t.string(),
@@ -184,6 +188,7 @@ export function inventoryItemsView(ctx: ReadContext) {
             x,
             y,
             rotated,
+            quantity,
           }) => ({
             id,
             definitionId,
@@ -192,6 +197,7 @@ export function inventoryItemsView(ctx: ReadContext) {
             x,
             y,
             rotated,
+            quantity: quantity ?? 1,
           }),
         )
     : [];
@@ -300,6 +306,7 @@ function claimKitInternal(ctx: Context) {
       x,
       y,
       rotated: false,
+      quantity: 1,
     };
     defs.stage(row.id, definitionId);
     ctx.db.inventoryItem.insert(row);
@@ -371,7 +378,9 @@ export function transaction(
   args: Mutation,
   kind: string,
   request: unknown,
-  apply: (a: NonNullable<ReturnType<typeof access>>) => void,
+  apply: (
+    a: NonNullable<ReturnType<typeof access>> & { causationId?: string },
+  ) => void,
 ) {
   const a = access(ctx, ctx.timestamp.microsSinceUnixEpoch);
   if (!a?.pockets) fail("Character inventory unavailable");
@@ -459,6 +468,7 @@ export function equip(
   const item = a.data.items.find((i) => i.id === itemId)!,
     slot = a.defs.item(item).equipSlot;
   if (!slot) fail("Item cannot be equipped");
+  if ((item.quantity ?? 1) > 1) fail("Split stack before equipping");
   if (slot === "back" || slot === "belt")
     requireBedEquipmentClearance(ctx, a.actor.id);
   if (item.equipmentSlot === slot) return;
@@ -601,6 +611,7 @@ export function moveItem(
         )
       )
         fail("Use Drop to place an item on the ground");
+      const moved = a.data.items.find((i) => i.id === args.itemId);
       const items = a.data.items.map((i) =>
         i.id === args.itemId
           ? {
@@ -614,12 +625,82 @@ export function moveItem(
           : i,
       );
       commitItems(ctx, a, items);
+      if (moved?.equipmentSlot === "hand" && ctx.db.combatAim)
+        clearAim(ctx, a.actor.id);
     },
   );
 }
 export function equipItem(ctx: Context, args: Mutation & { itemId: string }) {
   transaction(ctx, args, "equip", [args.itemId], (a) =>
     equip(ctx, a, args.itemId),
+  );
+}
+export function unequipItem(
+  ctx: Context,
+  args: Mutation & { itemId: string; destinationContainerId: string },
+) {
+  transaction(
+    ctx,
+    args,
+    "unequip",
+    [args.itemId, args.destinationContainerId],
+    (a) => {
+      if (!a.canItem(args.itemId)) fail("Item is out of reach");
+      const item = a.data.items.find((i) => i.id === args.itemId)!;
+      if (!item.equipmentSlot) fail("Item is not equipped");
+      let targets: string[];
+      if (args.destinationContainerId) {
+        if (
+          !a.canContainer(args.destinationContainerId) ||
+          a.bindings.some(
+            (b) =>
+              b.containerId === args.destinationContainerId &&
+              b.placementId.startsWith("ground:"),
+          )
+        )
+          fail("Destination is unavailable");
+        targets = [args.destinationContainerId];
+      } else if (item.equipmentSlot === "back") {
+        // Unequipping a backpack without an explicit container stows into pockets only;
+        // never drop implicitly onto the ground.
+        targets = [a.pockets!.id];
+      } else {
+        const pack = a.data.items.find((i) => i.equipmentSlot === "back");
+        targets = a.data.containers
+          .filter(
+            (c) =>
+              c.kind === "grid" &&
+              a.canContainer(c.id) &&
+              (c.parentItemId === pack?.id || c.id === a.pockets?.id),
+          )
+          .sort(
+            (x, y) =>
+              Number(y.parentItemId === pack?.id) -
+              Number(x.parentItemId === pack?.id),
+          )
+          .map((c) => c.id);
+      }
+      let location: ReturnType<typeof firstInventoryPlacement>;
+      for (const containerId of targets) {
+        location = firstInventoryPlacement(
+          a.data,
+          a.defs.grid,
+          LIQUID_DENSITY_KG_PER_LITRE,
+          a.pockets!.id,
+          CHARACTER_CARRY_LIMIT_KG,
+          item.id,
+          containerId,
+        );
+        if (location) break;
+      }
+      if (!location) fail("No room to unequip item");
+      const items = a.data.items.map((i) =>
+        i.id === item.id ? { ...i, ...location } : i,
+      );
+      commitItems(ctx, a, items);
+      if (item.equipmentSlot === "hand" && ctx.db.combatAim)
+        clearAim(ctx, a.actor.id);
+    },
   );
 }
 export function assignHotbar(
@@ -629,12 +710,16 @@ export function assignHotbar(
   transaction(ctx, args, "hotbar-assign", [args.slot, args.itemId], (a) => {
     if (!Number.isInteger(args.slot) || args.slot < 0 || args.slot > 4)
       fail("Hotbar slot must be 0..4");
-    if (
-      args.itemId &&
-      (!a.canItem(args.itemId) ||
-        !a.defs.item(a.data.items.find((i) => i.id === args.itemId)!).equipSlot)
-    )
-      fail("Hotbar requires an accessible equippable item");
+    if (args.itemId) {
+      const item = a.data.items.find((i) => i.id === args.itemId);
+      const def = item && a.defs.item(item);
+      if (
+        !item ||
+        !a.canItem(args.itemId) ||
+        (!def?.equipSlot && !CONSUMABLE_EFFECTS[item.definitionId])
+      )
+        fail("Hotbar requires an accessible equippable or consumable item");
+    }
     ctx.db.inventoryHotbar.id.update({
       id: `${a.actor.id}:${args.slot}`,
       characterId: a.actor.id,
@@ -654,7 +739,13 @@ export function activateHotbar(
       `${a.actor.id}:${args.slot}`,
     )?.itemId;
     if (!itemId) fail("Hotbar slot is empty");
-    equip(ctx, a, itemId);
+    if (!a.canItem(itemId)) fail("Item is out of reach");
+    const item = a.data.items.find((i) => i.id === itemId)!;
+    const def = a.defs.item(item);
+    if (def.equipSlot) equip(ctx, a, itemId);
+    else if (CONSUMABLE_EFFECTS[item.definitionId])
+      useItemInternal(ctx, a, itemId, "");
+    else fail("Item cannot be equipped or used");
   });
 }
 
@@ -803,6 +894,7 @@ function seedCharacterUniformsInternal(
       x: p.x,
       y: p.y,
       rotated: false,
+      quantity: 1,
     });
     if (d.storage)
       containers.push({

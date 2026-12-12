@@ -207,8 +207,10 @@ function planSocketStock(
   if (nestedContainers + newStorage > SCOPED_INVENTORY_LIMITS.containers)
     fail("Container budget exceeded");
   const massKg =
-    existing.reduce((sum, i) => sum + defs.item(i).massKg, 0) +
-    newDefinitions.reduce((sum, d) => sum + d.massKg, 0);
+    existing.reduce(
+      (sum, i) => sum + defs.item(i).massKg * (i.quantity ?? 1),
+      0,
+    ) + newDefinitions.reduce((sum, d) => sum + d.massKg, 0);
   if (massKg > maxMassKg + 1e-8) fail("Container mass limit exceeded");
   const occupied = existing
     .filter((i) => root && i.containerId === root.id)
@@ -337,6 +339,7 @@ function commitSocketStock(
       x: item.x,
       y: item.y,
       rotated: false,
+      quantity: 1,
     });
     commitPin(ctx, defs, id);
     ctx.db.inventoryItemMembership.insert({

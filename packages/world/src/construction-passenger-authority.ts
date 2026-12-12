@@ -541,9 +541,12 @@ export function expireShipPassengers(ctx: Context) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity))
     throw Error("Server passenger expiry only");
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  for (const g of ctx.db.constructionPassengerGrant.iter())
+  for (const g of [...ctx.db.constructionPassengerGrant.iter()])
     if (g.expiresMicros <= now)
       ctx.db.constructionPassengerGrant.id.delete(g.id);
+  if (ctx.db.shipInventoryGrant)
+    for (const g of [...ctx.db.shipInventoryGrant.iter()])
+      if (g.expiresMicros <= now) ctx.db.shipInventoryGrant.id.delete(g.id);
   let attempts = 0;
   for (const v of ctx.db.constructionPassengerVisit.iter()) {
     const g = ctx.db.constructionPassengerGrant.id.find(v.grantId);

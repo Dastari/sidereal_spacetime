@@ -95,6 +95,29 @@ export const scopedInventoryReceipt = table(
     resultingItemRevision: t.u64(),
   },
 );
+/** Ship-scoped container/ground inventory access grants issued by a ship owner to crew. */
+export const shipInventoryGrant = table(
+  {
+    name: "ship_inventory_grant",
+    public: false,
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
+      { accessor: "by_grantee", algorithm: "btree", columns: ["granteeOwner"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    owner: t.identity(),
+    granteeId: t.string(),
+    granteeOwner: t.identity(),
+    capability: t.string(),
+    expiresMicros: t.u64(),
+    revoked: t.bool(),
+    revision: t.u64(),
+  },
+);
 
 export const scopedCargoContainerProjection = t.row(
   "ScopedCargoContainerStatus",
@@ -120,6 +143,7 @@ export const scopedCargoItemProjection = t.row("ScopedCargoItemStatus", {
   x: t.i32(),
   y: t.i32(),
   rotated: t.bool(),
+  quantity: t.u32(),
   revision: t.u64(),
 });
 
@@ -131,3 +155,14 @@ export const scopedCarriedRevisionProjection = t.row(
     revision: t.u64(),
   },
 );
+
+export const shipInventoryGrantProjection = t.row("ShipInventoryGrantStatus", {
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  granteeId: t.string(),
+  capability: t.string(),
+  expiresMicros: t.u64(),
+  revoked: t.bool(),
+  revision: t.u64(),
+  issuedByYou: t.bool(),
+});

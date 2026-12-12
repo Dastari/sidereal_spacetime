@@ -256,6 +256,7 @@ import {
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
+  shipInventoryGrant,
 } from "./scoped-inventory-tables";
 import * as constructionInteractions from "./construction-interactions";
 import * as scopedCargo from "./scoped-inventory-authority";
@@ -263,9 +264,12 @@ import {
   scopedCargoContainerProjection,
   scopedCargoItemProjection,
   scopedCarriedRevisionProjection,
+  shipInventoryGrantProjection,
 } from "./scoped-inventory-tables";
 import * as inventory from "./inventory";
 import * as inventoryOperations from "./inventory-operations";
+import * as inventoryConsumables from "./inventory-consumables";
+import * as inventoryLiquids from "./inventory-liquids";
 import { schema, table, t, SenderError } from "spacetimedb/server";
 import { ScheduleAt } from "spacetimedb";
 import { walk, assertRevision } from "../../sim/src/index";
@@ -453,6 +457,7 @@ const db = schema({
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
+  shipInventoryGrant,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -1036,6 +1041,65 @@ export const ownGroundItems = db.view(
   t.array(inventoryOperations.groundItemProjection),
   auth.gameView(inventoryOperations.groundItemsView),
 );
+export const visibleGroundItems = db.view(
+  { name: "visible_ground_items", public: true },
+  t.array(inventoryOperations.visibleSharedGroundItemProjection),
+  auth.gameView(inventoryOperations.visibleGroundItemsView),
+);
+export const pickupGroundItem = db.reducer(
+  {
+    itemId: t.string(),
+    containerId: t.string(),
+    expectedContainerRevision: t.u64(),
+    destinationContainerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.pickupGroundItem), true),
+);
+export const splitInventoryStack = db.reducer(
+  {
+    itemId: t.string(),
+    splitQuantity: t.u32(),
+    destinationContainerId: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+    rotated: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.splitStack), true),
+);
+export const mergeInventoryStacks = db.reducer(
+  {
+    sourceItemId: t.string(),
+    targetItemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.mergeStacks), true),
+);
+export const useInventoryItem = db.reducer(
+  {
+    itemId: t.string(),
+    targetItemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryConsumables.useInventoryItem), true),
+);
+export const transferLiquid = db.reducer(
+  {
+    sourceContainerId: t.string(),
+    destinationContainerId: t.string(),
+    litres: t.f64(),
+    expectedSourceRevision: t.u64(),
+    expectedDestinationRevision: t.u64(),
+    expectedCharacterRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryLiquids.transferLiquid), true),
+);
 export const transferInventoryItem = db.reducer(
   {
     itemId: t.string(),
@@ -1094,6 +1158,15 @@ export const moveInventoryItem = db.reducer(
 export const equipInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(inventory.equipItem), true),
+);
+export const unequipInventoryItem = db.reducer(
+  {
+    itemId: t.string(),
+    destinationContainerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventory.unequipItem), true),
 );
 export const assignInventoryHotbar = db.reducer(
   {
@@ -1639,6 +1712,22 @@ export const transferScopedCargoItem = db.reducer(
     rotated: t.bool(),
   },
   auth.gameAction(alive(scopedCargo.moveScopedCargo), true),
+);
+export const setShipInventoryGrant = db.reducer(
+  {
+    shipId: t.string(),
+    granteeId: t.string(),
+    allow: t.bool(),
+    durationSeconds: t.u32(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(scopedCargo.setShipInventoryGrant),
+);
+export const ownShipInventoryGrants = db.view(
+  { name: "own_ship_inventory_grants", public: true },
+  t.array(shipInventoryGrantProjection),
+  auth.gameView(scopedCargo.ownShipInventoryGrants),
 );
 
 export const ownConstructionSeat = db.view(

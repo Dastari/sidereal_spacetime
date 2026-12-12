@@ -1,14 +1,36 @@
 import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
-import { firstInventoryPlacement } from "@sidereal/sim/inventory";
+import {
+  firstInventoryPlacement,
+  validateInventory,
+  type InventoryLocation,
+} from "@sidereal/sim/inventory";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
   CHARACTER_CARRY_LIMIT_KG,
 } from "@sidereal/content/inventory";
+import { canReachOnDeck } from "@sidereal/sim/construction-collision";
+import { readGroundPlacement } from "@sidereal/sim/ground-placement";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { constructionCollision } from "./construction-doors";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { requireBedEquipmentClearance } from "./construction-interactions";
+import { createConstructionStandingSupport } from "./construction-standing-support";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { commitPin } from "./item-definitions";
+import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
+import { resolveCargoAccess } from "./scoped-inventory";
+import {
+  legacyInventorySnapshot,
+  readCargo,
+  synchronizeLegacyInventory,
+} from "./scoped-inventory-authority";
 type Context = Parameters<typeof transaction>[0];
+type ReadContext = Parameters<typeof access>[0];
 type Mutation = Parameters<typeof transaction>[1];
-type Access = NonNullable<ReturnType<typeof access>>;
+type Access = NonNullable<ReturnType<typeof access>> & { causationId?: string };
+const standingSupport = createConstructionStandingSupport();
 const ground = (a: Access, id: string) =>
   a.bindings.some(
     (b) => b.containerId === id && b.placementId.startsWith("ground:"),
@@ -184,6 +206,7 @@ export function dropItem(ctx: Context, args: Mutation & { itemId: string }) {
 export const groundItemProjection = t.row("VisibleGroundItem", {
   id: t.string().primaryKey(),
   definitionId: t.string(),
+  quantity: t.u32(),
   localX: t.f64(),
   localY: t.f64(),
   reachable: t.bool(),
@@ -192,7 +215,7 @@ export const groundItemProjection = t.row("VisibleGroundItem", {
   elevationM: t.f64(),
 });
 /** Private actor/lab ownership is retained; only discovered ground visuals are projected. */
-export function groundItemsView(ctx: Parameters<typeof access>[0]) {
+export function groundItemsView(ctx: ReadContext) {
   const a = access(ctx);
   if (!a) return [];
   return a.bindings
@@ -206,10 +229,627 @@ export function groundItemsView(ctx: Parameters<typeof access>[0]) {
         .map((i) => ({
           id: i.id,
           definitionId: i.definitionId,
+          quantity: i.quantity ?? 1,
           localX: c.localX,
           localY: c.localY,
           reachable: a.canContainer(c.id),
           ...placement,
         }));
     });
+}
+
+export const visibleSharedGroundItemProjection = t.row(
+  "VisibleSharedGroundItem",
+  {
+    id: t.string().primaryKey(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+    containerId: t.string(),
+    containerRevision: t.u64(),
+    localX: t.f64(),
+    localY: t.f64(),
+    reachable: t.bool(),
+    instanceId: t.string(),
+    deckId: t.string(),
+    elevationM: t.f64(),
+  },
+);
+
+/** Deck-visible ground items on an admitted ship interior (redacting owner/character/ship ids). */
+export function visibleGroundItemsView(ctx: ReadContext) {
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  if (!actor?.connected || !actor.shipId) return [];
+  const location = ctx.db.constructionLocation?.characterId.find(actor.id);
+  if (!location || location.instanceId !== actor.shipId) return [];
+  if (
+    !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
+    !acceptedPassengerAccess(ctx, actor.id).readInterior
+  )
+    return [];
+  const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
+  const deck = ctx.db.constructionDeck?.id.find(location.deckId);
+  if (!instance || !deck || deck.instanceId !== instance.id) return [];
+  const frame = constructionCollision(ctx, instance, deck.id);
+  const from = {
+    shipId: instance.id,
+    deckId: deck.id,
+    position: [actor.localX, actor.localY] as [number, number],
+  };
+  const seated =
+    Boolean(ctx.db.constructionPilotSeat?.characterId.find(actor.id)) ||
+    Boolean(ctx.db.couchSeat?.characterId.find(actor.id)) ||
+    ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id;
+  const cargoAllowed = !("ok" in resolveCargoAccess(readCargo(ctx)));
+  const out: {
+    id: string;
+    definitionId: string;
+    quantity: number;
+    containerId: string;
+    containerRevision: bigint;
+    localX: number;
+    localY: number;
+    reachable: boolean;
+    instanceId: string;
+    deckId: string;
+    elevationM: number;
+  }[] = [];
+  let scanned = 0;
+  for (const c of ctx.db.inventoryContainer.by_ship.filter(actor.shipId)) {
+    if (++scanned > 256) break;
+    if (c.parentItemId || c.carried) continue;
+    const binding = ctx.db.storageBinding.containerId.find(c.id);
+    if (!binding || !binding.placementId.startsWith("ground:")) continue;
+    const placement = readGroundPlacement(binding.placementId);
+    if (
+      !placement ||
+      placement.version !== 2 ||
+      placement.instanceId !== instance.id ||
+      placement.deckId !== deck.id
+    )
+      continue;
+    const item = ctx.db.inventoryItem.id.find(placement.itemId);
+    if (!item || item.containerId !== c.id || item.equipmentSlot) continue;
+    const to = {
+      shipId: instance.id,
+      deckId: deck.id,
+      position: [c.localX, c.localY] as [number, number],
+    };
+    if (!canReachOnDeck(frame, from, to, 12)) continue;
+    let elevationM: number;
+    try {
+      elevationM = standingSupport({
+        actor: { ...actor, localX: c.localX, localY: c.localY },
+        location,
+        instance,
+        deck,
+      });
+    } catch {
+      continue;
+    }
+    if (
+      !Number.isFinite(elevationM) ||
+      Math.abs(placement.elevationM - elevationM) > 0.05
+    )
+      continue;
+    const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
+    const reachable =
+      !seated &&
+      canReachOnDeck(frame, from, to, 1.8) &&
+      (item.characterId === actor.id || cargoAllowed);
+    out.push({
+      id: item.id,
+      definitionId: item.definitionId,
+      quantity: item.quantity ?? 1,
+      containerId: c.id,
+      containerRevision: scope?.revision ?? 1n,
+      localX: c.localX,
+      localY: c.localY,
+      reachable,
+      instanceId: instance.id,
+      deckId: deck.id,
+      elevationM,
+    });
+  }
+  return out;
+}
+
+/** Race-safe ground pickup supporting both own drops and cross-actor drops on an admitted deck. */
+export function pickupGroundItem(
+  ctx: Context,
+  args: Mutation & {
+    itemId: string;
+    containerId: string;
+    expectedContainerRevision: bigint;
+    destinationContainerId: string;
+  },
+) {
+  transaction(
+    ctx,
+    args,
+    "pickup-ground",
+    [
+      args.itemId,
+      args.containerId,
+      args.expectedContainerRevision.toString(),
+      args.destinationContainerId,
+    ],
+    (a) => {
+      const container = ctx.db.inventoryContainer.id.find(args.containerId);
+      const binding = ctx.db.storageBinding.containerId.find(args.containerId);
+      const item = ctx.db.inventoryItem.id.find(args.itemId);
+      const containerScope = ctx.db.inventoryContainerScope.containerId.find(
+        args.containerId,
+      );
+      if (
+        !container ||
+        !binding ||
+        !binding.placementId.startsWith("ground:") ||
+        !item ||
+        item.containerId !== container.id ||
+        item.equipmentSlot ||
+        container.parentItemId ||
+        container.carried
+      )
+        throw new SenderError("Ground item is no longer available");
+      const currentContainerRevision = containerScope?.revision ?? 1n;
+      if (currentContainerRevision !== args.expectedContainerRevision)
+        throw new SenderError("Ground item is no longer available");
+      const placement = readGroundPlacement(binding.placementId);
+      if (!placement || placement.itemId !== item.id)
+        throw new SenderError("Ground item is no longer available");
+
+      const now = ctx.timestamp.microsSinceUnixEpoch;
+      const oldOwnerId = item.characterId;
+      const crossActor = oldOwnerId !== a.actor.id;
+      if (!crossActor) {
+        if (!a.groundAccess.position(container, binding, 1.8))
+          throw new SenderError("Item is out of reach");
+      } else {
+        if (placement.version !== 2)
+          throw new SenderError(
+            "Cross-actor ground pickup requires an admitted ship deck",
+          );
+        const reader = readCargo(ctx, now);
+        const cargoAccess = resolveCargoAccess(reader);
+        if ("ok" in cargoAccess)
+          throw new SenderError(cargoAccess.error.message);
+        if (ctx.db.constructionPilotSeat?.characterId.find(a.actor.id))
+          throw new SenderError("Stand up before picking up ground items");
+        if (
+          container.shipId !== cargoAccess.instanceId ||
+          placement.instanceId !== cargoAccess.instanceId ||
+          placement.deckId !== cargoAccess.deckId
+        )
+          throw new SenderError("Item is out of reach");
+        const geometry = reader.geometry(
+          cargoAccess.instanceId,
+          cargoAccess.deckId,
+        );
+        if (!geometry?.supportHeightAt)
+          throw new SenderError("Native ground support unavailable");
+        const from = {
+          shipId: cargoAccess.instanceId,
+          deckId: cargoAccess.deckId,
+          position: [a.actor.localX, a.actor.localY] as [number, number],
+        };
+        const to = {
+          shipId: cargoAccess.instanceId,
+          deckId: cargoAccess.deckId,
+          position: [container.localX, container.localY] as [number, number],
+        };
+        if (!canReachOnDeck(geometry.frame, from, to, 1.8))
+          throw new SenderError("Item is out of reach");
+        const elevationM = geometry.supportHeightAt(
+          container.localX,
+          container.localY,
+        );
+        if (
+          !Number.isFinite(elevationM) ||
+          Math.abs(placement.elevationM - elevationM) > 0.05
+        )
+          throw new SenderError("Item is out of reach");
+      }
+
+      const ownerItems = crossActor
+        ? [...ctx.db.inventoryItem.by_character.filter(oldOwnerId)]
+        : a.data.items;
+      const ownerContainers = crossActor
+        ? [...ctx.db.inventoryContainer.by_character.filter(oldOwnerId)]
+        : a.data.containers;
+      const subtreeItems: typeof ownerItems = [];
+      const subtreeContainers: typeof ownerContainers = [];
+      const seenItems = new Set<string>();
+      const seenContainers = new Set<string>();
+      const collectSubtree = (id: string, depth: number) => {
+        if (depth > 6 || seenItems.has(id))
+          throw new SenderError("Container cycle or nesting limit");
+        const found = ownerItems.find((i) => i.id === id);
+        if (!found) throw new SenderError("Ground item is no longer available");
+        seenItems.add(id);
+        subtreeItems.push(found);
+        for (const child of ownerContainers.filter(
+          (c) => c.parentItemId === id,
+        )) {
+          if (seenContainers.has(child.id))
+            throw new SenderError("Container cycle or nesting limit");
+          seenContainers.add(child.id);
+          subtreeContainers.push(child);
+          for (const nested of ownerItems.filter(
+            (i) => i.containerId === child.id,
+          ))
+            collectSubtree(nested.id, depth + 1);
+        }
+      };
+      collectSubtree(item.id, 0);
+
+      const oldOwnerBefore =
+        crossActor && oldOwnerId
+          ? legacyInventorySnapshot(ctx, oldOwnerId)
+          : undefined;
+
+      const baseItems = crossActor
+        ? [
+            ...a.data.items,
+            ...subtreeItems.map((i) => ({ ...i, characterId: a.actor.id })),
+          ]
+        : a.data.items;
+      const baseContainers = crossActor
+        ? [
+            ...a.data.containers,
+            ...subtreeContainers.map((c) => ({
+              ...c,
+              characterId: a.actor.id,
+            })),
+          ]
+        : a.data.containers.filter((c) => c.id !== container.id);
+
+      let placed: InventoryLocation | undefined;
+      if (
+        !args.destinationContainerId &&
+        a.defs.item(item).equipSlot === "back" &&
+        (item.quantity ?? 1) === 1 &&
+        !a.data.items.some((i) => i.equipmentSlot === "back")
+      ) {
+        requireBedEquipmentClearance(ctx, a.actor.id);
+        placed = {
+          containerId: "",
+          equipmentSlot: "back",
+          x: 0,
+          y: 0,
+          rotated: false,
+        };
+      } else {
+        const targets = destinations(a, args.destinationContainerId);
+        // Temporarily give the root item a valid staging container only if needed for search;
+        // firstInventoryPlacement replaces the root item's location during validation.
+        const searchSnapshot = {
+          items: baseItems,
+          containers: crossActor
+            ? [...baseContainers, container]
+            : a.data.containers,
+        };
+        for (const targetId of targets) {
+          const found = firstInventoryPlacement(
+            searchSnapshot,
+            a.defs.grid,
+            LIQUID_DENSITY_KG_PER_LITRE,
+            a.pockets!.id,
+            CHARACTER_CARRY_LIMIT_KG,
+            item.id,
+            targetId,
+          );
+          if (found) {
+            placed = found;
+            break;
+          }
+        }
+      }
+      if (!placed)
+        throw new SenderError("No room or payload capacity in the destination");
+
+      const finalItems = baseItems.map((i) =>
+        i.id === item.id ? { ...i, ...placed! } : i,
+      );
+      validateInventory(
+        { items: finalItems, containers: baseContainers },
+        a.defs.grid,
+        LIQUID_DENSITY_KG_PER_LITRE,
+        a.pockets!.id,
+        CHARACTER_CARRY_LIMIT_KG,
+      );
+
+      const updatedRoot = {
+        ...item,
+        characterId: a.actor.id,
+        ...placed,
+      };
+      ctx.db.inventoryItem.id.update(updatedRoot);
+      if (crossActor) {
+        for (const childItem of subtreeItems)
+          if (childItem.id !== item.id)
+            ctx.db.inventoryItem.id.update({
+              ...childItem,
+              characterId: a.actor.id,
+            });
+        for (const childContainer of subtreeContainers)
+          ctx.db.inventoryContainer.id.update({
+            ...childContainer,
+            characterId: a.actor.id,
+          });
+        if (ctx.db.inventoryHotbar && oldOwnerId) {
+          for (const h of ctx.db.inventoryHotbar.by_character.filter(
+            oldOwnerId,
+          ))
+            if (seenItems.has(h.itemId))
+              ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+        }
+      }
+      ctx.db.storageBinding.id.delete(binding.id);
+      ctx.db.inventoryContainer.id.delete(container.id);
+      recordItemMove(ctx, item, updatedRoot, {
+        causationId: a.causationId ?? `pickup:${a.actor.id}`,
+        actorId: a.actor.id,
+      });
+      if (crossActor && oldOwnerId && oldOwnerBefore) {
+        synchronizeLegacyInventory(ctx, oldOwnerId, oldOwnerBefore);
+        const oldState = ctx.db.inventoryState.characterId.find(oldOwnerId);
+        if (oldState)
+          ctx.db.inventoryState.characterId.update({
+            ...oldState,
+            revision: oldState.revision + 1n,
+          });
+      }
+      markShipFlightDirty(ctx, container.shipId);
+    },
+  );
+}
+
+/** Split an accessible non-equipped, non-ground stack into a new item UUID with the exact same pin. */
+export function splitStack(
+  ctx: Context,
+  args: Mutation & {
+    itemId: string;
+    splitQuantity: number;
+    destinationContainerId: string;
+    x: number;
+    y: number;
+    rotated: boolean;
+  },
+) {
+  transaction(
+    ctx,
+    args,
+    "split-stack",
+    [
+      args.itemId,
+      args.splitQuantity,
+      args.destinationContainerId,
+      args.x,
+      args.y,
+      args.rotated,
+    ],
+    (a) => {
+      if (!a.canItem(args.itemId))
+        throw new SenderError("Item is out of reach");
+      const source = a.data.items.find((i) => i.id === args.itemId)!;
+      if (source.equipmentSlot)
+        throw new SenderError("Unequip item before splitting stack");
+      if (ground(a, source.containerId))
+        throw new SenderError("Pick up ground item before splitting stack");
+      if (a.data.containers.some((c) => c.parentItemId === source.id))
+        throw new SenderError("Container or reservoir items cannot stack");
+      const def = a.defs.item(source);
+      const maxStack = def.maxStack ?? 1;
+      if (maxStack <= 1)
+        throw new SenderError("Item cannot be stacked or split");
+      const sourceQty = source.quantity ?? 1;
+      if (
+        !Number.isInteger(args.splitQuantity) ||
+        args.splitQuantity < 1 ||
+        args.splitQuantity >= sourceQty
+      )
+        throw new SenderError(
+          "Split quantity must be between 1 and stack size minus 1",
+        );
+      if (
+        !a.canContainer(args.destinationContainerId) ||
+        ground(a, args.destinationContainerId)
+      )
+        throw new SenderError("Destination is out of reach");
+      const childId = ctx.newUuidV4().toString();
+      if (
+        ctx.db.inventoryItem.id.find(childId) ||
+        ctx.db.inventoryContainer.id.find(childId)
+      )
+        throw new SenderError("Item identity conflict");
+      const sourcePin = a.defs.pin(source);
+      a.defs.override(childId, source.definitionId, sourcePin);
+      const updatedSource = {
+        ...source,
+        quantity: sourceQty - args.splitQuantity,
+      };
+      const child = {
+        id: childId,
+        characterId: a.actor.id,
+        definitionId: source.definitionId,
+        containerId: args.destinationContainerId,
+        equipmentSlot: "",
+        x: args.x,
+        y: args.y,
+        rotated: args.rotated,
+        quantity: args.splitQuantity,
+      };
+      const candidateItems = [
+        ...a.data.items.map((i) => (i.id === source.id ? updatedSource : i)),
+        child,
+      ];
+      validateInventory(
+        { ...a.data, items: candidateItems },
+        a.defs.grid,
+        LIQUID_DENSITY_KG_PER_LITRE,
+        a.pockets!.id,
+        CHARACTER_CARRY_LIMIT_KG,
+      );
+      ctx.db.inventoryItem.id.update(updatedSource);
+      ctx.db.inventoryItem.insert(child);
+      commitPin(ctx, a.defs, childId);
+      const cause = {
+        causationId: a.causationId ?? `split:${a.actor.id}`,
+        actorId: a.actor.id,
+      };
+      recordLifecycleEvent(
+        ctx,
+        {
+          objectId: source.id,
+          objectKind: "item",
+          definitionRef: source.definitionId,
+          frameId: source.containerId,
+        },
+        "object.updated",
+        cause,
+        {
+          quantity: updatedSource.quantity,
+          splitTo: childId,
+          splitQuantity: args.splitQuantity,
+        },
+      );
+      recordLifecycleEvent(
+        ctx,
+        {
+          objectId: childId,
+          objectKind: "item",
+          definitionRef: child.definitionId,
+          frameId: child.containerId,
+        },
+        "object.created",
+        cause,
+        { quantity: child.quantity, splitFrom: source.id },
+      );
+    },
+  );
+}
+
+/** Merge two accessible non-equipped, non-ground stacks sharing definitionId and exact ItemPin. */
+export function mergeStacks(
+  ctx: Context,
+  args: Mutation & { sourceItemId: string; targetItemId: string },
+) {
+  transaction(
+    ctx,
+    args,
+    "merge-stacks",
+    [args.sourceItemId, args.targetItemId],
+    (a) => {
+      if (args.sourceItemId === args.targetItemId)
+        throw new SenderError("Source and target items must be distinct");
+      if (!a.canItem(args.sourceItemId) || !a.canItem(args.targetItemId))
+        throw new SenderError("Items must be within reach");
+      const source = a.data.items.find((i) => i.id === args.sourceItemId)!;
+      const target = a.data.items.find((i) => i.id === args.targetItemId)!;
+      if (source.equipmentSlot || target.equipmentSlot)
+        throw new SenderError("Unequip items before merging stacks");
+      if (ground(a, source.containerId) || ground(a, target.containerId))
+        throw new SenderError("Pick up ground items before merging stacks");
+      if (
+        a.data.containers.some(
+          (c) => c.parentItemId === source.id || c.parentItemId === target.id,
+        )
+      )
+        throw new SenderError("Container or reservoir items cannot stack");
+      if (source.definitionId !== target.definitionId)
+        throw new SenderError("Only identical item definitions can merge");
+      const sourcePin = a.defs.pin(source);
+      const targetPin = a.defs.pin(target);
+      if (
+        sourcePin.itemRevision !== targetPin.itemRevision ||
+        sourcePin.weaponRevision !== targetPin.weaponRevision
+      )
+        throw new SenderError(
+          "Items with different definition revisions cannot merge",
+        );
+      const def = a.defs.item(target);
+      const maxStack = def.maxStack ?? 1;
+      if (maxStack <= 1) throw new SenderError("Item cannot be stacked");
+      const sourceQty = source.quantity ?? 1;
+      const targetQty = target.quantity ?? 1;
+      if (targetQty >= maxStack)
+        throw new SenderError("Target stack is already full");
+      const moved = Math.min(sourceQty, maxStack - targetQty);
+      const nextTargetQty = targetQty + moved;
+      const nextSourceQty = sourceQty - moved;
+      const updatedTarget = { ...target, quantity: nextTargetQty };
+      const candidateItems = a.data.items.flatMap((i) => {
+        if (i.id === target.id) return [updatedTarget];
+        if (i.id === source.id)
+          return nextSourceQty > 0
+            ? [{ ...source, quantity: nextSourceQty }]
+            : [];
+        return [i];
+      });
+      validateInventory(
+        { ...a.data, items: candidateItems },
+        a.defs.grid,
+        LIQUID_DENSITY_KG_PER_LITRE,
+        a.pockets!.id,
+        CHARACTER_CARRY_LIMIT_KG,
+      );
+      const cause = {
+        causationId: a.causationId ?? `merge:${a.actor.id}`,
+        actorId: a.actor.id,
+      };
+      ctx.db.inventoryItem.id.update(updatedTarget);
+      recordLifecycleEvent(
+        ctx,
+        {
+          objectId: target.id,
+          objectKind: "item",
+          definitionRef: target.definitionId,
+          frameId: target.containerId,
+        },
+        "object.updated",
+        cause,
+        { quantity: nextTargetQty, mergedFrom: source.id, added: moved },
+      );
+      if (nextSourceQty > 0) {
+        ctx.db.inventoryItem.id.update({ ...source, quantity: nextSourceQty });
+        recordLifecycleEvent(
+          ctx,
+          {
+            objectId: source.id,
+            objectKind: "item",
+            definitionRef: source.definitionId,
+            frameId: source.containerId,
+          },
+          "object.updated",
+          cause,
+          { quantity: nextSourceQty, mergedInto: target.id, removed: moved },
+        );
+      } else {
+        ctx.db.inventoryItem.id.delete(source.id);
+        if (ctx.db.inventoryItemPin?.itemId.find(source.id))
+          ctx.db.inventoryItemPin.itemId.delete(source.id);
+        if (ctx.db.weaponEnergy?.itemId.find(source.id))
+          ctx.db.weaponEnergy.itemId.delete(source.id);
+        if (ctx.db.inventoryHotbar) {
+          for (const h of ctx.db.inventoryHotbar.by_character.filter(
+            a.actor.id,
+          ))
+            if (h.itemId === source.id)
+              ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+        }
+        recordLifecycleEvent(
+          ctx,
+          {
+            objectId: source.id,
+            objectKind: "item",
+            definitionRef: source.definitionId,
+            frameId: source.containerId,
+          },
+          "object.destroyed",
+          cause,
+          { reason: "merged", mergedInto: target.id },
+        );
+      }
+    },
+  );
 }

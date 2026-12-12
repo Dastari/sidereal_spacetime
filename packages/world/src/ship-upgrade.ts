@@ -160,6 +160,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionTraversalReservation", "instanceId"],
   ["constructionPassengerGrant", "shipId"],
   ["constructionPassengerVisit", "shipId"],
+  ["shipInventoryGrant", "shipId"],
   ["constructionFlightReview", "instanceId"],
   ["constructionReviewOrigin", "instanceId"],
   ["wayfarerRefitAttachment", "instanceId"],
@@ -1185,6 +1186,7 @@ function shipInventory(ctx: Context, shipId: string) {
       x: i.x,
       y: i.y,
       rotated: i.rotated,
+      quantity: i.quantity ?? 1,
       equipmentSlot: i.equipmentSlot,
     }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));

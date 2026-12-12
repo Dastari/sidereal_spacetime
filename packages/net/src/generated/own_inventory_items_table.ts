@@ -18,4 +18,5 @@ export default __t.row({
   x: __t.i32(),
   y: __t.i32(),
   rotated: __t.bool(),
+  quantity: __t.u32(),
 });
