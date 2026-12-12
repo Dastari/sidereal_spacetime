@@ -40,6 +40,9 @@ type Mode =
   | "rifle_idle"
   | "rifle_aim"
   | "rifle_walk_aim"
+  | "rifle_strafe"
+  | "rifle_backpedal"
+  | "eva_brake"
   | "pistol_aim"
   | "carry"
   | "carry_walk"
@@ -68,6 +71,30 @@ const MODES: Record<
   rifle_idle: { weapon: "rifle" },
   rifle_aim: { weapon: "rifle", combat: true },
   rifle_walk_aim: { weapon: "rifle", combat: true, moving: true },
+  rifle_strafe: {
+    weapon: "rifle",
+    combat: true,
+    moving: true,
+    override: { travelYaw: Math.PI / 2 },
+  },
+  rifle_backpedal: {
+    weapon: "rifle",
+    combat: true,
+    moving: true,
+    override: { travelYaw: Math.PI },
+  },
+  eva_brake: {
+    override: {
+      eva: {
+        phase: "free",
+        forward: -1,
+        strafe: 0,
+        turn: 0,
+        walking: false,
+        cycling: false,
+      },
+    },
+  },
   pistol_aim: { weapon: "pistol", combat: true },
   carry: { override: { carrying: true } },
   carry_walk: { moving: true, override: { carrying: true } },
@@ -168,6 +195,24 @@ const STUDY_CASES: Record<
     role: "security",
     mode: "pistol_aim",
     hair: "swept",
+  },
+  "female-strafe": {
+    body: "female",
+    role: "security",
+    mode: "rifle_strafe",
+    hair: "ponytail",
+  },
+  "male-backpedal": {
+    body: "male",
+    role: "marine",
+    mode: "rifle_backpedal",
+    hair: "none",
+  },
+  "female-brake-eva": {
+    body: "female",
+    role: "pilot",
+    mode: "eva_brake",
+    hair: "none",
   },
   "female-rifle": {
     body: "female",
@@ -522,6 +567,22 @@ createWorld(canvas, (text) => (status.textContent = text), {
     // while posing, the world's per-frame crew update may restart its state clips: keep only the
     // posed clip running
     scene.onBeforeAnimationsObservable.add(() => {
+      // Static reviews have no admitted vessel. The production cabin visibility
+      // gate correctly hides the avatar there, so drive this local review rig
+      // explicitly without manufacturing a vessel or an admission.
+      const actor = crew();
+      if (actor && world) {
+        actor.root.setEnabled(true);
+        const m = MODES[mode] ?? MODES.idle;
+        if (!posing)
+          actor.update({
+            moving: !!m.moving,
+            seated: !!m.seated,
+            combat: m.combat,
+            sprinting: m.sprint,
+            shotSequence: shots,
+          });
+      }
       if (!posing) return;
       for (const g of scene.animationGroups)
         if (g !== posedGroup && g.isStarted && g.name !== "deploy_sight")

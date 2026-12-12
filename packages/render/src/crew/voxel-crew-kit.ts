@@ -341,11 +341,11 @@ export async function equipVoxelCrewItem(
     if (crew.study)
       visual.setSightDeployed(
         crew.activeClips.some(
-          (clip) => CREW_STUDY.clips[clip]?.sight === "deployed",
+          (clip) => CREW_STUDY.clips[clip.split(":")[0]]?.sight === "deployed",
         ),
       );
     crew.setSupportTarget(
-      !crew.study && item.twoHanded && crewUsesSupportGrip(crew.activeClips)
+      crew.study || (item.twoHanded && crewUsesSupportGrip(crew.activeClips))
         ? visual.supportTarget
         : null,
     );

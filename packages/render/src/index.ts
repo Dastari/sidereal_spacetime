@@ -1235,6 +1235,10 @@ async function buildWorld(
       crew?.update({
         eva,
         moving: walking,
+        travelYaw:
+          movementHeading === undefined
+            ? undefined
+            : movementHeading + avatar.rotation.y,
         combat: state.combat?.active ?? false,
         seated: state.seated ?? false,
         sprinting: state.sprinting ?? false,
