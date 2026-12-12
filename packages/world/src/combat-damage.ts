@@ -19,7 +19,9 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -106,11 +108,13 @@ export function damageCharacter(
 ): AppliedDamage {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const row = ctx.db.characterVitals.characterId.find(characterId);
-  const result = hitCharacter(
-    row ? vitalsOf(row) : freshVitals(now),
-    damage,
-    now,
-  );
+  const exposed = evaExposureFor(ctx, characterId) !== "none";
+  const baseVitals = row
+    ? exposed
+      ? { ...vitalsOf(row), lastDamageMicros: now, checkpointMicros: now }
+      : vitalsOf(row)
+    : freshVitals(now);
+  const result = hitCharacter(baseVitals, damage, now);
   const next = {
     characterId,
     ...result.vitals,
@@ -298,9 +302,29 @@ export function applyShotDamage(
   return NO_DAMAGE;
 }
 
+function evaExposureFor(ctx: Pick<Context, "db">, characterId: string) {
+  if (!ctx.db.evaBody?.characterId.find(characterId)) return "none" as const;
+  const equipped: { slot: string; id: string }[] = [];
+  if (ctx.db.inventoryItem?.by_character) {
+    for (const item of ctx.db.inventoryItem.by_character.filter(characterId))
+      if (item.equipmentSlot)
+        equipped.push({ slot: item.equipmentSlot, id: item.definitionId });
+  }
+  const suitReady = evaSuitCheck(equipped).ready;
+  const suit = ctx.db.evaSuit?.characterId.find(characterId);
+  return evaExposureKind({
+    suitReady,
+    helmetSealed: suit?.helmetSealed ?? true,
+    sealIntegrity: suit?.sealIntegrity ?? 1,
+    oxygenLitres: suit?.oxygenLitres ?? EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: suit?.powerJ ?? EVA_SUIT_RESOURCES.maxPowerJ,
+  });
+}
+
 /**
- * Scheduled step: settle regeneration at most 4 Hz per character and push component performance
- * to flight fittings through the server damage producer. Respawn is `stepRespawns`.
+ * Scheduled step: settle regeneration at most 4 Hz per character (skipping exposed EVA bodies),
+ * apply bounded 4 Hz vacuum/hypoxia exposure damage to EVA bodies, and push component
+ * performance to flight fittings through the server damage producer. Respawn is `stepRespawns`.
  */
 export function stepDamage(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -309,6 +333,7 @@ export function stepDamage(ctx: Context) {
     if (++count > 4096) break;
     if (conditionOf(row.state) === "dead" || row.health >= row.maxHealth)
       continue;
+    if (evaExposureFor(ctx, row.characterId) !== "none") continue;
     if (now - row.checkpointMicros < 250_000n) continue;
     const settled = settledVitals(vitalsOf(row), now);
     if (
@@ -316,6 +341,58 @@ export function stepDamage(ctx: Context) {
       settled.checkpointMicros !== row.checkpointMicros
     )
       ctx.db.characterVitals.characterId.update({ ...row, ...settled });
+  }
+  if (ctx.db.evaBody) {
+    let evaCount = 0;
+    const stepMicros = EVA_SUIT_RESOURCES.exposureStepMicros;
+    const stepSeconds = Number(stepMicros) / 1e6;
+    for (const body of [...ctx.db.evaBody.iter()]) {
+      if (++evaCount > 4096) break;
+      if (isDead(ctx, body.characterId)) continue;
+      const exposure = evaExposureFor(ctx, body.characterId);
+      const suit = ctx.db.evaSuit?.characterId.find(body.characterId);
+      if (exposure === "none") {
+        if (suit && (suit.lastExposureMicros ?? 0n) !== 0n)
+          ctx.db.evaSuit.characterId.update({
+            ...suit,
+            lastExposureMicros: 0n,
+          });
+        continue;
+      }
+      const last = suit?.lastExposureMicros ?? 0n;
+      if (last > 0n && now < last + stepMicros) continue;
+      if (suit) {
+        ctx.db.evaSuit.characterId.update({
+          ...suit,
+          lastExposureMicros: now,
+        });
+      } else if (ctx.db.evaSuit) {
+        ctx.db.evaSuit.insert({
+          characterId: body.characterId,
+          owner: body.owner,
+          mode: "hold",
+          facing: 0,
+          facingActive: false,
+          omega: 0,
+          massKg: 110,
+          oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+          powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+          propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+          helmetSealed: true,
+          sealIntegrity: 1,
+          maglockRequested: true,
+          lastExposureMicros: now,
+          revision: 0n,
+        });
+      }
+      const rate =
+        exposure === "vacuum"
+          ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
+          : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
+      damageCharacter(ctx, body.characterId, rate * stepSeconds, {
+        causationId: `eva-exposure:${exposure}:${body.characterId}@${now}`,
+      });
+    }
   }
   count = 0;
   const ships = new Set<string>();

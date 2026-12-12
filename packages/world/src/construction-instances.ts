@@ -260,7 +260,9 @@ import {
 } from "../../sim/src/construction-collision";
 import type { ConstructionDocument } from "../../content/src/construction";
 import { WALK_SPEED_MPS, SPRINT_SPEED_MPS } from "../../sim/src/index";
+import { maglockBootsActive } from "@sidereal/sim/eva";
 import { clearAim } from "./combat";
+import { equippedBootsId, shipDeckGravityOn } from "./eva";
 const actorFor = (ctx: ReadContext) =>
   [...ctx.db.character.by_owner.filter(ctx.sender)][0];
 function clearControls(ctx: Context, characterId: string) {
@@ -609,8 +611,25 @@ export function stepActor(
   );
   // Never abort the world tick on an unsupported start: the actor simply does not move.
   if (!canOccupyDeck(frame, start, 0.3)) return true;
+  const gravity = shipDeckGravityOn(ctx, instance.id);
+  const maglocked =
+    !gravity &&
+    maglockBootsActive({
+      aboard: true,
+      boots: equippedBootsId(ctx, actor.id),
+      gravity,
+      enabled:
+        ctx.db.evaSuit?.characterId.find(actor.id)?.maglockRequested ?? true,
+    });
+  const speed = gravity
+    ? command.sprint
+      ? SPRINT_SPEED_MPS
+      : WALK_SPEED_MPS
+    : maglocked
+      ? WALK_SPEED_MPS * 0.65
+      : WALK_SPEED_MPS * 0.25;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
-    distance = (command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * 0.05;
+    distance = speed * 0.05;
   const next = sweepDeckCircle(
     frame,
     start,
@@ -638,7 +657,7 @@ export function stepActor(
     return true;
   const moved =
     next.position[0] !== actor.localX || next.position[1] !== actor.localY;
-  const sprinting = command.sprint && moved;
+  const sprinting = gravity && command.sprint && moved;
   if (moved || actor.sprinting !== sprinting)
     commitFlightCharacter(
       ctx,
