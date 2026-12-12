@@ -300,3 +300,21 @@ test("late clipboard reads cannot change a replaced, blurred or disposed field",
     expect(change).not.toHaveBeenCalled();
   }
 });
+
+test("Escape clears a focused search before closing and subsequent typing starts fresh", () => {
+  const f = setup(),
+    change = vi.fn();
+  f.ui.hits[0].edit = { value: "cell", max: 60, change, clearOnEscape: true };
+  f.ui.focus = "item";
+  f.ui.keyboard = true;
+  f.ui.escape = vi.fn();
+  f.key("Escape", "Escape");
+  expect(change).toHaveBeenCalledWith("");
+  expect(f.ui.escape).not.toHaveBeenCalled();
+  expect(f.ui.focus).toBe("item");
+  f.key("m", "KeyM");
+  expect(change).toHaveBeenLastCalledWith("m");
+  f.key("Escape", "Escape");
+  f.key("Escape", "Escape");
+  expect(f.ui.escape).toHaveBeenCalledOnce();
+});
