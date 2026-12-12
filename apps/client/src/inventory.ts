@@ -9,7 +9,7 @@ import type { CrewAppearance } from "../../../packages/render/src/crew/appearanc
 import {
   EQUIPMENT_ASSETS,
   type EquipmentAsset,
-} from "../../../packages/render/src/equipment";
+} from "../../../packages/render/src/equipment/assets";
 
 /** Only server-filtered projections enter the game UI; no private base table is subscribed. */
 export function inventoryView(

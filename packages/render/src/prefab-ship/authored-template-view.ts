@@ -183,6 +183,8 @@ export async function buildAuthoredTemplateView(
                 ),
             assetLighting: lighting,
             themed: true,
+            reuseSources: true,
+            parent,
             transformGeometry: (row, geometry, transform) => {
               const modifier = byObject.get(row.object);
               if (!modifier?.clipPlanes?.length && !modifier?.verticalProfile)

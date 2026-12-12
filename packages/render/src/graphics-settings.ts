@@ -2,21 +2,23 @@ import type { Scene } from '@babylonjs/core/scene';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import {
+  GRAPHICS_DEFAULTS,
+  GRAPHICS_RANGES,
+  GRAPHICS_STORAGE_KEY,
+  normalizeGraphics,
+  transferGraphics,
+  type GraphicsSettings,
+} from './graphics-settings-data';
 
-export type GraphicsSettings = { brightness:number;contrast:number;gamma:number;saturation:number };
-export const GRAPHICS_DEFAULTS:Readonly<GraphicsSettings>={brightness:1,contrast:1,gamma:1,saturation:1};
-export const GRAPHICS_RANGES:Record<keyof GraphicsSettings,readonly[number,number]>={brightness:[.5,1.5],contrast:[.5,1.5],gamma:[.5,2],saturation:[0,2]};
-export const GRAPHICS_STORAGE_KEY='sidereal.graphics.v1';
-export function normalizeGraphics(input:unknown,base:GraphicsSettings={...GRAPHICS_DEFAULTS}):GraphicsSettings {
- const out={...base};if(!input||typeof input!=='object')return out;
- for(const key of Object.keys(GRAPHICS_DEFAULTS) as (keyof GraphicsSettings)[]){const value=(input as Partial<GraphicsSettings>)[key];if(typeof value==='number'&&Number.isFinite(value)){const [lo,hi]=GRAPHICS_RANGES[key];out[key]=Math.max(lo,Math.min(hi,value));}}
- return out;
-}
-/** Display-space correction after existing scene tone mapping; neutral is exact identity. */
-export function transferGraphics(rgb:readonly number[],settings:GraphicsSettings):number[]{
- const l=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
- return rgb.map(v=>Math.pow(Math.max(0,Math.min(1,((l+(v-l)*settings.saturation)*settings.brightness-.5)*settings.contrast+.5)),1/settings.gamma));
-}
+export {
+  GRAPHICS_DEFAULTS,
+  GRAPHICS_RANGES,
+  GRAPHICS_STORAGE_KEY,
+  normalizeGraphics,
+  transferGraphics,
+  type GraphicsSettings,
+};
 ShaderStore.ShadersStore.siderealGraphicsFragmentShader=`precision highp float;
 varying vec2 vUV;uniform sampler2D textureSampler;uniform vec4 adjustments;
 void main(){vec4 pixel=texture2D(textureSampler,vUV);float l=dot(pixel.rgb,vec3(.2126,.7152,.0722));vec3 c=mix(vec3(l),pixel.rgb,adjustments.w);c=(c*adjustments.x-.5)*adjustments.y+.5;c=pow(clamp(c,0.,1.),vec3(1./adjustments.z));gl_FragColor=vec4(c,pixel.a);}`;
