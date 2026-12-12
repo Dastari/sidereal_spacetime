@@ -105,6 +105,34 @@ export async function constructionDenialSmoke(
         operationId: crypto.randomUUID(),
       }),
     );
+    await assert.rejects(
+      c.reducers.savePrefabShipDraft({
+        workspaceId: "construction-test",
+        draftId: "test-prefab",
+        prefabJson: "{}",
+        expectedRevision: 0n,
+        operationId: crypto.randomUUID(),
+      }),
+    );
+    await assert.rejects(
+      c.reducers.captureConstructionBlueprint({
+        instanceId: "missing",
+        workspaceId: "construction-test",
+        draftId: "captured",
+        expectedInstanceRevision: 1n,
+        operationId: crypto.randomUUID(),
+      }),
+    );
+    await assert.rejects(
+      c.reducers.refitConstructionInstance({
+        instanceId: "missing",
+        blueprintId: "missing",
+        expectedBlueprintSha256: "0".repeat(64),
+        expectedInstanceRevision: 1n,
+        sourceDeckId: "deck-0",
+        operationId: crypto.randomUUID(),
+      }),
+    );
   }
   return {
     ungrantedPublishDenied: true,

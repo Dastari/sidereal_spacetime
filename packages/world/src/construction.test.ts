@@ -35,6 +35,7 @@ vi.mock("./auth", () => ({
 import {
   setGrant,
   saveDraft,
+  savePrefabDraft,
   publishBlueprint,
   ownDrafts,
   ownBlueprints,
@@ -49,22 +50,25 @@ import {
   PINNED_FLOOR_KIT,
   FLOOR_KIT_HASH,
 } from "../../sim/src/construction-transactions";
-function table(indexes: Record<string, string> = {}) {
+function table(indexes: Record<string, string> = {}, primary = "id") {
   const rows: any[] = [];
   const result: any = {
     rows,
+    count: () => BigInt(rows.length),
+    iter: () => rows.values(),
     insert: (r: any) => {
-      if (rows.some((x) => x.id === r.id)) throw Error("duplicate primary key");
+      if (rows.some((x) => x[primary] === r[primary]))
+        throw Error("duplicate primary key");
       rows.push(r);
       return r;
     },
-    id: {
-      find: (id: string) => rows.find((r) => r.id === id),
-      update: (r: any) => {
-        const i = rows.findIndex((x) => x.id === r.id);
-        if (i < 0) throw Error("missing");
-        rows[i] = r;
-      },
+  };
+  result[primary] = {
+    find: (id: string) => rows.find((r) => r[primary] === id),
+    update: (r: any) => {
+      const i = rows.findIndex((x) => x[primary] === r[primary]);
+      if (i < 0) throw Error("missing");
+      rows[i] = r;
     },
   };
   for (const [name, column] of Object.entries(indexes))
@@ -73,6 +77,7 @@ function table(indexes: Record<string, string> = {}) {
         rows.filter((r) =>
           v?.to ? r[column] <= v.to.value : String(r[column]) === String(v),
         ),
+      find: (v: any) => rows.find((r) => String(r[column]) === String(v)),
     };
   return result;
 }
@@ -93,6 +98,9 @@ function fixture() {
       by_draft: "draftId",
     }),
     constructionReceipt: table({ by_principal: "principal" }),
+    contentDefinitionHead: table({ by_kind: "kind", definitionKey: "definitionKey" }, "definitionKey"),
+    contentDefinition: table({ by_key: "definitionKey", definitionRef: "definitionRef" }, "definitionRef"),
+    componentCatalogSnapshot: table({ pin: "pin" }, "pin"),
   };
   const a: any = {
     db,
@@ -330,4 +338,100 @@ test("expiry removes private projection and denies replay; expired grants leave 
       (g: any) => g.revoked && g.revision === 2n && g.nextCheckMicros > 100n,
     ),
   ).toBe(true);
+});
+
+test("savePrefabDraft validates single- and multi-deck grammar drafts on the server and locks size class", () => {
+  const f = fixture();
+  for (const cap of ["draft.read", "draft.write", "blueprint.publish"])
+    f.grant(f.alice, cap);
+  const wren = structuredClone(prefabById("fed.s.wren")!);
+  const hull0 = wren.volumes.find((v) => v.kind === "hull" && v.deck === 0)!;
+  const twoDeck = {
+    ...wren,
+    id: "custom.s.twodeck",
+    name: "Two Deck Custom",
+    mounts: wren.mounts.filter((m) => m.attach !== "top"),
+    mountTiles: [],
+    skylights: [],
+    decks: [
+      { index: 0, name: "Main deck" },
+      { index: 1, name: "Upper deck" },
+    ],
+    volumes: [
+      ...wren.volumes,
+      { ...structuredClone(hull0), id: "hull-d2", deck: 1, spine: false, logo: false },
+    ],
+    rooms: [
+      ...wren.rooms,
+      ...wren.rooms.map((r) => ({
+        ...structuredClone(r),
+        id: `${r.id}-d2`,
+        deck: 1,
+        type: r.type === "bridge" ? ("quarters" as const) : r.type,
+      })),
+    ],
+    edges: [
+      ...wren.edges,
+      ...wren.edges
+        .filter((e) => e.type !== "canopy")
+        .map((e) => ({ ...structuredClone(e), id: `${e.id}-d2`, deck: 1 })),
+    ],
+  };
+
+  savePrefabDraft(f.a, {
+    workspaceId: "w",
+    draftId: "ship-multi",
+    prefabJson: JSON.stringify(twoDeck),
+    expectedRevision: 0n,
+    operationId: "save-multi-1",
+  });
+  expect(ownDrafts(f.a)).toHaveLength(1);
+  const savedDoc = JSON.parse(ownDrafts(f.a)[0].documentJson);
+  expect(savedDoc.layout.decks).toHaveLength(2);
+  expect(savedDoc.layout.decks[1].elevation).toBe(88);
+
+  // Idempotent replay succeeds without bumping revision.
+  savePrefabDraft(f.a, {
+    workspaceId: "w",
+    draftId: "ship-multi",
+    prefabJson: JSON.stringify(twoDeck),
+    expectedRevision: 0n,
+    operationId: "save-multi-1",
+  });
+  expect(ownDrafts(f.a)[0].revision).toBe(1n);
+
+  // Invalid floating upper deck is rejected before committing.
+  const floating = structuredClone(twoDeck);
+  floating.volumes[floating.volumes.length - 1].tiles = floating.volumes[
+    floating.volumes.length - 1
+  ].tiles.map((t) => ({ ...t, x: t.x + 20 }));
+  expect(() =>
+    savePrefabDraft(f.a, {
+      workspaceId: "w",
+      draftId: "ship-multi",
+      prefabJson: JSON.stringify(floating),
+      expectedRevision: 1n,
+      operationId: "save-floating",
+    }),
+  ).toThrow(/deck\.unsupported|size\.extent/);
+
+  // Size class cannot be widened on an existing draft.
+  expect(() =>
+    savePrefabDraft(f.a, {
+      workspaceId: "w",
+      draftId: "ship-multi",
+      prefabJson: JSON.stringify({ ...twoDeck, sizeClass: "L" }),
+      expectedRevision: 1n,
+      operationId: "widen-class",
+    }),
+  ).toThrow(/fixed at creation/);
+
+  // Valid multi-deck draft publishes canonically.
+  publishBlueprint(f.a, {
+    workspaceId: "w",
+    draftId: "ship-multi",
+    expectedRevision: 1n,
+    operationId: "pub-multi",
+  });
+  expect(ownBlueprints(f.a)).toHaveLength(1);
 });

@@ -15,6 +15,7 @@ import BeginConstructionTraversalReducer from "../begin_construction_traversal_r
 import BindGameSessionReducer from "../bind_game_session_reducer";
 import BoardShipPassengerReducer from "../board_ship_passenger_reducer";
 import CancelConstructionTraversalReducer from "../cancel_construction_traversal_reducer";
+import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
@@ -52,6 +53,7 @@ import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reduce
 import PressShipButtonReducer from "../press_ship_button_reducer";
 import PublishConstructionBlueprintReducer from "../publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "../publish_definition_reducer";
+import RefitConstructionInstanceReducer from "../refit_construction_instance_reducer";
 import RefreshDefinitionUsageReducer from "../refresh_definition_usage_reducer";
 import ReleaseInputControlReducer from "../release_input_control_reducer";
 import ReloadWeaponReducer from "../reload_weapon_reducer";
@@ -63,6 +65,7 @@ import ReturnShipPassengerReducer from "../return_ship_passenger_reducer";
 import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
+import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
 import SetCharacterAppearanceReducer from "../set_character_appearance_reducer";
 import SetCombatAimReducer from "../set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "../set_construction_computer_power_reducer";
@@ -87,6 +90,7 @@ export type BeginConstructionTraversalParams = __Infer<typeof BeginConstructionT
 export type BindGameSessionParams = __Infer<typeof BindGameSessionReducer>;
 export type BoardShipPassengerParams = __Infer<typeof BoardShipPassengerReducer>;
 export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructionTraversalReducer>;
+export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
@@ -124,6 +128,7 @@ export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShi
 export type PressShipButtonParams = __Infer<typeof PressShipButtonReducer>;
 export type PublishConstructionBlueprintParams = __Infer<typeof PublishConstructionBlueprintReducer>;
 export type PublishDefinitionParams = __Infer<typeof PublishDefinitionReducer>;
+export type RefitConstructionInstanceParams = __Infer<typeof RefitConstructionInstanceReducer>;
 export type RefreshDefinitionUsageParams = __Infer<typeof RefreshDefinitionUsageReducer>;
 export type ReleaseInputControlParams = __Infer<typeof ReleaseInputControlReducer>;
 export type ReloadWeaponParams = __Infer<typeof ReloadWeaponReducer>;
@@ -135,6 +140,7 @@ export type ReturnShipPassengerParams = __Infer<typeof ReturnShipPassengerReduce
 export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReducer>;
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
+export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
 export type SetCharacterAppearanceParams = __Infer<typeof SetCharacterAppearanceReducer>;
 export type SetCombatAimParams = __Infer<typeof SetCombatAimReducer>;
 export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionComputerPowerReducer>;

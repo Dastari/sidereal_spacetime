@@ -50,6 +50,11 @@ import {
 import type world from "./index";
 import { compileConstruction } from "../../sim/src/construction-transactions";
 import { planConstructionInstance } from "../../sim/src/construction-instance";
+import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
+import {
+  isPrefabConstruction,
+  restorePrefabSourceIdentities,
+} from "@sidereal/sim/prefab-construction";
 import { requireGrant, operation, receipt } from "./construction";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -201,6 +206,359 @@ export function spawnBlueprint(
     );
   }
   receipt(ctx, op.key, op.request, plan.instanceId, 1n);
+}
+const validCaptureDraftId = (v: string) => /^[a-zA-Z0-9:_./-]{1,160}$/.test(v);
+
+function stripInstanceToSourceDocument(
+  instance: { id: string; documentJson: string; idMapJson: string },
+): ConstructionDocument {
+  const parsed = JSON.parse(instance.documentJson) as ConstructionDocument & {
+    prefab?: { identities?: unknown };
+  };
+  if (isPrefabConstruction(parsed)) {
+    const identities = (parsed.prefab as { identities?: unknown }).identities;
+    if (identities !== undefined)
+      return restorePrefabSourceIdentities(parsed, identities);
+    const stripped = JSON.parse(JSON.stringify(parsed)) as ConstructionDocument;
+    stripped.layout.source = null;
+    return stripped;
+  }
+  const mappings = JSON.parse(instance.idMapJson) as Record<
+    string,
+    { sourceId: string; instanceId: string }[]
+  >;
+  const back = new Map<string, string>();
+  for (const list of Object.values(mappings))
+    if (Array.isArray(list))
+      for (const entry of list)
+        if (entry?.instanceId && entry?.sourceId)
+          back.set(entry.instanceId, entry.sourceId);
+  const src = (id: string) => back.get(id) ?? id;
+  const restored = JSON.parse(JSON.stringify(parsed)) as ConstructionDocument;
+  const layout = restored.layout;
+  layout.id =
+    layout.source?.blueprintId && layout.id === instance.id
+      ? `captured.${instance.id.slice(0, 12)}`
+      : src(layout.id);
+  layout.source = null;
+  layout.playableDeckId = src(layout.playableDeckId);
+  for (const deck of layout.decks) {
+    deck.id = src(deck.id);
+    for (const hole of deck.holes) hole.id = src(hole.id);
+  }
+  for (const entries of [
+    layout.tiles,
+    layout.fittings,
+    layout.partitions,
+    layout.openings,
+    layout.rooms,
+    layout.nodes,
+    layout.routes,
+  ])
+    for (const entity of entries) {
+      entity.id = src(entity.id);
+      entity.deckId = src(entity.deckId);
+    }
+  for (const opening of layout.openings)
+    opening.partitionId = src(opening.partitionId);
+  for (const room of layout.rooms) {
+    room.boundaryIds = room.boundaryIds.map(src);
+    if (room.tileIds) room.tileIds = room.tileIds.map(src);
+  }
+  for (const route of layout.routes) {
+    route.from = src(route.from);
+    route.to = src(route.to);
+  }
+  for (const fitting of layout.fittings)
+    if (fitting.container) fitting.container.contents = [];
+  for (const part of layout.assembly?.parts ?? []) part.id = src(part.id);
+  for (const floor of restored.floors) {
+    floor.id = src(floor.id);
+    floor.deckId = src(floor.deckId);
+  }
+  return restored;
+}
+
+/**
+ * Capture a live or review construction instance into an immutable published blueprint.
+ * Validates `instance.capture` + `blueprint.publish` grants, expected instance revision and
+ * operationId, strips runtime/instance IDs and container contents, and re-compiles canonically.
+ */
+export function captureBlueprint(
+  ctx: Context,
+  args: {
+    instanceId: string;
+    workspaceId: string;
+    draftId: string;
+    expectedInstanceRevision: bigint;
+    operationId: string;
+  },
+) {
+  requireGrant(ctx, args.workspaceId, "instance.capture");
+  requireGrant(ctx, args.workspaceId, "blueprint.publish");
+  requireGrant(ctx, args.workspaceId, "draft.read");
+  if (!validCaptureDraftId(args.draftId))
+    throw new SenderError("Invalid draft ID");
+  const instance = ctx.db.constructionInstance.id.find(args.instanceId);
+  if (!instance || !instance.owner.isEqual(ctx.sender))
+    throw new SenderError("Owned construction instance required");
+  if (instance.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE)
+    requireGrant(ctx, instance.workspaceId, "draft.read");
+  const op = operation(
+    ctx,
+    args.operationId,
+    {
+      kind: "capture",
+      ...args,
+      expectedInstanceRevision: args.expectedInstanceRevision.toString(),
+    },
+    args.expectedInstanceRevision,
+    instance.revision,
+  );
+  if (op.replay) return;
+  if (
+    [...ctx.db.constructionBlueprint.by_workspace.filter(args.workspaceId)]
+      .length >= 256
+  )
+    throw new SenderError("Workspace publication limit reached");
+  let snapshot;
+  try {
+    const sourceDoc = stripInstanceToSourceDocument(instance);
+    snapshot = compileConstruction(JSON.stringify(sourceDoc));
+    assertPrefabSizeClass(
+      JSON.parse(snapshot.canonical),
+      undefined,
+      args.draftId,
+    );
+  } catch (e) {
+    throw new SenderError(String(e));
+  }
+  const id = ctx.newUuidV4().toString();
+  ctx.db.constructionBlueprint.insert({
+    id,
+    workspaceId: args.workspaceId,
+    draftId: args.draftId,
+    sourceRevision: instance.revision,
+    canonical: snapshot.canonical,
+    sha256: snapshot.sha256,
+    readinessJson: JSON.stringify(snapshot.readiness),
+    publishedBy: ctx.sender,
+  });
+  receipt(ctx, op.key, op.request, id, instance.revision);
+}
+
+/**
+ * Atomic in-place refit of an owned construction review instance to a validated target blueprint.
+ * Enforces `instance.refit`, exact target SHA, CAS instance revision, operationId idempotency,
+ * fixed prefab size class, safety preconditions (unoccupied/no active traversal or seating),
+ * and preserves the instance ID and matching deck UUIDs while rebuilding decks and doors.
+ */
+export function refitInstance(
+  ctx: Context,
+  args: {
+    instanceId: string;
+    blueprintId: string;
+    expectedBlueprintSha256: string;
+    expectedInstanceRevision: bigint;
+    sourceDeckId: string;
+    operationId: string;
+  },
+) {
+  const instance = ctx.db.constructionInstance.id.find(args.instanceId);
+  if (!instance || !instance.owner.isEqual(ctx.sender))
+    throw new SenderError("Owned construction instance required");
+  if (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE)
+    throw new SenderError(
+      "Live game ship refit requires dedicated shipyard bay authority",
+    );
+  requireGrant(ctx, instance.workspaceId, "instance.refit");
+  const blueprint = ctx.db.constructionBlueprint.id.find(args.blueprintId);
+  if (!blueprint)
+    throw new SenderError("Accessible published blueprint required");
+  requireGrant(ctx, blueprint.workspaceId, "draft.read");
+  if (blueprint.sha256 !== args.expectedBlueprintSha256)
+    throw new SenderError("Blueprint SHA mismatch");
+  const op = operation(
+    ctx,
+    args.operationId,
+    {
+      kind: "refit",
+      ...args,
+      expectedInstanceRevision: args.expectedInstanceRevision.toString(),
+    },
+    args.expectedInstanceRevision,
+    instance.revision,
+  );
+  if (op.replay) return;
+
+  // Fail closed when any unsafe runtime attachment or non-owner occupancy is present.
+  const currentDoc = JSON.parse(instance.documentJson) as ConstructionDocument;
+  if (
+    currentDoc.airlockRoom ||
+    currentDoc.stairRoom ||
+    currentDoc.traversalRoom ||
+    currentDoc.pressureRoom
+  )
+    throw new SenderError(
+      "Cannot hot-refit native fixture rooms with active hardware bindings",
+    );
+  const visitors = [
+    ...ctx.db.constructionLocation.by_instance.filter(instance.id),
+  ];
+  for (const loc of visitors) {
+    const occupant = ctx.db.character.id.find(loc.characterId);
+    if (!occupant || !occupant.owner.isEqual(ctx.sender))
+      throw new SenderError("Cannot refit while another character is aboard");
+    if (
+      ctx.db.couchSeat.characterId.find(loc.characterId) ||
+      ctx.db.constructionPilotSeat.characterId.find(loc.characterId) ||
+      ctx.db.constructionFlightReview.characterId.find(loc.characterId) ||
+      ctx.db.constructionStairWalk.characterId.find(loc.characterId) ||
+      ctx.db.constructionTraversal.characterId.find(loc.characterId)
+    )
+      throw new SenderError(
+        "Stand up and complete traversal before refitting instance",
+      );
+  }
+  if (
+    [...ctx.db.constructionCargoAssembly.by_instance.filter(instance.id)].length
+  )
+    throw new SenderError("Unload cargo assembly before refitting instance");
+
+  const existingDecksBySource = new Map<string, string>();
+  const existingDecks = [
+    ...ctx.db.constructionDeck.by_instance.filter(instance.id),
+  ];
+  for (const d of existingDecks)
+    existingDecksBySource.set(d.sourceDeckId, d.id);
+
+  let plan;
+  try {
+    const snapshot = compileConstruction(blueprint.canonical);
+    const targetDoc = JSON.parse(snapshot.canonical) as ConstructionDocument;
+    if (
+      targetDoc.airlockRoom ||
+      targetDoc.stairRoom ||
+      targetDoc.traversalRoom ||
+      targetDoc.pressureRoom
+    )
+      throw Error("Refit target cannot install native fixture room bindings");
+    assertPrefabSizeClass(targetDoc, currentDoc);
+    const legacyNativeBoundaries =
+      targetDoc.boundaryKit?.revision === "r001";
+    const usedIds = new Set<string>();
+    plan = planConstructionInstance(
+      snapshot,
+      {
+        blueprintRevisionId: blueprint.id,
+        expectedBlueprintSha256: args.expectedBlueprintSha256,
+        sourceDeckId: args.sourceDeckId,
+        bodyRadiusM: 0.3,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: legacyNativeBoundaries ? 0.0625 : 0,
+        partitionHalfWidthM: legacyNativeBoundaries ? 0.0625 : 0,
+        objectCollisionBindings: [],
+      },
+      (kind, sourceId) => {
+        if (kind === "instance" && !usedIds.has(instance.id)) {
+          usedIds.add(instance.id);
+          return instance.id;
+        }
+        if (kind === "deck") {
+          const kept = existingDecksBySource.get(sourceId);
+          if (kept && !usedIds.has(kept)) {
+            usedIds.add(kept);
+            return kept;
+          }
+        }
+        const fresh = ctx.newUuidV4().toString();
+        usedIds.add(fresh);
+        return fresh;
+      },
+    );
+  } catch (e) {
+    throw new SenderError(String(e));
+  }
+
+  const nextRevision = instance.revision + 1n;
+  const nextInstance = {
+    ...instance,
+    blueprintId: blueprint.id,
+    blueprintSha256: blueprint.sha256,
+    name: plan.document.layout.name,
+    revision: nextRevision,
+    documentJson: JSON.stringify(plan.document),
+    idMapJson: JSON.stringify(plan.mappings),
+    spawnDeckId: plan.spawn.deckId,
+    spawnX: plan.spawn.positionM[0],
+    spawnY: plan.spawn.positionM[1],
+  };
+  ctx.db.constructionInstance.id.update(nextInstance);
+
+  // Sync decks atomically (keep stable deck UUIDs for matching source decks).
+  const nextDeckIds = new Set<string>();
+  for (const deck of plan.document.layout.decks) {
+    nextDeckIds.add(deck.id);
+    const source = plan.mappings.decks.find((m) => m.instanceId === deck.id)!;
+    const row = {
+      id: deck.id,
+      instanceId: instance.id,
+      sourceDeckId: source.sourceId,
+      name: deck.name,
+      elevation: deck.elevation / 32,
+      ceiling: deck.ceiling / 32,
+    };
+    if (ctx.db.constructionDeck.id.find(deck.id))
+      ctx.db.constructionDeck.id.update(row);
+    else ctx.db.constructionDeck.insert(row);
+  }
+  for (const oldDeck of existingDecks)
+    if (!nextDeckIds.has(oldDeck.id))
+      ctx.db.constructionDeck.id.delete(oldDeck.id);
+
+  // Rebuild doors for the updated geometry.
+  for (const door of [...ctx.db.constructionDoor.by_instance.filter(instance.id)])
+    ctx.db.constructionDoor.id.delete(door.id);
+  installDoors(ctx, instance.id, plan.document);
+
+  // Keep any visiting owner actor standing on valid geometry after the refit.
+  for (const loc of visitors) {
+    const actor = ctx.db.character.id.find(loc.characterId);
+    if (!actor) continue;
+    const deckKept = nextDeckIds.has(loc.deckId);
+    let safeOnCurrent = false;
+    if (deckKept) {
+      const frame = constructionCollision(ctx, nextInstance, loc.deckId);
+      safeOnCurrent = canOccupyDeck(
+        frame,
+        {
+          shipId: instance.id,
+          deckId: loc.deckId,
+          position: [actor.localX, actor.localY],
+        },
+        0.3,
+      );
+    }
+    if (!safeOnCurrent) {
+      ctx.db.constructionLocation.characterId.update({
+        ...loc,
+        deckId: nextInstance.spawnDeckId,
+        revision: loc.revision + 1n,
+      });
+      commitFlightCharacter(
+        ctx,
+        {
+          ...actor,
+          localX: nextInstance.spawnX,
+          localY: nextInstance.spawnY,
+          sprinting: false,
+        },
+        (row) => ctx.db.character.id.update(row),
+      );
+      clearControls(ctx, actor.id);
+    }
+  }
+  receipt(ctx, op.key, op.request, instance.id, nextRevision);
 }
 export const instanceProjection = t.row("ConstructionInstanceStatus", {
   id: t.string().primaryKey(),
