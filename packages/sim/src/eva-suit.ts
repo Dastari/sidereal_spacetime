@@ -25,6 +25,7 @@ import {
   type MassProperties,
   type Wrench,
 } from "./ifcs";
+import type { WeaponDefinition } from "@sidereal/content/weapons";
 
 type P2 = [number, number];
 const zero = (n: number) => n + 0;
@@ -68,6 +69,132 @@ export const EVA_SUIT = {
   restAngularSpeed: 0.02,
   restHeadingError: 0.004,
 } as const;
+
+/** Provisional lab values for suit life-support resources and vacuum/hypoxia exposure. */
+export const EVA_SUIT_RESOURCES = {
+  maxOxygenLitres: 100,
+  maxPowerJ: 180_000,
+  maxPropellantKg: 10,
+  oxygenRateLps: 0.02,
+  leakOxygenRateLps: 1.5,
+  basePowerW: 25,
+  ifcsPowerW: 40,
+  propellantKgPerNs: 0.0005,
+  minSealIntegrity: 0.25,
+  vacuumDamagePerSec: 15,
+  hypoxiaDamagePerSec: 6,
+  exposureStepMicros: 250_000n,
+} as const;
+
+export interface EvaSuitResources {
+  oxygenLitres: number;
+  powerJ: number;
+  propellantKg: number;
+  helmetSealed: boolean;
+  sealIntegrity: number;
+}
+
+export type EvaExposureKind = "none" | "vacuum" | "hypoxia";
+
+/** Determine environmental exposure while outside a pressurised hull. */
+export function evaExposureKind(input: {
+  suitReady: boolean;
+  helmetSealed: boolean;
+  sealIntegrity: number;
+  oxygenLitres: number;
+  powerJ: number;
+}): EvaExposureKind {
+  const seal = Number.isFinite(input.sealIntegrity) ? input.sealIntegrity : 0;
+  if (
+    !input.suitReady ||
+    !input.helmetSealed ||
+    seal < EVA_SUIT_RESOURCES.minSealIntegrity
+  )
+    return "vacuum";
+  if (
+    !(Number.isFinite(input.oxygenLitres) && input.oxygenLitres > 0) ||
+    !(Number.isFinite(input.powerJ) && input.powerJ > 0)
+  )
+    return "hypoxia";
+  return "none";
+}
+
+/** Advance suit oxygen, power and propellant over `dt` seconds given the tick's nozzle allocation. */
+export function stepEvaSuitResources(
+  current: EvaSuitResources,
+  input: {
+    allocation: EvaSuitAllocation;
+    dt: number;
+    mode: EvaSuitMode;
+    nozzles?: readonly Actuator[];
+  },
+): EvaSuitResources {
+  const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
+  const seal = Math.max(
+    0,
+    Math.min(1, Number.isFinite(current.sealIntegrity) ? current.sealIntegrity : 0),
+  );
+  const oxygenBefore = Math.max(
+    0,
+    Number.isFinite(current.oxygenLitres) ? current.oxygenLitres : 0,
+  );
+  const powerBefore = Math.max(
+    0,
+    Number.isFinite(current.powerJ) ? current.powerJ : 0,
+  );
+  const propBefore = Math.max(
+    0,
+    Number.isFinite(current.propellantKg) ? current.propellantKg : 0,
+  );
+  if (dt === 0)
+    return {
+      oxygenLitres: zero(oxygenBefore),
+      powerJ: zero(powerBefore),
+      propellantKg: zero(propBefore),
+      helmetSealed: current.helmetSealed,
+      sealIntegrity: zero(seal),
+    };
+  const nozzles = input.nozzles ?? EVA_SUIT_NOZZLES;
+  let totalThrustN = 0;
+  for (const t of input.allocation.throttles) {
+    if (!(t.throttle > 0)) continue;
+    const nozzle = nozzles.find((n) => n.id === t.id);
+    if (nozzle) totalThrustN += t.throttle * nozzle.maxThrustN;
+  }
+  const propellantKg = Math.max(
+    0,
+    propBefore - totalThrustN * dt * EVA_SUIT_RESOURCES.propellantKgPerNs,
+  );
+  const ifcsActive =
+    (input.mode === "hold" || totalThrustN > 1e-6) && powerBefore > 0;
+  const powerW =
+    EVA_SUIT_RESOURCES.basePowerW +
+    (ifcsActive ? EVA_SUIT_RESOURCES.ifcsPowerW : 0);
+  const powerJ = Math.max(0, powerBefore - powerW * dt);
+  const o2Rate = current.helmetSealed
+    ? EVA_SUIT_RESOURCES.oxygenRateLps +
+      (1 - seal) * EVA_SUIT_RESOURCES.leakOxygenRateLps
+    : 0;
+  const oxygenLitres = Math.max(0, oxygenBefore - o2Rate * dt);
+  return {
+    oxygenLitres: zero(oxygenLitres),
+    powerJ: zero(powerJ),
+    propellantKg: zero(propellantKg),
+    helmetSealed: current.helmetSealed,
+    sealIntegrity: zero(seal),
+  };
+}
+
+/** Recoil impulse (N·s) imparted to an EVA shooter by a handheld weapon shot. */
+export function evaWeaponRecoilImpulseNs(
+  definition: Pick<WeaponDefinition, "mode" | "shotCost">,
+): number {
+  const mode = definition.mode ?? "beam";
+  if (mode === "melee" || mode === "thrown") return 0;
+  if (!Number.isFinite(definition.shotCost) || definition.shotCost <= 0)
+    return 0;
+  return Math.min(150, definition.shotCost * 2.5);
+}
 
 /**
  * The jetpack nozzles in the body frame. Each pack corner has a longitudinal jet (the front
@@ -219,11 +346,16 @@ export function allocateEvaSuit(
   demand: Wrench,
   mass: MassProperties,
   nozzles: readonly Actuator[] = EVA_SUIT_NOZZLES,
+  availability = 1,
 ): EvaSuitAllocation {
+  const avail = Number.isFinite(availability)
+    ? Math.max(0, Math.min(1, availability))
+    : 0;
   if (
-    Math.abs(demand.fx) < 1e-9 &&
-    Math.abs(demand.fy) < 1e-9 &&
-    Math.abs(demand.torque) < 1e-9
+    avail <= 0 ||
+    (Math.abs(demand.fx) < 1e-9 &&
+      Math.abs(demand.fy) < 1e-9 &&
+      Math.abs(demand.torque) < 1e-9)
   )
     return {
       achieved: { fx: 0, fy: 0, torque: 0 },
@@ -231,7 +363,11 @@ export function allocateEvaSuit(
         .map((n) => ({ id: n.id, throttle: 0 }))
         .sort((a, b) => (a.id < b.id ? -1 : 1)),
     };
-  const r = allocateThrust(nozzles, mass, demand);
+  const scaled =
+    avail < 1
+      ? nozzles.map((n) => ({ ...n, availability: n.availability * avail }))
+      : nozzles;
+  const r = allocateThrust(scaled, mass, demand);
   return { achieved: r.achieved, throttles: r.commands };
 }
 
@@ -247,10 +383,13 @@ export function evaSuitTick(
   intent: EvaSuitIntent,
   mass: MassProperties,
   reference: EvaFrameReference = REST,
+  availability = 1,
 ): EvaSuitTick {
   const allocation = allocateEvaSuit(
     evaSuitDemand(state, intent, mass, reference),
     mass,
+    EVA_SUIT_NOZZLES,
+    availability,
   );
   const f = rot(
     [allocation.achieved.fx, allocation.achieved.fy],

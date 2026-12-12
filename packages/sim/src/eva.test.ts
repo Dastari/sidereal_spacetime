@@ -3,6 +3,8 @@ import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   EVA,
+  castCircleBeam,
+  castEvaHullBeam,
   doorwayCoords,
   evaBodyBlocked,
   evaCaptureShip,
@@ -411,5 +413,92 @@ describe("maglock boots (space-suit boots only, inside ships only)", () => {
       expect(maglockBootsActive({ aboard: true, boots, gravity: false })).toBe(
         false,
       );
+    // Explicit toggle disables active maglock even with suit boots in zero-g.
+    expect(
+      maglockBootsActive({
+        aboard: true,
+        boots: "wardrobe-suit-boots",
+        gravity: false,
+        enabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      maglockBootsActive({
+        aboard: true,
+        boots: "wardrobe-suit-boots",
+        gravity: false,
+        enabled: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("EVA hull and circle raycasts", () => {
+  const still: ShipPose = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+
+  it("stops on solid hull and closed hatches, but passes through open exterior doorways", () => {
+    const outside: [number, number] = [hatch.hatch[0] + 2, hatch.hatch[1]];
+    const closedHit = castEvaHullBeam(
+      model,
+      still,
+      outside,
+      -Math.PI / 2,
+      60,
+      SHUT,
+    );
+    expect(closedHit).toBeDefined();
+    expect(closedHit!.distanceM).toBeCloseTo(2, 3);
+
+    const openHit = castEvaHullBeam(
+      model,
+      still,
+      outside,
+      -Math.PI / 2,
+      60,
+      OPEN,
+    );
+    expect(openHit).toBeDefined();
+    // Skipped the open starboard hatch (2 m away) and hit the far port hull wall instead.
+    expect(openHit!.distanceM).toBeGreaterThan(5);
+
+    // Shooting away from the hull misses.
+    expect(
+      castEvaHullBeam(model, still, outside, Math.PI / 2, 60, SHUT),
+    ).toBeUndefined();
+
+    // Rotated & translated ship pose transforms the ray cleanly.
+    const moved = { x: 40, y: -20, heading: Math.PI / 2 };
+    const origin = shipToWorld(
+      { ...moved, vx: 0, vy: 0, omega: 0 },
+      [hatch.hatch[0] + 2, hatch.hatch[1]],
+    );
+    // Ship rotated +90° CCW: ship -X points world -Y (angle Math.PI).
+    const rotHit = castEvaHullBeam(model, moved, origin, Math.PI, 60, SHUT);
+    expect(rotHit).toBeDefined();
+    expect(rotHit!.distanceM).toBeCloseTo(2, 3);
+  });
+
+  it("raycasts circular obstacles (asteroids/bodies) deterministically", () => {
+    const hit = castCircleBeam([0, 0], 0, 50, [
+      { id: "far", x: 0, y: 30, radius: 3 },
+      { id: "near", x: 0, y: 12, radius: 2 },
+      { id: "off", x: 10, y: 12, radius: 1 },
+      { id: "inside", x: 0, y: 0, radius: 5 },
+    ]);
+    expect(hit).toEqual({
+      id: "near",
+      distanceM: 10,
+      point: [0, 10],
+    });
+    // Tie-breaks by id.
+    const tie = castCircleBeam([0, 0], 0, 50, [
+      { id: "b", x: 0, y: 12, radius: 2 },
+      { id: "a", x: 0, y: 12, radius: 2 },
+    ]);
+    expect(tie?.id).toBe("a");
+    // Out of range returns undefined.
+    expect(
+      castCircleBeam([0, 0], 0, 5, [{ id: "far", x: 0, y: 12, radius: 2 }]),
+    ).toBeUndefined();
   });
 });

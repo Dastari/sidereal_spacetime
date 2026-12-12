@@ -544,6 +544,7 @@ export function stepEvaFree(
   vRef: readonly [number, number] = [0, 0],
   dt: number = EVA.tickSeconds,
   vRefPrevious: readonly [number, number] = vRef,
+  availability = 1,
 ): EvaStep {
   let aRef: P2 = [
     (vRef[0] - vRefPrevious[0]) / dt,
@@ -553,7 +554,13 @@ export function stepEvaFree(
   if (!Number.isFinite(al)) aRef = [0, 0];
   else if (al > EVA.accelLimit)
     aRef = [(aRef[0] * EVA.accelLimit) / al, (aRef[1] * EVA.accelLimit) / al];
-  const tick = evaSuitTick(state, intent, mass, { v: vRef, a: aRef });
+  const tick = evaSuitTick(
+    state,
+    intent,
+    mass,
+    { v: vRef, a: aRef },
+    availability,
+  );
   const h = EVA.subSteps;
   const step = dt / h;
   let { x, y, vx, vy } = state;
@@ -571,12 +578,15 @@ export function stepEvaFree(
     vx = 0;
     vy = 0;
   }
+  const nextState = {
+    x: zero(x),
+    y: zero(y),
+    vx: zero(vx),
+    vy: zero(vy),
+    ...spin,
+  };
   return {
-    state: settle(
-      { x: zero(x), y: zero(y), vx: zero(vx), vy: zero(vy), ...spin },
-      intent,
-      vRef,
-    ),
+    state: availability > 0 ? settle(nextState, intent, vRef) : nextState,
     impactSpeed: 0,
     allocation: tick.allocation,
   };
@@ -595,6 +605,7 @@ export function stepEvaLocal(
   open: OpenEntries,
   mass: MassProperties,
   dt: number = EVA.tickSeconds,
+  availability = 1,
 ): EvaStep {
   const h = EVA.subSteps;
   const step = dt / h;
@@ -614,6 +625,8 @@ export function stepEvaLocal(
     { ...state, x: p[0], y: p[1], vx: v[0], vy: v[1] },
     intent,
     mass,
+    undefined,
+    availability,
   );
   for (let i = 0; i < h; i++) {
     v = [v[0] + tick.linear[0] * step, v[1] + tick.linear[1] * step];
@@ -624,12 +637,15 @@ export function stepEvaLocal(
     p = moved.point;
   }
   const spin = integrateSpin(state.heading, state.omega, tick.angular, dt, h);
+  const nextState = {
+    x: zero(p[0]),
+    y: zero(p[1]),
+    vx: zero(v[0]),
+    vy: zero(v[1]),
+    ...spin,
+  };
   return {
-    state: settle(
-      { x: zero(p[0]), y: zero(p[1]), vx: zero(v[0]), vy: zero(v[1]), ...spin },
-      intent,
-      [0, 0],
-    ),
+    state: availability > 0 ? settle(nextState, intent, [0, 0]) : nextState,
     impactSpeed,
     allocation: tick.allocation,
   };
@@ -786,6 +802,141 @@ export function evaWorldContact(
   };
 }
 
+// ------------------------------------------------------------------ EVA combat raycasts
+
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
+
+function raySegmentHit(o: P2, d: P2, a: P2, b: P2): number | undefined {
+  const e0 = b[0] - a[0],
+    e1 = b[1] - a[1];
+  const den = d[0] * e1 - d[1] * e0;
+  if (Math.abs(den) < 1e-12) return undefined;
+  const w0 = a[0] - o[0],
+    w1 = a[1] - o[1];
+  const t = (w0 * e1 - w1 * e0) / den;
+  const u = (w0 * d[1] - w1 * d[0]) / den;
+  return t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? t : undefined;
+}
+
+function inOpenDoorwaySpan(
+  model: EvaShipModel,
+  p: readonly [number, number],
+  open: OpenEntries,
+): boolean {
+  if (!open.size) return false;
+  for (const e of model.entries) {
+    if (!open.has(e.id)) continue;
+    const c = doorwayCoords(e, p);
+    if (
+      Math.abs(c.along) <= (e.clearHalfM ?? EVA.doorwayHalfM) + 1e-6 &&
+      Math.abs(c.depth) <= 0.1
+    )
+      return true;
+  }
+  return false;
+}
+
+export interface EvaBeamObstacleHit {
+  distanceM: number;
+  point: P2;
+}
+
+/**
+ * Planar raycast in the world frame against one ship's hull outlines (outer + holes), skipping
+ * hits inside the clear span of an OPEN exterior doorway. Aim angle 0 = +y, `atan2(dx, dy)`.
+ */
+export function castEvaHullBeam(
+  model: EvaShipModel,
+  pose: Pick<ShipPose, "x" | "y" | "heading">,
+  origin: readonly [number, number],
+  angle: number,
+  rangeM: number,
+  open: OpenEntries = new Set(),
+): EvaBeamObstacleHit | undefined {
+  if (
+    ![origin[0], origin[1], pose.x, pose.y, pose.heading, angle, rangeM].every(
+      Number.isFinite,
+    ) ||
+    !(rangeM > 0)
+  )
+    return undefined;
+  const wo: P2 = [origin[0], origin[1]];
+  if (Math.hypot(pose.x - wo[0], pose.y - wo[1]) > rangeM + model.radiusM + 1)
+    return undefined;
+  const wd: P2 = [Math.sin(angle), Math.cos(angle)];
+  const lo = rotate([wo[0] - pose.x, wo[1] - pose.y], -pose.heading);
+  const ld = rotate(wd, -pose.heading);
+  let best: number | undefined;
+  for (const part of model.hull)
+    for (const loop of [part.outline.outer, ...part.outline.holes])
+      for (let i = 0; i < loop.length; i++) {
+        const t = raySegmentHit(lo, ld, loop[i], loop[(i + 1) % loop.length]);
+        if (t === undefined || t > rangeM || (best !== undefined && t >= best))
+          continue;
+        const localHit: P2 = [lo[0] + ld[0] * t, lo[1] + ld[1] * t];
+        if (inOpenDoorwaySpan(model, localHit, open)) continue;
+        best = t;
+      }
+  if (best === undefined) return undefined;
+  return {
+    distanceM: round6(best),
+    point: [round6(wo[0] + wd[0] * best), round6(wo[1] + wd[1] * best)],
+  };
+}
+
+export interface CircleBeamTarget {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * First circular obstacle (asteroid or celestial body) reached by a planar ray along `angle`
+ * (0 = +y) within `maxDistanceM`. Circles containing the origin are skipped.
+ */
+export function castCircleBeam(
+  origin: readonly [number, number],
+  angle: number,
+  maxDistanceM: number,
+  circles: readonly CircleBeamTarget[],
+): { id: string; distanceM: number; point: P2 } | undefined {
+  if (
+    ![origin[0], origin[1], angle, maxDistanceM].every(Number.isFinite) ||
+    !(maxDistanceM > 0)
+  )
+    return undefined;
+  const d: P2 = [Math.sin(angle), Math.cos(angle)];
+  let best: { id: string; t: number } | undefined;
+  for (const circle of circles) {
+    if (
+      ![circle.x, circle.y, circle.radius].every(Number.isFinite) ||
+      !(circle.radius > 0)
+    )
+      continue;
+    const ox = origin[0] - circle.x;
+    const oy = origin[1] - circle.y;
+    const c = ox * ox + oy * oy - circle.radius * circle.radius;
+    if (c <= 0) continue;
+    const b = ox * d[0] + oy * d[1];
+    const disc = b * b - c;
+    if (disc < 0) continue;
+    const t = -b - Math.sqrt(disc);
+    if (t < 0 || t > maxDistanceM) continue;
+    if (!best || t < best.t || (t === best.t && circle.id < best.id))
+      best = { id: circle.id, t };
+  }
+  if (!best) return undefined;
+  return {
+    id: best.id,
+    distanceM: round6(best.t),
+    point: [
+      round6(origin[0] + d[0] * best.t),
+      round6(origin[1] + d[1] * best.t),
+    ],
+  };
+}
+
 // ------------------------------------------------------------------ maglock boots
 
 /**
@@ -798,10 +949,17 @@ export function maglockBootsActive(input: {
   aboard: boolean;
   /** Equipped boots (wardrobe or inventory definition id), if any. */
   boots: string | null | undefined;
-  /** Interior gravity of the ship at the wearer (prefab ships have no gravity model yet: on). */
+  /** Interior gravity of the ship at the wearer. */
   gravity: boolean;
+  /** Whether the wearer has maglock boots enabled (defaults to true). */
+  enabled?: boolean;
 }): boolean {
-  return input.aboard && !input.gravity && isMaglockBoots(input.boots);
+  return (
+    input.aboard &&
+    !input.gravity &&
+    (input.enabled ?? true) &&
+    isMaglockBoots(input.boots)
+  );
 }
 /** Whether the wearer's boots are space-suit mag boots at all (inventory/HUD). */
 export const hasMaglockBoots = (boots: string | null | undefined) =>
