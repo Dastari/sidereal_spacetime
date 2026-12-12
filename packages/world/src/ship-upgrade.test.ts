@@ -666,6 +666,23 @@ test("refuses unsafe upgrades and changes nothing", HEAVY, () => {
     () => f.db.character.id.delete("passenger"),
     "other characters are aboard",
   );
+  refused(
+    () =>
+      f.db.shipInventoryGrant.insert({
+        id: `${shipId}:guest:inventory.transfer`,
+        shipId,
+        owner: Identity.fromString(OWNER),
+        granteeId: "guest",
+        granteeOwner: Identity.fromString("07".repeat(32)),
+        capability: "inventory.transfer",
+        expiresMicros: 999_000_000n,
+        revoked: false,
+        revision: 1n,
+      }),
+    () =>
+      f.db.shipInventoryGrant.id.delete(`${shipId}:guest:inventory.transfer`),
+    "shipInventoryGrant",
+  );
   // Only the deployment operator may upgrade.
   f.as(OWNER);
   expect(() =>

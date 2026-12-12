@@ -223,6 +223,7 @@ function fixture() {
         x: (i % 7) * 2,
         y: Math.floor(i / 7),
         rotated: true,
+        quantity: 1,
         characterId: "",
       });
       membership.set(id, {

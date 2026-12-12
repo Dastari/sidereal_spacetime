@@ -883,3 +883,35 @@ test("operator assigns the owner-picked Wren prefab: owned ship, active access, 
   ).toEqual(personalA);
   expect(f.db.ship.rows).toHaveLength(1);
 });
+
+test("ship wipe archives and deletes shipInventoryGrant rows with other ship-scoped tables", () => {
+  const { f, a } = seeded();
+  const grantId = `${a.actor.shipId}:guest:inventory.transfer`;
+  f.db.shipInventoryGrant.insert({
+    id: grantId,
+    shipId: a.actor.shipId,
+    owner: Identity.fromString(OWNER_A),
+    granteeId: "guest",
+    granteeOwner: Identity.fromString(OWNER_B),
+    capability: "inventory.transfer",
+    expiresMicros: 999_000_000n,
+    revoked: false,
+    revision: 1n,
+  });
+  f.as(SHIP_OPERATOR);
+  wipePlayerShips(f.ctx, {
+    operationId: "wipe-grants-0001",
+    dryRun: false,
+    expectedShips: 2,
+    expectedInstances: 3,
+    expectedCharacters: 2,
+  });
+  expect(f.db.shipInventoryGrant.rows).toHaveLength(0);
+  expect(
+    f.db.shipWipeArchive.rows.some(
+      (r: Row) =>
+        r.operationId === "wipe-grants-0001" &&
+        r.tableName === "shipInventoryGrant",
+    ),
+  ).toBe(true);
+});
