@@ -800,11 +800,13 @@ export function volumeGeometry(volume: PrefabVolume): VolumeGeometry {
     xs.push(t.x, t.x + w);
     ys.push(t.y, t.y + h);
   }
+  const zOff = volume.deck * G.deck.pitchTexels;
+  const baseZ = G.heightClasses[volume.height].z;
   return {
     volume,
     outline,
     islands: u.outers.length,
-    z: [...G.heightClasses[volume.height].z] as [number, number],
+    z: [baseZ[0] + zOff, baseZ[1] + zOff],
     area:
       u.outers.reduce((s, o) => s + outlineArea({ outer: o, holes: [] }), 0) -
       (outline
@@ -832,10 +834,14 @@ export function prefabBounds(
   ];
 }
 
-/** Ship origin used by rendering and authority: centre of the structure bounding box. */
+/** Ship origin used by rendering and authority: centre of deck 0's structure bounding box
+ * (keeps deck-0 ship-local coordinates invariant when upper decks are stacked). */
 export function prefabOrigin(doc: ShipPrefabDocumentV1): [number, number] {
   if (isWayfarerGameplay(doc)) return [0, 0];
-  const [x0, y0, x1, y1] = prefabBounds(doc.volumes.map(volumeGeometry));
+  const deck0 = doc.volumes.filter((v) => v.deck === 0);
+  const [x0, y0, x1, y1] = prefabBounds(
+    (deck0.length ? deck0 : doc.volumes).map(volumeGeometry),
+  );
   return [(x0 + x1) / 2, (y0 + y1) / 2];
 }
 
@@ -1338,6 +1344,7 @@ export interface DerivedInterior {
 export function canopySegments(
   doc: ShipPrefabDocumentV1,
   loop: readonly Pt[],
+  deck = 0,
 ): [Pt, Pt][] {
   const out: [Pt, Pt][] = [];
   const at = (p: readonly number[]) =>
@@ -1345,7 +1352,7 @@ export function canopySegments(
       (q) => Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6,
     );
   for (const e of doc.edges) {
-    if (!G.edgeTypes[e.type]?.exterior) continue;
+    if (e.deck !== deck || !G.edgeTypes[e.type]?.exterior) continue;
     const ia = at(e.a);
     const ib = at(e.b);
     if (ia < 0 || ib < 0 || ia === ib) continue;
@@ -1482,7 +1489,7 @@ export function deriveInterior(
 
   // Exterior walls along the outline (outer + holes), inward. Canopy runs are glazed and seal.
   const glassRuns = [outline.outer, ...outline.holes].flatMap((loop) =>
-    canopySegments(doc, loop),
+    canopySegments(doc, loop, deck),
   );
   const glass = {
     has: (a: Pt, b: Pt) =>
@@ -1648,8 +1655,9 @@ export function deriveInterior(
       exterior,
     };
   });
-  // Edge mounts (exterior airlocks, cargo doors) open the exterior wall they sit on.
-  for (const m of doc.mounts) {
+  // Edge mounts (exterior airlocks, cargo doors) open the exterior wall they sit on (deck 0).
+  if (deck === 0)
+    for (const m of doc.mounts) {
     if (m.attach !== "edge" || !m.normal) continue;
     const spec = catalog?.get(m.component);
     const width = spec ? Math.max(1, spec.cells[0]) : 2;
@@ -1851,8 +1859,8 @@ export function deriveInterior(
     rooms: rs,
   }));
 
-  // A pilot console component (station "pilot") overrides the derived seat socket.
-  if (catalog)
+  // A pilot console component (station "pilot") overrides the derived seat socket (deck 0).
+  if (deck === 0 && catalog)
     for (const m of doc.mounts) {
       if (m.attach !== "interior") continue;
       const spec = catalog.get(m.component);
@@ -1869,11 +1877,12 @@ export function deriveInterior(
   // it (the engineering reactor socket under a mounted reactor, the quarters bunk under a bunk
   // module, the command console under a helm). Every consumer (dresser, collision, stats) sees
   // the same set, so nothing is drawn or counted twice.
-  const moduleRects = catalog
-    ? doc.mounts
-        .filter((m) => m.attach === "interior" && catalog.get(m.component))
-        .map((m) => placeMount(m, catalog.get(m.component), []).rect)
-    : [];
+  const moduleRects =
+    deck === 0 && catalog
+      ? doc.mounts
+          .filter((m) => m.attach === "interior" && catalog.get(m.component))
+          .map((m) => placeMount(m, catalog.get(m.component), []).rect)
+      : [];
   // Hand-placed storage fixtures stand exactly where authored: never dropped under a module or
   // nudged (validateShipPrefab reports one that blocks a door, button or module). Room-type
   // furniture gives way to them.
@@ -2338,9 +2347,22 @@ export function validateMount(
   return issues;
 }
 
+export interface ValidateShipPrefabOptions {
+  /** Allow contiguous multi-deck drafts (0..7) without emitting `decks.launch`. */
+  allowMultiDeck?: boolean;
+}
+
+export function validateShipPrefabDraft(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): PrefabIssue[] {
+  return validateShipPrefab(doc, catalog, { allowMultiDeck: true });
+}
+
 export function validateShipPrefab(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  options?: ValidateShipPrefabOptions,
 ): PrefabIssue[] {
   if (isWayfarerGameplay(doc)) {
     try {
@@ -2355,6 +2377,15 @@ export function validateShipPrefab(
         },
       ];
     }
+    if (doc.decks.length !== 1 || doc.decks[0].index !== 0)
+      return [
+        {
+          severity: "error",
+          code: "decks.launch",
+          message: "Authored gameplay ships have exactly one deck (index 0)",
+          ref: { kind: "document" },
+        },
+      ];
     if (!/^ship-components-v1@4(?:\+[0-9a-f]{16})?$/.test(catalog.revision))
       return [
         {
@@ -2383,7 +2414,27 @@ export function validateShipPrefab(
   ) => issues.push({ severity, code, message, ref });
   const size = G.blueprintSizeClasses[doc.sizeClass];
   const docRef = { kind: "document" as const };
-  if (doc.decks.length !== 1 || doc.decks[0].index !== 0)
+  const sortedDecks = [...doc.decks].sort((a, b) => a.index - b.index);
+  const deckIndices = new Set<number>();
+  let decksContiguous = sortedDecks.length > 0 && sortedDecks.length <= 8;
+  for (let i = 0; i < sortedDecks.length; i++) {
+    const idx = sortedDecks[i].index;
+    if (deckIndices.has(idx) || idx !== i) decksContiguous = false;
+    deckIndices.add(idx);
+  }
+  if (!sortedDecks.length)
+    push("error", "decks.empty", "A ship needs at least one deck (index 0)", docRef);
+  else if (!decksContiguous)
+    push(
+      "error",
+      "decks.contiguous",
+      "Decks must have unique contiguous indices starting at 0",
+      docRef,
+    );
+  if (
+    !options?.allowMultiDeck &&
+    (doc.decks.length !== 1 || doc.decks[0].index !== 0)
+  )
     push(
       "error",
       "decks.launch",
@@ -2391,7 +2442,7 @@ export function validateShipPrefab(
       docRef,
     );
   const geoms = doc.volumes.map(volumeGeometry);
-  if (!doc.volumes.some((v) => v.kind === "hull"))
+  if (!doc.volumes.some((v) => v.kind === "hull" && v.deck === 0))
     push(
       "error",
       "volumes.none",
@@ -2412,8 +2463,13 @@ export function validateShipPrefab(
         `${v.height} is not a ${v.kind} height class`,
         ref,
       );
-    if (v.deck !== 0)
-      push("error", "volume.deck", "Launch ships use deck 0 only", ref);
+    if (!deckIndices.has(v.deck))
+      push(
+        "error",
+        "volume.deck",
+        `Volume ${v.id} references undeclared deck ${v.deck}`,
+        ref,
+      );
     if (g.islands > 1)
       push(
         "error",
@@ -2427,6 +2483,38 @@ export function validateShipPrefab(
         id: v.id,
         tile: j,
       });
+  }
+  const deckVols = new Map<number, VolumeGeometry | null>();
+  const deckCellSets = new Map<number, Set<string>>();
+  for (const d of sortedDecks) {
+    const dv = deckVolume(doc, d.index);
+    deckVols.set(d.index, dv);
+    if (dv?.outline) {
+      deckCellSets.set(
+        d.index,
+        new Set(fullCells(dv.outline).map(([x, y]) => `${x},${y}`)),
+      );
+    }
+    if (d.index > 0) {
+      if (!dv?.outline)
+        push(
+          "error",
+          "deck.no-hull",
+          `Deck ${d.index} (${d.name}) needs a walkable deck-class hull volume`,
+          docRef,
+        );
+      else {
+        const below = deckCellSets.get(d.index - 1);
+        const here = deckCellSets.get(d.index);
+        if (below && here && ![...here].some((c) => below.has(c)))
+          push(
+            "error",
+            "deck.unsupported",
+            `Deck ${d.index} (${d.name}) must overlap deck ${d.index - 1} vertically`,
+            docRef,
+          );
+      }
+    }
   }
   const [bx0, by0, bx1, by1] = prefabBounds(geoms);
   if (bx1 - bx0 > size.maxCells[0] || by1 - by0 > size.maxCells[1])
@@ -2452,11 +2540,20 @@ export function validateShipPrefab(
       docRef,
     );
 
-  // Rooms.
-  const deck = deckVolume(doc, 0);
-  const claimed = new Map<string, string>();
+  // Rooms (validated per deck).
+  const claimedByDeck = new Map<number, Map<string, string>>();
   for (const room of doc.rooms) {
     const ref = { kind: "room" as const, id: room.id };
+    if (!deckIndices.has(room.deck)) {
+      push(
+        "error",
+        "room.deck",
+        `${room.label} references undeclared deck ${room.deck}`,
+        ref,
+      );
+      continue;
+    }
+    const deck = deckVols.get(room.deck);
     if (!deck?.outline) {
       push(
         "error",
@@ -2465,6 +2562,11 @@ export function validateShipPrefab(
         ref,
       );
       continue;
+    }
+    let claimed = claimedByDeck.get(room.deck);
+    if (!claimed) {
+      claimed = new Map<string, string>();
+      claimedByDeck.set(room.deck, claimed);
     }
     const cells = roomCells(room, deck.outline);
     if (!cells.length)
@@ -2501,157 +2603,178 @@ export function validateShipPrefab(
     else if (Math.min(x1 - x0, y1 - y0) < 2 && room.type !== "cockpit")
       push("warning", "room.narrow", `${room.label} is under 2 m wide`, ref);
   }
-  if (!doc.rooms.some((r) => G.roomTypes[r.type].control))
+  const control = doc.rooms.find(
+    (r) => r.deck === 0 && G.roomTypes[r.type].control,
+  );
+  if (!control)
     push(
       "error",
       "rooms.control",
-      "A ship needs a bridge or cockpit room for its pilot station",
+      "A ship needs a bridge or cockpit room on deck 0 for its pilot station",
       docRef,
     );
 
-  // Edges.
-  const interior = deriveInterior(doc, 0, catalog);
-  const partitionKeys = new Set(interior.partitions.map((p) => ekey(p.a, p.b)));
-  const exteriorKeys = new Set(
-    [...interior.exteriorWalls].map((p) => ekey(p.a, p.b)),
-  );
-  for (const d of interior.doors)
-    if (d.exterior)
-      for (const [a, b] of unitSegments(d.a, d.b)) exteriorKeys.add(ekey(a, b));
-  const roomEdgeKeys = new Set<string>();
-  if (deck?.outline)
-    for (const room of doc.rooms)
-      for (const [x, y] of roomCells(room, deck.outline))
-        for (const [a, b] of [
-          [
-            [x, y],
-            [x + 1, y],
-          ],
-          [
-            [x, y + 1],
-            [x + 1, y + 1],
-          ],
-          [
-            [x, y],
-            [x, y + 1],
-          ],
-          [
-            [x + 1, y],
-            [x + 1, y + 1],
-          ],
-        ] as [Pt, Pt][])
-          roomEdgeKeys.add(ekey(a, b));
-  const edgeClaims = new Map<string, string>();
-  const outerLoop = deck?.outline ? ccw(deck.outline.outer) : [];
-  for (const e of doc.edges) {
-    const ref = { kind: "edge" as const, id: e.id };
-    const spec = G.edgeTypes[e.type];
-    if (spec.exterior) {
-      // Canopy runs follow the hull outline between two of its vertices (any direction).
-      const on = (p: readonly number[]) =>
-        outerLoop.some(
-          (q) => Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6,
-        );
-      if (!on(e.a) || !on(e.b) || (e.a[0] === e.b[0] && e.a[1] === e.b[1]))
-        push(
-          "error",
-          "edge.canopy-placement",
-          `${spec.label} must run along the deck hull outline between two of its vertices`,
-          ref,
-        );
-      continue;
-    }
-    const segs = unitSegments(e.a, e.b);
-    if (spec.door && segs.length !== 2)
-      push(
-        "error",
-        "edge.door-module",
-        "Doors span exactly two cells (2 m module)",
-        ref,
-      );
-    for (const [a, b] of segs) {
-      const k = ekey(a, b);
-      if (edgeClaims.has(k))
-        push(
-          "error",
-          "edge.overlap",
-          `Overlaps edge ${edgeClaims.get(k)}`,
-          ref,
-        );
-      edgeClaims.set(k, e.id);
-    }
-    const allExterior = segs.every(([a, b]) => exteriorKeys.has(ekey(a, b)));
-    const onRooms = segs.every(
-      ([a, b]) => roomEdgeKeys.has(ekey(a, b)) && !exteriorKeys.has(ekey(a, b)),
+  // Edges and per-deck interiors.
+  const interiorsByDeck = new Map<number, DerivedInterior>();
+  for (const d of sortedDecks) {
+    const deck = deckVols.get(d.index);
+    const interior = deriveInterior(doc, d.index, catalog);
+    interiorsByDeck.set(d.index, interior);
+    const partitionKeys = new Set(interior.partitions.map((p) => ekey(p.a, p.b)));
+    const exteriorKeys = new Set(
+      [...interior.exteriorWalls].map((p) => ekey(p.a, p.b)),
     );
-    if (allExterior)
-      push(
-        "error",
-        "edge.exterior",
-        "Exterior openings are edge mounts (airlock or cargo-door components), not edges",
-        ref,
-      );
-    else if (!onRooms)
-      push(
-        "error",
-        "edge.placement",
-        `${spec.label} must lie on room boundaries inside the hull`,
-        ref,
-      );
-    if (
-      !spec.door &&
-      !allExterior &&
-      onRooms &&
-      !segs.every(
-        ([a, b]) => partitionKeys.has(ekey(a, b)) || e.type === "open",
-      )
-    )
-      push(
-        "warning",
-        "edge.inside-room",
-        `${spec.label} lies inside one room`,
-        ref,
-      );
-  }
-  // Traversal: every room reachable from the control room through doors/open edges.
-  const control = doc.rooms.find((r) => G.roomTypes[r.type].control);
-  if (control && deck?.outline) {
-    const adj = new Map<string, Set<string>>();
-    const link = (a: string | null, b: string | null) => {
-      if (!a || !b || a === b) return;
-      if (!adj.has(a)) adj.set(a, new Set());
-      if (!adj.has(b)) adj.set(b, new Set());
-      adj.get(a)!.add(b);
-      adj.get(b)!.add(a);
-    };
-    for (const d of interior.doors) link(d.rooms[0], d.rooms[1]);
-    for (const e of doc.edges)
-      if (e.type === "open")
-        for (const [a, b] of unitSegments(e.a, e.b)) {
-          const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-          const n: Pt = a[1] === b[1] ? [0, 0.5] : [0.5, 0];
-          const at = (x: number, y: number) =>
-            claimed.get(`${Math.floor(x)},${Math.floor(y)}`) ?? null;
-          link(
-            at(mid[0] + n[0], mid[1] + n[1]),
-            at(mid[0] - n[0], mid[1] - n[1]),
+    for (const dr of interior.doors)
+      if (dr.exterior)
+        for (const [a, b] of unitSegments(dr.a, dr.b))
+          exteriorKeys.add(ekey(a, b));
+    const roomEdgeKeys = new Set<string>();
+    const deckRooms = doc.rooms.filter((r) => r.deck === d.index);
+    if (deck?.outline)
+      for (const room of deckRooms)
+        for (const [x, y] of roomCells(room, deck.outline))
+          for (const [a, b] of [
+            [
+              [x, y],
+              [x + 1, y],
+            ],
+            [
+              [x, y + 1],
+              [x + 1, y + 1],
+            ],
+            [
+              [x, y],
+              [x, y + 1],
+            ],
+            [
+              [x + 1, y],
+              [x + 1, y + 1],
+            ],
+          ] as [Pt, Pt][])
+            roomEdgeKeys.add(ekey(a, b));
+    const edgeClaims = new Map<string, string>();
+    const outerLoop = deck?.outline ? ccw(deck.outline.outer) : [];
+    const deckEdges = doc.edges.filter((e) => e.deck === d.index);
+    for (const e of deckEdges) {
+      const ref = { kind: "edge" as const, id: e.id };
+      const spec = G.edgeTypes[e.type];
+      if (spec.exterior) {
+        // Canopy runs follow the hull outline between two of its vertices (any direction).
+        const on = (p: readonly number[]) =>
+          outerLoop.some(
+            (q) => Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6,
           );
-        }
-    const seen = new Set([control.id]);
-    const queue = [control.id];
-    while (queue.length)
-      for (const n of adj.get(queue.shift()!) ?? [])
-        if (!seen.has(n)) (seen.add(n), queue.push(n));
-    for (const r of doc.rooms)
-      if (!seen.has(r.id))
+        if (!on(e.a) || !on(e.b) || (e.a[0] === e.b[0] && e.a[1] === e.b[1]))
+          push(
+            "error",
+            "edge.canopy-placement",
+            `${spec.label} must run along the deck hull outline between two of its vertices`,
+            ref,
+          );
+        continue;
+      }
+      const segs = unitSegments(e.a, e.b);
+      if (spec.door && segs.length !== 2)
+        push(
+          "error",
+          "edge.door-module",
+          "Doors span exactly two cells (2 m module)",
+          ref,
+        );
+      for (const [a, b] of segs) {
+        const k = ekey(a, b);
+        if (edgeClaims.has(k))
+          push(
+            "error",
+            "edge.overlap",
+            `Overlaps edge ${edgeClaims.get(k)}`,
+            ref,
+          );
+        edgeClaims.set(k, e.id);
+      }
+      const allExterior = segs.every(([a, b]) => exteriorKeys.has(ekey(a, b)));
+      const onRooms = segs.every(
+        ([a, b]) => roomEdgeKeys.has(ekey(a, b)) && !exteriorKeys.has(ekey(a, b)),
+      );
+      if (allExterior)
+        push(
+          "error",
+          "edge.exterior",
+          "Exterior openings are edge mounts (airlock or cargo-door components), not edges",
+          ref,
+        );
+      else if (!onRooms)
+        push(
+          "error",
+          "edge.placement",
+          `${spec.label} must lie on room boundaries inside the hull`,
+          ref,
+        );
+      if (
+        !spec.door &&
+        !allExterior &&
+        onRooms &&
+        !segs.every(
+          ([a, b]) => partitionKeys.has(ekey(a, b)) || e.type === "open",
+        )
+      )
         push(
           "warning",
-          "room.unreachable",
-          `${r.label} cannot be reached from ${control.label}`,
-          { kind: "room", id: r.id },
+          "edge.inside-room",
+          `${spec.label} lies inside one room`,
+          ref,
         );
+    }
+    // Traversal: every room on this deck reachable from its anchor room (control on deck 0).
+    const anchor = d.index === 0 ? control : deckRooms[0];
+    const claimed = claimedByDeck.get(d.index);
+    if (anchor && deck?.outline && claimed) {
+      const adj = new Map<string, Set<string>>();
+      const link = (a: string | null, b: string | null) => {
+        if (!a || !b || a === b) return;
+        if (!adj.has(a)) adj.set(a, new Set());
+        if (!adj.has(b)) adj.set(b, new Set());
+        adj.get(a)!.add(b);
+        adj.get(b)!.add(a);
+      };
+      for (const dr of interior.doors) link(dr.rooms[0], dr.rooms[1]);
+      for (const e of deckEdges)
+        if (e.type === "open")
+          for (const [a, b] of unitSegments(e.a, e.b)) {
+            const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const n: Pt = a[1] === b[1] ? [0, 0.5] : [0.5, 0];
+            const at = (x: number, y: number) =>
+              claimed.get(`${Math.floor(x)},${Math.floor(y)}`) ?? null;
+            link(
+              at(mid[0] + n[0], mid[1] + n[1]),
+              at(mid[0] - n[0], mid[1] - n[1]),
+            );
+          }
+      const seen = new Set([anchor.id]);
+      const queue = [anchor.id];
+      while (queue.length)
+        for (const n of adj.get(queue.shift()!) ?? [])
+          if (!seen.has(n)) (seen.add(n), queue.push(n));
+      for (const r of deckRooms)
+        if (!seen.has(r.id))
+          push(
+            "warning",
+            "room.unreachable",
+            `${r.label} cannot be reached from ${anchor.label}`,
+            { kind: "room", id: r.id },
+          );
+    }
   }
-  if (control && !interior.station)
+  for (const e of doc.edges)
+    if (!deckIndices.has(e.deck))
+      push(
+        "error",
+        "edge.deck",
+        `Edge ${e.id} references undeclared deck ${e.deck}`,
+        { kind: "edge", id: e.id },
+      );
+  const interior = interiorsByDeck.get(0);
+  if (control && !interior?.station)
     push(
       "error",
       "rooms.station",
@@ -2659,14 +2782,52 @@ export function validateShipPrefab(
       { kind: "room", id: control.id },
     );
 
-  // Mounts and skylights.
-  for (const m of doc.mounts)
-    issues.push(...validateMount(doc, m, catalog, geoms));
-  for (const t of doc.mountTiles ?? [])
-    issues.push(...validateMountTile(doc, t, catalog, geoms));
+  // Mounts and skylights (anchored to deck 0; upper-deck volumes must not obstruct roof clearance).
+  const deck0Geoms = geoms.filter((g) => g.volume.deck === 0);
+  const upperGeoms = geoms.filter((g) => g.volume.deck > 0 && g.outline);
+  const coveredByUpperDeck = (rect: readonly [number, number, number, number]) => {
+    if (!upperGeoms.length) return false;
+    const [x0, y0, x1, y1] = rect;
+    const dx = Math.min(0.1, (x1 - x0) / 4);
+    const dy = Math.min(0.1, (y1 - y0) / 4);
+    const pts: Pt[] = [
+      [(x0 + x1) / 2, (y0 + y1) / 2],
+      [x0 + dx, y0 + dy],
+      [x1 - dx, y0 + dy],
+      [x0 + dx, y1 - dy],
+      [x1 - dx, y1 - dy],
+    ];
+    return upperGeoms.some((g) =>
+      pts.some(([px, py]) => insideOutline(g.outline!, px, py)),
+    );
+  };
+  for (const m of doc.mounts) {
+    issues.push(...validateMount(doc, m, catalog, deck0Geoms));
+    if (m.attach === "top" && m.tile === undefined) {
+      const mp = placeMount(m, catalog.get(m.component), deck0Geoms, doc);
+      if (coveredByUpperDeck(mp.rect))
+        push(
+          "error",
+          "mount.roof-blocked",
+          `Roof mount ${m.id} is obstructed by an upper deck`,
+          { kind: "mount", id: m.id },
+        );
+    }
+  }
+  for (const t of doc.mountTiles ?? []) {
+    issues.push(...validateMountTile(doc, t, catalog, deck0Geoms));
+    const tp = placeMountTile(t, deck0Geoms);
+    if (coveredByUpperDeck(tp.rect))
+      push(
+        "error",
+        "mount-tile.roof-blocked",
+        `Roof mount tile ${t.id} is obstructed by an upper deck`,
+        { kind: "tile", id: t.id },
+      );
+  }
   for (const s of doc.skylights) {
     const ref = { kind: "skylight" as const, id: s.id };
-    const hostOk = geoms.some(
+    const hostOk = deck0Geoms.some(
       (g) =>
         g.outline &&
         g.volume.kind === "hull" &&
@@ -2684,6 +2845,15 @@ export function validateShipPrefab(
         "error",
         "skylight.off-roof",
         "Skylights sit fully on a hull roof",
+        ref,
+      );
+    else if (
+      coveredByUpperDeck([s.at[0], s.at[1], s.at[0] + s.size[0], s.at[1] + s.size[1]])
+    )
+      push(
+        "error",
+        "skylight.roof-blocked",
+        "Skylights cannot sit underneath an upper deck",
         ref,
       );
   }
@@ -3156,16 +3326,24 @@ export function prefabStats(
     structureMassKg +=
       g.area * G.heightClasses[g.volume.height].massPerM2 * 1000;
   }
-  const interior = deriveInterior(doc, 0, catalog);
-  const deckAreaM2 = interior.floors.reduce(
-    (sum, floor) =>
-      sum + (floor.extentM ? floor.extentM[0] * floor.extentM[1] : 1),
+  const interiors = [...doc.decks]
+    .sort((a, b) => a.index - b.index)
+    .map((d) => deriveInterior(doc, d.index, catalog));
+  const deckAreaM2 = interiors.reduce(
+    (total, interior) =>
+      total +
+      interior.floors.reduce(
+        (sum, floor) =>
+          sum + (floor.extentM ? floor.extentM[0] * floor.extentM[1] : 1),
+        0,
+      ),
     0,
   );
   structureMassKg += deckAreaM2 * FLOOR_KG_PER_M2;
-  structureMassKg +=
-    (interior.partitions.length + interior.exteriorWalls.length) *
-    WALL_KG_PER_M;
+  for (const interior of interiors)
+    structureMassKg +=
+      (interior.partitions.length + interior.exteriorWalls.length) *
+      WALL_KG_PER_M;
   const mountsBySize: Record<MountSizeId, number> = {
     SM: 0,
     MD: 0,
@@ -3207,9 +3385,12 @@ export function prefabStats(
     hg += ts.heatKw * 1000;
   }
   const massKg = structureMassKg + componentMassKg;
-  const bunks = interior.sockets.filter((s) =>
-    s.designId.endsWith("crew-bunk"),
-  ).length;
+  const bunks = interiors.reduce(
+    (sum, interior) =>
+      sum +
+      interior.sockets.filter((s) => s.designId.endsWith("crew-bunk")).length,
+    0,
+  );
   return {
     lengthM: x1 - x0,
     beamM: y1 - y0,
@@ -3232,9 +3413,14 @@ export function prefabStats(
     mountsByCategory,
     mountTiles,
     crew: Math.max(1, berths + bunks * 2),
-    cargoCells: interior.floors.filter(
-      (f) => doc.rooms.find((r) => r.id === f.room)?.type === "cargo",
-    ).length,
+    cargoCells: interiors.reduce(
+      (sum, interior) =>
+        sum +
+        interior.floors.filter(
+          (f) => doc.rooms.find((r) => r.id === f.room)?.type === "cargo",
+        ).length,
+      0,
+    ),
   };
 }
 
