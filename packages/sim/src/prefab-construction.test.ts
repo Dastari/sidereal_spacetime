@@ -25,6 +25,14 @@ import {
 import { prefabWalkRoute } from "./prefab-construction";
 import { prefabFlightModel } from "./prefab-flight";
 import { prefabPilotPose } from "./construction-pilot";
+import { prefabConstructionObstacles } from "./prefab-deck-objects";
+import {
+  prefabOrigin,
+  prefabStats,
+  validateShipPrefab,
+  validateShipPrefabDraft,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 
 const catalog = defaultPrefabComponentCatalog();
 
@@ -226,4 +234,195 @@ describe("prefab instances", () => {
         at = target;
       }
     });
+});
+
+function makeTwoDeckShip(): ShipPrefabDocumentV1 {
+  const base = structuredClone(
+    PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+  );
+  const deck0Hull = base.volumes.find((v) => v.kind === "hull" && v.deck === 0)!;
+  const deck0Rooms = base.rooms.filter((r) => r.deck === 0);
+  const deck0Edges = base.edges.filter((e) => e.deck === 0);
+  return {
+    ...base,
+    id: "test.s.twodeck",
+    name: "Two Deck Test",
+    // Keep roof mounts / mountTiles / skylights clear of the full-length upper deck.
+    mounts: base.mounts.filter((m) => m.attach !== "top"),
+    mountTiles: [],
+    skylights: [],
+    decks: [
+      { index: 0, name: "Main deck" },
+      { index: 1, name: "Upper deck" },
+    ],
+    volumes: [
+      ...base.volumes,
+      {
+        ...structuredClone(deck0Hull),
+        id: "hull-d2",
+        deck: 1,
+        spine: false,
+        logo: false,
+      },
+    ],
+    rooms: [
+      ...base.rooms,
+      ...deck0Rooms.map((r) => ({
+        ...structuredClone(r),
+        id: `${r.id}-d2`,
+        deck: 1,
+        type: r.type === "bridge" ? ("quarters" as const) : r.type,
+      })),
+    ],
+    edges: [
+      ...base.edges,
+      ...deck0Edges
+        .filter((e) => e.type !== "canopy")
+        .map((e) => ({
+          ...structuredClone(e),
+          id: `${e.id}-d2`,
+          deck: 1,
+        })),
+    ],
+  };
+}
+
+describe("multi-deck prefab ship validation and compilation (#188)", () => {
+  const uuid = (n: number) =>
+    `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+  it("keeps decks.launch blocking launch validation while validating upper decks cleanly in draft mode", () => {
+    const multi = makeTwoDeckShip();
+    const launchCodes = validateShipPrefab(multi, catalog)
+      .filter((i) => i.severity === "error")
+      .map((i) => i.code);
+    expect(launchCodes).toEqual(["decks.launch"]);
+
+    const draftErrors = validateShipPrefabDraft(multi, catalog).filter(
+      (i) => i.severity === "error",
+    );
+    expect(draftErrors).toEqual([]);
+
+    const singleStats = prefabStats(
+      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+      catalog,
+    );
+    const multiStats = prefabStats(multi, catalog);
+    expect(multiStats.deckAreaM2).toBeGreaterThan(singleStats.deckAreaM2);
+    expect(multiStats.structureMassKg).toBeGreaterThan(
+      singleStats.structureMassKg,
+    );
+  });
+
+  it("rejects invalid multi-deck drafts (non-contiguous, floating deck, upper-deck room overlap, undeclared deck)", () => {
+    const base = makeTwoDeckShip();
+
+    const gapped = structuredClone(base);
+    gapped.decks[1].index = 2;
+    expect(
+      validateShipPrefabDraft(gapped, catalog).map((i) => i.code),
+    ).toContain("decks.contiguous");
+
+    const floating = structuredClone(base);
+    const upperVol = floating.volumes.find((v) => v.deck === 1)!;
+    upperVol.tiles = upperVol.tiles.map((t) => ({ ...t, x: t.x + 25 }));
+    expect(
+      validateShipPrefabDraft(floating, catalog).map((i) => i.code),
+    ).toContain("deck.unsupported");
+
+    const overlapping = structuredClone(base);
+    const upperRoom = overlapping.rooms.find((r) => r.deck === 1)!;
+    overlapping.rooms.push({
+      ...structuredClone(upperRoom),
+      id: "overlap-d2",
+      label: "Overlap",
+    });
+    expect(
+      validateShipPrefabDraft(overlapping, catalog).map((i) => i.code),
+    ).toContain("room.overlap");
+
+    const badEdge = structuredClone(base);
+    badEdge.edges.push({
+      id: "orphan-edge",
+      deck: 3,
+      a: [0, 0],
+      b: [2, 0],
+      type: "door.standard",
+    });
+    expect(
+      validateShipPrefabDraft(badEdge, catalog).map((i) => i.code),
+    ).toContain("edge.deck");
+
+    // Roof mount / mountTile / skylight clearance under upper deck is enforced.
+    const wren = structuredClone(
+      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+    );
+    const roofBlocked = structuredClone(base);
+    roofBlocked.mounts = wren.mounts;
+    roofBlocked.mountTiles = wren.mountTiles;
+    roofBlocked.skylights = wren.skylights;
+    const blockedCodes = validateShipPrefabDraft(roofBlocked, catalog).map(
+      (i) => i.code,
+    );
+    expect(
+      blockedCodes.some((c) => c.endsWith(".roof-blocked")),
+    ).toBe(true);
+
+    // Origin stays anchored to deck 0 even when upper deck shifts asymmetrically.
+    const shiftedUpper = structuredClone(base);
+    const shiftedVol = shiftedUpper.volumes.find((v) => v.deck === 1)!;
+    shiftedVol.tiles = shiftedVol.tiles.map((t) => ({ ...t, x: t.x + 2 }));
+    expect(prefabOrigin(shiftedUpper)).toEqual(prefabOrigin(wren));
+  });
+
+  it("compiles, binds native floors, and spawns multi-deck instances with deck-isolated obstacles", () => {
+    const multi = makeTwoDeckShip();
+    const doc = prefabConstructionDocument(multi, catalog, {
+      allowMultiDeck: true,
+    });
+    expect(doc.layout.decks.map((d) => [d.id, d.elevation, d.ceiling, d.roof])).toEqual([
+      [PREFAB_DECK_ID, 0, 96, false],
+      ["deck-1", 88, 88, true],
+    ]);
+    const deck1Floors = doc.floors.filter((f) => f.deckId === "deck-1");
+    expect(deck1Floors.length).toBeGreaterThan(0);
+    expect(deck1Floors.every((f) => f.origin[2] === 88)).toBe(true);
+
+    const snapshot = compileConstruction(JSON.stringify(doc));
+    expect(snapshot.readiness.geometry).toBe(true);
+    expect(snapshot.readiness.nativeFloors).toBe(true);
+
+    let n = 0;
+    const plan = planConstructionInstance(
+      snapshot,
+      {
+        blueprintRevisionId: "bp-multi",
+        expectedBlueprintSha256: snapshot.sha256,
+        sourceDeckId: "deck-1",
+        bodyRadiusM: 0.3,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        objectCollisionBindings: [],
+      },
+      () => uuid(++n),
+    );
+    expect(plan.document.layout.decks).toHaveLength(2);
+    expect(plan.spawn.sourceDeckId).toBe("deck-1");
+    expect(plan.spawn.walkingElevationM).toBeCloseTo((88 + 6) / 32, 6);
+    expect(() => readConstructionDraft(JSON.stringify(plan.document))).not.toThrow();
+
+    const deck0Obstacles = prefabConstructionObstacles(
+      plan.document,
+      undefined,
+      plan.document.layout.decks[0].id,
+    )!;
+    const deck1Obstacles = prefabConstructionObstacles(
+      plan.document,
+      undefined,
+      plan.document.layout.decks[1].id,
+    )!;
+    expect(deck0Obstacles.some((o) => o.id.includes("mount:"))).toBe(true);
+    expect(deck1Obstacles.some((o) => o.id.includes("mount:"))).toBe(false);
+  });
 });

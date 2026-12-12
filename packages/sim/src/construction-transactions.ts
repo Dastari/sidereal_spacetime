@@ -264,6 +264,7 @@ export function readConstructionDraft(
       const expected = prefabConstructionDocument(
         readShipPrefab(binding.document),
         catalog,
+        { allowMultiDeck: true },
       );
       const { identities, ...sourceBinding } = binding;
       if (stableStringify(expected.prefab) !== stableStringify(sourceBinding))
