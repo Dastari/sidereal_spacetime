@@ -285,6 +285,79 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
           (await get({}, "/assets/wayfarer.glb")).headers["cache-control"],
           REVALIDATE,
         );
+        await mkdir(join(folder, "assets/ship-kit/r002"), { recursive: true });
+        await writeFile(join(folder, "assets/ship-kit/r002/bow.glb"), bytes);
+        assert.equal(
+          (await get({}, "/assets/ship-kit/r002/bow.glb")).headers[
+            "cache-control"
+          ],
+          IMMUTABLE,
+        );
+      },
+    );
+    await t.test(
+      "reviewed-planets (.json & .snp) and reviewed-stars serve precompressed sidecars with exact bytes",
+      async () => {
+        await mkdir(join(folder, "reviewed-planets/volcanic-r023"), {
+          recursive: true,
+        });
+        await mkdir(join(folder, "reviewed-planets/desert-r014"), {
+          recursive: true,
+        });
+        await mkdir(join(folder, "reviewed-stars/yellow-main-sequence"), {
+          recursive: true,
+        });
+        const kitJson = Buffer.from(
+          JSON.stringify({ schema: "sidereal.native-planet-kit.v1", positions: Array(4000).fill(0.123456789) }),
+        );
+        const kitSnp = Buffer.concat([
+          Buffer.from("SDNPK001"),
+          Buffer.alloc(40000, 42),
+        ]);
+        await writeFile(
+          join(folder, "reviewed-planets/volcanic-r023/kit.json"),
+          kitJson,
+        );
+        await writeFile(
+          join(folder, "reviewed-planets/desert-r014/kit.snp"),
+          kitSnp,
+        );
+        await writeFile(
+          join(folder, "reviewed-stars/yellow-main-sequence/star.glb"),
+          bytes,
+        );
+        await precompress(folder, { cache: join(folder, ".cache") });
+        const pJson = await get(
+          { "Accept-Encoding": "br, gzip" },
+          "/reviewed-planets/volcanic-r023/kit.json",
+        );
+        assert.equal(pJson.status, 200);
+        assert.equal(pJson.headers["content-encoding"], "br");
+        assert.equal(pJson.headers["content-type"], "application/json");
+        assert.equal(pJson.headers["cache-control"], IMMUTABLE);
+        assert.equal(sha(brotliDecompressSync(pJson.bytes)), sha(kitJson));
+        assert.ok(pJson.bytes.length < kitJson.length / 5);
+
+        const pSnp = await get(
+          { "Accept-Encoding": "br, gzip" },
+          "/reviewed-planets/desert-r014/kit.snp",
+        );
+        assert.equal(pSnp.status, 200);
+        assert.equal(pSnp.headers["content-encoding"], "br");
+        assert.equal(pSnp.headers["content-type"], "application/octet-stream");
+        assert.equal(pSnp.headers["cache-control"], IMMUTABLE);
+        assert.equal(sha(brotliDecompressSync(pSnp.bytes)), sha(kitSnp));
+        assert.ok(pSnp.bytes.length < kitSnp.length / 10);
+
+        const star = await get(
+          { "Accept-Encoding": "br, gzip" },
+          "/reviewed-stars/yellow-main-sequence/star.glb",
+        );
+        assert.equal(star.status, 200);
+        assert.equal(star.headers["content-encoding"], "br");
+        assert.equal(star.headers["content-type"], "model/gltf-binary");
+        assert.equal(star.headers["cache-control"], REVALIDATE);
+        assert.equal(sha(brotliDecompressSync(star.bytes)), sha(bytes));
       },
     );
     await t.test(
