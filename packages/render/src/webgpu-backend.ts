@@ -18,6 +18,7 @@ type EngineInternals = {
 export async function createWebGPUEngine(
   canvas: HTMLCanvasElement,
   onFailure?: WebGPUFailureHandler,
+  deviceLoss: "restore" | "fallback" = "restore",
 ) {
   if (!(await WebGPUEngine.IsSupportedAsync)) return undefined;
   const engine = new WebGPUEngine(canvas, {
@@ -25,6 +26,9 @@ export async function createWebGPUEngine(
     antialias: false,
     stencil: true,
     useLargeWorldRendering: true,
+    // Editors that replace their canvas on failure must not race Babylon's
+    // asynchronous device restoration on the discarded canvas.
+    doNotHandleContextLost: !!onFailure && deviceLoss === "fallback",
     // Request the adapter's limits rather than the WebGPU defaults: per-stage uniform
     // buffers bound how many lights Babylon lets a material use under WebGPU.
     setMaximumLimits: true,
@@ -79,5 +83,12 @@ export function watchWebGPUFailures(
     if (/ShaderModule|RenderPipeline|WGSL/i.test(message))
       fail(`invalid shader pipeline: ${message.split("\n")[0]!.slice(0, 120)}`);
   });
-  engine.onContextLostObservable.addOnce(() => fail("GPU device lost"));
+  if (engine.doNotHandleContextLost) {
+    // Babylon only emits onContextLostObservable when auto-restore is active.
+    void internals._device?.lost.then(() => {
+      if (!engine.isDisposed) fail("GPU device lost");
+    });
+  } else {
+    engine.onContextLostObservable.addOnce(() => fail("GPU device lost"));
+  }
 }

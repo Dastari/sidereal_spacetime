@@ -69,8 +69,8 @@ import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { cabinIsVisible, createCabinVisibility } from "./cabin-visibility";
-import { LAB_INTERACTIONS } from "../../content/src/interactions";
-import { PILOT_LAYOUT } from "../../content/src/pilot-layout";
+import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
+import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
@@ -156,7 +156,7 @@ import {
   createEvaCameraHandoff,
 } from "./camera";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
-import { DEFAULT_SPACE_VISTA } from "../../content/src/environment";
+import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {

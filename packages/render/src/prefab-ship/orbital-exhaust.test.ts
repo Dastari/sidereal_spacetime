@@ -1,0 +1,85 @@
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { readWayfarerAuthoredStudy } from "@sidereal/content/wayfarer-authored-study";
+import { dressShip } from "@sidereal/sim/ship-dresser";
+import { expect, it } from "vitest";
+import { playback } from "../orbital-motion";
+import { authoredTemplatePropulsion } from "./authored-template-propulsion";
+import { orbitalExhaust, orbitalNozzles } from "./orbital-exhaust";
+
+const load = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../../../assets/runtime/ship-study/wayfarer-authored-r001/${name}.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+const study = readWayfarerAuthoredStudy(
+  load("manifest"),
+  load("layout"),
+  load("descriptor"),
+);
+const catalog = defaultPrefabComponentCatalog();
+const doc = prefabById("fed.m.crest")!;
+const plan = authoredTemplatePropulsion(
+  dressShip(doc, { catalog }),
+  new Map(study.pieces.map((p) => [p.id, p])),
+  catalog,
+);
+
+it("uses each main pod's fitted aft face and diameter, skipping RCS and missing mounts", () => {
+  const nozzles = orbitalNozzles(doc, catalog, plan, "flight");
+  expect(nozzles).toHaveLength(3);
+  for (const n of nozzles) {
+    const center = n.id === "mount-main-c";
+    expect(n.center.z).toBeCloseTo(center ? 16.625 : 17.75);
+    expect(n.center.y).toBeCloseTo(1.5);
+    expect(Math.abs(n.center.x)).toBeCloseTo(center ? 0 : 3.5);
+    expect(n.outward.z).toBeCloseTo(1);
+    expect(n.radius).toBeCloseTo(center ? 1 : 1.5);
+  }
+  expect(orbitalNozzles({ ...doc, mounts: [] }, catalog, plan, "deck")).toEqual(
+    [],
+  );
+  const flightOnly = {
+    ...plan,
+    instances: plan.instances.map((p) => ({ ...p, view: "flight" as const })),
+  };
+  expect(orbitalNozzles(doc, catalog, flightOnly, "deck")).toEqual([]);
+});
+
+it("shares one non-pickable effect per view, tracks machinery power and releases with its bank", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const parent = new TransformNode("bank", scene),
+      controls = playback();
+    const mesh = orbitalExhaust(parent, doc, catalog, plan, "deck", controls)!;
+    expect(parent.getChildMeshes()).toEqual([mesh]);
+    expect(mesh.metadata.role).toBe("effect");
+    expect(mesh.getTotalIndices()).toBe(3 * 6);
+    expect(mesh.getBoundingInfo().boundingBox.maximum.z).toBeGreaterThan(19);
+    expect(mesh.isPickable).toBe(false);
+    expect(mesh.isVisible).toBe(true);
+    controls.state = "off";
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(mesh.isVisible).toBe(false);
+    controls.state = "overload";
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(mesh.isVisible).toBe(true);
+    const material = mesh.material!;
+    parent.dispose();
+    expect(mesh.isDisposed()).toBe(true);
+    expect(scene.materials).not.toContain(material);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
