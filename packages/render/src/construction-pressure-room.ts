@@ -7,9 +7,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
-import "@babylonjs/loaders/glTF";
+import "./gltf2-loader";
 import type { NativeRoomInstalledPart } from "@sidereal/sim/construction-native-room";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
+import { assetSha256, mapWithConcurrency } from "./asset-digest";
 import { createEquipmentLighting } from "./equipment-lighting";
 import { loadConstructionDoorSeals } from "./construction-door-seals";
 
@@ -64,9 +64,8 @@ export async function loadConstructionPressureRoom(
     )
   )
     throw Error("Native pressure room requires exact shared door/seal frame");
-  const bytes = new Map<string, Uint8Array>();
-  // Fetch each used source once. In particular the superseded strip is not used.
-  for (const source of new Set(input.installation.map((p) => p.source))) {
+  const uniqueSources = [...new Set(input.installation.map((p) => p.source))];
+  const pinnedSources = uniqueSources.map((source) => {
     const pin = input.sources[source];
     if (
       !pin ||
@@ -75,14 +74,29 @@ export async function loadConstructionPressureRoom(
       )
     )
       throw Error("Native pressure room source pin mismatch: " + source);
-    const response = await fetch(pin.url);
-    if (!response.ok)
-      throw Error("Native pressure room source unavailable: " + source);
-    const data = new Uint8Array(await response.arrayBuffer());
-    if (constructionHash(data) !== pin.sha256)
-      throw Error("Native pressure room GLB hash mismatch: " + source);
-    bytes.set(source, data);
-  }
+    return { source, pin };
+  });
+  // Fetch each used source once with bounded concurrency. In particular the superseded strip is not used.
+  const fetched = await mapWithConcurrency(
+    pinnedSources,
+    4,
+    async ({ source, pin }) => {
+      const response = await fetch(pin.url);
+      if (!response.ok)
+        throw Error("Native pressure room source unavailable: " + source);
+      const data = new Uint8Array(await response.arrayBuffer());
+      if ((await assetSha256(data)) !== pin.sha256)
+        throw Error("Native pressure room GLB hash mismatch: " + source);
+      return data;
+    },
+    {
+      cancelled: () => scene.isDisposed || parent.isDisposed(),
+      cancelError: () => Error("Native pressure room load cancelled"),
+    },
+  );
+  const bytes = new Map<string, Uint8Array>();
+  for (let i = 0; i < pinnedSources.length; i++)
+    bytes.set(pinnedSources[i].source, fetched[i]);
   const imported: ISceneLoaderAsyncResult[] = [];
   const prototypes = new Map<
     string,
@@ -112,6 +126,8 @@ export async function loadConstructionPressureRoom(
   try {
     for (const [source, data] of bytes) {
       if (source === "gasket") continue;
+      if (scene.isDisposed || parent.isDisposed())
+        throw Error("Native pressure room load cancelled");
       const result = await SceneLoader.ImportMeshAsync(
         "",
         "",
@@ -121,6 +137,8 @@ export async function loadConstructionPressureRoom(
         ".glb",
       );
       imported.push(result);
+      if (scene.isDisposed || parent.isDisposed())
+        throw Error("Native pressure room load cancelled");
       const meshes = result.meshes
         .map((m) => setMeshRole(m, "wall"))
         .filter(

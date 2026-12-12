@@ -1,6 +1,6 @@
 import { createHullPaintBinding } from "./hull-paint";
 import { canInstancePlacement } from "./placement-instance";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
+import { assetSha256, mapWithConcurrency } from "./asset-digest";
 import { categoryMeshRole, setMeshRole, type MeshRole } from "./mesh-roles";
 import { updateHullDecals } from "./hull-decals";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
@@ -22,12 +22,26 @@ const sceneLibraries = new WeakMap<
   Scene,
   Map<string, { sha256: string; ready: Promise<PrototypeLibrary> }>
 >();
-/** Immutable native source library; Scene owns its meshes, transforms and materials. */
-export async function loadNativeLibrary(
+const NATIVE_LIBRARY_FETCH_CONCURRENCY = 4;
+
+async function fetchVerifiedNativeLibraryBytes(
+  url: string,
+  sha256: string,
+): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Native visual unavailable: " + url);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if ((await assetSha256(bytes)) !== sha256)
+    throw new Error("Native visual hash mismatch: " + url);
+  return bytes;
+}
+
+function loadNativeLibraryWithBytes(
   scene: Scene,
   url: string,
   sha256: string,
   role: MeshRole,
+  prefetchedBytes?: Uint8Array,
 ): Promise<PrototypeLibrary> {
   let libraries = sceneLibraries.get(scene);
   if (!libraries) {
@@ -39,11 +53,8 @@ export async function loadNativeLibrary(
     throw new Error("Conflicting visual revisions for shared GLB: " + url);
   if (!cached) {
     const ready = (async () => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Native visual unavailable: " + url);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (constructionHash(bytes) !== sha256)
-        throw new Error("Native visual hash mismatch: " + url);
+      const bytes =
+        prefetchedBytes ?? (await fetchVerifiedNativeLibraryBytes(url, sha256));
       if (scene.isDisposed) throw Error("Native visual load cancelled");
       const imported = await SceneLoader.ImportMeshAsync(
         "",
@@ -75,33 +86,103 @@ export async function loadNativeLibrary(
   }
   return cached.ready;
 }
+
+/** Immutable native source library; Scene owns its meshes, transforms and materials. */
+export async function loadNativeLibrary(
+  scene: Scene,
+  url: string,
+  sha256: string,
+  role: MeshRole,
+): Promise<PrototypeLibrary> {
+  return loadNativeLibraryWithBytes(scene, url, sha256, role);
+}
 /** Load pinned native surfaces. Geometry/materials are shared, placement IDs are not. */
 export async function loadEquipmentPrototypes(
   scene: Scene,
   assets: readonly PartAsset[],
 ) {
-  const result = new Map<string, Mesh[]>();
+  // Snapshot visual pins up front so post-await mutation of asset metadata
+  // cannot pair bytes verified against SHA A with SHA B.
+  const entries: Array<{
+    asset: PartAsset;
+    url: string;
+    sha256: string;
+    nodePrefix?: string;
+    designId?: string;
+  }> = [];
+  const existingLibraries = sceneLibraries.get(scene);
+  const uniqueToPrefetch: Array<{ url: string; sha256: string }> = [];
+  const seenUrls = new Map<string, string>();
   for (const asset of assets) {
     const visual = asset.visual;
     if (!visual) continue;
-    const library = await loadNativeLibrary(
+    const entry = {
+      asset,
+      url: visual.url,
+      sha256: visual.sha256,
+      nodePrefix: visual.nodePrefix,
+      designId: visual.designId,
+    };
+    entries.push(entry);
+    const cached = existingLibraries?.get(entry.url);
+    if (cached) {
+      if (cached.sha256 !== entry.sha256)
+        throw new Error(
+          "Conflicting visual revisions for shared GLB: " + entry.url,
+        );
+      continue;
+    }
+    const prev = seenUrls.get(entry.url);
+    if (prev !== undefined) {
+      if (prev !== entry.sha256)
+        throw new Error(
+          "Conflicting visual revisions for shared GLB: " + entry.url,
+        );
+      continue;
+    }
+    seenUrls.set(entry.url, entry.sha256);
+    uniqueToPrefetch.push({ url: entry.url, sha256: entry.sha256 });
+  }
+  const prefetched = new Map<string, Uint8Array>();
+  if (uniqueToPrefetch.length > 1) {
+    const downloaded = await mapWithConcurrency(
+      uniqueToPrefetch,
+      NATIVE_LIBRARY_FETCH_CONCURRENCY,
+      (entry) => fetchVerifiedNativeLibraryBytes(entry.url, entry.sha256),
+      {
+        cancelled: () => scene.isDisposed,
+        cancelError: () => Error("Native visual load cancelled"),
+      },
+    );
+    for (let i = 0; i < uniqueToPrefetch.length; i++) {
+      prefetched.set(
+        `${uniqueToPrefetch[i].url}\0${uniqueToPrefetch[i].sha256}`,
+        downloaded[i],
+      );
+    }
+  }
+  const result = new Map<string, Mesh[]>();
+  for (const entry of entries) {
+    const { asset, url, sha256, nodePrefix, designId } = entry;
+    const library = await loadNativeLibraryWithBytes(
       scene,
-      visual.url,
-      visual.sha256,
+      url,
+      sha256,
       categoryMeshRole(asset.category),
+      prefetched.get(`${url}\0${sha256}`),
     );
     const groupKey = JSON.stringify([
       asset.id,
       asset.category,
-      visual.nodePrefix,
-      visual.designId,
+      nodePrefix,
+      designId,
     ]);
     const existing = library.groups.get(groupKey);
     if (existing) {
       result.set(asset.id, existing);
       continue;
     }
-    const prefix = visual.nodePrefix;
+    const prefix = nodePrefix;
     let meshes = prefix
       ? library.meshes.filter((m) => nativeMeshInGroup(m.name, prefix))
       : library.meshes;
@@ -111,7 +192,7 @@ export async function loadEquipmentPrototypes(
       );
     if (
       asset.category === "cargo" ||
-      visual?.designId === "shipyard.hull.pilot-section"
+      designId === "shipyard.hull.pilot-section"
     )
       meshes = batchStaticMaterials(
         meshes,

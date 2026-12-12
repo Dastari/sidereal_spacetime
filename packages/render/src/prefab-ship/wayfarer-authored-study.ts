@@ -6,7 +6,8 @@ import type { AuthoredAssetLighting } from "../authored-asset-lighting";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
-import "@babylonjs/loaders/glTF";
+import "../gltf2-loader";
+import { assetSha256 } from "../asset-digest";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
@@ -133,16 +134,7 @@ export interface AuthoredGlbDocument {
   json: JsonObject;
   binary: Uint8Array;
 }
-/** Verified GLB bytes remain the source of material/embedded-image identity. */
-export function readAuthoredGlb(
-  bytes: Uint8Array,
-  expected: string,
-): AuthoredGlbDocument {
-  if (
-    !/^[a-f0-9]{64}$/.test(expected) ||
-    bytesToHex(sha256(bytes)) !== expected
-  )
-    throw Error("Authored GLB hash mismatch");
+function parseAuthoredGlbStructure(bytes: Uint8Array): AuthoredGlbDocument {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (
     bytes.length < 28 ||
@@ -170,6 +162,31 @@ export function readAuthoredGlb(
   )
     throw Error("External authored buffer unsupported");
   return { json, binary };
+}
+
+/** Verified GLB bytes remain the source of material/embedded-image identity. */
+export function readAuthoredGlb(
+  bytes: Uint8Array,
+  expected: string,
+): AuthoredGlbDocument {
+  if (
+    !/^[a-f0-9]{64}$/.test(expected) ||
+    bytesToHex(sha256(bytes)) !== expected
+  )
+    throw Error("Authored GLB hash mismatch");
+  return parseAuthoredGlbStructure(bytes);
+}
+
+async function readAuthoredGlbAsync(
+  bytes: Uint8Array,
+  expected: string,
+): Promise<AuthoredGlbDocument> {
+  if (
+    !/^[a-f0-9]{64}$/.test(expected) ||
+    (await assetSha256(bytes)) !== expected
+  )
+    throw Error("Authored GLB hash mismatch");
+  return parseAuthoredGlbStructure(bytes);
 }
 
 export function authoredMaterialIdentity(
@@ -322,14 +339,32 @@ const authoredSources = new WeakMap<
   Scene,
   Map<string, Promise<AuthoredSource>>
 >();
+interface VerifiedAuthoredPiece {
+  bytes: Uint8Array;
+  document: AuthoredGlbDocument;
+}
+
+const AUTHORED_PREFETCH_WINDOW = 4;
+
+async function fetchAndVerifyAuthoredPiece(
+  piece: AuthoredPieceInput,
+  fetchPiece: (piece: AuthoredPieceInput) => Promise<Uint8Array>,
+): Promise<VerifiedAuthoredPiece> {
+  const raw = await fetchPiece(piece);
+  const bytes = Uint8Array.from(raw);
+  const document = await readAuthoredGlbAsync(bytes, piece.sha256);
+  return { bytes, document };
+}
+
 async function importAuthoredSource(
   scene: Scene,
   piece: AuthoredPieceInput,
   fetchPiece: (piece: AuthoredPieceInput) => Promise<Uint8Array>,
+  prefetched?: Promise<VerifiedAuthoredPiece>,
 ): Promise<AuthoredSource> {
-  const bytes = Uint8Array.from(await fetchPiece(piece));
+  const { bytes, document } = await (prefetched ??
+    fetchAndVerifyAuthoredPiece(piece, fetchPiece));
   if (scene.isDisposed) throw Error("Authored study load cancelled");
-  const document = readAuthoredGlb(bytes, piece.sha256);
   const definitions = new Map<string, JsonObject>();
   for (const raw of array(document.json.materials)) {
     const def = object(raw);
@@ -383,6 +418,7 @@ function reusableAuthoredSource(
   scene: Scene,
   piece: AuthoredPieceInput,
   fetchPiece: (piece: AuthoredPieceInput) => Promise<Uint8Array>,
+  prefetched?: Promise<VerifiedAuthoredPiece>,
 ) {
   let cache = authoredSources.get(scene);
   if (!cache) {
@@ -401,7 +437,7 @@ function reusableAuthoredSource(
   }
   let source = cache.get(piece.sha256);
   if (!source) {
-    source = importAuthoredSource(scene, piece, fetchPiece);
+    source = importAuthoredSource(scene, piece, fetchPiece, prefetched);
     cache.set(piece.sha256, source);
     const owned = cache;
     void source.catch(() => {
@@ -493,15 +529,59 @@ export async function loadAuthoredStudy(
   };
   const sceneDisposeObserver = scene.onDisposeObservable.addOnce(dispose);
   try {
-    for (const piece of pieces) {
+    // Bounded sliding prefetch window for fetch + async SHA-256 while keeping
+    // Babylon container imports strictly sequential in `pieces` order.
+    const prefetched = new Map<number, Promise<VerifiedAuthoredPiece>>();
+    const schedulePrefetch = (index: number) => {
+      if (index >= pieces.length || prefetched.has(index)) return;
+      const candidate = pieces[index];
+      if (
+        options.reuseSources &&
+        authoredSources.get(scene)?.has(candidate.sha256)
+      )
+        return;
+      const promise = fetchAndVerifyAuthoredPiece(
+        candidate,
+        options.reuseSources
+          ? fetchPiece
+          : async (input) => {
+              const bytes = await fetchPiece(input);
+              ensureActive();
+              return bytes;
+            },
+      );
+      // Prevent unhandled rejections if an earlier piece fails or cancels.
+      void promise.catch(() => {});
+      prefetched.set(index, promise);
+    };
+    const isActive = () =>
+      !disposed && !scene.isDisposed && !options.parent?.isDisposed();
+    for (let pieceIndex = 0; pieceIndex < pieces.length; pieceIndex++) {
+      const piece = pieces[pieceIndex];
       ensureActive();
-      const source = await (options.reuseSources
-        ? reusableAuthoredSource(scene, piece, fetchPiece)
-        : importAuthoredSource(scene, piece, async (input) => {
-            const bytes = await fetchPiece(input);
-            ensureActive();
-            return bytes;
-          }));
+      const pendingPrefetch = prefetched.get(pieceIndex);
+      prefetched.delete(pieceIndex);
+      // Launch the current required piece FIRST (synchronously on index 0),
+      // then seed/replenish up to AUTHORED_PREFETCH_WINDOW - 1 lookahead pieces
+      // so total concurrency stays strictly <= AUTHORED_PREFETCH_WINDOW (4).
+      const sourcePromise = options.reuseSources
+        ? reusableAuthoredSource(scene, piece, fetchPiece, pendingPrefetch)
+        : importAuthoredSource(
+            scene,
+            piece,
+            async (input) => {
+              const bytes = await fetchPiece(input);
+              ensureActive();
+              return bytes;
+            },
+            pendingPrefetch,
+          );
+      if (pieceIndex === 0 && isActive()) {
+        const initialWindow = Math.min(AUTHORED_PREFETCH_WINDOW, pieces.length);
+        for (let w = 1; w < initialWindow; w++) schedulePrefetch(w);
+      }
+      const source = await sourcePromise;
+      if (isActive()) schedulePrefetch(pieceIndex + AUTHORED_PREFETCH_WINDOW);
       if (!options.reuseSources) containers.push(source.container);
       ensureActive();
       const { definitions } = source;

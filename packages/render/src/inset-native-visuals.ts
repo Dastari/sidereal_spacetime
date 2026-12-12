@@ -1,14 +1,14 @@
 import { registerInsetNativeMaterials } from "./inset-native-materials";
 import { createInsetNativeBatches } from "./inset-native-batches";
 import { INSET_VISUAL_PARTS } from "./inset-visual-registry";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
+import { assetSha256, mapWithConcurrency } from "./asset-digest";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
-import "@babylonjs/loaders/glTF";
+import "./gltf2-loader";
 import { registerReferencedSceneMaterial } from "./scene-material-registration";
 import { withMaterialSetup } from "./material-setup";
 
@@ -88,15 +88,42 @@ export async function loadInsetNativeVisuals(
   });
   try {
     check();
+    const uniqueParts: Array<(typeof selected)[number]["part"]> = [];
+    const seenUrls = new Set<string>();
     for (const { part } of selected) {
-      if (containers.has(part.url)) continue;
+      if (seenUrls.has(part.url)) continue;
+      seenUrls.add(part.url);
+      uniqueParts.push(part);
+    }
+    const fetchedBytes = await mapWithConcurrency(
+      uniqueParts,
+      4,
+      async (part) => {
+        check();
+        const response = await fetch(part.url, { signal: options.signal });
+        if (!response.ok) throw Error("Native visual fetch failed: " + part.key);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        check();
+        if ((await assetSha256(bytes)) !== part.sha256)
+          throw Error("Native visual hash mismatch: " + part.key);
+        return bytes;
+      },
+      {
+        cancelled: () =>
+          Boolean(options.signal?.aborted) ||
+          scene.isDisposed ||
+          parent.isDisposed(),
+        cancelError: () =>
+          options.signal?.aborted
+            ? new DOMException("Native visual load aborted", "AbortError")
+            : Error("Native visual scene disposed"),
+      },
+    );
+    check();
+    for (let i = 0; i < uniqueParts.length; i++) {
+      const part = uniqueParts[i];
+      const bytes = fetchedBytes[i];
       check();
-      const response = await fetch(part.url, { signal: options.signal });
-      if (!response.ok) throw Error("Native visual fetch failed: " + part.key);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      check();
-      if (constructionHash(bytes) !== part.sha256)
-        throw Error("Native visual hash mismatch: " + part.key);
       const container = await SceneLoader.LoadAssetContainerAsync(
         "",
         bytes,
