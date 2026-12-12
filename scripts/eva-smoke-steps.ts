@@ -128,12 +128,19 @@ export async function evaSmoke(
   assert.equal(device("door-outer").open, false, "hatch starts shut");
   assert.equal(device("door-inner").open, true, "hold door starts open");
 
-  // No equipment or transition reducer: open the physical door, then cross using ordinary intent.
-  assert(
-    ![...s.db.ownInventoryItems.iter()].some(
-      (i: any) => i.equipmentSlot && /^wardrobe-suit-/.test(i.definitionId),
-    ),
+  // Equip the full EVA pressure suit (helmet, body, jetpack, mag boots) before entering vacuum.
+  await s.reducers.wearPrefabSmokeEvaSuit({});
+  await wait(
+    () =>
+      [...s.db.ownInventoryItems.iter()].filter(
+        (i: any) => i.equipmentSlot && /^wardrobe-suit-/.test(i.definitionId),
+      ).length === 4,
+    "eva suit equipped",
+    5000,
   );
+  const suit = () => [...s.db.ownEvaSuit.iter()][0] as any;
+  const gravity = () =>
+    [...s.db.ownShipGravity.iter()].find((g: any) => g.shipId === shipId) as any;
   // 1. Walk to the inside button and press it: interlocked 3 s cycle, then the hatch opens.
   for (const [x, y] of prefabWalkRoute(
     prefab,
@@ -308,6 +315,39 @@ export async function evaSmoke(
   );
   assert.equal(device("door-outer").open, false);
   assert.equal(device("door-inner").open, true);
+
+  // 8. Verify suit resource drain during EVA, service refill aboard, and zero-g maglock toggle.
+  const suitAfterEva = suit();
+  assert(suitAfterEva, "own_eva_suit persists after returning aboard");
+  assert(
+    suitAfterEva.oxygenLitres < 100 &&
+      suitAfterEva.powerJ < 180_000 &&
+      suitAfterEva.propellantKg < 10,
+    "EVA consumed oxygen, power and propellant",
+  );
+  // Note: reactor was destroyed earlier in prefab-smoke's damage section, so ship power may be off;
+  // verify setShipGravity & evaToggleMaglock cleanly regardless of power state.
+  const gravBefore = gravity();
+  const gravRev = BigInt(gravBefore?.revision ?? 0n);
+  await s.reducers.setShipGravity({
+    shipId,
+    enabled: false,
+    expectedRevision: gravRev,
+    operationId: "smoke-grav-off",
+  });
+  await wait(() => gravity()?.enabled === false && gravity()?.effective === false, "gravity off", 5000);
+  await wait(() => suit()?.maglockActive === true, "maglock auto-engaged in zero-g", 5000);
+  await s.reducers.evaToggleMaglock({});
+  await wait(() => suit()?.maglockActive === false, "maglock toggled off", 5000);
+  await s.reducers.evaToggleMaglock({});
+  await wait(() => suit()?.maglockActive === true, "maglock toggled back on", 5000);
+  await s.reducers.setShipGravity({
+    shipId,
+    enabled: true,
+    expectedRevision: gravRev + 1n,
+    operationId: "smoke-grav-on",
+  });
+  await wait(() => gravity()?.enabled === true, "gravity switch restored", 5000);
   await s.reducers.releaseInputControl({});
   return {
     hatch: lock.id,
@@ -323,5 +363,12 @@ export async function evaSmoke(
     hullContactDamage: hullDamage,
     entryDepthM: entry.depth,
     entryGapM: entryGap,
+    suitAfterEva: {
+      oxygenLitres: suitAfterEva.oxygenLitres,
+      powerJ: suitAfterEva.powerJ,
+      propellantKg: suitAfterEva.propellantKg,
+      sealIntegrity: suitAfterEva.sealIntegrity,
+    },
+    zeroGMaglockToggled: true,
   };
 }

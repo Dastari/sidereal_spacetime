@@ -30,6 +30,17 @@ vi.mock("./construction-standing-support", () => ({
 }));
 vi.mock("@sidereal/sim/construction-collision", () => ({
   canOccupyDeck: () => true,
+  withoutPenetratedObstacles: (frame: unknown) => frame,
+  sweepDeckCircle: (
+    _frame: unknown,
+    start: { position: [number, number] },
+    delta: [number, number],
+  ) => ({
+    position: [start.position[0] + delta[0], start.position[1] + delta[1]] as [
+      number,
+      number,
+    ],
+  }),
 }));
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -47,15 +58,25 @@ import {
   cycleAirlock,
   emergencyReturn,
   evaModelFor,
+  evaServiceSuit,
+  evaSetHelmetSeal,
   exteriorPanelAllowed,
   ownEvaBody,
+  ownEvaSuit,
+  ownShipGravity,
   resolveEvaShot,
+  setShipGravity,
+  shipDeckGravityOn,
   stepEva,
   toggleMaglock,
   setSuit,
   tryStepOut,
   visibleEvaBodies,
 } from "./eva";
+import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
+import { WALK_SPEED_MPS, SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { fire, setAim } from "./combat";
+import { stepActor } from "./construction-instances";
 import {
   logicDeviceState,
   pressShipButton,
@@ -66,7 +87,12 @@ import {
 import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
-import { characterTargets, damageCharacter, isDead } from "./combat-damage";
+import {
+  characterTargets,
+  damageCharacter,
+  isDead,
+  stepDamage,
+} from "./combat-damage";
 import { stepRespawns } from "./character-death";
 import {
   lifecycleTestTables,
@@ -90,6 +116,7 @@ function table(
   const rows = new Map<string, any>();
   const t: any = {
     rows,
+    count: () => BigInt(rows.size),
     iter: () => [...rows.values()],
     insert: (r: any) => {
       if (rows.has(r[primary])) throw Error("duplicate " + r[primary]);
@@ -266,9 +293,19 @@ function fixture() {
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionPilotSeat: table("characterId"),
     constructionPassengerVisit: table("characterId"),
-    constructionPassengerGrant: table("id"),
+    constructionPassengerGrant: table("id", {
+      by_ship: "shipId",
+      by_owner: "owner",
+      by_grantee: "granteeOwner",
+    }),
     constructionTraversal: table("characterId"),
+    constructionTraversalReservation: table("linkId", {
+      by_instance: "instanceId",
+    }),
     constructionStairWalk: table("characterId"),
+    constructionStairReservation: table("stairId", {
+      by_instance: "instanceId",
+    }),
     constructionFlightBinding: table("shipId"),
     constructionFlightReview: table("characterId"),
     constructionFlightDirty: table("shipId"),
@@ -278,9 +315,15 @@ function fixture() {
     worldAdmission: table("characterId", { by_owner: "owner" }),
     worldSystem: table("id"),
     shipWorldMotion: table("shipId"),
+    fieldAsteroid: table("id", { by_system: "systemId" }),
+    bodyWorldMotion: table("bodyId", { by_system: "systemId" }),
+    systemBody: table("id", { by_system: "systemId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
     combatAim: table("characterId"),
     combatImpact: table("characterId"),
+    weaponEnergy: table("itemId"),
+    combatReceipt: table("id", { by_character: "characterId" }),
+    combatAction: table("characterId"),
     input: table("characterId"),
     evaBody: table("characterId", {
       by_owner: "owner",
@@ -289,6 +332,14 @@ function fixture() {
     evaAirlockCycle: table("characterId", { by_ship: "shipId" }, ["lockKey"]),
     shipLogicState: table("key", { by_ship: "shipId" }),
     evaSuit: table("characterId"),
+    evaSuitReceipt: table("id", { by_character: "characterId" }),
+    shipGravityState: table("shipId"),
+    shipPowerInstallation: table("shipId"),
+    shipPowerState: table("shipId"),
+    shipPowerClock: table("id"),
+    shipSystemsState: table("shipId"),
+    shipSystemsDirty: table("shipId"),
+    shipComponentDamage: table("id", { by_ship: "shipId" }),
     shipLogicTimer: table("key", { by_ship: "shipId" }),
     authSession: table("connectionId", { by_owner: "owner" }),
     retiredIdentity: table("id", {}, ["source"]),
@@ -1304,6 +1355,7 @@ describe("combat and visibility in EVA", () => {
     goOutside();
     const a = ctx.db.evaBody.characterId.find("cap");
     addShip("kite", other, "mate");
+    setShip("kite", { x: 0, y: 50 });
     addCharacter("mate", other, "kite", [0, 0]);
     ctx.db.constructionLocation.characterId.delete("mate");
     ctx.db.evaBody.insert({
@@ -1315,7 +1367,15 @@ describe("combat and visibility in EVA", () => {
     });
     const hit = resolveEvaShot(ctx, a, Math.PI / 2, 60);
     expect(hit).toMatchObject({ kind: "character", targetId: "mate" });
-    expect(resolveEvaShot(ctx, a, -Math.PI / 2, 60).kind).toBe("none");
+    // Shooting -X points straight across Wren's hull, stopping at the far hull wall.
+    expect(resolveEvaShot(ctx, a, -Math.PI / 2, 60)).toMatchObject({
+      kind: "ship",
+      targetId: "wren",
+    });
+    // Shooting clear space (well past Wren's hull radius along -Y) hits nothing.
+    expect(
+      resolveEvaShot(ctx, { ...a, x: model.radiusM + 5 }, Math.PI, 60).kind,
+    ).toBe("none");
     expect(characterTargets(ctx, { id: "cap", shipId: "wren" })).toEqual([]);
   });
 
@@ -1339,5 +1399,646 @@ describe("combat and visibility in EVA", () => {
     expect(evaModelFor(ctx.db, "wren")?.entries.map((a) => a.id)).toEqual([
       "airlock",
     ]);
+  });
+});
+
+describe("EVA authority gaps slice 1: persistent suit life support & servicing", () => {
+  it("persists suit resources across boarding/re-entry, drains without bumping revision, and zeros thrust when empty", () => {
+    goOutside();
+    const initial = ctx.db.evaSuit.characterId.find("cap");
+    expect(initial).toMatchObject({
+      oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+      powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+      propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+      helmetSealed: true,
+      sealIntegrity: 1,
+      maglockRequested: true,
+    });
+    const revAfterStepOut = initial.revision;
+    ticks(20, () => input("cap", { dx: 1 }));
+    const drained = ctx.db.evaSuit.characterId.find("cap");
+    expect(drained.oxygenLitres).toBeLessThan(initial.oxygenLitres);
+    expect(drained.powerJ).toBeLessThan(initial.powerJ);
+    expect(drained.propellantKg).toBeLessThan(initial.propellantKg);
+    // Passive tick drain must not bump CAS revision.
+    expect(drained.revision).toBe(revAfterStepOut);
+
+    // Return aboard: suit row persists with drained resources (not deleted).
+    let aboard = false;
+    for (let i = 0; i < 80 && !aboard; i++) {
+      input("cap", { dx: -1 });
+      tick();
+      aboard = !ctx.db.evaBody.characterId.find("cap");
+    }
+    expect(aboard).toBe(true);
+    const persisted = ctx.db.evaSuit.characterId.find("cap");
+    expect(persisted).toBeDefined();
+    expect(persisted.omega).toBe(0);
+    expect(persisted.facingActive).toBe(false);
+    expect(persisted.oxygenLitres).toBeLessThan(
+      EVA_SUIT_RESOURCES.maxOxygenLitres,
+    );
+    expect(persisted.propellantKg).toBeLessThan(
+      EVA_SUIT_RESOURCES.maxPropellantKg,
+    );
+
+    // Stepping back out preserves existing resource levels (no free refill).
+    const beforeExitO2 = persisted.oxygenLitres;
+    const beforeExitProp = persisted.propellantKg;
+    place("cap", plusN(lock.hatch, lock.normal, -0.3));
+    expect(
+      tryStepOut(ctx, ctx.db.character.id.find("cap"), {
+        dx: lock.normal[0],
+        dy: lock.normal[1],
+      }),
+    ).toBe(true);
+    const reExited = ctx.db.evaSuit.characterId.find("cap");
+    expect(reExited.oxygenLitres).toBe(beforeExitO2);
+    expect(reExited.propellantKg).toBe(beforeExitProp);
+
+    // Empty propellant zeros thrust cleanly: drifting body cannot accelerate or brake.
+    ticks(10, () => input("cap", { dx: 1 }));
+    const body = ctx.db.evaBody.characterId.find("cap");
+    ctx.db.evaSuit.characterId.update({
+      ...ctx.db.evaSuit.characterId.find("cap"),
+      propellantKg: 0,
+    });
+    const vxBefore = body.vx;
+    ticks(5, () => input("cap", { dx: -1 }));
+    expect(ctx.db.evaBody.characterId.find("cap").vx).toBeCloseTo(vxBefore, 6);
+  });
+
+  it("degrades sealIntegrity on impact damage, applies bounded 4 Hz exposure damage in stepDamage, and restores on respawn", () => {
+    goOutside();
+    // High-speed ship impact degrades sealIntegrity by damage / 200.
+    const b = ctx.db.evaBody.characterId.find("cap");
+    const wall = [lock.hatch[0] + EVA.bodyRadiusM + 0.1, lock.hatch[1] - 3];
+    ctx.db.evaBody.characterId.update({
+      ...b,
+      phase: "free",
+      anchorShipId: "",
+      x: wall[0],
+      y: wall[1],
+      vx: 0,
+      vy: 0,
+      refVx: 0,
+      refVy: 0,
+      refShipId: "",
+      ...cell(wall[0], wall[1]),
+    });
+    setShip("wren", { x: 0.3, y: 0, vx: 9 });
+    tick();
+    const afterHit = ctx.db.evaSuit.characterId.find("cap");
+    const hpAfterHit = ctx.db.characterVitals.characterId.find("cap").health;
+    expect(afterHit.sealIntegrity).toBeCloseTo(1 - (100 - hpAfterHit) / 200, 6);
+
+    // Properly suited and sealed with intact seal & resources: no exposure damage on stepDamage.
+    now += 1_000_000n;
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap").health).toBe(
+      hpAfterHit,
+    );
+
+    // Hypoxia when O2 hits 0: skips passive regen and deals 1 bounded 250ms step (no catch-up burst).
+    ctx.db.evaSuit.characterId.update({
+      ...ctx.db.evaSuit.characterId.find("cap"),
+      oxygenLitres: 0,
+      lastExposureMicros: now,
+    });
+    // Jump 30 seconds ahead: still only ONE 250ms step (6 * 0.25 = 1.5), and no passive regen!
+    now += 30_000_000n;
+    stepDamage(ctx);
+    const afterHypoxia = ctx.db.characterVitals.characterId.find("cap").health;
+    expect(afterHypoxia).toBeCloseTo(
+      hpAfterHit - EVA_SUIT_RESOURCES.hypoxiaDamagePerSec * 0.25,
+      6,
+    );
+    // Calling again within 250ms does nothing (4 Hz bound).
+    now += 100_000n;
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap").health).toBeCloseTo(
+      afterHypoxia,
+      6,
+    );
+
+    // Unsealing helmet switches to vacuum exposure (15 * 0.25 = 3.75 per step).
+    const suitRev = ctx.db.evaSuit.characterId.find("cap").revision;
+    evaSetHelmetSeal(ctx, {
+      sealed: false,
+      expectedRevision: suitRev,
+      operationId: "unseal-1",
+    });
+    // Idempotent replay succeeds; conflicting payload throws.
+    evaSetHelmetSeal(ctx, {
+      sealed: false,
+      expectedRevision: suitRev,
+      operationId: "unseal-1",
+    });
+    expect(() =>
+      evaSetHelmetSeal(ctx, {
+        sealed: true,
+        expectedRevision: suitRev,
+        operationId: "unseal-1",
+      }),
+    ).toThrow("Operation ID already used");
+    now += 250_000n;
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap").health).toBeCloseTo(
+      afterHypoxia - EVA_SUIT_RESOURCES.vacuumDamagePerSec * 0.25,
+      6,
+    );
+
+    // Killing and respawning restores suit resources, seal integrity and helmet seal.
+    damageCharacter(ctx, "cap", 500);
+    expect(isDead(ctx, "cap")).toBe(true);
+    now += RESPAWN_MICROS;
+    stepRespawns(ctx);
+    expect(ctx.db.evaSuit.characterId.find("cap")).toMatchObject({
+      oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+      powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+      propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+      helmetSealed: true,
+      sealIntegrity: 1,
+    });
+  });
+
+  it("evaServiceSuit refills aboard a pressurised powered ship with CAS + idempotency and refuses EVA/vacuum/unpowered", () => {
+    goOutside();
+    ticks(20, () => input("cap", { dx: 1 }));
+    const revOut = ctx.db.evaSuit.characterId.find("cap").revision;
+    expect(() =>
+      evaServiceSuit(ctx, {
+        expectedRevision: revOut,
+        operationId: "svc-eva",
+      }),
+    ).toThrow("aboard");
+
+    // Return aboard into the vacuum airlock chamber (door-outer still open -> lock phase === "vacuum").
+    let aboard = false;
+    for (let i = 0; i < 80 && !aboard; i++) {
+      input("cap", { dx: -1 });
+      tick();
+      aboard = !ctx.db.evaBody.characterId.find("cap");
+    }
+    expect(aboard).toBe(true);
+    expect(device("lock")).toBe("vacuum");
+    expect(() =>
+      evaServiceSuit(ctx, {
+        expectedRevision: revOut,
+        operationId: "svc-vac",
+      }),
+    ).toThrow("pressurised");
+
+    // Move out of airlock chamber to the pressurised main cabin (or cycle lock), and install unpowered S4-2 runtime.
+    place("cap", [0, 0]);
+    ctx.db.shipPowerInstallation.insert({
+      shipId: "wren",
+      initializedMicros: now,
+      policy: "issued",
+      lastSolvedTick: 0n,
+    });
+    expect(() =>
+      evaServiceSuit(ctx, {
+        expectedRevision: revOut,
+        operationId: "svc-nopwr",
+      }),
+    ).toThrow("ship power");
+
+    // Remove power installation (powered) and damage seal before servicing.
+    ctx.db.shipPowerInstallation.shipId.delete("wren");
+    ctx.db.evaSuit.characterId.update({
+      ...ctx.db.evaSuit.characterId.find("cap"),
+      sealIntegrity: 0.4,
+    });
+    // Wrong CAS revision rejected.
+    expect(() =>
+      evaServiceSuit(ctx, {
+        expectedRevision: revOut + 99n,
+        operationId: "svc-badrev",
+      }),
+    ).toThrow("revision conflict");
+
+    evaServiceSuit(ctx, {
+      expectedRevision: revOut,
+      operationId: "svc-ok",
+    });
+    expect(ctx.db.evaSuit.characterId.find("cap")).toMatchObject({
+      oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+      powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+      propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+      sealIntegrity: 1,
+      revision: revOut + 1n,
+    });
+    // Idempotent replay does not bump revision again.
+    evaServiceSuit(ctx, {
+      expectedRevision: revOut,
+      operationId: "svc-ok",
+    });
+    expect(ctx.db.evaSuit.characterId.find("cap").revision).toBe(revOut + 1n);
+
+    // visibleEvaBodies never exposes private suit resource numbers.
+    place("cap", plusN(lock.hatch, lock.normal, -0.3));
+    tryStepOut(ctx, ctx.db.character.id.find("cap"), {
+      dx: lock.normal[0],
+      dy: lock.normal[1],
+    });
+    const pub = visibleEvaBodies(ctx)[0] as Record<string, unknown>;
+    for (const secret of [
+      "oxygenLitres",
+      "powerJ",
+      "propellantKg",
+      "sealIntegrity",
+      "helmetSealed",
+      "maglockRequested",
+    ])
+      expect(pub[secret]).toBeUndefined();
+  });
+});
+
+describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots", () => {
+  const stairHooks: any = {
+    mayEnter: () => true,
+    onEnter: () => {},
+  };
+
+  it("toggles deck gravity with CAS + receipts, scopes ownShipGravity, and couples to power runtime", () => {
+    expect(shipDeckGravityOn(ctx, "wren")).toBe(true);
+    expect(ownShipGravity(ctx)).toEqual([
+      { shipId: "wren", enabled: true, effective: true, revision: 0n },
+    ]);
+    // Non-owner cannot toggle or read gravity.
+    addCharacter("stranger", other, "wren", [0, 0]);
+    ctx.db.authSession.insert({
+      connectionId: "other-s",
+      owner: other,
+      game: true,
+      expiresMicros: now + 10_000_000n,
+    });
+    expect(ownShipGravity(as(other))).toEqual([]);
+    expect(() =>
+      setShipGravity(as(other), {
+        shipId: "wren",
+        enabled: false,
+        expectedRevision: 0n,
+        operationId: "grav-denied",
+      }),
+    ).toThrow("Owned ship");
+
+    setShipGravity(ctx, {
+      shipId: "wren",
+      enabled: false,
+      expectedRevision: 0n,
+      operationId: "grav-off",
+    });
+    expect(shipDeckGravityOn(ctx, "wren")).toBe(false);
+    expect(ownShipGravity(ctx)).toEqual([
+      { shipId: "wren", enabled: false, effective: false, revision: 1n },
+    ]);
+    // Idempotent replay succeeds; stale revision conflicts.
+    setShipGravity(ctx, {
+      shipId: "wren",
+      enabled: false,
+      expectedRevision: 0n,
+      operationId: "grav-off",
+    });
+    expect(() =>
+      setShipGravity(ctx, {
+        shipId: "wren",
+        enabled: true,
+        expectedRevision: 0n,
+        operationId: "grav-stale",
+      }),
+    ).toThrow("revision conflict");
+    setShipGravity(ctx, {
+      shipId: "wren",
+      enabled: true,
+      expectedRevision: 1n,
+      operationId: "grav-on",
+    });
+    expect(shipDeckGravityOn(ctx, "wren")).toBe(true);
+
+    // Installed power runtime with unpowered core drops effective gravity to false.
+    ctx.db.shipPowerInstallation.insert({
+      shipId: "wren",
+      initializedMicros: now,
+      policy: "issued",
+      lastSolvedTick: 0n,
+    });
+    expect(shipDeckGravityOn(ctx, "wren")).toBe(false);
+    expect(ownShipGravity(ctx)).toEqual([
+      { shipId: "wren", enabled: true, effective: false, revision: 2n },
+    ]);
+  });
+
+  it("toggles maglock boots aboard and scales zero-g walking speed in stepActor", () => {
+    // Must wear maglock boots to toggle.
+    expect(() => toggleMaglock(ctx)).toThrow("mag boots");
+    suitUp("cap");
+    // Seated refused.
+    ctx.db.couchSeat.insert({ characterId: "cap" });
+    expect(() => toggleMaglock(ctx)).toThrow("Stand up");
+    ctx.db.couchSeat.characterId.delete("cap");
+
+    // Turn gravity off so maglock boots engage by default.
+    ctx.db.authSession.connectionId.update({
+      connectionId: "c1",
+      owner,
+      game: true,
+      expiresMicros: now + 10_000_000n,
+    });
+    setShipGravity(ctx, {
+      shipId: "wren",
+      enabled: false,
+      expectedRevision: 0n,
+      operationId: "grav-0g",
+    });
+    expect(ownEvaSuit(ctx)[0]).toMatchObject({
+      maglockRequested: true,
+      maglockActive: true,
+    });
+
+    // Zero-g with active maglock boots: sprint disabled, speed = WALK_SPEED_MPS * 0.65.
+    place("cap", [0, 0]);
+    stepActor(
+      ctx,
+      ctx.db.character.id.find("cap"),
+      { dx: 1, dy: 0, sprint: true },
+      stairHooks,
+    );
+    const magStep = ctx.db.character.id.find("cap");
+    expect(magStep.sprinting).toBe(false);
+    expect(magStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.65 * 0.05, 9);
+
+    // Toggle maglock OFF: maglockActive becomes false and speed drops to WALK_SPEED_MPS * 0.25.
+    toggleMaglock(ctx);
+    expect(ownEvaSuit(ctx)[0]).toMatchObject({
+      maglockRequested: false,
+      maglockActive: false,
+      revision: 1n,
+    });
+    place("cap", [0, 0]);
+    stepActor(
+      ctx,
+      ctx.db.character.id.find("cap"),
+      { dx: 1, dy: 0, sprint: true },
+      stairHooks,
+    );
+    const floatStep = ctx.db.character.id.find("cap");
+    expect(floatStep.sprinting).toBe(false);
+    expect(floatStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.25 * 0.05, 9);
+
+    // Restore gravity ON: normal sprint works again.
+    setShipGravity(ctx, {
+      shipId: "wren",
+      enabled: true,
+      expectedRevision: 1n,
+      operationId: "grav-1g",
+    });
+    place("cap", [0, 0]);
+    stepActor(
+      ctx,
+      ctx.db.character.id.find("cap"),
+      { dx: 1, dy: 0, sprint: true },
+      stairHooks,
+    );
+    const sprintStep = ctx.db.character.id.find("cap");
+    expect(sprintStep.sprinting).toBe(true);
+    expect(sprintStep.localX).toBeCloseTo(SPRINT_SPEED_MPS * 0.05, 9);
+  });
+});
+
+describe("EVA authority gaps slice 1: physical EVA boarding for granted passengers", () => {
+  it("admits a granted spacewalker via exterior button + doorway, records visit, and restores home ship on step-out", () => {
+    addShip("kite", other, "guest");
+    setShip("kite", { x: 0, y: 40 });
+    addCharacter("guest", other, "kite", [0, 0]);
+    ctx.db.authSession.insert({
+      connectionId: "guest-s",
+      owner: other,
+      game: true,
+      expiresMicros: now + 60_000_000n,
+    });
+    // Put guest in EVA outside Wren's exterior button.
+    const front = panel("btn-lock-out").front;
+    ctx.db.constructionLocation.characterId.delete("guest");
+    ctx.db.evaBody.insert({
+      characterId: "guest",
+      owner: other,
+      systemId: "sol",
+      ...cell(front[0], front[1]),
+      phase: "local",
+      x: front[0],
+      y: front[1],
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      anchorShipId: "wren",
+      localX: front[0],
+      localY: front[1],
+      localHeading: 0,
+      refShipId: "wren",
+      refVx: 0,
+      refVy: 0,
+      forward: 0,
+      strafe: 0,
+      turn: 0,
+      walking: false,
+      exitShipId: "kite",
+      visitId: "v-guest",
+      deckId: "kite-deck",
+      returnEndsMicros: 0n,
+      serverTick: 0n,
+      revision: 1n,
+    });
+    // Without a grant, exterior button is refused.
+    expect(() => press("btn-lock-out", other)).toThrow("does not respond");
+
+    // Issue an active passenger grant from Wren's owner.
+    ctx.db.constructionPassengerGrant.insert({
+      id: "grant-guest",
+      shipId: "wren",
+      owner,
+      granteeId: "guest",
+      granteeOwner: other,
+      deckId: "wren-deck",
+      instanceRevision: 1n,
+      expiresMicros: now + 60_000_000n,
+      revision: 1n,
+    });
+
+    // Granted passenger presses Wren's exterior button and opens the hatch!
+    press("btn-lock-out", other);
+    ticks(62);
+    expect(doorOpen("door-outer")).toBe(true);
+
+    // Move Wren's owner clear of the airlock doorway so the guest has space to step aboard.
+    place("cap", [0, 0]);
+    // Float in through the open hatch -> physical boarding creates constructionPassengerVisit!
+    const gb = ctx.db.evaBody.characterId.find("guest");
+    ctx.db.evaBody.characterId.update({
+      ...gb,
+      localX: lock.hatch[0] + 0.8,
+      localY: lock.hatch[1],
+    });
+    let boarded = false;
+    for (let i = 0; i < 80 && !boarded; i++) {
+      input("guest", { dx: -1 });
+      tick();
+      boarded = !ctx.db.evaBody.characterId.find("guest");
+    }
+    expect(boarded).toBe(true);
+    const visit = ctx.db.constructionPassengerVisit.characterId.find("guest");
+    expect(visit).toMatchObject({
+      characterId: "guest",
+      shipId: "wren",
+      deckId: "wren-deck",
+      grantId: "grant-guest",
+      sourceShipId: "kite",
+      sourceDeckId: "kite-deck",
+      sourceVisitId: "v-guest",
+    });
+    expect(ctx.db.character.id.find("guest").shipId).toBe("wren");
+    expect(ctx.db.worldAdmission.characterId.find("guest").shipId).toBe("wren");
+    expect(acceptedPassengerAccess(as(other), "guest", now).readInterior).toBe(
+      true,
+    );
+    // Admitted passenger sees visited ship's gravity in ownShipGravity.
+    expect(
+      ownShipGravity(as(other)).map((r) => r.shipId),
+    ).toEqual(["kite", "wren"]);
+
+    // Walking back out through the open hatch deletes visit and restores home ship ownership/exitShipId.
+    place("guest", plusN(lock.hatch, lock.normal, -0.3));
+    expect(
+      tryStepOut(ctx, ctx.db.character.id.find("guest"), {
+        dx: lock.normal[0],
+        dy: lock.normal[1],
+      }),
+    ).toBe(true);
+    expect(
+      ctx.db.constructionPassengerVisit.characterId.find("guest"),
+    ).toBeUndefined();
+    expect(ctx.db.character.id.find("guest").shipId).toBe("kite");
+    expect(ctx.db.worldAdmission.characterId.find("guest").shipId).toBe("kite");
+    const evaAgain = ctx.db.evaBody.characterId.find("guest");
+    expect(evaAgain).toMatchObject({
+      anchorShipId: "wren",
+      exitShipId: "kite",
+      visitId: "v-guest",
+      deckId: "kite-deck",
+    });
+  });
+});
+
+describe("EVA authority gaps slice 1: hull/asteroid occlusion & recoil impulse", () => {
+  it("blocks EVA shots with hulls and asteroids (scrubbing asteroid targetId) and applies recoil impulse", () => {
+    goOutside();
+    const cap = ctx.db.evaBody.characterId.find("cap");
+    // Place cap clear outside Wren's starboard hull, shooting +X.
+    const shooterPos: [number, number] = [lock.hatch[0] + 5, lock.hatch[1]];
+    ctx.db.evaBody.characterId.update({
+      ...cap,
+      phase: "free",
+      anchorShipId: "",
+      x: shooterPos[0],
+      y: shooterPos[1],
+      vx: 0,
+      vy: 0,
+      ...cell(shooterPos[0], shooterPos[1]),
+    });
+    // Target EVA body behind an asteroid along +X.
+    addShip("kite", other, "target");
+    setShip("kite", { x: 0, y: 120 });
+    addCharacter("target", other, "kite", [0, 0]);
+    ctx.db.constructionLocation.characterId.delete("target");
+    ctx.db.evaBody.insert({
+      ...cap,
+      characterId: "target",
+      owner: other,
+      phase: "free",
+      anchorShipId: "",
+      x: shooterPos[0] + 20,
+      y: shooterPos[1],
+      ...cell(shooterPos[0] + 20, shooterPos[1]),
+    });
+    ctx.db.fieldAsteroid.insert({
+      id: "rock-1",
+      systemId: "sol",
+      fieldId: "belt",
+      x: shooterPos[0] + 10,
+      y: shooterPos[1],
+      height: 0,
+      radius: 2,
+      seed: 1,
+      resourcesJson: "{}",
+      ...cell(shooterPos[0] + 10, shooterPos[1]),
+    });
+    // Asteroid blocks the shot before it reaches target at +20 m.
+    const rockHit = resolveEvaShot(
+      ctx,
+      ctx.db.evaBody.characterId.find("cap"),
+      Math.PI / 2,
+      60,
+    );
+    expect(rockHit).toMatchObject({
+      kind: "asteroid",
+      targetId: "rock-1",
+      distanceM: 8,
+    });
+
+    // Fire a rifle in EVA: impact records kind "asteroid" with scrubbed targetId "" and imparts -X recoil!
+    ctx.db.inventoryItem.insert({
+      id: "cap-rifle",
+      characterId: "cap",
+      definitionId: "rifle",
+      containerId: "",
+      equipmentSlot: "hand",
+      x: 0,
+      y: 0,
+      rotated: false,
+    });
+    setAim(ctx, { active: true, angle: Math.PI / 2 });
+    const massBefore = ctx.db.evaSuit.characterId.find("cap").massKg;
+    fire(ctx, {
+      itemId: "cap-rifle",
+      expectedRevision: 0n,
+      operationId: "eva-shot-1",
+    });
+    const impact = ctx.db.combatImpact.characterId.find("cap");
+    expect(impact).toMatchObject({
+      kind: "asteroid",
+      targetId: "",
+      damage: 0,
+    });
+    // Target behind the asteroid took zero damage.
+    expect(ctx.db.characterVitals.characterId.find("target")).toBeUndefined();
+    // Recoil pushed cap in -X by (shotCost * 2.5) / massKg.
+    const afterShot = ctx.db.evaBody.characterId.find("cap");
+    expect(afterShot.vx).toBeCloseTo(-(10 * 2.5) / massBefore, 6);
+    expect(afterShot.vy).toBeCloseTo(0, 6);
+
+    // Melee weapon in EVA applies zero recoil.
+    ctx.db.inventoryItem.id.update({
+      ...ctx.db.inventoryItem.id.find("cap-rifle"),
+      equipmentSlot: "",
+    });
+    ctx.db.inventoryItem.insert({
+      id: "cap-baton",
+      characterId: "cap",
+      definitionId: "baton",
+      containerId: "",
+      equipmentSlot: "hand",
+      x: 0,
+      y: 0,
+      rotated: false,
+    });
+    const vxAfterRifle = afterShot.vx;
+    setAim(ctx, { active: true, angle: Math.PI / 2 });
+    fire(ctx, {
+      itemId: "cap-baton",
+      expectedRevision: 0n,
+      operationId: "eva-melee-1",
+    });
+    expect(ctx.db.evaBody.characterId.find("cap").vx).toBe(vxAfterRifle);
   });
 });
