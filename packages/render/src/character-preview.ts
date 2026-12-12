@@ -27,6 +27,8 @@ export type CharacterPreviewAppearance = Partial<CrewAppearance> & {
 };
 export type CharacterPreviewStatus = "loading" | "ready" | "error" | "disposed";
 
+const IDLE_FRAME_INTERVAL_S = 1 / 30;
+
 /** Caller-owned, lazily created portrait. No private RAF or input listeners:
  * render() immediately precedes Canvas2D.drawImage() in the visible HUD pass.
  * ready always settles; inspect status/error rather than catching a rejection. */
@@ -128,14 +130,18 @@ function buildCharacterPreview(
     pending = 0,
     gearRevision = 0;
   let preset = "engineer",
-    appearance: CharacterPreviewAppearance = {};
+    appearance: CharacterPreviewAppearance = {},
+    appearanceJson = "{}";
   let selectedEquipment: string | undefined;
   let frameReady = false,
     equipmentFailed = false;
   let previousFrame = -Infinity,
     previousReducedMotion: boolean | undefined;
   let aspect = 360 / 560,
-    baseHalfHeight = 1.4;
+    baseHalfHeight = 1.4,
+    framedWidth = 0,
+    framedHeight = 0,
+    framingDirty = true;
 
   function release() {
     if (!disposed || released || pending) return;
@@ -177,6 +183,7 @@ function buildCharacterPreview(
     selectedEquipment = asset;
     equipmentFailed = false;
     const revision = ++gearRevision;
+    if (gear) framingDirty = true;
     gear?.dispose();
     gear = undefined;
     if (!asset) {
@@ -191,6 +198,7 @@ function buildCharacterPreview(
           return;
         }
         gear = loaded;
+        framingDirty = true;
         toneCrewEmissive(placement.getChildMeshes());
         subjects();
         invalidate();
@@ -206,6 +214,7 @@ function buildCharacterPreview(
       .finally(() => {
         pending--;
         release();
+        if (pending === 0 && !disposed) invalidate();
       });
   }
 
@@ -214,13 +223,24 @@ function buildCharacterPreview(
     const scale = Math.min(1, 640 / Math.max(width, height));
     const w = Math.max(64, Math.round(width * scale)),
       h = Math.max(64, Math.round(height * scale));
-    if (canvas.width !== w || canvas.height !== h) {
+    const sizeChanged = canvas.width !== w || canvas.height !== h;
+    if (
+      !sizeChanged &&
+      framedWidth === w &&
+      framedHeight === h &&
+      !framingDirty
+    )
+      return;
+    if (sizeChanged) {
       engine.setSize(w, h, true);
       dirty = true;
     }
+    framedWidth = w;
+    framedHeight = h;
     aspect = w / h;
     baseHalfHeight = Math.max(1.4, 0.68 / aspect);
     frameEquipment();
+    framingDirty = false;
   }
   function frameEquipment() {
     let halfHeight = baseHalfHeight;
@@ -260,6 +280,7 @@ function buildCharacterPreview(
       crew = loaded;
       outfit = createVoxelCrewOutfit(scene, loaded, {
         onChange: () => {
+          if (disposed) return;
           dirty = true;
           subjects();
           invalidate();
@@ -304,26 +325,36 @@ function buildCharacterPreview(
     get needsRender() {
       return !disposed && status === "ready" && dirty;
     },
+    /** Remaining ms until the next 30 Hz idle frame (0 when dirty/due, undefined when not ready). */
+    nextRenderDelayMs(timeSeconds: number) {
+      if (disposed || status !== "ready") return undefined;
+      if (dirty || previousFrame === -Infinity) return 0;
+      const t = Number.isFinite(timeSeconds) ? Math.max(0, timeSeconds) : 0;
+      const remaining = IDLE_FRAME_INTERVAL_S - (t - previousFrame);
+      return remaining <= 0 ? 0 : Math.max(1, Math.ceil(remaining * 1000));
+    },
     setAppearance(nextPreset: string, next: CharacterPreviewAppearance = {}) {
       if (disposed) return;
-      if (
-        preset === nextPreset &&
-        JSON.stringify(appearance) === JSON.stringify(next)
-      )
-        return;
+      const nextJson = JSON.stringify(next);
+      if (preset === nextPreset && appearanceJson === nextJson) return;
       preset = nextPreset;
       appearance = { ...next };
+      appearanceJson = nextJson;
       applyAppearance();
     },
     setRotation(radians: number) {
       if (disposed || !Number.isFinite(radians)) return;
-      placement.rotation.y = radians % (Math.PI * 2);
+      const next = radians % (Math.PI * 2);
+      if (placement.rotation.y === next) return;
+      placement.rotation.y = next;
       dirty = true;
+      if (gear) framingDirty = true;
     },
     rotate(delta: number) {
-      if (disposed || !Number.isFinite(delta)) return;
+      if (disposed || !Number.isFinite(delta) || delta === 0) return;
       placement.rotation.y = (placement.rotation.y + delta) % (Math.PI * 2);
       dirty = true;
+      if (gear) framingDirty = true;
     },
     resize,
     render(timeSeconds: number, reducedMotion = false) {
@@ -331,7 +362,11 @@ function buildCharacterPreview(
       const t = Number.isFinite(timeSeconds) ? Math.max(0, timeSeconds) : 0;
       if (previousReducedMotion !== reducedMotion) dirty = true;
       // Includes a hard cap for callers drawing the surrounding UI at 60+ Hz.
-      if (!dirty && (reducedMotion || t - previousFrame < 1 / 30)) return false;
+      if (
+        !dirty &&
+        (reducedMotion || t - previousFrame < IDLE_FRAME_INTERVAL_S)
+      )
+        return false;
       disc.update(t, reducedMotion);
       crew?.update({
         moving: false,
@@ -341,12 +376,15 @@ function buildCharacterPreview(
       });
       withSceneCoordinateContext(scene, () => {
         engine.beginFrame();
-        frameEquipment();
+        if (framingDirty || gear) {
+          frameEquipment();
+          framingDirty = false;
+        }
         scene.render();
         // A freshly loaded/rotated hand item acquires its final socket transform
         // during animation evaluation. Fit once more so side-on rifles never
         // clip the portrait, including the final static reduced-motion frame.
-        if (frameEquipment()) scene.render();
+        if (gear && frameEquipment()) scene.render();
         engine.endFrame();
       });
       previousFrame = t;
@@ -364,6 +402,8 @@ function buildCharacterPreview(
       disposed = true;
       status = "disposed";
       gearRevision++;
+      outfit?.dispose();
+      outfit = undefined;
       release();
     },
   };

@@ -262,6 +262,7 @@ export function createGameUI(
     menu = true;
   });
   let navVisible = false;
+  let releaseCharacterPreview: (() => void) | undefined;
   const inventory = actions.inventory
     ? createInventoryUI(ui, actions.inventory, {
         presets: Object.keys(CREW_OUTFITS),
@@ -279,6 +280,9 @@ export function createGameUI(
             outfit: preset as CrewAppearance["outfit"],
           });
           customize();
+        },
+        onRegisterRelease: (release) => {
+          releaseCharacterPreview = release;
         },
       })
     : undefined;
@@ -413,6 +417,13 @@ export function createGameUI(
       ? groundLootRevision(actions.groundItems?.() ?? [])
       : "";
   ui.draw = () => {
+    if (
+      inventory &&
+      (!inventory.isOpen("character") ||
+        !state.hasActor ||
+        state.status !== "ready")
+    )
+      releaseCharacterPreview?.();
     canvas.setAttribute(
       "aria-description",
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
@@ -1442,6 +1453,7 @@ export function createGameUI(
     pointerBlocked: () =>
       componentGallery.isOpen() || menu || ui.pointerBlocked(),
     dispose: () => {
+      releaseCharacterPreview?.();
       inventory?.dispose();
       objectDetails?.dispose();
       diagnostics.dispose();
