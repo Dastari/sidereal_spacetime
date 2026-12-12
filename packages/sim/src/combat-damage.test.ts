@@ -9,6 +9,7 @@ import {
   componentHitDamage,
   conditionOf,
   freshVitals,
+  healCharacter,
   hitCharacter,
   REGEN_DELAY_MICROS,
   RESPAWN_MICROS,
@@ -83,6 +84,30 @@ describe("character health", () => {
   it("rejects nonsense damage", () => {
     expect(() => hitCharacter(freshVitals(0n), -1, 0n)).toThrow();
     expect(() => hitCharacter(freshVitals(0n), NaN, 0n)).toThrow();
+  });
+  it("heals after settling regeneration, clamps at maxHealth, and rejects dead/full/non-positive", () => {
+    const hurt = hitCharacter(freshVitals(0n), 70, S).vitals;
+    // After delay + 2s regen -> 30 + 4 = 34, then +50 -> 84
+    const first = healCharacter(hurt, 50, S + REGEN_DELAY_MICROS + 2n * S);
+    expect(first.vitals.health).toBeCloseTo(84);
+    expect(first.applied).toBeCloseTo(50);
+    expect(first.vitals.checkpointMicros).toBe(S + REGEN_DELAY_MICROS + 2n * S);
+    // Clamps at maxHealth
+    const topped = healCharacter(
+      first.vitals,
+      50,
+      S + REGEN_DELAY_MICROS + 2n * S,
+    );
+    expect(topped.vitals.health).toBe(CHARACTER_MAX_HEALTH);
+    expect(topped.applied).toBeCloseTo(16);
+    // Rejects already full, dead, and non-positive amounts
+    expect(() => healCharacter(topped.vitals, 10, S + REGEN_DELAY_MICROS + 2n * S)).toThrow(
+      /full/,
+    );
+    const dead = hitCharacter(freshVitals(0n), 200, S).vitals;
+    expect(() => healCharacter(dead, 50, 2n * S)).toThrow(/dead/);
+    for (const amount of [0, -5, NaN, Infinity])
+      expect(() => healCharacter(hurt, amount, 2n * S)).toThrow(/Invalid heal/);
   });
   it("every lab weapon deals positive damage", () => {
     for (const w of Object.values(LAB_WEAPONS))

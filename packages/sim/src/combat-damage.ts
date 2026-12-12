@@ -89,6 +89,35 @@ export interface CharacterHitResult {
   killed: boolean;
 }
 
+export interface CharacterHealResult {
+  vitals: CharacterVitals;
+  /** Health actually restored. */
+  applied: number;
+}
+
+/** Restore health at `now`. Settles passive regeneration first; rejects dead,
+ * already-full, or non-positive amounts, and clamps at `maxHealth`. */
+export function healCharacter(
+  before: CharacterVitals,
+  amount: number,
+  now: bigint,
+): CharacterHealResult {
+  if (!Number.isFinite(amount) || amount <= 0)
+    throw Error("Invalid heal amount");
+  const v = settledVitals(before, now);
+  if (v.state === "dead") throw Error("Cannot heal a dead character");
+  if (v.health >= v.maxHealth) throw Error("Health is already full");
+  const health = Math.min(v.maxHealth, v.health + amount);
+  return {
+    vitals: {
+      ...v,
+      health,
+      checkpointMicros: now,
+    },
+    applied: health - v.health,
+  };
+}
+
 /** Apply a hit at `now`. A dead character takes no further damage. */
 export function hitCharacter(
   before: CharacterVitals,
