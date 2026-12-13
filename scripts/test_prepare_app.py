@@ -78,6 +78,9 @@ class PrepareAppTests(unittest.TestCase):
                          "assets/runtime/crew/looks/captain.png",
                          "assets/runtime/crew/looks/views/captain-front.png",
                          "assets/runtime/crew/browser-walk.png",
+                         "assets/runtime/crew/study-v2-r001/crew-body.glb",
+                         "assets/runtime/crew/study-v2-r002/crew-body.glb",
+                         "assets/runtime/equipment/equipment-review.glb",
                          "assets/runtime/equipment/contact-sheet.png",
                          "assets/runtime/equipment/carbine.glb"):
                 write(root, name)
@@ -86,10 +89,12 @@ class PrepareAppTests(unittest.TestCase):
             prepare("client", root)
             assets = root / "apps/client/public/assets"
             for published in ("construction/boundary-r004/kit.glb",
+                              "crew/study-v2-r002/crew-body.glb",
                               "crew/looks/captain.png", "equipment/carbine.glb"):
                 self.assertTrue((assets / published).is_file(), published)
             for private in ("wayfarer.glb", "construction/complex-preview-r000/join.glb", "wayfarer-rebuild-r002",
                             "crew/looks/views", "crew/browser-walk.png",
+                            "crew/study-v2-r001", "equipment/equipment-review.glb",
                             "equipment/contact-sheet.png", "stale"):
                 self.assertFalse((assets / private).exists(), private)
 
