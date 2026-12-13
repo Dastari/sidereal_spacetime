@@ -16,6 +16,7 @@ import {
   crewWardrobeItem,
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
+import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawAppearanceIcon } from "./appearance-icons";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -379,7 +380,9 @@ export function createInventoryUI(
   // Hover tooltips stay hidden after a drop until the pointer moves away from where it was
   // released, so the item just placed under the pointer does not pop its details over the grid.
   let tooltipQuiet: { x: number; y: number } | undefined;
-  let context: { itemId: string; x: number; y: number } | undefined;
+  let context:
+    | { itemId: string; trigger: string; keyboard: boolean; revision: string }
+    | undefined;
   let current: { state: InventoryState; pending: boolean } | undefined;
   let targets: {
     window: string;
@@ -823,17 +826,6 @@ export function createInventoryUI(
   }
   ui.pointerAction = (event) => {
     if (ui.modal || !stack.windows.length) return false;
-    if (
-      context &&
-      !ui.hits.some(
-        (h) =>
-          h.id === "item-menu-surface" && contains(h.rect, event.x, event.y),
-      )
-    ) {
-      context = undefined;
-      invalidate();
-      return true;
-    }
     if (event.button === 2 && selected) {
       cancelHeld();
       return true;
@@ -872,9 +864,16 @@ export function createInventoryUI(
       if (event?.shiftKey) quickTransfer(item);
       else select(item, box, event?.x, event?.y);
     };
-    hit.context = (event) => {
+    hit.actionsOnActivate = true;
+    hit.context = () => {
+      if (!current || current.pending) return;
       cancelHeld();
-      context = { itemId: item.id, x: event.x, y: event.y };
+      context = {
+        itemId: item.id,
+        trigger: hit.id,
+        keyboard: ui.keyboard,
+        revision: current.state.revision,
+      };
       invalidate();
     };
     hit.cancel = () => {
@@ -1530,19 +1529,17 @@ export function createInventoryUI(
   }
   function drawContext(state: InventoryState, pending: boolean) {
     if (!context) return;
-    const item = state.items.find((i) => i.id === context!.itemId),
+    const opened = context;
+    const item = state.items.find((i) => i.id === opened.itemId),
       d = item && definition(item);
-    if (!item || !d) {
+    const trigger = ui.hits.find((h) => h.id === opened.trigger);
+    if (!item || !d || !trigger || opened.revision !== state.revision) {
       context = undefined;
+      ui.releaseActionMenu();
       return;
     }
     const child = state.containers.find((c) => c.parentItemId === item.id);
-    const entries: {
-      id: string;
-      label: string;
-      action: () => void;
-      disabled?: boolean;
-    }[] = [];
+    const entries: ItemAction[] = [];
     if (d.equipSlot)
       entries.push(
         item.equipmentSlot
@@ -1587,47 +1584,30 @@ export function createInventoryUI(
       entries.push({
         id: "drop-item",
         label: "Drop on ground",
+        danger: true,
         action: () => {
           actions.dropItem!(item.id);
           cancelHeld();
         },
       });
-    const r = {
-      x: Math.max(8, Math.min(context.x, ui.width - 226)),
-      y: Math.max(8, Math.min(context.y, ui.height - entries.length * 34 - 48)),
-      w: 218,
-      h: entries.length * 34 + 36,
-    };
-    ui.panel(r, true);
-    ui.hits.push({
-      id: "item-menu-surface",
-      label: "Item actions",
-      rect: r,
-      disabled: true,
+    drawItemActions(ui, {
+      anchor: trigger.rect,
+      item: d,
+      icon,
+      entries,
+      pending,
+      quantity: item.quantity,
+      rotated: item.rotated,
+      equipped: !!item.equipmentSlot,
+      source:
+        state.containers.find((c) => c.id === item.containerId)?.name ??
+        "Inventory",
+      close: () => {
+        context = undefined;
+        ui.focus = opened.trigger;
+        ui.keyboard = opened.keyboard;
+      },
     });
-    ui.text(
-      d.name,
-      r.x + 10,
-      r.y + 9,
-      13,
-      ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
-      r.w - 20,
-    );
-    entries.forEach((entry, i) =>
-      ui.button(
-        entry.id,
-        entry.label,
-        { x: r.x + 7, y: r.y + 29 + i * 34, w: r.w - 14, h: 29 },
-        () => {
-          context = undefined;
-          entry.action();
-          invalidate();
-        },
-        { disabled: pending || entry.disabled },
-      ),
-    );
-    // Mark the actual menu bounds, while retaining stable action IDs for keyboard/review.
-    for (const hit of ui.hits.slice(-entries.length)) hit.context = () => {};
   }
   function draw(
     state: InventoryState,
@@ -1832,7 +1812,14 @@ export function createInventoryUI(
         entry = hit && itemHits.get(hit.id),
         d = entry && definition(entry.item);
       if (d && entry && hit)
-        drawItemTooltip(ui, d, hit.rect, icon, weaponDefinitionOf(entry.item));
+        drawItemTooltip(
+          ui,
+          d,
+          hit.rect,
+          icon,
+          weaponDefinitionOf(entry.item),
+          !!hit.actionsOnActivate,
+        );
     }
     drawContext(state, pending);
     if (message || error)
@@ -1875,6 +1862,7 @@ export function createInventoryUI(
       id ? stack.windows.some((w) => w.id === id) : stack.windows.length > 0,
     close: () => {
       if (context) {
+        ui.releaseActionMenu();
         context = undefined;
         invalidate();
         return;

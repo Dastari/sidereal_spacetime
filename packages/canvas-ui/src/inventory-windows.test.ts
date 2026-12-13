@@ -1006,3 +1006,34 @@ test("inventory stack badges follow replicated quantities in both views and oper
   expect(board.isOpen("inventory")).toBe(true);
   expect(state.items[1].quantity).toBe(37);
 });
+
+test("item actions restore keyboard focus, cancel stale revisions and cannot submit twice", () => {
+  const { board, ui, state, actions, hit, draw } = fixture();
+  board.open("inventory");
+  draw();
+  const trigger = "item-inventory-gun";
+  const inspect = () => {
+    ui.keyboard = true;
+    ui.focus = trigger;
+    hit(trigger).context!({ x: 500, y: 220, button: 2, shiftKey: false });
+    draw();
+  };
+  inspect();
+  expect(ui.focus).toBe("equip-item");
+  hit("item-actions-close").action!();
+  expect(ui.focus).toBe(trigger);
+  expect(ui.keyboard).toBe(true);
+  draw();
+  inspect();
+  const stale = hit("equip-item").action!;
+  state.revision = "2";
+  draw();
+  expect(ui.hits.some((h) => h.id === "equip-item")).toBe(false);
+  stale();
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  inspect();
+  const submit = hit("equip-item").action!;
+  submit();
+  submit();
+  expect(actions.equipItem).toHaveBeenCalledOnce();
+});

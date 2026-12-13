@@ -58,3 +58,17 @@ describe("item details from definition data", () => {
     ).toBeCloseTo(-1.35);
   });
 });
+
+it("reports actual EVA gear properties and omits seeded combat and economic values", () => {
+  const helmet = itemDetails(inventoryDefinition("wardrobe-suit-helmet"));
+  expect(helmet.description).toContain("seal it");
+  expect(helmet.stats.map(({ label, value }) => [label, value])).toEqual([
+    ["Equipment slot", "helmet"],
+    ["Footprint", "2 × 2"],
+  ]);
+  expect(helmet).not.toHaveProperty("price");
+  const pack = itemDetails(inventoryDefinition("wardrobe-suit-pack"));
+  expect(pack.stats).toContainEqual(
+    expect.objectContaining({ label: "Payload", value: "24 kg" }),
+  );
+});

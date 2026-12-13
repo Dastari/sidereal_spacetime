@@ -5,6 +5,9 @@ import { grid, type Rect } from "./layout";
 import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { drawInventoryIcon } from "./inventory";
+import { drawItemActions } from "./item-actions";
 import {
   drawServiceAction,
   drawImpact,
@@ -101,6 +104,8 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   };
   let telemetry = true,
     sampleQuantity = "2";
+  let inspect = false,
+    helmetOn = false;
   let reviewed = 4,
     showNotice = true,
     heading = 15;
@@ -108,6 +113,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const close = () => {
+    inspect = false;
     visible = false;
     ui.focus = "";
     ui.keyboard = false;
@@ -822,6 +828,26 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Inventory") {
+        add(86, (r) => {
+          ui.panel(r);
+          ui.text(
+            helmetOn ? "Helmet equipped" : "EVA suit locker",
+            r.x + 10,
+            r.y + 9,
+            15,
+            palette.text,
+            r.w - 20,
+          );
+          ui.button(
+            "gallery-inspect",
+            "Inspect helmet",
+            { ...r, x: r.x + 10, y: r.y + 34, w: r.w - 20, h: 38 },
+            () => {
+              inspect = true;
+              change();
+            },
+          );
+        });
         const samples = [
           { name: "Survey scanner", group: "Tools" },
           { name: "Wrench", group: "Tools" },
@@ -1039,6 +1065,32 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           palette.blue,
           100,
         );
+      if (inspect) {
+        const trigger = ui.hits.find((h) => h.id === "gallery-inspect");
+        if (!trigger) inspect = false;
+        else
+          drawItemActions(ui, {
+            item: inventoryDefinition("wardrobe-suit-helmet"),
+            anchor: trigger.rect,
+            source: "EVA suit locker",
+            equipped: helmetOn,
+            icon: drawInventoryIcon,
+            entries: [
+              {
+                id: "gallery-equip",
+                label: helmetOn ? "Unequip" : "Equip",
+                action: () => {
+                  helmetOn = !helmetOn;
+                },
+              },
+            ],
+            close: () => {
+              inspect = false;
+              ui.focus = trigger.id;
+              change();
+            },
+          });
+      }
       return true;
     },
   };

@@ -46,6 +46,8 @@ type Hit = {
   disabled?: boolean;
   action?: (event?: PointerAction) => void;
   context?: (event: PointerAction) => void;
+  /** Drag stays available. Tap or keyboard/controller activation opens the item's actions. */
+  actionsOnActivate?: boolean;
   press?: () => void;
   change?: (value: number) => void;
   value?: number;
@@ -97,6 +99,27 @@ export class CanvasUI {
   keyboard = false;
   private selectedText = "";
   private dialog?: { trigger: string; keyboard: boolean };
+  private actionMenu?: { rect: Rect; dismiss: () => void; items: Hit[] };
+  /** Limit input to an overlay until the next paint rebinds its current actions. */
+  captureActionMenu(rect: Rect, start: number, dismiss: () => void) {
+    const items = this.hits.slice(start).filter((h) => !h.disabled && h.action);
+    const menu = { rect, dismiss, items };
+    this.actionMenu = menu;
+    // A second activation between paints, or a callback held across an
+    // inventory revision, must not run the previous set of actions.
+    for (const hit of items) {
+      const run = hit.action!;
+      hit.action = () => {
+        if (this.actionMenu === menu) run();
+      };
+    }
+    if (!items.some((h) => h.id === this.focus))
+      this.focus = this.keyboard ? (items[0]?.id ?? "") : "";
+  }
+  releaseActionMenu() {
+    this.actionMenu = undefined;
+    this.invalidate();
+  }
   private controller?: ReturnType<typeof createPadInput>;
   private padCommand(command: PadCommand) {
     if (
@@ -301,6 +324,7 @@ export class CanvasUI {
   }
   blocked() {
     return (
+      !!this.actionMenu ||
       !!this.dialog ||
       !!this.picker ||
       this.modal ||
@@ -310,6 +334,7 @@ export class CanvasUI {
   }
   pointerBlocked() {
     return (
+      !!this.actionMenu ||
       !!this.dialog ||
       !!this.picker ||
       (this.modal && !this.allowScenePointer) ||
@@ -328,7 +353,14 @@ export class CanvasUI {
     this.selectedText = "";
     this.pointer = this.point(e);
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
-    if (this.picker) {
+    if (this.actionMenu) {
+      if (!contains(this.actionMenu.rect, event.x, event.y) || e.button !== 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.actionMenu.dismiss();
+        return;
+      }
+    } else if (this.picker) {
       const inside = this.hits.some(
         (h) =>
           h.id.startsWith(this.picker!.trigger + ":choice:") &&
@@ -436,8 +468,13 @@ export class CanvasUI {
       hit.cancel?.();
       // A repaint may have disabled/removed this control while the pointer was held.
       const current = this.hits.find((candidate) => candidate.id === hit.id);
-      if (current && !current.disabled && contains(current.rect, p.x, p.y))
-        current.action?.({ ...p, button: e.button, shiftKey: e.shiftKey });
+      if (current && !current.disabled && contains(current.rect, p.x, p.y)) {
+        const run =
+          e.pointerType === "touch" && current.actionsOnActivate
+            ? current.context
+            : current.action;
+        run?.({ ...p, button: e.button, shiftKey: e.shiftKey });
+      }
     }
     this.updateCursor();
     this.invalidate();
@@ -454,6 +491,7 @@ export class CanvasUI {
     this.invalidate();
   };
   private blur = () => {
+    this.actionMenu?.dismiss();
     this.dialog = undefined;
     this.picker = undefined;
     this.clipboardRequest++;
@@ -464,7 +502,7 @@ export class CanvasUI {
     this.invalidate();
   };
   private wheel = (e: WheelEvent) => {
-    if (this.dialog) {
+    if (this.dialog || this.actionMenu) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -547,6 +585,41 @@ export class CanvasUI {
     // Typing into a DOM form field (account transfer code, service panels)
     // is text entry, not a game shortcut.
     if (isEditableTarget(e.target)) return;
+    if (this.actionMenu) {
+      const { items, dismiss } = this.actionMenu;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (["Escape", "F6", "ContextMenu"].includes(e.code)) {
+        if (!e.repeat) dismiss();
+        return;
+      }
+      const index = items.findIndex((h) => h.id === this.focus);
+      if (e.key === "Enter" || e.key === " ") {
+        if (!e.repeat) items[index]?.action?.();
+        return;
+      }
+      if (!items.length) return;
+      const backward = e.key === "ArrowUp" || (e.code === "Tab" && e.shiftKey);
+      if (
+        backward ||
+        e.key === "ArrowDown" ||
+        e.code === "Tab" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        const key =
+          e.code === "Tab" ? (backward ? "ArrowUp" : "ArrowDown") : e.key;
+        const next = choiceIndex(
+          key,
+          backward && index < 0 ? 0 : index,
+          items.length,
+        );
+        this.focus = items[next].id;
+        this.keyboard = true;
+        this.invalidate();
+      }
+      return;
+    }
     if (this.dialog) {
       if (e.code === "Escape" || e.code === "F6") {
         e.preventDefault();
@@ -736,6 +809,15 @@ export class CanvasUI {
           button: 2,
           shiftKey: false,
         });
+    } else if (hit?.actionsOnActivate && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat)
+        hit.context?.({
+          x: hit.rect.x + hit.rect.w,
+          y: hit.rect.y,
+          button: 2,
+          shiftKey: false,
+        });
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       hit?.action?.({
@@ -805,6 +887,7 @@ export class CanvasUI {
     this.allowScenePointer = false;
     this.sceneKeyCodes = undefined;
     this.fluid = false;
+    this.actionMenu = undefined;
     this.draw();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
@@ -813,7 +896,7 @@ export class CanvasUI {
     if (focused)
       this.canvas.setAttribute(
         "aria-label",
-        this.picker
+        this.picker || this.actionMenu
           ? `Sidereal. ${focused.label}. Use arrow keys to choose. Enter confirms. Escape cancels.`
           : `Sidereal. ${focused.label}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
       );
