@@ -1,14 +1,19 @@
 ---
 name: "sidereal-wiki"
-description: "Use whenever a Sidereal task needs or changes documentation: design, contracts, specs, ADRs, decisions, plans, handoffs, runbooks, playbooks, art direction, art-library ledgers, reference boards, review evidence or release notes. The Sidereal wiki is the source of truth; this repository keeps no project documents. Covers reading and writing pages through the sidereal-wiki MCP server or the Dastari/sidereal-wiki git repo."
+description: "Use whenever a Sidereal task needs or changes durable project documentation: design, contracts, specs, ADRs, decisions, future plans/roadmaps, runbooks, playbooks, art direction, art-library ledgers, reference boards, review evidence or release notes. The Sidereal wiki is the source of truth for documentation; bugs, issues and fix tracking live in GitHub Issues (Dastari/sidereal_spacetime), and this repository keeps no project documents. Covers reading and writing pages through the sidereal-wiki MCP server or the Dastari/sidereal-wiki git repo."
 ---
 
-# Sidereal wiki (source of truth)
+# Sidereal wiki (documentation source of truth)
 
-The Sidereal wiki, https://wiki.sidereal.dastari.net/, is the **source of truth for every project
-document** (owner direction, 2026-09-26 and 2026-09-29). Design, data and authority contracts, specs,
-ADRs, decisions, plans, handoffs, runbooks, playbooks, art direction, art-library ledgers, reference
-boards, progress reviews and release notes all live there.
+The Sidereal wiki, https://wiki.sidereal.dastari.net/, is the **source of truth for durable project
+documentation** (owner direction, 2026-09-26, 2026-09-29 and 2026-12-07). Vision, design, data and
+authority contracts, specs, ADRs, decisions, future plans and roadmaps, runbooks, playbooks, art
+direction, art-library ledgers, reference boards, progress reviews and release notes all live there.
+
+**Bugs, issues, performance findings, fix tasks and follow-up tracking live in GitHub Issues**
+(`https://github.com/Dastari/sidereal_spacetime/issues`), not on the wiki. Do not create new bug
+lists, fix trackers or issue-tracking pages in the wiki; file them with `gh issue create` and link
+relevant wiki documentation from the issue.
 
 This repository keeps only Markdown that tools or agents load: `AGENTS.md`, `CLAUDE.md`, `README.md`,
 the `PIVOT.md` root-marker stub, `.agents/skills/**` (mirrored in `.claude/skills/`),
@@ -74,7 +79,8 @@ To edit a page safely, run `search` or `list_pages`, then `read_page` (note the 
 ## In a game-repo PR
 
 - Never add a Markdown document, handoff, plan, review, screenshot or evidence dump to this repo.
-  Write the wiki page instead and link it in the PR description.
+  Put durable documentation on a wiki page and active bugs/fixes/follow-ups in GitHub Issues
+  (`Dastari/sidereal_spacetime`), linking both from the PR description (`Fixes #N` / `Refs #N`).
 - When code changes a contract, update its wiki page in the same piece of work and list the changed
   pages in the PR.
 - Retired material gets one line on `History/Retired Documents`. Exact originals go to
