@@ -222,6 +222,98 @@ it("loads real compressed equipment through the default path and repaints withou
   }
 });
 
+it("fits goggles without clipping the fringe, restores loose hair and stows duplicate optics only under a loaded shell", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("review", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  const fetchFile = vi.fn(
+    async (url: string) => new Response(new Uint8Array(read(url))),
+  );
+  vi.stubGlobal("fetch", fetchFile);
+  try {
+    const wear = async (equippedComponents: Record<string, string>) => {
+      outfit.apply({
+        bodyType: "female",
+        hairStyle: "hair.messy_bun",
+        equippedComponents,
+      });
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), {
+        timeout: 5000,
+        interval: 5,
+      });
+    };
+    const parts = (id: string) =>
+      crew.root.getChildMeshes().filter((m) => m.name.includes(id));
+    await wear({});
+    const hair = parts("hair.messy_bun")[0];
+    const positions = () =>
+      Float32Array.from(hair.getVerticesData(VertexBuffer.PositionKind)!);
+    const loose = positions();
+    const goggles = { helmet: "wardrobe-study-goggles_up_orange" };
+    await wear(goggles);
+    const fitted = positions();
+    expect(fitted).not.toEqual(loose);
+    const frame = parts("visor.goggles_up_orange");
+    const lens = frame.find((m) => m.material?.name.startsWith("crew.emit"))!;
+    const bounds = lens.getBoundingInfo().boundingBox;
+    let sampled = 0;
+    for (let i = 0; i < fitted.length; i += 3) {
+      if (
+        fitted[i + 1] >= bounds.minimum.y &&
+        fitted[i + 1] <= bounds.maximum.y &&
+        fitted[i] >= bounds.minimum.x &&
+        fitted[i] <= bounds.maximum.x
+      ) {
+        sampled++;
+        expect(fitted[i + 2]).toBeGreaterThan(bounds.maximum.z);
+      }
+    }
+    expect(sampled).toBeGreaterThan(0);
+    // The covered NV piece would otherwise request a cap cut.
+    await wear({ ...goggles, visor: "recon-visor" });
+    expect(parts("hair.messy_bun")[0]).toBe(hair);
+    const mixed = { ...goggles, visor: "engineer-visor" };
+    await wear(mixed);
+    const duplicate = parts("visor.goggles_teal");
+    expect(duplicate.length).toBeGreaterThan(0);
+    expect(duplicate.every((m) => !m.isEnabled())).toBe(true);
+    expect(frame.every((m) => m.isEnabled())).toBe(true);
+    expect(positions()).toEqual(fitted);
+    const requests = fetchFile.mock.calls.length;
+    await wear({ visor: "engineer-visor" });
+    expect(duplicate.every((m) => m.isEnabled())).toBe(true);
+    await wear({});
+    expect(positions()).toEqual(loose);
+    expect(fetchFile).toHaveBeenCalledTimes(requests);
+    await wear({ visor: "recon-visor" });
+    const nv = parts("visor.nv_goggles");
+    expect(nv.length).toBeGreaterThan(0);
+    const swapping = wear({ helmet: "recon-helmet", visor: "recon-visor" });
+    expect(nv.every((m) => m.isEnabled())).toBe(true);
+    await swapping;
+    expect(outfit.armour).toMatchObject({
+      helmet: "headwear.nv_helmet",
+      visor: "visor.nv_goggles",
+    });
+    expect(nv.every((m) => !m.isEnabled())).toBe(true);
+    await wear({ visor: "recon-visor" });
+    expect(nv.every((m) => m.isEnabled())).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    outfit.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it("only replaces static unit head scales in the pinned study clips", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);

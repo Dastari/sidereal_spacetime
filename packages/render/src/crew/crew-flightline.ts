@@ -2,6 +2,8 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { Scene } from "@babylonjs/core/scene";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { FloatArray } from "@babylonjs/core/types";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { crewStudyUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
@@ -88,6 +90,74 @@ const fittings: Record<string, string> = {
   reflection: "#709be9",
 };
 
+// The source goggles share a head joint, but their pivots are at the feet.
+// Fit the frame, inserts and strap together about the lens centre in the
+// study's 32-unit rest grid. Keep the actor's animated head and sockets intact.
+const goggleFits: Record<string, [number, number, number, number]> = {
+  // uniform scale, original lens height, fitted height, forward offset
+  "visor.goggles_up_orange": [0.81, 55, 54.5, 1.85],
+  "visor.goggles_blue": [0.84, 51.25, 51.25, 1.25],
+  "visor.goggles_teal": [0.86, 55, 54.35, 0.65],
+  "visor.nv_goggles_strap": [0.98, 57.5, 53.7, 0.25],
+};
+
+export function fitStudyGoggles(id: string, meshes: readonly AbstractMesh[]) {
+  const fit = goggleFits[id];
+  if (!fit) return;
+  const [s, source, height, forward] = fit;
+  const lift = (height - source * s) / 32;
+  for (const mesh of meshes) {
+    if (!(mesh instanceof Mesh)) continue;
+    mesh.makeGeometryUnique();
+    // Parts can load concurrently from the same source bytes. Transform a
+    // private position copy. Uniform scale leaves the normals unchanged.
+    const points = mesh.getVerticesData(VertexBuffer.PositionKind, true, true);
+    if (!points) continue;
+    for (let i = 0; i < points.length; i += 3) {
+      points[i] *= s;
+      points[i + 1] = points[i + 1] * s + lift;
+      points[i + 2] = points[i + 2] * s - forward / 32;
+    }
+    mesh.setVerticesData(VertexBuffer.PositionKind, points);
+  }
+}
+
+/** Tuck loose forelocks under a worn strap, without swapping the hairstyle
+ * or touching the articulated tail. Only fitted hair needs a rest copy. */
+export function fitStudyHair(meshes: readonly AbstractMesh[]) {
+  const originals = new Map<Mesh, FloatArray>();
+  return (gear: string | undefined) => {
+    const worn = !!gear && !!goggleFits[gear];
+    if (worn === Boolean(originals.size)) return;
+    if (!worn) {
+      for (const [mesh, source] of originals)
+        mesh.setVerticesData(VertexBuffer.PositionKind, source);
+      originals.clear();
+      return;
+    }
+    for (const mesh of meshes) {
+      if (!(mesh instanceof Mesh)) continue;
+      mesh.makeGeometryUnique();
+      const source = mesh.getVerticesData(VertexBuffer.PositionKind);
+      if (!source) continue;
+      const points = Float32Array.from(source);
+      originals.set(mesh, source);
+      // Keep the scalp intact. Compress only the outer volume at the
+      // temples and fringe in front of the ears, clear of the lens inserts.
+      const edge = 9 / 32;
+      for (let i = 0; i < points.length; i += 3) {
+        const x = points[i],
+          z = points[i + 2];
+        if (z > 6 / 32) continue;
+        if (Math.abs(x) > edge)
+          points[i] = Math.sign(x) * (edge + (Math.abs(x) - edge) * 0.35);
+        if (z < -edge) points[i + 2] = -edge + (z + edge) * 0.4;
+      }
+      mesh.setVerticesData(VertexBuffer.PositionKind, points);
+    }
+  };
+}
+
 /** Lift the crown highlights and darken the lower edge of a faceplate once
  * on attachment. Multiplying the baked greyscale keeps the wearer's colour
  * editable and leaves alpha, materials and the per-frame shader unchanged. */
@@ -105,7 +175,7 @@ function shadeCrewHighlights(mesh: Mesh) {
     const h = (points[i * 3 + 1] - minimum.y) / height;
     const gain = visor
       ? 0.55 + h * h * (3.35 + 0.75 * Math.sin(points[i * 3] * 12))
-      : 0.82 + 1.35 * h * h;
+      : 0.63 + 0.87 * h * h;
     for (let c = 0; c < 3; c++) colors[i * stride + c] *= gain;
   }
   mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);

@@ -1,5 +1,10 @@
 import type { Scene } from "@babylonjs/core/scene";
-import { flightlinePaint, loadFlightlinePart } from "./crew-flightline";
+import {
+  fitStudyGoggles,
+  fitStudyHair,
+  flightlinePaint,
+  loadFlightlinePart,
+} from "./crew-flightline";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -31,10 +36,20 @@ type Attachment = {
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
+  fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
 type Wanted = StudyPartRequest & { mode?: string; state?: string };
+
+// Dedicated eyewear uses the helmet slot. The recon helmet also has its
+// own pair of night-vision lenses in the authored mesh.
+function coversVisor(helmet?: string, visor?: string) {
+  return (
+    helmet?.startsWith("visor.") ||
+    (helmet === "headwear.nv_helmet" && visor === "visor.nv_goggles")
+  );
+}
 
 /** Successful loaded parts own coverage. Requests retain old visibility until they settle. */
 export function createStudyCrewOutfit(
@@ -67,6 +82,13 @@ export function createStudyCrewOutfit(
   });
   const changed = () => {
     if (disposed) return;
+    // Only stow the visor once the outer mesh loads. It remains available
+    // immediately when the helmet is removed.
+    const visor = active.get("visor");
+    const helmet = active.get("helmet")?.id;
+    const integrated = coversVisor(helmet, visor?.id);
+    visor?.stow(integrated);
+    active.get("hair")?.fitHair?.(integrated ? helmet : (visor?.id ?? helmet));
     // Owned clothing stays intact until covering equipment has actually loaded.
     active
       .get("uniform")
@@ -208,6 +230,7 @@ export function createStudyCrewOutfit(
           }
         }
         const part = CREW_STUDY.parts[request.id];
+        fitStudyGoggles(request.id, meshes);
         const swatches = meshes.flatMap((mesh) => {
           const apply = mesh instanceof Mesh && flightlinePaint(mesh);
           return apply ? [apply] : [];
@@ -240,6 +263,10 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
+          fitHair:
+            slot === "hair" && request.mode === "full"
+              ? fitStudyHair(meshes)
+              : undefined,
           recolor() {
             const palette = garmentPalette(request.id);
             registry.setPalette(palette);
@@ -354,7 +381,12 @@ export function createStudyCrewOutfit(
     }
     const ranking = ["full", "cap", "fringe", "hidden"];
     let mode = "full";
-    for (const request of requests.values()) {
+    for (const [slot, request] of requests) {
+      if (
+        slot === "visor" &&
+        coversVisor(requests.get("helmet")?.id, request.id)
+      )
+        continue;
       const part = CREW_STUDY.parts[request.id];
       const candidate = part.hair_mode ?? "full";
       if (ranking.indexOf(candidate) > ranking.indexOf(mode)) mode = candidate;
