@@ -54,6 +54,21 @@ it.each([
           true,
         );
     }
+    if (id === "ice-r026") {
+      // The shortened cuts should remain near the original ground’s snow
+      // envelope. Keep all authored faces, including the transmissive shards.
+      const count = (name: string) =>
+        kit.variants.find((mesh) => mesh.name === name)!.indices.length;
+      expect(batches.reduce((sum, b) => sum + b.indices.length, 0)).toBe(
+        count("ground-sphere") +
+          6 * (count("snow-open-gorge") + count("snow-cut-region")),
+      );
+      let peak = 0;
+      for (const { positions: p } of batches)
+        for (let i = 0; i < p.length; i += 3)
+          peak = Math.max(peak, Math.hypot(p[i], p[i + 1], p[i + 2]));
+      expect(peak).toBeLessThan(1.15);
+    }
   },
   30000,
 );

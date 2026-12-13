@@ -2,9 +2,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
+import { createOpaquePlanetPreparationMaterial } from "../planet-shadow-preparation-material";
 import { createReviewedMaterialSet } from "./material-set";
 
 const volcanic = "volcanic-regional-geology",
+  ice = "single-glacial-cut-diagnostic",
   crystal = "crystal-geology";
 const role = (name: string) => ({
   name,
@@ -25,7 +27,8 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
     "desert-geology",
     "rocky-crater-geology",
     "temperate-native-continents",
-    "single-glacial-cut-diagnostic",
+    ice,
+    "ice-moon-glacial",
     "gas-bands-and-rings",
     "connected-toxic-crust",
     "ocean-island-geology",
@@ -37,6 +40,9 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
       "mesa-cap",
       "warm-mineral",
       "chimney-wall",
+      "powder-snow",
+      "clear-glacial-shard",
+      "blue-glacial-shard",
     ].map(role);
     const set = await createReviewedMaterialSet(scene, {
       header: { layout, materials },
@@ -52,6 +58,9 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
       layout === "desert-geology",
       layout === "rocky-crater-geology",
       layout === "connected-toxic-crust",
+      layout === ice,
+      false,
+      false,
     ]);
     for (const material of set.materials) {
       expect(material.albedoColor.asArray()).toEqual(materials[0].linearColor);
@@ -68,12 +77,47 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
   engine.dispose();
 });
 
+test("ice refraction prepares the same finish without sharing plugin state", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const set = await createReviewedMaterialSet(scene, {
+    header: { layout: ice, materials: [role("powder-snow")] },
+    textureBaseURL: "/",
+  });
+  const source = set.materials[0];
+  const original = source.pluginManager!.getPlugin("NativeGeology")!;
+  const prepared = createOpaquePlanetPreparationMaterial(source);
+  const cloned = prepared.material.pluginManager!.getPlugin("NativeGeology")!;
+  expect(cloned).not.toBe(original);
+  for (const lang of [ShaderLanguage.GLSL, ShaderLanguage.WGSL]) {
+    expect(cloned.getCustomCode("fragment", lang)).toEqual(
+      original.getCustomCode("fragment", lang),
+    );
+  }
+  prepared.dispose();
+  expect(source.pluginManager!.getPlugin("NativeGeology")).toBe(original);
+  set.dispose();
+  expect(scene.materials).toHaveLength(0);
+  scene.dispose();
+  engine.dispose();
+});
+
 test("surface finishes have distinct shader keys and use only existing attributes", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const keys = new Set<string>();
   for (const [layout, roles] of [
     [volcanic, ["basalt-top", "molten-core"]],
+    [
+      ice,
+      [
+        "powder-snow",
+        "pale-ice-edge",
+        "cobalt-ice",
+        "cyan-ice-face",
+        "deep-ice",
+      ],
+    ],
     ["desert-geology", ["mesa-cap", "sand-peach", "canyon-burgundy"]],
     [
       "rocky-crater-geology",
@@ -139,7 +183,7 @@ test("surface finishes have distinct shader keys and use only existing attribute
     }
     set.dispose();
   }
-  expect(keys.size).toBe(14);
+  expect(keys.size).toBe(15);
   scene.dispose();
   engine.dispose();
 });

@@ -3,6 +3,7 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 
 type Finish =
+  | "glacier"
   | "sandstone"
   | "regolith"
   | "mineral"
@@ -19,6 +20,17 @@ type Finish =
   | "fracture";
 
 function geologyFinish(layout: string, role: string): Finish | undefined {
+  if (
+    layout === "single-glacial-cut-diagnostic" &&
+    [
+      "powder-snow",
+      "pale-ice-edge",
+      "cobalt-ice",
+      "cyan-ice-face",
+      "deep-ice",
+    ].includes(role)
+  )
+    return "glacier";
   if (
     layout === "ocean-island-geology" ||
     layout === "temperate-native-continents"
@@ -108,12 +120,18 @@ export function applyNativeGeology(
   if (finish) new NativeGeology(material, finish);
 }
 
+/** Copy the exact shader key when prewarming the opaque refraction pass. */
+export function copyNativeGeology(source: PBRMaterial, target: PBRMaterial) {
+  const plugin = source.pluginManager?.getPlugin("NativeGeology");
+  if (plugin instanceof NativeGeology) new NativeGeology(target, plugin.finish);
+}
+
 /** Local space follows the authored relief through rotation, scale and LOD.
  * No per-body updates, texture lookups or additional vertex streams. */
 class NativeGeology extends MaterialPluginBase {
   constructor(
     material: PBRMaterial,
-    private readonly finish: Finish,
+    readonly finish: Finish,
   ) {
     super(
       material,
@@ -123,6 +141,9 @@ class NativeGeology extends MaterialPluginBase {
       true,
       true,
     );
+    // Babylon would otherwise parse this app-local plugin through its global
+    // class registry, without the finish required to build its defines.
+    this.doNotSerialize = true;
   }
   override getClassName() {
     return "NativeGeology";
@@ -180,6 +201,22 @@ class NativeGeology extends MaterialPluginBase {
     // The radial distance separates the tops from the low cliffs and
     // preserves individual strata as the camera moves across each chart.
     const finishes = {
+      // Sampling along a unit radius carries a vertical run of blue ice
+      // through the cut. The second, smaller grain breaks up snow on top.
+      glacier: `${rim}${grain}
+        ${f} geoTop = smoothstep(0.45,0.9,${stone}.w);
+        ${f} geoHeight = smoothstep(0.87,1.07,length(${stone}.xyz));
+        ${f} geoSnow = smoothstep(0.09,0.68,surfaceAlbedo.r) * (0.46 + 0.54 * geoTop);
+        ${vec} geoBlock = floor(normalize(${stone}.xyz) * 44.0);
+        ${f} geoChip = fract(dot(geoBlock,geoBlock.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
+        ${f} geoBreak = geoFade * smoothstep(0.84,0.97,geoChip + 0.19 * geoGrain);
+        finalDiffuse *= mix(${v}(0.033,0.54,1.43),${v}(1.08,0.87,1.49),geoSnow)
+          * (1.0 + geoGrain * 0.32 - geoBreak * 0.84);
+        finalEmissive += mix(${v}(0.002,0.11,0.58),${v}(0.15,0.092,0.29),geoSnow)
+          * (0.011 + geoHeight * 0.48) * (0.91 + geoGrain * 0.19 - 0.69 * geoBreak);
+        ${f} geoFrost = smoothstep(0.18,0.71,geoHeight + 0.12 * geoGrain) * geoTop * (1.0 - geoSnow);
+        finalEmissive += ${v}(0.20,0.19,0.38) * geoFrost * (1.0 - 0.55 * geoBreak);
+        finalEmissive += ${v}(0.017,0.68,1.62) * geoHeight * (geoRim + 1.5 * geoBreak * (1.0 - geoTop));`,
       sandstone: `${rim}${grain}
         ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
         ${f} geoHeight = length(${stone}.xyz);

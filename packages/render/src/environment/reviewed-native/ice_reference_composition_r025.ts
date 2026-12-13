@@ -11,9 +11,11 @@ export function composeIceReference(
     kit,
     seed,
     {
-      names: ["snow-cut-region", "snow-open-gorge"],
-      scales: [0.35, 0.32, 0.38, 0.33],
-      depth: 1,
+      names: ["snow-open-gorge", "snow-cut-region"],
+      // Broaden the open gorges but keep their sidewalls below the snow
+      // shelf silhouette. The cut and its supporting ground share depth.
+      scales: [0.35, 0.31, 0.37, 0.33],
+      depth: 0.57,
       margin: 0.12,
       offset: 0,
       footprint: [
