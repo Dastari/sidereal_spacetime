@@ -9,6 +9,7 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { freightPaintWeights } from "@sidereal/content/freight-paint";
 import type { DbConnection } from "@sidereal/net";
 import {
   CARGO_CONTAINER_SIZE_CLASSES,
@@ -401,6 +402,10 @@ export function openCargoService(
         text("Snap every 0.5 m. Cover a level surface to stack.");
         for (const size of CARGO_CONTAINER_SIZE_CLASSES) {
           const spec = cargoContainerSpec(size)!;
+          const asset =
+            spec.mountKind === "floor"
+              ? `/assets/ship-objects/freight-r001/${size}`
+              : undefined;
           rows.push({
             kind: "choice",
             id: "cargo-" + size,
@@ -410,9 +415,14 @@ export function openCargoService(
                 ? "Wall"
                 : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
             detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
-            thumbnail:
-              spec.mountKind === "floor"
-                ? `/assets/ship-objects/freight-r001/${size}.png`
+            thumbnail: asset && asset + ".png",
+            thumbnailPaint:
+              asset && plan.paintKey
+                ? {
+                    mask: asset + ".mask.png",
+                    key: plan.paintKey,
+                    weights: freightPaintWeights,
+                  }
                 : undefined,
             disabled: pending || !ship,
             run: () => {

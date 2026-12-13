@@ -47,6 +47,17 @@ test("only chosen material responses affect the original icon, preserving covera
   }
 });
 
+test("optional channel weights blend painted sRGB bytes without changing other channels or alpha", () => {
+  const factory = new Uint8ClampedArray([100, 50, 10, 178, 100, 50, 10, 72]);
+  const mask = new Uint8ClampedArray([3, 0, 255, 255, 1, 0, 255, 255]);
+  const key = "#c8966e//#c8966e///";
+  const freight = factory.slice();
+  applyPaint(freight, mask, key, [1, 1, 0.32, 1, 1, 1]);
+  expect([...freight]).toEqual([132, 82, 42, 178, 200, 150, 110, 72]);
+  applyPaint(factory, mask, key);
+  expect([...factory]).toEqual([200, 150, 110, 178, 200, 150, 110, 72]);
+});
+
 test("cache reuses a tile between edits, bounds the working set and tolerates failed reads", () => {
   const ui = {} as CanvasUI;
   const bitmap = {
@@ -71,6 +82,17 @@ test("cache reuses a tile between edits, bounds the working set and tolerates fa
   expect(ctx.putImageData).toHaveBeenCalledTimes(1);
   expect(draw(0, "#654321")).toBe(first);
   expect(ctx.putImageData).toHaveBeenCalledTimes(2);
+  const base = { ...bitmap },
+    mask = { ...bitmap };
+  const key = paintKey({ suit: "#654321" });
+  const standalone = paintedIcon(ui, base, mask, 0, 0, 1, key);
+  expect(standalone).toBeDefined();
+  expect(standalone).not.toBe(first);
+  expect(paintedIcon(ui, bitmap, mask, 0, 0, 1, key)).not.toBe(standalone);
+  expect(paintedIcon(ui, base, bitmap, 0, 0, 1, key)).not.toBe(standalone);
+  expect(paintedIcon(ui, base, mask, 0, 0, 2, key)).not.toBe(standalone);
+  expect(paintedIcon(ui, base, mask, 0, 0, 1, key)).toBe(standalone);
+  expect(ctx.putImageData).toHaveBeenCalledTimes(6);
   for (let i = 1; i <= paintedCellLimit; i++) draw(i);
   expect(draw(0)).not.toBe(first);
   ctx.getImageData.mockImplementationOnce(() => {

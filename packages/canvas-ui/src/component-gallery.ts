@@ -13,6 +13,10 @@ import { drawServiceChoice } from "./service-window";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  freightPaintKey,
+  freightPaintWeights,
+} from "@sidereal/content/freight-paint";
 import { drawInventoryIcon } from "./inventory";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
 import { itemRarity } from "./character-data";
@@ -1409,21 +1413,24 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             });
           });
         });
+        const sampleCrate =
+          "/assets/ship-objects/freight-r001/cargo-crate-half";
         add(72, (r) =>
           drawServiceChoice(
             ui,
             { ...r, h: 64 },
             {
               id: "gallery-service-choice",
-              text: "Freight case",
-              detail: "1 × 0.5 × 0.5 m  ·  4 slots",
+              text: "Federation freight case",
+              detail: "1 × 0.5 × 0.5 m  ·  6 slots",
               badge: "0.5 SCU",
-              media: {
-                ...previewHook,
-                alt: "Freight case preview",
-                draw: (u, box, c) =>
-                  drawHudIcon(u, box, "cargo", { color: c.tone }),
+              thumbnail: sampleCrate + ".png",
+              thumbnailPaint: {
+                mask: sampleCrate + ".mask.png",
+                key: freightPaintKey("federation"),
+                weights: freightPaintWeights,
               },
+              media: mediaSample === "ready" ? undefined : previewHook,
               run: () => {
                 mediaSample = mediaSample === "ready" ? "pending" : "ready";
                 change();
