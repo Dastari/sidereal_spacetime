@@ -50,6 +50,7 @@ type Rail = Pick<Transfer, "nx" | "ny" | "x" | "y" | "z"> & {
   inset: number;
   displayHeight?: number;
   faceLength?: number;
+  workLight: boolean;
   low: boolean;
   room: string;
 };
@@ -179,6 +180,11 @@ export function orbitalPrints(
         const rail = {
           room,
           low,
+          // The inboard cornice in orbital_belt.py occupies the header
+          // band only. Keep the lower socket usable for equipment.
+          workLight: ["belt.rib", "belt.signal", "belt.cassette"].includes(
+            row.piece,
+          ),
           x,
           y,
           z: c[3] + c[2],
@@ -283,12 +289,13 @@ export function orbitalPrints(
       !room ||
       !room.label.trim() ||
       room.type === "corridor" ||
-      rails.has(railId(r, -1)) ||
-      !rails.has(railId(r, 1))
+      r.workLight ||
+      rails.get(railId(r, -1))?.workLight === false
     )
       continue;
-    let n = 2;
-    while (rails.has(railId(r, n))) n++;
+    let n = 1;
+    while (rails.get(railId(r, n))?.workLight === false) n++;
+    if (n < 2) continue;
     // Prefer the long back wall, then an end wall. The print stays on
     // that physical face as the camera orbits, even when viewed edge-on.
     const score = 4 * r.ny + r.nx + Math.min(n, 4);

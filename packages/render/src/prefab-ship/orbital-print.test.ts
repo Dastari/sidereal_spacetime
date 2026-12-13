@@ -132,6 +132,30 @@ it("selects supported room signs and themed panels once, allowing opt-out per ro
   }
 });
 
+it("moves a room sign onto the clear span beside a work light", () => {
+  const p = plan();
+  applyOrbitalBelt(doc, p, pieces);
+  const light = p.instances.find(
+    (r) =>
+      r.view === "deck" &&
+      r.piece === "belt.cassette" &&
+      r.matrix[0][3] === 5 &&
+      r.matrix[1][3] === 0,
+  )!;
+  const sign = () =>
+    orbitalPrints(doc, p, "deck", () => 1, [], dressed.components).find(
+      (r) => r.art === "room" && r.type === "medbay",
+    )!;
+  for (const piece of ["belt.signal", "belt.rib", "belt.cassette"]) {
+    light.piece = piece;
+    const header = sign();
+    expect(header.x - header.width / 2).toBeGreaterThan(6);
+    expect(header.x + header.width / 2).toBeLessThan(9);
+  }
+  light.piece = "belt.navy";
+  expect(sign().x).toBe(6.5);
+});
+
 it("keeps panels off an interrupted wall, even if the remaining cells share a room", () => {
   const p = plan();
   applyOrbitalBelt(doc, p, pieces);
