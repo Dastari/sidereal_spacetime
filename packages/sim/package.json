@@ -61,6 +61,8 @@
     "./cargo-carrier-assembly": "./src/cargo-carrier-assembly.ts",
     "./cargo-carrier-collision": "./src/cargo-carrier-collision.ts",
     "./cargo-carrier-handling": "./src/cargo-carrier-handling.ts",
+    "./cargo-containers": "./src/cargo-containers.ts",
+    "./compartment-pressure": "./src/compartment-pressure.ts",
     "./construction-cargo": "./src/construction-cargo.ts",
     "./construction-instance": "./src/construction-instance.ts",
     "./layout-structure": "./src/layout-structure.ts",
@@ -102,7 +104,9 @@
     "./furnishing-wall-placement": "./src/furnishing-wall-placement.ts",
     "./authored-template-plan": "./src/authored-template-plan.ts",
     "./fleet-formation-bounds": "./src/fleet-formation-bounds.ts",
-    "./ship-systems-design": "./src/ship-systems-design.ts"
+    "./ship-systems-design": "./src/ship-systems-design.ts",
+    "./ship-draft-ops": "./src/ship-draft-ops.ts",
+    "./ship-voxel-damage": "./src/ship-voxel-damage.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

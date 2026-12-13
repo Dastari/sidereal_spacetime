@@ -132,6 +132,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["constructionFlightDirty", "shipId"],
   ["constructionFlightDamageEvent", "shipId"],
   ["shipComponentDamage", "shipId"],
+  ["shipVoxelDamage", "shipId"],
   ["shipSystemsState", "shipId"],
   ["shipSystemsDirty", "shipId"],
   ["shipPowerState", "shipId"],
@@ -140,9 +141,10 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["constructionDoor", "instanceId"],
   ["constructionInteractionBinding", "instanceId"],
   ["interactionObject", "shipId"],
-  // Ship logic state restarts from the new revision's initial state (wiki Systems/Ship Logic).
+  // Ship logic & compartment atmosphere restart from the new revision's initial state.
   ["shipLogicState", "shipId"],
   ["shipLogicTimer", "shipId"],
+  ["prefabCompartmentAtmosphere", "shipId"],
 ] as const satisfies readonly (readonly [keyof Db, string])[];
 
 /**
@@ -167,6 +169,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionCargoAssembly", "instanceId"],
   ["constructionCargoGrid", "instanceId"],
   ["constructionCargoPlacement", "instanceId"],
+  ["shipCargoContainer", "shipId"],
   ["constructionAtmosphere", "id"],
   ["constructionAirlock", "deck"],
   ["constructionNativePressure", "deck"],

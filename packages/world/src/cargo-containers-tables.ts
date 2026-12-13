@@ -1,0 +1,70 @@
+/**
+ * Multi-size cargo container tables (issue #186).
+ *
+ * Private tables only: clients read placed ship cargo containers exclusively through
+ * the actor-filtered public view `own_ship_cargo_containers`.
+ */
+import { table, t } from "spacetimedb/server";
+
+export const shipCargoContainer = table(
+  {
+    name: "ship_cargo_container",
+    public: false,
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      {
+        accessor: "by_ship_deck",
+        algorithm: "btree",
+        columns: ["shipId", "deckId"],
+      },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    deckId: t.string(),
+    sizeClass: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+    quarterTurns: t.u8(),
+    label: t.string(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
+  },
+);
+
+export const shipCargoReceipt = table(
+  {
+    name: "ship_cargo_receipt",
+    public: false,
+    indexes: [
+      { accessor: "by_actor", algorithm: "btree", columns: ["actorId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    actorId: t.string(),
+    operationId: t.string(),
+    request: t.string(),
+    containerId: t.string(),
+    revision: t.u64(),
+    createdMicros: t.u64(),
+  },
+);
+
+export const shipCargoContainerProjection = t.row("ShipCargoContainerStatus", {
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  deckId: t.string(),
+  sizeClass: t.string(),
+  x: t.i32(),
+  y: t.i32(),
+  quarterTurns: t.u8(),
+  label: t.string(),
+  gridWidth: t.u32(),
+  gridHeight: t.u32(),
+  slotCount: t.u32(),
+  maxMassKg: t.f64(),
+  revision: t.u64(),
+  updatedMicros: t.u64(),
+});

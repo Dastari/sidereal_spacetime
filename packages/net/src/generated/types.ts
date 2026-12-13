@@ -341,6 +341,18 @@ export const CombatReceipt = __t.object("CombatReceipt", {
 });
 export type CombatReceipt = __Infer<typeof CombatReceipt>;
 
+export const CompartmentVentReceipt = __t.object("CompartmentVentReceipt", {
+  id: __t.string(),
+  actorId: __t.string(),
+  operationId: __t.string(),
+  request: __t.string(),
+  shipId: __t.string(),
+  compartmentId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type CompartmentVentReceipt = __Infer<typeof CompartmentVentReceipt>;
+
 export const CombatStatus = __t.object("CombatStatus", {
   characterId: __t.string(),
   aimActive: __t.bool(),
@@ -1798,6 +1810,12 @@ export type OwnReachableCargoContainers = __Infer<typeof OwnReachableCargoContai
 export const OwnReachableCargoItems = __t.object("OwnReachableCargoItems", {});
 export type OwnReachableCargoItems = __Infer<typeof OwnReachableCargoItems>;
 
+export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
+export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
+
+export const OwnShipCargoContainers = __t.object("OwnShipCargoContainers", {});
+export type OwnShipCargoContainers = __Infer<typeof OwnShipCargoContainers>;
+
 export const OwnShipComponentDamage = __t.object("OwnShipComponentDamage", {});
 export type OwnShipComponentDamage = __Infer<typeof OwnShipComponentDamage>;
 
@@ -1818,6 +1836,9 @@ export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
+
+export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
+export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
 
 export const OwnShipZones = __t.object("OwnShipZones", {});
 export type OwnShipZones = __Infer<typeof OwnShipZones>;
@@ -1906,6 +1927,18 @@ export const PilotLayoutReceipt = __t.object("PilotLayoutReceipt", {
   appliedMicros: __t.u64(),
 });
 export type PilotLayoutReceipt = __Infer<typeof PilotLayoutReceipt>;
+
+export const PrefabCompartmentAtmosphere = __t.object("PrefabCompartmentAtmosphere", {
+  id: __t.string(),
+  shipId: __t.string(),
+  compartmentId: __t.string(),
+  pressureKpa: __t.f64(),
+  vented: __t.bool(),
+  powered: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type PrefabCompartmentAtmosphere = __Infer<typeof PrefabCompartmentAtmosphere>;
 
 export const PublishedItemDefinition = __t.object("PublishedItemDefinition", {
   definitionRef: __t.string(),
@@ -2057,6 +2090,63 @@ export const Ship = __t.object("Ship", {
   tick: __t.u64(),
 });
 export type Ship = __Infer<typeof Ship>;
+
+export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  compartmentId: __t.string(),
+  pressureKpa: __t.f64(),
+  vented: __t.bool(),
+  powered: __t.bool(),
+  breathable: __t.bool(),
+  exposureSeverity: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipAtmosphereStatus = __Infer<typeof ShipAtmosphereStatus>;
+
+export const ShipCargoContainer = __t.object("ShipCargoContainer", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  sizeClass: __t.string(),
+  x: __t.i32(),
+  y: __t.i32(),
+  quarterTurns: __t.u8(),
+  label: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipCargoContainer = __Infer<typeof ShipCargoContainer>;
+
+export const ShipCargoContainerStatus = __t.object("ShipCargoContainerStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  sizeClass: __t.string(),
+  x: __t.i32(),
+  y: __t.i32(),
+  quarterTurns: __t.u8(),
+  label: __t.string(),
+  gridWidth: __t.u32(),
+  gridHeight: __t.u32(),
+  slotCount: __t.u32(),
+  maxMassKg: __t.f64(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipCargoContainerStatus = __Infer<typeof ShipCargoContainerStatus>;
+
+export const ShipCargoReceipt = __t.object("ShipCargoReceipt", {
+  id: __t.string(),
+  actorId: __t.string(),
+  operationId: __t.string(),
+  request: __t.string(),
+  containerId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type ShipCargoReceipt = __Infer<typeof ShipCargoReceipt>;
 
 export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   id: __t.string(),
@@ -2373,6 +2463,42 @@ export const ShipSystemsState = __t.object("ShipSystemsState", {
   compiledMicros: __t.u64(),
 });
 export type ShipSystemsState = __Infer<typeof ShipSystemsState>;
+
+export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckIndex: __t.u8(),
+  vx: __t.i32(),
+  vy: __t.i32(),
+  vz: __t.i32(),
+  integrity: __t.f64(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipVoxelDamage = __Infer<typeof ShipVoxelDamage>;
+
+export const ShipVoxelDamageStatus = __t.object("ShipVoxelDamageStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckIndex: __t.u8(),
+  vx: __t.i32(),
+  vy: __t.i32(),
+  vz: __t.i32(),
+  integrity: __t.f64(),
+  revision: __t.u64(),
+});
+export type ShipVoxelDamageStatus = __Infer<typeof ShipVoxelDamageStatus>;
+
+export const ShipVoxelRepairReceipt = __t.object("ShipVoxelRepairReceipt", {
+  operationId: __t.string(),
+  principal: __t.identity(),
+  request: __t.string(),
+  shipId: __t.string(),
+  cellKey: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type ShipVoxelRepairReceipt = __Infer<typeof ShipVoxelRepairReceipt>;
 
 export const ShipWipeArchive = __t.object("ShipWipeArchive", {
   id: __t.string(),

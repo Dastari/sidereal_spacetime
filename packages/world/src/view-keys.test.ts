@@ -51,6 +51,9 @@ import {
 } from "./scoped-inventory-tables";
 import { interactionProjection } from "./interactions";
 import { crewPresentationProjection } from "./crew-presentation";
+import { shipCargoContainerProjection } from "./cargo-containers-tables";
+import { shipAtmosphereProjection } from "./compartment-pressure-tables";
+import { voxelDamageProjection } from "./ship-voxel-damage";
 
 // Use the real pinned SDK row metadata: a plain t.object erases these keys.
 // Keys here are unique within an admitted sender's projected row set.
@@ -83,6 +86,9 @@ const projections = [
   [scopedCarriedRevisionProjection, "id"],
   [shipInventoryGrantProjection, "id"],
   [crewPresentationProjection, "characterId"],
+  [shipCargoContainerProjection, "id"],
+  [shipAtmosphereProjection, "id"],
+  [voxelDamageProjection, "id"],
 ] as const;
 
 test("every handcrafted client view retains exactly one stable SDK row key", () => {

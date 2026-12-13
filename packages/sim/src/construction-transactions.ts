@@ -250,13 +250,22 @@ export function readConstructionDraft(
     const verifiedKey = constructionHash(canonical);
     if (!VERIFIED_PREFAB_CANONICALS.has(verifiedKey)) {
       const binding = input.prefab as Record<string, unknown>;
-      const keys = Object.keys(binding ?? {})
-        .sort()
-        .join(",");
+      const allowedBindingKeys = new Set([
+        "catalog",
+        "document",
+        "identities",
+        "revision",
+        "schema",
+        "servicePipes",
+        "furnishings",
+      ]);
       if (
         !record(binding) ||
-        (keys !== "catalog,document,revision,schema" &&
-          keys !== "catalog,document,identities,revision,schema") ||
+        Object.keys(binding).some((k) => !allowedBindingKeys.has(k)) ||
+        !("catalog" in binding) ||
+        !("document" in binding) ||
+        !("revision" in binding) ||
+        !("schema" in binding) ||
         typeof binding.catalog !== "string"
       )
         throw Error("Unsupported prefab binding");
@@ -265,6 +274,14 @@ export function readConstructionDraft(
         readShipPrefab(binding.document),
         catalog,
         { allowMultiDeck: true },
+        {
+          ...(binding.servicePipes !== undefined
+            ? { servicePipes: binding.servicePipes as never }
+            : {}),
+          ...(binding.furnishings !== undefined
+            ? { furnishings: binding.furnishings as never }
+            : {}),
+        },
       );
       const { identities, ...sourceBinding } = binding;
       if (stableStringify(expected.prefab) !== stableStringify(sourceBinding))
