@@ -308,7 +308,10 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
           recursive: true,
         });
         const kitJson = Buffer.from(
-          JSON.stringify({ schema: "sidereal.native-planet-kit.v1", positions: Array(4000).fill(0.123456789) }),
+          JSON.stringify({
+            schema: "sidereal.native-planet-kit.v1",
+            positions: Array(4000).fill(0.123456789),
+          }),
         );
         const kitSnp = Buffer.concat([
           Buffer.from("SDNPK001"),

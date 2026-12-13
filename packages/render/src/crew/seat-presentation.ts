@@ -152,8 +152,6 @@ export function prefabSeatPresentation(
     };
   // Legacy authored Wayfarer has its own integrated command station, not this native chair.
   if (ship.doc.authoredGameplay) return undefined;
-  const chair = cached.chairs.find(
-    (c) => Math.hypot(c.x - x, c.y - y) < 1e-4,
-  );
+  const chair = cached.chairs.find((c) => Math.hypot(c.x - x, c.y - y) < 1e-4);
   return chair ? { ...chair.presentation } : undefined;
 }

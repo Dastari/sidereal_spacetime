@@ -26,7 +26,9 @@ export function normalizeGraphics(
 ): GraphicsSettings {
   const out = { ...base };
   if (!input || typeof input !== "object") return out;
-  for (const key of Object.keys(GRAPHICS_DEFAULTS) as (keyof GraphicsSettings)[]) {
+  for (const key of Object.keys(
+    GRAPHICS_DEFAULTS,
+  ) as (keyof GraphicsSettings)[]) {
     const value = (input as Partial<GraphicsSettings>)[key];
     if (typeof value === "number" && Number.isFinite(value)) {
       const [lo, hi] = GRAPHICS_RANGES[key];

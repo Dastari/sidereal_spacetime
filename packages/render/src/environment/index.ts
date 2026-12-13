@@ -245,8 +245,7 @@ export function createSpaceEnvironment(
   }
   let nativeVolcanicKit: NativePlanetKit | undefined;
   let nativeVolcanicCache:
-    | ReturnType<typeof createNativeVolcanicCache>
-    | undefined;
+    ReturnType<typeof createNativeVolcanicCache> | undefined;
   let nativeVolcanicReady: Promise<void> | undefined;
   function ensureNativeVolcanicKit() {
     if (nativeVolcanicReady || disposed) return;

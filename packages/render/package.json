@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
     "./equipment": "./src/equipment/index.ts",
+    "./equipment/assets": "./src/equipment/assets.ts",
     "./crew/appearance": "./src/crew/appearance.ts",
     "./native-stair-scene": "./src/native-stair-scene.ts",
     "./layout-inset-visual-plan": "./src/layout-inset-visual-plan.ts",
