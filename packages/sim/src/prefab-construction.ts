@@ -53,6 +53,13 @@ import {
 } from "./construction-collision";
 import { prefabDeckObstacles } from "./prefab-deck-objects";
 import { stableStringify } from "./layout-geometry";
+import {
+  validateShipDraftFurnishings,
+  validateShipServicePipes,
+  type ShipDraftExtensions,
+  type ShipDraftFurnishing,
+  type ShipServicePipe,
+} from "./ship-draft-ops";
 
 export const PREFAB_CONSTRUCTION_REVISION = "prefab-construction-1" as const;
 export const PREFAB_DECK_ID = "deck-0";
@@ -64,6 +71,10 @@ export interface PrefabConstructionBinding {
   /** Component catalog revision the prefab was validated against. */
   catalog: string;
   document: ShipPrefabDocumentV1;
+  /** Validated under-floor service pipe/conduit runs. Omitted when empty to preserve legacy hashes. */
+  servicePipes?: ShipServicePipe[];
+  /** Validated room furnishing placements (zero auto-decor). Omitted when empty to preserve legacy hashes. */
+  furnishings?: ShipDraftFurnishing[];
 }
 
 export type PrefabConstructionDocument = ConstructionDocument & {
@@ -439,6 +450,7 @@ export function prefabConstructionDocument(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   options?: ValidateShipPrefabOptions,
+  extensions?: ShipDraftExtensions,
 ): PrefabConstructionDocument {
   const prefab = readShipPrefab(JSON.parse(canonicalShipPrefabJson(doc)));
   const errors = validateShipPrefab(prefab, catalog, options).filter(
@@ -448,6 +460,14 @@ export function prefabConstructionDocument(
     throw Error(
       `Prefab ${prefab.id} is invalid: ${errors.map((e) => e.code).join(", ")}`,
     );
+  const servicePipes =
+    extensions?.servicePipes && extensions.servicePipes.length
+      ? validateShipServicePipes(prefab, extensions.servicePipes)
+      : undefined;
+  const furnishings =
+    extensions?.furnishings && extensions.furnishings.length
+      ? validateShipDraftFurnishings(prefab, extensions.furnishings, catalog)
+      : undefined;
   const layout = prefabLayout(prefab, catalog);
   const bound = bindConstructionLayout(layout);
   const clips = wayfarerNativeSupportBindings(prefab, layout);
@@ -467,6 +487,8 @@ export function prefabConstructionDocument(
       revision: PREFAB_CONSTRUCTION_REVISION,
       catalog: catalog.revision,
       document: prefab,
+      ...(servicePipes ? { servicePipes } : {}),
+      ...(furnishings ? { furnishings } : {}),
     },
   };
 }
@@ -483,24 +505,44 @@ export function verifyPrefabConstruction(
   const binding = input.prefab as Record<string, unknown> | undefined;
   if (!binding || typeof binding !== "object" || Array.isArray(binding))
     throw Error("Invalid prefab binding");
-  const keys = Object.keys(binding).sort().join(",");
+  const allowedBindingKeys = new Set([
+    "catalog",
+    "document",
+    "revision",
+    "schema",
+    "servicePipes",
+    "furnishings",
+  ]);
   if (
-    keys !== "catalog,document,revision,schema" ||
+    Object.keys(binding).some((k) => !allowedBindingKeys.has(k)) ||
     binding.schema !== SHIP_PREFAB_SCHEMA ||
-    binding.revision !== PREFAB_CONSTRUCTION_REVISION
+    binding.revision !== PREFAB_CONSTRUCTION_REVISION ||
+    !("catalog" in binding) ||
+    !("document" in binding)
   )
     throw Error("Unsupported prefab binding");
   if (binding.catalog !== catalog.revision)
     throw Error("Prefab component catalog revision mismatch");
+  const extensions: ShipDraftExtensions = {
+    ...(binding.servicePipes !== undefined
+      ? { servicePipes: binding.servicePipes as ShipServicePipe[] }
+      : {}),
+    ...(binding.furnishings !== undefined
+      ? { furnishings: binding.furnishings as ShipDraftFurnishing[] }
+      : {}),
+  };
   const expected = prefabConstructionDocument(
     readShipPrefab(binding.document),
     catalog,
     options,
+    extensions,
   );
   const layoutOk =
     stableStringify(expected.layout) === stableStringify(input.layout);
   const floorsOk =
     stableStringify(expected.floors) === stableStringify(input.floors);
+  const bindingOk =
+    stableStringify(expected.prefab) === stableStringify(binding);
   const otherKeys = Object.keys(input).filter(
     (k) =>
       ![
@@ -512,7 +554,7 @@ export function verifyPrefabConstruction(
         "prefab",
       ].includes(k),
   );
-  if (!layoutOk || !floorsOk || otherKeys.length)
+  if (!layoutOk || !floorsOk || !bindingOk || otherKeys.length)
     throw Error("Prefab layout differs from its grammar derivation");
   return expected.prefab.document;
 }
