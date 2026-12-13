@@ -4,6 +4,7 @@ import {
   HULL_ACCESS_SOURCE,
 } from "./hull-access-profile";
 import { bowJoinErrors, bowWalkable } from "./bow-profiles";
+import { placeScuFootprint, type ScuFootprintMask } from "./scu-footprints";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -347,6 +348,11 @@ export interface PrefabComponentSpec {
    * Top and interior: plan footprint. Face: width along the face is cells[0].
    */
   cells: [number, number];
+  /**
+   * Optional modular SCU footprint mask (1 SCU = 1 m x 1 m or ¼ SCU = 0.5 m x 0.5 m)
+   * supporting non-rectangular L/H/custom shapes on interior/top mounts. Omitted on legacy specs.
+   */
+  scuFootprint?: ScuFootprintMask;
   /** Height of the mounted part in texels (face mounts use it for vertical fit). */
   heightTexels: number;
   massKg: number;
@@ -908,6 +914,13 @@ export interface MountPlacement {
   spec: PrefabComponentSpec | undefined;
   /** Plan footprint rectangle [x0, y0, x1, y1] (m). Face mounts: the strip just outside the face. */
   rect: [number, number, number, number];
+  /**
+   * Exact occupied rectangles for non-rectangular SCU-masked components (omitted when rectangular,
+   * preserving exact legacy `MountPlacement` shape).
+   */
+  occupiedRects?: [number, number, number, number][];
+  /** Optional keep-clear approach rectangles from `spec.scuFootprint.clearanceCells`. */
+  clearanceRects?: [number, number, number, number][];
   /** Bottom and top in texels. */
   z: [number, number];
   /**
@@ -945,6 +958,22 @@ const OUTWARD_QT: Record<FaceNormal, 0 | 1 | 2 | 3> = {
   fore: 2,
   port: 3,
 };
+
+/** Exact occupied plan rectangles of a placed mount (single `rect` for legacy components). */
+export function mountOccupiedRects(
+  place: Pick<MountPlacement, "rect" | "occupiedRects">,
+): [number, number, number, number][] {
+  return place.occupiedRects && place.occupiedRects.length > 0
+    ? place.occupiedRects
+    : [place.rect];
+}
+
+/** Optional keep-clear plan rectangles of a placed mount (empty for legacy components). */
+export function mountClearanceRects(
+  place: Pick<MountPlacement, "clearanceRects">,
+): [number, number, number, number][] {
+  return place.clearanceRects ?? [];
+}
 
 /** Plan extents (X, Y) of a footprint whose component frame is turned by qt. */
 function planExtent(cells: [number, number], qt: number): [number, number] {
@@ -1072,15 +1101,39 @@ export function placeMount(
   const heightT = spec?.heightTexels ?? cells[0] * 16;
   if (mount.attach === "top" || mount.attach === "interior") {
     const qt = mount.attach === "top" ? 0 : FORWARD_QT[mount.normal ?? "fore"];
-    const [ex, ey] = planExtent(cells, qt);
+    const scuPlaced = spec?.scuFootprint
+      ? placeScuFootprint(spec.scuFootprint, mount.at, qt)
+      : null;
+    const [ex, ey] = scuPlaced
+      ? [
+          scuPlaced.aabbM[2] - scuPlaced.aabbM[0],
+          scuPlaced.aabbM[3] - scuPlaced.aabbM[1],
+        ]
+      : planExtent(cells, qt);
     const [x, y] = mount.at;
     const rect: [number, number, number, number] = [x, y, x + ex, y + ey];
+    const occupiedRects = scuPlaced
+      ? scuPlaced.occupiedRectsM.map((r): [number, number, number, number] => [
+          r[0],
+          r[1],
+          r[2],
+          r[3],
+        ])
+      : undefined;
+    const clearanceRects =
+      scuPlaced && scuPlaced.clearanceRectsM.length > 0
+        ? scuPlaced.clearanceRectsM.map(
+            (r): [number, number, number, number] => [r[0], r[1], r[2], r[3]],
+          )
+        : undefined;
     const anchor: [number, number] = [x + ex / 2, y + ey / 2];
     if (mount.attach === "interior")
       return {
         mount,
         spec,
         rect,
+        ...(occupiedRects ? { occupiedRects } : {}),
+        ...(clearanceRects ? { clearanceRects } : {}),
         z: [G.deck.floorTopTexels, G.deck.floorTopTexels + heightT],
         quarterTurns: qt,
         anchor,
@@ -1089,10 +1142,16 @@ export function placeMount(
         rear: false,
       };
     let host: VolumeGeometry | null = null;
+    const probePoint: [number, number] = occupiedRects
+      ? [
+          (occupiedRects[0][0] + occupiedRects[0][2]) / 2,
+          (occupiedRects[0][1] + occupiedRects[0][3]) / 2,
+        ]
+      : anchor;
     for (const g of geoms)
       if (
         g.outline &&
-        insideOutline(g.outline, anchor[0], anchor[1]) &&
+        insideOutline(g.outline, probePoint[0], probePoint[1]) &&
         (!host || g.z[1] > host.z[1])
       )
         host = g;
@@ -1101,6 +1160,8 @@ export function placeMount(
       mount,
       spec,
       rect,
+      ...(occupiedRects ? { occupiedRects } : {}),
+      ...(clearanceRects ? { clearanceRects } : {}),
       z: [z0, z0 + heightT],
       quarterTurns: 0,
       anchor,
@@ -2262,16 +2323,17 @@ export function validateMount(
       const full = new Set(
         fullCells(deck.outline).map(([x, y]) => `${x},${y}`),
       );
-      const [x0, y0, x1, y1] = place.rect;
       const rooms = new Set<string>();
       let outside = false;
-      for (let x = x0 + 0.125; x < x1; x += 0.25)
-        for (let y = y0 + 0.125; y < y1; y += 0.25) {
-          const k = `${Math.floor(x)},${Math.floor(y)}`;
-          const r = cellRoom.get(k);
-          if (!r || !full.has(k)) outside = true;
-          else rooms.add(r);
-        }
+      for (const [x0, y0, x1, y1] of mountOccupiedRects(place)) {
+        for (let x = x0 + 0.125; x < x1; x += 0.25)
+          for (let y = y0 + 0.125; y < y1; y += 0.25) {
+            const k = `${Math.floor(x)},${Math.floor(y)}`;
+            const r = cellRoom.get(k);
+            if (!r || !full.has(k)) outside = true;
+            else rooms.add(r);
+          }
+      }
       if (outside)
         err(
           "mount.off-floor",
@@ -2307,37 +2369,47 @@ export function validateMount(
   } else if (mount.attach === "top") {
     if (!spec.attach.includes("top"))
       err("mount.attach", `${spec.label} cannot mount on a top hardpoint`);
-    for (const t of doc.mountTiles ?? [])
-      if (rectsOverlap(place.rect, placeMountTile(t, geoms).rect))
+    const occRects = mountOccupiedRects(place);
+    for (const t of doc.mountTiles ?? []) {
+      const tr = placeMountTile(t, geoms).rect;
+      if (occRects.some((r) => rectsOverlap(r, tr)))
         err("mount.overlap", `Overlaps mount tile ${t.id}`);
-    const [x0, y0, x1, y1] = place.rect;
+    }
     let hostZ: number | null = null;
-    for (let x = x0 + 0.125; x < x1; x += 0.25)
-      for (let y = y0 + 0.125; y < y1; y += 0.25) {
-        let z: number | null = null;
-        for (const g of geoms)
-          if (g.outline && insideOutline(g.outline, x, y))
-            z = Math.max(z ?? -1, g.z[1]);
-        if (z === null) {
-          err("mount.off-hull", `${spec.label} footprint leaves the hull roof`);
-          return issues;
+    for (const [x0, y0, x1, y1] of occRects) {
+      for (let x = x0 + 0.125; x < x1; x += 0.25)
+        for (let y = y0 + 0.125; y < y1; y += 0.25) {
+          let z: number | null = null;
+          for (const g of geoms)
+            if (g.outline && insideOutline(g.outline, x, y))
+              z = Math.max(z ?? -1, g.z[1]);
+          if (z === null) {
+            err(
+              "mount.off-hull",
+              `${spec.label} footprint leaves the hull roof`,
+            );
+            return issues;
+          }
+          if (hostZ !== null && z !== hostZ) {
+            err(
+              "mount.uneven",
+              `${spec.label} footprint spans two roof heights`,
+            );
+            return issues;
+          }
+          hostZ = z;
         }
-        if (hostZ !== null && z !== hostZ) {
-          err("mount.uneven", `${spec.label} footprint spans two roof heights`);
-          return issues;
-        }
-        hostZ = z;
-      }
-    for (const s of doc.skylights)
-      if (
-        rectsOverlap(place.rect, [
-          s.at[0],
-          s.at[1],
-          s.at[0] + s.size[0],
-          s.at[1] + s.size[1],
-        ])
-      )
+    }
+    for (const s of doc.skylights) {
+      const sr: Rect4 = [
+        s.at[0],
+        s.at[1],
+        s.at[0] + s.size[0],
+        s.at[1] + s.size[1],
+      ];
+      if (occRects.some((r) => rectsOverlap(r, sr)))
         err("mount.skylight", `${spec.label} overlaps skylight ${s.id}`);
+    }
   } else {
     const rear = mount.normal === "aft";
     if (
@@ -2399,7 +2471,16 @@ export function validateMount(
     )
       continue;
     const zOverlap = place.z[0] < op.z[1] && op.z[0] < place.z[1];
-    if (rectsOverlap(place.rect, op.rect) && (!onFace || zOverlap))
+    const pOcc = mountOccupiedRects(place);
+    const oOcc = mountOccupiedRects(op);
+    const pClr = mountClearanceRects(place);
+    const oClr = mountClearanceRects(op);
+    const occOverlap = pOcc.some((r) => oOcc.some((q) => rectsOverlap(r, q)));
+    const clrOverlap =
+      !onFace &&
+      (pClr.some((r) => oOcc.some((q) => rectsOverlap(r, q))) ||
+        oClr.some((r) => pOcc.some((q) => rectsOverlap(r, q))));
+    if ((occOverlap || clrOverlap) && (!onFace || zOverlap))
       err("mount.overlap", `Overlaps mount ${o.id}`);
   }
   return issues;
@@ -2884,7 +2965,7 @@ export function validateShipPrefab(
     issues.push(...validateMount(doc, m, catalog, deck0Geoms));
     if (m.attach === "top" && m.tile === undefined) {
       const mp = placeMount(m, catalog.get(m.component), deck0Geoms, doc);
-      if (coveredByUpperDeck(mp.rect))
+      if (mountOccupiedRects(mp).some((r) => coveredByUpperDeck(r)))
         push(
           "error",
           "mount.roof-blocked",
@@ -3038,10 +3119,11 @@ export function validatePrefabFixtures(
   const modules = catalog
     ? doc.mounts
         .filter((m) => m.attach === "interior" && catalog.get(m.component))
-        .map((m) => ({
-          id: m.id,
-          rect: placeMount(m, catalog.get(m.component), []).rect as Rect4,
-        }))
+        .flatMap((m) =>
+          mountOccupiedRects(placeMount(m, catalog.get(m.component), [])).map(
+            (rect) => ({ id: m.id, rect: rect as Rect4 }),
+          ),
+        )
     : [];
   const buttons = (doc.logic?.devices ?? []).flatMap((d) => {
     if (d.kind !== "button") return [];
