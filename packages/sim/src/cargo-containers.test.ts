@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   CARGO_CONTAINER_SIZE_CLASSES,
+  CARGO_GRID_STEP_M,
   CARGO_STANDING_OFFSET_M,
+  DEFAULT_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  findStackedCargoAbove,
   hasClearDeckSightline,
+  isCargoGridSnap,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
   type CargoTransferContainerState,
   type DeckCargoGridBounds,
+  type PlacedCargoFootprint,
 } from "./cargo-containers";
 import type { DeckCollisionFrame } from "./construction-collision";
 
@@ -22,11 +27,21 @@ const DECK_BOUNDS: DeckCargoGridBounds = {
 };
 
 describe("cargoContainerSpec", () => {
-  it("resolves all canonical size classes with consistent grid dimensions", () => {
+  it("resolves all canonical size classes with exact XYZ dimensions and grid invariants", () => {
+    expect(CARGO_GRID_STEP_M).toBe(0.5);
     expect(CARGO_CONTAINER_SIZE_CLASSES).toEqual([
+      "cargo-crate-quarter",
+      "cargo-crate-half",
+      "cargo-crate-flat",
+      "cargo-crate-long",
       "cargo-crate-small",
+      "cargo-crate-tall",
       "cargo-crate-medium",
       "cargo-crate-large",
+      "cargo-tank-half",
+      "cargo-tank-small",
+      "cargo-tank-medium",
+      "cargo-tank-large",
       "cargo-locker-wall",
     ]);
     for (const sizeClass of CARGO_CONTAINER_SIZE_CLASSES) {
@@ -34,18 +49,48 @@ describe("cargoContainerSpec", () => {
       expect(spec).toBeDefined();
       expect(spec!.gridWidth * spec!.gridHeight).toBe(spec!.slotCount);
       expect(spec!.maxMassKg).toBeGreaterThan(0);
+      expect(isCargoGridSnap(spec!.footprintCellsX)).toBe(true);
+      expect(isCargoGridSnap(spec!.footprintCellsY)).toBe(true);
+      expect(spec!.heightM).toBeGreaterThan(0);
+    }
+    const expectedDims: Record<string, [number, number, number, boolean]> = {
+      "cargo-crate-quarter": [0.5, 0.5, 0.5, true],
+      "cargo-crate-half": [1, 0.5, 0.5, true],
+      "cargo-crate-flat": [1, 1, 0.5, true],
+      "cargo-crate-long": [2, 0.5, 0.5, true],
+      "cargo-crate-small": [1, 1, 1, true],
+      "cargo-crate-tall": [1, 1, 1.5, true],
+      "cargo-crate-medium": [2, 1, 1, true],
+      "cargo-crate-large": [2, 2, 1.5, true],
+      "cargo-tank-half": [1, 0.5, 1, true],
+      "cargo-tank-small": [1, 1, 1, true],
+      "cargo-tank-medium": [2, 1, 1, true],
+      "cargo-tank-large": [2, 2, 1.5, true],
+      "cargo-locker-wall": [1, 1, 1.75, false],
+    };
+    for (const [id, [x, y, z, stackable]] of Object.entries(expectedDims)) {
+      const spec = cargoContainerSpec(id)!;
+      expect([
+        spec.footprintCellsX,
+        spec.footprintCellsY,
+        spec.heightM,
+        spec.stackable,
+      ]).toEqual([x, y, z, stackable]);
     }
     expect(cargoContainerSpec("cargo-crate-small")).toMatchObject({
       footprintCellsX: 1,
       footprintCellsY: 1,
+      heightM: 1,
       slotCount: 8,
       maxMassKg: 250,
       volumeM3: 0.5,
       mountKind: "floor",
+      freightKind: "dry",
     });
     expect(cargoContainerSpec("cargo-crate-medium")).toMatchObject({
       footprintCellsX: 2,
       footprintCellsY: 1,
+      heightM: 1,
       slotCount: 18,
       maxMassKg: 600,
       volumeM3: 1.2,
@@ -53,9 +98,17 @@ describe("cargoContainerSpec", () => {
     expect(cargoContainerSpec("cargo-crate-large")).toMatchObject({
       footprintCellsX: 2,
       footprintCellsY: 2,
+      heightM: 1.5,
       slotCount: 36,
       maxMassKg: 1400,
       volumeM3: 2.8,
+    });
+    expect(cargoContainerSpec("cargo-tank-medium")).toMatchObject({
+      footprintCellsX: 2,
+      footprintCellsY: 1,
+      heightM: 1,
+      freightKind: "sealed-fluid",
+      stackable: true,
     });
     expect(cargoContainerSpec("cargo-locker-wall")).toMatchObject({
       footprintCellsX: 1,
@@ -63,6 +116,8 @@ describe("cargoContainerSpec", () => {
       slotCount: 12,
       maxMassKg: 300,
       mountKind: "wall",
+      freightKind: "locker",
+      stackable: false,
     });
     expect(cargoContainerSpec("cargo-crate-giant")).toBeUndefined();
   });
@@ -104,7 +159,9 @@ describe("validateCargoGridPlacement", () => {
     expect(first).toEqual({
       ok: true,
       spec: cargoContainerSpec("cargo-crate-medium"),
-      footprint: { x: 0, y: 0, width: 2, height: 1 },
+      baseZM: 0,
+      supportingIds: [],
+      footprint: { x: 0, y: 0, width: 2, height: 1, baseZM: 0, heightM: 1 },
     });
 
     // Rotated 2x1 placed adjacent at x=2, y=0 occupies [2..3) x [0..2)
@@ -123,15 +180,25 @@ describe("validateCargoGridPlacement", () => {
           x: 0,
           y: 0,
           quarterTurns: 0,
+          baseZM: 0,
         },
       ],
     });
     expect(second.ok).toBe(true);
-    if (second.ok)
-      expect(second.footprint).toEqual({ x: 2, y: 0, width: 1, height: 2 });
+    if (second.ok) {
+      expect(second.baseZM).toBe(0);
+      expect(second.footprint).toEqual({
+        x: 2,
+        y: 0,
+        width: 1,
+        height: 2,
+        baseZM: 0,
+        heightM: 1,
+      });
+    }
   });
 
-  it("rejects out-of-bounds, invalid size/rotation, and same-deck AABB overlap", () => {
+  it("rejects out-of-bounds, off-snap coordinates, invalid size/rotation, and unsupported partial overlap", () => {
     const oob = validateCargoGridPlacement({
       deckId: "deck-0",
       sizeClass: "cargo-crate-large",
@@ -143,7 +210,18 @@ describe("validateCargoGridPlacement", () => {
     });
     expect(oob).toMatchObject({ ok: false, code: "out_of_bounds" });
 
-    const overlap = validateCargoGridPlacement({
+    const offSnap = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-quarter",
+      x: 0.25,
+      y: 0,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: [],
+    });
+    expect(offSnap).toMatchObject({ ok: false, code: "invalid_coordinates" });
+
+    const partialOverlap = validateCargoGridPlacement({
       deckId: "deck-0",
       sizeClass: "cargo-crate-large",
       x: 1,
@@ -158,10 +236,14 @@ describe("validateCargoGridPlacement", () => {
           x: 0,
           y: 0,
           quarterTurns: 0,
+          baseZM: 0,
         },
       ],
     });
-    expect(overlap).toMatchObject({ ok: false, code: "overlap" });
+    expect(partialOverlap).toMatchObject({
+      ok: false,
+      code: "unsupported_stack",
+    });
 
     // Same coordinates on a different deck do NOT overlap
     const otherDeck = validateCargoGridPlacement({
@@ -179,6 +261,7 @@ describe("validateCargoGridPlacement", () => {
           x: 0,
           y: 0,
           quarterTurns: 0,
+          baseZM: 0,
         },
       ],
     });
@@ -201,10 +284,186 @@ describe("validateCargoGridPlacement", () => {
           x: 0,
           y: 0,
           quarterTurns: 0,
+          baseZM: 0,
         },
       ],
     });
     expect(selfRotate.ok).toBe(true);
+  });
+
+  it("supports exact 0.5 m snap, mixed-crate full level stacking, ceiling checks, wall-locker exclusion, and support lock (#225)", () => {
+    // Place one half crate (1x0.5x0.5) at (0.5, 0.5) and two quarter crates (0.5x0.5x0.5) at (0.5, 1.0) & (1.0, 1.0)
+    // Together they form a complete level 1x1 platform at z = 0.5 m over [0.5..1.5) x [0.5..1.5).
+    const baseMixed: PlacedCargoFootprint[] = [
+      {
+        id: "h-1",
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-half",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        baseZM: 0,
+      },
+      {
+        id: "q-1",
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-quarter",
+        x: 0.5,
+        y: 1.0,
+        quarterTurns: 0,
+        baseZM: 0,
+      },
+      {
+        id: "q-2",
+        deckId: "deck-0",
+        sizeClass: "cargo-crate-quarter",
+        x: 1.0,
+        y: 1.0,
+        quarterTurns: 0,
+        baseZM: 0,
+      },
+    ];
+
+    // Small framed sealed-fluid tank (1x1x1) automatically lands atop the mixed level surface at baseZM = 0.5.
+    const stackedTank = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-tank-small",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: baseMixed,
+    });
+    expect(stackedTank.ok).toBe(true);
+    if (stackedTank.ok) {
+      expect(stackedTank.baseZM).toBe(0.5);
+      expect(stackedTank.supportingIds).toEqual(["h-1", "q-1", "q-2"]);
+      expect(stackedTank.footprint).toEqual({
+        x: 0.5,
+        y: 0.5,
+        width: 1,
+        height: 1,
+        baseZM: 0.5,
+        heightM: 1,
+      });
+    }
+
+    const withTank: PlacedCargoFootprint[] = [
+      ...baseMixed,
+      {
+        id: "t-1",
+        deckId: "deck-0",
+        sizeClass: "cargo-tank-small",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        baseZM: 0.5,
+      },
+    ];
+
+    // Moving any supporting crate while t-1 rests above it is refused.
+    expect(findStackedCargoAbove("q-1", withTank)).toEqual(["t-1"]);
+    const moveSupport = validateCargoGridPlacement({
+      containerId: "q-1",
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-quarter",
+      x: 3,
+      y: 0,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: withTank,
+    });
+    expect(moveSupport).toMatchObject({ ok: false, code: "supporting_cargo" });
+
+    // Third tier: flat crate (0.5 m) atop t-1 (top 1.5 m) -> baseZM = 1.5, top 2.0 <= 2.8125 m succeeds!
+    const tier3 = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-flat",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: withTank,
+    });
+    expect(tier3.ok).toBe(true);
+    if (tier3.ok) expect(tier3.baseZM).toBe(1.5);
+
+    // Tall crate (1.5 m) atop t-1 (top 1.5 m) -> top 3.0 m > DEFAULT_DECK_CLEAR_HEIGHT_M (2.8125 m) -> ceiling_exceeded!
+    const overCeiling = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-tall",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: withTank,
+    });
+    expect(overCeiling).toMatchObject({ ok: false, code: "ceiling_exceeded" });
+    expect(DEFAULT_DECK_CLEAR_HEIGHT_M).toBeCloseTo(2.8125, 6);
+
+    // Uneven support heights (flat 0.5 m beside small 1.0 m) cannot support a 2x1 medium crate.
+    const uneven = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-medium",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: [
+        {
+          id: "flat-1",
+          deckId: "deck-0",
+          sizeClass: "cargo-crate-flat",
+          x: 0,
+          y: 0,
+          quarterTurns: 0,
+          baseZM: 0,
+        },
+        {
+          id: "small-1",
+          deckId: "deck-0",
+          sizeClass: "cargo-crate-small",
+          x: 1,
+          y: 0,
+          quarterTurns: 0,
+          baseZM: 0,
+        },
+      ],
+    });
+    expect(uneven).toMatchObject({ ok: false, code: "unsupported_stack" });
+
+    // Wall locker excluded: cannot stack a wall locker atop crates, nor stack crates atop a wall locker.
+    const lockerOnCrate = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-locker-wall",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: baseMixed,
+    });
+    expect(lockerOnCrate).toMatchObject({ ok: false, code: "overlap" });
+
+    const crateOnLocker = validateCargoGridPlacement({
+      deckId: "deck-0",
+      sizeClass: "cargo-crate-flat",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      bounds: DECK_BOUNDS,
+      existing: [
+        {
+          id: "locker-1",
+          deckId: "deck-0",
+          sizeClass: "cargo-locker-wall",
+          x: 0,
+          y: 0,
+          quarterTurns: 0,
+          baseZM: 0,
+        },
+      ],
+    });
+    expect(crateOnLocker).toMatchObject({ ok: false, code: "overlap" });
   });
 });
 
