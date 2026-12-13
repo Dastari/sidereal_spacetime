@@ -1903,9 +1903,10 @@ describe("EVA authority gaps slice 1: physical EVA boarding for granted passenge
       true,
     );
     // Admitted passenger sees visited ship's gravity in ownShipGravity.
-    expect(
-      ownShipGravity(as(other)).map((r) => r.shipId),
-    ).toEqual(["kite", "wren"]);
+    expect(ownShipGravity(as(other)).map((r) => r.shipId)).toEqual([
+      "kite",
+      "wren",
+    ]);
 
     // Walking back out through the open hatch deletes visit and restores home ship ownership/exitShipId.
     place("guest", plusN(lock.hatch, lock.normal, -0.3));

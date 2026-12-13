@@ -132,7 +132,10 @@ export function stepEvaSuitResources(
   const dt = Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 0;
   const seal = Math.max(
     0,
-    Math.min(1, Number.isFinite(current.sealIntegrity) ? current.sealIntegrity : 0),
+    Math.min(
+      1,
+      Number.isFinite(current.sealIntegrity) ? current.sealIntegrity : 0,
+    ),
   );
   const oxygenBefore = Math.max(
     0,

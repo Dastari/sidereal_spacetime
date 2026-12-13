@@ -140,7 +140,9 @@ export async function evaSmoke(
   );
   const suit = () => [...s.db.ownEvaSuit.iter()][0] as any;
   const gravity = () =>
-    [...s.db.ownShipGravity.iter()].find((g: any) => g.shipId === shipId) as any;
+    [...s.db.ownShipGravity.iter()].find(
+      (g: any) => g.shipId === shipId,
+    ) as any;
   // 1. Walk to the inside button and press it: interlocked 3 s cycle, then the hatch opens.
   for (const [x, y] of prefabWalkRoute(
     prefab,
@@ -335,19 +337,39 @@ export async function evaSmoke(
     expectedRevision: gravRev,
     operationId: "smoke-grav-off",
   });
-  await wait(() => gravity()?.enabled === false && gravity()?.effective === false, "gravity off", 5000);
-  await wait(() => suit()?.maglockActive === true, "maglock auto-engaged in zero-g", 5000);
+  await wait(
+    () => gravity()?.enabled === false && gravity()?.effective === false,
+    "gravity off",
+    5000,
+  );
+  await wait(
+    () => suit()?.maglockActive === true,
+    "maglock auto-engaged in zero-g",
+    5000,
+  );
   await s.reducers.evaToggleMaglock({});
-  await wait(() => suit()?.maglockActive === false, "maglock toggled off", 5000);
+  await wait(
+    () => suit()?.maglockActive === false,
+    "maglock toggled off",
+    5000,
+  );
   await s.reducers.evaToggleMaglock({});
-  await wait(() => suit()?.maglockActive === true, "maglock toggled back on", 5000);
+  await wait(
+    () => suit()?.maglockActive === true,
+    "maglock toggled back on",
+    5000,
+  );
   await s.reducers.setShipGravity({
     shipId,
     enabled: true,
     expectedRevision: gravRev + 1n,
     operationId: "smoke-grav-on",
   });
-  await wait(() => gravity()?.enabled === true, "gravity switch restored", 5000);
+  await wait(
+    () => gravity()?.enabled === true,
+    "gravity switch restored",
+    5000,
+  );
   await s.reducers.releaseInputControl({});
   return {
     hatch: lock.id,

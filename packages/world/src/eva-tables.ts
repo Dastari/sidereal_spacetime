@@ -117,7 +117,11 @@ export const evaSuitReceipt = table(
   {
     name: "eva_suit_receipt",
     indexes: [
-      { accessor: "by_character", algorithm: "btree", columns: ["characterId"] },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
     ],
   },
   {

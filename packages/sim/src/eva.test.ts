@@ -468,10 +468,10 @@ describe("EVA hull and circle raycasts", () => {
 
     // Rotated & translated ship pose transforms the ray cleanly.
     const moved = { x: 40, y: -20, heading: Math.PI / 2 };
-    const origin = shipToWorld(
-      { ...moved, vx: 0, vy: 0, omega: 0 },
-      [hatch.hatch[0] + 2, hatch.hatch[1]],
-    );
+    const origin = shipToWorld({ ...moved, vx: 0, vy: 0, omega: 0 }, [
+      hatch.hatch[0] + 2,
+      hatch.hatch[1],
+    ]);
     // Ship rotated +90° CCW: ship -X points world -Y (angle Math.PI).
     const rotHit = castEvaHullBeam(model, moved, origin, Math.PI, 60, SHUT);
     expect(rotHit).toBeDefined();

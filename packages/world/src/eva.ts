@@ -207,7 +207,9 @@ export function ownedDeckAccess(
     admission,
     motion,
   });
-  return allowed ? { kind: "owner" as const, instance, deck, binding, motion } : undefined;
+  return allowed
+    ? { kind: "owner" as const, instance, deck, binding, motion }
+    : undefined;
 }
 
 /**
