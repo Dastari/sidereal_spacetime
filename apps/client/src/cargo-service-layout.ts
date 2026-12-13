@@ -1,5 +1,8 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
+  CARGO_STANDING_OFFSET_M,
+  projectCargoFootprintToShipLocal,
+  validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
   type CargoTransferContainerState,
@@ -7,11 +10,8 @@ import {
   type DeckCargoGridBounds,
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
-import { canOccupyDeck } from "@sidereal/sim/construction-collision";
-import {
-  prefabWalkFrame,
-  prefabToShipMetres,
-} from "@sidereal/sim/prefab-construction";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabShipOf } from "./prefab-objects";
 
@@ -74,7 +74,9 @@ export function cargoTransferPreview(
 export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   const binding = prefabShipOf(documentJson, furnishingsJson);
   const prefab = binding?.doc;
-  const toShip = prefab && prefabToShipMetres(prefab);
+  const origin = prefab && prefabOrigin(prefab);
+  let lastKey = "",
+    lastValid = false;
   let frame: ReturnType<typeof prefabWalkFrame> | undefined;
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
@@ -82,48 +84,53 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];
       return { x: Math.floor(u), y: Math.floor(v) };
     },
-    // Score suggestions only. The accepted collision frame, other crew,
-    // door apertures and final reachability checks belong to the reducer.
+    // Use the same footprint projection and collision rules on the local
+    // prefab. Other crew, doors and live access stay server-authoritative.
     clearance(
       deck: Deck,
       localX: number,
       localY: number,
       width: number,
       height: number,
+      quarterTurns = 0,
     ) {
-      if (!binding || !toShip || !toPlan || deck.elevation !== 0) return;
+      if (!binding || !origin || deck.elevation !== 0) return;
       frame ??= prefabWalkFrame(
         binding.doc,
         binding.catalog,
         binding.furnishings,
       );
       const floor = frame;
-      const [u, v] = toPlan([localX, localY]);
       return (x: number, y: number) => {
-        if (
-          u >= x - 0.3 &&
-          u <= x + width + 0.3 &&
-          v >= y - 0.3 &&
-          v <= y + height + 0.3
-        )
-          return false;
-        // Probe each half-cell so long fittings cannot straddle a wall
-        // solely because their centre lies in clear floor space.
-        for (let i = 0.25; i < width; i += 0.5)
-          for (let j = 0.25; j < height; j += 0.5)
-            if (
-              !canOccupyDeck(
-                floor,
-                {
-                  shipId: floor.shipId,
-                  deckId: floor.deckId,
-                  position: toShip([x + i, y + j]),
-                },
-                0.245,
-              )
-            )
-              return false;
-        return true;
+        // One result per immutable layout avoids polygon clipping on each
+        // redraw. Include the actor because a step can invalidate the cell.
+        const key = [
+          deck.id,
+          localX,
+          localY,
+          x,
+          y,
+          width,
+          height,
+          quarterTurns,
+        ].join("|");
+        if (key === lastKey) return lastValid;
+        const footprint = projectCargoFootprintToShipLocal({
+          x,
+          y,
+          width,
+          height,
+          quarterTurns,
+          prefabOriginM: origin,
+        });
+        lastValid = validateCargoDeckPlacement({
+          ...footprint,
+          frame: floor,
+          supportHeightM: deck.elevation + CARGO_STANDING_OFFSET_M,
+          crewPositionsM: [[localX, localY]],
+        }).ok;
+        lastKey = key;
+        return lastValid;
       };
     },
     bounds(deck: Deck): DeckCargoGridBounds {

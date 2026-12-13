@@ -427,6 +427,15 @@ it("suggests space beside a crew member instead of covering the actor or crossin
     clear,
   )!;
   expect(clear(suggested.x, suggested.y)).toBe(true);
+  // A step into a valid cell invalidates the stationary preview cache.
+  const [movedX, movedY] = prefabToShipMetres(wren)([
+    suggested.x + 0.5,
+    suggested.y + 0.5,
+  ]);
+  expect(
+    plan.clearance(deck, movedX, movedY, 1, 1)!(suggested.x, suggested.y),
+  ).toBe(false);
+  expect(clear(suggested.x, suggested.y)).toBe(true);
   expect(plan.clearance({ ...deck, elevation: 3 }, x, y, 1, 1)).toBeUndefined();
 });
 

@@ -527,6 +527,7 @@ export function openCargoService(
               actor.localY,
               footprint.width,
               footprint.height,
+              draft.turns,
             )
           : undefined;
       const placementIssue = !result.ok
