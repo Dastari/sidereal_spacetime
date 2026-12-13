@@ -1,3 +1,4 @@
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import {
   furnishingState,
   emptyFurnishingStorage,
@@ -157,6 +158,28 @@ function payloadMass(
       throw Error("invalid-flight-liquid-mass");
   }
   return inventoryMass(snapshot, (i) => definitions.get(i.id), densities);
+}
+/** Both fitted storage and free-standing cargo own scoped inventory trees. */
+function scopedPayloadKg(ctx: Context, shipId: string, rootId: string) {
+  const containers = bounded(
+    ctx.db.inventoryContainerScope.by_root.filter(rootId),
+    152,
+  ).map((m) => {
+    const c = ctx.db.inventoryContainer.id.find(m.containerId);
+    if (!c || m.lifecycle !== "active" || m.instanceId !== shipId)
+      throw Error("invalid-flight-cargo-membership");
+    return c;
+  });
+  const items = bounded(
+    ctx.db.inventoryItemMembership.by_root.filter(rootId),
+    128,
+  ).map((m) => {
+    const item = ctx.db.inventoryItem.id.find(m.itemId);
+    if (!item || item.containerId !== m.containerId || item.equipmentSlot)
+      throw Error("invalid-flight-payload-membership");
+    return item;
+  });
+  return payloadMass(ctx, { containers, items }).containerMass(rootId);
 }
 /** Read current authoritative placement and inventory joins only. No reducer
  * supplies this input, no fixture fills missing mass, and no permission follows
@@ -334,28 +357,48 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
         position = centre;
       }
     }
-    const containers = bounded(
-      ctx.db.inventoryContainerScope.by_root.filter(root.id),
-      152,
-    ).map((m) => {
-      const c = ctx.db.inventoryContainer.id.find(m.containerId);
-      if (!c || m.lifecycle !== "active" || m.instanceId !== shipId)
-        throw Error("invalid-flight-cargo-membership");
-      return c;
-    });
-    const items = bounded(
-      ctx.db.inventoryItemMembership.by_root.filter(root.id),
-      128,
-    ).map((m) => {
-      const item = ctx.db.inventoryItem.id.find(m.itemId);
-      if (!item || item.containerId !== m.containerId || item.equipmentSlot)
-        throw Error("invalid-flight-payload-membership");
-      return item;
-    });
     cargo.push({
       containerId: root.id,
-      massKg: payloadMass(ctx, { containers, items }).containerMass(root.id),
+      massKg: scopedPayloadKg(ctx, shipId, root.id),
       position: position ?? shellPoint(shell!),
+    });
+  }
+  // Deck cargo is placed by the server, without an authored prefab socket.
+  // Each tier contributes its own empty frame and contents at its XY centre.
+  // The flight model is planar. Access points are for walking, never mass.
+  for (const placement of bounded(
+    ctx.db.shipCargoContainer.by_ship.filter(shipId),
+    512,
+  )) {
+    const { id, deckId, sizeClass } = placement;
+    const spec = cargoContainerSpec(sizeClass);
+    const root = ctx.db.inventoryContainer.id.find(id);
+    const scope = ctx.db.inventoryContainerScope.containerId.find(id);
+    if (
+      !spec ||
+      placement.shipId !== shipId ||
+      roots.has(id) ||
+      !root ||
+      root.shipId !== shipId ||
+      root.parentItemId ||
+      root.carried ||
+      root.kind !== "grid" ||
+      !scope ||
+      scope.lifecycle !== "active" ||
+      scope.rootKind !== "instance" ||
+      scope.rootContainerId !== id ||
+      scope.instanceId !== shipId ||
+      scope.deckId !== deckId ||
+      scope.placedObjectId !== `cargo:${id}` ||
+      scope.definitionRevision !== `cargo-container:${sizeClass}` ||
+      ctx.db.constructionDeck.id.find(deckId)?.instanceId !== shipId
+    )
+      throw Error("invalid-flight-deck-cargo");
+    roots.add(id);
+    cargo.push({
+      containerId: id,
+      massKg: spec.tareMassKg + scopedPayloadKg(ctx, shipId, id),
+      position: [root.localX, root.localY],
     });
   }
   const body = catalog.get(CREW_BODY_DEFINITION);
