@@ -13,7 +13,12 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import {
+  CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
+  cargoFootprintForRotation,
+  hasClearDeckSightline,
+  projectCargoFootprintToShipLocal,
+  validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
   type CargoTransferContainerState,
@@ -21,9 +26,20 @@ import {
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
 import {
+  canOccupyDeck,
+  type DeckCollisionFrame,
+} from "@sidereal/sim/construction-collision";
+import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
+import {
+  constructionCollision,
+  constructionProtectedOpenings,
+} from "./construction-doors";
+import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { itemDefinitions } from "./item-definitions";
 import { clearAim } from "./combat";
@@ -200,6 +216,199 @@ function validateDeckForShip(
     fail("Deck does not belong to target ship");
 }
 
+function resolveShipLocalCargoPlacement(
+  ctx: Pick<ReadContext, "db">,
+  args: {
+    containerId?: string;
+    shipId: string;
+    deckId: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    quarterTurns: number;
+  },
+): {
+  centreM: readonly [number, number];
+  accessPointM: readonly [number, number, number];
+  instanceRevision: bigint;
+} {
+  const binding = ctx.db.constructionInstance
+    ? shipPrefabBinding(ctx.db, args.shipId)
+    : null;
+  const prefabOriginM = binding ? prefabOrigin(binding.doc) : undefined;
+  const deck = ctx.db.constructionDeck?.id.find(args.deckId);
+  const supportHeightM = (deck?.elevation ?? 0) + CARGO_STANDING_OFFSET_M;
+  const projected = projectCargoFootprintToShipLocal({
+    x: args.x,
+    y: args.y,
+    width: args.width,
+    height: args.height,
+    quarterTurns: args.quarterTurns,
+    prefabOriginM,
+  });
+
+  const instance = ctx.db.constructionInstance?.id.find(args.shipId);
+  if (instance && deck) {
+    const frame = constructionCollision(ctx, instance, args.deckId);
+    const protectedSegments = constructionProtectedOpenings(
+      instance,
+      args.deckId,
+    );
+    const crewPositionsM: [number, number][] = [];
+    if (ctx.db.character?.by_ship && ctx.db.constructionLocation?.characterId) {
+      for (const c of ctx.db.character.by_ship.filter(args.shipId)) {
+        const loc = ctx.db.constructionLocation.characterId.find(c.id);
+        if (loc?.instanceId === args.shipId && loc.deckId === args.deckId) {
+          crewPositionsM.push([c.localX, c.localY]);
+          if (crewPositionsM.length >= 128) break;
+        }
+      }
+    }
+    const deckValidation = validateCargoDeckPlacement({
+      containerId: args.containerId,
+      cellPolygonM: projected.cellPolygonM,
+      polygonM: projected.polygonM,
+      approachesM: projected.approachesM,
+      frame,
+      supportHeightM,
+      crewPositionsM,
+      protectedSegments,
+    });
+    if (!deckValidation.ok) fail(deckValidation.message);
+    return {
+      centreM: projected.centreM,
+      accessPointM: deckValidation.accessPointM,
+      instanceRevision: instance.revision,
+    };
+  }
+
+  const fallback = projected.approachesM[0] ?? projected.centreM;
+  return {
+    centreM: projected.centreM,
+    accessPointM: [fallback[0], fallback[1], supportHeightM],
+    instanceRevision: instance?.revision ?? 0n,
+  };
+}
+
+function assertPhysicalContainerReachable(
+  ctx: Pick<ReadContext, "db">,
+  actor: CharacterRow,
+  access: ResolvedContainerAccess,
+) {
+  if (access.kind === "personal") return;
+  const instance = ctx.db.constructionInstance?.id.find(access.shipId);
+  if (!instance) return;
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(
+    access.container.id,
+  );
+  if (!scope || scope.lifecycle !== "active" || scope.rootKind !== "instance")
+    fail("Active ship container scope required");
+  if (scope.instanceId !== instance.id)
+    fail("Container does not belong to current ship instance");
+  const visit = ctx.db.constructionLocation?.characterId.find(actor.id);
+  if (
+    !visit ||
+    visit.instanceId !== instance.id ||
+    visit.deckId !== scope.deckId ||
+    actor.shipId !== instance.id
+  )
+    fail("Board the ship deck to access this cargo container");
+  if (
+    ctx.db.constructionTraversal?.characterId.find(actor.id) ||
+    ctx.db.constructionStairWalk?.characterId.find(actor.id) ||
+    ctx.db.couchSeat?.characterId.find(actor.id) ||
+    ctx.db.evaBody?.characterId.find(actor.id) ||
+    ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id
+  )
+    fail("Stand on supported deck before accessing cargo");
+  const deck = ctx.db.constructionDeck?.id.find(scope.deckId);
+  const supportHeightM = (deck?.elevation ?? 0) + CARGO_STANDING_OFFSET_M;
+  const frame: DeckCollisionFrame = constructionCollision(
+    ctx,
+    instance,
+    scope.deckId,
+  );
+  if (
+    !canOccupyDeck(
+      frame,
+      {
+        shipId: instance.id,
+        deckId: scope.deckId,
+        position: [actor.localX, actor.localY],
+      },
+      0.3,
+    )
+  )
+    fail("Stand on clear supported deck before accessing cargo");
+
+  const geometry = {
+    instanceRevision: instance.revision,
+    frame,
+    supportHeightAt: () => supportHeightM,
+  };
+
+  // Evaluate all clear standing approaches for placed multi-size crates (or stored
+  // access point for built-in storage sockets) so players can reach any open side
+  // while still enforcing reachM and unobstructed deck line-of-sight.
+  const candidates: (readonly [number, number, number])[] = [];
+  if (access.cargoRow) {
+    const spec = cargoContainerSpec(access.cargoRow.sizeClass);
+    const size =
+      spec && cargoFootprintForRotation(spec, access.cargoRow.quarterTurns);
+    if (spec && size) {
+      const binding = shipPrefabBinding(ctx.db, access.shipId);
+      const projected = projectCargoFootprintToShipLocal({
+        x: access.cargoRow.x,
+        y: access.cargoRow.y,
+        width: size.width,
+        height: size.height,
+        quarterTurns: access.cargoRow.quarterTurns,
+        prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
+      });
+      for (const [ax, ay] of projected.approachesM)
+        candidates.push([ax, ay, supportHeightM]);
+    }
+  }
+  candidates.push([scope.accessX, scope.accessY, scope.accessZ]);
+
+  let hasQualified = false;
+  let reachable = false;
+  for (const point of candidates) {
+    const okPoint = qualifyCargoAccessPoint(
+      {
+        kind: "instance",
+        instanceId: scope.instanceId,
+        deckId: scope.deckId,
+        placedObjectId: scope.placedObjectId,
+        instanceRevision: scope.instanceRevision,
+        accessPointM: point,
+      },
+      geometry,
+    );
+    if (!okPoint) continue;
+    hasQualified = true;
+    const dist = Math.hypot(
+      actor.localX - point[0],
+      actor.localY - point[1],
+      supportHeightM - point[2],
+    );
+    if (dist > SCOPED_INVENTORY_LIMITS.reachM + 1e-6) continue;
+    if (
+      !hasClearDeckSightline(
+        frame,
+        [actor.localX, actor.localY],
+        [point[0], point[1]],
+      )
+    )
+      continue;
+    reachable = true;
+    break;
+  }
+  if (!hasQualified) fail("Cargo container has no clear standing access");
+  if (!reachable) fail("Move within reach and clear line of sight of cargo");
+}
+
 function maybeMarkShipFlightDirty(ctx: Context, shipId: string) {
   if (shipId && ctx.db.constructionFlightBinding)
     markShipFlightDirty(ctx, shipId);
@@ -279,6 +488,16 @@ export function placeCargoContainer(
   });
   if (!validation.ok) fail(validation.message);
 
+  const projected = resolveShipLocalCargoPlacement(ctx, {
+    shipId: args.shipId,
+    deckId: args.deckId,
+    x: args.x,
+    y: args.y,
+    width: validation.footprint.width,
+    height: validation.footprint.height,
+    quarterTurns: args.quarterTurns,
+  });
+
   const containerId = ctx.newUuidV4().toString();
   const displayLabel = label || validation.spec.displayName;
   const nextShipRevision = ship.revision + 1n;
@@ -308,13 +527,11 @@ export function placeCargoContainer(
     amountLitres: 0,
     liquidType: "",
     shipId: args.shipId,
-    localX: args.x,
-    localY: args.y,
+    localX: projected.centreM[0],
+    localY: projected.centreM[1],
     carried: false,
   });
   if (ctx.db.inventoryContainerScope) {
-    const instanceRevision =
-      ctx.db.constructionInstance?.id.find(args.shipId)?.revision ?? 0n;
     ctx.db.inventoryContainerScope.insert({
       containerId,
       rootContainerId: containerId,
@@ -324,11 +541,11 @@ export function placeCargoContainer(
       instanceId: args.shipId,
       deckId: args.deckId,
       placedObjectId: `cargo:${containerId}`,
-      instanceRevision,
+      instanceRevision: projected.instanceRevision,
       definitionRevision: `cargo-container:${validation.spec.sizeClass}`,
-      accessX: args.x,
-      accessY: args.y,
-      accessZ: 0,
+      accessX: projected.accessPointM[0],
+      accessY: projected.accessPointM[1],
+      accessZ: projected.accessPointM[2],
       lifecycle: "active",
     });
   }
@@ -395,6 +612,17 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   });
   if (!validation.ok) fail(validation.message);
 
+  const projected = resolveShipLocalCargoPlacement(ctx, {
+    containerId: existing.id,
+    shipId: existing.shipId,
+    deckId: args.deckId,
+    x: args.x,
+    y: args.y,
+    width: validation.footprint.width,
+    height: validation.footprint.height,
+    quarterTurns: args.quarterTurns,
+  });
+
   const nextRevision = existing.revision + 1n;
   ctx.db.shipCargoContainer.id.update({
     ...existing,
@@ -409,16 +637,18 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   if (backing)
     ctx.db.inventoryContainer.id.update({
       ...backing,
-      localX: args.x,
-      localY: args.y,
+      localX: projected.centreM[0],
+      localY: projected.centreM[1],
     });
   const scope = ctx.db.inventoryContainerScope?.containerId.find(existing.id);
   if (scope)
     ctx.db.inventoryContainerScope.containerId.update({
       ...scope,
       deckId: args.deckId,
-      accessX: args.x,
-      accessY: args.y,
+      instanceRevision: projected.instanceRevision,
+      accessX: projected.accessPointM[0],
+      accessY: projected.accessPointM[1],
+      accessZ: projected.accessPointM[2],
       revision: scope.revision + 1n,
     });
   maybeMarkShipFlightDirty(ctx, existing.shipId);
@@ -780,6 +1010,9 @@ export function transferBetweenContainers(
     fail("Source container revision conflict");
   if (destAccess.revision !== args.expectedDestinationRevision)
     fail("Destination container revision conflict");
+
+  assertPhysicalContainerReachable(ctx, actor, sourceAccess);
+  assertPhysicalContainerReachable(ctx, actor, destAccess);
 
   const sourceItem = ctx.db.inventoryItem.id.find(args.itemId);
   if (

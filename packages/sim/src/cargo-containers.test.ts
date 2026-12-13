@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   CARGO_CONTAINER_SIZE_CLASSES,
+  CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  hasClearDeckSightline,
+  projectCargoFootprintToShipLocal,
+  validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
   type CargoTransferContainerState,
   type DeckCargoGridBounds,
 } from "./cargo-containers";
+import type { DeckCollisionFrame } from "./construction-collision";
 
 const DECK_BOUNDS: DeckCargoGridBounds = {
   minX: 0,
@@ -369,5 +374,158 @@ describe("validateCargoTransfer", () => {
         },
       }),
     ).toMatchObject({ ok: false, code: "carry_limit_exceeded" });
+  });
+
+  it("projects room-grid footprints into ship-local coordinates with prefabOrigin and orientation", () => {
+    const projected = projectCargoFootprintToShipLocal({
+      x: 12,
+      y: 5,
+      width: 2,
+      height: 1,
+      quarterTurns: 0,
+      prefabOriginM: [10, 4],
+    });
+    expect(projected.centreM).toEqual([-1.5, 3]);
+    expect(projected.cellPolygonM).toEqual([
+      [-1, 2],
+      [-1, 4],
+      [-2, 4],
+      [-2, 2],
+    ]);
+    expect(projected.polygonM).toEqual([
+      [-1.08, 2.08],
+      [-1.08, 3.92],
+      [-1.92, 3.92],
+      [-1.92, 2.08],
+    ]);
+    expect(projected.approachesM[0]).toEqual([-1.5, 4.37]);
+
+    const rotated = projectCargoFootprintToShipLocal({
+      x: 12,
+      y: 5,
+      width: 2,
+      height: 1,
+      quarterTurns: 1,
+      prefabOriginM: [10, 4],
+    });
+    expect(rotated.approachesM[0]).toEqual([-2.37, 3]);
+  });
+
+  it("validates deck floor coverage, furnishings/walls/openings, crew clearance, and standing approach", () => {
+    const frame: DeckCollisionFrame = {
+      shipId: "ship-1",
+      deckId: "deck-0",
+      fingerprint: "fp",
+      elevationM: 0,
+      floors: [
+        [
+          [-4, -4],
+          [4, -4],
+          [4, 4],
+          [-4, 4],
+        ],
+      ],
+      obstacles: [
+        {
+          id: "prefab-socket:bench-1",
+          definitionId: "bench",
+          vertices: [
+            [1, 1],
+            [2, 1],
+            [2, 2],
+            [1, 2],
+          ],
+        },
+      ],
+      segments: [
+        { id: "wall-n", a: [-4, 4], b: [4, 4], halfWidthM: 0.0625 },
+        { id: "wall-s", a: [-4, -4], b: [4, -4], halfWidthM: 0.0625 },
+        { id: "wall-e", a: [4, -4], b: [4, 4], halfWidthM: 0.0625 },
+        { id: "wall-w", a: [-4, -4], b: [-4, 4], halfWidthM: 0.0625 },
+      ],
+    };
+
+    const clearProj = projectCargoFootprintToShipLocal({
+      x: -2,
+      y: -2,
+      width: 1,
+      height: 1,
+      quarterTurns: 0,
+    });
+    const ok = validateCargoDeckPlacement({
+      cellPolygonM: clearProj.cellPolygonM,
+      polygonM: clearProj.polygonM,
+      approachesM: clearProj.approachesM,
+      frame,
+      supportHeightM: CARGO_STANDING_OFFSET_M,
+      crewPositionsM: [[-3, -3]],
+    });
+    expect(ok).toEqual({
+      ok: true,
+      accessPointM: [-0.63, -1.5, CARGO_STANDING_OFFSET_M],
+    });
+
+    const voidProj = projectCargoFootprintToShipLocal({
+      x: 3,
+      y: 0,
+      width: 2,
+      height: 1,
+      quarterTurns: 0,
+    });
+    expect(
+      validateCargoDeckPlacement({
+        cellPolygonM: voidProj.cellPolygonM,
+        polygonM: voidProj.polygonM,
+        approachesM: voidProj.approachesM,
+        frame,
+        supportHeightM: CARGO_STANDING_OFFSET_M,
+      }),
+    ).toMatchObject({ ok: false, code: "unsupported_floor" });
+
+    const furnProj = projectCargoFootprintToShipLocal({
+      x: 1,
+      y: 1,
+      width: 1,
+      height: 1,
+      quarterTurns: 0,
+    });
+    expect(
+      validateCargoDeckPlacement({
+        polygonM: furnProj.polygonM,
+        approachesM: furnProj.approachesM,
+        frame,
+        supportHeightM: CARGO_STANDING_OFFSET_M,
+      }),
+    ).toMatchObject({ ok: false, code: "obstacle_collision" });
+
+    expect(
+      validateCargoDeckPlacement({
+        polygonM: clearProj.polygonM,
+        approachesM: clearProj.approachesM,
+        frame,
+        supportHeightM: CARGO_STANDING_OFFSET_M,
+        protectedSegments: [
+          {
+            id: "opening:airlock",
+            a: [-2, -1.5],
+            b: [-1, -1.5],
+            halfWidthM: 0.25,
+          },
+        ],
+      }),
+    ).toMatchObject({ ok: false, code: "wall_collision" });
+
+    expect(
+      validateCargoDeckPlacement({
+        polygonM: clearProj.polygonM,
+        approachesM: clearProj.approachesM,
+        frame,
+        supportHeightM: CARGO_STANDING_OFFSET_M,
+        crewPositionsM: [[-1.5, -1.5]],
+      }),
+    ).toMatchObject({ ok: false, code: "crew_blocked" });
+
+    expect(hasClearDeckSightline(frame, [0, 1.5], [3, 1.5])).toBe(false);
+    expect(hasClearDeckSightline(frame, [-3, -3], [0, -3])).toBe(true);
   });
 });
