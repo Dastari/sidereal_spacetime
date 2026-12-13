@@ -1523,7 +1523,7 @@ export function createGameUI(
         palette.gold,
         w - 48,
       );
-    if (ui.keyboard)
+    if (ui.keyboard && !ui.gridHint())
       ui.text(
         "Interface focus   •   Tab next   •   Enter select   •   F6 return to game",
         18,

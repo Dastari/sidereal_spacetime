@@ -38,7 +38,15 @@ export type PointerAction = {
   shiftKey: boolean;
 };
 type Confirmation = { title: string; message: string; accept: string };
+/** A whole grid is one Tab stop. Its spatial order includes offscreen cells. */
+export interface GridNavigation {
+  enter: (backward: boolean) => void;
+  key: (code: string) => boolean;
+  hint: string;
+}
 type Hit = {
+  grid?: GridNavigation;
+  skipTab?: boolean;
   confirmation?: Confirmation & { run: () => void };
   id: string;
   rect: Rect;
@@ -121,6 +129,18 @@ export class CanvasUI {
     this.invalidate();
   }
   private controller?: ReturnType<typeof createPadInput>;
+  private firstGrid() {
+    if (this.modal || this.dialog || this.picker || this.actionMenu) return;
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const hit = this.hits[i];
+      if (hit.grid && !hit.disabled) return hit.grid;
+    }
+  }
+  gridHint() {
+    if (!this.keyboard || this.dialog || this.picker || this.actionMenu) return;
+    return this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid
+      ?.hint;
+  }
   private padCommand(command: PadCommand) {
     if (
       this.active ||
@@ -134,23 +154,35 @@ export class CanvasUI {
       command !== "menu" &&
       command !== "next" &&
       command !== "previous"
-    )
+    ) {
+      if (["up", "down", "left", "right"].includes(command)) {
+        const grid = this.firstGrid();
+        if (grid) {
+          this.keyboard = true;
+          grid.enter(false);
+          this.invalidate();
+        }
+      }
       return;
+    }
     // Route through this canvas only. The world never receives synthetic keys.
     const { code, shiftKey } = padKey(
       command,
-      this.picker
+      this.picker || this.actionMenu
         ? "popup"
-        : hit?.choices || hit?.edit?.step
-          ? "choice"
-          : hit?.change
-            ? "slider"
-            : hit?.edit
-              ? "field"
-              : "button",
+        : hit?.grid
+          ? "grid"
+          : hit?.choices || hit?.edit?.step
+            ? "choice"
+            : hit?.change
+              ? "slider"
+              : hit?.edit
+                ? "field"
+                : "button",
       !!hit,
     );
-    if (code === "Tab") this.keyboard = true;
+    if (!code) return;
+    if (code === "Tab" || hit?.grid) this.keyboard = true;
     this.key(new KeyboardEvent("keydown", { key: code, code, shiftKey }));
   }
   private picker?: { trigger: string; index: number; keyboard: boolean };
@@ -663,11 +695,46 @@ export class CanvasUI {
     if (e.code === "F6") {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (this.keyboard && this.holding)
+        this.hits.find((hit) => hit.id === this.focus)?.grid?.key("Escape");
       this.keyboard = !this.keyboard;
-      this.focus = this.keyboard
-        ? (this.hits.find((h) => !h.disabled && (!h.drag || !!h.action))?.id ??
-          "")
-        : "";
+      const grid = this.keyboard && this.firstGrid();
+      if (grid) grid.enter(false);
+      else
+        this.focus = this.keyboard
+          ? (this.hits.find(
+              (h) => !h.disabled && !h.skipTab && (!h.drag || !!h.action),
+            )?.id ?? "")
+          : "";
+      this.invalidate();
+      return;
+    }
+    const grid =
+      (this.keyboard || this.modal) &&
+      this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid;
+    // A held pickup key must never turn into a place or activate event after
+    // the next repaint. Only continuous navigation repeats inside a grid.
+    if (
+      grid &&
+      e.repeat &&
+      ["Space", "Enter", "Escape", "KeyR"].includes(e.code)
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (
+      grid &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      (!e.repeat || e.code.startsWith("Arrow")) &&
+      grid.key(e.code)
+    ) {
+      this.keyboard = true;
+      e.preventDefault();
+      e.stopImmediatePropagation();
       this.invalidate();
       return;
     }
@@ -701,10 +768,20 @@ export class CanvasUI {
       hit = list.find((h) => h.id === this.focus);
     if (e.code === "Tab") {
       e.preventDefault();
-      const i = list.findIndex((h) => h.id === this.focus);
-      this.focus =
-        list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length]?.id ?? "";
+      const groups = new Set<GridNavigation>();
+      const stops = list.filter((h) => {
+        if (h.skipTab || (h.grid && groups.has(h.grid))) return false;
+        if (h.grid) groups.add(h.grid);
+        return true;
+      });
+      const i = stops.findIndex((h) =>
+        hit?.grid ? h.grid === hit.grid : h.id === this.focus,
+      );
+      const next =
+        stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
       this.keyboard = true;
+      if (next?.grid) next.grid.enter(e.shiftKey);
+      else this.focus = next?.id ?? "";
     } else if (hit?.choices && ["ArrowDown", "ArrowUp"].includes(e.key)) {
       e.preventDefault();
       hit.action?.();
@@ -898,7 +975,9 @@ export class CanvasUI {
         "aria-label",
         this.picker || this.actionMenu
           ? `Sidereal. ${focused.label}. Use arrow keys to choose. Enter confirms. Escape cancels.`
-          : `Sidereal. ${focused.label}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
+          : focused.grid
+            ? `Sidereal. ${focused.label}. ${focused.grid.hint}. Tab switches focus.`
+            : `Sidereal. ${focused.label}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
       );
     this.texture.update(true);
   }

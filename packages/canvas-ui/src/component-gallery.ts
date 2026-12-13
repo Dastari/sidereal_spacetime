@@ -8,6 +8,8 @@ import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { drawInventoryIcon } from "./inventory";
+import { drawGridFocus, itemNavigation } from "./inventory-focus";
+import { drawItemFrame } from "./item-frame";
 import { drawItemActions } from "./item-actions";
 import {
   drawServiceAction,
@@ -846,6 +848,63 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Inventory") {
+        add(151, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Arrow keys or D-pad to move",
+            r.x + 12,
+            r.y + 10,
+            14,
+            palette.blue,
+            r.w - 24,
+          );
+          const boxes = grid(
+            { x: r.x + 12, y: r.y + 34, w: r.w - 24, h: 102 },
+            3,
+            6,
+            2,
+          );
+          const slots = ["medkit", "", "power-cell", "", "scanner", ""];
+          const cells = slots.flatMap((id, i) =>
+            id ? [{ id: "gallery-grid-" + id, ...boxes[i] }] : [],
+          );
+          const navigation = itemNavigation(
+            ui,
+            () => cells,
+            (target) => {
+              ui.focus = target.id;
+              change();
+            },
+          );
+          slots.forEach((id, i) => {
+            const box = boxes[i];
+            const hit = "gallery-grid-" + id;
+            drawItemFrame(ui, box, {
+              rarity: "common",
+              empty: !id,
+              hovered: !!id && ui.hover === hit,
+            });
+            if (!id) return;
+            const d = inventoryDefinition(id);
+            drawInventoryIcon(ui, d, {
+              x: box.x + 5,
+              y: box.y + 5,
+              w: box.w - 10,
+              h: box.h - 10,
+            });
+            if (ui.focus === hit) drawGridFocus(ui, box);
+            ui.hits.push({
+              id: hit,
+              rect: box,
+              label: d.name,
+              grid: navigation,
+              action: () => {
+                message = d.name + " selected in the sample grid.";
+                change();
+              },
+            });
+          });
+        });
         add(86, (r) => {
           ui.panel(r);
           ui.text(

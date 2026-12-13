@@ -52,6 +52,14 @@ export function usesScopedCargo(
   itemId: string,
   destinationId: string,
 ) {
+  // The last rendered grid may be older than the actor's current access.
+  // A vanished destination must not be mistaken for personal storage.
+  if (
+    !s.inventory.items.some((i) => i.id === itemId) ||
+    (destinationId &&
+      !s.inventory.containers.some((c) => c.id === destinationId))
+  )
+    throw Error("Storage access changed. Reopen the container and try again.");
   return (
     s.items.some((i) => i.id === itemId) ||
     s.containers.some((c) => c.id === destinationId)
@@ -151,7 +159,11 @@ export async function moveScopedCargo(
   destinationId: string,
   exact?: Move,
 ) {
-  const plan = planCargoMove(readCargo(c), itemId, destinationId, exact);
+  const before = readCargo(c);
+  const plan = planCargoMove(before, itemId, destinationId, exact);
+  const stowing = before.containers.some(
+    (row) => row.id === plan.destinationContainerId,
+  );
   await c.reducers.transferScopedCargoItem({
     ...plan,
     operationId: createOperationId(),
@@ -169,6 +181,14 @@ export async function moveScopedCargo(
         state.items.find((r) => r.id === itemId) ??
         state.carried.find((r) => r.kind === "item" && r.id === itemId);
     if (row && row.revision > plan.expectedItemRevision) return;
+    // The reducer already acknowledged this move. A locker which has since
+    // left the filtered view cannot expose the new item revision. Any next
+    // batch step must plan afresh and re-check access to both containers.
+    if (
+      stowing &&
+      !state.containers.some((row) => row.id === plan.destinationContainerId)
+    )
+      return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw Error(

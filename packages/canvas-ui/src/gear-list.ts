@@ -73,7 +73,8 @@ export function drawGearRow(
   drawItemFrame(ui, frame, { rarity: itemRarity(d.id), hovered });
   icon(ui, d, { x: frame.x + 4, y: frame.y + 4, w: size - 8, h: size - 8 });
   const x = frame.x + size + 9;
-  const width = stored ? Math.min(114, r.w * 0.34) : 80;
+  const compact = stored && r.w < 265;
+  const width = stored && !compact ? 114 : 80;
   const end = r.x + r.w - width - 7;
   ui.text(d.name, x, r.y + 7, 14, palette.text, end - x - 6);
   ui.text(source, x, r.y + 27, 12, palette.blue, end - x - 6);
@@ -88,7 +89,7 @@ export function drawGearRow(
   const action = stored ? "Take & equip" : "Equip";
   ui.button(
     key,
-    action,
+    compact ? "Equip…" : action,
     { x: end, y: r.y + (r.h - 34) / 2, w: width, h: 34 },
     equip,
     {

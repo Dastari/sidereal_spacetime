@@ -1,7 +1,8 @@
 /** Standard controller mapping. Never dispatch synthetic input to the world.
- * Directions move by focus order, or adjust the active slider/choice. */
+ * Directions navigate spatial grids, adjust sliders/choices or follow Tab order. */
 export type PadCommand =
   | "confirm"
+  | "alternate"
   | "back"
   | "menu"
   | "next"
@@ -25,6 +26,7 @@ const BUTTONS = [
   [1, "back"],
   [9, "menu"],
   [0, "confirm"],
+  [2, "alternate"],
   [4, "previous"],
   [5, "next"],
   [12, "up"],
@@ -45,11 +47,15 @@ export function controllerCommand(pad: Pick<Gamepad, "buttons" | "axes">) {
 
 export function padKey(
   command: PadCommand,
-  control: "popup" | "slider" | "choice" | "button" | "field",
+  control: "popup" | "slider" | "choice" | "button" | "field" | "grid",
   focused: boolean,
 ) {
   if (command === "back" || command === "menu") return { code: "Escape" };
   if (command === "confirm") return { code: focused ? "Enter" : "Tab" };
+  if (command === "alternate")
+    return { code: control === "grid" ? "Space" : "" };
+  if (control === "grid" && ["left", "right", "up", "down"].includes(command))
+    return { code: "Arrow" + command[0].toUpperCase() + command.slice(1) };
   if (command === "page-up" || command === "page-down")
     return { code: command === "page-up" ? "PageUp" : "PageDown" };
   const previous =

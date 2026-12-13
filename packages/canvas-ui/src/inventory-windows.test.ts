@@ -1211,3 +1211,150 @@ test("idle backpack skips empty focus stops until placing an item", () => {
   draw();
   expect(hit("slot-bag-4-1").disabled).toBe(false);
 });
+
+test("a sparse locker can be entered even when all matches are offscreen, scrolled and filtered", () => {
+  const { ui, board, draw, state, hit } = fixture();
+  ui.width = 360;
+  ui.height = 640;
+  ui.keyboard = true;
+  state.containers[2].width = 18;
+  state.containers[2].height = 22;
+  const kit = {
+    ...state.items[1],
+    id: "a",
+    definitionId: "medkit",
+    containerId: "crate",
+    x: 11,
+    y: 9,
+  };
+  state.items.push(
+    { ...kit, id: "b", x: 16, y: 9 },
+    { ...kit, id: "c", x: 16, y: 19 },
+    kit,
+  );
+  board.open("crate");
+  draw();
+  expect(ui.hits.some((h) => h.id.startsWith("item-crate-"))).toBe(false);
+  hit("grid-entry-crate").grid!.enter(false);
+  draw();
+  expect(ui.focus).toBe("item-crate-a");
+  hit(ui.focus).grid!.key("ArrowRight");
+  draw();
+  expect(ui.focus).toBe("item-crate-b");
+  hit(ui.focus).grid!.key("ArrowDown");
+  draw();
+  expect(ui.focus).toBe("item-crate-c");
+  expect(hit(ui.focus).rect).toMatchObject({ w: 92, h: 92 });
+  hit(ui.focus).grid!.key("Home");
+  draw();
+  expect(ui.focus).toBe("item-crate-a");
+  board.scroll(-Infinity);
+  draw();
+  hit("filter-crate-Armor").action?.();
+  draw();
+  expect(ui.hits.some((h) => h.grid)).toBe(false);
+});
+
+test("a held item uses real grid positions across panes, rotates, refuses overlap and cancels to source", () => {
+  const { ui, board, draw, state, hit, actions } = fixture();
+  ui.keyboard = true;
+  state.items.push({
+    ...state.items[1],
+    id: "other",
+    containerId: "crate",
+    definitionId: "medkit",
+  });
+  board.open("inventory");
+  board.open("crate");
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  draw();
+  const intent = (code: string) => {
+    expect(hit(ui.focus).grid!.key(code)).toBe(true);
+    draw();
+  };
+  intent("Space");
+  expect(ui.focus).toBe("slot-bag-0-0");
+  intent("Tab");
+  expect(ui.focus).toBe("slot-crate-0-0");
+  hit(ui.focus).action?.();
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  intent("Escape");
+  expect(ui.focus).toBe("item-inventory-gun");
+  expect(ui.holding).toBe(false);
+  intent("Space");
+  intent("Tab");
+  intent("KeyR");
+  intent("ArrowRight");
+  intent("ArrowRight");
+  expect(ui.focus).toBe("slot-crate-2-0");
+  hit(ui.focus).action?.();
+  expect(actions.moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: "gun",
+    containerId: "crate",
+    x: 2,
+    y: 0,
+    rotated: true,
+  });
+});
+
+test("carrying from icons uses physical coordinates and ignores a removed locker", () => {
+  const { ui, board, draw, state, hit, actions } = fixture();
+  ui.keyboard = true;
+  state.items[1].x = 2;
+  state.items[1].y = 1;
+  board.open("inventory");
+  board.open("crate");
+  draw();
+  hit("view-inventory").action?.();
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  hit(ui.focus).grid!.key("Space");
+  draw();
+  expect(ui.focus).toBe("slot-bag-2-1");
+  hit(ui.focus).grid!.key("Tab");
+  draw();
+  const old = hit(ui.focus);
+  state.containers = state.containers.filter((c) => c.id !== "crate");
+  draw();
+  old.action?.();
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  expect(board.isOpen("crate")).toBe(false);
+});
+
+test("keyboard details yield to the second grid without hiding the active item hint", () => {
+  const { ui, board, draw } = fixture();
+  ui.keyboard = true;
+  board.open("inventory");
+  draw();
+  ui.focus = "item-inventory-gun";
+  const text = vi.spyOn(ui, "text");
+  const hasDetails = () =>
+    text.mock.calls.some(([s]) => String(s).includes("FRONTIER"));
+  draw();
+  expect(hasDetails()).toBe(true);
+  board.open("crate");
+  text.mockClear();
+  draw();
+  expect(hasDetails()).toBe(false);
+  expect(text.mock.calls.some(([s]) => String(s).includes("Arrows move"))).toBe(
+    true,
+  );
+});
+
+test("a held item can cycle through all three open grids in stacking order", () => {
+  const { board, ui, state, draw, hit } = fixture();
+  state.containers.push({ ...state.containers[2], id: "second" });
+  ui.keyboard = true;
+  for (const id of ["inventory", "crate", "second"]) board.open(id);
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  draw();
+  hit(ui.focus).grid!.key("Space");
+  draw();
+  for (const id of ["crate", "second", "bag", "crate"]) {
+    hit(ui.focus).grid!.key("Tab");
+    draw();
+    expect(ui.focus).toBe("slot-" + id + "-0-0");
+  }
+});

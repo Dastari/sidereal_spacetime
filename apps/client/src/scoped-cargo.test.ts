@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  moveScopedCargo,
   planCargoMove,
   planCargoEquip,
   usesScopedCargo,
@@ -117,3 +118,45 @@ test("locker equip pins the three revisions without choosing where to put the di
   s.containers = [];
   expect(() => planCargoEquip(s, "jet")).toThrow("Storage changed");
 });
+
+test("stale locker IDs cannot fall back to personal storage and auto-stow still works", () => {
+  const s = fixture();
+  expect(usesScopedCargo(s, "gun", "")).toBe(false);
+  expect(() => usesScopedCargo(s, "gone", "pockets")).toThrow("access changed");
+  expect(() => usesScopedCargo(s, "gun", "gone")).toThrow("access changed");
+});
+
+test("a confirmed stow stops waiting once the destination leaves the actor view", async () => {
+  const s = fixture();
+  const rows = <T>(list: T[]) => ({ iter: () => list.values() });
+  let calls = 0;
+  const c = {
+    isActive: true,
+    db: {
+      ownInventoryState: rows([
+        { revision: 9n, pocketsId: s.pocketsId, carryLimitKg: 32 },
+      ]),
+      ownInventoryHotbar: rows([]),
+      ownInventoryContainers: rows([s.inventory.containers[0]]),
+      ownInventoryItems: rows(s.inventory.items),
+      ownReachableCargoItems: rows([]),
+      ownReachableCargoContainers: rows(s.containers),
+      ownCarriedInventoryRevisions: rows(s.carried),
+    },
+    reducers: {
+      transferScopedCargoItem: async () => {
+        calls++;
+        s.inventory.items.length = 0;
+        s.containers.length = 0;
+        s.carried.length = 0;
+      },
+    },
+  };
+  await moveScopedCargo(
+    c as unknown as Parameters<typeof moveScopedCargo>[0],
+    "gun",
+    "cargo",
+    { itemId: "gun", containerId: "cargo", x: 3, y: 4, rotated: true },
+  );
+  expect(calls).toBe(1);
+}, 1500);

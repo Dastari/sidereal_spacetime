@@ -71,3 +71,14 @@ it("stops polling while disconnected, never repeats confirmation and cleans up o
   input.dispose();
   expect(remove).toHaveBeenCalledWith("gamepadconnected", connect);
 });
+it("keeps grid directions spatial, bumpers sequential and alternate isolated", () => {
+  expect(padKey("left", "grid", true)).toEqual({ code: "ArrowLeft" });
+  expect(padKey("down", "grid", true)).toEqual({ code: "ArrowDown" });
+  expect(padKey("previous", "grid", true)).toEqual({
+    code: "Tab",
+    shiftKey: true,
+  });
+  expect(padKey("alternate", "grid", true)).toEqual({ code: "Space" });
+  expect(padKey("alternate", "popup", true)).toEqual({ code: "" });
+  expect(padKey("alternate", "button", true)).toEqual({ code: "" });
+});
