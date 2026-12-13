@@ -175,6 +175,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 export const UPGRADE_KEPT_SHIP_TABLES = [
   "shipPowerDevice",
   "shipPowerInstallation",
+  "shipGravityState",
   "shipZoneState",
   "spaceBody",
   "legacyBodyAlias",

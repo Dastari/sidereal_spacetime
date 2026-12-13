@@ -93,6 +93,7 @@ const subscribed = () => [
   tables.visibleEvaBodies,
   tables.visibleShipLogic,
   tables.ownEvaSuit,
+  tables.ownShipGravity,
   tables.ownReachableCargoItems,
   tables.ownReachableCargoContainers,
   tables.ownShipPower,

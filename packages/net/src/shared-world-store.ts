@@ -73,11 +73,24 @@ const keyOf = (table: SharedWorldTable, row: Rows[SharedWorldTable]) =>
       ? (row as SharedShipDescription).shipId
       : (row as SharedBodyDescription).bodyId;
 const equal = (a: object, b: object) => {
-  const entries = Object.entries(a);
-  return (
-    entries.length === Object.keys(b).length &&
-    entries.every(([k, v]) => Object.is(v, (b as Record<string, unknown>)[k]))
-  );
+  if (a === b) return true;
+  const lhs = a as Record<string, unknown>;
+  const rhs = b as Record<string, unknown>;
+  let count = 0;
+  for (const k in lhs) {
+    if (!Object.prototype.hasOwnProperty.call(lhs, k)) continue;
+    count++;
+    if (
+      !Object.prototype.hasOwnProperty.call(rhs, k) ||
+      !Object.is(lhs[k], rhs[k])
+    )
+      return false;
+  }
+  for (const k in rhs) {
+    if (!Object.prototype.hasOwnProperty.call(rhs, k)) continue;
+    if (--count < 0) return false;
+  }
+  return count === 0;
 };
 function motionValid(row: SharedMotion) {
   return (
@@ -86,9 +99,12 @@ function motionValid(row: SharedMotion) {
     row.serverTick >= 0n &&
     typeof row.cellX === "bigint" &&
     typeof row.cellY === "bigint" &&
-    [row.x, row.y, row.vx, row.vy, row.heading, row.omega].every(
-      Number.isFinite,
-    )
+    Number.isFinite(row.x) &&
+    Number.isFinite(row.y) &&
+    Number.isFinite(row.vx) &&
+    Number.isFinite(row.vy) &&
+    Number.isFinite(row.heading) &&
+    Number.isFinite(row.omega)
   );
 }
 /** Server `SHIP_CONTACT_CANDIDATE_BUDGET` (packages/world/src/shared-world-views.ts). */
@@ -99,6 +115,7 @@ export class SharedWorldStore {
   private epoch = 0;
   private disposed = false;
   private depth = 0;
+  private deferredFlush = false;
   private dirty = new Set<SharedWorldTable>();
   private listeners = new Set<() => void>();
   private tableListeners = new Map<SharedWorldTable, Set<() => void>>(
@@ -143,10 +160,37 @@ export class SharedWorldStore {
   }
   /** Stable references support useSyncExternalStore. Per-table subscribers avoid
    * repainting inventory/character UI on unrelated remote motion changes. */
-  getSnapshot = (): SharedWorldSnapshot => this.snapshot;
+  getSnapshot = (): SharedWorldSnapshot => {
+    if (this.deferredFlush && this.depth === 0) this.flush();
+    return this.snapshot;
+  };
   getTableSnapshot = <K extends SharedWorldTable>(
     table: K,
-  ): SharedWorldSnapshot[K] => this.snapshot[table];
+  ): SharedWorldSnapshot[K] => {
+    if (this.deferredFlush && this.depth === 0) this.flush();
+    return this.snapshot[table];
+  };
+  /** Coalesce back-to-back live row mutations in the same JS turn into a single flush. */
+  defer(action: () => void): void {
+    if (this.disposed) return;
+    const outer = this.depth === 0 && !this.deferredFlush;
+    this.depth++;
+    try {
+      action();
+    } finally {
+      this.depth--;
+      if (this.depth === 0 && this.dirty.size) {
+        if (outer) {
+          this.deferredFlush = true;
+          queueMicrotask(() => {
+            if (this.deferredFlush && this.depth === 0) this.flush();
+          });
+        } else if (!this.deferredFlush) {
+          this.flush();
+        }
+      }
+    }
+  }
   getEpoch = () => this.epoch;
   subscribe = (listener: () => void): (() => void) => {
     if (this.disposed) return () => {};
@@ -187,6 +231,7 @@ export class SharedWorldStore {
     return this.epoch;
   }
   private flush() {
+    this.deferredFlush = false;
     if (this.disposed || !this.dirty.size) return;
     const changed = [...this.dirty];
     this.dirty.clear();
@@ -256,9 +301,9 @@ export class SharedWorldStore {
     } else {
       const description = row as SharedBodyDescription;
       if (
-        ![description.seed, description.radius, description.height].every(
-          Number.isFinite,
-        ) ||
+        !Number.isFinite(description.seed) ||
+        !Number.isFinite(description.radius) ||
+        !Number.isFinite(description.height) ||
         description.radius <= 0
       )
         return false;

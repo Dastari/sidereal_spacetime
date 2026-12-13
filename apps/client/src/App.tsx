@@ -2111,23 +2111,26 @@ export default function App({
       inspect: false,
       grid: false,
       seated: deliverInterior && (seated || !!couch || !!constructionSeat),
-      seatFacing:
-        deliverInterior && (seated || couch || constructionSeat)
-          ? (prefabSeatPresentation(
-              prefabShip,
-              actor?.localX ?? 0,
-              actor?.localY ?? 0,
-            )?.facing ??
-            (Math.sign((couch ?? constructionSeat)?.localX ?? 0) * Math.PI) / 2)
-          : 0,
-      seatContact:
-        deliverInterior && (seated || couch || constructionSeat)
-          ? prefabSeatPresentation(
-              prefabShip,
-              actor?.localX ?? 0,
-              actor?.localY ?? 0,
-            )
-          : undefined,
+      ...(() => {
+        const seat =
+          deliverInterior && (seated || couch || constructionSeat)
+            ? prefabSeatPresentation(
+                prefabShip,
+                actor?.localX ?? 0,
+                actor?.localY ?? 0,
+              )
+            : undefined;
+        return {
+          seatFacing:
+            deliverInterior && (seated || couch || constructionSeat)
+              ? (seat?.facing ??
+                (Math.sign((couch ?? constructionSeat)?.localX ?? 0) *
+                  Math.PI) /
+                  2)
+              : 0,
+          seatContact: seat,
+        };
+      })(),
       sprinting: actor?.sprinting ?? false,
       dead: ownVitals?.state === "dead",
       // Other characters on this deck: two server views, never their inventory or health.
@@ -2137,16 +2140,16 @@ export default function App({
               c.db.currentInteriorCrew.iter(),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
-            ).map((mate) => ({
-              ...mate,
-              seatFacing: mate.seated
+            ).map((mate) => {
+              const mateSeat = mate.seated
                 ? prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
-                    ?.facing
-                : undefined,
-              seatContact: mate.seated
-                ? prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
-                : undefined,
-            }))
+                : undefined;
+              return {
+                ...mate,
+                seatFacing: mateSeat?.facing,
+                seatContact: mateSeat,
+              };
+            })
           : [],
       // Accepted combat actions on this deck (own included) drive the r001 weapon effects.
       selfCharacterId: actor?.id,
@@ -2604,13 +2607,18 @@ export default function App({
     c,
     ownsCurrentShip,
   ]);
+  const worldEntryReportedRef = useRef(false);
   useLayoutEffect(() => {
-    const equipped = c
-      ? [...c.db.ownInventoryItems.iter()].filter(
-          (item) => !!item.equipmentSlot,
-        )
-      : [];
-    const appearance = equipmentAppearance(equipped, cosmetics);
+    if (enteredWorld && worldEntryReportedRef.current) return;
+    const equipped =
+      !enteredWorld && c
+        ? [...c.db.ownInventoryItems.iter()].filter(
+            (item) => !!item.equipmentSlot,
+          )
+        : [];
+    const appearance = !enteredWorld
+      ? equipmentAppearance(equipped, cosmetics)
+      : undefined;
     const state: EntryState = enteredWorld
       ? { kind: "world" }
       : ready && (!actor || !loadingRef.current) && !enteredWorld
@@ -2624,8 +2632,8 @@ export default function App({
                   name: actor.name,
                   shipName: ship?.name ?? "No ship assigned",
                   appearance: {
-                    ...appearance.crewAppearance,
-                    equipmentItem: appearance.heldItem ?? undefined,
+                    ...appearance!.crewAppearance,
+                    equipmentItem: appearance!.heldItem ?? undefined,
                   },
                   health: ownVitals?.health,
                   maxHealth: ownVitals?.maxHealth,
@@ -2643,6 +2651,7 @@ export default function App({
             awaitingShip,
             error: loadFailure ?? "",
           };
+    worldEntryReportedRef.current = enteredWorld;
     canvasElement.inert = state.kind !== "world";
     onPresentation({
       state,

@@ -1,0 +1,56 @@
+name: Fix / Performance / Follow-up
+description: Track a targeted fix, performance optimization, or follow-up remediation task
+labels: ["fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for scoped fixes, performance optimizations, and follow-up work. Broad designs, contracts, and long-term plans stay on the [Sidereal Wiki](https://wiki.sidereal.dastari.net/).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Web Frontend (Babylon.js / Browser)
+        - Godot Native Client
+        - SpacetimeDB World / Server
+        - Dashboard / Studio
+        - Build / Ops / Tooling
+        - Cross-platform
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Rendering
+        - Assets & Streaming
+        - UI / Canvas UI
+        - Networking & Replication
+        - Authority / SpacetimeDB
+        - Simulation / Physics
+        - Shipyard / Construction
+        - Art Pipeline
+        - Ops / Build / Delivery
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem & Evidence
+      description: What needs to be fixed or optimized? Cite exact files, line numbers, metrics, or root cause.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Proposed Fix & Acceptance Criteria
+      description: Concrete changes expected and how completion will be verified.
+    validations:
+      required: true
+  - type: input
+    id: wiki_ref
+    attributes:
+      label: Related Wiki Page or PR (optional)
+      placeholder: https://wiki.sidereal.dastari.net/...

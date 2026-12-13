@@ -118,6 +118,13 @@ export function installPrefabShip(
   const template = options.template ?? trustedPrefabTemplate(request.prefabId);
   if (template.prefab.id !== request.prefabId)
     throw Error("Prefab template does not match the request");
+  if (
+    template.prefab.decks.length !== 1 ||
+    template.prefab.decks[0]?.index !== 0
+  )
+    throw Error(
+      "Live prefab ship installation requires a single-deck launch ship",
+    );
   const revision = options.instanceRevision ?? 1n;
   if (revision < 1n) throw Error("Positive instance revision required");
   const seeds = [...(options.reuseIds ?? [])];

@@ -227,7 +227,8 @@ export function createLogicPanels(
     else build(null);
   }
 
-  let lastKey = "";
+  let hasInitialized = false;
+  let lastFlashBucket = -1;
   return {
     panels: () => panels,
     setView(next: "deck" | "flight") {
@@ -242,16 +243,32 @@ export function createLogicPanels(
         | undefined,
       nowMs: number,
     ) {
-      lights = new Map(next ?? []);
-      const flashing = [...lights.values()].some(
-        (s) =>
-          s.pressedMicros &&
-          nowMs - s.pressedMicros / 1000 < PRESS_FLASH_MS + 50,
-      );
-      const key =
-        JSON.stringify([...lights]) + (flashing ? Math.floor(nowMs / 50) : "");
-      if (key === lastKey) return;
-      lastKey = key;
+      const incomingSize = next?.size ?? 0;
+      let changed = !hasInitialized || incomingSize !== lights.size;
+      let flashing = false;
+      if (next) {
+        for (const [id, entry] of next) {
+          if (
+            entry.pressedMicros &&
+            nowMs - entry.pressedMicros / 1000 < PRESS_FLASH_MS + 50
+          )
+            flashing = true;
+          if (!changed) {
+            const prev = lights.get(id);
+            if (
+              !prev ||
+              prev.light !== entry.light ||
+              prev.pressedMicros !== entry.pressedMicros
+            )
+              changed = true;
+          }
+        }
+      }
+      const flashBucket = flashing ? Math.floor(nowMs / 50) : -1;
+      if (!changed && flashBucket === lastFlashBucket) return;
+      hasInitialized = true;
+      lastFlashBucket = flashBucket;
+      if (changed) lights = new Map(next ?? []);
       rebuild(nowMs);
     },
     meshes: () => [...bodies.map((b) => b.mesh), ...lightMeshes.values()],

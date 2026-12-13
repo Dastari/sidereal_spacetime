@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Sidereal Wiki (Documentation, Design & Future Plans)
+    url: https://wiki.sidereal.dastari.net/
+    about: Durable design docs, specs, contracts, ADRs, decisions and future roadmaps live on the Sidereal wiki — not in GitHub Issues.

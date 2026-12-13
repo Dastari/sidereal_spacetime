@@ -255,7 +255,7 @@ export function planConstructionInstance(
     obstacles: DeckObstacle[] =
       "prefab" in source && source.prefab
         ? // Trusted prefab ships spawn clear of their modules and furniture.
-          prefabConstructionObstacles(source)!
+          prefabConstructionObstacles(source, undefined, request.sourceDeckId)!
         : source.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id
           ? planPinnedInsetBoundaries(source, request.sourceDeckId).obstacles
           : source.stairRoom
@@ -326,7 +326,7 @@ export function planConstructionInstance(
   // pocket that modules cut off from the doors; floor candidates follow unchanged.
   const preferred: Point[] =
     "prefab" in source && source.prefab
-      ? prefabConstructionSpawnPreference(source)
+      ? prefabConstructionSpawnPreference(source, request.sourceDeckId)
       : [];
   for (const candidate of (function* () {
     yield* preferred;

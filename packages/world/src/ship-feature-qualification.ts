@@ -1,18 +1,22 @@
+import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
+
+const QUALIFIED_PASSENGER_BLUEPRINTS = new Set(
+  REGISTERED_PREFAB_PINS.map((pin) => pin.blueprintSha256),
+);
+
 /**
- * Ship features that only the retired Wayfarer was qualified for (owner:
- * "Retire Wayfarer.", 2026-09-29): passenger admission, device power circuits,
- * and flight-fitting removal/detach.
- *
- * No current ship qualifies these, so they fail closed with the reducers'
- * existing errors. Prefab ships need their own qualification (authority rules
- * plus tests) before a feature is enabled here for trusted prefab blueprints.
+ * Ship feature qualification gate:
+ * - `"passengers"` is qualified only for registered prefab blueprint pins.
+ * - `"device-power"` and `"fitting-disposition"` remain closed until qualified.
  */
 export type QualifiedShipFeature =
   "passengers" | "device-power" | "fitting-disposition";
 
 export function shipFeatureQualified(
-  _feature: QualifiedShipFeature,
-  _blueprintSha256: string,
+  feature: QualifiedShipFeature,
+  blueprintSha256: string,
 ): boolean {
+  if (feature === "passengers")
+    return QUALIFIED_PASSENGER_BLUEPRINTS.has(blueprintSha256);
   return false;
 }

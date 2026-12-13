@@ -11,7 +11,7 @@ import {
   GRAPHICS_DEFAULTS,
   GRAPHICS_RANGES,
   type GraphicsSettings,
-} from "@sidereal/render/graphics-settings";
+} from "@sidereal/render/graphics-settings-data";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";

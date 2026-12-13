@@ -108,11 +108,15 @@ export function installDoors(
   }
 }
 function safePrefabObstacles(
-  document: { prefab?: unknown },
+  document: {
+    prefab?: unknown;
+    layout?: { decks?: readonly { id: string; order: number }[] };
+  },
   furnishings: FurnishingOverrides = {},
+  deckId?: string,
 ) {
   try {
-    return prefabConstructionObstacles(document, furnishings) ?? [];
+    return prefabConstructionObstacles(document, furnishings, deckId) ?? [];
   } catch {
     return [];
   }
@@ -153,7 +157,7 @@ export function constructionCollision(
           ? // Trusted prefab ships: furniture and modules from the embedded grammar + catalog.
             // An unreadable binding (e.g. a retired catalog revision) must never abort the
             // world tick; walls, floors and doors still apply.
-            safePrefabObstacles(document, furnishing.overrides)
+            safePrefabObstacles(document, furnishing.overrides, deckId)
           : document.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id
             ? planPinnedInsetBoundaries(document, deckId).obstacles
             : document.stairRoom

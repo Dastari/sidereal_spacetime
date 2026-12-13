@@ -401,7 +401,6 @@ export async function buildAuthoredTemplateView(
             // regions here fragments one opaque material into hundreds of
             // draw submissions per hull. Native channels and placement ranges
             // stay intact; blended surfaces keep the loader's depth sorting.
-            reuseSources: !!options.localTemplate,
             batchRegions: options.exteriorOnly
               ? undefined
               : new Map(
@@ -409,6 +408,8 @@ export async function buildAuthoredTemplateView(
                 ),
             assetLighting: lighting,
             themed: true,
+            reuseSources: true,
+            parent,
             transformGeometry: (row, geometry, transform) => {
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {

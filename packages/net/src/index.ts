@@ -184,17 +184,31 @@ export function connect(
       table.removeOnDelete(onChange);
     });
   }
+  let snapshotsQueued = false;
+  let presentationQueued = false;
   const snapshotsChanged = () => {
-    installComponentSnapshots(connection);
-    onChange();
+    if (snapshotsQueued) return;
+    snapshotsQueued = true;
+    queueMicrotask(() => {
+      snapshotsQueued = false;
+      if (!connection.isActive) return;
+      installComponentSnapshots(connection);
+      onChange();
+    });
   };
   connection.db.componentCatalogSnapshots.onInsert(snapshotsChanged);
   resources.listen(() =>
     connection.db.componentCatalogSnapshots.removeOnInsert(snapshotsChanged),
   );
   const presentationChanged = () => {
-    installItemPresentation(connection);
-    onChange();
+    if (presentationQueued) return;
+    presentationQueued = true;
+    queueMicrotask(() => {
+      presentationQueued = false;
+      if (!connection.isActive) return;
+      installItemPresentation(connection);
+      onChange();
+    });
   };
   for (const table of [
     connection.db.publishedItemDefinitions,

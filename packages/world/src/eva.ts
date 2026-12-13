@@ -26,6 +26,8 @@ import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
   EVA,
+  castCircleBeam,
+  castEvaHullBeam,
   evaCaptureShip,
   evaRecaptureShip,
   evaEntryThrough,
@@ -34,12 +36,15 @@ import {
   evaReference,
   evaReleaseReason,
   evaWorldContact,
+  hasMaglockBoots,
   localToWorld,
+  maglockBootsActive,
   stepEvaFree,
   stepEvaLocal,
   worldToLocal,
   worldToShip,
   wrapAngle,
+  type CircleBeamTarget,
   type EvaReferenceCandidate,
   type EvaShipModel,
   type ShipPose,
@@ -54,10 +59,14 @@ import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
   evaSuitMass,
   evaSuitPresentation,
+  stepEvaSuitResources,
   EVA_SUIT,
+  EVA_SUIT_RESOURCES,
+  type EvaSuitAllocation,
   type EvaSuitIntent,
   type EvaSuitMode,
 } from "@sidereal/sim/eva-suit";
+import { inChamber } from "@sidereal/sim/ship-logic-model";
 import { characterCarriedMassKg } from "./construction-flight-input";
 import * as auth from "./auth";
 import { consumeInputControl } from "./input-control";
@@ -72,7 +81,13 @@ import { visibleEquipment } from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
 import { spaceObserver } from "./shared-world-views";
 import { constructionCollision } from "./construction-doors";
-import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
+import {
+  logicDeviceState,
+  openExteriorDoors,
+  shipPrefabBinding,
+} from "./ship-logic";
+import { prefabPowerReady } from "./ship-power";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -192,26 +207,119 @@ export function ownedDeckAccess(
     admission,
     motion,
   });
-  return allowed ? { instance, deck, binding, motion } : undefined;
+  return allowed
+    ? { kind: "owner" as const, instance, deck, binding, motion }
+    : undefined;
+}
+
+/**
+ * Active passenger grant access to a foreign ship's bound deck (for exterior panels and physical
+ * EVA boarding). Checks grant ownership/instanceRevision/deckId/expiry, live auth session, and
+ * same-system admission. Read-only.
+ */
+export function passengerDeckAccess(
+  ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
+  actor: CharacterRow,
+  shipId: string,
+) {
+  if (!actor.connected) return;
+  const instance = ctx.db.constructionInstance.id.find(shipId),
+    ship = ctx.db.ship.id.find(shipId),
+    flightBinding = ctx.db.constructionFlightBinding.shipId.find(shipId),
+    admission = ctx.db.worldAdmission.characterId.find(actor.id),
+    motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  if (
+    !instance ||
+    !ship ||
+    !flightBinding ||
+    !admission ||
+    !motion ||
+    !admission.owner.isEqual(actor.owner) ||
+    ctx.db.retiredIdentity.source.find(actor.owner) ||
+    actor.owner.isEqual(ship.owner) ||
+    !instance.owner.isEqual(ship.owner) ||
+    !flightBinding.owner.isEqual(ship.owner) ||
+    flightBinding.lifecycle !== "active" ||
+    flightBinding.instanceId !== instance.id ||
+    flightBinding.instanceRevision !== instance.revision ||
+    flightBinding.blueprintSha256 !== instance.blueprintSha256 ||
+    !admission.systemId ||
+    motion.systemId !== admission.systemId
+  )
+    return;
+  const now = ctx.timestamp?.microsSinceUnixEpoch;
+  let liveGame = false;
+  let sessions = 0;
+  for (const s of ctx.db.authSession.by_owner.filter(actor.owner)) {
+    if (++sessions > 64) return;
+    if (
+      s.game &&
+      (now === undefined ||
+        s.expiresMicros === undefined ||
+        s.expiresMicros > now)
+    )
+      liveGame = true;
+  }
+  if (!liveGame) return;
+  type GrantRow = NonNullable<
+    ReturnType<Db["constructionPassengerGrant"]["id"]["find"]>
+  >;
+  const grantSource =
+    (
+      ctx.db.constructionPassengerGrant as unknown as {
+        by_ship?: { filter(id: string): Iterable<GrantRow> };
+        iter(): Iterable<GrantRow>;
+      }
+    ).by_ship?.filter(shipId) ?? ctx.db.constructionPassengerGrant.iter();
+  let grant: GrantRow | undefined;
+  let scanned = 0;
+  for (const candidate of grantSource) {
+    if (++scanned > 256) break;
+    if (
+      candidate.shipId === shipId &&
+      candidate.granteeId === actor.id &&
+      candidate.granteeOwner.isEqual(actor.owner) &&
+      candidate.owner.isEqual(instance.owner) &&
+      candidate.instanceRevision === instance.revision &&
+      candidate.deckId === flightBinding.deckId &&
+      (now === undefined || candidate.expiresMicros > now)
+    ) {
+      grant = candidate;
+      break;
+    }
+  }
+  if (!grant) return;
+  const deck = ctx.db.constructionDeck.id.find(grant.deckId);
+  if (!deck || deck.instanceId !== instance.id) return;
+  return {
+    kind: "passenger" as const,
+    instance,
+    deck,
+    flightBinding,
+    grant,
+    motion,
+  };
 }
 
 /**
  * The single entry decision (boarding hook): may this character pass the ship's exterior doorway
- * (and operate its exterior panels)? Milestone 2: owned game-ship access. Later batches add
- * invitations, lock overrides and breach entries here.
+ * (and operate its exterior panels)? Accepts owned game-ship access or an active passenger grant.
  */
 export function evaEntryAllowed(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
   actor: CharacterRow,
   shipId: string,
   _entry: { kind: "door"; id: string } | { kind: "panel"; id: string },
 ) {
-  return ownedDeckAccess(ctx, actor, shipId);
+  return (
+    ownedDeckAccess(ctx, actor, shipId) ??
+    passengerDeckAccess(ctx, actor, shipId)
+  );
 }
 
 /** Exterior panel gate for `press_ship_button`: the same entry decision as the doorway. */
 export function exteriorPanelAllowed(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
   actorId: string,
   shipId: string,
 ) {
@@ -223,7 +331,7 @@ export function exteriorPanelAllowed(
 
 /** Exterior doors this actor may pass on `shipId` now: open AND entry allowed. */
 function passableEntries(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
   actor: CharacterRow,
   shipId: string,
 ): Set<string> {
@@ -275,10 +383,58 @@ export const isCyclingAirlock = (
   characterId: string,
 ) => !!db.evaAirlockCycle.characterId.find(characterId);
 
-// ------------------------------------------------------------------ suit
+// ------------------------------------------------------------------ suit & deck gravity
+
+/** Equipped boots item definition id of a character, if any. */
+export function equippedBootsId(
+  ctx: Pick<ReadContext, "db">,
+  characterId: string,
+): string | undefined {
+  if (!ctx.db.inventoryItem?.by_character) return undefined;
+  for (const item of ctx.db.inventoryItem.by_character.filter(characterId))
+    if (item.equipmentSlot === "boots") return item.definitionId;
+  return undefined;
+}
+
+/** Whether a ship's power runtime (when installed) can support gravity and suit servicing. */
+function shipPoweredForSupport(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  shipId: string,
+): boolean {
+  if (!ctx.db.shipPowerInstallation?.shipId.find(shipId)) return true;
+  return prefabPowerReady(ctx, shipId);
+}
+
+/** Runtime interior deck gravity: enabled (defaults on) AND powered when power runtime is installed. */
+export function shipDeckGravityOn(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  shipId: string,
+): boolean {
+  const row = ctx.db.shipGravityState?.shipId.find(shipId);
+  const enabled = row ? row.enabled : true;
+  if (!enabled) return false;
+  return shipPoweredForSupport(ctx, shipId);
+}
+
+/** Whether an aboard actor is standing in a pressurised compartment (not a depressurised airlock). */
+function actorPressurizedAboard(
+  ctx: Pick<Context, "db">,
+  actor: Pick<CharacterRow, "localX" | "localY">,
+  shipId: string,
+): boolean {
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  if (!binding?.logic) return true;
+  for (const chamber of binding.logic.chambers) {
+    if (!inChamber(chamber, [actor.localX, actor.localY])) continue;
+    const state = logicDeviceState(ctx.db, binding, chamber.controllerId);
+    if (state?.kind === "airlock-controller" && state.phase !== "pressurised")
+      return false;
+  }
+  return true;
+}
 
 /** Mass of the suited body (body, suit and everything carried), kg. */
-function suitedMassKg(ctx: Pick<Context, "db">, characterId: string) {
+function suitedMassKg(ctx: Pick<ReadContext, "db">, characterId: string) {
   try {
     return (
       EVA_SUIT.bodyMassKg + characterCarriedMassKg(ctx as never, characterId)
@@ -288,24 +444,242 @@ function suitedMassKg(ctx: Pick<Context, "db">, characterId: string) {
   }
 }
 
+function normalizeSuit(row: SuitRow): SuitRow {
+  return {
+    ...row,
+    oxygenLitres: row.oxygenLitres ?? EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: row.powerJ ?? EVA_SUIT_RESOURCES.maxPowerJ,
+    propellantKg: row.propellantKg ?? EVA_SUIT_RESOURCES.maxPropellantKg,
+    helmetSealed: row.helmetSealed ?? true,
+    sealIntegrity: row.sealIntegrity ?? 1,
+    maglockRequested: row.maglockRequested ?? true,
+    lastExposureMicros: row.lastExposureMicros ?? 0n,
+  };
+}
+
+function defaultSuitRow(
+  ctx: Pick<ReadContext, "db">,
+  characterId: string,
+  owner: CharacterRow["owner"],
+  facing: number,
+): SuitRow {
+  return {
+    characterId,
+    owner,
+    mode: "hold",
+    facing,
+    facingActive: false,
+    omega: 0,
+    massKg: suitedMassKg(ctx, characterId),
+    oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+    propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+    helmetSealed: true,
+    sealIntegrity: 1,
+    maglockRequested: true,
+    lastExposureMicros: 0n,
+    revision: 0n,
+  };
+}
+
 function suitOf(ctx: Context, body: EvaRow): SuitRow {
-  return (
-    ctx.db.evaSuit.characterId.find(body.characterId) ?? {
-      characterId: body.characterId,
-      owner: body.owner,
-      mode: "hold",
-      facing: inShipFrame(body) ? body.localHeading : body.heading,
-      facingActive: false,
-      omega: 0,
-      massKg: suitedMassKg(ctx, body.characterId),
-      revision: 0n,
-    }
-  );
+  const found = ctx.db.evaSuit.characterId.find(body.characterId);
+  return found
+    ? normalizeSuit(found)
+    : defaultSuitRow(
+        ctx,
+        body.characterId,
+        body.owner,
+        inShipFrame(body) ? body.localHeading : body.heading,
+      );
 }
 function writeSuit(ctx: Context, row: SuitRow) {
   if (ctx.db.evaSuit.characterId.find(row.characterId))
     ctx.db.evaSuit.characterId.update(row);
   else ctx.db.evaSuit.insert(row);
+}
+
+/** Reset persistent suit resources and seal integrity when a character respawns. */
+export function restoreEvaSuitOnRespawn(ctx: Context, characterId: string) {
+  const existing = ctx.db.evaSuit?.characterId.find(characterId);
+  if (!existing) return;
+  const suit = normalizeSuit(existing);
+  ctx.db.evaSuit.characterId.update({
+    ...suit,
+    oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+    propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+    helmetSealed: true,
+    sealIntegrity: 1,
+    omega: 0,
+    facingActive: false,
+    lastExposureMicros: 0n,
+    revision: suit.revision + 1n,
+  });
+}
+
+function checkSuitReceipt(
+  ctx: Context,
+  actor: CharacterRow,
+  operationId: string,
+  payload: Record<string, unknown>,
+) {
+  if (!/^[A-Za-z0-9:_-]{1,96}$/.test(operationId))
+    throw new SenderError("Invalid operation ID");
+  const id = actor.id + ":" + operationId;
+  const request = JSON.stringify(payload, (_, v) =>
+    typeof v === "bigint" ? v.toString() : v,
+  );
+  const previous = ctx.db.evaSuitReceipt.id.find(id);
+  if (previous) {
+    if (previous.request !== request)
+      throw new SenderError("Operation ID already used");
+    return { id, request, replay: true as const };
+  }
+  return { id, request, replay: false as const };
+}
+
+function writeSuitReceipt(
+  ctx: Context,
+  actor: CharacterRow,
+  id: string,
+  request: string,
+) {
+  const receipts = [
+    ...ctx.db.evaSuitReceipt.by_character.filter(actor.id),
+  ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
+  while (receipts.length >= 128)
+    ctx.db.evaSuitReceipt.id.delete(receipts.shift()!.id);
+  ctx.db.evaSuitReceipt.insert({
+    id,
+    characterId: actor.id,
+    request,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+/**
+ * Service an EVA suit aboard a pressurised, powered ship: refills O2, power, propellant and
+ * repairs seal integrity. Idempotent via `eva_suit_receipt`, CAS on `eva_suit.revision`.
+ */
+export function evaServiceSuit(
+  ctx: Context,
+  args: { expectedRevision: bigint; operationId: string },
+) {
+  const actor = actorOf(ctx);
+  const op = checkSuitReceipt(ctx, actor, args.operationId, {
+    kind: "service-suit",
+    expectedRevision: args.expectedRevision,
+  });
+  if (op.replay) return;
+  if (ctx.db.evaBody.characterId.find(actor.id))
+    throw new SenderError("Suit servicing requires being aboard a ship");
+  const location = ctx.db.constructionLocation.characterId.find(actor.id);
+  if (!location || location.instanceId !== actor.shipId)
+    throw new SenderError("Suit servicing requires being aboard a ship");
+  const hasAccess =
+    !!ownedDeckAccess(ctx, actor, location.instanceId) ||
+    acceptedPassengerAccess(
+      { db: ctx.db, sender: actor.owner },
+      actor.id,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ).readInterior;
+  if (!hasAccess)
+    throw new SenderError("Suit servicing requires ship interior access");
+  if (!actorPressurizedAboard(ctx, actor, location.instanceId))
+    throw new SenderError("Suit servicing requires a pressurised compartment");
+  if (!shipPoweredForSupport(ctx, location.instanceId))
+    throw new SenderError("Suit servicing requires ship power");
+  const existing = ctx.db.evaSuit.characterId.find(actor.id);
+  const base = existing
+    ? normalizeSuit(existing)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (base.revision !== args.expectedRevision)
+    throw new SenderError("Suit revision conflict");
+  writeSuit(ctx, {
+    ...base,
+    oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+    propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+    sealIntegrity: 1,
+    lastExposureMicros: 0n,
+    revision: base.revision + 1n,
+  });
+  writeSuitReceipt(ctx, actor, op.id, op.request);
+}
+
+/**
+ * Seal or unseal the suit helmet. Unsealing while outside exposes the wearer to vacuum on the
+ * damage step. Idempotent via `eva_suit_receipt`, CAS on `eva_suit.revision`.
+ */
+export function evaSetHelmetSeal(
+  ctx: Context,
+  args: { sealed: boolean; expectedRevision: bigint; operationId: string },
+) {
+  const actor = actorOf(ctx);
+  const op = checkSuitReceipt(ctx, actor, args.operationId, {
+    kind: "set-helmet-seal",
+    sealed: args.sealed,
+    expectedRevision: args.expectedRevision,
+  });
+  if (op.replay) return;
+  const existing = ctx.db.evaSuit.characterId.find(actor.id);
+  const base = existing
+    ? normalizeSuit(existing)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (base.revision !== args.expectedRevision)
+    throw new SenderError("Suit revision conflict");
+  const inEva = !!ctx.db.evaBody.characterId.find(actor.id);
+  writeSuit(ctx, {
+    ...base,
+    helmetSealed: args.sealed,
+    lastExposureMicros: args.sealed
+      ? 0n
+      : inEva
+        ? ctx.timestamp.microsSinceUnixEpoch
+        : base.lastExposureMicros,
+    revision: base.revision + 1n,
+  });
+  writeSuitReceipt(ctx, actor, op.id, op.request);
+}
+
+/**
+ * Owner-only deck gravity switch. Idempotent via `eva_suit_receipt`, CAS on
+ * `ship_gravity_state.revision`.
+ */
+export function setShipGravity(
+  ctx: Context,
+  args: {
+    shipId: string;
+    enabled: boolean;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  const actor = actorOf(ctx);
+  const op = checkSuitReceipt(ctx, actor, args.operationId, {
+    kind: "set-ship-gravity",
+    shipId: args.shipId,
+    enabled: args.enabled,
+    expectedRevision: args.expectedRevision,
+  });
+  if (op.replay) return;
+  const ship = ctx.db.ship.id.find(args.shipId);
+  if (!ship || !ship.owner.isEqual(ctx.sender))
+    throw new SenderError("Owned ship required");
+  const existing = ctx.db.shipGravityState.shipId.find(args.shipId);
+  const currentRevision = existing?.revision ?? 0n;
+  if (currentRevision !== args.expectedRevision)
+    throw new SenderError("Ship gravity revision conflict");
+  const next = {
+    shipId: args.shipId,
+    enabled: args.enabled,
+    revision: currentRevision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
+  if (existing) ctx.db.shipGravityState.shipId.update(next);
+  else ctx.db.shipGravityState.insert(next);
+  writeSuitReceipt(ctx, actor, op.id, op.request);
 }
 
 /**
@@ -376,7 +750,28 @@ export function toggleMaglock(ctx: Context) {
   const actor = actorOf(ctx);
   if (ctx.db.evaBody.characterId.find(actor.id))
     throw new SenderError("Mag boots only work inside a ship");
-  throw new SenderError("Mag boots engage by themselves when gravity is off");
+  const location = ctx.db.constructionLocation.characterId.find(actor.id);
+  if (!location || location.instanceId !== actor.shipId)
+    throw new SenderError("Stand aboard a ship to toggle mag boots");
+  if (
+    ctx.db.couchSeat.characterId.find(actor.id) ||
+    ctx.db.constructionPilotSeat.characterId.find(actor.id) ||
+    ctx.db.constructionTraversal.characterId.find(actor.id) ||
+    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
+    ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
+  )
+    throw new SenderError("Stand up before toggling mag boots");
+  if (!hasMaglockBoots(equippedBootsId(ctx, actor.id)))
+    throw new SenderError("Equip space-suit mag boots first");
+  const existing = ctx.db.evaSuit.characterId.find(actor.id);
+  const base = existing
+    ? normalizeSuit(existing)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  writeSuit(ctx, {
+    ...base,
+    maglockRequested: !base.maglockRequested,
+    revision: base.revision + 1n,
+  });
 }
 
 /** Start (or cancel) the rescue beacon when stranded. */
@@ -468,7 +863,32 @@ export function tryStepOut(
   };
   const w = localToWorld(pose, local);
   const before = ctx.db.evaBody.characterId.find(actor.id);
+  const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
+  const leavingForeignVisit = !!visit && visit.shipId === motion.shipId;
+  const homeShipId = leavingForeignVisit ? visit.sourceShipId : motion.shipId;
+  const homeDeckId = leavingForeignVisit ? visit.sourceDeckId : location.deckId;
+  const homeVisitId = leavingForeignVisit
+    ? visit.sourceVisitId
+    : location.visitId;
   ctx.db.constructionLocation.characterId.delete(actor.id);
+  if (leavingForeignVisit) {
+    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+    const admission = ctx.db.worldAdmission.characterId.find(actor.id);
+    if (admission && admission.shipId !== visit.sourceShipId) {
+      ctx.db.worldAdmission.characterId.update({
+        ...admission,
+        shipId: visit.sourceShipId,
+        revision: admission.revision + 1n,
+      });
+    }
+    commitFlightCharacter(
+      ctx,
+      { ...actor, shipId: visit.sourceShipId, sprinting: false },
+      (row) => ctx.db.character.id.update(row),
+    );
+  } else if (actor.sprinting) {
+    ctx.db.character.id.update({ ...actor, sprinting: false });
+  }
   writeBody(ctx, {
     characterId: actor.id,
     owner: actor.owner,
@@ -492,34 +912,39 @@ export function tryStepOut(
     strafe: 0,
     turn: 0,
     walking: false,
-    exitShipId: motion.shipId,
-    visitId: location.visitId,
-    deckId: location.deckId,
+    exitShipId: homeShipId,
+    visitId: homeVisitId,
+    deckId: homeDeckId,
     returnEndsMicros: 0n,
     serverTick: ctx.timestamp.microsSinceUnixEpoch / 50_000n,
     revision: (before?.revision ?? 0n) + 1n,
   });
+  const existingSuit = ctx.db.evaSuit.characterId.find(actor.id);
+  const baseSuit = existingSuit
+    ? normalizeSuit(existingSuit)
+    : defaultSuitRow(ctx, actor.id, actor.owner, local.heading);
   writeSuit(ctx, {
-    characterId: actor.id,
+    ...baseSuit,
     owner: actor.owner,
     mode: "hold",
     facing: local.heading,
     facingActive: false,
     omega: 0,
     massKg: suitedMassKg(ctx, actor.id),
-    revision: (ctx.db.evaSuit.characterId.find(actor.id)?.revision ?? 0n) + 1n,
+    lastExposureMicros: ctx.timestamp.microsSinceUnixEpoch,
+    revision: baseSuit.revision + 1n,
   });
-  if (actor.sprinting)
-    ctx.db.character.id.update({ ...actor, sprinting: false });
   // The character no longer counts toward the ship's flight mass.
   markShipFlightDirty(ctx, motion.shipId);
   return true;
 }
 
+type EntryAccess = NonNullable<ReturnType<typeof evaEntryAllowed>>;
+
 /**
- * Outside → deck at the same point (the doorway hand-off). Needs owned access, a free spot exactly
- * there (deck collision and other crew) and the ship's bound deck. Returns false and changes
- * nothing otherwise (the body stays in the doorway lane).
+ * Outside → deck at the same point (the doorway hand-off). Needs owned or passenger access, a
+ * free spot exactly there (deck collision and other crew) and the ship's bound deck. Returns false
+ * and changes nothing otherwise (the body stays in the doorway lane).
  */
 function stepAboard(
   ctx: Context,
@@ -528,8 +953,28 @@ function stepAboard(
   shipId: string,
   point: readonly [number, number],
 ) {
-  const access = ownedDeckAccess(ctx, actor, shipId);
+  const access = evaEntryAllowed(ctx, actor, shipId, { kind: "door", id: "" });
   if (!access) return false;
+  let homeAccess: ReturnType<typeof ownedDeckAccess>;
+  if (access.kind === "passenger") {
+    const sourceShipId = body.exitShipId || actor.shipId;
+    homeAccess = sourceShipId
+      ? ownedDeckAccess(ctx, actor, sourceShipId)
+      : undefined;
+    if (!homeAccess) return false;
+    const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
+      actor.id,
+    );
+    const visitCount =
+      typeof (
+        ctx.db.constructionPassengerVisit as unknown as {
+          count?: () => bigint;
+        }
+      ).count === "function"
+        ? ctx.db.constructionPassengerVisit.count()
+        : BigInt([...ctx.db.constructionPassengerVisit.iter()].length);
+    if (!existingVisit && visitCount >= 128n) return false;
+  }
   const frame = constructionCollision(ctx, access.instance, access.deck.id);
   if (
     !canOccupyDeck(
@@ -552,7 +997,16 @@ function stepAboard(
     )
       return false;
   }
-  commitAboard(ctx, actor, body, shipId, access.deck.id, point);
+  commitAboard(
+    ctx,
+    actor,
+    body,
+    shipId,
+    access.deck.id,
+    point,
+    access,
+    homeAccess,
+  );
   return true;
 }
 
@@ -563,15 +1017,21 @@ function commitAboard(
   shipId: string,
   deckId: string,
   point: readonly [number, number],
+  access?: EntryAccess,
+  homeAccess?: ReturnType<typeof ownedDeckAccess>,
 ) {
   const existing = ctx.db.constructionLocation.characterId.find(actor.id);
+  const visitId =
+    access?.kind !== "passenger" &&
+    body?.visitId &&
+    body.exitShipId === shipId &&
+    actor.shipId === shipId
+      ? body.visitId
+      : ctx.newUuidV4().toString();
   const location = {
     characterId: actor.id,
     // Returning to the ship left keeps its visit (the client keeps the loaded ship scene).
-    visitId:
-      body?.visitId && body.exitShipId === shipId && actor.shipId === shipId
-        ? body.visitId
-        : ctx.newUuidV4().toString(),
+    visitId,
     instanceId: shipId,
     deckId,
     returnShipId: "",
@@ -579,21 +1039,62 @@ function commitAboard(
     returnY: 0,
     revision: (existing?.revision ?? 0n) + 1n,
   };
-  ctx.db.evaBody.characterId.delete(actor.id);
-  if (ctx.db.evaSuit.characterId.find(actor.id))
-    ctx.db.evaSuit.characterId.delete(actor.id);
-  if (ctx.db.evaAirlockCycle.characterId.find(actor.id))
-    ctx.db.evaAirlockCycle.characterId.delete(actor.id);
-  if (existing) ctx.db.constructionLocation.characterId.update(location);
-  else ctx.db.constructionLocation.insert(location);
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
   const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
   if (!admission || !motion || motion.systemId !== admission.systemId)
     throw Error("Boarding admission changed");
+  const nextAdmissionRevision = admission.revision + 1n;
+  ctx.db.evaBody.characterId.delete(actor.id);
+  const suit = ctx.db.evaSuit.characterId.find(actor.id);
+  if (suit)
+    ctx.db.evaSuit.characterId.update({
+      ...normalizeSuit(suit),
+      omega: 0,
+      facingActive: false,
+    });
+  if (ctx.db.evaAirlockCycle.characterId.find(actor.id))
+    ctx.db.evaAirlockCycle.characterId.delete(actor.id);
+  if (access?.kind === "passenger" && homeAccess) {
+    const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
+      actor.id,
+    );
+    const visitRow = {
+      characterId: actor.id,
+      owner: actor.owner,
+      shipId,
+      deckId,
+      grantId: access.grant.id,
+      grantRevision: access.grant.revision,
+      visitId,
+      admissionRevision: nextAdmissionRevision,
+      sourceShipId: homeAccess.instance.id,
+      sourceDeckId: homeAccess.deck.id,
+      sourceVisitId: body?.visitId || ctx.newUuidV4().toString(),
+      sourceLocationRevision: existing?.revision ?? 0n,
+      sourceInstanceRevision: homeAccess.instance.revision,
+      sourceSha256: homeAccess.instance.blueprintSha256,
+      sourceSystemId: homeAccess.motion.systemId,
+      sourceX: homeAccess.instance.spawnX,
+      sourceY: homeAccess.instance.spawnY,
+      revision: (existingVisit?.revision ?? 0n) + 1n,
+      recoveryReason: "",
+      retryAfterMicros: 0n,
+    };
+    if (existingVisit)
+      ctx.db.constructionPassengerVisit.characterId.update(visitRow);
+    else ctx.db.constructionPassengerVisit.insert(visitRow);
+  } else if (
+    access?.kind === "owner" &&
+    ctx.db.constructionPassengerVisit.characterId.find(actor.id)
+  ) {
+    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+  }
+  if (existing) ctx.db.constructionLocation.characterId.update(location);
+  else ctx.db.constructionLocation.insert(location);
   ctx.db.worldAdmission.characterId.update({
     ...admission,
     shipId,
-    revision: admission.revision + 1n,
+    revision: nextAdmissionRevision,
   });
   const input = ctx.db.input.characterId.find(actor.id);
   if (input)
@@ -649,10 +1150,15 @@ export function evaReturnAboard(ctx: Context, characterId: string) {
     [access.instance.spawnX, access.instance.spawnY],
   );
   if (!spot) return false;
-  commitAboard(ctx, actor, body, actor.shipId, access.deck.id, [
-    spot.x,
-    spot.y,
-  ]);
+  commitAboard(
+    ctx,
+    actor,
+    body,
+    actor.shipId,
+    access.deck.id,
+    [spot.x, spot.y],
+    access,
+  );
   zeroInput(ctx, actor.id);
   return true;
 }
@@ -677,8 +1183,19 @@ function freshInput(ctx: Context, actor: CharacterRow) {
 /** Contact damage with leeway (alive bodies only); death goes through the ordinary path. */
 function applyImpact(ctx: Context, characterId: string, speed: number) {
   const damage = evaImpactDamage(speed);
-  if (damage > 0 && !isDead(ctx, characterId))
+  if (damage > 0 && !isDead(ctx, characterId)) {
     damageCharacter(ctx, characterId, damage);
+    const existing = ctx.db.evaSuit.characterId.find(characterId);
+    if (existing) {
+      const current = normalizeSuit(existing);
+      const nextIntegrity = Math.max(0, current.sealIntegrity - damage / 200);
+      if (nextIntegrity !== current.sealIntegrity)
+        ctx.db.evaSuit.characterId.update({
+          ...current,
+          sealIntegrity: nextIntegrity,
+        });
+    }
+  }
 }
 
 function toFree(
@@ -719,21 +1236,54 @@ function intentOf(
   };
 }
 
-/** Persist the suit's spin (and frame-converted facing) when they change. */
-function writeSuitSpin(
+const ZERO_ALLOCATION: EvaSuitAllocation = {
+  achieved: { fx: 0, fy: 0, torque: 0 },
+  throttles: [],
+};
+
+/**
+ * Persist suit spin, frame-converted facing, mass and passive tick resource drain WITHOUT bumping
+ * `revision` (passive tick updates never conflict with CAS reducers). Preserves any `sealIntegrity`
+ * degradation committed by `applyImpact` during the tick.
+ */
+function persistSuitStep(
   ctx: Context,
   suit: SuitRow,
   omega: number,
-  facing: number = suit.facing,
+  facing: number,
+  allocation: EvaSuitAllocation,
 ) {
+  const latest = ctx.db.evaSuit.characterId.find(suit.characterId);
+  const base = latest ? normalizeSuit(latest) : suit;
+  const nextResources = stepEvaSuitResources(base, {
+    allocation,
+    dt: EVA.tickSeconds,
+    mode: base.mode === "free" ? "free" : "hold",
+  });
+  const next: SuitRow = {
+    ...base,
+    omega,
+    facing,
+    massKg: suit.massKg,
+    oxygenLitres: nextResources.oxygenLitres,
+    powerJ: nextResources.powerJ,
+    propellantKg: nextResources.propellantKg,
+  };
   if (
-    omega === suit.omega &&
-    facing === suit.facing &&
-    ctx.db.evaSuit.characterId.find(suit.characterId)
+    latest &&
+    next.omega === base.omega &&
+    next.facing === base.facing &&
+    next.massKg === base.massKg &&
+    next.oxygenLitres === base.oxygenLitres &&
+    next.powerJ === base.powerJ &&
+    next.propellantKg === base.propellantKg
   )
     return;
-  writeSuit(ctx, { ...suit, omega, facing, revision: suit.revision + 1n });
+  writeSuit(ctx, next);
 }
+
+const suitAvailability = (suit: SuitRow) =>
+  suit.propellantKg > 0 && suit.powerJ > 0 ? 1 : 0;
 
 function stepLocal(
   ctx: Context,
@@ -749,11 +1299,12 @@ function stepLocal(
   if (!motion || !model || motion.systemId !== body.systemId) {
     // The ship went away: float free where the body was, with its last velocity.
     writeBody(ctx, toFree(body, body, tick));
-    writeSuitSpin(
+    persistSuitStep(
       ctx,
       suit,
       suit.omega,
       wrapAngle(suit.facing + (body.heading - body.localHeading)),
+      ZERO_ALLOCATION,
     );
     return;
   }
@@ -791,7 +1342,13 @@ function stepLocal(
         tick,
       ),
     );
-    writeSuitSpin(ctx, suit, suit.omega, wrapAngle(suit.facing + pose.heading));
+    persistSuitStep(
+      ctx,
+      suit,
+      suit.omega,
+      wrapAngle(suit.facing + pose.heading),
+      ZERO_ALLOCATION,
+    );
     return;
   }
   const open = passableEntries(ctx, actor, shipId);
@@ -801,6 +1358,8 @@ function stepLocal(
     intentOf(suit, input),
     open,
     evaSuitMass(suit.massKg - EVA_SUIT.bodyMassKg),
+    EVA.tickSeconds,
+    suitAvailability(suit),
   );
   applyImpact(ctx, actor.id, step.impactSpeed);
   const next = step.state;
@@ -810,8 +1369,10 @@ function stepLocal(
     entry &&
     !isDead(ctx, actor.id) &&
     stepAboard(ctx, actor, body, shipId, [next.x, next.y])
-  )
+  ) {
+    persistSuitStep(ctx, suit, 0, suit.facing, step.allocation);
     return;
+  }
   let w = localToWorld(pose, next);
   const ships = nearbyShips(ctx.db, body.systemId, w.x, w.y);
   let worldState = { ...w, omega: next.omega };
@@ -874,11 +1435,12 @@ function stepLocal(
       serverTick: tick,
       revision: body.revision + 1n,
     });
-    writeSuitSpin(
+    persistSuitStep(
       ctx,
       suit,
       next.omega,
       wrapAngle(suit.facing + pose.heading - targetPose.heading),
+      step.allocation,
     );
     return;
   }
@@ -919,7 +1481,7 @@ function stepLocal(
     moved.returnEndsMicros !== body.returnEndsMicros
   )
     writeBody(ctx, moved);
-  writeSuitSpin(ctx, suit, next.omega);
+  persistSuitStep(ctx, suit, next.omega, suit.facing, step.allocation);
 }
 
 function stepFree(
@@ -956,6 +1518,7 @@ function stepFree(
     vRef,
     EVA.tickSeconds,
     previous,
+    suitAvailability(suit),
   );
   let state = step.state;
   // Hulls are solid: a ship that moved into the body (or the body into it) pushes it out.
@@ -1004,11 +1567,12 @@ function stepFree(
       serverTick: tick,
       revision: body.revision + 1n,
     });
-    writeSuitSpin(
+    persistSuitStep(
       ctx,
       suit,
       state.omega,
       wrapAngle(suit.facing - pose.heading),
+      step.allocation,
     );
     return;
   }
@@ -1039,7 +1603,7 @@ function stepFree(
     next.returnEndsMicros !== body.returnEndsMicros
   )
     writeBody(ctx, next);
-  writeSuitSpin(ctx, suit, state.omega);
+  persistSuitStep(ctx, suit, state.omega, suit.facing, step.allocation);
 }
 
 function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
@@ -1104,17 +1668,108 @@ export function clearEvaIntent(ctx: Context, characterId: string) {
 
 // ------------------------------------------------------------------ combat
 
-/** Beam of an EVA shooter in the world frame: stops at the first other EVA body (connected,
- * alive). Hull blocking for EVA shots is a later (boarding) batch. */
+/**
+ * Beam of an EVA shooter in the world frame: stops at the first ship hull (respecting physically
+ * open exterior doorways), asteroid/celestial circle, or other EVA body (connected, alive).
+ */
 export function resolveEvaShot(
   ctx: Context,
   body: EvaRow,
   angle: number,
   rangeM: number,
 ) {
+  let obstacle:
+    | {
+        kind: "ship" | "asteroid";
+        targetId: string;
+        distanceM: number;
+        point: [number, number];
+      }
+    | undefined;
+  const ships = nearbyShips(ctx.db, body.systemId, body.x, body.y);
+  for (const { motion, model } of ships) {
+    const binding = shipPrefabBinding(ctx.db, motion.shipId);
+    const open = binding
+      ? openExteriorDoors(ctx.db, binding)
+      : new Set<string>();
+    const hit = castEvaHullBeam(
+      model,
+      poseOf(motion),
+      [body.x, body.y],
+      angle,
+      obstacle ? obstacle.distanceM : rangeM,
+      open,
+    );
+    if (hit && (!obstacle || hit.distanceM < obstacle.distanceM))
+      obstacle = {
+        kind: "ship",
+        targetId: motion.shipId,
+        distanceM: hit.distanceM,
+        point: hit.point,
+      };
+  }
+  const circles: CircleBeamTarget[] = [];
+  const cells = neighboringSpatialCells(spatialCell(body));
+  if (ctx.db.fieldAsteroid?.by_cell) {
+    let scanned = 0;
+    for (const cell of cells) {
+      for (const rock of ctx.db.fieldAsteroid.by_cell.filter([
+        body.systemId,
+        BigInt(cell.cellX),
+        BigInt(cell.cellY),
+      ])) {
+        if (++scanned > 512) break;
+        if (rock.systemId === body.systemId && rock.radius > 0)
+          circles.push({
+            id: rock.id,
+            x: rock.x,
+            y: rock.y,
+            radius: rock.radius,
+          });
+      }
+      if (scanned > 512) break;
+    }
+  }
+  if (ctx.db.bodyWorldMotion?.by_cell && ctx.db.systemBody?.id) {
+    let scanned = 0;
+    for (const cell of cells) {
+      for (const motion of ctx.db.bodyWorldMotion.by_cell.filter([
+        body.systemId,
+        BigInt(cell.cellX),
+        BigInt(cell.cellY),
+      ])) {
+        if (++scanned > 256) break;
+        if (motion.systemId !== body.systemId) continue;
+        const def = ctx.db.systemBody.id.find(motion.bodyId);
+        if (def && def.radius > 0)
+          circles.push({
+            id: motion.bodyId,
+            x: motion.x,
+            y: motion.y,
+            radius: def.radius,
+          });
+      }
+      if (scanned > 256) break;
+    }
+  }
+  if (circles.length) {
+    const circleHit = castCircleBeam(
+      [body.x, body.y],
+      angle,
+      obstacle ? obstacle.distanceM : rangeM,
+      circles,
+    );
+    if (circleHit && (!obstacle || circleHit.distanceM < obstacle.distanceM))
+      obstacle = {
+        kind: "asteroid",
+        targetId: circleHit.id,
+        distanceM: circleHit.distanceM,
+        point: circleHit.point,
+      };
+  }
   const targets: { id: string; x: number; y: number }[] = [];
   let examined = 0;
-  for (const cell of neighboringSpatialCells(spatialCell(body)))
+  for (const cell of cells)
     for (const other of ctx.db.evaBody.by_cell.filter([
       body.systemId,
       BigInt(cell.cellX),
@@ -1130,29 +1785,54 @@ export function resolveEvaShot(
       if (!character?.connected || isDead(ctx, other.characterId)) continue;
       targets.push({ id: other.characterId, x: other.x, y: other.y });
     }
+  const maxCharDistance = obstacle ? obstacle.distanceM : rangeM;
   const hit = castCharacterBeam(
     [body.x, body.y],
     angle,
-    rangeM,
+    maxCharDistance,
     targets,
     EVA.bodyRadiusM,
   );
-  return hit
-    ? {
-        kind: "character" as const,
-        targetId: hit.id,
-        distanceM: hit.distanceM,
-        point: hit.point,
-      }
-    : {
-        kind: "none" as const,
-        targetId: "",
-        distanceM: rangeM,
-        point: [
-          body.x + Math.sin(angle) * rangeM,
-          body.y + Math.cos(angle) * rangeM,
-        ] as [number, number],
-      };
+  if (hit)
+    return {
+      kind: "character" as const,
+      targetId: hit.id,
+      distanceM: hit.distanceM,
+      point: hit.point,
+    };
+  if (obstacle) return obstacle;
+  return {
+    kind: "none" as const,
+    targetId: "",
+    distanceM: rangeM,
+    point: [
+      body.x + Math.sin(angle) * rangeM,
+      body.y + Math.cos(angle) * rangeM,
+    ] as [number, number],
+  };
+}
+
+/** Impart Newtonian weapon recoil impulse opposite to the shot direction in world space. */
+export function applyEvaRecoil(
+  ctx: Context,
+  body: EvaRow,
+  angle: number,
+  impulseNs: number,
+) {
+  if (!Number.isFinite(impulseNs) || !(impulseNs > 0)) return;
+  const current = ctx.db.evaBody.characterId.find(body.characterId);
+  if (!current) return;
+  const suit = ctx.db.evaSuit?.characterId.find(body.characterId);
+  const massKg =
+    suit && Number.isFinite(suit.massKg) && suit.massKg > 0
+      ? suit.massKg
+      : suitedMassKg(ctx, body.characterId);
+  const dv = impulseNs / massKg;
+  ctx.db.evaBody.characterId.update({
+    ...current,
+    vx: current.vx - Math.sin(angle) * dv,
+    vy: current.vy - Math.cos(angle) * dv,
+  });
 }
 
 // ------------------------------------------------------------------ views
@@ -1190,6 +1870,19 @@ export const ownEvaSuitProjection = t.row("EvaSuitStatus", {
   facingActive: t.bool(),
   omega: t.f64(),
   massKg: t.f64(),
+  oxygenLitres: t.f64(),
+  powerJ: t.f64(),
+  propellantKg: t.f64(),
+  helmetSealed: t.bool(),
+  sealIntegrity: t.f64(),
+  maglockRequested: t.bool(),
+  maglockActive: t.bool(),
+  revision: t.u64(),
+});
+export const shipGravityProjection = t.row("ShipGravityStatus", {
+  shipId: t.string().primaryKey(),
+  enabled: t.bool(),
+  effective: t.bool(),
   revision: t.u64(),
 });
 export const ownEvaCycleProjection = t.row("EvaAirlockCycleStatus", {
@@ -1273,23 +1966,77 @@ export function ownEvaBody(ctx: ReadContext) {
   ];
 }
 
-/** The own suit while outside (mode, facing target, spin, mass). */
+/** The actor's own suit status (resources, seal, IFCS mode and live maglock state). */
 export function ownEvaSuit(ctx: ReadContext) {
   const actor = ownActor(ctx);
-  const suit = actor && ctx.db.evaSuit.characterId.find(actor.id);
-  return suit && ctx.db.evaBody.characterId.find(suit.characterId)
-    ? [
-        {
-          characterId: suit.characterId,
-          mode: suit.mode,
-          facing: suit.facing,
-          facingActive: suit.facingActive,
-          omega: suit.omega,
-          massKg: suit.massKg,
-          revision: suit.revision,
-        },
-      ]
-    : [];
+  if (!actor) return [];
+  const raw = ctx.db.evaSuit.characterId.find(actor.id);
+  const suit = raw
+    ? normalizeSuit(raw)
+    : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  const inEva = !!ctx.db.evaBody.characterId.find(actor.id);
+  const location = !inEva
+    ? ctx.db.constructionLocation.characterId.find(actor.id)
+    : undefined;
+  const aboard = !!location && actor.shipId === location.instanceId;
+  const gravity = aboard ? shipDeckGravityOn(ctx, location.instanceId) : false;
+  const maglockActive = maglockBootsActive({
+    aboard,
+    boots: equippedBootsId(ctx, actor.id),
+    gravity,
+    enabled: suit.maglockRequested,
+  });
+  return [
+    {
+      characterId: suit.characterId,
+      mode: suit.mode,
+      facing: suit.facing,
+      facingActive: suit.facingActive,
+      omega: suit.omega,
+      massKg: suit.massKg,
+      oxygenLitres: suit.oxygenLitres,
+      powerJ: suit.powerJ,
+      propellantKg: suit.propellantKg,
+      helmetSealed: suit.helmetSealed,
+      sealIntegrity: suit.sealIntegrity,
+      maglockRequested: suit.maglockRequested,
+      maglockActive,
+      revision: suit.revision,
+    },
+  ];
+}
+
+function readableGravityShips(ctx: ReadContext): Set<string> {
+  const ids = new Set<string>();
+  let count = 0;
+  for (const ship of ctx.db.ship.by_owner.filter(ctx.sender)) {
+    if (++count > 64) break;
+    ids.add(ship.id);
+  }
+  count = 0;
+  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+    if (++count > 4) break;
+    const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
+    if (
+      visit?.shipId === actor.shipId &&
+      acceptedPassengerAccess(ctx, actor.id).readInterior
+    )
+      ids.add(actor.shipId);
+  }
+  return ids;
+}
+
+/** Actor-scoped interior deck gravity status for owned ships and currently visited passenger ships. */
+export function ownShipGravity(ctx: ReadContext) {
+  return [...readableGravityShips(ctx)].sort().map((shipId) => {
+    const row = ctx.db.shipGravityState?.shipId.find(shipId);
+    return {
+      shipId,
+      enabled: row ? row.enabled : true,
+      effective: shipDeckGravityOn(ctx, shipId),
+      revision: row?.revision ?? 0n,
+    };
+  });
 }
 
 export function ownEvaAirlockCycle(ctx: ReadContext) {

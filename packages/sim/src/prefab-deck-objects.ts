@@ -376,7 +376,48 @@ export interface PrefabDeckBlocker {
 export function prefabDeckBlockers(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  deck = 0,
 ): PrefabDeckBlocker[] {
+  if (deck > 0) {
+    const interior = deriveInterior(doc, deck, catalog);
+    const cellRoom = new Set(
+      interior.floors.map((f) => `${f.cell[0]},${f.cell[1]}`),
+    );
+    const zones = deckApproachZones(
+      interior.doors,
+      interior.station?.at ?? null,
+      (x, y) => cellRoom.has(`${Math.floor(x)},${Math.floor(y)}`),
+    );
+    const out: PrefabDeckBlocker[] = [];
+    const seen = new Map<string, number>();
+    for (const s of interior.sockets) {
+      if (s.heightTexels < 6) continue;
+      const n = seen.get(s.room) ?? 0;
+      seen.set(s.room, n + 1);
+      let rect: Rect | null = [
+        s.at[0],
+        s.at[1],
+        s.at[0] + s.size[0],
+        s.at[1] + s.size[1],
+      ];
+      for (const z of zones) {
+        if (!rect) break;
+        rect = trimOutOf(rect, z.rect);
+      }
+      if (!rect) continue;
+      out.push({
+        objectId: `socket:d${deck}:${s.room}:${n}`,
+        definitionId: s.designId,
+        rect,
+        trimmed:
+          rect[0] !== s.at[0] ||
+          rect[1] !== s.at[1] ||
+          rect[2] !== s.at[0] + s.size[0] ||
+          rect[3] !== s.at[1] + s.size[1],
+      });
+    }
+    return out;
+  }
   if (isWayfarerGameplay(doc))
     return prefabShipObjects(doc, catalog)
       .filter((o) => o.blocks)
@@ -441,7 +482,15 @@ export function prefabDeckObstacles(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
+  deck = 0,
 ): DeckObstacle[] {
+  if (deck > 0) {
+    return prefabDeckBlockers(doc, catalog, deck).map((b) => ({
+      id: `prefab-${b.objectId}`,
+      definitionId: b.definitionId.slice(0, 128),
+      vertices: planRectToShip(doc, b.rect),
+    }));
+  }
   if (isWayfarerGameplay(doc)) {
     const hullAccess = isWayfarerHullAccessProfile(doc);
     const accessProfile = isWayfarerAccessProfile(doc) || hullAccess;
@@ -588,26 +637,42 @@ export function prefabDeckObstacles(
 export function prefabConstructionObstacles(
   document: {
     prefab?: unknown;
+    layout?: { decks?: readonly { id: string; order: number }[] };
   },
   furnishings: FurnishingOverrides = {},
+  deckId?: string,
 ): DeckObstacle[] | undefined {
   const binding = document.prefab as
     { document?: unknown; catalog?: unknown } | undefined;
   if (!binding || typeof binding !== "object") return undefined;
+  const deckOrder =
+    deckId && document.layout?.decks
+      ? (document.layout.decks.find((d) => d.id === deckId)?.order ?? 0)
+      : 0;
   return prefabDeckObstacles(
     readShipPrefab(binding.document),
     prefabComponentCatalogFor(String(binding.catalog)),
     furnishings,
+    deckOrder,
   );
 }
 
-/** Preferred spawn of a prefab construction document: the pilot approach (ship-local metres). */
-export function prefabConstructionSpawnPreference(document: {
-  prefab?: unknown;
-}): [number, number][] {
+/** Preferred spawn of a prefab construction document: the pilot approach (ship-local metres, deck 0). */
+export function prefabConstructionSpawnPreference(
+  document: {
+    prefab?: unknown;
+    layout?: { decks?: readonly { id: string; order: number }[] };
+  },
+  sourceDeckId?: string,
+): [number, number][] {
   const binding = document.prefab as
     { document?: unknown; catalog?: unknown } | undefined;
   if (!binding || typeof binding !== "object") return [];
+  const deckOrder =
+    sourceDeckId && document.layout?.decks
+      ? (document.layout.decks.find((d) => d.id === sourceDeckId)?.order ?? 0)
+      : 0;
+  if (deckOrder !== 0) return [];
   const doc = readShipPrefab(binding.document);
   const station = deriveInterior(
     doc,
