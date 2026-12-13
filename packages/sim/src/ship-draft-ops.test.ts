@@ -5,6 +5,7 @@ import {
   ROOM_DRESSING_SEED_MAX,
   blankShipPrefab,
   canonicalShipPrefabJson,
+  deriveInterior,
   prefabOrigin,
   readShipPrefab,
   resolveRoomDressingSeed,
@@ -13,18 +14,31 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
+  SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS,
   SERVICE_PIPE_CHANNELS,
   applyShipDraftOperation,
   parseShipDraftOperationJson,
+  shipDraftFurnishingFootprint,
+  shipDraftFurnishingKnownFootprint,
+  shipDraftFurnishingPolygonShip,
   validateShipDraftFurnishings,
   validateShipServicePipes,
+  type ShipDraftFurnishing,
   type ShipDraftState,
 } from "./ship-draft-ops";
 import {
   prefabConstructionDocument,
   prefabLayout,
+  prefabToShipMetres,
   prefabWalkFrame,
+  prefabWalkRoute,
 } from "./prefab-construction";
+import {
+  prefabConstructionObstacles,
+  prefabDeckObstacles,
+} from "./prefab-deck-objects";
+import { canOccupyDeck, sweepDeckCircle } from "./construction-collision";
+import { planConstructionInstance } from "./construction-instance";
 import {
   compileConstruction,
   readConstructionDraft,
@@ -911,5 +925,305 @@ describe("ship-draft-ops pure operations (#188)", () => {
         JSON.stringify(prefabConstructionDocument(wren, catalog)),
       ).sha256,
     ).toBe(wrenDraftBefore.sha256);
+  });
+
+  it("enforces objectId footprint policy, exact rotated deck-0 collision, walkaround, and spawn/approach safety for persisted ShipDraftFurnishings", () => {
+    // ObjectId policy: all 14 room-grammar/fixture designs resolve to known server footprints,
+    // explicit footprintM overrides (e.g. Orbital props), and unknown ids fall back to 1x1 m.
+    expect(SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS).toContain(
+      "shipyard.equipment.crew-bunk",
+    );
+    expect(SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS).toContain(
+      "shipyard.equipment.hydroponics",
+    );
+    expect(SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS).toContain(
+      "cargo.fluid.medium",
+    );
+    expect(
+      shipDraftFurnishingKnownFootprint("shipyard.equipment.crew-bunk"),
+    ).toEqual([2, 1]);
+    expect(
+      shipDraftFurnishingFootprint({
+        objectId: "prop.props_workrooms.workbench",
+        footprintM: [2.2, 0.8],
+      }),
+    ).toEqual([2.2, 0.8]);
+    expect(
+      shipDraftFurnishingFootprint({
+        objectId: "prop.props_workrooms.workbench",
+      }),
+    ).toEqual([1, 1]);
+
+    // Build a clean single-deck ship with a wide open deck-0 room (`corridor` has no auto sockets)
+    // alongside `bridge` (which supplies the pilot station & preferred spawn).
+    const baseDoc = makeBaseDraft();
+    let state: ShipDraftState = {
+      document: baseDoc,
+      servicePipes: [],
+      furnishings: [],
+    };
+    state = applyShipDraftOperation(
+      state,
+      {
+        kind: "stamp_room",
+        id: "hall",
+        label: "MAIN HALL",
+        type: "corridor",
+        deckIndex: 0,
+        bounds: [0, 0, 6, 8],
+      },
+      catalog,
+    );
+
+    // Place a rotated Orbital furnishing with explicit footprintM in open space on playable deck 0.
+    const yaw = Math.PI / 4;
+    const placed = applyShipDraftOperation(
+      state,
+      {
+        kind: "place_furnishing",
+        deckIndex: 0,
+        placementId: "bench-diag",
+        objectId: "prop.props_workrooms.workbench",
+        x: 3,
+        y: 4,
+        yaw,
+        footprintM: [2.0, 0.8],
+      },
+      catalog,
+    );
+    expect(placed.furnishings).toHaveLength(1);
+
+    const compiled = prefabConstructionDocument(
+      placed.document,
+      catalog,
+      undefined,
+      { furnishings: placed.furnishings },
+    );
+    const obstacles = prefabConstructionObstacles(compiled, {}, "deck-0")!;
+    const benchObs = obstacles.find(
+      (o) => o.id === "prefab-furnishing:bench-diag",
+    );
+    expect(benchObs).toBeDefined();
+    expect(benchObs!.definitionId).toBe("prop.props_workrooms.workbench");
+    expect(benchObs!.vertices).toEqual(
+      shipDraftFurnishingPolygonShip(placed.document, placed.furnishings[0]!),
+    );
+
+    const frame = prefabWalkFrame(
+      placed.document,
+      catalog,
+      {},
+      placed.furnishings,
+      0,
+    );
+    const toShip = prefabToShipMetres(placed.document);
+    const centerShip = toShip([3, 4]);
+    expect(
+      canOccupyDeck(
+        frame,
+        { shipId: frame.shipId, deckId: frame.deckId, position: centerShip },
+        0.3,
+      ),
+    ).toBe(false);
+
+    // Exact rotated footprint check: the AABB of a 2.0x0.8 m box at 45° spans ±0.99 m,
+    // so offset (-0.75, +0.75) in plan lies INSIDE the AABB yet outside the rotated strip.
+    const aabbCornerOutsideObb = toShip([3 - 0.75, 4 + 0.75]);
+    expect(
+      canOccupyDeck(
+        frame,
+        {
+          shipId: frame.shipId,
+          deckId: frame.deckId,
+          position: aabbCornerOutsideObb,
+        },
+        0.3,
+      ),
+    ).toBe(true);
+
+    // Direct walk into the furnishing stops before penetrating; A* walkaround routes around it.
+    const startShip = toShip([1, 4]);
+    const endShip = toShip([5, 4]);
+    const direct = sweepDeckCircle(
+      frame,
+      { shipId: frame.shipId, deckId: frame.deckId, position: startShip },
+      [endShip[0] - startShip[0], endShip[1] - startShip[1]],
+      0.3,
+    );
+    expect(direct.contacts.length).toBeGreaterThan(0);
+    expect(
+      direct.contacts.some((id) => id.includes("prefab-furnishing:bench-diag")),
+    ).toBe(true);
+    expect(
+      Math.hypot(
+        direct.position[0] - endShip[0],
+        direct.position[1] - endShip[1],
+      ),
+    ).toBeGreaterThan(0.5);
+
+    const route = prefabWalkRoute(
+      placed.document,
+      catalog,
+      startShip,
+      endShip,
+      0.3,
+      {},
+      placed.furnishings,
+      0,
+    );
+    expect(route.length).toBeGreaterThan(1);
+    expect(route[route.length - 1]).toEqual(endShip);
+
+    // planConstructionInstance spawns safely clear of persisted furnishings.
+    const snap = compileConstruction(JSON.stringify(compiled));
+    let seq = 0;
+    const plan = planConstructionInstance(
+      snap,
+      {
+        blueprintRevisionId: "bp-furn-sim",
+        expectedBlueprintSha256: snap.sha256,
+        sourceDeckId: "deck-0",
+        bodyRadiusM: 0.3,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        objectCollisionBindings: [],
+      },
+      () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+    );
+    expect(
+      canOccupyDeck(
+        frame,
+        {
+          shipId: frame.shipId,
+          deckId: frame.deckId,
+          position: plan.spawn.positionM,
+        },
+        0.3,
+      ),
+    ).toBe(true);
+
+    // Reject straddling an interior partition while allowing flush wall contact.
+    const withPartition = applyShipDraftOperation(
+      state,
+      {
+        kind: "set_wall_opening",
+        id: "mid-wall",
+        deckIndex: 0,
+        a: [3, 0],
+        b: [3, 8],
+        edgeType: "wall.full",
+      },
+      catalog,
+    );
+    expect(() =>
+      applyShipDraftOperation(
+        withPartition,
+        {
+          kind: "place_furnishing",
+          deckIndex: 0,
+          placementId: "wall-straddle",
+          objectId: "pale-studless.table.standard",
+          x: 3,
+          y: 4,
+          yaw: 0,
+        },
+        catalog,
+      ),
+    ).toThrow(/partition/);
+
+    const flushAgainstWall = applyShipDraftOperation(
+      withPartition,
+      {
+        kind: "place_furnishing",
+        deckIndex: 0,
+        placementId: "wall-flush",
+        objectId: "cargo.standard.medium",
+        x: 2.5,
+        y: 4,
+        yaw: 0,
+      },
+      catalog,
+    );
+    expect(flushAgainstWall.furnishings).toHaveLength(1);
+
+    // Reject overlapping a derived room socket on Wren, and keep legacy Wren obstacles unchanged.
+    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wrenDoc = prefabConstructionDocument(wren, catalog);
+    expect(prefabDeckObstacles(wren, catalog)).toEqual(
+      prefabConstructionObstacles(wrenDoc, {}, "deck-0"),
+    );
+    const wrenInterior = deriveInterior(wren, 0, catalog);
+    const derivedSocket = wrenInterior.sockets.find((s) => !s.fixture)!;
+    expect(() =>
+      validateShipDraftFurnishings(
+        wren,
+        [
+          {
+            placementId: "socket-clash",
+            deckIndex: 0,
+            objectId: "cargo.standard.medium",
+            x: derivedSocket.at[0] + derivedSocket.size[0] / 2,
+            y: derivedSocket.at[1] + derivedSocket.size[1] / 2,
+            yaw: 0,
+            footprintM: [0.25, 0.25],
+          },
+        ],
+        catalog,
+      ),
+    ).toThrow(/overlaps|approach|room/);
+
+    // Reject blocking a door approach clearance on Wren and pilot-approach on our bridge draft.
+    const wrenStation = wrenInterior.station!;
+    expect(() =>
+      validateShipDraftFurnishings(
+        wren,
+        [
+          {
+            placementId: "door-blocker",
+            deckIndex: 0,
+            objectId: "cargo.standard.medium",
+            x: wrenStation.at[0] - 0.875,
+            y: wrenStation.at[1],
+            yaw: 0,
+            footprintM: [0.4, 0.4],
+          },
+        ],
+        catalog,
+      ),
+    ).toThrow(/approach clearance/);
+
+    const baseStation = deriveInterior(baseDoc, 0, catalog).station!;
+    expect(() =>
+      validateShipDraftFurnishings(
+        baseDoc,
+        [
+          {
+            placementId: "pilot-blocker",
+            deckIndex: 0,
+            objectId: "cargo.standard.medium",
+            x: baseStation.at[0] - 0.875,
+            y: baseStation.at[1],
+            yaw: 0,
+            footprintM: [0.4, 0.4],
+          },
+        ],
+        catalog,
+      ),
+    ).toThrow(/pilot-approach/);
+
+    // Reject draft furnishings on fixed authoredGameplay (Wayfarer) profiles.
+    const wayfarer = PREFAB_SHIPS.find((p) => p.authoredGameplay)!;
+    const badWayfarerFurnishing: ShipDraftFurnishing = {
+      placementId: "wf-extra",
+      deckIndex: 0,
+      objectId: "cargo.standard.medium",
+      x: 1,
+      y: 0,
+      yaw: 0,
+    };
+    expect(() =>
+      validateShipDraftFurnishings(wayfarer, [badWayfarerFurnishing], catalog),
+    ).toThrow(/authored/i);
   });
 });
