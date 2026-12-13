@@ -783,6 +783,70 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
+  it("repaints the latest facial choices, reusing one atlas and retaining action reactions", async () => {
+    const { scene, engine, crew } = await load();
+    const fetchFace = vi.fn(async (url: string) => new Response(urlBytes(url)));
+    vi.stubGlobal("fetch", fetchFace);
+    const onChange = vi.fn();
+    const compose = vi.spyOn(crew.face, "setComposer");
+    const outfit = createStudyCrewOutfit(scene, crew, { onChange });
+    try {
+      const look = {
+        hairStyle: "none",
+        bodyType: "female",
+        equippedComponents: {},
+      } as const;
+      outfit.apply(look);
+      outfit.apply({ ...look, expression: "happy", faceDetail: "scar" });
+      onChange.mockClear();
+      await settle(outfit);
+      expect(onChange).toHaveBeenCalled();
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      expect(compose).toHaveBeenCalledOnce();
+      const draw = compose.mock.calls[0][1];
+      const reaction = draw({ expression: "hurt" });
+      const resting = draw({ expression: "neutral" });
+      expect(resting).toEqual(draw({ expression: "happy" }));
+      expect(resting).not.toEqual(reaction);
+      outfit.apply({ ...look, expression: "grin", faceDetail: "scar" });
+      await settle(outfit);
+      const grin = compose.mock.calls[1][1];
+      expect(grin({ expression: "neutral" })).not.toEqual(resting);
+      expect(grin({ expression: "hurt" })).toEqual(reaction);
+      outfit.apply({ ...look, expression: "happy" });
+      await settle(outfit);
+      expect(compose.mock.calls[2][1]({ expression: "neutral" })).not.toEqual(
+        resting,
+      );
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      const attachedFace = (body: string) =>
+        crew.root
+          .getChildMeshes()
+          .find(
+            (mesh) =>
+              mesh.name.startsWith("GEO-crew-head-" + body) &&
+              mesh.material?.name.startsWith("crew.face"),
+          )!.material;
+      expect(compose.mock.calls[2][0]).toBe(attachedFace("female"));
+      outfit.apply({
+        ...look,
+        bodyType: "male",
+        faceVariant: "f_classic",
+        expression: "happy",
+      });
+      await settle(outfit);
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      expect(compose.mock.calls[3][0]).toBe(attachedFace("male"));
+      expect(compose.mock.calls[3][0]).not.toBe(compose.mock.calls[2][0]);
+    } finally {
+      vi.unstubAllGlobals();
+      compose.mockRestore();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it("decodes straight-alpha source faces and preserves age/marks layer differences", async () => {
     const atlas = JSON.parse(
       readFileSync(new URL("face/face-f_classic.json", base), "utf8"),

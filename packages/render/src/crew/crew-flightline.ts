@@ -152,10 +152,41 @@ function drapePonytail(
   }
 }
 
+/** The sculpted tail starts at the crown, clear of the scalp beyond z=10.
+ * Sweep its upper section over the pack. Translate the hanging end
+ * as one piece so its length and the direction of its facets stay intact. */
+function drapeSculptedPonytail(
+  points: Float32Array,
+  normals: Float32Array | undefined,
+) {
+  for (let i = 0; i < points.length; i += 3) {
+    if (points[i + 2] <= 10 / 32) continue;
+    const drop = 60.75 - points[i + 1] * 32;
+    const run = Math.min(drop, 13) / 32;
+    points[i + 1] += 0.35 * run;
+    points[i + 2] += 0.72 * run;
+    if (normals && drop < 13) {
+      // Inverse transpose of y' = .65y + lift, z' = z - .72y + offset.
+      const x = normals[i],
+        z = normals[i + 2],
+        y = (normals[i + 1] + 0.72 * z) / 0.65;
+      const length = Math.hypot(x, y, z) || 1;
+      normals[i] = x / length;
+      normals[i + 1] = y / length;
+      normals[i + 2] = z / length;
+    }
+  }
+}
+
 /** Always start from the original rest buffers when either fitting changes. */
-export function fitStudyHair(meshes: readonly AbstractMesh[], hair: string) {
+export function fitStudyHair(
+  meshes: readonly AbstractMesh[],
+  hair: string,
+  mode: "full" | "cap" = "full",
+) {
+  const sculpted = hair === "groom.high_ponytail" && mode === "full";
   const ponytail =
-    hair === "hair.long_ponytail" || hair === "hair.high_ponytail";
+    sculpted || hair === "hair.long_ponytail" || hair === "hair.high_ponytail";
   const originals = new Map<
     Mesh,
     { positions: FloatArray; normals: FloatArray | null }
@@ -197,7 +228,8 @@ export function fitStudyHair(meshes: readonly AbstractMesh[], hair: string) {
         const normals = source.normals
           ? Float32Array.from(source.normals)
           : undefined;
-        drapePonytail(points, normals, hair === "hair.high_ponytail");
+        if (sculpted) drapeSculptedPonytail(points, normals);
+        else drapePonytail(points, normals, hair === "hair.high_ponytail");
         if (normals) mesh.setVerticesData(VertexBuffer.NormalKind, normals);
       } else if (source.normals)
         mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
