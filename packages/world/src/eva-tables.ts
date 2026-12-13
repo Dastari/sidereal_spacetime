@@ -101,6 +101,7 @@ export const evaSuit = table(
     omega: t.f64(),
     /** Mass of body, suit and carried items (kg), refreshed while outside. */
     massKg: t.f64(),
+    revision: t.u64(),
     oxygenLitres: t.f64().default(100),
     powerJ: t.f64().default(180_000),
     propellantKg: t.f64().default(10),
@@ -108,7 +109,6 @@ export const evaSuit = table(
     sealIntegrity: t.f64().default(1),
     maglockRequested: t.bool().default(true),
     lastExposureMicros: t.u64().default(0n),
-    revision: t.u64(),
   },
 );
 
