@@ -9,6 +9,14 @@ import {
   isCargoContainerSizeClass,
   type CargoContainerSpec,
 } from "@sidereal/content/cargo-containers";
+import {
+  canOccupyDeck,
+  deckLineOfSight,
+  type DeckCollisionFrame,
+  type DeckObstacle,
+} from "./construction-collision";
+import { inside, positiveOverlap } from "./layout-geometry";
+import { footprintFloorCoverage } from "./ship-furnishings";
 
 export type {
   CargoContainerMountKind,
@@ -27,6 +35,11 @@ export type CargoValidationErrorCode =
   | "invalid_coordinates"
   | "invalid_bounds"
   | "out_of_bounds"
+  | "unsupported_floor"
+  | "obstacle_collision"
+  | "wall_collision"
+  | "crew_blocked"
+  | "no_access_approach"
   | "overlap"
   | "same_container"
   | "invalid_container_kind"
@@ -547,5 +560,362 @@ export function validateCargoTransfer(
   return fail(
     "no_slot_capacity",
     "Destination container has insufficient slot capacity",
+  );
+}
+
+/** Standing floor height above nominal deck elevation (6/32 m = 0.1875 m). */
+export const CARGO_STANDING_OFFSET_M = 6 / 32;
+
+/**
+ * Physical inset from each 1 m deck-grid cell boundary (0.08 m > 0.0625 m r001 wall
+ * half-width). Keeps crates placed flush against room bulkheads clear of wall segments
+ * while still rejecting any crate that straddles a partition, doorway, or obstacle.
+ */
+export const CARGO_CELL_INSET_M = 0.08;
+
+const CARGO_APPROACH_GAPS_M = [0.45, 0.6, 0.8] as const;
+const CARGO_APPROACH_ALONG_M = [0, -0.3, 0.3] as const;
+const PLAN_FACE_NORMALS: readonly (readonly [number, number])[] = [
+  [1, 0], // quarterTurns 0: fore (+X plan)
+  [0, 1], // quarterTurns 1: port (+Y plan)
+  [-1, 0], // quarterTurns 2: aft (-X plan)
+  [0, -1], // quarterTurns 3: starboard (-Y plan)
+];
+
+function roundMicrometre(value: number): number {
+  return Math.round(value * 1e6) / 1e6 + 0;
+}
+
+export interface ProjectedCargoFootprint {
+  /** Footprint centre in ship-local metres. */
+  readonly centreM: readonly [number, number];
+  /** Full nominal 1 m grid cell polygon in ship-local metres (CCW, for floor coverage). */
+  readonly cellPolygonM: readonly (readonly [number, number])[];
+  /** Physical inset container footprint polygon in ship-local metres (CCW, for collision). */
+  readonly polygonM: readonly (readonly [number, number])[];
+  /** Candidate standing approach points in ship-local metres, facing side first. */
+  readonly approachesM: readonly (readonly [number, number])[];
+}
+
+/**
+ * Project a 1 m deck-grid cargo container footprint into the ship-local game frame.
+ *
+ * For prefab ships (`prefabOriginM` provided), uses the canonical Sidereal frame
+ * transform (`prefab-cargo-sockets.ts`):
+ *   ship-local x = -(py - oy), y = px - ox
+ * For non-prefab decks (`prefabOriginM` omitted), grid coordinates map 1:1 to ship-local metres.
+ */
+export function projectCargoFootprintToShipLocal(input: {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly quarterTurns: number;
+  readonly prefabOriginM?: readonly [number, number];
+}): ProjectedCargoFootprint {
+  const toLocal = input.prefabOriginM
+    ? (px: number, py: number): [number, number] => [
+        roundMicrometre(-(py - input.prefabOriginM![1])),
+        roundMicrometre(px - input.prefabOriginM![0]),
+      ]
+    : (px: number, py: number): [number, number] => [
+        roundMicrometre(px),
+        roundMicrometre(py),
+      ];
+
+  const x0 = input.x;
+  const y0 = input.y;
+  const x1 = input.x + input.width;
+  const y1 = input.y + input.height;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const centreM = toLocal(cx, cy);
+
+  // Plan corners (x0,y0)->(x1,y0)->(x1,y1)->(x0,y1) are CCW; a 90° CCW rotation
+  // (x,y)->(-y,x) preserves CCW orientation.
+  const cellPolygonM: [number, number][] = [
+    toLocal(x0, y0),
+    toLocal(x1, y0),
+    toLocal(x1, y1),
+    toLocal(x0, y1),
+  ];
+  const inset = Math.min(
+    CARGO_CELL_INSET_M,
+    input.width * 0.25,
+    input.height * 0.25,
+  );
+  const polygonM: [number, number][] = [
+    toLocal(x0 + inset, y0 + inset),
+    toLocal(x1 - inset, y0 + inset),
+    toLocal(x1 - inset, y1 - inset),
+    toLocal(x0 + inset, y1 - inset),
+  ];
+
+  const primary = ((Math.trunc(input.quarterTurns) % 4) + 4) % 4;
+  const sideOrder = [
+    primary,
+    (primary + 1) % 4,
+    (primary + 3) % 4,
+    (primary + 2) % 4,
+  ];
+  const approachesM: [number, number][] = [];
+  for (const side of sideOrder) {
+    const [nx, ny] = PLAN_FACE_NORMALS[side]!;
+    const half =
+      (Math.abs(nx) * input.width + Math.abs(ny) * input.height) / 2 - inset;
+    for (const gap of CARGO_APPROACH_GAPS_M) {
+      for (const along of CARGO_APPROACH_ALONG_M) {
+        approachesM.push(
+          toLocal(
+            cx + nx * (half + gap) + ny * along,
+            cy + ny * (half + gap) - nx * along,
+          ),
+        );
+      }
+    }
+  }
+  return { centreM, cellPolygonM, polygonM, approachesM };
+}
+
+export interface CargoDeckPlacementValidationInput {
+  /** Existing container ID to exclude from self-collision on moves. */
+  readonly containerId?: string;
+  /** Optional nominal full cell polygon for supported-floor validation (defaults to `polygonM`). */
+  readonly cellPolygonM?: readonly (readonly [number, number])[];
+  readonly polygonM: readonly (readonly [number, number])[];
+  readonly approachesM: readonly (readonly [number, number])[];
+  readonly frame: DeckCollisionFrame;
+  readonly supportHeightM: number;
+  readonly crewPositionsM?: readonly (readonly [number, number])[];
+  /** Optional doorway/airlock/docking aperture segments that must stay clear even when open. */
+  readonly protectedSegments?: readonly {
+    readonly id: string;
+    readonly a: readonly [number, number];
+    readonly b: readonly [number, number];
+    readonly halfWidthM: number;
+  }[];
+  /** Default true: reject placements that leave no clear standing access approach. */
+  readonly requireApproach?: boolean;
+}
+
+export interface CargoDeckPlacementSuccess {
+  readonly accessPointM: readonly [number, number, number];
+}
+
+function segmentQuad(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  halfWidthM: number,
+): [number, number][] | undefined {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-8)) return undefined;
+  const w = Math.max(1e-8, halfWidthM);
+  const nx = (-dy / length) * w;
+  const ny = (dx / length) * w;
+  return [
+    [a[0] + nx, a[1] + ny],
+    [a[0] - nx, a[1] - ny],
+    [b[0] - nx, b[1] - ny],
+    [b[0] + nx, b[1] + ny],
+  ];
+}
+
+/**
+ * Validate a projected ship-local cargo container footprint against the authoritative
+ * deck collision frame: supported room floor coverage, obstacles (installed furnishings,
+ * fixed modules, cargo carriers, other crates), wall/doorway/docking segments, crew
+ * clearance, and at least one clear standing approach point.
+ */
+export function validateCargoDeckPlacement(
+  input: CargoDeckPlacementValidationInput,
+): CargoValidationResult<CargoDeckPlacementSuccess> {
+  const selfObstacleId = input.containerId
+    ? `ship-cargo:${input.containerId}`
+    : undefined;
+  const polygon = input.polygonM.map(([x, y]) => [x, y] as [number, number]);
+  const filteredObstacles = selfObstacleId
+    ? input.frame.obstacles.filter((o) => o.id !== selfObstacleId)
+    : input.frame.obstacles;
+  const filteredSegments = selfObstacleId
+    ? input.frame.segments.filter(
+        (s) =>
+          s.id !== selfObstacleId &&
+          !s.id.startsWith(`${selfObstacleId}:`) &&
+          !s.id.includes(selfObstacleId),
+      )
+    : input.frame.segments;
+
+  // 1. Complete supported deck floor (prevents placing in void between rooms or outside hull).
+  const floorPoly = (input.cellPolygonM ?? input.polygonM).map(
+    ([x, y]) => [x, y] as [number, number],
+  );
+  const coverage = footprintFloorCoverage(floorPoly, input.frame.floors);
+  if (!(coverage.area > 1e-6) || coverage.area - coverage.supported > 1e-6)
+    return fail(
+      "unsupported_floor",
+      "Cargo container footprint needs complete supported deck floor",
+    );
+
+  // 2. Non-overlap against all deck obstacles (installed furnishings, modules, carriers, other crates).
+  for (const obstacle of filteredObstacles) {
+    if (
+      positiveOverlap(
+        polygon,
+        obstacle.vertices.map((p) => [p[0], p[1]]),
+      )
+    )
+      return fail(
+        "obstacle_collision",
+        `Cargo container overlaps ${obstacle.id.replace(/^(?:prefab-(?:socket|mount)|ship-cargo|cargo-carrier):/, "").replace(/[_:-]/g, " ")}`,
+      );
+  }
+
+  // 3. Non-overlap against walls, bulkheads, partitions, doorways, and protected openings.
+  const allSegments = input.protectedSegments
+    ? [...filteredSegments, ...input.protectedSegments]
+    : filteredSegments;
+  for (const segment of allSegments) {
+    const quad = segmentQuad(segment.a, segment.b, segment.halfWidthM);
+    if (quad && positiveOverlap(polygon, quad))
+      return fail(
+        "wall_collision",
+        "Cargo container overlaps a fixed wall, doorway, or docking boundary",
+      );
+  }
+
+  // 4. Crew clearance (0.3 m standing radius).
+  for (const p of input.crewPositionsM ?? []) {
+    if (
+      inside([p[0], p[1]], polygon) ||
+      polygon.some((a, i) => {
+        const b = polygon[(i + 1) % polygon.length]!;
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const lenSq = dx * dx + dy * dy;
+        const t =
+          lenSq > 0
+            ? Math.max(
+                0,
+                Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq),
+              )
+            : 0;
+        return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) < 0.3;
+      })
+    )
+      return fail(
+        "crew_blocked",
+        "Move crew clear of the cargo container destination",
+      );
+  }
+
+  // 5. Build post-placement frame (with this container as a solid obstacle) and qualify
+  // a clear standing access approach at supportHeightM.
+  const placedId = selfObstacleId ?? "ship-cargo:candidate";
+  const candidateObstacle: DeckObstacle = {
+    id: placedId,
+    definitionId: "ship-cargo-container",
+    vertices: polygon,
+  };
+  const candidateSegments = polygon.map((a, i) => ({
+    id: `${placedId}:${i}`,
+    a,
+    b: polygon[(i + 1) % polygon.length]!,
+    halfWidthM: 0,
+  }));
+  const frameAfter: DeckCollisionFrame = {
+    ...input.frame,
+    obstacles: [...filteredObstacles, candidateObstacle],
+    segments: [...filteredSegments, ...candidateSegments],
+  };
+
+  const found = input.approachesM.find(([ax, ay]) =>
+    canOccupyDeck(
+      frameAfter,
+      {
+        shipId: frameAfter.shipId,
+        deckId: frameAfter.deckId,
+        position: [ax, ay],
+      },
+      0.3,
+    ),
+  );
+  if (!found) {
+    if (input.requireApproach !== false)
+      return fail(
+        "no_access_approach",
+        "Cargo container needs a clear standing access approach",
+      );
+    const fallback = input.approachesM[0] ?? [0, 0];
+    return {
+      ok: true,
+      accessPointM: [fallback[0], fallback[1], input.supportHeightM],
+    };
+  }
+  return {
+    ok: true,
+    accessPointM: [found[0], found[1], input.supportHeightM],
+  };
+}
+
+function closedSegmentsMeet(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  c: readonly [number, number],
+  d: readonly [number, number],
+): boolean {
+  const cross = (
+    p: readonly [number, number],
+    q: readonly [number, number],
+    r: readonly [number, number],
+  ) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const on = (
+    p: readonly [number, number],
+    q: readonly [number, number],
+    r: readonly [number, number],
+  ) =>
+    Math.abs(cross(p, q, r)) <= 1e-9 &&
+    r[0] >= Math.min(p[0], q[0]) - 1e-9 &&
+    r[0] <= Math.max(p[0], q[0]) + 1e-9 &&
+    r[1] >= Math.min(p[1], q[1]) - 1e-9 &&
+    r[1] <= Math.max(p[1], q[1]) + 1e-9;
+  return (
+    (cross(a, b, c) * cross(a, b, d) < 0 &&
+      cross(c, d, a) * cross(c, d, b) < 0) ||
+    on(a, b, c) ||
+    on(a, b, d) ||
+    on(c, d, a) ||
+    on(c, d, b)
+  );
+}
+
+/**
+ * Unobstructed deck sightline between two ship-local 2D points: checks structural
+ * walls/closed doors via `deckLineOfSight` AND rejects crossing any deck obstacle
+ * (installed furnishings, modules, cargo carriers, or other cargo containers).
+ */
+export function hasClearDeckSightline(
+  frame: DeckCollisionFrame,
+  from: readonly [number, number],
+  to: readonly [number, number],
+): boolean {
+  const a: [number, number] = [from[0], from[1]];
+  const b: [number, number] = [to[0], to[1]];
+  if (
+    !deckLineOfSight(
+      frame,
+      { shipId: frame.shipId, deckId: frame.deckId, position: a },
+      { shipId: frame.shipId, deckId: frame.deckId, position: b },
+    )
+  )
+    return false;
+  return !frame.obstacles.some(
+    (o) =>
+      inside(a, o.vertices) ||
+      inside(b, o.vertices) ||
+      o.vertices.some((v, i) =>
+        closedSegmentsMeet(a, b, v, o.vertices[(i + 1) % o.vertices.length]!),
+      ),
   );
 }

@@ -104,7 +104,7 @@ export const assignPrefabSmokeShip = db.reducer({prefabId:t.string()},auth.gameA
     if(!pockets)throw new SenderError("Existing carried smoke pockets required");
     const defs=smokeItemDefinitions(ctx), id=ctx.newUuidV4().toString();
     defs.stage(id,"wardrobe-t2-belt");
-    const item={id,characterId:actor.id,definitionId:"wardrobe-t2-belt",containerId:"",equipmentSlot:"",x:0,y:0,rotated:false};
+    const item={id,characterId:actor.id,definitionId:"wardrobe-t2-belt",containerId:"",equipmentSlot:"",x:0,y:0,rotated:false,quantity:1};
     const pending={...before,items:[...before.items,item]};
     const location=smokePlacement(pending,defs.grid,smokeDensity,pockets.id,smokeCarryLimit,id,pockets.id);
     if(!location)throw new SenderError("Free carried belt fixture space required");
@@ -156,7 +156,7 @@ export const wearPrefabSmokeEvaSuit = db.reducer({},auth.gameAction((ctx)=>{
     // A worn item in the slot becomes the suit part (same UUID, like holdPrefabSmokeWeapon).
     const old=worn.find(i=>i.equipmentSlot===slot);
     if(old){ctx.db.inventoryItem.id.update({...old,definitionId:"wardrobe-suit-"+part});continue;}
-    ctx.db.inventoryItem.insert({id:ctx.newUuidV4().toString(),characterId:actors[0].id,definitionId:"wardrobe-suit-"+part,containerId:"",equipmentSlot:slot,x:0,y:0,rotated:false});
+    ctx.db.inventoryItem.insert({id:ctx.newUuidV4().toString(),characterId:actors[0].id,definitionId:"wardrobe-suit-"+part,containerId:"",equipmentSlot:slot,x:0,y:0,rotated:false,quantity:1});
   }
 },true));
 // S4-2 isolated lifecycle/restart fixture. This ADDON is never in the production module.

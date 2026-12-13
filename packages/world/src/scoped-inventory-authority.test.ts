@@ -27,6 +27,14 @@ import {
   reachableCargoContainers,
   reachableCargoItems,
 } from "./scoped-inventory-authority";
+import {
+  placeCargoContainer,
+  transferBetweenContainers,
+} from "./cargo-containers";
+import { constructionCollision } from "./construction-doors";
+import { shipPrefabBinding } from "./ship-logic";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 
 // Ordinary indexed ctx.db emulator (as ship-cargo-operator.test.ts). Real transactional
@@ -83,6 +91,7 @@ const FIELD: Record<string, string> = {
   by_principal: "principal",
   by_operation: "operationId",
   by_container: "containerId",
+  by_actor: "actorId",
 };
 let fixtureSequence = 0;
 function fixture() {
@@ -392,4 +401,187 @@ it("preserves nested liquid payloads, projects their actual contents and rejects
     amountLitres: 2,
     liquidType: "fuel",
   });
+});
+
+it("projects placed cargo containers into ship-local coordinates with prefabOrigin/supportHeight, enforces collision/reach, and supports >16 active deck roots", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const deck = f.db.constructionDeck.rows.find(
+    (d: Row) => d.instanceId === shipId,
+  );
+  const instance = f.db.constructionInstance.id.find(shipId);
+  const binding = shipPrefabBinding(f.db as never, shipId)!;
+  const [ox, oy] = prefabOrigin(binding.doc);
+  expect(ox !== 0 || oy !== 0).toBe(true);
+
+  // Find a free 1x1 cell inside a deck-0 room that qualifies for placement.
+  const hold =
+    binding.doc.rooms.find((r) => r.id === "hold") ?? binding.doc.rooms[0]!;
+  let placedId = "";
+  let placedCell: [number, number] | undefined;
+  const errors: string[] = [];
+  for (
+    let gx = Math.floor(hold.rect[0]);
+    gx < Math.ceil(hold.rect[2]) && !placedId;
+    gx++
+  ) {
+    for (
+      let gy = Math.floor(hold.rect[1]);
+      gy < Math.ceil(hold.rect[3]) && !placedId;
+      gy++
+    ) {
+      const ship = f.db.ship.id.find(shipId);
+      try {
+        placeCargoContainer(f.ctx, {
+          shipId,
+          deckId: deck.id,
+          sizeClass: "cargo-crate-small",
+          x: gx,
+          y: gy,
+          quarterTurns: 1,
+          label: "Deck Crate A",
+          expectedRevision: ship.revision,
+          operationId: `place-hold-${gx}-${gy}`,
+        });
+        placedId = f.db.shipCargoContainer.rows[0].id;
+        placedCell = [gx, gy];
+      } catch (err) {
+        errors.push(`(${gx},${gy}): ${String((err as Error)?.message ?? err)}`);
+      }
+    }
+  }
+  if (!placedId) throw new Error("No cell placed: " + errors.join(" | "));
+  expect(placedId).toBeTruthy();
+  expect(placedCell).toBeDefined();
+
+  // Verify inventoryContainer.localX/localY and inventoryContainerScope.accessX/Y/Z
+  // are projected into ship-local coordinates with prefabOrigin and supportHeight!
+  const [gx, gy] = placedCell!;
+  const expectedCentreX = Math.round(-(gy + 0.5 - oy) * 1e6) / 1e6 + 0;
+  const expectedCentreY = Math.round((gx + 0.5 - ox) * 1e6) / 1e6 + 0;
+  const expectedZ = deck.elevation + CARGO_STANDING_OFFSET_M;
+  const containerRow = f.db.inventoryContainer.id.find(placedId);
+  const scopeRow = f.db.inventoryContainerScope.containerId.find(placedId);
+  expect(containerRow.localX).toBeCloseTo(expectedCentreX, 5);
+  expect(containerRow.localY).toBeCloseTo(expectedCentreY, 5);
+  expect(scopeRow.accessZ).toBeCloseTo(expectedZ, 5);
+  expect(scopeRow.instanceRevision).toBe(instance.revision);
+  // Access point must be outside the crate footprint on clear standing floor, NOT raw (gx, gy, 0).
+  expect(
+    Math.hypot(
+      scopeRow.accessX - expectedCentreX,
+      scopeRow.accessY - expectedCentreY,
+    ),
+  ).toBeGreaterThan(0.5);
+
+  // Placed cargo container is injected as a solid obstacle in constructionCollision.
+  const frameAfter = constructionCollision(f.ctx, instance, deck.id);
+  expect(
+    frameAfter.obstacles.some((o) => o.id === `ship-cargo:${placedId}`),
+  ).toBe(true);
+
+  // Rejects placing in void outside room footprint (even if inside ship bbox).
+  const shipNow = f.db.ship.id.find(shipId);
+  expect(() =>
+    placeCargoContainer(f.ctx, {
+      shipId,
+      deckId: deck.id,
+      sizeClass: "cargo-crate-small",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Void Crate",
+      expectedRevision: shipNow.revision,
+      operationId: "place-void-cell",
+    }),
+  ).toThrow(/floor|bounds|wall|overlaps/i);
+
+  // Add >16 active deck roots on the same deck so total exceeds old 16-root ceiling (e.g. 22 roots).
+  for (let i = 0; i < 20; i++) {
+    const cid = `extra-root-${i}`;
+    f.db.inventoryContainer.insert({
+      id: cid,
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: `Extra Root ${i}`,
+      width: 4,
+      height: 4,
+      maxMassKg: 20,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId,
+      localX: expectedCentreX,
+      localY: expectedCentreY,
+      carried: false,
+    });
+    f.db.inventoryContainerScope.insert({
+      containerId: cid,
+      rootContainerId: cid,
+      revision: 1n,
+      rootKind: "instance",
+      rootCharacterId: "",
+      instanceId: shipId,
+      deckId: deck.id,
+      placedObjectId: `cargo:${cid}`,
+      instanceRevision: instance.revision,
+      definitionRevision: "cargo-container:cargo-crate-small",
+      accessX: scopeRow.accessX,
+      accessY: scopeRow.accessY,
+      accessZ: scopeRow.accessZ,
+      lifecycle: "active",
+    });
+  }
+
+  // Stand at the placed crate's qualified approach point: reachableCargoContainers must NOT return [].
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: scopeRow.accessX,
+    localY: scopeRow.accessY,
+  });
+  const reachable = reachableCargoContainers(f.ctx);
+  expect(reachable.some((c) => c.id === placedId)).toBe(true);
+
+  // transferBetweenContainers succeeds when standing at qualified approach.
+  const pistol = s.item("compact-pistol");
+  const sourceRev = s.revision(pistol.containerId);
+  const cargoRev = f.db.shipCargoContainer.id.find(placedId).revision as bigint;
+  transferBetweenContainers(f.ctx, {
+    itemId: pistol.id,
+    sourceContainerId: pistol.containerId,
+    destinationContainerId: placedId,
+    quantity: 1,
+    x: -1,
+    y: -1,
+    rotated: false,
+    expectedSourceRevision: sourceRev,
+    expectedDestinationRevision: cargoRev,
+    operationId: "transfer-into-placed-crate",
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id).containerId).toBe(placedId);
+
+  // Moving far out of reach rejects transferBetweenContainers.
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: 0,
+    localY: -5,
+  });
+  const updatedCargoRev = f.db.shipCargoContainer.id.find(placedId)
+    .revision as bigint;
+  expect(() =>
+    transferBetweenContainers(f.ctx, {
+      itemId: pistol.id,
+      sourceContainerId: placedId,
+      destinationContainerId: pistol.containerId,
+      quantity: 1,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: updatedCargoRev,
+      expectedDestinationRevision: s.revision(pistol.containerId),
+      operationId: "transfer-out-of-reach",
+    }),
+  ).toThrow(/reach|deck|access/i);
 });

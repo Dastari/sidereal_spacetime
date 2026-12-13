@@ -341,18 +341,6 @@ export const CombatReceipt = __t.object("CombatReceipt", {
 });
 export type CombatReceipt = __Infer<typeof CombatReceipt>;
 
-export const CompartmentVentReceipt = __t.object("CompartmentVentReceipt", {
-  id: __t.string(),
-  actorId: __t.string(),
-  operationId: __t.string(),
-  request: __t.string(),
-  shipId: __t.string(),
-  compartmentId: __t.string(),
-  revision: __t.u64(),
-  createdMicros: __t.u64(),
-});
-export type CompartmentVentReceipt = __Infer<typeof CompartmentVentReceipt>;
-
 export const CombatStatus = __t.object("CombatStatus", {
   characterId: __t.string(),
   aimActive: __t.bool(),
@@ -369,6 +357,18 @@ export const CombatStatus = __t.object("CombatStatus", {
   lastShotAngle: __t.f64(),
 });
 export type CombatStatus = __Infer<typeof CombatStatus>;
+
+export const CompartmentVentReceipt = __t.object("CompartmentVentReceipt", {
+  id: __t.string(),
+  actorId: __t.string(),
+  operationId: __t.string(),
+  request: __t.string(),
+  shipId: __t.string(),
+  compartmentId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type CompartmentVentReceipt = __Infer<typeof CompartmentVentReceipt>;
 
 export const ComponentCatalogSnapshot = __t.object("ComponentCatalogSnapshot", {
   pin: __t.string(),

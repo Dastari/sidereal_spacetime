@@ -1,5 +1,11 @@
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
+import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+  projectCargoFootprintToShipLocal,
+} from "@sidereal/sim/cargo-containers";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { CONSTRUCTION_INSET_VISUAL_PIN } from "@sidereal/content/construction-inset-visuals";
 import { planPinnedInsetBoundaries } from "@sidereal/sim/construction-inset-boundaries";
@@ -121,13 +127,113 @@ function safePrefabObstacles(
     return [];
   }
 }
+function safePrefabOrigin(document: {
+  prefab?: { document?: unknown };
+}): readonly [number, number] | undefined {
+  if (!document.prefab?.document) return undefined;
+  try {
+    return prefabOrigin(readShipPrefab(document.prefab.document));
+  } catch {
+    return undefined;
+  }
+}
+
+function shipCargoContainerCollision(
+  ctx: Pick<ReadContext, "db">,
+  instanceId: string,
+  deckId: string,
+  prefabOriginM: readonly [number, number] | undefined,
+  frame: ReturnType<typeof cargoCarrierCollision>,
+) {
+  if (!ctx.db.shipCargoContainer?.by_ship) return frame;
+  const rows = [...ctx.db.shipCargoContainer.by_ship.filter(instanceId)].filter(
+    (c) => c.deckId === deckId,
+  );
+  if (rows.length === 0) return frame;
+  const extraObstacles = [];
+  const extraSegments = [];
+  for (const row of rows) {
+    const spec = cargoContainerSpec(row.sizeClass);
+    const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+    if (!spec || !size) continue;
+    const projected = projectCargoFootprintToShipLocal({
+      x: row.x,
+      y: row.y,
+      width: size.width,
+      height: size.height,
+      quarterTurns: row.quarterTurns,
+      prefabOriginM,
+    });
+    const obstacleId = `ship-cargo:${row.id}`;
+    const vertices = projected.polygonM.map(
+      ([px, py]) => [px, py] as [number, number],
+    );
+    extraObstacles.push({
+      id: obstacleId,
+      definitionId: `cargo-container:${spec.sizeClass}`,
+      vertices,
+    });
+    for (let i = 0; i < vertices.length; i++) {
+      extraSegments.push({
+        id: `${obstacleId}:${i}`,
+        a: vertices[i]!,
+        b: vertices[(i + 1) % vertices.length]!,
+        halfWidthM: 0,
+      });
+    }
+  }
+  if (extraObstacles.length === 0) return frame;
+  return {
+    ...frame,
+    obstacles: [...frame.obstacles, ...extraObstacles],
+    segments: [...frame.segments, ...extraSegments],
+  };
+}
+
+/**
+ * Doorway, airlock, and docking opening threshold segments on a deck (even while open),
+ * used to prevent cargo containers from being placed across active transit apertures.
+ */
+export function constructionProtectedOpenings(
+  instance: { id: string; documentJson: string },
+  deckId: string,
+): readonly {
+  id: string;
+  a: [number, number];
+  b: [number, number];
+  halfWidthM: number;
+}[] {
+  const document = JSON.parse(instance.documentJson) as ConstructionDocument;
+  if (document.airlockRoom) return [];
+  try {
+    const base = compileDeckCollision(document.layout, deckId, {
+      shipId: instance.id,
+      perimeterHalfWidthM: 0,
+      partitionHalfWidthM: 0,
+    });
+    return base.openings
+      .filter((o) => o.kind === "door" || o.kind === "airlock")
+      .map((o) => ({
+        id: `opening:${o.id}`,
+        a: [o.a[0], o.a[1]] as [number, number],
+        b: [o.b[0], o.b[1]] as [number, number],
+        halfWidthM: Math.max(0.25, o.halfWidthM),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export function constructionCollision(
   ctx: Pick<ReadContext, "db">,
   instance: { id: string; revision: bigint; documentJson: string },
   deckId: string,
   previewFurnishings?: { revision: bigint; overrides: FurnishingOverrides },
 ) {
-  if ((JSON.parse(instance.documentJson) as ConstructionDocument).airlockRoom)
+  const parsedDocument = JSON.parse(
+    instance.documentJson,
+  ) as ConstructionDocument;
+  if (parsedDocument.airlockRoom)
     return acceptedNativeAirlockCollision(
       ctx,
       instance,
@@ -146,7 +252,7 @@ export function constructionCollision(
   let base = previewFurnishings ? undefined : baseCache.get(key);
   if (!base) {
     if (baseCache.size >= 32) baseCache.clear();
-    const document = JSON.parse(instance.documentJson) as ConstructionDocument;
+    const document = parsedDocument;
     const width = document.boundaryKit?.revision === "r001" ? 0.0625 : 0;
     base = compileDeckCollision(document.layout, deckId, {
       shipId: instance.id,
@@ -193,7 +299,7 @@ export function constructionCollision(
     ),
   );
   // Leaf collision persists when the aperture becomes passable; it does not vanish at90°.
-  return cargoCarrierCollision(ctx, {
+  const withCarriers = cargoCarrierCollision(ctx, {
     ...frame,
     obstacles: [...frame.obstacles, ...obstacles],
     segments: [
@@ -208,6 +314,13 @@ export function constructionCollision(
       ),
     ],
   });
+  return shipCargoContainerCollision(
+    ctx,
+    instance.id,
+    deckId,
+    safePrefabOrigin(parsedDocument as { prefab?: { document?: unknown } }),
+    withCarriers,
+  );
 }
 export function requestDoor(
   ctx: Context,

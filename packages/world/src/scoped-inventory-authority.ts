@@ -467,8 +467,10 @@ function reachableCargo(ctx: ReadContext) {
       visit.instanceId,
       visit.deckId,
     ]),
-  ].filter((m) => m.rootContainerId === m.containerId);
-  if (roots.length > 16) return { containers: [], items: [] };
+  ].filter(
+    (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
+  );
+  if (roots.length > 96) return { containers: [], items: [] };
   const reader = readCargo(ctx),
     results = roots.map((r) => inspectScopedCargo(reader, r.containerId));
   return {
