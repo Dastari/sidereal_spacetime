@@ -1440,3 +1440,68 @@ test("storage and backpack share smaller desktops in either order and still acce
     expect(hit("crate-surface").rect.w).toBe(620);
   }
 });
+
+test.each([
+  [360, 640],
+  [390, 640],
+  [1024, 720],
+])(
+  "locker equip conflicts leave character tabs and gear actions clear at %i × %i",
+  (width, height) => {
+    const { board, ui, state, hit, actions } = fixture();
+    ui.width = width;
+    ui.height = height;
+    state.containers[2].scopedCargo = true;
+    for (const part of ["body", "boots"])
+      state.items.push({
+        ...state.items[1],
+        id: part,
+        definitionId: "wardrobe-suit-" + part,
+        containerId: "crate",
+        equipmentSlot: "",
+      });
+    const dismiss = vi.fn(),
+      panel = vi.spyOn(ui, "panel");
+    const draw = (error = "") => {
+      ui.hits = [];
+      ui.panels = [];
+      panel.mockClear();
+      board.draw(
+        state,
+        { x: 0, y: 0, w: width, h: height },
+        "Kai",
+        () => {},
+        false,
+        error,
+        dismiss,
+        undefined,
+        { connected: true, location: "Aboard" },
+      );
+    };
+    board.open("character");
+    draw();
+    hit("character-page-2").action?.();
+    draw();
+    hit("gear-type-Outfit").action?.();
+    draw();
+    const first = hit("gear-equip-body").rect;
+    draw("Inventory changed. Check the current items before trying again.");
+    const close = hit("inventory-dismiss-error");
+    const notice = panel.mock.calls.find(
+      ([r]) => r.y + 9 === close.rect.y && r.x + r.w - 37 === close.rect.x,
+    )?.[0];
+    expect(notice).toBeDefined();
+    expect(notice!.y + notice!.h).toBeLessThanOrEqual(height);
+    expect(hit("gear-equip-body").rect).toEqual(first);
+    expect(hit("gear-equip-boots").confirmation).toBeDefined();
+    for (const h of ui.hits.filter(
+      (h) => h.id.startsWith("character-page-") || h.id.startsWith("gear-"),
+    ))
+      expect(h.rect.y + h.rect.h).toBeLessThanOrEqual(notice!.y);
+    close.action?.();
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(actions.equipItem).not.toHaveBeenCalled();
+    draw();
+    expect(ui.hits.some((h) => h.id === "inventory-dismiss-error")).toBe(false);
+  },
+);

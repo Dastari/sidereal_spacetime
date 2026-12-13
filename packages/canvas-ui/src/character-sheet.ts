@@ -18,7 +18,8 @@ import {
 } from "./item-frame";
 import { drawHudIcon } from "./hud-icons";
 import { drawAppearanceIcon } from "./appearance-icons";
-import { availableGear, drawGearRow } from "./gear-list";
+import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
+import { drawCountTabs } from "./inventory-controls";
 import { evaMeters, type EvaReserves } from "./eva-reserves";
 import {
   evaSuitCheck,
@@ -119,6 +120,17 @@ export function previewNeedsReload(reason: unknown) {
     String((reason as Error)?.message ?? reason),
   );
 }
+const gearTypes = [
+  { label: "All", glyph: "grid" },
+  { label: "Hand", glyph: "gear" },
+  { label: "Outfit", glyph: "shield" },
+  { label: "Packs", glyph: "cargo" },
+] as const;
+type GearType = (typeof gearTypes)[number]["label"];
+function gearType(slot: EquipmentSlot | undefined): GearType {
+  return slot === "hand" ? "Hand" : slot === "back" ? "Packs" : "Outfit";
+}
+
 export function createCharacterSheet(
   ui: CanvasUI,
   options: {
@@ -159,6 +171,8 @@ export function createCharacterSheet(
     reportedError = "",
     rotation = -0.3,
     filter: EquipmentSlot | undefined,
+    category: GearType = "All",
+    gearPage = 0,
     page = "Equipment",
     previewGeneration = 0;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -239,7 +253,13 @@ export function createCharacterSheet(
         ui.invalidate();
       });
   };
-  function navigate(next: string, slot?: EquipmentSlot) {
+  function navigate(
+    next: string,
+    slot?: EquipmentSlot,
+    type: GearType = "All",
+  ) {
+    category = type;
+    gearPage = 0;
     page = next;
     filter = slot;
     options.onPageChange?.();
@@ -564,39 +584,119 @@ export function createCharacterSheet(
     );
   }
   function choices(r: Rect, state: InventoryState, disabled: boolean) {
-    const rows = availableGear(state, filter);
+    const candidates = availableGear(state, filter);
+    const rows =
+      category === "All"
+        ? candidates
+        : candidates.filter(
+            (row) => gearType(row.definition.equipSlot) === category,
+          );
     const revision = state.revision;
-    const height = rows.length ? rows.length * 63 + 46 : 144;
-    section(
-      ui,
-      { ...r, h: height },
-      (filter ? filter.toUpperCase() : "AVAILABLE GEAR") + " · " + rows.length,
-    );
-    if (filter)
+    const h = viewport?.h ?? r.h - 40;
+    const titleH = filter ? 84 : 93;
+    // Render whole rows only. The floating window clips offscreen controls
+    // from keyboard traversal, so keep page navigation above the list.
+    const stride = gearRowHeight(r.w - 18) + 3;
+    const perPage = Math.max(1, Math.floor((h - titleH - 5) / stride));
+    const pages = Math.max(1, Math.ceil(rows.length / perPage));
+    gearPage = Math.min(gearPage, pages - 1);
+    const start = gearPage * perPage;
+    const shown = rows.slice(start, start + perPage);
+    // An equip acknowledgement or lost locker access can remove the active
+    // row. Keep the next Enter on navigation, never another equip action.
+    if (
+      ui.keyboard &&
+      !ui.modal &&
+      !disabled &&
+      ((ui.focus.startsWith("gear-equip-") &&
+        !shown.some((row) => "gear-equip-" + row.id === ui.focus)) ||
+        (ui.focus === "gear-clear" && !filter) ||
+        (filter && ui.focus.startsWith("equip-slot-")) ||
+        (ui.focus === "gear-next" && gearPage === pages - 1) ||
+        (ui.focus === "gear-prev" && gearPage === 0))
+    )
+      ui.focus = filter ? "gear-clear" : "gear-type-" + category;
+    const height = titleH + (shown.length ? shown.length * stride : 78);
+    const header = filter
+      ? filter.toUpperCase()
+      : r.w < 310
+        ? "GEAR"
+        : "AVAILABLE GEAR";
+    section(ui, { ...r, h: height }, header + " · " + rows.length);
+    if (pages > 1) {
+      const turn = (delta: number) => {
+        gearPage = Math.max(0, Math.min(pages - 1, gearPage + delta));
+        if (ui.keyboard && !disabled && options.equip)
+          ui.focus = "gear-equip-" + rows[gearPage * perPage].id;
+        ui.invalidate();
+      };
+      const x = r.x + r.w - 127;
+      ui.button(
+        "gear-prev",
+        "‹",
+        { x, y: r.y + 1, w: 29, h: 28 },
+        () => turn(-1),
+        { disabled: gearPage === 0, description: "Previous gear page" },
+      );
+      ui.text(
+        gearPage + 1 + " / " + pages,
+        x + 38,
+        r.y + 7,
+        14,
+        palette.text,
+        47,
+      );
+      ui.button(
+        "gear-next",
+        "›",
+        { x: x + 92, y: r.y + 1, w: 29, h: 28 },
+        () => turn(1),
+        { disabled: gearPage === pages - 1, description: "Next gear page" },
+      );
+    }
+    if (filter) {
       ui.button(
         "gear-clear",
-        "Show all",
-        { x: r.x + r.w - 96, y: r.y + 2, w: 90, h: 26 },
+        "Show all gear",
+        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 35 },
         () => navigate("Gear"),
       );
+    } else {
+      const counts = { All: candidates.length, Hand: 0, Outfit: 0, Packs: 0 };
+      for (const row of candidates)
+        counts[gearType(row.definition.equipSlot)]++;
+      drawCountTabs(
+        ui,
+        "gear-type",
+        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 49 },
+        gearTypes.map((t) => ({ ...t, count: counts[t.label] })),
+        category,
+        (type) => navigate("Gear", undefined, type),
+      );
+    }
     if (!rows.length)
       ui.paragraph(
         "No matching gear here. Open your inventory or walk closer to a locker.",
-        { x: r.x + 12, y: r.y + 46, w: r.w - 24, h: 90 },
+        { x: r.x + 12, y: r.y + titleH, w: r.w - 24, h: 78 },
         14,
         palette.muted,
       );
-    rows.forEach((row, i) =>
+    shown.forEach((row, i) =>
       drawGearRow(
         ui,
-        { x: r.x + 9, y: r.y + 35 + i * 63, w: r.w - 18, h: 60 },
+        {
+          x: r.x + 9,
+          y: r.y + titleH + i * stride,
+          w: r.w - 18,
+          h: stride - 3,
+        },
         row,
         options.icon,
         () => options.equip?.(row.id, revision),
         disabled || !options.equip,
       ),
     );
-    return height + 8;
+    return height + 5;
   }
   return {
     draw(

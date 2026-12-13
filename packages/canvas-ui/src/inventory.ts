@@ -1944,6 +1944,7 @@ export function createInventoryUI(
       )
         closeWindow(window.id);
     arrangeStorage();
+    let sheetNotice: Rect | undefined;
     for (const window of [...stack.windows]) {
       const r = window.rect,
         firstHit = ui.hits.length;
@@ -1984,6 +1985,17 @@ export function createInventoryUI(
       }
       const viewport = { x: r.x + 16, y: r.y + 58, w: r.w - 40, h: r.h - 76 },
         start = ui.hits.length;
+      // Dock the alert below the active sheet. Reserving its height before
+      // pagination keeps the tabs and visible Take & equip targets in place.
+      if (
+        (message || error) &&
+        window.id === "character" &&
+        stack.windows.at(-1) === window
+      ) {
+        const h = 76;
+        viewport.h -= h + 8;
+        sheetNotice = { ...viewport, y: viewport.y + viewport.h + 8, h };
+      }
       ui.ctx.save();
       ui.ctx.beginPath();
       ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
@@ -2177,7 +2189,7 @@ export function createInventoryUI(
       drawNotice(
         ui,
         "inventory-dismiss-error",
-        {
+        sheetNotice ?? {
           x: Math.max(12, (ui.width - 490) / 2),
           y: 66,
           w: Math.min(490, ui.width - 24),
