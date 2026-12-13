@@ -401,7 +401,11 @@ describe("validateCargoGridPlacement", () => {
       bounds: DECK_BOUNDS,
       existing: withTank,
     });
-    expect(overCeiling).toMatchObject({ ok: false, code: "ceiling_exceeded" });
+    expect(overCeiling).toMatchObject({
+      ok: false,
+      code: "ceiling_exceeded",
+      previewBaseZM: 1.5,
+    });
     expect(DEFAULT_DECK_CLEAR_HEIGHT_M).toBeCloseTo(2.8125, 6);
 
     // Uneven support heights (flat 0.5 m beside small 1.0 m) cannot support a 2x1 medium crate.
@@ -433,7 +437,11 @@ describe("validateCargoGridPlacement", () => {
         },
       ],
     });
-    expect(uneven).toMatchObject({ ok: false, code: "unsupported_stack" });
+    expect(uneven).toMatchObject({
+      ok: false,
+      code: "unsupported_stack",
+      previewBaseZM: 1,
+    });
 
     // Wall locker excluded: cannot stack a wall locker atop crates, nor stack crates atop a wall locker.
     const lockerOnCrate = validateCargoGridPlacement({

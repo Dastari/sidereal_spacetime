@@ -688,7 +688,7 @@ export function openCargoService(
         view.preview = {
           supports: here,
           row: {
-            baseZM: result.ok ? result.baseZM : 0,
+            baseZM: result.ok ? result.baseZM : (result.previewBaseZM ?? 0),
             ...coords,
             id: held?.id ?? "",
             shipId: actor.shipId,

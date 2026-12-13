@@ -784,3 +784,23 @@ it("rejects even a fully supported case under a low ceiling and suggests a clear
   press("suggest");
   expect(paint().buttons.get("submit")?.disabled).toBe(false);
 });
+
+it("keeps a rejected fifth case on the top lid with confirmation disabled", () => {
+  const { press, change, paint, data, view, dispose } = onDeck();
+  data.ownShipCargoContainers.push(
+    { ...hold, id: "second", sizeClass: "cargo-crate-half", baseZm: 1 },
+    { ...hold, id: "third", sizeClass: "cargo-crate-quarter", baseZm: 1.5 },
+    { ...hold, id: "fourth", sizeClass: "cargo-crate-quarter", baseZm: 2 },
+  );
+  press("place");
+  press("cargo-crate-quarter");
+  change("x", "2");
+  change("y", "1");
+  press("on-deck");
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 2, y: 1, baseZM: 2.5 }),
+    false,
+  );
+  dispose();
+});

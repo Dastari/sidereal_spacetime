@@ -305,7 +305,10 @@ export function findStackedCargoAbove(
  */
 export function validateCargoGridPlacement(
   input: CargoGridPlacementInput,
-): CargoValidationResult<CargoGridPlacementSuccess> {
+): CargoValidationResult<CargoGridPlacementSuccess> & {
+  /** Rejected stack preview only. A command never accepts this elevation. */
+  readonly previewBaseZM?: number;
+} {
   const spec = cargoContainerSpec(input.sizeClass);
   if (!spec)
     return fail(
@@ -474,10 +477,13 @@ export function validateCargoGridPlacement(
       const z = cellTopZ[i]!;
       const supporter = cellTopContainer[i];
       if (!supporter || Math.abs(z - maxTopZ) > HEIGHT_EPSILON)
-        return fail(
-          "unsupported_stack",
-          "Stacked cargo requires a full, level stackable support surface",
-        );
+        return {
+          ...fail(
+            "unsupported_stack",
+            "Stacked cargo requires a full, level stackable support surface",
+          ),
+          previewBaseZM: maxTopZ,
+        };
       supportSet.add(supporter.id);
     }
 
@@ -499,10 +505,13 @@ export function validateCargoGridPlacement(
   }
 
   if (baseZM + spec.heightM > clearHeightM + HEIGHT_EPSILON)
-    return fail(
-      "ceiling_exceeded",
-      `Cargo stack height (${(baseZM + spec.heightM).toFixed(2)} m) exceeds deck ceiling clearance (${clearHeightM.toFixed(2)} m)`,
-    );
+    return {
+      ...fail(
+        "ceiling_exceeded",
+        `Cargo stack height (${(baseZM + spec.heightM).toFixed(2)} m) exceeds deck ceiling clearance (${clearHeightM.toFixed(2)} m)`,
+      ),
+      previewBaseZM: baseZM,
+    };
 
   return {
     ok: true,
