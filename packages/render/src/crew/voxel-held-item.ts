@@ -162,7 +162,7 @@ export function createVoxelHeldItem(
   let held: Held | undefined;
   let loading = 0;
   let disposed = false;
-  let paletteKey = "";
+  let paintedAppearance: VoxelCrew["appearance"] | undefined;
   let stowed = false;
   let lodGeneration = 0;
   let lodPending = false;
@@ -189,12 +189,11 @@ export function createVoxelHeldItem(
       `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
     ];
   const syncPalette = () => {
-    if (!held || !crew.study) return;
-    const palette = studyCrewPalette(crew.appearance);
-    const key = JSON.stringify(palette);
-    if (key === paletteKey) return;
-    paletteKey = key;
-    held.visual.setPalette(palette);
+    if (!held || !crew.study || paintedAppearance === crew.appearance) return;
+    paintedAppearance = crew.appearance;
+    held.visual.setPalette(
+      studyCrewPalette(crew.appearance, sourceItem(held.item)?.palette),
+    );
   };
   const reduced = () => !!options.reducedMotion?.();
   const now = options.now ?? (() => performance.now());
@@ -320,7 +319,7 @@ export function createVoxelHeldItem(
       endS: 0,
       lod,
     };
-    paletteKey = "";
+    paintedAppearance = undefined;
     syncPalette();
     if (crew.study && options.resting)
       stowed =
@@ -355,7 +354,9 @@ export function createVoxelHeldItem(
         visual.root.rotationQuaternion =
           current.visual.root.rotationQuaternion?.clone() ??
           Quaternion.Identity();
-        visual.setPalette(studyCrewPalette(crew.appearance));
+        visual.setPalette(
+          studyCrewPalette(crew.appearance, sourceItem(current.item)?.palette),
+        );
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;
@@ -372,14 +373,16 @@ export function createVoxelHeldItem(
   // The solver runs onAfterAnimations: select/release its target before that frame animates.
   const supportObserver = scene.onBeforeAnimationsObservable.add(updateSupport);
   function updateSupport() {
-    // V2 clips bake the authored rolled/slid prop.L grip, rather than the legacy raw socket.
+    // The study rig applies its own animated contact windows after clip evaluation.
     if (crew.study) {
       held?.visual.setSightDeployed(
         crew.activeClips.some(
           (clip) => CREW_STUDY.clips[clip.split(":")[0]]?.sight === "deployed",
         ),
       );
-      crew.setSupportTarget(null);
+      crew.setSupportTarget(
+        held?.phase === "held" ? held.visual.supportTarget : null,
+      );
       return;
     }
     // Reload/draw/holster author the free hand reaching a magazine or holster. Keep those

@@ -132,11 +132,16 @@ export async function createVoxelItemVisual(
   const imported = container.rootNodes[0];
   // Position comes from this item's own exported socket metadata. The support target's axes
   // match socket.hand.L/R, rather than the item's native -Z barrel frame.
-  const supportTarget =
-    !studyItem && item.sockets.support && imported instanceof TransformNode
+  const supportTarget = studyItem
+    ? studyItem.two_handed
+      ? (container.transformNodes.find(
+          (node) => node.name === "socket.support",
+        ) ?? null)
+      : null
+    : item.sockets.support && imported instanceof TransformNode
       ? new TransformNode(`crew-item-support:${item.id}`, scene)
       : null;
-  if (supportTarget) {
+  if (!studyItem && supportTarget) {
     supportTarget.parent = imported;
     supportTarget.position.copyFromFloats(
       ...item.sockets.support!.gltfPosition,

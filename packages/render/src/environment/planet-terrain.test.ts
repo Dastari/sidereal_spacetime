@@ -12,7 +12,7 @@ import {
   planetRecipe,
   planetEffects,
   PLANET_STYLES,
-} from "../../../content/src/environment";
+} from "@sidereal/content/environment";
 const normal = (p: Vec) => {
   const length = Math.hypot(...p);
   return p.map((v) => v / length) as Vec;
@@ -150,4 +150,40 @@ describe("layered cube-sphere terrain", () => {
     expect(planetLOD(45, 2)).toBe(2);
     expect(planetLOD(10, 0)).toBe(2);
   });
+});
+
+it.each(["temperate", "rock", "ice", "volcanic"] as const)(
+  "counts the same %s tops, bevels, cliff bands and lava spill as the final mesh",
+  (style) => {
+    const recipe = planetRecipe(style, 348112);
+    const count = buildLayeredTerrain(recipe, 48, true);
+    const mesh = buildLayeredTerrain(recipe, 48);
+    for (const layer of ["terrain", "water", "lava", "ice", "spill"] as const) {
+      expect(count[layer].faces).toBe(mesh[layer].faces);
+      expect(count[layer].positions).toHaveLength(0);
+    }
+    expect(count.trees).toHaveLength(0);
+    expect(count.crystals).toHaveLength(0);
+  },
+);
+
+it("uses the authored turquoise shelf and forest tints without moving any terrain", () => {
+  const recipe = planetRecipe("temperate", 348112);
+  recipe.palette[3] = "ff00ff";
+  recipe.palette[7] = "ff00ff";
+  const tinted = buildLayeredTerrain(recipe, 32);
+  const base = buildLayeredTerrain(planetRecipe("temperate", 348112), 32);
+  for (const layer of ["terrain", "water"] as const) {
+    const { positions, colors } = tinted[layer];
+    expect(positions.length).toBe(base[layer].positions.length);
+    expect(positions.every((v, i) => v === base[layer].positions[i])).toBe(
+      true,
+    );
+    expect(
+      colors.some(
+        (r, i) =>
+          i % 4 === 0 && r > 0 && colors[i + 1] === 0 && colors[i + 2] === r,
+      ),
+    ).toBe(true);
+  }
 });

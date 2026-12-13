@@ -1,0 +1,700 @@
+"""Build the dashboard's metadata-only model catalogue. Pass --check to verify it."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from prepare_app import PUBLISHED_RUNTIME, _unpublished
+
+RUNTIME = ROOT / "assets/runtime"
+OUT = ROOT / "apps/dashboard/src/atlas/catalogue.json"
+CREW = "crew/study-v2-r002"
+TEMPLATE = "ship-study/template-authored-r001"
+COMPONENTS = "ship-components/r004"
+LOCAL = "ship-components/r005"
+OBJECTS = "ship-objects/r001"
+GRAMMAR = json.loads(
+    (ROOT / "packages/content/src/construction-grammar.v1.json").read_text()
+)
+DECK = GRAMMAR["deck"]
+HEADROOM = (DECK["wallTopTexels"] - DECK["floorTopTexels"]) / GRAMMAR["texelsPerMeter"]
+# Ships/Catalogue/Grid, Walls and Doors: machines must clear half the centred wall on each side.
+WALL_INSET = DECK["partitionTexels"] / (2 * GRAMMAR["texelsPerMeter"])
+EPS = 1e-5  # Single-precision POSITION values in metres.
+
+
+def published():
+    """Mirror prepare_app without depending on a prior dashboard build."""
+    files = set()
+    for entry in PUBLISHED_RUNTIME:
+        source = RUNTIME / entry
+        if not source.exists():
+            raise FileNotFoundError(source)
+        for path in source.rglob("*.glb") if source.is_dir() else [source]:
+            relative = path.relative_to(RUNTIME).as_posix()
+            if path.suffix == ".glb" and not _unpublished(relative):
+                files.add(relative)
+    return files
+
+
+def geometry(path, pin=None):
+    with path.open("rb") as stream:
+        magic, version, size, length, chunk = struct.unpack("<4sIII4s", stream.read(20))
+        if (magic, version, size, chunk) != (b"glTF", 2, path.stat().st_size, b"JSON"):
+            raise ValueError(f"Invalid GLB header: {path}")
+        doc = json.loads(stream.read(length))
+        if pin:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]:
+                raise ValueError(f"Asset pin mismatch: {path}")
+            length, chunk = struct.unpack("<I4s", stream.read(8))
+            if chunk != b"BIN\0":
+                raise ValueError(f"No geometry buffer: {path}")
+            measured, contact = measure(
+                doc, stream.read(length), pin.get("frame") == "face"
+            )
+            # Runtime manifests round bounds to four decimal places.
+            if any(
+                abs(round(a, 4) - b) > EPS
+                for actual, expected in zip(measured, pin["boundsM"])
+                for a, b in zip(actual, expected)
+            ):
+                raise ValueError(f"Bounds differ from pin: {path}")
+    triangles = 0
+    for mesh in doc.get("meshes", []):
+        for primitive in mesh["primitives"]:
+            count = doc["accessors"][
+                primitive.get("indices", primitive["attributes"]["POSITION"])
+            ]["count"]
+            mode = primitive.get("mode", 4)
+            if mode == 4:
+                triangles += count // 3
+            elif mode in (5, 6):
+                triangles += max(0, count - 2)
+    stats = dict(
+        triangles=triangles,
+        materials=sorted(
+            {
+                mat.get("name", f"Material {i + 1}")
+                for i, mat in enumerate(doc.get("materials", []))
+            }
+        ),
+    )
+    if pin:
+        if triangles != pin["triangles"]:
+            raise ValueError(f"Triangle count differs from pin: {path}")
+        stats["bounds"] = measured
+        stats["contact"] = contact
+    return stats
+
+
+def measure(doc, binary, face):
+    """Read actual, baked runtime vertices. Port empties carry no geometry."""
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+    contact = [0, 0]
+    # These exporters bake every transform into one static mesh. Refuse to
+    # silently mismeasure a future export with transforms or animated nodes.
+    for node in doc["nodes"]:
+        if ("mesh" in node or "children" in node) and (
+            {"matrix", "translation", "rotation", "scale", "skin"} & node.keys()
+        ):
+            raise ValueError("Grid audit requires baked local-frame geometry")
+    meshes = [n["mesh"] for n in doc["nodes"] if "mesh" in n]
+    if meshes != [0] or len(doc["meshes"]) != 1:
+        raise ValueError("Expected one static mesh for grid audit")
+    for primitive in doc["meshes"][0]["primitives"]:
+        a = doc["accessors"][primitive["attributes"]["POSITION"]]
+        view = doc["bufferViews"][a["bufferView"]]
+        if (a["componentType"], a["type"], view["buffer"]) != (
+            5126,
+            "VEC3",
+            0,
+        ) or "sparse" in a:
+            raise ValueError("Unsupported position accessor")
+        offset = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+        stride = view.get("byteStride", 12)
+        for index in range(a["count"]):
+            x, z, negative_y = struct.unpack_from(
+                "<3f", binary, offset + stride * index
+            )
+            if abs(negative_y if face else z) <= EPS:
+                contact[0] = max(contact[0], abs(x) * 2)
+                contact[1] = max(contact[1], abs(z if face else negative_y) * 2)
+            for axis, value in enumerate((x, -negative_y, z)):
+                if not math.isfinite(value):
+                    raise ValueError("Non-finite vertex")
+                lo[axis] = min(lo[axis], value)
+                hi[axis] = max(hi[axis], value)
+    return (lo, hi), contact
+
+
+def grid(mount, footprint, envelope, stats, *, inset=0):
+    """Primary socket, not site-specific clearance against a particular ship."""
+    width, depth = footprint
+    low, high = envelope
+    height = round(high[2] - low[2], 6)
+    result = dict(width=width, depth=depth, height=height, mount=mount)
+    bounds = stats.pop("bounds", None)
+    if not bounds:
+        return dict(result, fits=False, reason="No model to measure")
+    lo, hi = bounds
+    contact = stats.pop("contact")
+    result["measured"] = [round(b - a, 6) for a, b in zip(lo, hi)]
+    reasons = []
+    if any(a < l - EPS or b > h + EPS for a, b, l, h in zip(lo, hi, low, high)):
+        reasons.append("Model exceeds its mount envelope")
+    if mount in ("interior", "edge"):
+        if height > HEADROOM + EPS:
+            reasons.append(
+                f"Needs {height:g} m clearance, standard deck has {HEADROOM:g} m"
+            )
+        if mount == "interior":
+            if abs(lo[2]) > EPS:
+                reasons.append("Base is off the floor plane")
+            if any(
+                lo[i] < -size / 2 + inset - EPS or hi[i] > size / 2 - inset + EPS
+                for i, size in enumerate(footprint)
+            ):
+                reasons.append(
+                    f"Model enters the {inset:g} m wall margin"
+                    if inset
+                    else "Model extends beyond the floor allocation"
+                )
+        elif (
+            lo[0] < -width / 2 - EPS or hi[0] > width / 2 + EPS or lo[1] < -depth - EPS
+        ):
+            reasons.append("Model extends beyond the edge allocation")
+    # External models can extend past the socket. The catalog envelope
+    # includes those overhangs. Check contact at the primary mounting plane.
+    elif mount in ("face", "rear"):
+        if abs(hi[1]) > EPS:
+            reasons.append("Base is off the hull plane")
+    elif mount in ("top", "bottom"):
+        if abs(lo[2]) > EPS:
+            reasons.append("Base is off the hardpoint plane")
+    else:
+        raise ValueError(f"Unhandled mount {mount}")
+    if mount in ("face", "rear", "top", "bottom") and (
+        contact[0] > width + EPS or contact[1] > depth + EPS
+    ):
+        reasons.append(
+            f"Mount contact spans {contact[0]:g} × {contact[1]:g} m, beyond the socket"
+        )
+    result["fits"] = not reasons
+    if reasons:
+        result["reason"] = ". ".join(reasons)
+    return result
+
+
+def label(stem):
+    words = re.sub(r"(?<!\d)\.|\.(?!\d)|[-_@#]", " ", stem).strip()
+    return words.replace("  ", " ").capitalize()
+
+
+def components(public):
+    catalog = json.loads(
+        (ROOT / "packages/content/src/ship-components.v1.json").read_text()
+    )
+    local = json.loads((RUNTIME / LOCAL / "manifest.json").read_text())
+    pins = {m["id"]: m for m in local["components"]}
+    published_pins = {
+        m["id"]: m
+        for m in json.loads((RUNTIME / COMPONENTS / "manifest.json").read_text())[
+            "components"
+        ]
+    }
+    rows = []
+    for spec in catalog["components"]:
+        pin = None
+        key = spec["id"]
+        relative = f"{COMPONENTS}/{key}.glb"
+        row = dict(
+            id=key,
+            name=spec["name"],
+            group="Ship systems",
+            category=label(spec["family"]),
+            path=None,
+            triangles=0,
+            materials=[],
+        )
+        if relative in public:
+            pin = published_pins[key]
+            row.update(geometry(RUNTIME / relative, pin), path="/assets/" + relative)
+        elif key in pins:
+            pin = pins[key]
+            path = RUNTIME / LOCAL / f"{key}.glb"
+            row.update(
+                geometry(path, pin),
+                status="unpublished",
+                file=path.name,
+                sha256=pin["sha256"],
+            )
+        else:
+            row["status"] = "planned"
+        mount = spec["mount"]
+        if pin and pin["frame"] != mount["frame"]:
+            raise ValueError(f"Mount frame mismatch: {key}")
+        if any(type(c) is not int or c < 1 for c in mount["cells"]):
+            raise ValueError(f"Invalid socket footprint: {key}")
+        footprint = [cells * GRAMMAR["cellMeters"] for cells in mount["cells"]]
+        row["grid"] = grid(
+            mount["sockets"][0], footprint, mount["envelopeM"], row, inset=WALL_INSET
+        )
+        rows.append(row)
+    return rows
+
+
+def classify(path, crew):
+    family, revision = path.parts[:2]
+    stem = path.stem
+    kind = stem.split(".")[0]
+    name = label(stem)
+    parent = path.parent.name
+    if family == "crew":
+        if revision == "study-v2-r002":
+            if parent == "items":
+                item = crew["items"]["item." + stem]
+                category = {
+                    "tool": "Tools",
+                    "device": "Handheld devices",
+                    "worn": "Packs",
+                    "carry": "Supplies",
+                    "melee": "Hand equipment",
+                    "throw": "Deployables",
+                }.get(item["class"], "Firearms")
+                return "Equipment", category, item["label"]
+            if parent == revision:
+                return "Crew", "Character rigs", "Orion crew body"
+            category = {
+                "hair": "Hair",
+                "groom": "Hairstyles",
+                "headwear": "Headwear",
+                "outfits": "Clothing",
+                "armor": "Armor",
+            }[parent]
+            key, _, fit = stem.partition("@")
+            title = crew["parts"].get(key, {}).get("label", label(key))
+            variant = label(fit.removeprefix("all").lstrip("#"))
+            if kind == "facial":
+                category = "Facial hair"
+            return "Crew", category, title + (" · " + variant if variant else "")
+        if revision == "items":
+            return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
+        return (
+            "Crew",
+            {
+                "components": "Character components",
+                "armor-v1": "Armor modules",
+                "heads": "Heads and accessories",
+                "refit-r001": "Refit clothing",
+            }.get(revision, "Character rigs"),
+            name,
+        )
+    if family == "ship-study":
+        if revision == "template-authored-r001":
+            category = {
+                "wall": "Wall panels",
+                "roof": "Roof tiles",
+                "floor": "Floor tiles",
+                "hull": "Hull plating",
+            }.get(kind, "Frames and beams")
+            return "Structure", category, name
+        if parent in {
+            "bridge",
+            "quarters",
+            "workrooms",
+            "lounge",
+            "wallpanel",
+            "walls",
+            "wallbay",
+            "halfwall",
+            "post",
+            "doorbeam",
+            "threshold",
+            "floor",
+        }:
+            return (
+                "Interiors",
+                {
+                    "wallpanel": "Wall decorations",
+                    "wallbay": "Wall bays",
+                    "walls": "Bulkheads",
+                    "halfwall": "Half walls",
+                    "doorbeam": "Door frames",
+                    "workrooms": "Workstations",
+                }.get(parent, label(parent)),
+                name,
+            )
+        return (
+            "Structure",
+            "Wayfarer dorsal" if "dorsal" in revision else "Wayfarer hull",
+            name,
+        )
+    if family == "ship-objects":
+        return (
+            "Interiors",
+            "Storage" if kind == "cargo" else "Furniture",
+            label(stem.removeprefix("shipyard.equipment.")),
+        )
+    if family == "ship-logic":
+        return "Interiors", "Wall controls", name
+    if family in {"planets", "voxels"}:
+        return (
+            "Environment",
+            (
+                "Asteroids"
+                if family == "voxels"
+                else label(revision.split("-")[0]) + " terrain"
+            ),
+            name,
+        )
+    if family == "equipment":
+        return "Equipment", "Equipment models", name
+    if family == "ship-kit":
+        category = {
+            "hull": "Hull profiles",
+            "canopy": "Canopies",
+            "face": "Facades",
+            "cas": "Cassettes",
+            "int": "Partitions",
+            "roof": "Roof panels",
+            "deco": "Wall decorations",
+            "win": "Windows",
+        }.get(kind, "Structural fittings")
+        return "Interiors" if kind in ("deco", "int") else "Structure", category, name
+    if family in {"construction", "assembly"}:
+        variant = re.match(r"(join|span|corner)-([\da-f]{12})-q([1-4])$", stem)
+        if variant:
+            piece, key, turn = variant.groups()
+            title = {
+                "join": "Perimeter joins",
+                "span": "Wall spans",
+                "corner": "Corner joins",
+            }[piece]
+            return "Structure", title, f"{label(piece)} {key[:6].upper()} · {turn}"
+        title = label(re.sub(r"-r\d+.*", "", revision))
+        if "inset250" in revision:
+            title = label(re.sub(r"-r\d+.*", "", parent))
+        return (
+            "Structure",
+            "Construction · " + title,
+            title + " kit" if name == "Kit" else name,
+        )
+    if family in {"ship-access", "wayfarer-access", "hull-access"}:
+        return "Structure", label(family), name
+    raise ValueError(f"Unclassified asset {path}")
+
+
+def include(path):
+    # Use the active heads, newest body study and full-detail visual meshes.
+    if path.startswith(
+        (
+            "ship-components/",
+            "crew/study-v2-r001/",
+            "crew/heads/refinement-",
+            "construction/boundary-r001/",
+        )
+    ):
+        return False
+    if re.search(
+        r"\.lod\d+\.glb$|_far\.glb$|/anim/|/armed-actions\.glb$|/equipment-review\.glb$",
+        path,
+    ):
+        return False
+    # The dorsal study repeats some of the complete ship's original GLBs.
+    if path.startswith("ship-study/wayfarer-dorsal-"):
+        original = RUNTIME / path.replace("wayfarer-dorsal-", "wayfarer-authored-")
+        if (
+            original.is_file()
+            and original.read_bytes() == (RUNTIME / path).read_bytes()
+        ):
+            return False
+    return True
+
+
+def icon_path(path, crew):
+    if path.parts[0] == "equipment":
+        return f"equipment/icons/{path.stem}.png"
+    if path.parent.as_posix() == CREW + "/items":
+        key = crew["items"]["item." + path.stem].get("live_id")
+        if key:
+            return f"crew/items/r001/icons/{key}.png"
+    if path.parent.as_posix() == "crew/items/r001":
+        return f"crew/items/r001/icons/{path.stem}.png"
+
+
+def build():
+    public = published()
+    crew = json.loads((RUNTIME / CREW / "crew-manifest.json").read_text())
+    pieces = json.loads((RUNTIME / TEMPLATE / "manifest.json").read_text())["pieces"]
+    kit = {f"{TEMPLATE}/{piece['file']}": piece["id"] for piece in pieces}
+    rows = components(public)
+    sockets = {
+        key: size
+        for room in GRAMMAR["roomTypes"].values()
+        for key, *size in room["sockets"]
+    }
+    objects = {
+        item["designId"]: item
+        for item in json.loads((RUNTIME / OBJECTS / "manifest.json").read_text())[
+            "objects"
+        ]
+    }
+    for relative in sorted(filter(include, public)):
+        path = Path(relative)
+        pin = objects[path.stem] if relative.startswith(OBJECTS + "/") else None
+        stats = geometry(RUNTIME / path, pin)
+        if pin:
+            size = sockets[path.stem]
+            if size != pin["sizeTexels"]:
+                raise ValueError(f"Room socket mismatch: {path.stem}")
+            w, d, h = [axis / GRAMMAR["texelsPerMeter"] for axis in size]
+            envelope = [[-w / 2, -d / 2, 0], [w / 2, d / 2, h]]
+            stats["grid"] = grid("interior", [w, d], envelope, stats)
+        if not stats["triangles"]:
+            continue
+        group, category, name = classify(path, crew)
+        row = dict(
+            id=kit.get(relative, relative[:-4]),
+            name=name,
+            group=group,
+            category=category,
+            path="/assets/" + relative,
+            **stats,
+        )
+        if relative in kit:
+            row["kitId"] = kit[relative]
+        icon = icon_path(path, crew)
+        if icon and (RUNTIME / icon).is_file() and not _unpublished(icon):
+            row["icon"] = "/assets/" + icon
+        rows.append(row)
+    paths = {row["path"] for row in rows if row["path"]}
+    assert len({row["id"] for row in rows}) == len(rows)
+    assert all(p.removeprefix("/assets/") in public for p in paths)
+    required = {
+        p
+        for p in public
+        if p.startswith(
+            (COMPONENTS, "ship-objects/", TEMPLATE, CREW + "/parts/", CREW + "/items/")
+        )
+        and ".lod" not in p
+    }
+    assert not required.difference(p.removeprefix("/assets/") for p in paths)
+    assert {r["kitId"] for r in rows if "kitId" in r} == set(kit.values())
+    return rows
+
+
+REQUIREMENTS = OUT.with_name("requirements.json")
+WIKI = "Ships/Catalogue/"
+
+
+def read_catalogue(page):
+    request = Request(
+        "http://127.0.0.1:3312/mcp",
+        data=json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "method": "tools/call",
+                "id": 1,
+                "params": {"name": "read_page", "arguments": {"name": WIKI + page}},
+            }
+        ).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    with urlopen(request, timeout=15) as response:
+        result = json.load(response)["result"]
+    return json.loads(result["content"][0]["text"])["content"]
+
+
+def existing_ids(rows):
+    pins = json.loads(
+        (OUT.parent.parent / "shipyard/prefab/orbital-kit.json").read_text()
+    )
+    return {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+
+
+def requirements(rows):
+    """Only named catalogue gaps. Room stamps are assemblies, not new single meshes."""
+    existing = existing_ids(rows)
+    planned = []
+
+    def add(page, key, title, group, category, **metadata):
+        if key not in existing:
+            planned.append(
+                dict(
+                    id=key,
+                    name=title,
+                    group=group,
+                    category=category,
+                    path=None,
+                    triangles=0,
+                    materials=[],
+                    status="planned",
+                    wiki=WIKI + page,
+                    **metadata,
+                )
+            )
+
+    for page, expected in (("Machines", 67), ("Mounts and Doors", 109), ("Rooms", 53)):
+        keys = set()
+        section = ""
+        for line in read_catalogue(page).splitlines():
+            if line.startswith("## "):
+                section = line[3:]
+            match = re.match(r"^\| (.+?) `([a-z0-9.-]+)` \|", line)
+            if not match:
+                continue
+            title, key = match.groups()
+            keys.add(key)
+            if page == "Rooms":
+                add(page, key, title, "Interiors", "Room stamps · " + section)
+            else:
+                add(page, key, title, "Ship systems", section)
+        if len(keys) != expected:
+            raise ValueError(f"Review changed {page} catalogue ({len(keys)} IDs)")
+
+    # Only the fixtures explicitly identified as missing, not every stand-in.
+    page = "Room Layouts"
+    for line in read_catalogue(page).splitlines():
+        if line.startswith("|") and "**new model needed**" in line:
+            title = line.split("|")[1].strip()
+            add(
+                page,
+                "fixture." + title.lower().replace(" ", "-"),
+                title,
+                "Interiors",
+                "Room fixtures",
+            )
+
+    page = "Cargo"
+    cargo = read_catalogue(page)
+    for line in cargo.split("## Containers")[1].split("## Stacking")[0].splitlines():
+        if line.startswith("| ") and "×" in line:
+            title, size = (s.strip() for s in line.split("|")[1:3])
+            w, d, h = (float(dimension) for dimension in size.split("×"))
+            add(
+                page,
+                "grid." + title.lower().replace(" ", "-"),
+                f"{title} · {size} m",
+                "Interiors",
+                "Grid cargo",
+                grid=dict(
+                    width=w,
+                    depth=d,
+                    height=h,
+                    mount="cargo",
+                    fits=False,
+                    reason="No model to measure",
+                ),
+            )
+    for mark in re.findall(r"^\| Mark (\d+) \|", cargo, re.MULTILINE):
+        add(
+            page,
+            "personal-tractor." + mark,
+            "Personal tractor beam Mk " + mark,
+            "Equipment",
+            "Cargo tools",
+        )
+
+    # The reference comparison mixes individual assets, missing screen programmes,
+    # scenery already in the game and alternative finishes. Keep discrete models only.
+    page = "Fixtures, Motion and Art Rules"
+    reference = (
+        read_catalogue(page)
+        .split("## The reference sheet against the catalogue")[1]
+        .lower()
+    )
+    for group, category, names in (
+        ("Interiors", "Crew facilities", ("Food dispenser", "Vending machine")),
+        ("Interiors", "Lighting and decor", ("Warning light", "Hologram projector")),
+        ("Structure", "Doors", ("Blast door",)),
+        (
+            "Structure",
+            "Wall fittings",
+            ("Large window", "Reinforced wall", "Utility wall", "Piped wall"),
+        ),
+        ("Ship systems", "Sensors", ("Sensor dome", "Directional antenna")),
+        ("Ship systems", "Utility", ("Cloaking unit", "EMP emitter")),
+    ):
+        for title in names:
+            if title.lower().split()[0] not in reference:
+                raise ValueError(f"Reconcile wiki reference for {title}")
+            add(
+                page,
+                "reference." + title.lower().replace(" ", "-"),
+                title,
+                group,
+                category,
+            )
+    return planned
+
+
+def verify_requirements(rows, planned):
+    keys = {r["id"] for r in planned}
+    assert len(keys) == len(planned) and keys.isdisjoint(existing_ids(rows))
+    groups = {r["group"] for r in rows}
+    assert all(
+        r["status"] == "planned"
+        and r["path"] is None
+        and r["triangles"] == 0
+        and r["materials"] == []
+        and r["wiki"].startswith(WIKI)
+        and r["group"] in groups
+        and r["name"]
+        and r["category"]
+        for r in planned
+    )
+    counts = Counter(r["wiki"] for r in planned)
+    assert counts[WIKI + "Machines"] + counts[WIKI + "Mounts and Doors"] == 44
+    assert counts[WIKI + "Rooms"] == 53 and counts[WIKI + "Room Layouts"] == 18
+
+
+def save(path, rows, check):
+    text = subprocess.run(
+        [ROOT / "node_modules/.bin/prettier", "--stdin-filepath", path],
+        input=json.dumps(rows, ensure_ascii=False, indent=2),
+        text=True,
+        check=True,
+        capture_output=True,
+        cwd=ROOT,
+    ).stdout
+    if check:
+        if path.read_text() != text:
+            sys.exit(
+                f"Stale {path.name}. Run python3 scripts/art_library/orbital_catalogue.py --wiki"
+            )
+    else:
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+    print(path.name, len(rows), Counter(row["group"] for row in rows))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--wiki",
+        action="store_true",
+        help="Refresh planned entries through Sidereal wiki MCP",
+    )
+    args = parser.parse_args()
+    rows = build()
+    if args.check or args.wiki:
+        planned = (
+            requirements(rows) if args.wiki else json.loads(REQUIREMENTS.read_text())
+        )
+        verify_requirements(rows, planned)
+        save(REQUIREMENTS, planned, args.check)
+    save(OUT, rows, args.check)

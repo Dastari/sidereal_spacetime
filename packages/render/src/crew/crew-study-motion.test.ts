@@ -1,0 +1,210 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
+import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { createVoxelCrewVisual } from "./voxel-crew";
+import { createVoxelHeldItem } from "./voxel-held-item";
+import { studyStridePhase, studyTravelClip } from "./voxel-crew-clips";
+import { studyCrewPalette } from "./crew-study-materials";
+import { createRemoteCrewMotion } from "./remote-crew-motion";
+
+const bytes = (file: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        "../../../../assets/runtime/crew/" +
+          crewStudyUrl(file).split("/assets/crew/")[1],
+        import.meta.url,
+      ),
+    ),
+  );
+
+const move = { moving: true, seated: false, combat: true };
+const eva = {
+  phase: "free",
+  walking: false,
+  cycling: false,
+  turn: 0,
+  forward: 0,
+  strafe: 0,
+} as const;
+
+describe("study rig movement", () => {
+  it("keeps authored plate, cloth and lamp contrasts unless an explicit player color overrides them", () => {
+    const plate = CREW_STUDY.parts["armor.chest.t3"].palette;
+    const gloves = CREW_STUDY.parts["gloves.heavy"].palette;
+    const look = { outfit: "marine" as const, hair: "#901020" };
+    expect(studyCrewPalette(look, plate)).toMatchObject({
+      ...plate,
+      hair: look.hair,
+    });
+    expect(studyCrewPalette(look, gloves)).toMatchObject(gloves);
+    expect(
+      studyCrewPalette({ ...look, suit: "#334455", light: "#22ffff" }, plate),
+    ).toMatchObject({
+      suit_primary: "#334455",
+      emit: "#22ffff",
+      emit_b: "#22ffff",
+      dark: plate.dark,
+    });
+  });
+
+  it("uses admitted travel relative to facing, with hysteresis around diagonals", () => {
+    const motion = createRemoteCrewMotion(0);
+    motion.push(0, 0, 0, 0);
+    motion.push(50, 0.1, 0, 0);
+    const { travelYaw } = motion.sample(25, {
+      seated: false,
+      dead: false,
+      aimActive: true,
+      aimAngle: 0,
+      seatFacing: 0,
+    });
+    expect(studyTravelClip("walk", { ...move, travelYaw })).toBe("strafe_left");
+    expect(studyTravelClip("run", { ...move, travelYaw: -Math.PI / 2 })).toBe(
+      "run_strafe_right",
+    );
+    expect(
+      studyTravelClip("crouch_walk", { ...move, travelYaw: Math.PI }),
+    ).toBe("crouch_walk_back");
+    const diagonal = { ...move, travelYaw: Math.PI / 4 };
+    expect(studyTravelClip("walk", diagonal, "walk")).toBe("walk");
+    expect(studyTravelClip("walk", diagonal, "strafe_left")).toBe(
+      "strafe_left",
+    );
+    expect(
+      studyTravelClip("death", {
+        ...move,
+        dead: true,
+        eva: { ...eva, strafe: 1 },
+      }),
+    ).toBe("death");
+    expect(studyTravelClip("sit_idle", { ...move, travelYaw })).toBe(
+      "sit_idle",
+    );
+  });
+
+  it("aligns right-foot contact to the source animation events across gait and direction changes", () => {
+    const { clips } = JSON.parse(
+      new TextDecoder().decode(bytes("anim/clips.json")),
+    );
+    let checked = 0;
+    for (const clip of clips) {
+      const phase = studyStridePhase(
+        "walk",
+        clip.name as VoxelCrewAction,
+        2 / 14,
+      );
+      if (phase === undefined) continue;
+      const contact = clip.events.find((e: { side: string }) => e.side === "R");
+      expect(phase * clip.frames, clip.name).toBeCloseTo(contact.frame);
+      checked++;
+    }
+    expect(checked).toBe(12);
+  });
+
+  it("plays layered lateral travel and keeps the support hand on the moving item's authored socket only during contact windows", async () => {
+    const engine = new NullEngine();
+    engine.getDeltaTime = () => 16;
+    const scene = new Scene(engine);
+    scene.useConstantAnimationDeltaTime = true;
+    scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+    const crew = await createVoxelCrewVisual(
+      scene,
+      new TransformNode("ship", scene),
+      bytes(CREW_STUDY.body.file),
+      { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+    );
+    const held = createVoxelHeldItem(scene, crew, {
+      instant: () => true,
+      loadVisual: (s, parent, id, options) =>
+        createVoxelItemVisual(s, parent, id, {
+          ...options,
+          source: bytes(CREW_STUDY.items["item." + id].files.lod0.file),
+        }),
+    });
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) scene.render();
+    };
+    try {
+      held.set("rifle");
+      await vi.waitFor(() => expect(held.phase).toBe("held"));
+      crew.update({ ...move, travelYaw: Math.PI / 2 });
+      frames(30);
+      expect(crew.activeClips).toEqual([
+        "rifle.aim:upper",
+        "strafe_left:lower",
+      ]);
+      expect(crew.supportActive).toBe(true);
+      // Measure the lower foot in the actual converted GLB's model frame.
+      crew.setFootIk(false);
+      let previous: Vector3[] | undefined;
+      const stance: number[] = [];
+      for (let i = 0; i < 48; i++) {
+        scene.render();
+        const feet = ["foot.L", "foot.R"].map((id) =>
+          crew.joints.get(id)!.computeWorldMatrix(true).getTranslation(),
+        );
+        const idx = feet[0].y < feet[1].y ? 0 : 1;
+        if (previous && Math.max(feet[idx].y, previous[idx].y) < 0.105)
+          stance.push((feet[idx].x - previous[idx].x) / 0.016);
+        previous = feet;
+      }
+      stance.sort((a, b) => a - b);
+      expect(stance.length).toBeGreaterThan(8);
+      expect(stance[Math.floor(stance.length / 2)]).toBeCloseTo(-2.5, 0);
+      crew.setFootIk(true);
+      expect(crew.supportError).toBeLessThan(0.002);
+      const left = crew.joints.get("prop.L")!;
+      const right = crew.joints.get("prop.R")!;
+      const relative = () =>
+        left
+          .computeWorldMatrix(true)
+          .multiply(right.computeWorldMatrix(true).clone().invert())
+          .getTranslation();
+      const original = relative();
+      const socket = held.visual!.supportTarget!;
+      socket.position.x += 0.012;
+      frames(2);
+      expect(relative().x - original.x).toBeCloseTo(0.012, 3);
+      expect(crew.supportError).toBeLessThan(0.002);
+      socket.position.x -= 0.012;
+      expect(held.reload()).toBe(true);
+      frames(22);
+      expect(crew.supportActive).toBe(false);
+      frames(68);
+      expect(crew.supportActive).toBe(true);
+      frames(30);
+      expect(crew.supportError).toBeLessThan(0.002);
+      for (const [strafe, forward, clip] of [
+        [1, 0, "ZeroG_Thrust_Left"],
+        [-1, 0, "ZeroG_Thrust_Right"],
+        [0, -1, "ZeroG_Thrust_Back"],
+        [0, 1, "ZeroG_Flight"],
+      ] as const) {
+        crew.update({ ...move, eva: { ...eva, strafe, forward } });
+        frames(20);
+        expect(crew.activeClips).toEqual([clip]);
+        expect(crew.supportActive).toBe(false);
+      }
+      crew.update({
+        ...move,
+        eva: { ...eva, phase: "maglocked", walking: true },
+      });
+      expect(crew.activeClips).toEqual(["Maglock_Walk"]);
+      crew.update({ ...move, seated: true });
+      expect(crew.activeClips).toEqual(["sit_idle"]);
+    } finally {
+      held.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  }, 30000);
+});

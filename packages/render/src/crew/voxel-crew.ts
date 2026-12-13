@@ -12,7 +12,7 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import "@babylonjs/loaders/glTF";
 import {
@@ -50,6 +50,8 @@ import {
 } from "./voxel-crew-regions";
 import {
   selectVoxelCrewLayers,
+  studyTravelClip,
+  studyStridePhase,
   voxelCrewActionLayer,
   voxelCrewBlendDuration,
   voxelCrewLoops,
@@ -58,6 +60,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
   instantiateSharedCrewBody,
@@ -246,6 +249,11 @@ export async function createVoxelCrewVisual(
   // support-hand IK: after animations, pin socket.hand.L onto the held item's support socket
   let supportTarget: TransformNode | null = null;
   let supportError = 0;
+  let gripping = false;
+  const gripScratch = new Matrix();
+  const gripGoal = new Matrix();
+  let gripDriver: Track | undefined;
+  let gripClip: VoxelCrewAction | undefined;
   const rigRoot = nodes.get("crew_rig") ?? visual;
   // foot planting on the deck (presentation only): ground clamp + stance lock in the ship frame
   const legChain = (side: "L" | "R") =>
@@ -322,19 +330,59 @@ export async function createVoxelCrewVisual(
         footPlanting.step(dt, footSettleS === 0);
       } else footPlanting.reset();
     }
+    gripping = false;
+    supportError = 0;
     if (!supportTarget || !joints.get("upper_arm.L")) return;
-    supportError = solveTwoBone(
-      {
-        root: rigRoot,
-        upper: joints.get("upper_arm.L")!,
-        lower: joints.get("forearm.L")!,
-        end: joints.get("hand.L")!,
-        effector:
-          (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
-          joints.get("hand.L")!,
-      },
-      supportTarget.computeWorldMatrix(true),
-    );
+    if (study) {
+      const item = joints.get("prop.R");
+      const hand = joints.get("prop.L");
+      if (
+        !item ||
+        !hand ||
+        !gripClip ||
+        !gripDriver ||
+        !studyGripWorld(
+          CREW_STUDY.clips[gripClip],
+          gripDriver.group,
+          item,
+          supportTarget,
+          gripScratch,
+          gripGoal,
+        )
+      )
+        return;
+      gripping = true;
+      // Keep authored motion as the starting point of a blend. Once settled,
+      // skip the expensive solve when the baked grip is already on target.
+      const current = hand.computeWorldMatrix(true);
+      supportError = Vector3.Distance(
+        current.getTranslation(),
+        gripGoal.getTranslation(),
+      );
+      if (supportError < 0.00025) return;
+      if (gripDriver.weight < 1) {
+        Matrix.DecomposeLerpToRef(
+          current,
+          gripGoal,
+          gripDriver.weight,
+          gripScratch,
+        );
+        gripGoal.copyFrom(gripScratch);
+      }
+    }
+    supportError =
+      solveTwoBone(
+        {
+          root: rigRoot,
+          upper: joints.get("upper_arm.L")!,
+          lower: joints.get("forearm.L")!,
+          end: joints.get("hand.L")!,
+          effector:
+            (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
+            joints.get("hand.L")!,
+        },
+        study ? gripGoal : supportTarget.computeWorldMatrix(true),
+      ) * modelScale;
   });
   /**
    * Attach a part container exported with a copy of crew_rig (rigid per-bone skin): its skeleton
@@ -435,7 +483,24 @@ export async function createVoxelCrewVisual(
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
       if (fresh || w.restart || (w.loop && !g.isPlaying)) {
         g.start(w.loop, w.speed, g.from, g.to);
+        if (study && fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
+          const previous = tracks.get(footPoseKey)?.group;
+          const at = previous?.animatables[0]?.masterFrame;
+          if (previous && at !== undefined && previous.to > previous.from) {
+            const phase = studyStridePhase(
+              footPoseKey.split("|")[0] as VoxelCrewAction,
+              w.clip,
+              (at - previous.from) / (previous.to - previous.from),
+            );
+            if (phase !== undefined)
+              g.goToFrame(g.from + phase * (g.to - g.from));
+          }
+        }
         g.setWeightForAllAnimatables(t.weight);
+      }
+      if (study && w.mask !== "lower") {
+        gripDriver = t;
+        gripClip = w.clip;
       }
       g.speedRatio = w.speed;
       if (reducedMotion) {
@@ -505,7 +570,8 @@ export async function createVoxelCrewVisual(
   const armedLoops = (clip: string) =>
     /\.(idle_armed|walk_armed|run_armed|aim)$/.test(clip);
   const loops = (clip: VoxelCrewAction) =>
-    clip.includes(".") ? armedLoops(clip) : voxelCrewLoops(clip);
+    (study ? CREW_STUDY.clips[clip]?.loop : undefined) ??
+    (clip.includes(".") ? armedLoops(clip) : voxelCrewLoops(clip));
   let outfit: VoxelCrewOutfit = { ...VOXEL_CREW_DEFAULT_OUTFIT };
   // Review harnesses may force a layer; the game derives the outfit from equipment.
   let outfitOverride: Partial<VoxelCrewOutfit> = {};
@@ -652,7 +718,17 @@ export async function createVoxelCrewVisual(
       motion,
       fallback === "pistol" || fallback === "rifle" ? fallback : "none",
     );
+    const previous = layers && ("full" in layers ? layers.full : layers.lower);
     layers = selectVoxelCrewLayers(motion, weapon);
+    if (study) {
+      const base = "full" in layers ? layers.full : layers.lower;
+      const travel = studyTravelClip(base, motion, previous);
+      if (travel !== base && hasClip(travel)) {
+        if ("full" in layers) layers.full = travel;
+        else layers.lower = travel;
+        layers.speedRatio = voxelCrewSpeedRatio(travel, motion);
+      }
+    }
     if (
       armedClass &&
       !motion.eva &&
@@ -882,7 +958,10 @@ export async function createVoxelCrewVisual(
      */
     setSupportTarget(target: TransformNode | null) {
       supportTarget = target;
-      if (!target) supportError = 0;
+      if (!target) {
+        supportError = 0;
+        gripping = false;
+      }
     },
     /** Exact authored support relative to the standing floor; never writes actor state. */
     setSeatContact(
@@ -910,7 +989,7 @@ export async function createVoxelCrewVisual(
     },
     /** Whether a held item currently owns the support-hand target (review diagnostics). */
     get supportActive() {
-      return supportTarget !== null;
+      return study ? gripping : supportTarget !== null;
     },
     /** Remaining support-hand error (m) from the last solve (0 when the grip is reachable). */
     get supportError() {

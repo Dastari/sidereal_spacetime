@@ -29,7 +29,7 @@ type Crew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 type Attachment = {
   id: string;
   covers: string[];
-  recolor(colors: Record<string, string>): void;
+  recolor(): void;
   stow(on: boolean): void;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
@@ -49,7 +49,6 @@ export function createStudyCrewOutfit(
   let disposed = false;
   let pending = 0;
   let appearance: CrewAppearance = {};
-  let currentPalette: Record<string, string> = {};
   let paletteKey = "";
   let hairState = "stand";
   let seated = false;
@@ -116,7 +115,7 @@ export function createStudyCrewOutfit(
           ])
         : "";
     if ((wanted.get(slot) ?? "") === key) {
-      if (recolor) active.get(slot)?.recolor(currentPalette);
+      if (recolor) active.get(slot)?.recolor();
       return;
     }
     wanted.set(slot, key);
@@ -172,7 +171,7 @@ export function createStudyCrewOutfit(
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
           container.materials,
-          currentPalette,
+          studyCrewPalette(appearance, part.palette),
           part.families,
         );
         const covers = request.regions
@@ -193,8 +192,8 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
-          recolor(colors: Record<string, string>) {
-            registry.setPalette(colors);
+          recolor() {
+            registry.setPalette(studyCrewPalette(appearance, part.palette));
           },
           stow(on: boolean) {
             meshes.forEach((mesh, i) => mesh.setEnabled(!on && enabled[i]));
@@ -309,13 +308,22 @@ export function createStudyCrewOutfit(
       const id = `facial.${facial === "moustache" ? "moustache" : facial}`;
       if (CREW_STUDY.parts[id]) requests.set("facial", { id, mode: "full" });
     }
-    const colors = studyCrewPalette(next);
-    const nextPaletteKey = JSON.stringify(colors);
+    // Omitted and explicit role-default values differ: clearing a custom
+    // swatch restores each part's palette, even when the swatch matched the role.
+    const nextPaletteKey = JSON.stringify([
+      next.outfit,
+      next.suit,
+      next.trim,
+      next.insignia,
+      next.accent,
+      next.light,
+      next.visor,
+      next.skin,
+      next.hair,
+      next.eyes,
+    ]);
     const recolor = paletteKey !== nextPaletteKey;
-    if (recolor) {
-      currentPalette = colors;
-      paletteKey = nextPaletteKey;
-    }
+    paletteKey = nextPaletteKey;
     for (const slot of new Set([...wanted.keys(), ...requests.keys()]))
       sync(slot, requests.get(slot), female, recolor);
     if (recolor) options.onChange?.();

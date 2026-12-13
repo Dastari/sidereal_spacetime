@@ -130,6 +130,8 @@ function Card({
   );
 }
 
+import { orbitalDemo } from "./orbital-demo";
+
 export function PrefabLibrary({
   store,
   catalog,
@@ -165,6 +167,13 @@ export function PrefabLibrary({
             or start a new hull.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => store.duplicate(orbitalDemo())}
+          title="Create a local, editable two-deck study"
+        >
+          New Wayfarer study
+        </button>
       </header>
       {(store.error || message) && (
         <div className="layout-alert" role="alert">

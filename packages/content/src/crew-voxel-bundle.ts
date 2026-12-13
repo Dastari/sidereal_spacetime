@@ -86,7 +86,13 @@ export const VOXEL_CREW_EVA_ACTIONS = [
 export type VoxelCrewAction =
   | (typeof VOXEL_CREW_ACTIONS)[number]
   | (typeof VOXEL_CREW_EXTRA_ACTIONS)[number]
-  | (typeof VOXEL_CREW_EVA_ACTIONS)[number];
+  | (typeof VOXEL_CREW_EVA_ACTIONS)[number]
+  // Additional loops in the study rig, absent from the legacy action sheet.
+  | "walk_back"
+  | "run_back"
+  | "crouch_walk_back"
+  | `${"" | "run_" | "crouch_"}strafe_${"left" | "right"}`
+  | `ZeroG_Thrust_${"Back" | "Left" | "Right"}`;
 /** Clip played while an EVA clip is missing from the loaded bundle. */
 export const VOXEL_CREW_CLIP_FALLBACK: Partial<
   Record<VoxelCrewAction, VoxelCrewAction>

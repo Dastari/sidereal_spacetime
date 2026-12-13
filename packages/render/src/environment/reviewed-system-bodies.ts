@@ -4,18 +4,21 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { Plane } from "@babylonjs/core/Maths/math.plane";
-import { planetRecipe, planetEffects } from "../../../content/src/environment";
+import { planetRecipe, planetEffects } from "@sidereal/content/environment";
 import { reviewedNativePlanet } from "./reviewed-native-planet-catalog";
 import {
   createReviewedPlanetRuntime,
   type ReviewedPlanetRuntime,
 } from "./reviewed-native/runtime";
 import { createYellowStarRuntime } from "./yellow-star-runtime";
-import { createPlanetAtmosphere } from "./planet-atmosphere";
+import {
+  createPlanetAtmosphere,
+  planetAirColor,
+  nativeAirRadius,
+} from "./planet-atmosphere";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
 import { bodyWithinRenderRange } from "./body-visibility";
@@ -44,18 +47,6 @@ type Entry = {
   glowMeshCount?: number;
 };
 const MAX_RETAINED = 3;
-const colors = {
-  temperate: "#86cfff",
-  ocean: "#86cfff",
-  desert: "#f5aa62",
-  rock: "#a5a2c6",
-  ice: "#64d6ff",
-  volcanic: "#ff7429",
-  toxic: "#b8e943",
-  gas: "#a677ff",
-  crystal: "#da65ff",
-  moon: "#a5a2c6",
-};
 export const isReviewedSystemBody = (
   body: Pick<SpaceBodyState, "appearance">,
 ) =>
@@ -70,7 +61,10 @@ export function createReviewedSystemBodies(
   worker: ReturnType<typeof createPlanetWorkerClient>,
   shadows: ReturnType<typeof createPlanetShadows>,
   glow: GlowLayer,
-  options: { shareTemperateInvariantBanks?: boolean } = {},
+  options: {
+    shareTemperateInvariantBanks?: boolean;
+    lightDirection?: Vector3;
+  } = {},
 ) {
   const entries = new Map<string, Entry>();
   const distantStars = new Map<string, ReturnType<typeof createDistantStar>>();
@@ -143,9 +137,10 @@ export function createReviewedSystemBodies(
         atmosphere = createPlanetAtmosphere(
           scene,
           body.id + ":atmosphere",
-          1,
-          Color3.FromHexString(colors[descriptor.style]),
+          nativeAirRadius(descriptor.layout),
+          planetAirColor(descriptor.style),
           planetEffects(recipe).atmosphere,
+          options.lightDirection,
         );
         atmosphere.mesh.parent = planet.root;
         atmosphere.mesh.metadata = {

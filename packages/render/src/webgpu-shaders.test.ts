@@ -142,8 +142,11 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       name.endsWith("Fragment"),
     );
     expect(fragments.length).toBeGreaterThanOrEqual(7);
-    for (const [name, source] of fragments)
-      environmentMaterial(scene, name, source, name !== "skyFragment");
+    for (const [name, source] of fragments) {
+      if (name === "planetHaloFragment")
+        createPlanetAtmosphere(scene, name, 1, Color3.White(), 1);
+      else environmentMaterial(scene, name, source, name !== "skyFragment");
+    }
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "environment shaders");
     expect(modules).toBeGreaterThanOrEqual(fragments.length * 2);

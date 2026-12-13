@@ -1,0 +1,568 @@
+.atlas {
+  --ink: #e8eff9;
+  --secondary: #9bacc3;
+  --edge: #253347;
+  --blue: #71ddff;
+  --surface: #101b2b;
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr) clamp(330px, 30vw, 550px);
+  grid-template-rows: 70px minmax(0, 1fr);
+  background: #0b121f;
+  color: var(--ink);
+  font:
+    500 15px Barlow,
+    sans-serif;
+  overflow: auto;
+}
+.atlas svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.atlas
+  :is(
+    header,
+    button,
+    a,
+    .at-toolbar,
+    .at-row,
+    .at-search,
+    footer,
+    summary,
+    .at-original
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.atlas header {
+  grid-column: 1/-1;
+  padding: 0 25px;
+  background: #0e1827;
+  border-bottom: 1px solid var(--edge);
+  gap: 15px;
+}
+.atlas header > svg {
+  color: var(--blue);
+  width: 30px;
+  height: 30px;
+}
+.atlas h1 {
+  font:
+    600 28px "Barlow Condensed",
+    sans-serif;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.atlas h2 {
+  font:
+    600 23px Barlow,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.atlas h3 {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font:
+    600 12px Barlow,
+    sans-serif;
+  color: var(--secondary);
+}
+.atlas a {
+  color: var(--blue);
+  text-decoration: none;
+}
+.atlas a:hover {
+  text-decoration: underline;
+}
+.atlas button,
+.atlas select,
+.at-search {
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  padding: 9px 11px;
+  min-width: 0;
+}
+.atlas button:hover:not(:disabled) {
+  background-color: #1a3047;
+}
+.atlas .at-load,
+.atlas select,
+.at-search {
+  border: 1px solid #304157;
+  background: #111f30;
+}
+.atlas .at-load {
+  color: var(--blue);
+  white-space: nowrap;
+}
+.at-search {
+  margin-left: auto;
+  color: var(--secondary);
+  width: min(34vw, 520px);
+  background: #0a1421;
+}
+.at-search input {
+  background: none;
+  border: none;
+  color: var(--ink);
+  width: 100%;
+  outline: 0;
+  min-width: 0;
+}
+.at-search:focus-within {
+  outline: 1px solid var(--blue);
+}
+.at-search input::placeholder {
+  color: var(--secondary);
+}
+.atlas nav,
+.atlas aside {
+  background: #0e1725;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.atlas nav {
+  border-right: 1px solid var(--edge);
+  padding: 0 12px;
+}
+.atlas nav h3 {
+  margin: 28px 11px 14px;
+}
+.atlas nav button {
+  width: 100%;
+  text-align: left;
+  margin: 3px 0;
+  font-size: 15px;
+  height: 39px;
+  color: #c2cee0;
+}
+.atlas nav button[aria-pressed="true"] {
+  color: var(--blue);
+  background: #16344b;
+}
+.atlas small {
+  font:
+    500 13px Barlow,
+    sans-serif;
+  color: var(--secondary);
+}
+.atlas nav small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.atlas i {
+  display: inline-block;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: #8393ad;
+  margin: 0 5px;
+}
+.atlas i[data-kind="Published"] {
+  background: #70dcb0;
+}
+.atlas i[data-kind="Local file"] {
+  background: #eeb676;
+}
+.atlas i[data-kind="Loaded"],
+.atlas i[data-kind="Orbital"] {
+  background: var(--blue);
+}
+.at-links {
+  border-top: 1px solid var(--edge);
+  margin: 24px 0;
+  padding: 16px 10px;
+  display: grid;
+  gap: 14px;
+}
+.at-links a {
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: 14px;
+}
+.at-library {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+  padding: 20px clamp(14px, 1.7vw, 32px) 10px;
+}
+.at-toolbar,
+.at-row {
+  justify-content: space-between;
+}
+.at-toolbar select {
+  max-width: 50%;
+  font-size: 14px;
+}
+.at-toolbar small {
+  font-size: 16px;
+  margin-left: 6px;
+}
+.at-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(155px, 1fr));
+  gap: 13px;
+  min-height: 495px;
+}
+.atlas .at-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: var(--surface);
+  padding: 0;
+  gap: 0;
+  border: 1px solid #28354a;
+  border-radius: 9px;
+  text-align: left;
+  overflow: hidden;
+}
+.atlas .at-grid button:hover {
+  border-color: #608098;
+}
+.atlas .at-grid button[aria-pressed="true"] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  background: #163249;
+}
+.at-photo,
+.at-stage {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 60%, #2b3f58, #121f31 82%);
+  isolation: isolate;
+}
+.at-photo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.at-photo i {
+  position: absolute;
+  left: 7px;
+  top: 12px;
+}
+.at-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 9px #03081788);
+}
+.at-label {
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px 12px;
+}
+.at-label > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-label strong {
+  font-weight: 600;
+}
+.atlas .at-empty {
+  grid-column: 1/-1;
+  align-items: center;
+  justify-content: center;
+}
+.atlas footer {
+  justify-content: flex-end;
+  color: var(--secondary);
+  font-size: 14px;
+}
+.atlas footer span {
+  margin-right: auto;
+}
+.atlas footer button,
+.at-stage button {
+  border: 1px solid #334258;
+  padding: 5px;
+  background: #111f30;
+}
+.atlas aside {
+  border-left: 1px solid var(--edge);
+}
+.at-stage {
+  height: clamp(255px, 39vh, 540px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #364e6b, #101c2d 77%);
+}
+.at-stage:before {
+  content: "";
+  position: absolute;
+  inset: 40% -100% -50%;
+  background:
+    linear-gradient(#6584a530 1px, transparent 1px),
+    linear-gradient(90deg, #6584a530 1px, transparent 1px);
+  background-size: 46px 46px;
+  transform: perspective(255px) rotateX(60deg);
+  mask-image: linear-gradient(transparent, #000);
+  z-index: -1;
+}
+.at-stage canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  filter: drop-shadow(0 20px 20px #050a1888);
+}
+.at-stage canvas:active {
+  cursor: grabbing;
+}
+.at-stage button {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+}
+.at-stage small {
+  position: absolute;
+  bottom: 14px;
+  width: 100%;
+  text-align: center;
+  left: 0;
+  pointer-events: none;
+}
+.at-stage span,
+.at-photo span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 14px;
+  pointer-events: none;
+  text-align: center;
+}
+.at-item,
+.at-finish {
+  padding: 20px 23px;
+  border-top: 1px solid var(--edge);
+}
+.at-item {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.at-item > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--secondary);
+  font-size: 14px;
+}
+.at-item i {
+  margin: 0 3px 0 0;
+}
+.at-item code {
+  color: var(--blue);
+  font: 12px/1.55 monospace;
+}
+.at-finish {
+  display: grid;
+  gap: 13px;
+}
+.at-row button,
+.at-row a {
+  padding: 5px;
+  color: var(--blue);
+  font-size: 14px;
+}
+.at-row select {
+  flex: 1;
+}
+.at-channels {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.at-channels label {
+  font-size: 12px;
+  text-transform: capitalize;
+  color: #b8c6d9;
+  text-align: center;
+}
+.at-channels input {
+  display: block;
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  margin-bottom: 4px;
+}
+.at-channels input::-webkit-color-swatch {
+  border: 1px solid #ffffff3b;
+  border-radius: 4px;
+}
+.at-original,
+.at-finish details,
+.at-finish article {
+  font-size: 14px;
+  color: #bfccdc;
+}
+.at-original input {
+  accent-color: var(--blue);
+  margin: 0;
+}
+.at-finish details {
+  border-top: 1px solid var(--edge);
+  padding: 15px 0;
+}
+.at-finish summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.at-finish details label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 11px;
+  overflow-wrap: anywhere;
+}
+.at-finish details select {
+  flex: none;
+  padding: 6px;
+  font-size: 13px;
+}
+.at-finish article {
+  line-height: 1.45;
+}
+.at-finish article p {
+  margin: 10px 0;
+}
+.atlas .at-local {
+  font-size: 14px;
+  background: #123549;
+  color: var(--blue);
+  justify-content: space-between;
+}
+@media (max-width: 1250px) {
+  .atlas {
+    grid-template-columns: 184px minmax(0, 1fr) 325px;
+  }
+  .atlas nav {
+    padding: 0 6px;
+  }
+  .at-label {
+    padding: 9px;
+  }
+  .at-grid {
+    gap: 9px;
+  }
+  .at-item,
+  .at-finish {
+    padding: 16px;
+  }
+  .at-channels {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 1050px) {
+  .atlas {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: 66px auto minmax(0, 1fr);
+  }
+  .atlas nav {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 4px;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .atlas nav h3,
+  .at-links {
+    display: none;
+  }
+  .atlas nav button {
+    width: auto;
+    flex: none;
+  }
+  .at-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, 165px);
+    min-height: 865px;
+  }
+}
+@media (max-width: 780px) {
+  .atlas {
+    display: flex;
+    flex-direction: column;
+  }
+  .atlas header {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .atlas h1 {
+    font-size: 22px;
+  }
+  .at-search {
+    order: 3;
+    width: 100%;
+  }
+  .atlas .at-load {
+    margin-left: auto;
+    font-size: 13px;
+  }
+  .atlas nav,
+  .at-library,
+  .atlas aside {
+    flex: none;
+  }
+  .at-library {
+    padding: 10px;
+    gap: 8px;
+  }
+  .at-grid {
+    display: flex;
+    overflow: auto;
+    min-height: 150px;
+  }
+  .at-grid button {
+    flex: 0 0 146px;
+  }
+  .atlas aside {
+    overflow: visible;
+  }
+  .at-toolbar h2 {
+    font-size: 18px;
+  }
+  .at-stage {
+    height: 270px;
+  }
+}
+.atlas input[hidden] {
+  display: none;
+}
+.atlas input:is([type="checkbox"], [type="search"], [type="color"]) {
+  margin: 0;
+  padding: 0;
+}
+.atlas input[type="checkbox"] {
+  width: auto;
+}
+.at-item .at-play {
+  gap: 22px;
+  margin-top: 6px;
+}
+.at-play select {
+  flex: 1;
+}
+.at-item p[role="status"] {
+  font-size: 14px;
+  color: #efbe78;
+}
