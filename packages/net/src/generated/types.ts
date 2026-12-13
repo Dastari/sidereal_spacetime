@@ -1286,6 +1286,7 @@ export const EvaSuit = __t.object("EvaSuit", {
   facingActive: __t.bool(),
   omega: __t.f64(),
   massKg: __t.f64(),
+  revision: __t.u64(),
   oxygenLitres: __t.f64(),
   powerJ: __t.f64(),
   propellantKg: __t.f64(),
@@ -1293,7 +1294,6 @@ export const EvaSuit = __t.object("EvaSuit", {
   sealIntegrity: __t.f64(),
   maglockRequested: __t.bool(),
   lastExposureMicros: __t.u64(),
-  revision: __t.u64(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
 
