@@ -76,7 +76,12 @@ export async function loadPrefabShipPresentation(
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
 ): Promise<PrefabShipViewHandle | undefined> {
-  let binding: { document?: unknown; catalog?: unknown } | undefined;
+  let binding:
+    | ({
+        document?: unknown;
+        catalog?: unknown;
+      } & import("@sidereal/sim/ship-draft-ops").ShipDraftExtensions)
+    | undefined;
   try {
     binding = (JSON.parse(documentJson) as { prefab?: typeof binding }).prefab;
   } catch {
@@ -109,6 +114,11 @@ export async function loadPrefabShipPresentation(
     const view = await createPrefabShipView(scene, doc, {
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
+      installations: {
+        deckIndex: 0,
+        furnishings: binding.furnishings,
+        servicePipes: binding.servicePipes,
+      },
       visualVariant,
       view: interior ? "deck" : "flight",
       parent: shipRoot,

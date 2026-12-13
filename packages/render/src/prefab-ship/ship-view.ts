@@ -9,7 +9,7 @@ import {
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { retainedAuthoredTemplateKitPlacement } from "@sidereal/sim/authored-template-plan";
 import {
-  TEMPLATE_OBJECT_PIECES,
+  authoredTemplateObjectPiece,
   authoredInteriorComponentPiece,
 } from "./authored-template-objects";
 import {
@@ -203,7 +203,13 @@ export interface LocalTemplate {
   >;
 }
 
+export type DeckInstallations =
+  import("@sidereal/sim/ship-draft-ops").ShipDraftExtensions & {
+    deckIndex: number;
+  };
+
 export interface PrefabShipViewOptions {
+  installations?: DeckInstallations;
   /** Unpublished native access proposal bytes; never resolved implicitly or by a public URL. */
   accessResolver?: (
     piece: import("@sidereal/content/ship-access-doors").ShipAccessDoorPiece,
@@ -274,7 +280,11 @@ export interface PrefabShipView {
   root: TransformNode;
   readonly dressed: DressedShip;
   setView(v: PrefabShipPresentation): void;
-  update(doc: ShipPrefabDocumentV1, kit?: LocalTemplate): Promise<void>;
+  update(
+    doc: ShipPrefabDocumentV1,
+    kit?: LocalTemplate,
+    installations?: DeckInstallations,
+  ): Promise<void>;
   setTheme(themeId: ShipThemeId): void;
   dispose(): void;
   metrics(): PrefabShipMetrics;
@@ -524,6 +534,7 @@ async function createPrefabShipViewImpl(
     d: ShipPrefabDocumentV1,
     candidateAllowed = true,
     localTemplate = options.localTemplate,
+    installations?: DeckInstallations,
   ): Promise<Built> {
     const dressing = dressShip(d, { catalog: options.catalog });
     const dressed = options.exteriorOnly
@@ -608,6 +619,7 @@ async function createPrefabShipViewImpl(
             exteriorOnly: options.exteriorOnly,
             theme,
             localTemplate,
+            installations,
             standinComponents: options.standinComponents,
           },
         );
@@ -638,14 +650,18 @@ async function createPrefabShipViewImpl(
         buildKit(out),
         ...(localTemplate?.services
           ? []
-          : [buildComponents(out, !!localTemplate), buildObjects(out)]),
+          : [
+              buildComponents(out, !!localTemplate),
+              buildObjects(out, !!localTemplate),
+            ]),
       ]);
       const failed = loads.find((r) => r.status === "rejected");
       if (failed?.status === "rejected") throw failed.reason;
       if (variant && sampled) buildSampled(out, sampled);
       else if (!out.authored) buildGenerated(out);
       if (!localTemplate?.services) {
-        if (!out.authored || localTemplate) buildLightPools(out);
+        if (!out.authored || localTemplate)
+          buildLightPools(out, localTemplate ? d : undefined);
         buildContactShadows(out, prefabOrigin(d));
       }
       if (!localTemplate) buildLabels(out, prefabOrigin(d));
@@ -692,7 +708,7 @@ async function createPrefabShipViewImpl(
         const message = `Visual build rejected: ${String(error)}`;
         options.onVisualVariantError?.(message);
         warnOnce(`visual-build:${d.id}`, message);
-        return build(d, false);
+        return build(d, false, localTemplate, installations);
       }
       throw error;
     }
@@ -1278,7 +1294,7 @@ async function createPrefabShipViewImpl(
   }
 
   /** Deck furniture: published GLBs where a design has one (ship-furniture.ts), else placeholder boxes. */
-  async function buildObjects(out: Built) {
+  async function buildObjects(out: Built, orbital: boolean) {
     const fill: Record<DressView, GeometryBuilder> = {
       both: newBuilder(),
       flight: newBuilder(),
@@ -1297,7 +1313,7 @@ async function createPrefabShipViewImpl(
       if (
         out.authored &&
         !options.standinComponents &&
-        (TEMPLATE_OBJECT_PIECES[o.designId] ||
+        (authoredTemplateObjectPiece(o, orbital) ||
           (out.authored.replacedReactorObjects &&
             o.designId === "shipyard.equipment.reactor"))
       )
@@ -1572,7 +1588,12 @@ async function createPrefabShipViewImpl(
     });
   }
 
-  function buildLightPools(out: Built) {
+  function buildLightPools(out: Built, orbital?: ShipPrefabDocumentV1) {
+    // Keep the pink accent on the signage. A smaller amber pool leaves the
+    // cooler perimeter visible next to the seating and the wall displays.
+    const lounges = new Set(
+      orbital?.rooms.filter((r) => r.type === "lounge").map((r) => r.id),
+    );
     const lights = out.dressed.lights;
     if (!lights.length) return;
     const tex = new DynamicTexture(
@@ -1617,7 +1638,9 @@ async function createPrefabShipViewImpl(
     const z = G.deck.floorTopTexels * TEXEL + 0.02;
     for (const l of lights) {
       const g = per[l.view];
-      const r = 1.2 + l.intensity * 1.6;
+      const warm = lounges.has(l.room);
+      const spill = warm ? [1, 0.56, 0.24] : l.colour;
+      const r = (1.2 + l.intensity * 1.6) * (warm ? 0.72 : 1);
       const quad = (x0: number, y0: number, x1: number, y1: number) => {
         if (x1 <= x0 || y1 <= y0) return;
         const base = g.positions.length / 3;
@@ -1634,7 +1657,7 @@ async function createPrefabShipViewImpl(
             0.5 + (y - l.at[1]) / (2 * r),
           );
           const k = Math.min(1, 0.35 + l.intensity * 0.5);
-          g.colours.push(l.colour[0] * k, l.colour[1] * k, l.colour[2] * k, 1);
+          g.colours.push(spill[0] * k, spill[1] * k, spill[2] * k, 1);
         }
         g.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       };
@@ -1698,7 +1721,9 @@ async function createPrefabShipViewImpl(
         );
         light.parent = frame;
         light.diffuse = new Color3(
-          ...(l.colour.map((c) => 0.35 + 0.65 * c) as [number, number, number]),
+          ...((lounges.has(l.room) ? [1, 0.78, 0.58] : l.colour).map(
+            (c) => 0.35 + 0.65 * c,
+          ) as [number, number, number]),
         );
         light.specular = Color3.Black();
         light.falloffType = Light.FALLOFF_STANDARD;
@@ -1794,9 +1819,13 @@ async function createPrefabShipViewImpl(
     disposeDecals(b.decals);
   }
 
-  async function rebuild(d: ShipPrefabDocumentV1, kit?: LocalTemplate) {
+  async function rebuild(
+    d: ShipPrefabDocumentV1,
+    kit?: LocalTemplate,
+    installations?: DeckInstallations,
+  ) {
     const mine = ++generation;
-    const next = await build(d, true, kit);
+    const next = await build(d, true, kit, installations);
     if (disposed || mine !== generation) {
       release(next);
       return;
@@ -1808,7 +1837,7 @@ async function createPrefabShipViewImpl(
   }
 
   try {
-    await rebuild(doc);
+    await rebuild(doc, options.localTemplate, options.installations);
   } catch (error) {
     frame.dispose();
     root.dispose();
@@ -1825,7 +1854,7 @@ async function createPrefabShipViewImpl(
       view = v;
       if (built) apply(built);
     },
-    update: (d, kit) => rebuild(d, kit),
+    update: (d, kit, installations) => rebuild(d, kit, installations),
     setTheme(t) {
       theme = t;
       if (!built) return;

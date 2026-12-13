@@ -1,3 +1,4 @@
+import { routePaint } from "./orbital-route-paint";
 import { applyOrbitalPortals } from "./orbital-portals";
 import { orbitalPrints } from "./orbital-print";
 import { attachPrints } from "./orbital-print-art";
@@ -61,7 +62,8 @@ import { applyOrbitalBelt } from "./orbital-belt";
 import { applyOrbitalRoof } from "./orbital-roof";
 import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
-import { orbitalServices } from "./orbital-services";
+import { installedFurnishings } from "./installed-furnishings";
+import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
 import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
@@ -96,6 +98,7 @@ export async function buildAuthoredTemplateView(
     theme: ShipThemeId;
     standinComponents?: boolean;
     localTemplate?: import("./ship-view").LocalTemplate;
+    installations?: import("./ship-view").DeckInstallations;
   },
 ) {
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
@@ -145,7 +148,7 @@ export async function buildAuthoredTemplateView(
     options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
-          ...authoredTemplateObjects(dressed, propMap),
+          ...authoredTemplateObjects(dressed, propMap, !!review),
           ...authoredTemplateComponents(dressed, propMap, !!review),
         ];
   if (
@@ -204,6 +207,31 @@ export async function buildAuthoredTemplateView(
       }
     }
   }
+  const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  const fittings = options.installations?.furnishings;
+  let occupied = dressed;
+  if (
+    fittings?.length &&
+    !doc.authoredGameplay &&
+    !review?.services &&
+    !options.exteriorOnly &&
+    !options.standinComponents
+  ) {
+    const { rows, reservations } = installedFurnishings(
+      doc,
+      fittings,
+      propMap,
+      level,
+    );
+    if (doc.decks.length > 1)
+      for (const { index } of doc.decks)
+        if (index !== level)
+          objectRows.push(
+            ...installedFurnishings(doc, fittings, propMap, index).rows,
+          );
+    objectRows.push(...rows);
+    occupied = { ...dressed, objects: [...dressed.objects, ...reservations] };
+  }
   if (
     decor &&
     !options.exteriorOnly &&
@@ -213,7 +241,7 @@ export async function buildAuthoredTemplateView(
     objectRows.push(
       ...orbitalDressing(
         doc,
-        dressed,
+        occupied,
         plan.interiors[0],
         propMap,
         decor.seed,
@@ -268,14 +296,17 @@ export async function buildAuthoredTemplateView(
         row.role !== "beam" &&
         row.role !== "post",
     );
+    const routes = options.installations?.servicePipes;
     objectRows.push(
-      ...orbitalServices(
-        doc,
-        dressed,
-        plan.interiors[0],
-        review.stair?.upper ? review.stair.at : undefined,
-        review.serviceEdits,
-      ),
+      ...(routes !== undefined
+        ? orbitalServiceRoutes(doc, routes, review.pieces, level)
+        : orbitalServices(
+            doc,
+            dressed,
+            plan.interiors[0],
+            review.stair?.upper ? review.stair.at : undefined,
+            review.serviceEdits,
+          )),
     );
   }
   const source = new Map<string, AuthoredStudyPiece & { base: string }>([
@@ -367,10 +398,12 @@ export async function buildAuthoredTemplateView(
     prints?: ReturnType<typeof attachPrints>;
     stop?: () => void;
   }[] = [];
+  let jacket: PBRMaterial | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    jacket?.dispose();
     for (const b of banks) {
       b.stop?.();
       b.lights.dispose();
@@ -489,6 +522,25 @@ export async function buildAuthoredTemplateView(
             )
           ) {
             finish(mesh, mesh.material, tag);
+          }
+          if (review?.services && options.installations?.servicePipes?.length) {
+            const indices = mesh.getIndices();
+            const colours =
+              indices &&
+              routePaint(
+                mesh.metadata.authoredStudy.placementRanges,
+                indices,
+                mesh.getTotalVertices(),
+              );
+            if (colours) {
+              if (!jacket) {
+                jacket = new PBRMaterial("Service insulation", scene);
+                jacket.metallic = 0.12;
+                jacket.roughness = 0.37;
+              }
+              mesh.setVerticesData("color", colours);
+              mesh.material = jacket;
+            }
           }
           mesh.isPickable = false;
           mesh.metadata.roleRanges =

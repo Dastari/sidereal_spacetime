@@ -1,3 +1,4 @@
+import { furnishingSources } from "./installed-furnishings";
 import {
   G,
   TEXEL,
@@ -15,7 +16,6 @@ import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-stu
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
 import {
   fittedObjectMatrix,
-  TEMPLATE_OBJECT_PIECES,
   authoredInteriorComponentPiece,
   type TemplateObjectInstance,
 } from "./authored-template-objects";
@@ -325,7 +325,7 @@ export function orbitalDressing(
     if (salt === null || !slots?.length || !furniture[type]) return [];
     const owns = dressed.objects.filter((o) => o.room === id);
     const existing = new Set(
-      owns.map((o) => TEMPLATE_OBJECT_PIECES[o.designId]),
+      owns.map((o) => furnishingSources.get(o.designId)),
     );
     for (const { component, placement } of dressed.components) {
       const [x, y, u, v] = placement.rect;
@@ -338,12 +338,9 @@ export function orbitalDressing(
       const model = authoredInteriorComponentPiece(component);
       if (model) existing.add(model);
     }
-    const area = (rect[2] - rect[0]) * (rect[3] - rect[1]);
+
     const keys = furniture[type]!.filter(
-      (k) =>
-        !existing.has("prop.props_" + k) ||
-        type === "bridge" ||
-        (k === "lounge.sofa_l" && area >= 20),
+      (k) => !existing.has("prop.props_" + k) || type === "bridge",
     );
     const sofa = owns.find(
       (o) => o.designId === "shipyard.equipment.lounge-sofa",
