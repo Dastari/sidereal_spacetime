@@ -1,3 +1,4 @@
+import { orbitalBatchRegions } from "./orbital-batch";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -58,6 +59,7 @@ import { applyOrbitalRoof } from "./orbital-roof";
 import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { orbitalServices } from "./orbital-services";
+import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
 import { orbitalDressing } from "./orbital-dressing";
 import { orbitalSurface, panelUV } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
@@ -408,9 +410,16 @@ export async function buildAuthoredTemplateView(
             // stay intact; blended surfaces keep the loader's depth sorting.
             batchRegions: options.exteriorOnly
               ? undefined
-              : new Map(
-                  instances.map((r) => [r.object, `${r.role}:${r.region}`]),
-                ),
+              : review
+                ? orbitalBatchRegions(
+                    instances,
+                    local,
+                    (id) =>
+                      !!lighting.get(source.get(id)!.sha256)?.sockets.length,
+                  )
+                : new Map(
+                    instances.map((r) => [r.object, `${r.role}:${r.region}`]),
+                  ),
             assetLighting: lighting,
             themed: true,
             reuseSources: true,
@@ -622,7 +631,13 @@ export async function buildAuthoredTemplateView(
         throw error;
       }
     }
+    let bakedTheme: ShipThemeId | undefined;
     const applyTheme = (theme: ShipThemeId) => {
+      if (review && !review.services && theme !== bakedTheme) {
+        const deck = banks.find((b) => b.tag === "deck");
+        if (deck) bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
+        bakedTheme = theme;
+      }
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;

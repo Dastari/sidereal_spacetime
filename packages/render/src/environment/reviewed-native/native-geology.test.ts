@@ -14,7 +14,7 @@ const role = (name: string) => ({
   emissiveStrength: 4,
 });
 
-test("only the two planet layouts opt in, even when moon or terrain role names match", async () => {
+test("restricts rock and geode finishes to their own planet layouts", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   for (const layout of [
@@ -54,12 +54,32 @@ test("only the two planet layouts opt in, even when moon or terrain role names m
   engine.dispose();
 });
 
-test("the five finishes have distinct shader keys and only rock interpolates local coordinates", async () => {
+test("surface finishes have distinct shader keys and use only existing attributes", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const keys = new Set<string>();
   for (const [layout, roles] of [
     [volcanic, ["basalt-top", "molten-core"]],
+    [
+      "temperate-native-continents",
+      [
+        "deep-cobalt",
+        "island-finish-shallow-turquoise",
+        "island-finish-plateau-green",
+        "canopy-dark",
+        "island-finish-grey-coastal-rock",
+      ],
+    ],
+    [
+      "ocean-island-geology",
+      [
+        "deep-cobalt",
+        "island-finish-shelf-blue",
+        "island-finish-plateau-green",
+        "canopy-bright",
+        "island-finish-pale-beach",
+      ],
+    ],
     [
       crystal,
       ["fracture-shadow", "crystal-dark-facet", "geode-fracture-magenta"],
@@ -84,9 +104,13 @@ test("the five finishes have distinct shader keys and only rock interpolates loc
         )!.CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION;
         expect(fragment).toContain("finalEmissive");
         expect(fragment).not.toMatch(/texture|sampler|\bfor\b|\bwhile\b/);
-        if (i === 0) {
+        if (
+          roles[i] !== "molten-core" &&
+          roles[i] !== "geode-fracture-magenta"
+        ) {
           expect(vertex!.CUSTOM_VERTEX_MAIN_END).toContain("positionUpdated");
-          expect(fragment).toContain("fwidth");
+          if (roles[i] !== "crystal-dark-facet")
+            expect(fragment).toContain("fwidth");
           expect(fragment.includes("fragmentInputs.")).toBe(
             lang === ShaderLanguage.WGSL,
           );
@@ -95,7 +119,7 @@ test("the five finishes have distinct shader keys and only rock interpolates loc
     }
     set.dispose();
   }
-  expect(keys.size).toBe(5);
+  expect(keys.size).toBe(10);
   scene.dispose();
   engine.dispose();
 });

@@ -51,10 +51,10 @@ export function composeOceanReference(
       anchor,
       random() * Math.PI * 2,
       [1.18, 0.99, 0.95, 1.12][i % 4],
-      0.018,
+      0.029,
     );
     const scale = spec.scale * 1.64;
-    const height = spec.scale * [1.36, 1.12, 1.06, 1.23][i % 4];
+    const height = spec.scale * [1.58, 1.38, 1.24, 1.43][i % 4];
     emit(spec.name, "island-" + i, { frame, scale, height });
     if (!spec.height) continue;
     const groves =
@@ -71,8 +71,8 @@ export function composeOceanReference(
       const [x, y, size, level] = groves[g];
       emit(g === 0 ? "tree-grove" : "small-grove", "grove-" + i + "-" + g, {
         frame,
-        scale: size * 1.44,
-        height: size * 1.05,
+        scale: size * 2.1,
+        height: size * 1.64,
         offset: [x * scale, y * scale, level * height],
         spin: i * 1.618,
       });

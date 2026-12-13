@@ -2,9 +2,36 @@ import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 
-type Finish = "basalt" | "molten" | "geode" | "facet" | "fracture";
+type Finish =
+  | "water"
+  | "reef"
+  | "grass"
+  | "canopy"
+  | "coast"
+  | "basalt"
+  | "molten"
+  | "geode"
+  | "facet"
+  | "fracture";
 
 function geologyFinish(layout: string, role: string): Finish | undefined {
+  if (
+    layout === "ocean-island-geology" ||
+    layout === "temperate-native-continents"
+  ) {
+    if (role === "deep-cobalt") return "water";
+    if (role.endsWith("shallow-turquoise") || role.endsWith("shelf-blue"))
+      return "reef";
+    if (role.endsWith("plateau-green")) return "grass";
+    if (role === "canopy-bright" || role === "canopy-dark") return "canopy";
+    if (
+      role.endsWith("coastal-rock") ||
+      role.endsWith("coastal-stratum") ||
+      role.endsWith("cliff-shadow") ||
+      role.endsWith("pale-beach")
+    )
+      return "coast";
+  }
   if (layout === "volcanic-regional-geology") {
     if (
       ["basalt-dark", "basalt-cliff", "basalt-top", "sealed-rock"].includes(
@@ -72,12 +99,11 @@ class NativeGeology extends MaterialPluginBase {
       : "varying vec4 siderealStone;";
     const v = wgsl ? "vec3f" : "vec3";
     // The base constructor first enumerates injection keys before finish is assigned.
-    // Register the full set then. Only rock surfaces interpolate local coordinates.
-    if (this.finish && this.finish !== "basalt" && this.finish !== "geode") {
+    // Register the full set then. Simple colour grades skip the vertex stage.
+    if (this.finish === "molten" || this.finish === "fracture") {
       if (type !== "fragment") return null;
       const colour = {
         molten: `finalEmissive *= ${v}(1.6,0.12,0.01); finalDiffuse *= ${v}(1.0,0.13,0.04);`,
-        facet: `finalEmissive += surfaceAlbedo * ${v}(1.03,0.36,1.35);`,
         fracture: `finalEmissive *= ${v}(11.0,9.0,19.0);`,
       };
       return {
@@ -93,35 +119,87 @@ class NativeGeology extends MaterialPluginBase {
     const stone = wgsl ? "fragmentInputs.siderealStone" : "siderealStone";
     const vec = wgsl ? "let" : "vec3";
     const f = wgsl ? "let" : "float";
+    const rim = `
+      ${f} geoEdge = max(0.0, 1.0 - abs(dot(normalW,viewDirectionW)));
+      ${f} geoRim = geoEdge * geoEdge * geoEdge;
+    `;
+    const grain = `
+      ${vec} geoTile = floor(${stone}.xyz * 73.0);
+      ${f} geoNoise = fract(dot(geoTile,geoTile.zxy * ${v}(1.73,2.31,0.79) + geoTile * 0.073 + ${v}(0.237,0.462,0.794))*0.391);
+      ${f} geoFade = 1.0 - smoothstep(0.009,0.029,length(fwidth(${stone}.xyz)));
+      ${f} geoGrain = (geoNoise - 0.5)*geoFade;
+    `;
+    const contrast =
+      this.finish === "basalt"
+        ? ""
+        : `
+       ${f} geoSun = smoothstep(0.008,0.24,dot(finalDiffuse,${v}(0.28,0.54,0.18)));
+       finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * (0.49 + 0.74*geoSun) + finalEmissive * 0.48 * (1.0 - geoSun), finalColor.a);
+    `;
+    const finishes = {
+      water: `${rim}${grain}
+        finalDiffuse *= ${v}(0.08,2.53,1.53) * (0.87 + geoGrain * 0.65);
+        finalEmissive += ${v}(0.006,0.54,1.35) * (1.28 * geoRim + max(0.0,geoGrain - 0.47)*5.8);
+        finalEmissive += ${v}(0.72,1.54,1.97) * (geoRim * geoRim);`,
+      reef: `${rim}${grain}
+        finalDiffuse *= ${v}(0.11,1.34,1.54) * (1.0 + geoGrain * 0.62);
+        finalEmissive += ${v}(0.002,0.43,0.63) * (0.7 + geoRim + geoGrain);`,
+      grass: `${grain}
+        finalDiffuse *= ${v}(0.33,1.02,0.68) * (0.75 + geoGrain * 0.68);
+        finalEmissive += ${v}(0.26,0.63,0.006) * max(0.0,geoGrain-0.37);`,
+      canopy: `${grain}
+        finalDiffuse *= ${v}(0.18,1.45,0.33) * (0.73 + geoGrain * 0.59);
+        finalEmissive += ${v}(0.25,0.39,0.001) * smoothstep(0.93,1.0,${stone}.w) * (0.54 + geoGrain);`,
+      coast: `${grain}
+        finalDiffuse *= ${v}(1.55,1.18,0.91) * (0.94 + geoGrain * 0.95);
+        finalEmissive += ${v}(0.07,0.035,0.009) * max(0.0,geoGrain);`,
+      facet: `${rim}
+        ${f} geoTip = smoothstep(1.1,1.39,length(${stone}.xyz));
+        finalEmissive += surfaceAlbedo * ${v}(0.75,0.21,1.3) + ${v}(0.48,0.003,1.23) * (0.31*geoTip+1.15*geoRim);
+        finalEmissive += ${v}(1.1,0.42,1.92) * geoTip * geoTip * (smoothstep(0.4,0.77,${stone}.w) * 0.47 + geoRim);`,
+    };
+    if (this.finish && this.finish !== "basalt" && this.finish !== "geode")
+      return {
+        CUSTOM_FRAGMENT_DEFINITIONS: varying,
+        CUSTOM_FRAGMENT_BEFORE_FOG: contrast,
+        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: finishes[this.finish],
+      };
     const crystal = this.finish === "geode";
-    // Intersect two folded fields. The coarser one supplies broad falloff and
-    // a tapering core, while the finer branch dies out away from the fault.
+    // Taper the hot core inside each broad fault. Only allow secondary
+    // cracks on one side of the fault to avoid bright four-way crossings.
     // Fade subpixel lines out as the projected planet shrinks.
-    const spill = crystal ? "0.2,0.001,0.52" : "0.8,0.004,0.001";
-    const hot = crystal ? "0.92,0.015,2.5" : "3.4,0.32,0.001";
+    const spill = crystal ? "0.22,0.001,0.58" : "0.8,0.004,0.001";
+    const hot = crystal ? "0.92,0.015,2.5" : "4.2,0.43,0.001";
     const surface = `
       ${vec} geoP = ${crystal ? `${stone}.zxy * 1.22 + ${v}(0.27,0.15,0.75)` : `${stone}.xyz * 0.87`};
-      ${vec} geoFault = abs(fract(geoP.yzx * ${v}(5.8,7.3,6.1) + geoP.zxy * 2.6 + ${v}(0.1,0.47,0.25)) - ${v}(0.5));
-      ${vec} geoCells = abs(fract(geoP * ${v}(2.1,2.25,1.8) + geoP.zxy * 1.25 + geoFault * 0.42) - ${v}(0.5));
-      ${f} geoField = dot(geoCells, ${v}(1.0,-1.23,0.64)) - 0.116;
-      ${f} geoBranch = dot(geoFault, ${v}(0.78,0.91,-1.14)) - 0.145;
+      ${vec} geoFault = abs(fract(geoP.yzx * ${v}(5.6,6.7,6.15) + geoP.zxy * 1.6 + ${v}(0.1,0.47,0.25)) - ${v}(0.5));
+      ${vec} geoCells = abs(fract(geoP * ${v}(2.05,2.08,1.68) + geoP.zxy * 0.92 + geoFault * 0.32) - ${v}(0.5));
+      ${f} geoField = dot(geoCells, ${v}(1.0,-0.63,0.35)) - 0.173;
+      ${f} geoBranch = dot(geoFault, ${v}(1.12,0.49,-0.38)) - 0.335 + geoField * 0.26;
       ${f} geoPixel = max(0.001, fwidth(geoField));
       ${f} geoWall = 1.0 - smoothstep(0.16,0.92,${stone}.w);
       ${f} geoLow = 1.0 - smoothstep(0.966,1.024,length(${stone}.xyz));
-      ${f} geoGate = smoothstep(0.13,0.56,geoFault.x + geoCells.y * 0.35) * smoothstep(0.02,0.24,geoCells.z);
-      ${f} geoWidth = 0.007 + 0.033 * geoGate * geoGate;
+      ${f} geoGate = smoothstep(0.05,0.46,geoCells.y + geoFault.z * 0.32) * smoothstep(0.07,0.28,geoCells.z);
+      ${f} geoWidth = 0.004 + 0.018 * geoGate * geoGate;
       ${f} geoCore = 1.0 - smoothstep(geoWidth * 0.15, geoWidth + geoPixel * 0.55, abs(geoField));
-      ${f} geoSpill = 1.0 - smoothstep(0.01,0.28,abs(geoField));
+      ${f} geoSpill = 1.0 - smoothstep(0.01,0.21,abs(geoField));
       ${f} geoFork = 1.0 - smoothstep(0.0,0.015 + fwidth(geoBranch) * 0.5,abs(geoBranch));
+      ${f} geoSpur = geoSpill * geoFork * smoothstep(-0.012,0.007,geoField);
       ${f} geoLight = geoGate * (1.0 - smoothstep(0.02,0.15,geoPixel));
       finalEmissive += ${v}(${spill}) *
         (geoSpill * geoSpill * geoGate + (0.065 + geoWall) * geoLow);
       finalEmissive += ${v}(${hot}) *
-        geoLight * (geoCore + 0.7 * geoSpill * geoFork);
+        geoLight * (geoCore + 0.61 * geoSpur);
     `;
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: varying,
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: surface,
+      CUSTOM_FRAGMENT_BEFORE_FOG: contrast,
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: crystal
+        ? `${rim}${grain}
+        finalDiffuse *= ${v}(0.71,0.46,1.02)*(0.82 + geoGrain + 0.42*smoothstep(0.02,0.16,finalDiffuse.b));
+        finalEmissive += ${v}(0.16,0.001,0.38)*geoRim;
+        ${surface}`
+        : surface,
     };
   }
 }

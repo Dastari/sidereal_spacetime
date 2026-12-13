@@ -7,6 +7,7 @@ import { composeToxicReference } from "./toxic_reference_composition_r007";
 import { composeRockyReference } from "./rocky_reference_composition_r010";
 import { composeVolcanicReference } from "./volcanic_reference_composition_r023";
 import { composeGasReference } from "./gas_reference_composition";
+import { composeCrystalReference } from "./crystal_reference_composition_r013";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
 
 function load(id: string) {
@@ -97,3 +98,23 @@ it("inclines gas belts and dust rings as a single rigid system", () => {
     }
   }
 });
+
+it("groups crystal spires around broad landmarks below the previous mesh budget", () => {
+  const kit = load("crystal-r013");
+  const banks = composeCrystalReference(kit, 348112, 0);
+  const placements = new Set(
+    banks.flatMap((b) => b.ranges.map((range) => range.partId)),
+  );
+  const count = (prefix: string) =>
+    [...placements].filter((name) => name.startsWith(prefix)).length;
+  expect(count("colossal-")).toBe(4);
+  expect(count("medium-")).toBe(20);
+  expect(count("bridge-crystals-")).toBe(12);
+  expect(
+    banks.reduce((total, b) => total + b.indices.length / 3, 0),
+  ).toBeLessThan(146914);
+  for (const b of banks) {
+    expect(b.positions.every(Number.isFinite)).toBe(true);
+    expect(b.normals.every(Number.isFinite)).toBe(true);
+  }
+}, 30000);

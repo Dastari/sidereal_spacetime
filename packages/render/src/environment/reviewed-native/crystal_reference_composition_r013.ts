@@ -139,7 +139,7 @@ export function composeCrystalReference(
       { x: -0.48, y: -0.61, hero: false },
       { x: 0.12, y: 0.73, hero: false },
     ];
-    for (let j = 0; j < feet.length; j++) {
+    for (let j = 0; j < (diagnostic ? feet.length : 3); j++) {
       const foot = feet[j],
         height = nativeHeight(region.name, foot.x, foot.y),
         world = regionMap([foot.x, foot.y, height]),
@@ -155,8 +155,9 @@ export function composeCrystalReference(
         cs = Math.cos(angle),
         sn = Math.sin(angle),
         scale = foot.hero
-          ? [0.27, 0.234, 0.306, 0.252][Math.floor(index / 2) % 4]
+          ? [0.28, 0.245, 0.3, 0.26][Math.floor(index / 2) % 4]
           : (j >= 3 ? 0.18 : 0.13) + (index % 3) * 0.015,
+        width = scale * (foot.hero ? 1.14 : 1.09),
         altitude = Math.hypot(...world) - 0.006;
       let tip: Vec | undefined;
       emit(
@@ -167,8 +168,10 @@ export function composeCrystalReference(
           : "medium-cluster",
         `${foot.hero ? "colossal" : "medium"}-${index}-${j}`,
         (v) => {
-          const x = (v[0] * cs - v[1] * sn) * scale,
-            y = (v[0] * sn + v[1] * cs) * scale,
+          const x = (v[0] * cs - v[1] * sn) * width,
+            y =
+              (v[0] * sn + v[1] * cs) * width +
+              (foot.hero ? 0.32 * scale * v[2] : 0),
             h = altitude + v[2] * scale;
           return [
             up[0] * h + e[0] * x + north[0] * y,
@@ -213,8 +216,7 @@ export function composeCrystalReference(
     );
   }
   // Cover the largest angular gaps in the FINAL visible emitter population.
-  // Existing forty authored clusters remain unchanged; buried tips cannot falsely
-  // satisfy coverage. A dense global candidate lattice has no camera dependency.
+  // Buried tips cannot satisfy coverage. The lattice has no camera dependency.
   if (!diagnostic) {
     const surface = nativeRadialSurface(batches, [0, 1, 2, 8]);
     const covered = existingEmitterTips
@@ -234,7 +236,7 @@ export function composeCrystalReference(
         ),
     );
     const selected: number[] = [];
-    for (let bridge = 0; bridge < 24; bridge++) {
+    for (let bridge = 0; bridge < 12; bridge++) {
       let best: (typeof candidates)[number] | undefined,
         bestScore = -1;
       for (const candidate of candidates) {
@@ -270,14 +272,14 @@ export function composeCrystalReference(
           2,
         c = Math.cos(rotation),
         s = Math.sin(rotation),
-        bridgeScale = 0.225 + (i % 3) * 0.019;
-      // Alternate broad triads with a tall, isolated shard from the same kit.
+        bridgeScale = bridge % 4 === 0 ? 0.269 : 0.155 + (i % 3) * 0.02;
+      // A few broad groups punctuate the low ridges without a ring of needles.
       emit(
-        bridge % 4 === 0 ? "single-crystal" : "medium-cluster",
+        bridge % 4 === 0 ? "colossal-cluster" : "medium-cluster",
         `bridge-crystals-${bridge}`,
         (v) => {
-          const x = (v[0] * c - v[1] * s) * bridgeScale,
-            z = (v[0] * s + v[1] * c) * bridgeScale,
+          const x = (v[0] * c - v[1] * s) * bridgeScale * 0.97,
+            z = (v[0] * s + v[1] * c + v[2] * 0.29) * bridgeScale * 0.97,
             h = foot + v[2] * bridgeScale;
           return n.map((q, k) => q * h + east[k] * x + north[k] * z) as Vec;
         },

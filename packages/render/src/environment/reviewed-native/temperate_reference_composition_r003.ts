@@ -49,12 +49,12 @@ export function composeTemperateReference(
       anchor,
       angle,
       diagnostic ? 1 : [0.92, 1.13, 1.07, 0.84, 1.18][i % 5],
-      diagnostic ? 0 : 0.021,
+      diagnostic ? 0 : 0.033,
     );
     const scale = [0.38, 0.31, 0.34, 0.29, 0.35, 0.32, 0.33][i % 7];
     const height = diagnostic
       ? scale
-      : scale * [1.13, 0.82, 1.24, 1.08, 0.96][i % 5];
+      : scale * [1.27, 1.02, 1.35, 1.22, 1.04][i % 5];
     emit(
       ["continent-a", "continent-b", "continent-c"][i % 3],
       "continent-" + i,
@@ -70,8 +70,8 @@ export function composeTemperateReference(
         "forest-" + i + "-" + g,
         {
           frame,
-          scale: size,
-          height: size * (0.72 + random() * 0.45),
+          scale: size * 1.25,
+          height: size * (0.96 + random() * 0.47),
           offset: [gx * scale, gy * scale, (plateau + raised) * height],
           spin,
         },

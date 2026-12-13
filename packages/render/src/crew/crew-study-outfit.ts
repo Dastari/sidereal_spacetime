@@ -97,6 +97,25 @@ export function createStudyCrewOutfit(
       : loadFlightlinePart(scene, file);
   function garmentPalette(id: string) {
     const palette = studyCrewPalette(appearance, CREW_STUDY.parts[id].palette);
+    // The pressure helmet's primary channel wraps the entire stepped crown.
+    // Keep it ceramic against space and frame the reflective lens in cobalt.
+    // The heavy boot GLB is shared with the marine kit. Only the pressure
+    // item gets a matching toe/heel shell and amber latch stripe.
+    const gear = appearance.equippedComponents;
+    if (
+      id === "headwear.eva_helmet" &&
+      gear?.helmet === "wardrobe-suit-helmet"
+    ) {
+      palette.suit_primary = appearance.suit ?? "#edf4ff";
+      palette.suit_secondary = appearance.trim ?? "#869ec5";
+      palette.visor = appearance.visor ?? "#103565";
+      palette.crown = appearance.insignia ?? "#f58b22";
+    }
+    if (id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots") {
+      palette.suit_primary = appearance.suit ?? "#edf4ff";
+      palette.suit_secondary = appearance.trim ?? "#34477a";
+      palette.accent = appearance.insignia ?? "#ff9b21";
+    }
     // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
     // from the actual department garment when available.
     if (id === "armor.shoulders.t1") {
@@ -363,6 +382,8 @@ export function createStudyCrewOutfit(
       next.outfit,
       next.equippedComponents?.chest,
       next.equippedComponents?.uniform,
+      next.equippedComponents?.helmet,
+      next.equippedComponents?.boots,
       next.suit,
       next.trim,
       next.insignia,

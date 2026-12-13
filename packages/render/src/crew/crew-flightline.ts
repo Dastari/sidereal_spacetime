@@ -103,10 +103,22 @@ export function flightlinePaint(mesh: Mesh) {
   const bake = Float32Array.from({ length: n }, (_, i) => colors[i * stride]);
   const rgba = new Float32Array(n * 4);
   return (palette: Record<string, string>) => {
+    // The EVA helmet's raised crown cap occupies the uppermost Blender
+    // step (58.75..60 at 32 voxels per metre). Paint the cap to the bevel
+    // with the insignia channel, preserving vertex AO and the shared shell.
+    const cap = palette.crown && linearColour(palette.crown);
+    const points = cap && mesh.getVerticesData(VertexBuffer.PositionKind);
     let i = 0;
     for (const [name, count] of spans) {
-      const c = linearColour(fittings[name] ?? palette[name] ?? "#ffffff");
+      const base = linearColour(fittings[name] ?? palette[name] ?? "#ffffff");
       for (const end = i + count; i < end; i++) {
+        const c =
+          cap &&
+          points &&
+          name === "suit_primary" &&
+          points[3 * i + 1] > 59 / 32
+            ? cap
+            : base;
         const shade = bake[i];
         rgba[4 * i] = c.r * shade;
         rgba[4 * i + 1] = c.g * shade;

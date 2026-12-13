@@ -146,6 +146,63 @@ it("loads real compressed equipment through the default path and repaints withou
         .getChildMeshes()
         .some((m) => m.isEnabled() && m.material?.name === "crew.visor"),
     ).toBe(true);
+
+    // Marine and pressure boots use exactly the same GLB. Changing the
+    // inventory ID alone must repaint the boot without swapping its meshes.
+    const eva = {
+      ...look,
+      equippedComponents: {
+        helmet: "wardrobe-suit-helmet",
+        boots: "wardrobe-suit-boots",
+      },
+    };
+    outfit.apply(eva);
+    await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 5000 });
+    const fitted = (id: string) =>
+      crew.root
+        .getChildMeshes()
+        .find(
+          (m) =>
+            m.isEnabled() &&
+            m.material?.name === "crew.flightline" &&
+            m.name.includes(id),
+        )!;
+    const boots = fitted("boots.heavy");
+    const helmet = fitted("headwear.eva_helmet");
+    const reads = fetchFile.mock.calls.length;
+    const bootPaint = () =>
+      Array.from(boots.getVerticesData(VertexBuffer.ColorKind)!);
+    const ceramic = bootPaint();
+    const helmetPaint = () =>
+      Array.from(helmet.getVerticesData(VertexBuffer.ColorKind)!);
+    const crown = helmetPaint();
+    const xyz = helmet.getVerticesData(VertexBuffer.PositionKind)!;
+    let top = 0,
+      white = 0;
+    for (let i = 0; i < helmet.getTotalVertices(); i++) {
+      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i] > 4 * crown[4 * i + 2])
+        top++;
+      if (
+        xyz[3 * i + 1] > 55 / 32 &&
+        crown[4 * i] > 0.4 &&
+        crown[4 * i + 2] > crown[4 * i]
+      )
+        white++;
+    }
+    expect(top).toBeGreaterThan(20);
+    expect(white).toBeGreaterThan(40);
+    outfit.apply({
+      ...eva,
+      equippedComponents: { ...eva.equippedComponents, boots: "marine-boots" },
+    });
+    expect(fitted("boots.heavy")).toBe(boots);
+    expect(bootPaint()[0]).toBeLessThan(ceramic[0] * 0.1);
+    outfit.apply({ ...eva, insignia: "#0088aa", suit: "#005511" });
+    expect(helmetPaint()).not.toEqual(crown);
+    outfit.apply(eva);
+    expect(helmetPaint()).toEqual(crown);
+    expect(bootPaint()).toEqual(ceramic);
+    expect(fetchFile).toHaveBeenCalledTimes(reads);
   } finally {
     vi.unstubAllGlobals();
     outfit.dispose();
