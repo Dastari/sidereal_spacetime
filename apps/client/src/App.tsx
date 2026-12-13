@@ -54,6 +54,7 @@ import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
+import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
 import React, {
@@ -326,19 +327,26 @@ export default function App({
       canvas: () => canvas.current,
     };
     const service =
-      servicePanel === "ship-systems"
-        ? openShipSystemsService(c, options)
-        : servicePanel === "account"
-          ? openAccountService(c, {
-              name: accountName,
-              oidc: !!auth,
-              close: closeServicePanel,
-              signOut: () => onSignOutRef.current(),
-              invalidate,
-            })
-          : servicePanel === "test-ships"
-            ? openShipReviewService(c, closeServicePanel, invalidate, setError)
-            : undefined;
+      servicePanel === "eva-suit"
+        ? openEvaSuitService(c, closeServicePanel, invalidate)
+        : servicePanel === "ship-systems"
+          ? openShipSystemsService(c, options)
+          : servicePanel === "account"
+            ? openAccountService(c, {
+                name: accountName,
+                oidc: !!auth,
+                close: closeServicePanel,
+                signOut: () => onSignOutRef.current(),
+                invalidate,
+              })
+            : servicePanel === "test-ships"
+              ? openShipReviewService(
+                  c,
+                  closeServicePanel,
+                  invalidate,
+                  setError,
+                )
+              : undefined;
     if (!service) return;
     serviceDisplay.current = service.display;
     invalidate();
@@ -1021,6 +1029,7 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
+        ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
