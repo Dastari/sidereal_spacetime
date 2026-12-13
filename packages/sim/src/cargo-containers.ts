@@ -1082,16 +1082,28 @@ export function validateCargoDeckPlacement(
     segments: [...filteredSegments, ...candidateSegments],
   };
 
-  const found = input.approachesM.find(([ax, ay]) =>
-    canOccupyDeck(
-      frameAfter,
-      {
-        shipId: frameAfter.shipId,
-        deckId: frameAfter.deckId,
-        position: [ax, ay],
-      },
-      0.3,
-    ),
+  const centreM: [number, number] = [
+    polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length,
+    polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length,
+  ];
+  const approachIgnoreIds = [placedId, ...ignoredIds];
+  const found = input.approachesM.find(
+    ([ax, ay]) =>
+      canOccupyDeck(
+        frameAfter,
+        {
+          shipId: frameAfter.shipId,
+          deckId: frameAfter.deckId,
+          position: [ax, ay],
+        },
+        0.3,
+      ) &&
+      hasClearCargoApproachToFootprint(
+        frameAfter,
+        [ax, ay],
+        centreM,
+        approachIgnoreIds,
+      ),
   );
   if (!found) {
     if (input.requireApproach !== false)
@@ -1109,6 +1121,99 @@ export function validateCargoDeckPlacement(
     ok: true,
     accessPointM: [found[0], found[1], input.supportHeightM],
   };
+}
+
+/** Minimum Euclidean distance in metres from a 2D point to a closed polygon (0 if inside). */
+export function pointToPolygonDistance(
+  point: readonly [number, number],
+  polygon: readonly (readonly [number, number])[],
+): number {
+  if (polygon.length === 0) return Infinity;
+  const p: [number, number] = [point[0], point[1]];
+  if (inside(p, polygon as [number, number][])) return 0;
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq > 0
+        ? Math.max(
+            0,
+            Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq),
+          )
+        : 0;
+    const d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Return `ship-cargo:<id>` obstacle IDs for the target container itself (when given)
+ * plus any cargo containers on the same deck whose vertical interval `[baseZM, baseZM + heightM)`
+ * is strictly below or strictly above `[baseZM, baseZM + heightM)`.
+ */
+export function verticallyDisjointCargoObstacleIds(input: {
+  readonly containerId?: string;
+  readonly deckId: string;
+  readonly baseZM: number;
+  readonly heightM: number;
+  readonly existing: readonly (Pick<
+    PlacedCargoFootprint,
+    "id" | "sizeClass" | "baseZM"
+  > & { readonly deckId?: string })[];
+}): string[] {
+  const ids: string[] = [];
+  if (input.containerId) ids.push(`ship-cargo:${input.containerId}`);
+  const topZ = input.baseZM + input.heightM;
+  for (const other of input.existing) {
+    if (other.deckId !== undefined && other.deckId !== input.deckId) continue;
+    if (input.containerId && other.id === input.containerId) continue;
+    const spec = cargoContainerSpec(other.sizeClass);
+    if (!spec) continue;
+    const otherBaseZ = other.baseZM ?? 0;
+    const otherTopZ = otherBaseZ + spec.heightM;
+    if (
+      input.baseZM >= otherTopZ - HEIGHT_EPSILON ||
+      topZ <= otherBaseZ + HEIGHT_EPSILON
+    ) {
+      ids.push(`ship-cargo:${other.id}`);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Verify that an approach point on the deck floor has an unobstructed sightline to
+ * the container's ship-local centre without crossing structural walls, closed doors,
+ * installed furnishings, or same-elevation cargo containers.
+ */
+export function hasClearCargoApproachToFootprint(
+  frame: DeckCollisionFrame,
+  approachPoint: readonly [number, number],
+  footprintCentre: readonly [number, number],
+  ignoreObstacleIds?: readonly string[],
+): boolean {
+  const ignored = new Set<string>(ignoreObstacleIds ?? []);
+  const isIgnoredSegment = (segId: string): boolean => {
+    for (const id of ignored) {
+      if (segId === id || segId.startsWith(`${id}:`) || segId.includes(id))
+        return true;
+    }
+    return false;
+  };
+  const filteredFrame: DeckCollisionFrame =
+    ignored.size > 0
+      ? {
+          ...frame,
+          obstacles: frame.obstacles.filter((o) => !ignored.has(o.id)),
+          segments: frame.segments.filter((s) => !isIgnoredSegment(s.id)),
+        }
+      : frame;
+  return hasClearDeckSightline(filteredFrame, approachPoint, footprintCentre);
 }
 
 function closedSegmentsMeet(

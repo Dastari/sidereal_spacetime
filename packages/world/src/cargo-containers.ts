@@ -17,11 +17,14 @@ import {
   DEFAULT_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
+  pointToPolygonDistance,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
+  verticallyDisjointCargoObstacleIds,
   type CargoTransferContainerState,
   type CargoTransferItemState,
   type DeckCargoGridBounds,
@@ -288,18 +291,13 @@ function resolveShipLocalCargoPlacement(
         }
       }
     }
-    const ignoreObstacleIds: string[] = [];
-    const candTopZ = args.baseZM + args.heightM;
-    for (const other of args.existingOnDeck) {
-      if (args.containerId && other.id === args.containerId) continue;
-      const otherSpec = cargoContainerSpec(other.sizeClass);
-      if (!otherSpec) continue;
-      const otherBaseZ = other.baseZM ?? 0;
-      const otherTopZ = otherBaseZ + otherSpec.heightM;
-      if (args.baseZM >= otherTopZ - 1e-6 || candTopZ <= otherBaseZ + 1e-6) {
-        ignoreObstacleIds.push(`ship-cargo:${other.id}`);
-      }
-    }
+    const ignoreObstacleIds = verticallyDisjointCargoObstacleIds({
+      containerId: args.containerId,
+      deckId: args.deckId,
+      baseZM: args.baseZM,
+      heightM: args.heightM,
+      existing: args.existingOnDeck,
+    });
     const deckValidation = validateCargoDeckPlacement({
       containerId: args.containerId,
       ignoreObstacleIds,
@@ -386,8 +384,15 @@ function assertPhysicalContainerReachable(
 
   // Evaluate all clear standing approaches for placed multi-size crates (or stored
   // access point for built-in storage sockets) so players can reach any open side
-  // while still enforcing reachM and unobstructed deck line-of-sight.
+  // while enforcing direct footprint reachM and unobstructed deck/bulkhead sightlines.
   const candidates: (readonly [number, number, number])[] = [];
+  let projectedForCargo:
+    | {
+        readonly centreM: readonly [number, number];
+        readonly polygonM: readonly (readonly [number, number])[];
+        readonly disjointIds: readonly string[];
+      }
+    | undefined;
   if (access.cargoRow) {
     const spec = cargoContainerSpec(access.cargoRow.sizeClass);
     const size =
@@ -402,11 +407,33 @@ function assertPhysicalContainerReachable(
         quarterTurns: access.cargoRow.quarterTurns,
         prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
       });
+      const existingOnDeck = [
+        ...ctx.db.shipCargoContainer.by_ship.filter(access.shipId),
+      ].filter((c) => c.deckId === access.cargoRow!.deckId);
+      const disjointIds = verticallyDisjointCargoObstacleIds({
+        containerId: access.cargoRow.id,
+        deckId: access.cargoRow.deckId,
+        baseZM: access.cargoRow.baseZM ?? 0,
+        heightM: spec.heightM,
+        existing: existingOnDeck,
+      });
+      projectedForCargo = {
+        centreM: projected.centreM,
+        polygonM: projected.polygonM,
+        disjointIds,
+      };
       for (const [ax, ay] of projected.approachesM)
         candidates.push([ax, ay, supportHeightM]);
     }
   }
   candidates.push([scope.accessX, scope.accessY, scope.accessZ]);
+
+  const footprintDistanceM = projectedForCargo
+    ? pointToPolygonDistance(
+        [actor.localX, actor.localY],
+        projectedForCargo.polygonM,
+      )
+    : 0;
 
   let hasQualified = false;
   let reachable = false;
@@ -423,7 +450,18 @@ function assertPhysicalContainerReachable(
       geometry,
     );
     if (!okPoint) continue;
+    if (
+      projectedForCargo &&
+      !hasClearCargoApproachToFootprint(
+        frame,
+        [point[0], point[1]],
+        projectedForCargo.centreM,
+        projectedForCargo.disjointIds,
+      )
+    )
+      continue;
     hasQualified = true;
+    if (footprintDistanceM > SCOPED_INVENTORY_LIMITS.reachM + 1e-6) continue;
     const dist = Math.hypot(
       actor.localX - point[0],
       actor.localY - point[1],

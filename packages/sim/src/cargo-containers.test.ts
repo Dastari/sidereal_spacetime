@@ -7,12 +7,15 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
   findStackedCargoAbove,
+  hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
   isCargoGridSnap,
+  pointToPolygonDistance,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
+  verticallyDisjointCargoObstacleIds,
   type CargoTransferContainerState,
   type DeckCargoGridBounds,
   type PlacedCargoFootprint,
@@ -786,5 +789,146 @@ describe("validateCargoTransfer", () => {
 
     expect(hasClearDeckSightline(frame, [0, 1.5], [3, 1.5])).toBe(false);
     expect(hasClearDeckSightline(frame, [-3, -3], [0, -3])).toBe(true);
+  });
+
+  it("enforces footprint distance, bulkhead separation, and elevation-aware stacked approach obstruction (#225)", () => {
+    // Two rooms separated by a solid bulkhead wall at x = 0: West [-4..0], East [0..4].
+    const partitionedFrame: DeckCollisionFrame = {
+      shipId: "ship-1",
+      deckId: "deck-0",
+      elevationM: 0,
+      floors: [
+        [
+          [-4, -4],
+          [4, -4],
+          [4, 4],
+          [-4, 4],
+        ],
+      ],
+      obstacles: [],
+      segments: [
+        { id: "wall-n", a: [-4, 4], b: [4, 4], halfWidthM: 0.0625 },
+        { id: "wall-s", a: [-4, -4], b: [4, -4], halfWidthM: 0.0625 },
+        { id: "wall-e", a: [4, -4], b: [4, 4], halfWidthM: 0.0625 },
+        { id: "wall-w", a: [-4, -4], b: [-4, 4], halfWidthM: 0.0625 },
+        { id: "bulkhead-mid", a: [0, -4], b: [0, 4], halfWidthM: 0.0625 },
+      ],
+    };
+
+    // Place a 1x1 crate in West room flush against bulkhead x = 0: [-1..0] x [-0.5..0.5], facing +X (into bulkhead).
+    const againstWall = projectCargoFootprintToShipLocal({
+      x: -1,
+      y: -0.5,
+      width: 1,
+      height: 1,
+      quarterTurns: 0,
+    });
+    expect(pointToPolygonDistance([-0.5, 0], againstWall.polygonM)).toBe(0);
+    expect(pointToPolygonDistance([1.5, 0], againstWall.polygonM)).toBeCloseTo(
+      1.58,
+      6,
+    );
+    expect(pointToPolygonDistance([2.0, 0], againstWall.polygonM)).toBeCloseTo(
+      2.08,
+      6,
+    );
+
+    // An approach point in East room (+0.37, 0) is separated from the crate by bulkhead-mid -> rejected!
+    expect(
+      hasClearCargoApproachToFootprint(
+        partitionedFrame,
+        [0.37, 0],
+        againstWall.centreM,
+        ["ship-cargo:wall-crate"],
+      ),
+    ).toBe(false);
+    // validateCargoDeckPlacement must NEVER choose an approach across bulkhead-mid; it picks West room side (x < 0).
+    const wallResult = validateCargoDeckPlacement({
+      containerId: "wall-crate",
+      cellPolygonM: againstWall.cellPolygonM,
+      polygonM: againstWall.polygonM,
+      approachesM: againstWall.approachesM,
+      frame: partitionedFrame,
+      supportHeightM: CARGO_STANDING_OFFSET_M,
+    });
+    expect(wallResult.ok).toBe(true);
+    if (wallResult.ok) {
+      expect(wallResult.accessPointM[0]).toBeLessThan(0);
+    }
+
+    // Stacked quarter crate (0.5x0.5x0.5) centered on top of a 2x2x1.5 large base crate at [0.5..2.5] x [0.5..2.5].
+    const largeProj = projectCargoFootprintToShipLocal({
+      x: 0.5,
+      y: 0.5,
+      width: 2,
+      height: 2,
+      quarterTurns: 0,
+    });
+    const basePoly = largeProj.polygonM.map(
+      ([px, py]) => [px, py] as [number, number],
+    );
+    const stackedFrame: DeckCollisionFrame = {
+      ...partitionedFrame,
+      obstacles: [
+        {
+          id: "ship-cargo:large-base",
+          definitionId: "cargo-container:cargo-crate-large",
+          vertices: basePoly,
+        },
+      ],
+      segments: [
+        ...partitionedFrame.segments,
+        ...basePoly.map((a, i) => ({
+          id: `ship-cargo:large-base:${i}`,
+          a,
+          b: basePoly[(i + 1) % basePoly.length]!,
+          halfWidthM: 0,
+        })),
+      ],
+    };
+    const topQuarter = projectCargoFootprintToShipLocal({
+      x: 1.0,
+      y: 1.0,
+      width: 0.5,
+      height: 0.5,
+      quarterTurns: 0,
+    });
+    const disjoint = verticallyDisjointCargoObstacleIds({
+      containerId: "top-q",
+      deckId: "deck-0",
+      baseZM: 1.5,
+      heightM: 0.5,
+      existing: [
+        {
+          id: "large-base",
+          deckId: "deck-0",
+          sizeClass: "cargo-crate-large",
+          baseZM: 0,
+        },
+      ],
+    });
+    expect(disjoint).toEqual(["ship-cargo:top-q", "ship-cargo:large-base"]);
+
+    // Approach outside the 2x2 base crate reaches over the vertically-disjoint base crate cleanly.
+    const stackedPlacement = validateCargoDeckPlacement({
+      containerId: "top-q",
+      ignoreObstacleIds: disjoint,
+      cellPolygonM: topQuarter.cellPolygonM,
+      polygonM: topQuarter.polygonM,
+      approachesM: topQuarter.approachesM,
+      frame: stackedFrame,
+      supportHeightM: CARGO_STANDING_OFFSET_M,
+    });
+    expect(stackedPlacement.ok).toBe(true);
+    if (stackedPlacement.ok) {
+      // Approach must lie on clear East room floor outside the 2x2 base crate and within reachM of the quarter crate.
+      expect(stackedPlacement.accessPointM[0]).toBeGreaterThan(0);
+      expect(
+        pointToPolygonDistance(
+          [stackedPlacement.accessPointM[0], stackedPlacement.accessPointM[1]],
+          topQuarter.polygonM,
+        ),
+      ).toBeLessThanOrEqual(1.8);
+    }
   });
 });
