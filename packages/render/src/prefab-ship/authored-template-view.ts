@@ -66,7 +66,12 @@ import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
 import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
-import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
+import {
+  canopyUV,
+  fittingUV,
+  orbitalSurface,
+  panelUV,
+} from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
 const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
@@ -491,8 +496,10 @@ export async function buildAuthoredTemplateView(
                   uvs:
                     materialName === "glass_canopy"
                       ? canopyUV(geometry.positions, row.matrix)
-                      : /^(utility|reactor|prop|access)\./.test(row.piece)
-                        ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
+                      : /^(utility|reactor|prop|access|medical|post)\./.test(
+                            row.piece,
+                          )
+                        ? fittingUV(geometry.uvs)
                         : panelUV(geometry.uvs, row.matrix),
                 };
               }

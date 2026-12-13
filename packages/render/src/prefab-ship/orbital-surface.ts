@@ -4,6 +4,15 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 
+// Blender's planar UVs are in socket metres, sometimes negative or several
+// metres across. Keep their aspect and stay within the clean central 64 px
+// of coating cell zero, away from the panel seams and orange hull stencils.
+export function fittingUV(uvs: readonly number[]) {
+  let radius = 0.5;
+  for (const v of uvs) radius = Math.max(radius, Math.abs(v - 0.5));
+  return uvs.map((v) => (64 + (v - 0.5) * (32 / radius)) / 512);
+}
+
 // Select a stable atlas offset from the physical socket, independent of array order.
 // Long or curved panels can cross several cells. The atlas wraps at its perimeter.
 export function panelUV(

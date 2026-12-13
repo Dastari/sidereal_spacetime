@@ -1,10 +1,10 @@
+import type { Pt } from "@sidereal/content/construction-grammar";
 import { expect, it } from "vitest";
 import { EDITABLE_PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type {
   DerivedInterior,
   DerivedEdge,
-  Pt,
 } from "@sidereal/content/ship-prefab";
 import {
   compileAuthoredTemplatePlan,

@@ -3,7 +3,12 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
+import {
+  canopyUV,
+  fittingUV,
+  orbitalSurface,
+  panelUV,
+} from "./orbital-surface";
 
 it("keeps coating registration deterministic, inset and varied across a row", () => {
   const placement = (x: number) => [
@@ -103,4 +108,12 @@ it("shares a single glass map per scene and preserves other surfaces", () => {
     scene.dispose();
     engine.dispose();
   }
+});
+
+it("keeps metre-scale, mirrored and off-centre furniture off neighbouring coating cells", () => {
+  expect(fittingUV([0, 0, 1, 1])).toEqual([0.0625, 0.0625, 0.1875, 0.1875]);
+  const uv = fittingUV([-1, 1.5, 2.5, -0.5, 1, 0.5]);
+  expect(uv.every((v) => v >= 32 / 512 && v <= 96 / 512)).toBe(true);
+  expect((uv[2] - uv[0]) / (uv[1] - uv[3])).toBe(1.75);
+  expect(fittingUV([])).toEqual([]);
 });
