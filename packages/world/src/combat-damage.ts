@@ -22,6 +22,8 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
+import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
+import { characterInteriorExposure } from "./compartment-pressure";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -302,8 +304,7 @@ export function applyShotDamage(
   return NO_DAMAGE;
 }
 
-function evaExposureFor(ctx: Pick<Context, "db">, characterId: string) {
-  if (!ctx.db.evaBody?.characterId.find(characterId)) return "none" as const;
+function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const equipped: { slot: string; id: string }[] = [];
   if (ctx.db.inventoryItem?.by_character) {
     for (const item of ctx.db.inventoryItem.by_character.filter(characterId))
@@ -319,6 +320,21 @@ function evaExposureFor(ctx: Pick<Context, "db">, characterId: string) {
     oxygenLitres: suit?.oxygenLitres ?? EVA_SUIT_RESOURCES.maxOxygenLitres,
     powerJ: suit?.powerJ ?? EVA_SUIT_RESOURCES.maxPowerJ,
   });
+}
+
+function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
+  const interior = characterInteriorExposure(ctx, characterId);
+  if (interior === "none") return "none" as const;
+  const suitExposure = suitExposureFor(ctx, characterId);
+  if (suitExposure === "none") return "none" as const;
+  if (interior === "hypoxia") return "hypoxia" as const;
+  return suitExposure;
+}
+
+function evaExposureFor(ctx: Pick<Context, "db">, characterId: string) {
+  if (ctx.db.evaBody?.characterId.find(characterId))
+    return suitExposureFor(ctx, characterId);
+  return interiorExposureFor(ctx, characterId);
 }
 
 /**
@@ -392,6 +408,67 @@ export function stepDamage(ctx: Context) {
       damageCharacter(ctx, body.characterId, rate * stepSeconds, {
         causationId: `eva-exposure:${exposure}:${body.characterId}@${now}`,
       });
+    }
+  }
+  if (ctx.db.prefabCompartmentAtmosphere) {
+    const hazardShips = new Set<string>();
+    let atmCount = 0;
+    for (const row of ctx.db.prefabCompartmentAtmosphere.iter()) {
+      if (++atmCount > 4096) break;
+      if (!isBreathablePressure(row.pressureKpa)) hazardShips.add(row.shipId);
+    }
+    const stepMicros = EVA_SUIT_RESOURCES.exposureStepMicros;
+    const stepSeconds = Number(stepMicros) / 1e6;
+    for (const shipId of hazardShips) {
+      let charCount = 0;
+      for (const actor of [...ctx.db.character.by_ship.filter(shipId)]) {
+        if (++charCount > 256) break;
+        if (isDead(ctx, actor.id)) continue;
+        if (ctx.db.evaBody?.characterId.find(actor.id)) continue;
+        const exposure = interiorExposureFor(ctx, actor.id);
+        const suit = ctx.db.evaSuit?.characterId.find(actor.id);
+        if (exposure === "none") {
+          if (suit && (suit.lastExposureMicros ?? 0n) !== 0n)
+            ctx.db.evaSuit.characterId.update({
+              ...suit,
+              lastExposureMicros: 0n,
+            });
+          continue;
+        }
+        const last = suit?.lastExposureMicros ?? 0n;
+        if (last > 0n && now < last + stepMicros) continue;
+        if (suit) {
+          ctx.db.evaSuit.characterId.update({
+            ...suit,
+            lastExposureMicros: now,
+          });
+        } else if (ctx.db.evaSuit) {
+          ctx.db.evaSuit.insert({
+            characterId: actor.id,
+            owner: actor.owner,
+            mode: "hold",
+            facing: 0,
+            facingActive: false,
+            omega: 0,
+            massKg: 110,
+            oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+            powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+            propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+            helmetSealed: true,
+            sealIntegrity: 1,
+            maglockRequested: true,
+            lastExposureMicros: now,
+            revision: 0n,
+          });
+        }
+        const rate =
+          exposure === "vacuum"
+            ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
+            : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
+        damageCharacter(ctx, actor.id, rate * stepSeconds, {
+          causationId: `interior-exposure:${exposure}:${actor.id}@${now}`,
+        });
+      }
     }
   }
   count = 0;

@@ -282,6 +282,18 @@ import * as inventory from "./inventory";
 import * as inventoryOperations from "./inventory-operations";
 import * as inventoryConsumables from "./inventory-consumables";
 import * as inventoryLiquids from "./inventory-liquids";
+import {
+  shipCargoContainer,
+  shipCargoReceipt,
+  shipCargoContainerProjection,
+} from "./cargo-containers-tables";
+import * as cargoContainers from "./cargo-containers";
+import {
+  prefabCompartmentAtmosphere,
+  compartmentVentReceipt,
+  shipAtmosphereProjection,
+} from "./compartment-pressure-tables";
+import * as compartmentPressure from "./compartment-pressure";
 import { schema, table, t, SenderError } from "spacetimedb/server";
 import { ScheduleAt } from "spacetimedb";
 import { walk, assertRevision } from "../../sim/src/index";
@@ -377,6 +389,8 @@ const db = schema({
   evaSuit,
   evaSuitReceipt,
   shipGravityState,
+  prefabCompartmentAtmosphere,
+  compartmentVentReceipt,
   shipLogicState,
   shipLogicTimer,
   systemZone,
@@ -474,6 +488,8 @@ const db = schema({
   instanceInventoryBinding,
   scopedInventoryReceipt,
   shipInventoryGrant,
+  shipCargoContainer,
+  shipCargoReceipt,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -891,6 +907,7 @@ export const stepWorld = db.reducer(
     traversal.stepConstructionTraversals(ctx, nativeTraversalRegistry);
     stairs.stepConstructionStairs(ctx, createConstructionStairWorldHooks(ctx));
     combat.stepCombat(ctx);
+    compartmentPressure.stepShipAtmospheres(ctx);
     combatDamage.stepDamage(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
@@ -1347,6 +1364,21 @@ export const ownShipGravity = db.view(
   { name: "own_ship_gravity", public: true },
   t.array(eva.shipGravityProjection),
   auth.gameView(eva.ownShipGravity),
+);
+export const cycleShipVent = db.reducer(
+  {
+    shipId: t.string(),
+    compartmentId: t.string(),
+    vented: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(compartmentPressure.cycleShipVent), true),
+);
+export const ownShipAtmosphere = db.view(
+  { name: "own_ship_atmosphere", public: true },
+  t.array(shipAtmosphereProjection),
+  auth.gameView(compartmentPressure.ownShipAtmosphere),
 );
 export const ownEvaSuit = db.view(
   { name: "own_eva_suit", public: true },
@@ -1825,6 +1857,52 @@ export const ownShipInventoryGrants = db.view(
   { name: "own_ship_inventory_grants", public: true },
   t.array(shipInventoryGrantProjection),
   auth.gameView(scopedCargo.ownShipInventoryGrants),
+);
+export const ownShipCargoContainers = db.view(
+  { name: "own_ship_cargo_containers", public: true },
+  t.array(shipCargoContainerProjection),
+  auth.gameView(cargoContainers.ownShipCargoContainers),
+);
+export const placeCargoContainer = db.reducer(
+  {
+    shipId: t.string(),
+    deckId: t.string(),
+    sizeClass: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+    quarterTurns: t.u8(),
+    label: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(cargoContainers.placeCargoContainer), true),
+);
+export const moveCargoContainer = db.reducer(
+  {
+    containerId: t.string(),
+    deckId: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+    quarterTurns: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(cargoContainers.moveCargoContainer), true),
+);
+export const transferBetweenContainers = db.reducer(
+  {
+    itemId: t.string(),
+    sourceContainerId: t.string(),
+    destinationContainerId: t.string(),
+    quantity: t.u32(),
+    x: t.i32(),
+    y: t.i32(),
+    rotated: t.bool(),
+    expectedSourceRevision: t.u64(),
+    expectedDestinationRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(cargoContainers.transferBetweenContainers), true),
 );
 
 export const ownConstructionSeat = db.view(

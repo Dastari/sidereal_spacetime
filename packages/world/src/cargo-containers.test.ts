@@ -1,0 +1,697 @@
+import { describe, expect, it, vi } from "vitest";
+import { Identity } from "spacetimedb";
+
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("./auth", () => ({
+  requireGame: (ctx: { live: boolean }) => {
+    if (!ctx.live) throw Error("Live game required");
+  },
+  canReadGame: (ctx: { live: boolean }) => ctx.live,
+}));
+
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  moveCargoContainer,
+  ownShipCargoContainers,
+  placeCargoContainer,
+  transferBetweenContainers,
+} from "./cargo-containers";
+
+type Row = Record<string, any>;
+
+const PRIMARY: Record<string, string> = {
+  inventoryState: "characterId",
+  inventoryContainerScope: "containerId",
+  inventoryItemMembership: "itemId",
+  inventoryItemPin: "itemId",
+  combatAim: "characterId",
+  objectLifecycle: "objectId",
+  lifecycleEvent: "eventId",
+  lifecycleCursor: "consumerId",
+  contentDefinition: "definitionRef",
+  contentDefinitionHead: "definitionKey",
+  constructionFlightBinding: "shipId",
+  constructionFlightDirty: "shipId",
+  shipWorldMotion: "shipId",
+};
+const FIELD: Record<string, string> = {
+  by_owner: "owner",
+  by_grantee: "granteeOwner",
+  by_ship: "shipId",
+  by_character: "characterId",
+  by_actor: "actorId",
+  by_instance: "instanceId",
+  by_root: "rootContainerId",
+  by_container: "containerId",
+};
+
+const OWNER = "11".repeat(32);
+const CREW = "22".repeat(32);
+const STRANGER = "33".repeat(32);
+
+function makeFixture() {
+  const tables = new Map<string, Row[]>();
+  const key = (v: unknown) =>
+    v && typeof (v as { toHexString?: () => string }).toHexString === "function"
+      ? (v as { toHexString: () => string }).toHexString()
+      : String(v);
+
+  const db = new Proxy({} as Record<string, any>, {
+    get(target, name: string) {
+      if (target[name]) return target[name];
+      const rows: Row[] = [];
+      tables.set(name, rows);
+      const pk = PRIMARY[name] ?? "id";
+      target[name] = new Proxy(
+        {
+          rows,
+          iter: () => rows.values(),
+          count: () => BigInt(rows.length),
+          delete: (row: Row) => {
+            const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
+            if (at < 0) return false;
+            rows.splice(at, 1);
+            return true;
+          },
+          insert: (row: Row) => {
+            if (rows.some((r) => key(r[pk]) === key(row[pk])))
+              throw Error("Duplicate row:" + name);
+            rows.push({ ...row });
+            return row;
+          },
+        },
+        {
+          get(t, index: string) {
+            if (index in t) return (t as any)[index];
+            const column = FIELD[index] ?? index;
+            return {
+              find: (value: unknown) =>
+                rows.find((r) => key(r[column]) === key(value)),
+              filter: (value: unknown) =>
+                rows.filter((r) => key(r[column]) === key(value)),
+              update: (row: Row) => {
+                const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
+                if (at < 0) throw Error(`Missing row in ${name}`);
+                rows[at] = { ...row };
+              },
+              delete: (value: unknown) => {
+                const at = rows.findIndex((r) => key(r[column]) === key(value));
+                if (at >= 0) rows.splice(at, 1);
+              },
+            };
+          },
+        },
+      );
+      return target[name];
+    },
+  });
+
+  let seq = 1;
+  const raw = {
+    db,
+    sender: Identity.fromString(OWNER),
+    live: true,
+    timestamp: { microsSinceUnixEpoch: 500_000_000n },
+    newUuidV4: () => ({
+      toString: () =>
+        `11111111-1111-4111-8111-${(seq++).toString(16).padStart(12, "0")}`,
+    }),
+  };
+
+  const as = (hex: string) => {
+    raw.sender = Identity.fromString(hex);
+  };
+
+  // Seed ship, deck, owner, crew, stranger and personal pockets.
+  const shipId = "ship-owner";
+  const deckId = "deck-0";
+  db.ship.insert({
+    id: shipId,
+    owner: Identity.fromString(OWNER),
+    name: "Hauler One",
+    revision: 1n,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    massKg: 5000,
+    thrustN: 1000,
+    turnAcceleration: 1,
+    tick: 1n,
+  });
+  db.constructionDeck.insert({
+    id: deckId,
+    instanceId: shipId,
+    sourceDeckId: "main",
+    elevation: 0,
+  });
+
+  const seedActor = (id: string, hex: string, pocketsId: string) => {
+    db.character.insert({
+      id,
+      owner: Identity.fromString(hex),
+      name: id,
+      shipId,
+      localX: 0,
+      localY: 0,
+      connected: true,
+      sprinting: false,
+    });
+    db.inventoryState.insert({
+      characterId: id,
+      revision: 1n,
+      kitGranted: true,
+    });
+    db.inventoryContainer.insert({
+      id: pocketsId,
+      characterId: id,
+      parentItemId: "",
+      kind: "grid",
+      name: "Pockets",
+      width: 4,
+      height: 4,
+      maxMassKg: 40,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId,
+      localX: 0,
+      localY: 0,
+      carried: true,
+    });
+    db.inventoryContainerScope.insert({
+      containerId: pocketsId,
+      rootContainerId: pocketsId,
+      revision: 1n,
+      rootKind: "character",
+      rootCharacterId: id,
+      instanceId: "",
+      deckId: "",
+      placedObjectId: "",
+      instanceRevision: 0n,
+      definitionRevision: "legacy-inventory-v1",
+      accessX: 0,
+      accessY: 0,
+      accessZ: 0,
+      lifecycle: "active",
+    });
+  };
+
+  seedActor("char-owner", OWNER, "pockets-owner");
+  seedActor("char-crew", CREW, "pockets-crew");
+  seedActor("char-stranger", STRANGER, "pockets-stranger");
+
+  // Publish a stackable revision 2 for "power-cell" (maxStack: 20) and pin item-cells-1 to it
+  const baseCell = INVENTORY_DEFINITIONS.find((d) => d.id === "power-cell")!;
+  const stackPayload = JSON.stringify({ ...baseCell, maxStack: 20 });
+  db.contentDefinitionHead.insert({
+    definitionKey: "item:power-cell",
+    kind: "item",
+    definitionId: "power-cell",
+    currentRevision: 2n,
+    latestRevision: 2n,
+    draftJson: "",
+    draftSha256: "",
+    draftRevision: 0n,
+  });
+  db.contentDefinition.insert({
+    definitionRef: "item:power-cell@2",
+    kind: "item",
+    definitionId: "power-cell",
+    revision: 2n,
+    status: "published",
+    payloadJson: stackPayload,
+    sha256: "test-power-cell-v2",
+  });
+
+  // Give owner a stack of 10 power cells in pockets
+  db.inventoryItem.insert({
+    id: "item-cells-1",
+    characterId: "char-owner",
+    definitionId: "power-cell",
+    containerId: "pockets-owner",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 10,
+  });
+  db.inventoryItemPin.insert({
+    itemId: "item-cells-1",
+    definitionId: "power-cell",
+    itemRevision: 2n,
+    weaponRevision: 0n,
+    source: "created",
+    pinnedMicros: 1n,
+  });
+  db.inventoryItemMembership.insert({
+    itemId: "item-cells-1",
+    revision: 1n,
+    containerId: "pockets-owner",
+    rootContainerId: "pockets-owner",
+    rootCharacterId: "char-owner",
+  });
+
+  // Give owner a medkit in pockets
+  db.inventoryItem.insert({
+    id: "item-medkit-1",
+    characterId: "char-owner",
+    definitionId: "medkit",
+    containerId: "pockets-owner",
+    equipmentSlot: "",
+    x: 2,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  db.inventoryItemMembership.insert({
+    itemId: "item-medkit-1",
+    revision: 1n,
+    containerId: "pockets-owner",
+    rootContainerId: "pockets-owner",
+    rootCharacterId: "char-owner",
+  });
+
+  // Ensure optional tables exist on proxy
+  void db.shipCargoContainer;
+  void db.shipCargoReceipt;
+  void db.shipInventoryGrant;
+  void db.inventoryItemPin;
+  void db.contentDefinition;
+  void db.contentDefinitionHead;
+  void db.inventoryHotbar;
+
+  return { ctx: raw as any, db, raw, as, shipId, deckId };
+}
+
+describe("multi-size ship cargo containers (#186)", () => {
+  it("places containers with bounds/overlap/CAS/idempotency checks and scopes ownShipCargoContainers by ACL", () => {
+    const f = makeFixture();
+
+    // Stranger is denied placement and sees nothing in view
+    f.as(STRANGER);
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-small",
+        x: 0,
+        y: 0,
+        quarterTurns: 0,
+        label: "Hijack",
+        expectedRevision: 1n,
+        operationId: "stranger-place-1",
+      }),
+    ).toThrow("Ship cargo access denied");
+    expect(ownShipCargoContainers(f.ctx)).toEqual([]);
+
+    // Owner places a medium (2x1) cargo crate at (0,0)
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-medium",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Spare Parts",
+      expectedRevision: 1n,
+      operationId: "place-med-1",
+    });
+
+    // Idempotent replay is a clean no-op
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-medium",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Spare Parts",
+      expectedRevision: 1n,
+      operationId: "place-med-1",
+    });
+    expect(f.db.shipCargoContainer.rows).toHaveLength(1);
+    expect(f.db.ship.id.find(f.shipId).revision).toBe(2n);
+
+    // Reusing operationId with different payload fails
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-small",
+        x: 3,
+        y: 0,
+        quarterTurns: 0,
+        label: "Different",
+        expectedRevision: 2n,
+        operationId: "place-med-1",
+      }),
+    ).toThrow("Operation ID reused");
+
+    // Stale CAS expectedRevision is rejected
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-small",
+        x: 3,
+        y: 0,
+        quarterTurns: 0,
+        label: "Stale",
+        expectedRevision: 1n,
+        operationId: "place-stale-1",
+      }),
+    ).toThrow("Ship revision conflict");
+
+    // Overlapping placement at (1,0) rejected
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-large",
+        x: 1,
+        y: 0,
+        quarterTurns: 0,
+        label: "Overlap",
+        expectedRevision: 2n,
+        operationId: "place-overlap-1",
+      }),
+    ).toThrow(/overlaps/);
+
+    // Out-of-bounds placement rejected
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-large",
+        x: 15,
+        y: 15,
+        quarterTurns: 0,
+        label: "OOB",
+        expectedRevision: 2n,
+        operationId: "place-oob-1",
+      }),
+    ).toThrow(/outside deck cargo bounds/);
+
+    // Unknown size class rejected
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-titanic",
+        x: 4,
+        y: 0,
+        quarterTurns: 0,
+        label: "Bad",
+        expectedRevision: 2n,
+        operationId: "place-bad-size",
+      }),
+    ).toThrow(/Unknown cargo container size class/);
+
+    // Grant active shipInventoryGrant to crew -> crew sees view & can place wall locker
+    f.db.shipInventoryGrant.insert({
+      id: `${f.shipId}:char-crew:inventory.transfer`,
+      shipId: f.shipId,
+      owner: Identity.fromString(OWNER),
+      granteeId: "char-crew",
+      granteeOwner: Identity.fromString(CREW),
+      capability: "inventory.transfer",
+      expiresMicros: f.raw.timestamp.microsSinceUnixEpoch + 60_000_000n,
+      revoked: false,
+      revision: 1n,
+    });
+    f.as(CREW);
+    expect(ownShipCargoContainers(f.ctx)).toHaveLength(1);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-locker-wall",
+      x: 2,
+      y: 0,
+      quarterTurns: 0,
+      label: "Crew Locker",
+      expectedRevision: 2n,
+      operationId: "crew-place-locker",
+    });
+    expect(ownShipCargoContainers(f.ctx)).toHaveLength(2);
+    expect(
+      ownShipCargoContainers(f.ctx)
+        .map((r) => r.sizeClass)
+        .sort(),
+    ).toEqual(["cargo-crate-medium", "cargo-locker-wall"]);
+
+    // Revoking crew grant immediately removes view visibility
+    const grant = f.db.shipInventoryGrant.rows[0];
+    f.db.shipInventoryGrant.id.update({ ...grant, revoked: true });
+    expect(ownShipCargoContainers(f.ctx)).toEqual([]);
+  });
+
+  it("relocates and rotates cargo containers preserving UUID and stored contents", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-medium",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Ammo Hold",
+      expectedRevision: 1n,
+      operationId: "place-1",
+    });
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-small",
+      x: 2,
+      y: 0,
+      quarterTurns: 0,
+      label: "Blocker",
+      expectedRevision: 2n,
+      operationId: "place-2",
+    });
+    const crate = f.db.shipCargoContainer.rows[0];
+
+    // Put medkit into the medium crate before moving it
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-medkit-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: crate.id,
+      quantity: 1,
+      x: 0,
+      y: 0,
+      rotated: false,
+      expectedSourceRevision: 1n,
+      expectedDestinationRevision: 1n,
+      operationId: "load-medkit",
+    });
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(2n);
+
+    // Moving onto blocker (2,0) fails
+    expect(() =>
+      moveCargoContainer(f.ctx, {
+        containerId: crate.id,
+        deckId: f.deckId,
+        x: 2,
+        y: 0,
+        quarterTurns: 1,
+        expectedRevision: 2n,
+        operationId: "move-overlap",
+      }),
+    ).toThrow(/overlaps/);
+
+    // Rotating in-place to 1x2 at (0,0) succeeds and keeps UUID + medkit intact
+    moveCargoContainer(f.ctx, {
+      containerId: crate.id,
+      deckId: f.deckId,
+      x: 0,
+      y: 0,
+      quarterTurns: 1,
+      expectedRevision: 2n,
+      operationId: "rotate-crate-1",
+    });
+    // Replay is idempotent
+    moveCargoContainer(f.ctx, {
+      containerId: crate.id,
+      deckId: f.deckId,
+      x: 0,
+      y: 0,
+      quarterTurns: 1,
+      expectedRevision: 2n,
+      operationId: "rotate-crate-1",
+    });
+    const moved = f.db.shipCargoContainer.id.find(crate.id);
+    expect(moved).toMatchObject({
+      id: crate.id,
+      x: 0,
+      y: 0,
+      quarterTurns: 1,
+      revision: 3n,
+    });
+    expect(f.db.inventoryItem.id.find("item-medkit-1")).toMatchObject({
+      id: "item-medkit-1",
+      containerId: crate.id,
+    });
+  });
+
+  it("transfers full & partial stacks atomically across personal and cargo containers with ACL & CAS", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-small",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Crate A",
+      expectedRevision: 1n,
+      operationId: "place-a",
+    });
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-large",
+      x: 2,
+      y: 0,
+      quarterTurns: 0,
+      label: "Crate B",
+      expectedRevision: 2n,
+      operationId: "place-b",
+    });
+    const crateA = f.db.shipCargoContainer.rows[0];
+    const crateB = f.db.shipCargoContainer.rows[1];
+
+    // Partial stack transfer: move 4 of 10 power cells from pockets -> Crate A
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-cells-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: crateA.id,
+      quantity: 4,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 1n,
+      expectedDestinationRevision: 1n,
+      operationId: "split-to-a",
+    });
+    // Source item keeps its UUID with 6 remaining; new stack created in Crate A with quantity 4
+    expect(f.db.inventoryItem.id.find("item-cells-1").quantity).toBe(6);
+    const inCrateA = f.db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId === crateA.id,
+    );
+    expect(inCrateA).toHaveLength(1);
+    expect(inCrateA[0].quantity).toBe(4);
+    const splitId = inCrateA[0].id as string;
+
+    // Move remaining 6 from pockets -> Crate A auto-merges into existing stack of 4 (= 10)
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-cells-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: crateA.id,
+      quantity: 6,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 2n,
+      expectedDestinationRevision: 2n,
+      operationId: "merge-to-a",
+    });
+    expect(f.db.inventoryItem.id.find("item-cells-1")).toBeUndefined();
+    expect(f.db.inventoryItem.id.find(splitId).quantity).toBe(10);
+
+    // Full stack move Crate A -> Crate B preserves exact UUID `splitId`
+    transferBetweenContainers(f.ctx, {
+      itemId: splitId,
+      sourceContainerId: crateA.id,
+      destinationContainerId: crateB.id,
+      quantity: 10,
+      x: 0,
+      y: 0,
+      rotated: false,
+      expectedSourceRevision: 3n,
+      expectedDestinationRevision: 1n,
+      operationId: "move-a-to-b",
+    });
+    // Replay is idempotent
+    transferBetweenContainers(f.ctx, {
+      itemId: splitId,
+      sourceContainerId: crateA.id,
+      destinationContainerId: crateB.id,
+      quantity: 10,
+      x: 0,
+      y: 0,
+      rotated: false,
+      expectedSourceRevision: 3n,
+      expectedDestinationRevision: 1n,
+      operationId: "move-a-to-b",
+    });
+    expect(f.db.inventoryItem.id.find(splitId)).toMatchObject({
+      id: splitId,
+      containerId: crateB.id,
+      quantity: 10,
+    });
+
+    // Stranger cannot transfer out of Crate B
+    f.as(STRANGER);
+    expect(() =>
+      transferBetweenContainers(f.ctx, {
+        itemId: splitId,
+        sourceContainerId: crateB.id,
+        destinationContainerId: "pockets-stranger",
+        quantity: 1,
+        x: -1,
+        y: -1,
+        rotated: false,
+        expectedSourceRevision: 2n,
+        expectedDestinationRevision: 1n,
+        operationId: "stranger-steal",
+      }),
+    ).toThrow("Cargo container access denied");
+
+    // Owner cannot transfer into another player's personal pockets
+    f.as(OWNER);
+    expect(() =>
+      transferBetweenContainers(f.ctx, {
+        itemId: splitId,
+        sourceContainerId: crateB.id,
+        destinationContainerId: "pockets-crew",
+        quantity: 1,
+        x: -1,
+        y: -1,
+        rotated: false,
+        expectedSourceRevision: 2n,
+        expectedDestinationRevision: 1n,
+        operationId: "owner-into-crew-pockets",
+      }),
+    ).toThrow("Personal container access denied");
+
+    // Stale CAS revision fails cleanly
+    expect(() =>
+      transferBetweenContainers(f.ctx, {
+        itemId: splitId,
+        sourceContainerId: crateB.id,
+        destinationContainerId: "pockets-owner",
+        quantity: 1,
+        x: -1,
+        y: -1,
+        rotated: false,
+        expectedSourceRevision: 1n,
+        expectedDestinationRevision: 3n,
+        operationId: "stale-transfer",
+      }),
+    ).toThrow("Source container revision conflict");
+  });
+});

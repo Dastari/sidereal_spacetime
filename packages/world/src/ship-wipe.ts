@@ -61,6 +61,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionAirlock",
   "constructionNativePressure",
   "constructionAtmosphere",
+  "prefabCompartmentAtmosphere",
   "constructionStairLink",
   "constructionStairWalk",
   "constructionStairReservation",
@@ -84,6 +85,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionCargoAssembly",
   "constructionCargoGrid",
   "constructionCargoPlacement",
+  "shipCargoContainer",
   "instanceInventoryBinding",
   // Character presence aboard a ship (character rows themselves are preserved)
   "constructionLocation",

@@ -1,0 +1,1076 @@
+/**
+ * Server-authoritative multi-size cargo containers & cross-container transfers (#186).
+ *
+ * Enforces ship owner / active `ship_inventory_grant` crew ACLs, deterministic deck
+ * grid bounds & AABB non-overlap, slot/mass/stacking capacity, UUID preservation on
+ * moves, CAS expected revisions, and `operationId` idempotency receipts.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  cargoContainerSpec,
+  validateCargoGridPlacement,
+  validateCargoTransfer,
+  type CargoTransferContainerState,
+  type CargoTransferItemState,
+  type DeckCargoGridBounds,
+} from "@sidereal/sim/cargo-containers";
+import {
+  CHARACTER_CARRY_LIMIT_KG,
+  LIQUID_DENSITY_KG_PER_LITRE,
+} from "@sidereal/content/inventory";
+import { shipPrefabBinding } from "./ship-logic";
+import { itemDefinitions } from "./item-definitions";
+import { clearAim } from "./combat";
+import { recordItemMove } from "./lifecycle";
+import {
+  markCharacterFlightDirty,
+  markShipFlightDirty,
+} from "./construction-flight-dirty";
+export { shipCargoContainerProjection } from "./cargo-containers-tables";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
+type Db = Context["db"];
+type CharacterRow = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
+type ContainerRow = NonNullable<
+  ReturnType<Db["inventoryContainer"]["id"]["find"]>
+>;
+type ItemRow = NonNullable<ReturnType<Db["inventoryItem"]["id"]["find"]>>;
+
+const MAX_CONTAINERS_PER_SHIP = 64;
+const MAX_TOTAL_CONTAINERS = 4096;
+const MAX_RECEIPTS_PER_ACTOR = 128;
+const MAX_LABEL_LENGTH = 48;
+const MAX_NESTING_DEPTH = 6;
+const DEFAULT_DECK_BOUNDS: DeckCargoGridBounds = {
+  minX: 0,
+  minY: 0,
+  maxX: 16,
+  maxY: 16,
+};
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  if (!actor?.connected) fail("Connected character required");
+  return actor;
+}
+
+function validOperationId(operationId: string) {
+  if (!/^[A-Za-z0-9:_-]{1,96}$/.test(operationId))
+    fail("Invalid cargo operation ID");
+}
+
+function checkCargoReceipt(
+  ctx: Context,
+  actorId: string,
+  operationId: string,
+  request: string,
+): { id: string; replay: boolean } {
+  validOperationId(operationId);
+  const id = JSON.stringify([actorId, operationId]);
+  const prior = ctx.db.shipCargoReceipt.id.find(id);
+  if (prior) {
+    if (prior.request !== request)
+      fail("Operation ID reused with a different request");
+    return { id, replay: true };
+  }
+  return { id, replay: false };
+}
+
+function writeCargoReceipt(
+  ctx: Context,
+  id: string,
+  actorId: string,
+  operationId: string,
+  request: string,
+  containerId: string,
+  revision: bigint,
+) {
+  const receipts = [...ctx.db.shipCargoReceipt.by_actor.filter(actorId)].sort(
+    (a, b) => (a.createdMicros < b.createdMicros ? -1 : 1),
+  );
+  while (receipts.length >= MAX_RECEIPTS_PER_ACTOR)
+    ctx.db.shipCargoReceipt.id.delete(receipts.shift()!.id);
+  ctx.db.shipCargoReceipt.insert({
+    id,
+    actorId,
+    operationId,
+    request,
+    containerId,
+    revision,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+function hasActiveInventoryGrant(
+  ctx: ReadContext,
+  shipId: string,
+  actor: Pick<CharacterRow, "id">,
+  nowMicros: bigint,
+): boolean {
+  if (!ctx.db.shipInventoryGrant?.by_grantee) return false;
+  let count = 0;
+  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(ctx.sender)) {
+    if (++count > 128) break;
+    if (
+      grant.shipId === shipId &&
+      grant.granteeOwner.isEqual(ctx.sender) &&
+      grant.granteeId === actor.id &&
+      grant.capability === "inventory.transfer" &&
+      !grant.revoked &&
+      (nowMicros === 0n || grant.expiresMicros > nowMicros)
+    )
+      return true;
+  }
+  return false;
+}
+
+/** True if the sender owns `shipId` or holds an active `ship_inventory_grant` crew ACL for it. */
+export function canAccessShipCargo(
+  ctx: ReadContext,
+  shipId: string,
+  actor: Pick<CharacterRow, "id">,
+  nowMicros = 0n,
+): boolean {
+  const ship = ctx.db.ship.id.find(shipId);
+  if (!ship) return false;
+  if (ship.owner.isEqual(ctx.sender)) return true;
+  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
+}
+
+/** Derive integer cell bounds for placing cargo containers on a ship deck. */
+export function deckCargoGridBounds(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  deckId: string,
+): DeckCargoGridBounds {
+  const binding = ctx.db.constructionInstance
+    ? shipPrefabBinding(ctx.db, shipId)
+    : null;
+  if (!binding) return DEFAULT_DECK_BOUNDS;
+  const decks = ctx.db.constructionDeck?.by_instance
+    ? [...ctx.db.constructionDeck.by_instance.filter(shipId)]
+    : [];
+  const deck = decks.find((d) => d.id === deckId);
+  const deckIndex = deck ? Math.max(0, Math.round(deck.elevation / 3)) : 0;
+  const rooms = binding.doc.rooms.filter((r) => r.deck === deckIndex);
+  const pool = rooms.length > 0 ? rooms : binding.doc.rooms;
+  if (pool.length === 0) return DEFAULT_DECK_BOUNDS;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const room of pool) {
+    minX = Math.min(minX, Math.floor(room.rect[0]));
+    minY = Math.min(minY, Math.floor(room.rect[1]));
+    maxX = Math.max(maxX, Math.ceil(room.rect[2]));
+    maxY = Math.max(maxY, Math.ceil(room.rect[3]));
+  }
+  if (
+    !Number.isFinite(minX) ||
+    !Number.isFinite(minY) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(maxY) ||
+    minX >= maxX ||
+    minY >= maxY
+  )
+    return DEFAULT_DECK_BOUNDS;
+  return { minX, minY, maxX, maxY };
+}
+
+function validateDeckForShip(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  deckId: string,
+) {
+  if (!/^[A-Za-z0-9:_-]{1,64}$/.test(deckId)) fail("Invalid deck ID");
+  if (!ctx.db.constructionDeck?.by_instance) return;
+  const decks = [...ctx.db.constructionDeck.by_instance.filter(shipId)];
+  if (decks.length > 0 && !decks.some((d) => d.id === deckId))
+    fail("Deck does not belong to target ship");
+}
+
+function maybeMarkShipFlightDirty(ctx: Context, shipId: string) {
+  if (shipId && ctx.db.constructionFlightBinding)
+    markShipFlightDirty(ctx, shipId);
+}
+
+function maybeMarkCharacterFlightDirty(ctx: Context, characterId: string) {
+  if (characterId && ctx.db.constructionFlightBinding)
+    markCharacterFlightDirty(ctx, characterId);
+}
+
+export interface PlaceCargoContainerArgs {
+  shipId: string;
+  deckId: string;
+  sizeClass: string;
+  x: number;
+  y: number;
+  quarterTurns: number;
+  label: string;
+  expectedRevision: bigint;
+  operationId: string;
+}
+
+/** Place a new multi-size cargo container onto a ship deck (ACL + bounds + non-overlap + CAS + idempotent). */
+export function placeCargoContainer(
+  ctx: Context,
+  args: PlaceCargoContainerArgs,
+) {
+  const actor = connectedActor(ctx);
+  const label = args.label.trim();
+  if (label.length > MAX_LABEL_LENGTH)
+    fail(
+      `Cargo container label must be at most ${MAX_LABEL_LENGTH} characters`,
+    );
+  const request = JSON.stringify([
+    "place-cargo-container-v1",
+    args.shipId,
+    args.deckId,
+    args.sizeClass,
+    args.x,
+    args.y,
+    args.quarterTurns,
+    label,
+    args.expectedRevision.toString(),
+  ]);
+  const receipt = checkCargoReceipt(ctx, actor.id, args.operationId, request);
+  if (receipt.replay) return;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const ship = ctx.db.ship.id.find(args.shipId);
+  if (!ship || !canAccessShipCargo(ctx, args.shipId, actor, now))
+    fail("Ship cargo access denied");
+  if (ship.revision !== args.expectedRevision)
+    fail("Ship revision conflict: reload current ship state");
+  validateDeckForShip(ctx, args.shipId, args.deckId);
+
+  const existingOnShip = [
+    ...ctx.db.shipCargoContainer.by_ship.filter(args.shipId),
+  ];
+  if (existingOnShip.length >= MAX_CONTAINERS_PER_SHIP)
+    fail("Per-ship cargo container capacity reached");
+  const totalCount =
+    typeof ctx.db.shipCargoContainer.count === "function"
+      ? ctx.db.shipCargoContainer.count()
+      : BigInt([...ctx.db.shipCargoContainer.iter()].length);
+  if (totalCount >= BigInt(MAX_TOTAL_CONTAINERS))
+    fail("Global cargo container capacity reached");
+
+  const bounds = deckCargoGridBounds(ctx, args.shipId, args.deckId);
+  const validation = validateCargoGridPlacement({
+    deckId: args.deckId,
+    sizeClass: args.sizeClass,
+    x: args.x,
+    y: args.y,
+    quarterTurns: args.quarterTurns,
+    bounds,
+    existing: existingOnShip,
+  });
+  if (!validation.ok) fail(validation.message);
+
+  const containerId = ctx.newUuidV4().toString();
+  const displayLabel = label || validation.spec.displayName;
+  const nextShipRevision = ship.revision + 1n;
+
+  ctx.db.shipCargoContainer.insert({
+    id: containerId,
+    shipId: args.shipId,
+    deckId: args.deckId,
+    sizeClass: validation.spec.sizeClass,
+    x: args.x,
+    y: args.y,
+    quarterTurns: args.quarterTurns,
+    label: displayLabel,
+    revision: 1n,
+    updatedMicros: now,
+  });
+  ctx.db.inventoryContainer.insert({
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: displayLabel,
+    width: validation.spec.gridWidth,
+    height: validation.spec.gridHeight,
+    maxMassKg: validation.spec.maxMassKg,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: args.shipId,
+    localX: args.x,
+    localY: args.y,
+    carried: false,
+  });
+  if (ctx.db.inventoryContainerScope) {
+    const instanceRevision =
+      ctx.db.constructionInstance?.id.find(args.shipId)?.revision ?? 0n;
+    ctx.db.inventoryContainerScope.insert({
+      containerId,
+      rootContainerId: containerId,
+      revision: 1n,
+      rootKind: "instance",
+      rootCharacterId: "",
+      instanceId: args.shipId,
+      deckId: args.deckId,
+      placedObjectId: `cargo:${containerId}`,
+      instanceRevision,
+      definitionRevision: `cargo-container:${validation.spec.sizeClass}`,
+      accessX: args.x,
+      accessY: args.y,
+      accessZ: 0,
+      lifecycle: "active",
+    });
+  }
+  ctx.db.ship.id.update({ ...ship, revision: nextShipRevision });
+  maybeMarkShipFlightDirty(ctx, args.shipId);
+  writeCargoReceipt(
+    ctx,
+    receipt.id,
+    actor.id,
+    args.operationId,
+    request,
+    containerId,
+    1n,
+  );
+}
+
+export interface MoveCargoContainerArgs {
+  containerId: string;
+  deckId: string;
+  x: number;
+  y: number;
+  quarterTurns: number;
+  expectedRevision: bigint;
+  operationId: string;
+}
+
+/** Relocate or rotate an existing cargo container, preserving its UUID and contents. */
+export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
+  const actor = connectedActor(ctx);
+  const request = JSON.stringify([
+    "move-cargo-container-v1",
+    args.containerId,
+    args.deckId,
+    args.x,
+    args.y,
+    args.quarterTurns,
+    args.expectedRevision.toString(),
+  ]);
+  const receipt = checkCargoReceipt(ctx, actor.id, args.operationId, request);
+  if (receipt.replay) return;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const existing = ctx.db.shipCargoContainer.id.find(args.containerId);
+  if (!existing) fail("Cargo container not found");
+  if (!canAccessShipCargo(ctx, existing.shipId, actor, now))
+    fail("Ship cargo access denied");
+  if (existing.revision !== args.expectedRevision)
+    fail("Cargo container revision conflict");
+  validateDeckForShip(ctx, existing.shipId, args.deckId);
+
+  const existingOnShip = [
+    ...ctx.db.shipCargoContainer.by_ship.filter(existing.shipId),
+  ];
+  const bounds = deckCargoGridBounds(ctx, existing.shipId, args.deckId);
+  const validation = validateCargoGridPlacement({
+    containerId: existing.id,
+    deckId: args.deckId,
+    sizeClass: existing.sizeClass,
+    x: args.x,
+    y: args.y,
+    quarterTurns: args.quarterTurns,
+    bounds,
+    existing: existingOnShip,
+  });
+  if (!validation.ok) fail(validation.message);
+
+  const nextRevision = existing.revision + 1n;
+  ctx.db.shipCargoContainer.id.update({
+    ...existing,
+    deckId: args.deckId,
+    x: args.x,
+    y: args.y,
+    quarterTurns: args.quarterTurns,
+    revision: nextRevision,
+    updatedMicros: now,
+  });
+  const backing = ctx.db.inventoryContainer.id.find(existing.id);
+  if (backing)
+    ctx.db.inventoryContainer.id.update({
+      ...backing,
+      localX: args.x,
+      localY: args.y,
+    });
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(existing.id);
+  if (scope)
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      deckId: args.deckId,
+      accessX: args.x,
+      accessY: args.y,
+      revision: scope.revision + 1n,
+    });
+  maybeMarkShipFlightDirty(ctx, existing.shipId);
+  writeCargoReceipt(
+    ctx,
+    receipt.id,
+    actor.id,
+    args.operationId,
+    request,
+    existing.id,
+    nextRevision,
+  );
+}
+
+type ResolvedContainerKind = "personal" | "ship" | "cargo";
+
+interface ResolvedContainerAccess {
+  kind: ResolvedContainerKind;
+  container: ContainerRow;
+  shipId: string;
+  ownerCharacterId: string;
+  carried: boolean;
+  revision: bigint;
+  cargoRow?: NonNullable<ReturnType<Db["shipCargoContainer"]["id"]["find"]>>;
+  slotCount?: number;
+}
+
+function isPersonalContainerCarried(
+  ctx: Pick<ReadContext, "db">,
+  container: ContainerRow,
+  depth = 0,
+): boolean {
+  if (depth > MAX_NESTING_DEPTH) return false;
+  if (!container.parentItemId) return container.carried;
+  const parentItem = ctx.db.inventoryItem.id.find(container.parentItemId);
+  if (!parentItem) return false;
+  if (parentItem.equipmentSlot) return true;
+  const parentContainer = ctx.db.inventoryContainer.id.find(
+    parentItem.containerId,
+  );
+  return parentContainer
+    ? isPersonalContainerCarried(ctx, parentContainer, depth + 1)
+    : false;
+}
+
+function resolveContainerAccess(
+  ctx: ReadContext,
+  actor: CharacterRow,
+  containerId: string,
+  nowMicros: bigint,
+): ResolvedContainerAccess {
+  const container = ctx.db.inventoryContainer.id.find(containerId);
+  if (!container) fail("Container not found");
+
+  const cargoRow = ctx.db.shipCargoContainer?.id.find(containerId);
+  if (cargoRow) {
+    if (!canAccessShipCargo(ctx, cargoRow.shipId, actor, nowMicros))
+      fail("Cargo container access denied");
+    const spec = cargoContainerSpec(cargoRow.sizeClass);
+    return {
+      kind: "cargo",
+      container,
+      shipId: cargoRow.shipId,
+      ownerCharacterId: "",
+      carried: false,
+      revision: cargoRow.revision,
+      cargoRow,
+      slotCount: spec?.slotCount,
+    };
+  }
+
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(containerId);
+  const isShipScoped =
+    scope?.rootKind === "instance" ||
+    (!container.characterId && !!container.shipId);
+  if (isShipScoped) {
+    const shipId = scope?.instanceId || container.shipId;
+    if (!shipId || !canAccessShipCargo(ctx, shipId, actor, nowMicros))
+      fail("Ship container access denied");
+    return {
+      kind: "ship",
+      container,
+      shipId,
+      ownerCharacterId: "",
+      carried: false,
+      revision: scope?.revision ?? 1n,
+    };
+  }
+
+  // Personal container: must belong exclusively to the acting character.
+  if (container.characterId !== actor.id)
+    fail("Personal container access denied");
+  const state = ctx.db.inventoryState?.characterId.find(actor.id);
+  const revision = scope?.revision ?? state?.revision ?? 1n;
+  return {
+    kind: "personal",
+    container,
+    shipId: "",
+    ownerCharacterId: actor.id,
+    carried: isPersonalContainerCarried(ctx, container),
+    revision,
+  };
+}
+
+function containerItems(
+  ctx: Pick<ReadContext, "db">,
+  containerId: string,
+): ItemRow[] {
+  const out: ItemRow[] = [];
+  let scanned = 0;
+  for (const item of ctx.db.inventoryItem.iter()) {
+    if (++scanned > 16_384) fail("Inventory scan budget exceeded");
+    if (item.containerId === containerId && !item.equipmentSlot) out.push(item);
+  }
+  return out;
+}
+
+function childContainersOf(
+  ctx: Pick<ReadContext, "db">,
+  parentItemId: string,
+): ContainerRow[] {
+  const out: ContainerRow[] = [];
+  for (const c of ctx.db.inventoryContainer.iter())
+    if (c.parentItemId === parentItemId) out.push(c);
+  return out;
+}
+
+function nestedMassOfItem(
+  ctx: Pick<ReadContext, "db">,
+  defs: ReturnType<typeof itemDefinitions>,
+  itemId: string,
+  depth = 0,
+): number {
+  if (depth > MAX_NESTING_DEPTH) fail("Container nesting limit exceeded");
+  let mass = 0;
+  for (const child of childContainersOf(ctx, itemId)) {
+    if (child.kind === "liquid") {
+      mass +=
+        child.amountLitres *
+        (LIQUID_DENSITY_KG_PER_LITRE[child.liquidType] ?? 0);
+      continue;
+    }
+    for (const item of containerItems(ctx, child.id)) {
+      const def = defs.item(item);
+      const qty = item.quantity ?? 1;
+      mass +=
+        def.massKg * qty + nestedMassOfItem(ctx, defs, item.id, depth + 1);
+    }
+  }
+  return mass;
+}
+
+function buildContainerState(
+  ctx: Pick<ReadContext, "db">,
+  defs: ReturnType<typeof itemDefinitions>,
+  access: ResolvedContainerAccess,
+): CargoTransferContainerState {
+  const items: CargoTransferItemState[] = containerItems(
+    ctx,
+    access.container.id,
+  ).map((item) => {
+    const def = defs.item(item);
+    return {
+      id: item.id,
+      definitionId: item.definitionId,
+      x: item.x,
+      y: item.y,
+      rotated: item.rotated,
+      quantity: item.quantity ?? 1,
+      width: def.width,
+      height: def.height,
+      unitMassKg: def.massKg,
+      nestedMassKg: nestedMassOfItem(ctx, defs, item.id),
+      maxStack: def.maxStack ?? 1,
+    };
+  });
+  return {
+    id: access.container.id,
+    kind: access.container.kind,
+    width: access.container.width,
+    height: access.container.height,
+    maxMassKg: access.container.maxMassKg,
+    slotCount: access.slotCount,
+    items,
+  };
+}
+
+function currentCarriedMassKg(
+  ctx: Pick<ReadContext, "db">,
+  defs: ReturnType<typeof itemDefinitions>,
+  characterId: string,
+): number {
+  let total = 0;
+  const containers = [
+    ...ctx.db.inventoryContainer.by_character.filter(characterId),
+  ];
+  const pockets = containers.find(
+    (c) => c.carried && !c.parentItemId && c.kind === "grid",
+  );
+  if (pockets) {
+    for (const item of containerItems(ctx, pockets.id)) {
+      const def = defs.item(item);
+      total +=
+        def.massKg * (item.quantity ?? 1) +
+        nestedMassOfItem(ctx, defs, item.id);
+    }
+  }
+  for (const item of ctx.db.inventoryItem.by_character.filter(characterId)) {
+    if (!item.equipmentSlot) continue;
+    const def = defs.item(item);
+    total +=
+      def.massKg * (item.quantity ?? 1) + nestedMassOfItem(ctx, defs, item.id);
+  }
+  return total;
+}
+
+function collectNestedSubtree(
+  ctx: Pick<ReadContext, "db">,
+  itemId: string,
+  depth = 0,
+): { itemIds: string[]; containerIds: string[] } {
+  if (depth > MAX_NESTING_DEPTH) fail("Container nesting limit exceeded");
+  const itemIds: string[] = [];
+  const containerIds: string[] = [];
+  for (const child of childContainersOf(ctx, itemId)) {
+    containerIds.push(child.id);
+    for (const item of containerItems(ctx, child.id)) {
+      itemIds.push(item.id);
+      const nested = collectNestedSubtree(ctx, item.id, depth + 1);
+      itemIds.push(...nested.itemIds);
+      containerIds.push(...nested.containerIds);
+    }
+  }
+  return { itemIds, containerIds };
+}
+
+function bumpContainerRevision(
+  ctx: Context,
+  access: ResolvedContainerAccess,
+  nowMicros: bigint,
+  bumpedCharacterStates: Set<string>,
+): bigint {
+  if (access.kind === "cargo" && access.cargoRow) {
+    const nextRev = access.cargoRow.revision + 1n;
+    ctx.db.shipCargoContainer.id.update({
+      ...access.cargoRow,
+      revision: nextRev,
+      updatedMicros: nowMicros,
+    });
+    const scope = ctx.db.inventoryContainerScope?.containerId.find(
+      access.container.id,
+    );
+    if (scope)
+      ctx.db.inventoryContainerScope.containerId.update({
+        ...scope,
+        revision: nextRev,
+      });
+    return nextRev;
+  }
+  if (access.kind === "ship") {
+    const scope = ctx.db.inventoryContainerScope?.containerId.find(
+      access.container.id,
+    );
+    if (scope) {
+      const nextRev = scope.revision + 1n;
+      ctx.db.inventoryContainerScope.containerId.update({
+        ...scope,
+        revision: nextRev,
+      });
+      return nextRev;
+    }
+    return access.revision + 1n;
+  }
+  // Personal container
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(
+    access.container.id,
+  );
+  let nextRev = access.revision + 1n;
+  if (scope) {
+    nextRev = scope.revision + 1n;
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      revision: nextRev,
+    });
+  }
+  if (
+    access.ownerCharacterId &&
+    !bumpedCharacterStates.has(access.ownerCharacterId)
+  ) {
+    const state = ctx.db.inventoryState?.characterId.find(
+      access.ownerCharacterId,
+    );
+    if (state) {
+      ctx.db.inventoryState.characterId.update({
+        ...state,
+        revision: state.revision + 1n,
+      });
+      if (!scope) nextRev = state.revision + 1n;
+    }
+    bumpedCharacterStates.add(access.ownerCharacterId);
+  }
+  return nextRev;
+}
+
+export interface TransferBetweenContainersArgs {
+  itemId: string;
+  sourceContainerId: string;
+  destinationContainerId: string;
+  quantity: number;
+  /** Pass -1 for auto-placement / auto-stacking; >= 0 for explicit grid cell. */
+  x: number;
+  y: number;
+  rotated: boolean;
+  expectedSourceRevision: bigint;
+  expectedDestinationRevision: bigint;
+  operationId: string;
+}
+
+/**
+ * Atomic move of a full or partial item stack between any two containers (personal,
+ * ship-bound, or multi-size cargo), enforcing ACL on both ends, capacity/mass limits,
+ * UUID preservation on full moves, CAS revisions and `operationId` idempotency.
+ */
+export function transferBetweenContainers(
+  ctx: Context,
+  args: TransferBetweenContainersArgs,
+) {
+  const actor = connectedActor(ctx);
+  const request = JSON.stringify([
+    "transfer-between-containers-v1",
+    args.itemId,
+    args.sourceContainerId,
+    args.destinationContainerId,
+    args.quantity,
+    args.x,
+    args.y,
+    args.rotated,
+    args.expectedSourceRevision.toString(),
+    args.expectedDestinationRevision.toString(),
+  ]);
+  const receipt = checkCargoReceipt(ctx, actor.id, args.operationId, request);
+  if (receipt.replay) return;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const sourceAccess = resolveContainerAccess(
+    ctx,
+    actor,
+    args.sourceContainerId,
+    now,
+  );
+  const destAccess = resolveContainerAccess(
+    ctx,
+    actor,
+    args.destinationContainerId,
+    now,
+  );
+
+  if (sourceAccess.revision !== args.expectedSourceRevision)
+    fail("Source container revision conflict");
+  if (destAccess.revision !== args.expectedDestinationRevision)
+    fail("Destination container revision conflict");
+
+  const sourceItem = ctx.db.inventoryItem.id.find(args.itemId);
+  if (
+    !sourceItem ||
+    sourceItem.containerId !== sourceAccess.container.id ||
+    sourceItem.equipmentSlot
+  )
+    fail("Item not found in source container");
+
+  const defs = itemDefinitions(ctx);
+  const sourceState = buildContainerState(ctx, defs, sourceAccess);
+  const destState = buildContainerState(ctx, defs, destAccess);
+
+  const useExplicitCoords = args.x >= 0 && args.y >= 0;
+  const carryCheck =
+    sourceAccess.carried !== destAccess.carried
+      ? {
+          currentCarriedMassKg: currentCarriedMassKg(ctx, defs, actor.id),
+          carryLimitKg: CHARACTER_CARRY_LIMIT_KG,
+          sourceCarried: sourceAccess.carried,
+          destinationCarried: destAccess.carried,
+        }
+      : undefined;
+
+  const plan = validateCargoTransfer({
+    itemId: args.itemId,
+    quantity: args.quantity,
+    source: sourceState,
+    destination: destState,
+    targetX: useExplicitCoords ? args.x : undefined,
+    targetY: useExplicitCoords ? args.y : undefined,
+    targetRotated: useExplicitCoords ? args.rotated : undefined,
+    carryCheck,
+  });
+  if (!plan.ok) fail(plan.message);
+
+  const destOwnerId = destAccess.ownerCharacterId;
+  const destScope = ctx.db.inventoryContainerScope?.containerId.find(
+    destAccess.container.id,
+  );
+  const destRootId = destScope?.rootContainerId ?? destAccess.container.id;
+
+  const clearPersonalReferences = (removedIds: readonly string[]) => {
+    if (sourceAccess.kind !== "personal" || destAccess.kind === "personal")
+      return;
+    if (ctx.db.inventoryHotbar?.by_character) {
+      for (const h of ctx.db.inventoryHotbar.by_character.filter(
+        sourceAccess.ownerCharacterId,
+      ))
+        if (removedIds.includes(h.itemId))
+          ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+    }
+    if (ctx.db.combatAim) clearAim(ctx, sourceAccess.ownerCharacterId);
+  };
+
+  if (plan.mode === "move") {
+    // Full stack move: preserve exact item UUID.
+    const moved: ItemRow = {
+      ...sourceItem,
+      characterId: destOwnerId,
+      containerId: destAccess.container.id,
+      equipmentSlot: "",
+      x: plan.placement!.x,
+      y: plan.placement!.y,
+      rotated: plan.placement!.rotated,
+    };
+    ctx.db.inventoryItem.id.update(moved);
+    if (ctx.db.objectLifecycle)
+      recordItemMove(ctx, sourceItem, moved, {
+        causationId: `cargo-transfer:${args.operationId}`,
+        actorId: actor.id,
+      });
+    const mem = ctx.db.inventoryItemMembership?.itemId.find(sourceItem.id);
+    if (mem)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...mem,
+        containerId: destAccess.container.id,
+        rootContainerId: destRootId,
+        rootCharacterId: destOwnerId,
+        revision: mem.revision + 1n,
+      });
+
+    const nested = collectNestedSubtree(ctx, sourceItem.id);
+    for (const nestedItemId of nested.itemIds) {
+      const nestedItem = ctx.db.inventoryItem.id.find(nestedItemId);
+      if (nestedItem)
+        ctx.db.inventoryItem.id.update({
+          ...nestedItem,
+          characterId: destOwnerId,
+        });
+      const nestedMem =
+        ctx.db.inventoryItemMembership?.itemId.find(nestedItemId);
+      if (nestedMem)
+        ctx.db.inventoryItemMembership.itemId.update({
+          ...nestedMem,
+          rootContainerId: destRootId,
+          rootCharacterId: destOwnerId,
+          revision: nestedMem.revision + 1n,
+        });
+    }
+    for (const nestedContainerId of nested.containerIds) {
+      const nestedContainer =
+        ctx.db.inventoryContainer.id.find(nestedContainerId);
+      if (nestedContainer)
+        ctx.db.inventoryContainer.id.update({
+          ...nestedContainer,
+          characterId: destOwnerId,
+          shipId: destAccess.shipId || nestedContainer.shipId,
+        });
+      const nestedScope =
+        ctx.db.inventoryContainerScope?.containerId.find(nestedContainerId);
+      if (nestedScope && destScope)
+        ctx.db.inventoryContainerScope.containerId.update({
+          ...destScope,
+          containerId: nestedContainerId,
+          rootContainerId: destRootId,
+          rootCharacterId: destOwnerId,
+          revision: nestedScope.revision + 1n,
+        });
+    }
+    clearPersonalReferences([sourceItem.id, ...nested.itemIds]);
+  } else if (plan.mode === "split") {
+    // Partial split: decrement source stack (preserving source UUID), mint new split stack UUID.
+    ctx.db.inventoryItem.id.update({
+      ...sourceItem,
+      quantity: plan.remainingSourceQuantity,
+    });
+    const newItemId = ctx.newUuidV4().toString();
+    if (ctx.db.inventoryItemPin) {
+      const sourcePin = defs.pin(sourceItem);
+      ctx.db.inventoryItemPin.insert({
+        itemId: newItemId,
+        definitionId: sourceItem.definitionId,
+        itemRevision: sourcePin.itemRevision,
+        weaponRevision: sourcePin.weaponRevision,
+        source: "split",
+        pinnedMicros: now,
+      });
+    }
+    ctx.db.inventoryItem.insert({
+      id: newItemId,
+      characterId: destOwnerId,
+      definitionId: sourceItem.definitionId,
+      containerId: destAccess.container.id,
+      equipmentSlot: "",
+      x: plan.placement!.x,
+      y: plan.placement!.y,
+      rotated: plan.placement!.rotated,
+      quantity: plan.destinationQuantity,
+    });
+    if (ctx.db.inventoryItemMembership)
+      ctx.db.inventoryItemMembership.insert({
+        itemId: newItemId,
+        revision: 1n,
+        containerId: destAccess.container.id,
+        rootContainerId: destRootId,
+        rootCharacterId: destOwnerId,
+      });
+  } else if (plan.mode === "merge-all") {
+    // Full stack merged into destination stack (preserving destination UUID).
+    const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
+    if (!target) fail("Merge target unavailable");
+    ctx.db.inventoryItem.id.update({
+      ...target,
+      quantity: plan.destinationQuantity,
+    });
+    ctx.db.inventoryItem.id.delete(sourceItem.id);
+    if (ctx.db.inventoryItemMembership?.itemId.find(sourceItem.id))
+      ctx.db.inventoryItemMembership.itemId.delete(sourceItem.id);
+    if (ctx.db.inventoryItemPin?.itemId.find(sourceItem.id))
+      ctx.db.inventoryItemPin.itemId.delete(sourceItem.id);
+    const targetMem = ctx.db.inventoryItemMembership?.itemId.find(target.id);
+    if (targetMem)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...targetMem,
+        revision: targetMem.revision + 1n,
+      });
+    clearPersonalReferences([sourceItem.id]);
+  } else {
+    // Partial stack merged into destination stack (preserving both UUIDs).
+    const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
+    if (!target) fail("Merge target unavailable");
+    ctx.db.inventoryItem.id.update({
+      ...sourceItem,
+      quantity: plan.remainingSourceQuantity,
+    });
+    ctx.db.inventoryItem.id.update({
+      ...target,
+      quantity: plan.destinationQuantity,
+    });
+    const targetMem = ctx.db.inventoryItemMembership?.itemId.find(target.id);
+    if (targetMem)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...targetMem,
+        revision: targetMem.revision + 1n,
+      });
+  }
+
+  const bumpedStates = new Set<string>();
+  bumpContainerRevision(ctx, sourceAccess, now, bumpedStates);
+  const destNextRev = bumpContainerRevision(ctx, destAccess, now, bumpedStates);
+
+  if (sourceAccess.shipId) maybeMarkShipFlightDirty(ctx, sourceAccess.shipId);
+  if (destAccess.shipId && destAccess.shipId !== sourceAccess.shipId)
+    maybeMarkShipFlightDirty(ctx, destAccess.shipId);
+  if (sourceAccess.ownerCharacterId)
+    maybeMarkCharacterFlightDirty(ctx, sourceAccess.ownerCharacterId);
+  if (
+    destAccess.ownerCharacterId &&
+    destAccess.ownerCharacterId !== sourceAccess.ownerCharacterId
+  )
+    maybeMarkCharacterFlightDirty(ctx, destAccess.ownerCharacterId);
+
+  writeCargoReceipt(
+    ctx,
+    receipt.id,
+    actor.id,
+    args.operationId,
+    request,
+    destAccess.container.id,
+    destNextRev,
+  );
+}
+
+/** Filtered public view: only cargo containers on ships the actor owns or holds an active crew ACL for. */
+export function ownShipCargoContainers(ctx: ReadContext) {
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  if (!actor?.connected) return [];
+
+  const shipIds = new Set<string>();
+  let count = 0;
+  for (const ship of ctx.db.ship.by_owner.filter(ctx.sender)) {
+    if (++count > 64) break;
+    shipIds.add(ship.id);
+  }
+  if (ctx.db.shipInventoryGrant?.by_grantee) {
+    count = 0;
+    for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(
+      ctx.sender,
+    )) {
+      if (++count > 128) break;
+      if (
+        grant.granteeOwner.isEqual(ctx.sender) &&
+        grant.granteeId === actor.id &&
+        grant.capability === "inventory.transfer" &&
+        !grant.revoked
+      )
+        shipIds.add(grant.shipId);
+    }
+  }
+
+  const rows: {
+    id: string;
+    shipId: string;
+    deckId: string;
+    sizeClass: string;
+    x: number;
+    y: number;
+    quarterTurns: number;
+    label: string;
+    gridWidth: number;
+    gridHeight: number;
+    slotCount: number;
+    maxMassKg: number;
+    revision: bigint;
+    updatedMicros: bigint;
+  }[] = [];
+  let emitted = 0;
+  for (const shipId of [...shipIds].sort()) {
+    for (const c of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
+      if (++emitted > 1024) break;
+      const spec = cargoContainerSpec(c.sizeClass);
+      if (!spec) continue;
+      rows.push({
+        id: c.id,
+        shipId: c.shipId,
+        deckId: c.deckId,
+        sizeClass: c.sizeClass,
+        x: c.x,
+        y: c.y,
+        quarterTurns: c.quarterTurns,
+        label: c.label,
+        gridWidth: spec.gridWidth,
+        gridHeight: spec.gridHeight,
+        slotCount: spec.slotCount,
+        maxMassKg: spec.maxMassKg,
+        revision: c.revision,
+        updatedMicros: c.updatedMicros,
+      });
+    }
+    if (emitted > 1024) break;
+  }
+  return rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
