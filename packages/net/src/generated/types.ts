@@ -206,6 +206,14 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
+  characterId: __t.string(),
+  operationId: __t.string(),
+  name: __t.string(),
+  appearanceJson: __t.string(),
+});
+export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
+
 export const CharacterUniformIssue = __t.object("CharacterUniformIssue", {
   characterId: __t.string(),
   version: __t.u32(),

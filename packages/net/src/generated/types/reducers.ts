@@ -21,6 +21,7 @@ import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reduce
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DiscardDefinitionDraftReducer from "../discard_definition_draft_reducer";
 import DropInventoryItemReducer from "../drop_inventory_item_reducer";
@@ -113,6 +114,7 @@ export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFitti
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DiscardDefinitionDraftParams = __Infer<typeof DiscardDefinitionDraftReducer>;
 export type DropInventoryItemParams = __Infer<typeof DropInventoryItemReducer>;
