@@ -7,6 +7,7 @@ import {
   type ReferenceMaterialRole,
 } from "./planet_reference_materials";
 import { acquireReferenceTransmission } from "./planet_reference_transmission";
+import { applyNativeGeology } from "./native-geology";
 
 export interface ReviewedMaterialHeader {
   readonly layout: string;
@@ -159,11 +160,12 @@ export async function createReviewedMaterialSet(
   }
   try {
     check();
-    // Stronger daylight preserves the authored PBR channels and needs no
-    // extra light, pass or per-frame work. Emission and optical maps stay authored.
+    // Daylight controls direct light. Native geology grades the shaded colour
+    // separately, leaving the authored PBR maps and factors intact.
     const daylight = daylightGain(options.header.layout);
     for (const role of options.header.materials) {
       const material = referenceMaterial(scene, role);
+      applyNativeGeology(material, options.header.layout, role.name);
       material.directIntensity =
         daylight === 1 ? 1 : daylight * surfaceGain(role.name);
       materials.push(material);
@@ -231,7 +233,7 @@ function daylightGain(layout: string) {
 }
 
 // Recover detail in the darkest facets and accent seams under the shared
-// distant key light. Keep all texture channels and emitted energy intact.
+// distant key light. This gain applies only to direct illumination.
 function surfaceGain(role: string) {
   switch (role) {
     case "deep-cobalt":
