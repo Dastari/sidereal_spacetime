@@ -29,6 +29,7 @@ PUBLISHED_RUNTIME = (
     "ship-components/r004",
     "ship-kit/r002",
     "ship-objects/r001",
+    "ship-objects/freight-r001",
     "ship-logic/r001",
     "ship-access/r002",
     "wayfarer-access/r002",

@@ -11717,6 +11717,110 @@
           "bytes": 169432
         }
       ]
+    },
+    {
+      "path": "assets/ci/freight-r001-lfs.tar.xz",
+      "bytes": 771512,
+      "sha256": "ce56e134bc8690a11fed60d46e391d4cd38ff2cf7d8f71df8c2e6f0bd8378cc9",
+      "status": "Provisional freight meshes and thumbnails for CI. Owner review pending.",
+      "objects": [
+        {
+          "sha256": "0021298feab3724bbd6a7d11969c356b7eb0618a01ca890badb9de65297e6a82",
+          "bytes": 29886
+        },
+        {
+          "sha256": "082f750bb1d4dbc4dd2bf622fdefac2eee5712cb5fff2d962b70625cea97ba0a",
+          "bytes": 657560
+        },
+        {
+          "sha256": "1ab6e0e617c16e64954035919bae74ae7767f79dec4482b5fb1249066560d594",
+          "bytes": 39575
+        },
+        {
+          "sha256": "238edb2790c138f4a11b9fda25e491829154cd71e01fd037dca7828ea57aad52",
+          "bytes": 675156
+        },
+        {
+          "sha256": "38f3c6de75c5bbcb8d5223ecad772873252d7e2cbe1a8d455c6e50c0a88ec684",
+          "bytes": 31122
+        },
+        {
+          "sha256": "3fdcc0b7ca556b51ac44aee2c1c729b6dcf8cedf40fe5284bc8074a6a11de1a4",
+          "bytes": 416952
+        },
+        {
+          "sha256": "4a39f0757edda5b75e2f4c39a2f0562e848eed8c9a0add90662800717b41db99",
+          "bytes": 32943
+        },
+        {
+          "sha256": "4f8bc14fe92d0b03881bf34bb052c9465e33ba0c1eeac6dd0aa5c1ce9411e352",
+          "bytes": 333816
+        },
+        {
+          "sha256": "5a4d44bea3d6876e88abe4bd11752cbd85cb23c00562dd40ae2bd9edf648ad5d",
+          "bytes": 713020
+        },
+        {
+          "sha256": "62cadacbde72e1362bb9a8209a37c190caecaedf24c393fa9956a60c6eb3063a",
+          "bytes": 471248
+        },
+        {
+          "sha256": "64792bf504b8ae6eed998438e3ce681045e05474c54737c7e98c8a8b2b827ce0",
+          "bytes": 24662
+        },
+        {
+          "sha256": "66b5c6ef5c24004aaaae12fb6c5142d03bb84a8601b63311ce11c141601c2a81",
+          "bytes": 525876
+        },
+        {
+          "sha256": "68525540b11b1a243d05d963bbc0882ec6c97d16aa195aec8b13473c28c337db",
+          "bytes": 33578
+        },
+        {
+          "sha256": "77e3933e64b55d95bf7e88e93cdc5c21be983193e0d89f5b75badd43a0a98d8c",
+          "bytes": 493920
+        },
+        {
+          "sha256": "7eda84f38a0dbb5597a15f9785fd48689a18e6d8405f3aba587f29060b52de9e",
+          "bytes": 33267
+        },
+        {
+          "sha256": "9ce7dc49314fdf79e1323a01402a1f4a10162bce1cdbf01276b271101d66d05b",
+          "bytes": 492936
+        },
+        {
+          "sha256": "c3317d6d2b0ecd2d346ff4881a0e0b3fed971a5aad7affcf6b84e84afb88590d",
+          "bytes": 38672
+        },
+        {
+          "sha256": "d198796603d44459a36b8eed7d61dc2425335b593865c483f82b3266f01e2e19",
+          "bytes": 35056
+        },
+        {
+          "sha256": "d359231da0c3d57adb93850dd5afd671dcce0bcd216665f8c5a0e8cb49f48c92",
+          "bytes": 34670
+        },
+        {
+          "sha256": "e65d8ccfc84e545339b1735a820e5e309276dff0562ad3e7d656362a68558713",
+          "bytes": 282616
+        },
+        {
+          "sha256": "f8afb9631ddf26c92697904f9ef2c70cdc4a7658f82c5c18cb8cc68e4f11f319",
+          "bytes": 390944
+        },
+        {
+          "sha256": "fd4bab8ad7302eee010a7850d5982b4388b1407518dfbe9426858d6815c85229",
+          "bytes": 323140
+        },
+        {
+          "sha256": "fde6857b18c855100c9c6a7d30b7e47dd56098a3b4d90258fac961e8d01a907d",
+          "bytes": 34434
+        },
+        {
+          "sha256": "fec69ade8c0eb51912092c0db0e3e21823e89ab03d790ed7b0da1927812321b4",
+          "bytes": 32167
+        }
+      ]
     }
   ]
 }

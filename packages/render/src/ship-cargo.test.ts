@@ -1,3 +1,4 @@
+import { CARGO_CONTAINER_SIZE_CLASSES } from "@sidereal/sim/cargo-containers";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createObjectPresentation } from "./object-presentation";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -115,7 +116,7 @@ it("loads one real Blender GLB per class, mounts all four shapes within their ro
   );
   expect(fetchFile).toHaveBeenCalledTimes(4);
   for (const r of rows) expect(bounds(r.id).min.y).toBeCloseTo(3.1875);
-  expect(bounds("alpha").size.x).toBeCloseTo(1.65);
+  expect(bounds("alpha").size.x).toBeCloseTo(1.98);
   expect(bounds("small").size.x).toBeLessThan(1);
   expect(bounds("large").size.z).toBeGreaterThan(1);
   expect(bounds("locker").max.z).toBeCloseTo(-1.03);
@@ -142,6 +143,9 @@ it("updates thin-instance bounds in place, handles removals and stale revisions,
     { ...row, deckId: "upper" },
     { ...row, x: 15 },
     { ...row, x: NaN },
+    { ...row, x: 1.25 },
+    { ...row, baseZM: -0.5 },
+    { ...row, baseZM: 0.25 },
     { ...row, quarterTurns: 5 },
     { ...row, sizeClass: "bad" },
   ];
@@ -159,7 +163,7 @@ it("updates thin-instance bounds in place, handles removals and stale revisions,
   expect(first.thinInstanceCount).toBe(1);
   expect(bounds("alpha").center.x).toBeCloseTo(10.5);
   expect(bounds("alpha").center.z).toBeCloseTo(-2);
-  expect(bounds("alpha").size.z).toBeCloseTo(1.65);
+  expect(bounds("alpha").size.z).toBeCloseTo(1.98);
   changed.mockClear();
   cargo.update([row], "main", true);
   expect(changed).not.toHaveBeenCalled();
@@ -179,7 +183,7 @@ it("maps the lower-left prefab cell to ship-local X and -Z around the hull origi
   expect(center.x).toBeCloseTo(oy - y - 0.5);
   expect(center.z).toBeCloseTo(ox - x - 1);
   expect(min.y).toBeCloseTo(0.1875);
-  expect(size.z).toBeCloseTo(1.65);
+  expect(size.z).toBeCloseTo(1.98);
 });
 
 it("keeps the locker against the rotated edge and rejects an altered prop", async () => {
@@ -255,7 +259,7 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   const box = ghost.getBoundingInfo().boundingBox;
   expect(box.centerWorld.x).toBeCloseTo(3.5);
   expect(box.centerWorld.z).toBeCloseTo(-8);
-  expect(box.extendSizeWorld.z * 2).toBeCloseTo(1.65);
+  expect(box.extendSizeWorld.z * 2).toBeCloseTo(1.98);
   expect(box.minimumWorld.y).toBeCloseTo(3.1875);
   changed.mockClear();
   cargo.showPreview({ ...target }, true);
@@ -312,7 +316,7 @@ it("keeps the latest pending placement across async swaps and clears on wrong sc
   expect(meshes().some((m) => m.isEnabled())).toBe(false);
   expect(cargo.showPreview({ ...locker, deckId: "other" }, true)).toBe(false);
   expect(cargo.showPreview({ ...locker, shipId: "other" }, true)).toBe(false);
-  expect(cargo.showPreview({ ...locker, x: 0.5 }, true)).toBe(false);
+  expect(cargo.showPreview({ ...locker, x: 0.25 }, true)).toBe(false);
   expect(cargo.showPreview({ ...locker, quarterTurns: 4 }, true)).toBe(false);
   expect(scene.meshes).toHaveLength(0);
   cargo.showPreview(row, true);
@@ -369,16 +373,11 @@ it.each([true, false])(
   },
 );
 
-it("matches all 16 installed prop poses on Wren and clears revoked moves", async () => {
+it("matches every installed prop in all four poses on Wren and clears revoked moves", async () => {
   const { cargo, scene, doc, bounds, meshes, fetchFile } = fixture(true);
   const [x, y] = doc!.rooms.find((r) => !r.deck)!.rect.map(Math.floor);
   let revision = 1n;
-  for (const sizeClass of [
-    "cargo-locker-wall",
-    "cargo-crate-small",
-    "cargo-crate-medium",
-    "cargo-crate-large",
-  ]) {
+  for (const sizeClass of CARGO_CONTAINER_SIZE_CLASSES) {
     for (let quarterTurns = 0; quarterTurns < 4; quarterTurns++) {
       const target = {
         ...row,
@@ -410,7 +409,7 @@ it("matches all 16 installed prop poses on Wren and clears revoked moves", async
       }
     }
   }
-  expect(fetchFile).toHaveBeenCalledTimes(4);
+  expect(fetchFile).toHaveBeenCalledTimes(CARGO_CONTAINER_SIZE_CLASSES.length);
 });
 
 it("picks only the nearest installed cargo by stable ID after thin-instance compaction", async () => {
@@ -481,4 +480,30 @@ it("picks only the nearest installed cargo by stable ID after thin-instance comp
   cargo.update([other], "main", false);
   click();
   expect(onSelect).toHaveBeenLastCalledWith(undefined);
+});
+
+it("seats a rotated half case on a tank and refreshes a ghost when only its support changes", async () => {
+  const { cargo, scene, bounds, meshes } = fixture();
+  const tank = { ...row, sizeClass: "cargo-tank-small" };
+  const lid = {
+    ...row,
+    id: "top",
+    sizeClass: "cargo-crate-half",
+    quarterTurns: 1,
+    x: 1.5,
+    baseZM: 1,
+  };
+  cargo.update([tank, lid], "main", true);
+  await vi.waitFor(() => expect(meshes()).toHaveLength(2));
+  expect(bounds("top").min.y).toBeCloseTo(bounds("alpha").max.y);
+  expect(bounds("top").size.x).toBeCloseTo(0.48);
+  expect(bounds("top").center.x).toBeCloseTo(1.75);
+  for (const baseZM of [1, 0.5, 0]) {
+    expect(cargo.showPreview({ ...lid, baseZM }, true)).toBe(true);
+    const ghost = scene.getMeshByName("cargo-hologram")!;
+    ghost.computeWorldMatrix(true);
+    expect(ghost.getBoundingInfo().boundingBox.minimumWorld.y).toBeCloseTo(
+      3.1875 + baseZM,
+    );
+  }
 });

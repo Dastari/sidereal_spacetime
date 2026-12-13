@@ -38,7 +38,7 @@ void main() {
                 * (1. - smoothstep(.105,.13,abs(p.x)));
   float inside = smoothstep(0., .025, edge);
   float hatch = smoothstep(.42,.48,fract((p.x+p.y)*6.)) * .22 * blocked;
-  float seam = min(abs(fract(inset.x+.5)-.5),abs(fract(inset.y+.5)-.5));
+  float seam = min(abs(fract(2.*inset.x+.5)-.5),abs(fract(2.*inset.y+.5)-.5)) * .5;
   float grid = (1. - smoothstep(.002,.018,seam)) * .38;
   float light = bracket * (.58 + corner * .73) + arrow + halo * .46;
   float alpha = clamp(light + inside * (.12 + grid + hatch),0.,1.);
