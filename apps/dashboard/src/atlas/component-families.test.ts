@@ -1,3 +1,4 @@
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import catalogue from "@sidereal/content/ship-components.v1.json";
@@ -160,4 +161,29 @@ it("keeps socket area independent of housing size and marks the correct mounting
   expect(
     projectedGrid(still, 8, { mount: "floor", width: 0.5, depth: 0.5 }),
   ).toBeUndefined();
+});
+
+it("compares all stackable frames against their actual SCU envelope", () => {
+  const freight = comparisons.filter((group) =>
+    group.id.startsWith("freight."),
+  );
+  const specs = Object.values(CARGO_CONTAINER_SPECS).filter((s) => s.stackable);
+  expect(freight.flatMap((group) => group.models)).toHaveLength(specs.length);
+  for (const spec of specs) {
+    const id = spec.freightKind === "dry" ? "freight.cases" : "freight.tanks";
+    const model = freight
+      .find((f) => f.id === id)
+      ?.models.find((r) => r.id.endsWith("/" + spec.sizeClass));
+    expect(model).toMatchObject({
+      name: spec.displayName,
+      grid: {
+        width: spec.footprintCellsX,
+        depth: spec.footprintCellsY,
+        height: spec.heightM,
+        mount: "floor",
+        fits: true,
+        measured: [spec.footprintCellsX, spec.footprintCellsY, spec.heightM],
+      },
+    });
+  }
 });

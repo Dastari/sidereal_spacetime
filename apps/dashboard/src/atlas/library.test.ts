@@ -18,13 +18,13 @@ it("covers every kit pin once and separates published, local and planned rows", 
   });
   expect(
     entries.filter((r) => available(r, source) === "Published"),
-  ).toHaveLength(3193);
+  ).toHaveLength(3205);
   expect(
     entries
       .filter((r) => r.wiki)
       .every((r) => !r.path && available(r, source) === "Planned"),
   ).toBe(true);
-  expect(entries.filter((r) => r.grid?.measured)).toHaveLength(142);
+  expect(entries.filter((r) => r.grid?.measured)).toHaveLength(154);
   expect(entries.filter((r) => r.grid?.measured && !r.grid.fits)).toHaveLength(
     21,
   );
