@@ -145,7 +145,11 @@ export function applyOrbitalRoof(
           const span = Math.ceil(length / Math.ceil(length / 4));
           const bay = hash01(doc.id, "breakers", x, y);
           place(
-            salvage ? (bay < 0.45 ? "salvage" : "blower") : "rail",
+            salvage && bay < 0.72
+              ? bay < 0.35
+                ? "salvage"
+                : "blower"
+              : "rail",
             x,
             y,
             span,
@@ -179,7 +183,7 @@ export function applyOrbitalRoof(
             ? "grille"
             : "armor";
       const override =
-        salvage && field < 0.67
+        salvage && hash01(doc.id, "refit", x, y) < 0.44
           ? hash01(doc.id, "exposed", x, y) < 0.42
             ? "salvage"
             : "blower"

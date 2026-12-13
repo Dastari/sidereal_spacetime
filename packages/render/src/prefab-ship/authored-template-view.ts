@@ -95,7 +95,10 @@ export async function buildAuthoredTemplateView(
 ) {
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
   const review = options.localTemplate;
-  const rake = review?.level && !review.above ? bridgeRake(doc) : undefined;
+  const rake =
+    review && !review.above && !review.covered
+      ? bridgeRake(doc, !review.level)
+      : undefined;
   if (review) {
     applyOrbitalBow(doc, plan, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
@@ -194,8 +197,9 @@ export async function buildAuthoredTemplateView(
     }
   }
   if (
-    !review?.services &&
-    review?.decor &&
+    review &&
+    !review.services &&
+    (review.decor || review.gameplay) &&
     !options.exteriorOnly &&
     !options.standinComponents &&
     plan.interiors[0]
@@ -206,7 +210,8 @@ export async function buildAuthoredTemplateView(
         dressed,
         plan.interiors[0],
         propMap,
-        review.decor,
+        review.decor ?? (() => 1),
+        review.gameplay ? "surfaces" : "study",
       ),
     );
   }

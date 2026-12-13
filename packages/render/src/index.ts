@@ -1,3 +1,4 @@
+import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootReady } from "./mesh-readiness";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
@@ -950,8 +951,19 @@ async function buildWorld(
     localY: PILOT_LAYOUT.station.y,
   };
   let initialized = false;
+  const reviewDeck = sessionTemplate(canvas);
+  const aspectAtEntry = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   const initialDeckZoom = constructionFrame
-    ? Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
+    ? reviewDeck
+      ? Math.max(
+          3,
+          Math.min(
+            12,
+            constructionFrame.halfExtent *
+              Math.max(0.77, 1.28 / Math.max(0.5, aspectAtEntry)),
+          ),
+        )
+      : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)

@@ -127,7 +127,7 @@ export function applyOrbitalBow(
 /** A wraparound bridge on a top deck may narrow towards its roof. Both the
  * glass and adjoining roof tiles use this one profile. Never move a lower
  * socket or shear a deck supporting another floor. */
-export function bridgeRake(doc: ShipPrefabDocumentV1) {
+export function bridgeRake(doc: ShipPrefabDocumentV1, singleDeck = false) {
   const canopy = doc.edges.find(
     (e) => e.type === "canopy" && e.a[0] === e.b[0] && e.a[1] < e.b[1],
   );
@@ -139,7 +139,11 @@ export function bridgeRake(doc: ShipPrefabDocumentV1) {
   if (span < 2 || span > 7) return;
   return {
     start,
-    fraction: Math.min(0.55, 2.5 / span),
+    // Keep the playable helm clear on single decks. A second-storey cap
+    // has no helm at the front and can tuck farther back.
+    fraction: singleDeck
+      ? Math.min(0.26, 0.9 / span)
+      : Math.min(0.55, 2.5 / span),
     height: G.deck.roofTexels * TEXEL,
   };
 }

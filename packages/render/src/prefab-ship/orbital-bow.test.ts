@@ -88,6 +88,9 @@ it("sweeps upper panes and their roof edge together without moving the sill", ()
   const { doc } = study("fed.m.crest");
   const profile = bridgeRake(doc)!;
   expect(profile.start).toBe(20);
+  const single = bridgeRake(doc, true)!;
+  expect(single.start).toBe(profile.start);
+  expect(single.fraction * (24 - single.start)).toBeCloseTo(0.9);
   const { height } = profile;
   const g = rakeBridgeGeometry(
     {

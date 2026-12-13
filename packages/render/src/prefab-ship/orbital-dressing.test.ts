@@ -137,3 +137,21 @@ it("keeps each fitted floor item on supported cells, clear of other fixtures, wa
     }
   }
 });
+it("limits client auto-dressing to surfaces, never inventing storage or floor furniture", () => {
+  const doc = prefabById("fed.m.crest")!;
+  const rows = orbitalDressing(
+    doc,
+    dressShip(doc, { catalog }),
+    deriveInterior(doc, 0, catalog),
+    pieces,
+    () => 1,
+    "surfaces",
+  );
+  expect(rows.some((r) => r.object.startsWith("wall:"))).toBe(true);
+  expect(rows.some((r) => r.piece.startsWith("marking."))).toBe(true);
+  expect(
+    rows.every(
+      (r) => r.object.startsWith("wall:") || r.piece.startsWith("marking."),
+    ),
+  ).toBe(true);
+});

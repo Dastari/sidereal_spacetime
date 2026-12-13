@@ -40,10 +40,10 @@ export async function readOrbitalKit(
   return {
     colours: {
       riftjack: {
-        primary: [0.155, 0.13, 0.145],
-        secondary: [0.028, 0.023, 0.034],
-        trim: [0.355, 0.019, 0.029],
-        accent: [0.55, 0.028, 0.026],
+        primary: [0.26, 0.225, 0.202],
+        secondary: [0.035, 0.03, 0.039],
+        trim: [0.115, 0.085, 0.083],
+        accent: [0.32, 0.015, 0.023],
       },
       federation: {
         primary: [0.45, 0.43, 0.49],

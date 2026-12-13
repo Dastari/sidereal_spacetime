@@ -136,6 +136,7 @@ export function orbitalDressing(
   interior: DerivedInterior,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   seed: DressingSeed,
+  placement: "study" | "surfaces" = "study",
 ) {
   const rows: TemplateObjectInstance[] = [];
   if (doc.authoredGameplay) return rows;
@@ -274,6 +275,10 @@ export function orbitalDressing(
         horizontal ? [1, 0] : [0, 1],
       );
   }
+  // In-game furniture and storage are server-owned. Only apply flush floor
+  // markings and non-interactive wall finishes in free, supported locations.
+  if (placement === "surfaces")
+    return [...rows, ...orbitalWalls(doc, dressed, pieces, seed, interior)];
   blocked.push(...marks, ...zones.map((z) => z.rect));
   for (const { a, b } of interior.partitions)
     blocked.push([

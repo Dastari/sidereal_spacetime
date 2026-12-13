@@ -1,6 +1,6 @@
 {
-  "bytes": 8287995,
-  "sha256": "18665d715b604f0e43ba786eb9c9eeca6bd8224d226c7c252f0d56befa0fc597",
+  "bytes": 8287880,
+  "sha256": "99e51e1130f1ceb4a733c49206a066f42a5022c6e44c75ebba09e35956b5345e",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1018,15 +1018,15 @@
     },
     {
       "id": "dorsal.salvage",
-      "sha256": "ce0530b348b3a2bd6e5e65545014dc64b1deb30fd8c08ed1944d75cc8c23fdb7",
+      "sha256": "79084a45d96371d94a824e1a184ec74391eba4adc9fbd40c11867f8c04f17c5f",
       "triangles": 804,
-      "bytes": 59520
+      "bytes": 60664
     },
     {
       "id": "dorsal.blower",
-      "sha256": "682f8dbd534f4d5b7888ffebcf0cec4800a5323c4406a77aaf62d1e5e96b95ce",
+      "sha256": "095dc31fb62d93abfcae6f48fcc0c2c22995e5201a1bd1dbdf49c41a22c0e3b4",
       "triangles": 634,
-      "bytes": 48036
+      "bytes": 48096
     },
     {
       "id": "reactor.sm",
