@@ -67,6 +67,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasUI, palette } from "./toolkit";
+import { drawEvaReserves, type EvaReserves } from "./eva-reserves";
 import { drawVitalBars } from "./character-sheet";
 import {
   createCombatFeedback,
@@ -137,6 +138,7 @@ export type GameUIState = {
   interactionPrompt?: string;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
+    reserves?: EvaReserves;
     label: string;
     help: string;
     /** M would lock the boots onto the hull under the body. */
@@ -572,6 +574,13 @@ export function createGameUI(
           { x: r.x + 12, y: r.y + 53, w: r.w - 24, h: 90 },
           state.shipHud,
           state.mass,
+        );
+      else if (state.eva)
+        drawEvaReserves(
+          ui,
+          { x: r.x + 12, y: r.y + 47, w: r.w - 24, h: 96 },
+          state.eva.reserves,
+          state.vitals,
         );
       else
         drawVitalBars(

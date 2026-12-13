@@ -123,6 +123,7 @@ import {
   exteriorButtonAction,
   exteriorLogicPresentation,
   evaScene,
+  evaReserves,
   evaStatusLabel,
   localAimAngle,
   logicButtonAction,
@@ -735,6 +736,7 @@ export default function App({
   const evaNowMicros = BigInt(Math.round(Date.now() * 1000));
   const evaHud = evaBody
     ? {
+        reserves: evaSuitRow && evaReserves(evaSuitRow),
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
         help: steeringHelp(steeringStyle),
         maglock: false,

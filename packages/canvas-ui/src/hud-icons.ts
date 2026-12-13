@@ -2,6 +2,7 @@ import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 export type HudIcon =
+  | "oxygen"
   | "heart"
   | "shield"
   | "bolt"
@@ -73,6 +74,37 @@ export function drawHudIcon(
     case "grid":
       for (const x of [-9, 2])
         for (const y of [-9, 2]) c.strokeRect(x, y, 7, 7);
+      break;
+    case "oxygen":
+      line([
+        [-3, -10],
+        [3, -10],
+      ]);
+      line([
+        [0, -10],
+        [0, -7],
+      ]);
+      line(
+        [
+          [-5, -4],
+          [-2, -7],
+          [2, -7],
+          [5, -4],
+          [5, 8],
+          [3, 10],
+          [-3, 10],
+          [-5, 8],
+        ],
+        true,
+      );
+      line([
+        [-5, 0],
+        [5, 0],
+      ]);
+      line([
+        [-5, 6],
+        [5, 6],
+      ]);
       break;
     case "heart":
       c.beginPath();

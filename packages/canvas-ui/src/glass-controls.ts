@@ -211,6 +211,7 @@ export function drawResourceMeter(
     label: string;
     color: string;
     icon: HudIconKind;
+    unit?: string;
     current?: number;
     max?: number;
   },
@@ -235,7 +236,13 @@ export function drawResourceMeter(
   ui.text(label, x, r.y, compact ? 11 : 13, colors.textSecondary, w * 0.55);
   c.textAlign = "right";
   ui.text(
-    known ? current + " / " + max : "—",
+    !known
+      ? "—"
+      : reading.unit
+        ? (current > 0 && current < 0.1 ? "<0.1" : current.toFixed(1)) +
+          " " +
+          reading.unit
+        : current + " / " + max,
     r.x + r.w,
     r.y,
     compact ? 11 : 13,

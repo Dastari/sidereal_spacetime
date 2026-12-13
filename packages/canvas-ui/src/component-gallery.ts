@@ -22,6 +22,7 @@ import {
 } from "./glass-controls";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
+import { drawEvaReserves } from "./eva-reserves";
 import { drawShipStatus } from "./ship-hud";
 import {
   drawStackBadge,
@@ -716,6 +717,22 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               { x: r.x + 15, y: r.y + 46 + 34 * i, w: r.w - 30, h: 34 },
               { ...v, current: telemetry ? v.current : undefined },
             ),
+          );
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("EVA reserves", r.x + 15, r.y + 12, 20);
+          drawEvaReserves(
+            ui,
+            { x: r.x + 15, y: r.y + 44, w: r.w - 30, h: 132 },
+            telemetry
+              ? {
+                  oxygenLitres: { current: 81.1, max: 100 },
+                  batteryKJ: { current: 104, max: 180 },
+                  propellantKg: { current: 1.6, max: 10 },
+                }
+              : undefined,
+            telemetry ? { health: 96, maxHealth: 100 } : undefined,
           );
         });
         add(181, (r) => {
