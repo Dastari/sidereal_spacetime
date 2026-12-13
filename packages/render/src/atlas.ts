@@ -210,10 +210,15 @@ export function createAtlasStage(
       if (!Number.isFinite(span) || span < 0.00001 || span > 1e6)
         throw Error("Empty geometry");
       const center = Vector3.Center(min, max);
-      const radius =
-        span *
-        1.14 *
-        Math.max(1, engine.getRenderHeight() / engine.getRenderWidth());
+      // Fit the entire bounding sphere through an orbit. A fixed three-quarter
+      // thumbnail can crop closer than the interactive perspective camera.
+      const aspect = engine.getRenderWidth() / engine.getRenderHeight();
+      const halfAngle = Math.atan(
+        Math.tan(camera.fov / 2) * Math.min(1, aspect),
+      );
+      const radius = interactive
+        ? (span * 0.54) / Math.sin(halfAngle)
+        : span * 1.14 * Math.max(1, 1 / aspect);
       camera.lowerRadiusLimit = span * 0.15;
       camera.upperRadiusLimit = radius * 5;
       camera.minZ = span * 0.003;
@@ -230,7 +235,6 @@ export function createAtlasStage(
         // An orthographic still has one scale, even at the far end of a long
         // nozzle. Fit the projected world bounds without altering the asset.
         const { x, y, z } = max.subtract(min);
-        const aspect = engine.getRenderWidth() / engine.getRenderHeight();
         camera.alpha =
           view === "quarter"
             ? reverse
