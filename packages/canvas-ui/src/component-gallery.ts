@@ -1413,8 +1413,6 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             });
           });
         });
-        const sampleCrate =
-          "/assets/ship-objects/freight-r001/cargo-crate-half";
         add(72, (r) =>
           drawServiceChoice(
             ui,
@@ -1424,9 +1422,10 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               text: "Federation freight case",
               detail: "1 × 0.5 × 0.5 m  ·  6 slots",
               badge: "0.5 SCU",
-              thumbnail: sampleCrate + ".png",
+              thumbnail:
+                "/assets/ship-objects/freight-r001/cargo-crate-half.png",
               thumbnailPaint: {
-                mask: sampleCrate + ".mask.png",
+                mask: "/assets/ship-objects/freight-r001/cargo-crate-half.mask.png",
                 key: freightPaintKey("federation"),
                 weights: freightPaintWeights,
               },
