@@ -97,6 +97,10 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
       ownInventoryContainers: table([]),
       ownInventoryHotbar: table([]),
       ownReachableCargoContainers: table(cargo),
+      ownShipCargoContainers: table([
+        { id: "cargo-root", baseZm: 1.5, x: 8, y: 2 },
+        { id: "hidden", baseZm: 2, x: 8, y: 2 },
+      ]),
       ownReachableCargoItems: table(contents),
     },
   } as unknown as import("@sidereal/net").DbConnection;
@@ -108,6 +112,16 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
     scopedCargo: true,
   });
   expect(inventoryView(connection, true).items[0].equipmentSlot).toBe("");
+  cargo.push({
+    ...cargo[0],
+    id: "cargo-root",
+    kind: "grid",
+    name: "Case",
+    parentItemId: "",
+  });
+  expect(inventoryView(connection, true).containers.map((c) => c.name)).toEqual(
+    ["Fuel", "+1.5m · 8, 2 · Case"],
+  );
   cargo.length = 0;
   contents.length = 0;
   expect(inventoryView(connection, true).items).toEqual([]);
