@@ -113,6 +113,17 @@ export const SHIP_PREFAB_LIMITS = {
   coordinate: 128,
 } as const;
 
+/** Maximum allowed persisted per-room cosmetic dressing seed (signed 32-bit int). */
+export const ROOM_DRESSING_SEED_MAX = 2_147_483_647;
+
+/**
+ * Per-room cosmetic dressing choice:
+ * - `undefined` (omitted): default / inherit renderer policy
+ * - `null`: disabled (leave room bare of procedural dressing)
+ * - integer `0..ROOM_DRESSING_SEED_MAX`: locked deterministic dressing seed
+ */
+export type PrefabRoomDressingChoice = number | null | undefined;
+
 export interface PrefabVolume {
   id: string;
   kind: "hull" | "plate";
@@ -134,6 +145,36 @@ export interface PrefabRoom {
   deck: number;
   /** Cell rectangle [x0, y0, x1, y1), whole cells. Clipped to the hull outline. */
   rect: [number, number, number, number];
+  /**
+   * Optional cosmetic dressing choice: omitted = default/inherit, null = disabled (bare),
+   * integer 0..2147483647 = locked deterministic seed. Purely cosmetic; never creates
+   * furnishings or affects layout, collision, or flight.
+   */
+  dressingSeed?: number | null;
+}
+
+/** Read the persisted cosmetic dressing choice for a room (`undefined` = default/inherit). */
+export function roomDressingChoice(
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  roomId: string,
+): PrefabRoomDressingChoice {
+  return doc.rooms.find((r) => r.id === roomId)?.dressingSeed;
+}
+
+/**
+ * Build a deterministic `(roomId) => number | null` lookup compatible with `orbitalDressing`
+ * from persisted per-room `dressingSeed` choices plus a caller-chosen fallback default seed.
+ */
+export function resolveRoomDressingSeed(
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  defaultSeed: number | null = 1,
+): (roomId: string) => number | null {
+  const byId = new Map<string, number | null>();
+  for (const room of doc.rooms) {
+    if (room.dressingSeed !== undefined) byId.set(room.id, room.dressingSeed);
+  }
+  return (roomId: string) =>
+    byId.has(roomId) ? byId.get(roomId)! : defaultSeed;
 }
 
 export interface PrefabEdge {
@@ -561,19 +602,36 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     ),
     rooms: arr(o.rooms, "rooms", SHIP_PREFAB_LIMITS.rooms).map((v, i) => {
       const p = `rooms[${i}]`;
-      const r = obj(v, p, ["id", "label", "type", "deck", "rect"]);
+      const r = obj(
+        v,
+        p,
+        ["id", "label", "type", "deck", "rect"],
+        ["dressingSeed"],
+      );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
       );
       if (rect.length !== 4 || rect[2] <= rect[0] || rect[3] <= rect[1])
         fail(`${p}.rect`, "expected [x0, y0, x1, y1] with x1 > x0, y1 > y0");
-      return {
+      const room: PrefabRoom = {
         id: str(r.id, `${p}.id`, ID),
         label: str(r.label, `${p}.label`, LABEL),
         type: oneOf(r.type, `${p}.type`, ROOM_TYPE_IDS),
         deck: int(r.deck, `${p}.deck`, 0, 7),
         rect: rect as [number, number, number, number],
       };
+      if (r.dressingSeed !== undefined) {
+        room.dressingSeed =
+          r.dressingSeed === null
+            ? null
+            : int(
+                r.dressingSeed,
+                `${p}.dressingSeed`,
+                0,
+                ROOM_DRESSING_SEED_MAX,
+              );
+      }
+      return room;
     }),
     edges: arr(o.edges, "edges", SHIP_PREFAB_LIMITS.edges).map((v, i) => {
       const p = `edges[${i}]`;
@@ -2365,6 +2423,17 @@ export function validateShipPrefab(
   options?: ValidateShipPrefabOptions,
 ): PrefabIssue[] {
   if (isWayfarerGameplay(doc)) {
+    if (doc.rooms.some((r) => r.dressingSeed !== undefined)) {
+      return [
+        {
+          severity: "error",
+          code: "room.dressing.authored",
+          message:
+            "Procedural room dressing choices are not allowed on fixed authored gameplay profiles",
+          ref: { kind: "document" },
+        },
+      ];
+    }
     try {
       assertWayfarerPrefabContract(doc);
     } catch {
