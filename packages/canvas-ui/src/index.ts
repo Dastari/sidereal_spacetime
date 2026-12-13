@@ -611,9 +611,8 @@ export function createGameUI(
           );
         }
       }
-      if (help && w > 1180)
-        ui.text(
-          state.eva
+      if (help && w > 1180) {
+        const hint = state.eva
             ? state.eva.help
             : shipContext && !state.seated
               ? "Take the helm to fly · N navigation · Esc menu"
@@ -628,12 +627,22 @@ export function createGameUI(
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · N map · V combat · Esc menu",
-          hintX,
-          h - 116,
-          12,
-          palette.muted,
-          w - hintX - 30,
-        );
+          combatPanel =
+            state.combat?.enabled && !shipContext
+              ? contextHudRects(w, h, true).weapon
+              : undefined;
+        if (combatPanel) {
+          const area = {
+            x: hintX,
+            y: h - 159,
+            w: combatPanel.x - hintX - 10,
+            h: 58,
+          };
+          ui.scrollRegion(area, () =>
+            ui.paragraph(hint, area, 12, palette.muted),
+          );
+        } else ui.text(hint, hintX, h - 116, 12, palette.muted, w - hintX - 30);
+      }
     }
     if (
       state.combat?.enabled &&

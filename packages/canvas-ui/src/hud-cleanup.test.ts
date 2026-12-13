@@ -289,3 +289,24 @@ test("Vessel services regain the full console width after phone rotation", () =>
   const last = ui.hits.find((h) => h.id === "service-inventory-operations")!;
   expect(last.rect.w).toBeGreaterThan(300);
 });
+test("the combat readout cannot cover the movement hints", () => {
+  const { ui, draw } = hud({
+    combat: {
+      enabled: true,
+      active: true,
+      weaponName: "Tool",
+      energy: 50,
+      capacity: 60,
+      shotCost: 1,
+    },
+  });
+  ui.width = 1280;
+  ui.height = 784;
+  const text = vi.spyOn(ui, "paragraph");
+  draw();
+  const hint = text.mock.calls.find(([s]) => s.startsWith("Mouse aim"));
+  expect(hint).toBeDefined();
+  const rect = hint![1];
+  expect(rect.x + rect.w).toBeLessThan((ui.width - 300) / 2);
+  expect(rect.y + rect.h).toBeLessThan(actionBarRect(ui.width, ui.height).y);
+});
