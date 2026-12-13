@@ -60,6 +60,13 @@ void main(){
  gl_FragColor=vec4(color,1.);
 }
 `;
+export const skyCubeFragment = /* glsl */ `
+precision highp float;varying vec3 vLocal;
+uniform samplerCube skyCube;
+void main(){
+ gl_FragColor=vec4(textureCube(skyCube,normalize(vLocal)).rgb,1.);
+}
+`;
 export const planetFragment = /* glsl */ `
 precision highp float; varying vec3 vLocal;varying vec3 vNormal;varying vec3 vWorld;
 uniform float time;uniform float seed;uniform float kind;uniform float sunIntensity;uniform vec3 primary;uniform vec3 secondary;uniform vec3 lightDirection;uniform vec3 cameraPosition;
