@@ -130,6 +130,16 @@ function buildCharacterPreview(
   fill.diffuse = new Color3(0.6, 0.77, 1);
   fill.groundColor = new Color3(0.025, 0.07, 0.13);
   fill.intensity = 0.58;
+  // A grazing light separates dark hair and pack edges from the navy
+  // canvas. It belongs only to the portrait scene and casts no shadows.
+  const rim = new DirectionalLight(
+    "portrait-rim",
+    new Vector3(-0.83, -0.34, -0.72),
+    scene,
+  );
+  rim.diffuse = new Color3(0.24, 0.53, 1);
+  rim.specular = new Color3(0.54, 0.79, 1);
+  rim.intensity = 2.35;
   const disc = createHolographicDisc(scene, { radius: 0.64 });
   const placement = new TransformNode("portrait-display-pivot", scene);
   placement.rotation.y = 0.38;

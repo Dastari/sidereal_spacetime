@@ -24,7 +24,7 @@ from crew_flightline_parts import dress
 STUDY = ROOT / "assets/runtime/crew/study-v2-r002"
 REFIT = ROOT / "assets/runtime/crew/refit-r001"
 CATALOG = json.loads((ROOT / "packages/content/src/crew-study.catalog.json").read_text())
-REVISION = "flightline-r001"
+REVISION = "flightline-r002"
 # Ten deterministic hemisphere directions, in the tangent frame.
 RAYS = []
 for i in range(10):
@@ -85,7 +85,7 @@ class Garment:
         self.by_slot[slot].append(indices)
         self.triangles.append(indices)
 
-    def panel(self, face, u, v, width, height, depth, slot, bone, *, bevel=.18, offset=0, shade=1):
+    def panel(self, face, u, v, width, height, depth, slot, bone, *, bevel=.18, offset=0, shade=1, rim=0):
         """Land a chamfered patch at the actual intersection with this variant's shell."""
         outward, side = {
             "front": ((0,1,0),(1,0,0)), "rear": ((0,-1,0),(1,0,0)),
@@ -104,10 +104,19 @@ class Garment:
             (-a+c,-b),(a-c,-b),(a,-b+c),(a,b-c),(a-c,b),(-a+c,b),(-a,b-c),(-a,-b+c)]
         if x.cross(y).dot(n)<0:
             ring.reverse()
-        points=[p+n*z+x*(u*scale)+y*(v*scale) for z,scale in [
-            (min(-.14,offset-.18),1), (depth+offset, .93 if c>.1 else 1)] for u,v in ring]
+        # A short sloped shoulder catches the key light on the larger plates.
+        # Small fasteners retain just two loops. Keep the open back inside the host.
+        loops = [(min(-.14, offset-.18),1)]
+        if rim:
+            loops.extend([(depth+offset-rim, 1), (depth+offset, 1-rim/min(a,b))])
+        else:
+            loops.append((depth+offset, .93 if c>.1 else 1))
+        points=[p+n*z+x*(u*scale)+y*(v*scale) for z,scale in loops for u,v in ring]
         k=len(ring)
-        faces=[tuple(range(k,2*k))]+[(i,(i+1)%k,(i+1)%k+k,i+k) for i in range(k)]
+        last = k*(len(loops)-1)
+        faces=[tuple(range(last,last+k))]
+        for start in range(0,last,k):
+            faces.extend((start+i,start+(i+1)%k,start+(i+1)%k+k,start+i+k) for i in range(k))
         self.plates.append((points,faces,slot,bone,shade))
 
     def build(self):
@@ -166,7 +175,7 @@ class Garment:
         doc["accessors"]=[]
         doc["bufferViews"]=[]
         doc["materials"]=[]
-        doc["asset"]["generator"]="Sidereal Blender flightline r001"
+        doc["asset"]["generator"]="Sidereal Blender "+REVISION
         data=bytearray()
         def write(rows,kind,component,fmt,**kwargs):
             data.extend(b'\0'*(-len(data)%4))
@@ -204,12 +213,20 @@ class Garment:
                     "pbrMetallicRoughness":{"metallicFactor":.03,"roughnessFactor":.43}}
             assert material and len(rows)<65535
             pos=[gltf(v[0]/32) for v in rows]
+            # Compact exact rigid weights. Keep full precision across bent joints.
+            rigid = all(all(w in (0,1) for w in v[3]) for v in rows)
+            weights = (write([tuple(int(w*255) for w in v[3]) for v in rows],
+                             "VEC4",5121,"4B",normalized=True) if rigid
+                       else write([v[3] for v in rows],"VEC4",5126,"4f"))
+            # glTF byte colour vectors use four-byte alignment. The bake is
+            # bounded to 0..1 and the renderer applies live linear paint later.
+            colors = [tuple(round(c*255) for c in v[4])+(255,) for v in rows]
             attrs={
                 "POSITION":write(pos,"VEC3",5126,"3f",min=list(map(min,zip(*pos))),max=list(map(max,zip(*pos)))),
                 "NORMAL":write([gltf(v[1]) for v in rows],"VEC3",5126,"3f"),
                 "JOINTS_0":write([v[2] for v in rows],"VEC4",5121,"4B"),
-                "WEIGHTS_0":write([v[3] for v in rows],"VEC4",5126,"4f"),
-                "COLOR_0":write([v[4] for v in rows],"VEC3",5126,"3f")}
+                "WEIGHTS_0":weights,
+                "COLOR_0":write(colors,"VEC4",5121,"4B",normalized=True)}
             self.mesh["primitives"].append(dict(attributes=attrs,indices=write(idx,"SCALAR",5123,"H"),material=len(doc["materials"])))
             doc["materials"].append(material)
         data.extend(b'\0'*(-len(data)%4))
