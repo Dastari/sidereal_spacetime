@@ -4,6 +4,7 @@ import { CanvasUI } from "./toolkit";
 import { dismissGroundLootMenu, drawGroundLoot } from "./ground-loot";
 import {
   createInventoryUI,
+  drawInventoryIcon,
   inventoryIconUrl,
   type InventoryState,
 } from "./inventory";
@@ -809,6 +810,91 @@ test("each shipped revision has its own non-empty image crop, including legacy a
   expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(
     "/assets/equipment/icons/medkit.png",
   );
+});
+
+test("older wardrobe pins reconstruct published URLs without replacing explicit icon revisions", () => {
+  for (const part of INVENTORY_DEFINITIONS.filter(
+    (d) => d.wardrobeId || d.characterComponentId,
+  )) {
+    expect(inventoryIconUrl({ ...part, iconUrl: undefined })).toBe(
+      part.iconUrl,
+    );
+    if (part.wardrobeId)
+      expect(
+        inventoryIconUrl({
+          ...part,
+          iconUrl: undefined,
+          wardrobeId: undefined,
+        }),
+      ).toBe(part.iconUrl);
+    const override = "/assets/crew/custom.png?revision=7";
+    expect(inventoryIconUrl({ ...part, iconUrl: override })).toBe(override);
+  }
+});
+
+test("EVA slots draw distinct silhouettes immediately and load authored layers on the requesting HUD", () => {
+  const { ui } = fixture();
+  const second = fixture().ui;
+  const requested: Icon[] = [];
+  class Icon {
+    src = "";
+    complete = false;
+    naturalWidth = 0;
+    onload = () => {};
+    constructor() {
+      requested.push(this);
+    }
+  }
+  vi.stubGlobal("Image", Icon);
+  const invalidate = vi.spyOn(ui, "invalidate");
+  const remount = vi.spyOn(second, "invalidate");
+  const draw = vi.fn(),
+    move = vi.fn();
+  ui.ctx.drawImage = draw;
+  ui.ctx.moveTo = move;
+  const pieces = ["pack", "body", "helmet", "boots"].map((part) =>
+    INVENTORY_DEFINITIONS.find((d) => d.id === "wardrobe-suit-" + part)!,
+  );
+  const r = { x: 0, y: 0, w: 68, h: 68 };
+  const silhouettes = pieces.map((part) => {
+    move.mockClear();
+    drawInventoryIcon(ui, part, r);
+    expect(move).toHaveBeenCalled();
+    return JSON.stringify(move.mock.calls);
+  });
+  expect(new Set(silhouettes).size).toBe(4);
+  expect(draw).not.toHaveBeenCalled();
+  expect(requested).toHaveLength(6);
+  drawInventoryIcon(second, pieces[0], r);
+  const other = requested.pop()!;
+  other.onload();
+  expect(remount).toHaveBeenCalledOnce();
+  expect(invalidate).not.toHaveBeenCalled();
+  for (const image of requested) {
+    image.complete = true;
+    image.naturalWidth = 256;
+    image.onload();
+  }
+  expect(invalidate).toHaveBeenCalledTimes(6);
+  for (const part of pieces) drawInventoryIcon(ui, part, r);
+  expect(requested).toHaveLength(6);
+  expect(draw.mock.calls.map(([image]) => image.src.split("/").pop())).toEqual([
+    "suit-pack.png?revision=r001",
+    "uniform-engineering.png?revision=r001",
+    "suit-body.png?revision=r001",
+    "suit-helmet.png?revision=r001",
+    "legacy-helmet-explorer-visor.png?revision=r002",
+    "suit-boots.png?revision=r001",
+  ]);
+  // A failed visor download must never leave a featureless white shell.
+  requested.find((image) =>
+    image.src.includes("explorer-visor"),
+  )!.naturalWidth = 0;
+  draw.mockClear();
+  move.mockClear();
+  drawInventoryIcon(ui, pieces[2], r);
+  expect(draw).not.toHaveBeenCalled();
+  expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {

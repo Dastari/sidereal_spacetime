@@ -133,6 +133,11 @@ export class CanvasUI {
   private picker?: { trigger: string; index: number; keyboard: boolean };
   private clipboardRequest = 0;
   modal = false;
+  /** World-editing tools can keep exclusive keyboard focus while leaving
+   * uncovered scene pixels available for picking and camera gestures. */
+  allowScenePointer = false;
+  /** Only these editor shortcuts may reach the canvas host during this frame. */
+  sceneKeyCodes?: ReadonlySet<string>;
   private active?: {
     hit: Hit;
     x: number;
@@ -307,7 +312,7 @@ export class CanvasUI {
     return (
       !!this.dialog ||
       !!this.picker ||
-      this.modal ||
+      (this.modal && !this.allowScenePointer) ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y))
     );
@@ -614,6 +619,7 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
+    if (!this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.hits.filter(
@@ -796,6 +802,8 @@ export class CanvasUI {
     );
     this.hits = [];
     this.panels = [];
+    this.allowScenePointer = false;
+    this.sceneKeyCodes = undefined;
     this.fluid = false;
     this.draw();
     if (this.picker) this.paintPicker();

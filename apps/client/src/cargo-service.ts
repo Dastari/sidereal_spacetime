@@ -1,3 +1,9 @@
+import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
+import {
+  deckCargoEditor,
+  type DeckCargoFrame,
+  type DeckCargoHost,
+} from "./deck-cargo";
 import {
   createServiceWindow,
   type ServiceRow,
@@ -34,6 +40,7 @@ export function openCargoService(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
+  host?: DeckCargoHost & { openStorage?(id: string): boolean },
 ) {
   const { db, reducers } = connection;
   let page: Page = "home",
@@ -64,7 +71,42 @@ export function openCargoService(
     cachedDocument: string | undefined,
     cachedFurnishings: string | undefined;
   let retry: { stamp: string; operationId: string } | undefined;
-  const display = createServiceWindow(() => read(), close);
+  let editor: ReturnType<typeof deckCargoEditor>;
+  const form = createServiceWindow(() => read(), close);
+  const display: CanvasServiceView & { close(): boolean } = {
+    draw: (ui) => (editor?.display ?? form).draw(ui),
+    scroll: (delta, x, y) => (editor?.display ?? form).scroll(delta, x, y),
+    close: () => editor?.display.close?.() ?? form.close(),
+  };
+  function endPreview() {
+    editor?.dispose();
+    editor = undefined;
+  }
+  function startPreview(frame: DeckCargoFrame) {
+    if (!host || editor || disposed || pending) return;
+    const original = { ...draft };
+    editor = deckCargoEditor(host, frame, {
+      read: () => read().preview,
+      pending: () => pending,
+      invalidate,
+      move(x, y, turn) {
+        draft.x = String(x);
+        draft.y = String(y);
+        draft.turns = turn;
+        error = "";
+        invalidate();
+      },
+      submit: (stamp) => void send(stamp),
+      cancel() {
+        endPreview();
+        draft = original;
+        navigate("placement");
+      },
+    });
+    if (!editor) error = "Wait for the deck to finish loading and try again.";
+    generation++;
+    invalidate();
+  }
   function navigate(next: Page) {
     page = next;
     generation++;
@@ -92,6 +134,7 @@ export function openCargoService(
       await current.run(operationId);
       if (disposed) return;
       retry = undefined;
+      endPreview();
       page = "home";
       notice = current.success;
     } catch (e) {
@@ -113,6 +156,8 @@ export function openCargoService(
       rows,
       pending,
       command: undefined as Command | undefined,
+      preview: undefined as DeckCargoFrame | undefined,
+      roots: undefined as Set<string> | undefined,
     };
     const epoch = generation;
     const active = () => !disposed && !pending && generation === epoch;
@@ -249,6 +294,28 @@ export function openCargoService(
         () => navigate("items"),
         !reachable.length,
       );
+      if (host?.openStorage) {
+        for (const root of reachable) {
+          if (root.parentItemId) continue;
+          button(
+            "open-" + root.id,
+            "Open  ·  " + (root.name || "Ship storage"),
+            () => {
+              // Access can expire between painting the list and activating a row.
+              const latest = read().roots;
+              if (latest?.has(root.id) && host.openStorage?.(root.id)) {
+                close();
+                return;
+              }
+              error = "Storage unavailable. Move closer and check access.";
+              invalidate();
+            },
+          );
+        }
+        view.roots = new Set(
+          reachable.filter((c) => !c.parentItemId).map((c) => c.id),
+        );
+      }
       if (!ship) text("Ask the ship owner to place new containers.", "warning");
       if (!reachable.length || here.some((c) => !visible.has(c.id)))
         text(accessHelp, "warning");
@@ -399,6 +466,21 @@ export function openCargoService(
           " kg  ·  " +
           target.name,
       );
+      const onDeck =
+        !!host &&
+        target.id === deck.id &&
+        Number.isSafeInteger(coords.x) &&
+        Number.isSafeInteger(coords.y);
+      if (host)
+        button(
+          "on-deck",
+          "Position on deck",
+          () => {
+            if (view.preview) startPreview(view.preview);
+          },
+          !onDeck,
+          true,
+        );
       if (decks.length > 1)
         button("deck", "Change deck  ·  " + target.name, () => {
           draft.deckId = decks[(decks.indexOf(target) + 1) % decks.length].id;
@@ -437,14 +519,25 @@ export function openCargoService(
           navigate("placement");
         },
       );
-      if (!result.ok || error) {
-        if (!result.ok)
-          text(
-            result.code === "overlap"
-              ? "Another container occupies this footprint."
-              : result.message,
-            "warning",
-          );
+      const clear =
+        target.id === deck.id
+          ? plan.clearance(
+              deck,
+              actor.localX,
+              actor.localY,
+              footprint.width,
+              footprint.height,
+            )
+          : undefined;
+      const placementIssue = !result.ok
+        ? result.code === "overlap"
+          ? "Another container occupies this footprint."
+          : result.message
+        : clear && !clear(coords.x, coords.y)
+          ? "Choose clear floor away from crew and fittings."
+          : undefined;
+      if (placementIssue || error) {
+        if (placementIssue) text(placementIssue, "warning");
         button("suggest", "Find a nearby free cell", () => {
           const proposed = suggestCargoCell(
             at,
@@ -454,15 +547,7 @@ export function openCargoService(
             bounds,
             holds,
             held?.id,
-            target.id === deck.id
-              ? plan.clearance(
-                  target,
-                  actor.localX,
-                  actor.localY,
-                  footprint.width,
-                  footprint.height,
-                )
-              : undefined,
+            clear,
           );
           if (proposed) {
             draft.x = String(proposed.x);
@@ -493,7 +578,7 @@ export function openCargoService(
           "Container moved.",
           (operationId) =>
             reducers.moveCargoContainer({ ...args, operationId }),
-          !result.ok || unchanged,
+          !!placementIssue || unchanged,
         );
       } else if (ship) {
         const args = {
@@ -509,8 +594,32 @@ export function openCargoService(
           "Container placed.",
           (operationId) =>
             reducers.placeCargoContainer({ ...args, operationId }),
-          !result.ok,
+          !!placementIssue,
         );
+      }
+      if (onDeck) {
+        const problem =
+          error ||
+          placementIssue ||
+          (unchanged
+            ? "Move or rotate to apply."
+            : !view.command && !pending
+              ? "Container unavailable."
+              : undefined);
+        view.preview = {
+          row: {
+            ...coords,
+            id: held?.id ?? "",
+            shipId: actor.shipId,
+            sizeClass: spec.sizeClass,
+            revision: held?.revision ?? ship!.revision,
+          },
+          title: held?.label || draft.label.trim() || spec.displayName,
+          width: footprint.width,
+          height: footprint.height,
+          problem,
+          stamp: view.command?.stamp,
+        };
       }
       return view;
     }
@@ -745,6 +854,7 @@ export function openCargoService(
     display,
     dispose() {
       disposed = true;
+      endPreview();
       generation++;
     },
   };

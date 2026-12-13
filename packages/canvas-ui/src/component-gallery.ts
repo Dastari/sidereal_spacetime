@@ -1,7 +1,8 @@
 import { drawSteeringControls } from "./controls-menu";
 import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
-import { type Rect } from "./layout";
+import { grid, type Rect } from "./layout";
+import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import {
@@ -35,6 +36,7 @@ export const galleryPages = [
   "World labels",
   "Ship HUD",
   "Inventory",
+  "Placement",
 ] as const;
 
 /** Logical viewport geometry; DPR is owned solely by CanvasUI's texture transform. */
@@ -90,6 +92,13 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   ];
   let phase = "Crew";
   let order = "Name";
+  const placement = {
+    x: 1,
+    y: 1,
+    turns: 0,
+    pending: false,
+    note: "Sample only. No ship changes.",
+  };
   let telemetry = true,
     sampleQuantity = "2";
   let reviewed = 4,
@@ -158,7 +167,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
-      if (content.w >= 820)
+      if (content.w >= 940)
         galleryPages.forEach((label, index) => {
           const width = (content.w - 86) / galleryPages.length;
           ui.button(
@@ -198,6 +207,131 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Placement") {
+        const width = placement.turns % 2 ? 1 : 2;
+        const height = 3 - width;
+        const covered = (x: number, y: number) =>
+          x >= placement.x &&
+          x < placement.x + width &&
+          y >= placement.y &&
+          y < placement.y + height;
+        const problem =
+          placement.x + width > 5 || placement.y + height > 3
+            ? "Outside the deck grid."
+            : covered(3, 1)
+              ? "This cell is already occupied."
+              : undefined;
+        const sample = placement.pending ? 2 : problem ? 1 : 0;
+        const selectCell = (x: number, y: number, pending = false) => {
+          Object.assign(placement, {
+            x,
+            y,
+            pending,
+            note: "Sample only. No ship changes.",
+          });
+          change();
+        };
+        if (content.h >= 169) {
+          const positions = grid({ ...content, h: 34 }, 3, 3);
+          ["Clear", "Blocked", "Saving"].forEach((label, index) =>
+            ui.button(
+              "gallery-placement-" + index,
+              label,
+              positions[index],
+              () => selectCell(index === 1 ? 3 : 1, 1, index === 2),
+              { selected: sample === index, variant: "secondary" },
+            ),
+          );
+        }
+        const space = deckPlacementLayout(content).panel.y - content.y - 92;
+        const step = Math.min(
+          72,
+          Math.floor(content.w / 5),
+          Math.floor(space / 3),
+        );
+        if (step >= 32) {
+          ui.text(
+            "Choose a cell, then rotate or apply.",
+            content.x,
+            content.y + 53,
+            15,
+            palette.muted,
+            content.w,
+          );
+          const left = content.x + (content.w - step * 5) / 2;
+          const top = content.y + 77 + (space - step * 3) / 2;
+          for (let i = 0; i < 15; i++) {
+            const x = i % 5,
+              y = Math.floor(i / 5);
+            const r = {
+              x: left + step * x + 2,
+              y: top + step * y + 2,
+              w: step - 4,
+              h: step - 4,
+            };
+            const occupied = x === 3 && y === 1;
+            const current = covered(x, y);
+            ui.button("gallery-cell-" + i, "", r, () => selectCell(x, y), {
+              variant: current
+                ? problem
+                  ? "warning"
+                  : "primary"
+                : "secondary",
+              disabled: placement.pending,
+              description: `Cell ${x}, ${y}${occupied ? ", occupied" : current ? ", selected" : ""}`,
+            });
+            if (occupied || (x === placement.x && y === placement.y))
+              drawHudIcon(
+                ui,
+                {
+                  x: r.x + r.w / 4,
+                  y: r.y + r.h / 4,
+                  w: r.w / 2,
+                  h: r.h / 2,
+                },
+                "cargo",
+                { color: occupied ? palette.gold : palette.text },
+              );
+          }
+        }
+        if (content.h >= 108)
+          drawDeckPlacement(
+            ui,
+            () => ({
+              title: "Medium cargo crate",
+              x: placement.x,
+              y: placement.y,
+              width,
+              height,
+              quarterTurns: placement.turns,
+              pending: placement.pending,
+              problem,
+              rotate: () => {
+                placement.turns = (placement.turns + 1) % 4;
+                change();
+              },
+              cancel: () => {
+                placement.turns = 0;
+                selectCell(1, 1);
+                placement.note = "Sample placement reset.";
+              },
+              confirm: () => {
+                placement.note = "Sample placement applied.";
+                change();
+              },
+            }),
+            content,
+          );
+        ui.text(
+          placement.note,
+          content.x,
+          frame.y + frame.h - 35,
+          13,
+          palette.muted,
+          content.w,
+        );
+        return true;
+      }
       if (galleryPages[page] === "World labels") {
         // A moving projected pile exercises the production painter and hits.
         ui.fluid = true;

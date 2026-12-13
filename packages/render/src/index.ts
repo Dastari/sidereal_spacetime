@@ -812,7 +812,9 @@ async function buildWorld(
       (options.blocksCameraInput?.() ?? false) ||
       (options.blocksObjectSelection?.() ?? false),
     options.onObjectSelected,
-    prefabPicker ? (event) => prefabPicker?.pick(event) : undefined,
+    prefabPicker
+      ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
+      : undefined,
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
@@ -1086,6 +1088,7 @@ async function buildWorld(
           },
           {
             loaded: lighting.addActor,
+            previewMoved: () => antialiasing.resetHistory(),
             changed() {
               invalidateStaticMaterials(scene);
               fastSnapshot?.invalidate();
@@ -1482,7 +1485,8 @@ async function buildWorld(
           !firstFrame &&
           !state.inspect &&
           !focusedBodyId &&
-          !furnishingPreview?.active,
+          !furnishingPreview?.active &&
+          !shipCargo?.previewActive,
         reducedMotion: !!state.reducedMotion,
         temporal: antialiasing.snapshot().effective.mode === "taa",
         displayRevision: 0,
@@ -1819,7 +1823,9 @@ async function buildWorld(
           (options.blocksCameraInput?.() ?? false) ||
           (options.blocksObjectSelection?.() ?? false),
         options.onObjectSelected,
-        prefabPicker ? (event) => prefabPicker?.pick(event) : undefined,
+        prefabPicker
+          ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
+          : undefined,
       );
       combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
       for (const mesh of combatAim.meshes) glow.addIncludedOnlyMesh(mesh);
@@ -1920,6 +1926,25 @@ async function buildWorld(
       flightActiveSet.invalidate();
       invalidateStaticMaterials(scene);
       localLights.setLimit(limit);
+    },
+    previewCargo(row: ShipCargoPlacement, valid: boolean) {
+      if (
+        !vesselPresented ||
+        !state.interior ||
+        state.awaitingInterior ||
+        state.eva
+      )
+        return false;
+      debugFeatures.beforeGeometryChange();
+      return shipCargo?.showPreview(row, valid) ?? false;
+    },
+    clearCargoPreview() {
+      if (!shipCargo?.previewActive) return;
+      debugFeatures.beforeGeometryChange();
+      shipCargo.clearPreview();
+    },
+    cargoRay(x: number, y: number) {
+      return shipCargo?.ray(canvas, x, y);
     },
     previewFurnishing(
       sourceObjectId: string,
@@ -2066,12 +2091,12 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
-      objects.select(
-        furnishingPreview?.active ? undefined : next.selectedObject,
-      );
-      prefabPicker?.select(
-        furnishingPreview?.active ? undefined : next.selectedObject,
-      );
+      const selection =
+        furnishingPreview?.active || shipCargo?.previewActive
+          ? undefined
+          : next.selectedObject;
+      objects.select(selection);
+      prefabPicker?.select(selection);
       combatFx?.sync(next.combatActions ?? []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)

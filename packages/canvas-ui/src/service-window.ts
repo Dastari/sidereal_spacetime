@@ -3,6 +3,10 @@ import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import { contains } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
+export {
+  createDeckPlacementToolbar,
+  type DeckPlacementToolbarState,
+} from "./deck-placement";
 export type ServiceRow =
   | {
       kind: "text";

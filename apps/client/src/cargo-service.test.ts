@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -7,6 +7,7 @@ import {
   prefabToShipMetres,
 } from "@sidereal/sim/prefab-construction";
 import { cargoLayout, suggestCargoCell } from "./cargo-service-layout";
+import { snapCargoRay, type DeckCargoHost } from "./deck-cargo";
 import { openCargoService } from "./cargo-service";
 
 const hold = {
@@ -40,7 +41,8 @@ const stack = {
   rotated: false,
   quantity: 4,
 };
-function setup() {
+
+function setup(host?: Parameters<typeof openCargoService>[3]) {
   const data = {
     ownCharacters: [
       { id: "ada", shipId: "ship", localX: 2, localY: 1, connected: true },
@@ -104,13 +106,15 @@ function setup() {
     connection as unknown as DbConnection,
     close,
     invalidate,
+    host,
   );
   function paint() {
     const buttons = new Map<string, { run: () => void; disabled: boolean }>();
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
     display.draw({
-      width: 980,
+      width: host ? 320 : 980,
+      panel() {},
       height: 780,
       windowFrame() {},
       text() {},
@@ -424,4 +428,207 @@ it("suggests space beside a crew member instead of covering the actor or crossin
   )!;
   expect(clear(suggested.x, suggested.y)).toBe(true);
   expect(plan.clearance({ ...deck, elevation: 3 }, x, y, 1, 1)).toBeUndefined();
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function onDeck() {
+  vi.stubGlobal("window", new EventTarget());
+  const canvas = Object.assign(new EventTarget(), {
+    focus: vi.fn(),
+    setPointerCapture: vi.fn(),
+    hasPointerCapture: () => true,
+    releasePointerCapture: vi.fn(),
+  });
+  const view = {
+    clearCargoPreview: vi.fn(),
+    previewCargo: vi.fn(() => true),
+    cargoRay: (x: number, y: number) => ({
+      origin: [x, y, 7] as [number, number, number],
+      direction: [0, 0, -1] as [number, number, number],
+      floor: 2,
+    }),
+  };
+  const host: DeckCargoHost = {
+    canvas: canvas as unknown as HTMLCanvasElement,
+    blocked: () => false,
+    renderer: () => view,
+  };
+  const openStorage = vi.fn(() => true);
+  const service = setup(Object.assign(host, { openStorage }));
+  function pointer(type: string, x: number, y: number, id = 5) {
+    canvas.dispatchEvent(
+      Object.assign(new Event(type, { cancelable: true }), {
+        pointerId: id,
+        clientX: x,
+        clientY: y,
+        button: 0,
+      }),
+    );
+  }
+  function key(code: string, repeat = false) {
+    window.dispatchEvent(
+      Object.assign(new Event("keydown", { cancelable: true }), {
+        code,
+        repeat,
+      }),
+    );
+  }
+  return { ...service, canvas, view, host, pointer, key, openStorage };
+}
+
+it("projects even and odd footprints onto the current floor and rejects missed rays", () => {
+  const ray = {
+    origin: [-5.5, 0, 6] as [number, number, number],
+    direction: [1, 1, -1] as [number, number, number],
+    floor: 2,
+  };
+  expect(snapCargoRay(ray, 1, 2)).toEqual({ x: -2, y: 3 });
+  expect(snapCargoRay({ ...ray, floor: 4 }, 2, 1)).toEqual({ x: -4, y: 2 });
+  for (const dz of [0, 1, Number.NaN])
+    expect(
+      snapCargoRay({ ...ray, direction: [0, 0, dz] }, 1, 1),
+    ).toBeUndefined();
+});
+
+it("snaps a drag to the rendered footprint and writes once after confirmation", async () => {
+  const { press, paint, key, pointer, view, canvas, reducers, host } = onDeck();
+  press("place");
+  press("cargo-crate-medium");
+  press("on-deck");
+  paint();
+  host.blocked = () => true;
+  pointer("pointerdown", 1, 3);
+  expect(canvas.setPointerCapture).not.toHaveBeenCalled();
+  host.blocked = () => false;
+  pointer("pointerdown", 3, 1.5);
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 2, y: 1 }),
+    false,
+  );
+  pointer("pointermove", 7, 3.5);
+  pointer("pointermove", 12, 2, 6);
+  pointer("pointerup", 7, 3.5);
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(5);
+  const stale = paint().buttons.get("deck-confirm")!;
+  key("KeyR");
+  key("KeyR", true);
+  key("KeyD");
+  stale.run();
+  expect(reducers.placeCargoContainer).not.toHaveBeenCalled();
+  press("deck-confirm");
+  expect(reducers.placeCargoContainer).toHaveBeenCalledWith(
+    expect.objectContaining({
+      x: 7,
+      y: 3,
+      quarterTurns: 1,
+      expectedRevision: 42n,
+    }),
+  );
+  stale.run();
+  expect(reducers.placeCargoContainer).toHaveBeenCalledTimes(1);
+  await Promise.resolve();
+  expect(view.clearCargoPreview).toHaveBeenCalled();
+});
+
+it("restores the form on cancel, releases capture and rejects changed targets", () => {
+  const {
+    press,
+    paint,
+    pointer,
+    view,
+    canvas,
+    data,
+    display,
+    reducers,
+    dispose,
+  } = onDeck();
+  press("move-hold");
+  press("on-deck");
+  pointer("pointerdown", 7, 3.5);
+  paint();
+  display.close();
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(5);
+  expect(paint().buttons.get("submit")?.disabled).toBe(true);
+  press("on-deck");
+  press("deck-rotate");
+  const apply = paint().buttons.get("deck-confirm")!;
+  expect(apply.disabled).toBe(false);
+  data.ownShipCargoContainers[0].revision++;
+  apply.run();
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
+  expect(view.clearCargoPreview).toHaveBeenCalledTimes(2);
+  dispose();
+  pointer("pointerdown", 8, 2);
+  expect(canvas.setPointerCapture).toHaveBeenCalledTimes(1);
+});
+
+it("requires a successful preview on the same renderer and visit", () => {
+  const { press, paint, host, view, data, reducers } = onDeck();
+  press("place");
+  press("cargo-crate-medium");
+  press("on-deck");
+  view.previewCargo.mockReturnValueOnce(false);
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  const apply = paint().buttons.get("deck-confirm")!;
+  expect(apply.disabled).toBe(false);
+  host.renderer = () => undefined;
+  apply.run();
+  host.renderer = () => view;
+  data.ownConstructionLocation[0].visitId = "another";
+  apply.run();
+  expect(reducers.placeCargoContainer).not.toHaveBeenCalled();
+});
+
+it("shares occupied floor feedback between room coordinates and the drag preview", () => {
+  const { data, press, change, paint, dispose, view } = onDeck();
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const [localX, localY] = prefabToShipMetres(doc)([8.5, 3.5]);
+  Object.assign(data.ownCharacters[0], { localX, localY });
+  Object.assign(data.ownConstructionInstances, [
+    {
+      id: "ship",
+      documentJson: JSON.stringify(
+        prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
+      ),
+    },
+  ]);
+  press("place");
+  press("cargo-crate-small");
+  change("x", "8");
+  change("y", "3");
+  expect(paint().buttons.get("submit")?.disabled).toBe(true);
+  expect(paint().messages.join(" ")).toContain("clear floor");
+  press("on-deck");
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  expect(view.previewCargo).toHaveBeenCalledWith(
+    expect.objectContaining({ x: 8, y: 3 }),
+    false,
+  );
+  press("deck-cancel");
+  press("suggest");
+  expect(paint().buttons.get("submit")?.disabled).toBe(false);
+  dispose();
+});
+
+it("opens a disclosed root, excluding nested cargo and revoked access even between paints", () => {
+  const { data, paint, close, openStorage, press, dispose } = onDeck();
+  data.ownReachableCargoContainers.push({
+    ...data.ownReachableCargoContainers[0],
+    id: "pack",
+    parentItemId: "suit",
+  });
+  const options = paint().buttons;
+  expect(options.has("open-pack")).toBe(false);
+  const root = data.ownReachableCargoContainers.shift()!;
+  options.get("open-hold")!.run();
+  expect(openStorage).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  data.ownReachableCargoContainers.push(root);
+  press("open-hold");
+  expect(openStorage).toHaveBeenCalledWith("hold");
+  expect(close).toHaveBeenCalledOnce();
+  dispose();
 });

@@ -1,3 +1,4 @@
+import "@babylonjs/core/Culling/ray";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -16,6 +17,7 @@ import {
   type CargoContainerSizeClass,
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
+import { createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
@@ -91,6 +93,8 @@ interface Entry {
   row: ShipCargoPlacement;
   kind: CargoContainerSizeClass;
   pose: Matrix;
+  center: Matrix;
+  inBounds: boolean;
 }
 
 function fitting(deck: Deck) {
@@ -101,14 +105,12 @@ function fitting(deck: Deck) {
     if (!spec || !Number.isSafeInteger(row.x) || !Number.isSafeInteger(row.y))
       return;
     const footprint = cargoFootprintForRotation(spec, row.quarterTurns);
-    if (
-      !footprint ||
-      row.x < bounds.minX ||
-      row.y < bounds.minY ||
-      row.x + footprint.width > bounds.maxX ||
-      row.y + footprint.height > bounds.maxY
-    )
-      return;
+    if (!footprint) return;
+    const inBounds =
+      row.x >= bounds.minX &&
+      row.y >= bounds.minY &&
+      row.x + footprint.width <= bounds.maxX &&
+      row.y + footprint.height <= bounds.maxY;
     const x = row.x + footprint.width / 2,
       y = row.y + footprint.height / 2;
     const [bx, by, bz] = origin
@@ -121,11 +123,12 @@ function fitting(deck: Deck) {
       spec.mountKind === "wall"
         ? (spec.footprintCellsY - designs[spec.sizeClass].size[1]) / 2 - 0.03
         : 0;
-    const pose = Matrix.Translation(0, 0, offset).multiply(
-      Matrix.RotationY(rotation),
-    );
-    pose.addTranslationFromFloats(bx, by, bz);
-    return { row, kind: spec.sizeClass, pose };
+    const center = Matrix.RotationY(rotation);
+    center.setTranslationFromFloats(bx, by, bz);
+    const pose = offset
+      ? Matrix.Translation(0, 0, offset).multiply(center)
+      : center;
+    return { row, kind: spec.sizeClass, pose, center, inBounds };
   };
 }
 
@@ -142,7 +145,11 @@ export function createShipCargo(
   scene: Scene,
   vessel: TransformNode,
   deck: Deck,
-  hooks: { loaded?: (meshes: Mesh[]) => void; changed?: () => void } = {},
+  hooks: {
+    loaded?: (meshes: Mesh[]) => void;
+    changed?: () => void;
+    previewMoved?: () => void;
+  } = {},
 ) {
   const root = new TransformNode(
     "ship-cargo:" + deck.shipId + ":" + deck.deckId,
@@ -156,11 +163,22 @@ export function createShipCargo(
   let disposed = false;
   let previous: readonly ShipCargoPlacement[] | undefined;
   const remaining = new Set<string>();
+  const origin = deck.doc && prefabOrigin(deck.doc);
+  let preview:
+    | {
+        entry: Entry;
+        valid: boolean;
+        visual: ReturnType<typeof createCargoPreview>;
+      }
+    | undefined;
 
   function rebuild(kind: CargoContainerSizeClass) {
     const batch = batches.get(kind);
-    const selected = [...entries.values()].filter((e) => e.kind === kind);
-    if (!selected.length) {
+    const selected = [...entries.values()].filter(
+      (e) => e.kind === kind && e.row.id !== preview?.entry.row.id,
+    );
+    const visual = preview?.entry.kind === kind ? preview.visual : undefined;
+    if (!selected.length && !visual) {
       batches.delete(kind);
       batch?.abort.abort();
       batch?.asset?.dispose();
@@ -173,13 +191,18 @@ export function createShipCargo(
       return;
     }
     if (!batch.meshes || !batch.fit) return;
-    const transforms = new Float32Array(selected.length * 16);
+    visual?.bind(batch.meshes, batch.fit);
     const ids = selected.map(({ row }) => row.id);
+    for (const mesh of batch.meshes) {
+      mesh.setEnabled(selected.length > 0);
+      mesh.metadata.shipCargoIds = ids;
+    }
+    if (!selected.length) return;
+    const transforms = new Float32Array(selected.length * 16);
     selected.forEach(({ pose }, index) =>
       batch.fit!.multiplyToArray(pose, transforms, index * 16),
     );
     for (const mesh of batch.meshes) {
-      mesh.metadata.shipCargoIds = ids;
       mesh.thinInstanceSetBuffer("matrix", transforms, 16, true);
     }
   }
@@ -215,7 +238,10 @@ export function createShipCargo(
         const box = mesh.getBoundingInfo().boundingBox;
         min.minimizeInPlace(box.minimum);
         max.maximizeInPlace(box.maximum);
-        mesh.isPickable = false;
+        // Automatic Babylon pointer picking is disabled by the world scene.
+        // The object action uses only this nearest hit's thin-instance index.
+        mesh.isPickable = true;
+        mesh.thinInstanceEnablePicking = true;
         mesh.receiveShadows = true;
         setMeshRole(mesh, "cargo");
         if (mesh.material instanceof PBRMaterial) {
@@ -249,7 +275,87 @@ export function createShipCargo(
     }
   }
 
+  function clearPreview() {
+    if (!preview) return;
+    const { entry, visual } = preview;
+    preview = undefined;
+    visual.dispose();
+    rebuild(entry.kind);
+    hooks.changed?.();
+  }
+
   return {
+    get previewActive() {
+      return !!preview;
+    },
+    clearPreview,
+    showPreview(row: ShipCargoPlacement, valid: boolean) {
+      if (disposed || scene.isDisposed) return false;
+      const placed = entries.get(row.id);
+      const entry =
+        row.shipId === deck.shipId && row.deckId === deck.deckId
+          ? fit(row)
+          : undefined;
+      if (!entry || (placed && placed.kind !== entry.kind)) {
+        clearPreview();
+        return false;
+      }
+      valid = valid && entry.inBounds;
+      const old = preview?.entry.row;
+      const same = old?.id === row.id && old.sizeClass === row.sizeClass;
+      if (
+        same &&
+        old.x === row.x &&
+        old.y === row.y &&
+        old.quarterTurns === row.quarterTurns &&
+        preview?.valid === valid
+      )
+        return true;
+      if (preview && preview.entry.kind !== entry.kind) clearPreview();
+      const visual =
+        preview?.visual ??
+        createCargoPreview(root, cargoContainerSpec(entry.kind)!);
+      preview = { entry, valid, visual };
+      visual.move(entry.center, entry.pose, valid);
+      if (!same) {
+        rebuild(entry.kind);
+        hooks.changed?.();
+      } else hooks.previewMoved?.();
+      return true;
+    },
+    /** Picking ray in the same deck grid metres as the authoritative row. */
+    ray(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
+      const rect = canvas.getBoundingClientRect();
+      if (
+        disposed ||
+        !scene.activeCamera ||
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        !Number.isFinite(clientX) ||
+        !Number.isFinite(clientY)
+      )
+        return;
+      const engine = scene.getEngine();
+      const ray = scene.createPickingRay(
+        ((clientX - rect.left) / rect.width) *
+          engine.getRenderWidth() *
+          engine.getHardwareScalingLevel(),
+        ((clientY - rect.top) / rect.height) *
+          engine.getRenderHeight() *
+          engine.getHardwareScalingLevel(),
+        vessel.computeWorldMatrix(true),
+        scene.activeCamera,
+      );
+      const p = ray.origin,
+        d = ray.direction;
+      const start: [number, number, number] = origin
+        ? [origin[0] - p.z, origin[1] - p.x, p.y]
+        : [p.x, -p.z, p.y];
+      const direction: [number, number, number] = origin
+        ? [-d.z, -d.x, d.y]
+        : [d.x, -d.z, d.y];
+      return { origin: start, direction, floor: deck.floor };
+    },
     update(
       rows: readonly ShipCargoPlacement[] | undefined,
       deckId: string | undefined,
@@ -258,12 +364,14 @@ export function createShipCargo(
       if (disposed) return;
       const matches = deckId === deck.deckId;
       root.setEnabled(matches && visible);
+      if (!matches) clearPreview();
       const accepted = matches ? rows : undefined;
       if (previous === accepted) return;
       previous = accepted;
       let dirty: Set<CargoContainerSizeClass> | undefined;
       const mark = (kind: CargoContainerSizeClass) =>
         (dirty ??= new Set()).add(kind);
+      const moving = preview && entries.get(preview.entry.row.id);
       // Compare revisions in linear time. The streamed projection may be
       // replaced with a new array even when only unrelated state changed.
       for (const id of entries.keys()) remaining.add(id);
@@ -276,7 +384,7 @@ export function createShipCargo(
           if (old && old.row.revision >= row.revision) continue;
           if (old) mark(old.kind);
           const next = fit(row);
-          if (!next) {
+          if (!next?.inBounds) {
             entries.delete(row.id);
             continue;
           }
@@ -288,6 +396,16 @@ export function createShipCargo(
         entries.delete(id);
       }
       remaining.clear();
+      // Revoke a move if the installed source disappears from the projection.
+      // New placements intentionally start without an accepted source.
+      if (
+        moving &&
+        preview &&
+        entries.get(moving.row.id)?.kind !== moving.kind
+      ) {
+        preview.visual.dispose();
+        preview = undefined;
+      }
       if (dirty) {
         for (const kind of dirty) rebuild(kind);
         hooks.changed?.();
@@ -296,6 +414,8 @@ export function createShipCargo(
     dispose() {
       if (disposed) return;
       disposed = true;
+      preview?.visual.dispose();
+      preview = undefined;
       for (const batch of batches.values()) {
         batch.abort.abort();
         batch.asset?.dispose();

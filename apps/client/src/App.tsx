@@ -221,6 +221,7 @@ export default function App({
     furnishingCancel.current?.();
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
+    if (name === "cargo") setInterior(true);
     setServicePanel(name);
   }, []);
   const onSignOutRef = useRef(onSignOut);
@@ -414,7 +415,18 @@ export default function App({
             invalidate,
           );
         case "cargo":
-          return openCargoService(connection, closeServicePanel, invalidate);
+          return openCargoService(connection, closeServicePanel, invalidate, {
+            canvas: canvas.current,
+            renderer: () =>
+              live.current.canDeck &&
+              live.current.uiState.interior &&
+              !entryBlocked.current &&
+              !loadingRef.current
+                ? (view.current ?? undefined)
+                : undefined,
+            blocked: () => gui.current?.pointerBlocked() ?? true,
+            openStorage: (id) => gui.current?.openContainer(id) ?? false,
+          });
         case "atmosphere":
           return openAtmosphereService(
             connection,
@@ -1524,9 +1536,11 @@ export default function App({
             furnishingsJson: live.current.constructionInstance.furnishingsJson,
           },
       );
-      if (selected.containerId) {
+      if (
+        selected.containerId &&
+        gui.current?.openContainer(selected.containerId)
+      ) {
         setSelectedObject(undefined);
-        gui.current?.openContainer(selected.containerId);
       } else
         setError(
           "Move closer to this storage. Its inventory must be available to open it.",
@@ -1936,6 +1950,12 @@ export default function App({
               !!servicePanelOpen.current,
             onObjectSelected: (id) => {
               if (lifecycle.disposed) return;
+              if (id?.startsWith("cargo:")) {
+                // A render hit is only a request. Resolve the placement against
+                // the current actor's reachable roots, never a manifest row.
+                objectCommand("open-storage", id);
+                return;
+              }
               if (id?.startsWith("ground:")) {
                 void perform(() =>
                   connection.current!.reducers.transferInventoryItem({

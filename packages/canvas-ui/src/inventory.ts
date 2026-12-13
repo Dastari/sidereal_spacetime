@@ -7,7 +7,16 @@ import {
   drawSearchField,
 } from "./inventory-controls";
 import iconCrops from "./inventory-icon-bounds.json";
-import type { EquipmentSlot } from "@sidereal/content/character-components";
+import {
+  characterComponentImageUrl,
+  type EquipmentSlot,
+} from "@sidereal/content/character-components";
+import {
+  crewWardrobeIconUrl,
+  crewWardrobeItem,
+  WARDROBE_DEFINITION_PREFIX,
+} from "@sidereal/content/crew-wardrobe";
+import { drawAppearanceIcon } from "./appearance-icons";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
@@ -159,24 +168,61 @@ export function iconAngle(
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
 // ratios may share an asset ID, so both caches use the exact image URL.
 const iconBounds: Readonly<Record<string, readonly number[]>> = iconCrops;
-const inventoryIcons = new Map<string, HTMLImageElement>();
+// Image completion belongs to the canvas that requested it. A remounted HUD
+// must not wait for a callback attached to the previous (disposed) canvas.
+const inventoryIcons = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
 export function inventoryIconUrl(d: InventoryDefinition) {
-  return (
-    d.iconUrl ??
-    "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png"
-  );
+  if (d.iconUrl) return d.iconUrl;
+  const wardrobe =
+    d.wardrobeId ||
+    (d.id.startsWith(WARDROBE_DEFINITION_PREFIX) ? d.id : undefined);
+  const part = wardrobe && crewWardrobeItem(wardrobe);
+  if (part) return crewWardrobeIconUrl(part.id);
+  if (d.characterComponentId)
+    return characterComponentImageUrl(d.characterComponentId);
+  return "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png";
 }
-/** Published transparent renders of the actual equipment source; vector fallback while loading. */
-function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
-  if (r.w <= 0 || r.h <= 0) return;
-  const key = inventoryIconUrl(d);
-  let bitmap = inventoryIcons.get(key);
+function requestIcon(ui: CanvasUI, key: string) {
+  let cache = inventoryIcons.get(ui);
+  if (!cache) {
+    cache = new Map();
+    inventoryIcons.set(ui, cache);
+  }
+  let bitmap = cache.get(key);
   if (!bitmap) {
     bitmap = new Image();
     bitmap.decoding = "async";
     bitmap.onload = () => ui.invalidate();
     bitmap.src = key;
-    inventoryIcons.set(key, bitmap);
+    cache.set(key, bitmap);
+  }
+  return bitmap;
+}
+
+// The r001 suit renders are isolated pieces. Pair the harness with a body
+// silhouette and fit the Explorer visor to its shell. Keep authored overrides.
+const helmet = crewWardrobeIconUrl("suit-helmet");
+const harness = crewWardrobeIconUrl("suit-body");
+const visor = characterComponentImageUrl("legacy-helmet-explorer-visor");
+const undersuit = crewWardrobeIconUrl("uniform-engineering");
+
+/** Published transparent renders of the actual equipment source; vector fallback while loading. */
+function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
+  if (r.w <= 0 || r.h <= 0) return;
+  const key = inventoryIconUrl(d);
+  const bitmap = requestIcon(ui, key);
+  const layer =
+    key === helmet ? visor : key === harness ? undersuit : undefined;
+  const extra = layer ? requestIcon(ui, layer) : undefined;
+  if (
+    d.equipSlot &&
+    d.equipSlot !== "hand" &&
+    (!bitmap.complete ||
+      !bitmap.naturalWidth ||
+      (extra && (!extra.complete || !extra.naturalWidth)))
+  ) {
+    drawAppearanceIcon(ui, r, d.equipSlot);
+    return;
   }
   if (bitmap.complete && bitmap.naturalWidth) {
     const [sx, sy, ex, ey] = iconBounds[key] ?? [
@@ -185,8 +231,9 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
       bitmap.naturalWidth,
       bitmap.naturalHeight,
     ];
-    const sw = ex - sx,
-      sh = ey - sy;
+    const bounds = layer && extra?.naturalWidth ? iconBounds[layer] : undefined;
+    const sw = key === harness && bounds ? bounds[2] - bounds[0] : ex - sx,
+      sh = key === harness && bounds ? bounds[3] - bounds[1] : ey - sy;
     const angle = iconAngle(d, r, sw, sh);
     const cosine = Math.abs(Math.cos(angle)),
       sine = Math.abs(Math.sin(angle));
@@ -204,17 +251,31 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
     if (angle) ui.ctx.rotate(angle);
     ui.ctx.imageSmoothingEnabled = true;
     ui.ctx.imageSmoothingQuality = "high";
-    ui.ctx.drawImage(
-      bitmap,
-      sx,
-      sy,
-      sw,
-      sh,
-      (-sw * scale) / 2,
-      (-sh * scale) / 2,
-      sw * scale,
-      sh * scale,
-    );
+    ui.ctx.scale(scale, scale);
+    ui.ctx.translate(-sw / 2, -sh / 2);
+    // Registration is in cropped r001 image pixels, independent of UI scale.
+    if (bounds && extra && key === harness) {
+      ui.ctx.drawImage(extra, bounds[0], bounds[1], sw, sh, 0, 0, sw, sh);
+      ui.ctx.drawImage(bitmap, sx, sy, ex - sx, ey - sy, 35, 10, 82, 74);
+    } else {
+      ui.ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
+      if (bounds && extra && key === helmet) {
+        // The separate r002 visor render faces the opposite three-quarter view.
+        const [left, top, right, bottom] = bounds;
+        ui.ctx.scale(-1, 1);
+        ui.ctx.drawImage(
+          extra,
+          left,
+          top,
+          right - left,
+          bottom - top,
+          -146,
+          61,
+          93,
+          90,
+        );
+      }
+    }
     ui.ctx.restore();
     return;
   }

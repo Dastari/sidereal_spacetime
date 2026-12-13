@@ -225,7 +225,8 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["Mouse", "Aim · left click fire · R reload"],
   ["1–5 · 9 0", "Action bar · quick slots"],
   ["Right-drag", "Orbit · wheel zooms"],
-  ["M · B", "EVA: maglock · rescue beacon"],
+  ["X · B", "EVA stabiliser · beacon when stranded"],
+  ["Vessel → EVA suit", "Mag boots · aboard only"],
   ["Esc", "Menu · close windows"],
   ["F3 · F6", "Diagnostics · interface focus"],
 ];
@@ -584,9 +585,7 @@ export function createGameUI(
           ? "B   Cancel rescue beacon"
           : state.eva.stranded
             ? "B   Emergency return (rescue beacon)"
-            : state.eva.maglock
-              ? "M   Maglock onto the hull"
-              : "";
+            : "";
         if (offer) {
           const { interaction } = contextHudRects(
             w,
