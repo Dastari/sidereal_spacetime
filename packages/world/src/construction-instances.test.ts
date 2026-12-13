@@ -32,6 +32,7 @@ import { bindConstructionLayout } from "@sidereal/sim/construction-layout";
 import { compileConstruction } from "@sidereal/sim/construction-transactions";
 import { CONSTRUCTION_BOUNDARY_PIN } from "@sidereal/content/construction-boundary";
 import {
+  clearConstructionCollisionCache,
   requestDoor,
   stepDoors,
   ownDoors,
@@ -567,6 +568,12 @@ const ordinaryHooks = {
   otherAcceptedPosition: () => undefined,
 };
 
+import {
+  applyShipDraftOperation,
+  shipDraftFurnishingPolygonShip,
+} from "@sidereal/sim/ship-draft-ops";
+import { blankShipPrefab } from "@sidereal/content/ship-prefab";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -1019,4 +1026,315 @@ test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (i
   const capturedDressedDoc = JSON.parse(capturedDressed.canonical);
   expect(capturedDressedDoc.prefab.document.rooms[0].dressingSeed).toBe(77);
   expect(capturedDressedDoc.prefab.document.rooms[1].dressingSeed).toBeNull();
+});
+
+test("persisted prefab.furnishings collide and allow walkaround on spawned playable decks without touching live furnishing overrides", () => {
+  clearConstructionCollisionCache();
+  const { ctx } = fixture();
+  const db = ctx.db;
+  const owner = ctx.sender;
+  for (const cap of ["instance.capture", "blueprint.publish", "instance.refit"])
+    db.constructionGrant.insert({
+      id: `g-pf-${cap}`,
+      principal: owner,
+      workspaceId: "w",
+      capability: cap,
+      expiresMicros: 1000n,
+      revoked: false,
+    });
+
+  const catalog = defaultPrefabComponentCatalog();
+  const base = blankShipPrefab(
+    "custom.s.furn",
+    "Furnished Test",
+    "S",
+    "federation",
+  );
+  base.volumes[0].tiles = Array.from({ length: 12 }, (_, x) =>
+    Array.from({ length: 8 }, (_, y) => ({
+      x,
+      y,
+      shape: "square" as const,
+      rot: 0 as const,
+      reflected: false,
+    })),
+  ).flat();
+  base.rooms = [
+    {
+      id: "main",
+      label: "MAIN DECK",
+      type: "corridor",
+      deck: 0,
+      rect: [0, 0, 8, 8],
+    },
+    {
+      id: "bridge",
+      label: "BRIDGE",
+      type: "bridge",
+      deck: 0,
+      rect: [8, 0, 12, 8],
+    },
+  ];
+  base.edges = [];
+  base.mounts = [];
+  base.skylights = [];
+
+  let placedState = applyShipDraftOperation(
+    base,
+    {
+      kind: "place_furnishing",
+      deckIndex: 0,
+      placementId: "diag-bench",
+      objectId: "prop.props_workrooms.workbench",
+      x: 4,
+      y: 4,
+      yaw: Math.PI / 4,
+      footprintM: [2.0, 0.8],
+    },
+    catalog,
+  );
+  placedState = applyShipDraftOperation(
+    placedState,
+    {
+      kind: "place_furnishing",
+      deckIndex: 0,
+      placementId: "flat-table",
+      objectId: "pale-studless.table.standard",
+      x: 4,
+      y: 1.5,
+      yaw: 0,
+    },
+    catalog,
+  );
+  const compiled1 = prefabConstructionDocument(
+    placedState.document,
+    catalog,
+    undefined,
+    { furnishings: placedState.furnishings },
+  );
+  const snap1 = compileConstruction(JSON.stringify(compiled1));
+  db.constructionBlueprint.insert({
+    id: "bp-furn-1",
+    workspaceId: "w",
+    draftId: "d-furn-1",
+    sourceRevision: 1n,
+    canonical: snap1.canonical,
+    sha256: snap1.sha256,
+    readinessJson: JSON.stringify(snap1.readiness),
+    publishedBy: owner,
+  });
+
+  spawnBlueprint(ctx, {
+    blueprintId: "bp-furn-1",
+    expectedSha256: snap1.sha256,
+    sourceDeckId: "deck-0",
+    operationId: "spawn-furn-1",
+  });
+  const inst = ownInstances(ctx)[0];
+  expect(inst.furnishingsJson).toBe("{}");
+  expect(inst.furnishingRevision).toBe(0n);
+
+  const rawInst = db.constructionInstance.id.find(inst.id);
+  const frame = constructionCollision(ctx, rawInst, inst.spawnDeckId);
+  const bench = placedState.furnishings.find(
+    (f) => f.placementId === "diag-bench",
+  )!;
+  const obs = frame.obstacles.find(
+    (o) => o.id === "prefab-furnishing:diag-bench",
+  );
+  expect(obs).toBeDefined();
+  expect(obs!.definitionId).toBe("prop.props_workrooms.workbench");
+  expect(obs!.vertices).toEqual(
+    shipDraftFurnishingPolygonShip(placedState.document, bench),
+  );
+  expect(
+    canOccupyDeck(
+      frame,
+      {
+        shipId: inst.id,
+        deckId: inst.spawnDeckId,
+        position: [rawInst.spawnX, rawInst.spawnY],
+      },
+      0.3,
+    ),
+  ).toBe(true);
+
+  // Enter review and test both direct dead-stop collision (axis-aligned table) and
+  // exact rotated edge sliding/walkaround (45° bench) without writing ship_furnishing_state.
+  db.ship.insert({ id: "home-furn" });
+  db.character.insert({
+    id: "walker",
+    owner,
+    shipId: "home-furn",
+    localX: 0,
+    localY: 0,
+    connected: true,
+    sprinting: false,
+  });
+  enterReview(ctx, {
+    instanceId: inst.id,
+    expectedShipId: "home-furn",
+    operationId: "enter-furn-1",
+  });
+
+  const toShip = prefabToShipMetres(placedState.document);
+
+  // 1. Direct walk into axis-aligned flat-table (center [4, 1.5], width 1.5 m along plan X -> ship Y):
+  // stops squarely outside the exact table edge (halfWidth 0.75 + bodyRadius 0.3 = 1.05 m).
+  const [flatStartX, flatStartY] = toShip([2, 1.5]);
+  const [flatCenterX, flatCenterY] = toShip([4, 1.5]);
+  db.character.id.update({
+    ...db.character.id.find("walker"),
+    localX: flatStartX,
+    localY: flatStartY,
+  });
+  for (let tick = 0; tick < 30; tick++) {
+    stepActor(
+      ctx,
+      db.character.id.find("walker"),
+      { dx: 0, dy: 1, sprint: false },
+      ordinaryHooks,
+    );
+  }
+  const stoppedFlat = db.character.id.find("walker");
+  expect(stoppedFlat.localX).toBeCloseTo(flatCenterX, 5);
+  expect(stoppedFlat.localY).toBeCloseTo(flatCenterY - 0.75 - 0.3, 4);
+  expect(
+    canOccupyDeck(
+      frame,
+      {
+        shipId: inst.id,
+        deckId: inst.spawnDeckId,
+        position: [stoppedFlat.localX, stoppedFlat.localY],
+      },
+      0.3,
+    ),
+  ).toBe(true);
+
+  // 2. Walk directly toward the 45°-rotated bench: actor deflects/slides smoothly along the exact
+  // angled face, shifting sideways past the obstacle while staying strictly outside its footprint.
+  const [startX, startY] = toShip([1.5, 4]);
+  const [, centerY] = toShip([4, 4]);
+  db.character.id.update({
+    ...db.character.id.find("walker"),
+    localX: startX,
+    localY: startY,
+  });
+  for (let tick = 0; tick < 35; tick++) {
+    stepActor(
+      ctx,
+      db.character.id.find("walker"),
+      { dx: 0, dy: 1, sprint: false },
+      ordinaryHooks,
+    );
+    const cur = db.character.id.find("walker");
+    expect(
+      canOccupyDeck(
+        frame,
+        {
+          shipId: inst.id,
+          deckId: inst.spawnDeckId,
+          position: [cur.localX, cur.localY],
+        },
+        0.3,
+      ),
+    ).toBe(true);
+  }
+  const slid = db.character.id.find("walker");
+  expect(Math.abs(slid.localX - startX)).toBeGreaterThan(0.5);
+  expect(slid.localY).toBeGreaterThan(centerY);
+
+  // Capture preserves prefab.furnishings verbatim (exact SHA match).
+  captureBlueprint(ctx, {
+    instanceId: inst.id,
+    workspaceId: "w",
+    draftId: "cap-furn-1",
+    expectedInstanceRevision: 1n,
+    operationId: "cap-furn-op-1",
+  });
+  const captured = db.constructionBlueprint.rows.find(
+    (b: any) => b.draftId === "cap-furn-1",
+  );
+  expect(captured.sha256).toBe(snap1.sha256);
+  expect(JSON.parse(captured.canonical).prefab.furnishings).toEqual(
+    placedState.furnishings,
+  );
+
+  // Refit adding a second furnishing directly where the character is standing safely relocates
+  // the character to the validated spawn point and updates live collision immediately.
+  const standingActor = db.character.id.find("walker");
+  const [relocX, relocY] = toShip([1.5, 4]);
+  db.character.id.update({
+    ...standingActor,
+    localX: relocX,
+    localY: relocY,
+  });
+
+  const refitState = applyShipDraftOperation(
+    placedState,
+    {
+      kind: "place_furnishing",
+      deckIndex: 0,
+      placementId: "crate-on-actor",
+      objectId: "cargo.standard.medium",
+      x: 1.5,
+      y: 4,
+      yaw: 0,
+    },
+    catalog,
+  );
+  const snap2 = compileConstruction(
+    JSON.stringify(
+      prefabConstructionDocument(refitState.document, catalog, undefined, {
+        furnishings: refitState.furnishings,
+      }),
+    ),
+  );
+  db.constructionBlueprint.insert({
+    id: "bp-furn-2",
+    workspaceId: "w",
+    draftId: "d-furn-2",
+    sourceRevision: 2n,
+    canonical: snap2.canonical,
+    sha256: snap2.sha256,
+    readinessJson: JSON.stringify(snap2.readiness),
+    publishedBy: owner,
+  });
+
+  refitInstance(ctx, {
+    instanceId: inst.id,
+    blueprintId: "bp-furn-2",
+    expectedBlueprintSha256: snap2.sha256,
+    expectedInstanceRevision: 1n,
+    sourceDeckId: "deck-0",
+    operationId: "refit-furn-2",
+  });
+  const afterRefitInst = db.constructionInstance.id.find(inst.id);
+  const afterRefitFrame = constructionCollision(
+    ctx,
+    afterRefitInst,
+    afterRefitInst.spawnDeckId,
+  );
+  expect(
+    afterRefitFrame.obstacles.some(
+      (o) => o.id === "prefab-furnishing:crate-on-actor",
+    ),
+  ).toBe(true);
+  const relocatedActor = db.character.id.find("walker");
+  expect([relocatedActor.localX, relocatedActor.localY]).toEqual([
+    afterRefitInst.spawnX,
+    afterRefitInst.spawnY,
+  ]);
+  expect(
+    canOccupyDeck(
+      afterRefitFrame,
+      {
+        shipId: inst.id,
+        deckId: afterRefitInst.spawnDeckId,
+        position: [relocatedActor.localX, relocatedActor.localY],
+      },
+      0.3,
+    ),
+  ).toBe(true);
+  expect(ownInstances(ctx)[0].furnishingsJson).toBe("{}");
 });
