@@ -27,6 +27,7 @@ export type CharacterCosmetics = {
   reducedMotion?: () => boolean;
   appearance?: () => CrewAppearance;
   change?: (patch: CrewAppearance) => void;
+  onRegisterRelease?: (release: () => void) => void;
 };
 /** Live authoritative health (own_character_vitals); other rows stay visual-study preview. */
 export type LiveHealth = { health: number; maxHealth: number };
@@ -139,30 +140,77 @@ export function createCharacterSheet(
     reportedError = "",
     rotation = -0.3,
     statsTab = "Overview",
-    page = "Equipment";
+    page = "Equipment",
+    previewGeneration = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let viewport: Rect | undefined;
+  const cancelIdleInvalidation = () => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+  const scheduleIdleInvalidation = (delayMs: number) => {
+    if (disposed || idleTimer !== undefined) return;
+    const generation = previewGeneration;
+    idleTimer = setTimeout(
+      () => {
+        idleTimer = undefined;
+        if (!disposed && preview && generation === previewGeneration)
+          ui.invalidate();
+      },
+      Math.max(1, Math.ceil(delayMs)),
+    );
+  };
+  const releasePreview = () => {
+    cancelIdleInvalidation();
+    if (!preview && !loading) return;
+    previewGeneration++;
+    loading = false;
+    reportedError = "";
+    const current = preview;
+    preview = undefined;
+    current?.dispose();
+  };
+  options.cosmetics?.onRegisterRelease?.(releasePreview);
   if (typeof document !== "undefined")
     void loadCharacterPreviewModule().catch(() => {});
   const ensurePreview = () => {
-    if (loading || disposed || typeof document === "undefined") return;
+    if (preview || loading || disposed || typeof document === "undefined")
+      return;
     if (previewFailed && performance.now() < retryAt) return;
+    const generation = ++previewGeneration;
     loading = true;
     void loadCharacterPreviewModule()
       .then(({ createCharacterPreview }) => {
-        if (disposed) return;
-        previewFailed = staleClient = false;
-        preview = createCharacterPreview({
+        if (disposed || generation !== previewGeneration) return;
+        const created = createCharacterPreview({
           width: 360,
           height: 540,
-          onInvalidate: () => ui.invalidate(),
+          onInvalidate: () => {
+            if (!disposed && generation === previewGeneration) ui.invalidate();
+          },
         });
+        if (disposed || generation !== previewGeneration) {
+          loading = false;
+          created.dispose();
+          return;
+        }
+        loading = false;
+        previewFailed = staleClient = false;
+        preview = created;
         preview.setRotation(rotation);
         void preview.ready
-          .then(() => ui.invalidate())
-          .catch(() => ui.invalidate());
+          .then(() => {
+            if (!disposed && generation === previewGeneration) ui.invalidate();
+          })
+          .catch(() => {
+            if (!disposed && generation === previewGeneration) ui.invalidate();
+          });
         ui.invalidate();
       })
       .catch((reason: unknown) => {
+        if (disposed || generation !== previewGeneration) return;
         console.warn("Character preview could not load:", reason);
         loading = false;
         previewFailed = true;
@@ -231,6 +279,8 @@ export function createCharacterSheet(
     const held = state.items.find((i) => i.equipmentSlot === "hand");
     const heldDef = itemDefinitionOf(held);
     if (preview && visible) {
+      const now = performance.now() / 1000;
+      const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
       preview.resize(Math.round(view.w * 1.5), Math.round(view.h * 1.5));
       preview.setAppearance(preset, {
         ...options.cosmetics?.appearance?.(),
@@ -241,10 +291,7 @@ export function createCharacterSheet(
         equipmentAsset: heldDef?.assetId,
         equipmentItem: heldDef?.crewItemId,
       });
-      preview.render(
-        performance.now() / 1000,
-        options.cosmetics?.reducedMotion?.() ?? false,
-      );
+      if (preview.render(now, reducedMotion)) cancelIdleInvalidation();
       if (preview.presentationStatus === "ready")
         ui.ctx.drawImage(preview.canvas, view.x, view.y, view.w, view.h);
       else placeholder(view, preview.presentationStatus === "error");
@@ -256,13 +303,24 @@ export function createCharacterSheet(
         reportedError = preview.error;
         console.warn("Character preview failed:", preview.error);
       }
-      if (
-        preview.presentationStatus !== "error" &&
-        (!options.cosmetics?.reducedMotion?.() || preview.needsRender)
-      )
+      if (preview.presentationStatus === "error") {
+        cancelIdleInvalidation();
+      } else if (preview.needsRender) {
+        cancelIdleInvalidation();
         ui.invalidate();
-    } else placeholder(view, previewFailed);
+      } else if (!reducedMotion && preview.presentationStatus === "ready") {
+        scheduleIdleInvalidation(
+          preview.nextRenderDelayMs?.(now) ?? Math.ceil(1000 / 30),
+        );
+      } else {
+        cancelIdleInvalidation();
+      }
+    } else {
+      cancelIdleInvalidation();
+      placeholder(view, previewFailed);
+    }
     ui.drag("character-rotate", "Rotate character preview", view, (dx) => {
+      cancelIdleInvalidation();
       rotation += dx * 0.015;
       preview?.setRotation(rotation);
       ui.invalidate();
@@ -346,6 +404,7 @@ export function createCharacterSheet(
       "‹",
       { x: controlsX, y: controlsY, w: 28, h: 27 },
       () => {
+        cancelIdleInvalidation();
         rotation -= Math.PI / 6;
         preview?.setRotation(rotation);
         ui.invalidate();
@@ -356,6 +415,7 @@ export function createCharacterSheet(
       "›",
       { x: controlsX + controlsWidth - 28, y: controlsY, w: 28, h: 27 },
       () => {
+        cancelIdleInvalidation();
         rotation += Math.PI / 6;
         preview?.setRotation(rotation);
         ui.invalidate();
@@ -527,6 +587,7 @@ export function createCharacterSheet(
         equipment({ ...body, h: 490 }, state, pending);
         return 538;
       }
+      cancelIdleInvalidation();
       if (r.w >= 570) {
         const left = Math.max(190, r.w * 0.34);
         identity({ ...body, w: left, h: 558 }, name, state);
@@ -544,7 +605,8 @@ export function createCharacterSheet(
     },
     dispose() {
       disposed = true;
-      preview?.dispose();
+      previewGeneration++;
+      releasePreview();
     },
   };
 }

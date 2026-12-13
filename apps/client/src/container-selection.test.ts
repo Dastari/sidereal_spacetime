@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -9,9 +9,10 @@ import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
   containerSelection,
+  containerSelectionForShip,
   storageObjectDetails,
 } from "./container-selection";
-import { prefabObjectDetails } from "./prefab-objects";
+import { prefabObjectDetails, prefabShipOf } from "./prefab-objects";
 
 test("every Wren storage click resolves current geometry identity to its disclosed root", () => {
   const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
@@ -185,4 +186,109 @@ test("moved storage retains its exact root and ordinary furniture has no invento
       containerSelection(table.placementId, [], visit),
     ),
   ).toBe(table);
+});
+
+test("parsed-binding resolver matches JSON wrapper without re-parsing and reflects live inventory changes immediately", () => {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.m.wayfarer")!;
+  const catalog = defaultPrefabComponentCatalog();
+  const overrides = {
+    Quarters_A_locker_lit: {
+      dx: 0.75,
+      dy: -0.25,
+      yaw: Math.PI / 2,
+      snap: true,
+      deleted: false,
+    },
+  };
+  const documentJson = JSON.stringify(prefabConstructionDocument(doc, catalog));
+  const furnishingsJson = JSON.stringify(overrides);
+  const ship = prefabShipOf(documentJson, furnishingsJson)!;
+  expect(ship).toBeDefined();
+
+  const jsonVisit = {
+    instanceId: "ship-live",
+    deckId: "deck-0",
+    documentJson,
+    furnishingsJson,
+  };
+  const parsedVisit = {
+    instanceId: "ship-live",
+    deckId: "deck-0",
+    ship,
+  };
+
+  const id = "prefab:socket:Quarters_A_locker_lit";
+  const disclosedA = {
+    id: "root-a",
+    kind: "grid",
+    placementId: "ship-live:deck-0:Quarters_A_locker_lit",
+  };
+  const disclosedB = {
+    id: "root-b",
+    kind: "grid",
+    placementId: "ship-live:deck-0:Quarters_A_locker_lit",
+  };
+  const foreign = {
+    id: "root-foreign",
+    kind: "grid",
+    placementId: "other-ship:deck-0:Quarters_A_locker_lit",
+  };
+
+  const parseSpy = vi.spyOn(JSON, "parse");
+  try {
+    // Out of reach -> no container disclosed.
+    expect(containerSelectionForShip(id, [], parsedVisit)).toEqual({
+      storage: true,
+      containerId: undefined,
+    });
+    // Walks into reach -> live inventory row disclosed immediately.
+    expect(containerSelectionForShip(id, [disclosedA], parsedVisit)).toEqual({
+      storage: true,
+      containerId: "root-a",
+    });
+    // Different root or foreign root -> reflects live inventory rows immediately.
+    expect(containerSelectionForShip(id, [disclosedB], parsedVisit)).toEqual({
+      storage: true,
+      containerId: "root-b",
+    });
+    expect(containerSelectionForShip(id, [foreign], parsedVisit)).toEqual({
+      storage: true,
+      containerId: undefined,
+    });
+    // Non-storage furniture and mount match non-storage result.
+    expect(
+      containerSelectionForShip(
+        "prefab:socket:Lounge_coffee_table",
+        [disclosedA],
+        parsedVisit,
+      ),
+    ).toEqual({ storage: false });
+    expect(
+      containerSelectionForShip(
+        "prefab:mount:reactor",
+        [disclosedA],
+        parsedVisit,
+      ),
+    ).toEqual({ storage: false });
+    // Parsed-binding resolver never re-parses JSON.
+    expect(parseSpy).not.toHaveBeenCalled();
+  } finally {
+    parseSpy.mockRestore();
+  }
+
+  // Matches the JSON-accepting wrapper across all cargo sockets.
+  for (const socket of prefabCargoSockets(doc, 0, catalog, overrides)) {
+    const socketId = `prefab:socket:${socket.key}`;
+    const root = {
+      id: `root-${socket.key}`,
+      kind: "grid",
+      placementId: `ship-live:deck-0:${socket.key}`,
+    };
+    expect(containerSelectionForShip(socketId, [root], parsedVisit)).toEqual(
+      containerSelection(socketId, [root], jsonVisit),
+    );
+    expect(containerSelectionForShip(socketId, [], parsedVisit)).toEqual(
+      containerSelection(socketId, [], jsonVisit),
+    );
+  }
 });

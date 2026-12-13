@@ -39,6 +39,8 @@ import { createConstructionStandingSupport } from "./construction-standing-suppo
 import { clearAim } from "./combat";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { requireGame } from "./auth";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
@@ -240,8 +242,11 @@ export function readCargoBase(
         visit.deckId,
         nowMicros || undefined,
       ).useObjects,
-    grants: () =>
-      [...ctx.db.constructionGrant.by_principal.filter(ctx.sender)]
+    grants: () => {
+      const a = actorFor(ctx);
+      const constructionGrants = [
+        ...ctx.db.constructionGrant.by_principal.filter(ctx.sender),
+      ]
         .filter((g) => g.capability === "instance.spawn")
         .map((g) => ({
           principal,
@@ -249,9 +254,48 @@ export function readCargoBase(
           capability: "instance.spawn" as const,
           expiresMicros: g.expiresMicros,
           revoked: g.revoked,
-        })),
-    // Crew boarding is not implemented. Owner-review entry remains the only real admission path.
-    acceptedCrewVisit: () => undefined,
+        }));
+      const inventoryGrants = a
+        ? [...(ctx.db.shipInventoryGrant?.by_grantee.filter(ctx.sender) ?? [])]
+            .filter(
+              (g) =>
+                g.granteeOwner.isEqual(ctx.sender) &&
+                g.granteeId === a.id &&
+                g.capability === "inventory.transfer" &&
+                !g.revoked &&
+                (nowMicros === 0n || g.expiresMicros > nowMicros),
+            )
+            .map((g) => ({
+              principal,
+              resourceId: g.shipId,
+              capability: "inventory.transfer" as const,
+              expiresMicros: g.expiresMicros,
+              revoked: g.revoked,
+            }))
+        : [];
+      return [...constructionGrants, ...inventoryGrants];
+    },
+    acceptedCrewVisit: (visitId) => {
+      const a = actorFor(ctx);
+      if (!a) return undefined;
+      const visit = ctx.db.constructionPassengerVisit?.characterId.find(a.id);
+      if (!visit || visit.visitId !== visitId) return undefined;
+      const admission = acceptedPassengerAccess(
+        ctx,
+        a.id,
+        nowMicros || undefined,
+      );
+      if (!admission.walkDeck) return undefined;
+      const grant = ctx.db.constructionPassengerGrant?.id.find(visit.grantId);
+      if (!grant) return undefined;
+      return {
+        visitId: visit.visitId,
+        characterId: visit.characterId,
+        instanceId: visit.shipId,
+        expiresMicros: grant.expiresMicros,
+        revoked: false,
+      };
+    },
     geometry,
     characterInventory: (id) => {
       const state = ctx.db.inventoryState.characterId.find(id),
@@ -461,4 +505,165 @@ export function carriedInventoryRevisions(ctx: ReadContext) {
     })),
     ...items.map((i) => ({ id: i.itemId, kind: "item", revision: i.revision })),
   ];
+}
+
+export interface SetShipInventoryGrantArgs {
+  shipId: string;
+  granteeId: string;
+  allow: boolean;
+  durationSeconds: number;
+  expectedRevision: bigint;
+  operationId: string;
+}
+
+/** Ship owner grants or revokes container/ground inventory transfer rights for a distinct grantee. */
+export function setShipInventoryGrant(
+  ctx: Context,
+  args: SetShipInventoryGrantArgs,
+) {
+  requireGame(ctx);
+  if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(args.operationId))
+    fail("Invalid ship inventory grant operation ID");
+  const ship = ctx.db.ship.id.find(args.shipId);
+  const instance = ctx.db.constructionInstance.id.find(args.shipId);
+  const binding = ctx.db.constructionFlightBinding.shipId.find(args.shipId);
+  const grantee = ctx.db.character.id.find(args.granteeId);
+  if (
+    !ship ||
+    !instance ||
+    !binding ||
+    !grantee ||
+    !ship.owner.isEqual(ctx.sender) ||
+    !instance.owner.isEqual(ctx.sender) ||
+    !binding.owner.isEqual(ctx.sender) ||
+    grantee.owner.isEqual(ctx.sender)
+  )
+    fail("Owned ship and distinct grantee character required");
+  if (
+    binding.lifecycle !== "active" ||
+    binding.instanceId !== instance.id ||
+    binding.instanceRevision !== instance.revision ||
+    binding.blueprintSha256 !== instance.blueprintSha256
+  )
+    fail("Current active ship flight binding required");
+  const ownerActor = actorFor(ctx);
+  const actorKey = ownerActor?.id ?? ctx.sender.toHexString();
+  const receiptId = JSON.stringify([
+    actorKey,
+    "ship-inventory-grant",
+    args.operationId,
+  ]);
+  const requestKey = JSON.stringify([
+    "set-ship-inventory-grant-v1",
+    args.shipId,
+    args.granteeId,
+    args.allow,
+    args.durationSeconds,
+    args.expectedRevision.toString(),
+  ]);
+  const prior = ctx.db.scopedInventoryReceipt.id.find(receiptId);
+  if (prior) {
+    if (prior.request !== requestKey)
+      fail("Operation ID reused with a different request");
+    return;
+  }
+  const grantId = `${args.shipId}:${grantee.id}:inventory.transfer`;
+  const existing = ctx.db.shipInventoryGrant.id.find(grantId);
+  const currentRevision = existing?.revision ?? 0n;
+  if (currentRevision !== args.expectedRevision)
+    fail("Ship inventory grant revision conflict");
+  const nextRevision = currentRevision + 1n;
+  if (args.allow) {
+    if (
+      !Number.isInteger(args.durationSeconds) ||
+      args.durationSeconds < 1 ||
+      args.durationSeconds > 3600
+    )
+      fail("Inventory grant duration must be 1-3600 seconds");
+    if (!existing) {
+      if (ctx.db.shipInventoryGrant.count() >= 256n)
+        fail("Ship inventory grant capacity reached");
+      let shipCount = 0;
+      for (const _row of ctx.db.shipInventoryGrant.by_ship.filter(
+        args.shipId,
+      )) {
+        if (++shipCount >= 8) fail("Per-ship inventory grant capacity reached");
+      }
+    }
+    const row = {
+      id: grantId,
+      shipId: args.shipId,
+      owner: ctx.sender,
+      granteeId: grantee.id,
+      granteeOwner: grantee.owner,
+      capability: "inventory.transfer",
+      expiresMicros:
+        ctx.timestamp.microsSinceUnixEpoch +
+        BigInt(args.durationSeconds) * 1_000_000n,
+      revoked: false,
+      revision: nextRevision,
+    };
+    if (existing) ctx.db.shipInventoryGrant.id.update(row);
+    else ctx.db.shipInventoryGrant.insert(row);
+  } else {
+    if (!existing) fail("Ship inventory grant does not exist");
+    ctx.db.shipInventoryGrant.id.update({
+      ...existing,
+      revoked: true,
+      revision: nextRevision,
+    });
+  }
+  ctx.db.scopedInventoryReceipt.insert({
+    id: receiptId,
+    actorId: actorKey,
+    operationId: args.operationId,
+    request: requestKey,
+    itemId: grantId,
+    sourceContainerId: args.shipId,
+    destinationContainerId: grantee.id,
+    resultingItemRevision: nextRevision,
+  });
+}
+
+/** Ship owners see grants they issued; recipients see only grants naming their current character.
+ * Raw account identities are redacted. */
+export function ownShipInventoryGrants(ctx: ReadContext) {
+  const a = actorFor(ctx);
+  if (!a?.connected || !a.owner.isEqual(ctx.sender)) return [];
+  const out = new Map<
+    string,
+    {
+      id: string;
+      shipId: string;
+      granteeId: string;
+      capability: string;
+      expiresMicros: bigint;
+      revoked: boolean;
+      revision: bigint;
+      issuedByYou: boolean;
+    }
+  >();
+  let count = 0;
+  for (const rows of [
+    ctx.db.shipInventoryGrant.by_owner.filter(ctx.sender),
+    ctx.db.shipInventoryGrant.by_grantee.filter(ctx.sender),
+  ])
+    for (const g of rows) {
+      if (++count > 512) return [];
+      const own = g.owner.isEqual(ctx.sender);
+      const recipient =
+        g.granteeOwner.isEqual(ctx.sender) && g.granteeId === a.id;
+      if (!own && !recipient) continue;
+      out.set(g.id, {
+        id: g.id,
+        shipId: g.shipId,
+        granteeId: g.granteeId,
+        capability: g.capability,
+        expiresMicros: g.expiresMicros,
+        revoked: g.revoked,
+        revision: g.revision,
+        issuedByYou: own,
+      });
+    }
+  return [...out.values()];
 }

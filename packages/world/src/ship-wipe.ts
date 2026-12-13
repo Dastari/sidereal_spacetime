@@ -75,6 +75,7 @@ export const WIPED_SHIP_TABLES = [
   "couchSeat",
   "constructionPassengerGrant",
   "constructionPassengerVisit",
+  "shipInventoryGrant",
   "constructionFlightReview",
   "constructionReviewOrigin",
   // Refit and fitted cargo structure

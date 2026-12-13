@@ -195,34 +195,24 @@ export async function loadRgbaImage(url: string): Promise<FaceAtlasImage> {
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
   });
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, 0, 0);
-  return {
-    width: bitmap.width,
-    height: bitmap.height,
-    data: ctx.getImageData(0, 0, bitmap.width, bitmap.height).data,
-  };
+  try {
+    const { width, height } = bitmap;
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    return {
+      width,
+      height,
+      data: ctx.getImageData(0, 0, width, height).data,
+    };
+  } finally {
+    bitmap.close();
+  }
 }
 
 /** Browser loader for the atlas JSON + PNG (decoded to RGBA through a 2D canvas). */
 export async function loadVoxelFaceAtlas(jsonUrl: string, imageUrl: string) {
   const atlas = (await (await fetch(jsonUrl)).json()) as FaceAtlas;
-  const blob = await (await fetch(imageUrl)).blob();
-  const bitmap = await createImageBitmap(blob, {
-    premultiplyAlpha: "none",
-    colorSpaceConversion: "none",
-  });
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, 0, 0);
-  const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-  return {
-    atlas,
-    image: {
-      width: bitmap.width,
-      height: bitmap.height,
-      data,
-    } satisfies FaceAtlasImage,
-  };
+  const image = await loadRgbaImage(imageUrl);
+  return { atlas, image };
 }

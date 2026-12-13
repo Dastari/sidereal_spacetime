@@ -1,7 +1,6 @@
 import { StellarConvection } from "./stellar-convection";
 import { stellarEruptionState } from "./stellar-eruption";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { assetSha256 } from "../asset-digest";
 import { createReviewedUploadLifetime } from "./reviewed-native/upload-lifetime";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -13,7 +12,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import "@babylonjs/loaders/glTF";
+import "../gltf2-loader";
 
 export const YELLOW_STAR_ASSET = REVIEWED_YELLOW_STAR.url;
 /** The existing primary light remains the sole system sun and obeys scene/F3 lighting.
@@ -73,7 +72,7 @@ export async function createYellowStarRuntime(
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength > 8 * 1024 * 1024)
         throw new Error("Star asset exceeds byte budget");
-      if (bytesToHex(sha256(bytes)) !== REVIEWED_YELLOW_STAR.sha256)
+      if ((await assetSha256(bytes)) !== REVIEWED_YELLOW_STAR.sha256)
         throw new Error("Star asset hash mismatch");
       lifetime.check();
       const asset = await SceneLoader.LoadAssetContainerAsync(

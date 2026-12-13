@@ -38,12 +38,16 @@ import {
   containerProjection,
   hotbarProjection,
 } from "./inventory";
-import { groundItemProjection } from "./inventory-operations";
+import {
+  groundItemProjection,
+  visibleSharedGroundItemProjection,
+} from "./inventory-operations";
 import { constructionSeatProjection } from "./construction-interactions";
 import {
   scopedCargoContainerProjection,
   scopedCargoItemProjection,
   scopedCarriedRevisionProjection,
+  shipInventoryGrantProjection,
 } from "./scoped-inventory-tables";
 import { interactionProjection } from "./interactions";
 import { crewPresentationProjection } from "./crew-presentation";
@@ -71,11 +75,13 @@ const projections = [
   [containerProjection, "id"],
   [hotbarProjection, "slot"],
   [groundItemProjection, "id"],
+  [visibleSharedGroundItemProjection, "id"],
   [interactionProjection, "id"],
   [constructionSeatProjection, "characterId"],
   [scopedCargoContainerProjection, "id"],
   [scopedCargoItemProjection, "id"],
   [scopedCarriedRevisionProjection, "id"],
+  [shipInventoryGrantProjection, "id"],
   [crewPresentationProjection, "characterId"],
 ] as const;
 

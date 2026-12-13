@@ -32,7 +32,9 @@ async function start() {
   const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
   canvas.width = 1000;
   canvas.height = 720;
-  const created = await createRenderEngine(canvas, backend);
+  const created = await createRenderEngine(canvas, backend, undefined, {
+    preserveDrawingBuffer: true,
+  });
   if (!created.engine || created.active !== backend)
     throw Error(
       `Requested ${backend}, received ${created.active}: ${created.reason}`,

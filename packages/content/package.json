@@ -19,6 +19,7 @@
     "./crew-voxel-face": "./src/crew-voxel-face.ts",
     "./crew-heads": "./src/crew-heads.ts",
     "./appearance": "./src/appearance.ts",
+    "./consumables": "./src/consumables.ts",
     "./inventory": "./src/inventory.ts",
     "./storage-fixtures": "./src/storage-fixtures.ts",
     "./construction-boundary-family": "./src/construction-boundary-family.ts",

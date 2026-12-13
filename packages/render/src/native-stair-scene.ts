@@ -7,12 +7,10 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, type Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
-import "@babylonjs/loaders/glTF";
+import "./gltf2-loader";
 import type { InstalledTraversalPart } from "@sidereal/content/construction-traversal";
-import {
-  constructionHash,
-  compileConstruction,
-} from "@sidereal/sim/construction-transactions";
+import { compileConstruction } from "@sidereal/sim/construction-transactions";
+import { assetSha256, mapWithConcurrency } from "./asset-digest";
 import {
   nativeStairRoomInstallation,
   type NativeStairRoomDocument,
@@ -163,8 +161,8 @@ export async function loadNativeStairScene(
   for (const [name, count] of Object.entries(expectedCounts))
     if (roles.filter((r) => r === name).length !== count)
       throw Error("Native stair installation is not exhaustive");
-  const bytes = new Map<string, Uint8Array>();
-  for (const sourceId of new Set(input.installation.map((p) => p.sourceId))) {
+  const uniqueSources = [...new Set(input.installation.map((p) => p.sourceId))];
+  const pinnedSources = uniqueSources.map((sourceId) => {
     const pin = input.sources[sourceId];
     if (
       !pin ||
@@ -173,14 +171,28 @@ export async function loadNativeStairScene(
       )
     )
       throw Error("Native stair source pin mismatch");
-    const response = await fetch(pin.url);
-    if (!response.ok)
-      throw Error("Native stair source unavailable: " + sourceId);
-    const data = new Uint8Array(await response.arrayBuffer());
-    if (constructionHash(data) !== pin.sha256)
-      throw Error("Native stair GLB hash mismatch: " + sourceId);
-    bytes.set(sourceId, data);
-  }
+    return { sourceId, pin };
+  });
+  const fetched = await mapWithConcurrency(
+    pinnedSources,
+    4,
+    async ({ sourceId, pin }) => {
+      const response = await fetch(pin.url);
+      if (!response.ok)
+        throw Error("Native stair source unavailable: " + sourceId);
+      const data = new Uint8Array(await response.arrayBuffer());
+      if ((await assetSha256(data)) !== pin.sha256)
+        throw Error("Native stair GLB hash mismatch: " + sourceId);
+      return data;
+    },
+    {
+      cancelled: () => scene.isDisposed || parent.isDisposed(),
+      cancelError: () => Error("Native stair load cancelled"),
+    },
+  );
+  const bytes = new Map<string, Uint8Array>();
+  for (let i = 0; i < pinnedSources.length; i++)
+    bytes.set(pinnedSources[i].sourceId, fetched[i]);
   const imports: ISceneLoaderAsyncResult[] = [];
   const placements: {
     node: TransformNode;
@@ -209,6 +221,8 @@ export async function loadNativeStairScene(
       }
     >();
     for (const [sourceId, data] of bytes) {
+      if (scene.isDisposed || parent.isDisposed())
+        throw Error("Native stair load cancelled");
       const imported = await SceneLoader.ImportMeshAsync(
         "",
         "",
@@ -218,6 +232,8 @@ export async function loadNativeStairScene(
         ".glb",
       );
       imports.push(imported);
+      if (scene.isDisposed || parent.isDisposed())
+        throw Error("Native stair load cancelled");
       const meshes = imported.meshes
         .map((m) => setMeshRole(m, "floor"))
         .filter(

@@ -10,7 +10,11 @@ import { Material } from "@babylonjs/core/Materials/material";
 import { MaterialPluginEvent } from "@babylonjs/core/Materials/materialPluginEvent";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
-import { selectLocalLights, type LightBudgetPoint } from "./local-light-budget";
+import {
+  selectLocalLights,
+  type LightBudgetPoint,
+  type LocalLightCandidate,
+} from "./local-light-budget";
 import { createOwnedTransformRefresh } from "./shadow-transform-refresh";
 
 // Unknown eligibility callbacks may mutate their peers. They retain the
@@ -23,18 +27,26 @@ const stockLightDirty = AbstractMesh.prototype._markSubMeshesAsLightDirty;
 const stockSubMeshesDirty = AbstractMesh.prototype["_markSubMeshesAsDirty"];
 const stockDefinesLightDirty = MaterialDefines.prototype.markAsLightDirty;
 function ownedDirtyHooks(mesh: AbstractMesh) {
-  return (
-    mesh._markSubMeshesAsLightDirty === stockLightDirty &&
-    mesh["_markSubMeshesAsDirty"] === stockSubMeshesDirty &&
-    (mesh.subMeshes ?? []).every((sub) =>
-      sub._drawWrappers.every(
-        (wrapper) =>
-          !wrapper?.defines ||
-          (wrapper.defines instanceof MaterialDefines &&
-            wrapper.defines.markAsLightDirty === stockDefinesLightDirty),
-      ),
-    )
-  );
+  if (
+    mesh._markSubMeshesAsLightDirty !== stockLightDirty ||
+    mesh["_markSubMeshesAsDirty"] !== stockSubMeshesDirty
+  )
+    return false;
+  const subMeshes = mesh.subMeshes;
+  if (!subMeshes) return true;
+  for (let i = 0; i < subMeshes.length; i++) {
+    const wrappers = subMeshes[i]._drawWrappers;
+    for (let j = 0; j < wrappers.length; j++) {
+      const defines = wrappers[j]?.defines;
+      if (
+        defines &&
+        (!(defines instanceof MaterialDefines) ||
+          defines.markAsLightDirty !== stockDefinesLightDirty)
+      )
+        return false;
+    }
+  }
+  return true;
 }
 type Proposal = { next: Light[]; incumbents: Map<number, ReadonlySet<string>> };
 type ProposalTrie = {
@@ -45,60 +57,281 @@ const GLOBALS_END = Symbol(),
   LOCALS_END = Symbol(),
   OTHER_END = Symbol(),
   CAPS_END = Symbol();
+function stepTrie(node: ProposalTrie, key: unknown): ProposalTrie {
+  let children = node.children;
+  if (!children) {
+    children = new Map();
+    node.children = children;
+  }
+  let next = children.get(key);
+  if (!next) {
+    next = {};
+    children.set(key, next);
+  }
+  return next;
+}
 function proposalSlot(
   root: ProposalTrie,
-  globals: Light[],
-  locals: Light[],
-  other: Light[],
-  caps: number[],
+  globals: readonly Light[],
+  locals: readonly Light[],
+  localIds: readonly string[],
+  other: readonly Light[],
+  caps: readonly number[],
   incumbents: Map<number, ReadonlySet<string>> | undefined,
-  ids: Map<Light, string>,
 ) {
   let node = root;
-  const enter = (key: unknown) => {
-    const children = (node.children ??= new Map());
-    let next = children.get(key);
-    if (!next) children.set(key, (next = {}));
-    node = next;
-  };
-  for (const light of globals) enter(light);
-  enter(GLOBALS_END);
-  for (const light of locals) enter(light);
-  enter(LOCALS_END);
-  for (const light of other) enter(light);
-  enter(OTHER_END);
-  for (const cap of caps) {
-    enter(cap);
+  for (let i = 0; i < globals.length; i++) node = stepTrie(node, globals[i]);
+  node = stepTrie(node, GLOBALS_END);
+  for (let i = 0; i < locals.length; i++) node = stepTrie(node, locals[i]);
+  node = stepTrie(node, LOCALS_END);
+  for (let i = 0; i < other.length; i++) node = stepTrie(node, other[i]);
+  node = stepTrie(node, OTHER_END);
+  for (let i = 0; i < caps.length; i++) {
+    const cap = caps[i];
+    node = stepTrie(node, cap);
+    const capIncumbents = incumbents?.get(cap);
     // Only currently eligible candidates can receive incumbent hysteresis.
-    for (const light of locals)
-      enter(incumbents?.get(cap)?.has(ids.get(light)!) ?? false);
+    if (localIds.length <= 30) {
+      let mask = 0;
+      if (capIncumbents) {
+        for (let j = 0; j < localIds.length; j++)
+          if (capIncumbents.has(localIds[j])) mask |= 1 << j;
+      }
+      node = stepTrie(node, mask);
+    } else if (capIncumbents) {
+      for (let j = 0; j < localIds.length; j++)
+        node = stepTrie(node, capIncumbents.has(localIds[j]));
+    } else {
+      for (let j = 0; j < localIds.length; j++) node = stepTrie(node, false);
+    }
   }
-  enter(CAPS_END);
-  return node;
+  return stepTrie(node, CAPS_END);
 }
-function prepareEligibility(lights: readonly Light[]) {
-  if (lights.some((light) => light.canAffectMesh !== stockEligibility))
-    return undefined;
-  const membership = new Map(
-    lights.map((light) => [
-      light,
-      {
-        included: new Set(light.includedOnlyMeshes),
-        excluded: new Set(light.excludedMeshes),
-        includeMask: light.includeOnlyWithLayerMask,
-        excludeMask: light.excludeWithLayerMask,
-      },
-    ]),
-  );
+
+type EligibilityState = {
+  included: Set<AbstractMesh>;
+  excluded: Set<AbstractMesh>;
+  includedSnapshot: AbstractMesh[];
+  excludedSnapshot: AbstractMesh[];
+  includeMask: number;
+  excludeMask: number;
+};
+
+type LocalLightIndex = {
+  localsSnapshot: Light[];
+  unrestricted: number[];
+  byMesh: Map<AbstractMesh, number[]>;
+  version: number;
+};
+
+function syncMeshMembership(
+  live: readonly AbstractMesh[],
+  snapshot: AbstractMesh[],
+  set: Set<AbstractMesh>,
+): boolean {
+  const len = live.length;
+  let same = snapshot.length === len;
+  for (let i = 0; same && i < len; i++) {
+    if (snapshot[i] !== live[i]) same = false;
+  }
+  if (same) return false;
+  snapshot.length = len;
+  set.clear();
+  for (let i = 0; i < len; i++) {
+    const mesh = live[i];
+    snapshot[i] = mesh;
+    set.add(mesh);
+  }
+  return true;
+}
+
+function prepareEligibility(lights: readonly Light[], s: UpdateScratch) {
+  for (let i = 0; i < lights.length; i++)
+    if (lights[i].canAffectMesh !== stockEligibility) return undefined;
+  const membership = s.membership;
+  for (let i = 0; i < lights.length; i++) {
+    const light = lights[i];
+    let state = membership.get(light);
+    if (!state) {
+      state = {
+        included: new Set(),
+        excluded: new Set(),
+        includedSnapshot: [],
+        excludedSnapshot: [],
+        includeMask: 0,
+        excludeMask: 0,
+      };
+      membership.set(light, state);
+    }
+    if (
+      syncMeshMembership(
+        light.includedOnlyMeshes,
+        state.includedSnapshot,
+        state.included,
+      )
+    )
+      s.includedVersion++;
+    syncMeshMembership(
+      light.excludedMeshes,
+      state.excludedSnapshot,
+      state.excluded,
+    );
+    state.includeMask = light.includeOnlyWithLayerMask;
+    state.excludeMask = light.excludeWithLayerMask;
+  }
   return (light: Light, mesh: AbstractMesh) => {
     const state = membership.get(light)!;
     return (
       (!state.included.size || state.included.has(mesh)) &&
-      !state.excluded.has(mesh) &&
+      (!state.excluded.size || !state.excluded.has(mesh)) &&
       (!state.includeMask || (state.includeMask & mesh.layerMask) !== 0) &&
       (!state.excludeMask || (state.excludeMask & mesh.layerMask) === 0)
     );
   };
+}
+
+function syncLocalLightIndex(locals: readonly Light[], s: UpdateScratch) {
+  const index = s.localIndex;
+  if (
+    index.version === s.includedVersion &&
+    sameLights(index.localsSnapshot, locals)
+  )
+    return;
+  index.localsSnapshot.length = locals.length;
+  index.unrestricted.length = 0;
+  index.byMesh.clear();
+  const membership = s.membership;
+  for (let i = 0; i < locals.length; i++) {
+    const light = locals[i];
+    index.localsSnapshot[i] = light;
+    const included = membership.get(light)!.includedSnapshot;
+    if (!included.length) {
+      index.unrestricted.push(i);
+    } else {
+      for (let j = 0; j < included.length; j++) {
+        const mesh = included[j];
+        let list = index.byMesh.get(mesh);
+        if (!list) {
+          list = [i];
+          index.byMesh.set(mesh, list);
+        } else if (list[list.length - 1] !== i) {
+          list.push(i);
+        }
+      }
+    }
+  }
+  index.version = s.includedVersion;
+}
+
+function sameLights(a: readonly Light[], b: readonly Light[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function compareAsc(a: number, b: number): number {
+  return a - b;
+}
+
+function materialContributionCap(
+  material: Material | null,
+  limit: number,
+): number {
+  const configured = material as
+    | (Material & {
+        maxSimultaneousLights?: number;
+        disableLighting?: boolean;
+      })
+    | null;
+  if (configured?.disableLighting) return 0;
+  const cap = configured?.maxSimultaneousLights;
+  return typeof cap === "number" && Number.isFinite(cap)
+    ? Math.max(0, Math.floor(cap))
+    : limit;
+}
+
+type UpdateScratch = {
+  clamped: Set<BudgetPbrMaterial>;
+  materials: Set<Material>;
+  enabled: Light[];
+  enabledSet: Set<Light>;
+  globals: Light[];
+  locals: Light[];
+  localIds: string[];
+  other: Light[];
+  candidates: LocalLightCandidate[];
+  candidatePool: LocalLightCandidate[];
+  owners: Set<AbstractMesh>;
+  contributionCaps: number[];
+  meshGlobals: Light[];
+  meshLocals: Light[];
+  meshLocalIds: string[];
+  meshOther: Light[];
+  admitted: Set<string>;
+  admittedLights: Light[];
+  remaining: Light[];
+  remainingIds: Set<string>;
+  eligibleCandidates: LocalLightCandidate[];
+  membership: Map<Light, EligibilityState>;
+  includedVersion: number;
+  localIndex: LocalLightIndex;
+};
+
+function createUpdateScratch(): UpdateScratch {
+  return {
+    clamped: new Set(),
+    materials: new Set(),
+    enabled: [],
+    enabledSet: new Set(),
+    globals: [],
+    locals: [],
+    localIds: [],
+    other: [],
+    candidates: [],
+    candidatePool: [],
+    owners: new Set(),
+    contributionCaps: [],
+    meshGlobals: [],
+    meshLocals: [],
+    meshLocalIds: [],
+    meshOther: [],
+    admitted: new Set(),
+    admittedLights: [],
+    remaining: [],
+    remainingIds: new Set(),
+    eligibleCandidates: [],
+    membership: new Map(),
+    includedVersion: 0,
+    localIndex: {
+      localsSnapshot: [],
+      unrestricted: [],
+      byMesh: new Map(),
+      version: -1,
+    },
+  };
+}
+
+function clearTransientScratch(s: UpdateScratch) {
+  s.clamped.clear();
+  s.materials.clear();
+  s.enabled.length = 0;
+  s.enabledSet.clear();
+  s.globals.length = 0;
+  s.locals.length = 0;
+  s.localIds.length = 0;
+  s.other.length = 0;
+  s.candidates.length = 0;
+  s.owners.clear();
+  s.contributionCaps.length = 0;
+  s.meshGlobals.length = 0;
+  s.meshLocals.length = 0;
+  s.meshLocalIds.length = 0;
+  s.meshOther.length = 0;
+  s.admitted.clear();
+  s.admittedLights.length = 0;
+  s.remaining.length = 0;
+  s.remainingIds.clear();
+  s.eligibleCandidates.length = 0;
 }
 
 /** A shader contribution budget, separate from Graphics' enabled local lamps. */
@@ -414,49 +647,110 @@ export function createPbrLightBudget(
     guard(material);
     if (isBudgetMaterial(material)) setPbrLightBudget(material);
   }
+  const scratch = createUpdateScratch();
+  let inUpdate = false;
   const owner = {
     limit,
     update(focus: LightBudgetPoint) {
       if (disposed || scene.isDisposed) return false;
-      const clamped = new Set(pendingCaps);
-      pendingCaps.clear();
-      let changed = clamped.size > 0;
-      const uses = receivers();
-      // AssetContainer prototypes can live outside scene.materials while their
-      // placed instances still render. Include the real material references.
-      const materials = new Set(scene.materials);
-      for (const mesh of uses) {
-        if (!mesh.material) continue;
-        materials.add(mesh.material);
-        if (mesh.material instanceof MultiMaterial)
-          for (const sub of mesh.material.subMaterials)
-            if (sub) materials.add(sub);
-      }
-      for (const material of materials)
-        if (isBudgetMaterial(material)) {
-          guard(material);
-          const before = material.maxSimultaneousLights;
-          setPbrLightBudget(material);
-          if (before !== material.maxSimultaneousLights) clamped.add(material);
-          changed ||= before !== material.maxSimultaneousLights;
+      const reentrant = inUpdate;
+      const s = reentrant ? createUpdateScratch() : scratch;
+      if (!reentrant) inUpdate = true;
+      try {
+        const {
+          clamped,
+          materials,
+          enabled,
+          enabledSet,
+          globals,
+          locals,
+          localIds,
+          other,
+          candidates,
+          candidatePool,
+          owners,
+          contributionCaps,
+          meshGlobals,
+          meshLocals,
+          meshLocalIds,
+          meshOther,
+          admitted,
+          admittedLights,
+          remaining,
+          remainingIds,
+          eligibleCandidates,
+          membership,
+        } = s;
+        clamped.clear();
+        for (const m of pendingCaps) clamped.add(m);
+        pendingCaps.clear();
+        let changed = clamped.size > 0;
+        const uses = receivers();
+        // AssetContainer prototypes can live outside scene.materials while their
+        // placed instances still render. Include the real material references.
+        materials.clear();
+        const sceneMaterials = scene.materials;
+        for (let i = 0; i < sceneMaterials.length; i++)
+          materials.add(sceneMaterials[i]);
+        for (let i = 0; i < uses.length; i++) {
+          const mat = uses[i].material;
+          if (!mat) continue;
+          materials.add(mat);
+          if (mat instanceof MultiMaterial) {
+            const subs = mat.subMaterials;
+            for (let j = 0; j < subs.length; j++) {
+              const sub = subs[j];
+              if (sub) materials.add(sub);
+            }
+          }
         }
-      // Writes made by this fallback scan are already represented this frame.
-      pendingCaps.clear();
-      for (const light of r.locals.keys())
-        if (light.isDisposed()) r.locals.delete(light);
-      for (const light of r.protected.keys())
-        if (light.isDisposed()) r.protected.delete(light);
-      const enabled = scene.lights.filter(
-        (light) => light.isEnabled() && !light.isDisposed(),
-      );
-      const globals = enabled
-        .filter((light) => r.protected.has(light))
-        .sort((a, b) => r.protected.get(a)! - r.protected.get(b)!);
-      let refresh = createOwnedTransformRefresh();
-      const enabledSet = new Set(enabled);
-      const candidates = [...r.locals]
-        .filter(([light]) => enabledSet.has(light))
-        .map(([light, id]) => {
+        for (const material of materials)
+          if (isBudgetMaterial(material)) {
+            guard(material);
+            const before = material.maxSimultaneousLights;
+            setPbrLightBudget(material);
+            if (before !== material.maxSimultaneousLights)
+              clamped.add(material);
+            changed ||= before !== material.maxSimultaneousLights;
+          }
+        // Writes made by this fallback scan are already represented this frame.
+        pendingCaps.clear();
+        for (const light of r.locals.keys())
+          if (light.isDisposed()) r.locals.delete(light);
+        for (const light of r.protected.keys())
+          if (light.isDisposed()) r.protected.delete(light);
+        enabled.length = 0;
+        enabledSet.clear();
+        globals.length = 0;
+        locals.length = 0;
+        localIds.length = 0;
+        other.length = 0;
+        const sceneLights = scene.lights;
+        for (let i = 0; i < sceneLights.length; i++) {
+          const light = sceneLights[i];
+          if (!light.isEnabled() || light.isDisposed()) continue;
+          enabled.push(light);
+          enabledSet.add(light);
+          if (r.protected.has(light)) globals.push(light);
+          if (r.locals.has(light)) locals.push(light);
+          if (!r.protected.has(light) && !r.locals.has(light))
+            other.push(light);
+        }
+        let evictedMembership = false;
+        for (const light of membership.keys()) {
+          if (!enabledSet.has(light)) {
+            membership.delete(light);
+            evictedMembership = true;
+          }
+        }
+        if (evictedMembership) s.localIndex.version = -1;
+        if (globals.length > 1)
+          globals.sort((a, b) => r.protected.get(a)! - r.protected.get(b)!);
+        let refresh = createOwnedTransformRefresh();
+        candidates.length = 0;
+        let candidateCount = 0;
+        for (const [light, id] of r.locals) {
+          if (!enabledSet.has(light)) continue;
           if (light.parent) refresh(light.parent);
           if (light instanceof ShadowLight)
             light.computeTransformedInformation();
@@ -467,208 +761,359 @@ export function createPbrLightBudget(
             light.getAbsolutePosition !== stockAbsolutePosition
           )
             refresh = createOwnedTransformRefresh();
-          return {
-            id,
-            position,
-            range: light.range,
-            eligible: true,
-            requiresShadow: false,
-            shadowEligible: false,
-          };
-        });
-      const locals = enabled
-        .filter((light) => r.locals.has(light))
-        .sort((a, b) => (r.locals.get(a)! < r.locals.get(b)! ? -1 : 1));
-      const other = enabled.filter(
-        (light) => !r.protected.has(light) && !r.locals.has(light),
-      );
-      // InstancedMesh.lightSources delegates to its prototype, as does shader
-      // preparation. Visit that owner once even when the prototype is detached.
-      const owners = new Set(
-        uses
-          .filter(
-            (mesh) => !mesh.isDisposed() && mesh.isEnabled() && mesh.isVisible,
-          )
-          .map((mesh) =>
-            mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
-          ),
-      );
-      for (const mesh of layouts.keys())
-        if (!owners.has(mesh)) releaseLayout(mesh);
-      let eligibility = prepareEligibility(enabled);
-      let proposals: ProposalTrie = {};
-      for (const mesh of owners) {
-        const boundMaterials =
-          mesh.material instanceof MultiMaterial
-            ? mesh.material.subMaterials
-            : [mesh.material];
-        const contributionCaps = [
-          ...new Set(
-            boundMaterials.map((material) => {
-              const configured = material as
-                | (Material & {
-                    maxSimultaneousLights?: number;
-                    disableLighting?: boolean;
-                  })
-                | null;
-              if (configured?.disableLighting) return 0;
-              const cap = configured?.maxSimultaneousLights;
-              return typeof cap === "number" && Number.isFinite(cap)
-                ? Math.max(0, Math.floor(cap))
-                : limit;
-            }),
-          ),
-        ].sort((a, b) => a - b);
-        const visibleLimit = Math.max(0, ...contributionCaps);
-        const meshGlobals = globals.filter((light) =>
-            eligibility ? eligibility(light, mesh) : light.canAffectMesh(mesh),
-          ),
-          meshLocals = locals.filter((light) =>
-            eligibility ? eligibility(light, mesh) : light.canAffectMesh(mesh),
-          );
-        // Unknown "other" callbacks originally run after local selection.
-        // Preserve that order because they may mutate focus or candidate data.
-        const meshOther = eligibility
-          ? other.filter((light) => eligibility!(light, mesh))
-          : undefined;
-        const slot = eligibility
-          ? proposalSlot(
-              proposals,
-              meshGlobals,
-              meshLocals,
-              meshOther!,
-              contributionCaps,
-              previous.get(mesh),
-              r.locals,
-            )
-          : {};
-        let proposal = slot.proposal;
-        if (!proposal) {
-          // A copy: a deferred reorder must keep its accepted incumbents.
-          const incumbents = new Map(previous.get(mesh));
-          const admitted = new Set<string>(),
-            admittedLights: Light[] = [];
-          // A multi-material's smaller cap needs its own relevant prefix. Build
-          // nested admitted sets, each stable until that prefix's membership changes.
-          for (const cap of contributionCaps) {
-            const slots = Math.max(0, cap - meshGlobals.length - admitted.size);
-            const remaining = meshLocals.filter(
-              (light) => !admitted.has(r.locals.get(light)!),
-            );
-            const ids = new Set(remaining.map((light) => r.locals.get(light)!));
-            const selected =
-              remaining.length <= slots
-                ? ids
-                : new Set(
-                    [
-                      ...selectLocalLights(
-                        candidates.filter((candidate) => ids.has(candidate.id)),
-                        { focus },
-                        "all",
-                        incumbents.get(cap),
-                      ).selectedIds,
-                    ].slice(0, slots),
-                  );
-            // Camera relevance controls admission, never ordinal churn within an
-            // unchanged set. Every fitting fixture therefore keeps the same slot.
-            for (const light of remaining)
-              if (selected.has(r.locals.get(light)!)) {
-                admitted.add(r.locals.get(light)!);
-                admittedLights.push(light);
+          let entry = candidatePool[candidateCount];
+          if (!entry) {
+            entry = {
+              id,
+              position,
+              range: light.range,
+              eligible: true,
+              requiresShadow: false,
+              shadowEligible: false,
+            };
+            candidatePool[candidateCount] = entry;
+          } else {
+            entry.id = id;
+            entry.position = position;
+            entry.range = light.range;
+            entry.eligible = true;
+            entry.requiresShadow = false;
+            entry.shadowEligible = false;
+          }
+          candidates.push(entry);
+          candidateCount++;
+        }
+        if (locals.length > 1)
+          locals.sort((a, b) => (r.locals.get(a)! < r.locals.get(b)! ? -1 : 1));
+        for (let i = 0; i < locals.length; i++)
+          localIds.push(r.locals.get(locals[i])!);
+        // InstancedMesh.lightSources delegates to its prototype, as does shader
+        // preparation. Visit that owner once even when the prototype is detached.
+        owners.clear();
+        for (let i = 0; i < uses.length; i++) {
+          const mesh = uses[i];
+          if (mesh.isDisposed() || !mesh.isEnabled() || !mesh.isVisible)
+            continue;
+          owners.add(mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh);
+        }
+        for (const mesh of layouts.keys())
+          if (!owners.has(mesh)) releaseLayout(mesh);
+        let eligibility = prepareEligibility(enabled, s);
+        if (eligibility) syncLocalLightIndex(locals, s);
+        else s.localIndex.version = -1;
+        let proposals: ProposalTrie = {};
+        for (const mesh of owners) {
+          let visibleLimit: number;
+          const meshMaterial = mesh.material;
+          if (meshMaterial instanceof MultiMaterial) {
+            contributionCaps.length = 0;
+            const subs = meshMaterial.subMaterials;
+            for (let i = 0; i < subs.length; i++) {
+              const c = materialContributionCap(subs[i], limit);
+              if (!contributionCaps.includes(c)) contributionCaps.push(c);
+            }
+            if (contributionCaps.length > 1) contributionCaps.sort(compareAsc);
+            visibleLimit = contributionCaps.length
+              ? contributionCaps[contributionCaps.length - 1]
+              : 0;
+          } else {
+            const c = materialContributionCap(meshMaterial, limit);
+            contributionCaps.length = 1;
+            contributionCaps[0] = c;
+            visibleLimit = c;
+          }
+          meshGlobals.length = 0;
+          meshLocals.length = 0;
+          meshLocalIds.length = 0;
+          meshOther.length = 0;
+          if (eligibility) {
+            for (let i = 0; i < globals.length; i++) {
+              const light = globals[i];
+              if (eligibility(light, mesh)) meshGlobals.push(light);
+            }
+            const unrestricted = s.localIndex.unrestricted;
+            const restricted = s.localIndex.byMesh.get(mesh);
+            if (!restricted) {
+              for (let i = 0; i < unrestricted.length; i++) {
+                const idx = unrestricted[i];
+                const light = locals[idx];
+                if (eligibility(light, mesh)) {
+                  meshLocals.push(light);
+                  meshLocalIds.push(localIds[idx]);
+                }
               }
-            incumbents.set(cap, new Set(admitted));
+            } else if (!unrestricted.length) {
+              for (let i = 0; i < restricted.length; i++) {
+                const idx = restricted[i];
+                const light = locals[idx];
+                if (eligibility(light, mesh)) {
+                  meshLocals.push(light);
+                  meshLocalIds.push(localIds[idx]);
+                }
+              }
+            } else {
+              let u = 0,
+                rIdx = 0;
+              while (u < unrestricted.length && rIdx < restricted.length) {
+                const idx =
+                  unrestricted[u] < restricted[rIdx]
+                    ? unrestricted[u++]
+                    : restricted[rIdx++];
+                const light = locals[idx];
+                if (eligibility(light, mesh)) {
+                  meshLocals.push(light);
+                  meshLocalIds.push(localIds[idx]);
+                }
+              }
+              while (u < unrestricted.length) {
+                const idx = unrestricted[u++];
+                const light = locals[idx];
+                if (eligibility(light, mesh)) {
+                  meshLocals.push(light);
+                  meshLocalIds.push(localIds[idx]);
+                }
+              }
+              while (rIdx < restricted.length) {
+                const idx = restricted[rIdx++];
+                const light = locals[idx];
+                if (eligibility(light, mesh)) {
+                  meshLocals.push(light);
+                  meshLocalIds.push(localIds[idx]);
+                }
+              }
+            }
+            for (let i = 0; i < other.length; i++) {
+              const light = other[i];
+              if (eligibility(light, mesh)) meshOther.push(light);
+            }
+          } else {
+            for (let i = 0; i < globals.length; i++) {
+              const light = globals[i];
+              if (light.canAffectMesh(mesh)) meshGlobals.push(light);
+            }
+            for (let i = 0; i < locals.length; i++) {
+              const light = locals[i];
+              if (light.canAffectMesh(mesh)) {
+                meshLocals.push(light);
+                meshLocalIds.push(localIds[i]);
+              }
+            }
           }
-          for (const cap of incumbents.keys())
-            if (!contributionCaps.includes(cap)) incumbents.delete(cap);
-          const next = [
-            ...meshGlobals,
-            ...admittedLights,
-            ...meshLocals.filter(
-              (light) => !admitted.has(r.locals.get(light)!),
-            ),
-            ...(meshOther ??
-              other.filter((light) => light.canAffectMesh(mesh))),
-          ];
-          proposal = { next, incumbents };
-          slot.proposal = proposal;
-        }
-        const { next, incumbents } = proposal;
-        const old = mesh.lightSources;
-        const capChanged =
-          mesh.material instanceof MultiMaterial
-            ? mesh.material.subMaterials.some(
-                (m) => isBudgetMaterial(m) && clamped.has(m),
+          const prevIncumbents = previous.get(mesh);
+          const slot = eligibility
+            ? proposalSlot(
+                proposals,
+                meshGlobals,
+                meshLocals,
+                meshLocalIds,
+                meshOther,
+                contributionCaps,
+                prevIncumbents,
               )
-            : isBudgetMaterial(mesh.material) && clamped.has(mesh.material);
-        if (
-          !capChanged &&
-          old.length === next.length &&
-          old.every((light, i) => light === next[i])
-        ) {
-          previous.set(mesh, new Map(incumbents));
-          const layout = layouts.get(mesh);
-          if (
-            layout &&
-            (++layout.waited > LAYOUT_PROBE_HOLD ||
-              layout.probes.every(({ source, probe }) =>
-                source._drawWrappers.some(
-                  (wrapper) => wrapper?.effect === probe.effect,
-                ),
-              ))
-          )
-            releaseLayout(mesh);
-          continue;
-        }
-        let effectiveChanged =
-          capChanged ||
-          Math.min(old.length, visibleLimit) !==
-            Math.min(next.length, visibleLimit);
-        for (
-          let i = 0;
-          !effectiveChanged && i < Math.min(old.length, visibleLimit);
-          i++
-        )
-          effectiveChanged = old[i] !== next[i];
-        // Only a reorder of the receiver's own lights can wait, and only while
-        // a linked shader is drawing them. A changed cap needs its new shader
-        // whatever order those lights are bound in.
-        if (
-          effectiveChanged &&
-          !capChanged &&
-          old.length === next.length &&
-          next.every((light) => old.includes(light)) &&
-          mesh.subMeshes?.some((sub) =>
-            sub._drawWrappers.some((wrapper) => wrapper?.effect?.isReady()),
-          )
-        ) {
-          const ready = layoutReady(mesh, next, visibleLimit);
-          // Shader preparation may run custom material/plugin callbacks.
-          // Discard proposals and reread eligibility before visiting a peer.
-          eligibility = prepareEligibility(enabled);
-          proposals = {};
-          if (!ready) continue;
-          const layout = layouts.get(mesh)!;
-          layout.committed = true;
-          layout.waited = 0;
-        }
-        previous.set(mesh, new Map(incumbents));
-        old.splice(0, old.length, ...next);
-        if (effectiveChanged) {
-          const owned = ownedDirtyHooks(mesh);
-          mesh._markSubMeshesAsLightDirty();
-          if (!owned) {
-            eligibility = prepareEligibility(enabled);
-            proposals = {};
+            : {};
+          let proposal = slot.proposal;
+          if (!proposal) {
+            // A copy: a deferred reorder must keep its accepted incumbents.
+            const incumbents = new Map(prevIncumbents);
+            admitted.clear();
+            admittedLights.length = 0;
+            // A multi-material's smaller cap needs its own relevant prefix. Build
+            // nested admitted sets, each stable until that prefix's membership changes.
+            for (let ci = 0; ci < contributionCaps.length; ci++) {
+              const cap = contributionCaps[ci];
+              const slots = Math.max(
+                0,
+                cap - meshGlobals.length - admitted.size,
+              );
+              remaining.length = 0;
+              remainingIds.clear();
+              for (let i = 0; i < meshLocals.length; i++) {
+                const lid = meshLocalIds[i];
+                if (!admitted.has(lid)) {
+                  remaining.push(meshLocals[i]);
+                  remainingIds.add(lid);
+                }
+              }
+              let selected: ReadonlySet<string>;
+              if (remaining.length <= slots) {
+                selected = remainingIds;
+              } else {
+                eligibleCandidates.length = 0;
+                for (let i = 0; i < candidates.length; i++) {
+                  const cand = candidates[i];
+                  if (remainingIds.has(cand.id)) eligibleCandidates.push(cand);
+                }
+                const picked = selectLocalLights(
+                  eligibleCandidates,
+                  { focus },
+                  "all",
+                  incumbents.get(cap),
+                ).selectedIds;
+                const limited = new Set<string>();
+                for (const id of picked) {
+                  if (limited.size >= slots) break;
+                  limited.add(id);
+                }
+                selected = limited;
+              }
+              // Camera relevance controls admission, never ordinal churn within an
+              // unchanged set. Every fitting fixture therefore keeps the same slot.
+              for (let i = 0; i < remaining.length; i++) {
+                const light = remaining[i];
+                const lid = r.locals.get(light)!;
+                if (selected.has(lid)) {
+                  admitted.add(lid);
+                  admittedLights.push(light);
+                }
+              }
+              incumbents.set(cap, new Set(admitted));
+            }
+            for (const cap of incumbents.keys())
+              if (!contributionCaps.includes(cap)) incumbents.delete(cap);
+            const next: Light[] = [];
+            for (let i = 0; i < meshGlobals.length; i++)
+              next.push(meshGlobals[i]);
+            for (let i = 0; i < admittedLights.length; i++)
+              next.push(admittedLights[i]);
+            for (let i = 0; i < meshLocals.length; i++)
+              if (!admitted.has(meshLocalIds[i])) next.push(meshLocals[i]);
+            // Unknown "other" callbacks originally run after local selection.
+            // Preserve that order because they may mutate focus or candidate data.
+            if (eligibility) {
+              for (let i = 0; i < meshOther.length; i++)
+                next.push(meshOther[i]);
+            } else {
+              for (let i = 0; i < other.length; i++) {
+                const light = other[i];
+                if (light.canAffectMesh(mesh)) next.push(light);
+              }
+            }
+            proposal = { next, incumbents };
+            slot.proposal = proposal;
           }
-          changed = true;
+          const { next, incumbents } = proposal;
+          const old = mesh.lightSources;
+          let capChanged = false;
+          if (clamped.size > 0) {
+            if (meshMaterial instanceof MultiMaterial) {
+              const subs = meshMaterial.subMaterials;
+              for (let i = 0; i < subs.length; i++) {
+                const m = subs[i];
+                if (isBudgetMaterial(m) && clamped.has(m)) {
+                  capChanged = true;
+                  break;
+                }
+              }
+            } else if (
+              isBudgetMaterial(meshMaterial) &&
+              clamped.has(meshMaterial)
+            ) {
+              capChanged = true;
+            }
+          }
+          if (!capChanged && sameLights(old, next)) {
+            if (prevIncumbents !== incumbents) previous.set(mesh, incumbents);
+            const layout = layouts.get(mesh);
+            if (layout) {
+              let adopted = ++layout.waited > LAYOUT_PROBE_HOLD;
+              if (!adopted) {
+                adopted = true;
+                for (let pi = 0; pi < layout.probes.length; pi++) {
+                  const { source, probe } = layout.probes[pi];
+                  const wrappers = source._drawWrappers;
+                  let found = false;
+                  for (let wi = 0; wi < wrappers.length; wi++) {
+                    if (wrappers[wi]?.effect === probe.effect) {
+                      found = true;
+                      break;
+                    }
+                  }
+                  if (!found) {
+                    adopted = false;
+                    break;
+                  }
+                }
+              }
+              if (adopted) releaseLayout(mesh);
+            }
+            continue;
+          }
+          const visibleOld = Math.min(old.length, visibleLimit);
+          const visibleNext = Math.min(next.length, visibleLimit);
+          let effectiveChanged = capChanged || visibleOld !== visibleNext;
+          for (let i = 0; !effectiveChanged && i < visibleOld; i++)
+            effectiveChanged = old[i] !== next[i];
+          // Only a reorder of the receiver's own lights can wait, and only while
+          // a linked shader is drawing them. A changed cap needs its new shader
+          // whatever order those lights are bound in.
+          let isReorder =
+            effectiveChanged && !capChanged && old.length === next.length;
+          if (isReorder) {
+            for (let i = 0; i < next.length; i++) {
+              if (!old.includes(next[i])) {
+                isReorder = false;
+                break;
+              }
+            }
+          }
+          if (isReorder) {
+            let hasReadyEffect = false;
+            const subMeshes = mesh.subMeshes;
+            if (subMeshes) {
+              for (let si = 0; !hasReadyEffect && si < subMeshes.length; si++) {
+                const wrappers = subMeshes[si]._drawWrappers;
+                for (let wi = 0; wi < wrappers.length; wi++) {
+                  if (wrappers[wi]?.effect?.isReady()) {
+                    hasReadyEffect = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (hasReadyEffect) {
+              const ready = layoutReady(mesh, next, visibleLimit);
+              // Shader preparation may run custom material/plugin callbacks.
+              // Discard proposals and reread eligibility before visiting a peer.
+              eligibility = prepareEligibility(enabled, s);
+              if (eligibility) syncLocalLightIndex(locals, s);
+              proposals = {};
+              if (!ready) continue;
+              const layout = layouts.get(mesh)!;
+              layout.committed = true;
+              layout.waited = 0;
+            }
+          }
+          previous.set(mesh, incumbents);
+          old.length = next.length;
+          for (let i = 0; i < next.length; i++) old[i] = next[i];
+          if (effectiveChanged) {
+            const owned = ownedDirtyHooks(mesh);
+            mesh._markSubMeshesAsLightDirty();
+            if (!owned) {
+              eligibility = prepareEligibility(enabled, s);
+              if (eligibility) syncLocalLightIndex(locals, s);
+              proposals = {};
+            }
+            changed = true;
+          }
         }
+        return changed;
+      } finally {
+        clearTransientScratch(s);
+        if (!reentrant) inUpdate = false;
       }
-      return changed;
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       activeControllers.delete(scene);
+      clearTransientScratch(scratch);
+      scratch.candidatePool.length = 0;
+      scratch.membership.clear();
+      scratch.localIndex.localsSnapshot.length = 0;
+      scratch.localIndex.unrestricted.length = 0;
+      scratch.localIndex.byMesh.clear();
+      scratch.localIndex.version = -1;
       for (const mesh of [...layouts.keys()]) releaseLayout(mesh);
       scene.onNewMaterialAddedObservable.remove(newMaterial);
       Material.OnEventObservable.remove(createdMaterial);

@@ -34,6 +34,39 @@ export function invalidateStaticMaterials(scene: Scene) {
   owners.get(scene)?.invalidate();
 }
 
+function samePrefix(
+  saved: readonly Light[],
+  current: readonly Light[],
+  count: number,
+): boolean {
+  if (saved.length !== count) return false;
+  for (let i = 0; i < count; i++) if (saved[i] !== current[i]) return false;
+  return true;
+}
+
+function effectiveLightCount(length: number, cap: number | undefined): number {
+  const end = cap ?? 4;
+  if (end >= length) return length;
+  if (end > 0) return Math.trunc(end);
+  if (end < 0) return Math.max(0, length + Math.trunc(end));
+  return 0;
+}
+
+function hasAnimatedTexture(
+  material: StandardMaterial | PBRBaseMaterial,
+): boolean {
+  const textures = material.getActiveTextures();
+  for (let i = 0; i < textures.length; i++) {
+    const texture = textures[i];
+    if (
+      texture.animations.length > 0 ||
+      texture.getClassName() === "VideoTexture"
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Freeze only fully compiled static material uses. A material shared with any
  * animated, switchable or unclassified use remains live. Geometry is untouched. */
 export function createStaticMaterialFreeze(
@@ -51,13 +84,22 @@ export function createStaticMaterialFreeze(
       dirty: boolean;
       owned: boolean;
       bindings: Set<SubMesh>;
-      lights?: readonly Light[];
-      frameLights?: readonly Light[];
+      hasLights: boolean;
+      hasFrameLights: boolean;
+      lights: Light[];
     }
   >();
   let epoch = 0,
     disposed = false;
-  const sceneValues: unknown[] = [];
+  let sceneValuesInit = false;
+  let prevLightsEnabled = false;
+  let prevShadowsEnabled = false;
+  let prevTexturesEnabled = false;
+  let prevEnvIntensity = NaN;
+  let prevEnvTexture: unknown = undefined;
+  let prevAmbientR = NaN;
+  let prevAmbientG = NaN;
+  let prevAmbientB = NaN;
   const invalidate = () => {
     for (const [material, entry] of entries) {
       if (entry.owned) {
@@ -78,30 +120,49 @@ export function createStaticMaterialFreeze(
   };
   const before = scene.onBeforeRenderObservable.add(() => {
     epoch++;
-    const values = [
-      scene.lightsEnabled,
-      scene.shadowsEnabled,
-      scene.texturesEnabled,
-      scene.environmentIntensity,
-      scene.environmentTexture,
-      scene.ambientColor.r,
-      scene.ambientColor.g,
-      scene.ambientColor.b,
-    ];
-    if (values.some((value, i) => !Object.is(value, sceneValues[i])))
+    const lightsEnabled = scene.lightsEnabled;
+    const shadowsEnabled = scene.shadowsEnabled;
+    const texturesEnabled = scene.texturesEnabled;
+    const envIntensity = scene.environmentIntensity;
+    const envTexture = scene.environmentTexture;
+    const ambientR = scene.ambientColor.r;
+    const ambientG = scene.ambientColor.g;
+    const ambientB = scene.ambientColor.b;
+    if (
+      !sceneValuesInit ||
+      !Object.is(lightsEnabled, prevLightsEnabled) ||
+      !Object.is(shadowsEnabled, prevShadowsEnabled) ||
+      !Object.is(texturesEnabled, prevTexturesEnabled) ||
+      !Object.is(envIntensity, prevEnvIntensity) ||
+      !Object.is(envTexture, prevEnvTexture) ||
+      !Object.is(ambientR, prevAmbientR) ||
+      !Object.is(ambientG, prevAmbientG) ||
+      !Object.is(ambientB, prevAmbientB)
+    ) {
       invalidate();
-    for (let i = 0; i < values.length; i++) sceneValues[i] = values[i];
-    for (const mesh of materialUses()) {
+      sceneValuesInit = true;
+      prevLightsEnabled = lightsEnabled;
+      prevShadowsEnabled = shadowsEnabled;
+      prevTexturesEnabled = texturesEnabled;
+      prevEnvIntensity = envIntensity;
+      prevEnvTexture = envTexture;
+      prevAmbientR = ambientR;
+      prevAmbientG = ambientG;
+      prevAmbientB = ambientB;
+    }
+    const uses = materialUses();
+    for (let m = 0; m < uses.length; m++) {
+      const mesh = uses[m];
       const eligible = isStaticMaterialUse(mesh);
+      const visible = mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0;
       // Static hidden banks have no binding to prepare. Keep exceptional hidden
       // uses in the veto scan: their animation can mutate a shared material.
-      if (
-        skipUndrawn() &&
-        eligible &&
-        (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
-      )
-        continue;
-      for (const sub of mesh.subMeshes ?? []) {
+      if (eligible && !visible && skipUndrawn()) continue;
+      const subMeshes = mesh.subMeshes;
+      if (!subMeshes || !subMeshes.length) continue;
+      const isInstance = mesh instanceof InstancedMesh;
+      for (let s = 0; s < subMeshes.length; s++) {
+        const sub = subMeshes[s];
         const material = sub.getMaterial();
         if (!material) continue;
         let entry = entries.get(material);
@@ -114,6 +175,9 @@ export function createStaticMaterialFreeze(
             dirty: false,
             owned: false,
             bindings: new Set(),
+            hasLights: false,
+            hasFrameLights: false,
+            lights: [],
           };
           entries.set(material, entry);
         }
@@ -123,61 +187,63 @@ export function createStaticMaterialFreeze(
           entry.used = false;
           entry.dirty = false;
           entry.bindings.clear();
-          entry.frameLights = undefined;
+          entry.hasFrameLights = false;
           entry.eligible =
             !!eligible &&
             (material instanceof StandardMaterial ||
               material instanceof PBRBaseMaterial) &&
             !material.animations?.length &&
             !material.metadata?.mutableMaterial &&
-            !material
-              .getActiveTextures()
-              .some(
-                (texture) =>
-                  texture.animations.length > 0 ||
-                  texture.getClassName() === "VideoTexture",
-              );
+            !hasAnimatedTexture(material);
         }
         entry.eligible &&= !!eligible;
-        const binding =
-          mesh instanceof InstancedMesh
-            ? (mesh.sourceMesh.subMeshes[sub._id] ?? sub)
-            : sub;
-        if (mesh instanceof InstancedMesh) entry.bindings.add(binding);
-        if (mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0) {
+        const binding = isInstance
+          ? (mesh.sourceMesh.subMeshes[sub._id] ?? sub)
+          : sub;
+        if (isInstance) entry.bindings.add(binding);
+        if (visible) {
           const lit = material as Material & {
             maxSimultaneousLights?: number;
             disableLighting?: boolean;
           };
-          const lights =
-            scene.lightsEnabled && !lit.disableLighting
-              ? mesh.lightSources.slice(0, lit.maxSimultaneousLights ?? 4)
-              : [];
-          const sameLights = (a: readonly Light[], b: readonly Light[]) =>
-            a.length === b.length && a.every((light, i) => light === b[i]);
-          if (entry.frameLights && !sameLights(entry.frameLights, lights))
-            entry.eligible = false;
-          else if (!entry.frameLights) {
-            entry.frameLights = lights;
+          const currentLights = mesh.lightSources;
+          const count =
+            lightsEnabled && !lit.disableLighting
+              ? effectiveLightCount(
+                  currentLights.length,
+                  lit.maxSimultaneousLights,
+                )
+              : 0;
+          if (!entry.hasFrameLights) {
+            entry.hasFrameLights = true;
             // WebGL can skip binding frozen material uniforms on an adjacent
             // draw with the same effect. Never carry a previous receiver's UBO.
             if (
-              entry.owned &&
-              entry.lights &&
-              !sameLights(entry.lights, lights)
+              !entry.hasLights ||
+              !samePrefix(entry.lights, currentLights, count)
             ) {
-              material.unfreeze();
-              entry.owned = false;
+              if (entry.owned && entry.hasLights) {
+                material.unfreeze();
+                entry.owned = false;
+              }
+              entry.lights.length = count;
+              for (let i = 0; i < count; i++)
+                entry.lights[i] = currentLights[i];
+              entry.hasLights = true;
             }
-            entry.lights = lights;
+          } else if (!samePrefix(entry.lights, currentLights, count)) {
+            entry.eligible = false;
           }
           entry.used = true;
           // A new/off-screen copy has no ready draw wrapper yet. Babylon still
           // compiles that first use while the shared material is frozen.
           entry.ready ||= !!binding.effect?.isReady();
-          for (const wrapper of binding._drawWrappers)
+          const wrappers = binding._drawWrappers;
+          for (let w = 0; w < wrappers.length; w++) {
+            const wrapper = wrappers[w];
             if (wrapper?.defines && typeof wrapper.defines !== "string")
               entry.dirty ||= wrapper.defines.isDirty;
+          }
         }
       }
     }
@@ -193,7 +259,10 @@ export function createStaticMaterialFreeze(
         material.unfreeze();
         entry.owned = false;
       }
-      if (entry.epoch !== epoch) entries.delete(material);
+      if (entry.epoch !== epoch) {
+        entry.lights.length = 0;
+        entries.delete(material);
+      }
     }
   });
   const after = scene.onAfterRenderObservable.add(() => {
@@ -224,6 +293,7 @@ export function createStaticMaterialFreeze(
       invalidate();
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
+      for (const entry of entries.values()) entry.lights.length = 0;
       entries.clear();
       if (owners.get(scene) === owner) owners.delete(scene);
     },

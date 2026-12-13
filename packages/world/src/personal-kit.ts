@@ -92,6 +92,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
       y,
       equipmentSlot,
       rotated: false,
+      quantity: 1,
     });
     return id;
   };

@@ -413,6 +413,7 @@ export function inspectScopedCargo(
         x,
         y,
         rotated,
+        quantity,
         revision,
       }): CargoItemProjection => ({
         id,
@@ -421,6 +422,7 @@ export function inspectScopedCargo(
         x,
         y,
         rotated,
+        quantity: quantity ?? 1,
         revision,
       }),
     ),
@@ -447,6 +449,7 @@ export interface CargoItemProjection {
   x: number;
   y: number;
   rotated: boolean;
+  quantity: number;
   revision: bigint;
 }
 

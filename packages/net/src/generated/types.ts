@@ -1493,6 +1493,7 @@ export const InventoryItem = __t.object("InventoryItem", {
   x: __t.i32(),
   y: __t.i32(),
   rotated: __t.bool(),
+  quantity: __t.u32(),
 });
 export type InventoryItem = __Infer<typeof InventoryItem>;
 
@@ -1803,6 +1804,9 @@ export type OwnShipComponentDamage = __Infer<typeof OwnShipComponentDamage>;
 export const OwnShipGravity = __t.object("OwnShipGravity", {});
 export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 
+export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
+export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
+
 export const OwnShipNetworks = __t.object("OwnShipNetworks", {});
 export type OwnShipNetworks = __Infer<typeof OwnShipNetworks>;
 
@@ -1948,6 +1952,7 @@ export const ScopedCargoItemStatus = __t.object("ScopedCargoItemStatus", {
   x: __t.i32(),
   y: __t.i32(),
   rotated: __t.bool(),
+  quantity: __t.u32(),
   revision: __t.u64(),
 });
 export type ScopedCargoItemStatus = __Infer<typeof ScopedCargoItemStatus>;
@@ -2103,6 +2108,31 @@ export const ShipGravityStatus = __t.object("ShipGravityStatus", {
   revision: __t.u64(),
 });
 export type ShipGravityStatus = __Infer<typeof ShipGravityStatus>;
+
+export const ShipInventoryGrant = __t.object("ShipInventoryGrant", {
+  id: __t.string(),
+  shipId: __t.string(),
+  owner: __t.identity(),
+  granteeId: __t.string(),
+  granteeOwner: __t.identity(),
+  capability: __t.string(),
+  expiresMicros: __t.u64(),
+  revoked: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipInventoryGrant = __Infer<typeof ShipInventoryGrant>;
+
+export const ShipInventoryGrantStatus = __t.object("ShipInventoryGrantStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  granteeId: __t.string(),
+  capability: __t.string(),
+  expiresMicros: __t.u64(),
+  revoked: __t.bool(),
+  revision: __t.u64(),
+  issuedByYou: __t.bool(),
+});
+export type ShipInventoryGrantStatus = __Infer<typeof ShipInventoryGrantStatus>;
 
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
@@ -2548,6 +2578,7 @@ export type VisibleEvaBody = __Infer<typeof VisibleEvaBody>;
 export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
+  quantity: __t.u32(),
   localX: __t.f64(),
   localY: __t.f64(),
   reachable: __t.bool(),
@@ -2556,6 +2587,9 @@ export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   elevationM: __t.f64(),
 });
 export type VisibleGroundItem = __Infer<typeof VisibleGroundItem>;
+
+export const VisibleGroundItems = __t.object("VisibleGroundItems", {});
+export type VisibleGroundItems = __Infer<typeof VisibleGroundItems>;
 
 export const VisibleIdentityLink = __t.object("VisibleIdentityLink", {
   id: __t.string(),
@@ -2615,6 +2649,7 @@ export const VisibleInventoryItem = __t.object("VisibleInventoryItem", {
   x: __t.i32(),
   y: __t.i32(),
   rotated: __t.bool(),
+  quantity: __t.u32(),
 });
 export type VisibleInventoryItem = __Infer<typeof VisibleInventoryItem>;
 
@@ -2625,6 +2660,21 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
   weaponRevision: __t.u64(),
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
+
+export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
+  id: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  containerId: __t.string(),
+  containerRevision: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  reachable: __t.bool(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  elevationM: __t.f64(),
+});
+export type VisibleSharedGroundItem = __Infer<typeof VisibleSharedGroundItem>;
 
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;

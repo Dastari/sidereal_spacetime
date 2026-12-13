@@ -339,6 +339,11 @@ function itemRules(v: Payload, definitionId: string): DefinitionIssue[] {
       path: "reservoir",
       message: "An item is a container or a reservoir, not both",
     });
+  if (Number(v.maxStack ?? 1) > 1 && (v.storage || v.reservoir))
+    issues.push({
+      path: "maxStack",
+      message: "Container or reservoir items cannot stack",
+    });
   return issues;
 }
 function itemRevisionRules(previous: Payload, next: Payload) {

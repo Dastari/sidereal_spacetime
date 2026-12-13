@@ -17,8 +17,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import "@babylonjs/core/Rendering/outlineRenderer";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { assetSha256, mapWithConcurrency } from "./asset-digest";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type {
   SystemsDesign,
@@ -33,7 +32,7 @@ import {
   createPrefabShipView,
   type PrefabShipView,
 } from "./prefab-ship/ship-view";
-import { loadVerifiedGlbGeometry } from "./prefab-ship/glb-library";
+import { loadPreverifiedOwnedGlbGeometry } from "./prefab-ship/glb-library";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import {
   HULL_ACCESS_DOORS,
@@ -326,7 +325,7 @@ function buildView(
     const bytes = await fetchBytes(
       "/assets/ship-components/r004/manifest.json",
     );
-    if (bytesToHex(sha256(bytes)) !== ART_MANIFEST_SHA)
+    if ((await assetSha256(bytes)) !== ART_MANIFEST_SHA)
       throw Error("Component art manifest differs from the published revision");
     const manifest = JSON.parse(new TextDecoder().decode(bytes)) as ArtManifest;
     if (
@@ -340,21 +339,68 @@ function buildView(
           ["mount:cargo-outer", "mount:personnel-outer"].includes(c.id),
         )
       : [];
-    for (const c of model.components.filter((c) => !nativeDoors.includes(c))) {
+    const standardComponents = model.components.filter(
+      (c) => !nativeDoors.includes(c),
+    );
+    const pinById = new Map(manifest.components.map((p) => [p.id, p]));
+    const uniqueDefs: string[] = [];
+    const seenDefs = new Set<string>();
+    for (const c of standardComponents) {
+      if (seenDefs.has(c.definition.id)) continue;
+      seenDefs.add(c.definition.id);
+      if (pinById.has(c.definition.id)) uniqueDefs.push(c.definition.id);
+    }
+    type PrefetchedComponent =
+      | { ok: true; url: string; data: Uint8Array; sha256: string }
+      | { ok: false; error: unknown };
+    const downloadedByDef = new Map<string, PrefetchedComponent>();
+    let prefetchedList: PrefetchedComponent[];
+    try {
+      prefetchedList = await mapWithConcurrency(
+        uniqueDefs,
+        4,
+        async (defId): Promise<PrefetchedComponent> => {
+          const pin = pinById.get(defId)!;
+          const url = `/assets/ship-components/r004/${defId}.glb`;
+          try {
+            const data = await fetchBytes(url);
+            if (disposed) return { ok: false, error: Error("Disposed") };
+            if (data.length !== pin.bytes)
+              throw Error(
+                "Model byte count differs from the published revision",
+              );
+            if ((await assetSha256(data)) !== pin.sha256)
+              throw Error(`Candidate GLB hash/format mismatch: ${url}`);
+            return { ok: true, url, data, sha256: pin.sha256 };
+          } catch (error) {
+            return { ok: false, error };
+          }
+        },
+        { cancelled: () => disposed },
+      );
+    } catch {
+      if (disposed) return;
+      throw Error("Component art prefetch cancelled");
+    }
+    if (disposed) return;
+    for (let i = 0; i < uniqueDefs.length; i++) {
+      if (prefetchedList[i])
+        downloadedByDef.set(uniqueDefs[i], prefetchedList[i]);
+    }
+    for (const c of standardComponents) {
       if (disposed) return;
       try {
-        const pin = manifest.components.find((p) => p.id === c.definition.id);
+        const pin = pinById.get(c.definition.id);
         if (!pin) throw Error("No published model");
-        const url = `/assets/ship-components/r004/${c.definition.id}.glb`,
-          data = await fetchBytes(url);
+        const prefetched = downloadedByDef.get(c.definition.id);
+        if (!prefetched) throw Error("No published model");
+        if (!prefetched.ok) throw prefetched.error;
         if (disposed) return;
-        if (data.length !== pin.bytes)
-          throw Error("Model byte count differs from the published revision");
-        const geometry = await loadVerifiedGlbGeometry(
+        const geometry = await loadPreverifiedOwnedGlbGeometry(
           scene,
-          url,
-          data,
-          pin.sha256,
+          prefetched.url,
+          prefetched.data,
+          prefetched.sha256,
         );
         if (disposed) return;
         const parts: Mesh[] = [];

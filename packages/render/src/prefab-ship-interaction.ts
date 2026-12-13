@@ -18,7 +18,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import "@babylonjs/core/Culling/ray";
+import { Ray } from "@babylonjs/core/Culling/ray";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -92,10 +92,14 @@ export function createPrefabBeamClip(
     binding.catalog,
     binding.furnishings,
   );
+  const inverse = new Matrix();
+  const o = Vector3.Zero();
+  const d = Vector3.Zero();
   return (origin: Vector3, direction: Vector3, range: number) => {
-    const inverse = Matrix.Invert(shipRoot.computeWorldMatrix(true));
-    const o = Vector3.TransformCoordinates(origin, inverse);
-    const d = Vector3.TransformNormal(direction, inverse).normalize();
+    shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(origin, inverse, o);
+    Vector3.TransformNormalToRef(direction, inverse, d);
+    d.normalize();
     let best = Infinity;
     const horizontal = Math.hypot(d.x, d.z);
     if (horizontal > 1e-6) {
@@ -136,13 +140,15 @@ export function createImpactFlash(
       const dt = Math.min((now - fx.last) / 1000, 0.1);
       fx.last = now;
       const k = (now - fx.start) / 350;
-      const [core, ...sparks] = fx.meshes;
+      const core = fx.meshes[0];
       core.scaling.setAll(0.12 + k * 0.35);
       core.visibility = Math.max(0, 1 - k);
-      sparks.forEach((s, j) => {
-        s.position.addInPlace(fx.sparks[j].scale(dt));
+      for (let j = 1; j < fx.meshes.length; j++) {
+        const s = fx.meshes[j];
+        const v = fx.sparks[j - 1];
+        s.position.addInPlaceFromFloats(v.x * dt, v.y * dt, v.z * dt);
         s.visibility = Math.max(0, 1 - k);
-      });
+      }
       if (k >= 1) {
         for (const m of fx.meshes) m.dispose();
         live.splice(i, 1);
@@ -208,11 +214,41 @@ function localBox(o: PrefabShipObject, origin: [number, number]): Box {
 function rayBox(o: Vector3, d: Vector3, b: Box): number | undefined {
   let t0 = 0;
   let t1 = Infinity;
-  for (const axis of ["x", "y", "z"] as const) {
-    const inv = 1 / d[axis];
-    let a = (b.min[axis] - o[axis]) * inv;
-    let c = (b.max[axis] - o[axis]) * inv;
-    if (a > c) [a, c] = [c, a];
+  {
+    const inv = 1 / d.x;
+    let a = (b.min.x - o.x) * inv;
+    let c = (b.max.x - o.x) * inv;
+    if (a > c) {
+      const tmp = a;
+      a = c;
+      c = tmp;
+    }
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, c);
+    if (t1 < t0) return undefined;
+  }
+  {
+    const inv = 1 / d.y;
+    let a = (b.min.y - o.y) * inv;
+    let c = (b.max.y - o.y) * inv;
+    if (a > c) {
+      const tmp = a;
+      a = c;
+      c = tmp;
+    }
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, c);
+    if (t1 < t0) return undefined;
+  }
+  {
+    const inv = 1 / d.z;
+    let a = (b.min.z - o.z) * inv;
+    let c = (b.max.z - o.z) * inv;
+    if (a > c) {
+      const tmp = a;
+      a = c;
+      c = tmp;
+    }
     t0 = Math.max(t0, a);
     t1 = Math.min(t1, c);
     if (t1 < t0) return undefined;
@@ -428,8 +464,14 @@ export function createPrefabObjectPicker(
     binding.furnishings,
   ).map((o) => ({
     object: o,
+    prefixedId: PREFAB_OBJECT_PREFIX + o.id,
     box: localBox(o, origin),
   }));
+  const identity = Matrix.Identity();
+  const inverse = new Matrix();
+  const pickRay = Ray.Zero();
+  const localOrigin = Vector3.Zero();
+  const localDir = Vector3.Zero();
   // Silhouette outline (object-outline.ts): a thin edge on hover, a strong one on selection,
   // around the picked object's own geometry only (cut out of the batched ship meshes).
   const silhouette = createObjectOutline(scene);
@@ -441,9 +483,7 @@ export function createPrefabObjectPicker(
         silhouette.set(kind, undefined);
         mesh?.dispose();
         mesh = undefined;
-        const hit = objects.find(
-          (o) => PREFAB_OBJECT_PREFIX + o.object.id === id,
-        );
+        const hit = objects.find((o) => o.prefixedId === id);
         if (!hit) return;
         const viewRoot = shipRoot
           .getChildTransformNodes(false)
@@ -481,25 +521,31 @@ export function createPrefabObjectPicker(
     const rect = canvas.getBoundingClientRect();
     const engine = scene.getEngine();
     const scaling = engine.getHardwareScalingLevel();
-    const ray = scene.createPickingRay(
+    scene.createPickingRayToRef(
       ((clientX - rect.left) / rect.width) * engine.getRenderWidth() * scaling,
       ((clientY - rect.top) / rect.height) * engine.getRenderHeight() * scaling,
-      Matrix.Identity(),
+      identity,
+      pickRay,
       camera,
     );
-    const inverse = Matrix.Invert(shipRoot.computeWorldMatrix(true));
-    const o = Vector3.TransformCoordinates(ray.origin, inverse);
-    const d = Vector3.TransformNormal(ray.direction, inverse).normalize();
+    shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(pickRay.origin, inverse, localOrigin);
+    Vector3.TransformNormalToRef(pickRay.direction, inverse, localDir);
+    localDir.normalize();
     const deck = isDeckView() || isWayfarerGameplay(binding.doc);
-    let best: { t: number; id: string } | undefined;
-    for (const { object, box } of objects) {
-      if (!inView(object, deck)) continue;
-      const t = rayBox(o, d, box);
+    let bestT = Infinity;
+    let bestIndex = -1;
+    for (let i = 0; i < objects.length; i++) {
+      const entry = objects[i];
+      if (!inView(entry.object, deck)) continue;
+      const t = rayBox(localOrigin, localDir, entry.box);
       // Doors are thin slabs; prefer any object whose box the ray actually enters first.
-      if (t !== undefined && (!best || t < best.t))
-        best = { t, id: PREFAB_OBJECT_PREFIX + object.id };
+      if (t !== undefined && (bestIndex < 0 || t < bestT)) {
+        bestT = t;
+        bestIndex = i;
+      }
     }
-    return best?.id;
+    return bestIndex >= 0 ? objects[bestIndex].prefixedId : undefined;
   }
   // Exactly one hovered object: each move replaces the previous one, and leaving the canvas
   // (or losing the pointer) clears it rather than leaving a stale outline behind.
@@ -527,7 +573,7 @@ export function createPrefabObjectPicker(
       if (hoverId === selectedId) hovered.show(undefined);
     },
     /** For review harnesses: screen-independent selection by plan object id. */
-    objectIds: () => objects.map((o) => PREFAB_OBJECT_PREFIX + o.object.id),
+    objectIds: () => objects.map((o) => o.prefixedId),
     dispose() {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerleave", leave);
