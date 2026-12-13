@@ -1407,3 +1407,36 @@ test.each([false, true])(
     expect(actions.moveItem).toHaveBeenCalledTimes(1);
   },
 );
+
+test("storage and backpack share smaller desktops in either order and still accept manual placement", () => {
+  for (const order of [
+    ["inventory", "crate"],
+    ["crate", "inventory"],
+  ]) {
+    const { ui, board, hit, draw } = fixture();
+    ui.width = 1024;
+    order.forEach((id) => board.open(id));
+    for (const width of [1024, 390, 948, 830, 1280, 1024]) {
+      ui.width = width;
+      draw();
+      const a = hit("crate-surface").rect;
+      const b = hit("inventory-surface").rect;
+      if (width === 390) {
+        expect(a.w).toBe(374);
+        expect(b.w).toBe(374);
+      } else {
+        expect(a.x).toBeGreaterThanOrEqual(8);
+        expect(a.x + a.w + 14).toBe(b.x);
+        expect(b.x + b.w).toBeLessThanOrEqual(width - 8);
+        expect(Math.min(a.w, b.w)).toBeGreaterThanOrEqual(400);
+      }
+    }
+    const before = hit("crate-surface").rect.x;
+    hit("crate-title").drag?.(35, 0);
+    draw();
+    expect(hit("crate-surface").rect.x).toBe(before + 35);
+    board.toggle("inventory");
+    draw();
+    expect(hit("crate-surface").rect.w).toBe(620);
+  }
+});

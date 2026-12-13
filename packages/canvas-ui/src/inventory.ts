@@ -571,8 +571,37 @@ export function createInventoryUI(
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
     },
   });
+  const paneWidth = (id: string) => (id === "inventory" ? 500 : 620);
+  const moved = new WeakSet<FloatingWindow>();
+  function arrangeStorage() {
+    const windows = stack.windows;
+    const bag = windows.find((w) => w.id === "inventory");
+    const locker = windows.find(
+      (w) => w.id !== "inventory" && w.id !== "character",
+    );
+    // Keep the physical cells at full size. Narrower panes scroll their grid.
+    // A phone retains the floating stack, where only one pane fits.
+    const available = ui.width - 2 * 8 - 14;
+    const paired = windows.length === 2 && bag && locker && available >= 800;
+    const bagWidth = Math.min(
+      paneWidth("inventory"),
+      Math.floor(available / 2),
+    );
+    for (const w of windows) {
+      if (!w.preferredSize) continue;
+      const full = paneWidth(w.id);
+      w.preferredSize.w = paired
+        ? Math.min(full, w === bag ? bagWidth : available - bagWidth)
+        : full;
+    }
+    stack.clamp(ui.width, windowHeight());
+    if (paired && !moved.has(bag) && !moved.has(locker)) {
+      bag.rect.x = ui.width - 8 - bag.rect.w;
+      locker.rect.x = bag.rect.x - 14 - locker.rect.w;
+    }
+  }
   function open(id: string) {
-    const width = id === "inventory" ? 500 : 620;
+    const width = paneWidth(id);
     const existing = stack.windows;
     const first = existing[0]?.rect;
     const right = first ? first.x + first.w + 14 : 18;
@@ -597,7 +626,7 @@ export function createInventoryUI(
         ),
       ),
     });
-    stack.clamp(ui.width, windowHeight());
+    arrangeStorage();
     invalidate();
   }
   function closeWindow(id: string) {
@@ -1914,7 +1943,7 @@ export function createInventoryUI(
         !state.containers.some((c) => c.id === window.id)
       )
         closeWindow(window.id);
-    stack.clamp(ui.width, windowHeight());
+    arrangeStorage();
     for (const window of [...stack.windows]) {
       const r = window.rect,
         firstHit = ui.hits.length;
@@ -1930,6 +1959,7 @@ export function createInventoryUI(
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
+          moved.add(window);
           stack.move(window.id, dx, dy, ui.width, windowHeight());
           invalidate();
         },
