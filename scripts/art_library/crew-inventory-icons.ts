@@ -15,6 +15,7 @@ import {
 } from "@sidereal/content/inventory";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createStudyCrewOutfit } from "../../packages/render/src/crew/crew-study-outfit";
+import { paintChannels } from "../../packages/canvas-ui/src/gear-paint";
 
 // Grip and shoulder pairs span the whole skeleton in their bind pose.
 // Remove only a transparent centre gap so both parts read in one small slot.
@@ -87,6 +88,14 @@ export async function bake() {
   atlas.height = Math.ceil(rows.length / columns) * size;
   const ctx = atlas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
+  const mask = document.createElement("canvas");
+  mask.width = atlas.width;
+  mask.height = atlas.height;
+  const masks = mask.getContext("2d")!;
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = size;
+  const sample = probe.getContext("2d", { willReadFrequently: true })!;
+  sample.imageSmoothingQuality = "high";
   const tile = document.createElement("canvas");
   tile.width = tile.height = size * 3;
   const engine = new Engine(tile, true, {
@@ -124,11 +133,12 @@ export async function bake() {
   scene.animationsEnabled = false;
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
   for (const [index, { id, slot, part }] of rows.entries()) {
-    outfit.apply({
-      bodyType: "male",
+    const look = {
+      bodyType: "male" as const,
       hairStyle: "none",
       equippedComponents: { [slot]: id },
-    });
+    };
+    outfit.apply(look);
     while (outfit.pending)
       await new Promise((resolve) => setTimeout(resolve, 1));
     if (outfit.armour[slot] !== part) throw Error("Missing garment " + id);
@@ -204,10 +214,54 @@ export async function bake() {
         count++;
       }
     if (count < 30) throw Error("Empty thumbnail " + id);
+    // Turn every paint channel off, then isolate one at a time. The
+    // difference identifies the actual visible coverage, including the
+    // crown, pack and role-specific overrides. Fixed fittings stay untouched.
+    const renderProbe = (enabled?: string) => {
+      const paint = Object.fromEntries(
+        paintChannels.map((key) => [
+          key,
+          key === enabled ? "#ffffff" : "#000000",
+        ]),
+      );
+      outfit.apply({ ...look, ...paint });
+      scene.render();
+      sample.clearRect(0, 0, size, size);
+      sample.drawImage(tile, 0, 0, size, size);
+      if (
+        slot === "gloves" ||
+        slot === "shoulders" ||
+        part === "acc.earring_gold"
+      )
+        framePair(sample, tile, 0, 0, size);
+      return sample.getImageData(0, 0, size, size).data;
+    };
+    const black = renderProbe();
+    const encoded = masks.createImageData(size, size);
+    for (const [channel, key] of paintChannels.entries()) {
+      const white = renderProbe(key);
+      for (let i = 0; i < black.length; i += 4) {
+        if (black[i + 3] < 12) continue;
+        const base = (black[i] + 2 * black[i + 1] + black[i + 2]) / 4;
+        const light = (white[i] + 2 * white[i + 1] + white[i + 2]) / 4;
+        const gain = Math.round((light - base) / 4) * 4;
+        if (gain < 12 || gain <= encoded.data[i + 2]) continue;
+        // Opaque PNG avoids colour drift through alpha premultiplication.
+        encoded.data.set([channel + 1, Math.round(base / 4) * 4, gain, 255], i);
+      }
+    }
+    masks.putImageData(encoded, x, y);
   }
   outfit.dispose();
   crew.dispose();
   scene.dispose();
   engine.dispose();
-  return { size, columns, cells, data: atlas.toDataURL("image/webp", 0.87) };
+  return {
+    size,
+    columns,
+    cells,
+    channels: paintChannels,
+    mask: mask.toDataURL("image/png"),
+    data: atlas.toDataURL("image/webp", 0.87),
+  };
 }

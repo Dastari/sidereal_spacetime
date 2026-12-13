@@ -62,7 +62,9 @@ afterEach(() => {
   fixture.readyPromise = undefined;
   fixture.lastOnInvalidate = undefined;
 });
-function harness(options: { reducedMotion?: boolean } = {}) {
+function harness(
+  options: { reducedMotion?: boolean; change?: () => void } = {},
+) {
   fixture.presentation = "loading";
   let reducedMotion = options.reducedMotion ?? false;
   let releasePreview: (() => void) | undefined;
@@ -114,6 +116,7 @@ function harness(options: { reducedMotion?: boolean } = {}) {
   const cosmetics = {
     presets: ["engineer"],
     selected: () => "engineer",
+    change: options.change,
     select: noop,
     reducedMotion: () => reducedMotion,
     appearance: () => ({
@@ -150,7 +153,14 @@ function harness(options: { reducedMotion?: boolean } = {}) {
     },
     release: () => releasePreview?.(),
     draw: () =>
-      sheet.draw(state, { x: 0, y: 0, w: 460, h: 540 }, "Actual actor", false),
+      sheet.draw(
+        state,
+        { x: 0, y: 0, w: 460, h: 540 },
+        "Actual actor",
+        false,
+        undefined,
+        { connected: true, location: "Deck" },
+      ),
   };
 }
 describe("actual character sheet portrait loading", () => {
@@ -351,4 +361,27 @@ it("times out a stalled portrait without retaining a timer for a closed sheet", 
   h.invalidate.mockClear();
   vi.advanceTimersByTime(30000);
   expect(h.invalidate).not.toHaveBeenCalled();
+});
+
+it("shows paint only for editable portraits and reuses the worn rig while rotating", async () => {
+  const readOnly = harness();
+  readOnly.draw();
+  expect(readOnly.actions.has("character-page-3")).toBe(false);
+  readOnly.sheet.dispose();
+  const change = vi.fn();
+  const h = harness({ change });
+  h.draw();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalled());
+  fixture.presentation = "ready";
+  h.actions.get("character-page-3")!();
+  h.actions.clear();
+  h.draw();
+  h.actions.get("character-paint-trim")!();
+  h.draw();
+  h.actions.get("character-paint-swatch-0")!();
+  expect(change).toHaveBeenCalledWith({ trim: "#edf5ff" });
+  expect(h.actions.has("equip-slot-back")).toBe(false);
+  h.actions.get("character-turn-left")!();
+  expect(fixture.setRotation).toHaveBeenCalled();
+  h.sheet.dispose();
 });

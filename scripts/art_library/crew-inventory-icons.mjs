@@ -1,6 +1,7 @@
 /** node scripts/art_library/crew-inventory-icons.mjs [output-directory]
  * Uses the existing Playwright Chromium cache. No Vite or game server. */
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { resolve, join, sep } from "node:path";
 import { build } from "esbuild";
@@ -71,7 +72,33 @@ try {
       exceptionDetails.exception?.description ?? exceptionDetails.text,
     );
   if (failures.length) throw Error(failures.join("\n"));
-  const { data, ...manifest } = result.value;
+  const { data, mask, ...manifest } = result.value;
+  if (!mask.startsWith("data:image/png;base64,"))
+    throw Error("Missing wardrobe mask");
+  // Unlike the colour atlas, the mask must preserve exact channel IDs.
+  const pixels = execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-i",
+      "pipe:0",
+      "-c:v",
+      "libwebp",
+      "-lossless",
+      "1",
+      "-compression_level",
+      "6",
+      "-f",
+      "webp",
+      "pipe:1",
+    ],
+    { input: Buffer.from(mask.split(",")[1], "base64") },
+  );
+  const maskFile =
+    "crew/inventory-icons-r001/" +
+    createHash("sha256").update(pixels).digest("hex").slice(0, 16) +
+    ".pack";
   if (!data.startsWith("data:image/webp;base64,"))
     throw Error("WebP encoder required");
   const image = Buffer.from(data.split(",")[1], "base64");
@@ -84,11 +111,19 @@ try {
   ])
     mkdirSync(join(output, folder), { recursive: true });
   writeFileSync(join(output, "assets/runtime", file), image);
+  writeFileSync(join(output, "assets/runtime", maskFile), pixels);
   writeFileSync(
     join(output, json),
-    await format(JSON.stringify({ url: "/assets/" + file, ...manifest }), {
-      parser: "json",
-    }),
+    await format(
+      JSON.stringify({
+        url: "/assets/" + file,
+        maskUrl: "/assets/" + maskFile,
+        ...manifest,
+      }),
+      {
+        parser: "json",
+      },
+    ),
   );
   console.log(
     file,

@@ -1,3 +1,4 @@
+import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
@@ -136,7 +137,12 @@ export function createCharacterSheet(
   ui: CanvasUI,
   options: {
     cosmetics?: CharacterCosmetics;
-    icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
+    icon: (
+      ui: CanvasUI,
+      d: InventoryDefinition,
+      r: Rect,
+      paint?: CrewAppearance,
+    ) => void;
     equipment: (slot: EquipmentSlot) => void;
     equip?: (id: string, revision: string) => void;
     onPageChange?: () => void;
@@ -394,20 +400,25 @@ export function createCharacterSheet(
     );
     return 496;
   }
+  const drawPaint = createGearPaintControls("character-paint");
   function equipment(
     r: Rect,
     state: InventoryState,
     pending: boolean,
     name: string,
   ) {
-    section(ui, { ...r, h: 490 }, name);
+    const painting = page === "Paint";
+    const body = { x: r.x + 10, y: r.y + 36, w: r.w - 20, h: 444 };
+    section(ui, { ...r, h: 490 }, painting ? "Suit paint" : name);
     const cardW = Math.min(59, Math.max(40, Math.floor(r.w * 0.245)));
-    const view = {
-      x: r.x + cardW + 12,
-      y: r.y + 36,
-      w: r.w - 2 * cardW - 24,
-      h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
-    };
+    const view = painting
+      ? paintViewport(body)
+      : {
+          x: r.x + cardW + 12,
+          y: r.y + 36,
+          w: r.w - 2 * cardW - 24,
+          h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
+        };
     const visible =
       !viewport ||
       (view.y + view.h > viewport.y && view.y < viewport.y + viewport.h);
@@ -538,70 +549,83 @@ export function createCharacterSheet(
     // Two columns of cards in the same 395 px band (six rows since the uniform slot).
     const rows = Math.ceil(slots.length / 2),
       step = Math.min(79, Math.floor(395 / rows));
-    slots.forEach(([label, rarity, slot], i) => {
-      const col = i < rows ? 0 : 1,
-        row = i % rows;
-      const box = {
-        x: col ? r.x + r.w - cardW - 8 : r.x + 8,
-        y: r.y + 36 + row * step,
-        w: cardW,
-        h: cardW,
-      };
-      const item = slot
-        ? state.items.find((it) => it.equipmentSlot === slot)
-        : undefined;
-      const d = itemDefinitionOf(item);
-      const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
-      drawItemFrame(ui, box, {
-        rarity: d ? itemRarity(d.id) : rarity,
-        hovered: ui.hover === id,
-        focused: ui.focus === id,
-        empty: !!slot && !item,
-      });
-      if (slot)
-        ui.hits.push({
-          id,
-          rect: box,
-          label: `${slot}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
-          disabled: pending,
-          action: () =>
-            item ? options.equipment(slot) : navigate("Gear", slot),
+    if (painting && options.cosmetics?.change)
+      drawPaint(
+        ui,
+        body,
+        options.cosmetics.appearance?.() ?? {},
+        options.cosmetics.change,
+        pending,
+      );
+    else
+      slots.forEach(([label, rarity, slot], i) => {
+        const col = i < rows ? 0 : 1,
+          row = i % rows;
+        const box = {
+          x: col ? r.x + r.w - cardW - 8 : r.x + 8,
+          y: r.y + 36 + row * step,
+          w: cardW,
+          h: cardW,
+        };
+        const item = slot
+          ? state.items.find((it) => it.equipmentSlot === slot)
+          : undefined;
+        const d = itemDefinitionOf(item);
+        const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
+        drawItemFrame(ui, box, {
+          rarity: d ? itemRarity(d.id) : rarity,
+          hovered: ui.hover === id,
+          focused: ui.focus === id,
+          empty: !!slot && !item,
         });
-      options.equipmentHit?.(slot, box);
-      const showLabel = box.w >= 50;
-      const glyph = {
-        x: box.x + 4,
-        y: box.y + 3,
-        w: box.w - 8,
-        h: box.h - (showLabel ? 19 : 6),
-      };
-      if (d) {
-        ui.ctx.save();
-        ui.ctx.fillStyle = palette.blue;
-        ui.ctx.globalAlpha *= 0.1;
-        ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
-        ui.ctx.restore();
-        options.icon(ui, d, glyph);
-      } else {
-        ui.ctx.save();
-        ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;
-        if (slot === "hand") drawHudIcon(ui, glyph, "gear");
-        else drawAppearanceIcon(ui, glyph, slot);
-        ui.ctx.restore();
-      }
-      if (showLabel)
-        ui.text(
-          label,
-          box.x + 4,
-          box.y + box.h - 15,
-          10,
-          d ? palette.blue : palette.muted,
-          box.w - 8,
-        );
-    });
+        if (slot)
+          ui.hits.push({
+            id,
+            rect: box,
+            label: `${slot}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
+            disabled: pending,
+            action: () =>
+              item ? options.equipment(slot) : navigate("Gear", slot),
+          });
+        options.equipmentHit?.(slot, box);
+        const showLabel = box.w >= 50;
+        const glyph = {
+          x: box.x + 4,
+          y: box.y + 3,
+          w: box.w - 8,
+          h: box.h - (showLabel ? 19 : 6),
+        };
+        if (d) {
+          ui.ctx.save();
+          ui.ctx.fillStyle = palette.blue;
+          ui.ctx.globalAlpha *= 0.1;
+          ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
+          ui.ctx.restore();
+          options.icon(ui, d, glyph, options.cosmetics?.appearance?.());
+        } else {
+          ui.ctx.save();
+          ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;
+          if (slot === "hand") drawHudIcon(ui, glyph, "gear");
+          else drawAppearanceIcon(ui, glyph, slot);
+          ui.ctx.restore();
+        }
+        if (showLabel)
+          ui.text(
+            label,
+            box.x + 4,
+            box.y + box.h - 15,
+            10,
+            d ? palette.blue : palette.muted,
+            box.w - 8,
+          );
+      });
     if (status !== "ready") return;
     const compactPreview = view.h < 383;
-    const controlsY = compactPreview ? view.y + view.h + 26 : r.y + 450;
+    const controlsY = painting
+      ? view.y + view.h + 5
+      : compactPreview
+        ? view.y + view.h + 26
+        : r.y + 450;
     const controlsX = compactPreview ? view.x + 8 : r.x + 12;
     const controlsWidth = compactPreview ? view.w - 16 : r.w - 24;
     ui.text(
@@ -766,11 +790,14 @@ export function createCharacterSheet(
             h: visibleViewport.h - 40,
           }
         : undefined;
-      ["Equipment", "Suit & vitals", "Gear"].forEach((label, i) =>
+      const tabs = ["Equipment", "Suit & vitals", "Gear"];
+      if (options.cosmetics?.change) tabs.push("Paint");
+      const pitch = (r.w + 6) / tabs.length;
+      tabs.forEach((label, i) =>
         ui.button(
           "character-page-" + i,
-          label,
-          { x: r.x + (i * (r.w + 6)) / 3, y: r.y, w: (r.w - 12) / 3, h: 30 },
+          pitch < 111 ? (["Worn", "Vitals"][i] ?? label) : label,
+          { x: r.x + i * pitch, y: r.y, w: pitch - 6, h: 30 },
           () => {
             navigate(label);
           },
@@ -778,8 +805,13 @@ export function createCharacterSheet(
         ),
       );
       const body = { ...r, y: r.y + 40 };
-      if (page === "Equipment") {
-        equipment({ ...body, h: 490 }, state, pending, name);
+      if (page === "Equipment" || page === "Paint") {
+        equipment(
+          { ...body, h: 490 },
+          state,
+          pending || (page === "Paint" && !status?.connected),
+          name,
+        );
         return 538;
       }
       cancelIdleInvalidation();

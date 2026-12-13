@@ -1,3 +1,4 @@
+import { paintedIcon, paintKey, type GearPaint } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
@@ -241,7 +242,12 @@ for (const d of INVENTORY_DEFINITIONS) {
 }
 
 /** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
-function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
+function icon(
+  ui: CanvasUI,
+  d: InventoryDefinition,
+  r: Rect,
+  paint?: GearPaint,
+) {
   if (r.w <= 0 || r.h <= 0) return;
   const garment = garments.get(d.id);
   const crop =
@@ -261,6 +267,18 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
   if (bitmap.complete && bitmap.naturalWidth) {
     const [sx, sy, ex, ey] = crop ??
       iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
+    const tint = crop && paintKey(paint);
+    const painted =
+      tint &&
+      paintedIcon(
+        ui,
+        bitmap,
+        requestIcon(ui, gearIcons.maskUrl),
+        sx,
+        sy,
+        gearIcons.size,
+        tint,
+      );
     const sw = ex - sx,
       sh = ey - sy;
     const angle = iconAngle(d, r, sw, sh);
@@ -284,7 +302,11 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
     drawGlassMedia(
       ui,
       { x: -w / 2, y: -h / 2, w, h },
-      { image: bitmap, crop: { x: sx, y: sy, w: sw, h: sh }, alt: d.name },
+      {
+        image: painted || bitmap,
+        crop: painted ? undefined : { x: sx, y: sy, w: sw, h: sh },
+        alt: d.name,
+      },
     );
     ctx.restore();
     return;
@@ -977,7 +999,12 @@ export function createInventoryUI(
       focused: ui.focus === id && !ui.keyboard,
       selected: item.id === selected,
     });
-    icon(ui, d, { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 });
+    icon(
+      ui,
+      d,
+      { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 },
+      item.equipmentSlot ? cosmetics?.appearance?.() : undefined,
+    );
     drawStackBadge(ui, box, item.quantity);
     ui.ctx.restore();
     if (!dim && ui.keyboard && ui.focus === id && !selected)

@@ -1,3 +1,4 @@
+import { paintChannels } from "./gear-paint";
 import { uiTheme } from "@sidereal/ui/theme";
 import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI } from "./toolkit";
@@ -944,6 +945,20 @@ test("the wearable sheet covers every mapped fitting and ships its matching WebP
   expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8X");
   const width = bytes.readUIntLE(24, 3) + 1,
     height = bytes.readUIntLE(27, 3) + 1;
+  const mask = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + gearIcons.maskUrl.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  expect(gearIcons.maskUrl).toContain(
+    createHash("sha256").update(mask).digest("hex").slice(0, 16),
+  );
+  expect(gearIcons.channels).toEqual(paintChannels);
+  expect(mask.toString("ascii", 8, 16)).toBe("WEBPVP8L");
+  const dimensions = mask.readUInt32LE(21);
+  expect((dimensions & 16383) + 1).toBe(width);
+  expect(((dimensions >>> 14) & 16383) + 1).toBe(height);
   const indices = new Set(Object.values(gearIcons.cells));
   expect(width).toBe(gearIcons.columns * gearIcons.size);
   expect(height).toBe(
@@ -1016,7 +1031,15 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
     pieces.map((d) => gearIcons.cells[d.id as keyof typeof gearIcons.cells]),
   );
   const custom = "/assets/crew/custom.png?revision=7";
-  drawInventoryIcon(ui, { ...pieces[2], iconUrl: custom }, r);
+  drawInventoryIcon(ui, { ...pieces[2], iconUrl: custom }, r, {
+    trim: "#e5cd46",
+  });
+  expect(requested).toHaveLength(2);
+  for (const piece of pieces)
+    drawInventoryIcon(ui, piece, r, { trim: "#e5cd46" });
+  expect(requested).toHaveLength(3);
+  expect(requested.pop()?.src).toBe(gearIcons.maskUrl);
+  expect(draw.mock.calls.at(-1)?.[0]).toBe(atlas);
   expect(requested.at(-1)?.src).toBe(custom);
   const legacy = INVENTORY_DEFINITIONS.find(
     (d) => d.id === "crew-legacy-helmet-standard-helmet",

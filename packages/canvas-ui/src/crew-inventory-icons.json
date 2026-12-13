@@ -1,5 +1,6 @@
 {
   "url": "/assets/crew/inventory-icons-r001/139db746b8e2dabb.pack",
+  "maskUrl": "/assets/crew/inventory-icons-r001/40c10be7c85a2062.pack",
   "size": 96,
   "columns": 10,
   "cells": {
@@ -168,5 +169,6 @@
     "wardrobe-study-eva-recon-boots": 31,
     "wardrobe-study-eva-recon-helmet": 98,
     "wardrobe-study-eva-recon-back": 50
-  }
+  },
+  "channels": ["suit", "trim", "accent", "insignia", "visor", "light"]
 }
