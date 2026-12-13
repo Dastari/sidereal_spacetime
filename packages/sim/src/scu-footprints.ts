@@ -599,14 +599,15 @@ export function scuFootprintFromPrefabDoor(
   );
   const loX = Math.min(edge.a[0], edge.b[0]);
   const loY = Math.min(edge.a[1], edge.b[1]);
-  // Represent the thin wall-line door as a 0.5 m thick strip straddling the lattice edge
-  // (`0.25 m` each side snapped to 0.5 m sub-cells: 2 sub-cells wide across the edge)
-  // OR a canonical 1 m deep module with 1 m bilateral approach clearance.
+  // Represent the door on the ¼ SCU (0.5 m) lattice: 0.5 m frame each side of the wall edge
+  // (`depthCells: 2` -> 1.0 m straddling the wall) plus 0.5 m approach clearance each side
+  // (`approachDepthCells: 1` -> 1.0 m total per side, enclosing `DOOR_APPROACH_DEPTH_M = 0.7 m`
+  // while remaining valid on 1 m wide corridors).
   const mask = doorScuFootprint(span * 2, {
     id: edge.id,
     scale: "0.25",
     depthCells: 2,
-    approachDepthCells: 2,
+    approachDepthCells: 1,
     snap: "edge",
   });
   const qt: QuarterTurn = horizontal ? 0 : 1;

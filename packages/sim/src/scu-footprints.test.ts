@@ -735,6 +735,120 @@ describe("modular SCU placement simulation & prefab authority", () => {
     expect(crestDoc.prefab.furnishings).toBeUndefined();
   });
 
+  test("validateMount enforces SCU allowedRotations, validatePrefabFixtures respects mount clearance, and doors fit 1 m corridors", () => {
+    const baseCatalog = defaultPrefabComponentCatalog();
+    const restrictedMask = lShapeScuFootprint(2, 2, {
+      id: "restricted.l",
+      category: "component",
+      scale: "1",
+      snap: "full",
+      allowedRotations: [0, 2],
+      clearanceCells: [[2, 0]],
+    });
+    const restrictedSpec: PrefabComponentSpec = {
+      id: "custom.restricted.l",
+      label: "Restricted L",
+      category: "power",
+      sizeClass: "SM",
+      attach: ["interior"],
+      cells: [2, 2],
+      scuFootprint: restrictedMask,
+      heightTexels: 24,
+      massKg: 400,
+    };
+    const catalog = componentCatalogFrom(baseCatalog.revision, [
+      ...baseCatalog.list(),
+      restrictedSpec,
+    ]);
+
+    const doc = makeLabShip();
+    // Disallowed rotation (port = qt 1 not in [0, 2]) MUST be rejected by validateShipPrefab.
+    const badRotDoc: ShipPrefabDocumentV1 = {
+      ...doc,
+      mounts: [
+        {
+          id: "m-rot",
+          component: "custom.restricted.l",
+          attach: "interior",
+          at: [2, 2],
+          normal: "port",
+        },
+      ],
+    };
+    const rotIssues = validateShipPrefab(badRotDoc, catalog);
+    expect(rotIssues.some((i) => i.code === "mount.rotation")).toBe(true);
+
+    // Allowed rotation (fore = qt 0) passes, and a fixture placed inside its clearance cell [4..5, 2..3] is rejected!
+    const clearanceHitDoc: ShipPrefabDocumentV1 = {
+      ...doc,
+      mounts: [
+        {
+          id: "m-rot",
+          component: "custom.restricted.l",
+          attach: "interior",
+          at: [2, 2],
+          normal: "fore",
+        },
+      ],
+      fixtures: [
+        {
+          id: "fx-clear-hit",
+          design: "shipyard.equipment.wall-locker",
+          at: [4.2, 2.2],
+          facing: "fore",
+        },
+      ],
+    };
+    const fxIssues = validateShipPrefab(clearanceHitDoc, catalog);
+    expect(fxIssues.some((i) => i.code === "fixture.module")).toBe(true);
+
+    // Door SCU footprint encloses DOOR_APPROACH_DEPTH_M (0.7 m -> 1.0 m per side) and fits a 1 m corridor.
+    const narrowDoc = blankShipPrefab(
+      "test.s.narrow-door",
+      "Narrow Door",
+      "S",
+      "federation",
+    );
+    const tiles = [];
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 4; y++) {
+        tiles.push({
+          x,
+          y,
+          shape: "square" as const,
+          rot: 0 as const,
+          reflected: false,
+        });
+      }
+    }
+    narrowDoc.volumes[0].tiles = tiles;
+    narrowDoc.rooms = [
+      {
+        id: "south-hall",
+        label: "HALL",
+        type: "corridor",
+        deck: 0,
+        rect: [0, 0, 6, 1],
+      },
+      {
+        id: "north-room",
+        label: "BAY",
+        type: "cargo",
+        deck: 0,
+        rect: [0, 1, 6, 4],
+      },
+    ];
+    const corridorDoor = snapPrefabScuDoor(
+      narrowDoc,
+      baseCatalog,
+      [3.15, 1.02],
+    );
+    expect(corridorDoor.a).toEqual([2, 1]);
+    expect(corridorDoor.b).toEqual([4, 1]);
+    expect(corridorDoor.check.ok).toBe(true);
+    expect(corridorDoor.placed.totalAabbM).toEqual([2, 0, 4, 2]);
+  });
+
   test("preserves all existing published prefab revisions, layouts, actuators and flight envelopes", () => {
     const catalog = defaultPrefabComponentCatalog();
     for (const doc of PREFAB_SHIPS) {

@@ -390,5 +390,138 @@ describe("modular SCU footprints (content schema & geometry)", () => {
         expect(Number.isInteger(2 * centre[1] + d)).toBe(true);
       }
     }
+
+    // Off-axis yaw and non-finite inputs must fail closed.
+    expect(() => scuSnappedCenterM([3, 4], [0.5, 0.5], Math.PI / 4)).toThrow(
+      /Off-axis yaw/,
+    );
+    expect(() => scuSnappedCenterM([NaN, 4], [0.5, 0.5], 0)).toThrow(
+      /finite coordinates/,
+    );
+  });
+
+  test("four ¼ SCU (0.5 x 0.5 m) cells tile 1 x 1 m exactly, and compound L/H ¼ SCU masks rotate and nest across all 4 quarter turns", () => {
+    const qtr = rectScuFootprint(1, 1, {
+      id: "qtr.cell",
+      category: "furniture",
+      scale: "0.25",
+      snap: "quarter",
+    });
+    const full = rectScuFootprint(1, 1, {
+      id: "full.cell",
+      category: "furniture",
+      scale: "1",
+      snap: "full",
+    });
+
+    // 4 quarter-SCU placements tile [2..3, 4..5] = 1 x 1 m = 1.0 SCU with zero overlap.
+    const quadOrigins: readonly [number, number][] = [
+      [2.0, 4.0],
+      [2.5, 4.0],
+      [2.0, 4.5],
+      [2.5, 4.5],
+    ];
+    const quads = quadOrigins.map((o) => placeScuFootprint(qtr, o, 0));
+    expect(quads.reduce((sum, p) => sum + p.occupiedScu, 0)).toBe(1);
+    for (let i = 0; i < quads.length; i++) {
+      for (let j = i + 1; j < quads.length; j++) {
+        expect(scuPlacementsOverlap(quads[i], quads[j]).collides).toBe(false);
+      }
+    }
+    const fullPlaced = placeScuFootprint(full, [2, 4], 0);
+    expect(
+      quads
+        .flatMap((p) => p.occupiedSubCells)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    ).toEqual(fullPlaced.occupiedSubCells);
+
+    // Compound ¼ SCU 2x2 L-shape (3 quarter cells = 0.75 SCU) + 1 nested quarter cell = 1.0 SCU across all 4 rotations.
+    const lQtr = lShapeScuFootprint(2, 2, {
+      id: "l.qtr",
+      category: "furniture",
+      scale: "0.25",
+      snap: "quarter",
+    });
+    const expectedPockets: Record<0 | 1 | 2 | 3, [number, number]> = {
+      0: [2.5, 4.5],
+      1: [2.0, 4.5],
+      2: [2.0, 4.0],
+      3: [2.5, 4.0],
+    };
+    for (const qt of [0, 1, 2, 3] as const) {
+      const placedL = placeScuFootprint(lQtr, [2, 4], qt);
+      expect(placedL.occupiedScu).toBe(0.75);
+      expect(placedL.aabbM).toEqual([2, 4, 3, 5]);
+      expect(placedL.occupiedRectsM).toHaveLength(2);
+      const pocket = placeScuFootprint(qtr, expectedPockets[qt], 0);
+      expect(scuPlacementsOverlap(placedL, pocket).collides).toBe(false);
+      const combined = [
+        ...placedL.occupiedSubCells,
+        ...pocket.occupiedSubCells,
+      ].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      expect(combined).toEqual(fullPlaced.occupiedSubCells);
+    }
+
+    // Compound ¼ SCU 3x3 H-shape (7 quarter cells = 1.75 SCU, 1.5 x 1.5 m) merges to 3 rects and nests 2 alcoves across all 4 rotations.
+    const hQtr = hShapeScuFootprint(3, 3, {
+      id: "h.qtr",
+      category: "furniture",
+      scale: "0.25",
+      snap: "quarter",
+    });
+    for (const qt of [0, 1, 2, 3] as const) {
+      const placedH = placeScuFootprint(hQtr, [1, 1], qt);
+      expect(placedH.occupiedScu).toBe(1.75);
+      expect(placedH.aabbM).toEqual([1, 1, 2.5, 2.5]);
+      expect(placedH.occupiedRectsM).toHaveLength(3);
+      const alcoves: readonly [number, number][] =
+        qt % 2 === 0
+          ? [
+              [1.5, 1.0],
+              [1.5, 2.0],
+            ]
+          : [
+              [1.0, 1.5],
+              [2.0, 1.5],
+            ];
+      for (const alcove of alcoves) {
+        expect(
+          scuPlacementsOverlap(placedH, placeScuFootprint(qtr, alcove, 0))
+            .collides,
+        ).toBe(false);
+      }
+      const parts = decomposeScuFootprintToCenterFixtures(placedH);
+      expect(parts).toHaveLength(3);
+      const rectArea = parts.reduce(
+        (sum, p) => sum + p.footprintM[0] * p.footprintM[1],
+        0,
+      );
+      expect(rectArea).toBeCloseTo(1.75, 9);
+    }
+
+    // Asymmetric ¼ SCU 3x2 L-shape swaps [1.5, 1.0] <-> [1.0, 1.5] under quarter turns and round-trips centre/origin.
+    const asymL = lShapeScuFootprint(3, 2, {
+      id: "l.qtr.3x2",
+      category: "furniture",
+      scale: "0.25",
+      snap: "quarter",
+    });
+    for (const qt of [0, 1, 2, 3] as const) {
+      const origin: [number, number] = [2.5, 3.5];
+      const placed = placeScuFootprint(asymL, origin, qt);
+      const expectedW = qt % 2 === 0 ? 1.5 : 1.0;
+      const expectedH = qt % 2 === 0 ? 1.0 : 1.5;
+      expect(placed.aabbM).toEqual([
+        2.5,
+        3.5,
+        2.5 + expectedW,
+        3.5 + expectedH,
+      ]);
+      const centre = scuCenterFromOrigin(origin, asymL, qt);
+      expect(scuOriginFromCenter(centre, asymL, qt)).toEqual(origin);
+      expect(
+        placeScuFootprintFromCenter(asymL, centre, qt).occupiedSubCells,
+      ).toEqual(placed.occupiedSubCells);
+    }
   });
 });

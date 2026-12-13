@@ -4,7 +4,11 @@ import {
   HULL_ACCESS_SOURCE,
 } from "./hull-access-profile";
 import { bowJoinErrors, bowWalkable } from "./bow-profiles";
-import { placeScuFootprint, type ScuFootprintMask } from "./scu-footprints";
+import {
+  isRotationAllowed,
+  placeScuFootprint,
+  type ScuFootprintMask,
+} from "./scu-footprints";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -2274,6 +2278,16 @@ export function validateMount(
       `${spec.label} is ${spec.sizeClass}; a size-${doc.sizeClass} blueprint allows up to ${size.maxMount}`,
     );
   const place = placeMount(mount, spec, geoms, doc);
+  if (
+    spec.scuFootprint &&
+    (mount.attach === "interior" || mount.attach === "top") &&
+    !isRotationAllowed(spec.scuFootprint, place.quarterTurns)
+  ) {
+    err(
+      "mount.rotation",
+      `${spec.label} does not allow rotation ${place.quarterTurns}`,
+    );
+  }
   // 2026-09-29 mount rules (documents with `mountTiles`): weapons and sensors only on roof mount
   // tiles; only propulsion on side/aft faces (edge openings are hull doors, not mounts).
   const strict = doc.mountTiles !== undefined;
@@ -3119,11 +3133,13 @@ export function validatePrefabFixtures(
   const modules = catalog
     ? doc.mounts
         .filter((m) => m.attach === "interior" && catalog.get(m.component))
-        .flatMap((m) =>
-          mountOccupiedRects(placeMount(m, catalog.get(m.component), [])).map(
-            (rect) => ({ id: m.id, rect: rect as Rect4 }),
-          ),
-        )
+        .flatMap((m) => {
+          const placed = placeMount(m, catalog.get(m.component), [], doc);
+          return [
+            ...mountOccupiedRects(placed),
+            ...mountClearanceRects(placed),
+          ].map((rect) => ({ id: m.id, rect: rect as Rect4 }));
+        })
     : [];
   const buttons = (doc.logic?.devices ?? []).flatMap((d) => {
     if (d.kind !== "button") return [];

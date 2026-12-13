@@ -398,7 +398,7 @@ export function snapCoordinateToScu(value: number, stepM: number): number {
   return scaled * stepM + 0;
 }
 
-/** Snap a plan-space point onto the 1 SCU (1.0 m) or provisional 0.25 SCU (0.5 m) grid. */
+/** Snap a plan-space point onto the 1 SCU (1.0 m) or ¼ SCU (0.5 m) grid. */
 export function snapPointToScuGrid(
   pointM: readonly [number, number],
   scale: ScuGridScale = "1",
@@ -1347,6 +1347,7 @@ export function scuEnclosingSizeM(
 /**
  * Snap a centre point `[x, y]` so all four corners of a quarter-turn-rotated ¼ SCU
  * rectangle align to the 0.5 m grid (odd half-cell counts produce quarter-metre centres).
+ * Rejects non-finite inputs and off-axis yaw (must align to a 90° quarter turn).
  * Matches the Shipyard `scuCentre` convention.
  */
 export function scuSnappedCenterM(
@@ -1354,9 +1355,15 @@ export function scuSnappedCenterM(
   sizeM: readonly [number, number],
   yawRad: number,
 ): [number, number] {
+  if (!Number.isFinite(at[0]) || !Number.isFinite(at[1])) {
+    throw Error("SCU centre snap requires finite coordinates");
+  }
+  const rot = resolveScuQuarterTurns({ yawRad });
+  if (!rot.ok) {
+    throw Error(rot.reason);
+  }
   const [a, b] = scuEnclosingSizeM(sizeM);
-  const turns = Math.round(yawRad / (Math.PI / 2));
-  const [w, d] = Math.abs(turns) % 2 === 1 ? [b, a] : [a, b];
+  const [w, d] = rot.quarterTurns % 2 === 1 ? [b, a] : [a, b];
   return [
     (Math.round(SCU_SUBCELLS_PER_METER * at[0] - w) + w) /
       SCU_SUBCELLS_PER_METER +
