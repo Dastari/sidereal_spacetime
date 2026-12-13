@@ -3,7 +3,7 @@ import { THEMES } from "@sidereal/content";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { channelFor, channels } from "@sidereal/render/atlas-paint";
 import { entries, available, loadFiles, styles } from "./library";
-import manifest from "../shipyard/prefab/orbital-kit.json";
+import { manifest } from "@sidereal/render/orbital-kit";
 
 it("covers every kit pin once and separates published, local and planned rows", async () => {
   expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);

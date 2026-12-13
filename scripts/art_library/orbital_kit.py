@@ -580,6 +580,9 @@ def main():
     from orbital_belt import belts
 
     parts += utilities(Block) + furniture(Block) + roofs(Block) + belts(Block)
+    from orbital_salvage import salvage
+
+    parts += salvage(Block)
     from orbital_reactor import reactor
 
     parts += [reactor(Block, s) for s in ("sm", "md", "lg")]
@@ -596,7 +599,7 @@ def main():
         ob.location = ((i % 10) * 5, -(i // 10) * 5, 0)
     bpy.ops.wm.save_as_mainfile(filepath=str(out / "orbital.blend"), compress=True)
     pins_file = (
-        ROOT / "apps/dashboard/src/shipyard/prefab/orbital-kit.json"
+        ROOT / "packages/render/src/prefab-ship/orbital-kit.json"
         if out == ROOT / "assets/source/ship-kit/orbital-r001"
         else out / "pins.json"
     )

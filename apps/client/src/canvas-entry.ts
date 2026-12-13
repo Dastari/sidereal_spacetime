@@ -153,9 +153,44 @@ export function startCanvasClient(parent: HTMLElement) {
     presentation = next;
     update();
   };
+  const lifetime = new AbortController();
+  let chooseKit =
+    import.meta.env.DEV &&
+    new URLSearchParams(location.search).get("orbital") === "1";
+  let review:
+    ReturnType<typeof import("./orbital-review").orbitalReview> | undefined;
+  let loadingReview = false;
   const start = () => {
     if (disposed) return;
     if (ready && (development || user)) {
+      if (chooseKit) {
+        update();
+        if (!loadingReview && !review) {
+          loadingReview = true;
+          void import("./orbital-review")
+            .then(({ orbitalReview }) => {
+              if (disposed) return;
+              loadingReview = false;
+              review = orbitalReview(
+                entry,
+                game,
+                lifetime.signal,
+                invalidateEntry,
+                () => {
+                  chooseKit = false;
+                  review = undefined;
+                  start();
+                },
+              );
+              invalidateEntry();
+            })
+            .catch(() => {
+              chooseKit = false;
+              start();
+            });
+        }
+        return;
+      }
       running = true;
       root.render(
         React.createElement(App, {
@@ -218,7 +253,8 @@ export function startCanvasClient(parent: HTMLElement) {
     () => state,
     {
       account: () => presentation?.account(),
-      readService: () => presentation?.service(),
+      readService: () =>
+        state.kind === "loading" && review ? review : presentation?.service(),
       signIn: () => void signIn(),
       signOut: () => void signOut(),
       development: () => {
@@ -287,6 +323,7 @@ export function startCanvasClient(parent: HTMLElement) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      lifetime.abort();
       disposePreview();
       root.unmount();
       ui.dispose();

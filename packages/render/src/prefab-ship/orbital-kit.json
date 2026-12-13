@@ -1,6 +1,6 @@
 {
-  "bytes": 8116569,
-  "sha256": "ce33825428c745d237f8704f3b8c1711555e15e81c199967bc36d02077fc6723",
+  "bytes": 8287995,
+  "sha256": "18665d715b604f0e43ba786eb9c9eeca6bd8224d226c7c252f0d56befa0fc597",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -855,6 +855,42 @@
       "bytes": 24280
     },
     {
+      "id": "prop.props_workrooms.crate_yellow",
+      "sha256": "fffa2fc3883183b08d58682ba07f3ea7a3a0e54c4b84fc2bc6814f6139d61d50",
+      "triangles": 1876,
+      "bytes": 129872
+    },
+    {
+      "id": "prop.props_workrooms.crate_white_blue",
+      "sha256": "58c40cddfe6f42ab192bda149caeb220c68405e327a1f440432880c767984733",
+      "triangles": 1944,
+      "bytes": 134376
+    },
+    {
+      "id": "prop.props_workrooms.crate_pale_vent",
+      "sha256": "4f5884c218282b4e220d812994b94c7203b16c1ab90b66000b70a1044e20fcea",
+      "triangles": 1756,
+      "bytes": 120944
+    },
+    {
+      "id": "prop.props_workrooms.crate_small_white",
+      "sha256": "2577d380dac7ecfaa00b8507b770f19e0c96abdd5069f8ea1384751fa62c7878",
+      "triangles": 1876,
+      "bytes": 128648
+    },
+    {
+      "id": "prop.props_workrooms.parts_chest",
+      "sha256": "993540d7636589a0aba0d35289862a7f0e8996210e8b11834f6c7bfdc5dcbcbd",
+      "triangles": 1756,
+      "bytes": 120952
+    },
+    {
+      "id": "prop.props_workrooms.bench_case",
+      "sha256": "ca1644576e7500d23479bb1c651e44c567270ef8cbc4fff7d59145a67821e0ed",
+      "triangles": 1876,
+      "bytes": 129884
+    },
+    {
       "id": "prop.props_workrooms.planter_row",
       "sha256": "5e3a63191c09266439e6088c1a84b3652035c651427d8ca858c3cdda8d2c1b73",
       "triangles": 1744,
@@ -967,6 +1003,30 @@
       "sha256": "47e0db7432edb2e071815b185a7855bbc7aad778759c030b323ff6d855cb07f9",
       "triangles": 984,
       "bytes": 72804
+    },
+    {
+      "id": "belt.breaker",
+      "sha256": "57cb57855d5d0aca83cbc2db350612c39a1ea144350e4c4c43571d52ebbcc181",
+      "triangles": 1270,
+      "bytes": 91608
+    },
+    {
+      "id": "belt.bypass",
+      "sha256": "3e446a13dd04c4230c064f8377e7a8148805d5f111bff81ed5966ae10b413000",
+      "triangles": 1192,
+      "bytes": 85908
+    },
+    {
+      "id": "dorsal.salvage",
+      "sha256": "ce0530b348b3a2bd6e5e65545014dc64b1deb30fd8c08ed1944d75cc8c23fdb7",
+      "triangles": 804,
+      "bytes": 59520
+    },
+    {
+      "id": "dorsal.blower",
+      "sha256": "682f8dbd534f4d5b7888ffebcf0cec4800a5323c4406a77aaf62d1e5e96b95ce",
+      "triangles": 634,
+      "bytes": 48036
     },
     {
       "id": "reactor.sm",

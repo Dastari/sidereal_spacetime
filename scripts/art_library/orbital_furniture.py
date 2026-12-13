@@ -429,6 +429,72 @@ def _locker(part):
             )
 
 
+def _cargo_case(part, shell, variant):
+    """Stack corners, recessed handles and a recessed control strip inside one socket."""
+
+    def lid(slot, x, y, w, d, z, h, c=0):
+        _slab(part, slot, x, y, z, w, d, h, c, 0.016)
+
+    front = part.panel
+    lid("secondary", 0.034, 0.035, 0.932, 0.93, 0.02, 0.91, 0.099)
+    lid(shell, 0.018, 0.052, 0.964, 0.885, 0.117, 0.69, 0.105)
+    lid("dark", 0.023, 0.043, 0.954, 0.919, 0.763, 0.084, 0.092)
+    lid(shell, 0.024, 0.047, 0.952, 0.912, 0.827, 0.128, 0.104)
+    lid("trim", 0.245, 0.106, 0.51, 0.782, 0.941, 0.028, 0.051)
+    lid(shell, 0.274, 0.14, 0.452, 0.712, 0.955, 0.027, 0.032)
+    # Stacking shoes continue around the lid so the same feet read from above.
+    for x in (0.016, 0.807):
+        for y in (0, 0.809):
+            for z in (0, 0.813):
+                lid("trim", x, y, 0.177, 0.191, z, 0.187, 0.029)
+                lid(
+                    "metal", x + 0.037, y + 0.038, 0.103, 0.115, z + 0.176, 0.011, 0.022
+                )
+        lid("secondary", x + 0.051, 0.036, 0.073, 0.925, 0.155, 0.82, 0.014)
+        for z in (0.246, 0.651):
+            front("metal", x + 0.036, z, 0.103, 0.107, 0.946, 0.986, 0.017)
+            front("dark", x + 0.062, z + 0.025, 0.052, 0.054, 0.973, 0.991, 0.009)
+    for y, outside in ((0.908, 0.979), (0.083, 0.014)):
+        front("trim", 0.19, 0.174, 0.62, 0.547, y, outside, 0.069)
+        sign = 1 if outside > 0.5 else -1
+        front(
+            "secondary",
+            0.228,
+            0.216,
+            0.544,
+            0.461,
+            outside - sign * 0.01,
+            outside + sign * 0.009,
+            0.037,
+        )
+    if variant == "vent":
+        for i in range(5):
+            front("metal", 0.284, 0.251 + i * 0.081, 0.43, 0.041, 0.981, 0.999, 0)
+    else:
+        front(shell, 0.255, 0.235, 0.49, 0.206, 0.981, 0.994, 0.027)
+        front("dark", 0.322, 0.487, 0.356, 0.149, 0.98, 0.997, 0.035)
+        front("metal", 0.365, 0.566, 0.27, 0.045, 0.986, 1, 0.008)
+        for k in range(4):
+            front(
+                "emit_a@low" if k < 3 else "trim",
+                0.312 + 0.053 * k,
+                0.322,
+                0.037,
+                0.046,
+                0.989,
+                1,
+                0,
+            )
+        front("white", 0.604, 0.305, 0.084, 0.072, 0.99, 1, 0)
+    # Tall transport cases have a second compression band and a numbered lid.
+    if variant == "tall":
+        lid("metal", 0.014, 0.057, 0.972, 0.871, 0.455, 0.049, 0.081)
+    for x in (0.33, 0.558):
+        lid("metal", x, 0.439, 0.112, 0.122, 0.977, 0.017, 0.015)
+    for i in range(3 if variant == "tall" else 2 if variant == "vent" else 1):
+        lid("white", 0.337 + 0.071 * i, 0.626, 0.046, 0.131, 0.974, 0.016)
+
+
 def _fit(part, source):
     """Fit the entire closed assembly into its original unrotated socket."""
     lower = source["bounds_min"]
@@ -467,6 +533,12 @@ def furniture(Block):
         ("lounge.plant_tall", _plant, (0, 0, 0, 0.29)),
         ("lounge.coffee_table", _table, ("coffee",)),
         ("lounge.wall_screen_tall", _screen, (0, 0, 0, 0.62, 1.05, "emit_c@mid", True)),
+        ("workrooms.crate_yellow", _cargo_case, ("yellow", "standard")),
+        ("workrooms.crate_white_blue", _cargo_case, ("blue", "tall")),
+        ("workrooms.crate_pale_vent", _cargo_case, ("primary", "vent")),
+        ("workrooms.crate_small_white", _cargo_case, ("white", "small")),
+        ("workrooms.parts_chest", _cargo_case, ("orange", "vent")),
+        ("workrooms.bench_case", _cargo_case, ("accent", "small")),
         ("workrooms.planter_row", _hydro, (False,)),
         ("workrooms.grow_hood", _hydro, (True,)),
         ("workrooms.utility_console", _console, ("utility_console",)),

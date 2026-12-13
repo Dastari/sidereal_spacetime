@@ -1,5 +1,6 @@
-import type { LocalTemplate } from "@sidereal/render/prefab-ship";
+import type { LocalTemplate } from "./ship-view";
 import manifest from "./orbital-kit.json";
+export { manifest };
 
 /** Validate the complete local set before rebuilding. No author-supplied manifests or URLs. */
 export async function readOrbitalKit(

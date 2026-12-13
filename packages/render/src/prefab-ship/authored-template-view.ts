@@ -581,7 +581,7 @@ export async function buildAuthoredTemplateView(
               ];
             });
         const lights = createAuthoredAssetLighting(scene, parent, sockets);
-        if (review && !review.services)
+        if (review && !review.services && !review.gameplay)
           orbitalExhaust(
             parent,
             doc,

@@ -1,3 +1,4 @@
+import { sessionTemplate } from "../orbital-session";
 export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { buildAuthoredTemplateView } from "./authored-template-view";
@@ -167,6 +168,8 @@ export type PrefabShipPresentation = "flight" | "deck";
 export { orbitalServiceGrid } from "./orbital-services";
 
 export interface LocalTemplate {
+  /** In the game only achieved engine output drives plumes. */
+  gameplay?: boolean;
   maps: Uint8Array;
   level?: number;
   covered?: boolean;
@@ -202,7 +205,7 @@ export interface PrefabShipViewOptions {
   ) => Promise<Uint8Array>;
   furnishings?: FurnishingOverrides;
   catalog: PrefabComponentCatalog;
-  /** Private editor review only. Never serialized into the prefab or loaded from a URL. */
+  /** Private local review only. Never serialized into the prefab or loaded from a URL. */
   localTemplate?: LocalTemplate;
   /** Explicit exact proposal pin; absent preserves all legacy art/defaults. */
   visualVariant?: VisualVariantSelection;
@@ -456,7 +459,16 @@ export async function createPrefabShipView(
   doc: ShipPrefabDocumentV1,
   options: PrefabShipViewOptions,
 ): Promise<PrefabShipView> {
-  return createPrefabShipViewImpl(scene, doc, options, false);
+  const local =
+    !options.visualVariant && !options.localTemplate
+      ? sessionTemplate(scene.getEngine().getRenderingCanvas())
+      : undefined;
+  return createPrefabShipViewImpl(
+    scene,
+    doc,
+    local ? { ...options, localTemplate: local } : options,
+    false,
+  );
 }
 
 /** Explicit historical review renderer. Normal game/editor callers use createPrefabShipView. */

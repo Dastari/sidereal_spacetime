@@ -33,7 +33,7 @@ import {
   projectDeck,
   topDeck,
 } from "./deck-draft";
-import { readOrbitalKit } from "./orbital-kit";
+import { readOrbitalKit } from "@sidereal/render/orbital-kit";
 import { OrbitalFinish } from "./orbital-finish";
 import { withPalette, type AtlasPalette } from "../../atlas/finishes";
 import {

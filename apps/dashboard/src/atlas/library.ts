@@ -1,6 +1,6 @@
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
-import { readOrbitalKit } from "../shipyard/prefab/orbital-kit";
-import pins from "../shipyard/prefab/orbital-kit.json";
+import { readOrbitalKit } from "@sidereal/render/orbital-kit";
+import { manifest as pins } from "@sidereal/render/orbital-kit";
 import catalogue from "./catalogue.json";
 import requirements from "./requirements.json";
 export { styles } from "./finishes";

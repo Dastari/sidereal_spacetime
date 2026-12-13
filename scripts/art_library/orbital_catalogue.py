@@ -520,7 +520,7 @@ def read_catalogue(page):
 
 def existing_ids(rows):
     pins = json.loads(
-        (OUT.parent.parent / "shipyard/prefab/orbital-kit.json").read_text()
+        (ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text()
     )
     return {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
 

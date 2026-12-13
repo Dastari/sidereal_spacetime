@@ -24,6 +24,19 @@ const side = [
   "cassette",
   "porcelain",
 ];
+const scrap = [
+  "breaker",
+  "navy",
+  "rib",
+  "bypass",
+  "bypass",
+  "exchanger",
+  "breaker",
+  "porcelain",
+  "signal",
+  "breaker",
+  "navy",
+];
 const machinery = [
   "keel",
   "exchanger",
@@ -64,8 +77,19 @@ export function applyOrbitalBelt(
       const [l, t, u, v] = r.rect;
       return x >= l - 0.1 && x <= u + 0.1 && y >= t - 0.1 && y <= v + 0.1;
     });
-    const rhythm = level ? upper : nearMachinery ? machinery : side;
-    const position = Math.floor(foreAft ? x : y) + level * 3;
+    const salvage =
+      doc.theme === "riftjack" &&
+      pieces.has("belt.breaker") &&
+      pieces.has("belt.bypass");
+    const rhythm = level
+      ? upper
+      : salvage
+        ? scrap
+        : nearMachinery
+          ? machinery
+          : side;
+    const position =
+      Math.floor(foreAft ? x : y) + level * 3 + (salvage && b[1] < 0 ? 4 : 0);
     const piece =
       (level ? "upper." : "belt.") +
       rhythm[((position % rhythm.length) + rhythm.length) % rhythm.length];

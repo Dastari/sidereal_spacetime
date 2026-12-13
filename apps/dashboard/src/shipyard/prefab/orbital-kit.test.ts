@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import manifest from "./orbital-kit.json";
-import { readOrbitalKit } from "./orbital-kit";
+import { manifest } from "@sidereal/render/orbital-kit";
+import { readOrbitalKit } from "@sidereal/render/orbital-kit";
 import { readAuthoredTemplateKit } from "@sidereal/content/authored-template-kit";
 import source from "../../../../../assets/runtime/ship-study/template-authored-r001/manifest.json";
 
