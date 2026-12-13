@@ -8,19 +8,16 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import {
+  PROP_BASE,
+  templateAssets,
+  templateBytes,
+} from "./authored-template-assets";
 import {
   AUTHORED_TEMPLATE_KIT_BASE,
   AUTHORED_TEMPLATE_KIT_REVISION,
-  AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256,
-  readAuthoredTemplateKit,
 } from "@sidereal/content/authored-template-kit";
-import {
-  WAYFARER_AUTHORED_STUDY_PINS,
-  readWayfarerAuthoredStudy,
-  type AuthoredStudyPiece,
-} from "@sidereal/content/wayfarer-authored-study";
+import { type AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
@@ -31,11 +28,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
-import {
-  createAuthoredAssetLighting,
-  readAuthoredAssetLighting,
-  type AuthoredAssetLighting,
-} from "../authored-asset-lighting";
+import { createAuthoredAssetLighting } from "../authored-asset-lighting";
 import {
   loadAuthoredStudy,
   authoredThemeSlot,
@@ -69,23 +62,6 @@ import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
-const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
-const LIGHT_URL =
-  "/assets/ship-study/wayfarer-object-lighting-r002/descriptor.json";
-const LIGHT_PIN =
-  "58e7ab323edbadc488dcbc707e40a431249011bebf59ecfe205df1359540a017";
-async function bytes(url: string, pin?: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw Error(`Authored template asset unavailable: ${url}`);
-  const result = new Uint8Array(await response.arrayBuffer());
-  if (pin && bytesToHex(sha256(result)) !== pin)
-    throw Error(`Changed authored template source: ${url}`);
-  return result;
-}
-async function json(url: string, pin?: string): Promise<unknown> {
-  return JSON.parse(new TextDecoder().decode(await bytes(url, pin)));
-}
-
 /** Native authored surfaces shared by live prefab ships and the editable Shipyard renderer. */
 export async function buildAuthoredTemplateView(
   scene: Scene,
@@ -116,24 +92,7 @@ export async function buildAuthoredTemplateView(
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
   }
-  const [kit, props, propLighting] = await Promise.all([
-    json(
-      AUTHORED_TEMPLATE_KIT_BASE + "manifest.json",
-      AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256,
-    ).then(readAuthoredTemplateKit),
-    Promise.all([
-      json(
-        PROP_BASE + "manifest.json",
-        WAYFARER_AUTHORED_STUDY_PINS.manifestSha256,
-      ),
-      json(
-        PROP_BASE + "layout.json",
-        WAYFARER_AUTHORED_STUDY_PINS.layoutSha256,
-      ),
-      json(PROP_BASE + "descriptor.json"),
-    ]).then((args) => readWayfarerAuthoredStudy(args[0], args[1], args[2])),
-    json(LIGHT_URL, LIGHT_PIN).then(readAuthoredAssetLighting),
-  ]);
+  const { kit, props, lighting } = await templateAssets();
   const propMap = new Map(
     props.pieces.map((p) => [
       p.id,
@@ -401,10 +360,6 @@ export async function buildAuthoredTemplateView(
     : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
-  const lighting = new Map<string, AuthoredAssetLighting>(propLighting);
-  if (kit.lighting)
-    for (const [pin, asset] of readAuthoredAssetLighting(kit.lighting))
-      lighting.set(pin, asset);
   const banks: {
     tag: "deck" | "flight";
     parent: TransformNode;
@@ -459,7 +414,7 @@ export async function buildAuthoredTemplateView(
             const data = local.get(p.id);
             if (data) return Promise.resolve(data);
             const s = source.get(p.id)!;
-            return bytes(s.base + p.file, p.sha256);
+            return templateBytes(s.base + p.file);
           },
           {
             // Remote exteriors have no local-light receivers. Keeping cabin
