@@ -163,7 +163,7 @@ export function exteriorLogicPresentation(
     publishedExteriorAssetId: string;
     appearanceRevision: bigint;
   }>,
-  rows: readonly ShipLogicRow[],
+  rows: Iterable<ShipLogicRow>,
 ) {
   const out = new Map<
     string,
@@ -172,27 +172,48 @@ export function exteriorLogicPresentation(
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >();
+  let rowsByShip: Map<string, ShipLogicRow[]> | undefined;
+  for (const row of rows) {
+    if (!rowsByShip) rowsByShip = new Map();
+    let list = rowsByShip.get(row.shipId);
+    if (!list) {
+      list = [];
+      rowsByShip.set(row.shipId, list);
+    }
+    list.push(row);
+  }
   for (const description of descriptions) {
     const logic = publishedExteriorModels(
       description.publishedExteriorAssetId,
       description.appearanceRevision,
     )?.logic;
     if (!logic) continue;
-    const accepted = rows.filter((r) => r.shipId === description.shipId);
+    const accepted = rowsByShip?.get(description.shipId);
     const doors = new Map<string, boolean>();
-    for (const door of logic.doors.filter((d) => d.exterior)) {
-      const state = accepted.find(
-        (r) => r.kind === "door" && r.deviceId === door.deviceId,
-      );
-      if (state) doors.set(door.doorId, state.open);
-    }
     const panels = new Map<string, { state: string; light: string }>();
-    for (const panel of logic.panels.filter((p) => p.side === "exterior")) {
-      const state = accepted.find(
-        (r) => r.kind === "button" && r.deviceId === panel.deviceId,
-      );
-      if (state)
-        panels.set(panel.deviceId, { state: state.state, light: state.light });
+    if (accepted && accepted.length > 0) {
+      for (let i = 0; i < logic.doors.length; i++) {
+        const door = logic.doors[i]!;
+        if (!door.exterior) continue;
+        for (let j = 0; j < accepted.length; j++) {
+          const r = accepted[j]!;
+          if (r.kind === "door" && r.deviceId === door.deviceId) {
+            doors.set(door.doorId, r.open);
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < logic.panels.length; i++) {
+        const panel = logic.panels[i]!;
+        if (panel.side !== "exterior") continue;
+        for (let j = 0; j < accepted.length; j++) {
+          const r = accepted[j]!;
+          if (r.kind === "button" && r.deviceId === panel.deviceId) {
+            panels.set(panel.deviceId, { state: r.state, light: r.light });
+            break;
+          }
+        }
+      }
     }
     out.set(description.shipId, { doors, panels });
   }

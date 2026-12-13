@@ -13,6 +13,7 @@ const same = (a: MovementIntent, b: MovementIntent) =>
   a.sprint === b.sprint;
 const moving = (a: MovementIntent) =>
   a.throttle !== 0 || a.turn !== 0 || a.dx !== 0 || a.dy !== 0;
+const idle = (a: MovementIntent) => !moving(a) && !a.sprint;
 /** Sequence/lease ownership belongs to the authenticated reducer adapter.
  * Piloting needs fresh zero-input commands too: zero demand asks IFCS to brake.
  * Acknowledgements must not serialize the 100ms heartbeat or key releases. */
@@ -22,7 +23,12 @@ export function createIntentTransmitter<T extends object>(options: {
   onError: (error: unknown) => void;
   onStalled: (connection: T) => void;
 }) {
-  type Attempt = { intent: MovementIntent; at: number };
+  type Attempt = {
+    intent: MovementIntent;
+    at: number;
+    piloting: boolean;
+    acknowledged: boolean;
+  };
   let previous: Attempt | undefined;
   let pending = new Set<Attempt>();
   let currentConnection: T | undefined;
@@ -41,13 +47,13 @@ export function createIntentTransmitter<T extends object>(options: {
         stalled = false;
       }
       if (stalled || now < failedUntil) return false;
-      const heartbeat = piloting || moving(intent) ? 100 : 1000;
-      if (
-        previous &&
-        same(previous.intent, intent) &&
-        now - previous.at < heartbeat
-      )
-        return false;
+      const isIdle = !piloting && idle(intent);
+      if (previous && same(previous.intent, intent)) {
+        if (isIdle && previous.acknowledged) return false;
+        const heartbeat = piloting || moving(intent) ? 100 : 1000;
+        const enteredPiloting = piloting && !previous.piloting;
+        if (!enteredPiloting && now - previous.at < heartbeat) return false;
+      }
       // Bound SDK requests if the socket stops acknowledging. Reconnect instead
       // of dropping the queue and accumulating another batch on the same socket.
       if (pending.size >= 32) {
@@ -55,7 +61,12 @@ export function createIntentTransmitter<T extends object>(options: {
         options.onStalled(connection);
         return false;
       }
-      const attempt = { intent: { ...intent }, at: now };
+      const attempt: Attempt = {
+        intent: { ...intent },
+        at: now,
+        piloting,
+        acknowledged: false,
+      };
       const batch = pending;
       batch.add(attempt);
       previous = attempt;
@@ -67,6 +78,7 @@ export function createIntentTransmitter<T extends object>(options: {
         .then(
           () => {
             batch.delete(attempt);
+            if (!disposed && pending === batch) attempt.acknowledged = true;
           },
           (error) => {
             batch.delete(attempt);
