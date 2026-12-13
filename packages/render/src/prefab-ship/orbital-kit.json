@@ -1,6 +1,6 @@
 {
-  "bytes": 8287880,
-  "sha256": "99e51e1130f1ceb4a733c49206a066f42a5022c6e44c75ebba09e35956b5345e",
+  "bytes": 8288175,
+  "sha256": "f58b535586edaa9320071c428f3100072fd0af17f9fc61280fc4625b0de2e808",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -718,13 +718,13 @@
     },
     {
       "id": "bow.glass",
-      "sha256": "fd3d5259930f998b48707d49361752b4deb8aa2753f1874806beb37abfd8eab8",
-      "triangles": 884,
-      "bytes": 66392
+      "sha256": "edf9de8ea6e860c61cb2568c94c4691acf2f25139b3d49e9d9f2a9735526db00",
+      "triangles": 928,
+      "bytes": 69864
     },
     {
       "id": "bow.joint",
-      "sha256": "fe9a8bce9f79e74775141d3e1cb53f56f60c679d701418bde47c522cf1289b9e",
+      "sha256": "8f933edf5cfcdb3ec7044f8d36209676654db861b4f20b16d89af72aa7b28d19",
       "triangles": 308,
       "bytes": 24964
     },
