@@ -18,7 +18,7 @@ export function composeDesertReference(
   const { emit, finish } = reliefAssembly(kit);
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
-  const ridgePhase = phase + 0.53;
+  const ridgePhase = phase - 1.28;
   // Spend the smooth underlay's highest subdivision on actual relief.
   const ground = ["ground-sphere", "ground-sphere-medium", "ground-sphere-low"];
   emit(ground[unitOnly ? lod : Math.min(2, lod + 1)], "ground");
@@ -41,14 +41,14 @@ export function composeDesertReference(
       emit(i % 4 === 0 ? ridge[i % 3] : "broken-cliff-shelves", "region-" + i, {
         frame,
         scale,
-        height: 0.405,
+        height: unitOnly ? 0.405 : 0.362,
         offset: [0, 0, -0.012],
       });
     } else {
       emit(mesa[i % 3], "region-" + i, {
         frame,
-        scale: 0.256,
-        height: 0.55,
+        scale: 0.231,
+        height: 0.35,
         offset: [0, 0, -0.009],
       });
     }
@@ -56,9 +56,9 @@ export function composeDesertReference(
     if (!unitOnly && i % 4 < 2) {
       emit("tower-group", "butte-" + i, {
         frame,
-        scale: 0.16,
+        scale: 0.169,
         height: 0.435,
-        offset: [0.32, 0.14, -0.012],
+        offset: [0.19, 0.046, -0.012],
         spin: angle,
       });
     }
@@ -91,11 +91,37 @@ export function composeDesertReference(
   }
   for (let i = 0; !unitOnly && i < 18; i++) {
     const anchor = gap();
-    const frame = reliefFrame(anchor, random() * Math.PI * 2, 0.8);
-    emit("tower-group", "outcrop-" + i, {
+    // Three mesa massifs and six broad benches replace nine identical
+    // spires. Keep three samples per site so later anchors remain stable.
+    const massif = i % 6 === 0;
+    const bench = i % 3 === 1;
+    const frame = reliefFrame(
+      anchor,
+      random() * Math.PI * 2,
+      0.8,
+      bench ? 0.026 : 0,
+    );
+    const width = random(),
+      rise = random();
+    const rock = massif
+      ? mesa[i / 6]
+      : bench
+        ? i % 2
+          ? "broad-shelf-a"
+          : "broad-shelf-b"
+        : "tower-group";
+    emit(rock, "outcrop-" + i, {
       frame,
-      scale: 0.17 + 0.066 * random(),
-      height: 0.205 + random() * 0.164,
+      scale: massif
+        ? 0.286
+        : bench
+          ? 0.303 + 0.057 * width
+          : 0.177 + 0.087 * width,
+      height: massif
+        ? 0.43 + 0.1 * rise
+        : bench
+          ? 0.57 + 0.22 * rise
+          : 0.085 + 0.138 * rise,
       offset: [0, 0, -0.01],
     });
     if (i % (lod === 2 ? 6 : 3) === 0)
@@ -128,7 +154,7 @@ export function composeDesertReference(
         0.78 + basin() * 0.25,
         0.025,
       );
-      const scale = 0.25 + basin() * 0.1;
+      const scale = 0.292 + basin() * 0.124;
       const shelf =
         i >= 8
           ? "broken-cliff-shelves"
@@ -147,7 +173,7 @@ export function composeDesertReference(
         const frame = reliefFrame(gap(), basin() * Math.PI * 2);
         emit("tiny-rock-group", "bank-" + i, {
           frame,
-          scale: 0.128 + basin() * 0.123,
+          scale: 0.12 + basin() * 0.17,
           height: 0.22 + basin() * 0.2,
           offset: [0, 0, -0.006],
         });

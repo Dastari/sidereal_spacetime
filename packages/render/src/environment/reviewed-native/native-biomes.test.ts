@@ -54,6 +54,32 @@ it.each([
           true,
         );
     }
+    if (id === "toxic-r007") {
+      // Narrow chimneys and broad ridges share the same native banks. Check
+      // actual radial relief rather than assuming a particular seed or yaw.
+      const caps = batches[4];
+      const peaks = caps.ranges
+        .filter((r) => r.partId.startsWith("region-"))
+        .map(({ firstTriangle, triangleCount }) => {
+          let peak = 0;
+          const end = (firstTriangle + triangleCount) * 3;
+          for (let i = firstTriangle * 3; i < end; i++) {
+            const p = caps.indices[i] * 3;
+            peak = Math.max(
+              peak,
+              Math.hypot(
+                caps.positions[p],
+                caps.positions[p + 1],
+                caps.positions[p + 2],
+              ),
+            );
+          }
+          return peak;
+        });
+      expect(peaks).toHaveLength(12);
+      expect(Math.max(...peaks) - Math.min(...peaks)).toBeGreaterThan(0.062);
+      expect(Math.max(...peaks)).toBeLessThan(1.26);
+    }
     if (id === "ice-r026") {
       // The shortened cuts should remain near the original ground’s snow
       // envelope. Keep all authored faces, including the transmissive shards.

@@ -94,6 +94,7 @@ it.each([
       const banks = compose(kit, seed, lod);
       const ids = new Set<string>();
       const shelves = new Set<string>();
+      const outcrops = new Map<string, number>();
       const shared = createHash("sha256");
       let bytes = 0;
       const buttes = new Map<string, { foot: number; summit: number }>();
@@ -147,6 +148,10 @@ it.each([
           }
           if (!range.partId.startsWith(parts)) continue;
           ids.add(range.partId);
+          outcrops.set(
+            range.partId,
+            (outcrops.get(range.partId) ?? 0) + range.triangleCount,
+          );
           hash.update(range.partId);
           const indices = bank.indices.subarray(
             range.firstTriangle * 3,
@@ -161,6 +166,20 @@ it.each([
       }
       if (name === "desert-r014") {
         expect(shelves.size).toBe([12, 6, 0][lod]);
+        const trianglesFor = (name: string) =>
+          kit.variants.find((v) => v.name === name)!.indices.length / 3;
+        const types = [...outcrops.values()];
+        expect(
+          types.filter((size) => size === trianglesFor("tower-group")),
+        ).toHaveLength(9);
+        for (const suffix of ["a", "b", "c"])
+          expect(types).toContain(trianglesFor("mesa-group-" + suffix));
+        for (const suffix of ["a", "b"])
+          expect(
+            types.filter(
+              (size) => size === trianglesFor("broad-shelf-" + suffix),
+            ),
+          ).toHaveLength(3);
         expect(triangles).toBeLessThanOrEqual([177468, 113616, 95844][lod]);
         // Blender split normals and seams make hard edges costlier per
         // triangle than the sphere, so test bytes independently.

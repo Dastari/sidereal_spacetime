@@ -8,6 +8,7 @@ type Finish =
   | "regolith"
   | "mineral"
   | "corrosion"
+  | "brine"
   | "water"
   | "reef"
   | "grass"
@@ -85,6 +86,11 @@ function geologyFinish(layout: string, role: string): Finish | undefined {
     ].includes(role)
   )
     return "corrosion";
+  if (
+    layout === "connected-toxic-crust" &&
+    ["chemical-liquid", "chemical-shallow", "chemical-active"].includes(role)
+  )
+    return "brine";
   if (layout === "volcanic-regional-geology") {
     if (
       ["basalt-dark", "basalt-cliff", "basalt-top", "sealed-rock"].includes(
@@ -227,13 +233,13 @@ class NativeGeology extends MaterialPluginBase {
         ${vec} geoLayer = abs(fract(${stone}.xyz * ${v}(2.55,2.11,3.05) + ${stone}.yzx*0.73)-${v}(0.5));
         ${f} geoDune = abs(fract(${stone}.y*1.33 + ${stone}.x*.48 + dot(geoLayer,${v}(.47,-.21,.33))+.07*geoGrain)-.5);
         ${f} geoSediment = (1.0-smoothstep(.094,.15,geoDune)) * (1.0-smoothstep(1.01,1.092,geoHeight));
-        finalDiffuse *= mix(${v}(0.56,0.17,0.41),${v}(1.31,0.74,0.59),geoTop)
-          * mix(${v}(1.0),${v}(0.9,0.19,0.34),geoShelves)
+        finalDiffuse *= mix(${v}(0.65,0.195,0.61),${v}(1.42,0.856,0.53),geoTop)
+          * mix(${v}(1.0),${v}(1.17,0.24,0.36),geoShelves)
           * mix(${v}(1.0),${v}(0.79,0.16,0.21),geoSediment)
           * (1.05 + geoGrain * 0.25 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
           * (1.0 - geoFade * 0.74 * smoothstep(0.89,1.02,geoOxide + 0.15*geoGrain));
         finalEmissive += ${v}(1.18,0.29,0.039)*geoRim*(0.03 + geoTop);
-        finalEmissive += ${v}(0.067,0.009,0.014) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
+        finalEmissive += ${v}(0.039,0.002,0.039) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
       regolith: `${rim}${grain}
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
@@ -248,8 +254,14 @@ class NativeGeology extends MaterialPluginBase {
         ${vec} geoStain = abs(fract(${stone}.xyz*${v}(3.7,2.9,2.1) + ${stone}.zxy*1.6) - ${v}(0.5));
         ${f} geoWet = smoothstep(0.28,0.67,dot(geoStain,${v}(0.89,-0.43,1.12)) + 0.16*geoGrain);
         ${f} geoTop = smoothstep(0.19,0.86,${stone}.w);
-        finalDiffuse *= ${v}(1.62,2.33,0.95)*(0.92 + geoGrain*0.82 + geoTop*0.8);
-        finalEmissive += ${v}(0.27,0.66,0.004)*(geoRim * 0.38 + geoWet * (0.025 + geoTop * 0.60));`,
+        finalDiffuse *= ${v}(1.22,1.63,1.56)*(0.92 + geoGrain*0.82 + geoTop*0.8);
+        finalEmissive += ${v}(0.27,0.66,0.004)*(geoRim * 0.38 + geoWet * (0.049 + geoTop * 0.57));`,
+      brine: `${grain}
+        ${vec} geoPool = floor(${stone}.xyz * 25.0) * 0.04;
+        ${vec} geoSalt = abs(fract(geoPool * ${v}(3.6, 5.7, 3.0) + geoPool.yzx * 1.9) - ${v}(0.5));
+        ${f} geoBloom = smoothstep(0.24,0.66,dot(geoSalt,${v}(0.68,0.94,-0.35)) + geoGrain * 0.22);
+        finalDiffuse *= ${v}(0.66,0.9,1.0) * (0.67 + geoBloom * 0.62 + geoGrain * 0.26);
+        finalEmissive += ${v}(0.26,0.41,0.001) * geoBloom * geoBloom;`,
       water: `${rim}${grain}
         finalDiffuse *= ${v}(0.052,2.14,1.47) * (0.76 + geoGrain * 0.37);
         finalEmissive += ${v}(0.006,0.54,1.35) * (1.28 * geoRim + max(0.0,geoGrain - 0.47)*5.8);

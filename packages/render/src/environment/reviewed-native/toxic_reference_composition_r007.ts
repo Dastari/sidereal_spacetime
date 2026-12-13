@@ -7,7 +7,7 @@ export function composeToxicReference(
   _lod: 0 | 1 | 2,
   diagnostic = false,
 ) {
-  // Broader basins and lower chimney height expose the active channels at
+  // Broad and narrow basins vary the chimney silhouettes at
   // grazing angles, retaining all twelve region identities for fog clearance.
   return nativeBasins(
     kit,
@@ -18,8 +18,8 @@ export function composeToxicReference(
         "toxic-basin-group-b",
         "toxic-basin-group-c",
       ],
-      scales: [0.53, 0.485, 0.51, 0.494],
-      depth: 0.62,
+      scales: [0.525, 0.368, 0.496, 0.428],
+      depth: 0.59,
       margin: 0.07,
       offset: -0.012,
       footprint: [

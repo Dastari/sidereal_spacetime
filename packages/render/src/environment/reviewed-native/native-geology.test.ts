@@ -40,6 +40,7 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
       "mesa-cap",
       "warm-mineral",
       "chimney-wall",
+      "chemical-shallow",
       "powder-snow",
       "clear-glacial-shard",
       "blue-glacial-shard",
@@ -57,6 +58,7 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
       false,
       layout === "desert-geology",
       layout === "rocky-crater-geology",
+      layout === "connected-toxic-crust",
       layout === "connected-toxic-crust",
       layout === ice,
       false,
@@ -123,7 +125,16 @@ test("surface finishes have distinct shader keys and use only existing attribute
       "rocky-crater-geology",
       ["warm-mineral", "regolith-lilac", "fractured-side"],
     ],
-    ["connected-toxic-crust", ["chimney-wall", "toxic-dark-plateau"]],
+    [
+      "connected-toxic-crust",
+      [
+        "chimney-wall",
+        "toxic-dark-plateau",
+        "chemical-liquid",
+        "chemical-shallow",
+        "chemical-active",
+      ],
+    ],
     [
       "temperate-native-continents",
       [
@@ -183,7 +194,7 @@ test("surface finishes have distinct shader keys and use only existing attribute
     }
     set.dispose();
   }
-  expect(keys.size).toBe(15);
+  expect(keys.size).toBe(16);
   scene.dispose();
   engine.dispose();
 });
