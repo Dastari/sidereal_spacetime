@@ -53,7 +53,6 @@ const furniture: Partial<Record<RoomTypeId, string[]>> = {
     "quarters.bed_single",
     "quarters.side_table_plant",
     "workrooms.utility_console",
-    "quarters.locker_lit",
   ],
   quarters: [
     "quarters.bunk_bed",

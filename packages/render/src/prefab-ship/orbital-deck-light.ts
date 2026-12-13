@@ -165,4 +165,5 @@ export function bakeOrbitalDeckLighting(
       ours.add(mesh);
     }
   }
+  return Array.from(surfaces.values()).filter((s) => !s.wall);
 }

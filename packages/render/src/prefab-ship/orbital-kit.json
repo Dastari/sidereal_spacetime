@@ -1,6 +1,6 @@
 {
-  "bytes": 8288175,
-  "sha256": "f58b535586edaa9320071c428f3100072fd0af17f9fc61280fc4625b0de2e808",
+  "bytes": 8347595,
+  "sha256": "c901f317722b658b4e5c0d09ca37c1daee304408f5149f4e30692310feff7cbe",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -904,9 +904,15 @@
     },
     {
       "id": "prop.props_workrooms.utility_console",
-      "sha256": "86e6d6ccb999f8e1824daeda4143b90b96d23bfa1b499d14a330ea209faa0528",
-      "triangles": 1008,
-      "bytes": 81900
+      "sha256": "2f2bd606af63bb2a7d09958c5e2fc8c19e9283e6578cac664cb7e272edc955d5",
+      "triangles": 1328,
+      "bytes": 103896
+    },
+    {
+      "id": "prop.props_bridge.pilot_chair",
+      "sha256": "a698e312c5567d68b54143be7df3e8b8a71859efd949e3c8f2a3b87c0a9b9d05",
+      "triangles": 1896,
+      "bytes": 144300
     },
     {
       "id": "prop.props_bridge.wall_console",
@@ -919,6 +925,18 @@
       "sha256": "076ed2d20c877969b1b65be853ec402d3519a0c8c9de7b02ac0e9ef8aa29557e",
       "triangles": 1740,
       "bytes": 131628
+    },
+    {
+      "id": "access.passage",
+      "sha256": "3b222f7191f1d78a2768b8fe0992d29a73fc7f5a8bc5efe7980cfbc1f30c2090",
+      "triangles": 1008,
+      "bytes": 72752
+    },
+    {
+      "id": "access.seal",
+      "sha256": "d0bd006d4e5c24e7370a8d355136b9661a321ad4609cdb93fbcc7413a3b6ec4f",
+      "triangles": 1008,
+      "bytes": 74000
     },
     {
       "id": "dorsal.ridge",

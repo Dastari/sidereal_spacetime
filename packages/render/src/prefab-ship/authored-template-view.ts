@@ -1,3 +1,6 @@
+import { applyOrbitalPortals } from "./orbital-portals";
+import { orbitalPrints } from "./orbital-print";
+import { attachPrints } from "./orbital-print-art";
 import { orbitalBatchRegions } from "./orbital-batch";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -102,6 +105,8 @@ export async function buildAuthoredTemplateView(
       ? bridgeRake(doc, !review.level)
       : undefined;
   if (review) {
+    if (!review.services && !doc.authoredGameplay)
+      applyOrbitalPortals(plan, dressed, review.pieces);
     applyOrbitalBow(doc, plan, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
@@ -314,20 +319,25 @@ export async function buildAuthoredTemplateView(
                 [0, 0, 0],
                 [1, 1, 0.16],
               ]
-            : id === "access.stair"
+            : id === "access.passage" || id === "access.seal"
               ? [
                   [0, 0, 0],
-                  [4.01, 2, 3.7],
+                  [2, 0.375, 1.5625],
                 ]
-              : id.startsWith("marking.")
+              : id === "access.stair"
                 ? [
                     [0, 0, 0],
-                    [1, 0.15, 0.004],
+                    [4.01, 2, 3.7],
                   ]
-                : [
-                    [0, -0.25, 0],
-                    [1, 0.43, 1],
-                  ];
+                : id.startsWith("marking.")
+                  ? [
+                      [0, 0, 0],
+                      [1, 0.15, 0.004],
+                    ]
+                  : [
+                      [0, -0.25, 0],
+                      [1, 0.43, 1],
+                    ];
       source.set(id, {
         id,
         file: id + ".glb",
@@ -355,6 +365,7 @@ export async function buildAuthoredTemplateView(
     parent: TransformNode;
     loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
     lights: ReturnType<typeof createAuthoredAssetLighting>;
+    prints?: ReturnType<typeof attachPrints>;
     stop?: () => void;
   }[] = [];
   let disposed = false;
@@ -430,7 +441,7 @@ export async function buildAuthoredTemplateView(
                   ...geometry,
                   // Use the plain centre of atlas cell zero for small service
                   // fittings. A hull-sized vent stamp obscures the cable colours.
-                  uvs: /^(utility|reactor|prop)\./.test(row.piece)
+                  uvs: /^(utility|reactor|prop|access)\./.test(row.piece)
                     ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
                     : panelUV(geometry.uvs, row.matrix),
                 };
@@ -595,6 +606,23 @@ export async function buildAuthoredTemplateView(
                 },
               ];
             });
+        const prints =
+          review && !review.services && !options.standinComponents
+            ? attachPrints(
+                parent,
+                orbitalPrints(
+                  doc,
+                  plan,
+                  tag,
+                  review.decor ?? (review.gameplay ? () => 1 : undefined),
+                  objectRows,
+                  dressed.components,
+                ),
+                origin,
+                doc,
+                review,
+              )
+            : undefined;
         const lights = createAuthoredAssetLighting(scene, parent, sockets);
         if (review && !review.services && !review.gameplay)
           orbitalExhaust(
@@ -615,6 +643,7 @@ export async function buildAuthoredTemplateView(
               motion(scene.getEngine().getDeltaTime() / 1000);
           });
         banks.push({
+          prints,
           tag,
           parent,
           loaded,
@@ -631,13 +660,15 @@ export async function buildAuthoredTemplateView(
         throw error;
       }
     }
+    let footings: ReturnType<typeof bakeOrbitalDeckLighting> = [];
     let bakedTheme: ShipThemeId | undefined;
     const applyTheme = (theme: ShipThemeId) => {
       if (review && !review.services && theme !== bakedTheme) {
         const deck = banks.find((b) => b.tag === "deck");
-        if (deck) bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
+        if (deck) footings = bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
         bakedTheme = theme;
       }
+      for (const b of banks) b.prints?.paint(theme);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
@@ -667,6 +698,7 @@ export async function buildAuthoredTemplateView(
     applyTheme(options.theme);
     return {
       plan,
+      footings,
       replacedMounts: propulsion.replacedMounts,
       replacedReactorObjects,
       nativeComponentCount:

@@ -218,14 +218,24 @@ export function orbitalWalls(
     const piece = choices.find((p) => !previous.includes(p.id));
     if (!piece) continue;
     const size: [number, number] = nx ? [depth, width] : [width, depth];
-    const matrix = fittedObjectMatrix(piece, [x, y], size, 1.09, turn, 0);
+    // Keep the crown free for the room sign even on the lower partition kit.
+    const outside = inset === G.deck.exteriorWallTexels * TEXEL;
+    const matrix = fittedObjectMatrix(
+      piece,
+      [x, y],
+      size,
+      outside ? 1 : 0.76,
+      turn,
+      0,
+    );
     const actualDepth =
       (piece.boundsMax[1] - piece.boundsMin[1]) * matrix[2][2];
     const height = (piece.boundsMax[2] - piece.boundsMin[2]) * matrix[2][2];
     // Flush the back to the lining after fitting. Centre short readers near eye level.
     matrix[0][3] += nx * (inset + actualDepth / 2);
     matrix[1][3] += ny * (inset + actualDepth / 2);
-    matrix[2][3] += G.deck.floorTopTexels * TEXEL + 0.94 - height / 2;
+    matrix[2][3] +=
+      G.deck.floorTopTexels * TEXEL + (outside ? 0.86 : 0.74) - height / 2;
     out.push({
       object: key,
       piece: piece.id,

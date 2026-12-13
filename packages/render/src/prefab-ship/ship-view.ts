@@ -645,7 +645,7 @@ async function createPrefabShipViewImpl(
       else if (!out.authored) buildGenerated(out);
       if (!localTemplate?.services) {
         if (!out.authored || localTemplate) buildLightPools(out);
-        buildContactShadows(out);
+        buildContactShadows(out, prefabOrigin(d));
       }
       if (!localTemplate) buildLabels(out, prefabOrigin(d));
       out.decals = buildDecals(scene, frame, dressed, theme).map((h) => ({
@@ -1396,8 +1396,12 @@ async function createPrefabShipViewImpl(
    * Soft contact shadows where walls meet the deck (baked-AO stand-in): a translucent black
    * gradient strip on the floor either side of every deck-view wall run. One mesh, deck view.
    */
-  function buildContactShadows(out: Built) {
-    if (!out.dressed.contacts.length) return;
+  function buildContactShadows(
+    out: Built,
+    [ox, oy]: readonly [number, number],
+  ) {
+    const props = out.authored?.footings ?? [];
+    if (!out.dressed.contacts.length && !props.length) return;
     const g = {
       positions: [] as number[],
       normals: [] as number[],
@@ -1405,6 +1409,42 @@ async function createPrefabShipViewImpl(
     };
     const colours: number[] = [];
     const z = G.deck.floorTopTexels * TEXEL + 0.012;
+    // The tile lattice alone misses small pads between its vertices. Feather
+    // the fitted contact patch into the existing transparent wall-shadow batch.
+    for (const { x0, x1, z0, z1 } of props) {
+      const cx = ox - (z0 + z1) / 2,
+        cy = oy - (x0 + x1) / 2;
+      const a = (z1 - z0) / 2,
+        b = (x1 - x0) / 2;
+      const start = g.positions.length / 3;
+      g.positions.push(cx, cy, z);
+      g.normals.push(0, 0, 1);
+      colours.push(0, 0, 0, 0.69);
+      for (const [pad, alpha] of [
+        [0, 0.58],
+        [0.24, 0],
+      ]) {
+        for (const [u, v] of [
+          [-1, -0.72],
+          [-0.72, -1],
+          [0.72, -1],
+          [1, -0.72],
+          [1, 0.72],
+          [0.72, 1],
+          [-0.72, 1],
+          [-1, 0.72],
+        ]) {
+          g.positions.push(cx + u * (a + pad), cy + v * (b + pad), z);
+          g.normals.push(0, 0, 1);
+          colours.push(0, 0, 0, alpha);
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        const j = start + 1 + i,
+          k = start + 1 + ((i + 1) % 8);
+        g.indices.push(start, j, k, j, j + 8, k + 8, j, k + 8, k);
+      }
+    }
     const W = 0.42;
     for (const [a, b] of out.dressed.contacts) {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1882,6 +1922,11 @@ async function createPrefabShipViewImpl(
             .reduce((sum, r) => sum + r.indexCount / 3, 0);
           glbTriangles += nativeTriangles;
           meshes += bank.loaded.meshes.length;
+          if (bank.prints) {
+            meshes++;
+            triangles += bank.prints.triangles;
+            effectTriangles += bank.prints.triangles;
+          }
           for (const range of bank.loaded.report.placementRanges)
             pieces.add(range.piece);
         }

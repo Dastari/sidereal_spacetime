@@ -339,12 +339,139 @@ def _screen(part, x, y, z, w, h, signal="emit_a@low", portrait=False, radar=Fals
             rect("scr_blue@low", 0.569, 0.203 + i * 0.122, span, 0.043, 0.096, 0.106)
 
 
+def _helm(part):
+    """Single-seat bridge station. Operator looks along +Y between the side screens."""
+    p = part.panel
+    # After _fit, preserve the foot support and cushion of CREW_STUDY_PILOT_CHAIR.
+    sole = 0.08325 * 1.317 / 1.3796
+    cushion = 0.515 * 1.317 / 1.3796
+    # Faceted swivel base, two runner strips and a dark recessed cushion.
+    _slab(part, "trim", -0.4, 0.015, 0, 0.8, 0.78, 0.065, 0.105)
+    _slab(part, "secondary", -0.356, 0.043, 0.042, 0.712, 0.74, sole - 0.042, 0.08)
+    for s in (-1, 1):
+        _slab(part, "emit_a@low", s * 0.303 - 0.016, 0.195, sole, 0.032, 0.49, 0.012)
+    _slab(part, "metal", -0.164, 0.18, 0.07, 0.328, 0.364, 0.29, 0.06)
+    _slab(part, "trim", -0.322, 0.068, 0.278, 0.644, 0.535, 0.126, 0.066)
+    _slab(part, "secondary", -0.286, 0.16, 0.38, 0.572, 0.438, cushion - 0.409, 0.077)
+    for i in range(3):
+        _slab(
+            part,
+            "x_bridge_navyblue",
+            -0.219,
+            0.265 + 0.112 * i,
+            cushion - 0.031,
+            0.438,
+            0.103,
+            0.031,
+            0.02,
+        )
+    # Reclined shell, cooling grille and a split headrest with a bright ID strip.
+    start = len(part.verts)
+    p("trim", -0.349, 0.32, 0.698, 0.85, 0.084, 0.25, 0.09, 0.026)
+    p("primary", -0.294, 0.515, 0.588, 0.613, 0.108, 0.066, 0.058, 0.018)
+    p("dark", -0.231, 0.615, 0.462, 0.387, 0.074, 0.038, 0.045)
+    for i in range(3):
+        p("trim", -0.176, 0.671 + 0.085 * i, 0.352, 0.042, 0.042, 0.026, 0)
+    p("emit_a@low", -0.101, 0.983, 0.202, 0.038, 0.043, 0.02, 0)
+    p("secondary", -0.22, 0.97, 0.44, 0.347, 0.102, 0.304, 0.052)
+    p("dark", -0.193, 1.077, 0.386, 0.235, 0.298, 0.363, 0.047)
+    p("accent", -0.22, 1.181, 0.44, 0.057, 0.126, 0.079, 0.017)
+    for i in range(start, len(part.verts)):
+        x, y, z = part.verts[i]
+        part.verts[i] = (x, y - 0.105 * (z - 0.32), z)
+    for side in [-1, 1]:
+        x = side * 0.316
+        p("primary", x - 0.047, 0.432, 0.094, 0.54, 0.108, 0.317, 0.032)
+        p("hazard", x - 0.047, 0.774, 0.094, 0.123, 0.154, 0.096, 0.017)
+        _slab(part, "trim", x - 0.082, 0.184, 0.408, 0.164, 0.495, 0.21, 0.042)
+        _slab(part, "secondary", x - 0.092, 0.168, 0.592, 0.184, 0.558, 0.071, 0.031)
+        _slab(part, "metal", x - 0.032, 0.56, 0.65, 0.064, 0.091, 0.138, 0.012)
+        for i, key in enumerate(("emit_b@low", "emit_a@low", "emit_a@low")):
+            _slab(part, key, x - 0.04, 0.267 + 0.073 * i, 0.659, 0.08, 0.041, 0.019)
+        # Each tilted MFD has a separate moving trace group on its front.
+        start = len(part.verts)
+        _screen(part, -0.149, 0, 0, 0.298, 0.207, radar=side > 0)
+        for i in range(start, len(part.verts)):
+            u, v, w = part.verts[i]
+            t = 0.927 * v - 0.375 * w
+            part.verts[i] = (
+                side * 0.278 - 0.924 * u - side * 0.382 * t,
+                0.698 - side * 0.382 * u - 0.924 * t,
+                0.706 + 0.927 * w + 0.375 * v,
+            )
+
+
+def _wing_console(part):
+    """Engineering station with inset plinth and angled side displays."""
+    _slab(part, "trim", 0.027, 0.036, 0, 0.746, 0.584, 0.09, 0.075)
+    _slab(part, "secondary", 0.066, 0.067, 0.074, 0.668, 0.501, 0.104, 0.041)
+    p = part.panel
+    for x in (0.059, 0.586):
+        p("primary", x, 0.172, 0.155, 0.419, 0.074, 0.54, 0.047, 0.02)
+        p("trim", x + 0.038, 0.218, 0.079, 0.278, 0.53, 0.553, 0.017)
+        p("emit_b@low", x + 0.055, 0.292, 0.045, 0.114, 0.547, 0.561, 0)
+    p("secondary", 0.176, 0.181, 0.448, 0.35, 0.104, 0.289, 0.047)
+    p("trim", 0.052, 0.278, 0.696, 0.197, 0.132, 0.056, 0.025)
+    p("emit_a@low", 0.219, 0.366, 0.362, 0.033, 0.063, 0.044, 0)
+    _slab(part, "trim", 0, 0.044, 0.485, 0.8, 0.602, 0.124, 0.037)
+    _slab(part, "secondary", 0.015, 0.056, 0.59, 0.77, 0.58, 0.057, 0.042)
+    _slab(part, "dark", 0.083, 0.334, 0.644, 0.634, 0.256, 0.023, 0.012)
+    for i in range(3):
+        _slab(
+            part,
+            "scr_blue@mid",
+            0.107,
+            0.366 + i * 0.069,
+            0.664,
+            0.356 - i * 0.034,
+            0.045,
+            0.015,
+        )
+        _slab(
+            part,
+            "emit_a@low" if i else "emit_b@low",
+            0.536,
+            0.37 + i * 0.065,
+            0.663,
+            0.122,
+            0.038,
+            0.021,
+        )
+    _slab(part, "metal", 0.302, 0.117, 0.635, 0.196, 0.081, 0.141, 0.017)
+    for index in (-1, 0, 1):
+        first = len(part.verts)
+        if not index:
+            _screen(part, -0.249, 0, 0, 0.498, 0.376, radar=True)
+        else:
+            p("trim", -0.096, 0, 0.192, 0.324, 0, 0.087, 0.026)
+            p("scr_blue@low", -0.078, 0.027, 0.156, 0.269, 0.086, 0.096, 0.008)
+            for k in range(4):
+                p(
+                    "trace." + str(k),
+                    -0.055,
+                    0.051 + k * 0.059,
+                    0.106 - 0.014 * k,
+                    0.021,
+                    0.094,
+                    0.105,
+                    0,
+                )
+        for i in range(first, len(part.verts)):
+            u, v, w = part.verts[i]
+            t = 0.968 * v - 0.25 * w
+            co = 0.766 if index else 1
+            si = 0.643 * index
+            part.verts[i] = (
+                0.4 + index * 0.327 + co * u - si * t,
+                0.134 + abs(index) * 0.06 + si * u + co * t,
+                0.679 + 0.968 * w + 0.25 * v,
+            )
+
+
 def _console(part, variant):
-    single = variant == "utility_console"
-    w = 0.79 if single else 1.79
-    h = 0.52 if single else 0.702
+    w = 1.79
+    h = 0.702
     screen_h = {
-        "utility_console": 0.323,
         "wall_console_low": 0.316,
         "wall_console": 0.561,
     }[variant]
@@ -356,7 +483,7 @@ def _console(part, variant):
     _slab(part, "dark", 0.074, 0, h - 0.211, w - 0.148, 0.399, 0.228, 0.043)
     _slab(part, "primary", 0, 0.013, h - 0.093, w, 0.684, 0.115, 0.04)
     _slab(part, "trim", 0.018, 0.017, h + 0.003, w - 0.036, 0.704, 0.059, 0.053)
-    n = 1 if single else 2
+    n = 2
     for i in range(n):
         span = w / n
         x = i * span
@@ -511,6 +638,45 @@ def _fit(part, source):
     ]
 
 
+def passage(Block, sealed):
+    """A 2 m doorway in the dresser frame. The moving leaves own the central 70 mm."""
+    part = Block("access.seal" if sealed else "access.passage")
+    p = part.panel
+    signal = "emit_b" if sealed else "emit_a"
+    for x in (0, 1.625):
+        _slab(part, "trim", x, 0.042, 0, 0.375, 0.291, 1.535, 0.027, 0.008)
+        _slab(part, "secondary", x + 0.011, 0.012, 1.528, 0.353, 0.351, 0.034, 0.021)
+        for s in (-1, 1):
+            # Recess the optical strips in the jamb and leave the leaf track open.
+            def face(slot, u, z, w, h, depth, front, k=0):
+                p(slot, x + u, z, w, h, 0.1875 + s * depth, 0.1875 + s * front, k)
+
+            face("primary", 0.03, 0.09, 0.315, 1.366, 0.10, 0.18, 0.047)
+            face("dark", 0.079, 0.262, 0.217, 0.971, 0.17, 0.185, 0.022)
+            face(signal, 0.127, 0.366, 0.121, 0.594, 0.18, 0.1875, 0.012)
+            face("metal", 0.117, 1.04, 0.141, 0.076, 0.182, 0.1875)
+            face(signal, 0.068, 1.303, 0.239, 0.063, 0.18, 0.1875)
+        _slab(part, "dark", x + 0.073, 0.104, 1.556, 0.227, 0.167, 0.006, 0.014)
+    # Both inlaid work lights end at the jamb. Inboard sill strips stay
+    # below the bridge of an open door and clear of the animated leaf channel.
+    for y in (0, 0.235):
+        _slab(part, "trim", 0.375, y, 0, 1.25, 0.14, 0.008)
+        _slab(part, "secondary", 0.384, y + 0.014, 0.007, 1.232, 0.112, 0.004)
+        _slab(part, signal, 0.586, y + 0.046, 0.01, 0.828, 0.043, 0.005)
+        for x in (0.407, 1.448):
+            _slab(
+                part,
+                "hazard" if sealed else "metal",
+                x,
+                y + 0.024,
+                0.01,
+                0.145,
+                0.083,
+                0.004,
+            )
+    return part
+
+
 def furniture(Block):
     path = (
         Path(__file__).resolve().parents[2]
@@ -541,7 +707,8 @@ def furniture(Block):
         ("workrooms.bench_case", _cargo_case, ("accent", "small")),
         ("workrooms.planter_row", _hydro, (False,)),
         ("workrooms.grow_hood", _hydro, (True,)),
-        ("workrooms.utility_console", _console, ("utility_console",)),
+        ("workrooms.utility_console", _wing_console, ()),
+        ("bridge.pilot_chair", _helm, ()),
         ("bridge.wall_console", _console, ("wall_console",)),
         ("bridge.wall_console_low", _console, ("wall_console_low",)),
     ]:
@@ -549,4 +716,4 @@ def furniture(Block):
         build(part, *args)
         _fit(part, sources[part.name])
         parts.append(part)
-    return parts
+    return parts + [passage(Block, False), passage(Block, True)]

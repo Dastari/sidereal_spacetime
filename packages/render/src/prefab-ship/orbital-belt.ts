@@ -59,6 +59,47 @@ const upper = [
   "dark",
   "dark",
 ];
+// A wing hides a strip of outer plating between two exposed bands. The deck
+// camera also sees the opposite side of that panel. Refit a single closed
+// module on solid cabin boundaries, leaving flight bands and all openings alone.
+function lineCabins(plan: AuthoredTemplatePlan) {
+  const deck = plan.interiors[0];
+  if (!deck) return;
+  const solid = new Set(
+    deck.exteriorWalls
+      .filter((w) => w.type === "wall.full")
+      .map((w) => [w.a[0] + w.b[0], w.a[1] + w.b[1]].join()),
+  );
+  type Row = AuthoredTemplatePlan["instances"][number];
+  const lower = new Map<string, Row>();
+  const removed = new Set<Row>();
+  for (const row of plan.instances) {
+    if (
+      row.view !== "deck" ||
+      row.region !== deck.volume ||
+      row.verticalProfile ||
+      !row.piece.startsWith("belt.")
+    )
+      continue;
+    const [a, b, c] = row.matrix;
+    if (
+      Math.abs(a[0]) + Math.abs(b[0]) !== 1 ||
+      !solid.has([2 * a[3] + a[0], 2 * b[3] + b[0]].join())
+    )
+      continue;
+    const key = JSON.stringify([a, b, row.piece, row.clipPlanes]);
+    const first = lower.get(key);
+    // exposedBands yields the bands in ascending height order.
+    if (!first) lower.set(key, row);
+    else {
+      first.matrix[2][2] = c[3] + c[2] - first.matrix[2][3];
+      removed.add(row);
+    }
+  }
+  if (removed.size)
+    plan.instances = plan.instances.filter((row) => !removed.has(row));
+}
+
 export function applyOrbitalBelt(
   doc: ShipPrefabDocumentV1,
   plan: AuthoredTemplatePlan,
@@ -95,6 +136,8 @@ export function applyOrbitalBelt(
       rhythm[((position % rhythm.length) + rhythm.length) % rhythm.length];
     if (pieces.has(piece)) row.piece = piece;
   }
+
+  if (!doc.authoredGameplay) lineCabins(plan);
 
   // Combine matching square-ended adjacent panels into two-metre bays.
   // A hatch, miter, direction change or independent volume always ends the run.
