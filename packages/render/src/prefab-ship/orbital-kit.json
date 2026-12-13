@@ -1,6 +1,6 @@
 {
-  "bytes": 8394651,
-  "sha256": "25c28a601819544fc53adb7e134b9e45a2a489ed8a068a30127e14b974cc51a3",
+  "bytes": 8391314,
+  "sha256": "2b65ff97476c881d1d598aea67d8d133d79a5f2bdfef1a30ba1a6f5ca199bd18",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -658,9 +658,9 @@
     },
     {
       "id": "post.normal",
-      "sha256": "95e895e7c331025a3642a42a6a79744aa35417fc9437b87c3c4838c33bbe5e84",
-      "triangles": 484,
-      "bytes": 36148
+      "sha256": "59c692af249d016bb28b27e0449b0618ddc35dd93351d2a2f611aa2d2faaee6a",
+      "triangles": 112,
+      "bytes": 11804
     },
     {
       "id": "canopy.straight",

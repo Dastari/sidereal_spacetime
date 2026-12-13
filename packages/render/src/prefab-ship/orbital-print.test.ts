@@ -271,3 +271,20 @@ it("fits short C glass without extending the room header or poster", () => {
   expect(face.width / face.height).toBeGreaterThan(1.3);
   expect(face.z + face.height / 2).toBeLessThan(1.1 + 0.1875);
 });
+
+it("fits the shortened cabin bezel without crossing the hull shoe and retains its logical mounting key", () => {
+  const p = plan();
+  const onWall = (objects: { object: string; piece: string }[]) =>
+    orbitalPrints(doc, p, "deck", () => 1, objects).filter(
+      (r) => r.room === "q1" && r.x === 7.87 && r.y > 9,
+    );
+  const marks = onWall([]);
+  expect(marks).toHaveLength(1);
+  expect(marks[0].y).toBe(9.3125);
+  expect(marks[0].width).toBe(0.625 * 0.625);
+  expect(
+    onWall([
+      { object: "wall:q1:8,9.5:2", piece: "prop.props_quarters.poster_planet" },
+    ]),
+  ).toEqual([]);
+});

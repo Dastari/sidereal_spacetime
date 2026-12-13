@@ -49,6 +49,7 @@ export function printVertices(d: Transfer, origin: readonly [number, number]) {
 type Rail = Pick<Transfer, "nx" | "ny" | "x" | "y" | "z"> & {
   inset: number;
   displayHeight?: number;
+  faceLength?: number;
   low: boolean;
   room: string;
 };
@@ -101,7 +102,11 @@ export function orbitalPrints(
       row.clipPlanes?.every(
         ([x, y]) => Number.isInteger(x) && Number.isInteger(y),
       );
-    if ((!corner && length !== 1 && length !== 2) || a[0] * b[0] !== 0)
+    const shortened = !belt && length > 0 && length < 1;
+    if (
+      (!corner && !shortened && length !== 1 && length !== 2) ||
+      a[0] * b[0] !== 0
+    )
       continue;
     const nx = b[0] / length,
       ny = -a[0] / length;
@@ -129,7 +134,7 @@ export function orbitalPrints(
     }
     // Short C partitions retain their authored bezel. They cannot carry a
     // header or extend a neighbouring full-height run.
-    const low = c[2] < 1.5;
+    const low = c[2] < 1.5 || shortened;
     if (
       !signs ||
       (low && (row.piece !== "wall.straight.c" || c[2] < 1)) ||
@@ -137,13 +142,14 @@ export function orbitalPrints(
     )
       continue;
     for (const s of belt ? [-1] : [-1, 1]) {
-      for (let i = 0; i < Math.floor(length); i++) {
+      for (let i = 0; i < (shortened ? 1 : Math.floor(length)); i++) {
         const shift =
           corner && (!Number.isInteger(a[3]) || !Number.isInteger(b[3]))
             ? length - 1
             : 0;
-        const x = a[3] - ny * (i + 0.5 + shift),
-          y = b[3] + nx * (i + 0.5 + shift);
+        const centre = shortened ? length / 2 : i + 0.5 + shift;
+        const x = a[3] - ny * centre,
+          y = b[3] + nx * centre;
         if (
           corner &&
           row.clipPlanes?.some(
@@ -180,7 +186,8 @@ export function orbitalPrints(
           ny: ny * s,
           // Only the C partition contains the square instrument bezel.
           displayHeight:
-            row.piece === "wall.straight.c" && length === 1 ? c[2] : undefined,
+            row.piece === "wall.straight.c" && length <= 1 ? c[2] : undefined,
+          faceLength: length,
           inset: belt ? 0.254 : 0.13 * Math.hypot(a[1], b[1]),
         };
         if (low) lowBezels.push(rail);
@@ -203,7 +210,9 @@ export function orbitalPrints(
     const room = rooms.get(r.room);
     const { x, y, nx, ny, inset } = r;
     const turn = nx === 1 ? 0 : ny === 1 ? 1 : nx === -1 ? 2 : 3;
-    const key = `wall:${r.room}:${x},${y}:${turn}`;
+    const sx = ny ? Math.floor(x) + 0.5 : x;
+    const sy = nx ? Math.floor(y) + 0.5 : y;
+    const key = `wall:${r.room}:${sx},${sy}:${turn}`;
     const vacant =
       !occupied.has(key) &&
       !doc.logic?.devices.some(
@@ -241,7 +250,7 @@ export function orbitalPrints(
           z: r.z - r.displayHeight * (1 - 0.8875 / 1.75),
           nx,
           ny,
-          width: 0.625,
+          width: 0.625 * (r.faceLength ?? 1),
           height: (r.displayHeight * 0.68) / 1.75,
         });
     }

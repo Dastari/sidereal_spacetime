@@ -13,6 +13,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
+import { wallSockets } from "@sidereal/sim/authored-template-plan";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
 import {
   fittedObjectMatrix,
@@ -150,6 +151,7 @@ export function orbitalWalls(
       blocked.push([x - 0.8, y - 0.8, x + 0.8, y + 0.8]);
     }
 
+  const { spans } = wallSockets(interior);
   const candidates: Slot[] = [];
   for (const wall of [...interior.exteriorWalls, ...interior.partitions]) {
     if (wall.type !== "wall.full") continue;
@@ -196,16 +198,20 @@ export function orbitalWalls(
                 y + ny * 0.55 >= t &&
                 y + ny * 0.55 <= b,
           );
+      // Place equipment on the remaining face, with room for its connector.
+      // Keep the logical socket key stable when the adjacent wall changes.
+      const { start, end } = spans.get(wall) ?? { start: 0, end: 0 };
+      const shift = (start - end) / 2;
       candidates.push({
         bedside,
         room,
         type: palette.type,
         seed: palette.seed,
-        x,
-        y,
+        x: x + shift * Math.sign(b[0] - a[0]),
+        y: y + shift * Math.sign(b[1] - a[1]),
         turn,
         inset,
-        width: straight ? 0.91 : 0.44,
+        width: Math.min(straight ? 0.91 : 0.44, 0.94 - start - end),
         // Keep even reinforced partitions inside the same furniture setback.
         depth: Math.min(0.2, (wall.exterior ? 0.45 : 0.33) - inset),
         key,

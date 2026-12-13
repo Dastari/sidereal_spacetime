@@ -325,16 +325,15 @@ def header():
 
 
 def stanchion():
+    """Closed quarter-metre universal connector. Side faces are snap planes."""
     part = Block("post.normal", 1.75)
     p = part.panel
-    p("secondary", -0.105, 0, 0.21, 1.75, -0.102, 0.102, 0.016)
-    for s in (-1, 1):
-        p("trim", -0.093, 0.12, 0.186, 1.48, s * 0.10, s * 0.113, 0.02)
-        p("primary", -0.068, 0.19, 0.136, 1.10, s * 0.11, s * 0.119, 0.019)
-        p("dark", -0.062, 1.32, 0.124, 0.24, s * 0.11, s * 0.121, 0.018)
-        p("emit_b", -0.035, 1.36, 0.07, 0.15, s * 0.12, s * 0.125, 0.011)
-    for z in (0, 1.614):
-        p("trim", -0.125, z, 0.25, 0.136, -0.125, 0.125, 0.021)
+    # Continuous flat sockets on all four sides. A through wall or tee can
+    # meet any face without sliding underneath a flared foot or a faceplate.
+    p("secondary", -0.125, 0, 0.25, 1.584, -0.125, 0.125, 0)
+    p("trim", -0.125, 1.584, 0.25, 0.144, -0.125, 0.125, 0)
+    p("metal", -0.109, -0.109, 0.218, 0.218, 1.728 / 1.75, 1.746 / 1.75, 0.021, top=True)
+    p("dark", -0.052, -0.018, 0.104, 0.036, 1.746 / 1.75, 1, 0.008, top=True)
     return part
 
 
