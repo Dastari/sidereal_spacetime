@@ -409,6 +409,8 @@ export async function buildAuthoredTemplateView(
                 ),
             assetLighting: lighting,
             themed: true,
+            reuseSources: true,
+            parent,
             transformGeometry: (row, geometry, transform) => {
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {

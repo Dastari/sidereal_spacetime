@@ -12,7 +12,7 @@ import {
   estimateShipSystems,
 } from "./ship-systems-budget";
 import { systemsDesignSource } from "./systems-design-source";
-import { openSystemsDesign } from "./systems-design";
+import type { openSystemsDesign } from "./systems-design";
 function engineName(sourceId: string) {
   const d = LAB_FLIGHT_ACTUATORS.find((d) => d.id === sourceId);
   if (!d) return "Engine";
@@ -34,6 +34,7 @@ export function openShipSystemsService(
     pending = "",
     error = "";
   let inspection: ReturnType<typeof openSystemsDesign> | undefined;
+  let inspectionLoading = false;
   let inspectionJson: string | undefined;
   let inspectionShip: string | undefined;
   let state: ShipSystemsState = {
@@ -180,23 +181,31 @@ export function openShipSystemsService(
     inspect: () => {
       const { instance } = context();
       const source = systemsDesignSource(instance?.documentJson);
-      if (!ready || !source || inspection) return;
-      try {
-        inspectionJson = instance?.documentJson;
-        inspectionShip = instance?.id;
-        inspection = openSystemsDesign(
-          source,
-          closeInspection,
-          callbacks.canvas() ?? undefined,
-          (message) => {
-            error = message;
+      if (!ready || !source || inspection || inspectionLoading) return;
+      inspectionLoading = true;
+      inspectionJson = instance?.documentJson;
+      inspectionShip = instance?.id;
+      void import("./systems-design")
+        .then(({ openSystemsDesign }) => {
+          inspectionLoading = false;
+          if (disposed || inspection) return;
+          inspection = openSystemsDesign(
+            source,
+            closeInspection,
+            callbacks.canvas() ?? undefined,
+            (message) => {
+              error = message;
+              refresh();
+            },
+          );
+        })
+        .catch((e) => {
+          inspectionLoading = false;
+          if (!disposed) {
+            error = String(e);
             refresh();
-          },
-        );
-      } catch (e) {
-        error = String(e);
-        refresh();
-      }
+          }
+        });
     },
   });
   const watched = [

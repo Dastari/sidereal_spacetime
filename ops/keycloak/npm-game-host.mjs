@@ -14,7 +14,7 @@ if(old.forward_host!=='10.0.1.200'||![3000,5183].includes(old.forward_port))thro
 const backup='/data/backups/sidereal-game-before-'+Date.now()+'.sqlite';
 const db=new Database('/data/database.sqlite');await db.backup(backup);db.close();fs.chmodSync(backup,0o600);
 const access=new Access();await access.load(true);
-const row=await internal.update(access,{id:old.id,forward_scheme:'http',forward_host:'10.0.1.200',forward_port:5183,allow_websocket_upgrade:true,ssl_forced:true,caching_enabled:false});
+const row=await internal.update(access,{id:old.id,forward_scheme:'http',forward_host:'10.0.1.200',forward_port:5183,allow_websocket_upgrade:true,ssl_forced:true,http2_support:true,caching_enabled:false});
 const after=await Host.query().where('is_deleted',0);
 for(const previous of before.filter(h=>h.id!==old.id)){
  if(JSON.stringify(previous)!==JSON.stringify(after.find(h=>h.id===previous.id)))throw Error('Unrelated host changed: '+previous.id);

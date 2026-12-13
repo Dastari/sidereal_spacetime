@@ -47,10 +47,13 @@ export function createRenderEngine(
         stencil: true,
         useLargeWorldRendering: true,
       }),
-    webgpu: async () =>
-      (await import("./webgpu-backend")).createWebGPUEngine(
+    webgpu: async () => {
+      if (typeof navigator === "undefined" || !("gpu" in navigator))
+        return undefined;
+      return (await import("./webgpu-backend")).createWebGPUEngine(
         canvas,
         onWebGPUFailure,
-      ),
+      );
+    },
   });
 }
