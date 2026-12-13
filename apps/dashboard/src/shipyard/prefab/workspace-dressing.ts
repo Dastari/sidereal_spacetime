@@ -1,3 +1,4 @@
+import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 import { canonicalShipPrefabJson } from "@sidereal/content/ship-prefab";
 import { isPrefabConstruction } from "@sidereal/sim/prefab-construction";
 import type { SetRoomDressingOperation } from "@sidereal/sim/ship-draft-ops";
@@ -8,9 +9,11 @@ import { setRoomDressing } from "./room-dressing";
 export function workspaceDraft(
   localJson: string,
   remoteJson?: string,
+  edited?: ShipDraftExtensions,
 ): {
   documentJson: string;
   operation?: SetRoomDressingOperation;
+  replacing?: string[];
   retained?: { furnishings: number; routes: number };
 } {
   if (!remoteJson) return { documentJson: localJson };
@@ -20,12 +23,22 @@ export function workspaceDraft(
     return { documentJson: localJson };
   const before = source.prefab.document,
     after = target.prefab.document;
-  const keep =
-    before.id === after.id &&
-    !target.prefab.servicePipes &&
-    !target.prefab.furnishings;
-  if (!keep) return { documentJson: localJson };
-  const { furnishings, servicePipes } = source.prefab;
+  if (before.id !== after.id) return { documentJson: localJson };
+  const replacing: string[] = [];
+  const keepProps = !target.prefab.furnishings && !edited?.furnishings;
+  const keepRoutes = !target.prefab.servicePipes && !edited?.servicePipes;
+  const furnishings = keepProps ? source.prefab.furnishings : undefined;
+  const servicePipes = keepRoutes ? source.prefab.servicePipes : undefined;
+  if (furnishings) target.prefab.furnishings = furnishings;
+  if (servicePipes) target.prefab.servicePipes = servicePipes;
+  for (const key of ["furnishings", "servicePipes"] as const) {
+    const prior = source.prefab[key] ?? [],
+      next = target.prefab[key] ?? [];
+    if (prior.length && JSON.stringify(prior) !== JSON.stringify(next))
+      replacing.push(
+        `${key === "furnishings" ? "Furniture" : "Pipes"} · ${prior.length} → ${next.length}`,
+      );
+  }
   const retained =
     furnishings?.length || servicePipes?.length
       ? {
@@ -33,11 +46,9 @@ export function workspaceDraft(
           routes: servicePipes?.length ?? 0,
         }
       : undefined;
-  if (retained) {
-    target.prefab.furnishings = furnishings;
-    target.prefab.servicePipes = servicePipes;
-  }
   const documentJson = retained ? JSON.stringify(target) : localJson;
+  if (replacing.length) return { documentJson, retained, replacing };
+  if (!keepProps || !keepRoutes) return { documentJson, retained };
   if (
     source.prefab.catalog !== target.prefab.catalog ||
     before.authoredGameplay ||
@@ -51,8 +62,8 @@ export function workspaceDraft(
   );
   if (changed.length !== 1) return { documentJson, retained };
   const { id: roomId, dressingSeed: seed } = changed[0];
-  const edited = setRoomDressing(before, roomId, seed);
-  if (canonicalShipPrefabJson(edited) !== canonicalShipPrefabJson(after))
+  const changedRoom = setRoomDressing(before, roomId, seed);
+  if (canonicalShipPrefabJson(changedRoom) !== canonicalShipPrefabJson(after))
     return { documentJson, retained };
   const operation: SetRoomDressingOperation = {
     kind: "set_room_dressing",

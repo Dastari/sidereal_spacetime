@@ -87,6 +87,8 @@ import PlanCanvas, {
   type PlanStatus,
 } from "./PlanCanvas";
 import { PrefabLibrary } from "./PrefabLibrary";
+import { OutfitPanel } from "./OutfitPanel";
+import type { OutfitTool } from "./outfit-input";
 import type { PreviewMode } from "./PreviewPanel";
 import { PublishDialog } from "./PublishDialog";
 import { ShipPanel } from "./ShipPanel";
@@ -132,7 +134,7 @@ const LAYER_LABELS: [keyof PrefabLayers, string][] = [
   ["logic", "Logic"],
 ];
 
-const RIGHT_TABS = ["Ship", "Inspect", "Stats", "Issues"] as const;
+const RIGHT_TABS = ["Ship", "Inspect", "Outfit", "Stats", "Issues"] as const;
 type RightTab = (typeof RIGHT_TABS)[number];
 
 const cycle = <T,>(list: readonly T[], value: T, step: number) =>
@@ -207,6 +209,7 @@ function Editor({
   );
   const [selection, setSelection] = useState<PrefabSelection | null>(null);
   const [layers, setLayers] = useState<PrefabLayers>(DEFAULT_LAYERS);
+  const [outfit, setOutfit] = useState<OutfitTool>();
   const [tab, setTab] = useState<RightTab>("Ship");
   const [preview, setPreview] = useState(false);
   const [seed, setSeed] = useState(1);
@@ -342,6 +345,7 @@ function Editor({
       if (e.key === "Home") return plan.current?.fit();
       if (e.key === "+" || e.key === "=") return plan.current?.zoom(1.25);
       if (e.key === "-") return plan.current?.zoom(0.8);
+      if (tab === "Outfit") return;
       if (TOOL_BY_KEY[k] && !e.shiftKey) return setTool(TOOL_BY_KEY[k]);
       if (k === "s") return setTools({ symmetry: !tools.symmetry });
       if (k === "r") {
@@ -433,6 +437,7 @@ function Editor({
     catalog,
     selection,
     tools,
+    tab,
     keys,
     store,
     apply,
@@ -651,7 +656,10 @@ function Editor({
         </button>
         <button
           aria-pressed={preview}
-          onClick={() => setPreview((v) => !v)}
+          onClick={() => {
+            if (preview && tab === "Outfit") setTab("Ship");
+            setPreview((v) => !v);
+          }}
           title="Edit in 3D"
           data-preview-toggle
         >
@@ -695,9 +703,9 @@ function Editor({
         </button>
         <button
           disabled={copiedDeck === draft}
-          title="Copy this deck’s hull, rooms and partitions to the top. Check roof clearance manually."
+          title="Copy this deck’s hull, rooms, partitions, props and routes to the top. Check roof clearance manually."
           onClick={() => {
-            storeCommit("Copy deck", copiedDeck);
+            if (!storeCommit("Copy deck", copiedDeck, deck)) return;
             switchDeck(topDeck(copiedDeck));
           }}
         >
@@ -759,6 +767,8 @@ function Editor({
               }
             >
               <PreviewPanel
+                extensions={store.extensions}
+                outfit={tab === "Outfit" ? outfit : undefined}
                 seed={seed}
                 setSeed={setSeed}
                 draft={draft}
@@ -804,7 +814,14 @@ function Editor({
                 key={t}
                 role="tab"
                 aria-selected={tab === t}
-                onClick={() => setTab(t)}
+                onClick={() => {
+                  setTab(t);
+                  if (t === "Outfit") {
+                    setSelection(null);
+                    setPreview(true);
+                    setPreviewMode("deck");
+                  }
+                }}
               >
                 {t}
                 {t === "Issues" && issues.length > 0 && (
@@ -813,6 +830,17 @@ function Editor({
               </button>
             ))}
           </div>
+          {tab === "Outfit" && (
+            <OutfitPanel
+              key={draft.id + ":" + deck}
+              doc={draft}
+              extensions={store.extensions}
+              deck={deck}
+              catalog={catalog}
+              commit={store.outfit}
+              onTool={setOutfit}
+            />
+          )}
           {tab === "Ship" && (
             <ShipPanel
               doc={draft}
@@ -866,6 +894,7 @@ function Editor({
       </footer>
       {publishing && !multi && (
         <PublishDialog
+          extensions={store.extensions}
           doc={draft}
           catalog={catalog}
           commit={storeCommit}

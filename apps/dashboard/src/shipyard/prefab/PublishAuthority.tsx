@@ -88,8 +88,13 @@ export default function PublishAuthority({
     : [];
   const remote = drafts.find((d) => d.id === publication.draftId);
   const draft = useMemo(
-    () => workspaceDraft(publication.documentJson, remote?.documentJson),
-    [publication.documentJson, remote?.documentJson],
+    () =>
+      workspaceDraft(
+        publication.documentJson,
+        remote?.documentJson,
+        publication.edited,
+      ),
+    [publication.documentJson, remote?.documentJson, publication.edited],
   );
   const allowed = (cap: string) =>
     status === "ready" &&
@@ -229,6 +234,12 @@ export default function PublishAuthority({
           : ", not yet in this workspace"}
         .
       </p>
+      {draft.replacing && (
+        <p role="alert">
+          Saving replaces these workspace lists with this draft’s contents.{" "}
+          {draft.replacing.join(" · ")}
+        </p>
+      )}
       {draft.retained && (
         <p className="layout-note">
           Includes {draft.retained.furnishings} installed furnishings and{" "}

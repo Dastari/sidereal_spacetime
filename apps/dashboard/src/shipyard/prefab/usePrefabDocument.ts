@@ -7,7 +7,6 @@ import { EDITABLE_PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import {
   SHIP_PREFAB_LIMITS,
   blankShipPrefab,
-  parseShipPrefabJson,
   readShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -22,12 +21,20 @@ import {
   type History,
 } from "./history";
 
+import {
+  readExtensions,
+  importDraft,
+  exportDraft,
+  updateSnapshot,
+  type DraftSnapshot,
+} from "./outfitting";
+import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 type Doc = ShipPrefabDocumentV1;
 
 export const DRAFT_PREFIX = "sidereal.prefab.draft.v1:";
 const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 
-export interface DraftRecord {
+export interface DraftRecord extends DraftSnapshot {
   schema: "sidereal.prefab-draft.v1";
   savedAt: string;
   doc: Doc;
@@ -76,7 +83,12 @@ export function readDraftRecord(raw: string | null): DraftRecord | null {
     } catch {
       /* Keep the saved bytes; validation reports what is inadmissible. */
     }
-    return { schema: r.schema, savedAt: String(r.savedAt ?? ""), doc };
+    return {
+      schema: r.schema,
+      savedAt: String(r.savedAt ?? ""),
+      doc,
+      ...(r.extensions && { extensions: readExtensions(r.extensions) }),
+    };
   } catch {
     return null;
   }
@@ -95,7 +107,7 @@ export function listDrafts(): DraftRecord[] {
   return out.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
 
-export function writeDraft(doc: Doc): string {
+export function writeDraft(doc: Doc, extensions?: ShipDraftExtensions): string {
   if (doc.authoredGameplay)
     throw Error("Authored ships are managed outside the grammar editor");
   const template = prefabById(doc.id);
@@ -112,6 +124,7 @@ export function writeDraft(doc: Doc): string {
     schema: "sidereal.prefab-draft.v1",
     savedAt,
     doc,
+    extensions,
   };
   const json = JSON.stringify(record);
   if (json.length > SHIP_PREFAB_LIMITS.bytes * 2)
@@ -162,7 +175,7 @@ function writeQuery(id: string | null, push: boolean) {
 
 export function usePrefabDocument() {
   const [drafts, setDrafts] = useState<DraftRecord[]>(() => listDrafts());
-  const [hist, setHist] = useState<History<Doc> | null>(null);
+  const [hist, setHist] = useState<History<DraftSnapshot> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("template");
   const [savedAt, setSavedAt] = useState<string>("");
   const [error, setError] = useState("");
@@ -172,13 +185,22 @@ export function usePrefabDocument() {
   const refresh = useCallback(() => setDrafts(listDrafts()), []);
 
   const openDoc = useCallback(
-    (doc: Doc, options: { push?: boolean; draftSavedAt?: string } = {}) => {
+    (
+      doc: Doc,
+      options: {
+        push?: boolean;
+        draftSavedAt?: string;
+        extensions?: ShipDraftExtensions;
+      } = {},
+    ) => {
       if (doc.authoredGameplay) {
         setError("Authored ships are managed outside the grammar editor");
         return;
       }
       loaded.current = doc;
-      setHist(createHistory(doc));
+      setHist(
+        createHistory<DraftSnapshot>({ doc, extensions: options.extensions }),
+      );
       setSaveState(options.draftSavedAt ? "saved" : "template");
       setSavedAt(options.draftSavedAt ?? "");
       setError("");
@@ -195,7 +217,12 @@ export function usePrefabDocument() {
         setError("Authored ships are managed outside the grammar editor");
         return false;
       }
-      if (draft) openDoc(draft.doc, { push, draftSavedAt: draft.savedAt });
+      if (draft)
+        openDoc(draft.doc, {
+          push,
+          draftSavedAt: draft.savedAt,
+          extensions: draft.extensions,
+        });
       else if (template) openDoc(structuredClone(template) as Doc, { push });
       else {
         setError(`No prefab or draft named ${id}`);
@@ -229,14 +256,43 @@ export function usePrefabDocument() {
   }, []);
 
   const commit = useCallback(
-    (label: string, next: Doc | ((doc: Doc) => Doc)) => {
+    (label: string, next: Doc | ((doc: Doc) => Doc), copyFrom?: number) => {
+      if (copyFrom !== undefined && hist && typeof next !== "function") {
+        try {
+          setHist(
+            applyCommand(
+              hist,
+              label,
+              updateSnapshot(hist.present, next, copyFrom),
+            ),
+          );
+          return true;
+        } catch (e) {
+          setError(String(e));
+          return false;
+        }
+      }
       setHist((h) =>
-        h && !h.present.authoredGameplay
+        h && !h.present.doc.authoredGameplay
           ? applyCommand(
               h,
               label,
-              typeof next === "function" ? next(h.present) : next,
+              updateSnapshot(
+                h.present,
+                typeof next === "function" ? next(h.present.doc) : next,
+              ),
             )
+          : h,
+      );
+      return true;
+    },
+    [hist],
+  );
+  const outfit = useCallback(
+    (label: string, extensions: ShipDraftExtensions) => {
+      setHist((h) =>
+        h
+          ? applyCommand(h, label, { doc: { ...h.present.doc }, extensions })
           : h,
       );
     },
@@ -245,13 +301,14 @@ export function usePrefabDocument() {
   const undo = useCallback(() => setHist((h) => (h ? undoHistory(h) : h)), []);
   const redo = useCallback(() => setHist((h) => (h ? redoHistory(h) : h)), []);
 
-  const doc = hist?.present ?? null;
+  const doc = hist?.present.doc ?? null;
+  const extensions = hist?.present.extensions;
 
   const saveNow = useCallback(
-    (d: Doc | null = doc) => {
+    (d: Doc | null = doc, extras = d === doc ? extensions : undefined) => {
       if (!d) return;
       try {
-        setSavedAt(writeDraft(d));
+        setSavedAt(writeDraft(d, extras));
         loaded.current = d;
         setSaveState("saved");
         setError("");
@@ -262,7 +319,7 @@ export function usePrefabDocument() {
         );
       }
     },
-    [doc],
+    [doc, extensions],
   );
 
   useEffect(() => {
@@ -334,11 +391,15 @@ export function usePrefabDocument() {
       const id = freeId(source.id);
       const name = `${source.name} copy`.slice(0, 32);
       const next: Doc = { ...structuredClone(source), id, name, revision: 1 };
-      openDoc(next);
-      saveNow(next);
+      const extras =
+        source === doc
+          ? extensions
+          : listDrafts().find((d) => d.doc.id === source.id)?.extensions;
+      openDoc(next, { extensions: extras });
+      saveNow(next, extras);
       refresh();
     },
-    [doc, freeId, openDoc, saveNow, refresh],
+    [doc, extensions, freeId, openDoc, saveNow, refresh],
   );
 
   /** Change the document id: the draft moves to the new key (templates are never touched). */
@@ -353,14 +414,16 @@ export function usePrefabDocument() {
         return `${id} is already in the library`;
       const previous = doc.id;
       const next = { ...doc, id };
-      setHist((h) => (h ? applyCommand(h, "Change id", next) : h));
+      setHist((h) =>
+        h ? applyCommand(h, "Change id", { ...h.present, doc: next }) : h,
+      );
       if (!prefabById(previous)) deleteDraftRecord(previous);
-      saveNow(next);
+      saveNow(next, extensions);
       writeQuery(id, false);
       refresh();
       return null;
     },
-    [doc, idTaken, saveNow, refresh],
+    [doc, extensions, idTaken, saveNow, refresh],
   );
 
   const deleteDraft = useCallback(
@@ -381,14 +444,20 @@ export function usePrefabDocument() {
     if (!doc) return;
     const template = prefabById(doc.id);
     if (template)
-      commit("Revert to template", structuredClone(template) as Doc);
-  }, [doc, commit]);
+      setHist((h) =>
+        h
+          ? applyCommand(h, "Revert to template", {
+              doc: structuredClone(template) as Doc,
+            })
+          : h,
+      );
+  }, [doc]);
 
   const importJson = useCallback(
     (text: string): string | null => {
-      let parsed: Doc;
+      let parsed: Doc, extras: ShipDraftExtensions | undefined;
       try {
-        parsed = parseShipPrefabJson(text);
+        ({ doc: parsed, extensions: extras } = importDraft(text));
       } catch (e) {
         return `Import refused: ${String(e instanceof Error ? e.message : e)}`;
       }
@@ -397,8 +466,8 @@ export function usePrefabDocument() {
       const next = idTaken(parsed.id)
         ? { ...parsed, id: freeId(parsed.id) }
         : parsed;
-      openDoc(next);
-      saveNow(next);
+      openDoc(next, { extensions: extras });
+      saveNow(next, extras);
       refresh();
       return next.id === parsed.id
         ? null
@@ -408,13 +477,15 @@ export function usePrefabDocument() {
   );
 
   const exportJson = useCallback(
-    () => (doc ? `${JSON.stringify(doc, null, 2)}\n` : ""),
-    [doc],
+    () => (doc ? exportDraft({ doc, extensions }) : ""),
+    [doc, extensions],
   );
 
   return {
     library,
     doc,
+    extensions,
+    outfit,
     history: hist,
     open,
     openDoc,
