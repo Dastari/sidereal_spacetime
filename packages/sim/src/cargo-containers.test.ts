@@ -796,6 +796,7 @@ describe("validateCargoTransfer", () => {
     const partitionedFrame: DeckCollisionFrame = {
       shipId: "ship-1",
       deckId: "deck-0",
+      fingerprint: "fp-partitioned",
       elevationM: 0,
       floors: [
         [
