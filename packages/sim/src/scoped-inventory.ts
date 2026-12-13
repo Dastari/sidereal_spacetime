@@ -1,10 +1,13 @@
 import {
+  definitionResolver,
+  firstInventoryPlacement,
   validateInventory,
   type GridContainer,
   type GridDefinition,
   type GridDefinitions,
   type GridItem,
 } from "./inventory";
+import { planBackpackEquip } from "./backpack-swap";
 import {
   deckLineOfSight,
   type DeckCollisionFrame,
@@ -104,6 +107,14 @@ export interface ScopedTransferRequest {
   y: number;
   rotated: boolean;
 }
+export interface ScopedEquipRequest {
+  operationId: string;
+  itemId: string;
+  expectedItemRevision: bigint;
+  sourceContainerId: string;
+  expectedSourceRevision: bigint;
+  expectedCharacterRevision: bigint;
+}
 export type ScopedInventoryErrorCode =
   | "invalid-request"
   | "invalid-state"
@@ -142,6 +153,27 @@ export interface ScopedTransferPlan {
   clearHotbarItemIds: readonly string[];
   clearCombatAim: boolean;
   destinationRoot: InventoryRootScope;
+}
+export interface ScopedEquipPlan {
+  ok: true;
+  replay: boolean;
+  receipt: TransferReceipt;
+  /** Write these changes + the receipt in ONE authoritative transaction. */
+  itemUpdates: readonly ScopedItem[];
+  containerUpdates: readonly ScopedContainer[];
+  characterUpdate?: ScopedCharacterInventory;
+  /** Incoming equipped item + post-swap nested subtree belonging to character root. */
+  equippedItemIds: readonly string[];
+  equippedContainerIds: readonly string[];
+  /** Previously equipped item + post-swap nested subtree displaced back into source cargo root (empty if none or stowed carried). */
+  displacedToSourceItemIds: readonly string[];
+  displacedToSourceContainerIds: readonly string[];
+  clearHotbarItemIds: readonly string[];
+  clearCombatAim: boolean;
+  characterRoot: InventoryRootScope;
+  sourceRoot: InventoryRootScope;
+  /** Resolved slot of the equipped item (empty string on replay). */
+  equippedSlot: string;
 }
 class Reject extends Error {
   constructor(
@@ -627,6 +659,514 @@ export function planScopedInventoryTransfer(
         destinationRoot.kind === "instance" ? movedItemIds : [],
       clearCombatAim: item.equipmentSlot === "hand",
       destinationRoot,
+    };
+  } catch (error) {
+    if (error instanceof Reject)
+      return { ok: false, error: { code: error.code, message: error.message } };
+    return {
+      ok: false,
+      error: {
+        code: "invalid-state",
+        message: "Invalid bounded inventory state",
+      },
+    };
+  }
+}
+
+const equipRequestKey = (r: ScopedEquipRequest) =>
+  JSON.stringify([
+    "scoped-inventory-equip-v1",
+    r.operationId,
+    r.itemId,
+    String(r.expectedItemRevision),
+    r.sourceContainerId,
+    String(r.expectedSourceRevision),
+    String(r.expectedCharacterRevision),
+  ]);
+
+/**
+ * Pure validated atomic equip/swap plan from a reachable ship/instance cargo container
+ * directly into an actor's equipment slot. Never spills to the floor, never leaves
+ * partial staging in pockets/backpack on failure, and enforces identical grants, reach,
+ * LOS, CAS, capacity, mass, and replay guarantees as `planScopedInventoryTransfer`.
+ */
+export function planScopedCargoEquip(
+  state: ScopedInventoryState,
+  request: ScopedEquipRequest,
+  access: InventoryActorAccess,
+  definitions: GridDefinitions,
+  liquidDensity: Readonly<Record<string, number>>,
+): ScopedEquipPlan | ScopedInventoryRejection {
+  try {
+    const resolveDef = definitionResolver(definitions);
+    const catalogue: readonly (GridDefinition | undefined)[] =
+      typeof definitions === "function"
+        ? state.items.map((i) => definitions(i))
+        : definitions;
+    demand(
+      state.items.length <= SCOPED_INVENTORY_LIMITS.items &&
+        state.containers.length <= SCOPED_INVENTORY_LIMITS.containers &&
+        catalogue.length <= SCOPED_INVENTORY_LIMITS.definitions &&
+        state.receipts.length <= SCOPED_INVENTORY_LIMITS.receipts &&
+        access.grants.length <= SCOPED_INVENTORY_LIMITS.grants,
+      "budget",
+      "Inventory working set exceeds its admission budget",
+    );
+    demand(
+      validId(request.operationId) &&
+        validId(request.itemId) &&
+        validId(request.sourceContainerId) &&
+        [
+          request.expectedItemRevision,
+          request.expectedSourceRevision,
+          request.expectedCharacterRevision,
+        ].every(validRevision),
+      "invalid-request",
+      "Invalid scoped cargo equip request",
+    );
+    demand(
+      access.admitted &&
+        access.connected &&
+        access.actorId === state.character.characterId,
+      "not-admitted",
+      "Current admitted character required",
+    );
+    demand(
+      access.supportedStanding,
+      "unsupported-pose",
+      "Finish traversal or leave the seat before equipping items from cargo",
+    );
+    demand(
+      typeof access.nowMicros === "bigint" &&
+        access.nowMicros >= 0n &&
+        point(access.interactionPointM),
+      "invalid-state",
+      "Invalid authoritative access state",
+    );
+    const items = new Map(state.items.map((i) => [i.id, i])),
+      containers = new Map(state.containers.map((c) => [c.id, c]));
+    demand(
+      items.size === state.items.length &&
+        containers.size === state.containers.length &&
+        (typeof definitions === "function" ||
+          catalogue.length === new Set(catalogue.map((d) => d?.id)).size),
+      "invalid-state",
+      "Duplicate inventory identity or definition",
+    );
+    demand(
+      state.items.every((i) => validId(i.id) && validRevision(i.revision)) &&
+        state.containers.every(
+          (c) =>
+            validId(c.id) &&
+            validRevision(c.revision) &&
+            Number.isFinite(c.maxMassKg) &&
+            c.maxMassKg >= 0,
+        ) &&
+        validRevision(state.character.revision) &&
+        Number.isFinite(state.character.carryLimitKg) &&
+        state.character.carryLimitKg >= 0 &&
+        catalogue.every(
+          (d) =>
+            !!d &&
+            validId(d.id) &&
+            Number.isInteger(d.width) &&
+            d.width > 0 &&
+            Number.isInteger(d.height) &&
+            d.height > 0 &&
+            Number.isFinite(d.massKg) &&
+            d.massKg >= 0,
+        ) &&
+        Object.values(liquidDensity).every((v) => Number.isFinite(v) && v > 0),
+      "invalid-state",
+      "Invalid inventory definition or revision",
+    );
+    const pathToRoot = (id: string): ScopedContainer[] => {
+      const result: ScopedContainer[] = [];
+      while (true) {
+        demand(
+          result.length <= SCOPED_INVENTORY_LIMITS.depth &&
+            !result.some((r) => r.id === id),
+          "inventory-invalid",
+          "Container cycle or nesting limit",
+        );
+        const c = containers.get(id);
+        demand(c, "missing-container", "Container unavailable");
+        demand(
+          c.lifecycle === "active",
+          "removed-container",
+          "Container is no longer active",
+        );
+        result.push(c);
+        if (!c.parentItemId) {
+          demand(
+            c.scope &&
+              (c.scope.kind === "character" || c.scope.kind === "instance"),
+            "invalid-state",
+            "Root container scope missing",
+          );
+          return result;
+        }
+        demand(
+          !c.scope,
+          "invalid-state",
+          "Nested container cannot override root ownership",
+        );
+        const parent = items.get(c.parentItemId);
+        demand(parent, "invalid-state", "Container parent item missing");
+        if (parent.equipmentSlot) {
+          demand(
+            parent.equippedByCharacterId === access.actorId,
+            "wrong-owner",
+            "Equipped container belongs to another character",
+          );
+          id = state.character.pocketsId;
+        } else id = parent.containerId;
+      }
+    };
+    const sourcePath = pathToRoot(request.sourceContainerId);
+    const pocketsPath = pathToRoot(state.character.pocketsId);
+    const source = sourcePath[0];
+    const sourceRoot = sourcePath[sourcePath.length - 1].scope!;
+    const characterRoot = pocketsPath[pocketsPath.length - 1].scope!;
+    demand(
+      sourceRoot.kind === "instance",
+      "wrong-owner",
+      "Use personal equip for items already in carried storage",
+    );
+    demand(
+      characterRoot.kind === "character",
+      "invalid-state",
+      "Character pockets root missing",
+    );
+    rootAccess(sourceRoot, access);
+    rootAccess(characterRoot, access);
+    demand(
+      source.kind === "grid",
+      "liquid-container",
+      "Equipping from cargo requires a solid grid container",
+    );
+
+    const key = equipRequestKey(request);
+    const priorReceipt = state.receipts.find(
+      (r) =>
+        r.actorId === access.actorId && r.operationId === request.operationId,
+    );
+    if (priorReceipt) {
+      demand(
+        priorReceipt.request === key,
+        "replay-conflict",
+        "Operation ID was used for another request",
+      );
+      return {
+        ok: true,
+        replay: true,
+        receipt: priorReceipt,
+        itemUpdates: [],
+        containerUpdates: [],
+        equippedItemIds: [],
+        equippedContainerIds: [],
+        displacedToSourceItemIds: [],
+        displacedToSourceContainerIds: [],
+        clearHotbarItemIds: [],
+        clearCombatAim: false,
+        characterRoot,
+        sourceRoot,
+        equippedSlot: "",
+      };
+    }
+
+    demand(
+      source.revision === request.expectedSourceRevision &&
+        state.character.revision === request.expectedCharacterRevision,
+      "revision-conflict",
+      "Inventory changed; refresh before retrying",
+    );
+    const incoming = items.get(request.itemId);
+    demand(incoming, "missing-item", "Item unavailable");
+    demand(
+      !incoming.equipmentSlot &&
+        incoming.containerId === request.sourceContainerId,
+      "wrong-owner",
+      "Item is not in the requested cargo container",
+    );
+    demand(
+      incoming.revision === request.expectedItemRevision,
+      "revision-conflict",
+      "Inventory changed; refresh before retrying",
+    );
+    const def = resolveDef(incoming);
+    demand(def?.equipSlot, "inventory-invalid", "Item cannot be equipped");
+    const slot = def.equipSlot;
+    demand(
+      (incoming.quantity ?? 1) === 1,
+      "inventory-invalid",
+      "Split stack before equipping",
+    );
+
+    const previous = state.items.find(
+      (i) =>
+        i.equipmentSlot === slot && i.equippedByCharacterId === access.actorId,
+    );
+
+    let plannedItems: GridItem[];
+    let previousContainerId = "";
+
+    if (slot === "back") {
+      try {
+        plannedItems = planBackpackEquip(
+          { items: state.items, containers: state.containers },
+          definitions,
+          liquidDensity,
+          state.character.pocketsId,
+          state.character.carryLimitKg,
+          incoming.id,
+          source.id,
+        );
+      } catch (error) {
+        throw new Reject(
+          "inventory-invalid",
+          error instanceof Error
+            ? error.message
+            : "Backpack swap cannot be completed safely",
+        );
+      }
+      if (previous) previousContainerId = source.id;
+    } else if (!previous) {
+      plannedItems = state.items.map((i) =>
+        i.id === incoming.id
+          ? {
+              ...i,
+              containerId: "",
+              equipmentSlot: slot,
+              x: 0,
+              y: 0,
+              rotated: false,
+            }
+          : i,
+      );
+      try {
+        validateInventory(
+          { items: plannedItems, containers: state.containers },
+          definitions,
+          liquidDensity,
+          state.character.pocketsId,
+          state.character.carryLimitKg,
+        );
+      } catch (error) {
+        throw new Reject(
+          "inventory-invalid",
+          error instanceof Error
+            ? error.message
+            : "Equip violates carry mass or nesting limits",
+        );
+      }
+    } else {
+      const equippedPack = state.items.find(
+        (i) =>
+          i.equipmentSlot === "back" &&
+          i.equippedByCharacterId === access.actorId,
+      );
+      const carriedGridIds = state.containers
+        .filter((c) => {
+          if (c.kind !== "grid" || c.lifecycle !== "active") return false;
+          if (c.id === state.character.pocketsId) return true;
+          try {
+            const p = pathToRoot(c.id);
+            return p[p.length - 1].scope?.kind === "character";
+          } catch {
+            return false;
+          }
+        })
+        .sort(
+          (a, b) =>
+            Number(b.parentItemId === equippedPack?.id) -
+              Number(a.parentItemId === equippedPack?.id) ||
+            Number(b.id === state.character.pocketsId) -
+              Number(a.id === state.character.pocketsId) ||
+            a.id.localeCompare(b.id),
+        )
+        .map((c) => c.id);
+      const candidates =
+        slot === "hand"
+          ? [...carriedGridIds, source.id]
+          : [source.id, ...carriedGridIds];
+
+      const withIncomingEquipped = state.items.map((i) =>
+        i.id === incoming.id
+          ? {
+              ...i,
+              containerId: "",
+              equipmentSlot: slot,
+              x: 0,
+              y: 0,
+              rotated: false,
+            }
+          : i,
+      );
+
+      let chosen: GridItem[] | undefined;
+      for (const candidateId of candidates) {
+        // When swapping back into the exact source container, try the vacated slot first.
+        if (candidateId === source.id) {
+          const directAttempt = withIncomingEquipped.map((i) =>
+            i.id === previous.id
+              ? {
+                  ...i,
+                  containerId: source.id,
+                  equipmentSlot: "",
+                  x: incoming.x,
+                  y: incoming.y,
+                  rotated: incoming.rotated,
+                }
+              : i,
+          );
+          try {
+            validateInventory(
+              { items: directAttempt, containers: state.containers },
+              definitions,
+              liquidDensity,
+              state.character.pocketsId,
+              state.character.carryLimitKg,
+            );
+            chosen = directAttempt;
+            previousContainerId = source.id;
+            break;
+          } catch {
+            // Fall through to firstInventoryPlacement search in source.id.
+          }
+        }
+        const location = firstInventoryPlacement(
+          { items: withIncomingEquipped, containers: state.containers },
+          definitions,
+          liquidDensity,
+          state.character.pocketsId,
+          state.character.carryLimitKg,
+          previous.id,
+          candidateId,
+        );
+        if (location) {
+          chosen = withIncomingEquipped.map((i) =>
+            i.id === previous.id ? { ...i, ...location } : i,
+          );
+          previousContainerId = candidateId;
+          break;
+        }
+      }
+      demand(
+        chosen,
+        "inventory-invalid",
+        "No room or capacity to stow the currently equipped item",
+      );
+      plannedItems = chosen;
+    }
+
+    // Collect post-swap subtrees for root membership updates without pulling transferred contents.
+    const descendPost = (rootItemId: string) => {
+      const itemIds: string[] = [];
+      const containerIds: string[] = [];
+      const walk = (id: string, depth: number) => {
+        demand(
+          depth <= SCOPED_INVENTORY_LIMITS.depth && !itemIds.includes(id),
+          "inventory-invalid",
+          "Container cycle or nesting limit",
+        );
+        itemIds.push(id);
+        for (const child of state.containers.filter(
+          (c) => c.parentItemId === id,
+        )) {
+          demand(
+            child.lifecycle === "active" && !child.scope,
+            "invalid-state",
+            "Moved nested container is inactive or overrides root ownership",
+          );
+          containerIds.push(child.id);
+          for (const member of plannedItems.filter(
+            (i) => i.containerId === child.id,
+          ))
+            walk(member.id, depth + 1);
+        }
+      };
+      walk(rootItemId, 0);
+      return { itemIds, containerIds };
+    };
+
+    const equippedSubtree = descendPost(incoming.id);
+    const displacedToSource =
+      previous && previousContainerId === source.id
+        ? descendPost(previous.id)
+        : { itemIds: [] as string[], containerIds: [] as string[] };
+
+    const itemUpdates: ScopedItem[] = [];
+    for (const next of plannedItems) {
+      const prev = items.get(next.id)!;
+      if (
+        prev.containerId === next.containerId &&
+        prev.equipmentSlot === next.equipmentSlot &&
+        prev.x === next.x &&
+        prev.y === next.y &&
+        prev.rotated === next.rotated
+      )
+        continue;
+      itemUpdates.push({
+        ...prev,
+        containerId: next.containerId,
+        equipmentSlot: next.equipmentSlot,
+        equippedByCharacterId: next.equipmentSlot ? access.actorId : undefined,
+        x: next.x,
+        y: next.y,
+        rotated: next.rotated,
+        revision: prev.revision + 1n,
+      });
+    }
+
+    const changedContainers = new Map<string, ScopedContainer>();
+    for (const c of [...sourcePath, ...pocketsPath])
+      changedContainers.set(c.id, c);
+    if (previousContainerId && previousContainerId !== source.id) {
+      for (const c of pathToRoot(previousContainerId))
+        changedContainers.set(c.id, c);
+    }
+    for (const cid of [
+      ...equippedSubtree.containerIds,
+      ...displacedToSource.containerIds,
+    ]) {
+      const c = containers.get(cid);
+      if (c) changedContainers.set(c.id, c);
+    }
+    const containerUpdates = [...changedContainers.values()].map((c) => ({
+      ...c,
+      revision: c.revision + 1n,
+    }));
+    const characterUpdate: ScopedCharacterInventory = {
+      ...state.character,
+      revision: state.character.revision + 1n,
+    };
+    const nextIncoming = itemUpdates.find((i) => i.id === incoming.id)!;
+    const receipt: TransferReceipt = {
+      actorId: access.actorId,
+      operationId: request.operationId,
+      request: key,
+      itemId: incoming.id,
+      sourceContainerId: source.id,
+      destinationContainerId: state.character.pocketsId,
+      resultingItemRevision: nextIncoming.revision,
+    };
+    return {
+      ok: true,
+      replay: false,
+      receipt,
+      itemUpdates,
+      containerUpdates,
+      characterUpdate,
+      equippedItemIds: equippedSubtree.itemIds,
+      equippedContainerIds: equippedSubtree.containerIds,
+      displacedToSourceItemIds: displacedToSource.itemIds,
+      displacedToSourceContainerIds: displacedToSource.containerIds,
+      clearHotbarItemIds: displacedToSource.itemIds,
+      clearCombatAim: previous?.equipmentSlot === "hand",
+      characterRoot,
+      sourceRoot,
+      equippedSlot: slot,
     };
   } catch (error) {
     if (error instanceof Reject)

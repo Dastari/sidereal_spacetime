@@ -29,6 +29,7 @@ import EnterAuthoredPilotReducer from "../enter_authored_pilot_reducer";
 import EnterConstructionReviewReducer from "../enter_construction_review_reducer";
 import EnterLabReducer from "../enter_lab_reducer";
 import EquipInventoryItemReducer from "../equip_inventory_item_reducer";
+import EquipScopedCargoItemReducer from "../equip_scoped_cargo_item_reducer";
 import EvaCycleAirlockReducer from "../eva_cycle_airlock_reducer";
 import EvaEmergencyReturnReducer from "../eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "../eva_service_suit_reducer";
@@ -120,6 +121,7 @@ export type EnterAuthoredPilotParams = __Infer<typeof EnterAuthoredPilotReducer>
 export type EnterConstructionReviewParams = __Infer<typeof EnterConstructionReviewReducer>;
 export type EnterLabParams = __Infer<typeof EnterLabReducer>;
 export type EquipInventoryItemParams = __Infer<typeof EquipInventoryItemReducer>;
+export type EquipScopedCargoItemParams = __Infer<typeof EquipScopedCargoItemReducer>;
 export type EvaCycleAirlockParams = __Infer<typeof EvaCycleAirlockReducer>;
 export type EvaEmergencyReturnParams = __Infer<typeof EvaEmergencyReturnReducer>;
 export type EvaServiceSuitParams = __Infer<typeof EvaServiceSuitReducer>;
