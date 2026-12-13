@@ -227,36 +227,41 @@ export function createSpaceEnvironment(
   });
   let nativeIceKit: NativePlanetKit | undefined;
   let nativeIceCache: NativePlanetCache | undefined;
-  const nativeReady = loadNativeIceKit()
-    .then((kit) => {
-      if (disposed) return;
-      nativeIceKit = kit;
-      nativeIceCache = createNativePlanetCache(kit);
-    })
-    .catch((error) => {
-      console.warn(
-        "Native ice candidate unavailable; retaining existing ice renderer",
-        error,
-      );
-    });
+  let nativeIceReady: Promise<void> | undefined;
+  function ensureNativeIceKit() {
+    if (nativeIceReady || disposed) return;
+    nativeIceReady = loadNativeIceKit()
+      .then((kit) => {
+        if (disposed) return;
+        nativeIceKit = kit;
+        nativeIceCache = createNativePlanetCache(kit);
+      })
+      .catch((error) => {
+        console.warn(
+          "Native ice candidate unavailable; retaining existing ice renderer",
+          error,
+        );
+      });
+  }
   let nativeVolcanicKit: NativePlanetKit | undefined;
   let nativeVolcanicCache:
     ReturnType<typeof createNativeVolcanicCache> | undefined;
-  const volcanicReady = loadNativeVolcanicKit()
-    .then((kit) => {
-      if (disposed) return;
-      nativeVolcanicKit = kit;
-      nativeVolcanicCache = createNativeVolcanicCache(kit);
-    })
-    .catch((error) => {
-      console.warn(
-        "Native volcanic candidate unavailable; retaining existing volcanic renderer",
-        error,
-      );
-    });
-  const ready = Promise.all([rocksReady, nativeReady, volcanicReady]).then(
-    () => undefined,
-  );
+  let nativeVolcanicReady: Promise<void> | undefined;
+  function ensureNativeVolcanicKit() {
+    if (nativeVolcanicReady || disposed) return;
+    nativeVolcanicReady = loadNativeVolcanicKit()
+      .then((kit) => {
+        if (disposed) return;
+        nativeVolcanicKit = kit;
+        nativeVolcanicCache = createNativeVolcanicCache(kit);
+      })
+      .catch((error) => {
+        console.warn(
+          "Native volcanic candidate unavailable; retaining existing volcanic renderer",
+          error,
+        );
+      });
+  }
   const rotationClock = createPlanetRotationClock();
   let rotationPaused = false;
   const visibilityRotation = () =>
@@ -410,6 +415,8 @@ export function createSpaceEnvironment(
           materials.push(gasMaterial);
           gas = globe;
         } else {
+          if (canUseNativeIce(recipe)) ensureNativeIceKit();
+          if (canUseNativeVolcanic(recipe)) ensureNativeVolcanicKit();
           const nativeIce =
             !!nativeIceKit && !!nativeIceCache && canUseNativeIce(recipe);
           const nativeVolcanic =
@@ -636,7 +643,13 @@ export function createSpaceEnvironment(
     return entry;
   }
   return {
-    ready,
+    get ready() {
+      return Promise.all([
+        rocksReady,
+        nativeIceReady,
+        nativeVolcanicReady,
+      ]).then(() => undefined);
+    },
     planetBuildSnapshot() {
       return {
         ...planetWorker.snapshot(),

@@ -58,7 +58,7 @@ async function encode(bytes, extension) {
         [constants.BROTLI_PARAM_QUALITY]: quality,
         [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
         [constants.BROTLI_PARAM_MODE]:
-          extension === ".glb" || extension === ".wasm"
+          extension === ".glb" || extension === ".wasm" || extension === ".snp"
             ? constants.BROTLI_MODE_GENERIC
             : constants.BROTLI_MODE_TEXT,
       },

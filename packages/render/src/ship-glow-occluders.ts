@@ -81,6 +81,26 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
   }
   return cursor === mesh.getTotalIndices() ? ranges : undefined;
 }
+function placementRangesEqual(
+  a: readonly GlowPlacementRange[] | undefined,
+  b: readonly GlowPlacementRange[] | undefined,
+) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i],
+      y = b[i];
+    if (
+      x.start !== y.start ||
+      x.count !== y.count ||
+      x.placementId !== y.placementId ||
+      x.sourceMeshId !== y.sourceMeshId
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Offscreen-only copies. Original surfaces, materials and picking stay untouched. */
 export function createShipGlowOccluders(
   scene: Scene,
@@ -111,7 +131,7 @@ export function createShipGlowOccluders(
       role: unknown;
       deckId: unknown;
       partId: unknown;
-      placements: string | undefined;
+      placements: readonly GlowPlacementRange[] | undefined;
       region: unknown;
       group: number;
       orientation: number;
@@ -364,9 +384,7 @@ export function createShipGlowOccluders(
         !source.isDisposed() && source.isEnabled() && source.isVisible;
       const canMerge = enabled && eligible(source);
       const geometry = source instanceof Mesh ? source.geometry : null;
-      const placements = canMerge
-        ? JSON.stringify(placementRanges(source))
-        : undefined;
+      const placements = canMerge ? placementRanges(source) : undefined;
       const previous = states.get(source),
         indices = source.isDisposed() ? 0 : source.getTotalIndices();
       if (
@@ -379,7 +397,7 @@ export function createShipGlowOccluders(
             previous.role !== source.metadata?.role ||
             previous.deckId !== source.metadata?.deckId ||
             previous.partId !== source.metadata?.partId ||
-            previous.placements !== placements ||
+            !placementRangesEqual(previous.placements, placements) ||
             previous.region !==
               source.metadata?.authoredStudy?.receiverRegion ||
             previous.group !== source.renderingGroupId ||

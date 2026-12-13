@@ -12,17 +12,19 @@ const layouts = new WeakMap<
   CanvasUI,
   ReturnType<typeof createGroundLootLayout>
 >();
-/** Include visibility and current reach in the same-frame paint/hit revision. */
-export const groundLootRevision = (rows: readonly GroundItemLabel[]) =>
-  JSON.stringify(
-    rows.map(({ id, definitionId, x, y, reachable }) => [
-      id,
-      definitionId,
-      x,
-      y,
-      reachable,
-    ]),
-  );
+/** Include visibility and current reach in the same-frame paint/hit revision.
+ * Round projected screen coordinates to integer pixels so sub-pixel drift does not
+ * bypass CanvasUI's repaint throttle and force 60-120 Hz full-screen GPU uploads. */
+export const groundLootRevision = (rows: readonly GroundItemLabel[]) => {
+  if (!rows.length) return "";
+  let out = "";
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (i > 0) out += "|";
+    out += `${r.id},${r.definitionId},${Math.round(r.x)},${Math.round(r.y)},${r.reachable ? 1 : 0}`;
+  }
+  return out;
+};
 export function dismissGroundLootMenu(ui: CanvasUI) {
   menus.delete(ui);
   if (ui.focus.startsWith("ground-menu-")) {
@@ -101,9 +103,12 @@ export function drawGroundLoot(
     c.moveTo(point.x, point.y + 12);
     c.lineTo(r.x + r.w / 2, r.y + r.h);
     c.stroke();
+    c.shadowBlur = 0;
     c.fillStyle = "rgba(2,17,37,.88)";
     c.fillRect(r.x, r.y, r.w, r.h);
+    c.shadowBlur = 6;
     c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    c.shadowBlur = 0;
     ui.text(
       d.name.toUpperCase(),
       r.x + 10,

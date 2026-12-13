@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
-import App, { type GamePresentation } from "./App";
+import type { GamePresentation } from "./App";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import { restoreGameSession, usableGameSession } from "./auth-session";
 import {
@@ -128,11 +128,13 @@ export function startCanvasClient(parent: HTMLElement) {
       game.inert = true;
       disposePreview();
     } else if (presentation) {
+      const wasHidden = entry.hidden;
       state = presentation.state;
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       game.inert = !entry.hidden;
       updatePreview();
+      if (wasHidden && entry.hidden) return;
     } else {
       state = {
         kind: "loading",
@@ -153,23 +155,31 @@ export function startCanvasClient(parent: HTMLElement) {
     presentation = next;
     update();
   };
+  let appGeneration = 0;
   const start = () => {
     if (disposed) return;
     if (ready && (development || user)) {
       running = true;
-      root.render(
-        React.createElement(App, {
-          canvasElement: game,
-          onPresentation: receive,
-          onCanvasInvalidate: invalidateEntry,
-          auth: user ? gameAuthentication(user) : undefined,
-          accountName:
-            user?.profile.preferred_username ?? "Development character",
-          onSignOut: () => void signOut(),
-        }),
-      );
+      const gen = ++appGeneration;
+      const auth = user ? gameAuthentication(user) : undefined;
+      const accountName =
+        user?.profile.preferred_username ?? "Development character";
+      void import("./App").then(({ default: App }) => {
+        if (disposed || !running || gen !== appGeneration) return;
+        root.render(
+          React.createElement(App, {
+            canvasElement: game,
+            onPresentation: receive,
+            onCanvasInvalidate: invalidateEntry,
+            auth,
+            accountName,
+            onSignOut: () => void signOut(),
+          }),
+        );
+      });
     } else if (running) {
       running = false;
+      appGeneration++;
       presentation = undefined;
       root.render(null);
     }

@@ -245,7 +245,8 @@ export async function loadConstructionInstance(
       maxX = Math.max(...vertices.map((p) => p[0])) / 32;
     const minY = Math.min(...vertices.map((p) => p[1])) / 32,
       maxY = Math.max(...vertices.map((p) => p[1])) / 32;
-    const perimeter = compileLayout(document.layout).walls.filter(
+    const compiled = compileLayout(document.layout);
+    const perimeter = compiled.walls.filter(
       (w) => w.deckId === input.deckId && w.source === "perimeter",
     );
     const isInset =
@@ -253,7 +254,7 @@ export async function loadConstructionInstance(
     const insetPlan = isInset
       ? planLayoutInsetVisuals({
           document: document.layout,
-          compiled: compileLayout(document.layout),
+          compiled,
           deckId: input.deckId,
         })
       : undefined;

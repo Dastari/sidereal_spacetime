@@ -103,20 +103,45 @@ export function bindSharedWorld(options: {
     for (const row of evaTable.iter())
       subscriptions.acceptEvaObserver(row, epoch);
   }
+  let currentAdmission: Row<"admission"> | undefined;
+  let observeQueued = false;
+  function scheduleObserve(epoch: number) {
+    if (observeQueued) return;
+    observeQueued = true;
+    queueMicrotask(() => {
+      observeQueued = false;
+      observe(epoch);
+    });
+  }
   function upsert<K extends SharedWorldTable>(
     table: K,
     row: Row<K>,
     epoch: number,
+    live = false,
   ) {
     if (!current(epoch)) return;
     if (table === "admission") {
+      currentAdmission = row as Row<"admission">;
       subscriptions.acceptObserver(row as Row<"admission">, undefined, epoch);
       observe(store.getEpoch());
-    } else if (
-      store.upsert<SharedWorldTable>(table, row, epoch) &&
-      table === "shipMotion"
-    ) {
-      observe(epoch);
+    } else {
+      let changed = false;
+      if (live)
+        store.defer(() => {
+          changed = store.upsert<SharedWorldTable>(table, row, epoch);
+        });
+      else changed = store.upsert<SharedWorldTable>(table, row, epoch);
+      if (changed && table === "shipMotion") {
+        const motion = row as Row<"shipMotion">;
+        if (
+          currentAdmission &&
+          motion.shipId === currentAdmission.shipId &&
+          motion.systemId === currentAdmission.systemId
+        ) {
+          if (live) scheduleObserve(epoch);
+          else observe(epoch);
+        }
+      }
     }
   }
   function attach<K extends SharedWorldTable>(
@@ -124,9 +149,9 @@ export function bindSharedWorld(options: {
     table: AggregateTable<Row<K>>,
     epoch: number,
   ) {
-    const insert = (_: unknown, row: Row<K>) => upsert(key, row, epoch);
+    const insert = (_: unknown, row: Row<K>) => upsert(key, row, epoch, true);
     const update = (_: unknown, _old: Row<K>, row: Row<K>) =>
-      upsert(key, row, epoch);
+      upsert(key, row, epoch, true);
     const remove = (_: unknown, row: Row<K>) => {
       if (!current(epoch)) return;
       const id =
@@ -135,8 +160,16 @@ export function bindSharedWorld(options: {
           : key.startsWith("ship")
             ? (row as Row<"shipMotion">).shipId
             : (row as Row<"bodyMotion">).bodyId;
-      if (store.remove(key, id, epoch) && key === "admission")
-        subscriptions.revoke();
+      if (key === "admission") {
+        if (store.remove(key, id, epoch)) {
+          currentAdmission = undefined;
+          subscriptions.revoke();
+        }
+      } else {
+        store.defer(() => {
+          store.remove(key, id, epoch);
+        });
+      }
     };
     table.onInsert(insert);
     table.onUpdate(update);

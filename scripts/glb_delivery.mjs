@@ -1,14 +1,16 @@
 /**
- * Exact-byte delivery for everything under `/assets/`: published runtime
- * assets (GLB, JSON, PNG, SVG, HDR) and Vite's content-hashed bundle files.
- * Decoded bytes and MIME never change; only transfer encoding and caching do.
+ * Exact-byte delivery for static public assets under `/assets/`,
+ * `/reviewed-planets/`, `/reviewed-stars/`, and `/favicon.svg`: published
+ * runtime assets (GLB, JSON, SNP, PNG, SVG, HDR) and Vite's content-hashed
+ * bundle files. Decoded bytes and MIME never change; only transfer encoding
+ * and caching do.
  *
  * - Precompressed `.br` / `.gz` sidecars (see precompress_assets.mjs) are
  *   served when the client accepts them; otherwise compressible types are
  *   gzipped on the fly and incompressible ones go out as identity.
- * - Vite bundle files directly under `/assets/` carry a content hash in their
- *   name, so they are immutable. Published runtime assets keep their plain
- *   names and revalidate with a strong sha256 ETag.
+ * - Vite bundle files directly under `/assets/` and explicitly revisioned
+ *   runtime asset directories (`rNNN`) are immutable. Plain runtime names
+ *   revalidate with a strong sha256 ETag.
  */
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -21,6 +23,7 @@ const TYPES = {
   ".glb": "model/gltf-binary",
   ".gltf": "model/gltf+json",
   ".json": "application/json",
+  ".snp": "application/octet-stream",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -43,6 +46,7 @@ export const COMPRESSIBLE = new Set([
   ".glb",
   ".gltf",
   ".json",
+  ".snp",
   ".svg",
   ".hdr",
   ".js",
@@ -55,9 +59,23 @@ export const COMPRESSIBLE = new Set([
   ".ttf",
 ]);
 const SIDECARS = new Set([".br", ".gz"]);
+const PUBLIC_ASSET_PREFIXES = [
+  "/assets/",
+  "/reviewed-planets/",
+  "/reviewed-stars/",
+];
+const isPublicAssetPath = (pathname) =>
+  pathname === "/favicon.svg" ||
+  PUBLIC_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 /** Vite names emitted bundle files `<name>-<8 char hash>.<ext>` directly under assets/. */
 const HASHED_BUNDLE =
   /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|mjs|css|wasm|map|woff2?|ttf)$/;
+/** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
+const REVISIONED_ASSET =
+  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|refit-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+const isImmutableAssetPath = (pathname) =>
+  HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
+const MAX_HASH_CACHE = 16384;
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const REVALIDATE = "no-cache";
 
@@ -121,13 +139,19 @@ export function assetDelivery(root) {
   async function digest(file, info) {
     const key = `${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
     const old = hashes.get(file);
-    if (old?.key === key) return old.promise;
+    if (old?.key === key) {
+      hashes.delete(file);
+      hashes.set(file, old);
+      return old.promise;
+    }
     const promise = (async () => {
       const hash = createHash("sha256");
       for await (const bytes of createReadStream(file)) hash.update(bytes);
       return hash.digest("hex");
     })();
-    if (hashes.size >= 4096) hashes.clear();
+    if (hashes.has(file)) hashes.delete(file);
+    else if (hashes.size >= MAX_HASH_CACHE)
+      hashes.delete(hashes.keys().next().value);
     hashes.set(file, { key, promise });
     try {
       return await promise;
@@ -144,7 +168,7 @@ export function assetDelivery(root) {
       res.writeHead(400).end();
       return;
     }
-    if (!pathname.startsWith("/assets/")) return next();
+    if (!isPublicAssetPath(pathname)) return next();
     const extension = extname(pathname).toLowerCase();
     const type = TYPES[extension];
     // Unknown types and the sidecars themselves are not part of the public surface.
@@ -201,7 +225,7 @@ export function assetDelivery(root) {
       res.setHeader("Content-Type", type);
       res.setHeader(
         "Cache-Control",
-        HASHED_BUNDLE.test(pathname) ? IMMUTABLE : REVALIDATE,
+        isImmutableAssetPath(pathname) ? IMMUTABLE : REVALIDATE,
       );
       res.setHeader("ETag", etag);
       res.setHeader("Last-Modified", new Date(modified).toUTCString());

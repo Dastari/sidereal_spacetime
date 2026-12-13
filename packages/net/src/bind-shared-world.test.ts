@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "./generated";
 import { bindSharedWorld } from "./bind-shared-world";
+import { createSharedWorldPresentation } from "./shared-world-presentation";
 import { createConnectionResources } from "./connection-resources";
 import type { AcceptedEvaObserver } from "./world-subscriptions";
 import type { SharedAdmission, SharedShipMotion } from "./shared-world-store";
@@ -349,5 +350,29 @@ it("hydrates EVA received before admission and ignores old-epoch EVA callbacks a
   f.db.ownEvaBody.put(eva(8000, 99n, 100n));
   expect(f.subscriptions.getState().running).toBe(false);
   expect(f.subscriptions.getState().desiredCell).toBeUndefined();
+  f.dispose();
+});
+it("coalesces a 50-ship live tick into a single store and presentation flush without remote observe storms", async () => {
+  const f = fixture(true);
+  const presentation = createSharedWorldPresentation();
+  presentation.select(f.store);
+  await flush();
+  const acceptSpy = vi.spyOn(f.subscriptions, "acceptObserver");
+  const srcFlushes = vi.fn();
+  const presFlushes = vi.fn();
+  f.store.subscribe(srcFlushes);
+  presentation.store.subscribe(presFlushes);
+  for (let i = 1; i <= 50; i++) {
+    f.db.visibleShipMotion.put({
+      ...motion(i * 10, 2n),
+      shipId: `remote-${i}`,
+    });
+  }
+  await flush();
+  expect(srcFlushes).toHaveBeenCalledTimes(1);
+  expect(presFlushes).toHaveBeenCalledTimes(1);
+  expect(acceptSpy).not.toHaveBeenCalled();
+  expect(presentation.store.getSnapshot().shipMotion).toHaveLength(51);
+  presentation.dispose();
   f.dispose();
 });
