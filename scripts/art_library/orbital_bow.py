@@ -1,6 +1,5 @@
 """Reusable Orbital bridge and bow pieces in the native normalized facade socket."""
 
-
 # All bridge sockets share these normalized heights, including corner keys.
 SILL = 0.43
 CROWN = 0.94
@@ -51,6 +50,44 @@ def _glass(Block):
     return part
 
 
+def _lining(Block, style):
+    part = Block("bow." + style)
+    p = part.panel
+    # Inboard crash pad with an inset flight repeater. Keep the glazing clear
+    # and the full module behind the 250 mm cabin setback, including the lip.
+    p("secondary", 0, 0.105, 1, 0.30, -0.169, -0.202, 0)
+    p("primary", 0.024, 0.167, 0.952, 0.227, -0.196, -0.22, 0.031, 0.012)
+    p("dark", 0.104, 0.195, 0.766, 0.171, -0.215, -0.231, 0.012)
+    p("trim", 0.123, 0.209, 0.73, 0.143, -0.228, -0.236, 0)
+    p("metal", 0.036, 0.373, 0.926, 0.026, -0.211, -0.249, 0)
+    if style == "repeater":
+        p("emit_a@low", 0.148, 0.318, 0.385, 0.016, -0.234, -0.24, 0)
+        for i, w in enumerate((0.206, 0.284, 0.15)):
+            p(
+                "trace." + str(i % 2),
+                0.149,
+                0.231 + i * 0.026,
+                w,
+                0.013,
+                -0.234,
+                -0.241,
+                0,
+            )
+        for i, h in enumerate((0.049, 0.073, 0.033, 0.087)):
+            p("emit_a@low", 0.591 + i * 0.061, 0.231, 0.04, h, -0.234, -0.24, 0)
+    elif style == "demister":
+        for i in range(4):
+            p("secondary", 0.149, 0.219 + i * 0.034, 0.482, 0.019, -0.234, -0.242, 0)
+        p("metal", 0.694, 0.233, 0.115, 0.093, -0.233, -0.244, 0.006, 0)
+        p("dark", 0.721, 0.256, 0.066, 0.055, -0.242, -0.246, 0)
+    else:
+        p("secondary", 0.144, 0.22, 0.686, 0.124, -0.231, -0.241, 0.012, 0)
+        p("trim", 0.197, 0.245, 0.212, 0.069, -0.239, -0.244, 0)
+        p("emit_b", 0.212, 0.264, 0.164, 0.031, -0.242, -0.247, 0)
+        p("primary", 0.488, 0.241, 0.294, 0.079, -0.24, -0.249, 0.008, 0)
+    return part
+
+
 def _joint(Block):
     # At a turn the tangent changes, but both sockets share this bisecting key.
     part = Block("bow.joint")
@@ -88,4 +125,6 @@ def _armor(Block):
 
 
 def bow(Block):
-    return [_glass(Block), _joint(Block), _armor(Block)]
+    return [_glass(Block), _joint(Block), _armor(Block)] + [
+        _lining(Block, k) for k in ("repeater", "demister", "access")
+    ]

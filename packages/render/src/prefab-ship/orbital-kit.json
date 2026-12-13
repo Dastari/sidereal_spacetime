@@ -1,6 +1,6 @@
 {
-  "bytes": 8347595,
-  "sha256": "c901f317722b658b4e5c0d09ca37c1daee304408f5149f4e30692310feff7cbe",
+  "bytes": 8354905,
+  "sha256": "f7ff144d6146f81d8b46e976c0cbd00599ee6798944f912bd31869ef206a8244",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -733,6 +733,24 @@
       "sha256": "c7b16f063971deaf2e43317148d1cfb678b7be844b4541647b554cdeebd9cb89",
       "triangles": 584,
       "bytes": 46312
+    },
+    {
+      "id": "bow.repeater",
+      "sha256": "053ddb57db505e3dc539dd0247b98c8bfa3bffa3b536113df9943b82c9ccc2ff",
+      "triangles": 220,
+      "bytes": 24004
+    },
+    {
+      "id": "bow.demister",
+      "sha256": "c493dc211764482df2c31696da43662c7eb9c3f469a5350bb52f90dc3321b811",
+      "triangles": 212,
+      "bytes": 20488
+    },
+    {
+      "id": "bow.access",
+      "sha256": "2ecb0e1e1376621c6900e06d83a23682883f38f4bfdeee557f1014b40b470ed4",
+      "triangles": 204,
+      "bytes": 20716
     },
     {
       "id": "upper.light",

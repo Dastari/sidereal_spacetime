@@ -54,6 +54,25 @@ describe("Orbital bow tiles", () => {
       expect(y).toBeCloseTo(10);
     }
   });
+  it("keys each inboard fitting to its own raked pane and omits them in flight", () => {
+    const { doc, plan } = study("fed.m.crest");
+    const lining = ["bow.repeater", "bow.demister", "bow.access"];
+    const all = new Map(pieces);
+    for (const id of lining) all.set(id, true);
+    applyOrbitalBow(doc, plan, all);
+    const fittings = plan.instances.filter((row) => lining.includes(row.piece));
+    expect(fittings).toHaveLength(14);
+    expect(new Set(fittings.map((r) => r.piece))).toEqual(new Set(lining));
+    expect(new Set(fittings.map((r) => r.object)).size).toBe(fittings.length);
+    for (const f of fittings) {
+      expect(f.view).toBe("deck");
+      const pane = plan.instances.find(
+        (r) => r.object + ":lining" === f.object,
+      );
+      expect(pane?.piece).toBe("bow.glass");
+      expect(pane?.matrix).toEqual(f.matrix);
+    }
+  });
   it("preserves the keel, pitch and clipping of Wren's forward plates", () => {
     const { doc, plan } = study("fed.s.wren");
     const pitched = plan.instances.filter(

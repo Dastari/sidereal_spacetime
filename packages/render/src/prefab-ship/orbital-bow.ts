@@ -66,22 +66,26 @@ export function applyOrbitalBow(
       const runs = canopySegments(projecting, loop);
       if (!runs.length) continue;
       const place = (piece: string, centre: Pt, u: Pt, width: number) => {
-        const add = (view: AuthoredTemplateInstance["view"], top: number) =>
-          additions.push({
-            object: `${volume.id}:orbital-bow:${additions.length}:${view}`,
-            piece,
-            view,
-            region: volume.id,
-            role: piece === "bow.glass" ? "glass" : "hull",
-            matrix: [
-              [u[0] * width, u[1], 0, centre[0] - (u[0] * width) / 2],
-              [u[1] * width, -u[0], 0, centre[1] - (u[1] * width) / 2],
-              [0, 0, top - base, base],
-              [0, 0, 0, 1],
-            ],
-          });
-        if (split) add("deck", cut);
-        add(split ? "flight" : "both", roof);
+        const panel = (
+          view: AuthoredTemplateInstance["view"],
+          top: number,
+        ): AuthoredTemplateInstance => ({
+          object: `${volume.id}:orbital-bow:${additions.length}:${view}`,
+          piece,
+          view,
+          region: volume.id,
+          role: piece === "bow.glass" ? "glass" : "hull",
+          matrix: [
+            [u[0] * width, u[1], 0, centre[0] - (u[0] * width) / 2],
+            [u[1] * width, -u[0], 0, centre[1] - (u[1] * width) / 2],
+            [0, 0, top - base, base],
+            [0, 0, 0, 1],
+          ],
+        });
+        const deck = split ? panel("deck", cut) : undefined;
+        if (deck) additions.push(deck);
+        additions.push(panel(split ? "flight" : "both", roof));
+        return deck;
       };
       // Share the run equally. A short final sliver would compress a complete pane.
       for (const [a, b] of runs) {
@@ -91,7 +95,25 @@ export function applyOrbitalBow(
         const width = length / count;
         for (let i = 0; i < count; i++) {
           const t = (i + 0.5) * width;
-          place("bow.glass", [a[0] + u[0] * t, a[1] + u[1] * t], u, width);
+          const centre: Pt = [a[0] + u[0] * t, a[1] + u[1] * t];
+          const pane = place("bow.glass", centre, u, width);
+          // The lining borrows the exact cutaway pane transform, including
+          // the bridge rake. Omit concealed hardware in flight and on remote hulls.
+          if (!pane) continue;
+          const edge = Math.min(i, count - 1 - i);
+          const lining =
+            count <= 2 || edge % 3 === 1
+              ? "bow.repeater"
+              : edge % 3 === 0
+                ? "bow.demister"
+                : "bow.access";
+          if (pieces.has(lining))
+            additions.push({
+              ...pane,
+              object: pane.object + ":lining",
+              role: "hull",
+              piece: lining,
+            });
         }
       }
       // Only changes of heading need a keystone. Straight seams already have paired jambs.
