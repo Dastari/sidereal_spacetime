@@ -1304,7 +1304,8 @@ async function buildWorld(
     // EVA: the top-down camera follows the body, not the ship centre.
     const actorBlend = evaCamera
       ? 1
-      : blend * deckCameraActorWeight(displayedZoom, initialDeckZoom);
+      : blend *
+        deckCameraActorWeight(displayedZoom, initialDeckZoom, !!reviewDeck);
     const targetLocalX =
       (constructionFrame?.centerX ?? 0) * (1 - actorBlend) +
       avatar.position.x * actorBlend;
