@@ -1855,6 +1855,26 @@ export type OwnStations = __Infer<typeof OwnStations>;
 export const OwnSystemMaps = __t.object("OwnSystemMaps", {});
 export type OwnSystemMaps = __Infer<typeof OwnSystemMaps>;
 
+export const OwnTractorBeamLinkStatus = __t.object("OwnTractorBeamLinkStatus", {
+  characterId: __t.string(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  targetKind: __t.string(),
+  targetId: __t.string(),
+  holdX: __t.f64(),
+  holdY: __t.f64(),
+  holdZ: __t.f64(),
+  holdRotation: __t.f64(),
+  active: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type OwnTractorBeamLinkStatus = __Infer<typeof OwnTractorBeamLinkStatus>;
+
+export const OwnTractorBeamLinks = __t.object("OwnTractorBeamLinks", {});
+export type OwnTractorBeamLinks = __Infer<typeof OwnTractorBeamLinks>;
+
 export const OwnWorldAdmission = __t.object("OwnWorldAdmission", {});
 export type OwnWorldAdmission = __Infer<typeof OwnWorldAdmission>;
 
@@ -1961,6 +1981,32 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
   linkedMicros: __t.u64(),
 });
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
+
+export const SalvageContainer = __t.object("SalvageContainer", {
+  id: __t.string(),
+  kind: __t.string(),
+  sourceId: __t.string(),
+  sourceName: __t.string(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  containerId: __t.string(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type SalvageContainer = __Infer<typeof SalvageContainer>;
+
+export const SalvageReceipt = __t.object("SalvageReceipt", {
+  key: __t.string(),
+  characterId: __t.string(),
+  requestJson: __t.string(),
+  revision: __t.u64(),
+});
+export type SalvageReceipt = __Infer<typeof SalvageReceipt>;
 
 export const ScopedCargoContainerStatus = __t.object("ScopedCargoContainerStatus", {
   capacityLitres: __t.f64(),
@@ -2642,6 +2688,32 @@ export const SystemZone = __t.object("SystemZone", {
 });
 export type SystemZone = __Infer<typeof SystemZone>;
 
+export const TractorBeamLink = __t.object("TractorBeamLink", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  targetKind: __t.string(),
+  targetId: __t.string(),
+  holdX: __t.f64(),
+  holdY: __t.f64(),
+  holdZ: __t.f64(),
+  holdRotation: __t.f64(),
+  active: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type TractorBeamLink = __Infer<typeof TractorBeamLink>;
+
+export const TractorBeamReceipt = __t.object("TractorBeamReceipt", {
+  key: __t.string(),
+  characterId: __t.string(),
+  requestJson: __t.string(),
+  revision: __t.u64(),
+});
+export type TractorBeamReceipt = __Infer<typeof TractorBeamReceipt>;
+
 export const VisibleActuatorExhaust = __t.object("VisibleActuatorExhaust", {});
 export type VisibleActuatorExhaust = __Infer<typeof VisibleActuatorExhaust>;
 
@@ -2787,6 +2859,39 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
 
+export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainerStatus", {
+  id: __t.string(),
+  kind: __t.string(),
+  sourceName: __t.string(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  containerId: __t.string(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
+
+export const VisibleSalvageContainers = __t.object("VisibleSalvageContainers", {});
+export type VisibleSalvageContainers = __Infer<typeof VisibleSalvageContainers>;
+
+export const VisibleSalvageItemStatus = __t.object("VisibleSalvageItemStatus", {
+  id: __t.string(),
+  salvageId: __t.string(),
+  containerId: __t.string(),
+  definitionId: __t.string(),
+  x: __t.i32(),
+  y: __t.i32(),
+  rotated: __t.bool(),
+  quantity: __t.u32(),
+});
+export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
+
+export const VisibleSalvageItems = __t.object("VisibleSalvageItems", {});
+export type VisibleSalvageItems = __Infer<typeof VisibleSalvageItems>;
+
 export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
@@ -2813,6 +2918,26 @@ export type VisibleShipMotion = __Infer<typeof VisibleShipMotion>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleTractorBeamLinkStatus = __t.object("VisibleTractorBeamLinkStatus", {
+  characterId: __t.string(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  targetKind: __t.string(),
+  targetId: __t.string(),
+  holdX: __t.f64(),
+  holdY: __t.f64(),
+  holdZ: __t.f64(),
+  holdRotation: __t.f64(),
+  active: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type VisibleTractorBeamLinkStatus = __Infer<typeof VisibleTractorBeamLinkStatus>;
+
+export const VisibleTractorBeamLinks = __t.object("VisibleTractorBeamLinks", {});
+export type VisibleTractorBeamLinks = __Infer<typeof VisibleTractorBeamLinks>;
 
 export const WayfarerLiquidReceipt = __t.object("WayfarerLiquidReceipt", {
   id: __t.string(),
