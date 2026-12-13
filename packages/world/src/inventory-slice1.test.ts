@@ -758,7 +758,9 @@ describe("Slice 1 Part 3: consumables and liquid transfer", () => {
     });
     expect(f.db.characterVitals.characterId.find(ownerId).health).toBe(80);
     expect(f.db.inventoryItem.id.find(medkit.id).quantity).toBe(1);
-    expect(f.db.constructionFlightDirty.shipId.find(s.ownerShipId)).toBeTruthy();
+    expect(
+      f.db.constructionFlightDirty.shipId.find(s.ownerShipId),
+    ).toBeTruthy();
 
     // Power cell refuses mid-reload weapon
     f.db.weaponEnergy.insert({

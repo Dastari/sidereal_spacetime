@@ -17,7 +17,10 @@ import {
   markShipFlightDirty,
 } from "./construction-flight-dirty";
 import { transaction } from "./inventory";
-import { qualifyCargoAccessPoint, resolveCargoAccess } from "./scoped-inventory";
+import {
+  qualifyCargoAccessPoint,
+  resolveCargoAccess,
+} from "./scoped-inventory";
 import { readCargo } from "./scoped-inventory-authority";
 
 type Context = Parameters<typeof transaction>[0];
@@ -180,7 +183,8 @@ export function transferLiquid(ctx: Context, args: TransferLiquidArgs) {
       reader.itemsForRoot(root),
       SCOPED_INVENTORY_LIMITS.items - items.length,
     );
-    if (!cs || !its) fail("budget: Complete inventory tree exceeds work budget");
+    if (!cs || !its)
+      fail("budget: Complete inventory tree exceeds work budget");
     const rootRow = cs.find((c) => c.id === root && !c.parentItemId && c.scope);
     if (!rootRow || rootRow.lifecycle !== "active")
       fail("invalid-state: Root membership is inconsistent");

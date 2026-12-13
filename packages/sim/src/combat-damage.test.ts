@@ -101,9 +101,9 @@ describe("character health", () => {
     expect(topped.vitals.health).toBe(CHARACTER_MAX_HEALTH);
     expect(topped.applied).toBeCloseTo(16);
     // Rejects already full, dead, and non-positive amounts
-    expect(() => healCharacter(topped.vitals, 10, S + REGEN_DELAY_MICROS + 2n * S)).toThrow(
-      /full/,
-    );
+    expect(() =>
+      healCharacter(topped.vitals, 10, S + REGEN_DELAY_MICROS + 2n * S),
+    ).toThrow(/full/);
     const dead = hitCharacter(freshVitals(0n), 200, S).vitals;
     expect(() => healCharacter(dead, 50, 2n * S)).toThrow(/dead/);
     for (const amount of [0, -5, NaN, Infinity])
