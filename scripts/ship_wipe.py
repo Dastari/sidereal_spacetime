@@ -31,14 +31,14 @@ WIPED_SHIP_TABLES = [
     'construction_flight_damage_event', 'ship_component_damage', 'ship_power_device', 'ship_power_installation', 'ship_power_state', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',
     'construction_pilot_seat', 'actuator_output', 'space_body',
     'legacy_body_alias', 'ship_zone_state', 'pilot_layout_receipt', 'construction_door',
-    'construction_airlock', 'construction_native_pressure', 'construction_atmosphere',
+    'construction_airlock', 'construction_native_pressure', 'construction_atmosphere', 'prefab_compartment_atmosphere',
     'construction_stair_link', 'construction_stair_walk', 'construction_stair_reservation',
     'construction_traversal_link', 'construction_traversal', 'construction_traversal_reservation',
     'ship_logic_state', 'ship_logic_timer',
     'construction_interaction_binding', 'interaction_object', 'couch_seat',
     'construction_passenger_grant', 'construction_passenger_visit', 'ship_inventory_grant', 'construction_flight_review',
     'construction_review_origin', 'wayfarer_refit_attachment', 'construction_cargo_assembly',
-    'construction_cargo_grid', 'construction_cargo_placement', 'instance_inventory_binding',
+    'construction_cargo_grid', 'construction_cargo_placement', 'ship_cargo_container', 'instance_inventory_binding',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).

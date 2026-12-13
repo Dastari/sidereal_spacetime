@@ -33,6 +33,7 @@
     "./flight": "./src/flight.ts",
     "./construction-airlock-room": "./src/construction-airlock-room.ts",
     "./cargo-carriers": "./src/cargo-carriers.ts",
+    "./cargo-containers": "./src/cargo-containers.ts",
     "./cargo-handling-fixture": "./src/cargo-handling-fixture.ts",
     "./layout-structure": "./src/layout-structure.ts",
     "./hull-size-catalog": "./src/hull-size-catalog.ts",

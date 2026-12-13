@@ -88,6 +88,7 @@ import {
 } from "./ship-logic";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { isCharacterInVacuumInterior } from "./compartment-pressure";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -416,12 +417,13 @@ export function shipDeckGravityOn(
   return shipPoweredForSupport(ctx, shipId);
 }
 
-/** Whether an aboard actor is standing in a pressurised compartment (not a depressurised airlock). */
+/** Whether an aboard actor is standing in a pressurised compartment (not a depressurised airlock or vented room). */
 function actorPressurizedAboard(
   ctx: Pick<Context, "db">,
-  actor: Pick<CharacterRow, "localX" | "localY">,
+  actor: Pick<CharacterRow, "id" | "localX" | "localY">,
   shipId: string,
 ): boolean {
+  if (isCharacterInVacuumInterior(ctx, actor.id)) return false;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding?.logic) return true;
   for (const chamber of binding.logic.chambers) {
