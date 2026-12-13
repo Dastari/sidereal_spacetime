@@ -231,6 +231,35 @@ describe("validators reject with reasons", () => {
     expect(issuesOf(validateDefinition("item", "x", "[1]"))).toEqual([
       ": Payload must be a JSON object",
     ]);
+    // Container or reservoir items cannot stack (maxStack > 1 rejected)
+    expect(
+      issuesOf(
+        validateDefinition("item", "field-pack", {
+          ...base,
+          maxStack: 2,
+        }),
+      ),
+    ).toEqual(["maxStack: Container or reservoir items cannot stack"]);
+    const canister = INVENTORY_DEFINITIONS.find(
+      (d) => d.id === "resource-canister",
+    )!;
+    expect(
+      issuesOf(
+        validateDefinition("item", "resource-canister", {
+          ...canister,
+          maxStack: 3,
+        }),
+      ),
+    ).toEqual(["maxStack: Container or reservoir items cannot stack"]);
+    const cell = INVENTORY_DEFINITIONS.find((d) => d.id === "power-cell")!;
+    expect(
+      issuesOf(
+        validateDefinition("item", "power-cell", {
+          ...cell,
+          maxStack: 5,
+        }),
+      ),
+    ).toEqual([]);
   });
   test("legacy items never grow between revisions", () => {
     const legacy = INVENTORY_DEFINITIONS.find((d) => d.legacy)!;

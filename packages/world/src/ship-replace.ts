@@ -203,6 +203,7 @@ export function planPrefabReplacement(
     "constructionTraversalReservation",
     "constructionPassengerGrant",
     "constructionPassengerVisit",
+    "shipInventoryGrant",
     "constructionFlightReview",
     "constructionReviewOrigin",
     "evaBody",

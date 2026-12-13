@@ -8,6 +8,7 @@ export interface GridItem {
   x: number;
   y: number;
   rotated: boolean;
+  quantity?: number;
 }
 export interface GridContainer {
   id: string;
@@ -26,6 +27,7 @@ export interface GridDefinition {
   height: number;
   massKg: number;
   equipSlot?: string;
+  maxStack?: number;
 }
 export type InventoryLocation = Pick<
   GridItem,
@@ -79,7 +81,10 @@ export function inventoryMass(
       definition = item && defs(item);
     if (!item || !definition)
       throw new Error("Unknown item definition or instance");
-    let mass = definition.massKg;
+    const qty = item.quantity ?? 1;
+    if (!Number.isInteger(qty) || qty < 1)
+      throw new Error("Invalid item stack quantity");
+    let mass = definition.massKg * qty;
     for (const container of snapshot.containers.filter(
       (c) => c.parentItemId === id,
     ))
@@ -121,12 +126,13 @@ export function validateInventory(
   )
     throw new Error("Duplicate inventory identity");
   const slots = new Set<string>();
+  const parentItemIds = new Set<string>();
   for (const container of snapshot.containers) {
-    if (
-      container.parentItemId &&
-      !snapshot.items.some((i) => i.id === container.parentItemId)
-    )
-      throw new Error("Container has no parent item");
+    if (container.parentItemId) {
+      if (!snapshot.items.some((i) => i.id === container.parentItemId))
+        throw new Error("Container has no parent item");
+      parentItemIds.add(container.parentItemId);
+    }
     if (container.kind !== "grid" && container.kind !== "liquid")
       throw new Error("Unknown storage kind");
     if (
@@ -145,16 +151,27 @@ export function validateInventory(
         !Number.isFinite(container.capacityLitres) ||
         container.amountLitres < 0 ||
         container.amountLitres > container.capacityLitres ||
-        !(container.liquidType in liquidDensity))
+        ((container.liquidType !== "" || container.amountLitres > 0) &&
+          !(container.liquidType in liquidDensity)))
     )
       throw new Error("Invalid reservoir contents");
   }
   for (const item of snapshot.items) {
     const definition = defs(item);
     if (!definition) throw new Error("Unknown item definition");
+    const qty = item.quantity ?? 1;
+    const maxStack = definition.maxStack ?? 1;
+    if (!Number.isInteger(maxStack) || maxStack < 1)
+      throw new Error("Invalid item stack limit");
+    if (!Number.isInteger(qty) || qty < 1)
+      throw new Error("Invalid item stack quantity");
+    if (qty > maxStack) throw new Error("Item stack quantity exceeds limit");
+    if (qty > 1 && parentItemIds.has(item.id))
+      throw new Error("Container or reservoir items cannot stack");
     if (Boolean(item.containerId) === Boolean(item.equipmentSlot))
       throw new Error("Item must have exactly one location");
     if (item.equipmentSlot) {
+      if (qty > 1) throw new Error("Split stack before equipping");
       if (item.equipmentSlot !== definition.equipSlot)
         throw new Error("Item does not fit this equipment slot");
       if (slots.has(item.equipmentSlot))
@@ -282,4 +299,91 @@ export function firstInventoryPlacement(
           return location;
         } catch {}
       }
+}
+
+export interface LiquidTransferPlan {
+  source: GridContainer;
+  destination: GridContainer;
+  containers: GridContainer[];
+  transferredLitres: number;
+  carriedMassKg: number;
+}
+
+/** Pure validated liquid transfer between two liquid reservoirs in a snapshot. */
+export function planLiquidTransfer(
+  snapshot: InventorySnapshot,
+  definitions: GridDefinitions,
+  liquidDensity: Readonly<Record<string, number>>,
+  pocketsId: string,
+  carryLimitKg: number,
+  sourceContainerId: string,
+  destinationContainerId: string,
+  litres: number,
+): LiquidTransferPlan {
+  if (!Number.isFinite(litres) || litres <= 0)
+    throw new Error("Transfer volume must be a positive finite number");
+  if (sourceContainerId === destinationContainerId)
+    throw new Error("Source and destination reservoirs must be distinct");
+  const source = snapshot.containers.find((c) => c.id === sourceContainerId);
+  const destination = snapshot.containers.find(
+    (c) => c.id === destinationContainerId,
+  );
+  if (!source || !destination)
+    throw new Error("Reservoir container unavailable");
+  if (source.kind !== "liquid" || destination.kind !== "liquid")
+    throw new Error("Liquid transfers require liquid reservoir containers");
+  if (
+    !Number.isFinite(source.amountLitres) ||
+    !Number.isFinite(source.capacityLitres) ||
+    !Number.isFinite(destination.amountLitres) ||
+    !Number.isFinite(destination.capacityLitres)
+  )
+    throw new Error("Invalid reservoir contents");
+  if (!(source.liquidType in liquidDensity))
+    throw new Error("Unknown source liquid type");
+  const destinationLiquidType =
+    destination.amountLitres === 0 && !destination.liquidType
+      ? source.liquidType
+      : destination.liquidType;
+  if (destinationLiquidType !== source.liquidType)
+    throw new Error("Cannot mix different liquid types");
+  if (litres > source.amountLitres + 1e-9)
+    throw new Error("Insufficient liquid in source reservoir");
+  const transferredLitres = Math.min(litres, source.amountLitres);
+  const freeCapacity = destination.capacityLitres - destination.amountLitres;
+  if (transferredLitres > freeCapacity + 1e-9)
+    throw new Error("Destination reservoir capacity exceeded");
+  const nextSource: GridContainer = {
+    ...source,
+    amountLitres: Math.max(0, source.amountLitres - transferredLitres),
+  };
+  const nextDestination: GridContainer = {
+    ...destination,
+    liquidType: destinationLiquidType,
+    amountLitres: Math.min(
+      destination.capacityLitres,
+      destination.amountLitres + transferredLitres,
+    ),
+  };
+  const containers = snapshot.containers.map((c) =>
+    c.id === source.id
+      ? nextSource
+      : c.id === destination.id
+        ? nextDestination
+        : c,
+  );
+  const carriedMassKg = validateInventory(
+    { ...snapshot, containers },
+    definitions,
+    liquidDensity,
+    pocketsId,
+    carryLimitKg,
+  );
+  return {
+    source: nextSource,
+    destination: nextDestination,
+    containers,
+    transferredLitres,
+    carriedMassKg,
+  };
 }
