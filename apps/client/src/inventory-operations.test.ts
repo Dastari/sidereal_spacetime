@@ -106,7 +106,7 @@ function setup() {
   function paint() {
     const buttons = new Map<
       string,
-      { label: string; disabled: boolean; run: () => void }
+      { label: string; disabled: boolean; variant?: string; run: () => void }
     >();
     const messages: string[] = [];
     let input: ((value: string) => void) | undefined;
@@ -126,9 +126,14 @@ function setup() {
         label: string,
         _r: unknown,
         run: () => void,
-        { disabled }: { disabled: boolean },
+        { disabled, variant }: { disabled: boolean; variant?: string },
       ) {
-        buttons.set(id.replace("inventory-op-", ""), { label, disabled, run });
+        buttons.set(id.replace("inventory-op-", ""), {
+          label,
+          disabled,
+          variant,
+          run,
+        });
       },
       input(
         _id: string,
@@ -231,6 +236,8 @@ it("offers only pins with matching revisions and remaining space and reports par
     [...paint().buttons.keys()].filter((k) => k.startsWith("merge-")),
   ).toEqual(["merge-a-b"]);
   expect(paint().buttons.get("merge-a-b")?.label).toContain("Merge 1");
+  expect(paint().buttons.get("merge-a-b")?.label).toContain("4 → 5");
+  expect(paint().buttons.get("merge-a-b")?.variant).toBe("primary");
   press("merge-a-b");
   expect(reducers.mergeInventoryStacks).toHaveBeenCalledWith({
     sourceItemId: "a",

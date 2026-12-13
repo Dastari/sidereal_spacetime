@@ -17,6 +17,7 @@ export type ServiceRow =
       disabled?: boolean;
       pending?: boolean;
       danger?: boolean;
+      primary?: boolean;
     }
   | {
       kind: "input";
@@ -122,7 +123,11 @@ export function createServiceWindow(
               {
                 disabled: row.disabled,
                 pending: row.pending,
-                variant: row.danger ? "danger" : undefined,
+                variant: row.danger
+                  ? "danger"
+                  : row.primary
+                    ? "primary"
+                    : undefined,
               },
             );
             y += 46;

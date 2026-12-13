@@ -114,11 +114,13 @@ export function openInventoryOperations(
       label: string,
       run: () => void,
       disabled = false,
+      primary = false,
     ) =>
       rows.push({
         kind: "button",
         id: "inventory-op-" + id,
         text: label,
+        primary,
         disabled: disabled || pending,
         run: () => {
           if (!disposed && !disabled && !pending && epoch === generation) run();
@@ -133,7 +135,7 @@ export function openInventoryOperations(
     ) => {
       const stamp = [state.pocketsId, revision, quantity, extra].join(":");
       if (!disabled && !pending) commands?.set(id + "|" + stamp, run);
-      button(id, label, () => void submit(id, stamp, epoch), disabled);
+      button(id, label, () => void submit(id, stamp, epoch), disabled, true);
     };
     const input = (label: string, maxQuantity?: number) => {
       if (pending) return;
@@ -492,10 +494,19 @@ export function openInventoryOperations(
           (itemDefinitionOf(target)?.maxStack ?? 1) - target.quantity,
         );
         if (move <= 0) continue;
+        if (!matches)
+          text("Merge fills the other stack up to its limit.", "normal");
         matches++;
         action(
           "merge-" + source.id + "-" + target.id,
-          "Merge " + move + " into " + slot(target) + " · ×" + target.quantity,
+          "Merge " +
+            move +
+            " into " +
+            slot(target) +
+            " · " +
+            target.quantity +
+            " → " +
+            (target.quantity + move),
           (operationId) =>
             reducers.mergeInventoryStacks({
               sourceItemId: source.id,
