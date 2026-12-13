@@ -4,8 +4,7 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { Scene } from "@babylonjs/core/scene";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { assetSha256, mapWithConcurrency } from "../asset-digest";
 import {
   readShipVisualManifest,
   type ShipVisualManifest,
@@ -21,7 +20,10 @@ import {
   type ShipKitManifest,
 } from "@sidereal/content/ship-kit";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
-import { loadVerifiedGlbGeometry, type GlbGeometry } from "./glb-library";
+import {
+  loadPreverifiedOwnedGlbGeometry,
+  type GlbGeometry,
+} from "./glb-library";
 import { slotOfMaterialName } from "./materials";
 
 export interface VisualVariantSelection {
@@ -39,19 +41,19 @@ export interface VerifiedVisualVariant {
   normalSha256: string;
   release(): void;
 }
-const bytesSha = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
 const normalUrls = new WeakMap<Scene, Map<string, string>>();
+const VISUAL_FETCH_CONCURRENCY = 4;
 async function verifiedBytes(
   url: string,
   expected: string,
   bytes?: number,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(url);
   if (!response.ok) throw Error(`Visual asset HTTP ${response.status}: ${url}`);
   const data = new Uint8Array(await response.arrayBuffer());
   if (
     (bytes !== undefined && data.length !== bytes) ||
-    bytesSha(data) !== expected
+    (await assetSha256(data)) !== expected
   )
     throw Error(`Visual asset hash/size mismatch: ${url}`);
   return data;
@@ -130,13 +132,15 @@ export async function resolveVisualVariant(
   );
   if (assets.length !== required.size)
     throw Error("Visual revision lacks required fitting/object/map art");
-  const downloads = new Map<string, Promise<Uint8Array>>();
+  const downloads = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
   downloads.set(
     `${native.url}:${native.sha256}:${native.bytes}`,
     Promise.resolve(nativeBytes),
   );
-  const verified = await Promise.all(
-    assets.map(async (a) => {
+  const verified = await mapWithConcurrency(
+    assets,
+    VISUAL_FETCH_CONCURRENCY,
+    async (a) => {
       const key = `${a.url}:${a.sha256}:${a.bytes}`;
       let bytes = downloads.get(key);
       if (!bytes) {
@@ -144,7 +148,11 @@ export async function resolveVisualVariant(
         downloads.set(key, bytes);
       }
       return { a, bytes: await bytes };
-    }),
+    },
+    {
+      cancelled: () => scene.isDisposed,
+      cancelError: () => Error("Scene disposed during visual verification"),
+    },
   );
   if (scene.isDisposed)
     throw Error("Scene disposed during visual verification");
@@ -166,9 +174,8 @@ export async function resolveVisualVariant(
           bytes[3] !== 71
         )
           throw Error("Candidate normal map is not PNG");
-        const decoded = await createImageBitmap(
-          new Blob([Uint8Array.from(bytes)], { type: "image/png" }),
-        );
+        const pngBlob = new Blob([bytes], { type: "image/png" });
+        const decoded = await createImageBitmap(pngBlob);
         if (decoded.width !== 256 || decoded.height !== 256) {
           decoded.close();
           throw Error("Candidate normal map dimensions mismatch");
@@ -187,15 +194,13 @@ export async function resolveVisualVariant(
         }
         normalUrl = urls.get(a.sha256) ?? "";
         if (!normalUrl) {
-          normalUrl = URL.createObjectURL(
-            new Blob([Uint8Array.from(bytes)], { type: "image/png" }),
-          );
+          normalUrl = URL.createObjectURL(pngBlob);
           urls.set(a.sha256, normalUrl);
         }
         normalSha256 = a.sha256;
         continue;
       }
-      const geom = await loadVerifiedGlbGeometry(
+      const geom = await loadPreverifiedOwnedGlbGeometry(
         scene,
         a.url,
         bytes,

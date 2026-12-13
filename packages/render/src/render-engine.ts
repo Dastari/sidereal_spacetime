@@ -33,17 +33,27 @@ export async function chooseRenderEngine(
     };
   }
 }
+export interface RenderEngineOptions {
+  /** Retain the WebGL drawing buffer between frames. Keep `false` (default) for
+   * the main game loop to avoid an extra full-screen blit/copy per frame; set
+   * `true` only for capture harnesses that read back `canvas.toDataURL()` after
+   * presentation. */
+  preserveDrawingBuffer?: boolean;
+}
+
 export function createRenderEngine(
   canvas: HTMLCanvasElement,
   requested: RenderBackend,
   onWebGPUFailure?: WebGPUFailureHandler,
+  options?: RenderEngineOptions,
 ) {
+  const preserveDrawingBuffer = options?.preserveDrawingBuffer ?? false;
   return chooseRenderEngine(requested, {
     webgl: () =>
       // Scene AA is owned by antialiasing-pipeline. The presentation pass is a
       // resolved full-screen image, so a second multisampled target adds cost.
       new Engine(canvas, false, {
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer,
         stencil: true,
         useLargeWorldRendering: true,
       }),

@@ -24,6 +24,20 @@ const config = JSON.parse(
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   plugins: [react()],
+  resolve: {
+    alias: [
+      {
+        // All 2,911 repository GLBs are glTF 2.0. Narrowing the barrel import
+        // drops glTF 1.0, KHR_interactivity (flowGraph), MSFT_audio_emitter
+        // (webAudio) and KHR_gaussian_splatting from the client bundle without
+        // altering explicit `/2.0/Extensions/...` imports.
+        find: /^@babylonjs\/loaders\/glTF$/,
+        replacement: fileURLToPath(
+          new URL("../../packages/render/src/gltf2-loader.ts", import.meta.url),
+        ),
+      },
+    ],
+  },
   define: {
     "import.meta.env.VITE_AUTH_ISSUER": JSON.stringify(config.authIssuer),
     "import.meta.env.VITE_AUTH_CLIENT_ID": JSON.stringify(config.authClientId),
@@ -65,5 +79,33 @@ export default defineConfig({
     },
     proxy: { "/v1": { target: config.databaseUrl, ws: true } },
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: "babylon-initial",
+              test: /\/@babylonjs\//,
+              tags: ["$initial"],
+              priority: 30,
+            },
+            {
+              name: "babylon-wgsl",
+              test: /\/@babylonjs\/core\/ShadersWGSL\//,
+              priority: 20,
+            },
+            {
+              name: "babylon-glsl",
+              test: /\/@babylonjs\/core\/Shaders\//,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

@@ -19,7 +19,10 @@ import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement } from "./FurnishingPlacement";
-import { furnishingRequest } from "./furnishing-command";
+import {
+  furnishingRequest,
+  type FurnishingRequest,
+} from "./furnishing-command";
 import {
   authoredFlightPresentation,
   passengerFlightAdmitted,
@@ -83,6 +86,7 @@ import { LAB_BODIES } from "../../../packages/content/src/space";
 import { LAB_INTERACTIONS } from "../../../packages/content/src/interactions";
 import {
   containerSelection,
+  containerSelectionForShip,
   storageObjectDetails,
 } from "./container-selection";
 import { prefabSeatPresentation } from "./seated-presentation";
@@ -161,10 +165,18 @@ export default function App({
   });
   const [sharedEnabled] = useState(true);
   const [sharedPresentation] = useState(() => createSharedWorldPresentation());
+  const sharedStore = sharedPresentation.store;
+  const subscribeAdmission = useCallback(
+    (listener: () => void) => sharedStore.subscribeTable("admission", listener),
+    [sharedStore],
+  );
+  const getAdmission = useCallback(
+    () => sharedStore.getTableSnapshot("admission"),
+    [sharedStore],
+  );
   const sharedAdmission = useSyncExternalStore(
-    (listener) =>
-      sharedPresentation.store.subscribeTable("admission", listener),
-    () => sharedPresentation.store.getTableSnapshot("admission"),
+    subscribeAdmission,
+    getAdmission,
   )[0];
   const localShipId = useRef<string | undefined>(undefined);
   const [selectedObject, setSelectedObject] = useState<string>();
@@ -188,6 +200,10 @@ export default function App({
     : servicePanel;
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
   const closeServicePanel = useCallback(() => setServicePanel(""), []);
+  const closeFurnishingPlacement = useCallback(() => {
+    setFurnishingEdit(undefined);
+    setPlacementState(undefined);
+  }, []);
   const openServicePanel = useCallback((name: string) => {
     furnishingCancel.current?.();
     setFurnishingEdit(undefined);
@@ -679,9 +695,11 @@ export default function App({
   const inventory = inventoryView(c, ready && !!actor?.connected);
   const appearanceRow =
     c && ready ? [...c.db.ownAppearance.iter()][0] : undefined;
-  const cosmetics: CrewAppearance = appearanceRow
-    ? JSON.parse(appearanceRow.appearanceJson)
-    : {};
+  const appearanceJson = appearanceRow?.appearanceJson;
+  const cosmetics = useMemo<CrewAppearance>(
+    () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
+    [appearanceJson],
+  );
   function saveAppearance(patch: CrewAppearance) {
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
     appearanceWrites.current = appearanceWrites.current
@@ -855,14 +873,14 @@ export default function App({
     : undefined;
   const prefabDetails = storageObjectDetails(
     prefabBaseDetails,
-    containerSelection(
+    containerSelectionForShip(
       selectedObject,
       inventory.containers,
-      constructionVisit && constructionInstance
+      constructionVisit && prefabShip
         ? {
-            ...constructionVisit,
-            documentJson: constructionInstance.documentJson,
-            furnishingsJson: constructionInstance.furnishingsJson,
+            instanceId: constructionVisit.instanceId,
+            deckId: constructionVisit.deckId,
+            ship: prefabShip,
           }
         : undefined,
     ),
@@ -1226,6 +1244,16 @@ export default function App({
     shipHeading: evaShipPose?.heading ?? 0,
     shipOmega: evaShipPose?.omega ?? 0,
   };
+  const submitFurnishing = useCallback((request: FurnishingRequest) => {
+    const current = connection.current;
+    if (
+      !current?.isActive ||
+      !live.current.actor?.connected ||
+      live.current.constructionInstance?.id !== request.instanceId
+    )
+      return Promise.reject(new Error("Ship edit context changed"));
+    return current.reducers.editShipFurnishing(request);
+  }, []);
   const actionPending = useRef(false);
   /** EVA suit controls last sent (facing throttle) and the local stabiliser toggle. */
   const suitSent = useRef<
@@ -2166,9 +2194,16 @@ export default function App({
     gui.current?.update(uiState);
   }, [
     revision,
+    c,
+    sharedAdmission,
+    sceneKey,
+    acceptedInterior,
+    awaitingInterior,
+    prefabShip,
     constructionInstance?.id,
     constructionInstance?.furnishingsJson,
     constructionInstance?.furnishingRevision,
+    systemScape?.id,
     systemScape?.regionsJson,
     interior,
     seated,
@@ -2182,8 +2217,19 @@ export default function App({
     pending,
     cosmetics,
     selectedObject,
+    furnishingEdit,
+    placementState,
     equipmentCatalog,
     combatEnabled,
+    auth?.kind,
+    accountName,
+    sharedEntry.state.admitted,
+    sharedEntry.state.ready,
+    sharedEntry.state.canJoin,
+    sharedEntry.state.pending,
+    sharedEntry.state.contactCount,
+    sharedEntry.state.message,
+    sharedEntry.state.reviewRequired,
   ]);
   useEffect(() => {
     const keys = new Set<string>();
@@ -2394,9 +2440,10 @@ export default function App({
         )
       ) {
         e.preventDefault();
-        if (e.code === "KeyW" || e.code === "KeyS") {
+        if (!e.repeat && (e.code === "KeyW" || e.code === "KeyS")) {
+          const active = cruise.active;
           cruise.cancel();
-          refresh((v) => v + 1);
+          if (active) refresh((v) => v + 1);
         }
         keys.add(e.code);
         send();
@@ -2408,14 +2455,16 @@ export default function App({
     };
     const blur = () => {
       keys.clear();
+      const active = cruise.active;
       cruise.cancel();
-      refresh((v) => v + 1);
+      if (active) refresh((v) => v + 1);
       movementControl.current?.activate(null);
     };
     const visibility = () => {
       keys.clear();
+      const active = cruise.active;
       cruise.cancel();
-      refresh((v) => v + 1);
+      if (active) refresh((v) => v + 1);
       send();
     };
     window.addEventListener("keydown", down);
@@ -2686,6 +2735,8 @@ export default function App({
     enteredWorld,
     ready,
     revision,
+    sharedAdmission,
+    cosmetics,
     loadStage,
     loadFailure,
     loadedSceneKey,
@@ -2704,24 +2755,12 @@ export default function App({
       instance={constructionInstance}
       placementId={furnishingEdit.placementId}
       canvas={canvas.current}
-      renderer={() => view.current ?? undefined}
+      renderer={view.current ?? undefined}
       cancelRef={furnishingCancel}
       actionRef={placementAction}
       onState={setPlacementState}
-      submit={(request) => {
-        const current = connection.current;
-        if (
-          !current?.isActive ||
-          !live.current.actor?.connected ||
-          live.current.constructionInstance?.id !== request.instanceId
-        )
-          return Promise.reject(new Error("Ship edit context changed"));
-        return current.reducers.editShipFurnishing(request);
-      }}
-      close={() => {
-        setFurnishingEdit(undefined);
-        setPlacementState(undefined);
-      }}
+      submit={submitFurnishing}
+      close={closeFurnishingPlacement}
     />
   ) : null;
 }

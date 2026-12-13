@@ -12,9 +12,8 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
-import "@babylonjs/loaders/glTF";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import "../gltf2-loader";
+import { assetSha256 } from "../asset-digest";
 import { selectGlbNode } from "./glb-node";
 import { transformSurfaceFrame } from "./batch";
 import {
@@ -199,29 +198,19 @@ async function extractBytes(
   }
 }
 
-/** Candidate import uses these exact validated bytes without a second mutable URL fetch.
- * Geometry identity includes the byte hash and selected node; caller retains URL provenance.
- * Copies before verification so later mutation of a borrowed input cannot change the import. */
-export function loadVerifiedGlbGeometry(
+function loadVerifiedOwnedGlbGeometryCached(
   scene: Scene,
   url: string,
-  bytes: Uint8Array,
-  expectedSha256: string,
+  owned: Uint8Array,
+  verifiedSha256: string,
   node?: string,
 ): Promise<GlbGeometry> {
-  const owned = Uint8Array.from(bytes);
-  if (
-    !isGlb(owned) ||
-    !/^[a-f0-9]{64}$/.test(expectedSha256) ||
-    bytesToHex(sha256(owned)) !== expectedSha256
-  )
-    return Promise.reject(Error(`Candidate GLB hash/format mismatch: ${url}`));
   const c = cache(scene);
   const key = JSON.stringify([
     "surface-attributes-v1",
     url,
     node ?? null,
-    expectedSha256,
+    verifiedSha256,
   ]);
   let pending = c.get(key);
   if (!pending) {
@@ -231,6 +220,52 @@ export function loadVerifiedGlbGeometry(
   return pending.then((value) => {
     if (!value) throw Error(`Candidate GLB unavailable: ${url}`);
     return value;
+  });
+}
+
+/** Internal fast path for callers that already hold an exclusively owned,
+ * SHA-256-verified fetch buffer (avoids a second copy and second digest). */
+export function loadPreverifiedOwnedGlbGeometry(
+  scene: Scene,
+  url: string,
+  ownedBytes: Uint8Array,
+  verifiedSha256: string,
+  node?: string,
+): Promise<GlbGeometry> {
+  if (!isGlb(ownedBytes) || !/^[a-f0-9]{64}$/.test(verifiedSha256))
+    return Promise.reject(Error(`Candidate GLB hash/format mismatch: ${url}`));
+  return loadVerifiedOwnedGlbGeometryCached(
+    scene,
+    url,
+    ownedBytes,
+    verifiedSha256,
+    node,
+  );
+}
+
+/** Candidate import uses these exact validated bytes without a second mutable URL fetch.
+ * Geometry identity includes the byte hash and selected node; caller retains URL provenance.
+ * Copies synchronously before verification so later mutation of a borrowed input cannot change the import. */
+export function loadVerifiedGlbGeometry(
+  scene: Scene,
+  url: string,
+  bytes: Uint8Array,
+  expectedSha256: string,
+  node?: string,
+): Promise<GlbGeometry> {
+  const owned = Uint8Array.from(bytes);
+  if (!isGlb(owned) || !/^[a-f0-9]{64}$/.test(expectedSha256))
+    return Promise.reject(Error(`Candidate GLB hash/format mismatch: ${url}`));
+  return assetSha256(owned).then((actualSha256) => {
+    if (actualSha256 !== expectedSha256)
+      throw Error(`Candidate GLB hash/format mismatch: ${url}`);
+    return loadVerifiedOwnedGlbGeometryCached(
+      scene,
+      url,
+      owned,
+      expectedSha256,
+      node,
+    );
   });
 }
 

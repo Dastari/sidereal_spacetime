@@ -40,7 +40,7 @@ interface Props {
   };
   placementId: string;
   canvas: HTMLCanvasElement | null;
-  renderer: () => FurnishingPlacementView | undefined;
+  renderer: FurnishingPlacementView | undefined;
   submit: (request: FurnishingRequest) => Promise<unknown>;
   close: () => void;
   cancelRef: RefObject<(() => void) | undefined>;
@@ -84,8 +84,48 @@ export function FurnishingPlacement({
     [error, setError] = useState("");
   const current = useRef({ pose, pending, issue, error });
   current.current = { pose, pending, issue, error };
+  const latest = useRef({
+    canvas,
+    instance,
+    placementId,
+    id,
+    source,
+    wall,
+    overrides,
+    accepted,
+    binding,
+    frame,
+    renderer,
+    submit,
+    close,
+  });
+  latest.current = {
+    canvas,
+    instance,
+    placementId,
+    id,
+    source,
+    wall,
+    overrides,
+    accepted,
+    binding,
+    frame,
+    renderer,
+    submit,
+    close,
+  };
   const previous = useRef<FurnishingRequest | undefined>(undefined);
   const draftBase = useRef(instance);
+  const mounted = useRef(true);
+  const sessionGeneration = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    sessionGeneration.current++;
+    return () => {
+      mounted.current = false;
+      sessionGeneration.current++;
+    };
+  }, [placementId, instance.id]);
   const grab = useRef<
     | {
         pointer: number;
@@ -98,15 +138,20 @@ export function FurnishingPlacement({
   const release = () => {
     const pointer = grab.current?.pointer;
     grab.current = undefined;
-    if (pointer !== undefined && canvas?.hasPointerCapture(pointer))
-      canvas.releasePointerCapture(pointer);
+    const element = latest.current.canvas;
+    if (pointer !== undefined && element?.hasPointerCapture(pointer))
+      element.releasePointerCapture(pointer);
   };
   const preview = (next: FurnishingOverride, message = "") => {
     current.current.pose = next;
     current.current.issue = message;
     setPose(next);
     setIssue(message);
-    renderer()?.previewFurnishing(id, next, !message);
+    latest.current.renderer?.previewFurnishing(
+      latest.current.id,
+      next,
+      !message,
+    );
   };
   const apply = async (retry = false) => {
     if (
@@ -119,66 +164,94 @@ export function FurnishingPlacement({
         ? previous.current
         : furnishingRequest(
             draftBase.current,
-            placementId,
+            latest.current.placementId,
             "move",
             current.current.pose,
           );
+    const generation = sessionGeneration.current;
     previous.current = request;
     current.current.pending = true;
     setPending(true);
     setError("");
     try {
-      await submit(request);
-      close();
+      await latest.current.submit(request);
+      if (mounted.current && sessionGeneration.current === generation) {
+        latest.current.close();
+      }
     } catch (e) {
-      const message = String(e);
-      current.current.error = message;
-      setError(message);
+      if (mounted.current && sessionGeneration.current === generation) {
+        const message = String(e);
+        current.current.error = message;
+        setError(message);
+      }
     } finally {
-      current.current.pending = false;
-      setPending(false);
+      if (mounted.current && sessionGeneration.current === generation) {
+        current.current.pending = false;
+        setPending(false);
+      }
     }
   };
   const reset = () => {
     release();
-    if (accepted.deleted) {
-      close();
+    if (latest.current.accepted.deleted) {
+      latest.current.close();
       return;
     }
     previous.current = undefined;
-    draftBase.current = instance;
+    draftBase.current = latest.current.instance;
     current.current.error = "";
     setError("");
-    preview({ ...accepted });
+    preview({ ...latest.current.accepted });
+  };
+  const rotate = (direction: number) => {
+    const old = current.current.pose;
+    const yaw = Math.atan2(
+      Math.sin(old.yaw + (direction * Math.PI) / 12),
+      Math.cos(old.yaw + (direction * Math.PI) / 12),
+    );
+    const next = { ...old, yaw };
+    preview(
+      next,
+      floorPreviewIssue(
+        latest.current.source,
+        next,
+        latest.current.frame,
+        latest.current.binding.doc,
+      ),
+    );
   };
   useEffect(() => {
     const cancel = () => {
-      if (!current.current.pending) close();
+      if (!current.current.pending) latest.current.close();
     };
     cancelRef.current = cancel;
     return () => {
       if (cancelRef.current === cancel) cancelRef.current = undefined;
     };
-  }, [cancelRef, close]);
+  }, [cancelRef]);
   useEffect(() => {
     if (!canvas) return;
+    const activeInstance = latest.current.instance;
+    const activeOverrides = latest.current.overrides;
+    const activeAccepted = latest.current.accepted;
     if (!current.current.pending && !previous.current) {
-      if (overrides[id]?.deleted) {
-        close();
+      if (activeOverrides[id]?.deleted) {
+        latest.current.close();
         return;
       }
       if (
-        draftBase.current.furnishingRevision !== instance.furnishingRevision
+        draftBase.current.furnishingRevision !==
+        activeInstance.furnishingRevision
       ) {
         release();
-        draftBase.current = instance;
-        current.current.pose = { ...accepted };
+        draftBase.current = activeInstance;
+        current.current.pose = { ...activeAccepted };
         current.current.issue = "";
-        setPose({ ...accepted });
+        setPose({ ...activeAccepted });
         setIssue("");
       }
     }
-    const view = renderer();
+    const view = renderer;
     if (!view) return;
     if (
       !view.previewFurnishing(id, current.current.pose, !current.current.issue)
@@ -196,9 +269,10 @@ export function FurnishingPlacement({
         !view.pickFurnishingPreview(e.clientX, e.clientY)
       )
         return;
+      const activeSource = latest.current.source;
       const point = furnishingPlanePoint(
         view.furnishingRay(e.clientX, e.clientY),
-        (source.min[2] + source.max[2]) / 2,
+        (activeSource.min[2] + activeSource.max[2]) / 2,
       );
       if (!point) return;
       e.preventDefault();
@@ -208,8 +282,8 @@ export function FurnishingPlacement({
       grab.current = {
         pointer: e.pointerId,
         offset: [
-          point[0] - (source.min[0] + source.max[0]) / 2 - p.dx,
-          point[1] - (source.min[1] + source.max[1]) / 2 - p.dy,
+          point[0] - (activeSource.min[0] + activeSource.max[0]) / 2 - p.dx,
+          point[1] - (activeSource.min[1] + activeSource.max[1]) / 2 - p.dy,
         ],
         moved: false,
         start: [e.clientX, e.clientY],
@@ -229,17 +303,20 @@ export function FurnishingPlacement({
       drag.moved = true;
       const ray = view.furnishingRay(e.clientX, e.clientY),
         old = current.current.pose;
+      const activeSource = latest.current.source;
+      const activeBinding = latest.current.binding;
+      const activeFrame = latest.current.frame;
       let next: FurnishingOverride | undefined;
-      if (wall) next = wallDragPose(binding.doc, id, ray, old.snap);
+      if (wall) next = wallDragPose(activeBinding.doc, id, ray, old.snap);
       else {
         const point = furnishingPlanePoint(
           ray,
-          (source.min[2] + source.max[2]) / 2,
+          (activeSource.min[2] + activeSource.max[2]) / 2,
         );
         if (point) {
           try {
             next = planFurnishingEdit(
-              binding.doc,
+              activeBinding.doc,
               {},
               {
                 sourceObjectId: id,
@@ -247,11 +324,11 @@ export function FurnishingPlacement({
                 dx:
                   point[0] -
                   drag.offset[0] -
-                  (source.min[0] + source.max[0]) / 2,
+                  (activeSource.min[0] + activeSource.max[0]) / 2,
                 dy:
                   point[1] -
                   drag.offset[1] -
-                  (source.min[1] + source.max[1]) / 2,
+                  (activeSource.min[1] + activeSource.max[1]) / 2,
                 yaw: old.yaw,
                 snap: old.snap,
               },
@@ -272,7 +349,14 @@ export function FurnishingPlacement({
       }
       preview(
         next,
-        wall ? "" : floorPreviewIssue(source, next, frame, binding.doc),
+        wall
+          ? ""
+          : floorPreviewIssue(
+              activeSource,
+              next,
+              activeFrame,
+              activeBinding.doc,
+            ),
       );
     };
     const up = (e: PointerEvent) => {
@@ -287,18 +371,18 @@ export function FurnishingPlacement({
       if (!grab.current) return;
       release();
       if (!current.current.pending && !previous.current)
-        preview({ ...accepted });
+        preview({ ...latest.current.accepted });
     };
     const blur = () => {
       release();
       if (!current.current.pending && !previous.current)
-        preview({ ...accepted });
+        preview({ ...latest.current.accepted });
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!current.current.pending) close();
+        if (!current.current.pending) latest.current.close();
       }
       if (
         e.code === "KeyR" &&
@@ -332,44 +416,39 @@ export function FurnishingPlacement({
     };
   }, [
     canvas,
+    renderer,
+    placementId,
+    instance.id,
     instance.documentJson,
+    instance.furnishingsJson,
     instance.furnishingRevision,
-    id,
-    renderer(),
   ]);
-  const rotate = (direction: number) => {
-    const old = current.current.pose;
-    const yaw = Math.atan2(
-      Math.sin(old.yaw + (direction * Math.PI) / 12),
-      Math.cos(old.yaw + (direction * Math.PI) / 12),
-    );
-    const next = { ...old, yaw };
-    preview(next, floorPreviewIssue(source, next, frame, binding.doc));
-  };
   useEffect(() => {
     onState({ pending, snap: pose.snap, wall, issue, error });
   }, [pending, pose.snap, wall, issue, error, onState]);
   useEffect(() => {
-    const action = (id: string) => {
+    const action = (actionId: string) => {
       if (current.current.pending) return;
-      if (id === "placement-cancel") close();
-      else if (id === "placement-retry") void apply(true);
-      else if (id === "placement-reset") reset();
+      if (actionId === "placement-cancel") latest.current.close();
+      else if (actionId === "placement-retry") void apply(true);
+      else if (actionId === "placement-reset") reset();
       else if (!current.current.error) {
-        if (id === "placement-place") void apply();
-        else if (id === "placement-snap")
+        if (actionId === "placement-place") void apply();
+        else if (actionId === "placement-snap")
           preview(
             { ...current.current.pose, snap: !current.current.pose.snap },
             current.current.issue,
           );
-        else if (!wall && id === "placement-left") rotate(-1);
-        else if (!wall && id === "placement-right") rotate(1);
+        else if (!latest.current.wall && actionId === "placement-left")
+          rotate(-1);
+        else if (!latest.current.wall && actionId === "placement-right")
+          rotate(1);
       }
     };
     actionRef.current = action;
     return () => {
       if (actionRef.current === action) actionRef.current = undefined;
     };
-  });
+  }, [actionRef]);
   return null;
 }

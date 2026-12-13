@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
-import { chooseRenderEngine } from "./render-engine";
+import { chooseRenderEngine, createRenderEngine } from "./render-engine";
 import {
   createRenderBackendPreference,
   readRenderBackend,
@@ -128,4 +128,33 @@ test("engine selection loads WebGPU only on request and falls back without retai
   });
   scene.dispose();
   engine.dispose();
+});
+
+test("createRenderEngine defaults preserveDrawingBuffer to false and allows explicit opt-in", async () => {
+  const seenOptions: Array<Record<string, unknown> | undefined> = [];
+  const fakeCanvas = {
+    getContext: (_type: string, opts?: Record<string, unknown>) => {
+      seenOptions.push(opts);
+      return null;
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as HTMLCanvasElement;
+
+  await expect(createRenderEngine(fakeCanvas, "webgl")).rejects.toThrow();
+  expect(seenOptions.length).toBeGreaterThan(0);
+  expect(
+    seenOptions.every((opts) => opts?.preserveDrawingBuffer === false),
+  ).toBe(true);
+
+  seenOptions.length = 0;
+  await expect(
+    createRenderEngine(fakeCanvas, "webgl", undefined, {
+      preserveDrawingBuffer: true,
+    }),
+  ).rejects.toThrow();
+  expect(seenOptions.length).toBeGreaterThan(0);
+  expect(
+    seenOptions.every((opts) => opts?.preserveDrawingBuffer === true),
+  ).toBe(true);
 });

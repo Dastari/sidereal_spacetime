@@ -90,13 +90,13 @@ export function authoredHaloColor(
   color: { r: number; g: number; b: number },
   strength: number,
 ) {
-  const channels = [color.r, color.g, color.b].map((n) =>
-    Math.max(0, n * strength * 0.85),
-  );
-  const peak = Math.max(...channels);
+  const r = Math.max(0, color.r * strength * 0.85);
+  const g = Math.max(0, color.g * strength * 0.85);
+  const b = Math.max(0, color.b * strength * 0.85);
+  const peak = Math.max(r, g, b);
   const response = peak <= 1 ? peak : 1 + (3 * (peak - 1)) / (3 + peak - 1);
   const scale = peak > 0 ? response / peak : 0;
-  return channels.map((n) => n * scale);
+  return [r * scale, g * scale, b * scale];
 }
 
 type RegisteredSource = {
@@ -109,6 +109,16 @@ type RegisteredSource = {
   enabled: () => boolean;
 };
 const registries = new WeakMap<Scene, Map<string, RegisteredSource>>();
+const scratchWorldPosition = Vector3.Zero();
+
+function hasVisibleReceiver(meshes: readonly AbstractMesh[]): boolean {
+  for (let i = 0; i < meshes.length; i++) {
+    const m = meshes[i];
+    if (!m.isDisposed() && m.isEnabled() && m.isVisible) return true;
+  }
+  return false;
+}
+
 function registry(scene: Scene) {
   let entries = registries.get(scene);
   if (!entries) {
@@ -123,32 +133,40 @@ export function getAuthoredAssetLightSources(
   scene: Scene,
   allowed = true,
 ): ManagedLocalLight[] {
+  const entries = registries.get(scene);
+  if (!entries || !entries.size) return [];
   const refresh = createOwnedTransformRefresh();
-  return [...registry(scene)].map(([id, source]) => {
+  const result: ManagedLocalLight[] = [];
+  for (const [id, source] of entries) {
     const { light, parent } = source;
     const eligible =
       allowed &&
       source.enabled() &&
       parent.isEnabled() &&
       !light.isDisposed() &&
-      light.includedOnlyMeshes.some(
-        (m) => !m.isDisposed() && m.isEnabled() && m.isVisible,
-      );
+      hasVisibleReceiver(light.includedOnlyMeshes);
     source.eligible = eligible;
     refresh(parent);
-    return {
+    Vector3.TransformCoordinatesToRef(
+      light.position,
+      parent.getWorldMatrix(),
+      scratchWorldPosition,
+    );
+    result.push({
       id,
-      position: Vector3.TransformCoordinates(
-        light.position,
-        parent.getWorldMatrix(),
-      ),
+      position: {
+        x: scratchWorldPosition.x,
+        y: scratchWorldPosition.y,
+        z: scratchWorldPosition.z,
+      },
       range: light.range,
       eligible,
       requiresShadow: false,
       shadowEligible: false,
       apply: source.apply,
-    };
-  });
+    });
+  }
+  return result;
 }
 
 export type AssetLightingPlacement = {
@@ -167,7 +185,7 @@ export function createAuthoredAssetLighting(
 ) {
   const nodes: TransformNode[] = [],
     lights: (PointLight | SpotLight)[] = [],
-    ids: string[] = [];
+    sources: RegisteredSource[] = [];
   let enabled = true;
   const entries = registry(scene);
   for (const placement of placements) {
@@ -232,21 +250,22 @@ export function createAuthoredAssetLighting(
       registerLocalPbrLight(light, id);
       light.onDisposeObservable.addOnce(() => entries.delete(id));
       lights.push(light);
-      ids.push(id);
+      sources.push(source);
     }
   }
   // Soft-start selected contribution only; never retain unselected lights beyond the budget.
   const observer = scene.onBeforeRenderObservable.add(() => {
+    if (!enabled || !sources.length) return;
     const dt = Math.min(
       0.05,
       Math.max(0, scene.getEngine().getDeltaTime() / 1000),
     );
-    for (const id of ids) {
-      const source = entries.get(id);
-      if (source?.desired && enabled && !source.light.isDisposed())
+    const alpha = 1 - Math.exp(-dt / 0.15);
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
+      if (source.desired && !source.light.isDisposed())
         source.light.intensity +=
-          (source.intensity - source.light.intensity) *
-          (1 - Math.exp(-dt / 0.15));
+          (source.intensity - source.light.intensity) * alpha;
     }
   });
   let disposed = false;
@@ -254,8 +273,8 @@ export function createAuthoredAssetLighting(
     if (disposed) return;
     disposed = true;
     scene.onBeforeRenderObservable.remove(observer);
-    for (const light of lights) light.dispose();
-    for (const node of nodes) node.dispose();
+    for (let i = 0; i < lights.length; i++) lights[i].dispose();
+    for (let i = 0; i < nodes.length; i++) nodes[i].dispose();
   };
   parent.onDisposeObservable.addOnce(dispose);
   return {
@@ -263,8 +282,8 @@ export function createAuthoredAssetLighting(
     setEnabled(value: boolean) {
       enabled = value;
       if (!value)
-        for (const id of ids)
-          entries.get(id)?.apply({ enabled: false, shadowEnabled: false });
+        for (let i = 0; i < sources.length; i++)
+          sources[i].apply({ enabled: false, shadowEnabled: false });
     },
     dispose,
   };
