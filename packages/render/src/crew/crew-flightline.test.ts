@@ -14,7 +14,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
 import { flightlineUrl, FLIGHTLINE_REVISION } from "./crew-flightline";
@@ -169,6 +171,13 @@ it("loads real compressed equipment through the default path and repaints withou
         )!;
     const boots = fitted("boots.heavy");
     const helmet = fitted("headwear.eva_helmet");
+    const lens = crew.root
+      .getChildMeshes()
+      .find((m) => m.isEnabled() && m.material?.name === "crew.visor")!;
+    const highlights = () =>
+      Array.from(lens.getVerticesData(VertexBuffer.ColorKind)!);
+    const shaded = highlights();
+    expect(Math.max(...shaded)).toBeGreaterThan(1);
     const reads = fetchFile.mock.calls.length;
     const bootPaint = () =>
       Array.from(boots.getVerticesData(VertexBuffer.ColorKind)!);
@@ -202,6 +211,7 @@ it("loads real compressed equipment through the default path and repaints withou
     outfit.apply(eva);
     expect(helmetPaint()).toEqual(crown);
     expect(bootPaint()).toEqual(ceramic);
+    expect(highlights()).toEqual(shaded);
     expect(fetchFile).toHaveBeenCalledTimes(reads);
   } finally {
     vi.unstubAllGlobals();
@@ -264,6 +274,58 @@ it("banks the torso through changes of direction, counter-rotates the head, rest
     expect(spine.rotationQuaternion.z).toBeGreaterThan(0.05);
     layer.restore();
     layer.update({ ...m, seated: true }, 1 / 60, false, false);
+    expect(spine.rotationQuaternion.equals(Quaternion.Identity())).toBe(true);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("absorbs starts and stops at different frame rates without baking a correction into a held pose", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const pelvis = new TransformNode("pelvis", scene);
+    const spine = new TransformNode("spine", scene);
+    const head = new TransformNode("head", scene);
+    pelvis.position.z = 0.625;
+    spine.rotationQuaternion = Quaternion.Identity();
+    head.rotationQuaternion = Quaternion.Identity();
+    const layer = flightlineMotion(
+      new Map([
+        ["pelvis", pelvis],
+        ["spine", spine],
+        ["head", head],
+      ]),
+    )!;
+    const run = { moving: true, seated: false, sprinting: true };
+    layer.update(run, 0.08, false, false);
+    const dip = pelvis.position.z;
+    const lead = spine.rotationQuaternion.x;
+    expect(dip).toBeLessThan(0.59);
+    expect(lead).toBeGreaterThan(0.06);
+    expect(head.rotationQuaternion.x).toBeLessThan(0);
+    layer.restore();
+    expect(pelvis.position.z).toBe(0.625);
+    layer.update({ ...run, reducedMotion: true }, 0.08, false, false);
+    for (let i = 0; i < 5; i++) {
+      layer.restore();
+      layer.update(run, 0.016, false, false);
+    }
+    expect(pelvis.position.z).toBeCloseTo(dip, 6);
+    expect(spine.rotationQuaternion.x).toBeCloseTo(lead, 6);
+    for (let i = 0; i < 20; i++) {
+      layer.restore();
+      layer.update(run, 0.08, false, false);
+    }
+    expect(pelvis.position.z).toBe(0.625);
+    layer.restore();
+    layer.update({ ...run, moving: false }, 0.08, true, false);
+    expect(spine.rotationQuaternion.x).toBeLessThan(-0.06);
+    expect(pelvis.position.z).toBeCloseTo(dip, 6);
+    layer.restore();
+    layer.update(run, 0.08, false, true);
+    expect(pelvis.position.z).toBe(0.625);
     expect(spine.rotationQuaternion.equals(Quaternion.Identity())).toBe(true);
   } finally {
     scene.dispose();
@@ -433,6 +495,88 @@ it("loads the original pinned GLB when a pack is missing, invalid or gzip is una
     warnings.mockRestore();
     sceneLoader.mockRestore();
     vi.unstubAllGlobals();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("keeps a fitted boot out of the deck and both sprint fists below the long fringe", async () => {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useConstantAnimationDeltaTime = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) => new Response(new Uint8Array(read(url))),
+  );
+  try {
+    const look = {
+      bodyType: "female" as const,
+      outfit: "medic" as const,
+      hairStyle: "ponytail" as const,
+      equippedComponents: {
+        uniform: "wardrobe-uniform-medical",
+        boots: "medic-boots",
+        gloves: "medic-gloves",
+      },
+    };
+    crew.customize(look);
+    outfit.apply(look);
+    await vi.waitFor(() => expect(outfit.pending).toBe(0));
+    const boots = crew.root
+      .getChildMeshes()
+      .find((mesh) => mesh.name === "GEO-boots.white-narrow")!;
+    expect(boots).toBeDefined();
+    const joint = (name: string) =>
+      crew.joints.get(name)!.computeWorldMatrix(true).getTranslation();
+    let contacts = 0;
+    for (let i = 0; i < 100; i++) {
+      const moving = i > 0 && i <= 74;
+      crew.update({
+        moving,
+        sprinting: moving,
+        seated: false,
+        reducedMotion: i === 0,
+      });
+      if (moving) crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
+      scene.render();
+      // Verify actual skinned vertices, independently of the IK corner probes.
+      const points = boots.getPositionData(true)!;
+      const m = boots.computeWorldMatrix(true).m;
+      let lowest = Infinity;
+      for (let k = 0; k < points.length; k += 3)
+        lowest = Math.min(
+          lowest,
+          points[k] * m[1] +
+            points[k + 1] * m[5] +
+            points[k + 2] * m[9] +
+            m[13],
+        );
+      expect(lowest, "boot clearance at " + i).toBeGreaterThan(-0.003);
+      if (moving && lowest < 0.004) contacts++;
+      for (const side of ["L", "R"]) {
+        const fist = joint("prop." + side),
+          head = joint("head");
+        if (fist.z < head.z)
+          expect(head.y - fist.y, "fringe clearance at " + i).toBeGreaterThan(
+            0.16,
+          );
+      }
+    }
+    expect(contacts).toBeGreaterThan(10);
+  } finally {
+    vi.unstubAllGlobals();
+    outfit.dispose();
+    crew.dispose();
     scene.dispose();
     engine.dispose();
   }

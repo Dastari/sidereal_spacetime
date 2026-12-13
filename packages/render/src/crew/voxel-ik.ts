@@ -1,4 +1,5 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
 /**
@@ -128,6 +129,54 @@ export function solveTwoBone(
 }
 
 /**
+ * The six study boot styles share the same sole and cuff shape. Project
+ * their bind-pose corners once into ankle, toe and shin space. Only joint
+ * transforms are needed at runtime, never the animated vertex buffers.
+ */
+export function studyBootContact(skeleton: Skeleton) {
+  const scratch = Matrix.Identity();
+  const pads = (side: "L" | "R") =>
+    ["foot", "toe", "shin"].map((name) => {
+      const bone = skeleton.bones.find((b) => b.name === name + "." + side)!;
+      const joint = bone.getTransformNode()!;
+      // Wide fit dimensions in Blender's 32-unit grid enclose the narrow
+      // soles as well (0.1 grid unit difference at the outer corners).
+      const xs = name === "toe" ? [1.35, 5.35] : [1.05, 5.65];
+      const zs =
+        name === "foot"
+          ? [-2.75, 2.75]
+          : name === "shin"
+            ? [-3.2, 3.2]
+            : [-4.85, -3.3];
+      const corners = xs.flatMap((x) =>
+        zs.map((z) =>
+          Vector3.TransformCoordinates(
+            new Vector3(
+              (side === "R" ? x : -x) / 32,
+              name === "shin" ? 1.16 / 32 : 0,
+              z / 32,
+            ),
+            bone.getAbsoluteInverseBindMatrix(),
+          ),
+        ),
+      );
+      return { joint, corners };
+    });
+  const left = pads("L"),
+    right = pads("R");
+  return (leg: TwoBoneChain, modelInv: Matrix) => {
+    let min = Infinity;
+    for (const pad of leg.end === left[0].joint ? left : right) {
+      pad.joint.computeWorldMatrix(true).multiplyToRef(modelInv, scratch);
+      const m = scratch.m;
+      for (const p of pad.corners)
+        min = Math.min(min, p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13]);
+    }
+    return min;
+  };
+}
+
+/**
  * Presentation-only foot planting on a flat deck (the body model's y = 0 plane), run after the
  * animations every frame:
  * - ground clamp: an ankle never drops below its rest height, so soles never sink into the deck;
@@ -139,6 +188,7 @@ export function solveTwoBone(
  */
 export type FootPlantingOptions = {
   restAnkle: number;
+  soleHeight?: (leg: TwoBoneChain, modelInverse: Matrix) => number | undefined;
   stanceBand?: number;
   maxDrift?: number;
   releaseSeconds?: number;
@@ -208,6 +258,13 @@ export function createFootPlanting(
         // ground clamp target (model frame) -> world
         const clamped = animatedModel.clone();
         clamped.y = Math.max(clamped.y, options.restAnkle);
+        const sole =
+          animatedModel.y < options.restAnkle + 0.1
+            ? options.soleHeight?.(leg, modelInv)
+            : undefined;
+        if (sole !== undefined) {
+          clamped.y = Math.max(clamped.y, animatedModel.y - sole);
+        }
         let target = Vector3.TransformCoordinates(
           clamped,
           model.getWorldMatrix(),
@@ -244,7 +301,21 @@ export function createFootPlanting(
         if (Vector3.Distance(target, animated) < 1e-4) return;
         const goal = endWorld.clone();
         goal.setTranslation(target);
-        maxSlip = Math.max(maxSlip, solveTwoBone(leg, goal));
+        let error = solveTwoBone(leg, goal);
+        // A deeply bent knee can roll the rigid front of the boot cuff below
+        // the sole. Only that contact needs one bounded correction.
+        if (options.soleHeight && sole !== undefined) {
+          const residual = options.soleHeight(leg, modelInv);
+          if (residual !== undefined && residual < -0.001) {
+            const final = Vector3.TransformCoordinates(target, modelInv);
+            final.y -= residual;
+            goal.setTranslation(
+              Vector3.TransformCoordinates(final, model.getWorldMatrix()),
+            );
+            error = solveTwoBone(leg, goal);
+          }
+        }
+        maxSlip = Math.max(maxSlip, error);
       });
     },
   };

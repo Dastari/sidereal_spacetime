@@ -38,7 +38,12 @@ import {
   type FaceAtlasImage,
 } from "@sidereal/content/crew-voxel-face";
 import { createVoxelFace, loadVoxelFaceAtlas } from "./voxel-face";
-import { createFootPlanting, solveTwoBone, leanSeatSpine } from "./voxel-ik";
+import {
+  createFootPlanting,
+  solveTwoBone,
+  leanSeatSpine,
+  studyBootContact,
+} from "./voxel-ik";
 import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
@@ -49,6 +54,7 @@ import {
   crewArmorClothRegions,
 } from "./voxel-crew-regions";
 import {
+  isStudyStride,
   selectVoxelCrewLayers,
   studyTravelClip,
   studyStridePhase,
@@ -270,11 +276,18 @@ export async function createVoxelCrewVisual(
         }
       : undefined;
   const legs = [legChain("L"), legChain("R")].filter((l) => !!l);
+  const bootContact = study
+    ? studyBootContact(container.skeletons[0])
+    : undefined;
   const footPlanting =
     legs.length === 2
       ? createFootPlanting(visual, parent, legs, {
           restAnkle: VOXEL_CREW_ANKLE_HEIGHT_M,
           maxDrift: 0.12 * modelScale,
+          soleHeight: bootContact
+            ? (leg, inv) =>
+                studyCovered.has("feet") ? bootContact(leg, inv) : undefined
+            : undefined,
         })
       : undefined;
   let seatContact:
@@ -297,7 +310,8 @@ export async function createVoxelCrewVisual(
       m,
       scene.getEngine().getDeltaTime() / 1000,
       !!layers && "full" in layers && layers.full === "idle",
-      !!oneShot,
+      oneShot?.layer === "full",
+      tracks.get("run|full")?.weight,
     );
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
@@ -465,6 +479,7 @@ export async function createVoxelCrewVisual(
   let blendDuration = 0.2;
   let lastKey = "";
   let footPoseKey = "";
+  let footClip: VoxelCrewAction | undefined;
   const setDesired = (
     wanted: {
       clip: VoxelCrewAction;
@@ -495,9 +510,14 @@ export async function createVoxelCrewVisual(
         if (study && fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
           const previous = tracks.get(footPoseKey)?.group;
           const at = previous?.animatables[0]?.masterFrame;
-          if (previous && at !== undefined && previous.to > previous.from) {
+          if (
+            footClip &&
+            previous &&
+            at !== undefined &&
+            previous.to > previous.from
+          ) {
             const phase = studyStridePhase(
-              footPoseKey.split("|")[0] as VoxelCrewAction,
+              footClip,
               w.clip,
               (at - previous.from) / (previous.to - previous.from),
             );
@@ -521,17 +541,24 @@ export async function createVoxelCrewVisual(
     const next = wanted.map((w) => w.clip).join("+");
     blendDuration =
       reducedMotion || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
-    // Ground anchors from a gait or full-body action may be unreachable in the next pose.
-    // Keep the clamp through the actual lower-body blend, then plant fresh stance contacts.
-    const nextFootPose = wanted
-      .filter((w) => w.mask !== "upper")
-      .map((w) => `${w.clip}|${w.mask}`)
-      .sort()
-      .join(",");
+    // A moving gesture swaps full and lower masks on the same phase-matched
+    // gait. That leaves the planted foot unchanged, including its deck anchor.
+    const legs = wanted.find((w) => w.mask !== "upper");
+    const nextFootPose = legs ? `${legs.clip}|${legs.mask}` : "";
     if (nextFootPose !== footPoseKey) {
+      const stride = study && footClip && isStudyStride(footClip);
       footPoseKey = nextFootPose;
-      footSettleS = blendDuration;
-      footPlanting?.reset();
+      if (!stride || footClip !== legs?.clip || reducedMotion) {
+        // Drop unreachable old anchors. On braking the leading boot lands
+        // before the blend ends. Lock its new contact over the last quarter
+        // instead of sliding the last few centimetres toward the idle pose.
+        footSettleS =
+          stride && legs?.clip === "idle"
+            ? blendDuration * 0.75
+            : blendDuration;
+        footPlanting?.reset();
+      }
+      footClip = legs?.clip;
     }
     lastKey = signature;
     blendElapsed = 0;

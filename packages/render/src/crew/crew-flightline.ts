@@ -88,13 +88,39 @@ const fittings: Record<string, string> = {
   reflection: "#709be9",
 };
 
+/** Lift the crown highlights and darken the lower edge of a faceplate once
+ * on attachment. Multiplying the baked greyscale keeps the wearer's colour
+ * editable and leaves alpha, materials and the per-frame shader unchanged. */
+function shadeCrewHighlights(mesh: Mesh) {
+  const visor = mesh.material?.name === "crew.visor";
+  if (!visor && mesh.material?.name !== "crew.hair") return;
+  const points = mesh.getVerticesData(VertexBuffer.PositionKind);
+  const colors = mesh.getVerticesData(VertexBuffer.ColorKind, true, true);
+  if (!points || !colors) return;
+  const { minimum, maximum } = mesh.getBoundingInfo().boundingBox;
+  const height = maximum.y - minimum.y;
+  if (height <= 0) return;
+  const stride = colors.length / mesh.getTotalVertices();
+  for (let i = 0; i < mesh.getTotalVertices(); i++) {
+    const h = (points[i * 3 + 1] - minimum.y) / height;
+    const gain = visor
+      ? 0.55 + h * h * (3.35 + 0.75 * Math.sin(points[i * 3] * 12))
+      : 0.82 + 1.35 * h * h;
+    for (let c = 0; c < 3; c++) colors[i * stride + c] *= gain;
+  }
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
+}
+
 /** Opaque finish slots are contiguous in the Blender export. Store the
  * unpainted vertex bake once so edits never accumulate or recolour a neighbour.
  * Transparent lenses and lights keep their individual authored materials. */
 export function flightlinePaint(mesh: Mesh) {
   const spans: [string, number][] | undefined =
     mesh.material?.metadata?.gltf?.extras?.crewPaint;
-  if (!spans) return;
+  if (!spans) {
+    shadeCrewHighlights(mesh);
+    return;
+  }
   const colors = mesh.getVerticesData(VertexBuffer.ColorKind);
   const n = mesh.getTotalVertices();
   if (!colors || n !== spans.reduce((sum, [, count]) => sum + count, 0))
