@@ -519,9 +519,10 @@ def _console(part, variant):
         for index in range(first, len(part.verts)):
             sx, sy, sz = part.verts[index]
             part.verts[index] = (sx, sy - 0.18 * (sz - h - 0.084), sz)
+        # Soft input pads must not inherit the hull coating’s grooves and screws.
         _slab(
             part,
-            "secondary",
+            "rubber",
             x + 0.058,
             0.215,
             h + 0.058,
@@ -691,7 +692,7 @@ def _workbench(part):
     # Sacrificial cutting mat, measuring ticks and clamped corners.
     _slab(part, "trim", 0.007, 0.007, 0.619, 1.586, 0.68, 0.064, 0.048)
     _slab(part, "wall", 0, 0, 0.657, 1.60, 0.694, 0.052, 0.047)
-    _slab(part, "secondary", 0.196, 0.096, 0.709, 0.949, 0.483, 0.009, 0.041)
+    _slab(part, "rubber", 0.196, 0.096, 0.709, 0.949, 0.483, 0.009, 0.041)
     for i in range(16):
         _slab(
             part,

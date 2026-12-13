@@ -1,6 +1,6 @@
 {
-  "bytes": 8395227,
-  "sha256": "666d915dcace96680dd75958ce9392c22417d98754895ac2fde4047ff9f7703d",
+  "bytes": 8394651,
+  "sha256": "25c28a601819544fc53adb7e134b9e45a2a489ed8a068a30127e14b974cc51a3",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -922,7 +922,7 @@
     },
     {
       "id": "prop.props_workrooms.workbench",
-      "sha256": "754f080565a4dc55eb732024fb5d9092d9931abf91aac6d4533d7ec97ff71b49",
+      "sha256": "1801abb120cda7f7bcf1d37391c576fadde101b28460db5a744fa60968e5ae52",
       "triangles": 1996,
       "bytes": 141524
     },
@@ -946,15 +946,15 @@
     },
     {
       "id": "prop.props_bridge.wall_console",
-      "sha256": "8df891cb6a4ee9587cc76b46bf64c6bc9f517472b0ba3e5a272081d8896cff3d",
+      "sha256": "5c2cda159db2598da7a5221f591c4fd35a11d41c6545f5a480788da2e69b5fed",
       "triangles": 1740,
-      "bytes": 131628
+      "bytes": 132856
     },
     {
       "id": "prop.props_bridge.wall_console_low",
-      "sha256": "076ed2d20c877969b1b65be853ec402d3519a0c8c9de7b02ac0e9ef8aa29557e",
+      "sha256": "dce7a7c8870129d58fe03d15705fc39c137b73cbcf889c5fec2c969e5508a67c",
       "triangles": 1740,
-      "bytes": 131628
+      "bytes": 132860
     },
     {
       "id": "access.passage",
