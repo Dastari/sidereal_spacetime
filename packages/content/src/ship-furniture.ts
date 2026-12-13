@@ -135,6 +135,12 @@ export const ROOM_PROPS: readonly {
     source: "workrooms.workbench",
   },
   {
+    id: "decor.tool-case",
+    name: "Tool case",
+    size: [0.5, 0.5],
+    source: "workrooms.bench_case",
+  },
+  {
     id: "decor.fabricator",
     name: "Fabricator shell",
     size: [0.875, 0.625],

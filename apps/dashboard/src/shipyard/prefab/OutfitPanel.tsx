@@ -9,6 +9,7 @@ import {
   type ServicePipeChannel,
 } from "@sidereal/sim/ship-draft-ops";
 import { freeKey, putProp, putRoute, type DraftSnapshot } from "./outfitting";
+import { scuCentre, scuSize } from "./scu-layout";
 import type { OutfitTool } from "./outfit-input";
 
 type Point = [number, number];
@@ -28,6 +29,7 @@ export function OutfitPanel({
   const [pipes, setPipes] = useState(false);
   const [design, setDesign] = useState(ROOM_PROPS[0]);
   const [editing, setEditing] = useState("");
+  const [grid, setGrid] = useState(true);
   const [angle, setAngle] = useState(0);
   const [pos, setPos] = useState<Point>([0, 0]);
   const [points, setPoints] = useState<Point[]>([]);
@@ -38,7 +40,15 @@ export function OutfitPanel({
   const local = items.filter((f) => f.deckIndex === deck),
     runs = routes.filter((p) => p.deckIndex === deck);
   const selection = local.find((f) => f.placementId === editing);
-  const yaw = (angle * Math.PI) / 180;
+  const yaw = ((grid ? Math.round(angle / 90) * 90 : angle) * Math.PI) / 180;
+  const size = useMemo(
+    () => (grid ? scuSize(design.size) : design.size),
+    [grid, design],
+  );
+  const centre = useMemo(
+    () => (grid ? scuCentre(pos, size, yaw) : pos),
+    [grid, pos, size, yaw],
+  );
   const invalid = useMemo(() => {
     try {
       if (extensions?.servicePipes?.length)
@@ -54,8 +64,9 @@ export function OutfitPanel({
     () => ({
       pipes,
       points,
-      centre: pos,
-      size: design.size,
+      snapScu: grid,
+      centre,
+      size,
       yaw,
       pick(p) {
         setError("");
@@ -73,7 +84,7 @@ export function OutfitPanel({
         });
       },
     }),
-    [pipes, points, pos, design, yaw],
+    [pipes, points, centre, size, yaw, grid],
   );
   useEffect(() => {
     onTool(tool);
@@ -111,10 +122,10 @@ export function OutfitPanel({
             placementId,
             objectId: design.id,
             deckIndex: deck,
-            x: Math.round(pos[0] * 8) / 8,
-            y: Math.round(pos[1] * 8) / 8,
+            x: Math.round(centre[0] * 8) / 8,
+            y: Math.round(centre[1] * 8) / 8,
             yaw,
-            footprintM: [...design.size],
+            footprintM: [...size],
           }),
         );
         setEditing("");
@@ -147,7 +158,9 @@ export function OutfitPanel({
       <p>
         {pipes
           ? "Click points on the 1 m grid in Services. Choose corners to control bends."
-          : "Click the deck to set the centre on a ⅛ m grid. Props have no storage or station controls."}
+          : grid
+            ? "Click the deck to align the footprint to 0.5 m cells. Props are decorative."
+            : "Fine placement uses a ⅛ m centre grid. Props are decorative."}
       </p>
       {pipes ? (
         <>
@@ -196,16 +209,30 @@ export function OutfitPanel({
               ))}
             </select>
           </label>
+          <div className="pf-row">
+            <button aria-pressed={grid} onClick={() => setGrid(true)}>
+              Snap · ¼ SCU
+            </button>
+            <button
+              aria-pressed={!grid}
+              onClick={() => {
+                setPos(centre);
+                setGrid(false);
+              }}
+            >
+              Fine
+            </button>
+          </div>
           <div className="pf-grid2">
             {["X", "Y"].map((label, i) => (
               <label className="pf-field" key={label}>
                 <span>{label} · m</span>
                 <input
                   type="number"
-                  step={0.125}
-                  value={pos[i]}
+                  step={grid ? 0.5 : 0.125}
+                  value={centre[i]}
                   onChange={(e) => {
-                    const p: Point = [...pos];
+                    const p: Point = [...centre];
                     p[i] = Number(e.target.value);
                     setPos(p);
                     setError("");
@@ -215,10 +242,14 @@ export function OutfitPanel({
             ))}
           </div>
           <div className="pf-row">
-            <button onClick={() => setAngle((angle + 90) % 360)}>
-              Rotate · {Math.round(angle)}°
+            <button
+              onClick={() => setAngle(((yaw * 180) / Math.PI + 90) % 360)}
+            >
+              Rotate · {Math.round((yaw * 180) / Math.PI)}°
             </button>
-            <span>{design.size.join(" × ")} m</span>
+            <span>
+              {size.join(" × ")} m · {size[0] * size[1]} SCU
+            </span>
           </div>
         </>
       )}
@@ -272,6 +303,15 @@ export function OutfitPanel({
                   aria-pressed={selection === f}
                   onClick={() => {
                     if (!def) return;
+                    const snapSize = scuSize(def.size);
+                    const at = scuCentre([f.x, f.y], snapSize, f.yaw);
+                    setGrid(
+                      f.footprintM?.[0] === snapSize[0] &&
+                        f.footprintM[1] === snapSize[1] &&
+                        Math.abs(Math.sin(f.yaw * 2)) < 1e-8 &&
+                        f.x === at[0] &&
+                        f.y === at[1],
+                    );
                     setEditing(f.placementId);
                     setDesign(def);
                     setPos([f.x, f.y]);

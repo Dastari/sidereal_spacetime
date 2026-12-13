@@ -16,6 +16,16 @@ import { orbitalSurface } from "./prefab-ship/orbital-surface";
 import { channelFor, type Finish } from "./atlas-paint";
 export * from "./atlas-paint";
 
+export type AtlasView = "quarter" | "side" | "aft" | "top";
+export type AtlasMeasure = {
+  /** Component frame, in metres. GLB coordinates are X, Z, -Y. */
+  size: [number, number, number];
+  /** Width of the entire image in metres, including the transparent margin. */
+  frameWidth: number;
+  /** Optional projected socket corners in normalized device coordinates. */
+  outline?: [number, number][];
+};
+
 /** Share a single context across a page of stills. Only the selected model accepts input. */
 export function createAtlasStage(
   canvas: HTMLCanvasElement,
@@ -27,6 +37,7 @@ export function createAtlasStage(
     stencil: true,
   });
   let scene: Scene | undefined;
+  let measure: AtlasMeasure | undefined;
   const controls = playback();
   let animate: ReturnType<typeof machineryMotion>;
   let activeClip: Scene["animationGroups"][number] | undefined;
@@ -74,6 +85,9 @@ export function createAtlasStage(
   }
   return {
     controls,
+    get measure() {
+      return measure;
+    },
     draw,
     reset() {
       reset();
@@ -98,6 +112,7 @@ export function createAtlasStage(
       draw();
     },
     clear() {
+      measure = undefined;
       activeClip = undefined;
       animate = undefined;
       scene?.dispose();
@@ -108,8 +123,12 @@ export function createAtlasStage(
       finish: Finish,
       maps?: Uint8Array,
       reverse = false,
+      view?: AtlasView,
+      footprint?: [number, number, number][],
+      floorCentered = false,
     ) {
       if (stopped) return;
+      measure = undefined;
       activeClip = undefined;
       scene?.dispose();
       animate = undefined;
@@ -169,6 +188,24 @@ export function createAtlasStage(
       const { min, max } = world.getWorldExtends(
         (m) => m.getTotalVertices() > 0,
       );
+      const size = max.subtract(min);
+      // A socket can extend beyond a small housing. Frame the union while
+      // keeping the mesh measurements independent from its mounting area.
+      const corners =
+        !interactive && view
+          ? footprint?.map((point) => Vector3.FromArray(point))
+          : undefined;
+      // Loose furniture is placed by its floor bounds, even if the authored
+      // mesh origin is off-centre. Component socket origins stay untouched.
+      if (floorCentered && corners) {
+        const base = Vector3.Center(min, max);
+        base.y = min.y;
+        for (const point of corners) point.addInPlace(base);
+      }
+      for (const point of corners ?? []) {
+        min.minimizeInPlace(point);
+        max.maximizeInPlace(point);
+      }
       const span = Vector3.Distance(min, max);
       if (!Number.isFinite(span) || span < 0.00001 || span > 1e6)
         throw Error("Empty geometry");
@@ -189,6 +226,34 @@ export function createAtlasStage(
         camera.radius = radius;
       };
       reset();
+      if (!interactive && view) {
+        // An orthographic still has one scale, even at the far end of a long
+        // nozzle. Fit the projected world bounds without altering the asset.
+        const { x, y, z } = max.subtract(min);
+        const aspect = engine.getRenderWidth() / engine.getRenderHeight();
+        camera.alpha =
+          view === "quarter"
+            ? reverse
+              ? -0.72
+              : 0.72
+            : view === "side"
+              ? 0
+              : Math.PI / 2;
+        camera.beta =
+          view === "quarter" ? 1.12 : view === "top" ? 0.001 : Math.PI / 2;
+        const a = Math.abs(Math.sin(camera.alpha)),
+          b = Math.abs(Math.cos(camera.alpha));
+        const width = a * x + b * z;
+        const height =
+          y * Math.sin(camera.beta) + (b * x + a * z) * Math.cos(camera.beta);
+        const frameWidth = 1.12 * Math.max(width, height * aspect);
+        camera.mode = ArcRotateCamera.ORTHOGRAPHIC_CAMERA;
+        camera.orthoRight = frameWidth / 2;
+        camera.orthoLeft = -camera.orthoRight;
+        camera.orthoTop = frameWidth / (2 * aspect);
+        camera.orthoBottom = -camera.orthoTop;
+        measure = { size: [size.x, size.z, size.y], frameWidth };
+      }
       if (interactive) camera.attachControl(canvas, false);
       animate = machineryMotion(model.meshes, controls);
       animate?.(0);
@@ -207,6 +272,13 @@ export function createAtlasStage(
       await world.whenReadyAsync();
       if (world !== scene) return;
       world.render();
+      if (measure && corners) {
+        const matrix = world.getTransformMatrix();
+        measure.outline = corners.map((point) => {
+          const p = Vector3.TransformCoordinates(point, matrix);
+          return [p.x, p.y];
+        });
+      }
       if (animate) draw();
       return model.materials
         .filter((m) => m instanceof PBRMaterial)

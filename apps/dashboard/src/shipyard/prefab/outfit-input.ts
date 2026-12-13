@@ -5,10 +5,12 @@ import type { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { Pt } from "@sidereal/content/construction-grammar";
+import { scuCentre } from "./scu-layout";
 import { planHit } from "./spatial-edit";
 type Point = [number, number];
 export interface OutfitTool {
   pipes: boolean;
+  snapScu?: boolean;
   points: Point[];
   centre: Point;
   size: readonly [number, number];
@@ -89,6 +91,7 @@ export function bindOutfitInput(
       ),
     );
     if (!p) return;
+    if (!tool.pipes && tool.snapScu) return scuCentre(p, tool.size, tool.yaw);
     const step = tool.pipes ? 1 : 8;
     return [
       Math.round(p[0] * step) / step,

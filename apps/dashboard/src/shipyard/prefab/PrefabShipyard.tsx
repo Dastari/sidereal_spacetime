@@ -154,6 +154,7 @@ function download(name: string, text: string) {
 function initialTools(doc: Doc): ToolState {
   return {
     tool: "select",
+    fixtureLayout: "Single",
     volume:
       doc.volumes.find((v) => v.kind === "hull")?.id ??
       doc.volumes[0]?.id ??

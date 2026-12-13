@@ -32,6 +32,7 @@ import {
   mountTileSizes,
   mountTileSpec,
 } from "@sidereal/content/ship-mount-tiles";
+import { fixtureLayout } from "./scu-layout";
 import { FlipHorizontal2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -686,9 +687,42 @@ function SkylightPanel({ tools, setTools }: Pick<Props, "tools" | "setTools">) {
 /** Storage tool: wall locker or crate, and the side it opens to (R turns it). */
 function StoragePanel({ tools, setTools }: Pick<Props, "tools" | "setTools">) {
   const design = tools.fixtureDesign ?? "shipyard.equipment.wall-locker";
+  const layout = tools.fixtureLayout ?? "Fine";
+  const stamp =
+    layout === "Fine"
+      ? null
+      : fixtureLayout(design, tools.facing, layout, [0, 0]);
   return (
     <section className="layout-section">
-      <h2>Storage</h2>
+      <h2>Furnishings</h2>
+      <div
+        className="pf-segmented"
+        role="radiogroup"
+        aria-label="Fixture layout"
+      >
+        {(["Single", "L", "H", "Fine"] as const).map((mode) => (
+          <button
+            key={mode}
+            role="radio"
+            aria-checked={layout === mode}
+            aria-pressed={layout === mode}
+            onClick={() => setTools({ fixtureLayout: mode })}
+          >
+            {mode}
+          </button>
+        ))}
+      </div>
+      <p className="layout-note">
+        {stamp ? (
+          <>
+            <strong>{stamp.area} SCU</strong> · {stamp.fixtures.length} ×{" "}
+            {stamp.width} m × {stamp.depth} m<br />
+            Each 0.5 m square takes ¼ SCU. Press R to rotate.
+          </>
+        ) : (
+          "Fine placement snaps to 5 cm for existing layouts."
+        )}
+      </p>
       <div
         className="pf-segmented"
         role="radiogroup"
@@ -720,10 +754,9 @@ function StoragePanel({ tools, setTools }: Pick<Props, "tools" | "setTools">) {
         ))}
       </div>
       <p className="layout-note">
-        A hand-placed storage socket (room types furnish their own). It stands
-        on full floor inside one room, 0.2 m off its walls, clear of door and
-        pilot approaches, wall-button standing zones and interior modules.
-        Operators bind a container to it (socket key room/design).
+        Place on full flooring at least 0.2 m from the walls. Keep approaches to
+        doors, controls and the pilot seat clear. Edit pieces separately after
+        placing a group.
       </p>
     </section>
   );
