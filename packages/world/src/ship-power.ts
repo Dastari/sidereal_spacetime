@@ -23,6 +23,12 @@ import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { persistedMountSlotsOf } from "./ship-mounts";
+import {
+  persistedServiceFeedthroughsOf,
+  persistedServiceRoutesOf,
+} from "./ship-service-routes";
+import { allocateShipChannelViaRoutes } from "@sidereal/sim/ship-service-routes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -37,15 +43,30 @@ function compile(ctx: Pick<Context, "db">, shipId: string) {
   const conditions = [...ctx.db.shipComponentDamage.by_ship.filter(shipId)].map(
     (r) => ({ objectId: r.objectId, performance: r.performance }),
   );
+  const mountSlots = persistedMountSlotsOf(ctx.db, shipId);
+  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
+  const serviceFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
+  const topology =
+    mountSlots.length > 0 ||
+    serviceRoutes.length > 0 ||
+    serviceFeedthroughs.length > 0
+      ? { mountSlots, serviceRoutes, serviceFeedthroughs }
+      : undefined;
   const key = JSON.stringify([
     instance.blueprintSha256,
     instance.revision.toString(),
     binding.catalog,
     conditions,
+    topology ?? null,
   ]);
   let value = COMPILES.get(key);
   if (!value) {
-    value = compilePrefabShipSystems(binding.doc, binding.catalog, conditions);
+    value = compilePrefabShipSystems(
+      binding.doc,
+      binding.catalog,
+      conditions,
+      topology,
+    );
     if (COMPILES.size >= 128) COMPILES.clear();
     COMPILES.set(key, value);
   }
@@ -428,6 +449,48 @@ export function stepShipPower(ctx: Context) {
         (result.supply[d.id] ?? 0) * (fuel[d.id]?.fuel ?? 1),
       ]),
     );
+    // When persisted power service routes exist on this ship, route live power delivery
+    // through `allocateConstructionServices` so severed conduits/feedthroughs cut supply.
+    const shipRoutes = persistedServiceRoutesOf(ctx.db, shipId);
+    const hasPowerRoutes = shipRoutes.some((r) => r.networkKind === "power");
+    if (hasPowerRoutes) {
+      const shipFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
+      const stateById = new Map(result.devices.map((s) => [s.id, s]));
+      const routeSupplies = devices
+        .map((d) => {
+          const st = stateById.get(d.id);
+          const genJ = st?.running ? d.generationW * POWER_STEP_SECONDS : 0;
+          const batJ =
+            d.capacityJ > 0 && st
+              ? Math.min(st.energyJ, d.dischargeW * POWER_STEP_SECONDS)
+              : 0;
+          return { portId: d.id, availableQuantity: genJ + batJ };
+        })
+        .filter((s) => s.availableQuantity > 0);
+      const routeDemands = devices
+        .filter((d) => d.alive && d.demandW > 0)
+        .map((d) => ({
+          portId: d.id,
+          requestedQuantity: d.demandW * POWER_STEP_SECONDS,
+          priority: Math.max(0, Math.min(255, 255 - d.priority)),
+        }));
+      const routed = allocateShipChannelViaRoutes({
+        channel: "power",
+        nodeIds: devices.map((d) => d.id),
+        routes: shipRoutes,
+        feedthroughs: shipFeedthroughs,
+        supplies: routeSupplies,
+        demands: routeDemands,
+        seconds: POWER_STEP_SECONDS,
+      });
+      for (const dem of routeDemands) {
+        supply[dem.portId] =
+          Math.min(
+            supply[dem.portId] ?? 0,
+            routed.deliveredFraction[dem.portId] ?? 0,
+          ) * (fuel[dem.portId]?.fuel ?? 1);
+      }
+    }
     const coreIds = compiled.input.components
       .filter((p) => p.componentId.startsWith("computer-core."))
       .map((p) => p.id);

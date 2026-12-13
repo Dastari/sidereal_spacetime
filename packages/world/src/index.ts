@@ -171,6 +171,20 @@ import {
   shipVoxelRepairReceipt,
 } from "./ship-voxel-damage-tables";
 import * as shipVoxelDamageOps from "./ship-voxel-damage";
+import {
+  shipMountSlot,
+  shipMountReceipt,
+  shipMountSlotProjection,
+} from "./ship-mounts-tables";
+import * as shipMounts from "./ship-mounts";
+import {
+  shipServiceRoute,
+  shipServiceFeedthrough,
+  shipServiceRouteReceipt,
+  shipServiceRouteProjection,
+  shipServiceFeedthroughProjection,
+} from "./ship-service-routes-tables";
+import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
 import {
   inventoryItemPin,
@@ -466,6 +480,11 @@ const db = schema({
   shipComponentDamage,
   shipVoxelDamage,
   shipVoxelRepairReceipt,
+  shipMountSlot,
+  shipMountReceipt,
+  shipServiceRoute,
+  shipServiceFeedthrough,
+  shipServiceRouteReceipt,
   shipSystemsState,
   shipSystemsDirty,
   shipSystemsClock,
@@ -1493,6 +1512,91 @@ export const repairShipVoxel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+);
+export const ownShipMountSlots = db.view(
+  { name: "own_ship_mount_slots", public: true },
+  t.array(shipMountSlotProjection),
+  auth.gameView(shipMounts.ownShipMountSlots),
+);
+export const installMountFrame = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    deckId: t.string(),
+    frameKind: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMounts.installMountFrame), true),
+);
+export const socketShipComponent = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMounts.socketShipComponent), true),
+);
+export const unsocketShipComponent = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetContainerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMounts.unsocketShipComponent), true),
+);
+export const ownShipServiceRoutes = db.view(
+  { name: "own_ship_service_routes", public: true },
+  t.array(shipServiceRouteProjection),
+  auth.gameView(shipServiceRoutes.ownShipServiceRoutes),
+);
+export const ownShipServiceFeedthroughs = db.view(
+  { name: "own_ship_service_feedthroughs", public: true },
+  t.array(shipServiceFeedthroughProjection),
+  auth.gameView(shipServiceRoutes.ownShipServiceFeedthroughs),
+);
+export const editShipServiceRoute = db.reducer(
+  {
+    shipId: t.string(),
+    routeId: t.string(),
+    deckId: t.string(),
+    networkKind: t.string(),
+    fromNodeId: t.string(),
+    toNodeId: t.string(),
+    waypointsJson: t.string(),
+    remove: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipServiceRoutes.editShipServiceRoute), true),
+);
+export const editShipServiceFeedthrough = db.reducer(
+  {
+    shipId: t.string(),
+    feedthroughId: t.string(),
+    fromDeckId: t.string(),
+    toDeckId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    networkKind: t.string(),
+    remove: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipServiceRoutes.editShipServiceFeedthrough), true),
+);
+export const repairShipServiceRoute = db.reducer(
+  {
+    shipId: t.string(),
+    routeId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipServiceRoutes.repairShipServiceRoute), true),
 );
 export const publishConstructionBlueprint = db.reducer(
   {
