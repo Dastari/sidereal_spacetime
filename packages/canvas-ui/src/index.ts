@@ -1523,7 +1523,7 @@ export function createGameUI(
         palette.gold,
         w - 48,
       );
-    if (ui.keyboard && !ui.gridHint()) {
+    if (ui.keyboard && !inventory?.isOpen() && !ui.gridHint()) {
       // Leave the bottom instruments and action shortcuts unobstructed.
       const left = topHud.vessel.x + topHud.vessel.w + 12;
       const space = topHud.buttons[0].x - left - 12;

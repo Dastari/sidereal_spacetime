@@ -135,6 +135,15 @@ function hud(overrides: Partial<GameUIState> = {}) {
     openService: vi.fn(),
     closeService: vi.fn(() => false),
     signOut: vi.fn(),
+    inventory: overrides.inventory
+      ? {
+          claimKit: noop,
+          moveItem: noop,
+          equipItem: noop,
+          assignHotbar: noop,
+          activateHotbar: noop,
+        }
+      : undefined,
   } satisfies GameUIActions;
   const state: GameUIState = {
     status: "ready",
@@ -332,4 +341,29 @@ test.each([
   const hint = text.mock.calls.find(([s]) => s.includes("Tab next"))!;
   expect(hint[2] + hint[3]!).toBeLessThan(actionBarRect(width, height).y);
   expect(hint[1] + hint[5]!).toBeLessThanOrEqual(width);
+});
+
+test("floating inventory owns keyboard help even when focus leaves the item grid", () => {
+  const { ui, draw } = hud({
+    inventory: {
+      revision: "1",
+      items: [],
+      containers: [],
+      hotbar: [],
+      carriedMassKg: 0,
+      carryLimitKg: 32,
+    },
+  });
+  ui.width = 1024;
+  ui.height = 720;
+  ui.keyboard = true;
+  const text = vi.spyOn(ui, "text");
+  const hasHint = () => text.mock.calls.some(([s]) => s.includes("Tab next"));
+  expect(ui.shortcut("KeyI")).toBe(true);
+  draw();
+  expect(ui.gridHint()).toBeFalsy();
+  expect(hasHint()).toBe(false);
+  expect(ui.shortcut("KeyI")).toBe(true);
+  draw();
+  expect(hasHint()).toBe(true);
 });

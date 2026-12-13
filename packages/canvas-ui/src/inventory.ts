@@ -1993,7 +1993,8 @@ export function createInventoryUI(
         const item = visible.find((hit) => hit.grid && hit.rect.w > 0);
         const grid = visible.find((hit) => hit.grid)?.grid;
         if (item) ui.focus = item.id;
-        else if (grid) grid.enter(false); // Reveal the first offscreen item.
+        else if (grid)
+          grid.enter(false); // Reveal the first offscreen item.
         else {
           // Empty or entirely filtered. Return to a safe, non-mutating
           // control in this pane, even when its toolbar was scrolled away.
