@@ -2,6 +2,8 @@ import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 export type HudIcon =
+  | "ship"
+  | "heading"
   | "oxygen"
   | "heart"
   | "shield"
@@ -64,6 +66,40 @@ export function drawHudIcon(
     fill ? c.fill() : c.stroke();
   };
   switch (kind) {
+    case "ship":
+      line(
+        [
+          [-10, 8],
+          [-5, 0],
+          [-3, 0],
+          [0, -10],
+          [3, 0],
+          [5, 0],
+          [10, 8],
+          [3, 6],
+          [0, 9],
+          [-3, 6],
+        ],
+        true,
+      );
+      line([
+        [0, -2],
+        [0, 4],
+      ]);
+      break;
+    case "heading":
+      circle(0, 0, 10);
+      line(
+        [
+          [-5, 5],
+          [0, -7],
+          [5, 5],
+          [0, 2],
+        ],
+        true,
+        true,
+      );
+      break;
     case "search":
       circle(-2, -2, 7);
       line([

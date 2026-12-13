@@ -12,6 +12,7 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { DbConnection } from "@sidereal/net";
 import {
   CARGO_CONTAINER_SIZE_CLASSES,
+  CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
   validateCargoGridPlacement,
@@ -24,6 +25,22 @@ import {
 } from "./cargo-service-layout";
 import { createOperationId } from "./operation-id";
 
+// SpacetimeDB generates baseZm from base_zm. The shared simulation and
+// rendering contract uses baseZM (Z coordinate in metres).
+export function shipCargoRows(
+  connection: DbConnection,
+  shipId: string,
+  deckId?: string,
+) {
+  return [...connection.db.ownShipCargoContainers.iter()]
+    .filter(
+      (row) =>
+        row.shipId === shipId &&
+        (deckId === undefined || row.deckId === deckId),
+    )
+    .map((row) => ({ ...row, baseZM: row.baseZm }));
+}
+
 type Page =
   "home" | "sizes" | "placement" | "items" | "destination" | "transfer";
 type Command = {
@@ -33,6 +50,13 @@ type Command = {
 };
 const integer = (input: string) =>
   /^-?\d+$/.test(input) ? Number(input) : NaN;
+// Keep item-grid coordinates and quantities integral. Only deck metres snap in halves.
+const deckCoordinate = (input: string) =>
+  /^-?(?:\d+(?:\.[05])?|\.5)$/.test(input) ? Number(input) : NaN;
+const clearHeight = (ceiling: number) =>
+  Number.isFinite(ceiling) && ceiling > CARGO_STANDING_OFFSET_M + 1e-6
+    ? ceiling - CARGO_STANDING_OFFSET_M
+    : undefined;
 const reach = SCOPED_INVENTORY_LIMITS.reachM;
 /** The ship manifest authorizes metadata only. Transfer endpoints come from
  * the carried and reachable projections; never infer an empty hold from silence. */
@@ -210,9 +234,11 @@ export function openCargoService(
       success: string,
       run: Command["run"],
       disabled = false,
+      supportHeight?: number,
     ) {
-      const stamp = JSON.stringify([scope, page, args], (_, v) =>
-        typeof v === "bigint" ? String(v) : v,
+      const stamp = JSON.stringify(
+        [scope, page, args, supportHeight],
+        (_, v) => (typeof v === "bigint" ? String(v) : v),
       );
       if (!disabled) view.command = { stamp, success, run };
       button(
@@ -256,9 +282,7 @@ export function openCargoService(
       (d) => d.instanceId === actor.shipId,
     );
     const deck = decks.find((d) => d.id === visit.deckId);
-    const holds = [...db.ownShipCargoContainers.iter()].filter(
-      (c) => c.shipId === actor.shipId,
-    );
+    const holds = shipCargoRows(connection, actor.shipId);
     const reachable = [...db.ownReachableCargoContainers.iter()].filter(
       (c) => c.kind === "grid",
     );
@@ -330,6 +354,7 @@ export function openCargoService(
             hold.x +
             ", " +
             hold.y +
+            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
             "  ·  " +
             (visible.has(hold.id)
               ? "In reach"
@@ -373,17 +398,25 @@ export function openCargoService(
       const at = plan.actorCell(actor.localX, actor.localY);
       if (page === "sizes") {
         view.title = "Choose storage";
+        text("Snap every 0.5 m. Cover a level surface to stack.");
         for (const size of CARGO_CONTAINER_SIZE_CLASSES) {
           const spec = cargoContainerSpec(size)!;
-          button(
-            size,
-            spec.displayName +
-              "  ·  " +
-              spec.footprintCellsX +
-              " × " +
-              spec.footprintCellsY +
-              " m",
-            () => {
+          rows.push({
+            kind: "choice",
+            id: "cargo-" + size,
+            text: spec.displayName,
+            badge:
+              spec.mountKind === "wall"
+                ? "Wall"
+                : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
+            detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
+            thumbnail:
+              spec.mountKind === "floor"
+                ? `/assets/ship-objects/freight-r001/${size}.png`
+                : undefined,
+            disabled: pending || !ship,
+            run: () => {
+              if (!active() || !ship) return;
               const cell =
                 suggestCargoCell(
                   at,
@@ -400,6 +433,7 @@ export function openCargoService(
                     spec.footprintCellsX,
                     spec.footprintCellsY,
                   ),
+                  clearHeight(deck.ceiling),
                 ) ?? at;
               draft = {
                 containerId: "",
@@ -412,16 +446,7 @@ export function openCargoService(
               };
               navigate("placement");
             },
-            !ship,
-          );
-          text(
-            spec.mountKind +
-              "  ·  " +
-              spec.slotCount +
-              " slots  ·  " +
-              spec.maxMassKg +
-              " kg",
-          );
+          });
         }
         return view;
       }
@@ -437,8 +462,8 @@ export function openCargoService(
       const footprint = cargoFootprintForRotation(spec, draft.turns)!;
       const coords = {
         deckId: target.id,
-        x: integer(draft.x),
-        y: integer(draft.y),
+        x: deckCoordinate(draft.x),
+        y: deckCoordinate(draft.y),
         quarterTurns: draft.turns,
       };
       const result = validateCargoGridPlacement({
@@ -447,6 +472,7 @@ export function openCargoService(
         containerId: held?.id,
         bounds,
         existing: holds,
+        deckClearHeightM: clearHeight(target.ceiling),
       });
       text(
         (held?.label || spec.displayName) +
@@ -454,6 +480,8 @@ export function openCargoService(
           footprint.width +
           " × " +
           footprint.height +
+          " × " +
+          spec.heightM +
           " m",
         "normal",
       );
@@ -466,11 +494,23 @@ export function openCargoService(
           " kg  ·  " +
           target.name,
       );
+      if (result.ok && result.baseZM)
+        text(
+          `Stacked  ·  Base ${result.baseZM} m  ·  Top ${result.baseZM + spec.heightM} m`,
+          "normal",
+        );
+      // Keep a load-bearing container installed and visible. Hiding it to
+      // preview an impossible move would leave the rest of the stack floating.
+      if (!result.ok && result.code === "supporting_cargo") {
+        text(result.message, "warning");
+        button("submit", "Move container", () => {}, true);
+        return view;
+      }
       const onDeck =
         !!host &&
         target.id === deck.id &&
-        Number.isSafeInteger(coords.x) &&
-        Number.isSafeInteger(coords.y);
+        Number.isFinite(coords.x) &&
+        Number.isFinite(coords.y);
       if (host)
         button(
           "on-deck",
@@ -549,6 +589,7 @@ export function openCargoService(
             holds,
             held?.id,
             clear,
+            clearHeight(target.ceiling),
           );
           if (proposed) {
             draft.x = String(proposed.x);
@@ -580,6 +621,7 @@ export function openCargoService(
           (operationId) =>
             reducers.moveCargoContainer({ ...args, operationId }),
           !!placementIssue || unchanged,
+          result.ok ? result.baseZM : undefined,
         );
       } else if (ship) {
         const args = {
@@ -596,6 +638,7 @@ export function openCargoService(
           (operationId) =>
             reducers.placeCargoContainer({ ...args, operationId }),
           !!placementIssue,
+          result.ok ? result.baseZM : undefined,
         );
       }
       if (onDeck) {
@@ -608,7 +651,9 @@ export function openCargoService(
               ? "Container unavailable."
               : undefined);
         view.preview = {
+          supports: here,
           row: {
+            baseZM: result.ok ? result.baseZM : 0,
             ...coords,
             id: held?.id ?? "",
             shipId: actor.shipId,
@@ -659,7 +704,13 @@ export function openCargoService(
     const gridName = (id: string) => {
       const hold = holds.find((h) => h.id === id);
       return hold
-        ? hold.label + " (" + hold.x + ", " + hold.y + ")"
+        ? hold.label +
+            " (" +
+            hold.x +
+            ", " +
+            hold.y +
+            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
+            ")"
         : (grids.get(id)?.name ?? "Storage");
     };
     if (page === "items") {

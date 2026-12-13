@@ -104,7 +104,7 @@ export function drawReadout(
   value: string,
   tone: string = colors.text,
 ) {
-  const size = r.h >= 26 ? 15 : 12;
+  const size = r.h >= 26 ? 15 : r.h >= 21 ? 14 : 12;
   const c = ui.ctx;
   c.save();
   c.font = `500 ${size}px ${uiTheme.fonts.body}`;
@@ -206,9 +206,23 @@ export function drawGauge(
     c.arc(x, y, radius, start, start + amount * (end - start));
     c.stroke();
   };
-  ring(colors.border, 1, 5);
-  ring(colors.background, 1, 3);
-  if (fraction > 0) ring(tone, fraction, 3);
+  ring(colors.border, 1, 6);
+  ring(colors.background, 1, 4);
+  if (fraction > 0) ring(tone, fraction, 4);
+  if (radius >= 25) {
+    c.lineWidth = 1;
+    c.strokeStyle = colors.border;
+    c.beginPath();
+    for (let i = 0; i <= 20; i++) {
+      const angle = start + ((end - start) * i) / 20;
+      const dx = Math.cos(angle),
+        dy = Math.sin(angle);
+      const inner = radius - (i % 5 === 0 ? 8 : 6);
+      c.moveTo(x + dx * (radius - 4), y + dy * (radius - 4));
+      c.lineTo(x + dx * inner, y + dy * inner);
+    }
+    c.stroke();
+  }
   c.textAlign = "center";
   ui.text(
     hasValue ? Math.round(fraction * 100) + "%" : "—",
@@ -233,6 +247,7 @@ export function drawResourceMeter(
     current?: number;
     max?: number;
   },
+  layout?: { inlineLabelWidth: number },
 ) {
   const { label, icon, color, current, max } = reading;
   const known =
@@ -241,35 +256,55 @@ export function drawResourceMeter(
     Number.isFinite(current) &&
     Number.isFinite(max) &&
     max > 0;
+  const value = !known
+    ? "—"
+    : reading.unit
+      ? (current > 0 && current < 0.1 ? "<0.1" : current.toFixed(1)) +
+        " " +
+        reading.unit
+      : current + " / " + max;
+  const inline = !!layout && r.w >= 180;
   const compact = r.h < 32;
-  const size = compact ? 19 : 23;
+  const size = inline ? Math.min(24, r.h - 2) : compact ? 19 : 23;
   const c = ui.ctx;
   c.save();
-  drawHudIcon(ui, { x: r.x, y: r.y, w: size, h: size }, icon, {
-    color: known ? color : colors.textMuted,
-    glow: known,
-  });
-  const x = r.x + size + 8,
-    w = r.w - size - 8;
-  ui.text(label, x, r.y, compact ? 11 : 13, colors.textSecondary, w * 0.55);
+  drawHudIcon(
+    ui,
+    { x: r.x, y: inline ? r.y + (r.h - size) / 2 : r.y, w: size, h: size },
+    icon,
+    {
+      color: known ? color : colors.textMuted,
+      glow: known,
+    },
+  );
+  const x = r.x + size + (inline ? 5 : 8),
+    w = r.x + r.w - x;
+  const font = inline ? (r.w >= 235 ? 15 : 14) : compact ? 11 : 13;
+  const y = inline ? r.y + (r.h - font) / 2 : r.y;
+  const labelWidth = inline
+    ? Math.min(layout.inlineLabelWidth, font === 15 ? 80 : 72)
+    : w * 0.55;
+  const valueWidth = inline ? (font === 15 ? 66 : 61) : w * 0.45;
+  ui.text(label, x, y, font, colors.textSecondary, labelWidth);
   c.textAlign = "right";
   ui.text(
-    !known
-      ? "—"
-      : reading.unit
-        ? (current > 0 && current < 0.1 ? "<0.1" : current.toFixed(1)) +
-          " " +
-          reading.unit
-        : current + " / " + max,
+    value,
     r.x + r.w,
-    r.y,
-    compact ? 11 : 13,
+    y,
+    font,
     known ? colors.text : colors.textMuted,
-    w * 0.45,
+    valueWidth,
   );
   c.restore();
   ui.bar(
-    { x, y: r.y + (compact ? 14 : 19), w, h: compact ? 7 : 10 },
+    inline
+      ? {
+          x: x + labelWidth + 3,
+          y: r.y + (r.h - 13) / 2,
+          w: w - labelWidth - valueWidth - 10,
+          h: 13,
+        }
+      : { x, y: r.y + (compact ? 14 : 19), w, h: compact ? 7 : 10 },
     known ? current / max : 0,
     color,
   );

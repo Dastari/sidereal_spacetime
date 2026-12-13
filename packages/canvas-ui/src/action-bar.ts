@@ -12,18 +12,26 @@ import {
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 const STATUS_EDGE = 16,
-  STATUS_WIDTH = 233,
+  STATUS_WIDTH = 284,
   STATUS_GAP = 12,
   /** Narrowest action bar kept beside the status panel (47 px slots). */
   MIN_BESIDE_BAR = 560;
-const statusWidth = (width: number) => Math.min(STATUS_WIDTH, width - 32);
+// On short landscape screens, keep a second column for context prompts.
+const statusWidth = (width: number, height: number) =>
+  Math.min(
+    STATUS_WIDTH,
+    width - 2 * STATUS_EDGE,
+    height < 450
+      ? Math.max(228, width - 2 * STATUS_EDGE - STATUS_GAP - 200)
+      : STATUS_WIDTH,
+  );
 /** The action bar is centred; when the centred bar would run into the
  * bottom-left player status it starts after it (narrowing to fit), and only
  * narrow screens keep it centred with the status stacked above. */
 export function actionBarRect(width: number, height: number): Rect {
   const full = Math.min(710, width - 24),
     centred = (width - full) / 2,
-    reserve = STATUS_EDGE + statusWidth(width) + STATUS_GAP,
+    reserve = STATUS_EDGE + statusWidth(width, height) + STATUS_GAP,
     beside = Math.min(710, width - reserve - 12);
   if (centred >= reserve || beside < MIN_BESIDE_BAR)
     return { x: centred, y: height - 97, w: full, h: 87 };
@@ -34,7 +42,7 @@ export const PLAYER_STATUS_HEIGHT = 150;
  * its bottom edge; on narrow screens it stacks above the bar instead. */
 export function playerStatusRect(width: number, height: number): Rect {
   const bar = actionBarRect(width, height),
-    w = statusWidth(width);
+    w = statusWidth(width, height);
   return bar.x >= STATUS_EDGE + w + STATUS_GAP
     ? {
         x: STATUS_EDGE,
@@ -59,7 +67,7 @@ export function contextHudRects(
   const status = playerStatusRect(width, height);
   const bar = actionBarRect(width, height);
   const available = status.x + status.w + STATUS_GAP;
-  const stacked = width < available + 210 + STATUS_EDGE;
+  const stacked = width < available + 200 + STATUS_EDGE;
   const weapon = {
     x: stacked
       ? Math.max(STATUS_EDGE, (width - 300) / 2)

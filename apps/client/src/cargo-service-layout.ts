@@ -1,5 +1,6 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
+  CARGO_GRID_STEP_M,
   CARGO_STANDING_OFFSET_M,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
@@ -159,13 +160,14 @@ export function suggestCargoCell(
   existing: readonly PlacedCargoFootprint[],
   containerId?: string,
   clear?: (x: number, y: number) => boolean,
+  deckClearHeightM?: number,
 ) {
   const x0 = Math.max(bounds.minX, Math.min(at.x, bounds.maxX - 1));
   const y0 = Math.max(bounds.minY, Math.min(at.y, bounds.maxY - 1));
   let best: { x: number; y: number } | undefined,
     distance = Infinity;
-  for (let x = x0 - 5; x <= x0 + 5; x++) {
-    for (let y = y0 - 5; y <= y0 + 5; y++) {
+  for (let x = x0 - 5; x <= x0 + 5; x += CARGO_GRID_STEP_M) {
+    for (let y = y0 - 5; y <= y0 + 5; y += CARGO_GRID_STEP_M) {
       const d = (x - x0) ** 2 + (y - y0) ** 2;
       if (
         d >= distance ||
@@ -177,6 +179,7 @@ export function suggestCargoCell(
           quarterTurns,
           bounds,
           existing,
+          deckClearHeightM,
           containerId,
         }).ok ||
         (clear && !clear(x, y))

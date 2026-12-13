@@ -1,3 +1,10 @@
+import {
+  CARGO_GRID_STEP_M,
+  normalizeCargoGridCoord,
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+  type PlacedCargoFootprint,
+} from "@sidereal/sim/cargo-containers";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { createDeckPlacementToolbar } from "@sidereal/canvas-ui/service-window";
 import type { ShipCargoPlacement } from "@sidereal/render";
@@ -23,22 +30,48 @@ export type DeckCargoFrame = {
   width: number;
   height: number;
   title: string;
+  supports: readonly PlacedCargoFootprint[];
   problem?: string;
   stamp?: string;
 };
 
-/** The pointer addresses the centre of a footprint. On an even span the
- * nearest cell boundary is its centre; the command always uses the minimum corner. */
+/** Pick the highest visible top face under the cursor. Aiming at a crate
+ * projects onto its lid, avoiding a floor hit behind it in the oblique view.
+ * The shared placement validator independently determines the landing height. */
 export function snapCargoRay(
   ray: ReturnType<CargoPreviewRenderer["cargoRay"]>,
   width: number,
   height: number,
+  supports: readonly PlacedCargoFootprint[] = [],
+  movingId?: string,
 ) {
-  const p = ray && furnishingPlanePoint(ray, ray.floor);
+  if (!ray || ray.direction[2] >= 0) return;
+  let p = furnishingPlanePoint(ray, ray.floor);
+  let level = 0;
+  for (const row of supports) {
+    if (row.id === movingId) continue;
+    const spec = cargoContainerSpec(row.sizeClass);
+    if (!spec || spec.mountKind !== "floor") continue;
+    const top = (row.baseZM ?? 0) + spec.heightM;
+    if (top <= level) continue;
+    const face = cargoFootprintForRotation(spec, row.quarterTurns);
+    const hit = furnishingPlanePoint(ray, ray.floor + top);
+    if (
+      hit &&
+      face &&
+      hit[0] >= row.x &&
+      hit[0] < row.x + face.width &&
+      hit[1] >= row.y &&
+      hit[1] < row.y + face.height
+    ) {
+      p = hit;
+      level = top;
+    }
+  }
   if (!p || !p.every(Number.isFinite)) return;
   return {
-    x: Math.floor(p[0] - (width - 1) / 2),
-    y: Math.floor(p[1] - (height - 1) / 2),
+    x: normalizeCargoGridCoord(p[0] - width / 2),
+    y: normalizeCargoGridCoord(p[1] - height / 2),
   };
 }
 
@@ -103,6 +136,8 @@ export function deckCargoEditor(
       renderer!.cargoRay(e.clientX, e.clientY),
       frame.width,
       frame.height,
+      frame.supports,
+      frame.row.id,
     );
     if (!cell) return;
     if (cell.x !== frame.row.x || cell.y !== frame.row.y)
@@ -147,8 +182,12 @@ export function deckCargoEditor(
       e.code === "KeyD"
     ) {
       session.move(
-        x + Number(e.code === "KeyD") - Number(e.code === "KeyA"),
-        y + Number(e.code === "KeyW") - Number(e.code === "KeyS"),
+        x +
+          (Number(e.code === "KeyD") - Number(e.code === "KeyA")) *
+            CARGO_GRID_STEP_M,
+        y +
+          (Number(e.code === "KeyW") - Number(e.code === "KeyS")) *
+            CARGO_GRID_STEP_M,
         quarterTurns,
       );
     } else return;
@@ -166,6 +205,7 @@ export function deckCargoEditor(
       title,
       x: row.x,
       y: row.y,
+      baseZM: row.baseZM,
       width,
       height,
       quarterTurns: row.quarterTurns,
@@ -201,6 +241,7 @@ export function deckCargoEditor(
           !last ||
           row.x !== last.x ||
           row.y !== last.y ||
+          row.baseZM !== last.baseZM ||
           row.quarterTurns !== last.quarterTurns ||
           valid !== lastValid
         ) {

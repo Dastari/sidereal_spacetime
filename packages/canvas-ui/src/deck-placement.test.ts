@@ -237,3 +237,18 @@ it("checks live geometry and errors between paint and action and blocks pending 
   expect(ui.hits.every((h) => h.disabled)).toBe(true);
   ui.dispose();
 });
+
+it("announces the support level and refuses a stale stack height", () => {
+  const { state, ui, paint, hit } = setup();
+  state.baseZM = 0.5;
+  paint();
+  expect(hit("confirm").label).toContain("↑ 0.5 m");
+  const apply = hit("confirm").action!;
+  state.baseZM = 1;
+  apply();
+  expect(state.confirm).not.toHaveBeenCalled();
+  paint();
+  hit("confirm").action!();
+  expect(state.confirm).toHaveBeenCalledOnce();
+  ui.dispose();
+});
