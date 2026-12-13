@@ -148,9 +148,29 @@ def _bed(part, bunk):
         for y in (0.062, 0.821):
             _slab(part, "metal", 1.826, y, z + 0.208, 0.15, 0.122, 0.246, 0.024)
         part.panel("trim", 0.185, z + 0.102, 1.615, 0.107, 0.973, 1.012, 0.018)
-        part.panel("emit_a@low", 0.21, z + 0.125, 0.235, 0.037, 1.004, 1.024, 0.009)
+        # Folded binding and double-stitched selvedge sit on the actual
+        # cover. Keep the seam ends inboard of its rounded corners.
+        piping = "x_quarters_blue_fold" if bunk else "accent"
+        for y in (0.091, 0.883):
+            _slab(part, piping, 0.565, y, z + 0.496, 1.126, 0.022, 0.008)
+        for x, width in ((1.573, 0.024), (1.619, 0.085)):
+            _slab(part, "fabric_white", x, 0.051, z + 0.497, width, 0.887, 0.008)
+        # Two shallow drawers leave the ladder, foot sockets and pillow clear.
+        for x in (0.16, 0.791):
+            part.panel("dark", x, z + 0.067, 0.629, 0.198, 0.975, 1.016, 0.021)
+            part.panel("primary", x + 0.019, z + 0.085, 0.589, 0.16, 1.013, 1.034, 0.016)
+            part.panel("trim", x + 0.181, z + 0.152, 0.265, 0.059, 1.033, 1.045, 0)
+            part.panel("metal", x + 0.196, z + 0.186, 0.235, 0.021, 1.043, 1.055, 0)
+        # Raised end armour with a recessed access light and dark bumper.
+        for x in (0.0, 1.758):
+            _slab(part, "primary", x, 0.026, z + 0.181, 0.242, 0.96, 0.345 if x else 0.207, 0.05, 0.024)
+            part.panel("trim", x, z + 0.116, 0.222, 0.363, 0.931, 1.019, 0.036)
+            part.panel("metal", x + 0.018, z + 0.149, 0.185, 0.272, 1.018, 1.033, 0.026)
+            part.panel("emit_b@low", x + 0.046, z + 0.218, 0.043, 0.161, 1.03, 1.042, 0)
+        _slab(part, "secondary", 1.845, 0.181, z + 0.523, 0.081, 0.62, 0.019, 0.012)
+        _slab(part, "emit_a@low", 1.868, 0.233, z + 0.54, 0.038, 0.417, 0.009)
         if bunk:
-            _slab(part, "trim", 0.745, 0.971, z + 0.355, 0.601, 0.058, 0.073, 0.013)
+            _slab(part, "trim", 0.662, 0.971, z + 0.345, 0.698, 0.068, 0.098, 0.013)
         else:
             cross = [
                 (-1, -3),
@@ -176,6 +196,12 @@ def _bed(part, bunk):
     for x in (0, 1.895):
         for y in (0.017, 0.871):
             _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583 if bunk else 0.293, 0.014)
+    if not bunk:
+        # Rail-mounted bio reader. Trace bars share the existing low-output glass.
+        part.panel("secondary", 1.454, 0.094, 0.375, 0.317, 0.945, 1.055, 0.045)
+        part.panel("dark", 1.482, 0.121, 0.313, 0.248, 1.049, 1.071, 0.014)
+        for n, height in enumerate((0.05, 0.127, 0.073, 0.101, 0.053)):
+            part.panel("emit_a@low", 1.518 + n * 0.051, 0.177, 0.026, height, 1.07, 1.079, 0)
     if bunk:
         _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
         for x in (1.41, 1.87):

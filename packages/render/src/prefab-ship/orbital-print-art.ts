@@ -13,7 +13,8 @@ import type {
 import type { LocalTemplate } from "./ship-view";
 import { drawEmblemMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
-import { printVertices, type Transfer } from "./orbital-print";
+import { drawInstrument } from "./orbital-instrument-art";
+import { printAtlas, printVertices, type Transfer } from "./orbital-print";
 
 const W = 256,
   H = 128;
@@ -159,13 +160,13 @@ function draw(
       ctx.stroke();
     }
     lettering(107, 37, 237, ink);
-  } else {
+  } else if (p.art === "registry") {
     ctx.fillStyle = accent;
     ctx.fillRect(12, 106, 83, 10);
     ctx.fillStyle = ink;
     ctx.fillRect(101, 106, 141, 10);
     lettering(55, 89, 240, ink);
-  }
+  } else drawInstrument(ctx, p.art, p.width > p.height * 1.3);
 }
 
 // One mipmapped decal batch per active bank. No billboard, picking target,
@@ -179,18 +180,7 @@ export function attachPrints(
 ) {
   if (!prints.length) return;
   const scene = parent.getScene();
-  const tiles: Transfer[] = [];
-  const keys = new Map<string, number>();
-  const cells = prints.map((p) => {
-    const key = JSON.stringify([p.art, p.text, p.type, p.light]);
-    const cell = keys.get(key);
-    if (cell !== undefined) return cell;
-    keys.set(key, tiles.length);
-    return tiles.push(p) - 1;
-  });
-  const count = Math.min(4, tiles.length);
-  const width = count * W,
-    height = Math.ceil(tiles.length / count) * H;
+  const { slots, cells, width, height } = printAtlas(prints);
   const tex = new DynamicTexture(
     "Orbital/print",
     { width, height },
@@ -216,18 +206,23 @@ export function attachPrints(
     material.dispose();
     tex.dispose();
   });
-  const xy = (i: number) => [(i % count) * W, Math.floor(i / count) * H];
   const vd = new VertexData();
   vd.positions = prints.flatMap((p) => printVertices(p, origin));
-  vd.normals = prints.flatMap((p) => Array(4).fill([-p.ny, 0, -p.nx]).flat());
+  vd.normals = prints.flatMap((p) => {
+    const slope = p.slope ?? 0,
+      d = Math.hypot(1, slope);
+    return Array(4)
+      .fill([-p.ny / d, slope / d, -p.nx / d])
+      .flat();
+  });
   vd.indices = prints.flatMap((_, i) =>
     [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k),
   );
   vd.uvs = prints.flatMap((_, i) => {
-    const [x, y] = xy(cells[i]),
+    const { x, y, w, h } = cells[i],
       l = (x + 2) / width,
-      r = (x + W - 2) / width,
-      b = 1 - (y + H - 2) / height,
+      r = (x + w - 2) / width,
+      b = 1 - (y + h - 2) / height,
       t = 1 - (y + 2) / height;
     return [l, b, r, b, r, t, l, t];
   });
@@ -239,10 +234,10 @@ export function attachPrints(
       if (theme === active) return;
       const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
       ctx.clearRect(0, 0, width, height);
-      tiles.forEach((p, i) => {
-        const [x, y] = xy(i);
+      slots.forEach(({ tile: p, x, y, w, h }) => {
         ctx.save();
         ctx.translate(x, y);
+        ctx.scale(w / W, h / H);
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
         ctx.clip();

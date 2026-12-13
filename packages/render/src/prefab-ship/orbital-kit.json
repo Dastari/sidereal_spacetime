@@ -1,6 +1,6 @@
 {
-  "bytes": 8354905,
-  "sha256": "f7ff144d6146f81d8b46e976c0cbd00599ee6798944f912bd31869ef206a8244",
+  "bytes": 8353704,
+  "sha256": "ff8552ba0d53ebfb4244e12f158cdaaa54d375db35b78d8c5a06ba9f70952389",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -814,15 +814,15 @@
     },
     {
       "id": "prop.props_quarters.bed_single",
-      "sha256": "797f5d3bfa3673dccc0fbc56c218c28164f60b0a57daa6529a7e866a5cc4b8d1",
-      "triangles": 660,
-      "bytes": 51156
+      "sha256": "0b857ccf51086b2aa1e17ab8a52df152d4361f2bd5ad39d004b0b62dc14b4600",
+      "triangles": 1380,
+      "bytes": 102988
     },
     {
       "id": "prop.props_quarters.bunk_bed",
-      "sha256": "2ae3d3f6b411a1a091d5a87217c7319468cccf45f085e5a4b522c4120d7b0040",
-      "triangles": 1540,
-      "bytes": 108748
+      "sha256": "937b02ad34d7e8663edf901bb6719237e28b155f1aa1ac2eabc92153b21728fc",
+      "triangles": 2684,
+      "bytes": 186256
     },
     {
       "id": "prop.props_quarters.side_table_plant",
@@ -1066,21 +1066,21 @@
     },
     {
       "id": "reactor.sm",
-      "sha256": "79cc15dc8b8656464477c4a6a28149bc36ec24ada9a3c9a0d46ef7e5d8dc090e",
-      "triangles": 14324,
-      "bytes": 958280
+      "sha256": "2a048fb30a46212d3c771ec3c17851362c729953455c9a8fd83ac23c849a68e5",
+      "triangles": 13580,
+      "bytes": 901072
     },
     {
       "id": "reactor.md",
-      "sha256": "436436c2979515f90bb89682d4b74fc5bb43330004d2a0f0e99a6881fd2881fc",
-      "triangles": 14324,
-      "bytes": 958260
+      "sha256": "91a43b80eb7482d51bbd4237e909505fbe74beecb9341ccce41fd348969b7633",
+      "triangles": 13580,
+      "bytes": 901052
     },
     {
       "id": "reactor.lg",
-      "sha256": "78a23cb0305326108522647690f3fcce27a2c06808a1097c887cb684b079193d",
-      "triangles": 14324,
-      "bytes": 958252
+      "sha256": "1e2f16492ca7d236af87bdd0f3f0518968cb0540cb593330e8f5c5cbaff0f495",
+      "triangles": 13580,
+      "bytes": 901048
     }
   ]
 }

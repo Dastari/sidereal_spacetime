@@ -15,12 +15,17 @@ def reactor(Block, size):
     def ring(slot, x, width, radius, y=0, z=center, facets=16, bevel=0.018):
         b = min(width * 0.23, radius * 0.22, bevel)
         prev = None
-        for offset, r in [
+        profile = [
             (-width / 2, radius - b),
             (-width / 2 + b, radius),
             (width / 2 - b, radius),
             (width / 2, radius - b),
-        ]:
+        ]
+        # Small hose collars and end bolts share flat sides. Spend the silhouette
+        # budget on the split armatures and terminal blocks seen from the deck.
+        if radius < 0.11:
+            profile = [(-width / 2, radius), (width / 2, radius)]
+        for offset, r in profile:
             start = len(part.verts)
             for i in range(facets):
                 a = (i + 0.5) * pi * 2 / facets
@@ -122,7 +127,16 @@ def reactor(Block, size):
             panel("trim", s * 1.453, d * 0.48, 1.919, 0.269, 0.455, 0.169, 0.034)
             panel("primary", s * 0.685, d * 0.408, 1.922, 0.238, 0.359, 0.146, 0.038)
         # Rear service spine. Accessible from both ends.
-        panel("trim", s * 1.385, -0.855, 1.082, 0.368, 0.231, 1.914, 0.072)
+        panel("secondary", s * 1.385, -0.811, 1.082, 0.206, 0.217, 1.914, 0.048)
+        # Staggered retaining shoes flank the visible containment jacket.
+        for z in (0.582, 1.643):
+            panel("metal", s * 1.385, -0.875, z, 0.322, 0.228, 0.244, 0.025)
+            panel("trim", s * 1.385, -0.986, z, 0.232, 0.048, 0.146, 0.017)
+            panel("alarm", s * 1.385, -1.012, z, 0.138, 0.023, 0.051, 0)
+        panel("trim", s * 1.394, -0.926, 1.118, 0.285, 0.128, 0.621, 0.038)
+        for h in (0.886, 1.014, 1.142, 1.27):
+            panel("primary", s * 1.394, -1.001, h, 0.224, 0.066, 0.054, 0)
+        panel("core.2", s * 1.394, -1.002, 1.367, 0.201, 0.031, 0.04, 0)
         panel("accent", s * 1.384, -0.851, 1.918, 0.264, 0.328, 0.174, 0.052)
     for y, z, slot in [
         (-0.8, 2.002, "hazard"),
@@ -133,6 +147,11 @@ def reactor(Block, size):
         ring(slot, 0, 2.91, 0.069, y, z, 8)
         for x in (-1.385, -1.07, -0.647, -0.23, 0.23, 0.647, 1.07, 1.385):
             ring("trim", x, 0.115, 0.097, y, z, 8)
+    # Lower rear manifold runs between the feet, below the luminous drum.
+    for h, slot in ((0.274, "metal"), (0.426, "blue")):
+        ring(slot, 0, 2.77, 0.061, -0.807, h, 8)
+        for x in (-1.091, -0.611, 0.611, 1.091):
+            ring("trim", x, 0.117, 0.083, -0.807, h, 8)
     # Exposed return line with twin unions. Leave the opposite side for diagnostics.
     for x in (0.697, 1.412):
         panel("metal", x, 0.919, 0.683, 0.126, 0.142, 0.608, 0.026)

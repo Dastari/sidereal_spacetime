@@ -4,10 +4,17 @@ import type { RoomTypeId } from "@sidereal/content/construction-grammar";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { DressingSeed } from "./orbital-dressing";
+import {
+  panelInstrument,
+  consoleInstruments,
+  type Instrument,
+  type InstrumentObject,
+} from "./orbital-instruments";
 import { prefabToShipLocal } from "./frames";
 
 export type Transfer = {
-  art: "badge" | "registry" | "room" | "poster" | "orbit";
+  art: "badge" | "registry" | "room" | "poster" | "orbit" | Instrument;
+  slope?: number;
   text: string;
   room?: string;
   type?: RoomTypeId;
@@ -30,8 +37,8 @@ export function printVertices(d: Transfer, origin: readonly [number, number]) {
   ].flatMap(([u, v]) =>
     prefabToShipLocal(
       [
-        d.x - (d.ny * u * d.width) / 2,
-        d.y + (d.nx * u * d.width) / 2,
+        d.x - (d.ny * u * d.width + d.nx * v * d.height * (d.slope ?? 0)) / 2,
+        d.y + (d.nx * u * d.width - d.ny * v * d.height * (d.slope ?? 0)) / 2,
         d.z + (v * d.height) / 2,
       ],
       origin,
@@ -41,6 +48,7 @@ export function printVertices(d: Transfer, origin: readonly [number, number]) {
 
 type Rail = Pick<Transfer, "nx" | "ny" | "x" | "y" | "z"> & {
   inset: number;
+  displayHeight?: number;
   room: string;
 };
 const railId = (r: Rail, i = 0) =>
@@ -53,7 +61,7 @@ export function orbitalPrints(
   plan: AuthoredTemplatePlan,
   view: "deck" | "flight",
   decor?: DressingSeed,
-  objects: readonly { object: string; piece?: string; region?: string }[] = [],
+  objects: readonly InstrumentObject[] = [],
   components: DressedShip["components"] = [],
 ): Transfer[] {
   if (doc.authoredGameplay) return [];
@@ -159,6 +167,9 @@ export function orbitalPrints(
           z: c[3] + c[2],
           nx: nx * s,
           ny: ny * s,
+          // Only the C partition contains the square instrument bezel.
+          displayHeight:
+            row.piece === "wall.straight.c" && length === 1 ? c[2] : undefined,
           inset: belt ? 0.254 : 0.13 * Math.hypot(a[1], b[1]),
         };
         rails.set(railId(rail), rail);
@@ -167,30 +178,63 @@ export function orbitalPrints(
   }
   if (!signs) return prints;
   const rooms = new Map(doc.rooms.map((r) => [r.id, r]));
-  const occupied = new Set(objects.map((p) => p.object));
+  const occupied = new Map(objects.map((p) => [p.object, p.piece]));
   const crewPosters = new Set(
     objects
       .filter((o) => o.piece === "prop.props_lounge.poster_goodcrew")
       .map((o) => o.region),
   );
+  const panels: (Transfer & { room: string })[] = [];
   const posters = new Map<string, { score: number; print: Transfer }>();
   const best = new Map<string, { score: number; print: Transfer }>();
   for (const r of rails.values()) {
     const room = rooms.get(r.room);
+    const { x, y, nx, ny, inset } = r;
+    const turn = nx === 1 ? 0 : ny === 1 ? 1 : nx === -1 ? 2 : 3;
+    const key = `wall:${r.room}:${x},${y}:${turn}`;
+    const vacant =
+      !occupied.has(key) &&
+      !doc.logic?.devices.some(
+        (d) =>
+          d.kind === "button" &&
+          d.at &&
+          Math.hypot(x - d.at[0], y - d.at[1]) < 1,
+      );
+    // A double reader installed on a three-line plate needs a blank
+    // carrier behind it, or the original light bars cross both screens.
+    const reader = occupied.get(key) === "prop.props_walls.walls_qb_glyph";
+    if (room && r.displayHeight && (vacant || reader)) {
+      // A corridor repeats the motif of the cabin on the far side.
+      const other = floor.get(
+        [Math.floor(x - nx * 0.5), Math.floor(y - ny * 0.5)].join(),
+      );
+      const type =
+        room.type === "corridor" && other
+          ? (rooms.get(other)?.type ?? room.type)
+          : room.type;
+      const art = reader
+        ? "adapter"
+        : panelInstrument(
+            type,
+            ((Math.floor(x + y) + (nx < 0 || ny < 0 ? 1 : 0)) & 1) === 0,
+          );
+      if (art)
+        panels.push({
+          art,
+          text: "",
+          room: r.room,
+          x: x + nx * inset,
+          y: y + ny * inset,
+          z: r.z - r.displayHeight * (1 - 0.8875 / 1.75),
+          nx,
+          ny,
+          width: 0.625,
+          height: (r.displayHeight * 0.68) / 1.75,
+        });
+    }
     if (room?.type === "lounge" || room?.type === "medbay") {
-      const { x, y, nx, ny, inset } = r;
-      const turn = nx === 1 ? 0 : ny === 1 ? 1 : nx === -1 ? 2 : 3;
       const score = 4 * ny + nx + (rails.has(railId(r, -1)) ? 1 : 0);
-      if (
-        score > (posters.get(r.room)?.score ?? -Infinity) &&
-        !occupied.has(`wall:${r.room}:${x},${y}:${turn}`) &&
-        !doc.logic?.devices.some(
-          (d) =>
-            d.kind === "button" &&
-            d.at &&
-            Math.hypot(x - d.at[0], y - d.at[1]) < 1,
-        )
-      ) {
+      if (score > (posters.get(r.room)?.score ?? -Infinity) && vacant) {
         posters.set(r.room, {
           score,
           print: {
@@ -226,7 +270,6 @@ export function orbitalPrints(
     // that physical face as the camera orbits, even when viewed edge-on.
     const score = 4 * r.ny + r.nx + Math.min(n, 4);
     if ((best.get(r.room)?.score ?? -Infinity) >= score) continue;
-    const { nx, ny, inset } = r;
     const width = Math.min(
       n - 0.63,
       Math.max(1.22, 0.181 * room.label.length + 0.42),
@@ -252,5 +295,79 @@ export function orbitalPrints(
     if (prints.length >= 64) break;
     if (decor(room) !== null) prints.push(print);
   }
+  const mounts = new Map(
+    components.map((c) => ["mount:" + c.mount, c.component]),
+  );
+  for (const row of objects) {
+    if (prints.length >= 64) break;
+    if (!row.matrix) continue;
+    const [a, b] = row.matrix;
+    const room =
+      row.region && rooms.has(row.region)
+        ? row.region
+        : floor.get([Math.floor(a[3]), Math.floor(b[3])].join());
+    const type = room && rooms.get(room)?.type;
+    if (!room || !type || decor(room) === null) continue;
+    const faces = consoleInstruments(row, room, type, mounts.get(row.object));
+    if (prints.length + faces.length <= 64) prints.push(...faces);
+  }
+  for (const panel of panels) {
+    if (prints.length >= 64) break;
+    const poster = posters.get(panel.room)?.print;
+    if (poster && poster.x === panel.x && poster.y === panel.y) continue;
+    if (decor(panel.room) !== null) prints.push(panel);
+  }
   return prints;
+}
+
+// A full sign is 256 × 128. Share that space between eight small wall
+// gauges or four widescreen instruments. Pack pairs first to avoid splitting
+// one display across two rows. Keep room names at full resolution.
+export function printAtlas(prints: readonly Transfer[]) {
+  const tiles: Transfer[] = [];
+  const keys = new Map<string, number>();
+  const ids = prints.map((p) => {
+    const key = JSON.stringify([
+      p.art,
+      p.text,
+      p.type,
+      p.light,
+      p.width > p.height * 1.3,
+    ]);
+    const id = keys.get(key);
+    if (id !== undefined) return id;
+    keys.set(key, tiles.length);
+    return tiles.push(p) - 1;
+  });
+  // When the deck also has instruments, stack two narrow strip decals
+  // in one sign cell. Leave flight-only atlases as authored.
+  const isSign = (art: Transfer["art"]) =>
+    ["badge", "registry", "poster", "room", "orbit"].includes(art);
+  const mixed = tiles.some((tile) => !isSign(tile.art));
+  const slots = tiles.map((tile) => {
+    const sign = isSign(tile.art);
+    return {
+      tile,
+      w: sign ? 256 : tile.width > tile.height * 1.3 ? 128 : 64,
+      h: sign && !(mixed && tile.art === "registry") ? 128 : 64,
+      x: 0,
+      y: 0,
+    };
+  });
+  const columns = Math.min(4, slots.length);
+  // Count 64 px squares within one sign at a time, in reading order.
+  let cursor = 0;
+  for (const slot of [...slots].sort((a, b) => b.h - a.h || b.w - a.w)) {
+    const sign = Math.floor(cursor / 8);
+    slot.x = (sign % columns) * 256 + (cursor % 4) * 64;
+    slot.y = Math.floor(sign / columns) * 128 + (cursor % 8 >= 4 ? 64 : 0);
+    cursor += (slot.w / 64) * (slot.h / 64);
+  }
+  const height = columns ? Math.ceil(cursor / (columns * 8)) * 128 : 0;
+  return {
+    slots,
+    width: columns * 256,
+    height,
+    cells: ids.map((id) => slots[id]),
+  };
 }

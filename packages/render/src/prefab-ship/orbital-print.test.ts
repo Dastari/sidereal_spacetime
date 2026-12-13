@@ -7,7 +7,12 @@ import {
 } from "@sidereal/sim/authored-template-plan";
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { applyOrbitalBelt } from "./orbital-belt";
-import { orbitalPrints, printVertices } from "./orbital-print";
+import {
+  orbitalPrints,
+  printVertices,
+  printAtlas,
+  type Transfer,
+} from "./orbital-print";
 import { applyOrbitalPortals } from "./orbital-portals";
 import kit from "./orbital-kit.json";
 
@@ -141,4 +146,112 @@ it("keeps panels off an interrupted wall, even if the remaining cells share a ro
   expect(
     orbitalPrints(doc, p, "deck", () => 1).some((r) => r.art === "room"),
   ).toBe(false);
+});
+
+it("uses both sides of supported C bezels, skips room opt-outs and respects occupied faces", () => {
+  const p = plan();
+  const marks = orbitalPrints(doc, p, "deck", () => 1);
+  const screens = marks.filter((m) => m.width === 0.625 && !m.text);
+  expect(screens.length).toBeGreaterThan(3);
+  const [screen] = screens;
+  const x = Math.round((screen.x - screen.nx * 0.13) * 2) / 2,
+    y = Math.round((screen.y - screen.ny * 0.13) * 2) / 2;
+  const turn =
+    screen.nx === 1 ? 0 : screen.ny === 1 ? 1 : screen.nx === -1 ? 2 : 3;
+  const object = `wall:${screen.room}:${x},${y}:${turn}`;
+  const onFace = (piece: string) =>
+    orbitalPrints(doc, p, "deck", () => 1, [{ object, piece }]).filter(
+      (m) => m.x === screen.x && m.y === screen.y && m.z === screen.z,
+    );
+  expect(onFace("prop.props_walls.walls_qa_duct")).toEqual([]);
+  expect(onFace("prop.props_walls.walls_qb_glyph").map((m) => m.art)).toEqual([
+    "adapter",
+  ]);
+  expect(
+    orbitalPrints(doc, p, "deck", (id) => (id === screen.room ? null : 1)).some(
+      (m) => m.room === screen.room,
+    ),
+  ).toBe(false);
+  p.instances = p.instances.filter((r) => r.piece !== "wall.straight.c");
+  expect(
+    orbitalPrints(doc, p, "deck", () => 1).some((m) => m.width === 0.625),
+  ).toBe(false);
+});
+
+it("keeps the decal cap and never places half a console or adds instruments to flight", () => {
+  const p = plan();
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    object: "bank" + i,
+    piece: "prop.props_bridge.wall_console",
+    region: "bridge",
+    matrix: [
+      [1, 0, 0, 21],
+      [0, 1, 0, 5],
+      [0, 0, 1, 0.1875],
+      [0, 0, 0, 1],
+    ],
+  }));
+  const deck = orbitalPrints(doc, p, "deck", () => 1, rows);
+  expect(deck.length).toBeLessThanOrEqual(64);
+  expect(deck.filter((r) => r.slope).length).toBeGreaterThan(1);
+  expect(deck.filter((r) => r.slope).length % 2).toBe(0);
+  expect(orbitalPrints(doc, p, "flight", () => 1, rows)).toEqual(
+    orbitalPrints(doc, p, "flight"),
+  );
+  expect(
+    orbitalPrints(doc, p, "deck", () => null, rows).some((r) => r.slope),
+  ).toBe(false);
+});
+
+it("packs small instruments into unused sign space at full room-label resolution", () => {
+  const art: Transfer["art"][] = [
+    "scanner",
+    "comms",
+    "course",
+    "pulse",
+    "chart",
+    "capacitor",
+  ];
+  const sign = orbitalPrints(doc, plan(), "deck", () => 1).find(
+    (r) => r.art === "room",
+  )!;
+  const signs = Array.from({ length: 12 }, (_, i) => ({
+    ...sign,
+    text: String(i),
+  }));
+  const displays = art.flatMap((art) =>
+    [1, 2].map((width) => ({
+      ...sign,
+      art,
+      type: undefined,
+      width,
+      height: 1,
+      text: "",
+    })),
+  );
+  const strips = [true, false].map((light) => ({
+    ...sign,
+    light,
+    art: "registry" as const,
+  }));
+  const rows = [...displays, ...strips, ...signs, ...displays];
+  const { slots, cells, width, height } = printAtlas(rows);
+  expect(slots).toHaveLength(26);
+  expect(cells[0]).toBe(cells.at(-displays.length));
+  expect([width, height]).toEqual([1024, 512]);
+  expect(cells[0].w).toBe(64);
+  expect(cells[1].w).toBe(128);
+  expect(cells[displays.length].h).toBe(64);
+  expect(cells[displays.length + 2].h).toBe(128);
+  const used = new Set<string>();
+  for (const { x, y, w, h } of slots) {
+    expect(x + w).toBeLessThanOrEqual(width);
+    expect(y + h).toBeLessThanOrEqual(height);
+    for (let i = x; i < x + w; i += 64)
+      for (let j = y; j < y + h; j += 64) {
+        const key = i + "," + j;
+        expect(used.has(key)).toBe(false);
+        used.add(key);
+      }
+  }
 });
