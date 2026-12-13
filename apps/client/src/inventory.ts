@@ -40,6 +40,7 @@ export function inventoryView(
               (container) => ({
                 ...container,
                 placementId: container.placedObjectId,
+                scopedCargo: true,
                 carried: false,
               }),
             ),

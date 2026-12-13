@@ -30,6 +30,23 @@ export function readCargo(c: DbConnection): CargoRead {
     carried: [...c.db.ownCarriedInventoryRevisions.iter()],
   };
 }
+/** The server chooses the slot and the displaced item's destination together.
+ * The client supplies only the instance and revisions of the visible source. */
+export function planCargoEquip(s: CargoRead, itemId: string) {
+  const item = s.items.find((i) => i.id === itemId);
+  if (!item) return;
+  const projected = s.inventory.items.find((i) => i.id === itemId);
+  const source = s.containers.find((c) => c.id === projected?.containerId);
+  if (!source || !projected || projected.equipmentSlot || !s.pocketsId)
+    throw Error("Storage changed. Reopen the locker to equip this item.");
+  return {
+    itemId,
+    expectedItemRevision: item.revision,
+    sourceContainerId: source.id,
+    expectedSourceRevision: source.revision,
+    expectedCharacterRevision: BigInt(s.inventory.revision),
+  };
+}
 export function usesScopedCargo(
   s: CargoRead,
   itemId: string,

@@ -41,7 +41,7 @@ export function availableGear(
       id: item.id,
       definition,
       source: source.name,
-      stored: !!source.placementId,
+      stored: source.scopedCargo ?? !!source.placementId,
       replaces: worn.get(definition.equipSlot),
     });
   }
@@ -99,14 +99,13 @@ export function drawGearRow(
           ? {
               title: action + " " + d.name + "?",
               message: [
+                stored && "Equip from " + source + ".",
                 replaces &&
                   (d.equipSlot === "back"
-                    ? "Your old pack may drop to the deck."
+                    ? stored
+                      ? "Your old pack returns to the locker. Its contents move to the new pack if they fit."
+                      : "Your old pack may drop to the deck."
                     : "Replaces " + replaces + "."),
-                stored &&
-                  "Take from " +
-                    source +
-                    ". If equipping fails, the item stays in your inventory.",
               ]
                 .filter(Boolean)
                 .join(" "),

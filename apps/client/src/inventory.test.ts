@@ -105,6 +105,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
     amountLitres: 7,
     liquidType: "fuel",
     carried: false,
+    scopedCargo: true,
   });
   expect(inventoryView(connection, true).items[0].equipmentSlot).toBe("");
   cargo.length = 0;

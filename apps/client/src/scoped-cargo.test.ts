@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { planCargoMove, usesScopedCargo, type CargoRead } from "./scoped-cargo";
+import {
+  planCargoMove,
+  planCargoEquip,
+  usesScopedCargo,
+  type CargoRead,
+} from "./scoped-cargo";
 const box = (id: string, carried = false) => ({
   id,
   name: id,
@@ -90,4 +95,25 @@ test("lost access and equipped items fail before calling authority, no stale UUI
   held.inventory.items[0].containerId = "";
   held.inventory.items[0].equipmentSlot = "hand";
   expect(() => planCargoMove(held, "gun", "cargo")).toThrow("Stow");
+});
+
+test("locker equip pins the three revisions without choosing where to put the displaced pack", () => {
+  const s = fixture();
+  expect(planCargoEquip(s, "gun")).toBeUndefined();
+  s.inventory.items.push({
+    ...s.inventory.items[0],
+    definitionId: "wardrobe-suit-pack",
+    id: "jet",
+    containerId: "cargo",
+  });
+  s.items.push({ id: "jet", revision: 8n });
+  expect(planCargoEquip(s, "jet")).toEqual({
+    itemId: "jet",
+    expectedItemRevision: 8n,
+    sourceContainerId: "cargo",
+    expectedSourceRevision: 3n,
+    expectedCharacterRevision: 9n,
+  });
+  s.containers = [];
+  expect(() => planCargoEquip(s, "jet")).toThrow("Storage changed");
 });

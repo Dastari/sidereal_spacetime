@@ -31,6 +31,7 @@ import {
 } from "./construction-flight-presentation";
 import {
   readCargo,
+  planCargoEquip,
   usesScopedCargo,
   moveScopedCargo,
   moveCargoBatch,
@@ -1921,25 +1922,29 @@ export default function App({
                     equipItem: (itemId) =>
                       void perform(async () => {
                         const current = connection.current!;
-                        // Equip straight from ship cargo: two separately validated intents,
-                        // a scoped transfer into carried storage, then the normal equip.
-                        if (
-                          readCargo(current).items.some((i) => i.id === itemId)
-                        ) {
-                          await moveScopedCargo(current, itemId, "");
+                        const cargo = planCargoEquip(
+                          readCargo(current),
+                          itemId,
+                        );
+                        const command = inventoryCommand();
+                        if (cargo) {
+                          if (
+                            cargo.expectedCharacterRevision !==
+                            command.expectedRevision
+                          )
+                            throw Error(
+                              "Inventory changed. Choose your gear again.",
+                            );
+                          await current.reducers.equipScopedCargoItem({
+                            ...cargo,
+                            operationId: command.operationId,
+                          });
+                        } else {
                           await current.reducers.equipInventoryItem({
                             itemId,
-                            ...inventoryCommand(),
-                            expectedRevision:
-                              [...current.db.ownInventoryState.iter()][0]
-                                ?.revision ?? 0n,
+                            ...command,
                           });
-                          return;
                         }
-                        await current.reducers.equipInventoryItem({
-                          itemId,
-                          ...inventoryCommand(),
-                        });
                       }),
                     assignHotbar: (slot, itemId) =>
                       void perform(() =>

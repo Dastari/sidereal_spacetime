@@ -57,6 +57,8 @@ export interface InventoryItem {
   rotated: boolean;
 }
 export interface InventoryContainer {
+  /** Includes nested cargo grids whose own placement ID is empty. */
+  scopedCargo?: boolean;
   placementId?: string;
   id: string;
   parentItemId: string;
