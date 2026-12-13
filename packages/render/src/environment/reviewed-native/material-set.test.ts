@@ -85,7 +85,29 @@ test("planet daylight is local to each material set and preserves authored facto
     expect(surface.roughness).toBe(role.roughness);
     expect(surface.metallic).toBe(role.metallic);
     expect(surface.directIntensity).toBe(
-      layout === "temperate-native-continents" ? 1.95 : 1,
+      layout === "temperate-native-continents" ? 1.95 : 1.65,
+    );
+    set.dispose();
+  }
+  scene.dispose();
+  engine.dispose();
+});
+
+test("planet facet daylight leaves shared moon role names alone", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const facet = {
+    name: "crystal-violet",
+    linearColor: [0.18, 0.05, 0.8],
+    roughness: 0.36,
+  };
+  for (const layout of ["crystal-geology", "crystal-moon-native-body"]) {
+    const set = await createReviewedMaterialSet(scene, {
+      header: { layout, materials: [facet] },
+      textureBaseURL: "/assets/",
+    });
+    expect(set.materials[0].directIntensity).toBeCloseTo(
+      layout === "crystal-geology" ? 2.1 * 4.2 : 1,
     );
     set.dispose();
   }

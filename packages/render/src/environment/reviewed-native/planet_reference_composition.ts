@@ -1,41 +1,95 @@
-import {deformedFaceNormals,deformedNormalAt} from './native_deformation_normals';
-import type {ReviewedComposerInput as NativePlanetKit} from './reviewed-composer-input';
-type Vec=[number,number,number];
-const unit=(v:Vec):Vec=>{const n=Math.hypot(...v);return v.map(x=>x/n) as Vec;};
-const cross=(a:Vec,b:Vec):Vec=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-/** Seeded placement/deformation of native Blender meshes. No voxel regeneration. */
-export function composeDesertReference(kit:NativePlanetKit,seed:number,lod:0|1|2,unitOnly=false){
- const batches=kit.materials.map(()=>({positions:[] as number[],normals:[] as number[],uvs:[] as number[],indices:[] as number[],ranges:[] as {firstTriangle:number;triangleCount:number;partId:string}[]}));
- let state=seed>>>0;const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
- const phase=random()*Math.PI*2;
- function emit(variant:NativePlanetKit['variants'][number],id:string,transform:(v:Vec)=>Vec,smooth=false){
-  const starts=batches.map(b=>b.indices.length/3);
-  const attributes=variant as typeof variant & {normals?:number[];uvs?:number[]};
-  for(let i=0;i<variant.indices.length;i+=3){
-   const role=variant.triangleMaterials[i/3],batch=batches[role];
-   const source=[0,1,2].map(k=>variant.positions.slice(variant.indices[i+k]*3,variant.indices[i+k]*3+3) as Vec),p=source.map(transform),normals=smooth?p.map(unit):deformedFaceNormals(source,transform);
-   const normal=unit(cross(p[1].map((x,k)=>x-p[0][k]) as Vec,p[2].map((x,k)=>x-p[0][k]) as Vec));
-   const start=batch.positions.length/3;for(let j=0;j<3;j++){batch.positions.push(...p[j]);batch.normals.push(...(attributes.normals?deformedNormalAt(attributes.normals.slice(variant.indices[i+j]*3,variant.indices[i+j]*3+3) as Vec,source[j],transform):normals[j]));batch.uvs.push(...(attributes.uvs?.slice(variant.indices[i+j]*2,variant.indices[i+j]*2+2)??[0,0]));}batch.indices.push(start,start+1,start+2);
+import {
+  globeAnchor,
+  seeded,
+  unit,
+  type Vec,
+} from "./native_reference_assembly";
+import { reliefAssembly, reliefFrame } from "./native-relief";
+import type { ReviewedComposerInput } from "./reviewed-composer-input";
+
+/** Keep the authored ridges continuous at every distance. Alternate the wider
+ * sandstone shelves with upright mesas and narrow towers from the same kit. */
+export function composeDesertReference(
+  kit: ReviewedComposerInput,
+  seed: number,
+  lod: 0 | 1 | 2,
+  unitOnly = false,
+) {
+  const { emit, finish } = reliefAssembly(kit);
+  const random = seeded(seed);
+  const phase = random() * Math.PI * 2;
+  emit(
+    ["ground-sphere", "ground-sphere-medium", "ground-sphere-low"][lod],
+    "ground",
+  );
+  const ridge = [
+    "regional-cliff-head",
+    "regional-cliff-continuation",
+    "regional-cliff-end",
+  ];
+  const anchors: Vec[] = [];
+  const mesa = ["mesa-group-a", "mesa-group-b", "mesa-group-c"];
+  for (let i = 0; i < (unitOnly ? 1 : 12); i++) {
+    const anchor = unitOnly
+      ? unit([0.452, 0.388, 0.794])
+      : globeAnchor(i, 12, phase);
+    anchors.push(anchor);
+    const angle = random() * Math.PI * 2;
+    const frame = reliefFrame(anchor, angle);
+    if (i % 2 === 0) {
+      const scale = [0.42, 0.395, 0.45][i % 3];
+      emit(ridge[i % 3], "region-" + i, {
+        frame,
+        scale,
+        height: scale * 0.62,
+        offset: [0, 0, -0.012],
+      });
+    } else {
+      emit(mesa[i % 3], "region-" + i, {
+        frame,
+        scale: 0.445,
+        height: 0.32,
+        offset: [0, 0, -0.009],
+      });
+    }
   }
-  batches.forEach((b,i)=>{const count=b.indices.length/3-starts[i];if(count)b.ranges.push({firstTriangle:starts[i],triangleCount:count,partId:id});});
- }
- const ground=kit.variants.filter(v=>v.name.includes('ground')||v.name.includes('sphere'));
- const base=ground[lod]??ground[0];if(!base)throw new Error('Missing authored ground');
- const height=(_v:Vec)=>1;
- emit(base,'ground',v=>{const n=unit(v);return n.map(x=>x*height(n)) as Vec;},true);
- const formations=kit.variants.filter(v=>!ground.includes(v));
- const hero=formations.filter(v=>v.name.startsWith('mesa-group'));
- const regionNames=['regional-cliff-head','regional-cliff-continuation','regional-cliff-end'];
- for(let region=0;region<(unitOnly?1:12);region++){
-  const y=1-2*(region+.5)/12,angle=region*2.399963229728653+phase,r=Math.sqrt(1-y*y),anchor:Vec=unitOnly?unit([.452,.388,.794]):[Math.cos(angle)*r,y,Math.sin(angle)*r],east=unit(cross([0,1,0],anchor)),north=cross(anchor,east),scale=[.43,.39,.45,.4,.42,.37][region%6],rotation=random()*Math.PI*2;
-  const variant=kit.variants.find(v=>v.name===regionNames[region%3])!;
-  emit(variant,`region-${region}`,v=>{const x=(v[0]*Math.cos(rotation)-v[1]*Math.sin(rotation))*scale,z=(v[0]*Math.sin(rotation)+v[1]*Math.cos(rotation))*scale,direction=unit(anchor.map((k,j)=>k+east[j]*x+north[j]*z) as Vec),h=height(direction)+v[2]*scale-.012;return direction.map(k=>k*h) as Vec;});
- }
- const rock=formations.find(v=>v.name.includes('small')||v.name.includes('scatter')||v.name.includes('rock'));
- // Index-based placement seeds keep the same retained features at every level.
- if(rock)for(let i=0;i<[12,6,0][lod];i++){
-  const y=1-2*random(),angle=random()*Math.PI*2,r=Math.sqrt(1-y*y),n:Vec=[Math.cos(angle)*r,y,Math.sin(angle)*r],east=unit(cross(Math.abs(y)>.9?[1,0,0]:[0,1,0],n)),north=cross(n,east),scale=.025+random()*.035;
-  emit(rock,`rock-${i}`,v=>n.map((k,j)=>k*(height(n)+v[2]*scale-.012)+east[j]*v[0]*scale+north[j]*v[1]*scale) as Vec);
- }
- return batches.map(b=>({...b,positions:Float32Array.from(b.positions),normals:Float32Array.from(b.normals),uvs:Float32Array.from(b.uvs),indices:Uint32Array.from(b.indices)}));
+  // Greedily fill gaps between broad shelves. Choose from a bounded set of
+  // evenly spaced directions; the largest cosine gives the nearest neighbour.
+  const candidates = Array.from({ length: 192 }, (_, i) =>
+    globeAnchor(i, 192, phase + 0.73),
+  );
+  for (let i = 0; !unitOnly && i < 18; i++) {
+    let anchor = candidates[0],
+      best = Infinity;
+    for (const point of candidates) {
+      let closest = -1;
+      for (const a of anchors)
+        closest = Math.max(
+          closest,
+          a[0] * point[0] + a[1] * point[1] + a[2] * point[2],
+        );
+      if (closest < best) {
+        best = closest;
+        anchor = point;
+      }
+    }
+    anchors.push(anchor);
+    emit("tower-group", "outcrop-" + i, {
+      frame: reliefFrame(anchor, random() * Math.PI * 2),
+      scale: 0.17 + 0.12 * random(),
+      height: 0.19 + random() * 0.135,
+      offset: [0, 0, -0.01],
+    });
+  }
+  for (let i = 0; i < [12, 6, 0][lod]; i++) {
+    const anchor = globeAnchor(i, 12, phase + 0.86);
+    const scale = 0.04 + random() * 0.045;
+    emit("tiny-rock-group", "rock-" + i, {
+      frame: reliefFrame(anchor, i),
+      scale,
+      height: scale,
+      offset: [0, 0, -0.004],
+    });
+  }
+  return finish();
 }

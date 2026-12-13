@@ -160,11 +160,12 @@ export async function createReviewedMaterialSet(
   try {
     check();
     // Stronger daylight preserves the authored PBR channels and needs no
-    // extra light, pass or per-frame work. Keep emissive and ice kits untouched.
+    // extra light, pass or per-frame work. Emission and optical maps stay authored.
     const daylight = daylightGain(options.header.layout);
     for (const role of options.header.materials) {
       const material = referenceMaterial(scene, role);
-      material.directIntensity = daylight;
+      material.directIntensity =
+        daylight === 1 ? 1 : daylight * surfaceGain(role.name);
       materials.push(material);
     }
     await Promise.all(
@@ -210,10 +211,46 @@ function daylightGain(layout: string) {
     case "temperate-native-continents":
     case "ocean-island-geology":
       return 1.95;
-    case "desert-geology":
+    case "single-glacial-cut-diagnostic":
       return 1.6;
+    case "rocky-crater-geology":
+      return 1.75;
+    case "connected-toxic-crust":
+      return 1.95;
+    case "crystal-geology":
+      return 2.1;
+    case "volcanic-regional-geology":
+      return 1.65;
+    case "desert-geology":
+      return 1.7;
     case "gas-bands-and-rings":
-      return 1.55;
+      return 1.84;
+    default:
+      return 1;
+  }
+}
+
+// Recover detail in the darkest facets and accent seams under the shared
+// distant key light. Keep all texture channels and emitted energy intact.
+function surfaceGain(role: string) {
+  switch (role) {
+    case "deep-cobalt":
+      return 1.51;
+    case "crystal-violet":
+    case "crystal-magenta":
+    case "crystal-bright-edge":
+      return 4.2;
+    case "crystal-dark-facet":
+      return 2.3;
+    case "warm-mineral":
+      return 3.5;
+    case "chemical-crust":
+    case "chemical-liquid":
+    case "chemical-shallow":
+      return 1.75;
+    case "cobalt-ice":
+    case "cyan-ice-face":
+      return 1.3;
     default:
       return 1;
   }

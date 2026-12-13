@@ -8,14 +8,14 @@ import {
 } from "./native_reference_assembly";
 
 const BANKS = [
-  "cloud-swept-bank",
+  "cloud-towering-bank",
   "cloud-swept-bank",
   "cloud-broken-wisp",
   "cloud-swept-bank",
   "cloud-towering-bank",
 ] as const;
 export const NATIVE_CLOUD_BANK_LIMIT = 16;
-// The default seven anchors cover the sphere with caps of about 60°.
+// The first seven anchors cover the sphere with caps of about 60°.
 // Keep a fixed prefix at every coverage so changing density does not move weather.
 const ANCHOR_ORDER = [
   7, 11, 1, 15, 5, 9, 8, 3, 12, 4, 13, 2, 14, 6, 10, 0,
@@ -45,7 +45,10 @@ export function composeNativeClouds(
         ? 0
         : Math.max(
             2,
-            Math.ceil(Math.min(1, coverage) * NATIVE_CLOUD_BANK_LIMIT),
+            Math.ceil(
+              (1 - (1 - Math.min(1, coverage)) ** 1.7) *
+                NATIVE_CLOUD_BANK_LIMIT,
+            ),
           );
   const directionPhase = random() * Math.PI * 2,
     c = Math.cos(phase),
@@ -53,11 +56,11 @@ export function composeNativeClouds(
   for (let i = 0; i < count; i++) {
     // The fixed anchor population preserves every existing bank when coverage rises.
     // Unequal sweep scale and thickness avoid a continuous planetary ribbon.
-    const scale = 0.21 + random() * 0.12,
+    const scale = 0.225 + random() * 0.125,
       rotation = (random() - 0.5) * 1.15,
-      altitude = 0.099 + random() * 0.004;
+      altitude = 0.125 + random() * 0.012;
     const name = BANKS[i % BANKS.length],
-      heightScale = name === "cloud-towering-bank" ? 0.058 : 0.065;
+      heightScale = name === "cloud-towering-bank" ? 0.076 : 0.084;
     const place = tangent(
       globeAnchor(ANCHOR_ORDER[i], NATIVE_CLOUD_BANK_LIMIT, directionPhase),
       scale,
@@ -67,7 +70,12 @@ export function composeNativeClouds(
       heightScale,
     );
     assembly.emit(name, `cloud-bank-${String(i).padStart(3, "0")}`, (v) => {
-      const p = place(v);
+      // Shear across the local wind axis to arc the long authored banks.
+      const p = place([
+        v[0],
+        v[1] + 0.32 * Math.sin(v[0] * 2.2 + rotation),
+        v[2],
+      ]);
       return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]] as Vec;
     });
   }

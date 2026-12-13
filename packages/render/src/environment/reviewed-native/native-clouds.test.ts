@@ -13,10 +13,11 @@ const raw = readFileSync(
 );
 const kit = validateReviewedWeather(JSON.parse(raw.toString()), raw.byteLength);
 
-it("distributes the default cloud banks around the globe at constant mesh cost", () => {
+it("distributes the default cloud banks around the globe with bounded coverage", () => {
   const recipe = planetRecipe("temperate", 348112);
   const [clouds] = composeNativeClouds(kit, recipe.seed, recipe.cloudCoverage);
-  expect(clouds.ranges).toHaveLength(7);
+  expect(clouds.ranges).toHaveLength(10);
+  expect(clouds.indices.length / 3).toBeLessThanOrEqual(18000);
   const centres = clouds.ranges.map(({ firstTriangle, triangleCount }) => {
     const centre: Vec = [0, 0, 0];
     for (
