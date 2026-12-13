@@ -19,31 +19,55 @@ export function sharedBodyPresentation(
   const snapshot = store.getSnapshot(),
     admission = snapshot.admission[0];
   if (!admission) return [];
-  return snapshot.bodyDescription.flatMap((description) => {
+  const descriptions = snapshot.bodyDescription;
+  let motionById: Map<string, (typeof snapshot.bodyMotion)[number]> | undefined;
+  if (!interpolate && snapshot.bodyMotion.length > 0) {
+    motionById = new Map();
+    for (let i = 0; i < snapshot.bodyMotion.length; i++) {
+      const row = snapshot.bodyMotion[i]!;
+      motionById.set(row.bodyId, row);
+    }
+  }
+  const out: {
+    id: string;
+    key: string;
+    kind: string;
+    appearance: string;
+    radius: number;
+    height: number;
+    seed: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    heading: number;
+    omega: number;
+  }[] = [];
+  for (let i = 0; i < descriptions.length; i++) {
+    const description = descriptions[i]!;
     const motion = interpolate
       ? store.sampleBody(description.bodyId, nowMs)
-      : snapshot.bodyMotion.find((row) => row.bodyId === description.bodyId);
-    if (!motion || motion.systemId !== admission.systemId) return [];
-    return [
-      {
-        id: description.bodyId,
-        key:
-          names.get(description.bodyId) ??
-          `${description.kind}-${description.bodyId.slice(0, 8)}`,
-        kind: description.kind,
-        appearance: description.appearance,
-        radius: description.radius,
-        height: description.height,
-        seed: description.seed,
-        x: motion.x,
-        y: motion.y,
-        vx: motion.vx,
-        vy: motion.vy,
-        heading: motion.heading,
-        omega: motion.omega,
-      },
-    ];
-  });
+      : motionById?.get(description.bodyId);
+    if (!motion || motion.systemId !== admission.systemId) continue;
+    out.push({
+      id: description.bodyId,
+      key:
+        names.get(description.bodyId) ??
+        `${description.kind}-${description.bodyId.slice(0, 8)}`,
+      kind: description.kind,
+      appearance: description.appearance,
+      radius: description.radius,
+      height: description.height,
+      seed: description.seed,
+      x: motion.x,
+      y: motion.y,
+      vx: motion.vx,
+      vy: motion.vy,
+      heading: motion.heading,
+      omega: motion.omega,
+    });
+  }
+  return out;
 }
 export function bodyDestinations(
   bodies: readonly {

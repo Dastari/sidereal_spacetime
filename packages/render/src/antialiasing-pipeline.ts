@@ -1,6 +1,7 @@
 import { createTemporalInstanceAttributes } from "./temporal-instance-attributes";
 import { createTemporalBonePalette } from "./temporal-bone-palette";
 import { createTemporalSkinHistory } from "./temporal-skin-history";
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -25,8 +26,129 @@ interface Bundle {
   first: PostProcess[];
   last: PostProcess[];
   plan: AntialiasingPlan;
+  bypassed?: boolean;
   taa?: TAARenderingPipeline;
   dispose(): void;
+}
+type WebGLContextLike = {
+  getContextAttributes?: () => { antialias?: boolean } | null;
+};
+type EngineInternals = {
+  _gl?: WebGLContextLike;
+  getCreationOptions?: () => { antialias?: boolean } | undefined;
+  snapshotRendering?: boolean;
+};
+type PipelineManagerInternals = {
+  _renderPipelines?: Record<
+    string,
+    { cameras?: readonly (Camera | null | undefined)[] } | undefined
+  >;
+};
+function samePlan(
+  a: AntialiasingPlan | undefined,
+  b: AntialiasingPlan | undefined,
+): boolean {
+  return (
+    !!a &&
+    !!b &&
+    a.mode === b.mode &&
+    a.samples === b.samples &&
+    a.renderScale === b.renderScale &&
+    a.fxaa === b.fxaa &&
+    a.reason === b.reason
+  );
+}
+function isOwnedPass(pass: PostProcess, bundle: Bundle | undefined): boolean {
+  if (!bundle) return false;
+  for (let i = 0; i < bundle.first.length; i++) {
+    if (bundle.first[i] === pass) return true;
+  }
+  for (let i = 0; i < bundle.last.length; i++) {
+    if (bundle.last[i] === pass) return true;
+  }
+  return false;
+}
+function isBundleReady(bundle: Bundle): boolean {
+  for (let i = 0; i < bundle.first.length; i++) {
+    if (!bundle.first[i]!.isReady()) return false;
+  }
+  for (let i = 0; i < bundle.last.length; i++) {
+    if (!bundle.last[i]!.isReady()) return false;
+  }
+  return true;
+}
+function isSingleSampleDirectContext(engine: AbstractEngine): boolean {
+  if (engine.isWebGPU) return false;
+  const internals = engine as unknown as EngineInternals;
+  if (internals.snapshotRendering) return false;
+  const hwScale = engine.getHardwareScalingLevel();
+  if (!Number.isFinite(hwScale) || hwScale <= 0) return false;
+  const creationAA = internals.getCreationOptions?.()?.antialias;
+  if (creationAA === true) return false;
+  const gl = internals._gl;
+  if (gl) {
+    const attrs = gl.getContextAttributes?.();
+    return !!attrs && attrs.antialias === false;
+  }
+  // Headless / NullEngine without a WebGL context only confirms single-sample
+  // when creation options explicitly opted out of hardware AA.
+  return creationAA === false;
+}
+function hasForeignRenderPipeline(
+  scene: Scene,
+  camera: Camera,
+  ownedTaa?: TAARenderingPipeline,
+): boolean {
+  const manager = (
+    scene as unknown as {
+      _postProcessRenderPipelineManager?: PipelineManagerInternals;
+    }
+  )._postProcessRenderPipelineManager;
+  const pipelines = manager?._renderPipelines;
+  if (!pipelines) return false;
+  for (const key in pipelines) {
+    const pipeline = pipelines[key];
+    if (!pipeline || pipeline === (ownedTaa as unknown)) continue;
+    const cameras = pipeline.cameras;
+    if (!cameras) return true;
+    for (let i = 0; i < cameras.length; i++) {
+      if (cameras[i] === camera) return true;
+    }
+  }
+  return false;
+}
+/** Zero-allocation fast path: true when camera._postProcesses already matches
+ *  [...first, ...uniqueForeignPasses, ...last] with no null holes. */
+function isOrderSatisfied(
+  passes: readonly (PostProcess | null)[],
+  first: readonly PostProcess[],
+  last: readonly PostProcess[],
+): boolean {
+  const n = passes.length;
+  const fn = first.length;
+  const ln = last.length;
+  if (n < fn + ln) return false;
+  for (let i = 0; i < fn; i++) {
+    if (passes[i] !== first[i]) return false;
+  }
+  const lastStart = n - ln;
+  for (let i = 0; i < ln; i++) {
+    if (passes[lastStart + i] !== last[i]) return false;
+  }
+  for (let i = fn; i < lastStart; i++) {
+    const pass = passes[i];
+    if (pass === null) return false;
+    for (let k = 0; k < fn; k++) {
+      if (first[k] === pass) return false;
+    }
+    for (let k = 0; k < ln; k++) {
+      if (last[k] === pass) return false;
+    }
+    for (let j = fn; j < i; j++) {
+      if (passes[j] === pass) return false;
+    }
+  }
+  return true;
 }
 /** Babylon9.25's public pipeline dispose omits its effect wrapper/material plugins. */
 function disposeTemporal(pipeline: TAARenderingPipeline) {
@@ -49,8 +171,12 @@ export function createAntialiasing(
   const skinHistory = createTemporalSkinHistory();
   const bonePalettes = createTemporalBonePalette(scene);
   let bonePaletteStatus = { changed: false, pending: false, qualified: 0 };
+  let bonePaletteActive = false;
+  let skinHistoryDirty = false;
   let skinHistoryReset = false;
   let temporalResetPending = false;
+  const preparedSkeletons = new Set<number>();
+  const skinSamples: { id: string; values: Float32Array }[] = [];
   let storage = options.storage;
   if (!storage)
     try {
@@ -70,6 +196,7 @@ export function createAntialiasing(
     pending: Bundle | undefined,
     disposed = false,
     waitingFrames = 0,
+    bypassCaptureFailed = false,
     error: string | undefined;
   const capabilities = () => {
     const caps = engine.getCaps();
@@ -88,8 +215,93 @@ export function createAntialiasing(
     };
   };
   function detach(bundle: Bundle) {
-    for (const pass of [...bundle.first, ...bundle.last])
-      camera.detachPostProcess(pass);
+    for (let i = 0; i < bundle.first.length; i++)
+      camera.detachPostProcess(bundle.first[i]!);
+    for (let i = 0; i < bundle.last.length; i++)
+      camera.detachPostProcess(bundle.last[i]!);
+  }
+  function canBypassOffCapture(plan: AntialiasingPlan): boolean {
+    if (
+      plan.mode !== "off" ||
+      plan.renderScale !== 1 ||
+      plan.samples !== 1 ||
+      plan.fxaa
+    )
+      return false;
+    if (!isSingleSampleDirectContext(engine)) return false;
+    const prepass = scene.prePassRenderer;
+    if (prepass?.enabled || prepass?.defaultRT?.enabled) return false;
+    if (hasForeignRenderPipeline(scene, camera, active?.taa ?? pending?.taa))
+      return false;
+    if (camera.outputRenderTarget || camera.customRenderTargets.length > 0)
+      return false;
+    if (camera.isRigCamera || camera._rigCameras.length > 0) return false;
+    const activeCameras = scene.activeCameras;
+    if (activeCameras && activeCameras.length > 0) {
+      if (activeCameras.length !== 1 || activeCameras[0] !== camera)
+        return false;
+    } else if (scene.activeCamera !== camera) {
+      return false;
+    }
+    const passes = camera._postProcesses;
+    for (let i = 0; i < passes.length; i++) {
+      const pass = passes[i];
+      if (!pass) continue;
+      if (isOwnedPass(pass, active) || isOwnedPass(pass, pending)) continue;
+      return false;
+    }
+    return true;
+  }
+  function makeBypassBundle(plan: AntialiasingPlan): Bundle {
+    return {
+      first: [],
+      last: [],
+      plan,
+      bypassed: true,
+      dispose() {},
+    };
+  }
+  function makeCaptureBundle(plan: AntialiasingPlan): Bundle {
+    // The first offscreen target owns MSAA coverage. A single-sample target also
+    // makes Off real when the underlying context has hardware AA or foreign passes.
+    const capture = new PassPostProcess(
+      "sidereal-aa-scene",
+      plan.renderScale,
+      null,
+      Texture.BILINEAR_SAMPLINGMODE,
+      engine,
+    );
+    capture.samples = plan.samples;
+    const last: PostProcess[] = plan.fxaa
+      ? [
+          new FxaaPostProcess(
+            "sidereal-aa-fxaa",
+            1,
+            null,
+            Texture.BILINEAR_SAMPLINGMODE,
+            engine,
+          ),
+        ]
+      : [];
+    if (plan.renderScale > 1)
+      last.push(
+        new PassPostProcess(
+          "sidereal-aa-downsample",
+          1,
+          null,
+          Texture.BILINEAR_SAMPLINGMODE,
+          engine,
+        ),
+      );
+    return {
+      first: [capture],
+      last,
+      plan,
+      dispose() {
+        capture.dispose(camera);
+        for (let i = 0; i < last.length; i++) last[i]!.dispose(camera);
+      },
+    };
   }
   function make(plan: AntialiasingPlan): Bundle {
     if (plan.mode === "taa") {
@@ -135,51 +347,13 @@ export function createAntialiasing(
         dispose: () => disposeTemporal(taa),
       };
     }
-    // The first offscreen target owns MSAA coverage. A single-sample target also
-    // makes Off real even though the original WebGL context requested AA.
-    const capture = new PassPostProcess(
-      "sidereal-aa-scene",
-      plan.renderScale,
-      null,
-      Texture.BILINEAR_SAMPLINGMODE,
-      engine,
-    );
-    capture.samples = plan.samples;
-    const last: PostProcess[] = plan.fxaa
-      ? [
-          new FxaaPostProcess(
-            "sidereal-aa-fxaa",
-            1,
-            null,
-            Texture.BILINEAR_SAMPLINGMODE,
-            engine,
-          ),
-        ]
-      : [];
-    if (plan.renderScale > 1)
-      last.push(
-        new PassPostProcess(
-          "sidereal-aa-downsample",
-          1,
-          null,
-          Texture.BILINEAR_SAMPLINGMODE,
-          engine,
-        ),
-      );
-    return {
-      first: [capture],
-      last,
-      plan,
-      dispose() {
-        for (const pass of [capture, ...last]) pass.dispose(camera);
-      },
-    };
+    if (canBypassOffCapture(plan)) return makeBypassBundle(plan);
+    return makeCaptureBundle(plan);
   }
   function reconcile() {
     if (disposed) return;
     const plan = resolveAntialiasing(requested, capabilities());
-    if (JSON.stringify(plan) === JSON.stringify((pending ?? active)?.plan))
-      return;
+    if (samePlan(plan, (pending ?? active)?.plan)) return;
     pending?.dispose();
     pending = undefined;
     // Never keep two TAA material plugin owners alive.
@@ -190,94 +364,171 @@ export function createAntialiasing(
     }
     pending = make(plan);
     waitingFrames = 0;
+    bypassCaptureFailed = false;
     error = undefined;
+  }
+  function promotePending(countWaitingFrame: boolean) {
+    if (!pending) return;
+    if (pending.bypassed && !canBypassOffCapture(pending.plan)) {
+      pending.dispose();
+      pending = makeCaptureBundle(pending.plan);
+      waitingFrames = 0;
+    } else if (
+      !pending.bypassed &&
+      pending.plan.mode === "off" &&
+      canBypassOffCapture(pending.plan)
+    ) {
+      pending.dispose();
+      pending = makeBypassBundle(pending.plan);
+      waitingFrames = 0;
+    }
+    if (isBundleReady(pending)) {
+      if (active) {
+        detach(active);
+        active.dispose();
+      }
+      active = pending;
+      pending = undefined;
+      waitingFrames = 0;
+      bypassCaptureFailed = false;
+      if (active.taa) active.taa.isEnabled = true;
+    } else if (countWaitingFrame && ++waitingFrames > 300) {
+      if (
+        active?.bypassed &&
+        !pending.bypassed &&
+        samePlan(pending.plan, active.plan)
+      ) {
+        bypassCaptureFailed = true;
+      }
+      pending.dispose();
+      pending = undefined;
+      error =
+        "Antialiasing shaders did not become ready; previous rendering retained.";
+    }
+  }
+  function recheckOffBypass() {
+    if (!active || active.plan.mode !== "off") return;
+    const eligible = canBypassOffCapture(active.plan);
+    if (active.bypassed) {
+      if (eligible) {
+        bypassCaptureFailed = false;
+        if (
+          pending &&
+          !pending.bypassed &&
+          samePlan(pending.plan, active.plan)
+        ) {
+          pending.dispose();
+          pending = undefined;
+          waitingFrames = 0;
+        }
+        return;
+      }
+      if (!pending && !bypassCaptureFailed) {
+        pending = makeCaptureBundle(active.plan);
+        waitingFrames = 0;
+        error = undefined;
+      }
+      if (
+        pending &&
+        !pending.bypassed &&
+        samePlan(pending.plan, active.plan) &&
+        isBundleReady(pending)
+      ) {
+        active.dispose();
+        active = pending;
+        pending = undefined;
+        waitingFrames = 0;
+        bypassCaptureFailed = false;
+      }
+    } else if (eligible && !pending) {
+      detach(active);
+      active.dispose();
+      active = makeBypassBundle(active.plan);
+      bypassCaptureFailed = false;
+    }
   }
   function order() {
     if (!active) return;
-    const current = camera._postProcesses.filter(
-      (p): p is PostProcess => p !== null,
-    );
+    const passes = camera._postProcesses;
+    if (isOrderSatisfied(passes, active.first, active.last)) return;
+    const current: PostProcess[] = [];
+    for (let i = 0; i < passes.length; i++) {
+      const pass = passes[i];
+      if (pass !== null) current.push(pass);
+    }
     const desired = antialiasingPassOrder(current, active.first, active.last);
-    if (
-      desired.length === camera._postProcesses.length &&
-      desired.every((p, i) => p === camera._postProcesses[i])
-    )
-      return;
-    for (const pass of current) camera.detachPostProcess(pass);
-    desired.forEach((pass, index) => camera.attachPostProcess(pass, index));
+    for (let i = 0; i < current.length; i++)
+      camera.detachPostProcess(current[i]!);
+    for (let i = 0; i < desired.length; i++)
+      camera.attachPostProcess(desired[i]!, i);
     // Babylon detach leaves null slots. Reuse slots and discard only the empty
     // tail so repeated preference/selection changes do not grow the scan list.
-    while (camera._postProcesses.at(-1) === null) camera._postProcesses.pop();
+    while (passes.length > 0 && passes[passes.length - 1] === null)
+      passes.pop();
   }
   const frame = scene.onBeforeRenderObservable.add(() => {
-    if (pending) {
-      if ([...pending.first, ...pending.last].every((pass) => pass.isReady())) {
-        if (active) {
-          detach(active);
-          active.dispose();
-        }
-        active = pending;
-        pending = undefined;
-        if (active.taa) active.taa.isEnabled = true;
-      } else if (++waitingFrames > 300) {
-        pending.dispose();
-        pending = undefined;
-        error =
-          "Antialiasing shaders did not become ready; previous rendering retained.";
-      }
-    }
+    promotePending(true);
+    recheckOffBypass();
     order();
   });
   // Other scene observers may attach selection/display effects after ours.
-  // Enforce the final order after those observers, immediately before camera rendering.
+  // Enforce bypass eligibility and final order immediately before camera rendering.
   const cameraFrame = scene.onBeforeCameraRenderObservable.add(
     (renderingCamera) => {
-      if (renderingCamera === camera) {
-        bonePaletteStatus = bonePalettes.update(!!active?.taa);
+      if (renderingCamera !== camera) return;
+      const taaActive = !!active?.taa;
+      if (taaActive || bonePaletteActive) {
+        bonePaletteStatus = bonePalettes.update(taaActive);
+        bonePaletteActive = taaActive;
         if (bonePaletteStatus.changed) resetHistory();
-        if (active?.taa) {
-          const palettes = function* () {
-            const prepared = new Set<number>();
-            for (const mesh of scene.meshes) {
-              const skeleton = mesh.skeleton;
-              if (
-                !skeleton?.isUsingTextureForMatrices ||
-                !mesh.isEnabled() ||
-                !mesh.isVisible ||
-                mesh.visibility <= 0
-              )
-                continue;
-              if (
-                skeleton.needInitialSkinMatrix &&
-                !prepared.has(skeleton.uniqueId)
-              ) {
-                skeleton.prepare(true);
-                prepared.add(skeleton.uniqueId);
-              }
-              yield {
-                id:
-                  skeleton.uniqueId +
-                  (skeleton.needInitialSkinMatrix ? ":" + mesh.uniqueId : ""),
-                values: skeleton.getTransformMatrices(mesh),
-              };
-            }
-          };
-          skinHistoryReset = skinHistory.sample(palettes());
-          if (skinHistoryReset) resetHistory();
-        } else {
-          skinHistory.clear();
-          skinHistoryReset = false;
-        }
-        if (temporalResetPending && active?.taa) {
-          // One history invalidation at the render boundary, without toggling
-          // material defines or pipeline attachments during animated skin frames.
-          (
-            active.taa as unknown as { _taaThinPostProcess: { _reset(): void } }
-          )._taaThinPostProcess._reset();
-        }
-        temporalResetPending = false;
-        order();
       }
+      if (taaActive) {
+        preparedSkeletons.clear();
+        skinSamples.length = 0;
+        const meshes = scene.meshes;
+        for (let i = 0; i < meshes.length; i++) {
+          const mesh = meshes[i]!;
+          const skeleton = mesh.skeleton;
+          if (
+            !skeleton?.isUsingTextureForMatrices ||
+            !mesh.isEnabled() ||
+            !mesh.isVisible ||
+            mesh.visibility <= 0
+          )
+            continue;
+          if (
+            skeleton.needInitialSkinMatrix &&
+            !preparedSkeletons.has(skeleton.uniqueId)
+          ) {
+            skeleton.prepare(true);
+            preparedSkeletons.add(skeleton.uniqueId);
+          }
+          skinSamples.push({
+            id:
+              skeleton.uniqueId +
+              (skeleton.needInitialSkinMatrix ? ":" + mesh.uniqueId : ""),
+            values: skeleton.getTransformMatrices(mesh),
+          });
+        }
+        skinHistoryDirty = true;
+        skinHistoryReset = skinHistory.sample(skinSamples);
+        skinSamples.length = 0;
+        if (skinHistoryReset) resetHistory();
+      } else if (skinHistoryDirty) {
+        skinHistory.clear();
+        skinHistoryDirty = false;
+        skinHistoryReset = false;
+      }
+      if (temporalResetPending && active?.taa) {
+        // One history invalidation at the render boundary, without toggling
+        // material defines or pipeline attachments during animated skin frames.
+        (
+          active.taa as unknown as { _taaThinPostProcess: { _reset(): void } }
+        )._taaThinPostProcess._reset();
+      }
+      temporalResetPending = false;
+      recheckOffBypass();
+      order();
     },
   );
   const resize = engine.onResizeObservable.add(() => {
