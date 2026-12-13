@@ -45,7 +45,17 @@ function fixture() {
     modal: false,
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
     invalidate: vi.fn(),
-    ctx: { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} },
+    ctx: {
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillRect() {},
+    },
+    scrollRegion(_rect: Rect, paint: () => void) {
+      paint();
+    },
     windowFrame() {},
     panel() {},
     text() {},

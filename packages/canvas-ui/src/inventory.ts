@@ -1,3 +1,4 @@
+import { drawNotice } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
   drawCapacity,
@@ -948,32 +949,39 @@ export function createInventoryUI(
     const right = compact ? r.x : search.x + search.w + 7;
     const controlY = search.y + (compact ? 35 : 0),
       controlW = compact ? (r.w - 12) / 3 : 0;
-    ui.button(
+    ui.select(
       "rarity-" + window.id,
-      f.rarity === "All"
-        ? "Any rarity"
-        : ITEM_RARITY_PALETTES[f.rarity as keyof typeof ITEM_RARITY_PALETTES]
-            .label,
+      "Rarity",
+      ["All", ...Object.keys(ITEM_RARITY_PALETTES)],
+      f.rarity,
       { x: right, y: controlY, w: compact ? controlW : 92, h: 29 },
-      () => {
-        const grades = ["All", ...Object.keys(ITEM_RARITY_PALETTES)];
-        f.rarity = grades[(grades.indexOf(f.rarity) + 1) % grades.length];
+      (rarity) => {
+        f.rarity = rarity;
         window.scroll = 0;
         invalidate();
       },
+      {
+        format: (rarity) =>
+          rarity === "All"
+            ? "Any rarity"
+            : ITEM_RARITY_PALETTES[rarity as keyof typeof ITEM_RARITY_PALETTES]
+                .label,
+      },
     );
-    ui.button(
+    ui.select(
       "sort-" + window.id,
-      f.sort + " ▾",
+      "Sort by",
+      ["Name", "Rarity", "Type"] as const,
+      f.sort,
       {
         x: right + (compact ? controlW + 6 : 98),
         y: controlY,
         w: compact ? controlW : 82,
         h: 29,
       },
-      () => {
-        const sorts = ["Name", "Rarity", "Type"] as const;
-        f.sort = sorts[(sorts.indexOf(f.sort) + 1) % sorts.length];
+      (sort) => {
+        f.sort = sort;
+        window.scroll = 0;
         invalidate();
       },
       { disabled: f.view === "grid" },
@@ -1741,41 +1749,25 @@ export function createInventoryUI(
         drawItemTooltip(ui, d, hit.rect, icon, weaponDefinitionOf(entry.item));
     }
     drawContext(state, pending);
-    if (message || error) {
-      const r = {
-        x: Math.max(12, (ui.width - 490) / 2),
-        y: 66,
-        w: Math.min(490, ui.width - 24),
-        h: 58,
-      };
-      ui.panel(r, true);
-      ui.text(
-        error ? "Action could not complete" : "Item placement",
-        r.x + 12,
-        r.y + 7,
-        16,
-        palette.red,
-        r.w - 55,
-      );
-      ui.text(
-        error || message,
-        r.x + 12,
-        r.y + 31,
-        12,
-        palette.muted,
-        r.w - 55,
-      );
-      ui.button(
+    if (message || error)
+      drawNotice(
+        ui,
         "inventory-dismiss-error",
-        "×",
-        { x: r.x + r.w - 36, y: r.y + 9, w: 26, h: 26 },
+        {
+          x: Math.max(12, (ui.width - 490) / 2),
+          y: 66,
+          w: Math.min(490, ui.width - 24),
+          h: 76,
+        },
+        error ? "Action could not complete" : "Item placement",
+        error || message,
+        error ? "danger" : "warning",
         () => {
           message = "";
           dismissError();
           invalidate();
         },
       );
-    }
   }
   return {
     draw,

@@ -5,6 +5,20 @@ import { type Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import {
+  drawImpact,
+  drawBearing,
+  drawGauge,
+  drawStepper,
+  drawNotice,
+  drawMasthead,
+  drawReadout,
+  drawResourceMeter,
+  drawStages,
+} from "./glass-controls";
+import { drawHudIcon } from "./hud-icons";
+import { CHARACTER_PREVIEW } from "./character-data";
+import { drawShipStatus } from "./ship-hud";
+import {
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -17,6 +31,7 @@ export const galleryPages = [
   "Frames",
   "Status",
   "World labels",
+  "Ship HUD",
   "Inventory",
 ] as const;
 
@@ -63,6 +78,20 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     clicks = 0;
   let tab: "All" | "Tools" | "Supplies" = "All";
   let query = "";
+  const phases = [
+    "Connect",
+    "Ship",
+    "Environment",
+    "Crew",
+    "Equipment",
+    "Render",
+  ];
+  let phase = "Crew";
+  let order = "Name";
+  let telemetry = true;
+  let reviewed = 4,
+    showNotice = true,
+    heading = 15;
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
@@ -126,14 +155,35 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
-      ui.text(
-        galleryPages[page],
-        selector.x + 45,
-        selector.y + 9,
-        17,
-        palette.blue,
-        Math.max(0, selector.w - 45),
-      );
+      if (content.w >= 820)
+        galleryPages.forEach((label, index) => {
+          const width = (content.w - 86) / galleryPages.length;
+          ui.button(
+            "gallery-page-" + index,
+            label,
+            {
+              x: content.x + 43 + index * width,
+              y: selector.y,
+              w: width - 3,
+              h: selector.h,
+            },
+            () => {
+              page = index;
+              scrollY = 0;
+              change();
+            },
+            { selected: page === index, variant: "ghost" },
+          );
+        });
+      else
+        ui.text(
+          galleryPages[page],
+          selector.x + 45,
+          selector.y + 9,
+          17,
+          palette.blue,
+          Math.max(0, content.w - 90),
+        );
       ui.button(
         "gallery-next",
         "›",
@@ -213,6 +263,64 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             { ...r, y: r.y + 24, h: 44 },
             example,
           );
+        });
+        add(70, (r) => {
+          ui.text("Confirmation", r.x, r.y, 14, palette.muted);
+          ui.button(
+            "gallery-confirm",
+            "Reset sample",
+            { ...r, y: r.y + 24, h: 44 },
+            () => {
+              reviewed = 1;
+              showNotice = true;
+              change();
+            },
+            {
+              variant: "danger",
+              confirmation: {
+                title: "Reset sample?",
+                message:
+                  "Reset the example counter to one. Your game is unaffected.",
+                accept: "Reset",
+              },
+            },
+          );
+        });
+        add(70, (r) => {
+          ui.text("Counter", r.x, r.y, 14, palette.muted);
+          drawStepper(
+            ui,
+            "gallery-count",
+            { ...r, y: r.y + 24, h: 44 },
+            reviewed,
+            1,
+            12,
+            (v) => {
+              reviewed = v;
+              change();
+            },
+            { label: "quantity" },
+          );
+        });
+        add(100, (r) => {
+          if (showNotice)
+            drawNotice(
+              ui,
+              "gallery-dismiss",
+              r,
+              "Interface ready",
+              "Use the controller bumpers or Tab to move focus.",
+              "success",
+              () => {
+                showNotice = false;
+                change();
+              },
+            );
+          else
+            ui.button("gallery-notice", "Show notice", { ...r, h: 40 }, () => {
+              showNotice = true;
+              change();
+            });
         });
       } else if (page === 1) {
         add(44, (r) =>
@@ -387,6 +495,195 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             },
           );
         });
+      } else if (galleryPages[page] === "Ship HUD") {
+        add(168, (r) => {
+          ui.panel(r);
+          ui.text("Wayfarer", r.x + 15, r.y + 12, 24);
+          drawShipStatus(
+            ui,
+            { x: r.x + 15, y: r.y + 53, w: r.w - 30, h: 90 },
+            {
+              integrity: {
+                hp: Math.round(960 * amount),
+                maxHp: 960,
+                damaged: amount < 1 ? 2 : 0,
+                count: 18,
+              },
+              flight: "Cruise available",
+              cruiseAvailable: true,
+              cruiseActive: false,
+            },
+            85000,
+          );
+        });
+        add(168, (r) => {
+          ui.panel(r);
+          drawGauge(
+            ui,
+            { x: r.x + 12, y: r.y + 10, w: 74, h: 74 },
+            amount,
+            1,
+            palette.green,
+          );
+          drawReadout(
+            ui,
+            { x: r.x + 88, y: r.y + 32, w: r.w - 103, h: 30 },
+            "Power",
+            Math.round(400 * amount) + " kW",
+          );
+          ui.slider(
+            "gallery-output",
+            "Test output",
+            amount,
+            { x: r.x + 14, y: r.y + 93, w: r.w - 28, h: 54 },
+            (v) => {
+              amount = v;
+              change();
+            },
+          );
+        });
+        add(168, (r) => {
+          ui.panel(r);
+          drawMasthead(ui, r.x + 14, r.y + 13, 29, r.w - 28);
+          ui.select(
+            "gallery-phase",
+            "Stage",
+            phases,
+            phase,
+            { x: r.x + 14, y: r.y + 61, w: r.w - 28, h: 36 },
+            (v) => {
+              phase = v;
+              change();
+            },
+          );
+          drawStages(
+            ui,
+            { x: r.x + 14, y: r.y + 115, w: r.w - 28, h: 6 },
+            phases,
+            phase,
+          );
+          ui.text("Loading stage", r.x + 14, r.y + 132, 13, palette.muted);
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Crew vitals", r.x + 15, r.y + 12, 20);
+          CHARACTER_PREVIEW.vitals.forEach((v, i) =>
+            drawResourceMeter(
+              ui,
+              { x: r.x + 15, y: r.y + 46 + 34 * i, w: r.w - 30, h: 34 },
+              { ...v, current: telemetry ? v.current : undefined },
+            ),
+          );
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Status icons", r.x + 15, r.y + 12, 20);
+          const rows = [
+            ["heart", "shield", "bolt", "stamina", "scan"],
+            ["repair", "gear", "medkit", "cargo", "dash"],
+            ["flame", "radiation", "emp", "corrosion", "kinetic"],
+          ] as const;
+          rows.forEach((icons, row) =>
+            icons.forEach((icon, i) => {
+              const size = Math.min(30, (r.w - 30) / 5);
+              const tone = [palette.blue, palette.green, palette.gold][row];
+              drawHudIcon(
+                ui,
+                {
+                  x: r.x + 15 + ((i + 0.5) * (r.w - 30)) / 5 - size / 2,
+                  y: r.y + 47 + 44 * row,
+                  w: size,
+                  h: size,
+                },
+                icon,
+                { color: tone, glow: true },
+              );
+            }),
+          );
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Ship telemetry", r.x + 15, r.y + 12, 20);
+          ui.toggle(
+            "gallery-telemetry",
+            "Signal available",
+            telemetry,
+            { x: r.x + 15, y: r.y + 46, w: r.w - 30, h: 38 },
+            (v) => {
+              telemetry = v;
+              change();
+            },
+          );
+          drawGauge(
+            ui,
+            { x: r.x + 15, y: r.y + 100, w: 74, h: 74 },
+            telemetry ? amount : undefined,
+            1,
+            palette.gold,
+          );
+          drawReadout(
+            ui,
+            { x: r.x + 95, y: r.y + 117, w: r.w - 110, h: 31 },
+            "Reserve",
+            telemetry ? Math.round(90 * amount) + " L" : "Unavailable",
+          );
+        });
+        add(110, (r) => {
+          ui.panel(r);
+          drawBearing(ui, { x: r.x + 12, y: r.y + 13, w: 84, h: 84 }, heading);
+          ui.text(
+            "Relative bearing",
+            r.x + 107,
+            r.y + 16,
+            16,
+            palette.text,
+            r.w - 118,
+          );
+          drawStepper(
+            ui,
+            "gallery-bearing",
+            { x: r.x + 107, y: r.y + 49, w: r.w - 120, h: 38 },
+            heading,
+            -180,
+            180,
+            (v) => {
+              heading = v;
+              change();
+            },
+            { label: "bearing" },
+          );
+        });
+        add(110, (r) => {
+          drawImpact(
+            ui,
+            { ...r, y: r.y + 7, h: 39 },
+            "−12  Computer core · 32/80",
+            "hit",
+          );
+          drawImpact(
+            ui,
+            { ...r, y: r.y + 60, h: 39 },
+            "No damage  ·  Shield",
+            "absorbed",
+          );
+        });
+        add(110, (r) => {
+          ui.panel(r);
+          ui.text("Navigation", r.x + 15, r.y + 14, 19, palette.text, r.w - 30);
+          drawStepper(
+            ui,
+            "gallery-pager",
+            { x: r.x + 14, y: r.y + 50, w: r.w - 28, h: 39 },
+            reviewed,
+            1,
+            12,
+            (v) => {
+              reviewed = v;
+              change();
+            },
+            { pages: true, label: "page" },
+          );
+        });
       } else if (galleryPages[page] === "Inventory") {
         const samples = [
           { name: "Survey scanner", group: "Tools" },
@@ -431,9 +728,13 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               change();
             },
           );
-          const matches = results.filter(
-            (s) => tab === "All" || s.group === tab,
-          );
+          const matches = results
+            .filter((s) => tab === "All" || s.group === tab)
+            .sort((a, b) =>
+              order === "Name"
+                ? a.name.localeCompare(b.name)
+                : a.group.localeCompare(b.group),
+            );
           if (!matches.length)
             ui.text(
               "No matching items",
@@ -456,6 +757,20 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             29,
             32,
             " kg",
+          );
+        });
+        add(80, (r) => {
+          ui.text("Sort matching items", r.x, r.y, 14, palette.muted);
+          ui.select(
+            "gallery-sort",
+            "Order",
+            ["Name", "Type"],
+            order,
+            { ...r, y: r.y + 25, h: 37 },
+            (v) => {
+              order = v;
+              change();
+            },
           );
         });
       } else {

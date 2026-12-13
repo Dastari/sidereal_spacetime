@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { deathText, hitText } from "./combat-feedback";
+import type { CanvasUI } from "./toolkit";
+import { describe, expect, it, vi } from "vitest";
+import { deathText, hitText, createCombatFeedback } from "./combat-feedback";
 
 const hit = {
   shotSequence: 3n,
@@ -56,4 +57,35 @@ describe("combat hit feedback", () => {
       deathText({ downedUntilMicros: 20_000_000n }, 19_000_000).countdown,
     ).toBe("Respawning in 1 s");
   });
+});
+
+it("displays only a newly accepted impact and preserves the underlying pointer target", () => {
+  const messages: string[] = [];
+  const ctx = new Proxy({}, { get: () => () => {} });
+  const ui = {
+    ctx,
+    panels: [],
+    text: (msg: string) => messages.push(msg),
+  } as unknown as CanvasUI;
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  try {
+    let now = 100;
+    const draw = createCombatFeedback(() => now);
+    const state = {
+      connected: true,
+      combat: { lastHit: { ...hit } },
+      reducedMotion: true,
+    };
+    draw(ui, 640, 480, state, () => {});
+    expect(messages).toEqual([]);
+    state.combat.lastHit.shotSequence++;
+    draw(ui, 640, 480, state, () => {});
+    expect(messages).toEqual([hitText(hit)]);
+    expect(ui.panels).toHaveLength(0);
+    now = 2400;
+    draw(ui, 640, 480, state, () => {});
+    expect(messages).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

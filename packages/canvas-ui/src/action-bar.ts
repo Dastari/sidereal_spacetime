@@ -4,7 +4,7 @@ import type { Rect } from "./layout";
 import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
-import type { InventoryDefinition } from "../../content/src/inventory";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 const STATUS_EDGE = 16,
   STATUS_WIDTH = 233,
@@ -43,6 +43,45 @@ export function playerStatusRect(width: number, height: number): Rect {
         w,
         h: PLAYER_STATUS_HEIGHT,
       };
+}
+/** Keep context actions beside the lower instruments if possible. A full
+ * control bar can force the instruments to stack at compact widths. */
+export function contextHudRects(
+  width: number,
+  height: number,
+  combat: boolean,
+) {
+  const status = playerStatusRect(width, height);
+  const bar = actionBarRect(width, height);
+  const available = status.x + status.w + STATUS_GAP;
+  const stacked = width < available + 210 + STATUS_EDGE;
+  const weapon = {
+    x: stacked
+      ? Math.max(STATUS_EDGE, (width - 300) / 2)
+      : Math.max(available, (width - 300) / 2),
+    y: stacked ? status.y - 72 : height - 170,
+    w: Math.min(300, width - (stacked ? STATUS_EDGE : available) - STATUS_EDGE),
+    h: 64,
+  };
+  const interaction = {
+    x: Math.max(STATUS_EDGE, width - 200),
+    y:
+      width < available + 200
+        ? status.y - 47
+        : width - 200 < bar.x + bar.w + 8
+          ? height - 146
+          : height - 63,
+    w: Math.min(184, width - 2 * STATUS_EDGE),
+    h: 39,
+  };
+  if (
+    combat &&
+    weapon.x + weapon.w + 8 > interaction.x &&
+    interaction.y + interaction.h + 8 > weapon.y &&
+    interaction.y < weapon.y + weapon.h + 8
+  )
+    interaction.y = weapon.y - interaction.h - 8;
+  return { interaction, weapon };
 }
 type Entry =
   | { id: string; definition: InventoryDefinition; equipped: boolean }
@@ -135,7 +174,26 @@ export function drawActionBar(
           box.w - 12,
         );
     }
-    ui.text(key, box.x + 5, box.y + 3, 10, disabled ? "#62809c" : palette.text);
+    if (size >= 35) {
+      const c = ui.ctx;
+      c.save();
+      c.fillStyle = disabled ? "#0a1c31" : "#051736e8";
+      c.fillRect(box.x + 3, box.y + 3, 15, 15);
+      c.strokeStyle = disabled
+        ? "#203450"
+        : entry?.equipped
+          ? palette.blue
+          : palette.line;
+      c.strokeRect(box.x + 3.5, box.y + 3.5, 14, 14);
+      c.restore();
+    }
+    ui.text(
+      key,
+      box.x + (size >= 35 ? 7 : 4),
+      box.y + (size >= 35 ? 5 : 3),
+      11,
+      disabled ? "#7992b2" : palette.text,
+    );
     if (entry?.equipped)
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick

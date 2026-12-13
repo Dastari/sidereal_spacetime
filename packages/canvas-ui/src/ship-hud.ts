@@ -1,3 +1,4 @@
+import { drawGauge, drawReadout } from "./glass-controls";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
@@ -22,42 +23,45 @@ export function drawShipStatus(
   mass?: number,
 ) {
   const integrity = state.integrity;
-  ui.text("Components", r.x, r.y, 11, palette.muted);
+  const measured = integrity && integrity.maxHp > 0 ? integrity : undefined;
+  const tone = measured?.damaged ? palette.gold : palette.blue;
+  const radius = Math.min(65, r.w * 0.34);
+  drawGauge(
+    ui,
+    { x: r.x, y: r.y - 3, w: radius, h: radius },
+    measured?.hp,
+    measured?.maxHp,
+    tone,
+  );
+  const rail = { x: r.x + radius + 6, w: r.w - radius - 6 };
+  ui.text("Components", rail.x, r.y, 12, palette.muted, rail.w);
   ui.text(
-    integrity
-      ? `${Math.round(integrity.hp)} / ${Math.round(integrity.maxHp)}`
+    measured
+      ? Math.round(measured.hp) + " / " + Math.round(measured.maxHp)
       : "Unavailable",
-    r.x,
+    rail.x,
     r.y + 16,
-    13,
+    16,
     palette.text,
-    r.w,
+    rail.w,
   );
-  ui.ctx.fillStyle = "#163d60";
-  ui.ctx.fillRect(r.x, r.y + 34, r.w, 5);
-  if (integrity) {
-    ui.ctx.fillStyle = palette.blue;
-    ui.ctx.fillRect(r.x, r.y + 34, (r.w * integrity.hp) / integrity.maxHp, 5);
-  }
   ui.text(
     integrity
-      ? `${integrity.damaged} damaged / ${integrity.count} configured`
+      ? integrity.damaged + " damaged / " + integrity.count
       : "Status not disclosed",
-    r.x,
-    r.y + 43,
-    11,
-    palette.muted,
-    r.w,
+    rail.x,
+    r.y + 37,
+    12,
+    tone,
+    rail.w,
   );
-  ui.text(
-    `Mass ${mass === undefined ? "unavailable" : (mass / 1000).toFixed(2) + " t"}`,
-    r.x,
-    r.y + 61,
-    11,
-    palette.muted,
-    r.w,
+  drawReadout(
+    ui,
+    { ...r, y: r.y + 55, h: 18 },
+    "Mass",
+    mass === undefined ? "Unavailable" : (mass / 1000).toFixed(2) + " t",
   );
-  ui.text(state.flight, r.x, r.y + 78, 11, palette.blue, r.w);
+  ui.text(state.flight, r.x, r.y + 76, 12, palette.blue, r.w);
 }
 
 /** Only present installed/implemented operations. Disabled slots disclose absence;
@@ -83,12 +87,15 @@ export function drawShipActions(
     palette.blue,
     r.w - 20,
   );
-  const gap = 6,
-    width = (r.w - 20 - gap * 4) / 5;
+  const gap = 6;
   const entries = [
     {
       id: "ship-cruise",
-      label: state.cruiseActive ? "Cancel cruise" : "Cruise",
+      label: state.cruiseActive
+        ? r.w < 465
+          ? "Cancel"
+          : "Cancel cruise"
+        : "Cruise",
       action: actions.cruise
         ? () => {
             if (
@@ -114,14 +121,18 @@ export function drawShipActions(
     },
     {
       id: "ship-navigation",
-      label: "Navigation",
+      label: r.w < 376 ? "Nav" : "Navigation",
       action: actions.navigation,
       disabled: false,
     },
     { id: "ship-shields", label: "No shields", disabled: true },
     { id: "ship-boost", label: "No travel drive", disabled: true },
   ];
-  entries.forEach((entry, i) =>
+  // Compact screens keep the three real ship commands legible. The two
+  // disabled equipment placeholders only fit on the full action bar.
+  const visible = r.w >= 570 ? entries : entries.slice(0, 3);
+  const width = (r.w - 20 - gap * (visible.length - 1)) / visible.length;
+  visible.forEach((entry, i) =>
     ui.button(
       entry.id,
       entry.label,

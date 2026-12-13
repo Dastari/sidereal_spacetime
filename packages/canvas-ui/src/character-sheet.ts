@@ -5,7 +5,8 @@ import type { InventoryState } from "./inventory";
 import {
   type InventoryDefinition,
   characterEquipmentFromInventory,
-} from "../../content/src/inventory";
+} from "@sidereal/content/inventory";
+import { drawResourceMeter } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
 
@@ -38,52 +39,20 @@ export function drawVitalBars(
   const rows = vitalRows(live),
     row = compact ? 25 : 40;
   rows.forEach((v, i) => {
-    const y = r.y + i * row;
-    // Rows without an authoritative source are drawn dimmed so a placeholder
-    // number never reads as a live value.
-    ui.ctx.save();
-    if (!v.live) ui.ctx.globalAlpha *= 0.42;
-    drawHudIcon(
+    // The gameplay HUD never substitutes study values for missing telemetry.
+    // Keep the presentation samples in the character sheet.
+    const measured = !compact || v.live;
+    drawResourceMeter(
       ui,
-      { x: r.x, y, w: compact ? 19 : 23, h: compact ? 19 : 23 },
-      v.icon,
-      { color: v.color, glow: true },
+      { ...r, y: r.y + i * row, h: row },
+      {
+        icon: v.icon,
+        label: v.label,
+        color: v.color,
+        current: measured ? v.current : undefined,
+        max: measured ? v.max : undefined,
+      },
     );
-    ui.text(v.label, r.x + 29, y, compact ? 10 : 12, palette.muted);
-    ui.text(
-      `${v.current} / ${v.max}`,
-      r.x + r.w - 69,
-      y,
-      compact ? 10 : 12,
-      palette.text,
-      69,
-    );
-    const b = {
-      x: r.x + 29,
-      y: y + (compact ? 15 : 22),
-      w: r.w - 31,
-      h: compact ? 5 : 9,
-    };
-    const c = ui.ctx;
-    c.save();
-    c.fillStyle = "#030b19";
-    c.fillRect(b.x, b.y, b.w, b.h);
-    c.strokeStyle = "#346487";
-    c.lineWidth = 1;
-    c.strokeRect(b.x - 0.5, b.y - 0.5, b.w + 1, b.h + 1);
-    c.shadowColor = v.color;
-    c.shadowBlur = 8;
-    c.fillStyle = v.color;
-    c.fillRect(
-      b.x + 1,
-      b.y + 1,
-      ((b.w - 2) * v.current) / v.max,
-      Math.max(2, b.h - 2),
-    );
-    c.fillStyle = "#ffffff66";
-    c.fillRect(b.x + 1, b.y + 1, ((b.w - 2) * v.current) / v.max, 1);
-    c.restore();
-    ui.ctx.restore();
   });
 }
 /** The vitals rows with their source: only health is authoritative today. */
