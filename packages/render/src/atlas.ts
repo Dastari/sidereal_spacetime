@@ -15,6 +15,12 @@ import "@babylonjs/loaders/glTF";
 import { orbitalSurface } from "./prefab-ship/orbital-surface";
 import { channelFor, type Finish } from "./atlas-paint";
 export * from "./atlas-paint";
+import {
+  finishFreight,
+  freightMaterial,
+  freightFinishKey,
+} from "./freight-paint";
+export { materialAssignments } from "./freight-paint";
 
 export type AtlasView = "quarter" | "side" | "aft" | "top";
 export type AtlasMeasure = {
@@ -174,13 +180,17 @@ export function createAtlasStage(
       for (const mesh of model.meshes) {
         const m = mesh.material;
         if (m instanceof PBRMaterial && mesh instanceof Mesh) {
-          surface?.(mesh, m);
-          const slot = finish.mapping[m.name] ?? channelFor(m.name);
-          if (!finish.original && slot && slot !== "original") {
-            // Multiplication in linear space preserves the baked texture, AO, relief and emissive mask.
-            m.albedoColor.copyFrom(
-              Color3.FromHexString(finish.dye[slot]).toLinearSpace(),
-            );
+          if (m.name === freightMaterial) {
+            finishFreight(mesh, freightFinishKey(finish));
+          } else {
+            surface?.(mesh, m);
+            const slot = finish.mapping[m.name] ?? channelFor(m.name);
+            if (!finish.original && slot && slot !== "original") {
+              // Multiplication in linear space preserves the baked texture, AO, relief and emissive mask.
+              m.albedoColor.copyFrom(
+                Color3.FromHexString(finish.dye[slot]).toLinearSpace(),
+              );
+            }
           }
         }
         mesh.computeWorldMatrix(true);

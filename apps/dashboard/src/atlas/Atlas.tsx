@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
   createAtlasStage,
+  materialAssignments,
   channels,
   channelFor,
   type Finish,
@@ -941,7 +942,7 @@ export default function Atlas() {
               <summary>
                 <SlidersHorizontal /> Material assignments
               </summary>
-              {model.materials.map((m) => (
+              {model.materials.flatMap(materialAssignments).map((m) => (
                 <label key={m}>
                   <span>{m}</span>
                   <select
