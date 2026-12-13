@@ -1,4 +1,5 @@
 import {
+  assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
 } from "./vessel-view";
@@ -647,6 +648,16 @@ export default function App({
     hasEva: !!evaBody,
     interiorReady: acceptedInterior && installedSceneKey.current === sceneKey,
   });
+  const waitingForShip = useRef<string | undefined>(undefined);
+  const assignment = assignmentPresentation(
+    waitingForShip.current,
+    actor,
+    awaitingInterior,
+    !!loadFailure,
+  );
+  useLayoutEffect(() => {
+    waitingForShip.current = assignment.waitingFor;
+  }, [assignment.waitingFor]);
   const authoredFlight = authoredFlightPresentation(
     actor,
     constructionVisit,
@@ -1158,30 +1169,32 @@ export default function App({
   const uiState: GameUIState = {
     steeringStyle,
     zones: zoneNames,
-    contextNotice: awaitingShip
-      ? {
-          title: "No ship assigned",
-          lines: [
-            "Your character and personal kit are safe.",
-            "A new ship will be assigned to your account.",
-          ],
-        }
-      : passengerInterior
+    contextNotice:
+      assignment.notice ??
+      (awaitingShip
         ? {
-            title: `${passengerInterior.name} · Passenger`,
+            title: "No ship assigned",
             lines: [
-              ...(passengerInterior.flightStatus !== "ready"
-                ? [`Flight unavailable: ${passengerInterior.flightReason}`]
-                : []),
-              c
-                ? [...c.db.currentInteriorCrew.iter()]
-                    .filter((p) => p.shipId === passengerInterior.shipId)
-                    .map((p) => p.name)
-                    .join(", ")
-                : "",
+              "Your character and personal kit are safe.",
+              "A new ship will be assigned to your account.",
             ],
           }
-        : undefined,
+        : passengerInterior
+          ? {
+              title: `${passengerInterior.name} · Passenger`,
+              lines: [
+                ...(passengerInterior.flightStatus !== "ready"
+                  ? [`Flight unavailable: ${passengerInterior.flightReason}`]
+                  : []),
+                c
+                  ? [...c.db.currentInteriorCrew.iter()]
+                      .filter((p) => p.shipId === passengerInterior.shipId)
+                      .map((p) => p.name)
+                      .join(", ")
+                  : "",
+              ],
+            }
+          : undefined),
     accountKind: auth?.kind === "oidc" ? "oidc" : "development",
     account: {
       name: accountName,
@@ -1267,7 +1280,7 @@ export default function App({
             ? [...c.db.ownAuthoredFlightFittings.iter()]
             : [],
         ),
-    interactionPrompt,
+    interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     eva: evaHud,
     inventory,
     status,
@@ -1283,7 +1296,7 @@ export default function App({
           ? "Stairway / safe exit"
           : (ship?.name ?? ""))),
     seated,
-    nearStation,
+    nearStation: !assignment.notice && nearStation,
     interior,
     speed: staticConstruction
       ? 0
