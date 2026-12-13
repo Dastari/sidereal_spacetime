@@ -1,3 +1,4 @@
+export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { buildAuthoredTemplateView } from "./authored-template-view";
 import { isFederationFleet } from "./federation-fleet-access";
@@ -6,8 +7,12 @@ import {
   TEMPLATE_OBJECT_PIECES,
   authoredInteriorComponentPiece,
 } from "./authored-template-objects";
-import { registerLocalPbrLight } from "../pbr-light-budget";
-import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import {
+  registerLocalPbrLight,
+  setPbrLightBudget,
+  GAME_PBR_LIGHT_LIMIT,
+} from "../pbr-light-budget";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 /**
  * Babylon presentation of a prefab ship (docs/shipyard_player_builder_design.md §3.7, §6, §12).
  *
@@ -66,8 +71,13 @@ import {
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
+import { machineFit } from "./orbital-fit";
 import { withoutAirlockLeaves } from "./doors";
-import { CONTACT_STRIP_OPACITY } from "../molded-plastic";
+import {
+  CONTACT_STRIP_OPACITY,
+  applySurfaceFinish,
+  shipSlotFamily,
+} from "../molded-plastic";
 import { meshBoxes, newBuilder, type GeometryBuilder } from "./box-mesher";
 import {
   appendTransformed,
@@ -154,6 +164,36 @@ export const coplanarPriority = (role: MeshRole, slot: ShipKitSlot) =>
   (ROLE_DEPTH[role] ?? 0) * 16 + SLOT_DEPTH[slot];
 
 export type PrefabShipPresentation = "flight" | "deck";
+export { orbitalServiceGrid } from "./orbital-services";
+
+export interface LocalTemplate {
+  maps: Uint8Array;
+  level?: number;
+  covered?: boolean;
+  above?: ShipPrefabDocumentV1;
+  playback?: import("../orbital-motion").Playback;
+  services?: boolean;
+  /** Local deck preview only. Keys are integer x,y cells, values force placement or removal. */
+  serviceEdits?: ReadonlyMap<string, boolean>;
+  /** Present only when the operator chose an Atlas finish in this preview. */
+  paintMapping?: ReadonlyMap<
+    string,
+    import("../atlas-paint").Channel | "original"
+  >;
+  stair?: { at: [number, number]; upper: boolean };
+  decor?: (room: string) => number | null;
+  colours: Partial<
+    Record<ShipThemeId, Partial<Record<ShipKitSlot, [number, number, number]>>>
+  >;
+  pieces: ReadonlyMap<
+    string,
+    {
+      sha256: string;
+      triangles: number;
+      bytes: Uint8Array;
+    }
+  >;
+}
 
 export interface PrefabShipViewOptions {
   /** Unpublished native access proposal bytes; never resolved implicitly or by a public URL. */
@@ -162,6 +202,8 @@ export interface PrefabShipViewOptions {
   ) => Promise<Uint8Array>;
   furnishings?: FurnishingOverrides;
   catalog: PrefabComponentCatalog;
+  /** Private editor review only. Never serialized into the prefab or loaded from a URL. */
+  localTemplate?: LocalTemplate;
   /** Explicit exact proposal pin; absent preserves all legacy art/defaults. */
   visualVariant?: VisualVariantSelection;
   /** Explicit offline review cut, never connected to accepted damage state. */
@@ -224,7 +266,7 @@ export interface PrefabShipView {
   root: TransformNode;
   readonly dressed: DressedShip;
   setView(v: PrefabShipPresentation): void;
-  update(doc: ShipPrefabDocumentV1): Promise<void>;
+  update(doc: ShipPrefabDocumentV1, kit?: LocalTemplate): Promise<void>;
   setTheme(themeId: ShipThemeId): void;
   dispose(): void;
   metrics(): PrefabShipMetrics;
@@ -269,6 +311,7 @@ interface StaticEntry {
 }
 
 interface Built {
+  paint?: { kit: LocalTemplate; copies: Map<PBRMaterial, PBRMaterial> };
   authored?: Awaited<ReturnType<typeof buildAuthoredTemplateView>>;
   variant: VerifiedVisualVariant | null;
   dressed: DressedShip;
@@ -460,6 +503,7 @@ async function createPrefabShipViewImpl(
   async function build(
     d: ShipPrefabDocumentV1,
     candidateAllowed = true,
+    localTemplate = options.localTemplate,
   ): Promise<Built> {
     const dressing = dressShip(d, { catalog: options.catalog });
     const dressed = options.exteriorOnly
@@ -531,27 +575,35 @@ async function createPrefabShipViewImpl(
             catalog: options.catalog,
             exteriorOnly: options.exteriorOnly,
             theme,
+            localTemplate,
             standinComponents: options.standinComponents,
           },
         );
       }
       const loads = await Promise.allSettled([
         buildKit(out),
-        buildComponents(out),
-        buildObjects(out),
+        ...(localTemplate?.services
+          ? []
+          : [buildComponents(out, !!localTemplate), buildObjects(out)]),
       ]);
       const failed = loads.find((r) => r.status === "rejected");
       if (failed?.status === "rejected") throw failed.reason;
       if (variant && sampled) buildSampled(out, sampled);
       else if (!out.authored) buildGenerated(out);
-      if (!out.authored) buildLightPools(out);
-      buildContactShadows(out);
-      buildLabels(out, prefabOrigin(d));
+      if (!localTemplate?.services) {
+        if (!out.authored || localTemplate) buildLightPools(out);
+        buildContactShadows(out);
+      }
+      if (!localTemplate) buildLabels(out, prefabOrigin(d));
       out.decals = buildDecals(scene, frame, dressed, theme).map((h) => ({
         ...h,
         tag: h.decal.view,
       }));
       if (options.batch !== false) batchBuilt(out);
+      if (out.authored && localTemplate?.paintMapping) {
+        out.paint = { kit: localTemplate, copies: new Map() };
+        paintNativeSlots(out);
+      }
       if (options.visualVariant) {
         // Prepare the exact thin-instance shader variant while hidden, including view-only entries.
         for (const entry of out.instanced) {
@@ -985,7 +1037,7 @@ async function createPrefabShipViewImpl(
     }
   }
 
-  async function buildComponents(out: Built) {
+  async function buildComponents(out: Built, review: boolean) {
     const glbs = new Map<string, { list: ComponentPlacement[] }>();
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
@@ -1050,7 +1102,21 @@ async function createPrefabShipViewImpl(
             multiply(GLTF_TO_ZUP, mountRotation(authored, socketOf(c))),
             place,
           );
-          pushMatrix(matrices[c.view], m);
+          pushMatrix(
+            matrices[
+              review && c.placement.mount.attach === "edge" ? "both" : c.view
+            ],
+            review && spec && c.placement.mount.attach === "interior"
+              ? multiply(
+                  machineFit(
+                    geom.bounds,
+                    spec.cells,
+                    spec.heightTexels * TEXEL,
+                  ),
+                  m,
+                )
+              : m,
+          );
           if (isMainEngine(c)) {
             // Nozzle exit: the GLB's outward extreme (component -Y is glTF +Z).
             const r =
@@ -1189,7 +1255,9 @@ async function createPrefabShipViewImpl(
       if (
         out.authored &&
         !options.standinComponents &&
-        TEMPLATE_OBJECT_PIECES[o.designId]
+        (TEMPLATE_OBJECT_PIECES[o.designId] ||
+          (out.authored.replacedReactorObjects &&
+            o.designId === "shipyard.equipment.reactor"))
       )
         continue;
       const url = options.standinComponents ? null : objectUrl(o.designId);
@@ -1468,24 +1536,44 @@ async function createPrefabShipViewImpl(
     for (const l of lights) {
       const g = per[l.view];
       const r = 1.2 + l.intensity * 1.6;
-      const base = g.positions.length / 3;
-      for (const [u, v] of [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ]) {
-        g.positions.push(
-          l.at[0] + (u * 2 - 1) * r,
-          l.at[1] + (v * 2 - 1) * r,
-          z,
-        );
-        g.normals.push(0, 0, 1);
-        g.uvs.push(u, v);
-        const k = Math.min(1, 0.35 + l.intensity * 0.5);
-        g.colours.push(l.colour[0] * k, l.colour[1] * k, l.colour[2] * k, 1);
-      }
-      g.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const quad = (x0: number, y0: number, x1: number, y1: number) => {
+        if (x1 <= x0 || y1 <= y0) return;
+        const base = g.positions.length / 3;
+        for (const [x, y] of [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ]) {
+          g.positions.push(x, y, z);
+          g.normals.push(0, 0, 1);
+          g.uvs.push(
+            0.5 + (x - l.at[0]) / (2 * r),
+            0.5 + (y - l.at[1]) / (2 * r),
+          );
+          const k = Math.min(1, 0.35 + l.intensity * 0.5);
+          g.colours.push(l.colour[0] * k, l.colour[1] * k, l.colour[2] * k, 1);
+        }
+        g.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      const x0 = l.at[0] - r,
+        y0 = l.at[1] - r,
+        x1 = l.at[0] + r,
+        y1 = l.at[1] + r;
+      // A pool must never project beyond the hull, through a stair opening
+      // or into a neighbouring cabin. Preserve continuous UVs on each tile.
+      if (out.authored) {
+        for (const tile of out.authored.plan.interiors[0]?.floors ?? []) {
+          if (tile.partial || tile.room !== l.room) continue;
+          const [x, y] = tile.cell;
+          quad(
+            Math.max(x, x0),
+            Math.max(y, y0),
+            Math.min(x + 1, x1),
+            Math.min(y + 1, y1),
+          );
+        }
+      } else quad(x0, y0, x1, y1);
     }
     for (const tag of ["both", "flight", "deck"] as const) {
       const g = per[tag];
@@ -1568,6 +1656,46 @@ async function createPrefabShipViewImpl(
     }
   }
 
+  /** Native equipment slots normally share a scene-wide material pool.
+   * Isolate the small number of solid-colour copies in this preview build. */
+  function paintNativeSlots(b: Built) {
+    const paint = b.paint;
+    if (!paint) return;
+    const applySlot = ({ mesh, slot }: InstancedEntry | StaticEntry) => {
+      if (!slot || slot === "glass" || EMISSIVE.has(slot)) return;
+      const base = mesh.material;
+      if (
+        !(base instanceof PBRMaterial) ||
+        base.getActiveTextures().some((t) => t !== base.reflectionTexture)
+      )
+        return;
+      const channel =
+        paint.kit.paintMapping?.get(
+          `slot${SHIP_KIT_SLOTS.indexOf(slot)}_${slot}`,
+        ) ?? slot;
+      if (channel === "original") return;
+      const colour = paint.kit.colours[theme]?.[channel];
+      if (!colour) return;
+      let copy = paint.copies.get(base);
+      if (!copy) {
+        // A full PBR clone duplicates the shared HDR reflection environment.
+        // Reuse the finish's scene resources and own only this solid paint.
+        copy = new PBRMaterial(base.name + ":preview", scene);
+        setPbrLightBudget(copy, GAME_PBR_LIGHT_LIMIT);
+        copy.metallic = base.metallic;
+        copy.roughness = base.roughness;
+        applySurfaceFinish(copy, shipSlotFamily(slot) ?? "plastic-light");
+        copy.albedoColor.set(...colour);
+        paint.copies.set(base, copy);
+      }
+      mesh.material = copy;
+    };
+    for (const entry of b.instanced) applySlot(entry);
+    for (const entry of b.statics)
+      if (entry.kind === "generated" || entry.kind === "standin")
+        applySlot(entry);
+  }
+
   function release(b: Built) {
     b.authored?.dispose();
     b.variant?.release();
@@ -1576,12 +1704,13 @@ async function createPrefabShipViewImpl(
     for (const l of b.lights) l.light.dispose();
     for (const t of b.textures) t.dispose();
     for (const m of b.materials) m.dispose();
+    if (b.paint) for (const m of b.paint.copies.values()) m.dispose();
     disposeDecals(b.decals);
   }
 
-  async function rebuild(d: ShipPrefabDocumentV1) {
+  async function rebuild(d: ShipPrefabDocumentV1, kit?: LocalTemplate) {
     const mine = ++generation;
-    const next = await build(d);
+    const next = await build(d, true, kit);
     if (disposed || mine !== generation) {
       release(next);
       return;
@@ -1610,7 +1739,7 @@ async function createPrefabShipViewImpl(
       view = v;
       if (built) apply(built);
     },
-    update: (d) => rebuild(d),
+    update: (d, kit) => rebuild(d, kit),
     setTheme(t) {
       theme = t;
       if (!built) return;
@@ -1648,6 +1777,7 @@ async function createPrefabShipViewImpl(
           );
       }
       for (const d of built.decals) applyDecalTheme(d, t);
+      if (built.paint) paintNativeSlots(built);
     },
     dispose() {
       disposed = true;

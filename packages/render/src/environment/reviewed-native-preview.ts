@@ -13,29 +13,21 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import { planetRecipe, planetEffects } from "../../../content/src/environment";
+import { planetRecipe, planetEffects } from "@sidereal/content/environment";
 import { createGlowOccluders } from "../glow-occluders";
 import { createPlanetWorkerClient } from "./planet-worker-client";
 import { createPlanetShadows } from "./planet-shadows";
-import { createPlanetAtmosphere } from "./planet-atmosphere";
+import {
+  createPlanetAtmosphere,
+  planetAirColor,
+  nativeAirRadius,
+} from "./planet-atmosphere";
 import { reviewedNativePlanet } from "./reviewed-native-planet-catalog";
 import {
   createReviewedPlanetRuntime,
   type ReviewedPlanetRuntime,
 } from "./reviewed-native/runtime";
 
-const colors = {
-  temperate: "#86cfff",
-  ocean: "#86cfff",
-  desert: "#f5aa62",
-  rock: "#a5a2c6",
-  ice: "#64d6ff",
-  volcanic: "#ff7429",
-  toxic: "#b8e943",
-  gas: "#a677ff",
-  crystal: "#da65ff",
-  moon: "#a5a2c6",
-};
 /** Local Genesis catalog preview. No simulation, transport or authority dependencies. */
 export function createReviewedNativePreview(
   canvas: HTMLCanvasElement,
@@ -201,9 +193,10 @@ export function createReviewedNativePreview(
       const atmosphere = createPlanetAtmosphere(
         scene,
         `genesis:${token}`,
-        1,
-        Color3.FromHexString(colors[descriptor.style]),
+        nativeAirRadius(descriptor.layout),
+        planetAirColor(descriptor.style),
         planetEffects(recipe).atmosphere,
+        sun.direction.negate().normalize(),
       );
       atmosphere.mesh.parent = runtime.root;
       atmosphere.mesh.metadata = {

@@ -43,6 +43,7 @@ export const WIPED_SHIP_TABLES = [
   // Flight, damage, zones and legacy per-ship bodies
   "constructionFlightDamageEvent",
   "shipComponentDamage",
+  "shipVoxelDamage",
   "shipPowerDevice",
   "shipPowerInstallation",
   "shipPowerState",

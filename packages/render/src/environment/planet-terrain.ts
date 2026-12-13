@@ -7,7 +7,7 @@ import { noise, hash } from "./voxel-planets";
 import {
   planetEffects,
   type PlanetRecipe,
-} from "../../../content/src/environment";
+} from "@sidereal/content/environment";
 import type { PlanetTreePlacement } from "./planet-decorations";
 export type Vec = [number, number, number];
 export interface SurfaceGeometry {
@@ -17,8 +17,6 @@ export interface SurfaceGeometry {
   indices: number[];
   faces: number;
   iceOptics?: number[];
-  /** Internal allocation-free budget pass; never emitted to the renderer. */
-  countOnly?: boolean;
 }
 export interface LayeredTerrain {
   terrain: SurfaceGeometry;
@@ -53,10 +51,6 @@ function quad(
   outward: Vec,
   optics: [number, number] = [0.35, 0.2],
 ) {
-  if (g.countOnly) {
-    g.faces++;
-    return;
-  }
   const u = p[1].map((v, i) => v - p[0][i]),
     v = p[2].map((v, i) => v - p[0][i]);
   let normal: Vec = normalize([
@@ -111,14 +105,39 @@ export function terrainNeighborDirection(
   else p[(axis + 2) % 3] = Math.sign(v + dv);
   return normalize(p);
 }
-export function surfaceSample(d: Vec, recipe: PlanetRecipe) {
+function terrainFields(recipe: PlanetRecipe) {
+  const craters =
+    recipe.style === "rock" || recipe.style === "moon"
+      ? Array.from({ length: 22 }, (_, i) => {
+          const y = hash(i, 3, 7, recipe.seed) * 2 - 1;
+          const angle = hash(i, 5, 11, recipe.seed) * Math.PI * 2;
+          const r = Math.sqrt(1 - y * y);
+          return {
+            x: Math.cos(angle) * r,
+            y,
+            z: Math.sin(angle) * r,
+            radius: 0.055 + hash(i, 9, 4, recipe.seed) * 0.16,
+          };
+        })
+      : undefined;
+  return {
+    craters,
+    water: recipe.style === "temperate" || recipe.style === "ocean",
+    effects: planetEffects(recipe),
+  };
+}
+
+export function surfaceSample(
+  d: Vec,
+  recipe: PlanetRecipe,
+  fields = terrainFields(recipe),
+) {
   const n = (f: number, offset = 0) =>
     noise(d[0] * f + 3, d[1] * f + 7, d[2] * f + 1, recipe.seed + offset);
   const broad = n(2.8) * 0.58 + n(6.2, 23) * 0.29 + n(18, 11) * 0.13,
     detail = n(23, 49),
     mountain = n(6.5, 71);
-  const water = ["temperate", "ocean"].includes(recipe.style),
-    effects = planetEffects(recipe);
+  const { water, effects, craters } = fields;
   const land = !water || broad > recipe.seaLevel;
   let height = water ? 0.952 + Math.floor(n(47, 319) * 3) * 0.0008 : 0.955;
   let color = water
@@ -180,18 +199,11 @@ export function surfaceSample(d: Vec, recipe: PlanetRecipe) {
     }
     if (recipe.style === "volcanic" || recipe.style === "crystal")
       color = Math.min(4, Math.floor(detail * 5));
-    if (recipe.style === "rock" || recipe.style === "moon") {
-      for (let i = 0; i < 22; i++) {
-        const cy = hash(i, 3, 7, recipe.seed) * 2 - 1,
-          a = hash(i, 5, 11, recipe.seed) * Math.PI * 2,
-          s = Math.sqrt(1 - cy * cy),
-          size = 0.055 + hash(i, 9, 4, recipe.seed) * 0.16;
+    if (craters) {
+      for (const crater of craters) {
         const distance =
-          Math.hypot(
-            d[0] - Math.cos(a) * s,
-            d[1] - cy,
-            d[2] - Math.sin(a) * s,
-          ) / size;
+          Math.hypot(d[0] - crater.x, d[1] - crater.y, d[2] - crater.z) /
+          crater.radius;
         if (distance < 0.82) {
           height -= 0.045 * (1 - distance * 0.5);
           color = Math.max(0, color - 2);
@@ -213,6 +225,11 @@ export function surfaceSample(d: Vec, recipe: PlanetRecipe) {
     detail,
   };
 }
+function cliffBands(low: number, high: number) {
+  if (low >= high - 0.002) return 0;
+  return Math.min(8, Math.ceil((high - low) / 0.024));
+}
+
 export function buildLayeredTerrain(
   recipe: PlanetRecipe,
   resolution: number,
@@ -231,35 +248,86 @@ export function buildLayeredTerrain(
     resolution,
     samples: 6 * resolution * resolution,
   };
-  for (const g of [out.terrain, out.lava, out.ice, out.spill, out.water])
-    g.countOnly = countOnly;
   out.ice.iceOptics = [];
   const treesPerFace = new Uint16Array(6),
     crystalsPerFace = new Uint16Array(6);
   const palette = recipe.palette.map(rgb),
     step = 2 / resolution,
-    effects = planetEffects(recipe);
-  for (let face = 0; face < 6; face++)
+    fields = terrainFields(recipe),
+    { effects } = fields;
+  const floor = fields.craters ? 0.9 : 0.952;
+  // Keep one cube face in memory. Each interior noise sample serves all four
+  // adjoining cells, with an exact cross-face lookup only along the perimeter.
+  const coord = (i: number) => -1 + (i + 0.5) * step;
+  const samples = new Array<ReturnType<typeof surfaceSample>>(
+    resolution * resolution,
+  );
+  for (let face = 0; face < 6; face++) {
+    for (let y = 0; y < resolution; y++)
+      for (let x = 0; x < resolution; x++)
+        samples[y * resolution + x] = surfaceSample(
+          faceDirection(face, coord(x), coord(y)),
+          recipe,
+          fields,
+        );
     for (let y = 0; y < resolution; y++)
       for (let x = 0; x < resolution; x++) {
-        const u = -1 + (x + 0.5) * step,
-          v = -1 + (y + 0.5) * step,
-          d = faceDirection(face, u, v),
-          sample = surfaceSample(d, recipe);
-
+        const u = coord(x),
+          v = coord(y),
+          i = y * resolution + x;
+        const sample = samples[i];
+        const across = (edge: number) =>
+          surfaceSample(
+            terrainNeighborDirection(face, u, v, edge, resolution),
+            recipe,
+            fields,
+          );
+        const neighbor = [
+          y > 0 ? samples[i - resolution] : across(0),
+          x + 1 < resolution ? samples[i + 1] : across(1),
+          y + 1 < resolution ? samples[i + resolution] : across(2),
+          x > 0 ? samples[i - 1] : across(3),
+        ];
+        const cliff = neighbor.some((n) => n.height < sample.height - 0.012);
+        const targetGeometry =
+          recipe.style === "ice" && sample.color === 1
+            ? out.ice
+            : sample.land
+              ? out.terrain
+              : out.water;
+        const bevel = cliff && resolution >= 48;
+        const wallGeometry = recipe.style === "ice" ? out.ice : targetGeometry;
+        if (countOnly) {
+          if (sample.lava) out.lava.faces++;
+          else targetGeometry.faces += bevel ? 5 : 1;
+          for (const adjacent of neighbor) {
+            const low = Math.max(floor, adjacent.height);
+            const bands = cliffBands(low, sample.height);
+            wallGeometry.faces += bands;
+            if (!adjacent.lava) continue;
+            for (let band = 0; band < bands; band++) {
+              const mid = low + ((sample.height - low) * (band + 0.5)) / bands;
+              if (
+                adjacentLavaRadiance(
+                  true,
+                  adjacent.height,
+                  mid,
+                  step,
+                  recipe.emission,
+                )[0] > 0.008
+              )
+                out.spill.faces++;
+            }
+          }
+          continue;
+        }
+        const d = faceDirection(face, u, v);
         const corners = [
           faceDirection(face, u - step / 2, v - step / 2),
           faceDirection(face, u + step / 2, v - step / 2),
           faceDirection(face, u + step / 2, v + step / 2),
           faceDirection(face, u - step / 2, v + step / 2),
         ];
-        const neighbor = [0, 1, 2, 3].map((edge) =>
-          surfaceSample(
-            terrainNeighborDirection(face, u, v, edge, resolution),
-            recipe,
-          ),
-        );
-        const cliff = neighbor.some((n) => n.height < sample.height - 0.012);
         const variation =
           0.88 +
           hash(
@@ -269,10 +337,7 @@ export function buildLayeredTerrain(
             recipe.seed,
           ) *
             0.2;
-        const contactEnabled =
-          recipe.style === "ice" ||
-          recipe.style === "volcanic" ||
-          effects.volcanicCoverage > 0;
+        const contactEnabled = sample.land || effects.volcanicCoverage > 0;
         const ao = contactEnabled
           ? terrainContactOcclusion(
               sample.height,
@@ -280,19 +345,19 @@ export function buildLayeredTerrain(
               step,
             )
           : 1;
-        const topColor = palette[sample.color].map(
-          (c) => c * variation * ao,
-        ) as Vec;
-        const targetGeometry =
-          recipe.style === "ice" && sample.color === 1
-            ? out.ice
-            : sample.land
-              ? out.terrain
-              : out.water;
+        // A narrow turquoise shelf follows the actual cell boundary, including
+        // the seam between cube faces. Moist inland terrain gets a darker canopy.
+        const biome =
+          !sample.land && neighbor.some((n) => n.land)
+            ? 3
+            : sample.color === 6 && fields.water && sample.moisture > 0.63
+              ? 7
+              : sample.color;
+        const topColor = palette[biome].map((c) => c * variation * ao) as Vec;
         const top = corners.map((c) => scale(c, sample.height));
         if (sample.lava) {
           quad(out.lava, top, [1, 0.21, 0.025], d);
-        } else if (cliff && resolution >= 48) {
+        } else if (bevel) {
           const inset = corners.map((c) =>
             scale(
               normalize(c.map((a, i) => a * 0.96 + d[i] * 0.04) as Vec),
@@ -300,34 +365,35 @@ export function buildLayeredTerrain(
             ),
           );
           quad(targetGeometry, inset, topColor, d);
-          const edge = corners.map((c) => scale(c, sample.height));
+
           for (let k = 0; k < 4; k++)
             quad(
               targetGeometry,
-              [inset[k], inset[(k + 1) % 4], edge[(k + 1) % 4], edge[k]],
+              [inset[k], inset[(k + 1) % 4], top[(k + 1) % 4], top[k]],
               topColor.map((c) => Math.min(1, c * 1.08)) as Vec,
               d,
             );
         } else quad(targetGeometry, top, topColor, d);
         for (let k = 0; k < 4; k++) {
-          const low = Math.max(
-            recipe.style === "moon" || recipe.style === "rock" ? 0.9 : 0.952,
-            neighbor[k].height,
-          );
+          const low = Math.max(floor, neighbor[k].height);
           const high = sample.height;
-          if (low >= high - 0.002) continue;
+          const bands = cliffBands(low, high);
+          if (!bands) continue;
           const a = corners[k],
             b = corners[(k + 1) % 4],
             outward = normalize(
               a.map((q, i) => (q + b[i]) * 0.5 - d[i]) as Vec,
             );
-          const bands = Math.min(
-            8,
-            Math.max(1, Math.ceil((high - low) / 0.024)),
-          );
           for (let band = 0; band < bands; band++) {
             const r0 = low + ((high - low) * band) / bands,
               r1 = low + ((high - low) * (band + 1)) / bands;
+            const spill = adjacentLavaRadiance(
+              neighbor[k].lava,
+              neighbor[k].height,
+              low + ((high - low) * (band + 0.5)) / bands,
+              step,
+              recipe.emission,
+            );
             const soil =
               recipe.style === "ice"
                 ? (palette[
@@ -357,21 +423,12 @@ export function buildLayeredTerrain(
             const baseContact = contactEnabled
               ? 0.6 + 0.4 * ((band + 0.5) / bands)
               : 1;
-            const wallGeometry =
-              recipe.style === "ice" ? out.ice : targetGeometry;
             quad(
               wallGeometry,
               wall,
               soil.map((c) => c * baseContact) as Vec,
               outward,
               [1 - (band + 0.5) / bands, 0.1 + (0.8 * (band + 0.5)) / bands],
-            );
-            const spill = adjacentLavaRadiance(
-              neighbor[k].lava,
-              neighbor[k].height,
-              (r0 + r1) * 0.5,
-              step,
-              recipe.emission,
             );
             if (spill[0] > 0.008) {
               quad(
@@ -424,6 +481,7 @@ export function buildLayeredTerrain(
           });
         }
       }
+  }
   if (!countOnly && out.terrain.faces + out.ice.faces > MAX_TERRAIN_FACES)
     throw new RangeError("Terrain exceeded 110000 quads; reduce detail");
   return out;

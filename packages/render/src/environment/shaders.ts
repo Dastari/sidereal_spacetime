@@ -136,8 +136,41 @@ void main(){vec2 p=vLocal.xz+offset;vec2 c=floor(p/2.);vec2 f=fract(p/2.);float 
  gl_FragColor=vec4(.67,.74,.72,alpha);}
 `;
 
-/** Depth-tested halo behind the solid globe, not a visible enclosing shell. */
+/** Project the star onto the billboard in world space. The vertex offset
+ * uses w=0 to keep the large-world origin out of the lighting calculation. */
+export const planetHaloVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+uniform mat4 viewProjection; uniform mat4 world;
+uniform vec3 lightDirection; uniform float radius;
+varying vec3 vLimb;
+void main(){
+ vec3 radial = mat3(world) * position;
+ gl_Position = viewProjection * (world * vec4(position,1.));
+ float scale = length(world[0].xyz);
+ // The silhouette of a perspective sphere grows relative to a flat plane
+ // as the camera approaches it. Expand the light profile with the limb.
+ vec3 depthAxis = vec3(viewProjection[0].w,viewProjection[1].w,viewProjection[2].w);
+ float fraction = scale * radius * length(depthAxis) / max(abs(gl_Position.w),.0001);
+ float correction = sqrt(max(.8, 1. - fraction * fraction));
+ vLimb = vec3(position.xy * correction/radius, dot(radial,lightDirection)/(scale*radius));
+}
+`;
 export const planetHaloFragment = /* glsl */ `
-precision highp float;varying vec2 vUV;uniform vec3 primary;uniform float strength;
-void main(){float r=length((vUV-.5)*2.)*1.27;float falloff=exp(-pow(max(0.,r-.955)*8.,1.4));float edge=1.-smoothstep(1.08,1.27,r);gl_FragColor=vec4(mix(primary,vec3(.8,.94,1.),.2),falloff*edge*strength*1.6);}
+precision highp float;
+varying vec3 vLimb;
+uniform vec3 primary; uniform float strength;
+void main(){
+ float r = length(vLimb.xy);
+ float day = smoothstep(-.75,.85,vLimb.z);
+ // A hot, narrow scattering rim and a softer, more saturated outer veil.
+ // Depth testing lets real ridges and cloud silhouettes interrupt both.
+ float height = max(0., r - 1.);
+ float rim = exp2(-height * 33.);
+ float veil = exp2(-height * 14.);
+ float edge = 1. - smoothstep(1.12,1.21,r);
+ vec3 tint = mix(primary,vec3(1.),.33*rim*day);
+ float brightness = (.54*veil + 1.48*rim) * mix(.42,1.32,day);
+ gl_FragColor = vec4(tint,edge*strength*brightness);
+}
 `;

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "federation",
+    "name": "Federation · Orion Crest",
+    "hull": "Ivory outer plates over deep navy frames. Break long runs with a single crimson access cassette. Keep the canopy surround dark.",
+    "interior": "Use pale walls and blue bed rolls. Reserve warm pools of light for the lounge and blue light for the bridge.",
+    "kit": "Navy cloth under white shoulder plates. Repeat the crimson cassette on a scanner cover or pack clasp.",
+    "check": "From the deck camera, the bridge and inhabited rooms should read before the seams."
+  },
+  {
+    "id": "riftjack",
+    "name": "Riftjack Raiders",
+    "hull": "Build patchwork out of soot, oxblood and mismatched iron panels. Use ochre for replacement straps, with scratches concentrated along corners.",
+    "interior": "Offset the clean areas around the navigation screens with dark lockers and reclaimed red furniture.",
+    "kit": "Use tarnished shell plates, black gloves and a red pack. Carry one mismatched repair plate onto a handheld casing.",
+    "check": "Keep hazard stripes readable next to the ochre. Check the silhouette with decals disabled."
+  },
+  {
+    "id": "industrial",
+    "name": "Frontier Industrial",
+    "hull": "Wrap charcoal frames with mining yellow service pods. Keep load-bearing rails exposed steel and place wear around removable covers.",
+    "interior": "Mark machine footprints with caution bands. Use neutral worktops and dark walkways to separate crew paths from service bays.",
+    "kit": "Match hard hats and packs to the pod finish. Charcoal sleeves and contrasting clasps keep the hands clear.",
+    "check": "Yellow paint should never swallow the warning edge around a machine."
+  },
+  {
+    "id": "aegis",
+    "name": "Aegis Naval",
+    "colours": [
+      "#455f89",
+      "#152338",
+      "#d6e6f3",
+      "#899ab2",
+      "#697e94",
+      "#081523"
+    ],
+    "hull": "Use disciplined slate blue runs and narrow white recognition bands. Match port and starboard access panels.",
+    "interior": "Separate pale command worktops from midnight frames. Carry a white stripe through the corridor at handrail height.",
+    "kit": "Layer blue plates over a midnight pressure suit. Give devices pale covers and leave the display surround dark.",
+    "check": "Recognition bands must remain visible under low blue bridge lighting."
+  },
+  {
+    "id": "helix",
+    "name": "Helix Research",
+    "colours": [
+      "#d3e3e1",
+      "#22434c",
+      "#1fbba8",
+      "#789ca7",
+      "#9fb0b9",
+      "#10202a"
+    ],
+    "hull": "Use shell white over mineral green with teal identifiers on sample bays. Leave broad sterile panels unmarked.",
+    "interior": "Cluster mint borders around clean stations and preserve white task lighting. Let the hydroponics provide the organic colour.",
+    "kit": "White sleeves, dark cuffs and a short teal band identify the team. Repeat that band around the scanner housing.",
+    "check": "Sample labels, medical marks and display glass remain distinct in bright rooms."
+  },
+  {
+    "id": "corsair",
+    "name": "Corsair Salvage",
+    "colours": [
+      "#8d5340",
+      "#282427",
+      "#f49c46",
+      "#a17a53",
+      "#686161",
+      "#171316"
+    ],
+    "hull": "Layer oxide primer over iron. Pick a few replacement cassettes in copper and leave rails visibly scuffed.",
+    "interior": "Bring reclaimed brown cladding into the mess. Keep amber storage labels off the traffic lane.",
+    "kit": "Pair burnt orange shoulder panels with a faded work suit. Use a copper rim on hand tools and hard cases.",
+    "check": "Repair marks should cluster at real joins. Keep large panels quiet."
+  },
+  {
+    "id": "verdant",
+    "name": "Verdant Logistics",
+    "colours": [
+      "#597962",
+      "#233c35",
+      "#e5d796",
+      "#a6bca0",
+      "#899d93",
+      "#131e1a"
+    ],
+    "hull": "Alternate sage cargo bays with pine frames. Use sand registration panels and light metal lift points.",
+    "interior": "Use warm sand on galley tops and green on storage doors. Keep food preparation separate from utility markings.",
+    "kit": "Olive jackets, dark knee panels and straw pack tabs echo freight bay markings. Keep reader faces neutral.",
+    "check": "Live vegetation needs stronger saturation than the wall behind it."
+  },
+  {
+    "id": "umbra",
+    "name": "Umbra Syndicate",
+    "colours": [
+      "#39364e",
+      "#181929",
+      "#cd4c9d",
+      "#8069a2",
+      "#817d97",
+      "#090b14"
+    ],
+    "hull": "Set satin violet armour against ink recesses. Restrict magenta to small access catches and identification panels.",
+    "interior": "Frame smoke-grey furnishing with muted plum trim. Preserve bright independent door, air and fault indicators.",
+    "kit": "Use violet segmented armour and black fabric. Small magenta battery covers tie pocket gear to the hull.",
+    "check": "Verify adjacent dark planes are still separable at low exposure."
+  },
+  {
+    "id": "aurelian",
+    "name": "Aurelian Synod",
+    "hull": "Use pearl lavender plates with symmetrical aubergine recesses and fine gold inlays. Keep broad surfaces clean.",
+    "interior": "Repeat the gold inlay at door thresholds and console corners. Give screens space against quiet walls.",
+    "kit": "Pearl shells over violet cloth. Restrict yellow metal to clasps and scanner trim.",
+    "check": "The human mesh must remain unchanged. Check the inlay at thumbnail scale."
+  },
+  {
+    "id": "crystalline",
+    "name": "Vitreous Choir",
+    "hull": "Pair glacial porcelain with deep petrol seams. Thin turquoise accents should suggest crystal boundaries on the existing plates.",
+    "interior": "Keep blue-green catches on white cabinetry and separate glass edges from the workstation face.",
+    "kit": "Use ice-coloured plates with dark flexible joints. Tint the case rim and preserve the status lens.",
+    "check": "Ensure cool accents remain legible next to independently lit glass."
+  }
+]

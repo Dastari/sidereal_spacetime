@@ -165,6 +165,12 @@ import {
 import * as constructionDoors from "./construction-doors";
 import * as constructionInstances from "./construction-instances";
 import * as construction from "./construction";
+import * as shipDraftOps from "./ship-draft-ops";
+import {
+  shipVoxelDamage,
+  shipVoxelRepairReceipt,
+} from "./ship-voxel-damage-tables";
+import * as shipVoxelDamageOps from "./ship-voxel-damage";
 import * as contentDefinitions from "./content-definitions";
 import {
   inventoryItemPin,
@@ -458,6 +464,8 @@ const db = schema({
   combatAction,
   characterVitals,
   shipComponentDamage,
+  shipVoxelDamage,
+  shipVoxelRepairReceipt,
   shipSystemsState,
   shipSystemsDirty,
   shipSystemsClock,
@@ -1457,6 +1465,34 @@ export const savePrefabShipDraft = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(construction.savePrefabDraft, true),
+);
+export const applyShipDraftOperation = db.reducer(
+  {
+    workspaceId: t.string(),
+    draftId: t.string(),
+    operationJson: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(shipDraftOps.applyShipDraftOperation, true),
+);
+export const ownShipVoxelDamage = db.view(
+  { name: "own_ship_voxel_damage", public: true },
+  t.array(shipVoxelDamageOps.voxelDamageProjection),
+  auth.gameView(shipVoxelDamageOps.ownShipVoxelDamage),
+);
+export const repairShipVoxel = db.reducer(
+  {
+    shipId: t.string(),
+    deckIndex: t.u8(),
+    vx: t.i32(),
+    vy: t.i32(),
+    vz: t.i32(),
+    amount: t.f64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
 );
 export const publishConstructionBlueprint = db.reducer(
   {

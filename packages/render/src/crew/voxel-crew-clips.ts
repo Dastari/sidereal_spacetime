@@ -3,6 +3,7 @@ import {
   VOXEL_CREW_NOMINAL_SPEED,
   type VoxelCrewAction,
 } from "@sidereal/content/crew-voxel-bundle";
+import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 
 /** Presentation state for the voxel crew. Every field is optional except the legacy basics. */
@@ -10,6 +11,8 @@ export type VoxelCrewMotion = {
   moving: boolean;
   seated: boolean;
   combat?: boolean;
+  /** Ship-plane travel heading minus facing, derived from presentation positions. */
+  travelYaw?: number;
   sprinting?: boolean;
   /** Legacy semantic: playback-rate multiplier (1 = gameplay walk/sprint speed). */
   speed?: number;
@@ -79,18 +82,87 @@ export function voxelCrewWeapon(
   return fallback;
 }
 
+/**
+ * The study GLB faces -Z after Babylon's handedness conversion, which maps
+ * authored right (+X) to ship -X. Switch at the diagonals with a small deadband
+ * so tick jitter does not continually restart a blend.
+ */
+export function studyTravelClip(
+  clip: VoxelCrewAction,
+  motion: VoxelCrewMotion,
+  previous?: VoxelCrewAction,
+): VoxelCrewAction {
+  if (motion.dead) return clip;
+  const eva = motion.eva;
+  if (eva && eva.phase === "free" && !eva.cycling) {
+    const lateral = Math.abs(eva.strafe);
+    if (lateral > 0.1 && lateral > Math.abs(eva.forward))
+      return eva.strafe > 0 ? "ZeroG_Thrust_Left" : "ZeroG_Thrust_Right";
+    if (eva.forward < -0.1) return "ZeroG_Thrust_Back";
+    return clip;
+  }
+  if (
+    !motion.combat ||
+    !motion.moving ||
+    motion.travelYaw === undefined ||
+    (clip !== "walk" && clip !== "run" && clip !== "crouch_walk")
+  )
+    return clip;
+  const side = Math.sin(motion.travelYaw);
+  const forward = Math.cos(motion.travelYaw);
+  const margin = previous?.includes("strafe") ? -0.1 : 0.1;
+  if (Math.abs(side) > Math.abs(forward) + margin) {
+    const prefix =
+      clip === "run" ? "run_" : clip === "crouch_walk" ? "crouch_" : "";
+    return `${prefix}strafe_${side > 0 ? "left" : "right"}`;
+  }
+  return forward < 0 ? `${clip}_back` : clip;
+}
+
+// First right-foot contact in the pinned study's anim/clips.json (24 fps).
+// The catalogue strips events, so the real-asset test checks these on import.
+const RIGHT_CONTACT: Partial<Record<VoxelCrewAction, number>> = {
+  walk: 2,
+  run: 0,
+  crouch_walk: 1,
+  walk_back: 7,
+  run_back: 9,
+  crouch_walk_back: 12,
+  strafe_left: 0,
+  strafe_right: 0,
+  run_strafe_left: 0,
+  run_strafe_right: 1,
+  crouch_strafe_left: 0,
+  crouch_strafe_right: 0,
+};
+
+export function studyStridePhase(
+  previous: VoxelCrewAction,
+  next: VoxelCrewAction,
+  phase: number,
+) {
+  const a = RIGHT_CONTACT[previous];
+  const b = RIGHT_CONTACT[next];
+  if (a === undefined || b === undefined) return;
+  const shift =
+    b / CREW_STUDY.clips[next].frames - a / CREW_STUDY.clips[previous].frames;
+  return (1 + phase + shift) % 1;
+}
+
 /** Locomotion playback rate so the authored in-place stride roughly matches gameplay speed. */
 export function voxelCrewSpeedRatio(
   clip: VoxelCrewAction,
   motion: VoxelCrewMotion,
 ) {
-  const nominal = VOXEL_CREW_NOMINAL_SPEED[clip];
+  const nominal =
+    VOXEL_CREW_NOMINAL_SPEED[clip] ?? CREW_STUDY.clips[clip]?.nominalSpeed;
   if (!nominal) return 1;
-  const gameplay = clip === "run" ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
+  const gameplay = clip.startsWith("run") ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
   const multiplier = Number.isFinite(motion.speed) ? motion.speed! : 1;
-  const scale = clip === "crouch_walk" || clip === "carry_walk" ? 0.6 : 1;
+  const scale = clip.startsWith("crouch") || clip === "carry_walk" ? 0.6 : 1;
   // playback ratio = ground speed / authored stride speed, so the stance foot stays planted
-  return clamp(((gameplay * scale) / nominal) * multiplier, 0.5, 2.0);
+  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3 : 2;
+  return clamp(((gameplay * scale) / nominal) * multiplier, 0.5, limit);
 }
 
 /** Pure mapping from gameplay presentation state to the voxel crew's animation layers. */

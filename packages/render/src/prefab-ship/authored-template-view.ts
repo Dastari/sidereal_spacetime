@@ -44,9 +44,22 @@ import {
 } from "./authored-template-geometry";
 import {
   authoredTemplateObjects,
+  fittedObjectMatrix,
   authoredTemplateComponents,
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
+import { machineryMotion, playback } from "../orbital-motion";
+import { componentMatrix } from "./frames";
+import { orbitalExhaust } from "./orbital-exhaust";
+import { headroom, wallAllowance } from "./orbital-fit";
+import { G, TEXEL } from "@sidereal/content/construction-grammar";
+import { applyOrbitalBelt } from "./orbital-belt";
+import { applyOrbitalRoof } from "./orbital-roof";
+import { applyOrbitalShoulders } from "./orbital-shoulder";
+import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
+import { orbitalServices } from "./orbital-services";
+import { orbitalDressing } from "./orbital-dressing";
+import { orbitalSurface, panelUV } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
 const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
@@ -77,9 +90,18 @@ export async function buildAuthoredTemplateView(
     exteriorOnly?: boolean;
     theme: ShipThemeId;
     standinComponents?: boolean;
+    localTemplate?: import("./ship-view").LocalTemplate;
   },
 ) {
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
+  const review = options.localTemplate;
+  const rake = review?.level && !review.above ? bridgeRake(doc) : undefined;
+  if (review) {
+    applyOrbitalBow(doc, plan, review.pieces);
+    applyOrbitalBelt(doc, plan, review.pieces, review.level);
+    applyOrbitalRoof(doc, plan, review.pieces, review.covered);
+    applyOrbitalShoulders(doc, plan, review.pieces, review.above);
+  }
   const [kit, props, propLighting] = await Promise.all([
     json(
       AUTHORED_TEMPLATE_KIT_BASE + "manifest.json",
@@ -98,17 +120,153 @@ export async function buildAuthoredTemplateView(
     ]).then((args) => readWayfarerAuthoredStudy(args[0], args[1], args[2])),
     json(LIGHT_URL, LIGHT_PIN).then(readAuthoredAssetLighting),
   ]);
-  const propMap = new Map(props.pieces.map((p) => [p.id, p]));
+  const propMap = new Map(
+    props.pieces.map((p) => [
+      p.id,
+      { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
+    ]),
+  );
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
     : authoredTemplatePropulsion(dressed, propMap, options.catalog);
+  let replacedReactorObjects = false;
   const objectRows =
-    options.exteriorOnly || options.standinComponents
+    options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
           ...authoredTemplateObjects(dressed, propMap),
-          ...authoredTemplateComponents(dressed, propMap),
+          ...authoredTemplateComponents(dressed, propMap, !!review),
         ];
+  if (
+    review &&
+    !review.services &&
+    !options.exteriorOnly &&
+    !options.standinComponents
+  ) {
+    for (const c of dressed.components) {
+      if (
+        !c.component.startsWith("reactor.") ||
+        !review.pieces.has(c.component)
+      )
+        continue;
+      const p = c.placement;
+      if (p.mount.attach !== "interior") continue;
+      // Align the drum with the longitudinal axis of the machinery bay.
+      const m = componentMatrix(
+        p.anchor,
+        p.anchorZ * TEXEL,
+        (p.quarterTurns + 1) % 4,
+      );
+      objectRows.push({
+        piece: c.component,
+        object: "core:" + c.mount,
+        role: "equipment",
+        view: "deck",
+        region: "core:" + c.mount,
+        matrix: Array.from({ length: 4 }, (_, r) =>
+          Array.from({ length: 4 }, (_, k) => m[k * 4 + r]),
+        ),
+      });
+      propulsion.replacedMounts.add(p.mount.id);
+    }
+    // Furnished rooms can also request a decorative machine without a functional mount.
+    if (review.pieces.has("reactor.lg")) {
+      replacedReactorObjects = true;
+      for (const [index, o] of dressed.objects.entries()) {
+        if (o.designId !== "shipyard.equipment.reactor") continue;
+        const object = "core:fixture:" + index;
+        objectRows.push({
+          piece: "reactor.lg",
+          object,
+          region: object,
+          role: "equipment",
+          view: "deck",
+          matrix: fittedObjectMatrix(
+            { boundsMin: [-1.862, -1.015, 0], boundsMax: [1.862, 1.097, 2.1] },
+            [o.at[0] + o.size[0] / 2, o.at[1] + o.size[1] / 2],
+            [o.size[0] - wallAllowance, o.size[1] - wallAllowance],
+            Math.min(o.heightTexels * TEXEL, headroom),
+            o.size[0] >= o.size[1] ? 1 : 0,
+            G.deck.floorTopTexels * TEXEL,
+          ),
+        });
+      }
+    }
+  }
+  if (
+    !review?.services &&
+    review?.decor &&
+    !options.exteriorOnly &&
+    !options.standinComponents &&
+    plan.interiors[0]
+  ) {
+    objectRows.push(
+      ...orbitalDressing(
+        doc,
+        dressed,
+        plan.interiors[0],
+        propMap,
+        review.decor,
+      ),
+    );
+  }
+  if (review?.stair && !options.exteriorOnly) {
+    const {
+      at: [x, y],
+      upper,
+    } = review.stair;
+    if (upper) {
+      const hole = new Set<string>();
+      for (let i = x; i < x + 4; i++)
+        for (let j = y; j < y + 2; j++) hole.add(i + "," + j);
+      plan.instances = plan.instances.filter((r) => {
+        const cell = /:tile[0-9]+:([^:]+):(floor|base)$/.exec(r.object)?.[1];
+        return !cell || !hole.has(cell);
+      });
+    } else if (!review.services)
+      objectRows.push({
+        piece: "access.stair",
+        object: "stair:up",
+        role: "equipment",
+        view: "deck",
+        region: "stair",
+        matrix: [
+          [1, 0, 0, x],
+          [0, 1, 0, y],
+          [0, 0, 1, 3 / 16],
+          [0, 0, 0, 1],
+        ],
+      });
+  }
+  if (review?.services && plan.interiors[0]) {
+    // Interior jambs come from the retained door kit, independently of the
+    // partitions. Keep exterior hatch surrounds at the hull openings.
+    const hatches = plan.interiors[0].doors.filter((d) => d.exterior);
+    for (const row of dressed.kit) {
+      if (
+        row.piece.startsWith("int.door.") &&
+        !hatches.some((d) => d.a[0] === row.x && d.a[1] === row.y)
+      )
+        plan.excludedLegacyInstances.push(row);
+    }
+    plan.instances = plan.instances.filter(
+      (row) =>
+        row.role !== "floor" &&
+        row.role !== "wall" &&
+        !(row.role === "glass" && row.region.startsWith("interior:")) &&
+        row.role !== "beam" &&
+        row.role !== "post",
+    );
+    objectRows.push(
+      ...orbitalServices(
+        doc,
+        dressed,
+        plan.interiors[0],
+        review.stair?.upper ? review.stair.at : undefined,
+        review.serviceEdits,
+      ),
+    );
+  }
   const source = new Map<string, AuthoredStudyPiece & { base: string }>([
     ...kit.pieces.map(
       (p) => [p.id, { ...p, base: AUTHORED_TEMPLATE_KIT_BASE }] as const,
@@ -116,6 +274,69 @@ export async function buildAuthoredTemplateView(
     ...props.pieces.map((p) => [p.id, { ...p, base: PROP_BASE }] as const),
     ...propulsion.pieces.map((p) => [p.id, p] as const),
   ]);
+  // Only replace known structural sources. Keep the same frames, clipping, roles and
+  // placement plan. importAuthoredSource checks the bytes against the replacement pin.
+  const local = new Map<string, Uint8Array>();
+  for (const piece of [...kit.pieces, ...props.pieces]) {
+    const replacement = options.localTemplate?.pieces.get(piece.id);
+    if (!replacement) continue;
+    source.set(piece.id, {
+      ...piece,
+      sha256: replacement.sha256,
+      triangles: replacement.triangles,
+      base: "",
+    });
+    local.set(piece.id, replacement.bytes);
+  }
+  if (review)
+    for (const [id, p] of review.pieces) {
+      if (!/^(bow|upper|marking|access|utility|belt|dorsal|reactor)\./.test(id))
+        continue;
+      const bounds: [number, number, number][] = id.startsWith("reactor.")
+        ? [
+            [-1.9, -1.9, 0],
+            [1.9, 1.9, 37 / 16],
+          ]
+        : id.startsWith("dorsal.")
+          ? [
+              [0, 0, -0.17],
+              [1, 1, 0.62],
+            ]
+          : id.startsWith("utility.")
+            ? [
+                [0, 0, 0],
+                [1, 1, 0.16],
+              ]
+            : id === "access.stair"
+              ? [
+                  [0, 0, 0],
+                  [4.01, 2, 3.7],
+                ]
+              : id.startsWith("marking.")
+                ? [
+                    [0, 0, 0],
+                    [1, 0.15, 0.004],
+                  ]
+                : [
+                    [0, -0.25, 0],
+                    [1, 0.43, 1],
+                  ];
+      source.set(id, {
+        id,
+        file: id + ".glb",
+        base: "",
+        frame: "piece-local",
+        boundsMin: bounds[0],
+        boundsMax: bounds[1],
+        triangles: p.triangles,
+        sha256: p.sha256,
+        materials: [],
+      });
+      local.set(id, p.bytes);
+    }
+  const finish = options.localTemplate
+    ? orbitalSurface(scene, options.localTemplate.maps)
+    : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
   const lighting = new Map<string, AuthoredAssetLighting>(propLighting);
@@ -127,12 +348,14 @@ export async function buildAuthoredTemplateView(
     parent: TransformNode;
     loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
     lights: ReturnType<typeof createAuthoredAssetLighting>;
+    stop?: () => void;
   }[] = [];
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     for (const b of banks) {
+      b.stop?.();
       b.lights.dispose();
       b.loaded.dispose();
       b.parent.dispose();
@@ -168,6 +391,8 @@ export async function buildAuthoredTemplateView(
           { ...props.palette, ...kit.palette },
           origin,
           (p: AuthoredPieceInput) => {
+            const data = local.get(p.id);
+            if (data) return Promise.resolve(data);
             const s = source.get(p.id)!;
             return bytes(s.base + p.file, p.sha256);
           },
@@ -186,17 +411,42 @@ export async function buildAuthoredTemplateView(
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform) => {
+              if (geometry.uvs && local.has(row.piece)) {
+                geometry = {
+                  ...geometry,
+                  // Use the plain centre of atlas cell zero for small service
+                  // fittings. A hull-sized vent stamp obscures the cable colours.
+                  uvs: /^(utility|reactor|prop)\./.test(row.piece)
+                    ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
+                    : panelUV(geometry.uvs, row.matrix),
+                };
+              }
               const modifier = byObject.get(row.object);
-              if (!modifier?.clipPlanes?.length && !modifier?.verticalProfile)
+              const swept =
+                rake &&
+                modifier &&
+                (row.piece.startsWith("bow.") || row.role === "roof") &&
+                modifier.matrix[0][3] +
+                  Math.abs(modifier.matrix[0][0]) +
+                  Math.abs(modifier.matrix[0][1]) >=
+                  rake.start;
+              if (
+                !swept &&
+                !modifier?.clipPlanes?.length &&
+                !modifier?.verticalProfile
+              )
                 return { geometry, transform };
+              const clipped = clipAuthoredGeometry(
+                geometry,
+                transform,
+                prefabClipPlanes(modifier?.clipPlanes ?? [], origin),
+                modifier?.verticalProfile,
+                origin,
+              );
               return {
-                geometry: clipAuthoredGeometry(
-                  geometry,
-                  transform,
-                  prefabClipPlanes(modifier.clipPlanes ?? [], origin),
-                  modifier.verticalProfile,
-                  origin,
-                ),
+                geometry: swept
+                  ? rakeBridgeGeometry(clipped, rake, origin[0])
+                  : clipped,
                 transform: Matrix.Identity(),
               };
             },
@@ -204,6 +454,15 @@ export async function buildAuthoredTemplateView(
         );
         for (const mesh of loaded.meshes) {
           mesh.parent = parent;
+          if (
+            finish &&
+            mesh.material instanceof PBRMaterial &&
+            mesh.metadata.authoredStudy.placementRanges.every(
+              (range: { piece: string }) => local.has(range.piece),
+            )
+          ) {
+            finish(mesh, mesh.material);
+          }
           mesh.isPickable = false;
           mesh.metadata.roleRanges =
             mesh.metadata.authoredStudy.placementRanges.map(
@@ -323,7 +582,35 @@ export async function buildAuthoredTemplateView(
               ];
             });
         const lights = createAuthoredAssetLighting(scene, parent, sockets);
-        banks.push({ tag, parent, loaded, lights });
+        if (review && !review.services)
+          orbitalExhaust(
+            parent,
+            doc,
+            options.catalog,
+            propulsion,
+            tag,
+            review.playback,
+          );
+        const motion =
+          review &&
+          machineryMotion(loaded.meshes, review.playback ?? playback());
+        const observer =
+          motion &&
+          scene.onBeforeRenderObservable.add(() => {
+            if (parent.isEnabled())
+              motion(scene.getEngine().getDeltaTime() / 1000);
+          });
+        banks.push({
+          tag,
+          parent,
+          loaded,
+          lights,
+          stop: observer
+            ? () => {
+                scene.onBeforeRenderObservable.remove(observer);
+              }
+            : undefined,
+        });
       } catch (error) {
         loaded?.dispose();
         parent.dispose();
@@ -335,27 +622,39 @@ export async function buildAuthoredTemplateView(
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
           if (!(material instanceof PBRMaterial)) continue;
+          if (finish && material.name === "glass_canopy") {
+            material.emissiveColor.set(0.01, 0.06, 0.18);
+            material.albedoColor.set(0.018, 0.088, 0.23);
+          }
           const slot = authoredThemeSlot(material.name, kit.palette);
-          if (slot && slot !== "emit_a" && slot !== "emit_b")
+          if (slot && slot !== "emit_a" && slot !== "emit_b") {
+            const paint = review?.paintMapping?.get(material.name) ?? slot;
+            if (paint === "original") continue;
             material.albedoColor = Color3.FromArray(
-              SHIP_THEMES[theme].slots[slot as ShipKitSlot].colour,
+              review?.colours[theme]?.[paint] ??
+                SHIP_THEMES[theme].slots[slot as ShipKitSlot].colour,
             );
-          if (slot === "emit_a" || slot === "emit_b")
+          }
+          if (slot === "emit_a" || slot === "emit_b") {
+            if (finish && !material.name.includes("@low"))
+              material.emissiveIntensity = slot === "emit_a" ? 4.5 : 5.5;
             material.emissiveColor = Color3.FromArray(
               SHIP_THEMES[theme].slots[slot].colour,
             );
+          }
         }
     };
     applyTheme(options.theme);
     return {
       plan,
       replacedMounts: propulsion.replacedMounts,
+      replacedReactorObjects,
       nativeComponentCount:
         propulsion.replacedMounts.size +
-        (options.exteriorOnly || options.standinComponents
+        (options.exteriorOnly || options.standinComponents || review?.services
           ? 0
           : authoredTemplateComponents(dressed, propMap).length),
-      revision: AUTHORED_TEMPLATE_KIT_REVISION,
+      revision: local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
       dispose,
       setTheme: applyTheme,

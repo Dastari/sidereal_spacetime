@@ -35,6 +35,8 @@ export interface RemoteCrewDisplayed {
   moving: boolean;
   /** Renderer yaw (`root.rotation.y`). */
   yaw: number;
+  /** Travel heading relative to the displayed character, in ship coordinates. */
+  travelYaw?: number;
 }
 
 /**
@@ -102,7 +104,9 @@ export function createRemoteCrewMotion(delayMs = REMOTE_CREW_DELAY_MS) {
       lastNow = now;
       if (yaw === undefined || pose.seated || pose.aimActive) yaw = wanted;
       else yaw = wrap(yaw + wrap(wanted - yaw) * (1 - Math.exp(-dt * 14)));
-      last = { x, y, z, speed, moving, yaw };
+      const travelYaw =
+        moving && pose.aimActive ? Math.atan2(vx, vy) + yaw : undefined;
+      last = { x, y, z, speed, moving, yaw, travelYaw };
       return last;
     },
     /** True once any accepted position has arrived. */

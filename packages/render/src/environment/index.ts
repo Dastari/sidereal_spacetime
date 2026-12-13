@@ -29,7 +29,7 @@ import {
   canUseNativeVolcanic,
   NATIVE_VOLCANIC_REVISION,
 } from "./native-volcanic-runtime";
-import { createPlanetAtmosphere } from "./planet-atmosphere";
+import { createPlanetAtmosphere, planetAirColor } from "./planet-atmosphere";
 import { loadNativeIceKit } from "./native-planet-assets";
 import {
   createNativeIcePlanet,
@@ -172,13 +172,14 @@ export function createSpaceEnvironment(
   const planetOccluders = createGlowOccluders(planetGlow);
   planetGlow.intensity = 0.45;
   planetGlow.isEnabled = false;
+  const light = new Vector3(0.6, 1, -0.45).normalize();
   const reviewedSystem = createReviewedSystemBodies(
     scene,
     root,
     planetWorker,
     heroShadows,
     planetGlow,
-    options,
+    { ...options, lightDirection: light },
   );
   const nebula = new Texture(
     "/assets/environment/veil-nebula-v1.png",
@@ -343,23 +344,9 @@ export function createSpaceEnvironment(
             ? "#" + authoredRecipe.palette[1]
             : appearance.secondary,
         ),
-        air = Color3.FromHexString(
-          authoredRecipe
-            ? {
-                temperate: "#86cfff",
-                ocean: "#86cfff",
-                desert: "#f5aa62",
-                rock: "#a5a2c6",
-                ice: "#64d6ff",
-                volcanic: "#ff7429",
-                toxic: "#b8e943",
-                gas: "#a677ff",
-                crystal: "#da65ff",
-                moon: "#a5a2c6",
-              }[authoredRecipe.style]
-            : appearance.atmosphere,
-        );
-      const light = new Vector3(0.6, 1, -0.45).normalize();
+        air = authoredRecipe
+          ? planetAirColor(authoredRecipe.style)
+          : Color3.FromHexString(appearance.atmosphere);
       if (body.kind === "star") {
         const surface = CreateSphere(
           body.id + "-surface",
@@ -576,6 +563,7 @@ export function createSpaceEnvironment(
           body.radius,
           air,
           authoredRecipe ? planetEffects(authoredRecipe).atmosphere : 0.65,
+          light,
         );
         shell.parent = node;
         materials.push(atmosphere);
@@ -750,6 +738,7 @@ export function createSpaceEnvironment(
           new Vector3(star.x - options.x, star.height, -(star.y - options.y)),
           camera,
         );
+      if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
       reviewedSystem.update(
         options.bodies,
         options,
@@ -858,10 +847,7 @@ export function createSpaceEnvironment(
             scene.floatingOriginMode ? Vector3.Zero() : camera,
           );
           if (primaryLight) {
-            mat.setVector3(
-              "lightDirection",
-              primaryLight.direction.negate().normalize(),
-            );
+            mat.setVector3("lightDirection", light);
             mat.setFloat(
               "sunIntensity",
               scene.lightsEnabled ? primaryLight.intensity : 0,

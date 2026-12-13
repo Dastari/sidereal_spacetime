@@ -1,0 +1,699 @@
+import { describe, expect, it } from "vitest";
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  blankShipPrefab,
+  prefabOrigin,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  SERVICE_PIPE_CHANNELS,
+  applyShipDraftOperation,
+  parseShipDraftOperationJson,
+  validateShipDraftFurnishings,
+  validateShipServicePipes,
+  type ShipDraftState,
+} from "./ship-draft-ops";
+import { prefabConstructionDocument } from "./prefab-construction";
+import {
+  compileConstruction,
+  readConstructionDraft,
+} from "./construction-transactions";
+
+const catalog = defaultPrefabComponentCatalog();
+
+function makeBaseDraft(): ShipPrefabDocumentV1 {
+  const doc = blankShipPrefab("test.s.draft", "Test Draft", "S", "federation");
+  // Expand hull to 12x8 so rooms, doors, mounts, pipes and furnishings have clean space.
+  const tiles = [];
+  for (let x = 0; x < 12; x++)
+    for (let y = 0; y < 8; y++)
+      tiles.push({
+        x,
+        y,
+        shape: "square" as const,
+        rot: 0 as const,
+        reflected: false,
+      });
+  doc.volumes[0].tiles = tiles;
+  doc.rooms = [
+    {
+      id: "bridge",
+      label: "BRIDGE",
+      type: "bridge",
+      deck: 0,
+      rect: [6, 0, 12, 8],
+    },
+  ];
+  return doc;
+}
+
+function makeTwoDeckDraft(): ShipPrefabDocumentV1 {
+  const base = makeBaseDraft();
+  const upperTiles = [];
+  for (let x = 2; x < 10; x++)
+    for (let y = 1; y < 7; y++)
+      upperTiles.push({
+        x,
+        y,
+        shape: "square" as const,
+        rot: 0 as const,
+        reflected: false,
+      });
+  return {
+    ...base,
+    id: "test.s.multideck-ops",
+    decks: [
+      { index: 0, name: "Main deck" },
+      { index: 1, name: "Upper deck" },
+    ],
+    volumes: [
+      ...base.volumes,
+      {
+        id: "hull-d1",
+        kind: "hull",
+        height: "deck",
+        deck: 1,
+        tiles: upperTiles,
+        spine: false,
+        logo: false,
+      },
+    ],
+    rooms: [
+      ...base.rooms,
+      {
+        id: "quarters-d1",
+        label: "UPPER QUARTERS",
+        type: "quarters",
+        deck: 1,
+        rect: [2, 1, 10, 7],
+      },
+    ],
+  };
+}
+
+describe("ship-draft-ops pure operations (#188)", () => {
+  it("stamps rooms within deck envelope and rejects overlap, out-of-envelope and auto-decor fields", () => {
+    const base = makeBaseDraft();
+    const s1 = applyShipDraftOperation(
+      base,
+      {
+        kind: "stamp_room",
+        id: "cargo-aft",
+        label: "CARGO BAY",
+        type: "cargo",
+        deckIndex: 0,
+        bounds: [0, 0, 6, 8],
+      },
+      catalog,
+    );
+    expect(s1.document.rooms).toHaveLength(2);
+    expect(s1.document.rooms.find((r) => r.id === "cargo-aft")?.rect).toEqual([
+      0, 0, 6, 8,
+    ]);
+    // Input document must never be mutated.
+    expect(base.rooms).toHaveLength(1);
+
+    // Updating an existing room by id succeeds cleanly.
+    const s2 = applyShipDraftOperation(
+      s1,
+      {
+        kind: "stamp_room",
+        id: "cargo-aft",
+        label: "AFT HOLD",
+        type: "cargo",
+        deckIndex: 0,
+        bounds: [0, 0, 6, 6],
+      },
+      catalog,
+    );
+    expect(s2.document.rooms.find((r) => r.id === "cargo-aft")?.label).toBe(
+      "AFT HOLD",
+    );
+
+    // Overlap with bridge is rejected.
+    expect(() =>
+      applyShipDraftOperation(
+        s1,
+        {
+          kind: "stamp_room",
+          id: "overlap",
+          label: "OVERLAP",
+          type: "quarters",
+          deckIndex: 0,
+          bounds: [5, 0, 8, 4],
+        },
+        catalog,
+      ),
+    ).toThrow(/room\.overlap/);
+
+    // Exceeding deck envelope is rejected.
+    expect(() =>
+      applyShipDraftOperation(
+        base,
+        {
+          kind: "stamp_room",
+          id: "outside",
+          label: "OUTSIDE",
+          type: "cargo",
+          deckIndex: 0,
+          bounds: [-2, 0, 4, 4],
+        },
+        catalog,
+      ),
+    ).toThrow(/envelope/);
+
+    // Rejects auto-decor fields on operation JSON.
+    expect(() =>
+      parseShipDraftOperationJson(
+        JSON.stringify({
+          kind: "stamp_room",
+          id: "r1",
+          label: "R1",
+          type: "cargo",
+          deckIndex: 0,
+          bounds: [0, 0, 4, 4],
+          autoDecor: true,
+        }),
+      ),
+    ).toThrow(/unknown field autoDecor/);
+  });
+
+  it("adds, updates and removes wall openings with clearance validation", () => {
+    const base = makeBaseDraft();
+    const withRoom = applyShipDraftOperation(
+      base,
+      {
+        kind: "stamp_room",
+        id: "cargo-aft",
+        label: "CARGO",
+        type: "cargo",
+        deckIndex: 0,
+        bounds: [0, 0, 6, 8],
+      },
+      catalog,
+    );
+
+    // Add a valid 2 m door along the x=6 partition between cargo and bridge.
+    const withDoor = applyShipDraftOperation(
+      withRoom,
+      {
+        kind: "set_wall_opening",
+        id: "door-main",
+        deckIndex: 0,
+        a: [6, 3],
+        b: [6, 5],
+        edgeType: "door.standard",
+      },
+      catalog,
+    );
+    expect(withDoor.document.edges).toHaveLength(1);
+    expect(withDoor.document.edges[0].type).toBe("door.standard");
+
+    // Update the same door id to a blast door.
+    const withBlast = applyShipDraftOperation(
+      withDoor,
+      {
+        kind: "set_wall_opening",
+        id: "door-main",
+        deckIndex: 0,
+        a: [6, 3],
+        b: [6, 5],
+        edgeType: "door.blast",
+      },
+      catalog,
+    );
+    expect(withBlast.document.edges).toHaveLength(1);
+    expect(withBlast.document.edges[0].type).toBe("door.blast");
+
+    // Reject a door on the exterior hull boundary (no walkable floor on outside).
+    expect(() =>
+      applyShipDraftOperation(
+        withRoom,
+        {
+          kind: "set_wall_opening",
+          id: "bad-ext-door",
+          deckIndex: 0,
+          a: [0, 3],
+          b: [0, 5],
+          edgeType: "door.standard",
+        },
+        catalog,
+      ),
+    ).toThrow(/clearance/);
+
+    // Reject a 1 m door (violates 2 m door module).
+    expect(() =>
+      applyShipDraftOperation(
+        withRoom,
+        {
+          kind: "set_wall_opening",
+          id: "narrow-door",
+          deckIndex: 0,
+          a: [6, 3],
+          b: [6, 4],
+          edgeType: "door.standard",
+        },
+        catalog,
+      ),
+    ).toThrow(/door-module/);
+
+    // Remove the door.
+    const removed = applyShipDraftOperation(
+      withBlast,
+      {
+        kind: "set_wall_opening",
+        id: "door-main",
+        deckIndex: 0,
+        remove: true,
+      },
+      catalog,
+    );
+    expect(removed.document.edges).toHaveLength(0);
+
+    // Removing a non-existent opening fails.
+    expect(() =>
+      applyShipDraftOperation(
+        removed,
+        {
+          kind: "set_wall_opening",
+          id: "missing-door",
+          deckIndex: 0,
+          remove: true,
+        },
+        catalog,
+      ),
+    ).toThrow(/not found/);
+  });
+
+  it("places and removes mounts enforcing class budget, non-overlap and roof-mount clearance", () => {
+    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const engineComp = wren.mounts.find(
+      (m) => m.attach === "face" && m.normal === "aft",
+    )!.component;
+    const roofWeapon = wren.mounts.find((m) => m.attach === "top" && m.tile)!;
+    const roofTile = wren.mountTiles!.find((t) => t.id === roofWeapon.tile)!;
+
+    const base = makeBaseDraft();
+    // Place aft engine on the x=0 aft face.
+    const withEngine = applyShipDraftOperation(
+      base,
+      {
+        kind: "place_mount",
+        id: "engine-aft-1",
+        component: engineComp,
+        attach: "face",
+        at: [0, 4],
+        normal: "aft",
+      },
+      catalog,
+    );
+    expect(withEngine.document.mounts).toHaveLength(1);
+
+    // Overlapping engine on same spot is rejected.
+    expect(() =>
+      applyShipDraftOperation(
+        withEngine,
+        {
+          kind: "place_mount",
+          id: "engine-aft-overlap",
+          component: engineComp,
+          attach: "face",
+          at: [0, 4],
+          normal: "aft",
+        },
+        catalog,
+      ),
+    ).toThrow(/mount\.overlap/);
+
+    // Place a roof mount with its mountTile on open deck-0 roof.
+    const withRoof = applyShipDraftOperation(
+      withEngine,
+      {
+        kind: "place_mount",
+        id: "roof-gun-1",
+        component: roofWeapon.component,
+        attach: "top",
+        at: [1, 1],
+        mountTile: {
+          id: "tile-1",
+          kind: roofTile.kind,
+          size: roofTile.size,
+          at: [1, 1],
+          facing: "fore",
+        },
+      },
+      catalog,
+    );
+    expect(withRoof.document.mounts).toHaveLength(2);
+    expect(withRoof.document.mountTiles).toHaveLength(1);
+
+    // Roof mount clearance: placing a roof mount under deck 1 fails with roof-blocked!
+    const multi = makeTwoDeckDraft();
+    expect(() =>
+      applyShipDraftOperation(
+        multi,
+        {
+          kind: "place_mount",
+          id: "blocked-gun",
+          component: roofWeapon.component,
+          attach: "top",
+          at: [4, 3],
+          mountTile: {
+            id: "blocked-tile",
+            kind: roofTile.kind,
+            size: roofTile.size,
+            at: [4, 3],
+            facing: "fore",
+          },
+        },
+        catalog,
+      ),
+    ).toThrow(/roof-blocked/);
+
+    // Origin stays anchored to deck 0.
+    expect(prefabOrigin(multi)).toEqual(prefabOrigin(base));
+
+    // Removing mount with removeTile cleans up both mount and empty tile.
+    const removed = applyShipDraftOperation(
+      withRoof,
+      { kind: "remove_mount", id: "roof-gun-1", removeTile: true },
+      catalog,
+    );
+    expect(removed.document.mounts).toHaveLength(1);
+    expect(removed.document.mountTiles).toHaveLength(0);
+  });
+
+  it("routes and validates under-floor service pipes across all 5 channels", () => {
+    let state: ShipDraftState = {
+      document: makeTwoDeckDraft(),
+      servicePipes: [],
+      furnishings: [],
+    };
+    for (let i = 0; i < SERVICE_PIPE_CHANNELS.length; i++) {
+      const channel = SERVICE_PIPE_CHANNELS[i];
+      state = applyShipDraftOperation(
+        state,
+        {
+          kind: "route_service_pipe",
+          id: `pipe-${channel}`,
+          deckIndex: i < 3 ? 0 : 1,
+          channel,
+          waypoints:
+            i < 3
+              ? [
+                  [1, 1 + i],
+                  [8, 1 + i],
+                  [8, 2 + i],
+                ]
+              : [
+                  [3, 2 + (i - 3)],
+                  [8, 2 + (i - 3)],
+                ],
+        },
+        catalog,
+      );
+    }
+    expect(state.servicePipes).toHaveLength(5);
+
+    // Reject diagonal pipe segment.
+    expect(() =>
+      applyShipDraftOperation(
+        state,
+        {
+          kind: "route_service_pipe",
+          id: "diag-pipe",
+          deckIndex: 0,
+          channel: "power",
+          waypoints: [
+            [1, 1],
+            [3, 3],
+          ],
+        },
+        catalog,
+      ),
+    ).toThrow(/orthogonal/);
+
+    // Reject pipe outside deck bounds.
+    expect(() =>
+      applyShipDraftOperation(
+        state,
+        {
+          kind: "route_service_pipe",
+          id: "oob-pipe",
+          deckIndex: 1,
+          channel: "coolant",
+          waypoints: [
+            [0, 0],
+            [4, 0],
+          ],
+        },
+        catalog,
+      ),
+    ).toThrow(/outside deck 1/);
+
+    // Reject self-overlapping backtracking pipe.
+    expect(() =>
+      applyShipDraftOperation(
+        state,
+        {
+          kind: "route_service_pipe",
+          id: "backtrack",
+          deckIndex: 0,
+          channel: "data",
+          waypoints: [
+            [2, 2],
+            [6, 2],
+            [4, 2],
+          ],
+        },
+        catalog,
+      ),
+    ).toThrow(/overlaps itself/);
+
+    // Reject pipe exceeding waypoint limit.
+    const tooManyWaypoints: [number, number][] = Array.from(
+      { length: 65 },
+      (_, k) => [1 + (k % 2), 1 + Math.floor(k / 2)],
+    );
+    expect(() =>
+      validateShipServicePipes(state.document, [
+        {
+          id: "too-long",
+          deckIndex: 0,
+          channel: "power",
+          waypoints: tooManyWaypoints,
+        },
+      ]),
+    ).toThrow(/waypoints/);
+
+    // Remove a service pipe.
+    const afterRemove = applyShipDraftOperation(
+      state,
+      {
+        kind: "route_service_pipe",
+        id: "pipe-power",
+        deckIndex: 0,
+        channel: "power",
+        remove: true,
+      },
+      catalog,
+    );
+    expect(afterRemove.servicePipes).toHaveLength(4);
+  });
+
+  it("places, moves and removes room furnishings with bounds, overlap, approach and zero auto-decor checks", () => {
+    const base = makeTwoDeckDraft();
+    const s1 = applyShipDraftOperation(
+      base,
+      {
+        kind: "place_furnishing",
+        deckIndex: 1,
+        placementId: "table-upper-1",
+        objectId: "pale-studless.table.standard",
+        x: 5,
+        y: 3.5,
+        yaw: 0,
+        footprintM: [1.2, 0.8],
+      },
+      catalog,
+    );
+    expect(s1.furnishings).toHaveLength(1);
+
+    // Reject duplicate placementId.
+    expect(() =>
+      applyShipDraftOperation(
+        s1,
+        {
+          kind: "place_furnishing",
+          deckIndex: 1,
+          placementId: "table-upper-1",
+          objectId: "pale-studless.table.standard",
+          x: 7,
+          y: 3.5,
+          yaw: 0,
+        },
+        catalog,
+      ),
+    ).toThrow(/already exists/);
+
+    // Reject overlapping furnishing on same deck.
+    expect(() =>
+      applyShipDraftOperation(
+        s1,
+        {
+          kind: "place_furnishing",
+          deckIndex: 1,
+          placementId: "sofa-overlap",
+          objectId: "shipyard.equipment.lounge-sofa",
+          x: 5.4,
+          y: 3.5,
+          yaw: 0,
+          footprintM: [1.0, 1.0],
+        },
+        catalog,
+      ),
+    ).toThrow(/overlaps table-upper-1/);
+
+    // Reject furnishing outside room / deck bounds.
+    expect(() =>
+      applyShipDraftOperation(
+        s1,
+        {
+          kind: "place_furnishing",
+          deckIndex: 1,
+          placementId: "oob-chair",
+          objectId: "chair.crew",
+          x: 0.5,
+          y: 0.5,
+          yaw: 0,
+        },
+        catalog,
+      ),
+    ).toThrow(/outside deck 1/);
+
+    // Move furnishing to a valid new pose on deck 1.
+    const s2 = applyShipDraftOperation(
+      s1,
+      {
+        kind: "move_furnishing",
+        deckIndex: 1,
+        placementId: "table-upper-1",
+        x: 7.5,
+        y: 4.5,
+        yaw: Math.PI / 2,
+      },
+      catalog,
+    );
+    expect(s2.furnishings[0].x).toBe(7.5);
+    expect(s2.furnishings[0].y).toBe(4.5);
+
+    // Remove furnishing.
+    const s3 = applyShipDraftOperation(
+      s2,
+      {
+        kind: "remove_furnishing",
+        placementId: "table-upper-1",
+        deckIndex: 1,
+      },
+      catalog,
+    );
+    expect(s3.furnishings).toHaveLength(0);
+
+    // Reject any auto-decor field on persisted furnishings or operation JSON.
+    expect(() =>
+      parseShipDraftOperationJson(
+        JSON.stringify({
+          kind: "place_furnishing",
+          deckIndex: 1,
+          placementId: "bad-decor",
+          objectId: "chair.crew",
+          x: 5,
+          y: 4,
+          yaw: 0,
+          autoDecor: true,
+        }),
+      ),
+    ).toThrow(/unknown field autoDecor/);
+    expect(() =>
+      validateShipDraftFurnishings(
+        base,
+        [
+          {
+            placementId: "f1",
+            deckIndex: 1,
+            objectId: "chair.crew",
+            x: 5,
+            y: 4,
+            yaw: 0,
+            decorSeed: 42,
+          } as never,
+        ],
+        catalog,
+      ),
+    ).toThrow(/unknown field decorSeed/);
+  });
+
+  it("compiles drafts with servicePipes and furnishings through prefabConstructionDocument and readConstructionDraft without altering single-deck legacy hashes", () => {
+    // Legacy single-deck pin hash remains byte-for-byte unchanged when extensions are absent.
+    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wrenDoc = prefabConstructionDocument(wren, catalog);
+    expect("servicePipes" in wrenDoc.prefab).toBe(false);
+    expect("furnishings" in wrenDoc.prefab).toBe(false);
+
+    // Multi-deck draft with servicePipes + furnishings compiles and verifies strictly.
+    let state: ShipDraftState = {
+      document: makeTwoDeckDraft(),
+      servicePipes: [],
+      furnishings: [],
+    };
+    state = applyShipDraftOperation(
+      state,
+      {
+        kind: "route_service_pipe",
+        id: "bus-power",
+        deckIndex: 0,
+        channel: "power",
+        waypoints: [
+          [1, 4],
+          [10, 4],
+        ],
+      },
+      catalog,
+    );
+    state = applyShipDraftOperation(
+      state,
+      {
+        kind: "place_furnishing",
+        deckIndex: 1,
+        placementId: "upper-table",
+        objectId: "pale-studless.table.standard",
+        x: 6,
+        y: 4,
+        yaw: 0,
+        footprintM: [1.0, 0.8],
+      },
+      catalog,
+    );
+    const compiled = prefabConstructionDocument(
+      state.document,
+      catalog,
+      { allowMultiDeck: true },
+      { servicePipes: state.servicePipes, furnishings: state.furnishings },
+    );
+    expect(compiled.prefab.servicePipes).toHaveLength(1);
+    expect(compiled.prefab.furnishings).toHaveLength(1);
+    const draft = readConstructionDraft(JSON.stringify(compiled));
+    expect(draft.sha256).toHaveLength(64);
+    const snapshot = compileConstruction(draft.canonical);
+    expect(snapshot.readiness.geometry).toBe(true);
+    expect(snapshot.readiness.nativeFloors).toBe(true);
+
+    // Tampered auto-decor field inside prefab binding is rejected by readConstructionDraft.
+    const tampered = JSON.parse(draft.canonical);
+    tampered.prefab.furnishings[0].autoDecor = true;
+    expect(() => readConstructionDraft(JSON.stringify(tampered))).toThrow(
+      /unknown field autoDecor/,
+    );
+  });
+});

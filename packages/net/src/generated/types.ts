@@ -1837,6 +1837,9 @@ export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
 
+export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
+export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
+
 export const OwnShipZones = __t.object("OwnShipZones", {});
 export type OwnShipZones = __Infer<typeof OwnShipZones>;
 
@@ -2460,6 +2463,42 @@ export const ShipSystemsState = __t.object("ShipSystemsState", {
   compiledMicros: __t.u64(),
 });
 export type ShipSystemsState = __Infer<typeof ShipSystemsState>;
+
+export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckIndex: __t.u8(),
+  vx: __t.i32(),
+  vy: __t.i32(),
+  vz: __t.i32(),
+  integrity: __t.f64(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipVoxelDamage = __Infer<typeof ShipVoxelDamage>;
+
+export const ShipVoxelDamageStatus = __t.object("ShipVoxelDamageStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckIndex: __t.u8(),
+  vx: __t.i32(),
+  vy: __t.i32(),
+  vz: __t.i32(),
+  integrity: __t.f64(),
+  revision: __t.u64(),
+});
+export type ShipVoxelDamageStatus = __Infer<typeof ShipVoxelDamageStatus>;
+
+export const ShipVoxelRepairReceipt = __t.object("ShipVoxelRepairReceipt", {
+  operationId: __t.string(),
+  principal: __t.identity(),
+  request: __t.string(),
+  shipId: __t.string(),
+  cellKey: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type ShipVoxelRepairReceipt = __Infer<typeof ShipVoxelRepairReceipt>;
 
 export const ShipWipeArchive = __t.object("ShipWipeArchive", {
   id: __t.string(),

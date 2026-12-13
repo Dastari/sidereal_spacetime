@@ -1699,7 +1699,8 @@ section.prefab-preview > .prefab-preview-status:only-child {
 }
 
 /* The preview owns one canvas per engine lifetime; it fills the panel below the header. */
-.prefab-preview-canvas > canvas {
+.pf-engine,
+.pf-engine > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1708,7 +1709,7 @@ section.prefab-preview > .prefab-preview-status:only-child {
   touch-action: none;
   outline: none;
 }
-.prefab-preview-canvas > canvas:focus-visible {
+.pf-engine > canvas:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
@@ -1890,4 +1891,100 @@ section.prefab-preview > .prefab-preview-status:only-child {
 .prefab-editor .pf-logic-wires li > button {
   min-height: 24px;
   padding: 2px 6px;
+}
+
+.prefab-editor[data-preview="true"]
+  .pf-center
+  .prefab-preview[data-expanded="true"] {
+  grid-area: 1 / 1 / -1 / -1;
+  z-index: 2;
+}
+.pf-center:has(.prefab-preview[data-expanded="true"]) .prefab-plan-wrap {
+  visibility: hidden;
+}
+.prefab-preview > header {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.prefab-preview > header button {
+  white-space: nowrap;
+}
+.prefab-preview > footer {
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--pf-glass);
+}
+
+.pf-deckstrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--creator-surface);
+  color: var(--pf-glass);
+  font-size: 12px;
+}
+.prefab-editor .pf-deckstrip :is(button, select) {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.pf-deckstrip select {
+  max-width: 180px;
+  background: var(--creator-input);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 4px;
+}
+.pf-deckstrip strong {
+  color: var(--pf-warn);
+}
+.pf-deckstrip span {
+  color: var(--muted);
+}
+.pf-service-tools {
+  gap: 5px;
+}
+.prefab-editor .pf-service-tools button[aria-pressed="true"] {
+  color: var(--pf-glass);
+  border-color: currentColor;
+  background: rgb(38 141 212 / 18%);
+}
+.pf-service-tools span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.prefab-preview-canvas:is([data-route="draw"], [data-route="erase"]) canvas {
+  cursor: crosshair;
+}
+.pf-finish {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pf-finish select {
+  min-height: 30px;
+  max-width: 174px;
+  color: var(--text);
+  background: var(--creator-input);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.pf-swatch {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.pf-swatch i {
+  width: 8px;
+  height: 18px;
+}
+.pf-finish [role="alert"] {
+  font-size: 12px;
+  color: var(--pf-warn);
 }

@@ -8,6 +8,7 @@ import { type Infer as __Infer } from "spacetimedb";
 // Import all reducer arg schemas
 import AcceptIdentityLinkReducer from "../accept_identity_link_reducer";
 import ActivateInventoryHotbarReducer from "../activate_inventory_hotbar_reducer";
+import ApplyShipDraftOperationReducer from "../apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "../apply_system_map_reducer";
 import AssignInventoryHotbarReducer from "../assign_inventory_hotbar_reducer";
 import BeginAuthoredFlightReviewReducer from "../begin_authored_flight_review_reducer";
@@ -65,6 +66,7 @@ import RefreshDefinitionUsageReducer from "../refresh_definition_usage_reducer";
 import ReleaseInputControlReducer from "../release_input_control_reducer";
 import ReloadWeaponReducer from "../reload_weapon_reducer";
 import RenameShipReducer from "../rename_ship_reducer";
+import RepairShipVoxelReducer from "../repair_ship_voxel_reducer";
 import RequestIdentityLinkReducer from "../request_identity_link_reducer";
 import RetireDefinitionReducer from "../retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "../return_authored_flight_review_reducer";
@@ -97,6 +99,7 @@ import UseStationReducer from "../use_station_reducer";
 
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
 export type ActivateInventoryHotbarParams = __Infer<typeof ActivateInventoryHotbarReducer>;
+export type ApplyShipDraftOperationParams = __Infer<typeof ApplyShipDraftOperationReducer>;
 export type ApplySystemMapParams = __Infer<typeof ApplySystemMapReducer>;
 export type AssignInventoryHotbarParams = __Infer<typeof AssignInventoryHotbarReducer>;
 export type BeginAuthoredFlightReviewParams = __Infer<typeof BeginAuthoredFlightReviewReducer>;
@@ -154,6 +157,7 @@ export type RefreshDefinitionUsageParams = __Infer<typeof RefreshDefinitionUsage
 export type ReleaseInputControlParams = __Infer<typeof ReleaseInputControlReducer>;
 export type ReloadWeaponParams = __Infer<typeof ReloadWeaponReducer>;
 export type RenameShipParams = __Infer<typeof RenameShipReducer>;
+export type RepairShipVoxelParams = __Infer<typeof RepairShipVoxelReducer>;
 export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReducer>;
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
 export type ReturnAuthoredFlightReviewParams = __Infer<typeof ReturnAuthoredFlightReviewReducer>;

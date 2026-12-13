@@ -471,6 +471,7 @@ export function createRemoteCrew(
         crew.update({
           eva: state.eva,
           moving: state.eva ? state.eva.walking : d.moving,
+          travelYaw: d.travelYaw,
           seated: state.seated,
           sprinting: state.sprinting && d.moving,
           combat: state.aimActive,

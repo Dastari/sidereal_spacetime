@@ -2,7 +2,13 @@ import { uiTheme } from "@sidereal/ui/theme";
 import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI } from "./toolkit";
 import { dismissGroundLootMenu, drawGroundLoot } from "./ground-loot";
-import { createInventoryUI, type InventoryState } from "./inventory";
+import {
+  createInventoryUI,
+  inventoryIconUrl,
+  type InventoryState,
+} from "./inventory";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import iconCrops from "./inventory-icon-bounds.json";
 import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => vi.unstubAllGlobals());
 test("a dense ground pile keeps pickup labels separate and inside a compact viewport", () => {
@@ -120,6 +126,7 @@ function fixture() {
   const noop = () => {};
   const ctx = new Proxy(
     {
+      beginPath: noop,
       measureText: (text: string) => ({ width: text.length * 7 }),
       createLinearGradient: () => ({ addColorStop: noop }),
     },
@@ -784,4 +791,88 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
   pointer.mockReturnValue({ x: release.x + 12, y: release.y + 9 });
   draw();
   expect(tooltip()).toBe(true);
+});
+
+test("each shipped revision has its own non-empty image crop, including legacy aliases", () => {
+  const urls = new Set(INVENTORY_DEFINITIONS.map(inventoryIconUrl));
+  expect(new Set(Object.keys(iconCrops))).toEqual(urls);
+  for (const [left, top, right, bottom] of Object.values(iconCrops)) {
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(right).toBeGreaterThan(left);
+    expect(bottom).toBeGreaterThan(top);
+  }
+  const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit")!;
+  expect(inventoryIconUrl(medkit)).toContain(
+    "/icons/grid/medkit.png?revision=",
+  );
+  expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(
+    "/assets/equipment/icons/medkit.png",
+  );
+});
+
+test("category totals reflect search but physical usage includes dimmed footprints", () => {
+  const { board, draw, hit, ui, actions, state } = fixture();
+  state.items.push({
+    ...state.items[1],
+    id: "cell",
+    definitionId: "power-cell",
+    x: 4,
+    rotated: true,
+  });
+  const before = JSON.stringify(state);
+  const labels = vi.spyOn(ui, "text");
+  board.open("inventory");
+  draw();
+  expect(hit("filter-inventory-All").label).toBe("All, 2, selected");
+  hit("search-inventory").edit?.change("  CeLL  ");
+  labels.mockClear();
+  draw();
+  expect(hit("filter-inventory-All").label).toBe("All, 1, selected");
+  expect(hit("filter-inventory-Supplies").label).toBe("Supplies, 1");
+  expect(hit("item-inventory-gun").disabled).toBe(true);
+  expect(labels.mock.calls.some(([text]) => text === "10 / 48")).toBe(true);
+  hit("filter-inventory-Tools").action?.();
+  hit("view-inventory").action?.();
+  draw();
+  expect(ui.hits.some((h) => h.id === "item-inventory-cell")).toBe(false);
+  hit("reset-filters-inventory").action?.();
+  draw();
+  expect(hit("filter-inventory-All").label).toBe("All, 2, selected");
+  expect(hit("search-inventory").edit?.value).toBe("");
+  expect(hit("item-inventory-cell").disabled).toBe(false);
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  expect(JSON.stringify(state)).toBe(before);
+});
+
+test("painting work is bounded by the viewport rather than full storage dimensions", () => {
+  const { board, draw, ui, state, hit } = fixture();
+  const opens = vi.spyOn(ui.ctx, "beginPath");
+  state.containers[2].width = 64;
+  state.containers[2].height = 64;
+  board.open("crate");
+  draw();
+  const paths = opens.mock.calls.length;
+  expect(ui.hits.some((h) => h.id === "slot-crate-63-63")).toBe(false);
+  opens.mockClear();
+  state.containers[2].width = 128;
+  state.containers[2].height = 128;
+  draw();
+  expect(opens.mock.calls.length).toBe(paths);
+  hit("grid-pan-crate").change?.(1);
+  board.scroll(10000);
+  draw();
+  expect(hit("slot-crate-127-127").rect.w).toBe(48);
+  expect(ui.hits.some((h) => h.id === "slot-crate-0-0")).toBe(false);
+});
+
+test("shrinking an open inventory keeps the last visible row clear of the action bar", () => {
+  const { board, draw, ui, hit } = fixture();
+  board.open("inventory");
+  draw();
+  ui.width = 390;
+  ui.height = 640;
+  draw();
+  const down = hit("inventory-down").rect;
+  expect(down.y + down.h).toBeLessThan(hit("tool-0").rect.y);
 });

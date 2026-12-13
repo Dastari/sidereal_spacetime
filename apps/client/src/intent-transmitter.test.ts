@@ -34,25 +34,44 @@ function setup(send = vi.fn(async (_target: object) => {})) {
     },
   };
 }
-it("reduces idle traffic to a 1s heartbeat while sending changes immediately", async () => {
+it("suppresses redundant acknowledged idle traffic while sending changes and piloting heartbeats immediately", async () => {
   const f = setup(),
     c = {};
-  f.tx.offer(c, idle);
+  expect(f.tx.offer(c, idle)).toBe(true);
   await flush();
-  for (let i = 50; i < 1000; i += 50) {
+  for (let i = 50; i <= 5000; i += 50) {
     f.at(i);
     expect(f.tx.offer(c, idle)).toBe(false);
   }
+  f.at(5010);
+  expect(f.tx.offer(c, walk)).toBe(true);
+  await flush();
+  f.at(5020);
+  expect(f.tx.offer(c, idle)).toBe(true);
+  await flush();
+  f.at(8000);
+  expect(f.tx.offer(c, idle)).toBe(false);
+  // Entering piloting mode resumes the IFCS heartbeat immediately even from idle.
+  f.at(8020);
+  expect(f.tx.offer(c, idle, true)).toBe(true);
+  await flush();
+  f.at(8120);
+  expect(f.tx.offer(c, idle, true)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenCalledTimes(5);
+});
+it("retries an unacknowledged idle send on a 1s cadence so stalled sockets are still detected", async () => {
+  const f = setup(vi.fn(() => new Promise<void>(() => {}))),
+    c = {};
+  expect(f.tx.offer(c, idle)).toBe(true);
+  await flush();
+  f.at(950);
+  expect(f.tx.offer(c, idle)).toBe(false);
   f.at(1000);
   expect(f.tx.offer(c, idle)).toBe(true);
   await flush();
-  f.at(1010);
-  expect(f.tx.offer(c, walk)).toBe(true);
-  await flush();
-  f.at(1020);
-  expect(f.tx.offer(c, idle)).toBe(true);
-  await flush();
-  expect(f.send).toHaveBeenCalledTimes(4);
+  expect(f.send).toHaveBeenCalledTimes(2);
+  f.tx.dispose();
 });
 it("keeps moving commands fresh well inside the 300ms server expiry", async () => {
   const f = setup(),

@@ -6,24 +6,26 @@ import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 /** Source look strength 6 becomes the game's 0.9, preserving per-part ratios. */
 export const STUDY_EMISSIVE_SCALE = 0.9 / 6;
 
-/** Saved controls map to study slots; vertex shades and face texture remain authored. */
+/** Keep the individual garment's shell, underlayer and emissive colours until
+ * the wearer explicitly customizes them. Skin, hair and eyes stay personal. */
 export function studyCrewPalette(
   appearance: CrewAppearance,
+  authored?: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const look = resolveCrewAppearance(appearance);
   return {
     skin: look.skin,
     hair: look.hair,
     eye: look.eyes,
-    suit_primary: look.suit,
-    suit_secondary: look.trim,
-    accent: look.insignia,
-    metal: look.trim,
-    dark: look.accent,
-    emit: look.light,
-    emit_b: look.light,
-    glass: look.visor,
-    visor: look.visor,
+    suit_primary: appearance.suit ?? authored?.suit_primary ?? look.suit,
+    suit_secondary: appearance.trim ?? authored?.suit_secondary ?? look.trim,
+    accent: appearance.insignia ?? authored?.accent ?? look.insignia,
+    metal: appearance.trim ?? authored?.metal ?? look.trim,
+    dark: appearance.accent ?? authored?.dark ?? look.accent,
+    emit: appearance.light ?? authored?.emit ?? look.light,
+    emit_b: appearance.light ?? authored?.emit_b ?? look.light,
+    glass: appearance.visor ?? authored?.glass ?? look.visor,
+    visor: appearance.visor ?? authored?.visor ?? look.visor,
   };
 }
 

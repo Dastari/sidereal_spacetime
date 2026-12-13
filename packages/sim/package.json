@@ -104,7 +104,9 @@
     "./furnishing-wall-placement": "./src/furnishing-wall-placement.ts",
     "./authored-template-plan": "./src/authored-template-plan.ts",
     "./fleet-formation-bounds": "./src/fleet-formation-bounds.ts",
-    "./ship-systems-design": "./src/ship-systems-design.ts"
+    "./ship-systems-design": "./src/ship-systems-design.ts",
+    "./ship-draft-ops": "./src/ship-draft-ops.ts",
+    "./ship-voxel-damage": "./src/ship-voxel-damage.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

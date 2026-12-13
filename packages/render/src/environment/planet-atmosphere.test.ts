@@ -33,11 +33,16 @@ it("keeps the atmosphere centered while orbiting a distant parented planet", () 
   camera.fov = 0.5;
   camera.minZ = 0.1;
   camera.maxZ = 1600;
-  const halo = createPlanetAtmosphere(scene, "test", 1, Color3.White(), 1);
+  const sun = Vector3.Up();
+  const halo = createPlanetAtmosphere(scene, "test", 1, Color3.White(), 1, sun);
+  const uploadedSun = Vector3.Zero();
   halo.mesh.parent = root;
   const uploaded = new Map<string, Matrix>();
   const effect = Object.create(Effect.prototype) as Effect;
   Object.assign(effect, {
+    setVector3(key: string, value: Vector3) {
+      if (key === "lightDirection") uploadedSun.copyFrom(value);
+    },
     _pipelineContext: new Proxy(
       {},
       {
@@ -55,9 +60,11 @@ it("keeps the atmosphere centered while orbiting a distant parented planet", () 
   try {
     for (let step = 0; step < 40; step++) {
       camera.alpha = step * 0.17;
+      sun.set(Math.cos(step), Math.sin(step), 0);
       scene.render();
       scene.resetCachedMaterial();
       halo.material.bind(halo.mesh.computeWorldMatrix(true), halo.mesh, effect);
+      expect(uploadedSun.asArray()).toEqual(sun.asArray());
       const projection =
         uploaded.get("worldViewProjection") ??
         uploaded.get("world")!.multiply(uploaded.get("viewProjection")!);

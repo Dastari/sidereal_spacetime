@@ -1,0 +1,480 @@
+"""Orbital cabin furnishings. Front is +Y, deck is Z=0, placement pivots from Wayfarer."""
+
+import json
+import math
+from pathlib import Path
+
+from orbital_transitions import _prism
+
+
+def _slab(part, slot, x, y, z, w, d, h, cut=0, lip=0.012):
+    part.panel(slot, x, y, w, d, z, z + h, cut, lip, top=True)
+
+
+def _foliage(part, x, y, z, r, phase=0):
+    """Two staggered whorls of folded, faceted leaves on a shared stem."""
+    _slab(
+        part, "x_wr_stem", x - r * 0.08, y - r * 0.08, z, r * 0.16, r * 0.16, r * 1.28
+    )
+    for n in range(12):
+        angle = phase + n * math.pi / 3 + (n // 6) * 0.48
+        u, v = math.cos(angle), math.sin(angle)
+        reach = r * (0.64 if n >= 6 else 1)
+        rise = r * ((1.55 if n >= 6 else 0.81) + 0.19 * (n % 3))
+        a = len(part.verts)
+        for forward, side, lift in [
+            (0, 0, 0),
+            (0.58, -0.36, 0.66),
+            (1, 0, 1),
+            (0.58, 0.36, 0.66),
+            (0.50, 0, 0.78),
+            (0.50, 0, 0.46),
+        ]:
+            part.verts.append(
+                (
+                    x + reach * forward * u - r * side * v,
+                    y + reach * forward * v + r * side * u,
+                    z + lift * rise,
+                )
+            )
+        slot = ("leaf", "x_wr_kale_dark", "leaf_light", "leaf")[n % 4]
+        for j in range(4):
+            b, c = a + j, a + (j + 1) % 4
+            part.faces.extend([[b, c, a + 4], [c, b, a + 5]])
+            part.slots.extend([slot, slot])
+
+
+def _plant(part, x, y, z, r):
+    for slot, width, depth, h in [
+        ("trim", 0.92, 0, 0.18),
+        ("x_quarters_pot", 1.12, 0.14, 0.83),
+        ("primary", 1.25, 0.90, 0.16),
+        ("soil", 1.09, 1.02, 0.08),
+    ]:
+        _slab(
+            part,
+            slot,
+            x - r * width / 2,
+            y - r * width / 2,
+            z + depth * r,
+            width * r,
+            width * r,
+            h * r,
+            0.12 * r,
+        )
+    _foliage(part, x, y, z + r * 1.06, r, phase=0.32)
+
+
+def _hydro(part, hood):
+    w = 1.30 if hood else 1.68
+    _slab(part, "trim", 0, 0, 0, w, 0.51, 0.12, 0.045)
+    _slab(part, "primary", 0.015, 0.005, 0.085, w - 0.03, 0.50, 0.292, 0.055)
+    _slab(part, "secondary", 0, -0.01, 0.32, w, 0.53, 0.075, 0.045)
+    _slab(part, "soil", 0.035, 0.017, 0.383, w - 0.07, 0.47, 0.027, 0.022)
+    n = 3 if hood else 4
+    for i in range(n):
+        x = (i + 0.5) * w / n
+        part.panel("trim", x - 0.143, 0.143, 0.286, 0.115, 0.481, 0.526, 0.021)
+        part.panel("emit_g@mid", x - 0.098, 0.181, 0.118, 0.037, 0.521, 0.537, 0)
+        part.panel("emit_b@low", x + 0.073, 0.181, 0.034, 0.037, 0.521, 0.537, 0)
+        # Dense, staggered planting leaves the aperture under the grow lamp clear.
+        _foliage(part, x - 0.047, 0.173, 0.40, 0.164 if hood else 0.187, i * 0.89)
+        _foliage(part, x + 0.063, 0.333, 0.40, 0.129 + i * 0.009, i * 0.77 + 0.33)
+        _foliage(part, x - 0.112, 0.361, 0.40, 0.112, i * 0.58 + 0.28)
+    if hood:
+        for x in (0.02, w - 0.099):
+            _slab(part, "metal", x, 0.012, 0.37, 0.079, 0.158, 0.567, 0.014)
+            part.panel("emit_a@low", x + 0.025, 0.52, 0.029, 0.255, 0.16, 0.178, 0)
+        _slab(part, "emit_w@mid", 0.084, 0.071, 0.855, w - 0.168, 0.26, 0.042, 0.014)
+        _slab(part, "trim", 0, -0.02, 0.887, w, 0.418, 0.075, 0.047)
+        _slab(part, "primary", 0.026, -0.016, 0.928, w - 0.052, 0.39, 0.056, 0.061)
+
+
+def _bed(part, bunk):
+    w = 2.0
+    for level in range(2 if bunk else 1):
+        z = level * 1.012
+        _slab(part, "secondary", 0.005, 0, z + 0.074, w - 0.01, 1, 0.189, 0.045)
+        _slab(part, "primary", 0.019, 0.015, z + 0.19, 1.962, 0.97, 0.119, 0.057, 0.02)
+        _slab(
+            part,
+            "x_quarters_mattress",
+            0.045,
+            0.025,
+            z + 0.287,
+            1.91,
+            0.95,
+            0.136,
+            0.061,
+            0.033,
+        )
+        # Fitted blanket, wide rolled cuff and a separate pillow at the foot-opposite end.
+        _slab(
+            part,
+            "fabric_blue" if bunk else "x_lounge_can_red",
+            0.398,
+            0.009,
+            z + 0.348,
+            1.43,
+            0.979,
+            0.151,
+            0.058,
+            0.032,
+        )
+        _slab(
+            part,
+            "x_quarters_blue_fold" if bunk else "fabric_white",
+            0.382,
+            0.005,
+            z + 0.399,
+            0.186,
+            0.99,
+            0.125,
+            0.032,
+            0.019,
+        )
+        _slab(
+            part,
+            "fabric_white",
+            0.07,
+            0.133,
+            z + 0.393,
+            0.308,
+            0.746,
+            0.149,
+            0.076,
+            0.039,
+        )
+        for y in (0.062, 0.821):
+            _slab(part, "metal", 1.826, y, z + 0.208, 0.15, 0.122, 0.246, 0.024)
+        part.panel("trim", 0.185, z + 0.102, 1.615, 0.107, 0.973, 1.012, 0.018)
+        part.panel("emit_a@low", 0.21, z + 0.125, 0.235, 0.037, 1.004, 1.024, 0.009)
+        if bunk:
+            _slab(part, "trim", 0.745, 0.971, z + 0.355, 0.601, 0.058, 0.073, 0.013)
+        else:
+            cross = [
+                (-1, -3),
+                (1, -3),
+                (1, -1),
+                (3, -1),
+                (3, 1),
+                (1, 1),
+                (1, 3),
+                (-1, 3),
+                (-1, 1),
+                (-3, 1),
+                (-3, -1),
+                (-1, -1),
+            ]
+            _prism(
+                part,
+                "fabric_white",
+                [(1.146 + 0.065 * x, 0.5 + 0.065 * y) for x, y in cross],
+                z + 0.495,
+                z + 0.509,
+            )
+    for x in (0, 1.895):
+        for y in (0.017, 0.871):
+            _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583 if bunk else 0.293, 0.014)
+    if bunk:
+        _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
+        for x in (1.41, 1.87):
+            _slab(part, "metal", x, 0.987, 0.061, 0.056, 0.053, 1.359, 0.011)
+        for z in (0.315, 0.588, 0.861, 1.134):
+            _slab(part, "trim", 1.415, 0.995, z, 0.506, 0.066, 0.044, 0.009)
+        _slab(part, "secondary", 0.061, 0.012, 0.958, 0.659, 0.073, 0.142, 0.016)
+        part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.079, 0.094, 0.012)
+
+
+def _sofa(part):
+    red = "x_lounge_sofa_red"
+    seam = "x_lounge_sofa_red_back"
+    for x, y, w, d in [(0, 0, 2.30, 0.842), (1.5, 0.835, 0.795, 0.775)]:
+        _slab(
+            part, "rubber", x + 0.032, y + 0.025, 0, w - 0.064, d - 0.053, 0.11, 0.039
+        )
+        _slab(
+            part,
+            "x_lounge_sofa_base",
+            x + 0.006,
+            y + 0.005,
+            0.075,
+            w - 0.012,
+            d - 0.01,
+            0.215,
+            0.042,
+        )
+    for i in range(3):
+        x = 0.13 + i * 0.684
+        _slab(part, seam, x, 0, 0.249, 0.676, 0.219, 0.571, 0.043, 0.017)
+        _slab(part, red, x + 0.012, 0.114, 0.354, 0.65, 0.157, 0.442, 0.059, 0.028)
+        _slab(part, red, x, 0.229, 0.259, 0.676, 0.618, 0.179, 0.054, 0.038)
+    _slab(part, red, 1.498, 0.851, 0.259, 0.678, 0.737, 0.179, 0.055, 0.034)
+    for x, d in [(0, 0.826), (2.172, 1.50)]:
+        _slab(part, seam, x, 0, 0.163, 0.128, d, 0.457, 0.026)
+        _slab(part, red, x - 0.003, 0.018, 0.575, 0.134, d - 0.036, 0.067, 0.027)
+    # Woven accent pad resting upright against the long back.
+    _slab(
+        part,
+        "x_lounge_pale_blue",
+        0.192,
+        0.258,
+        0.422,
+        0.346,
+        0.122,
+        0.31,
+        0.038,
+        0.024,
+    )
+
+
+def _table(part, kind):
+    desk = kind == "desk"
+    bedside = kind == "bedside"
+    w, d, h = (
+        (1.39, 0.79, 0.742)
+        if desk
+        else ((0.63, 0.563, 0.469) if bedside else (1.50, 0.8, 0.48))
+    )
+    for x in (0.046, w - 0.148):
+        for y in (0.036, d - 0.148):
+            _slab(part, "trim", x, y, 0, 0.101, 0.105, h - 0.051, 0.014)
+    _slab(part, "secondary", 0.011, 0.014, h - 0.11, w - 0.022, d - 0.028, 0.079, 0.055)
+    _slab(part, "primary", 0, 0, h - 0.066, w, d, 0.084, 0.068, 0.022)
+    if bedside:
+        _slab(part, "wall", 0.037, 0.047, 0.045, w - 0.074, d - 0.10, h - 0.13, 0.03)
+        part.panel("trim", 0.105, 0.17, 0.423, 0.136, d - 0.065, d - 0.025, 0.027)
+        part.panel("emit_a@low", 0.168, 0.217, 0.11, 0.03, d - 0.035, d - 0.017, 0)
+        _plant(part, 0.412, 0.239, h + 0.018, 0.151)
+    elif desk:
+        _slab(part, "secondary", 0.419, 0.04, h + 0.018, 0.115, 0.128, 0.27, 0.012)
+        _screen(part, 0.072, 0.071, h + 0.179, 0.822, 0.428)
+        _slab(part, "trim", 0.178, 0.449, h + 0.014, 0.551, 0.21, 0.036, 0.031)
+        for i in range(3):
+            _slab(
+                part, "metal", 0.212, 0.472 + i * 0.054, h + 0.047, 0.469, 0.032, 0.011
+            )
+        _plant(part, 1.11, 0.187, h + 0.017, 0.145)
+        _slab(part, "trim", 0.94, 0.419, h + 0.018, 0.251, 0.289, 0.036, 0.017)
+        _slab(part, "scr_blue@low", 0.965, 0.44, h + 0.049, 0.201, 0.237, 0.012)
+    else:
+        _plant(part, 0.74, 0.357, h + 0.018, 0.15)
+        for x, y, slot in [
+            (0.216, 0.243, "x_lounge_mug_orange"),
+            (1.105, 0.52, "x_lounge_mug_grey"),
+        ]:
+            _slab(part, slot, x, y, h + 0.016, 0.128, 0.128, 0.139, 0.028)
+            _slab(
+                part, "soil", x + 0.016, y + 0.016, h + 0.15, 0.096, 0.096, 0.01, 0.016
+            )
+            _slab(
+                part, slot, x + 0.125, y + 0.038, h + 0.058, 0.041, 0.052, 0.067, 0.009
+            )
+
+
+def _screen(part, x, y, z, w, h, signal="emit_a@low", portrait=False, radar=False):
+    # Inset vector display, status channels and segmented telemetry. Material
+    # slots remain independent of the dashboard's paint and coating atlases.
+    def rect(slot, a, b, dx, dz, back, front, cut=0):
+        part.panel(slot, x + a * w, z + b * h, dx * w, dz * h, y + back, y + front, cut)
+
+    rect("trim", 0, 0, 1, 1, 0, 0.076, 0.045)
+    rect("secondary", 0.023, 0.034, 0.954, 0.932, 0.056, 0.091, 0.029)
+    rect(
+        "x_bridge_navyblue",
+        0.055,
+        0.081,
+        0.89,
+        0.839,
+        0.079,
+        0.098,
+        0 if portrait else 0.017,
+    )
+    rect(signal, 0.097, 0.806, 0.543, 0.044, 0.096, 0.106)
+    rect("emit_b@low", 0.763, 0.806, 0.113, 0.044, 0.096, 0.106)
+    if radar:
+        # An orbital fix and two offset contacts distinguish navigation from diagnostics.
+        for i in range(12):
+            angle = math.pi * i / 6
+            rect(
+                "trace." + str(i // 3),
+                0.492 + 0.204 * math.cos(angle),
+                0.444 + 0.237 * math.sin(angle),
+                0.031,
+                0.043,
+                0.096,
+                0.106,
+            )
+        rect("emit_b@low", 0.47, 0.399, 0.072, 0.109, 0.096, 0.106)
+        rect("scr_blue@mid", 0.607, 0.586, 0.026, 0.042, 0.096, 0.106)
+        for i in range(4):
+            rect(
+                "scr_blue@low",
+                0.107,
+                0.23 + 0.11 * i,
+                0.111 - i * 0.014,
+                0.031,
+                0.096,
+                0.106,
+            )
+            rect(signal, 0.777, 0.23 + 0.11 * i, 0.051 + i * 0.012, 0.031, 0.096, 0.106)
+    elif portrait:
+        for i, span in enumerate((0.61, 0.75, 0.37, 0.56, 0.68)):
+            rect(
+                "trace." + str(i % 4),
+                0.119,
+                0.154 + i * 0.102,
+                span,
+                0.031,
+                0.096,
+                0.106,
+            )
+        rect("scr_blue@low", 0.119, 0.656, 0.75, 0.067, 0.096, 0.106)
+    else:
+        for i, l in enumerate((0.28, 0.39, 0.21, 0.33, 0.45, 0.19)):
+            rect(
+                "trace." + str(i % 4), 0.106 + 0.062 * i, 0.198, 0.039, l, 0.096, 0.106
+            )
+        for i, span in enumerate((0.22, 0.31, 0.184, 0.265)):
+            rect("scr_blue@low", 0.569, 0.203 + i * 0.122, span, 0.043, 0.096, 0.106)
+
+
+def _console(part, variant):
+    single = variant == "utility_console"
+    w = 0.79 if single else 1.79
+    h = 0.52 if single else 0.702
+    screen_h = {
+        "utility_console": 0.323,
+        "wall_console_low": 0.316,
+        "wall_console": 0.561,
+    }[variant]
+    for x in (0.022, w - 0.225):
+        _slab(part, "trim", x, 0, 0, 0.203, 0.62, 0.094, 0.036)
+        _slab(part, "secondary", x + 0.005, 0.04, 0.073, 0.193, 0.425, h - 0.113, 0.043)
+        part.panel("primary", x + 0.007, 0.099, 0.188, h - 0.18, 0.432, 0.489, 0.03)
+        part.panel("emit_a@low", x + 0.058, 0.151, 0.087, 0.036, 0.475, 0.496, 0)
+    _slab(part, "dark", 0.074, 0, h - 0.211, w - 0.148, 0.399, 0.228, 0.043)
+    _slab(part, "primary", 0, 0.013, h - 0.093, w, 0.684, 0.115, 0.04)
+    _slab(part, "trim", 0.018, 0.017, h + 0.003, w - 0.036, 0.704, 0.059, 0.053)
+    n = 1 if single else 2
+    for i in range(n):
+        span = w / n
+        x = i * span
+        _slab(part, "metal", x + 0.215, 0.041, h + 0.028, 0.311, 0.122, 0.137, 0.021)
+        first = len(part.verts)
+        _screen(part, x + 0.027, 0.057, h + 0.084, span - 0.054, screen_h, radar=i == 1)
+        for index in range(first, len(part.verts)):
+            sx, sy, sz = part.verts[index]
+            part.verts[index] = (sx, sy - 0.18 * (sz - h - 0.084), sz)
+        _slab(
+            part,
+            "secondary",
+            x + 0.058,
+            0.215,
+            h + 0.058,
+            span - 0.116,
+            0.404,
+            0.047,
+            0.05,
+        )
+        _slab(
+            part,
+            "scr_blue@low",
+            x + 0.107,
+            0.251,
+            h + 0.099,
+            span * 0.445,
+            0.284,
+            0.021,
+            0.021,
+        )
+        for k in range(3):
+            _slab(
+                part,
+                "x_bridge_navyblue",
+                x + 0.132,
+                0.288 + 0.079 * k,
+                h + 0.116,
+                0.198 + 0.024 * k,
+                0.025,
+                0.009,
+            )
+        for k, slot in enumerate(("emit_b@low", "emit_a@low", "metal")):
+            _slab(
+                part,
+                slot,
+                x + span - 0.226,
+                0.289 + 0.094 * k,
+                h + 0.098,
+                0.109,
+                0.048,
+                0.027,
+                0.009,
+            )
+        part.panel("emit_a@low", x + 0.156, h - 0.057, 0.205, 0.034, 0.684, 0.712, 0)
+
+
+def _locker(part):
+    _slab(part, "secondary", 0, 0, 0, 0.807, 0.657, 1.71, 0.027)
+    _slab(part, "primary", 0.014, 0.009, 1.666, 0.778, 0.647, 0.055, 0.021)
+    for x in (0.017, 0.407):
+        part.panel("primary", x, 0.071, 0.377, 1.553, 0.624, 0.671, 0.029)
+        part.panel("trim", x + 0.051, 0.349, 0.275, 1.077, 0.66, 0.69, 0.024)
+        part.panel("secondary", x + 0.061, 0.392, 0.25, 0.971, 0.68, 0.70, 0.018)
+        part.panel("emit_a@low", x + 0.095, 1.257, 0.175, 0.045, 0.696, 0.706, 0)
+        part.panel("metal", x + 0.156, 0.638, 0.059, 0.231, 0.697, 0.72, 0.014)
+        for i in range(3):
+            part.panel(
+                "trim", x + 0.069, 0.134 + i * 0.05, 0.239, 0.023, 0.662, 0.675, 0
+            )
+
+
+def _fit(part, source):
+    """Fit the entire closed assembly into its original unrotated socket."""
+    lower = source["bounds_min"]
+    upper = source["bounds_max"]
+    axes = list(zip(*part.verts))
+    start = [min(values) for values in axes]
+    scale = [
+        (hi - lo) / (max(axis) - a)
+        for axis, a, lo, hi in zip(axes, start, lower, upper)
+    ]
+    part.verts = [
+        tuple(lo + (p - a) * s for p, a, lo, s in zip(pt, start, lower, scale))
+        for pt in part.verts
+    ]
+
+
+def furniture(Block):
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json"
+    )
+    sources = {row["id"]: row for row in json.loads(path.read_text())["pieces"]}
+    parts = []
+    for key, build, args in [
+        ("quarters.bed_single", _bed, (False,)),
+        ("quarters.bunk_bed", _bed, (True,)),
+        ("quarters.side_table_plant", _table, ("bedside",)),
+        ("quarters.desk_set", _table, ("desk",)),
+        (
+            "quarters.wall_screen_small",
+            _screen,
+            (0, 0, 0, 0.36, 1.35, "emit_a@low", True),
+        ),
+        ("quarters.locker_lit", _locker, ()),
+        ("lounge.sofa_l", _sofa, ()),
+        ("lounge.plant_tall", _plant, (0, 0, 0, 0.29)),
+        ("lounge.coffee_table", _table, ("coffee",)),
+        ("lounge.wall_screen_tall", _screen, (0, 0, 0, 0.62, 1.05, "emit_c@mid", True)),
+        ("workrooms.planter_row", _hydro, (False,)),
+        ("workrooms.grow_hood", _hydro, (True,)),
+        ("workrooms.utility_console", _console, ("utility_console",)),
+        ("bridge.wall_console", _console, ("wall_console",)),
+        ("bridge.wall_console_low", _console, ("wall_console_low",)),
+    ]:
+        part = Block("prop.props_" + key)
+        build(part, *args)
+        _fit(part, sources[part.name])
+        parts.append(part)
+    return parts

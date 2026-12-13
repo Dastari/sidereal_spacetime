@@ -4,6 +4,11 @@ import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { type Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
+import {
+  drawCapacity,
+  drawCountTabs,
+  drawSearchField,
+} from "./inventory-controls";
 
 export const galleryPages = [
   "Actions",
@@ -12,6 +17,7 @@ export const galleryPages = [
   "Frames",
   "Status",
   "World labels",
+  "Inventory",
 ] as const;
 
 /** Logical viewport geometry; DPR is owned solely by CanvasUI's texture transform. */
@@ -55,6 +61,8 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     amount = 0.62,
     text = "Wayfarer",
     clicks = 0;
+  let tab: "All" | "Tools" | "Supplies" = "All";
+  let query = "";
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
@@ -377,6 +385,77 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
                 example,
               );
             },
+          );
+        });
+      } else if (galleryPages[page] === "Inventory") {
+        const samples = [
+          { name: "Survey scanner", group: "Tools" },
+          { name: "Wrench", group: "Tools" },
+          { name: "Medkit", group: "Supplies" },
+        ];
+        const results = samples.filter((s) =>
+          s.name.toLowerCase().includes(query.toLowerCase()),
+        );
+        add(184, (r) => {
+          drawCountTabs(
+            ui,
+            "gallery-filter",
+            { ...r, h: 48 },
+            [
+              { label: "All", glyph: "grid", count: results.length },
+              {
+                label: "Tools",
+                glyph: "repair",
+                count: results.filter((s) => s.group === "Tools").length,
+              },
+              {
+                label: "Supplies",
+                glyph: "medkit",
+                count: results.filter((s) => s.group === "Supplies").length,
+              },
+            ],
+            tab,
+            (value) => {
+              tab = value;
+              change();
+            },
+          );
+          drawSearchField(
+            ui,
+            "gallery-search",
+            "Search items",
+            query,
+            { ...r, y: r.y + 56, h: 32 },
+            (value) => {
+              query = value;
+              change();
+            },
+          );
+          const matches = results.filter(
+            (s) => tab === "All" || s.group === tab,
+          );
+          if (!matches.length)
+            ui.text(
+              "No matching items",
+              r.x,
+              r.y + 100,
+              14,
+              palette.muted,
+              r.w,
+            );
+          matches.forEach((s, i) =>
+            ui.text(s.name, r.x, r.y + 100 + 24 * i, 15, palette.text, r.w),
+          );
+        });
+        add(98, (r) => {
+          drawCapacity(ui, { ...r, h: 30 }, "Slots", 14, 32);
+          drawCapacity(
+            ui,
+            { ...r, y: r.y + 48, h: 30 },
+            "Carry",
+            29,
+            32,
+            " kg",
           );
         });
       } else {
