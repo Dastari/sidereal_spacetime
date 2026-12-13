@@ -158,6 +158,18 @@ async function walk(point: readonly [number, number]) {
   ))
     await walkNative(c, ...p);
 }
+async function walkToStorage(object: string) {
+  // Edit reach is measured from the whole furnishing. Storage reach and
+  // line of sight are checked against one specific server-selected socket.
+  const visit = [...c.db.ownConstructionLocation.iter()][0]!;
+  const scope = sql(
+    "SELECT container_id,access_x,access_y FROM inventory_container_scope WHERE placed_object_id = " +
+      quote(`${actor().shipId}:${visit.deckId}:${object}`),
+  )[0];
+  assert(scope, "storage has a bound access point");
+  await walk([Number(scope[1]), Number(scope[2])]);
+  return scope[0];
+}
 function approach(id: string, proposal = overlays()) {
   const o = prefabShipObjects(prefab, catalog, overlays()).find(
       (r) => r.sourceId === id,
@@ -268,7 +280,6 @@ try {
       ),
     );
     const cargo = "Cargo_crate_small_white";
-    await walk(approach(cargo));
     const beforeStockRevision = physics().revision;
     operator(
       "operator_stock_ship_cargo",
@@ -280,10 +291,14 @@ try {
       "Smoke preserved cargo",
       JSON.stringify(["compact-pistol"]),
     );
+    const stockedRootId = await walkToStorage(cargo);
     await wait(
       () =>
         [...c.db.ownReachableCargoItems.iter()].some(
-          (i) => i.definitionId === "compact-pistol",
+          (i) =>
+            i.containerId === stockedRootId &&
+            i.definitionId === "compact-pistol" &&
+            i.quantity === 1,
         ),
       "stocked cargo view",
     );
@@ -293,8 +308,8 @@ try {
         physics().status === "ready",
       "stocked cargo flight compiler",
     );
-    const container = [...c.db.ownReachableCargoContainers.iter()].find((r) =>
-        r.placedObjectId.endsWith(":" + cargo),
+    const container = [...c.db.ownReachableCargoContainers.iter()].find(
+        (r) => r.id === stockedRootId && r.placedObjectId.endsWith(":" + cargo),
       )!,
       items = [...c.db.ownReachableCargoItems.iter()]
         .filter((i) => i.containerId === container.id)
@@ -451,23 +466,17 @@ try {
         expectedRevision: instance().furnishingRevision,
       }),
     );
-    const empty = "Cargo_crate_yellow",
-      visit = [...c.db.ownConstructionLocation.iter()][0]!;
-    const emptyScope = sql(
-      "SELECT container_id,access_x,access_y FROM inventory_container_scope WHERE placed_object_id = " +
-        quote(`${actor().shipId}:${visit.deckId}:${empty}`),
-    )[0];
-    assert(emptyScope);
-    await walk([Number(emptyScope[1]), Number(emptyScope[2])]);
+    const empty = "Cargo_crate_yellow";
+    const emptyRootId = await walkToStorage(empty);
     await wait(
       () =>
         [...c.db.ownReachableCargoContainers.iter()].some(
-          (r) => r.id === emptyScope[0],
+          (r) => r.id === emptyRootId,
         ),
       "empty storage admitted view",
     );
     const emptyRoot = [...c.db.ownReachableCargoContainers.iter()].find(
-      (r) => r.id === emptyScope[0],
+      (r) => r.id === emptyRootId,
     )!;
     const rootBefore = sql(
       "SELECT id, ship_id, parent_item_id, amount_litres FROM inventory_container WHERE id = " +
