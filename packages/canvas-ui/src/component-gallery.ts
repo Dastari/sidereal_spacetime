@@ -23,7 +23,12 @@ import {
   drawReadout,
   drawResourceMeter,
   drawStages,
+  drawGlassMediaFrame,
+  drawGlassCard,
+  drawGlassTabBar,
 } from "./glass-controls";
+import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
+import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawEvaReserves } from "./eva-reserves";
@@ -47,6 +52,7 @@ export const galleryPages = [
   "World labels",
   "Ship HUD",
   "Inventory",
+  "Media & Focus",
   "Placement",
 ] as const;
 
@@ -117,6 +123,9 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   let reviewed = 4,
     showNotice = true,
     heading = 15;
+  let mediaSample: GlassMediaStatus = "ready";
+  let glassTab: "overview" | "loadout" | "locked" = "overview";
+  let selectedCard = "gallery-card-ready";
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
@@ -1128,6 +1137,223 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               input: { value: sampleQuantity, change: update, maxLength: 2 },
             },
           );
+        });
+      } else if (galleryPages[page] === "Media & Focus") {
+        const previewHook: GlassMediaSource = {
+          status: mediaSample,
+          alt: "Modular hull silhouette preview",
+          fallback: mediaSample === "error" ? "!" : "—",
+          statusLabel:
+            mediaSample === "pending"
+              ? "Loading"
+              : mediaSample === "error"
+                ? "Unavailable"
+                : undefined,
+          draw: (targetUi, rect, ctx) => {
+            const c = targetUi.ctx;
+            c.fillStyle = uiTheme.colors.input;
+            c.fillRect(rect.x, rect.y, rect.w, rect.h);
+            const cx = rect.x + rect.w / 2;
+            const cy = rect.y + rect.h / 2;
+            const rx = Math.max(6, rect.w * 0.34);
+            const ry = Math.max(6, rect.h * 0.3);
+            c.strokeStyle = ctx.tone;
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(cx, cy - ry);
+            c.lineTo(cx + rx, cy + ry * 0.65);
+            c.lineTo(cx, cy + ry * 0.25);
+            c.lineTo(cx - rx, cy + ry * 0.65);
+            c.closePath();
+            c.stroke();
+          },
+        };
+        add(156, (r) => {
+          drawGlassMediaFrame(
+            ui,
+            { x: r.x, y: r.y, w: r.w, h: 112 },
+            previewHook,
+            {
+              title: "Preview hook",
+              badge: mediaSample.toUpperCase(),
+              strong: true,
+              phase: 1,
+            },
+          );
+          const states: readonly GlassMediaStatus[] = [
+            "ready",
+            "pending",
+            "error",
+            "empty",
+          ];
+          const buttons = grid(
+            { x: r.x, y: r.y + 118, w: r.w, h: 32 },
+            4,
+            4,
+            4,
+          );
+          states.forEach((status, i) => {
+            ui.button(
+              `gallery-media-${status}`,
+              status[0].toUpperCase() + status.slice(1),
+              buttons[i],
+              () => {
+                mediaSample = status;
+                message = `Preview media state: ${status}.`;
+                change();
+              },
+              { variant: "ghost", selected: mediaSample === status },
+            );
+          });
+        });
+        add(156, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Accessible tab bar & icon hooks",
+            r.x + 10,
+            r.y + 10,
+            14,
+            palette.muted,
+            r.w - 20,
+          );
+          drawGlassTabBar(
+            ui,
+            "gallery-glass-tab",
+            { x: r.x + 10, y: r.y + 34, w: r.w - 20, h: 36 },
+            [
+              {
+                id: "overview",
+                label: "Overview",
+                compactLabel: "Info",
+                icon: {
+                  draw: (u, box, c) =>
+                    drawHudIcon(u, box, "scan", { color: c.tone }),
+                },
+              },
+              {
+                id: "loadout",
+                label: "Loadout",
+                compactLabel: "Gear",
+                icon: {
+                  draw: (u, box, c) =>
+                    drawHudIcon(u, box, "gear", { color: c.tone }),
+                },
+              },
+              {
+                id: "locked",
+                label: "Locked",
+                compactLabel: "Lock",
+                disabled: true,
+                icon: { status: "error", fallback: "!" },
+              },
+            ],
+            glassTab,
+            (next) => {
+              glassTab = next;
+              message = `Glass tab selected: ${next}.`;
+              change();
+            },
+          );
+          ui.button(
+            "gallery-icon-action",
+            "Icon button",
+            { x: r.x + 10, y: r.y + 80, w: Math.min(r.w - 20, 176), h: 34 },
+            example,
+            {
+              variant: "secondary",
+              icon: {
+                draw: (u, box, c) =>
+                  drawHudIcon(u, box, "shield", { color: c.tone }),
+              },
+            },
+          );
+          ui.button(
+            "gallery-icon-disabled",
+            "Disabled",
+            { x: r.x + 10, y: r.y + 118, w: Math.min(r.w - 20, 176), h: 30 },
+            example,
+            {
+              variant: "ghost",
+              disabled: true,
+              icon: { status: "pending", statusLabel: "Wait" },
+            },
+          );
+        });
+        add(156, (r) => {
+          const cards = grid(r, 2, 4, 8);
+          const cardSpecs: {
+            id: string;
+            title: string;
+            subtitle: string;
+            badge?: string;
+            disabled?: boolean;
+            pending?: boolean;
+            media: GlassMediaSource;
+          }[] = [
+            {
+              id: "gallery-card-ready",
+              title: "Ready preview",
+              subtitle: "Hook + focus ring",
+              badge: "OK",
+              media: {
+                draw: (u, box, c) =>
+                  drawHudIcon(u, box, "bolt", { color: c.tone }),
+              },
+            },
+            {
+              id: "gallery-card-pending",
+              title: "Pending asset",
+              subtitle: "Loading state",
+              pending: true,
+              media: { status: "pending", statusLabel: "Loading" },
+            },
+            {
+              id: "gallery-card-error",
+              title: "Missing asset",
+              subtitle: "Safe fallback",
+              media: { status: "error", fallback: "!", statusLabel: "Error" },
+            },
+            {
+              id: "gallery-card-disabled",
+              title: "Locked slot",
+              subtitle: "Focus skipped",
+              disabled: true,
+              media: { status: "empty", fallback: "—" },
+            },
+          ];
+          const focusItems: GlassFocusItem[] = cardSpecs.map((spec, idx) => ({
+            id: spec.id,
+            rect: cards[idx],
+            disabled: spec.disabled || spec.pending,
+            label: spec.title,
+          }));
+          const ring = createGlassFocusRing(
+            ui,
+            () => focusItems,
+            (target) => {
+              message = `Focused card: ${target.label ?? target.id}.`;
+              change();
+            },
+            { orientation: "grid" },
+          );
+          cardSpecs.forEach((spec, idx) => {
+            drawGlassCard(ui, spec.id, cards[idx], {
+              title: spec.title,
+              subtitle: spec.subtitle,
+              badge: spec.badge,
+              disabled: spec.disabled,
+              pending: spec.pending,
+              selected: selectedCard === spec.id,
+              media: spec.media,
+              grid: ring,
+              phase: 1,
+              onActivate: () => {
+                selectedCard = spec.id;
+                message = `Activated ${spec.title}.`;
+                change();
+              },
+            });
+          });
         });
       } else {
         for (const [label, color] of [

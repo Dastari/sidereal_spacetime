@@ -7,6 +7,8 @@ import {
   drawStepper,
   drawNotice,
   drawBearing,
+  drawGlassCard,
+  drawGlassTabBar,
 } from "./glass-controls";
 import { CanvasUI } from "./toolkit";
 
@@ -330,5 +332,96 @@ it("overflowing service rows remain reachable in a small window and shrink when 
   draw();
   expect(next()).toBeUndefined();
   expect(ui.hits.some((h) => h.id === "row-0")).toBe(true);
+  ui.dispose();
+});
+
+it("buttons, toggles, sliders and glass cards honor opt-in icon hooks, narrow layouts and disabled states", () => {
+  const { ui } = fixture();
+  const iconHook = vi.fn();
+  const onClick = vi.fn();
+  const onToggle = vi.fn();
+  const onSlide = vi.fn();
+
+  ui.hits = [];
+  // Narrow icon button (40 px) draws icon cleanly and stays actionable.
+  ui.button(
+    "narrow-icon",
+    "Long label",
+    { x: 8, y: 8, w: 40, h: 36 },
+    onClick,
+    {
+      icon: iconHook,
+    },
+  );
+  expect(iconHook).toHaveBeenCalledOnce();
+  ui.hits.find((h) => h.id === "narrow-icon")!.action!();
+  expect(onClick).toHaveBeenCalledOnce();
+
+  // Disabled toggle & slider suppress mutations.
+  ui.toggle(
+    "dis-toggle",
+    "Maglock",
+    false,
+    { x: 8, y: 52, w: 180, h: 34 },
+    onToggle,
+    {
+      disabled: true,
+    },
+  );
+  ui.hits.find((h) => h.id === "dis-toggle")!.action!();
+  expect(onToggle).not.toHaveBeenCalled();
+
+  ui.slider(
+    "dis-slider",
+    "Gain",
+    0.5,
+    { x: 8, y: 92, w: 180, h: 52 },
+    onSlide,
+    undefined,
+    {
+      disabled: true,
+    },
+  );
+  expect(ui.hits.find((h) => h.id === "dis-slider")!.change).toBeUndefined();
+  expect(ui.hits.find((h) => h.id === "dis-slider")!.disabled).toBe(true);
+
+  // Narrow stacked glass card with pending/error media and disabled guard.
+  const cardAct = vi.fn();
+  const status = drawGlassCard(
+    ui,
+    "narrow-card",
+    { x: 8, y: 150, w: 120, h: 100 },
+    {
+      title: "Long card title",
+      subtitle: "Sub",
+      media: { status: "error", fallback: "!" },
+      disabled: true,
+      onActivate: cardAct,
+    },
+  );
+  expect(status).toBe("error");
+  ui.hits.find((h) => h.id === "narrow-card")!.action!();
+  expect(cardAct).not.toHaveBeenCalled();
+
+  // Compact tab bar uses compact labels without overlapping hits.
+  const onTab = vi.fn();
+  drawGlassTabBar(
+    ui,
+    "narrow-tabs",
+    { x: 140, y: 150, w: 180, h: 32 },
+    [
+      { id: "a", label: "Overview", compactLabel: "Info" },
+      { id: "b", label: "Settings", compactLabel: "Cfg", disabled: true },
+    ],
+    "a",
+    onTab,
+  );
+  const tabHits = ui.hits.filter((h) => h.id.startsWith("narrow-tabs-"));
+  expect(tabHits).toHaveLength(2);
+  expect(tabHits[0].rect.x + tabHits[0].rect.w).toBeLessThanOrEqual(
+    tabHits[1].rect.x,
+  );
+  tabHits[1].action!();
+  expect(onTab).not.toHaveBeenCalled();
   ui.dispose();
 });
