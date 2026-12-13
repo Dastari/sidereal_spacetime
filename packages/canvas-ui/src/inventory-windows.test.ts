@@ -8,7 +8,14 @@ import {
   inventoryIconUrl,
   type InventoryState,
 } from "./inventory";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  characterEquipmentFromInventory,
+  INVENTORY_DEFINITIONS,
+} from "@sidereal/content/inventory";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { crewStudyEquipment } from "@sidereal/content/crew-study";
+import gearIcons from "./crew-inventory-icons.json";
 import iconCrops from "./inventory-icon-bounds.json";
 import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => vi.unstubAllGlobals());
@@ -913,7 +920,41 @@ test("older wardrobe pins reconstruct published URLs without replacing explicit 
   }
 });
 
-test("EVA slots draw distinct silhouettes immediately and load authored layers on the requesting HUD", () => {
+test("the wearable sheet covers every mapped fitting and ships its matching WebP", () => {
+  const ids = INVENTORY_DEFINITIONS.filter((d) => {
+    const slot = d.equipSlot;
+    if (!slot || slot === "hand") return false;
+    const id = characterEquipmentFromInventory([
+      { definitionId: d.id, equipmentSlot: slot },
+    ])[slot];
+    return !!id && !!crewStudyEquipment(slot, id);
+  }).map((d) => d.id);
+  expect(gearIcons.cells["field-pack"]).toBe(
+    gearIcons.cells["crew-engineer-back"],
+  );
+  expect(Object.keys(gearIcons.cells).sort()).toEqual(ids.sort());
+  const bytes = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + gearIcons.url.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  expect(gearIcons.url).toContain(digest);
+  expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8X");
+  const width = bytes.readUIntLE(24, 3) + 1,
+    height = bytes.readUIntLE(27, 3) + 1;
+  const indices = new Set(Object.values(gearIcons.cells));
+  expect(width).toBe(gearIcons.columns * gearIcons.size);
+  expect(height).toBe(
+    Math.ceil(indices.size / gearIcons.columns) * gearIcons.size,
+  );
+  expect([...indices].sort((a, b) => a - b)).toEqual(
+    Array.from({ length: indices.size }, (_, i) => i),
+  );
+});
+
+test("one wearable sheet per HUD keeps EVA slots distinct through loading and remount", () => {
   const { ui } = fixture();
   const second = fixture().ui;
   const requested: Icon[] = [];
@@ -945,32 +986,40 @@ test("EVA slots draw distinct silhouettes immediately and load authored layers o
   });
   expect(new Set(silhouettes).size).toBe(4);
   expect(draw).not.toHaveBeenCalled();
-  expect(requested).toHaveLength(6);
+  expect(requested).toHaveLength(1);
   drawInventoryIcon(second, pieces[0], r);
   const other = requested.pop()!;
   other.onload();
   expect(remount).toHaveBeenCalledOnce();
   expect(invalidate).not.toHaveBeenCalled();
-  for (const image of requested) {
-    image.complete = true;
-    image.naturalWidth = 256;
-    image.onload();
-  }
-  expect(invalidate).toHaveBeenCalledTimes(6);
-  for (const part of pieces) drawInventoryIcon(ui, part, r);
-  expect(requested).toHaveLength(6);
-  expect(draw.mock.calls.map(([image]) => image.src.split("/").pop())).toEqual([
-    "suit-pack.png?revision=r001",
-    "uniform-engineering.png?revision=r001",
-    "suit-body.png?revision=r001",
-    "suit-helmet.png?revision=r001",
-    "legacy-helmet-explorer-visor.png?revision=r002",
-    "suit-boots.png?revision=r001",
-  ]);
-  // A failed visor download must never leave a featureless white shell.
-  requested.find((image) =>
-    image.src.includes("explorer-visor"),
-  )!.naturalWidth = 0;
+  const atlas = requested[0];
+  expect(atlas.src).toBe(gearIcons.url);
+  atlas.complete = true;
+  atlas.naturalWidth = gearIcons.columns * gearIcons.size;
+  atlas.onload();
+  expect(invalidate).toHaveBeenCalledOnce();
+  for (const d of pieces) drawInventoryIcon(ui, d, r);
+  expect(requested).toHaveLength(1);
+  expect(draw).toHaveBeenCalledTimes(4);
+  const crops = draw.mock.calls.map(([image, x, y, w, h]) => {
+    expect(image).toBe(atlas);
+    expect(w).toBe(gearIcons.size);
+    expect(h).toBe(gearIcons.size);
+    return (y * gearIcons.columns + x) / gearIcons.size;
+  });
+  expect(new Set(crops).size).toBe(4);
+  expect(crops).toEqual(
+    pieces.map((d) => gearIcons.cells[d.id as keyof typeof gearIcons.cells]),
+  );
+  const custom = "/assets/crew/custom.png?revision=7";
+  drawInventoryIcon(ui, { ...pieces[2], iconUrl: custom }, r);
+  expect(requested.at(-1)?.src).toBe(custom);
+  const legacy = INVENTORY_DEFINITIONS.find(
+    (d) => d.id === "crew-legacy-helmet-standard-helmet",
+  )!;
+  drawInventoryIcon(ui, legacy, r);
+  expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
+  atlas.naturalWidth = 0;
   draw.mockClear();
   move.mockClear();
   drawInventoryIcon(ui, pieces[2], r);

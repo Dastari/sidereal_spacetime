@@ -9,6 +9,7 @@ import {
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
+import gearIcons from "./crew-inventory-icons.json";
 import iconCrops from "./inventory-icon-bounds.json";
 import {
   characterComponentImageUrl,
@@ -22,6 +23,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawAppearanceIcon } from "./appearance-icons";
 import {
+  INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
@@ -221,46 +223,50 @@ function requestIcon(ui: CanvasUI, key: string) {
   return bitmap;
 }
 
-// The r001 suit renders are isolated pieces. Pair the harness with a body
-// silhouette and fit the Explorer visor to its shell. Keep authored overrides.
-const helmet = crewWardrobeIconUrl("suit-helmet");
-const harness = crewWardrobeIconUrl("suit-body");
-const visor = characterComponentImageUrl("legacy-helmet-explorer-visor");
-const undersuit = crewWardrobeIconUrl("uniform-engineering");
+// Different garments can share a legacy icon. Match by definition and
+// preserve any explicitly pinned override from the item presentation source.
+const gearCells: Readonly<Record<string, number>> = gearIcons.cells;
+const garments = new Map<
+  string,
+  { source?: string; bounds: readonly number[] }
+>();
+for (const d of INVENTORY_DEFINITIONS) {
+  if (!Object.hasOwn(gearCells, d.id)) continue;
+  const cell = gearCells[d.id],
+    { columns, size } = gearIcons;
+  const x = (cell % columns) * size,
+    y = Math.floor(cell / columns) * size;
+  garments.set(d.id, { source: d.iconUrl, bounds: [x, y, x + size, y + size] });
+}
 
-/** Published transparent renders of the actual equipment source; vector fallback while loading. */
+/** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
 function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
   if (r.w <= 0 || r.h <= 0) return;
-  const key = inventoryIconUrl(d);
+  const garment = garments.get(d.id);
+  const crop =
+    garment && (!d.iconUrl || d.iconUrl === garment.source)
+      ? garment.bounds
+      : undefined;
+  const key = crop ? gearIcons.url : inventoryIconUrl(d);
   const bitmap = requestIcon(ui, key);
-  const layer =
-    key === helmet ? visor : key === harness ? undersuit : undefined;
-  const extra = layer ? requestIcon(ui, layer) : undefined;
   if (
     d.equipSlot &&
     d.equipSlot !== "hand" &&
-    (!bitmap.complete ||
-      !bitmap.naturalWidth ||
-      (extra && (!extra.complete || !extra.naturalWidth)))
+    (!bitmap.complete || !bitmap.naturalWidth)
   ) {
     drawAppearanceIcon(ui, r, d.equipSlot);
     return;
   }
   if (bitmap.complete && bitmap.naturalWidth) {
-    const [sx, sy, ex, ey] = iconBounds[key] ?? [
-      0,
-      0,
-      bitmap.naturalWidth,
-      bitmap.naturalHeight,
-    ];
-    const bounds = layer && extra?.naturalWidth ? iconBounds[layer] : undefined;
-    const sw = key === harness && bounds ? bounds[2] - bounds[0] : ex - sx,
-      sh = key === harness && bounds ? bounds[3] - bounds[1] : ey - sy;
+    const [sx, sy, ex, ey] = crop ??
+      iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
+    const sw = ex - sx,
+      sh = ey - sy;
     const angle = iconAngle(d, r, sw, sh);
     const cosine = Math.abs(Math.cos(angle)),
       sine = Math.abs(Math.sin(angle));
     const scale =
-      0.88 *
+      (crop ? 0.96 : 0.88) *
       Math.min(
         r.w / (cosine * sw + sine * sh),
         r.h / (sine * sw + cosine * sh),
@@ -275,29 +281,7 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
     ui.ctx.imageSmoothingQuality = "high";
     ui.ctx.scale(scale, scale);
     ui.ctx.translate(-sw / 2, -sh / 2);
-    // Registration is in cropped r001 image pixels, independent of UI scale.
-    if (bounds && extra && key === harness) {
-      ui.ctx.drawImage(extra, bounds[0], bounds[1], sw, sh, 0, 0, sw, sh);
-      ui.ctx.drawImage(bitmap, sx, sy, ex - sx, ey - sy, 35, 10, 82, 74);
-    } else {
-      ui.ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
-      if (bounds && extra && key === helmet) {
-        // The separate r002 visor render faces the opposite three-quarter view.
-        const [left, top, right, bottom] = bounds;
-        ui.ctx.scale(-1, 1);
-        ui.ctx.drawImage(
-          extra,
-          left,
-          top,
-          right - left,
-          bottom - top,
-          -146,
-          61,
-          93,
-          90,
-        );
-      }
-    }
+    ui.ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
     ui.ctx.restore();
     return;
   }
