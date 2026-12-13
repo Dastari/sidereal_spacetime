@@ -5,7 +5,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
   canopyUV,
+  coatingUV,
   fittingUV,
+  liningUV,
   orbitalSurface,
   panelUV,
 } from "./orbital-surface";
@@ -116,4 +118,32 @@ it("keeps metre-scale, mirrored and off-centre furniture off neighbouring coatin
   expect(uv.every((v) => v >= 32 / 512 && v <= 96 / 512)).toBe(true);
   expect((uv[2] - uv[0]) / (uv[1] - uv[3])).toBe(1.75);
   expect(fittingUV([])).toEqual([]);
+});
+
+it("keeps both cabin finishes isolated from outside faces of one shared material", () => {
+  const uv = [0, 0, 1, 1, 0, 0, 1, 1];
+  const pos = [0, 0, 0.2, 1, 1, 0.2, 0, 0, -0.2, 1, 1, -0.2];
+  const cells = new Set<number>();
+  for (let i = -20; i < 20; i++) {
+    const m = [
+      [1, 0, 0, i],
+      [0, 1, 0, 1],
+      [0, 0, 1, 0],
+    ];
+    const outer = panelUV(uv, m),
+      mixed = liningUV(uv, pos, m, true);
+    const tile = (coords: number[], offset: number) =>
+      Math.floor(coords[offset] * 4) + 4 * Math.floor(coords[offset + 1] * 4);
+    expect([11, 15]).not.toContain(tile(outer, 0));
+    for (const piece of ["hull.straight.a", "belt.navy", "belt.exchanger"]) {
+      expect(coatingUV(piece, "primary", uv, pos, m)).toEqual(mixed);
+      expect(coatingUV(piece, "accent", uv, pos, m)).toEqual(outer);
+    }
+    expect(mixed.slice(4)).toEqual(outer.slice(4));
+    expect(tile(mixed, 0)).toBe(tile(mixed, 2));
+    cells.add(tile(mixed, 0));
+    const partition = liningUV(uv, pos, m, false);
+    expect(partition.slice(0, 4)).toEqual(partition.slice(4));
+  }
+  expect(cells).toEqual(new Set([11, 15]));
 });

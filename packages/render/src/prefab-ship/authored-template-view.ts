@@ -64,14 +64,9 @@ import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
-import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
+import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
-import {
-  canopyUV,
-  fittingUV,
-  orbitalSurface,
-  panelUV,
-} from "./orbital-surface";
+import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
 const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
@@ -491,16 +486,13 @@ export async function buildAuthoredTemplateView(
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,
-                  // Use the plain centre of atlas cell zero for small service
-                  // fittings. A hull-sized vent stamp obscures the cable colours.
-                  uvs:
-                    materialName === "glass_canopy"
-                      ? canopyUV(geometry.positions, row.matrix)
-                      : /^(utility|reactor|prop|access|medical|post)\./.test(
-                            row.piece,
-                          )
-                        ? fittingUV(geometry.uvs)
-                        : panelUV(geometry.uvs, row.matrix),
+                  uvs: coatingUV(
+                    row.piece,
+                    materialName,
+                    geometry.uvs,
+                    geometry.positions,
+                    row.matrix,
+                  ),
                 };
               }
               const modifier = byObject.get(row.object);
@@ -757,6 +749,27 @@ export async function buildAuthoredTemplateView(
           ) {
             material.emissiveColor.set(0.01, 0.06, 0.18);
             material.albedoColor.set(0.018, 0.088, 0.23);
+          }
+          if (review) {
+            const dye = berthDye(
+              material.name,
+              SHIP_THEMES[theme].slots.emit_a.colour,
+            );
+            if (dye) {
+              const mapping =
+                review.paintMapping?.get(material.name) ??
+                review.paintMapping?.get("fabric_blue");
+              const colour =
+                mapping === "original"
+                  ? kit.palette[material.name].colour
+                  : mapping
+                    ? (review.colours[theme]?.[mapping] ??
+                      SHIP_THEMES[theme].slots[mapping].colour)
+                    : dye;
+              material.albedoColor = Color3.FromArray(colour);
+              material.roughness = 0.88;
+              material.metallic = 0;
+            }
           }
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {

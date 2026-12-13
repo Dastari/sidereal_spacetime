@@ -90,11 +90,67 @@ def _hydro(part, hood):
         _slab(part, "primary", 0.026, -0.016, 0.928, w - 0.052, 0.39, 0.056, 0.061)
 
 
+def _quilt(part, z, bunk):
+    """Closed cross sections. Sew the markings into the cover so they follow its drape."""
+    cloth = "fabric_blue" if bunk else "x_lounge_can_red"
+    binding = "x_quarters_blue_fold" if bunk else "fabric_white"
+    # X, height at the crown, colour of the band ending here. The medical
+    # cross sits on a level centre, clear of the two compressed channels.
+    sections = [
+        (0.379, 0.490, binding),
+        (0.408, 0.528, binding),
+        (0.527, 0.532, binding),
+        (0.551, 0.514, binding),
+        (0.561, 0.482, cloth),
+        (0.608, 0.508, cloth),
+        (0.782, 0.507, cloth),
+        (0.811, 0.482, cloth),
+        (0.846, 0.506, cloth),
+    ]
+    if bunk:
+        sections.extend([(1.067, 0.511, cloth), (1.10, 0.488, cloth), (1.13, 0.51, cloth)])
+    sections.extend([
+        (1.372, 0.506, cloth),
+        (1.409, 0.482, cloth),
+        (1.445, 0.507, cloth),
+        (1.566, 0.508, cloth),
+        (1.593, 0.508, "fabric_white"),
+        (1.616, 0.508, cloth),
+        (1.691, 0.503, "fabric_white"),
+        (1.739, 0.497, cloth),
+        (1.771, 0.456, cloth),
+    ])
+    previous = None
+    for x, top, slot in sections:
+        # Let the leading edge hang over the mattress. Roll both long
+        # edges inward along the seam and tuck the ends under the caps.
+        hem = 0.333 if x > 0.56 else 0.386
+        ring = []
+        for y, h in [
+            (0.008, hem), (0.992, hem),
+            (0.992, top - 0.053), (0.946, top - 0.009),
+            (0.882, top), (0.118, top),
+            (0.054, top - 0.009), (0.008, top - 0.053),
+        ]:
+            ring.append(len(part.verts))
+            part.verts.append((x, y, h + z))
+        if previous is None:
+            part.faces.append(ring[::-1])
+            part.slots.append(slot)
+        else:
+            for i in range(len(ring)):
+                part.faces.append([previous[i - 1], previous[i], ring[i], ring[i - 1]])
+                part.slots.append(binding if bunk and slot == cloth and i in (4, 6) else slot)
+        previous = ring
+    part.faces.append(ring)
+    part.slots.append(cloth)
+
+
 def _bed(part, bunk):
     w = 2.0
     for level in range(2 if bunk else 1):
         z = level * 1.012
-        _slab(part, "secondary", 0.005, 0, z + 0.074, w - 0.01, 1, 0.189, 0.045)
+        _slab(part, "secondary", 0.005, 0, z + 0.074, w - 0.01, 1, 0.189, 0.045, 0)
         _slab(part, "primary", 0.019, 0.015, z + 0.19, 1.962, 0.97, 0.119, 0.057, 0.02)
         _slab(
             part,
@@ -108,63 +164,25 @@ def _bed(part, bunk):
             0.061,
             0.033,
         )
-        # Fitted blanket, wide rolled cuff and a separate pillow at the foot-opposite end.
-        _slab(
-            part,
-            "fabric_blue" if bunk else "x_lounge_can_red",
-            0.398,
-            0.009,
-            z + 0.348,
-            1.43,
-            0.979,
-            0.151,
-            0.058,
-            0.032,
-        )
-        _slab(
-            part,
-            "x_quarters_blue_fold" if bunk else "fabric_white",
-            0.382,
-            0.005,
-            z + 0.399,
-            0.186,
-            0.99,
-            0.125,
-            0.032,
-            0.019,
-        )
-        _slab(
-            part,
-            "fabric_white",
-            0.07,
-            0.133,
-            z + 0.393,
-            0.308,
-            0.746,
-            0.149,
-            0.076,
-            0.039,
-        )
+        _quilt(part, z, bunk)
+        # A piped pillow with a pinched hem and raised centre.
+        _slab(part, "x_quarters_mattress", 0.071, 0.107, z + 0.416, 0.31, 0.786, 0.055, 0.052)
+        _slab(part, "fabric_white", 0.075, 0.121, z + 0.462, 0.302, 0.758, 0.088, 0.07, 0.049)
         for y in (0.062, 0.821):
-            _slab(part, "metal", 1.826, y, z + 0.208, 0.15, 0.122, 0.246, 0.024)
+            _slab(part, "metal", 1.826, y, z + 0.208, 0.15, 0.122, 0.246, 0.024, 0)
         part.panel("trim", 0.185, z + 0.102, 1.615, 0.107, 0.973, 1.012, 0.018)
-        # Folded binding and double-stitched selvedge sit on the actual
-        # cover. Keep the seam ends inboard of its rounded corners.
-        piping = "x_quarters_blue_fold" if bunk else "accent"
-        for y in (0.091, 0.883):
-            _slab(part, piping, 0.565, y, z + 0.496, 1.126, 0.022, 0.008)
-        for x, width in ((1.573, 0.024), (1.619, 0.085)):
-            _slab(part, "fabric_white", x, 0.051, z + 0.497, width, 0.887, 0.008)
         # Two shallow drawers leave the ladder, foot sockets and pillow clear.
         for x in (0.16, 0.791):
-            part.panel("dark", x, z + 0.067, 0.629, 0.198, 0.975, 1.016, 0.021)
+            part.panel("dark", x, z + 0.067, 0.629, 0.198, 0.975, 1.016, 0)
             part.panel("primary", x + 0.019, z + 0.085, 0.589, 0.16, 1.013, 1.034, 0.016)
-            part.panel("trim", x + 0.181, z + 0.152, 0.265, 0.059, 1.033, 1.045, 0)
+            part.panel("trim", x + 0.181, z + 0.152, 0.265, 0.074, 1.033, 1.045, 0)
             part.panel("metal", x + 0.196, z + 0.186, 0.235, 0.021, 1.043, 1.055, 0)
+            part.panel("secondary", x + 0.051, z + 0.118, 0.066, 0.084, 1.033, 1.042, 0)
+            part.panel("emit_b@low", x + 0.065, z + 0.137, 0.038, 0.041, 1.041, 1.048, 0)
         # Raised end armour with a recessed access light and dark bumper.
         for x in (0.0, 1.758):
             _slab(part, "primary", x, 0.026, z + 0.181, 0.242, 0.96, 0.345 if x else 0.207, 0.05, 0.024)
-            part.panel("trim", x, z + 0.116, 0.222, 0.363, 0.931, 1.019, 0.036)
+            part.panel("trim", x, z + 0.116, 0.222, 0.363, 0.931, 1.019, 0.036, 0)
             part.panel("metal", x + 0.018, z + 0.149, 0.185, 0.272, 1.018, 1.033, 0.026)
             part.panel("emit_b@low", x + 0.046, z + 0.218, 0.043, 0.161, 1.03, 1.042, 0)
         _slab(part, "secondary", 1.845, 0.181, z + 0.523, 0.081, 0.62, 0.019, 0.012)
@@ -190,12 +208,12 @@ def _bed(part, bunk):
                 part,
                 "fabric_white",
                 [(1.146 + 0.065 * x, 0.5 + 0.065 * y) for x, y in cross],
-                z + 0.495,
-                z + 0.509,
+                z + 0.501,
+                z + 0.512,
             )
     for x in (0, 1.895):
         for y in (0.017, 0.871):
-            _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583 if bunk else 0.293, 0.014)
+            _slab(part, "trim", x, y, 0, 0.105, 0.113, 1.583 if bunk else 0.293)
     if not bunk:
         # Rail-mounted bio reader. Trace bars share the existing low-output glass.
         part.panel("secondary", 1.454, 0.094, 0.375, 0.317, 0.945, 1.055, 0.045)
@@ -205,11 +223,13 @@ def _bed(part, bunk):
     if bunk:
         _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
         for x in (1.41, 1.87):
-            _slab(part, "metal", x, 0.987, 0.061, 0.056, 0.053, 1.359, 0.011)
+            _slab(part, "metal", x, 0.987, 0.061, 0.056, 0.053, 1.359)
         for z in (0.315, 0.588, 0.861, 1.134):
-            _slab(part, "trim", 1.415, 0.995, z, 0.506, 0.066, 0.044, 0.009)
-        _slab(part, "secondary", 0.061, 0.012, 0.958, 0.659, 0.073, 0.142, 0.016)
-        part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.079, 0.094, 0.012)
+            _slab(part, "trim", 1.415, 0.995, z, 0.506, 0.066, 0.044)
+            _slab(part, "metal", 1.493, 1.018, z + 0.027, 0.341, 0.045, 0.027)
+        # Headboard task light faces down into the lower berth.
+        _slab(part, "secondary", 0.061, 0.012, 0.953, 0.659, 0.125, 0.142, 0.016)
+        part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.135, 0.148, 0)
 
 
 def _sofa(part):
@@ -569,18 +589,27 @@ def _console(part, variant):
 
 
 def _locker(part):
-    _slab(part, "secondary", 0, 0, 0, 0.807, 0.657, 1.71, 0.027)
+    """Twin ventilated doors with recessed pulls and replaceable ID strips."""
+    face = part.panel
+    _slab(part, "secondary", 0, 0, 0, 0.807, 0.657, 1.71, 0.027, 0)
     _slab(part, "primary", 0.014, 0.009, 1.666, 0.778, 0.647, 0.055, 0.021)
-    for x in (0.017, 0.407):
-        part.panel("primary", x, 0.071, 0.377, 1.553, 0.624, 0.671, 0.029)
-        part.panel("trim", x + 0.051, 0.349, 0.275, 1.077, 0.66, 0.69, 0.024)
-        part.panel("secondary", x + 0.061, 0.392, 0.25, 0.971, 0.68, 0.70, 0.018)
-        part.panel("emit_a@low", x + 0.095, 1.257, 0.175, 0.045, 0.696, 0.706, 0)
-        part.panel("metal", x + 0.156, 0.638, 0.059, 0.231, 0.697, 0.72, 0.014)
+    _slab(part, "trim", 0.27, 0.19, 1.72, 0.267, 0.298, 0.016, 0.033, 0)
+    for x in (0.018, 0.412):
+        face("primary", x, 0.081, 0.377, 1.56, 0.638, 0.676, 0.029)
+        face("secondary", x + 0.041, 0.342, 0.295, 1.077, 0.671, 0.69, 0.031, 0)
+        face("trim", x + 0.055, 0.373, 0.267, 0.854, 0.689, 0.697, 0)
+        face("emit_a@low", x + 0.069, 1.284, 0.157, 0.058, 0.689, 0.701, 0)
+        face("metal", x + 0.252, 1.284, 0.038, 0.058, 0.689, 0.701, 0)
+        # Mirror the handles towards the centre and put hinge blocks outboard.
+        pull = x + (0.18 if x < 0.4 else 0.072)
+        hinge = x + (0.001 if x < 0.4 else 0.325)
+        face("secondary", pull, 0.674, 0.125, 0.404, 0.696, 0.713, 0.018, 0)
+        face("metal", pull + 0.038, 0.697, 0.049, 0.244, 0.71, 0.741, 0)
+        face("emit_b@low", pull + 0.04, 0.982, 0.045, 0.043, 0.711, 0.718, 0)
+        for z in (0.283, 1.438):
+            face("metal", hinge, z, 0.051, 0.128, 0.665, 0.689, 0)
         for i in range(3):
-            part.panel(
-                "trim", x + 0.069, 0.134 + i * 0.05, 0.239, 0.023, 0.662, 0.675, 0
-            )
+            face("trim", x + 0.078, 0.139 + i * 0.05, 0.221, 0.022, 0.673, 0.68, 0)
 
 
 def _cargo_case(part, shell, variant):

@@ -1,6 +1,6 @@
 {
-  "bytes": 8391314,
-  "sha256": "2b65ff97476c881d1d598aea67d8d133d79a5f2bdfef1a30ba1a6f5ca199bd18",
+  "bytes": 8346421,
+  "sha256": "0b3e39ea00cc576d2e15c1cd84cc05dcc4b1a99bb28dfcf20e6ce3e75ff56c70",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -814,15 +814,15 @@
     },
     {
       "id": "prop.props_quarters.bed_single",
-      "sha256": "0b857ccf51086b2aa1e17ab8a52df152d4361f2bd5ad39d004b0b62dc14b4600",
-      "triangles": 1380,
-      "bytes": 102988
+      "sha256": "cc978f3fa9596eede9af5cf27e6e3852257629cd7f6718fc3cf27af88dd1db44",
+      "triangles": 1348,
+      "bytes": 99416
     },
     {
       "id": "prop.props_quarters.bunk_bed",
-      "sha256": "937b02ad34d7e8663edf901bb6719237e28b155f1aa1ac2eabc92153b21728fc",
-      "triangles": 2684,
-      "bytes": 186256
+      "sha256": "05212080a81454b628b5f5ea9af10de03e18bb8333f2ff38f642679f598ccd02",
+      "triangles": 2668,
+      "bytes": 185316
     },
     {
       "id": "prop.props_quarters.side_table_plant",
@@ -844,9 +844,9 @@
     },
     {
       "id": "prop.props_quarters.locker_lit",
-      "sha256": "3620f130c3c5dedd3b493c9aeba56b2f030e9ba96a306b1db8386d0e0f1048f8",
-      "triangles": 536,
-      "bytes": 40592
+      "sha256": "51169910d187200791ffbf7d6be44463e3c7363ecc1c7b6afa9db2feb76564bc",
+      "triangles": 540,
+      "bytes": 43016
     },
     {
       "id": "prop.props_lounge.sofa_l",

@@ -21,6 +21,22 @@ type Lamp = {
 const floor = G.deck.floorTopTexels * TEXEL;
 const ours = new WeakSet<Mesh>();
 
+// Crews use the faction signal hue as a dye, never as an emissive finish.
+// Keep the medical cross, linen and safety markings at their authored colours.
+export function berthDye(name: string, signal: readonly number[]) {
+  const binding = name === "x_quarters_blue_fold";
+  if (!binding && name !== "fabric_blue") return;
+  return signal.map((v) => (binding ? 0.125 : 0.012) + 0.48 * v * v);
+}
+
+const linen = new Set([
+  "fabric_blue",
+  "fabric_white",
+  "x_quarters_mattress",
+  "x_quarters_blue_fold",
+  "x_lounge_can_red",
+]);
+
 // Authored batches are already in ship-local metres, including all clipping and
 // rotations. Record only nearby contacts and lamp faces, never the exterior,
 // moving machinery or service overlays. Work is paid once at build/theme change.
@@ -31,6 +47,7 @@ export function bakeOrbitalDeckLighting(
   const surfaces = new Map<string, Surface>();
   const lamps: Lamp[] = [];
   const targets: Mesh[] = [];
+  const sheltered = new Map<Mesh, Uint8Array>();
   for (const mesh of meshes) {
     const ranges = mesh.metadata.authoredStudy
       .placementRanges as AuthoredRange[];
@@ -49,7 +66,10 @@ export function bakeOrbitalDeckLighting(
     if (
       !channel &&
       !/^(scr_|SR_tex|trace\.)/.test(name) &&
-      (deck || wall || ["primary", "secondary", "metal", "trim"].includes(name))
+      (deck ||
+        wall ||
+        linen.has(name) ||
+        ["primary", "secondary", "metal", "trim"].includes(name))
     )
       targets.push(mesh);
     if (deck) continue;
@@ -71,6 +91,20 @@ export function bakeOrbitalDeckLighting(
         y1 = Math.max(y1, pos[i + 1]);
         z0 = Math.min(z0, pos[i + 2]);
         z1 = Math.max(z1, pos[i + 2]);
+      }
+      // Each fitted bunk contributes both tiers to one material range.
+      // Mark the lower tier in that range, independent of scale and deck.
+      if (linen.has(name) && r.piece === "prop.props_quarters.bunk_bed") {
+        let mask = sheltered.get(mesh);
+        if (!mask) {
+          mask = new Uint8Array(mesh.getTotalVertices());
+          sheltered.set(mesh, mask);
+        }
+        const mid = (y0 + y1) / 2;
+        for (let j = r.indexStart; j < r.indexStart + r.indexCount; j++) {
+          const v = idx[j];
+          if (pos[v * 3 + 1] < mid) mask[v] = 1;
+        }
       }
       if (channel && (wall || !name.includes("@low"))) {
         lamps.push({
@@ -120,7 +154,10 @@ export function bakeOrbitalDeckLighting(
     const pos = mesh.getVerticesData("position")!;
     const colours = new Float32Array(mesh.getTotalVertices() * 4);
     const deck = mesh.metadata.role === "floor";
-    const scale = mesh.metadata.role === "equipment" ? 0.63 : 1;
+    const cloth = linen.has(mesh.material?.name ?? "");
+    const mask = sheltered.get(mesh);
+    const normals = cloth ? mesh.getVerticesData("normal") : undefined;
+    const scale = cloth ? 0.28 : mesh.metadata.role === "equipment" ? 0.63 : 1;
     for (let i = 0, j = 0; i < pos.length; i += 3, j += 4) {
       const x = pos[i],
         y = pos[i + 1],
@@ -149,7 +186,10 @@ export function bakeOrbitalDeckLighting(
         }
       }
       if (!deck) occlusion = 0.51 * Math.max(0, 1 - (y - floor) * 2.6);
-      const base = 1 - occlusion;
+      // The skirts and compressed seams receive less overhead light.
+      const up = normals ? Math.max(0, normals[i + 1]) : 1;
+      const weave = cloth ? (0.53 + 0.47 * up) * (mask?.[i / 3] ? 0.49 : 1) : 1;
+      const base = (1 - occlusion) * weave;
       for (let c = 0; c < 3; c++)
         colours[j + c] =
           base *

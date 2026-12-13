@@ -4,6 +4,21 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 
+export function coatingUV(
+  piece: string,
+  material: string,
+  uvs: readonly number[],
+  positions: readonly number[],
+  matrix: readonly (readonly number[])[],
+) {
+  if (material === "glass_canopy") return canopyUV(positions, matrix);
+  if (/^(utility|reactor|prop|access|medical|post)\./.test(piece))
+    return fittingUV(uvs);
+  if (material === "primary" && /^(belt\.|(wall|hull)\.straight\.)/.test(piece))
+    return liningUV(uvs, positions, matrix, !piece.startsWith("wall."));
+  return panelUV(uvs, matrix);
+}
+
 // Blender's planar UVs are in socket metres, sometimes negative or several
 // metres across. Keep their aspect and stay within the clean central 64 px
 // of coating cell zero, away from the panel seams and orange hull stencils.
@@ -23,10 +38,33 @@ export function panelUV(
     Math.imul(Math.round(matrix[0][3] * 16), 73856093) ^
     Math.imul(Math.round(matrix[1][3] * 16), 19349663) ^
     Math.imul(Math.round(matrix[2][3] * 16), 83492791);
-  const index = (hash ^ (hash >>> 12)) & 15;
+  const cell = (hash ^ (hash >>> 12)) & 15;
+  const index = cell === 11 || cell === 15 ? cell - 8 : cell;
   const x = index & 3,
     y = index >>> 2;
   return uvs.map((v, i) => ((i % 2 ? y : x) + (v - 0.5) * 0.9375 + 0.5) * 0.25);
+}
+
+// The inboard plate and exterior armour share one Blender material. The
+// former is entirely on the +Z side of the source glTF (authoring -Y).
+// Keep each side on its own tile before clipping or rotating the wall.
+export function liningUV(
+  uvs: readonly number[],
+  positions: readonly number[],
+  matrix: readonly (readonly number[])[],
+  hull: boolean,
+) {
+  const uv = panelUV(uvs, matrix);
+  const hash =
+    Math.imul(Math.round(matrix[0][3] * 16), 73856093) ^
+    Math.imul(Math.round(matrix[1][3] * 16), 19349663);
+  const row = (hash >>> 7) % 4 === 0 ? 3 : 2;
+  for (let i = 0, j = 0; i < uv.length; i += 2, j += 3) {
+    if (hull && positions[j + 2] <= 0) continue;
+    uv[i] = (3 + 0.0625 + positions[j] * 0.875) * 0.25;
+    uv[i + 1] = (row + 0.0625 + positions[j + 1] * 0.875) * 0.25;
+  }
+  return uv;
 }
 
 // Project each intact Blender pane before the hull clip. UV0 on the source

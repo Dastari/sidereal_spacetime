@@ -3,7 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
+import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 
 it("bakes local lamp colour and static foot contacts without new lights, meshes, or cumulative tint", () => {
   const engine = new NullEngine(),
@@ -69,4 +69,65 @@ it("bakes local lamp colour and static foot contacts without new lights, meshes,
   expect(scene.lights.length).toBe(0);
   scene.dispose();
   engine.dispose();
+});
+
+it("dyes only the crew cover and keeps binding lighter without tinting medical markings", () => {
+  const cold = [0.05, 0.48, 1];
+  const warm = [1, 0.28, 0.04];
+  const cover = berthDye("fabric_blue", cold)!;
+  expect(cover[2]).toBeGreaterThan(cover[0]);
+  const red = berthDye("fabric_blue", warm)!;
+  expect(red[0]).toBeGreaterThan(red[2]);
+  expect(
+    berthDye("x_quarters_blue_fold", cold)!.every((v, i) => v > cover[i]),
+  ).toBe(true);
+  for (const name of ["fabric_white", "x_lounge_can_red", "emit_a", "primary"])
+    expect(berthDye(name, cold)).toBeUndefined();
+});
+it("shades lower covers independently across batched bunks and leaves unrelated authored colour intact", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const quilt = new Mesh("batched", scene);
+    quilt.material = new StandardMaterial("fabric_blue", scene);
+    // Both tiers are clear of the separate near-floor contact falloff.
+    const layers = [0.65, 1.33, 1.33, 3.1, 4.6, 4.6];
+    quilt.setVerticesData(
+      "position",
+      layers.flatMap((y, i) => [i, y, 0]),
+    );
+    quilt.setVerticesData(
+      "normal",
+      layers.flatMap((_, i) => (i % 3 === 2 ? [1, 0, 0] : [0, 1, 0])),
+    );
+    quilt.setIndices([0, 1, 2, 3, 4, 5]);
+    quilt.metadata = {
+      role: "equipment",
+      authoredStudy: {
+        placementRanges: [0, 3].map((indexStart) => ({
+          piece: "prop.props_quarters.bunk_bed",
+          object: "bunk" + indexStart,
+          role: "equipment",
+          indexStart,
+          indexCount: 3,
+        })),
+      },
+    };
+    const custom = new Mesh("custom", scene);
+    custom.metadata = quilt.metadata;
+    custom.material = quilt.material;
+    custom.setVerticesData("position", quilt.getVerticesData("position")!);
+    custom.setIndices([0, 1, 2, 3, 4, 5]);
+    custom.setVerticesData("color", new Float32Array(24).fill(0.25));
+    bakeOrbitalDeckLighting([quilt, custom], "federation");
+    const values = Array.from(quilt.getVerticesData("color")!);
+    expect(values.slice(0, 12)).toEqual(values.slice(12));
+    expect(values[0]).toBeLessThan(values[4]);
+    expect(values[8]).toBeLessThan(values[4]);
+    expect(values[7]).toBe(1);
+    expect(custom.getVerticesData("color")![0]).toBe(0.25);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });
