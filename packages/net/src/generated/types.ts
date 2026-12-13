@@ -1323,6 +1323,50 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
 
+export const EvaTetherLink = __t.object("EvaTetherLink", {
+  id: __t.string(),
+  sourceCharacterId: __t.string(),
+  sourceOwner: __t.identity(),
+  targetKind: __t.string(),
+  targetId: __t.string(),
+  systemId: __t.string(),
+  anchorLocalX: __t.f64(),
+  anchorLocalY: __t.f64(),
+  maxLengthM: __t.f64(),
+  reelSpeedMs: __t.f64(),
+  mode: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
+
+export const EvaTetherLinkStatus = __t.object("EvaTetherLinkStatus", {
+  id: __t.string(),
+  sourceCharacterId: __t.string(),
+  targetKind: __t.string(),
+  targetId: __t.string(),
+  systemId: __t.string(),
+  anchorLocalX: __t.f64(),
+  anchorLocalY: __t.f64(),
+  maxLengthM: __t.f64(),
+  reelSpeedMs: __t.f64(),
+  mode: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type EvaTetherLinkStatus = __Infer<typeof EvaTetherLinkStatus>;
+
+export const EvaTetherReceipt = __t.object("EvaTetherReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  linkId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type EvaTetherReceipt = __Infer<typeof EvaTetherReceipt>;
+
 export const FieldAsteroid = __t.object("FieldAsteroid", {
   id: __t.string(),
   systemId: __t.string(),
@@ -1765,6 +1809,9 @@ export type OwnEvaBody = __Infer<typeof OwnEvaBody>;
 export const OwnEvaSuit = __t.object("OwnEvaSuit", {});
 export type OwnEvaSuit = __Infer<typeof OwnEvaSuit>;
 
+export const OwnEvaTetherLinks = __t.object("OwnEvaTetherLinks", {});
+export type OwnEvaTetherLinks = __Infer<typeof OwnEvaTetherLinks>;
+
 export const OwnGameShipAccess = __t.object("OwnGameShipAccess", {});
 export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
 
@@ -1818,6 +1865,9 @@ export type OwnShipCargoContainers = __Infer<typeof OwnShipCargoContainers>;
 
 export const OwnShipComponentDamage = __t.object("OwnShipComponentDamage", {});
 export type OwnShipComponentDamage = __Infer<typeof OwnShipComponentDamage>;
+
+export const OwnShipDockingLinks = __t.object("OwnShipDockingLinks", {});
+export type OwnShipDockingLinks = __Infer<typeof OwnShipDockingLinks>;
 
 export const OwnShipGravity = __t.object("OwnShipGravity", {});
 export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
@@ -2175,6 +2225,49 @@ export const ShipComponentDamageStatus = __t.object("ShipComponentDamageStatus",
   revision: __t.u64(),
 });
 export type ShipComponentDamageStatus = __Infer<typeof ShipComponentDamageStatus>;
+
+export const ShipDockingLink = __t.object("ShipDockingLink", {
+  id: __t.string(),
+  collarAKey: __t.string(),
+  collarBKey: __t.string(),
+  shipAId: __t.string(),
+  entryAId: __t.string(),
+  shipBId: __t.string(),
+  entryBId: __t.string(),
+  systemId: __t.string(),
+  state: __t.string(),
+  requestedBy: __t.identity(),
+  requestedByCharacterId: __t.string(),
+  sealPressurized: __t.bool(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipDockingLink = __Infer<typeof ShipDockingLink>;
+
+export const ShipDockingLinkStatus = __t.object("ShipDockingLinkStatus", {
+  id: __t.string(),
+  shipAId: __t.string(),
+  entryAId: __t.string(),
+  shipBId: __t.string(),
+  entryBId: __t.string(),
+  systemId: __t.string(),
+  state: __t.string(),
+  sealPressurized: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipDockingLinkStatus = __Infer<typeof ShipDockingLinkStatus>;
+
+export const ShipDockingReceipt = __t.object("ShipDockingReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  linkId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type ShipDockingReceipt = __Infer<typeof ShipDockingReceipt>;
 
 export const ShipFurnishingState = __t.object("ShipFurnishingState", {
   shipId: __t.string(),
@@ -2701,6 +2794,9 @@ export const VisibleEvaBody = __t.object("VisibleEvaBody", {
 });
 export type VisibleEvaBody = __Infer<typeof VisibleEvaBody>;
 
+export const VisibleEvaTetherLinks = __t.object("VisibleEvaTetherLinks", {});
+export type VisibleEvaTetherLinks = __Infer<typeof VisibleEvaTetherLinks>;
+
 export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
@@ -2804,6 +2900,9 @@ export type VisibleSharedGroundItem = __Infer<typeof VisibleSharedGroundItem>;
 
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
+
+export const VisibleShipDockingLinks = __t.object("VisibleShipDockingLinks", {});
+export type VisibleShipDockingLinks = __Infer<typeof VisibleShipDockingLinks>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;

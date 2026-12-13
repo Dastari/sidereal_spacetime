@@ -126,6 +126,10 @@ import {
   worldJoinReceipt,
   legacyBodyAlias,
 } from "./shared-world-tables";
+import { shipDockingLink, shipDockingReceipt } from "./eva-docking-tables";
+import * as evaDocking from "./eva-docking";
+import { evaTetherLink, evaTetherReceipt } from "./eva-tether-tables";
+import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import { stepSharedWorld } from "./shared-world-physics";
@@ -518,6 +522,10 @@ const db = schema({
   combatActionPin,
   componentCatalogSnapshot,
   interactionObjectPin,
+  shipDockingLink,
+  shipDockingReceipt,
+  evaTetherLink,
+  evaTetherReceipt,
 });
 export default db;
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -970,8 +978,9 @@ export const stepWorld = db.reducer(
         );
       },
     });
-    // Ship logic timers (airlock stages, door close retries), then EVA after the ships moved:
-    // ride-along, jetpack flight, hull contact and doorway hand-offs (eva.ts).
+    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then EVA:
+    // ride-along, jetpack flight, hull contact, tethers and doorway hand-offs (eva.ts).
+    evaDocking.stepDockedShips(ctx);
     shipLogic.stepShipLogic(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -2292,4 +2301,86 @@ export const editShipFurnishing = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(editFurnishing, true),
+);
+
+export const ownShipDockingLinks = db.view(
+  { name: "own_ship_docking_links", public: true },
+  t.array(evaDocking.shipDockingLinkProjection),
+  auth.gameView(evaDocking.ownShipDockingLinks),
+);
+export const visibleShipDockingLinks = db.view(
+  { name: "visible_ship_docking_links", public: true },
+  t.array(evaDocking.shipDockingLinkProjection),
+  auth.gameView(evaDocking.visibleShipDockingLinks),
+);
+export const requestShipDock = db.reducer(
+  {
+    shipId: t.string(),
+    entryId: t.string(),
+    targetShipId: t.string(),
+    targetEntryId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.requestShipDock), true),
+);
+export const acceptShipDock = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.acceptShipDock), true),
+);
+export const undockShip = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.undockShip), true),
+);
+
+export const ownEvaTetherLinks = db.view(
+  { name: "own_eva_tether_links", public: true },
+  t.array(evaTether.evaTetherLinkProjection),
+  auth.gameView(evaTether.ownEvaTetherLinks),
+);
+export const visibleEvaTetherLinks = db.view(
+  { name: "visible_eva_tether_links", public: true },
+  t.array(evaTether.evaTetherLinkProjection),
+  auth.gameView(evaTether.visibleEvaTetherLinks),
+);
+export const attachEvaTether = db.reducer(
+  {
+    targetKind: t.string(),
+    targetId: t.string(),
+    maxLengthM: t.f64(),
+    mode: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.attachEvaTether), true),
+);
+export const setEvaTetherMode = db.reducer(
+  {
+    mode: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.setEvaTetherMode), true),
+);
+export const detachEvaTether = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.detachEvaTether), true),
+);
+export const boardTetheredRescue = db.reducer(
+  {
+    targetCharacterId: t.string(),
+    shipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.boardTetheredRescue), true),
 );

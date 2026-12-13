@@ -35,14 +35,17 @@ import {
 
 // Import all reducer arg schemas
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
+import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
 import AssignInventoryHotbarReducer from "./assign_inventory_hotbar_reducer";
+import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BeginAuthoredFlightReviewReducer from "./begin_authored_flight_review_reducer";
 import BeginConstructionTraversalReducer from "./begin_construction_traversal_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
+import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
@@ -50,6 +53,7 @@ import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
+import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
 import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
@@ -96,6 +100,7 @@ import ReloadWeaponReducer from "./reload_weapon_reducer";
 import RenameShipReducer from "./rename_ship_reducer";
 import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
+import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "./return_ship_passenger_reducer";
@@ -109,6 +114,7 @@ import SetConstructionComputerPowerReducer from "./set_construction_computer_pow
 import SetConstructionDoorReducer from "./set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "./set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
+import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
@@ -121,6 +127,7 @@ import TransferBetweenContainersReducer from "./transfer_between_containers_redu
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
 import TransferLiquidReducer from "./transfer_liquid_reducer";
 import TransferScopedCargoItemReducer from "./transfer_scoped_cargo_item_reducer";
+import UndockShipReducer from "./undock_ship_reducer";
 import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
@@ -167,6 +174,7 @@ import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
 import OwnEvaSuitRow from "./own_eva_suit_table";
+import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
@@ -185,6 +193,7 @@ import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
+import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
@@ -205,8 +214,10 @@ import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
+import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
+import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
@@ -488,6 +499,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnEvaSuitRow),
+  ownEvaTetherLinks: __table({
+    name: 'own_eva_tether_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnEvaTetherLinksRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -614,6 +632,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipComponentDamageRow),
+  ownShipDockingLinks: __table({
+    name: 'own_ship_docking_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipDockingLinksRow),
   ownShipGravity: __table({
     name: 'own_ship_gravity',
     indexes: [
@@ -754,6 +779,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleEvaBodiesRow),
+  visibleEvaTetherLinks: __table({
+    name: 'visible_eva_tether_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleEvaTetherLinksRow),
   visibleGroundItems: __table({
     name: 'visible_ground_items',
     indexes: [
@@ -768,6 +800,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipDescriptionsRow),
+  visibleShipDockingLinks: __table({
+    name: 'visible_ship_docking_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipDockingLinksRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [
@@ -794,14 +833,17 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
+  __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
   __reducerSchema("assign_inventory_hotbar", AssignInventoryHotbarReducer),
+  __reducerSchema("attach_eva_tether", AttachEvaTetherReducer),
   __reducerSchema("begin_authored_flight_review", BeginAuthoredFlightReviewReducer),
   __reducerSchema("begin_construction_traversal", BeginConstructionTraversalReducer),
   __reducerSchema("bind_game_session", BindGameSessionReducer),
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
+  __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
@@ -809,6 +851,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
+  __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),
   __reducerSchema("edit_ship_furnishing", EditShipFurnishingReducer),
@@ -855,6 +898,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rename_ship", RenameShipReducer),
   __reducerSchema("repair_ship_voxel", RepairShipVoxelReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
+  __reducerSchema("request_ship_dock", RequestShipDockReducer),
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
   __reducerSchema("return_ship_passenger", ReturnShipPassengerReducer),
@@ -868,6 +912,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_construction_door", SetConstructionDoorReducer),
   __reducerSchema("set_construction_engine_power", SetConstructionEnginePowerReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
+  __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
@@ -880,6 +925,7 @@ const reducersSchema = __reducers(
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
   __reducerSchema("transfer_liquid", TransferLiquidReducer),
   __reducerSchema("transfer_scoped_cargo_item", TransferScopedCargoItemReducer),
+  __reducerSchema("undock_ship", UndockShipReducer),
   __reducerSchema("unequip_inventory_item", UnequipInventoryItemReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
