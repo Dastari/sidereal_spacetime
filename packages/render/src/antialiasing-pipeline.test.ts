@@ -208,3 +208,362 @@ it("samples skin changes after later scene observers and coalesces one reset bef
   scene.dispose();
   engine.dispose();
 });
+
+function configureWebGLContext(
+  engine: NullEngine,
+  antialias: boolean,
+  extra?: { snapshotRendering?: boolean; isWebGPU?: boolean; mockGl?: boolean },
+) {
+  if (extra?.mockGl !== false) {
+    Object.assign(engine, {
+      _gl: {
+        getContextAttributes: () => ({ antialias }),
+        getExtension: () => null,
+      },
+    });
+  }
+  if (extra?.snapshotRendering !== undefined) {
+    vi.spyOn(engine, "snapshotRendering", "get").mockReturnValue(
+      extra.snapshotRendering,
+    );
+  }
+  (
+    engine as unknown as { _creationOptions: { antialias?: boolean } }
+  )._creationOptions.antialias = antialias;
+  if (extra?.isWebGPU !== undefined) {
+    vi.spyOn(engine, "isWebGPU", "get").mockReturnValue(extra.isWebGPU);
+  }
+}
+
+it("bypasses off-mode RTT capture on a confirmed single-sample WebGL context with no foreign passes", () => {
+  const engine = new NullEngine();
+  engine.getCaps().maxMSAASamples = 4;
+  configureWebGLContext(engine, false);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  vi.spyOn(PostProcess.prototype, "isReady").mockReturnValue(true);
+  const data = new Map<string, string>();
+  const aa = createAntialiasing(scene, camera, {
+    storage: {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => {
+        data.set(k, v);
+      },
+    },
+  });
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  };
+  // Default MSAA uses capture RTT.
+  tick();
+  expect(camera._postProcesses.filter(Boolean).map((p) => p!.name)).toEqual([
+    "sidereal-aa-scene",
+  ]);
+  expect(camera._postProcesses[0]?.samples).toBe(4);
+  // Switching to off bypasses capture RTT completely and preserves preferred samples.
+  aa.set({ mode: "off" });
+  tick();
+  expect(camera._postProcesses).toEqual([]);
+  expect(scene.postProcesses).toEqual([]);
+  expect(aa.snapshot()).toMatchObject({
+    requested: { mode: "off", samples: 4 },
+    effective: { mode: "off", samples: 1, renderScale: 1, fxaa: false },
+    pending: false,
+  });
+  expect(JSON.parse(data.get(ANTIALIASING_STORAGE_KEY)!)).toEqual({
+    mode: "off",
+    samples: 4,
+  });
+  aa.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+it("keeps single-sample off-mode capture when hardware AA, WebGPU, snapshot replay, or multi-camera is active", () => {
+  const cases: {
+    name: string;
+    setup: (engine: NullEngine, scene: Scene, camera: FreeCamera) => void;
+  }[] = [
+    {
+      name: "hardware-aa",
+      setup: (engine) => configureWebGLContext(engine, true),
+    },
+    {
+      name: "webgpu",
+      setup: (engine) =>
+        configureWebGLContext(engine, false, { isWebGPU: true }),
+    },
+    {
+      name: "snapshot-replay",
+      setup: (engine) =>
+        configureWebGLContext(engine, false, { snapshotRendering: true }),
+    },
+    {
+      name: "multi-camera",
+      setup: (engine, scene, camera) => {
+        configureWebGLContext(engine, false);
+        const aux = new FreeCamera("aux", Vector3.Zero(), scene);
+        scene.activeCameras = [camera, aux];
+      },
+    },
+    {
+      name: "output-render-target",
+      setup: (engine, _scene, camera) => {
+        configureWebGLContext(engine, false);
+        camera.outputRenderTarget = {} as FreeCamera["outputRenderTarget"];
+      },
+    },
+  ];
+  for (const testCase of cases) {
+    const engine = new NullEngine();
+    const scene = new Scene(engine),
+      camera = new FreeCamera("camera", Vector3.Zero(), scene);
+    scene.activeCamera = camera;
+    testCase.setup(engine, scene, camera);
+    vi.spyOn(PostProcess.prototype, "isReady").mockReturnValue(true);
+    const aa = createAntialiasing(scene, camera, {
+      storage: {
+        getItem: () => '{"mode":"off","samples":4}',
+        setItem: () => {},
+      },
+    });
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+    expect(
+      camera._postProcesses.filter(Boolean).map((p) => p!.name),
+      testCase.name,
+    ).toEqual(["sidereal-aa-scene"]);
+    expect(camera._postProcesses[0]?.samples, testCase.name).toBe(1);
+    aa.dispose();
+    scene.dispose();
+    engine.dispose();
+    vi.restoreAllMocks();
+  }
+});
+
+it("transitions cleanly out of and back into off-mode bypass when a late selection pass attaches and detaches", () => {
+  const engine = new NullEngine();
+  configureWebGLContext(engine, false);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  const ready = vi
+    .spyOn(PostProcess.prototype, "isReady")
+    .mockReturnValue(false);
+  const aa = createAntialiasing(scene, camera, {
+    storage: {
+      getItem: () => '{"mode":"off","samples":4}',
+      setItem: () => {},
+    },
+  });
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses).toEqual([]);
+  expect(aa.snapshot().pending).toBe(false);
+
+  // Late foreign selection pass attaches while capture pass is still warming.
+  const selection = new PassPostProcess(
+    "selection-outline",
+    1,
+    null,
+    undefined,
+    engine,
+  );
+  camera.attachPostProcess(selection);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses.filter(Boolean)).toEqual([selection]);
+  expect(aa.snapshot().pending).toBe(true);
+
+  // Once warmed, capture attaches before the selection pass prior to draw.
+  ready.mockReturnValue(true);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses.filter(Boolean).map((p) => p!.name)).toEqual([
+    "sidereal-aa-scene",
+    "selection-outline",
+  ]);
+  expect(camera._postProcesses[0]?.samples).toBe(1);
+  expect(aa.snapshot().pending).toBe(false);
+
+  // Removing the selection pass returns cleanly to zero-RTT bypass.
+  camera.detachPostProcess(selection);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses).toEqual([]);
+  expect(scene.postProcesses.filter((p) => p !== selection)).toEqual([]);
+
+  selection.dispose(camera);
+  aa.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+it("exits and re-enters off-mode bypass when pre-pass or SSAO render pipelines toggle", () => {
+  const engine = new NullEngine();
+  configureWebGLContext(engine, false);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  vi.spyOn(PostProcess.prototype, "isReady").mockReturnValue(true);
+  const aa = createAntialiasing(scene, camera, {
+    storage: {
+      getItem: () => '{"mode":"off","samples":4}',
+      setItem: () => {},
+    },
+  });
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  };
+  tick();
+  expect(camera._postProcesses).toEqual([]);
+
+  // Pre-pass renderer activation disables bypass.
+  const fakePrePass = {
+    enabled: true,
+    defaultRT: { enabled: true },
+    markAsDirty: () => {},
+  };
+  (scene as unknown as { _prePassRenderer?: unknown })._prePassRenderer =
+    fakePrePass;
+  tick();
+  expect(camera._postProcesses.filter(Boolean).map((p) => p!.name)).toEqual([
+    "sidereal-aa-scene",
+  ]);
+
+  // Disabling pre-pass returns cleanly to bypass.
+  fakePrePass.enabled = false;
+  fakePrePass.defaultRT.enabled = false;
+  tick();
+  expect(camera._postProcesses).toEqual([]);
+
+  // Foreign render pipeline attached to this camera also disables bypass.
+  const fakePipelines: Record<string, { cameras: FreeCamera[] } | undefined> = {
+    ssao2: { cameras: [camera] },
+  };
+  (
+    scene as unknown as {
+      _postProcessRenderPipelineManager?: {
+        _renderPipelines: typeof fakePipelines;
+      };
+    }
+  )._postProcessRenderPipelineManager = { _renderPipelines: fakePipelines };
+  tick();
+  expect(camera._postProcesses.filter(Boolean).map((p) => p!.name)).toEqual([
+    "sidereal-aa-scene",
+  ]);
+
+  delete fakePipelines.ssao2;
+  tick();
+  expect(camera._postProcesses).toEqual([]);
+  expect(scene.postProcesses).toEqual([]);
+
+  (scene as unknown as { _prePassRenderer?: unknown })._prePassRenderer =
+    undefined;
+  (
+    scene as unknown as { _postProcessRenderPipelineManager?: unknown }
+  )._postProcessRenderPipelineManager = undefined;
+  aa.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+it("handles repeated mode toggling with off-mode bypass without leaking post-processes or null slots", () => {
+  const engine = new NullEngine();
+  engine.getCaps().maxMSAASamples = 4;
+  configureWebGLContext(engine, false);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  vi.spyOn(PostProcess.prototype, "isReady").mockReturnValue(true);
+  const aa = createAntialiasing(scene, camera, {
+    storage: { getItem: () => null, setItem: () => {} },
+  });
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  };
+  for (let i = 0; i < 4; i++) {
+    aa.set({ mode: "msaa", samples: 4 });
+    tick();
+    expect(camera._postProcesses.map((p) => p?.name)).toEqual([
+      "sidereal-aa-scene",
+    ]);
+    aa.set({ mode: "msaa-fxaa", samples: 4 });
+    tick();
+    expect(camera._postProcesses.map((p) => p?.name)).toEqual([
+      "sidereal-aa-scene",
+      "sidereal-aa-fxaa",
+    ]);
+    aa.set({ mode: "fxaa" });
+    tick();
+    expect(camera._postProcesses.map((p) => p?.name)).toEqual([
+      "sidereal-aa-scene",
+      "sidereal-aa-fxaa",
+    ]);
+    aa.set({ mode: "off" });
+    tick();
+    expect(camera._postProcesses).toEqual([]);
+    expect(scene.postProcesses).toEqual([]);
+  }
+  aa.dispose();
+  aa.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+it("bounds warmup failure when exiting off-mode bypass and does not retry infinitely", () => {
+  const engine = new NullEngine();
+  configureWebGLContext(engine, false);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  const ready = vi
+    .spyOn(PostProcess.prototype, "isReady")
+    .mockReturnValue(false);
+  const aa = createAntialiasing(scene, camera, {
+    storage: {
+      getItem: () => '{"mode":"off","samples":4}',
+      setItem: () => {},
+    },
+  });
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses).toEqual([]);
+
+  const selection = new PassPostProcess(
+    "selection",
+    1,
+    null,
+    undefined,
+    engine,
+  );
+  camera.attachPostProcess(selection);
+  for (let i = 0; i < 305; i++) {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  }
+  expect(aa.snapshot()).toMatchObject({
+    pending: false,
+    effective: { mode: "off" },
+    error: expect.any(String),
+  });
+  expect(camera._postProcesses.filter(Boolean)).toEqual([selection]);
+
+  // Removing and re-attaching resets retry eligibility once ready.
+  camera.detachPostProcess(selection);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  ready.mockReturnValue(true);
+  camera.attachPostProcess(selection);
+  scene.onBeforeCameraRenderObservable.notifyObservers(camera);
+  expect(camera._postProcesses.filter(Boolean).map((p) => p!.name)).toEqual([
+    "sidereal-aa-scene",
+    "selection",
+  ]);
+
+  selection.dispose(camera);
+  aa.dispose();
+  scene.dispose();
+  engine.dispose();
+});

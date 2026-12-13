@@ -17,6 +17,9 @@ export type CombatInputState = {
     capacity?: number;
   };
 };
+const AIM_ANGLE_DEADBAND_RAD = 0.005;
+const angularDelta = (a: number, b: number) =>
+  Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 export function createCombatInput(options: {
   state: () => CombatInputState;
   aim: () => number | undefined;
@@ -30,9 +33,9 @@ export function createCombatInput(options: {
   let held = false,
     busy = false,
     disposed = false,
-    previouslyActive = false,
     lastFire = -Infinity,
     lastReload = -Infinity;
+  let lastSentAim: { active: boolean; angle: number } | undefined;
   let pendingPress: string | undefined;
   const now = options.now ?? (() => performance.now());
   const active = () => {
@@ -59,10 +62,19 @@ export function createCombatInput(options: {
     if (busy || disposed) return;
     busy = true;
     try {
-      const angle = options.aim();
-      const aiming = active() && angle !== undefined && Number.isFinite(angle);
-      if (aiming || previouslyActive) await options.sendAim(aiming, angle ?? 0);
-      previouslyActive = aiming;
+      const rawAngle = options.aim();
+      const aiming =
+        active() && rawAngle !== undefined && Number.isFinite(rawAngle);
+      const angle = rawAngle ?? 0;
+      const shouldSendAim = aiming
+        ? !lastSentAim ||
+          !lastSentAim.active ||
+          angularDelta(angle, lastSentAim.angle) >= AIM_ANGLE_DEADBAND_RAD
+        : !!lastSentAim?.active;
+      if (shouldSendAim) {
+        await options.sendAim(aiming, angle);
+        lastSentAim = { active: aiming, angle };
+      }
       // Recheck after awaiting the heartbeat: a menu/disconnect can intervene.
       const weapon = options.state().weapon;
       const pressed = !!weapon && pendingPress === weapon.itemId;
@@ -113,6 +125,7 @@ export function createCombatInput(options: {
       disposed = true;
       held = false;
       pendingPress = undefined;
+      lastSentAim = undefined;
     },
   };
 }

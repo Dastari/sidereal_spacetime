@@ -388,6 +388,17 @@ if (restore) {
       "new planet destinations are distributed across the lab",
     );
     summary.canonical_shared_bodies = true;
+    // Beta watches Alpha's thrusters fire through the exterior-only exhaust view.
+    // Open the observer socket before seating Alpha so connection setup latency
+    // cannot push the ship's fresh power solve past its 100 ms gate.
+    const exhaustWatch = await watchRemoteExhaust({
+      host,
+      database,
+      owner: a,
+      observer: b,
+      observerToken: second.token,
+      wait,
+    });
     await enterNativePilot(a);
     // Alpha starts on the approach rock axis and can only send piloting intent. Contact and impulse must come from the
     // scheduled authority; there is no transform/velocity/collision reducer.
@@ -398,15 +409,6 @@ if (restore) {
       sharedBodies(b).some(
         (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
       );
-    // Beta watches Alpha's thrusters fire through the exterior-only exhaust view.
-    const exhaustWatch = await watchRemoteExhaust({
-      host,
-      database,
-      owner: a,
-      observer: b,
-      observerToken: second.token,
-      wait,
-    });
     for (let i = 1; i <= 300 && !rockMoving(); i++) {
       await a.reducers.setIntent({
         sprint: false,
@@ -533,8 +535,11 @@ if (restore) {
       );
       for (let i = 0; i < 4; i++) await commandFlight(1, 1);
       await new Promise((r) => setTimeout(r, 500));
-      assert(
-        [...flight.db.ownActuatorOutputs.iter()].every((o) => o.throttle === 0),
+      await wait(
+        () =>
+          [...flight.db.ownActuatorOutputs.iter()].every(
+            (o) => o.throttle === 0,
+          ),
         "expiry clears achieved output",
       );
       const expired = [...flight.db.ownShips.iter()][0];

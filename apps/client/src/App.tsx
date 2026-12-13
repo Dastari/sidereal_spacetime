@@ -37,6 +37,12 @@ import {
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
+  buildConstructionDoors,
+  createModulePreloader,
+  createVersionedCache,
+  createWorldLifecycleGuard,
+} from "./shared-world-bridge";
+import {
   sharedBodyPresentation,
   bodyDestinations,
 } from "./shared-body-presentation";
@@ -139,6 +145,9 @@ const IMPACT_LABELS: Record<string, string> = {
   hatch: "Hatch",
   ship: "Ship hull",
 };
+const renderModulePreloader = createModulePreloader(
+  () => import("@sidereal/render"),
+);
 export type GamePresentation = {
   state: EntryState;
   enter: () => void;
@@ -250,6 +259,53 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
+  const dbVersion = useRef(0);
+  const fieldBodiesCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        conn
+          ? [...conn.db.nearbyFieldAsteroids.iter()].map((r) => ({
+              id: r.id,
+              key: r.id,
+              shipId: "",
+              kind: "asteroid",
+              appearance: "stone",
+              x: r.x,
+              y: r.y,
+              height: r.height,
+              radius: r.radius,
+              seed: r.seed,
+              vx: 0,
+              vy: 0,
+              heading: 0,
+              omega: 0,
+              massKg: 0,
+              tick: 0n,
+            }))
+          : [],
+      ),
+    [],
+  );
+  const remoteExhaustCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+      ),
+    [],
+  );
+  const exteriorLogicCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        exteriorLogicPresentation(
+          conn?.db.visibleShipDescriptions.iter() ?? [],
+          conn?.db.visibleShipLogic.iter() ?? [],
+        ),
+      ),
+    [],
+  );
+  useEffect(() => {
+    renderModulePreloader.preload();
+  }, []);
   const movementControl = useRef<ReturnType<
     typeof createMovementControl<DbConnection>
   > | null>(null);
@@ -300,6 +356,7 @@ export default function App({
       connect,
       (c) => {
         connection.current = c;
+        dbVersion.current++;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
@@ -315,7 +372,10 @@ export default function App({
               : previous,
           );
       },
-      () => refresh((v) => v + 1),
+      () => {
+        dbVersion.current++;
+        refresh((v) => v + 1);
+      },
       auth,
     );
     session.current = active;
@@ -390,41 +450,30 @@ export default function App({
   useEffect(() => {
     setVistaId(systemScape?.backgroundId ?? DEFAULT_SPACE_VISTA);
   }, [systemScape?.backgroundId]);
-  const activeSpaceRegion: SpaceRegion | undefined = systemScape?.regionsJson
-    ? JSON.parse(systemScape.regionsJson)
-    : undefined;
+  const activeSpaceRegion = useMemo<SpaceRegion | undefined>(
+    () =>
+      systemScape?.regionsJson
+        ? JSON.parse(systemScape.regionsJson)
+        : undefined,
+    [systemScape?.regionsJson],
+  );
   const shipZones =
     c && sharedAdmission
       ? c.db.ownShipZones.shipId.find(sharedAdmission.shipId)
       : undefined;
-  const zoneNames: string[] = shipZones
-    ? JSON.parse(shipZones.activeJson).map(
-        (id: string) =>
-          activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
-          (id === sharedAdmission?.systemId ? "System" : id),
-      )
-    : [];
-  const fieldBodies = () =>
-    connection.current
-      ? [...connection.current.db.nearbyFieldAsteroids.iter()].map((r) => ({
-          id: r.id,
-          key: r.id,
-          shipId: "",
-          kind: "asteroid",
-          appearance: "stone",
-          x: r.x,
-          y: r.y,
-          height: r.height,
-          radius: r.radius,
-          seed: r.seed,
-          vx: 0,
-          vy: 0,
-          heading: 0,
-          omega: 0,
-          massKg: 0,
-          tick: 0n,
-        }))
-      : [];
+  const zoneNames = useMemo<string[]>(
+    () =>
+      shipZones?.activeJson
+        ? JSON.parse(shipZones.activeJson).map(
+            (id: string) =>
+              activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
+              (id === sharedAdmission?.systemId ? "System" : id),
+          )
+        : [],
+    [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
+  );
+  const readFieldBodies = () =>
+    fieldBodiesCache.get(connection.current, dbVersion.current);
 
   const ownedActors = c ? [...c.db.ownCharacters.iter()] : [];
   const actor = (
@@ -592,17 +641,22 @@ export default function App({
           (p) => p.shipId === ship.id,
         )
       : undefined;
-  let availableForwardThrust: number | undefined;
-  try {
-    const envelope = JSON.parse(compiledPhysics?.envelopeJson ?? "null");
-    if (
-      compiledPhysics?.status === "ready" &&
-      Number.isFinite(envelope?.forward)
-    )
-      availableForwardThrust = compiledPhysics.massKg * envelope.forward;
-  } catch {
-    /* A rejected definition has no available envelope. */
-  }
+  const availableForwardThrust = useMemo<number | undefined>(() => {
+    if (compiledPhysics?.status !== "ready" || !compiledPhysics.envelopeJson)
+      return undefined;
+    try {
+      const envelope = JSON.parse(compiledPhysics.envelopeJson);
+      if (Number.isFinite(envelope?.forward))
+        return compiledPhysics.massKg * envelope.forward;
+    } catch {
+      /* A rejected definition has no available envelope. */
+    }
+    return undefined;
+  }, [
+    compiledPhysics?.status,
+    compiledPhysics?.envelopeJson,
+    compiledPhysics?.massKg,
+  ]);
   const displayedOutputs = readyForOutputs();
   function readyForOutputs() {
     const outputs =
@@ -1527,16 +1581,20 @@ export default function App({
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
 
-    let disposed = false;
+    const lifecycle = createWorldLifecycleGuard<
+      ReturnType<typeof createGameUI>,
+      Awaited<ReturnType<(typeof import("@sidereal/render"))["createWorld"]>>
+    >();
     const abort = new AbortController();
     const element = canvas.current!;
-    import("@sidereal/render")
+    renderModulePreloader
+      .load()
       .then(async ({ createWorld }) => {
-        if (disposed) return null;
+        if (lifecycle.disposed) return null;
         return createWorld(
           element,
           (text) => {
-            if (!disposed) {
+            if (!lifecycle.disposed) {
               setModelStatus(text);
               setWorldReady(true);
             }
@@ -1544,38 +1602,36 @@ export default function App({
           {
             signal: abort.signal,
             onLoadStage: (stage) => {
-              if (!disposed) setLoadStage(stage);
+              if (!lifecycle.disposed) setLoadStage(stage);
             },
             sharedWorld: sharedEnabled
               ? {
-                  bodies: (nowMs) =>
-                    sharedPresentation.store.getSnapshot().admission.length
-                      ? [
-                          ...sharedBodyPresentation(
-                            sharedPresentation.store,
-                            nowMs,
-                          ),
-                          ...fieldBodies(),
-                        ]
-                      : undefined,
+                  bodies: (nowMs) => {
+                    if (
+                      !sharedPresentation.store.getSnapshot().admission.length
+                    )
+                      return undefined;
+                    const shared = sharedBodyPresentation(
+                      sharedPresentation.store,
+                      nowMs,
+                    );
+                    const field = readFieldBodies();
+                    return field.length > 0 ? [...shared, ...field] : shared;
+                  },
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: sharedPresentation.store,
                     localShipId: () => localShipId.current,
                     warmShipId: () => live.current.ship?.id,
                     exhaust: () =>
-                      remoteExhaustByShip(
-                        connection.current?.db.visibleActuatorExhaust.iter() ??
-                          [],
+                      remoteExhaustCache.get(
+                        connection.current,
+                        dbVersion.current,
                       ),
                     exteriorLogic: () =>
-                      exteriorLogicPresentation(
-                        connection.current?.db.visibleShipDescriptions.iter() ??
-                          [],
-                        [
-                          ...(connection.current?.db.visibleShipLogic.iter() ??
-                            []),
-                        ],
+                      exteriorLogicCache.get(
+                        connection.current,
+                        dbVersion.current,
                       ),
                   },
                 }
@@ -1583,8 +1639,8 @@ export default function App({
             // Without an authorized construction scene the character has no vessel.
             ...requestedVessel.current.input,
             onScene(scene) {
-              if (disposed) return;
-              gui.current = createGameUI(
+              if (lifecycle.disposed) return;
+              const nextGui = createGameUI(
                 element,
                 scene,
                 live.current.uiState,
@@ -1833,9 +1889,10 @@ export default function App({
                 },
                 SPACE_VISTAS,
               );
+              if (lifecycle.attachGui(nextGui)) gui.current = nextGui;
             },
             onPreviewError: (text) => {
-              if (!disposed) setError(text);
+              if (!lifecycle.disposed) setError(text);
             },
             blocksCameraInput: () =>
               entryBlocked.current ||
@@ -1849,7 +1906,7 @@ export default function App({
               live.current.combatEnabled ||
               !!servicePanelOpen.current,
             onObjectSelected: (id) => {
-              if (disposed) return;
+              if (lifecycle.disposed) return;
               if (id?.startsWith("ground:")) {
                 void perform(() =>
                   connection.current!.reducers.transferInventoryItem({
@@ -1863,7 +1920,7 @@ export default function App({
               setSelectedObject(id);
             },
             onLoadError: (text) => {
-              if (!disposed) {
+              if (!lifecycle.disposed) {
                 // The loading screen shows a generic retry; keep the cause diagnosable.
                 console.error("Game load failed:", text);
                 setLoadFailure(text);
@@ -1875,53 +1932,51 @@ export default function App({
       })
       .then((result) => {
         if (!result) return;
-        if (disposed) result.dispose();
-        else {
-          view.current = result;
-          const requested = requestedVessel.current;
-          void result
-            .setVessel(requested.input)
-            .then((applied) => {
-              if (
-                !disposed &&
-                applied &&
-                requestedVessel.current.key === requested.key
-              ) {
-                installedSceneKey.current = requested.key;
-                setLoadedSceneKey(requested.key);
-                refresh((v) => v + 1);
-              }
-            })
-            .catch((error) => {
-              if (!disposed) setLoadFailure(String(error));
-            });
-          result.update(sceneState.current);
-          refresh((v) => v + 1);
-          // Development review only: EVA presentation diagnostics (never simulation state).
-          if (import.meta.env.DEV) {
-            (globalThis as { __siderealEva?: () => unknown }).__siderealEva =
-              () => result.getEva();
-            // Remote ships and crew as drawn (ids, published hull, LOD tier).
-            (
-              globalThis as { __siderealSharedWorld?: () => unknown }
-            ).__siderealSharedWorld = () => result.getSharedWorldDiagnostics();
-          }
+        if (!lifecycle.attachWorld(result)) return;
+        view.current = result;
+        const requested = requestedVessel.current;
+        void result
+          .setVessel(requested.input)
+          .then((applied) => {
+            if (
+              !lifecycle.disposed &&
+              applied &&
+              requestedVessel.current.key === requested.key
+            ) {
+              installedSceneKey.current = requested.key;
+              setLoadedSceneKey(requested.key);
+              refresh((v) => v + 1);
+            }
+          })
+          .catch((error) => {
+            if (!lifecycle.disposed) setLoadFailure(String(error));
+          });
+        result.update(sceneState.current);
+        refresh((v) => v + 1);
+        // Development review only: EVA presentation diagnostics (never simulation state).
+        if (import.meta.env.DEV) {
+          (globalThis as { __siderealEva?: () => unknown }).__siderealEva =
+            () => result.getEva();
+          // Remote ships and crew as drawn (ids, published hull, LOD tier).
+          (
+            globalThis as { __siderealSharedWorld?: () => unknown }
+          ).__siderealSharedWorld = () => result.getSharedWorldDiagnostics();
         }
       })
       .catch((e) => {
-        if (disposed) return;
+        if (lifecycle.disposed) return;
         setError(String(e));
         setLoadFailure(String(e));
         console.error("Renderer initialization failed", e);
         setRendererFailed(true);
       });
     return () => {
-      disposed = true;
+      const ownedGui = lifecycle.gui;
+      const ownedView = lifecycle.world;
       abort.abort();
-      gui.current?.dispose();
-      gui.current = null;
-      view.current?.dispose();
-      view.current = null;
+      lifecycle.dispose();
+      if (gui.current === ownedGui) gui.current = null;
+      if (view.current === ownedView) view.current = null;
       installedSceneKey.current = undefined;
     };
   }, [worldKey, ready]);
@@ -2069,35 +2124,13 @@ export default function App({
         : null,
       constructionDoors:
         deliverInterior && c && constructionVisit
-          ? [...c.db.ownConstructionDoors.iter()]
-              .filter(
-                (d) =>
-                  d.instanceId === constructionVisit.instanceId &&
-                  d.deckId === constructionVisit.deckId,
-              )
-              .map((d) => {
-                const seal = [
-                  ...c.db.ownConstructionNativePressure.iter(),
-                ].find((p) => p.doorId === d.id);
-                return {
-                  openingId: d.id,
-                  fraction: d.fraction,
-                  sealRetraction:
-                    seal?.sealRetraction ??
-                    (() => {
-                      const airlock = [...c.db.ownNativeAirlocks.iter()].find(
-                        (a) =>
-                          a.id === constructionVisit.instanceId &&
-                          a.deckId === constructionVisit.deckId,
-                      );
-                      return airlock?.innerDoorId === d.id
-                        ? airlock.innerSealRetraction
-                        : airlock?.outerDoorId === d.id
-                          ? airlock.outerSealRetraction
-                          : undefined;
-                    })(),
-                };
-              })
+          ? buildConstructionDoors(
+              c.db.ownConstructionDoors.iter(),
+              c.db.ownConstructionNativePressure.iter(),
+              c.db.ownNativeAirlocks.iter(),
+              constructionVisit.instanceId,
+              constructionVisit.deckId,
+            )
           : [],
       objectLights: !deliverInterior
         ? []
@@ -2543,14 +2576,18 @@ export default function App({
             : undefined,
         };
       },
-      aim: () => view.current?.aimDirection(),
+      aim: () => {
+        const local = view.current?.aimDirection();
+        if (local === undefined) return undefined;
+        // EVA aims in the world frame; on deck the aim is ship-local.
+        return live.current.evaPhase
+          ? worldAimAngle(local, live.current.shipHeading)
+          : local;
+      },
       sendAim: (active, angle) =>
         connection.current!.reducers.setCombatAim({
           active,
-          // EVA aims in the world frame; on deck the aim is ship-local.
-          angle: live.current.evaPhase
-            ? worldAimAngle(angle, live.current.shipHeading)
-            : angle,
+          angle,
         }),
       fire: (itemId, expectedRevision) =>
         connection.current!.reducers.fireWeapon({
