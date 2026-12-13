@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { DbConnection } from "../packages/net/src/generated";
 import { prefabById } from "../packages/content/src/prefabs/index";
 import { defaultPrefabComponentCatalog } from "../packages/content/src/ship-prefab-catalog";
+import { WALK_SPEED_MPS } from "../packages/sim/src/index";
 import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
 import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
@@ -28,14 +29,26 @@ export const nextSequence = (c: DbConnection) => {
   return next;
 };
 export async function walkNative(c: DbConnection, x: number, y: number) {
-  const end = Date.now() + 15000;
+  // stepActor moves at quarter speed without gravity or maglocks. Reserve
+  // travel time for that case as well as the proportional final approach.
+  const start = [...c.db.ownCharacters.iter()][0]!;
+  const distance = Math.hypot(x - start.localX, y - start.localY);
+  const travelMs = (1000 * distance) / (WALK_SPEED_MPS * 0.25);
+  let best = distance;
+  let stallAt = Date.now() + 15000;
+  const end = stallAt + travelMs;
   try {
-    while (Date.now() < end) {
+    while (Date.now() < Math.min(stallAt, end)) {
       const a = [...c.db.ownCharacters.iter()][0]!;
       const dx = x - a.localX,
         dy = y - a.localY;
-      if (Math.hypot(dx, dy) < 0.07) return;
-      const scale = Math.max(1, Math.hypot(dx, dy));
+      const remaining = Math.hypot(dx, dy);
+      if (remaining < 0.07) return;
+      if (remaining < best - 0.01) {
+        best = remaining;
+        stallAt = Date.now() + 15000;
+      }
+      const scale = Math.max(1, remaining);
       await c.reducers.setIntent({
         sequence: nextSequence(c),
         throttle: 0,
