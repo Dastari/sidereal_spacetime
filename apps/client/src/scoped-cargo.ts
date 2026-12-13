@@ -47,6 +47,15 @@ export function planCargoEquip(s: CargoRead, itemId: string) {
     expectedCharacterRevision: BigInt(s.inventory.revision),
   };
 }
+export function usesScopedContainers(s: CargoRead, ...ids: string[]) {
+  for (const id of ids) {
+    if (id && !s.inventory.containers.some((c) => c.id === id))
+      throw Error(
+        "Storage access changed. Reopen the container and try again.",
+      );
+  }
+  return s.containers.some((c) => ids.includes(c.id));
+}
 export function usesScopedCargo(
   s: CargoRead,
   itemId: string,
@@ -54,15 +63,11 @@ export function usesScopedCargo(
 ) {
   // The last rendered grid may be older than the actor's current access.
   // A vanished destination must not be mistaken for personal storage.
-  if (
-    !s.inventory.items.some((i) => i.id === itemId) ||
-    (destinationId &&
-      !s.inventory.containers.some((c) => c.id === destinationId))
-  )
+  if (!s.inventory.items.some((i) => i.id === itemId))
     throw Error("Storage access changed. Reopen the container and try again.");
   return (
-    s.items.some((i) => i.id === itemId) ||
-    s.containers.some((c) => c.id === destinationId)
+    usesScopedContainers(s, destinationId) ||
+    s.items.some((i) => i.id === itemId)
   );
 }
 /** Coordinates are a placement proposal only. The reducer independently checks
@@ -158,8 +163,19 @@ export async function moveScopedCargo(
   itemId: string,
   destinationId: string,
   exact?: Move,
+  batchSourceId?: string,
 ) {
   const before = readCargo(c);
+  // Do not follow a batch item into a different container if another
+  // player moved it while the previous transfer was being acknowledged.
+  if (
+    batchSourceId &&
+    before.inventory.items.find((i) => i.id === itemId)?.containerId !==
+      batchSourceId
+  )
+    throw Error(
+      "Item left the selected container. Reopen storage and try again.",
+    );
   const plan = planCargoMove(before, itemId, destinationId, exact);
   const stowing = before.containers.some(
     (row) => row.id === plan.destinationContainerId,
@@ -206,7 +222,7 @@ export async function moveCargoBatch(
   let completed = 0;
   try {
     for (const id of ids) {
-      await moveScopedCargo(c, id, destinationId);
+      await moveScopedCargo(c, id, destinationId, undefined, sourceId);
       completed++;
     }
   } catch (error) {

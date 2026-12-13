@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  moveCargoBatch,
   moveScopedCargo,
   planCargoMove,
   planCargoEquip,
   usesScopedCargo,
+  usesScopedContainers,
   type CargoRead,
 } from "./scoped-cargo";
 const box = (id: string, carried = false) => ({
@@ -124,6 +126,55 @@ test("stale locker IDs cannot fall back to personal storage and auto-stow still 
   expect(usesScopedCargo(s, "gun", "")).toBe(false);
   expect(() => usesScopedCargo(s, "gone", "pockets")).toThrow("access changed");
   expect(() => usesScopedCargo(s, "gun", "gone")).toThrow("access changed");
+  expect(usesScopedContainers(s, "cargo")).toBe(true);
+  expect(usesScopedContainers(s, "pockets", "private")).toBe(false);
+  expect(() => usesScopedContainers(s, "gone")).toThrow("access changed");
+  expect(() => usesScopedContainers(s, "cargo", "gone")).toThrow(
+    "access changed",
+  );
+});
+
+test("a batch stops instead of following the second item into another locker", async () => {
+  const s = fixture();
+  const first = { ...s.inventory.items[0], containerId: "cargo", revision: 5n };
+  const second = { ...first, id: "second", x: 4 };
+  const rows = <T>(list: T[]) => ({ iter: () => list.values() });
+  const calls: string[] = [];
+  const c = {
+    isActive: true,
+    db: {
+      ownInventoryState: rows([
+        { revision: 9n, pocketsId: s.pocketsId, carryLimitKg: 32 },
+      ]),
+      ownInventoryHotbar: rows([]),
+      ownInventoryContainers: rows([s.inventory.containers[0]]),
+      ownInventoryItems: rows([]),
+      ownReachableCargoItems: rows([first, second]),
+      ownReachableCargoContainers: rows([
+        { ...box("cargo"), revision: 3n },
+        { ...box("other"), revision: 6n },
+      ]),
+      ownCarriedInventoryRevisions: rows(s.carried),
+    },
+    reducers: {
+      transferScopedCargoItem: async ({ itemId }: { itemId: string }) => {
+        calls.push(itemId);
+        first.revision++;
+        second.containerId = "other";
+        second.revision++;
+      },
+    },
+  };
+  await expect(
+    moveCargoBatch(
+      c as unknown as Parameters<typeof moveCargoBatch>[0],
+      "cargo",
+      "",
+    ),
+  ).rejects.toThrow(
+    "1 of 2 items transferred. Item left the selected container",
+  );
+  expect(calls).toEqual(["gun"]);
 });
 
 test("a confirmed stow stops waiting once the destination leaves the actor view", async () => {

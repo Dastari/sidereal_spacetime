@@ -33,6 +33,7 @@ import {
   readCargo,
   planCargoEquip,
   usesScopedCargo,
+  usesScopedContainers,
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
@@ -1885,8 +1886,10 @@ export default function App({
                       ),
                     storeAll: (containerId, destinationId) =>
                       void perform(() =>
-                        readCargo(connection.current!).containers.some(
-                          (c) => c.id === containerId || c.id === destinationId,
+                        usesScopedContainers(
+                          readCargo(connection.current!),
+                          containerId,
+                          destinationId,
                         )
                           ? moveCargoBatch(
                               connection.current!,
@@ -1903,8 +1906,9 @@ export default function App({
                       ),
                     takeAll: (containerId) =>
                       void perform(() =>
-                        readCargo(connection.current!).containers.some(
-                          (c) => c.id === containerId,
+                        usesScopedContainers(
+                          readCargo(connection.current!),
+                          containerId,
                         )
                           ? moveCargoBatch(connection.current!, containerId, "")
                           : connection.current!.reducers.takeAllInventoryItems({
