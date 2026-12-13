@@ -67,6 +67,7 @@ function chip(color?: string) {
   };
 }
 export function paintViewport(r: Rect) {
+  if (r.w >= 470) return { ...r, w: Math.floor(r.w * 0.46), h: 325 };
   return { ...r, w: r.w - Math.min(146, Math.floor(r.w * 0.41)) - 8, h: 222 };
 }
 
@@ -86,6 +87,9 @@ export function createGearPaintControls(prefix: string) {
   ) => {
     const { x, y, w } = r,
       view = paintViewport(r);
+    const wide = view.h > 222;
+    const left = wide ? view.w + 8 : 0;
+    const available = w - left;
     const current = channel + ":" + (look[channel] ?? "");
     if (source !== current) {
       source = current;
@@ -107,7 +111,12 @@ export function createGearPaintControls(prefix: string) {
       button(
         key,
         labels[key],
-        { x: x + view.w + 8, y: y + i * 38, w: w - view.w - 8, h: 32 },
+        {
+          x: x + view.w + 8 + (wide ? ((i % 2) * (available + 6)) / 2 : 0),
+          y: y + (wide ? Math.floor(i / 2) * 46 : i * 38),
+          w: wide ? (available - 6) / 2 : w - view.w - 8,
+          h: wide ? 40 : 32,
+        },
         () => {
           channel = key;
           ui.invalidate();
@@ -119,20 +128,27 @@ export function createGearPaintControls(prefix: string) {
         },
       );
     });
-    const heading = (text: string, top: number) =>
-      ui.text(text, x, y + top, 13, palette.blue, w);
+    const heading = (text: string, top: number, offset = 0) =>
+      ui.text(text, x + offset, y + top, 13, palette.blue, w - offset);
     heading(
       labels[channel] +
         "  /  " +
         (look[channel]?.toUpperCase() ?? "Factory paint"),
-      263,
+      wide ? 149 : 263,
+      left,
     );
-    const pitch = (w + 4) / swatches.length;
+    const columns = wide ? 4 : swatches.length;
+    const pitch = (available + 4) / columns;
     swatches.forEach((color, i) =>
       button(
         "swatch-" + i,
         "",
-        { x: x + i * pitch, y: y + 284, w: pitch - 4, h: 32 },
+        {
+          x: x + left + (i % columns) * pitch,
+          y: y + (wide ? 173 + Math.floor(i / columns) * 44 : 284),
+          w: pitch - 4,
+          h: wide ? 39 : 32,
+        },
         () => change({ [channel]: color }),
         {
           disabled,
@@ -143,20 +159,22 @@ export function createGearPaintControls(prefix: string) {
         },
       ),
     );
-    const reset = Math.min(92, Math.floor(w * 0.28)),
-      submit = Math.min(78, Math.floor(w * 0.26)),
-      input = w - reset - submit - 10;
+    const reset = Math.min(92, Math.floor(available * 0.28)),
+      submit = Math.min(78, Math.floor(available * 0.26)),
+      input = available - reset - submit - 10;
     const row = (left: number, width: number, top = 323) => ({
       x: x + left,
       y: y + top,
       w: width,
       h: 33,
     });
+    if (wide) heading("Hex colour   /   #RRGGBB", 277, left);
+    const fieldY = wide ? 300 : 323;
     ui.input(
       prefix + "-hex",
       labels[channel] + " colour (hex)",
       draft,
-      row(0, input),
+      row(left, input, fieldY),
       (v) => {
         draft = v;
         ui.invalidate();
@@ -164,13 +182,13 @@ export function createGearPaintControls(prefix: string) {
       7,
       { disabled, submit: apply },
     );
-    button("apply", "Apply", row(input + 5, submit), apply, {
+    button("apply", "Apply", row(left + input + 5, submit, fieldY), apply, {
       disabled: disabled || !valid,
     });
     button(
       "clear",
       "Reset",
-      row(w - reset, reset),
+      row(w - reset, reset, fieldY),
       () => change({ [channel]: undefined }),
       {
         disabled: disabled || !look[channel],

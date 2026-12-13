@@ -147,7 +147,6 @@ export function createStudyCrewOutfit(
     }
     if (helmet) {
       palette.visor = appearance.visor ?? "#0c3067";
-      palette.crown = palette.accent;
       palette.emit = appearance.light ?? "#ff9425";
     }
     if (pack) {

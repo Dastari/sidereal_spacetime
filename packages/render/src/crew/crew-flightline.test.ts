@@ -234,11 +234,17 @@ it("loads real compressed equipment through the default path and repaints withou
     outfit.apply(eva);
     expect(packPaint()).toEqual(pressurePack);
     const xyz = helmet.getVerticesData(VertexBuffer.PositionKind)!;
+    let stripeHalfWidth = 0,
+      shellAtCrest = 0;
     let top = 0,
       white = 0;
     for (let i = 0; i < helmet.getTotalVertices(); i++) {
-      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i] > 4 * crown[4 * i + 2])
+      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i] > 4 * crown[4 * i + 2]) {
         top++;
+        stripeHalfWidth = Math.max(stripeHalfWidth, Math.abs(xyz[3 * i]) * 32);
+      }
+      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i + 2] > crown[4 * i])
+        shellAtCrest = Math.max(shellAtCrest, Math.abs(xyz[3 * i]) * 32);
       if (
         xyz[3 * i + 1] > 55 / 32 &&
         crown[4 * i] > 0.4 &&
@@ -246,6 +252,10 @@ it("loads real compressed equipment through the default path and repaints withou
       )
         white++;
     }
+    // The insignia is the narrow longitudinal strip. A height cutoff
+    // would also repaint the raised side shells in this band.
+    expect(stripeHalfWidth).toBeCloseTo(2.05);
+    expect(shellAtCrest).toBeGreaterThan(7);
     expect(top).toBeGreaterThan(20);
     expect(white).toBeGreaterThan(40);
     outfit.apply({

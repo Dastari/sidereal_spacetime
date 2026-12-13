@@ -150,6 +150,126 @@ def pressure_layers(g):
     p("front",0,33.60,2.55,.46,.17,"accent","chest",offset=.4,bevel=0)
 
 
+# The open utility hat and flat segmented armour have different forms.
+ROUNDED = {
+    "headwear.pilot_helmet", "headwear.medic_helmet", "headwear.eva_helmet",
+    "headwear.hardhat_lamp", "headwear.nv_helmet",
+}
+
+
+def rolled_shell(g):
+    # Keep the lower casting, visor, lamp and antenna on their original binds.
+    # Replace the old concentric steps. The rolled section closes underneath
+    # at the brow and seats slightly inside the lower casting.
+    name=g.name
+    base=54.05
+    keep={"headwear.hardhat_lamp":("dark","visor"), "headwear.eva_helmet":("dark","emit"),
+          "headwear.nv_helmet":("dark","accent")}.get(name,())
+    g.triangles=[]
+    for slot, faces in g.by_slot.items():
+        if slot not in keep:
+            faces[:]=[face for face in faces if min(g.vertices[i][0].z for i in face)<base]
+            for face in faces:
+                for i in face:
+                    v=g.vertices[i][0]
+                    v.z=min(base,v.z)
+        g.triangles.extend(faces)
+
+    # Sections across X share stations from the nape to the brow in Y/Z.
+    # Offset each adjacent arch and connect only exposed faces, so the
+    # crown has a narrow rolling centre, with heavier stepped temples.
+    def arch(back,front,top):
+        return [(y*(back if y<0 else front),base+(top-base)*z) for y,z in [
+            (-1,-.065),(-1,.26),(-.96,.33),(-.87,.33),(-.87,.59),
+            (-.82,.66),(-.68,.66),(-.68,.85),(-.61,.92),(-.39,.92),
+            (-.35,1),(.32,1),(.37,.93),(.37,.87),(.59,.87),(.64,.80),
+            (.64,.68),(.78,.68),(.84,.58),(.84,.4),(.94,.4),(1,.3),(1,-.065)]]
+
+    def bridge(a,b,slot,shade=1):
+        n=len(a)
+        faces=[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)]
+        g.plates.append((a+b,faces,slot,"head",shade))
+
+    primary="suit_primary"
+    pilot=name=="headwear.pilot_helmet"
+    center={
+        "headwear.pilot_helmet":[(1.06,"dark"),(2.36,"accent"),(3.74,"suit_secondary")],
+        "headwear.medic_helmet":[(1.7,"accent")],
+        "headwear.eva_helmet":[(2.05,"accent"),(2.61,"graphite")],
+        "headwear.hardhat_lamp":[(2.0,primary),(2.48,"graphite")],
+    }.get(name,[])
+    side="suit_secondary" if pilot else primary
+    # Widths are half spans in Blender voxels. Arches step back from the
+    # work lights and leave clearance for the lower spectacle frames.
+    for s,_,_ in SIDES:
+        prev=None
+        for path,bands in [
+            (arch(11.15,10.32,60.38),center+[(4.34,primary)]),
+            (arch(10.8,9.64,59.96),[(5.48,side)]),
+            (arch(10.33,8.94,59.38),[(7.6,primary)]),
+            (arch(9.19,7.97,58.34),[(9.32,primary)]),
+            (arch(7.02,6.32,57.12),[(10.95,side)]),
+        ]:
+            start=0 if prev is None else prev[0][0]
+            edge=[(start,y,z) for y,z in path]
+            if s<0:
+                edge.reverse()
+            if prev:
+                bridge(prev,edge,primary,.85)
+            for width,slot in bands:
+                nxt=[(s*width,y,z) for y,z in path]
+                if s<0:
+                    nxt.reverse()
+                bridge(edge,nxt,slot)
+                edge=nxt
+            prev=edge
+        g.plates.append((prev,[tuple(reversed(range(len(prev))))],side,"head",.92))
+
+        # Raised ear mount and inset identification panel. Mount directly on
+        # this profile instead of raycasting against the retired round cap.
+        def inset(y,z,w,h,outer,slot,cut=.24):
+            a,b=w/2,h/2
+            ring=[(-a+cut,-b),(a-cut,-b),(a,-b+cut),(a,b-cut),
+                  (a-cut,b),(-a+cut,b),(-a,b-cut),(-a,-b+cut)]
+            if s<0:
+                ring.reverse()
+            points=[(s*x,y+u,z+v) for x in (10.55,outer) for u,v in ring]
+            faces=[tuple(range(8,16))]
+            faces.extend((i,(i+1)%8,(i+1)%8+8,i+8) for i in range(8))
+            g.plates.append((points,faces,slot,"head",1))
+
+        inset(.65,53.05,6.32,5.81,11.59,side,.68)
+        inset(.65,53.29,5.26,3.98,11.87,primary,.45)
+        if name=="headwear.medic_helmet":
+            inset(.65,53.29,1.22,3.72,12.1,"accent",.1)
+            inset(.65,53.29,3.8,1.22,12.13,"accent",.1)
+        else:
+            inset(.65,53.26,4.31,1.58,12.08,"graphite",.24)
+            inset(.65,53.26,3.21,.74,12.25,"accent" if pilot else "signal",.12)
+
+    if name=="headwear.medic_helmet":
+        # Badge mounted along a sloping forehead panel. One outline avoids
+        # intersecting bars and keeps the cross legible from either side.
+        def badge(path,d,slot):
+            # Seat the top in the flat part of the arch and the foot just
+            # behind the brow. A constant depth leaves daylight at the crest.
+            points=[]
+            for back in (True,False):
+                for x,h in path:
+                    y=10.24-.57*h+d
+                    if back:
+                        y=y-.35 if d else 6.05-h
+                    points.append((x,y,56.94+.85*h))
+            n=len(path)
+            faces=[tuple(reversed(range(n,2*n)))]
+            faces.extend((i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n))
+            g.plates.append((points,faces,slot,"head",1))
+        badge([(-3.65,-3.15),(3.65,-3.15),(3.65,3.15),(-3.65,3.15)],0,primary)
+        badge([(-.94,-2.67),(.94,-2.67),(.94,-.92),(2.67,-.92),(2.67,.92),
+               (.94,.92),(.94,2.67),(-.94,2.67),(-.94,.92),(-2.67,.92),
+               (-2.67,-.92),(-.94,-.92)],.24,"accent")
+
+
 def helmet(g):
     p=g.panel
     name=g.name
@@ -164,6 +284,8 @@ def helmet(g):
         return
     if name=="headwear.nurse_cap":
         return
+    if name in ROUNDED:
+        rolled_shell(g)
     sealed=name.endswith(("pilot_helmet","medic_helmet","eva_helmet","t2","t3"))
     for s,face,_ in SIDES:
         # Recessed earpiece, illuminated channel and rear heat exchanger.
@@ -172,11 +294,17 @@ def helmet(g):
         p(face,0,46.1,3.6,3.38,.26,"dark","head",bevel=.39,offset=.66)
         for y in (-.78,.78):
             p(face,y,46.1,.72,1.89,.25,"signal","head",offset=.9)
-        p(face,-4.43,52.62,4.84,3.15,.34,"graphite","head")
-        for z in (51.77,52.64,53.51):
-            p(face,-4.43,z,3.96,.48,.23,"steel","head",offset=.30,bevel=0)
-        p(face,2.7,54.1,3.3,2.26,.29,"suit_primary","head",shade=.66)
-        p(face,2.7,54.1,2.31,.55,.15,"ivory","head",offset=.27)
+        if name in ROUNDED:
+            # This vent sits entirely below the new outer casting.
+            p(face,-4.85,51.48,3.82,2.54,.68,"graphite","head",rim=.12)
+            for z in (50.84,51.48,52.12):
+                p(face,-4.85,z,3.1,.36,.23,"steel","head",offset=.66,bevel=0)
+        else:
+            p(face,-4.43,52.62,4.84,3.15,.34,"graphite","head")
+            for z in (51.77,52.64,53.51):
+                p(face,-4.43,z,3.96,.48,.23,"steel","head",offset=.30,bevel=0)
+            p(face,2.7,54.1,3.3,2.26,.29,"suit_primary","head",shade=.66)
+            p(face,2.7,54.1,2.31,.55,.15,"ivory","head",offset=.27)
         p("rear",s*4.9,48.0,4.46,3.65,.29,"graphite","head")
         for z in (47,48,49):
             p("rear",s*4.9,z,3.62,.51,.2,"steel","head",offset=.28)
@@ -204,10 +332,6 @@ def helmet(g):
             # Enclose the small factory-lit brow sockets in a matched bezel.
             p("front",s*6.42,51.61,2.14,1.96,.4,"dark","head",bevel=.3)
             p("front",s*6.42,51.61,1.12,.6,.22,"signal","head",offset=.37,bevel=0)
-    if name=="headwear.medic_helmet":
-        for face in ("left","right"):
-            p(face,3.35,53.1,1.23,4.3,.39,"accent","head")
-            p(face,3.35,53.1,4.21,1.28,.47,"accent","head")
     if name=="headwear.hardhat_lamp":
         p("front",0,62.44,1.79,1.4,.34,"emit","head")
         p("front",0,59.2,2.84,.60,.23,"ivory","head")

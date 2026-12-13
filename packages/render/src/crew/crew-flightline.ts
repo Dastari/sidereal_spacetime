@@ -7,7 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { crewStudyUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
-export const FLIGHTLINE_REVISION = "flightline-r002";
+export const FLIGHTLINE_REVISION = "flightline-r003";
 
 /** Same study identity and rest rig. Keep special seated/lying hair fits and
  * facial accessories on their original, immutable exports. */
@@ -264,22 +264,10 @@ export function flightlinePaint(mesh: Mesh) {
   const bake = Float32Array.from({ length: n }, (_, i) => colors[i * stride]);
   const rgba = new Float32Array(n * 4);
   return (palette: Record<string, string>) => {
-    // The EVA helmet's raised crown cap occupies the uppermost Blender
-    // step (58.75..60 at 32 voxels per metre). Paint the cap to the bevel
-    // with the insignia channel, preserving vertex AO and the shared shell.
-    const cap = palette.crown && linearColour(palette.crown);
-    const points = cap && mesh.getVerticesData(VertexBuffer.PositionKind);
     let i = 0;
     for (const [name, count] of spans) {
-      const base = linearColour(palette[name] ?? fittings[name] ?? "#ffffff");
+      const c = linearColour(palette[name] ?? fittings[name] ?? "#ffffff");
       for (const end = i + count; i < end; i++) {
-        const c =
-          cap &&
-          points &&
-          name === "suit_primary" &&
-          points[3 * i + 1] > 59 / 32
-            ? cap
-            : base;
         const shade = bake[i];
         rgba[4 * i] = c.r * shade;
         rgba[4 * i + 1] = c.g * shade;
