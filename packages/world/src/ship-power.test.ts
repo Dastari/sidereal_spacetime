@@ -41,6 +41,7 @@ import {
   stepShipPower,
   currentShipPower,
   prefabPowerReady,
+  prefabPowerStatus,
   ownShipPower,
   ownShipPowerDevices,
   legacyQueuedPowerDamageLoss,
@@ -324,7 +325,13 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   expect(prefabPowerReady(at(row.solvedMicros - 12n), "ship")).toBe(true);
   expect(prefabPowerReady(at(row.solvedMicros - 50_001n), "ship")).toBe(false);
   expect(prefabPowerReady(at(row.solvedMicros + 100_001n), "ship")).toBe(false);
+  expect(prefabPowerStatus(at(row.solvedMicros + 100_001n), "ship")).toBe(
+    "stale-power",
+  );
   expect(prefabPowerReady(at(row.solvedMicros + 100_000n), "ship")).toBe(true);
+  expect(prefabPowerStatus(at(row.solvedMicros + 100_000n), "ship")).toBe(
+    "ready",
+  );
   // Neither an impossible solve timestamp nor a clock older than its row is accepted.
   f.db.shipPowerState.shipId.update({
     ...row,
@@ -345,11 +352,13 @@ test("dirty/stale/revision mismatch fails closed immediately, destroyed core sto
   expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
   markShipSystemsDirty(f.ctx, "ship", "damage");
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(prefabPowerStatus(f.ctx, "ship")).toBe("unpowered");
   f.compile();
   f.ctx.timestamp = {
     microsSinceUnixEpoch: f.ctx.timestamp.microsSinceUnixEpoch + 100_001n,
   };
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(prefabPowerStatus(f.ctx, "ship")).toBe("stale-power");
   f.tick();
   f.db.input.insert({
     characterId: "pilot",
@@ -361,8 +370,10 @@ test("dirty/stale/revision mismatch fails closed immediately, destroyed core sto
   });
   f.damage("core", 0);
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(prefabPowerStatus(f.ctx, "ship")).toBe("unpowered");
   f.tick();
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(prefabPowerStatus(f.ctx, "ship")).toBe("unpowered");
   expect(f.db.input.characterId.find("pilot")).toMatchObject({
     throttle: 0,
     turn: 0,
