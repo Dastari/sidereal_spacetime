@@ -166,6 +166,8 @@ export function connect(
     connection.db.ownCharacterVitals,
     connection.db.ownShipComponentDamage,
     connection.db.ownShipPower,
+    connection.db.ownShipCargoContainers,
+    connection.db.ownShipAtmosphere,
     connection.db.visibleGroundItems,
     connection.db.ownInventoryState,
     connection.db.ownInventoryItems,

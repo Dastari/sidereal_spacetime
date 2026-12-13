@@ -32,6 +32,8 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
+import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
+export type { ShipCargoPlacement } from "./ship-cargo";
 import {
   loadConstructionInstance,
   createConstructionLighting,
@@ -165,6 +167,7 @@ export type SceneState = {
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;
   groundItems?: readonly GroundItem[];
+  shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
     active: boolean;
     angle: number;
@@ -1068,6 +1071,31 @@ async function buildWorld(
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
+  // Capture the installed deck floor once. The actor can subsequently
+  // change support during stairs and EVA without moving cargo with them.
+  const mountCargo = () =>
+    options.construction
+      ? createShipCargo(
+          scene,
+          vesselRoot,
+          {
+            shipId: options.construction.instanceId,
+            deckId: options.construction.deckId,
+            floor: walkingElevation,
+            doc: prefabBinding?.doc,
+          },
+          {
+            loaded: lighting.addActor,
+            changed() {
+              invalidateStaticMaterials(scene);
+              fastSnapshot?.invalidate();
+              flightActiveSet.invalidate();
+              antialiasing.resetHistory();
+            },
+          },
+        )
+      : undefined;
+  let shipCargo = mountCargo();
   let firstFrame = true;
   const presentationFrames = createPresentationFrameGate(
     options.isPresentationSuspended,
@@ -1228,6 +1256,11 @@ async function buildWorld(
     updateConstructionDoors?.(state.constructionDoors ?? []);
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
     lighting.setCabinVisible(state.interior || cabinVisible);
+    shipCargo?.update(
+      state.shipCargoContainers,
+      state.constructionDeckId,
+      preparedCabin,
+    );
     groundItems.update(state.groundItems ?? [], cabinVisible);
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
@@ -1560,6 +1593,8 @@ async function buildWorld(
     ]);
   const clearVessel = () => {
     vesselPresented = false;
+    shipCargo?.dispose();
+    shipCargo = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -1735,6 +1770,7 @@ async function buildWorld(
             input.construction?.furnishingsJson,
           )
         : undefined;
+      shipCargo = mountCargo();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -2077,6 +2113,7 @@ async function buildWorld(
       if (disposed) return;
       disposed = true;
       vesselLifecycle.dispose();
+      shipCargo?.dispose();
       objects.dispose();
       combatAim.dispose();
       remoteShips?.dispose();
