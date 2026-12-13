@@ -303,4 +303,57 @@ describe("pilot-intent-guard (#230)", () => {
       "occupy-station",
     );
   });
+
+  it("rejects missing clock, invalid clock admission, and future solves as occupy-station while classifying clock tick lag as stale-power", () => {
+    const missingClock = makeFixture(1_200_000n);
+    missingClock.tables.shipPowerClock.rows.length = 0;
+    expect(isPrefabPowerStale(missingClock.ctx, missingClock.shipId)).toBe(
+      false,
+    );
+    expect(
+      classifyPilotIntentRejection(missingClock.ctx, missingClock.charId),
+    ).toBe("occupy-station");
+
+    const invalidAdmission = makeFixture(1_200_000n);
+    invalidAdmission.tables.shipPowerClock.rows[0]!.admissionValid = false;
+    expect(
+      isPrefabPowerStale(invalidAdmission.ctx, invalidAdmission.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(
+        invalidAdmission.ctx,
+        invalidAdmission.charId,
+      ),
+    ).toBe("occupy-station");
+
+    // Solve tick ahead of shipPowerClock.lastTick (future relative to clock).
+    const futureClockTick = makeFixture(1_000_000n);
+    futureClockTick.tables.shipPowerClock.rows[0]!.lastTick =
+      futureClockTick.tables.shipPowerState.rows[0]!.tick - 1n;
+    expect(
+      isPrefabPowerStale(futureClockTick.ctx, futureClockTick.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(futureClockTick.ctx, futureClockTick.charId),
+    ).toBe("occupy-station");
+
+    // Solve timestamp more than 50 ms in the future relative to ctx.timestamp.
+    const futureTimestamp = makeFixture(949_999n);
+    expect(
+      isPrefabPowerStale(futureTimestamp.ctx, futureTimestamp.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(futureTimestamp.ctx, futureTimestamp.charId),
+    ).toBe("occupy-station");
+
+    // Genuine clock tick lag (clock.lastTick > row.tick + 2n) with valid clock & non-future timestamp.
+    const laggedTick = makeFixture(1_050_000n);
+    laggedTick.tables.shipPowerClock.rows[0]!.lastTick =
+      laggedTick.tables.shipPowerState.rows[0]!.tick + 3n;
+    expect(isPrefabPowerStale(laggedTick.ctx, laggedTick.shipId)).toBe(true);
+    expect(
+      classifyPilotIntentRejection(laggedTick.ctx, laggedTick.charId),
+    ).toBe("stale-power");
+    expect(laggedTick.totalWrites()).toBe(0);
+  });
 });

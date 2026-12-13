@@ -16,11 +16,14 @@ export const OCCUPY_CONTROL_STATION_ERROR =
 export type PilotIntentRejectionReason = "stale-power" | "occupy-station";
 
 /**
- * Pure read-only check: returns true only when a prefab ship has a clean,
+ * Pure read-only check: returns true ONLY when a prefab ship has a clean,
  * revision- and inputHash-matched powered `shipPowerState` row (`corePowered`)
- * that failed `prefabPowerReady` solely because `step_world` has not refreshed
- * its `solvedMicros` / `shipPowerClock` within the 100 ms freshness gate.
+ * with a valid `shipPowerClock` and non-future solve timestamp/tick that failed
+ * `prefabPowerReady` solely because the solve is genuinely old (`age > 100 ms`
+ * or `clock.lastTick > row.tick + 2n`).
  *
+ * Missing clock, `admissionValid === false`, and future-dated solves return
+ * `false` so they are never classified or retried as transient stale power.
  * Never writes state and never weakens the 100 ms freshness requirement.
  */
 export function isPrefabPowerStale(
@@ -43,7 +46,13 @@ export function isPrefabPowerStale(
     row.tick !== row.solvedMicros / 50_000n
   )
     return false;
-  return true;
+  const clock = ctx.db.shipPowerClock.id.find(0);
+  if (!clock || !clock.admissionValid || row.tick > clock.lastTick)
+    return false;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const age = now - row.solvedMicros;
+  if (age < -50_000n || row.tick > now / 50_000n + 1n) return false;
+  return age > 100_000n || clock.lastTick > row.tick + 2n;
 }
 
 /**
