@@ -350,7 +350,12 @@ export async function createVoxelCrewVisual(
       if (onDeck) {
         const dt = scene.getEngine().getDeltaTime() / 1000;
         footSettleS = Math.max(0, footSettleS - dt);
-        footPlanting.step(dt, footSettleS === 0);
+        if (m.reducedMotion) footPlanting.reset();
+        footPlanting.step(
+          dt,
+          !m.reducedMotion && footSettleS === 0,
+          study && !m.reducedMotion,
+        );
       } else footPlanting.reset();
     }
     gripping = false;
@@ -547,17 +552,30 @@ export async function createVoxelCrewVisual(
     const nextFootPose = legs ? `${legs.clip}|${legs.mask}` : "";
     if (nextFootPose !== footPoseKey) {
       const stride = study && footClip && isStudyStride(footClip);
-      footPoseKey = nextFootPose;
-      if (!stride || footClip !== legs?.clip || reducedMotion) {
-        // Drop unreachable old anchors. On braking the leading boot lands
-        // before the blend ends. Lock its new contact over the last quarter
-        // instead of sliding the last few centimetres toward the idle pose.
-        footSettleS =
-          stride && legs?.clip === "idle"
-            ? blendDuration * 0.75
-            : blendDuration;
-        footPlanting?.reset();
+      const arriving = legs?.clip;
+      if (!stride || footClip !== arriving || reducedMotion) {
+        const forward = study && !reducedMotion;
+        const start =
+          forward &&
+          footClip === "idle" &&
+          (arriving === "walk" || arriving === "run");
+        const stop =
+          forward &&
+          arriving === "idle" &&
+          (footClip === "walk" || footClip === "run");
+        // Fade the last supported stride instead of playing one more step
+        // under a stopped body. If airborne let the clip land first.
+        if (stop && footPlanting?.inContact) {
+          const gait = tracks.get(footPoseKey)?.group;
+          if (gait) gait.speedRatio = 0;
+        }
+        footSettleS = blendDuration;
+        if (stride && arriving === "idle") footSettleS *= 0.75;
+        if (start && arriving === "walk")
+          footSettleS = Math.min(0.096, blendDuration);
+        footPlanting?.reset(start ? arriving : stop ? "stop" : undefined);
       }
+      footPoseKey = nextFootPose;
       footClip = legs?.clip;
     }
     lastKey = signature;

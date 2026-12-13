@@ -1,6 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { blendProgress } from "./animation";
 
 /**
  * Analytic two-bone IK for the voxel crew, solved in the rig-root space (free of the glTF
@@ -194,7 +195,30 @@ export type FootPlantingOptions = {
   releaseSeconds?: number;
 };
 
-type FootState = { lock?: Vector3; weight: number; from?: Vector3 };
+type FootState = {
+  lock?: Vector3;
+  weight: number;
+  from?: Vector3;
+  contact?: Vector3;
+  origin?: Vector3;
+};
+type DeckTransfer = "walk" | "run" | "stop";
+// The two authored forward clips begin on opposite support legs. Hold each
+// planted boot, then ease into its swing over a short toe-off arc (seconds, m).
+const toeOff = {
+  walk: [
+    { hold: 0.072, end: 0.13, lift: 0.04 },
+    { hold: 0, end: 0.087, lift: 0.04 },
+  ],
+  run: [
+    { hold: 0, end: 0.109, lift: 0.056 },
+    { hold: 0.033, end: 0.156, lift: 0.056 },
+  ],
+  stop: [
+    { hold: 0.028, end: 0.109, lift: 0.034 },
+    { hold: 0.092, end: 0.179, lift: 0.034 },
+  ],
+};
 
 export function createFootPlanting(
   model: TransformNode,
@@ -207,22 +231,36 @@ export function createFootPlanting(
   const release = options.releaseSeconds ?? 0.08;
   const feet: FootState[] = legs.map(() => ({ weight: 0 }));
   let maxSlip = 0;
-  const reset = () => {
+  let transfer: DeckTransfer | undefined,
+    elapsed = 0;
+  let support = 0;
+  const reset = (next?: DeckTransfer) => {
     maxSlip = 0;
+    transfer = next;
+    support = next === "stop" ? feet.findIndex((f) => !!f.contact) : -1;
+    elapsed = 0;
     for (const f of feet) {
+      f.origin = next ? f.contact : undefined;
+      f.contact = undefined;
       f.lock = undefined;
       f.from = undefined;
       f.weight = 0;
     }
   };
   return {
+    get inContact() {
+      return feet.some((foot) => foot.contact !== undefined);
+    },
     /** Largest remaining planted-foot error (m) in the last frame (diagnostics). */
     get error() {
       return maxSlip;
     },
     reset,
-    step(dt: number, plant = true) {
-      if (!plant) reset();
+    step(dt: number, plant = true, trackContact = false) {
+      if (transfer) {
+        elapsed += dt;
+        if (elapsed >= 0.2) transfer = undefined;
+      }
       maxSlip = 0;
       // animated locals are fresh, cached world matrices may not be: recompute top-down
       for (const leg of legs) {
@@ -270,6 +308,46 @@ export function createFootPlanting(
           model.getWorldMatrix(),
         );
         const here = Vector3.TransformCoordinates(target, frameInv);
+        // A stop can begin in mid-air. Catch the first touchdown rather than
+        // dragging a stale anchor from the previous stride across the deck.
+        if (
+          transfer === "stop" &&
+          !state.origin &&
+          elapsed < 0.105 &&
+          clamped.y < options.restAnkle + 0.023
+        ) {
+          state.origin = here.clone();
+          if (support < 0) support = i;
+        }
+        if (transfer && state.origin) {
+          const stop = transfer === "stop";
+          const schedule = stop ? (i === support ? 1 : 0) : i;
+          const { hold, end, lift } = toeOff[transfer][schedule];
+          const phase = Math.min(
+            1,
+            Math.max(0, (elapsed - hold) / (end - hold)),
+          );
+          const distance = Vector3.Distance(state.origin, here);
+          // Reject relocations even during the short release. A swinging
+          // foot may move faster than the body relative to the deck.
+          if (phase >= 1 || distance > (stop ? 0.4 : elapsed * 8 + 0.24))
+            state.origin = undefined;
+          else {
+            const release = blendProgress(phase, 1);
+            const height = stop ? lift * Math.min(1, distance / 0.09) : lift;
+            clamped.y += height * Math.sin(Math.PI * phase);
+            const at = Vector3.TransformCoordinates(state.origin, frameWorld);
+            const pinned = Vector3.TransformCoordinates(at, modelInv);
+            pinned.y = clamped.y;
+            Vector3.LerpToRef(pinned, clamped, release, clamped);
+            Vector3.TransformCoordinatesToRef(
+              clamped,
+              model.getWorldMatrix(),
+              target,
+            );
+            Vector3.TransformCoordinatesToRef(target, frameInv, here);
+          }
+        }
         const previousPin = state.lock ?? state.from;
         // A warp or excessive animated drift invalidates even an airborne pin that is still
         // blending out. Otherwise the release can pull the leg toward a pre-relocation anchor.
@@ -298,7 +376,13 @@ export function createFootPlanting(
           );
           target = Vector3.Lerp(target, pinWorld, state.weight);
         }
-        if (Vector3.Distance(target, animated) < 1e-4) return;
+        if (Vector3.Distance(target, animated) < 1e-4) {
+          state.contact =
+            trackContact && clamped.y < options.restAnkle + 0.043
+              ? here
+              : undefined;
+          return;
+        }
         const goal = endWorld.clone();
         goal.setTranslation(target);
         let error = solveTwoBone(leg, goal);
@@ -314,6 +398,16 @@ export function createFootPlanting(
             );
             error = solveTwoBone(leg, goal);
           }
+        }
+        if (trackContact) {
+          // Transfer the actual contact, including the boot-cuff correction,
+          // never an unreachable request from the preceding frame.
+          leg.end.getWorldMatrix().getTranslationToRef(target);
+          Vector3.TransformCoordinatesToRef(target, modelInv, clamped);
+          Vector3.TransformCoordinatesToRef(target, frameInv, here);
+          state.contact =
+            clamped.y < options.restAnkle + 0.043 ? here : undefined;
+          if (state.origin && error > 0.003) state.origin = state.contact;
         }
         maxSlip = Math.max(maxSlip, error);
       });

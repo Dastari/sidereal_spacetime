@@ -581,3 +581,101 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
     engine.dispose();
   }
 });
+it("anchors fitted heavy boots through an abrupt launch, a supported stop and an airborne stop", async () => {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useConstantAnimationDeltaTime = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
+  const ship = new TransformNode("moving-deck", scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    ship,
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) => new Response(new Uint8Array(read(url))),
+  );
+  try {
+    const look = {
+      bodyType: "female" as const,
+      outfit: "marine" as const,
+      hairStyle: "none" as const,
+      equippedComponents: CHARACTER_COMPONENT_SETS.marine,
+    };
+    crew.customize(look);
+    outfit.apply(look);
+    await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 5000 });
+    const boots = crew.root
+      .getChildMeshes()
+      .find((mesh) => mesh.name === "GEO-boots.heavy-narrow")!;
+    const bind = boots.getVerticesData(VertexBuffer.PositionKind)!;
+    const feet = ["foot.L", "foot.R"].map((n) => crew.joints.get(n)!);
+    let previous: { p: Vector3; height: number }[] | undefined;
+    let slip = 0,
+      contacts = 0;
+    for (let i = 0; i < 86; i++) {
+      const moving = (i > 7 && i <= 29) || (i > 47 && i <= 63);
+      ship.position.x += 0.03;
+      ship.rotation.y += 0.008;
+      crew.update({
+        moving,
+        sprinting: moving,
+        seated: false,
+        reducedMotion: i === 0,
+      });
+      if (moving) crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
+      scene.render();
+      const inverse = ship.computeWorldMatrix(true).clone().invert();
+      const points = boots.getPositionData(true)!;
+      const m = boots.computeWorldMatrix(true).multiply(inverse).m;
+      const heights = [Infinity, Infinity];
+      for (let k = 0; k < points.length; k += 3) {
+        const leg = bind[k] < 0 ? 0 : 1;
+        heights[leg] = Math.min(
+          heights[leg],
+          points[k] * m[1] +
+            points[k + 1] * m[5] +
+            points[k + 2] * m[9] +
+            m[13],
+        );
+      }
+      const now = feet.map((foot, idx) => ({
+        p: Vector3.TransformCoordinates(
+          foot.computeWorldMatrix(true).getTranslation(),
+          inverse,
+        ),
+        height: heights[idx],
+      }));
+      if ([8, 30, 48, 64].includes(i)) {
+        slip = contacts = 0;
+      }
+      for (const [idx, { p, height }] of now.entries()) {
+        const prior = previous?.[idx];
+        expect(height).toBeGreaterThan(-0.004);
+        if (prior && Math.max(height, prior.height) < 0.009) {
+          slip += Math.hypot(p.x - prior.p.x, p.z - prior.p.z);
+          contacts++;
+        }
+      }
+      if ([20, 42, 60, 76].includes(i)) {
+        expect(contacts).toBeGreaterThan(0);
+        expect(slip, "deck slide over 13 frames ending at " + i).toBeLessThan(
+          moving ? 0.015 : 0.16,
+        );
+      }
+      previous = now;
+    }
+    expect(crew.root.position.z).toBeCloseTo(-38 * SPRINT_SPEED_MPS * 0.016, 5);
+  } finally {
+    vi.unstubAllGlobals();
+    outfit.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
