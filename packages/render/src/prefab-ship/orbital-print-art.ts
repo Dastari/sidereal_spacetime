@@ -42,7 +42,46 @@ function draw(
     ctx.fillStyle = colour;
     ctx.fillText(p.text.toUpperCase(), 128, y, w);
   };
-  if (p.art === "poster") {
+  if (p.art === "orbit") {
+    // A second copy of the mounted crew slogan would sit right beside it.
+    // Compensate for the portrait panel's proportions inside the wide atlas tile.
+    ctx.fillStyle = "#14152c";
+    ctx.fillRect(0, 0, W, H);
+    const dusk = ctx.createLinearGradient(0, 0, 0, H);
+    dusk.addColorStop(0, "#131438");
+    dusk.addColorStop(0.72, "#4825a1");
+    dusk.addColorStop(1, accent);
+    ctx.fillStyle = dusk;
+    ctx.fillRect(9, 5, 238, 118);
+    ctx.fillStyle = "#ffffff";
+    for (const [x, y] of [
+      [39, 21],
+      [189, 27],
+      [52, 78],
+      [166, 95],
+      [207, 75],
+      [95, 32],
+    ]) {
+      ctx.fillRect(x - 6, y, 12, 1);
+      ctx.fillRect(x - 1, y - 2, 3, 5);
+    }
+    ctx.translate(128, 60);
+    ctx.scale(2.46, 1);
+    ctx.rotate(-0.48);
+    const planet = ctx.createLinearGradient(-16, -20, 11, 22);
+    planet.addColorStop(0, "#fffaff");
+    planet.addColorStop(0.42, light);
+    planet.addColorStop(1, "#46136b");
+    ctx.fillStyle = planet;
+    ctx.beginPath();
+    ctx.arc(0, 0, 23, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = "#ffd5ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 41, 7, 0, -0.78, Math.PI + 0.78);
+    ctx.stroke();
+  } else if (p.art === "poster") {
     ctx.fillStyle = "#20223c";
     ctx.fillRect(0, 0, W, H);
     if (p.type === "medbay") {

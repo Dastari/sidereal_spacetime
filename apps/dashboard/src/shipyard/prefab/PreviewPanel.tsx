@@ -34,6 +34,8 @@ import {
   topDeck,
 } from "./deck-draft";
 import { readOrbitalKit } from "@sidereal/render/orbital-kit";
+import { RoomDressing } from "./RoomDressing";
+import { setRoomDressing, nextVariation } from "./room-dressing";
 import { OrbitalFinish } from "./orbital-finish";
 import { withPalette, type AtlasPalette } from "../../atlas/finishes";
 import {
@@ -55,6 +57,8 @@ async function loadShipView(): Promise<ShipViewModule> {
 }
 
 export default function PreviewPanel({
+  seed,
+  setSeed,
   doc,
   draft,
   deck,
@@ -66,6 +70,8 @@ export default function PreviewPanel({
   select,
   apply,
 }: SpatialTools & {
+  seed: number;
+  setSeed: (seed: number) => void;
   doc: Doc;
   draft: Doc;
   deck: number;
@@ -103,12 +109,11 @@ export default function PreviewPanel({
       ).length,
     [grid, history.present],
   );
-  const [seed, setSeed] = useState(1);
   const [selected, setSelected] = useState("");
-  const [decorated, setDecorated] = useState(true);
-  const [overrides, setOverrides] = useState(new Map<string, number | null>());
+  const [dressing, setDressing] = useState<"study" | "surfaces" | "hidden">(
+    "study",
+  );
   const room = doc.rooms.find((r) => r.id === selected) ?? doc.rooms[0];
-  const override = room && overrides.get(room.id);
   const localTemplate = useMemo<LocalTemplate | undefined>(
     () =>
       kit && {
@@ -120,12 +125,11 @@ export default function PreviewPanel({
         above: deck < topDeck(draft) ? projectDeck(draft, deck + 1) : undefined,
         services,
         serviceEdits: edits,
-        decor: decorated
-          ? (id: string) => (overrides.has(id) ? overrides.get(id)! : seed)
-          : undefined,
+        decor:
+          dressing === "hidden" ? undefined : { placement: dressing, seed },
         stair: landingOf(draft, deck),
       },
-    [kit, deck, decorated, overrides, seed, draft, services, edits, palette],
+    [kit, deck, dressing, seed, draft, services, edits, palette],
   );
   const latestTemplate = useRef(localTemplate);
   latestTemplate.current = localTemplate;
@@ -687,64 +691,64 @@ export default function PreviewPanel({
               <option value="overload">Overload</option>
             </select>
           </label>
-          <button
-            type="button"
-            aria-pressed={decorated}
-            onClick={() => setDecorated(!decorated)}
+          <select
+            aria-label="Décor preview"
+            value={dressing}
+            onChange={(e) => setDressing(e.target.value as typeof dressing)}
           >
-            Auto décor
-          </button>
-          {decorated && (
+            <option value="study">Furnishing ideas</option>
+            <option value="surfaces">
+              {seed === 1 ? "As aboard" : "Room finishes"}
+            </option>
+            <option value="hidden">Hide décor</option>
+          </select>
+          {dressing !== "hidden" && room && !doc.authoredGameplay && (
             <>
+              <select
+                aria-label="Room to dress"
+                value={room.id}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                {doc.rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <RoomDressing
+                compact
+                room={room}
+                previewSeed={seed}
+                change={(choice) =>
+                  apply("Change room décor", {
+                    doc: setRoomDressing(doc, room.id, choice),
+                  })
+                }
+              />
               <button
                 type="button"
-                title="Vary unlocked rooms in the local preview"
-                onClick={() => setSeed((v) => v + 1)}
+                title="Preview a new variation for automatic rooms. Pin a variation to prioritize its room."
+                disabled={!doc.rooms.some((r) => r.dressingSeed === undefined)}
+                onClick={() => setSeed(nextVariation(seed))}
               >
                 Shuffle · {seed}
               </button>
-              {room && (
-                <>
-                  <select
-                    aria-label="Room to dress"
-                    value={room.id}
-                    onChange={(e) => setSelected(e.target.value)}
-                  >
-                    {doc.rooms.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Décor policy"
-                    value={
-                      override === null
-                        ? "bare"
-                        : override === undefined
-                          ? "auto"
-                          : "lock"
-                    }
-                    onChange={(e) => {
-                      const next = new Map(overrides);
-                      if (e.target.value === "auto") next.delete(room.id);
-                      else
-                        next.set(
-                          room.id,
-                          e.target.value === "bare" ? null : seed,
-                        );
-                      setOverrides(next);
-                    }}
-                  >
-                    <option value="auto">Automatic</option>
-                    <option value="lock">Keep layout</option>
-                    <option value="bare">Leave bare</option>
-                  </select>
-                </>
+              {seed !== 1 && (
+                <button type="button" onClick={() => setSeed(1)}>
+                  Reset preview
+                </button>
               )}
             </>
-          )}{" "}
-          <span>Preview only</span>
+          )}
+          <span>
+            {dressing === "study"
+              ? "Preview furniture · pinned rooms first"
+              : dressing === "surfaces"
+                ? seed === 1
+                  ? "Installed fittings and room finishes"
+                  : "Shuffled preview · pin a variation to save it"
+                : "Décor hidden in preview"}
+          </span>
         </div>
       )}
       {services && (

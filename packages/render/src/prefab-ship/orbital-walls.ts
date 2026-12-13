@@ -82,6 +82,7 @@ export function orbitalWalls(
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   seed: number | ((room: string) => number | null),
   projected?: DerivedInterior,
+  reserve?: (rect: Rect) => void,
 ): TemplateObjectInstance[] {
   if (doc.authoredGameplay || !doc.rooms.length || !pieces.size) return [];
   const rooms = new Map(
@@ -171,12 +172,17 @@ export function orbitalWalls(
         // Keep even reinforced partitions inside the same furniture setback.
         depth: Math.min(0.2, (wall.exterior ? 0.45 : 0.33) - inset),
         key,
-        rank: hash01(doc.id, palette.seed, key),
+        rank: hash01("wall", palette.seed, key),
       });
     }
   }
-  // Allocate a focal piece to every room before a second bank of lamps or monitors.
-  // Reuse the same rank order within each room when only its seed is changed.
+  // Round-robin within each group. Resolve saved layouts first so a shuffled
+  // automatic room cannot consume a locked room's remaining triangle budget.
+  const locked = new Set(
+    doc.rooms
+      .filter((r) => typeof r.dressingSeed === "number")
+      .map((r) => r.id),
+  );
   candidates.sort((a, b) => a.rank - b.rank);
   const ordinals = new Map<string, number>();
   const ranked = candidates.map((slot) => {
@@ -184,7 +190,11 @@ export function orbitalWalls(
     ordinals.set(slot.room, index + 1);
     return { slot, index };
   });
-  ranked.sort((a, b) => a.index - b.index);
+  ranked.sort(
+    (a, b) =>
+      Number(locked.has(b.slot.room)) - Number(locked.has(a.slot.room)) ||
+      a.index - b.index,
+  );
   const out: TemplateObjectInstance[] = [];
   const used = new Map<string, string[]>();
   let triangles = 0;
@@ -247,6 +257,7 @@ export function orbitalWalls(
     previous.push(piece.id);
     used.set(room, previous);
     blocked.push(rect);
+    reserve?.(rect);
     triangles += piece.triangles;
     if (out.length === 40) break;
   }

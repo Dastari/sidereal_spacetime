@@ -7,7 +7,7 @@ import type { DressingSeed } from "./orbital-dressing";
 import { prefabToShipLocal } from "./frames";
 
 export type Transfer = {
-  art: "badge" | "registry" | "room" | "poster";
+  art: "badge" | "registry" | "room" | "poster" | "orbit";
   text: string;
   room?: string;
   type?: RoomTypeId;
@@ -53,7 +53,7 @@ export function orbitalPrints(
   plan: AuthoredTemplatePlan,
   view: "deck" | "flight",
   decor?: DressingSeed,
-  objects: readonly { object: string }[] = [],
+  objects: readonly { object: string; piece?: string; region?: string }[] = [],
   components: DressedShip["components"] = [],
 ): Transfer[] {
   if (doc.authoredGameplay) return [];
@@ -168,6 +168,11 @@ export function orbitalPrints(
   if (!signs) return prints;
   const rooms = new Map(doc.rooms.map((r) => [r.id, r]));
   const occupied = new Set(objects.map((p) => p.object));
+  const crewPosters = new Set(
+    objects
+      .filter((o) => o.piece === "prop.props_lounge.poster_goodcrew")
+      .map((o) => o.region),
+  );
   const posters = new Map<string, { score: number; print: Transfer }>();
   const best = new Map<string, { score: number; print: Transfer }>();
   for (const r of rails.values()) {
@@ -189,7 +194,10 @@ export function orbitalPrints(
         posters.set(r.room, {
           score,
           print: {
-            art: "poster",
+            art:
+              room.type === "lounge" && crewPosters.has(r.room)
+                ? "orbit"
+                : "poster",
             text: "",
             type: room.type,
             room: r.room,
@@ -221,7 +229,7 @@ export function orbitalPrints(
     const { nx, ny, inset } = r;
     const width = Math.min(
       n - 0.63,
-      Math.max(1.56, 0.232 * room.label.length + 0.59),
+      Math.max(1.22, 0.181 * room.label.length + 0.42),
     );
     best.set(r.room, {
       score,
@@ -236,7 +244,7 @@ export function orbitalPrints(
         nx,
         ny,
         width,
-        height: 0.38,
+        height: 0.313,
       },
     });
   }

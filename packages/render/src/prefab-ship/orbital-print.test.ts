@@ -81,6 +81,26 @@ it("selects supported room signs and themed panels once, allowing opt-out per ro
   expect(
     deck.some((d) => d.art === "badge" && d.text === doc.markings.name),
   ).toBe(true);
+  const withCrewPoster = orbitalPrints(
+    doc,
+    p,
+    "deck",
+    () => 1,
+    [
+      {
+        object: "wall:lounge:15.5,6:1",
+        region: "lounge",
+        piece: "prop.props_lounge.poster_goodcrew",
+      },
+    ],
+    dressed.components,
+  );
+  expect(
+    withCrewPoster.some((d) => d.room === "lounge" && d.art === "orbit"),
+  ).toBe(true);
+  expect(
+    withCrewPoster.filter((d) => d.art === "poster").map((d) => d.type),
+  ).toEqual(["medbay"]);
   const names = deck.filter((d) => d.art === "room");
   expect(new Set(names.map((p) => p.room)).size).toBe(names.length);
   expect(names.find((d) => d.type === "engineering")!.x).toBeLessThan(2);

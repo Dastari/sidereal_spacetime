@@ -166,7 +166,7 @@ export function usePrefabDocument() {
   const [saveState, setSaveState] = useState<SaveState>("template");
   const [savedAt, setSavedAt] = useState<string>("");
   const [error, setError] = useState("");
-  /** Document as loaded (template or draft); autosave starts after the first change. */
+  /** Last opened or successfully saved snapshot. Undo can return to an older snapshot. */
   const loaded = useRef<Doc | null>(null);
   const library = useMemo(() => buildLibrary(drafts), [drafts]);
   const refresh = useCallback(() => setDrafts(listDrafts()), []);
@@ -252,6 +252,7 @@ export function usePrefabDocument() {
       if (!d) return;
       try {
         setSavedAt(writeDraft(d));
+        loaded.current = d;
         setSaveState("saved");
         setError("");
       } catch (e) {
@@ -264,16 +265,22 @@ export function usePrefabDocument() {
     [doc],
   );
 
-  // Autosave once the document differs from what was opened.
   useEffect(() => {
-    if (!doc || doc === loaded.current) return;
+    if (!doc) return;
+    if (doc === loaded.current) {
+      // Undo before the debounce fired cancels the pending write.
+      setSaveState((state) =>
+        state === "pending" ? (savedAt ? "saved" : "template") : state,
+      );
+      return;
+    }
     setSaveState("pending");
     const t = window.setTimeout(() => {
       saveNow(doc);
       refresh();
     }, 400);
     return () => window.clearTimeout(t);
-  }, [doc, saveNow, refresh]);
+  }, [doc, saveNow, refresh, savedAt]);
 
   const idTaken = useCallback(
     (id: string) =>
@@ -349,7 +356,6 @@ export function usePrefabDocument() {
       setHist((h) => (h ? applyCommand(h, "Change id", next) : h));
       if (!prefabById(previous)) deleteDraftRecord(previous);
       saveNow(next);
-      loaded.current = null;
       writeQuery(id, false);
       refresh();
       return null;

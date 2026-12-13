@@ -63,7 +63,7 @@ import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { orbitalServices } from "./orbital-services";
 import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
-import { orbitalDressing } from "./orbital-dressing";
+import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
@@ -100,6 +100,7 @@ export async function buildAuthoredTemplateView(
 ) {
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
   const review = options.localTemplate;
+  const decor = resolveOrbitalDecor(doc, review);
   const rake =
     review && !review.above && !review.covered
       ? bridgeRake(doc, !review.level)
@@ -204,9 +205,7 @@ export async function buildAuthoredTemplateView(
     }
   }
   if (
-    review &&
-    !review.services &&
-    (review.decor || review.gameplay) &&
+    decor &&
     !options.exteriorOnly &&
     !options.standinComponents &&
     plan.interiors[0]
@@ -217,8 +216,8 @@ export async function buildAuthoredTemplateView(
         dressed,
         plan.interiors[0],
         propMap,
-        review.decor ?? (() => 1),
-        review.gameplay ? "surfaces" : "study",
+        decor.seed,
+        decor.placement,
       ),
     );
   }
@@ -617,7 +616,7 @@ export async function buildAuthoredTemplateView(
                   doc,
                   plan,
                   tag,
-                  review.decor ?? (review.gameplay ? () => 1 : undefined),
+                  decor?.seed,
                   objectRows,
                   dressed.components,
                 ),

@@ -188,7 +188,8 @@ export interface LocalTemplate {
     import("../atlas-paint").Channel | "original"
   >;
   stair?: { at: [number, number]; upper: boolean };
-  decor?: (room: string) => number | null;
+  /** Workshop only. The game always applies the authoritative room choices to surfaces. */
+  decor?: { seed: number; placement: "study" | "surfaces" };
   colours: Partial<
     Record<ShipThemeId, Partial<Record<ShipKitSlot, [number, number, number]>>>
   >;

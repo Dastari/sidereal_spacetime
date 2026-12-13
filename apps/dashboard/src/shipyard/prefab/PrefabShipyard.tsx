@@ -209,6 +209,7 @@ function Editor({
   const [layers, setLayers] = useState<PrefabLayers>(DEFAULT_LAYERS);
   const [tab, setTab] = useState<RightTab>("Ship");
   const [preview, setPreview] = useState(false);
+  const [seed, setSeed] = useState(1);
   const [previewMode, setPreviewMode] = useState<PreviewMode>("flight");
   const [status, setStatus] = useState<PlanStatus | null>(null);
   const [keys, setKeys] = useState(false);
@@ -758,6 +759,8 @@ function Editor({
               }
             >
               <PreviewPanel
+                seed={seed}
+                setSeed={setSeed}
                 draft={draft}
                 deck={deck}
                 doc={doc}
@@ -819,6 +822,7 @@ function Editor({
           )}
           {tab === "Inspect" && (
             <Inspector
+              previewSeed={seed}
               doc={doc}
               catalog={catalog}
               selection={selection}
