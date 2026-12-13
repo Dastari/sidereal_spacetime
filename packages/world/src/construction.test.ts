@@ -98,8 +98,14 @@ function fixture() {
       by_draft: "draftId",
     }),
     constructionReceipt: table({ by_principal: "principal" }),
-    contentDefinitionHead: table({ by_kind: "kind", definitionKey: "definitionKey" }, "definitionKey"),
-    contentDefinition: table({ by_key: "definitionKey", definitionRef: "definitionRef" }, "definitionRef"),
+    contentDefinitionHead: table(
+      { by_kind: "kind", definitionKey: "definitionKey" },
+      "definitionKey",
+    ),
+    contentDefinition: table(
+      { by_key: "definitionKey", definitionRef: "definitionRef" },
+      "definitionRef",
+    ),
     componentCatalogSnapshot: table({ pin: "pin" }, "pin"),
   };
   const a: any = {
@@ -359,7 +365,13 @@ test("savePrefabDraft validates single- and multi-deck grammar drafts on the ser
     ],
     volumes: [
       ...wren.volumes,
-      { ...structuredClone(hull0), id: "hull-d2", deck: 1, spine: false, logo: false },
+      {
+        ...structuredClone(hull0),
+        id: "hull-d2",
+        deck: 1,
+        spine: false,
+        logo: false,
+      },
     ],
     rooms: [
       ...wren.rooms,

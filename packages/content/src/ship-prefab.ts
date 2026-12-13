@@ -1658,38 +1658,38 @@ export function deriveInterior(
   // Edge mounts (exterior airlocks, cargo doors) open the exterior wall they sit on (deck 0).
   if (deck === 0)
     for (const m of doc.mounts) {
-    if (m.attach !== "edge" || !m.normal) continue;
-    const spec = catalog?.get(m.component);
-    const width = spec ? Math.max(1, spec.cells[0]) : 2;
-    const along = m.normal === "fore" || m.normal === "aft" ? 1 : 0;
-    const a: Pt =
-      along === 1
-        ? [m.at[0], m.at[1] - width / 2]
-        : [m.at[0] - width / 2, m.at[1]];
-    const b: Pt =
-      along === 1
-        ? [m.at[0], m.at[1] + width / 2]
-        : [m.at[0] + width / 2, m.at[1]];
-    const [nx, ny] = NORMAL_VECTOR[m.normal];
-    const inside = roomAt(
-      (a[0] + b[0]) / 2 - nx * 0.5,
-      (a[1] + b[1]) / 2 - ny * 0.5,
-    );
-    const cargo =
-      (spec?.category ?? "").includes("cargo") ||
-      m.component.startsWith("cargo-door");
-    doors.push({
-      id: m.id,
-      a,
-      b,
-      type: cargo ? "door.blast" : "door.airlock",
-      rooms: [inside?.id ?? null, null],
-      exterior: true,
-      ...(fleetAccessDoorClearance(doc, m.id)
-        ? { clearWidthM: fleetAccessDoorClearance(doc, m.id)!.clearWidthM }
-        : {}),
-    });
-  }
+      if (m.attach !== "edge" || !m.normal) continue;
+      const spec = catalog?.get(m.component);
+      const width = spec ? Math.max(1, spec.cells[0]) : 2;
+      const along = m.normal === "fore" || m.normal === "aft" ? 1 : 0;
+      const a: Pt =
+        along === 1
+          ? [m.at[0], m.at[1] - width / 2]
+          : [m.at[0] - width / 2, m.at[1]];
+      const b: Pt =
+        along === 1
+          ? [m.at[0], m.at[1] + width / 2]
+          : [m.at[0] + width / 2, m.at[1]];
+      const [nx, ny] = NORMAL_VECTOR[m.normal];
+      const inside = roomAt(
+        (a[0] + b[0]) / 2 - nx * 0.5,
+        (a[1] + b[1]) / 2 - ny * 0.5,
+      );
+      const cargo =
+        (spec?.category ?? "").includes("cargo") ||
+        m.component.startsWith("cargo-door");
+      doors.push({
+        id: m.id,
+        a,
+        b,
+        type: cargo ? "door.blast" : "door.airlock",
+        rooms: [inside?.id ?? null, null],
+        exterior: true,
+        ...(fleetAccessDoorClearance(doc, m.id)
+          ? { clearWidthM: fleetAccessDoorClearance(doc, m.id)!.clearWidthM }
+          : {}),
+      });
+    }
   // Doors on the exterior replace the wall segments they occupy.
   const exteriorDoorKeys = new Set(
     doors
@@ -2423,7 +2423,12 @@ export function validateShipPrefab(
     deckIndices.add(idx);
   }
   if (!sortedDecks.length)
-    push("error", "decks.empty", "A ship needs at least one deck (index 0)", docRef);
+    push(
+      "error",
+      "decks.empty",
+      "A ship needs at least one deck (index 0)",
+      docRef,
+    );
   else if (!decksContiguous)
     push(
       "error",
@@ -2620,7 +2625,9 @@ export function validateShipPrefab(
     const deck = deckVols.get(d.index);
     const interior = deriveInterior(doc, d.index, catalog);
     interiorsByDeck.set(d.index, interior);
-    const partitionKeys = new Set(interior.partitions.map((p) => ekey(p.a, p.b)));
+    const partitionKeys = new Set(
+      interior.partitions.map((p) => ekey(p.a, p.b)),
+    );
     const exteriorKeys = new Set(
       [...interior.exteriorWalls].map((p) => ekey(p.a, p.b)),
     );
@@ -2694,7 +2701,8 @@ export function validateShipPrefab(
       }
       const allExterior = segs.every(([a, b]) => exteriorKeys.has(ekey(a, b)));
       const onRooms = segs.every(
-        ([a, b]) => roomEdgeKeys.has(ekey(a, b)) && !exteriorKeys.has(ekey(a, b)),
+        ([a, b]) =>
+          roomEdgeKeys.has(ekey(a, b)) && !exteriorKeys.has(ekey(a, b)),
       );
       if (allExterior)
         push(
@@ -2785,7 +2793,9 @@ export function validateShipPrefab(
   // Mounts and skylights (anchored to deck 0; upper-deck volumes must not obstruct roof clearance).
   const deck0Geoms = geoms.filter((g) => g.volume.deck === 0);
   const upperGeoms = geoms.filter((g) => g.volume.deck > 0 && g.outline);
-  const coveredByUpperDeck = (rect: readonly [number, number, number, number]) => {
+  const coveredByUpperDeck = (
+    rect: readonly [number, number, number, number],
+  ) => {
     if (!upperGeoms.length) return false;
     const [x0, y0, x1, y1] = rect;
     const dx = Math.min(0.1, (x1 - x0) / 4);
@@ -2848,7 +2858,12 @@ export function validateShipPrefab(
         ref,
       );
     else if (
-      coveredByUpperDeck([s.at[0], s.at[1], s.at[0] + s.size[0], s.at[1] + s.size[1]])
+      coveredByUpperDeck([
+        s.at[0],
+        s.at[1],
+        s.at[0] + s.size[0],
+        s.at[1] + s.size[1],
+      ])
     )
       push(
         "error",

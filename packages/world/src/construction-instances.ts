@@ -209,9 +209,11 @@ export function spawnBlueprint(
 }
 const validCaptureDraftId = (v: string) => /^[a-zA-Z0-9:_./-]{1,160}$/.test(v);
 
-function stripInstanceToSourceDocument(
-  instance: { id: string; documentJson: string; idMapJson: string },
-): ConstructionDocument {
+function stripInstanceToSourceDocument(instance: {
+  id: string;
+  documentJson: string;
+  idMapJson: string;
+}): ConstructionDocument {
   const parsed = JSON.parse(instance.documentJson) as ConstructionDocument & {
     prefab?: { identities?: unknown };
   };
@@ -444,8 +446,7 @@ export function refitInstance(
     )
       throw Error("Refit target cannot install native fixture room bindings");
     assertPrefabSizeClass(targetDoc, currentDoc);
-    const legacyNativeBoundaries =
-      targetDoc.boundaryKit?.revision === "r001";
+    const legacyNativeBoundaries = targetDoc.boundaryKit?.revision === "r001";
     const usedIds = new Set<string>();
     plan = planConstructionInstance(
       snapshot,
@@ -517,7 +518,9 @@ export function refitInstance(
       ctx.db.constructionDeck.id.delete(oldDeck.id);
 
   // Rebuild doors for the updated geometry.
-  for (const door of [...ctx.db.constructionDoor.by_instance.filter(instance.id)])
+  for (const door of [
+    ...ctx.db.constructionDoor.by_instance.filter(instance.id),
+  ])
     ctx.db.constructionDoor.id.delete(door.id);
   installDoors(ctx, instance.id, plan.document);
 

@@ -129,7 +129,9 @@ export function prefabLayout(
     const idPrefix = deckIndex === 0 ? "" : `d${deckIndex}-`;
     decks.push({
       id: deckId,
-      name: deckSpec.name ?? (deckIndex === 0 ? "Main deck" : `Deck ${deckIndex + 1}`),
+      name:
+        deckSpec.name ??
+        (deckIndex === 0 ? "Main deck" : `Deck ${deckIndex + 1}`),
       order: deckIndex,
       elevation: deckIndex * deckPitchUnits,
       ceiling: deckIndex === 0 ? 96 : deckPitchUnits,
@@ -302,7 +304,13 @@ export function prefabLayout(
         const A: Pt = horizontal ? [lo, fixed] : [fixed, lo];
         const B: Pt = horizontal ? [hi, fixed] : [fixed, hi];
         const id = `${idPrefix}partition-${lineKey}-${lo}`;
-        partitions.push({ id, deckId, a: toL(A), b: toL(B), seal: run[0].seal });
+        partitions.push({
+          id,
+          deckId,
+          a: toL(A),
+          b: toL(B),
+          seal: run[0].seal,
+        });
         const doors = new Map<
           string,
           {

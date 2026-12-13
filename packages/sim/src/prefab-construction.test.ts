@@ -240,7 +240,9 @@ function makeTwoDeckShip(): ShipPrefabDocumentV1 {
   const base = structuredClone(
     PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
   );
-  const deck0Hull = base.volumes.find((v) => v.kind === "hull" && v.deck === 0)!;
+  const deck0Hull = base.volumes.find(
+    (v) => v.kind === "hull" && v.deck === 0,
+  )!;
   const deck0Rooms = base.rooms.filter((r) => r.deck === 0);
   const deck0Edges = base.edges.filter((e) => e.deck === 0);
   return {
@@ -364,9 +366,7 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     const blockedCodes = validateShipPrefabDraft(roofBlocked, catalog).map(
       (i) => i.code,
     );
-    expect(
-      blockedCodes.some((c) => c.endsWith(".roof-blocked")),
-    ).toBe(true);
+    expect(blockedCodes.some((c) => c.endsWith(".roof-blocked"))).toBe(true);
 
     // Origin stays anchored to deck 0 even when upper deck shifts asymmetrically.
     const shiftedUpper = structuredClone(base);
@@ -380,7 +380,9 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     const doc = prefabConstructionDocument(multi, catalog, {
       allowMultiDeck: true,
     });
-    expect(doc.layout.decks.map((d) => [d.id, d.elevation, d.ceiling, d.roof])).toEqual([
+    expect(
+      doc.layout.decks.map((d) => [d.id, d.elevation, d.ceiling, d.roof]),
+    ).toEqual([
       [PREFAB_DECK_ID, 0, 96, false],
       ["deck-1", 88, 88, true],
     ]);
@@ -410,7 +412,9 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     expect(plan.document.layout.decks).toHaveLength(2);
     expect(plan.spawn.sourceDeckId).toBe("deck-1");
     expect(plan.spawn.walkingElevationM).toBeCloseTo((88 + 6) / 32, 6);
-    expect(() => readConstructionDraft(JSON.stringify(plan.document))).not.toThrow();
+    expect(() =>
+      readConstructionDraft(JSON.stringify(plan.document)),
+    ).not.toThrow();
 
     const deck0Obstacles = prefabConstructionObstacles(
       plan.document,

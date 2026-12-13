@@ -643,8 +643,7 @@ export function prefabConstructionObstacles(
   deckId?: string,
 ): DeckObstacle[] | undefined {
   const binding = document.prefab as
-    | { document?: unknown; catalog?: unknown }
-    | undefined;
+    { document?: unknown; catalog?: unknown } | undefined;
   if (!binding || typeof binding !== "object") return undefined;
   const deckOrder =
     deckId && document.layout?.decks
@@ -667,8 +666,7 @@ export function prefabConstructionSpawnPreference(
   sourceDeckId?: string,
 ): [number, number][] {
   const binding = document.prefab as
-    | { document?: unknown; catalog?: unknown }
-    | undefined;
+    { document?: unknown; catalog?: unknown } | undefined;
   if (!binding || typeof binding !== "object") return [];
   const deckOrder =
     sourceDeckId && document.layout?.decks

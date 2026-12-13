@@ -775,7 +775,13 @@ test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (i
     ],
     volumes: [
       ...wren.volumes,
-      { ...structuredClone(hull0), id: "hull-d2", deck: 1, spine: false, logo: false },
+      {
+        ...structuredClone(hull0),
+        id: "hull-d2",
+        deck: 1,
+        spine: false,
+        logo: false,
+      },
     ],
     rooms: [
       ...wren.rooms,
