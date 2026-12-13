@@ -80,15 +80,23 @@ export function createStudyCrewOutfit(
       p: joint?.position.clone(),
     };
   });
-  const changed = () => {
-    if (disposed) return;
+  const fitHeadwear = () => {
     // Only stow the visor once the outer mesh loads. It remains available
     // immediately when the helmet is removed.
     const visor = active.get("visor");
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
-    active.get("hair")?.fitHair?.(integrated ? helmet : (visor?.id ?? helmet));
+    active
+      .get("hair")
+      ?.fitHair?.(
+        integrated ? helmet : (visor?.id ?? helmet),
+        active.has("back") && !seated && hairState === "stand",
+      );
+  };
+  const changed = () => {
+    if (disposed) return;
+    fitHeadwear();
     // Owned clothing stays intact until covering equipment has actually loaded.
     active
       .get("uniform")
@@ -264,8 +272,9 @@ export function createStudyCrewOutfit(
           id: request.id,
           covers,
           fitHair:
-            slot === "hair" && request.mode === "full"
-              ? fitStudyHair(meshes)
+            slot === "hair" &&
+            (request.mode === "full" || request.mode === "cap")
+              ? fitStudyHair(meshes, request.id)
               : undefined,
           recolor() {
             const palette = garmentPalette(request.id);
@@ -496,6 +505,7 @@ export function createStudyCrewOutfit(
     if (nextSeated !== seated) {
       seated = nextSeated;
       active.get("back")?.stow(seated);
+      fitHeadwear();
     }
     let nextState = nextSeated ? "seated" : "stand";
     const chest = crew.joints.get("chest");

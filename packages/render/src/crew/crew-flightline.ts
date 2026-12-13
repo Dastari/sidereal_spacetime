@@ -122,37 +122,97 @@ export function fitStudyGoggles(id: string, meshes: readonly AbstractMesh[]) {
   }
 }
 
-/** Tuck loose forelocks under a worn strap, without swapping the hairstyle
- * or touching the articulated tail. Only fitted hair needs a rest copy. */
-export function fitStudyHair(meshes: readonly AbstractMesh[]) {
-  const originals = new Map<Mesh, FloatArray>();
-  return (gear: string | undefined) => {
+/** Sweep the two study ponytails over the pack in the 32-unit bind grid.
+ * Both animated hair joints still drive the swing. No per-frame fit. */
+function drapePonytail(
+  points: Float32Array,
+  normals: Float32Array | undefined,
+  high: boolean,
+) {
+  const pivot = high ? 9 : 8;
+  const sweep = high ? 1.01 : 1.11;
+  for (let i = 0; i < points.length; i += 3) {
+    const belowTie = 51.5 - points[i + 1] * 32;
+    const rear = points[i + 2] * 32;
+    if (belowTie <= 0 || rear <= 5) continue;
+    // Blend out at the knot and behind the ears. Limit the sweep at the
+    // tips so they hang down the back instead of sticking out horizontally.
+    const angle =
+      sweep * Math.min(1, belowTie / 4, (rear - 5) / 1.2, 13.9 / belowTie);
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    points[i + 1] = (51.5 - c * belowTie + s * (rear - pivot)) / 32;
+    points[i + 2] = (pivot + c * (rear - pivot) + s * belowTie) / 32;
+    if (normals) {
+      const y = normals[i + 1],
+        z = normals[i + 2];
+      normals[i + 1] = c * y + s * z;
+      normals[i + 2] = c * z - s * y;
+    }
+  }
+}
+
+/** Always start from the original rest buffers when either fitting changes. */
+export function fitStudyHair(meshes: readonly AbstractMesh[], hair: string) {
+  const ponytail =
+    hair === "hair.long_ponytail" || hair === "hair.high_ponytail";
+  const originals = new Map<
+    Mesh,
+    { positions: FloatArray; normals: FloatArray | null }
+  >();
+  let tucked = false,
+    draped = false;
+  return (gear: string | undefined, pack: boolean) => {
     const worn = !!gear && !!goggleFits[gear];
-    if (worn === Boolean(originals.size)) return;
-    if (!worn) {
-      for (const [mesh, source] of originals)
-        mesh.setVerticesData(VertexBuffer.PositionKind, source);
+    const bend = ponytail && pack;
+    if (worn === tucked && bend === draped) return;
+    tucked = worn;
+    draped = bend;
+    if (!worn && !bend) {
+      for (const [mesh, source] of originals) {
+        mesh.setVerticesData(VertexBuffer.PositionKind, source.positions);
+        if (source.normals)
+          mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
+      }
       originals.clear();
       return;
     }
     for (const mesh of meshes) {
       if (!(mesh instanceof Mesh)) continue;
-      mesh.makeGeometryUnique();
-      const source = mesh.getVerticesData(VertexBuffer.PositionKind);
-      if (!source) continue;
-      const points = Float32Array.from(source);
-      originals.set(mesh, source);
+      let source = originals.get(mesh);
+      if (!source) {
+        mesh.makeGeometryUnique();
+        const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+        if (!positions) continue;
+        source = {
+          positions,
+          normals: ponytail
+            ? mesh.getVerticesData(VertexBuffer.NormalKind)
+            : null,
+        };
+        originals.set(mesh, source);
+      }
+      const points = Float32Array.from(source.positions);
+      if (bend) {
+        const normals = source.normals
+          ? Float32Array.from(source.normals)
+          : undefined;
+        drapePonytail(points, normals, hair === "hair.high_ponytail");
+        if (normals) mesh.setVerticesData(VertexBuffer.NormalKind, normals);
+      } else if (source.normals)
+        mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
       // Keep the scalp intact. Compress only the outer volume at the
       // temples and fringe in front of the ears, clear of the lens inserts.
       const edge = 9 / 32;
-      for (let i = 0; i < points.length; i += 3) {
-        const x = points[i],
-          z = points[i + 2];
-        if (z > 6 / 32) continue;
-        if (Math.abs(x) > edge)
-          points[i] = Math.sign(x) * (edge + (Math.abs(x) - edge) * 0.35);
-        if (z < -edge) points[i + 2] = -edge + (z + edge) * 0.4;
-      }
+      if (worn)
+        for (let i = 0; i < points.length; i += 3) {
+          const x = points[i],
+            z = points[i + 2];
+          if (z > 6 / 32) continue;
+          if (Math.abs(x) > edge)
+            points[i] = Math.sign(x) * (edge + (Math.abs(x) - edge) * 0.35);
+          if (z < -edge) points[i + 2] = -edge + (z + edge) * 0.4;
+        }
       mesh.setVerticesData(VertexBuffer.PositionKind, points);
     }
   };
