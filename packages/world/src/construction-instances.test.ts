@@ -946,4 +946,77 @@ test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (i
   expect(decksFinal).toHaveLength(1);
   expect(decksFinal[0].id).toBe(deck0Before.id);
   expect(ownInstances(ctx)[0].revision).toBe(3n);
+
+  // Cosmetic per-room dressing choices survive publish -> spawn -> capture -> live refit
+  // while leaving collision frame, deck UUIDs, and furnishings completely unchanged.
+  const wrenSeeded = structuredClone(wren);
+  wrenSeeded.rooms[0]!.dressingSeed = 77;
+  wrenSeeded.rooms[1]!.dressingSeed = null;
+  const snapSeeded = compileConstruction(
+    JSON.stringify(prefabConstructionDocument(wrenSeeded, catalog)),
+  );
+  db.constructionBlueprint.insert({
+    id: "bp-dressed",
+    workspaceId: "w",
+    draftId: "d-dressed",
+    sourceRevision: 1n,
+    canonical: snapSeeded.canonical,
+    sha256: snapSeeded.sha256,
+    readinessJson: JSON.stringify(snapSeeded.readiness),
+    publishedBy: owner,
+  });
+
+  const geometryOf = (frame: ReturnType<typeof constructionCollision>) => ({
+    elevationM: frame.elevationM,
+    floors: frame.floors,
+    obstacles: frame.obstacles,
+    segments: frame.segments.map((s) => [s.a, s.b, s.halfWidthM]),
+  });
+  const collisionBefore = geometryOf(
+    constructionCollision(
+      ctx,
+      db.constructionInstance.id.find(inst.id),
+      deck0Before.id,
+    ),
+  );
+  refitInstance(ctx, {
+    instanceId: inst.id,
+    blueprintId: "bp-dressed",
+    expectedBlueprintSha256: snapSeeded.sha256,
+    expectedInstanceRevision: 3n,
+    sourceDeckId: "deck-0",
+    operationId: "refit-dressed",
+  });
+  const instDressed = ownInstances(ctx)[0];
+  expect(instDressed.revision).toBe(4n);
+  expect(instDressed.furnishingsJson).toBe("{}");
+  const dressedDoc = JSON.parse(instDressed.documentJson);
+  expect(dressedDoc.prefab.document.rooms[0].dressingSeed).toBe(77);
+  expect(dressedDoc.prefab.document.rooms[1].dressingSeed).toBeNull();
+  expect(dressedDoc.prefab.furnishings).toBeUndefined();
+  expect(
+    geometryOf(
+      constructionCollision(
+        ctx,
+        db.constructionInstance.id.find(inst.id),
+        deck0Before.id,
+      ),
+    ),
+  ).toEqual(collisionBefore);
+
+  // Capture live instance preserves per-room dressingSeed verbatim (exact SHA match).
+  captureBlueprint(ctx, {
+    instanceId: inst.id,
+    workspaceId: "w",
+    draftId: "captured-dressed",
+    expectedInstanceRevision: 4n,
+    operationId: "cap-dressed",
+  });
+  const capturedDressed = db.constructionBlueprint.rows.find(
+    (b: any) => b.draftId === "captured-dressed",
+  );
+  expect(capturedDressed.sha256).toBe(snapSeeded.sha256);
+  const capturedDressedDoc = JSON.parse(capturedDressed.canonical);
+  expect(capturedDressedDoc.prefab.document.rooms[0].dressingSeed).toBe(77);
+  expect(capturedDressedDoc.prefab.document.rooms[1].dressingSeed).toBeNull();
 });

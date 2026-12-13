@@ -5,8 +5,10 @@
  * Design invariants:
  * - Multi-deck origin remains anchored to deck 0 (`prefabOrigin`), preserving single-deck pins.
  * - Rooms are labels only (`PrefabRoom` with bounds + deckIndex + role type); never structural walls.
- * - Auto-decor and Services visualization remain presentation/review-only — strict key allowlists
- *   reject any auto-decor fields on every operation and persisted record.
+ * - Cosmetic per-room dressing choices (`PrefabRoom.dressingSeed`: omitted = default/inherit,
+ *   `null` = disabled, integer `0..2147483647` = stable seed) are mutated exclusively via the
+ *   explicit `set_room_dressing` operation; strict key allowlists continue to reject arbitrary
+ *   auto-decor fields on every other operation and persisted furnishing record.
  * - Reuses `readShipPrefab` and `validateShipPrefabDraft` from `@sidereal/content/ship-prefab` so
  *   size class limits, hardpoint budgets, non-overlap, and roof-mount clearance are enforced
  *   identically across direct draft saves and incremental assembly operations.
@@ -29,6 +31,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import {
   PREFAB_FIXTURE_DESIGNS,
+  ROOM_DRESSING_SEED_MAX,
   SHIP_PREFAB_LIMITS,
   SHIP_PREFAB_SCHEMA,
   deckApproachZones,
@@ -183,8 +186,21 @@ export interface RemoveFurnishingOperation {
   deckIndex?: number;
 }
 
+export const ROOM_DRESSING_MODES = ["default", "disabled", "seed"] as const;
+export type RoomDressingMode = (typeof ROOM_DRESSING_MODES)[number];
+
+export interface SetRoomDressingOperation {
+  kind: "set_room_dressing";
+  roomId: string;
+  /** "default" clears override (inherit), "disabled" sets null (bare), "seed" locks an integer seed. */
+  mode: RoomDressingMode;
+  /** Required integer 0..2147483647 when mode === "seed"; must be omitted otherwise. */
+  seed?: number;
+}
+
 export type ShipDraftOperation =
   | StampRoomOperation
+  | SetRoomDressingOperation
   | SetWallOpeningOperation
   | PlaceMountOperation
   | RemoveMountOperation
@@ -400,6 +416,41 @@ export function readShipDraftOperation(value: unknown): ShipDraftOperation {
       deckIndex: readInt(o.deckIndex, "stamp_room.deckIndex", 0, 7),
       bounds,
     };
+  }
+  if (kind === "set_room_dressing") {
+    const o = strictObj(
+      value,
+      "set_room_dressing",
+      ["kind", "roomId", "mode"],
+      ["seed"],
+    );
+    const roomId = readStr(o.roomId, "set_room_dressing.roomId", ID_RE);
+    const mode = readOneOf(
+      o.mode,
+      "set_room_dressing.mode",
+      ROOM_DRESSING_MODES,
+    );
+    if (mode === "seed") {
+      if (o.seed === undefined)
+        fail("set_room_dressing.seed", "seed is required when mode is 'seed'");
+      return {
+        kind: "set_room_dressing",
+        roomId,
+        mode,
+        seed: readInt(
+          o.seed,
+          "set_room_dressing.seed",
+          0,
+          ROOM_DRESSING_SEED_MAX,
+        ),
+      };
+    }
+    if (o.seed !== undefined)
+      fail(
+        "set_room_dressing.seed",
+        `seed is not allowed when mode is '${mode}'`,
+      );
+    return { kind: "set_room_dressing", roomId, mode };
   }
   if (kind === "set_wall_opening") {
     const o = strictObj(
@@ -969,11 +1020,35 @@ export function applyShipDraftOperation(
       if (!roomCells(nextRoom, dv.outline).length)
         throw Error(`Room ${op.id} has no cells inside deck ${op.deckIndex}`);
       const idx = doc.rooms.findIndex((r) => r.id === op.id);
-      if (idx >= 0) doc.rooms[idx] = nextRoom;
-      else {
+      if (idx >= 0) {
+        const existingSeed = doc.rooms[idx]!.dressingSeed;
+        doc.rooms[idx] =
+          existingSeed !== undefined
+            ? { ...nextRoom, dressingSeed: existingSeed }
+            : nextRoom;
+      } else {
         if (doc.rooms.length >= SHIP_PREFAB_LIMITS.rooms)
           throw Error(`Room limit (${SHIP_PREFAB_LIMITS.rooms}) reached`);
         doc.rooms.push(nextRoom);
+      }
+      break;
+    }
+
+    case "set_room_dressing": {
+      if (doc.authoredGameplay)
+        throw Error(
+          "Procedural room dressing is not available for fixed authored gameplay ships",
+        );
+      const idx = doc.rooms.findIndex((r) => r.id === op.roomId);
+      if (idx < 0) throw Error(`Room ${op.roomId} not found`);
+      const current = doc.rooms[idx]!;
+      if (op.mode === "default") {
+        const { dressingSeed: _drop, ...rest } = current;
+        doc.rooms[idx] = rest;
+      } else if (op.mode === "disabled") {
+        doc.rooms[idx] = { ...current, dressingSeed: null };
+      } else {
+        doc.rooms[idx] = { ...current, dressingSeed: op.seed! };
       }
       break;
     }

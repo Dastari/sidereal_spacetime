@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  ROOM_DRESSING_SEED_MAX,
   blankShipPrefab,
+  canonicalShipPrefabJson,
   prefabOrigin,
+  readShipPrefab,
+  resolveRoomDressingSeed,
+  roomDressingChoice,
+  validateShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -14,7 +20,11 @@ import {
   validateShipServicePipes,
   type ShipDraftState,
 } from "./ship-draft-ops";
-import { prefabConstructionDocument } from "./prefab-construction";
+import {
+  prefabConstructionDocument,
+  prefabLayout,
+  prefabWalkFrame,
+} from "./prefab-construction";
 import {
   compileConstruction,
   readConstructionDraft,
@@ -695,5 +705,211 @@ describe("ship-draft-ops pure operations (#188)", () => {
     expect(() => readConstructionDraft(JSON.stringify(tampered))).toThrow(
       /unknown field autoDecor/,
     );
+  });
+
+  it("persists validated cosmetic per-room dressingSeed choices without affecting layout, collision, furnishings, or legacy blueprint hashes", () => {
+    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wrenBefore = canonicalShipPrefabJson(wren);
+    const wrenDraftBefore = readConstructionDraft(
+      JSON.stringify(prefabConstructionDocument(wren, catalog)),
+    );
+    expect(wren.rooms.every((r) => !("dressingSeed" in r))).toBe(true);
+    expect(canonicalShipPrefabJson(readShipPrefab(wren))).toBe(wrenBefore);
+
+    const baseState: ShipDraftState = {
+      document: makeTwoDeckDraft(),
+      servicePipes: [],
+      furnishings: [],
+    };
+    const baseLayout = JSON.stringify(
+      prefabLayout(baseState.document, catalog),
+    );
+    const baseWalk = JSON.stringify(
+      prefabWalkFrame(baseState.document, catalog),
+    );
+
+    const secondRoomId = baseState.document.rooms[1]!.id;
+    const seeded = applyShipDraftOperation(
+      baseState,
+      {
+        kind: "set_room_dressing",
+        roomId: "bridge",
+        mode: "seed",
+        seed: 42,
+      },
+      catalog,
+    );
+    expect(roomDressingChoice(seeded.document, "bridge")).toBe(42);
+    expect(roomDressingChoice(seeded.document, secondRoomId)).toBeUndefined();
+    expect(seeded.furnishings).toEqual([]);
+    expect(JSON.stringify(prefabLayout(seeded.document, catalog))).toBe(
+      baseLayout,
+    );
+    expect(JSON.stringify(prefabWalkFrame(seeded.document, catalog))).toBe(
+      baseWalk,
+    );
+
+    const disabled = applyShipDraftOperation(
+      seeded,
+      {
+        kind: "set_room_dressing",
+        roomId: secondRoomId,
+        mode: "disabled",
+      },
+      catalog,
+    );
+    expect(roomDressingChoice(disabled.document, "bridge")).toBe(42);
+    expect(roomDressingChoice(disabled.document, secondRoomId)).toBeNull();
+    const lookup = resolveRoomDressingSeed(disabled.document, 7);
+    expect(lookup("bridge")).toBe(42);
+    expect(lookup(secondRoomId)).toBeNull();
+    expect(lookup("unknown-room")).toBe(7);
+
+    // Re-stamping an existing room preserves its dressingSeed.
+    const restamped = applyShipDraftOperation(
+      disabled,
+      {
+        kind: "stamp_room",
+        id: "bridge",
+        label: "COMMAND",
+        type: "bridge",
+        deckIndex: 0,
+        bounds: [6, 0, 12, 8],
+      },
+      catalog,
+    );
+    expect(roomDressingChoice(restamped.document, "bridge")).toBe(42);
+
+    // Resetting to "default" removes dressingSeed completely, restoring the exact legacy SHA.
+    const reset = applyShipDraftOperation(
+      applyShipDraftOperation(
+        disabled,
+        { kind: "set_room_dressing", roomId: "bridge", mode: "default" },
+        catalog,
+      ),
+      { kind: "set_room_dressing", roomId: secondRoomId, mode: "default" },
+      catalog,
+    );
+    expect("dressingSeed" in reset.document.rooms[0]!).toBe(false);
+    expect("dressingSeed" in reset.document.rooms[1]!).toBe(false);
+    const resetSha = readConstructionDraft(
+      JSON.stringify(
+        prefabConstructionDocument(reset.document, catalog, {
+          allowMultiDeck: true,
+        }),
+      ),
+    ).sha256;
+    const baseSha = readConstructionDraft(
+      JSON.stringify(
+        prefabConstructionDocument(baseState.document, catalog, {
+          allowMultiDeck: true,
+        }),
+      ),
+    ).sha256;
+    expect(resetSha).toBe(baseSha);
+
+    // Reject invalid seeds, modes, rooms, and authoredGameplay profiles.
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "missing",
+          mode: "disabled",
+        },
+        catalog,
+      ),
+    ).toThrow(/Room missing not found/);
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "bridge",
+          mode: "seed",
+        },
+        catalog,
+      ),
+    ).toThrow(/seed is required/);
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "bridge",
+          mode: "disabled",
+          seed: 5,
+        },
+        catalog,
+      ),
+    ).toThrow(/seed is not allowed/);
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "bridge",
+          mode: "seed",
+          seed: -1,
+        },
+        catalog,
+      ),
+    ).toThrow(/integer/);
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "bridge",
+          mode: "seed",
+          seed: ROOM_DRESSING_SEED_MAX + 1,
+        },
+        catalog,
+      ),
+    ).toThrow(/integer/);
+    expect(() =>
+      applyShipDraftOperation(
+        baseState,
+        {
+          kind: "set_room_dressing",
+          roomId: "bridge",
+          mode: "seed",
+          seed: 1.5,
+        },
+        catalog,
+      ),
+    ).toThrow(/integer/);
+
+    const badDoc = structuredClone(wren) as any;
+    badDoc.rooms[0].dressingSeed = "abc";
+    expect(() => readShipPrefab(badDoc)).toThrow(/dressingSeed/);
+    badDoc.rooms[0].dressingSeed = -5;
+    expect(() => readShipPrefab(badDoc)).toThrow(/dressingSeed/);
+
+    const wayfarer = PREFAB_SHIPS.find((p) => p.authoredGameplay)!;
+    const tamperedWayfarer = structuredClone(wayfarer);
+    tamperedWayfarer.rooms[0]!.dressingSeed = 7;
+    expect(
+      validateShipPrefab(tamperedWayfarer, catalog).some(
+        (i) => i.severity === "error" && i.code === "room.dressing.authored",
+      ),
+    ).toBe(true);
+    expect(() =>
+      applyShipDraftOperation(
+        tamperedWayfarer,
+        {
+          kind: "set_room_dressing",
+          roomId: wayfarer.rooms[0]!.id,
+          mode: "disabled",
+        },
+        catalog,
+      ),
+    ).toThrow(/authored/i);
+
+    expect(
+      readConstructionDraft(
+        JSON.stringify(prefabConstructionDocument(wren, catalog)),
+      ).sha256,
+    ).toBe(wrenDraftBefore.sha256);
   });
 });
