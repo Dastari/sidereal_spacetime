@@ -113,7 +113,7 @@ function buildCharacterPreview(
     -Math.PI / 2 + 0.19,
     1.31,
     5,
-    new Vector3(0, 1.01, 0),
+    new Vector3(0, 0.84, 0),
     scene,
   );
   camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
@@ -248,7 +248,7 @@ function buildCharacterPreview(
     framedWidth = w;
     framedHeight = h;
     aspect = w / h;
-    baseHalfHeight = Math.max(options.loadout ? 1.21 : 1.4, 0.68 / aspect);
+    baseHalfHeight = Math.max(options.loadout ? 1.21 : 1.26, 0.68 / aspect);
     frameEquipment();
     framingDirty = false;
   }

@@ -962,6 +962,7 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
     src = "";
     complete = false;
     naturalWidth = 0;
+    naturalHeight = 0;
     onload = () => {};
     constructor() {
       requested.push(this);
@@ -996,6 +997,9 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(atlas.src).toBe(gearIcons.url);
   atlas.complete = true;
   atlas.naturalWidth = gearIcons.columns * gearIcons.size;
+  atlas.naturalHeight =
+    gearIcons.size *
+    Math.ceil(new Set(Object.values(gearIcons.cells)).size / gearIcons.columns);
   atlas.onload();
   expect(invalidate).toHaveBeenCalledOnce();
   for (const d of pieces) drawInventoryIcon(ui, d, r);

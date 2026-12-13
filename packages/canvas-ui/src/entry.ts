@@ -1,3 +1,6 @@
+import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
+import { drawInventoryIcon } from "./inventory";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { drawMasthead, drawReadout, drawStages } from "./glass-controls";
 import { uiTheme } from "@sidereal/ui/theme";
 import { createComponentGallery } from "./component-gallery";
@@ -11,7 +14,11 @@ export type CharacterEntry = {
   appearance: CharacterPreviewAppearance;
   health?: number;
   maxHealth?: number;
-  equipment: readonly { name: string; slot: string }[];
+  equipment: readonly {
+    name: string;
+    slot: string;
+    definition?: InventoryDefinition;
+  }[];
 };
 export type EntryState =
   | {
@@ -315,8 +322,10 @@ export function createCanvasEntryUI(
     const maxHeight = h - top - (short ? 10 : 24);
     const fullHeight = actor
       ? Math.min(
+          // Stacked portraits can use the taller viewport for the loadout.
+          // Four suit parts fit above the action on a 390 × 844 display.
           narrow
-            ? 634
+            ? 720
             : Math.min(634, Math.max(512, 334 + 39 * actor.equipment.length)),
           maxHeight,
         )
@@ -428,36 +437,28 @@ export function createCanvasEntryUI(
       const preview = portraitState.view;
       let failed =
         !!portraitState.failed || preview?.presentationStatus === "error";
-      const box = {
-        x: area.x + 5,
-        y: area.y + 5,
-        w: area.w - 10,
-        h: Math.max(1, area.h - 10),
-      };
+      const box = crewViewport(area);
       if (preview && !failed) {
-        const key = box.w + ":" + box.h;
-        if (preview !== lastPreview || key !== portraitSize) {
-          preview.resize(Math.round(box.w), Math.round(box.h));
-          portraitSize = key;
-          lastPreview = preview;
-        }
         try {
+          const key = box.w + ":" + box.h;
+          if (preview !== lastPreview || key !== portraitSize) {
+            preview.resize(Math.round(box.w), Math.round(box.h));
+            portraitSize = key;
+            lastPreview = preview;
+          }
           preview.render(performance.now() / 1000, true);
         } catch {
           failed = true;
         }
         if (preview.needsRender && !failed) ui.invalidate();
       }
-      const ready =
-        preview && !failed && preview.presentationStatus === "ready";
-      if (ready) {
-        const shade = ctx.createLinearGradient(0, area.y, 0, area.y + area.h);
-        shade.addColorStop(0, "#02091b00");
-        shade.addColorStop(0.55, "#02091b88");
-        shade.addColorStop(1, "#030c2399");
-        ctx.fillStyle = shade;
-        ctx.fillRect(area.x, area.y, area.w, area.h);
-        ctx.drawImage(preview.canvas, box.x, box.y, box.w, box.h);
+      const status = drawCrewPreview(
+        ui,
+        area,
+        crewSource(preview?.canvas, preview?.presentationStatus, failed),
+        true,
+      );
+      if (status === "ready" && preview) {
         const rotate = preview.rotate;
         if (rotate) {
           const spin = (delta: number) => {
@@ -485,29 +486,14 @@ export function createCanvasEntryUI(
               "Rotate character " + (left ? "left" : "right");
           }
         }
-      } else {
-        ui.panel(area);
-        const y = area.y + area.h / 2 - (failed ? 33 : 8);
-        ctx.save();
-        ctx.textAlign = "center";
-        ui.text(
-          failed
-            ? "Character preview unavailable"
-            : "Loading character preview…",
-          area.x + area.w / 2,
-          y,
-          14,
-          palette.muted,
-          area.w - 20,
+      } else if (status === "error") {
+        const w = Math.min(140, area.w - 12);
+        ui.button(
+          "retry-preview",
+          "Retry preview",
+          { x: area.x + (area.w - w) / 2, y: area.y + area.h - 39, w, h: 34 },
+          actions.retryPreview,
         );
-        ctx.restore();
-        if (failed)
-          ui.button(
-            "retry-preview",
-            "Retry preview",
-            { x: area.x + (area.w - 140) / 2, y: y + 29, w: 140, h: 34 },
-            actions.retryPreview,
-          );
       }
       ui.panel(profile, true);
       const x = profile.x + pad,
@@ -589,9 +575,17 @@ export function createCanvasEntryUI(
           ctx.fillRect(x, y, width, row - 3);
           ctx.fillStyle = palette.line;
           ctx.fillRect(x, y, 2, row - 3);
+          const size = item.definition && width >= 180 ? row - 7 : 0;
+          if (size && item.definition)
+            drawInventoryIcon(ui, item.definition, {
+              x: x + 6,
+              y: y + 2,
+              w: size,
+              h: size,
+            });
           drawReadout(
             ui,
-            { x: x + 11, y, w: width - 20, h: row - 3 },
+            { x: x + 11 + size, y, w: width - 20 - size, h: row - 3 },
             item.slot
               .replaceAll("-", " ")
               .replace(/^./, (c) => c.toUpperCase()),

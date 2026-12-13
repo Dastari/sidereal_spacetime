@@ -1,3 +1,4 @@
+import { drawGlassMedia } from "./glass-media";
 import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
@@ -216,7 +217,7 @@ function requestIcon(ui: CanvasUI, key: string) {
   if (!bitmap) {
     bitmap = new Image();
     bitmap.decoding = "async";
-    bitmap.onload = () => ui.invalidate();
+    bitmap.onload = bitmap.onerror = () => ui.invalidate();
     bitmap.src = key;
     cache.set(key, bitmap);
   }
@@ -271,18 +272,21 @@ function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
         r.w / (cosine * sw + sine * sh),
         r.h / (sine * sw + cosine * sh),
       );
-    ui.ctx.save();
-    ui.ctx.beginPath();
-    ui.ctx.rect(r.x, r.y, r.w, r.h);
-    ui.ctx.clip();
-    ui.ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-    if (angle) ui.ctx.rotate(angle);
-    ui.ctx.imageSmoothingEnabled = true;
-    ui.ctx.imageSmoothingQuality = "high";
-    ui.ctx.scale(scale, scale);
-    ui.ctx.translate(-sw / 2, -sh / 2);
-    ui.ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
-    ui.ctx.restore();
+    // Keep rotated legacy icons on the same crop and clipping path as the gear sheet.
+    const w = sw * scale,
+      h = sh * scale;
+    const ctx = ui.ctx;
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+    if (angle) ctx.rotate(angle);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    drawGlassMedia(
+      ui,
+      { x: -w / 2, y: -h / 2, w, h },
+      { image: bitmap, crop: { x: sx, y: sy, w: sw, h: sh }, alt: d.name },
+    );
+    ctx.restore();
     return;
   }
   const c = ui.ctx;

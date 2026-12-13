@@ -62,6 +62,26 @@ export function startCanvasClient(parent: HTMLElement) {
     previewLoading = false;
     previewKey = "";
   };
+  const failPreview = () => {
+    clearTimeout(previewTimer);
+    previewTimer = undefined;
+    previewGeneration++;
+    previewFailed = true;
+    preview?.dispose();
+    preview = undefined;
+    previewLoading = false;
+    ui.invalidate();
+  };
+  const watchPreview = () => {
+    if (previewTimer !== undefined || previewFailed) return;
+    const generation = previewGeneration;
+    previewTimer = setTimeout(() => {
+      if (disposed || generation !== previewGeneration) return;
+      previewTimer = undefined;
+      // The last draw can become ready without requesting another paint.
+      if (preview?.presentationStatus !== "ready") failPreview();
+    }, 30000);
+  };
   const updatePreview = () => {
     if (state.kind !== "character" || !state.character) {
       if (preview || previewLoading) disposePreview();
@@ -73,26 +93,22 @@ export function startCanvasClient(parent: HTMLElement) {
       previewKey = character.id;
       previewLoading = true;
       const generation = previewGeneration;
-      previewTimer = setTimeout(() => {
-        if (!disposed && generation === previewGeneration) {
-          previewGeneration++;
-          previewFailed = true;
-          preview?.dispose();
-          preview = undefined;
-          previewLoading = false;
-          ui.invalidate();
-        }
-      }, 30_000);
+      watchPreview();
       import("@sidereal/render/character-preview")
         .then((module) => {
-          if (disposed || generation !== previewGeneration) return;
+          if (
+            disposed ||
+            generation !== previewGeneration ||
+            state.kind !== "character" ||
+            state.character?.id !== previewKey
+          )
+            return;
+          // Equipment can change while the lazy renderer import is in flight.
+          const appearance = state.character.appearance;
           preview = module.createCharacterPreview({
             onInvalidate: () => ui.invalidate(),
           });
-          preview.setAppearance(
-            character.appearance.outfit ?? "engineer",
-            character.appearance,
-          );
+          preview.setAppearance(appearance.outfit ?? "engineer", appearance);
           previewLoading = false;
           ui.invalidate();
           return preview.ready.then(() => {
@@ -100,17 +116,24 @@ export function startCanvasClient(parent: HTMLElement) {
           });
         })
         .catch(() => {
-          if (!disposed && generation === previewGeneration) {
-            previewLoading = false;
-            previewFailed = true;
-            ui.invalidate();
-          }
+          if (!disposed && generation === previewGeneration) failPreview();
         });
-    } else
-      preview?.setAppearance(
-        character.appearance.outfit ?? "engineer",
-        character.appearance,
-      );
+    } else if (preview) {
+      try {
+        const wasReady = preview.presentationStatus === "ready";
+        preview.setAppearance(
+          character.appearance.outfit ?? "engineer",
+          character.appearance,
+        );
+        if (wasReady && preview.presentationStatus !== "ready") {
+          clearTimeout(previewTimer);
+          previewTimer = undefined;
+          watchPreview();
+        }
+      } catch {
+        failPreview();
+      }
+    }
   };
   const update = () => {
     if (disposed) return;
@@ -285,7 +308,8 @@ export function startCanvasClient(parent: HTMLElement) {
       if (preview?.presentationStatus === "ready") {
         clearTimeout(previewTimer);
         previewTimer = undefined;
-      }
+      } else if (preview && preview.presentationStatus !== "error")
+        watchPreview();
       return {
         view: preview as EntryPortrait | undefined,
         failed: previewFailed,

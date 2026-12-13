@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   setAppearance: vi.fn(),
   setRotation: vi.fn(),
   render: vi.fn(),
-  canvas: {},
+  canvas: { width: 360, height: 540 },
   dispose: vi.fn(),
   lastOnInvalidate: undefined as (() => void) | undefined,
 }));
@@ -70,6 +70,7 @@ function harness(options: { reducedMotion?: boolean } = {}) {
     text = vi.fn(),
     drawImage = vi.fn(),
     invalidate = vi.fn();
+  const actions = new Map<string, () => void>();
   const dragHandlers = new Map<string, (dx: number, dy: number) => void>();
   vi.stubGlobal("document", {});
   vi.stubGlobal("Image", images);
@@ -96,7 +97,8 @@ function harness(options: { reducedMotion?: boolean } = {}) {
       ) => {
         dragHandlers.set(id, onDrag);
       },
-      button: () => {
+      button: (id: string, _label: string, _r: unknown, fn: () => void) => {
+        actions.set(id, fn);
         ui.hits.push({
           label: "",
           id: "test",
@@ -141,6 +143,7 @@ function harness(options: { reducedMotion?: boolean } = {}) {
     text,
     drawImage,
     invalidate,
+    actions,
     dragHandlers,
     setReducedMotion: (next: boolean) => {
       reducedMotion = next;
@@ -311,4 +314,41 @@ describe("actual character sheet portrait loading", () => {
 
     h.sheet.dispose();
   });
+});
+
+it("keeps the sheet usable and can retry when the first GPU frame throws", async () => {
+  const h = harness();
+  h.draw();
+  expect(h.actions.has("character-turn-left")).toBe(false);
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledOnce());
+  fixture.render.mockImplementationOnce(() => {
+    throw new Error("context lost");
+  });
+  h.draw();
+  expect(h.actions.has("character-page-2")).toBe(true);
+  expect(h.dragHandlers.has("character-rotate")).toBe(false);
+  expect(fixture.dispose).toHaveBeenCalledOnce();
+  h.actions.get("character-retry")!();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(2));
+  fixture.presentation = "ready";
+  h.draw();
+  expect(h.dragHandlers.has("character-rotate")).toBe(true);
+  expect(h.drawImage).toHaveBeenCalledOnce();
+  h.sheet.dispose();
+});
+it("times out a stalled portrait without retaining a timer for a closed sheet", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  h.draw();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledOnce());
+  vi.advanceTimersByTime(30000);
+  expect(fixture.dispose).toHaveBeenCalledOnce();
+  h.draw();
+  expect(h.actions.has("character-retry")).toBe(true);
+  h.actions.get("character-retry")!();
+  h.draw();
+  h.sheet.dispose();
+  h.invalidate.mockClear();
+  vi.advanceTimersByTime(30000);
+  expect(h.invalidate).not.toHaveBeenCalled();
 });

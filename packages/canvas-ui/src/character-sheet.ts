@@ -1,3 +1,4 @@
+import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -142,26 +143,6 @@ export function createCharacterSheet(
     equipmentHit?: (slot: EquipmentSlot, box: Rect) => void;
   },
 ) {
-  // An outfit proof PNG cannot represent this actor's body, cosmetics or gear.
-  const placeholder = (r: Rect, failed = false) => {
-    ui.text(
-      failed ? "Character preview unavailable" : "Loading character…",
-      r.x + 8,
-      r.y + r.h / 2,
-      12,
-      palette.muted,
-      r.w - 16,
-    );
-    if (failed && staleClient)
-      ui.text(
-        "The game was updated. Reload to restore it.",
-        r.x + 8,
-        r.y + r.h / 2 + 18,
-        11,
-        palette.gold,
-        r.w - 16,
-      );
-  };
   let preview: ReturnType<typeof createCharacterPreview> | undefined;
   let loading = false,
     disposed = false,
@@ -175,6 +156,11 @@ export function createCharacterSheet(
     gearPage = 0,
     page = "Equipment",
     previewGeneration = 0;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const cancelDeadline = () => {
+    clearTimeout(deadline);
+    deadline = undefined;
+  };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let viewport: Rect | undefined;
   const cancelIdleInvalidation = () => {
@@ -196,6 +182,7 @@ export function createCharacterSheet(
     );
   };
   const releasePreview = () => {
+    cancelDeadline();
     cancelIdleInvalidation();
     if (!preview && !loading) return;
     previewGeneration++;
@@ -204,6 +191,13 @@ export function createCharacterSheet(
     const current = preview;
     preview = undefined;
     current?.dispose();
+  };
+  const failPreview = (reason: unknown) => {
+    releasePreview();
+    previewFailed = true;
+    staleClient = previewNeedsReload(reason);
+    retryAt = performance.now() + 5000;
+    ui.invalidate();
   };
   options.cosmetics?.onRegisterRelease?.(releasePreview);
   if (typeof document !== "undefined")
@@ -246,11 +240,7 @@ export function createCharacterSheet(
       .catch((reason: unknown) => {
         if (disposed || generation !== previewGeneration) return;
         console.warn("Character preview could not load:", reason);
-        loading = false;
-        previewFailed = true;
-        staleClient = previewNeedsReload(reason);
-        retryAt = performance.now() + 5000;
-        ui.invalidate();
+        failPreview(reason);
       });
   };
   function navigate(
@@ -413,9 +403,9 @@ export function createCharacterSheet(
     section(ui, { ...r, h: 490 }, name);
     const cardW = Math.min(59, Math.max(40, Math.floor(r.w * 0.245)));
     const view = {
-      x: r.x + cardW + 4,
+      x: r.x + cardW + 12,
       y: r.y + 36,
-      w: r.w - 2 * cardW - 8,
+      w: r.w - 2 * cardW - 24,
       h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
     };
     const visible =
@@ -425,54 +415,113 @@ export function createCharacterSheet(
     const preset = options.cosmetics?.selected() ?? "crew";
     const held = state.items.find((i) => i.equipmentSlot === "hand");
     const heldDef = itemDefinitionOf(held);
+    const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
     if (preview && visible) {
-      const now = performance.now() / 1000;
-      const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
-      preview.resize(Math.round(view.w * 1.5), Math.round(view.h * 1.5));
-      preview.setAppearance(preset, {
-        ...options.cosmetics?.appearance?.(),
-        civilianBase: true,
-        equippedComponents: characterEquipmentFromInventory(state.items),
-        weapon: heldDef?.pose ?? "none",
-        backpack: state.items.some((i) => i.equipmentSlot === "back"),
-        backpackStyle: "utility",
-        equipmentAsset: heldDef?.assetId,
-        equipmentItem: heldDef?.crewItemId,
-      });
-      if (preview.render(now, reducedMotion)) cancelIdleInvalidation();
-      if (preview.presentationStatus === "ready")
-        ui.ctx.drawImage(preview.canvas, view.x, view.y, view.w, view.h);
-      else placeholder(view, preview.presentationStatus === "error");
-      if (
-        preview.presentationStatus === "error" &&
-        preview.error &&
-        preview.error !== reportedError
-      ) {
-        reportedError = preview.error;
-        console.warn("Character preview failed:", preview.error);
-      }
-      if (preview.presentationStatus === "error") {
-        cancelIdleInvalidation();
-      } else if (preview.needsRender) {
-        cancelIdleInvalidation();
-        ui.invalidate();
-      } else if (!reducedMotion && preview.presentationStatus === "ready") {
-        scheduleIdleInvalidation(
-          preview.nextRenderDelayMs?.(now) ?? Math.ceil(1000 / 30),
+      try {
+        const now = performance.now() / 1000;
+        const surface = crewViewport(view);
+        preview.resize(
+          Math.round(surface.w * 1.5),
+          Math.round(surface.h * 1.5),
         );
-      } else {
-        cancelIdleInvalidation();
+        preview.setAppearance(preset, {
+          ...options.cosmetics?.appearance?.(),
+          civilianBase: true,
+          equippedComponents: characterEquipmentFromInventory(state.items),
+          weapon: heldDef?.pose ?? "none",
+          backpack: state.items.some((i) => i.equipmentSlot === "back"),
+          backpackStyle: "utility",
+          equipmentAsset: heldDef?.assetId,
+          equipmentItem: heldDef?.crewItemId,
+        });
+        if (preview.render(now, reducedMotion)) cancelIdleInvalidation();
+        if (
+          preview.presentationStatus === "error" &&
+          preview.error &&
+          preview.error !== reportedError
+        ) {
+          reportedError = preview.error;
+          console.warn("Character preview failed:", preview.error);
+        }
+        if (preview.presentationStatus === "error") {
+          cancelIdleInvalidation();
+        } else if (preview.needsRender) {
+          cancelIdleInvalidation();
+          ui.invalidate();
+        } else if (!reducedMotion && preview.presentationStatus === "ready") {
+          scheduleIdleInvalidation(
+            preview.nextRenderDelayMs?.(now) ?? Math.ceil(1000 / 30),
+          );
+        } else {
+          cancelIdleInvalidation();
+        }
+      } catch (reason) {
+        failPreview(reason);
       }
     } else {
       cancelIdleInvalidation();
-      placeholder(view, previewFailed);
     }
-    ui.drag("character-rotate", "Rotate character preview", view, (dx) => {
-      cancelIdleInvalidation();
-      rotation += dx * 0.015;
-      preview?.setRotation(rotation);
-      ui.invalidate();
-    });
+    const status = visible
+      ? drawCrewPreview(
+          ui,
+          view,
+          crewSource(
+            preview?.canvas,
+            preview?.presentationStatus,
+            previewFailed,
+          ),
+          reducedMotion,
+        )
+      : "empty";
+    if (status !== "pending") cancelDeadline();
+    else if (deadline === undefined && (loading || preview)) {
+      const generation = previewGeneration;
+      deadline = setTimeout(() => {
+        deadline = undefined;
+        if (
+          !disposed &&
+          generation === previewGeneration &&
+          preview?.presentationStatus !== "ready"
+        )
+          failPreview(new Error("Character preview timed out"));
+      }, 30000);
+    }
+    if (status === "error") {
+      const w = Math.min(140, view.w - 6);
+      if (staleClient)
+        ui.text(
+          "Reload to restore preview",
+          view.x + 4,
+          view.y + view.h - 30,
+          11,
+          palette.gold,
+          view.w - 8,
+        );
+      else
+        ui.button(
+          "character-retry",
+          "Retry preview",
+          { x: view.x + (view.w - w) / 2, y: view.y + view.h - 38, w, h: 32 },
+          () => {
+            releasePreview();
+            previewFailed = false;
+            ensurePreview();
+            ui.invalidate();
+          },
+        );
+    }
+    if (status === "ready")
+      ui.drag(
+        "character-rotate",
+        "Rotate character preview",
+        crewViewport(view),
+        (dx) => {
+          cancelIdleInvalidation();
+          rotation += dx * 0.015;
+          preview?.setRotation(rotation);
+          ui.invalidate();
+        },
+      );
     const slots: [string, ItemRarity, EquipmentSlot][] = [
       ["Helmet", "epic", "helmet"],
       ["Shoulders", "rare", "shoulders"],
@@ -519,35 +568,38 @@ export function createCharacterSheet(
             item ? options.equipment(slot) : navigate("Gear", slot),
         });
       options.equipmentHit?.(slot, box);
-      if (d)
-        options.icon(ui, d, {
-          x: box.x + 7,
-          y: box.y + 7,
-          w: box.w - 14,
-          h: box.h - 14,
-        });
-      else {
+      const showLabel = box.w >= 50;
+      const glyph = {
+        x: box.x + 4,
+        y: box.y + 3,
+        w: box.w - 8,
+        h: box.h - (showLabel ? 19 : 6),
+      };
+      if (d) {
+        ui.ctx.save();
+        ui.ctx.fillStyle = palette.blue;
+        ui.ctx.globalAlpha *= 0.1;
+        ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
+        ui.ctx.restore();
+        options.icon(ui, d, glyph);
+      } else {
         ui.ctx.save();
         ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;
-        const glyph = {
-          x: box.x + 5,
-          y: box.y + 4,
-          w: box.w - 10,
-          h: box.h - 22,
-        };
         if (slot === "hand") drawHudIcon(ui, glyph, "gear");
         else drawAppearanceIcon(ui, glyph, slot);
         ui.ctx.restore();
+      }
+      if (showLabel)
         ui.text(
           label,
           box.x + 4,
-          box.y + box.h - 16,
+          box.y + box.h - 15,
           10,
-          palette.muted,
+          d ? palette.blue : palette.muted,
           box.w - 8,
         );
-      }
     });
+    if (status !== "ready") return;
     const compactPreview = view.h < 383;
     const controlsY = compactPreview ? view.y + view.h + 26 : r.y + 450;
     const controlsX = compactPreview ? view.x + 8 : r.x + 12;
@@ -731,6 +783,7 @@ export function createCharacterSheet(
         return 538;
       }
       cancelIdleInvalidation();
+      cancelDeadline();
       return (
         40 +
         (page === "Gear"

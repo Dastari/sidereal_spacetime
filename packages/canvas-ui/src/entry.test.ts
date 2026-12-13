@@ -234,7 +234,7 @@ it("rotates the portrait without entering the world", () => {
     },
     undefined,
     {
-      canvas: {} as HTMLCanvasElement,
+      canvas: { width: 360, height: 540 } as HTMLCanvasElement,
       render: () => true,
       resize: vi.fn(),
       rotate,
@@ -249,5 +249,33 @@ it("rotates the portrait without entering the world", () => {
   f.key("Enter");
   expect(rotate.mock.calls).toEqual([[-Math.PI / 4], [Math.PI / 4]]);
   expect(f.action).not.toHaveBeenCalled();
+  f.ui.dispose();
+});
+
+it("keeps a complete suit visible before entering on a tall phone", () => {
+  const f = create(390, 844, {
+    kind: "character",
+    pending: false,
+    error: "",
+    character: {
+      id: "t",
+      name: "Mara",
+      appearance: {},
+      shipName: "Wren",
+      health: 100,
+      maxHealth: 100,
+      equipment: ["Helmet", "Uniform", "Boots", "Back"].map((slot) => ({
+        slot,
+        name: "Suit " + slot,
+      })),
+    },
+  });
+  const controls = f.ui.snapshot().controls;
+  expect(controls.find((c) => c.id === "scroll-loadout")).toBeUndefined();
+  const last = f.text.find((t) => t.value === "Suit Back")!;
+  expect(last.y + 15).toBeLessThan(
+    controls.find((c) => c.id === "enter-world")!.rect.y,
+  );
+  expect(last.y + 15).toBeLessThanOrEqual(last.clip!.y + last.clip!.h);
   f.ui.dispose();
 });
