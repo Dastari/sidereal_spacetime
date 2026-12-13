@@ -152,6 +152,7 @@ import {
   RPG_BETA,
   easeCameraZoom,
   deckCameraActorWeight,
+  orbitalDeckFrame,
   createObservationCamera,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
@@ -952,17 +953,11 @@ async function buildWorld(
   };
   let initialized = false;
   const reviewDeck = sessionTemplate(canvas);
-  const aspectAtEntry = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  const initialDeckZoom = constructionFrame
+  const deckAspect = () =>
+    canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  let initialDeckZoom = constructionFrame
     ? reviewDeck
-      ? Math.max(
-          3,
-          Math.min(
-            12,
-            constructionFrame.halfExtent *
-              Math.max(0.77, 1.28 / Math.max(0.5, aspectAtEntry)),
-          ),
-        )
+      ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
       : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
   const initialFlightZoom = constructionFrame
@@ -1680,6 +1675,17 @@ async function buildWorld(
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
+      if (reviewDeck) {
+        const framing = orbitalDeckFrame(
+          constructionFrame.halfExtent,
+          deckAspect(),
+          initialDeckZoom,
+          zoom,
+        );
+        initialDeckZoom = framing.overview;
+        zoom = framing.zoom;
+        displayedZoom = zoom;
+      }
       updateConstructionView = loaded.setView;
       updateConstructionDoors = loaded.setDoors;
       disposeConstruction = loaded.dispose;

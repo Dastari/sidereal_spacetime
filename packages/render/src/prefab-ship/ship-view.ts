@@ -2,7 +2,11 @@ import { sessionTemplate } from "../orbital-session";
 export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { buildAuthoredTemplateView } from "./authored-template-view";
-import { isFederationFleet } from "./federation-fleet-access";
+import {
+  isFederationFleet,
+  createFederationFleetAccessDoors,
+} from "./federation-fleet-access";
+import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { retainedAuthoredTemplateKitPlacement } from "@sidereal/sim/authored-template-plan";
 import {
   TEMPLATE_OBJECT_PIECES,
@@ -73,7 +77,7 @@ import {
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { machineFit } from "./orbital-fit";
-import { withoutAirlockLeaves } from "./doors";
+import { createPrefabDoors, withoutAirlockLeaves } from "./doors";
 import {
   CONTACT_STRIP_OPACITY,
   applySurfaceFinish,
@@ -314,6 +318,9 @@ interface StaticEntry {
 }
 
 interface Built {
+  access?: Awaited<ReturnType<typeof createFederationFleetAccessDoors>>;
+  separateAccess: boolean;
+  previewDoors?: ReturnType<typeof createPrefabDoors>;
   paint?: { kit: LocalTemplate; copies: Map<PBRMaterial, PBRMaterial> };
   authored?: Awaited<ReturnType<typeof buildAuthoredTemplateView>>;
   variant: VerifiedVisualVariant | null;
@@ -562,7 +569,19 @@ async function createPrefabShipViewImpl(
         warnOnce(`visual-compile:${d.id}`, message);
       }
     }
+    // The client owns its animated leaves. The workshop owns a closed
+    // set on the same sockets, rebuilt with the current draft, never the
+    // first document that happened to be mounted in this view.
+    const previewAccess =
+      !!localTemplate &&
+      !localTemplate.services &&
+      !localTemplate.gameplay &&
+      !options.externalDoorLeaves &&
+      !options.accessResolver &&
+      !options.standinComponents;
     const out: Built = {
+      separateAccess:
+        (previewAccess || !!options.accessResolver) && isFederationFleet(d),
       variant,
       dressed,
       instanced: [],
@@ -590,6 +609,28 @@ async function createPrefabShipViewImpl(
             localTemplate,
             standinComponents: options.standinComponents,
           },
+        );
+      }
+      if (previewAccess && out.separateAccess) {
+        out.access = await createFederationFleetAccessDoors(
+          scene,
+          root,
+          d,
+          options.catalog,
+          publishedShipAccessBytes,
+          { exteriorOnly: true },
+        );
+      }
+      if (previewAccess && !out.separateAccess) {
+        out.previewDoors = createPrefabDoors(
+          scene,
+          root,
+          d,
+          options.catalog,
+          theme,
+          true,
+          new Set(),
+          true,
         );
       }
       const loads = await Promise.allSettled([
@@ -858,12 +899,7 @@ async function createPrefabShipViewImpl(
     );
     const byPiece = new Map<string, Buckets>();
     for (const k of out.dressed.kit) {
-      if (
-        isFederationFleet(doc) &&
-        options.accessResolver &&
-        k.piece === "exterior.airlock"
-      )
-        continue;
+      if (out.separateAccess && k.piece === "exterior.airlock") continue;
       if (
         out.authored &&
         !retainedAuthoredTemplateKitPlacement(out.authored.plan, k)
@@ -1054,12 +1090,7 @@ async function createPrefabShipViewImpl(
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
       // The exact native frame and moving leaves are owned by the access adapter.
-      if (
-        isFederationFleet(doc) &&
-        c.placement.mount.attach === "edge" &&
-        options.accessResolver
-      )
-        continue;
+      if (out.separateAccess && c.placement.mount.attach === "edge") continue;
       if (
         out.authored &&
         !options.standinComponents &&
@@ -1091,7 +1122,7 @@ async function createPrefabShipViewImpl(
           ? (out.variant.components.get(list[0].component) ?? null)
           : await loadGlbGeometry(scene, url);
         const geom =
-          loaded && options.externalDoorLeaves
+          loaded && (options.externalDoorLeaves || out.previewDoors)
             ? withoutAirlockLeaves(loaded)
             : loaded;
         if (!geom) {
@@ -1115,9 +1146,7 @@ async function createPrefabShipViewImpl(
             place,
           );
           pushMatrix(
-            matrices[
-              review && c.placement.mount.attach === "edge" ? "both" : c.view
-            ],
+            matrices[c.view],
             review && spec && c.placement.mount.attach === "interior"
               ? multiply(
                   machineFit(
@@ -1645,6 +1674,8 @@ async function createPrefabShipViewImpl(
 
   function apply(b: Built) {
     b.authored?.setView(view);
+    b.access?.setView(view);
+    b.previewDoors?.setView(view);
     for (const e of b.instanced) {
       const m = e.matrices;
       const data = new Float32Array(m.both.length + m[view].length);
@@ -1709,6 +1740,8 @@ async function createPrefabShipViewImpl(
   }
 
   function release(b: Built) {
+    b.previewDoors?.dispose();
+    b.access?.dispose();
     b.authored?.dispose();
     b.variant?.release();
     for (const e of b.instanced) e.mesh.dispose();
@@ -1824,6 +1857,20 @@ async function createPrefabShipViewImpl(
       let triangles = 0;
       let meshes = 0;
       const pieces = new Set<string>();
+      if (b.previewDoors) {
+        const count = b.previewDoors.instances();
+        instances += count;
+        meshes += b.previewDoors.meshes().filter((m) => m.isEnabled()).length;
+        triangles += count * 12;
+        generatedTriangles += count * 12;
+      }
+      for (const mesh of b.access?.meshes() ?? []) {
+        if (!mesh.isEnabled()) continue;
+        const count = mesh.getTotalIndices() / 3;
+        meshes++;
+        triangles += count;
+        glbTriangles += count;
+      }
       if (b.authored) {
         const bank = b.authored.banks.find((bank) => bank.tag === view);
         if (bank) {

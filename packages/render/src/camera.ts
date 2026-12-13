@@ -131,3 +131,23 @@ export function createObservationCamera() {
     },
   };
 }
+
+/** The client may start the renderer before the vessel finishes streaming.
+ * Frame the actual deck at installation, preserving a player's relative zoom
+ * across revisions and leaving the EVA handoff to the existing camera. */
+export function orbitalDeckFrame(
+  halfExtent: number,
+  aspect: number,
+  previousOverview = 12,
+  previousZoom = previousOverview,
+) {
+  const overview = Math.max(
+    4,
+    Math.min(12, halfExtent * Math.max(0.76, 1.4 / Math.max(0.5, aspect))),
+  );
+  const zoom = Math.max(
+    2,
+    Math.min(18, overview * (previousZoom / previousOverview)),
+  );
+  return { overview, zoom };
+}
