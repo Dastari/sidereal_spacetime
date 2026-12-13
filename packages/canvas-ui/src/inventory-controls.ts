@@ -120,3 +120,23 @@ export function drawCapacity(
   ui.ctx.restore();
   ui.bar({ x: r.x, y: r.y + r.h - 9, w: r.w, h: 9 }, fraction, tone);
 }
+
+/** The count belongs to the item, independent of its footprint or rotation.
+ * The full number remains in the focused item's label on very small slots. */
+export function drawStackBadge(ui: CanvasUI, r: Rect, quantity?: number) {
+  if (!quantity || quantity < 2 || !Number.isSafeInteger(quantity)) return;
+  const c = ui.ctx;
+  const detail = String(quantity);
+  const caption = detail.length > 4 && r.w < 60 ? "999+" : detail;
+  const w = Math.min(r.w - 6, Math.max(19, caption.length * 7 + 9));
+  const x = r.x + r.w - w - 3,
+    y = r.y + r.h - 20;
+  c.save();
+  c.fillStyle = palette.well;
+  c.fillRect(x, y, w, 17);
+  c.fillStyle = palette.blue;
+  c.fillRect(x, y, w, 1);
+  c.textAlign = "center";
+  ui.text(caption, x + w / 2, y + 3, 12, palette.text, w - 3);
+  c.restore();
+}

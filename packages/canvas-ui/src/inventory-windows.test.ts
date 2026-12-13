@@ -876,3 +876,47 @@ test("shrinking an open inventory keeps the last visible row clear of the action
   const down = hit("inventory-down").rect;
   expect(down.y + down.h).toBeLessThan(hit("tool-0").rect.y);
 });
+
+test("inventory stack badges follow replicated quantities in both views and operations are opt-in", () => {
+  const { ui, board, draw, state, hit } = fixture();
+  const open = vi.fn();
+  const labels = vi.spyOn(ui, "text");
+  const rect = { x: 0, y: 0, w: 1280, h: 800 };
+  const paint = (pending = false) => {
+    ui.hits = [];
+    ui.panels = [];
+    labels.mockClear();
+    board.draw(
+      state,
+      rect,
+      "Review",
+      () => {},
+      pending,
+      "",
+      () => {},
+      open,
+    );
+  };
+  board.open("inventory");
+  draw();
+  expect(ui.hits.some((h) => h.id === "inventory-operations")).toBe(false);
+  expect(hit("item-inventory-gun").label).not.toContain("×");
+  state.items[1].quantity = 37;
+  for (const view of ["slots", "icons"]) {
+    if (view === "icons") hit("view-inventory").action?.();
+    paint();
+    expect(hit("item-inventory-gun").label).toContain("× 37");
+    expect(labels.mock.calls.some(([text]) => text === "37")).toBe(true);
+  }
+  paint(true);
+  hit("inventory-operations").action?.();
+  expect(open).not.toHaveBeenCalled();
+  paint();
+  expect(
+    hit("inventory-operations").rect.x + hit("inventory-operations").rect.w,
+  ).toBeLessThan(hit("inventory-close").rect.x);
+  hit("inventory-operations").action?.();
+  expect(open).toHaveBeenCalledOnce();
+  expect(board.isOpen("inventory")).toBe(true);
+  expect(state.items[1].quantity).toBe(37);
+});

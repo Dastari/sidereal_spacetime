@@ -5,7 +5,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { contains, type Rect } from "./layout";
 import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
-import { choiceIndex, choiceLayout } from "./glass-controls";
+import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -60,6 +60,7 @@ type Hit = {
     change: (text: string) => void;
     submit?: () => void;
     clearOnEscape?: boolean;
+    step?: { min: number; max: number };
   };
   drag?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
@@ -117,7 +118,7 @@ export class CanvasUI {
       command,
       this.picker
         ? "popup"
-        : hit?.choices
+        : hit?.choices || hit?.edit?.step
           ? "choice"
           : hit?.change
             ? "slider"
@@ -639,7 +640,28 @@ export class CanvasUI {
         hit.edit!.change(value);
         this.selectedText = "";
       };
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
+      if (
+        hit.edit.step &&
+        ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
+      ) {
+        e.preventDefault();
+        const { min, max } = hit.edit.step;
+        if (max >= min)
+          replace(
+            String(
+              e.key === "Home"
+                ? min
+                : e.key === "End"
+                  ? max
+                  : stepValue(
+                      Number(hit.edit.value),
+                      e.key === "ArrowUp" ? 1 : -1,
+                      min,
+                      max,
+                    ),
+            ),
+          );
+      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
         if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
           e.preventDefault();
           const request = ++this.clipboardRequest;
@@ -1053,7 +1075,10 @@ export class CanvasUI {
     label: string,
     r: Rect,
     action: () => void,
-    options: CanvasControlState & { confirmation?: Confirmation } = {},
+    options: CanvasControlState & {
+      confirmation?: Confirmation;
+      description?: string;
+    } = {},
   ) {
     const c = this.ctx,
       style = canvasControlState({
@@ -1170,7 +1195,9 @@ export class CanvasUI {
     c.restore();
     this.hits.push({
       id,
-      label: options.pending ? `${label}, pending` : label,
+      label: options.pending
+        ? `${options.description ?? label}, pending`
+        : (options.description ?? label),
       rect: r,
       confirmation: options.confirmation
         ? { ...options.confirmation, run: controlAction(action, () => options) }
@@ -1397,6 +1424,7 @@ export class CanvasUI {
       submit?: () => void;
       disabled?: boolean;
       clearOnEscape?: boolean;
+      step?: { min: number; max: number };
     } = {},
   ) {
     this.button(id, value + (this.focus === id ? "│" : ""), r, () => {}, {
@@ -1412,7 +1440,9 @@ export class CanvasUI {
       );
     }
     Object.assign(this.hits[this.hits.length - 1], {
-      label,
+      label: options.step
+        ? label + ", " + value + ". Up and Down adjust."
+        : label,
       action: undefined,
       edit: {
         value,
@@ -1420,6 +1450,7 @@ export class CanvasUI {
         change,
         submit: options.submit,
         clearOnEscape: options.clearOnEscape,
+        step: options.step,
       },
     });
   }

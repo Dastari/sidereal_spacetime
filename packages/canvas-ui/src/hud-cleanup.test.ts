@@ -239,3 +239,53 @@ test("ship services open from the Vessel tab; Escape closes an open panel first"
   // The panel closed; the menu did not reopen.
   expect(draw()).not.toContain("tab-Controls");
 });
+
+const services = [
+  { id: "ship-systems", label: "Ship systems" },
+  { id: "eva-suit", label: "EVA suit" },
+  { id: "test-ships", label: "Shipyard test ships (2)" },
+  { id: "inventory-operations", label: "Inventory operations" },
+];
+test.each([
+  [320, 568],
+  [390, 700],
+  [568, 320],
+  [667, 375],
+  [1280, 720],
+])("four vessel services are visible together at %i × %i", (width, height) => {
+  const { ui, draw, actions } = hud({ vesselServices: services });
+  ui.width = width;
+  ui.height = height;
+  ui.escape();
+  draw();
+  ui.hits.find((h) => h.id === "tab-Vessel")!.action!();
+  draw();
+  const visible = ui.hits.filter((h) => h.id.startsWith("service-"));
+  expect(visible.map((h) => h.label)).toEqual(services.map((s) => s.label));
+  for (const [i, hit] of visible.entries()) {
+    const box = hit.rect;
+    expect(box.x + box.w).toBeLessThanOrEqual(width);
+    expect(box.y + box.h).toBeLessThanOrEqual(height);
+    expect(box.h).toBeGreaterThanOrEqual(24);
+    expect(visible.slice(i + 1).some((h) => overlaps(h.rect, box))).toBe(false);
+  }
+  visible[3].action!();
+  expect(actions.openService).toHaveBeenCalledExactlyOnceWith(
+    "inventory-operations",
+  );
+});
+
+test("Vessel services regain the full console width after phone rotation", () => {
+  const { ui, draw } = hud({ vesselServices: services });
+  ui.width = 320;
+  ui.height = 568;
+  ui.escape();
+  draw();
+  ui.hits.find((h) => h.id === "tab-Vessel")!.action!();
+  draw();
+  ui.width = 568;
+  ui.height = 320;
+  draw();
+  const last = ui.hits.find((h) => h.id === "service-inventory-operations")!;
+  expect(last.rect.w).toBeGreaterThan(300);
+});

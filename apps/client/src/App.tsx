@@ -57,6 +57,7 @@ import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
+import { openInventoryOperations } from "./inventory-operations";
 import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
@@ -343,26 +344,28 @@ export default function App({
       canvas: () => canvas.current,
     };
     const service =
-      servicePanel === "eva-suit"
-        ? openEvaSuitService(c, closeServicePanel, invalidate)
-        : servicePanel === "ship-systems"
-          ? openShipSystemsService(c, options)
-          : servicePanel === "account"
-            ? openAccountService(c, {
-                name: accountName,
-                oidc: !!auth,
-                close: closeServicePanel,
-                signOut: () => onSignOutRef.current(),
-                invalidate,
-              })
-            : servicePanel === "test-ships"
-              ? openShipReviewService(
-                  c,
-                  closeServicePanel,
+      servicePanel === "inventory-operations"
+        ? openInventoryOperations(c, closeServicePanel, invalidate)
+        : servicePanel === "eva-suit"
+          ? openEvaSuitService(c, closeServicePanel, invalidate)
+          : servicePanel === "ship-systems"
+            ? openShipSystemsService(c, options)
+            : servicePanel === "account"
+              ? openAccountService(c, {
+                  name: accountName,
+                  oidc: !!auth,
+                  close: closeServicePanel,
+                  signOut: () => onSignOutRef.current(),
                   invalidate,
-                  setError,
-                )
-              : undefined;
+                })
+              : servicePanel === "test-ships"
+                ? openShipReviewService(
+                    c,
+                    closeServicePanel,
+                    invalidate,
+                    setError,
+                  )
+                : undefined;
     if (!service) return;
     serviceDisplay.current = service.display;
     invalidate();
@@ -1046,6 +1049,9 @@ export default function App({
     : [
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
+          : []),
+        ...(actor
+          ? [{ id: "inventory-operations", label: "Inventory operations" }]
           : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
@@ -2022,7 +2028,7 @@ export default function App({
       groundItems:
         deliverInterior && ready && c
           ? groundItemsForScene(
-              [...c.db.ownGroundItems.iter()],
+              [...c.db.visibleGroundItems.iter()],
               constructionScene,
             )
           : [],

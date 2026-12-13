@@ -1,4 +1,10 @@
-import { drawNotice, drawStepper, drawBearing } from "./glass-controls";
+import {
+  drawReadout,
+  drawServiceAction,
+  drawNotice,
+  drawStepper,
+  drawBearing,
+} from "./glass-controls";
 import {
   drawSteeringControls,
   STEERING_CONTROLS_HEIGHT,
@@ -353,7 +359,7 @@ export function createGameUI(
     if (componentGallery.scroll(delta)) return;
     if (diagnostics.scroll(delta, x, y)) return;
     if (!menu && objectDetails?.scroll(delta, x, y)) return;
-    if (inventory?.isOpen()) {
+    if (!menu && inventory?.isOpen()) {
       inventory.scroll(delta, x, y, horizontalDelta);
       return;
     }
@@ -916,12 +922,13 @@ export function createGameUI(
         );
     }
     if (menu) {
-      windowRect = clampWindow(
+      // Clamp only the painted frame. A portrait resize must not permanently
+      // replace the preferred window size when the device rotates back.
+      const r = clampWindow(
         windowRect ?? { x: (w - 620) / 2, y: (h - 560) / 2, w: 620, h: 560 },
         w,
         h,
       );
-      const r = windowRect;
       ui.panel(r, true);
       ui.text("System menu", r.x + 18, r.y + 14, 25);
       ui.drag(
@@ -929,7 +936,12 @@ export function createGameUI(
         "Move console",
         { x: r.x, y: r.y, w: r.w - 60, h: 48 },
         (dx, dy) => {
-          windowRect = { ...r, x: windowRect!.x + dx, y: windowRect!.y + dy };
+          const previous = windowRect ?? r;
+          windowRect = clampWindow(
+            { ...previous, x: previous.x + dx, y: previous.y + dy },
+            w,
+            h,
+          );
           change();
         },
       );
@@ -939,27 +951,52 @@ export function createGameUI(
         { x: r.x + r.w - 44, y: r.y + 10, w: 32, h: 32 },
         setMenu,
       );
-      const tabWidth = r.w < 440 ? 86 : 112;
+      const horizontalTabs = r.w < 440 && r.h >= 374;
+      const tabWidth = horizontalTabs ? (r.w - 36) / 3 : r.w < 440 ? 86 : 112;
+      const tabStride = horizontalTabs
+        ? 37
+        : Math.min(45, Math.floor((r.h - 107) / MENU_TABS.length));
       MENU_TABS.forEach((value, i) =>
         ui.button(
           "tab-" + value,
           value,
-          { x: r.x + 12, y: r.y + 66 + i * 45, w: tabWidth, h: 38 },
+          {
+            x: r.x + 12 + (horizontalTabs ? (i % 3) * (tabWidth + 6) : 0),
+            y:
+              r.y +
+              (horizontalTabs
+                ? 53 + Math.floor(i / 3) * tabStride
+                : 66 + i * tabStride),
+            w: tabWidth,
+            h: Math.min(38, tabStride - 4),
+          },
           () => {
             tab = value;
             scrollY = 0;
             ui.focus = "";
             change();
           },
-          { selected: tab === value },
+          { selected: tab === value, variant: "ghost" },
         ),
       );
+      const left = horizontalTabs ? 14 : tabWidth + 28;
+      const top = horizontalTabs ? 137 : 70;
       const viewport = {
-        x: r.x + tabWidth + 28,
-        y: r.y + 70,
-        w: r.w - tabWidth - 64,
-        h: Math.max(40, r.h - 130),
+        x: r.x + left,
+        y: r.y + top,
+        w: r.w - left - 36,
+        h: Math.max(40, r.h - top - 60),
       };
+      // Prioritise the service buttons above the name and diagnostic rows.
+      // Shrink the gap and button height on short landscape screens.
+      const services = state.vesselServices ?? [];
+      const columns = viewport.w >= 402 ? 2 : 1;
+      const rowCount = Math.max(1, Math.ceil(services.length / columns));
+      const step = Math.min(
+        44,
+        Math.max(30, Math.floor((viewport.h - 22) / rowCount)),
+      );
+      const formTop = 34 + step * rowCount;
       const contentHeight =
         tab === "Graphics"
           ? GRAPHICS_MENU_HEIGHT
@@ -968,7 +1005,7 @@ export function createGameUI(
             : tab === "Controls"
               ? CONTROLS_TAB_HEIGHT + STEERING_CONTROLS_HEIGHT
               : tab === "Vessel"
-                ? 330 + (state.vesselServices?.length ?? 0) * 46
+                ? formTop + 284
                 : tab === "Account"
                   ? 260
                   : 364;
@@ -1069,12 +1106,39 @@ export function createGameUI(
           },
         );
       } else if (tab === "Vessel") {
-        ui.text("Vessel name", inner.x, inner.y, 14, palette.muted);
+        ui.text("Ship services", inner.x, inner.y, 15, palette.blue, inner.w);
+        const width = (inner.w - (columns - 1) * 8) / columns;
+        if (!services.length)
+          ui.text(
+            "None available on this vessel.",
+            inner.x,
+            inner.y + 25,
+            13,
+            palette.muted,
+            inner.w,
+          );
+        services.forEach((service, i) =>
+          drawServiceAction(
+            ui,
+            "service-" + service.id,
+            service.label,
+            {
+              x: inner.x + (i % columns) * (width + 8),
+              y: inner.y + 22 + Math.floor(i / columns) * step,
+              w: width,
+              h: step - 5,
+            },
+            openService(service.id),
+            { disabled: !actions.openService },
+          ),
+        );
+        const y = inner.y + formTop;
+        ui.text("Vessel name", inner.x, y, 14, palette.muted);
         ui.input(
           "ship-name",
           "Vessel name",
           shipDraft,
-          { ...inner, y: inner.y + 25, h: 40 },
+          { ...inner, y: y + 25, h: 40 },
           (v) => {
             shipDraft = v;
             change();
@@ -1084,9 +1148,10 @@ export function createGameUI(
         ui.button(
           "rename",
           state.pending ? "Saving…" : "Save vessel name",
-          { ...inner, y: inner.y + 76, h: 38 },
+          { ...inner, y: y + 76, h: 38 },
           () => actions.rename(shipDraft),
           {
+            variant: "primary",
             disabled:
               !state.hasActor ||
               !state.connected ||
@@ -1096,40 +1161,30 @@ export function createGameUI(
           },
         );
         const rows = [
-          `Mass     ${num(state.mass === undefined ? undefined : state.mass / 1000)} t`,
-          `Main engines     ${num(state.thrust === undefined ? undefined : state.thrust / 1000)} kN`,
-          `World position     ${num(state.x)}, ${num(state.y)} m`,
-          `Revision     ${state.revision ?? "—"}`,
-          `Saved edit receipts     ${state.receipts}`,
+          [
+            "Mass",
+            state.mass === undefined ? "—" : num(state.mass / 1000) + " t",
+          ],
+          [
+            "Main engines",
+            state.thrust === undefined ? "—" : num(state.thrust / 1000) + " kN",
+          ],
+          [
+            "World position",
+            state.x === undefined || state.y === undefined
+              ? "—"
+              : num(state.x) + ", " + num(state.y) + " m",
+          ],
+          ["Revision", String(state.revision ?? "—")],
+          ["Saved edit receipts", String(state.receipts)],
         ];
-        rows.forEach((v, i) =>
-          ui.text(
-            v,
-            inner.x,
-            inner.y + 135 + i * 29,
-            15,
+        rows.forEach(([label, value], i) =>
+          drawReadout(
+            ui,
+            { ...inner, y: y + 129 + i * 29, h: 27 },
+            label,
+            value,
             i === 3 ? palette.blue : palette.text,
-            inner.w,
-          ),
-        );
-        const services = state.vesselServices ?? [];
-        ui.text("Ship services", inner.x, inner.y + 292, 14, palette.muted);
-        if (!services.length)
-          ui.text(
-            "None available on this vessel.",
-            inner.x,
-            inner.y + 318,
-            13,
-            palette.muted,
-            inner.w,
-          );
-        services.forEach((service, i) =>
-          ui.button(
-            "service-" + service.id,
-            service.label + "   ›",
-            { ...inner, y: inner.y + 318 + i * 46, h: 38 },
-            openService(service.id),
-            { disabled: !actions.openService },
           ),
         );
       } else if (tab === "Crew") {
@@ -1319,7 +1374,9 @@ export function createGameUI(
       }
       ui.text(
         maxScroll
-          ? "Wheel / PgUp / PgDn scroll · Controls paused"
+          ? r.w < 360
+            ? "PgUp / PgDn · Controls paused"
+            : "Wheel / PgUp / PgDn scroll · Controls paused"
           : "Controls paused. The world continues.",
         r.x + 20,
         r.y + r.h - 36,
@@ -1333,11 +1390,16 @@ export function createGameUI(
         "Resize console",
         { x: r.x + r.w - 28, y: r.y + r.h - 28, w: 28, h: 28 },
         (dx, dy) => {
-          windowRect = {
-            ...windowRect!,
-            w: Math.max(340, windowRect!.w + dx),
-            h: Math.max(470, windowRect!.h + dy),
-          };
+          const previous = windowRect ?? r;
+          windowRect = clampWindow(
+            {
+              ...previous,
+              w: Math.max(340, previous.w + dx),
+              h: Math.max(470, previous.h + dy),
+            },
+            w,
+            h,
+          );
           change();
         },
       );
@@ -1385,6 +1447,13 @@ export function createGameUI(
           state.pending,
           state.error,
           actions.dismiss,
+          actions.openService &&
+            state.connected &&
+            state.vesselServices?.some(
+              (service) => service.id === "inventory-operations",
+            )
+            ? openService("inventory-operations")
+            : undefined,
         );
     }
     if (!menu && state.hasActor && state.status === "ready")

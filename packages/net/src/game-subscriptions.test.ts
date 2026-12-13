@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { gameViewKeys, GAME_VIEW_KEYS } from "./game-subscriptions";
 import { tables } from "./generated";
 it("keeps the complete production actor baseline and conditional review view", () => {
+  expect(GAME_VIEW_KEYS).toContain("visibleGroundItems");
+  expect(GAME_VIEW_KEYS).not.toContain("ownGroundItems");
   expect(GAME_VIEW_KEYS.length).toBe(57);
   expect(new Set(GAME_VIEW_KEYS).size).toBe(57);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();

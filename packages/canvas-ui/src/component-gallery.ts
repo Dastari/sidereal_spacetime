@@ -5,6 +5,7 @@ import { type Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import {
+  drawServiceAction,
   drawImpact,
   drawBearing,
   drawGauge,
@@ -19,6 +20,7 @@ import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawShipStatus } from "./ship-hud";
 import {
+  drawStackBadge,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -88,7 +90,8 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   ];
   let phase = "Crew";
   let order = "Name";
-  let telemetry = true;
+  let telemetry = true,
+    sampleQuantity = "2";
   let reviewed = 4,
     showNotice = true,
     heading = 15;
@@ -770,6 +773,58 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             (v) => {
               order = v;
               change();
+            },
+          );
+        });
+        add(150, (r) => {
+          ui.panel(r);
+          ui.text("Stacks", r.x + 10, r.y + 12, 18, palette.text, r.w - 126);
+          drawServiceAction(
+            ui,
+            "gallery-operations",
+            "Inventory operations",
+            { x: r.x + r.w - 115, y: r.y + 8, w: 105, h: 28 },
+            example,
+            { compactLabel: "Operations" },
+          );
+          const q = Number(sampleQuantity);
+          const valid = q >= 1 && q <= 11 && Number.isInteger(q);
+          [valid ? 12 - q : 12, valid ? q : 0].forEach((n, i) => {
+            if (!n) return;
+            const box = { x: r.x + 10 + i * 52, y: r.y + 47, w: 45, h: 45 };
+            ui.ctx.fillStyle = palette.well;
+            ui.ctx.fillRect(box.x, box.y, box.w, box.h);
+            drawHudIcon(
+              ui,
+              { x: box.x + 6, y: box.y + 5, w: 30, h: 30 },
+              "cargo",
+              { color: palette.blue },
+            );
+            drawStackBadge(ui, box, n);
+          });
+          ui.text(
+            valid ? "Split quantity" : "Enter 1–11",
+            r.x + 118,
+            r.y + 59,
+            14,
+            valid ? palette.muted : palette.gold,
+            r.w - 126,
+          );
+          const update = (value: string) => {
+            sampleQuantity = value;
+            change();
+          };
+          drawStepper(
+            ui,
+            "gallery-split",
+            { x: r.x + 10, y: r.y + 104, w: r.w - 20, h: 35 },
+            q,
+            1,
+            11,
+            (n) => update(String(n)),
+            {
+              label: "Split quantity",
+              input: { value: sampleQuantity, change: update, maxLength: 2 },
             },
           );
         });

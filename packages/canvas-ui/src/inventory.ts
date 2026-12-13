@@ -1,6 +1,7 @@
-import { drawNotice } from "./glass-controls";
+import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
+  drawStackBadge,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -36,6 +37,7 @@ import { actionBarRect, drawActionBar } from "./action-bar";
 export interface InventoryItem {
   id: string;
   definitionId: string;
+  quantity?: number;
   containerId: string;
   equipmentSlot: EquipmentSlot | "";
   x: number;
@@ -849,10 +851,15 @@ export function createInventoryUI(
       selected: item.id === selected,
     });
     icon(ui, d, { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 });
+    drawStackBadge(ui, box, item.quantity);
     ui.ctx.restore();
     ui.hits.push({
       id,
-      label: d.name + " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label,
+      label:
+        d.name +
+        (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
+        " · " +
+        ITEM_RARITY_PALETTES[itemRarity(d.id)].label,
       rect: box,
       disabled: pending || dim,
     });
@@ -1569,6 +1576,7 @@ export function createInventoryUI(
     pending = false,
     error = "",
     dismissError: () => void = () => {},
+    openOperations?: () => void,
   ) {
     current = { state, pending };
     targets = [];
@@ -1612,6 +1620,23 @@ export function createInventoryUI(
         },
         () => closeWindow(window.id),
       );
+      if (window.id === "inventory" && openOperations) {
+        const width = r.w >= 300 ? 111 : 88;
+        drawServiceAction(
+          ui,
+          "inventory-operations",
+          "Inventory operations",
+          { x: r.x + r.w - width - 46, y: r.y + 8, w: width, h: 27 },
+          () => {
+            cancelHeld();
+            openOperations();
+          },
+          {
+            compactLabel: r.w >= 280 ? "Operations" : "Manage",
+            disabled: pending,
+          },
+        );
+      }
       const viewport = { x: r.x + 16, y: r.y + 58, w: r.w - 40, h: r.h - 76 },
         start = ui.hits.length;
       ui.ctx.save();

@@ -250,6 +250,18 @@ export function drawResourceMeter(
   );
 }
 
+/** Keep transient edits visible. A step from empty input starts at the lower
+ * bound. A step from an excessive quantity returns to the permitted maximum. */
+export function stepValue(
+  value: number,
+  dir: number,
+  min: number,
+  max: number,
+) {
+  if (!Number.isSafeInteger(value) || value < min) return min;
+  if (value > max) return max;
+  return Math.max(min, Math.min(max, value + dir));
+}
 /** Bounded, single-step integer controls support counts and paged collections. */
 export function drawStepper(
   ui: CanvasUI,
@@ -259,26 +271,36 @@ export function drawStepper(
   min: number,
   max: number,
   choose: (next: number) => void,
-  options: { label: string; pages?: boolean; disabled?: boolean },
+  options: {
+    label: string;
+    pages?: boolean;
+    disabled?: boolean;
+    input?: {
+      value: string;
+      change: (value: string) => void;
+      maxLength: number;
+    };
+  },
 ) {
   const segment = Math.min(44, r.w * 0.28);
-  const bounded = Math.min(max, Math.max(min, Math.round(value)));
-  const caption = options.pages ? bounded + " / " + max : String(bounded);
-  ui.ctx.save();
-  ui.ctx.textAlign = "center";
-  ui.text(
-    caption,
-    r.x + r.w / 2,
-    r.y + (r.h - 15) / 2,
-    15,
-    colors.text,
-    r.w - 2 * segment - 6,
-  );
-  ui.ctx.restore();
+  const caption =
+    options.input?.value ??
+    (options.pages ? value + " / " + max : String(value));
   for (const dir of [-1, 1]) {
     const previous = dir < 0;
-    const target = bounded + dir;
-    const disabled = options.disabled || target < min || target > max;
+    const target = stepValue(value, dir, min, max);
+    const invalid = !Number.isSafeInteger(value);
+    const disabled =
+      !!options.disabled ||
+      min > max ||
+      (previous ? invalid || value <= min : !invalid && value >= max);
+    const verb = options.pages
+      ? previous
+        ? "Previous"
+        : "Next"
+      : previous
+        ? "Decrease"
+        : "Increase";
     ui.button(
       id + (previous ? "-prev" : "-next"),
       options.pages ? (previous ? "‹" : "›") : previous ? "−" : "+",
@@ -286,10 +308,32 @@ export function drawStepper(
       () => {
         if (!disabled) choose(target);
       },
-      { disabled },
+      { disabled, description: verb + " " + options.label + ", " + caption },
     );
-    ui.hits.at(-1)!.label =
-      (previous ? "Previous " : "Next ") + options.label + ", " + caption;
+    if (previous && options.input) {
+      ui.input(
+        id,
+        options.label,
+        caption,
+        { ...r, x: r.x + segment + 6, w: r.w - 2 * segment - 12 },
+        options.input.change,
+        options.input.maxLength,
+        { disabled: options.disabled, step: { min, max } },
+      );
+    }
+  }
+  if (!options.input) {
+    ui.ctx.save();
+    ui.ctx.textAlign = "center";
+    ui.text(
+      caption,
+      r.x + r.w / 2,
+      r.y + (r.h - 15) / 2,
+      15,
+      colors.text,
+      r.w - 2 * segment - 6,
+    );
+    ui.ctx.restore();
   }
 }
 
@@ -419,4 +463,20 @@ export function drawImpact(
   }
   ui.text(text, r.x + 38, r.y + (r.h - 15) / 2, 15, tone, r.w - 50);
   c.restore();
+}
+
+/** One service affordance for a full menu entry or compact window action. */
+export function drawServiceAction(
+  ui: CanvasUI,
+  id: string,
+  label: string,
+  r: Rect,
+  open: () => void,
+  options: { compactLabel?: string; disabled?: boolean } = {},
+) {
+  ui.button(id, (options.compactLabel ?? label) + "  ›", r, open, {
+    variant: "secondary",
+    disabled: options.disabled,
+  });
+  ui.hits.at(-1)!.label = label;
 }

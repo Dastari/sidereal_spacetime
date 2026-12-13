@@ -1,3 +1,4 @@
+import { createServiceWindow } from "./service-window";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   choiceLayout,
@@ -235,5 +236,99 @@ it("a positive relative bearing draws to the left of the ship", () => {
   expect(
     line.mock.calls.some(([x, y]) => x === -25 && Math.abs(y) < 0.01),
   ).toBe(true);
+  ui.dispose();
+});
+it("bounded service quantities support direct input and keyboard adjustment without editing units of liquid", () => {
+  const { ui, key } = fixture();
+  let value = "1",
+    maximum: number | undefined = 3;
+  const view = createServiceWindow(
+    () => ({
+      title: "Stacks",
+      rows: [
+        {
+          kind: "input",
+          id: "amount",
+          value,
+          label: "Split quantity",
+          maxQuantity: maximum,
+          change: (v) => {
+            value = v;
+          },
+        },
+      ],
+    }),
+    () => {},
+  );
+  ui.draw = () => view.draw(ui);
+  const render = () => {
+    ui.fluid = true;
+    ui.invalidate();
+    ui.paint();
+  };
+  const hit = (id: string) => ui.hits.find((h) => h.id === id);
+  render();
+  expect(hit("amount-prev")!.disabled).toBe(true);
+  hit("amount-next")!.action!();
+  expect(value).toBe("2");
+  render();
+  ui.focus = "amount";
+  key("ArrowUp");
+  key("ArrowUp");
+  expect(value).toBe("3");
+  render();
+  expect(hit("amount-next")!.disabled).toBe(true);
+  key("Home");
+  expect(value).toBe("1");
+  key("End");
+  expect(value).toBe("3");
+  key("Backspace");
+  key("9");
+  expect(value).toBe("9");
+  key("ArrowDown");
+  expect(value).toBe("3");
+  maximum = undefined;
+  value = "0.75";
+  render();
+  expect(hit("amount-next")).toBeUndefined();
+  expect(hit("amount-prev")).toBeUndefined();
+  key("ArrowUp");
+  expect(value).toBe("0.75");
+  ui.dispose();
+});
+
+it("overflowing service rows remain reachable in a small window and shrink when the list does", () => {
+  const { ui } = fixture();
+  let count = 8;
+  const display = createServiceWindow(
+    () => ({
+      title: "Operations",
+      rows: Array.from({ length: count }, (_, i) => ({
+        kind: "button" as const,
+        text: "Row " + i,
+        id: "row-" + i,
+        run() {},
+      })),
+    }),
+    () => {},
+  );
+  const draw = () => {
+    ui.hits = [];
+    ui.panels = [];
+    display.draw(ui);
+  };
+  draw();
+  expect(ui.hits.some((h) => h.id === "row-7")).toBe(false);
+  const next = () => ui.hits.find((h) => h.id === "service-down");
+  for (let i = 0; i < 8 && !next()?.disabled; i++) {
+    next()!.action!();
+    draw();
+  }
+  expect(next()?.disabled).toBe(true);
+  expect(ui.hits.some((h) => h.id === "row-7")).toBe(true);
+  count = 1;
+  draw();
+  expect(next()).toBeUndefined();
+  expect(ui.hits.some((h) => h.id === "row-0")).toBe(true);
   ui.dispose();
 });
