@@ -30,7 +30,7 @@ export const nextSequence = (c: DbConnection) => {
 };
 export async function walkNative(c: DbConnection, x: number, y: number) {
   // stepActor moves at quarter speed without gravity or maglocks. Reserve
-  // travel time for that case as well as the proportional final approach.
+  // travel time for that case as well as a responsive final approach.
   const start = [...c.db.ownCharacters.iter()][0]!;
   const distance = Math.hypot(x - start.localX, y - start.localY);
   const travelMs = (1000 * distance) / (WALK_SPEED_MPS * 0.25);
@@ -48,7 +48,7 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         best = remaining;
         stallAt = Date.now() + 15000;
       }
-      const scale = Math.max(1, remaining);
+      const scale = Math.max(0.35, remaining);
       await c.reducers.setIntent({
         sequence: nextSequence(c),
         throttle: 0,
