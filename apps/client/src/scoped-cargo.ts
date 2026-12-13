@@ -21,6 +21,28 @@ export interface CargoRead {
   items: Revision[];
   carried: (Revision & { kind: string })[];
 }
+/** Only translate known scoped inventory rejections. Never retry a stale
+ * move automatically or discard how many transfers already succeeded. */
+export function cargoFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = /^(?:SenderError: )?([a-z-]+): /.exec(message)?.[1];
+  switch (code) {
+    case "revision-conflict":
+    case "missing-item":
+      return "Inventory changed. Check the current items before trying again.";
+    case "grant-denied":
+    case "wrong-deck":
+    case "removed-container":
+    case "missing-container":
+      return "Storage is no longer available. Reopen the container to continue.";
+    case "out-of-reach":
+    case "line-of-sight":
+      return "Move closer to the container and keep it in view.";
+    default:
+      return message;
+  }
+}
+
 export function readCargo(c: DbConnection): CargoRead {
   return {
     inventory: inventoryView(c, true),
@@ -227,7 +249,7 @@ export async function moveCargoBatch(
     }
   } catch (error) {
     throw Error(
-      `${completed} of ${ids.length} items transferred. ${error instanceof Error ? error.message : String(error)}`,
+      `${completed} of ${ids.length} items transferred. ${cargoFailure(error)}`,
     );
   }
 }

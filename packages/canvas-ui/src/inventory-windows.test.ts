@@ -1358,3 +1358,52 @@ test("a held item can cycle through all three open grids in stacking order", () 
     expect(ui.focus).toBe("slot-" + id + "-0-0");
   }
 });
+
+test.each([false, true])(
+  "a lost keyboard transfer restores a real focus target in the front pane (empty %s)",
+  (empty) => {
+    const { ui, state, board, hit, actions, draw } = fixture();
+    ui.keyboard = true;
+    ui.width = 1024;
+    ui.height = 720;
+    if (!empty)
+      state.items.push({
+        ...state.items[1],
+        id: "kit",
+        definitionId: "medkit",
+        x: 4,
+        containerId: "crate",
+      });
+    board.open("crate");
+    board.open("inventory");
+    draw();
+    hit("grid-entry-inventory").grid!.enter(false);
+    draw();
+    hit(ui.focus).grid!.key("Space");
+    draw();
+    hit(ui.focus).grid!.key("Tab");
+    draw();
+    hit(ui.focus).action?.();
+    expect(ui.focus).toBe("item-crate-gun");
+    // The response can arrive after the replica already removed the lost item.
+    state.items = state.items.filter((i) => i.id !== "gun");
+    state.revision = "2";
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1024, h: 720 },
+      "Review",
+      () => {},
+      true,
+    );
+    expect(ui.focus).toBe("item-crate-gun");
+    ui.modal = true;
+    draw();
+    expect(ui.focus).toBe("item-crate-gun");
+    ui.modal = false;
+    draw();
+    expect(ui.focus).toBe(empty ? "filter-crate-All" : "item-crate-kit");
+    expect(hit(ui.focus).disabled).toBeFalsy();
+    expect(hit(ui.focus).rect.w).toBeGreaterThan(0);
+    expect(actions.moveItem).toHaveBeenCalledTimes(1);
+  },
+);

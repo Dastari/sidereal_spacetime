@@ -2,6 +2,9 @@ import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
   drawStackBadge,
+  drawSlotWell,
+  drawOccupiedSlot,
+  drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -42,7 +45,7 @@ import {
   type CharacterCosmetics,
   type CrewStatus,
 } from "./character-sheet";
-import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
+import { ITEM_RARITY_PALETTES } from "./item-frame";
 import { itemRarity } from "./character-data";
 import {
   drawItemTooltip,
@@ -119,7 +122,6 @@ const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 export const INVENTORY_CELL_SIZE = 48;
 /** Release glide into the landing spot (or back to the origin). */
 const SETTLE_MS = 100;
-const DROP_INVALID = "#ff5a7a";
 export function inventoryPlacement(
   state: InventoryState,
   item: InventoryItem,
@@ -952,7 +954,7 @@ export function createInventoryUI(
     // The held (or just released, awaiting the server) item leaves a ghost at its origin.
     else if (item.id === selected || item.id === inFlight?.itemId)
       ui.ctx.globalAlpha = 0.34;
-    drawItemFrame(ui, box, {
+    drawOccupiedSlot(ui, box, {
       rarity: itemRarity(d.id),
       hovered: ui.hover === id,
       focused: ui.focus === id && !ui.keyboard,
@@ -980,39 +982,9 @@ export function createInventoryUI(
   function drawHeld(d: InventoryDefinition, box: Rect, alpha: number) {
     ui.ctx.save();
     ui.ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
-    drawItemFrame(ui, box, { rarity: itemRarity(d.id), selected: true });
+    drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id), selected: true });
     icon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
     ui.ctx.restore();
-  }
-  /** Drop-target outline: the footprint (or slot) a release would land in. */
-  function drawLandingOutline(r: Rect, valid: boolean) {
-    const c = ui.ctx,
-      color = valid ? palette.blue : DROP_INVALID;
-    c.save();
-    c.fillStyle = valid ? "rgba(71,223,255,0.13)" : "rgba(255,90,122,0.15)";
-    c.fillRect(r.x, r.y, r.w, r.h);
-    // Corner brackets read as "lands here" even under the held item.
-    c.strokeStyle = valid ? "#e9fdff" : "#ffd3dc";
-    c.lineWidth = 2;
-    const t = Math.min(12, r.w / 3, r.h / 3);
-    c.beginPath();
-    for (const [x, y, sx, sy] of [
-      [r.x, r.y, 1, 1],
-      [r.x + r.w, r.y, -1, 1],
-      [r.x + r.w, r.y + r.h, -1, -1],
-      [r.x, r.y + r.h, 1, -1],
-    ]) {
-      c.moveTo(x + sx * t, y);
-      c.lineTo(x, y);
-      c.lineTo(x, y + sy * t);
-    }
-    c.stroke();
-    c.shadowColor = color;
-    c.shadowBlur = 10;
-    c.strokeStyle = color;
-    c.lineWidth = 2;
-    c.strokeRect(r.x, r.y, r.w, r.h);
-    c.restore();
   }
   function toolbar(
     container: InventoryContainer,
@@ -1451,16 +1423,10 @@ export function createInventoryUI(
           w: cell,
           h: cell,
         };
-        drawItemFrame(
+        drawSlotWell(
           ui,
           { x: box.x + 2, y: box.y + 2, w: cell - 4, h: cell - 4 },
-          {
-            rarity: "common",
-            empty: true,
-            disabled: !selected || pending,
-            focused:
-              !!selected && ui.focus === `slot-${container.id}-${x}-${y}`,
-          },
+          !!selected && !pending,
         );
         ui.hits.push({
           id: `slot-${container.id}-${x}-${y}`,
@@ -2008,6 +1974,34 @@ export function createInventoryUI(
           h = Math.min(hit.rect.y + hit.rect.h, viewport.y + viewport.h) - y;
         return w > 0 && h > 0 ? [{ ...hit, rect: { x, y, w, h } }] : [];
       });
+      // A keyboard drop targets the eventual item in the destination. A
+      // competing transfer can remove it from our view altogether. Leave
+      // pending moves, held items, background panes and modal focus alone.
+      const prefix = "item-" + window.id + "-";
+      if (
+        ui.keyboard &&
+        !pending &&
+        !selected &&
+        !context &&
+        !ui.modal &&
+        stack.windows.at(-1) === window &&
+        window.id !== "character" &&
+        ui.focus.startsWith(prefix) &&
+        !state.items.some((item) => prefix + item.id === ui.focus)
+      ) {
+        const visible = ui.hits.slice(start).filter((hit) => !hit.disabled);
+        const item = visible.find((hit) => hit.grid && hit.rect.w > 0);
+        const grid = visible.find((hit) => hit.grid)?.grid;
+        if (item) ui.focus = item.id;
+        else if (grid) grid.enter(false); // Reveal the first offscreen item.
+        else {
+          // Empty or entirely filtered. Return to a safe, non-mutating
+          // control in this pane, even when its toolbar was scrolled away.
+          window.scroll = 0;
+          ui.focus = "filter-" + window.id + "-All";
+        }
+        invalidate();
+      }
       for (const target of targets.filter((t) => t.window === window.id))
         target.visible = {
           ...target.rect,
@@ -2098,8 +2092,8 @@ export function createInventoryUI(
         // outline shows where a release would put it (cyan valid, red refused).
         const box = heldBox(d, p.x, p.y),
           target = landing(item, p.x, p.y);
-        if (target.rect) drawLandingOutline(target.rect, target.valid);
         drawHeld(d, box, 0.9);
+        if (target.rect) drawPlacementTarget(ui, target.rect, target.valid);
         const note = target.valid
           ? target.label
           : target.rect
@@ -2180,7 +2174,16 @@ export function createInventoryUI(
       problem ? palette.red : palette.text,
       w - 28,
     );
-    ui.text(hint, x + 14, 34, 12, palette.blue, w - 28);
+    // Leave room for the cancel shortcut at phone widths.
+    const compact = w < 340;
+    ui.text(
+      compact ? hint.replaceAll("   ·   ", "  ") : hint,
+      x + 14,
+      33,
+      compact ? 12 : w >= 360 ? 14 : 13,
+      palette.blue,
+      w - 28,
+    );
   }
   function drawKeyboardPlacement(state: InventoryState) {
     const item = state.items.find((i) => i.id === selected);
@@ -2193,7 +2196,7 @@ export function createInventoryUI(
     c.rect(viewport.x, viewport.y, viewport.w, viewport.h);
     c.clip();
     drawHeld(d, box, reason ? 0.56 : 0.92);
-    drawLandingOutline(box, !reason);
+    drawPlacementTarget(ui, box, !reason);
     c.restore();
     const size = rotated
       ? d.height + " × " + d.width

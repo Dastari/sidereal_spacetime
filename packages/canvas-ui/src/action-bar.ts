@@ -4,7 +4,11 @@ import type { Rect } from "./layout";
 import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
-import { drawStackBadge } from "./inventory-controls";
+import {
+  drawOccupiedSlot,
+  drawSlotWell,
+  drawStackBadge,
+} from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 const STATUS_EDGE = 16,
@@ -110,24 +114,40 @@ export function drawActionBar(
     activateQuick: (index: number) => void;
   },
 ) {
-  const gap = 5,
-    size = Math.max(18, Math.min(62, (r.w - 86) / 10));
-  const mainW = 8 * size + 7 * gap + 18,
-    quickX = r.x + mainW + 10,
-    quickW = 2 * size + gap + 18;
-  const main = { x: r.x, y: r.y, w: mainW, h: r.h },
-    quick = { x: quickX, y: r.y, w: quickW, h: r.h };
+  // Keep all ten key targets at full height. On narrow screens the number
+  // gets its own row above the item instead of landing on top of the icon.
+  const narrow = r.w < 515,
+    gap = narrow ? 2 : 5,
+    pad = narrow ? 5 : 9;
+  const split = narrow ? 6 : 10;
+  const size = (r.w - 4 * pad - 8 * gap - split) / 10;
+  const mainW = 8 * size + 7 * gap + 2 * pad;
+  const main = { ...r, w: mainW },
+    quick = { ...r, x: r.x + mainW + split, w: r.w - mainW - split };
   ui.panel(main, true);
   ui.panel(quick, true);
-  ui.text("ACTION BAR", main.x + 10, main.y + 6, 10, palette.blue);
+  ui.text("Actions", main.x + 10, main.y + 6, 14, palette.blue);
   ui.text(
-    "QUICK SLOTS",
+    quick.w < 95 ? "Quick" : "Quick slots",
     quick.x + 9,
     quick.y + 6,
-    9,
+    14,
     palette.blue,
-    quick.w - 16,
+    quick.w - 14,
   );
+  if (options.assign && main.w >= 210) {
+    ui.ctx.save();
+    ui.ctx.textAlign = "right";
+    ui.text(
+      options.binding ? "Choose a slot" : "Drag to assign",
+      main.x + main.w - 10,
+      main.y + 7,
+      13,
+      palette.muted,
+      main.w - 90,
+    );
+    ui.ctx.restore();
+  }
   const glyphs: HudIconKind[] = [
     "dash",
     "crosshair",
@@ -142,69 +162,69 @@ export function drawActionBar(
     const id = isQuick ? "quick-slot-" + index : "tool-" + index,
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
     const disabled = options.pending || (!isQuick && index >= 5);
-    drawItemFrame(ui, box, {
-      rarity: entry ? itemRarity(entry.definition.id) : "common",
-      selected: entry?.equipped,
-      hovered: ui.hover === id,
-      focused: ui.focus === id,
-      disabled,
-      empty: !entry,
-    });
+    const c = ui.ctx;
+    const focus = ui.focus === id,
+      hover = ui.hover === id;
     if (entry)
-      options.icon(ui, entry.definition, {
-        x: box.x + 7,
-        y: box.y + 9,
-        w: box.w - 14,
-        h: box.h - 15,
+      drawOccupiedSlot(ui, box, {
+        rarity: itemRarity(entry.definition.id),
+        selected: entry.equipped,
+        hovered: hover,
+        focused: focus,
+        disabled,
       });
-    else if (!isQuick && index < 5) {
-      ui.ctx.save();
-      ui.ctx.globalAlpha = 0.75;
+    else if (!disabled && (focus || hover))
+      drawItemFrame(ui, box, {
+        rarity: "common",
+        hovered: hover,
+        focused: focus,
+        empty: true,
+      });
+    else drawSlotWell(ui, box, !disabled && !!options.binding);
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2 + (narrow ? 8 : 4);
+    const side = Math.max(1, Math.min(box.w - 5, box.h - (narrow ? 22 : 10)));
+    const glyph = Math.min(side, 28);
+    if (entry) {
+      options.icon(ui, entry.definition, {
+        x: cx - side / 2,
+        y: cy - side / 2,
+        w: side,
+        h: side,
+      });
+    } else if (!isQuick && index < 5) {
       drawHudIcon(
         ui,
-        {
-          x: box.x + size * 0.28,
-          y: box.y + size * 0.23,
-          w: size * 0.44,
-          h: size * 0.44,
-        },
+        { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
         glyphs[index],
-        { color: palette.blue },
+        { color: options.binding ? palette.blue : "#76b5d9" },
       );
-      ui.ctx.restore();
-      if (size >= 40)
-        ui.text(
-          "ASSIGN",
-          box.x + 6,
-          box.y + box.h - 13,
-          8,
-          palette.muted,
-          box.w - 12,
-        );
-    }
-    if (size >= 35) {
-      const c = ui.ctx;
+    } else if (!isQuick) {
+      // Reserved positions cannot accept an assignment.
       c.save();
-      c.fillStyle = disabled ? "#0a1c31" : "#051736e8";
-      c.fillRect(box.x + 3, box.y + 3, 15, 15);
-      c.strokeStyle = disabled
-        ? "#203450"
-        : entry?.equipped
-          ? palette.blue
-          : palette.line;
-      c.strokeRect(box.x + 3.5, box.y + 3.5, 14, 14);
+      c.strokeStyle = c.fillStyle = "#436487";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(cx, cy - 3, 4, Math.PI, 2 * Math.PI);
+      c.lineTo(cx + 4, cy);
+      c.moveTo(cx - 4, cy - 3);
+      c.lineTo(cx - 4, cy);
+      c.stroke();
+      c.fillRect(cx - 6, cy - 1, 12, 9);
       c.restore();
     }
-    ui.text(
-      key,
-      box.x + (size >= 35 ? 7 : 4),
-      box.y + (size >= 35 ? 5 : 3),
-      11,
-      disabled ? "#7992b2" : palette.text,
-    );
+    const keyX = narrow ? cx : box.x + 11;
+    c.save();
+    c.textAlign = "center";
+    c.fillStyle = disabled ? "#0a1c31" : "#123456";
+    c.fillRect(keyX - 8, box.y + 2, 16, 16);
+    c.fillStyle = disabled ? "#325174" : "#4484ad";
+    c.fillRect(keyX - 7, box.y + 17, 14, 1);
+    ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
+    c.restore();
     if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
       drawStackBadge(ui, box, entry?.quantity);
-    else if (entry?.equipped)
+    else if (entry?.equipped && !options.assign)
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick
       ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
@@ -233,13 +253,23 @@ export function drawActionBar(
   for (let i = 0; i < 8; i++)
     cell(
       options.entries[i],
-      { x: main.x + 9 + i * (size + gap), y: main.y + 21, w: size, h: size },
+      {
+        x: main.x + pad + i * (size + gap),
+        y: main.y + 24,
+        w: size,
+        h: main.h - 30,
+      },
       i,
     );
   for (let i = 0; i < 2; i++)
     cell(
       options.quick[i],
-      { x: quick.x + 9 + i * (size + gap), y: quick.y + 21, w: size, h: size },
+      {
+        x: quick.x + pad + i * (size + gap),
+        y: quick.y + 24,
+        w: size,
+        h: quick.h - 30,
+      },
       i,
       true,
     );

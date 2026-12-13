@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  cargoFailure,
   moveCargoBatch,
   moveScopedCargo,
   planCargoMove,
@@ -211,3 +212,25 @@ test("a confirmed stow stops waiting once the destination leaves the actor view"
   );
   expect(calls).toBe(1);
 }, 1500);
+
+test("a lost shared-loot race explains the changed view without asking for a reload", () => {
+  const shown = cargoFailure(
+    "SenderError: revision-conflict: Inventory changed; refresh before retrying",
+  );
+  expect(shown).toBe(
+    "Inventory changed. Check the current items before trying again.",
+  );
+  expect(cargoFailure(new Error("missing-item: item missing"))).toBe(shown);
+  expect(cargoFailure(new Error("grant-denied: revoked"))).toContain(
+    "no longer available",
+  );
+  expect(cargoFailure(new Error("out-of-reach: unavailable"))).toContain(
+    "Move closer",
+  );
+  expect(cargoFailure(new Error("1 of 2 items transferred. " + shown))).toBe(
+    "1 of 2 items transferred. " + shown,
+  );
+  expect(cargoFailure(new Error("Other operation failed"))).toBe(
+    "Other operation failed",
+  );
+});

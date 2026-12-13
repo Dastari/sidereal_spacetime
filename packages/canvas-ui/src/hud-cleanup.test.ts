@@ -318,3 +318,18 @@ test("the combat readout cannot cover the movement hints", () => {
   expect(rect.x + rect.w).toBeLessThan((ui.width - 300) / 2);
   expect(rect.y + rect.h).toBeLessThan(actionBarRect(ui.width, ui.height).y);
 });
+
+test.each([
+  [1024, 720],
+  [360, 640],
+])("keyboard help stays clear of action keys at %ix%i", (width, height) => {
+  const { ui, draw } = hud();
+  ui.width = width;
+  ui.height = height;
+  ui.keyboard = true;
+  const text = vi.spyOn(ui, "text");
+  draw();
+  const hint = text.mock.calls.find(([s]) => s.includes("Tab next"))!;
+  expect(hint[2] + hint[3]!).toBeLessThan(actionBarRect(width, height).y);
+  expect(hint[1] + hint[5]!).toBeLessThanOrEqual(width);
+});

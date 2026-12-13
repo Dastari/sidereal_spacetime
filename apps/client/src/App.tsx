@@ -31,6 +31,7 @@ import {
 } from "./construction-flight-presentation";
 import {
   readCargo,
+  cargoFailure,
   planCargoEquip,
   usesScopedCargo,
   usesScopedContainers,
@@ -1446,7 +1447,7 @@ export default function App({
     try {
       await action();
     } catch (e) {
-      setError(String(e));
+      setError(cargoFailure(e));
     } finally {
       actionPending.current = false;
       setPending(false);

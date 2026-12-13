@@ -9,7 +9,8 @@ import { drawGroundLoot } from "./ground-loot";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { drawInventoryIcon } from "./inventory";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
-import { drawItemFrame } from "./item-frame";
+import { itemRarity } from "./character-data";
+import { drawActionBar } from "./action-bar";
 import { drawItemActions } from "./item-actions";
 import {
   drawServiceAction,
@@ -29,6 +30,9 @@ import { drawEvaReserves } from "./eva-reserves";
 import { drawShipStatus } from "./ship-hud";
 import {
   drawStackBadge,
+  drawSlotWell,
+  drawOccupiedSlot,
+  drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -879,12 +883,11 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           slots.forEach((id, i) => {
             const box = boxes[i];
             const hit = "gallery-grid-" + id;
-            drawItemFrame(ui, box, {
-              rarity: "common",
-              empty: !id,
-              hovered: !!id && ui.hover === hit,
+            if (!id) return drawSlotWell(ui, box);
+            drawOccupiedSlot(ui, box, {
+              rarity: itemRarity(id),
+              hovered: ui.hover === hit,
             });
-            if (!id) return;
             const d = inventoryDefinition(id);
             drawInventoryIcon(ui, d, {
               x: box.x + 5,
@@ -905,6 +908,49 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             });
           });
         });
+        add(100, (r) => {
+          ui.panel(r);
+          const boxes = grid(
+            { x: r.x + 10, y: r.y + 33, w: r.w - 20, h: 55 },
+            3,
+            3,
+            8,
+          );
+          const d = inventoryDefinition("medkit");
+          ["Occupied", "Fits", "Blocked"].forEach((label, i) => {
+            const box = boxes[i];
+            ui.text(label, box.x, r.y + 9, 14, palette.text, box.w);
+            drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id) });
+            drawInventoryIcon(ui, d, {
+              x: box.x + 4,
+              y: box.y + 4,
+              w: box.w - 8,
+              h: box.h - 8,
+            });
+            if (i) drawPlacementTarget(ui, box, i === 1);
+          });
+        });
+        if (cellWidth >= 248)
+          add(87, (r) =>
+            drawActionBar(
+              ui,
+              { ...r, w: Math.min(r.w, 710) },
+              {
+                entries: [],
+                quick: ["medkit", "power-cell"].map((id) => ({
+                  id,
+                  definition: inventoryDefinition(id),
+                  equipped: false,
+                })),
+                pending: false,
+                assign: false,
+                icon: drawInventoryIcon,
+                activate: example,
+                clear: example,
+                activateQuick: example,
+              },
+            ),
+          );
         add(86, (r) => {
           ui.panel(r);
           ui.text(

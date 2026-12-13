@@ -1523,15 +1523,22 @@ export function createGameUI(
         palette.gold,
         w - 48,
       );
-    if (ui.keyboard && !ui.gridHint())
+    if (ui.keyboard && !ui.gridHint()) {
+      // Leave the bottom instruments and action shortcuts unobstructed.
+      const left = topHud.vessel.x + topHud.vessel.w + 12;
+      const space = topHud.buttons[0].x - left - 12;
+      const compact = space < 250;
       ui.text(
-        "Interface focus   •   Tab next   •   Enter select   •   F6 return to game",
-        18,
-        h - 18,
+        space >= 370
+          ? "Interface focus   •   Tab next   •   Enter select   •   F6 return to game"
+          : "Tab next   •   Enter select   •   F6 return",
+        compact ? 12 : left,
+        compact ? topHud.bottom + 1 : 33,
         12,
         palette.gold,
-        w - 36,
+        compact ? w - 24 : space,
       );
+    }
     ui.setWorldCursor(
       state.combat?.enabled &&
         state.interior &&
