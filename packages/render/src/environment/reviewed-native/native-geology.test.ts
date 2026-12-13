@@ -30,7 +30,14 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
     "connected-toxic-crust",
     "ocean-island-geology",
   ]) {
-    const materials = ["basalt-cliff", "dark-lilac-crust", "rock"].map(role);
+    const materials = [
+      "basalt-cliff",
+      "dark-lilac-crust",
+      "rock",
+      "mesa-cap",
+      "warm-mineral",
+      "chimney-wall",
+    ].map(role);
     const set = await createReviewedMaterialSet(scene, {
       header: { layout, materials },
       textureBaseURL: "/",
@@ -38,7 +45,14 @@ test("restricts rock and geode finishes to their own planet layouts", async () =
     expect(
       set.materials.map((m) => !!m.pluginManager?.getPlugin("NativeGeology")),
       layout,
-    ).toEqual([layout === volcanic, layout === crystal, false]);
+    ).toEqual([
+      layout === volcanic,
+      layout === crystal,
+      false,
+      layout === "desert-geology",
+      layout === "rocky-crater-geology",
+      layout === "connected-toxic-crust",
+    ]);
     for (const material of set.materials) {
       expect(material.albedoColor.asArray()).toEqual(materials[0].linearColor);
       expect(material.emissiveColor.asArray()).toEqual(
@@ -60,6 +74,12 @@ test("surface finishes have distinct shader keys and use only existing attribute
   const keys = new Set<string>();
   for (const [layout, roles] of [
     [volcanic, ["basalt-top", "molten-core"]],
+    ["desert-geology", ["mesa-cap", "sand-peach", "canyon-burgundy"]],
+    [
+      "rocky-crater-geology",
+      ["warm-mineral", "regolith-lilac", "fractured-side"],
+    ],
+    ["connected-toxic-crust", ["chimney-wall", "toxic-dark-plateau"]],
     [
       "temperate-native-continents",
       [
@@ -119,7 +139,7 @@ test("surface finishes have distinct shader keys and use only existing attribute
     }
     set.dispose();
   }
-  expect(keys.size).toBe(10);
+  expect(keys.size).toBe(14);
   scene.dispose();
   engine.dispose();
 });

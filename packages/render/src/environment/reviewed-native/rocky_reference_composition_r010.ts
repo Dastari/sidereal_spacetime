@@ -76,15 +76,15 @@ export function composeRockyReference(
     // Anchor heights come from the two variant-specific planar shelf tops.
     emit("mineral-seam", "seam-" + i, {
       frame,
-      scale: scale * (0.57 + 0.21 * random()),
-      height: scale * 0.63,
+      scale: scale * (0.72 + 0.14 * random()),
+      height: scale * 0.88,
       offset: [-0.35 * scale, -0.92 * scale, (second ? 0.105 : 0.125) * scale],
       spin: (random() - 0.5) * 0.25,
     });
     emit("angular-outcrops", "outcrop-" + i, {
       frame,
       scale: scale * 0.4,
-      height: scale * (0.22 + 0.18 * random()),
+      height: scale * (0.38 + 0.24 * random()),
       offset: [-0.5 * scale, 0.74 * scale, (second ? 0.125 : 0.105) * scale],
       spin: random() * Math.PI,
     });

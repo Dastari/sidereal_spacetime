@@ -3,6 +3,10 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 
 type Finish =
+  | "sandstone"
+  | "regolith"
+  | "mineral"
+  | "corrosion"
   | "water"
   | "reef"
   | "grass"
@@ -32,6 +36,43 @@ function geologyFinish(layout: string, role: string): Finish | undefined {
     )
       return "coast";
   }
+  if (
+    layout === "desert-geology" &&
+    [
+      "sand-cream",
+      "sand-peach",
+      "mesa-rust",
+      "canyon-burgundy",
+      "mesa-cap",
+      "sandstone-light",
+    ].includes(role)
+  )
+    return "sandstone";
+  if (layout === "rocky-crater-geology") {
+    if (role === "warm-mineral") return "mineral";
+    if (
+      [
+        "regolith-lilac",
+        "sunlit-rim",
+        "dark-cavity",
+        "fractured-side",
+        "pale-fracture",
+      ].includes(role)
+    )
+      return "regolith";
+  }
+  if (
+    layout === "connected-toxic-crust" &&
+    [
+      "toxic-dark-plateau",
+      "weathered-olive-rock",
+      "chimney-wall",
+      "deep-chemical-cleft",
+      "chimney-cap",
+      "chemical-crust",
+    ].includes(role)
+  )
+    return "corrosion";
   if (layout === "volcanic-regional-geology") {
     if (
       ["basalt-dark", "basalt-cliff", "basalt-top", "sealed-rock"].includes(
@@ -136,7 +177,37 @@ class NativeGeology extends MaterialPluginBase {
        ${f} geoSun = smoothstep(0.008,0.24,dot(finalDiffuse,${v}(0.28,0.54,0.18)));
        finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * (0.49 + 0.74*geoSun) + finalEmissive * 0.48 * (1.0 - geoSun), finalColor.a);
     `;
+    // The radial distance separates the tops from the low cliffs and
+    // preserves individual strata as the camera moves across each chart.
     const finishes = {
+      sandstone: `${rim}${grain}
+        ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
+        ${f} geoHeight = length(${stone}.xyz);
+        ${f} geoBed = fract(geoHeight*31.0 + geoGrain * 0.11);
+        ${f} geoShelves = smoothstep(1.0,1.06,geoHeight) * (1.0-smoothstep(1.12,1.24,geoHeight));
+        ${vec} geoPebble = floor(${stone}.xyz * 32.0);
+        ${f} geoOxide = fract(dot(geoPebble,geoPebble.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
+        finalDiffuse *= mix(${v}(0.59,0.28,0.46),${v}(1.08,0.71,0.62),geoTop)
+          * mix(${v}(1.0),${v}(0.94,0.35,0.54),geoShelves)
+          * (0.98 + geoGrain * 0.32 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
+          * (1.0 - geoFade * 0.74 * smoothstep(0.89,1.02,geoOxide + 0.15*geoGrain));
+        finalEmissive += ${v}(0.45,0.095,0.02)*geoRim*(0.09 + geoTop);`,
+      regolith: `${rim}${grain}
+        ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
+        ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
+        ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
+        finalDiffuse *= ${v}(1.03,0.88,1.06)*(0.77 + geoGrain*0.39);
+        finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
+        finalEmissive += ${v}(0.11,0.12,0.72)*geoRim*(0.13+${stone}.w);`,
+      mineral: `${grain}
+        finalDiffuse *= ${v}(1.0,0.23,0.03);
+        finalEmissive += ${v}(2.36,0.29,0.003)*(0.72+geoGrain*0.92);`,
+      corrosion: `${rim}${grain}
+        ${vec} geoStain = abs(fract(${stone}.xyz*${v}(3.7,2.9,2.1) + ${stone}.zxy*1.6) - ${v}(0.5));
+        ${f} geoWet = smoothstep(0.28,0.67,dot(geoStain,${v}(0.89,-0.43,1.12)) + 0.16*geoGrain);
+        ${f} geoTop = smoothstep(0.19,0.86,${stone}.w);
+        finalDiffuse *= ${v}(1.62,2.33,0.95)*(0.92 + geoGrain*0.82 + geoTop*0.8);
+        finalEmissive += ${v}(0.27,0.66,0.004)*(geoRim * 0.38 + geoWet * (0.025 + geoTop * 0.60));`,
       water: `${rim}${grain}
         finalDiffuse *= ${v}(0.08,2.53,1.53) * (0.87 + geoGrain * 0.65);
         finalEmissive += ${v}(0.006,0.54,1.35) * (1.28 * geoRim + max(0.0,geoGrain - 0.47)*5.8);

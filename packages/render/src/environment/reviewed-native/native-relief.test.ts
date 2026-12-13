@@ -61,7 +61,7 @@ it.each([
     name: "desert-r014",
     packed: true,
     compose: composeDesertReference,
-    limit: 188432,
+    limit: 185496,
     parts: "outcrop-",
     count: 18,
   },
@@ -92,6 +92,7 @@ it.each([
     const inventory = (seed: number, lod: 0 | 1 | 2) => {
       const banks = compose(kit, seed, lod);
       const ids = new Set<string>();
+      const buttes = new Map<string, { foot: number; summit: number }>();
       const hash = createHash("sha256");
       let triangles = 0;
       for (const bank of banks) {
@@ -103,6 +104,27 @@ it.each([
         );
         expect(bank.uvs.length).toBe((bank.positions.length / 3) * 2);
         for (const range of bank.ranges) {
+          if (range.partId.startsWith("butte-")) {
+            const span = buttes.get(range.partId) ?? {
+              foot: Infinity,
+              summit: 0,
+            };
+            for (
+              let i = range.firstTriangle * 3;
+              i < (range.firstTriangle + range.triangleCount) * 3;
+              i++
+            ) {
+              const p = bank.indices[i] * 3;
+              const radius = Math.hypot(
+                bank.positions[p],
+                bank.positions[p + 1],
+                bank.positions[p + 2],
+              );
+              span.foot = Math.min(span.foot, radius);
+              span.summit = Math.max(span.summit, radius);
+            }
+            buttes.set(range.partId, span);
+          }
           if (!range.partId.startsWith(parts)) continue;
           ids.add(range.partId);
           hash.update(range.partId);
@@ -115,6 +137,14 @@ it.each([
             data.set(bank.positions.subarray(v * 3, v * 3 + 3), i * 3),
           );
           hash.update(data);
+        }
+      }
+      if (name === "desert-r014") {
+        expect(buttes.size).toBe(6);
+        for (const { foot, summit } of buttes.values()) {
+          expect(foot).toBeLessThan(1);
+          expect(summit).toBeGreaterThan(1.3);
+          expect(summit).toBeLessThan(1.35);
         }
       }
       expect(ids.size).toBe(count);
