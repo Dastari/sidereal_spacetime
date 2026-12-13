@@ -143,7 +143,7 @@ precision highp float;
 attribute vec3 position;
 uniform mat4 viewProjection; uniform mat4 world;
 uniform vec3 lightDirection; uniform float radius;
-varying vec3 vLimb;
+varying vec4 vLimb;
 void main(){
  vec3 radial = mat3(world) * position;
  gl_Position = viewProjection * (world * vec4(position,1.));
@@ -153,24 +153,42 @@ void main(){
  vec3 depthAxis = vec3(viewProjection[0].w,viewProjection[1].w,viewProjection[2].w);
  float fraction = scale * radius * length(depthAxis) / max(abs(gl_Position.w),.0001);
  float correction = sqrt(max(.8, 1. - fraction * fraction));
- vLimb = vec3(position.xy * correction/radius, dot(radial,lightDirection)/(scale*radius));
+ vec3 direction = radial * (correction/(scale*radius));
+ vLimb = vec4(direction, dot(direction,lightDirection));
 }
 `;
 export const planetHaloFragment = /* glsl */ `
 precision highp float;
-varying vec3 vLimb;
-uniform vec3 primary; uniform float strength;
+varying vec4 vLimb;
+uniform vec3 primary; uniform float strength; uniform float haze; uniform float spread;
 void main(){
- float r = length(vLimb.xy);
- float day = smoothstep(-.75,.85,vLimb.z);
- // A hot, narrow scattering rim and a softer, more saturated outer veil.
- // Depth testing lets real ridges and cloud silhouettes interrupt both.
- float height = max(0., r - 1.);
- float rim = exp2(-height * 33.);
- float veil = exp2(-height * 14.);
- float edge = 1. - smoothstep(1.12,1.21,r);
- vec3 tint = mix(primary,vec3(1.),.33*rim*day);
- float brightness = (.54*veil + 1.48*rim) * mix(.42,1.32,day);
+ float r = length(vLimb.xyz);
+ float day = smoothstep(-.74,.87,vLimb.w);
+ // Project a pair of folds along the actual world-space limb. Their effect
+ // fades on distant planets before they become smaller than a screen pixel.
+ float plume = 0.;
+ if(haze>0.) {
+   vec3 folds = abs(fract(vLimb.xyz*vec3(5.1,6.3,4.8)+vLimb.yzx*3.7)-.5);
+   // Break the repeated fine cells into larger pockets in dense vapour.
+   vec3 drift = vLimb.zxy;
+   if (haze>.9) {
+     vec3 billow = abs(fract(vLimb.yzx*2.72 + vLimb.xyz*1.93)-.5);
+     drift += .24 * (billow.yzx*billow + folds*folds.zxy);
+     folds = mix(folds, billow,.38);
+   }
+   vec3 wisps = abs(fract(drift*17.3 + folds*.91 + vLimb.xyz*7.9)-.5);
+   plume = smoothstep(.17,.77, dot(folds,vec3(.79,.82,-.32))+dot(wisps,vec3(.47,-.28,.6)));
+ }
+ float air = plume * haze * (1.-smoothstep(.012,.058,fwidth(r)));
+ float height = max(0.,r - 1.) / (1.+spread*.72);
+ float rim = exp2(-height*94.);
+ float glow = exp2(-height*39.);
+ float veil = exp2(-height*(26.-air*14.));
+ // Leave room for the outer wisps even at the minimum perspective
+ // correction of sqrt(.8). Low density air fades out much earlier.
+ float edge = 1.-smoothstep(1.006,1.135+spread*(.038+.09*air),r);
+ vec3 tint = mix(primary,vec3(1.),(.21+.58*day)*rim);
+ float brightness = (rim*1.62 + glow*.94 + veil*(.63 + air*1.1 + spread*air*air*.71)) * mix(.38+spread*.28,1.12,day);
  gl_FragColor = vec4(tint,edge*strength*brightness);
 }
 `;

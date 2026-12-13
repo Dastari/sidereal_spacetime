@@ -187,11 +187,16 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoShelves = smoothstep(1.0,1.06,geoHeight) * (1.0-smoothstep(1.12,1.24,geoHeight));
         ${vec} geoPebble = floor(${stone}.xyz * 32.0);
         ${f} geoOxide = fract(dot(geoPebble,geoPebble.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
-        finalDiffuse *= mix(${v}(0.59,0.28,0.46),${v}(1.08,0.71,0.62),geoTop)
-          * mix(${v}(1.0),${v}(0.94,0.35,0.54),geoShelves)
-          * (0.98 + geoGrain * 0.32 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
+        ${vec} geoLayer = abs(fract(${stone}.xyz * ${v}(2.55,2.11,3.05) + ${stone}.yzx*0.73)-${v}(0.5));
+        ${f} geoDune = abs(fract(${stone}.y*1.33 + ${stone}.x*.48 + dot(geoLayer,${v}(.47,-.21,.33))+.07*geoGrain)-.5);
+        ${f} geoSediment = (1.0-smoothstep(.094,.15,geoDune)) * (1.0-smoothstep(1.01,1.092,geoHeight));
+        finalDiffuse *= mix(${v}(0.56,0.17,0.41),${v}(1.31,0.74,0.59),geoTop)
+          * mix(${v}(1.0),${v}(0.9,0.19,0.34),geoShelves)
+          * mix(${v}(1.0),${v}(0.79,0.16,0.21),geoSediment)
+          * (1.05 + geoGrain * 0.25 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
           * (1.0 - geoFade * 0.74 * smoothstep(0.89,1.02,geoOxide + 0.15*geoGrain));
-        finalEmissive += ${v}(0.45,0.095,0.02)*geoRim*(0.09 + geoTop);`,
+        finalEmissive += ${v}(1.18,0.29,0.039)*geoRim*(0.03 + geoTop);
+        finalEmissive += ${v}(0.067,0.009,0.014) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
       regolith: `${rim}${grain}
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));

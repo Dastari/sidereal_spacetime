@@ -61,7 +61,7 @@ it.each([
     name: "desert-r014",
     packed: true,
     compose: composeDesertReference,
-    limit: 185496,
+    limit: 177468,
     parts: "outcrop-",
     count: 18,
   },
@@ -89,14 +89,23 @@ it.each([
       bytes,
       packed ? "native-packed-v1" : "json",
     ) as ReviewedComposerInput;
+    let commonShelves: string | undefined;
     const inventory = (seed: number, lod: 0 | 1 | 2) => {
       const banks = compose(kit, seed, lod);
       const ids = new Set<string>();
+      const shelves = new Set<string>();
+      const shared = createHash("sha256");
+      let bytes = 0;
       const buttes = new Map<string, { foot: number; summit: number }>();
       const hash = createHash("sha256");
       let triangles = 0;
       for (const bank of banks) {
         triangles += bank.indices.length / 3;
+        bytes +=
+          bank.positions.byteLength +
+          bank.normals.byteLength +
+          bank.uvs.byteLength +
+          bank.indices.byteLength;
         expect(bank.normals.every(Number.isFinite)).toBe(true);
         expect(bank.positions.every(Number.isFinite)).toBe(true);
         expect(bank.indices.every((i) => i < bank.positions.length / 3)).toBe(
@@ -125,6 +134,17 @@ it.each([
             }
             buttes.set(range.partId, span);
           }
+          if (range.partId.startsWith("shelf-")) {
+            shelves.add(range.partId);
+            if (+range.partId.slice(6) < 6) {
+              shared.update(range.partId);
+              const end = (range.firstTriangle + range.triangleCount) * 3;
+              for (let i = range.firstTriangle * 3; i < end; i++) {
+                const p = bank.indices[i] * 3;
+                shared.update(bank.positions.subarray(p, p + 3));
+              }
+            }
+          }
           if (!range.partId.startsWith(parts)) continue;
           ids.add(range.partId);
           hash.update(range.partId);
@@ -140,6 +160,13 @@ it.each([
         }
       }
       if (name === "desert-r014") {
+        expect(shelves.size).toBe([12, 6, 0][lod]);
+        expect(triangles).toBeLessThanOrEqual([177468, 113616, 95844][lod]);
+        // Blender split normals and seams make hard edges costlier per
+        // triangle than the sphere, so test bytes independently.
+        expect(bytes).toBeLessThanOrEqual([8889808, 6973504, 6354160][lod]);
+        if (lod === 0) commonShelves = shared.digest("hex");
+        if (lod === 1) expect(shared.digest("hex")).toBe(commonShelves);
         expect(buttes.size).toBe(6);
         for (const { foot, summit } of buttes.values()) {
           expect(foot).toBeLessThan(1);
