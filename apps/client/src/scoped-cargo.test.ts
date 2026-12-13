@@ -151,6 +151,7 @@ test("a batch stops instead of following the second item into another locker", a
       ownInventoryContainers: rows([s.inventory.containers[0]]),
       ownInventoryItems: rows([]),
       ownReachableCargoItems: rows([first, second]),
+      ownShipCargoContainers: rows([]),
       ownReachableCargoContainers: rows([
         { ...box("cargo"), revision: 3n },
         { ...box("other"), revision: 6n },
@@ -192,6 +193,7 @@ test("a confirmed stow stops waiting once the destination leaves the actor view"
       ownInventoryContainers: rows([s.inventory.containers[0]]),
       ownInventoryItems: rows(s.inventory.items),
       ownReachableCargoItems: rows([]),
+      ownShipCargoContainers: rows([]),
       ownReachableCargoContainers: rows(s.containers),
       ownCarriedInventoryRevisions: rows(s.carried),
     },
