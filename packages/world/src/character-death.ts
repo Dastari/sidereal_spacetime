@@ -31,7 +31,7 @@ import { recoverConstructionPilotAuthority } from "./construction-pilot-authorit
 import { constructionCollision } from "./construction-doors";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { createConstructionStandingSupport } from "./construction-standing-support";
-import { evaReturnAboard } from "./eva";
+import { evaReturnAboard, restoreEvaSuitOnRespawn } from "./eva";
 import { recordLifecycleEvent } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -275,6 +275,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
     ...respawnedVitals(vitalsOf(row), now),
     state: "active",
   });
+  restoreEvaSuitOnRespawn(ctx, characterId);
   // System-origin: the respawn timer, not a player, brings the character back.
   recordLifecycleEvent(
     ctx,

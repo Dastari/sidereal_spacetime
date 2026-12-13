@@ -59,6 +59,8 @@ import {
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
+import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { shipFeatureQualified } from "./ship-feature-qualification";
 /** Both characters own an active trusted prefab ship (passengers are not qualified for it). */
 const PREFAB_SHA = "b".repeat(64);
 function table(key = "id") {
@@ -582,4 +584,42 @@ test("other decks and malformed individual bodies never erase valid current-deck
   expect(visibleCrewPresentation(f.ctx).map((r) => r.characterId)).toEqual([
     "valid-peer",
   ]);
+});
+
+test("registered prefab pins qualify passenger admission only; device-power, fitting-disposition and synthetic hashes stay closed", () => {
+  expect(shipFeatureQualified("passengers", FED_WREN_PIN.blueprintSha256)).toBe(
+    true,
+  );
+  expect(shipFeatureQualified("passengers", PREFAB_SHA)).toBe(false);
+  expect(
+    shipFeatureQualified("device-power", FED_WREN_PIN.blueprintSha256),
+  ).toBe(false);
+  expect(
+    shipFeatureQualified("fitting-disposition", FED_WREN_PIN.blueprintSha256),
+  ).toBe(false);
+
+  const f = fixture();
+  for (const shipId of ["captain-ship", "passenger-ship"]) {
+    const inst = f.db.constructionInstance.id.find(shipId);
+    f.db.constructionInstance.id.update({
+      ...inst,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    });
+    const fb = f.db.constructionFlightBinding.shipId.find(shipId);
+    f.db.constructionFlightBinding.shipId.update({
+      ...fb,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    });
+    const ga = f.db.gameShipAccess.shipId.find(shipId);
+    f.db.gameShipAccess.shipId.update({
+      ...ga,
+      templateSha256: FED_WREN_PIN.blueprintSha256,
+    });
+  }
+  grantShipPassenger(f.ctx, f.grant);
+  expect(f.db.constructionPassengerGrant.rows.size).toBe(1);
+  boardShipPassenger(f.pctx, f.board);
+  expect(
+    acceptedPassengerAccess(f.pctx, "passenger", 1_000_000n).readInterior,
+  ).toBe(true);
 });

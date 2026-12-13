@@ -57,6 +57,8 @@ import EnterLabReducer from "./enter_lab_reducer";
 import EquipInventoryItemReducer from "./equip_inventory_item_reducer";
 import EvaCycleAirlockReducer from "./eva_cycle_airlock_reducer";
 import EvaEmergencyReturnReducer from "./eva_emergency_return_reducer";
+import EvaServiceSuitReducer from "./eva_service_suit_reducer";
+import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
@@ -101,6 +103,7 @@ import SetConstructionDoorReducer from "./set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "./set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
 import SetIntentReducer from "./set_intent_reducer";
+import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
@@ -167,6 +170,7 @@ import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
+import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
@@ -578,6 +582,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipComponentDamageRow),
+  ownShipGravity: __table({
+    name: 'own_ship_gravity',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipGravityRow),
   ownShipNetworks: __table({
     name: 'own_ship_networks',
     indexes: [
@@ -752,6 +763,8 @@ const reducersSchema = __reducers(
   __reducerSchema("equip_inventory_item", EquipInventoryItemReducer),
   __reducerSchema("eva_cycle_airlock", EvaCycleAirlockReducer),
   __reducerSchema("eva_emergency_return", EvaEmergencyReturnReducer),
+  __reducerSchema("eva_service_suit", EvaServiceSuitReducer),
+  __reducerSchema("eva_set_helmet_seal", EvaSetHelmetSealReducer),
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
@@ -796,6 +809,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_construction_engine_power", SetConstructionEnginePowerReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
   __reducerSchema("set_intent", SetIntentReducer),
+  __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),

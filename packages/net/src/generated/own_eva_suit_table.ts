@@ -17,5 +17,12 @@ export default __t.row({
   facingActive: __t.bool().name("facing_active"),
   omega: __t.f64(),
   massKg: __t.f64().name("mass_kg"),
+  oxygenLitres: __t.f64().name("oxygen_litres"),
+  powerJ: __t.f64().name("power_j"),
+  propellantKg: __t.f64().name("propellant_kg"),
+  helmetSealed: __t.bool().name("helmet_sealed"),
+  sealIntegrity: __t.f64().name("seal_integrity"),
+  maglockRequested: __t.bool().name("maglock_requested"),
+  maglockActive: __t.bool().name("maglock_active"),
   revision: __t.u64(),
 });
