@@ -67,7 +67,12 @@ import {
 } from "@sidereal/render/crew/appearance";
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasUI, palette } from "./toolkit";
-import { drawEvaReserves, type EvaReserves } from "./eva-reserves";
+import {
+  drawEvaLockerHint,
+  drawEvaReserves,
+  hasNearbyEvaGear,
+  type EvaReserves,
+} from "./eva-reserves";
 import { drawVitalBars, type CrewStatus } from "./character-sheet";
 import {
   createCombatFeedback,
@@ -583,13 +588,25 @@ export function createGameUI(
           state.eva.reserves,
           state.vitals,
         );
-      else
+      else {
         drawVitalBars(
           ui,
           { x: r.x + 12, y: r.y + 45, w: r.w - 24, h: 90 },
           true,
           state.vitals,
         );
+        if (
+          inventory &&
+          state.interior &&
+          state.connected &&
+          state.status === "ready" &&
+          !state.seated &&
+          !state.resting &&
+          state.vitals?.state !== "dead" &&
+          hasNearbyEvaGear(state.inventory)
+        )
+          drawEvaLockerHint(ui, r, () => inventory.toggle("character"));
+      }
       if (state.eva && state.vitals?.state !== "dead") {
         const offer = state.eva.beacon
           ? "B   Cancel rescue beacon"

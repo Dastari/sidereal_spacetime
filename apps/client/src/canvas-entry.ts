@@ -156,9 +156,9 @@ export function startCanvasClient(parent: HTMLElement) {
     update();
   };
   const lifetime = new AbortController();
+  const orbital = new URLSearchParams(location.search).get("orbital");
   let chooseKit =
-    import.meta.env.DEV &&
-    new URLSearchParams(location.search).get("orbital") === "1";
+    import.meta.env.DEV && (orbital === "1" || orbital === "manage");
   let review:
     ReturnType<typeof import("./orbital-review").orbitalReview> | undefined;
   let loadingReview = false;
@@ -184,6 +184,7 @@ export function startCanvasClient(parent: HTMLElement) {
                   review = undefined;
                   start();
                 },
+                orbital === "manage",
               );
               invalidateEntry();
             })
