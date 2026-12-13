@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
+import { equipmentAppearance } from "./inventory";
 import type { GamePresentation } from "./App";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import { restoreGameSession, usableGameSession } from "./auth-session";
@@ -82,15 +83,15 @@ export function startCanvasClient(parent: HTMLElement) {
       if (preview?.presentationStatus !== "ready") failPreview();
     }, 30000);
   };
-  const updatePreview = () => {
-    if (state.kind !== "character" || !state.character) {
+  function updatePreview(): void {
+    if (state.kind !== "character") {
       if (preview || previewLoading) disposePreview();
       return;
     }
-    const character = state.character;
-    if (character.id !== previewKey) {
+    const key = state.character?.id ?? "draft";
+    if (key !== previewKey) {
       disposePreview();
-      previewKey = character.id;
+      previewKey = key;
       previewLoading = true;
       const generation = previewGeneration;
       watchPreview();
@@ -100,11 +101,13 @@ export function startCanvasClient(parent: HTMLElement) {
             disposed ||
             generation !== previewGeneration ||
             state.kind !== "character" ||
-            state.character?.id !== previewKey
+            (state.character?.id ?? "draft") !== previewKey
           )
             return;
           // Equipment can change while the lazy renderer import is in flight.
-          const appearance = state.character.appearance;
+          const appearance =
+            state.character?.appearance ??
+            equipmentAppearance([], ui.getDraft()).crewAppearance;
           preview = module.createCharacterPreview({
             onInvalidate: () => ui.invalidate(),
           });
@@ -121,10 +124,10 @@ export function startCanvasClient(parent: HTMLElement) {
     } else if (preview) {
       try {
         const wasReady = preview.presentationStatus === "ready";
-        preview.setAppearance(
-          character.appearance.outfit ?? "engineer",
-          character.appearance,
-        );
+        const appearance =
+          state.character?.appearance ??
+          equipmentAppearance([], ui.getDraft()).crewAppearance;
+        preview.setAppearance(appearance.outfit ?? "engineer", appearance);
         if (wasReady && preview.presentationStatus !== "ready") {
           clearTimeout(previewTimer);
           previewTimer = undefined;
@@ -134,7 +137,7 @@ export function startCanvasClient(parent: HTMLElement) {
         failPreview();
       }
     }
-  };
+  }
   const update = () => {
     if (disposed) return;
     const authenticated = ready && (development || !!user);
@@ -296,7 +299,8 @@ export function startCanvasClient(parent: HTMLElement) {
         start();
       },
       enter: () => presentation?.enter(),
-      create: (name) => void presentation?.create(name),
+      create: (name, draft) => void presentation?.create(name, draft),
+      previewDraft: updatePreview,
       retry: () => location.reload(),
       retryPreview: () => {
         disposePreview();

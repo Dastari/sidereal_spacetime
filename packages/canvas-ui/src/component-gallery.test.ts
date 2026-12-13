@@ -56,6 +56,7 @@ function fixture() {
       rect() {},
       clip() {},
       fillRect() {},
+      strokeRect() {},
       translate() {},
       scale() {},
       moveTo() {},
@@ -184,6 +185,11 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
     controls.get("gallery-next")!.action();
   }
   gallery.draw();
+  controls.get("gallery-create-tab-hair")!.action();
+  gallery.draw();
+  controls.get("gallery-create-hair-31")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-create-hair-31")?.options.selected).toBe(true);
   controls.get("gallery-paint-scheme")!.action();
   gallery.draw();
   expect(controls.get("gallery-paint-factory")?.options.disabled).toBe(false);

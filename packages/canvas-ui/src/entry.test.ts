@@ -193,7 +193,7 @@ it("submits the latest typed character name even before a repaint", () => {
   f.key("n");
   f.key("a");
   f.key("Enter");
-  expect(f.action).toHaveBeenCalledExactlyOnceWith("Ana");
+  expect(f.action).toHaveBeenCalledExactlyOnceWith("Ana", {});
   f.ui.dispose();
 });
 it("blocks the provider handoff until ready and while pending", () => {
@@ -278,4 +278,34 @@ it("keeps a complete suit visible before entering on a tall phone", () => {
   );
   expect(last.y + 15).toBeLessThanOrEqual(last.clip!.y + last.clip!.h);
   f.ui.dispose();
+});
+
+it("keeps the name, appearance and create action separate at compact sizes and freezes pending edits", () => {
+  for (const [w, h] of [
+    [375, 667],
+    [390, 844],
+    [667, 375],
+    [960, 540],
+    [1152, 800],
+  ]) {
+    for (const pending of [true, false]) {
+      const f = create(w, h, { kind: "character", pending, error: "" });
+      const controls = f.ui.snapshot().controls;
+      const entry = controls.find((c) => c.id === "character-name")!;
+      const createButton = controls.find((c) => c.id === "create-character")!;
+      const choices = controls.filter(
+        (c) => c.id.startsWith("create-") && c !== createButton,
+      );
+      expect(choices.length).toBe(18);
+      for (const c of choices) {
+        expect(c.rect.y).toBeGreaterThan(entry.rect.y + entry.rect.h);
+        expect(c.rect.y + c.rect.h).toBeLessThanOrEqual(
+          createButton.rect.y - 12,
+        );
+        expect(c.rect.x + c.rect.w).toBeLessThanOrEqual(w);
+        if (pending) expect(c.disabled).toBe(true);
+      }
+      f.ui.dispose();
+    }
+  }
 });

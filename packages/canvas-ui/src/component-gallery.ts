@@ -1,3 +1,5 @@
+import { createAppearancePicker } from "./appearance-controls";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import type { GearPaint } from "./gear-paint";
 import { drawCrewPreview } from "./crew-preview";
@@ -90,6 +92,8 @@ export function galleryLayout(width: number, height: number) {
 export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   const drawPaint = createGearPaintControls("gallery-paint");
   let paint: GearPaint = {};
+  const picker = createAppearancePicker("gallery-create");
+  let draft: CrewAppearance = {};
   let visible = false;
   let page = 0,
     scrollY = 0,
@@ -1404,6 +1408,12 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
           drawPaint(ui, r, paint, (patch) => {
             paint = { ...paint, ...patch };
+            ui.invalidate();
+          });
+        });
+        add(298, (r) => {
+          picker.draw(ui, r, draft, (patch) => {
+            draft = { ...draft, ...patch };
             ui.invalidate();
           });
         });
