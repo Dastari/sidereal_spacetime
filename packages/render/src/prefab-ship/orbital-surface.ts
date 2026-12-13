@@ -20,6 +20,81 @@ export function panelUV(
   return uvs.map((v, i) => ((i % 2 ? y : x) + (v - 0.5) * 0.9375 + 0.5) * 0.25);
 }
 
+// Project each intact Blender pane before the hull clip. UV0 on the source
+// includes bevels on different projection axes, which break the edge tint.
+export function canopyUV(
+  positions: readonly number[],
+  matrix: readonly (readonly number[])[],
+) {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    x0 = Math.min(x0, positions[i]);
+    y0 = Math.min(y0, positions[i + 1]);
+    x1 = Math.max(x1, positions[i]);
+    y1 = Math.max(y1, positions[i + 1]);
+  }
+  const uv: number[] = [];
+  // One streak every few metres. Use the same phase from either side
+  // of each join, including mirrored runs and non-unit socket widths.
+  const phase = (x: number) =>
+    (matrix[0][3] +
+      x * matrix[0][0] +
+      0.63 * (matrix[1][3] + x * matrix[1][0])) /
+    3.5;
+  for (let i = 0; i < positions.length; i += 3) {
+    uv.push(
+      phase((positions[i] - x0) / (x1 - x0 || 1)),
+      (positions[i + 1] - y0) / (y1 - y0 || 1),
+    );
+  }
+  return uv;
+}
+
+const glazing = new WeakMap<Scene, RawTexture>();
+function canopyCoating(scene: Scene) {
+  let texture = glazing.get(scene);
+  if (texture) return texture;
+  // Thin laminated edges pick up light from the console rail and crown.
+  // Keep most of the pane clear for the actual sky and moving stars.
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; ++y) {
+    const v = (y + 0.5) / size;
+    const rail = Math.exp(-v * 12),
+      crown = Math.exp((v - 1) * 13);
+    for (let x = 0; x < size; ++x) {
+      const u = (x / size + v * 0.16) % 1;
+      const streak =
+        Math.max(0, 1 - Math.abs(u - 0.55) * 24) ** 2 +
+        0.55 * Math.max(0, 1 - Math.abs(u - 0.49) * 145);
+      const light = 1.15 * rail + 1.1 * crown + 0.62 * streak;
+      const i = (y * size + x) * 4;
+      data[i] = 10 + 60 * light;
+      data[i + 1] = Math.min(255, 24 + 138 * light);
+      data[i + 2] = Math.min(255, 57 + 181 * light);
+      data[i + 3] = 255;
+    }
+  }
+  texture = RawTexture.CreateRGBATexture(
+    data,
+    size,
+    size,
+    scene,
+    true,
+    false,
+    Texture.TRILINEAR_SAMPLINGMODE,
+  );
+  texture.name = "Orbital/laminate";
+  texture.wrapU = Texture.WRAP_ADDRESSMODE;
+  texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  texture.gammaSpace = true;
+  glazing.set(scene, texture);
+  return texture;
+}
+
 const pools = new WeakMap<Scene, WeakMap<Uint8Array, RawTexture[]>>();
 /** One immutable mip chain per channel per local revision. Scene owns the textures. */
 export function orbitalSurface(scene: Scene, maps: Uint8Array) {
@@ -49,9 +124,27 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
     pool.set(maps, textures);
   }
   const [paint, orm, relief] = textures;
-  return (mesh: Mesh, m: PBRMaterial) => {
+  return (mesh: Mesh, m: PBRMaterial, view: "deck" | "flight" = "deck") => {
+    if (!mesh.isVerticesDataPresent("uv")) return;
+    if (m.name === "glass_canopy" && !m.emissiveTexture) {
+      m.emissiveTexture = canopyCoating(scene);
+      // Flight omits cabin fittings. Shade the exterior to avoid exposing
+      // the empty floor through the canopy, keeping the deck view clear.
+      if (view === "flight") {
+        m.emissiveColor.set(0.25, 0.71, 1.1);
+        m.albedoColor.set(0.009, 0.027, 0.075);
+        m.alpha = 0.955;
+      } else {
+        m.emissiveColor.set(0.35, 0.95, 1.4);
+        m.albedoColor.set(0.025, 0.12, 0.32);
+        m.alpha = 0.56;
+      }
+      m.backFaceCulling = true;
+      m.metallic = 0.82;
+      m.roughness = 0.08;
+      return;
+    }
     if (
-      !mesh.isVerticesDataPresent("uv") ||
       m.albedoTexture ||
       m.bumpTexture ||
       m.metallicTexture ||

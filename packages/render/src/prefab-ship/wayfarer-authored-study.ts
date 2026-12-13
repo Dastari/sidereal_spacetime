@@ -485,6 +485,7 @@ export async function loadAuthoredStudy(
       row: AuthoredInstanceInput,
       geometry: AuthoredPrimitive,
       transform: Matrix,
+      materialName: string,
     ) => { geometry: AuthoredPrimitive; transform: Matrix };
   } = {},
 ) {
@@ -693,7 +694,12 @@ export async function loadAuthoredStudy(
           );
           let placed = data;
           if (options.transformGeometry) {
-            const adjusted = options.transformGeometry(row, data, transform);
+            const adjusted = options.transformGeometry(
+              row,
+              data,
+              transform,
+              original.name,
+            );
             placed = adjusted.geometry;
             transform = adjusted.transform;
           }

@@ -64,7 +64,7 @@ import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { orbitalServices } from "./orbital-services";
 import { bakeOrbitalDeckLighting } from "./orbital-deck-light";
 import { orbitalDressing } from "./orbital-dressing";
-import { orbitalSurface, panelUV } from "./orbital-surface";
+import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
 const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
@@ -435,15 +435,18 @@ export async function buildAuthoredTemplateView(
             themed: true,
             reuseSources: true,
             parent,
-            transformGeometry: (row, geometry, transform) => {
+            transformGeometry: (row, geometry, transform, materialName) => {
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,
                   // Use the plain centre of atlas cell zero for small service
                   // fittings. A hull-sized vent stamp obscures the cable colours.
-                  uvs: /^(utility|reactor|prop|access)\./.test(row.piece)
-                    ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
-                    : panelUV(geometry.uvs, row.matrix),
+                  uvs:
+                    materialName === "glass_canopy"
+                      ? canopyUV(geometry.positions, row.matrix)
+                      : /^(utility|reactor|prop|access)\./.test(row.piece)
+                        ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
+                        : panelUV(geometry.uvs, row.matrix),
                 };
               }
               const modifier = byObject.get(row.object);
@@ -486,7 +489,7 @@ export async function buildAuthoredTemplateView(
               (range: { piece: string }) => local.has(range.piece),
             )
           ) {
-            finish(mesh, mesh.material);
+            finish(mesh, mesh.material, tag);
           }
           mesh.isPickable = false;
           mesh.metadata.roleRanges =
@@ -673,7 +676,11 @@ export async function buildAuthoredTemplateView(
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
           if (!(material instanceof PBRMaterial)) continue;
-          if (finish && material.name === "glass_canopy") {
+          if (
+            finish &&
+            material.name === "glass_canopy" &&
+            !material.emissiveTexture
+          ) {
             material.emissiveColor.set(0.01, 0.06, 0.18);
             material.albedoColor.set(0.018, 0.088, 0.23);
           }

@@ -3,7 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { orbitalSurface, panelUV } from "./orbital-surface";
+import { canopyUV, orbitalSurface, panelUV } from "./orbital-surface";
 
 it("keeps coating registration deterministic, inset and varied across a row", () => {
   const placement = (x: number) => [
@@ -50,6 +50,55 @@ it("shares coating maps across batches, preserves unwrapped and signal materials
     apply(mesh, signal);
     expect(signal.bumpTexture).toBeNull();
     expect(() => orbitalSurface(scene, maps.subarray(1))).toThrow(/atlas/);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("keeps the glass treatment continuous across unequal and reversed pane sockets", () => {
+  const vertices = [0.03, 0.43, 0, 0.97, 0.94, 0.16];
+  const pane = (x: number, dx: number, dy = 0) =>
+    canopyUV(vertices, [
+      [dx, 0, 0, x],
+      [dy, 0, 0, 1],
+    ]);
+  const left = pane(-2, 1.5);
+  expect(left[2]).toBeCloseTo(pane(-0.5, 1)[0]);
+  expect(left[2]).toBeCloseTo(pane(0.5, -1)[2]);
+  expect([left[1], left[3]]).toEqual([0, 1]);
+  expect(pane(0, 1, -1)[2]).not.toBeCloseTo(pane(0, 1, -1)[0]);
+  expect(
+    canopyUV(
+      [0, 0, 0],
+      [
+        [1, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+    ),
+  ).toEqual([0, 0]);
+});
+
+it("shares a single glass map per scene and preserves other surfaces", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const mesh = new Mesh("pane", scene);
+    mesh.setVerticesData("uv", [0, 0, 1, 0, 0, 1]);
+    const apply = orbitalSurface(scene, new Uint8Array(512 * 512 * 12));
+    const a = new PBRMaterial("glass_canopy", scene),
+      b = new PBRMaterial("glass_canopy", scene);
+    apply(mesh, a);
+    apply(mesh, b, "flight");
+    expect(b.alpha).toBeGreaterThan(a.alpha);
+    expect(a.emissiveTexture?.name).toBe("Orbital/laminate");
+    expect(b.emissiveTexture).toBe(a.emissiveTexture);
+    expect(a.emissiveTexture?.wrapU).not.toBe(a.emissiveTexture?.wrapV);
+    expect(a.bumpTexture).toBeNull();
+    expect(a.backFaceCulling).toBe(true);
+    const screen = new PBRMaterial("emit_a", scene);
+    apply(mesh, screen);
+    expect(screen.emissiveTexture).toBeNull();
   } finally {
     scene.dispose();
     engine.dispose();
