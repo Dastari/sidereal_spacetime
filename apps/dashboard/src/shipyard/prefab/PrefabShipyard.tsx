@@ -28,6 +28,8 @@ import {
   Download,
   Eraser,
   FlipVertical2,
+  Layers3,
+  Plus,
   Maximize,
   MousePointer2,
   PaintBucket,
@@ -89,6 +91,16 @@ import type { PreviewMode } from "./PreviewPanel";
 import { PublishDialog } from "./PublishDialog";
 import { ShipPanel } from "./ShipPanel";
 import { IssuesPanel, StatsPanel } from "./StatsPanel";
+import {
+  addDraftDeck,
+  copyDraftDeck,
+  DECK_PITCH,
+  deckToolAllowed,
+  mergeDeck,
+  projectDeck,
+  removeTopDeck,
+  topDeck,
+} from "./deck-draft";
 import { defaultCentreline } from "./symmetry";
 import { ToolPanel } from "./ToolPanel";
 import { usePrefabDocument, type PrefabStore } from "./usePrefabDocument";
@@ -162,13 +174,33 @@ function initialTools(doc: Doc): ToolState {
 function Editor({
   store,
   catalog,
-  doc,
+  doc: draft,
 }: {
   store: PrefabStore;
   catalog: PrefabComponentCatalog;
   doc: Doc;
 }) {
-  const [tools, setToolState] = useState<ToolState>(() => initialTools(doc));
+  const [requestedDeck, setRequestedDeck] = useState(0);
+  const deck = draft.decks.some((d) => d.index === requestedDeck)
+    ? requestedDeck
+    : 0;
+  const multi = draft.decks.length > 1;
+  const doc = useMemo(() => projectDeck(draft, deck), [draft, deck]);
+  const nextDeck = useMemo(
+    () => addDraftDeck(draft, catalog),
+    [draft, catalog],
+  );
+  const copiedDeck = useMemo(() => copyDraftDeck(draft, deck), [draft, deck]);
+  const [toolState, setToolState] = useState<ToolState>(() =>
+    initialTools(doc),
+  );
+  const tools = useMemo<ToolState>(
+    () =>
+      deckToolAllowed(deck, toolState.tool)
+        ? toolState
+        : { ...toolState, tool: "select" },
+    [deck, toolState],
+  );
   const setTools = useCallback(
     (patch: Partial<ToolState>) => setToolState((t) => ({ ...t, ...patch })),
     [],
@@ -198,10 +230,12 @@ function Editor({
   const warnings = issues.length - errors;
 
   const storeCommit = store.commit;
-  const commit = useCallback(
-    (label: string, next: Doc) => storeCommit(label, next),
-    [storeCommit],
-  );
+  const switchDeck = (index: number) => {
+    setRequestedDeck(index);
+    setSelection(null);
+    setStatus(null);
+    setTools({ tool: "select", volume: "" });
+  };
   // The plan reports ghost status per snapped candidate; only re-render when it changes.
   const updateStatus = useCallback(
     (next: PlanStatus | null) =>
@@ -216,11 +250,20 @@ function Editor({
   }, []);
   const apply = useCallback(
     (label: string, r: CommandResult) => {
-      if (r.doc !== doc) storeCommit(label, r.doc);
-      if (r.select) select(r.select);
-      if (r.error) setStatus({ text: r.error, tone: "bad" });
+      const result = r.doc === doc ? r : mergeDeck(draft, deck, r);
+      if (r.doc !== doc) {
+        const issue = multi && admissionIssue(result.doc);
+        if (issue) return setStatus({ text: issue.message, tone: "bad" });
+        storeCommit(label, result.doc);
+      }
+      if (result.select) select(result.select);
+      if (result.error) setStatus({ text: result.error, tone: "bad" });
     },
-    [doc, storeCommit, select],
+    [doc, draft, deck, multi, storeCommit, select],
+  );
+  const commit = useCallback(
+    (label: string, next: Doc) => apply(label, { doc: next }),
+    [apply],
   );
 
   // Keep selection and active volume valid across undo/redo and deletions.
@@ -253,10 +296,11 @@ function Editor({
 
   const setTool = useCallback(
     (tool: ToolId) => {
+      if (!deckToolAllowed(deck, tool)) return;
       setTools({ tool });
       setStatus(null);
     },
-    [setTools],
+    [deck, setTools],
   );
 
   const exportJson = useCallback(
@@ -501,6 +545,8 @@ function Editor({
           </details>
           <button
             className="layout-primary"
+            disabled={multi}
+            title={multi ? "Launch requires a single deck" : undefined}
             onClick={() => setPublishing(true)}
           >
             Publish blueprint
@@ -532,7 +578,12 @@ function Editor({
             <button
               key={t.id}
               aria-pressed={tools.tool === t.id}
-              title={`${t.label} (${t.key})`}
+              disabled={!deckToolAllowed(deck, t.id)}
+              title={
+                deckToolAllowed(deck, t.id)
+                  ? `${t.label} (${t.key})`
+                  : "Main deck only"
+              }
               aria-label={t.label}
               onClick={() => setTool(t.id)}
               data-tool-button={t.id}
@@ -600,10 +651,10 @@ function Editor({
         <button
           aria-pressed={preview}
           onClick={() => setPreview((v) => !v)}
-          title="3D preview"
+          title="Edit in 3D"
           data-preview-toggle
         >
-          <Box size={16} /> 3D preview
+          <Box size={16} /> 3D editor
         </button>
         <button
           aria-label="Keyboard shortcuts"
@@ -613,6 +664,65 @@ function Editor({
         >
           <CircleHelp size={16} />
         </button>
+      </div>
+      <div className="pf-deckstrip" role="group" aria-label="Decks">
+        <Layers3 size={16} aria-hidden />
+        <select
+          aria-label="Active deck"
+          value={deck}
+          onChange={(e) => switchDeck(Number(e.target.value))}
+        >
+          {draft.decks.map((d) => (
+            <option key={d.index} value={d.index}>
+              {d.name} · {(d.index * DECK_PITCH).toFixed(2)} m
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={nextDeck === draft}
+          title={
+            nextDeck === draft
+              ? "Needs a clear 3 × 3 m or 5 × 2 m flat roof and room within the draft limits"
+              : "Add a glazed bridge on the largest clear, flat area of the top deck"
+          }
+          onClick={() => {
+            storeCommit("Add deck", nextDeck);
+            switchDeck(topDeck(nextDeck));
+          }}
+        >
+          <Plus size={14} /> Add deck
+        </button>
+        <button
+          disabled={copiedDeck === draft}
+          title="Copy this deck’s hull, rooms and partitions to the top. Check roof clearance manually."
+          onClick={() => {
+            storeCommit("Copy deck", copiedDeck);
+            switchDeck(topDeck(copiedDeck));
+          }}
+        >
+          <Copy size={14} /> Copy deck
+        </button>
+        {multi && (
+          <>
+            <button
+              title="Remove the top deck and its contents"
+              aria-label="Remove top deck"
+              disabled={deck !== topDeck(draft)}
+              onClick={() => {
+                const next = removeTopDeck(draft);
+                storeCommit("Remove top deck", next);
+                switchDeck(topDeck(next));
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+            <strong>Draft only</strong>
+            <span>
+              Stats and checks cover this deck. Equipment stays on the main
+              deck.
+            </span>
+          </>
+        )}
       </div>
       <div className="pf-workspace">
         <ToolPanel
@@ -648,10 +758,16 @@ function Editor({
               }
             >
               <PreviewPanel
+                draft={draft}
+                deck={deck}
                 doc={doc}
                 catalog={catalog}
                 mode={previewMode}
                 onMode={setPreviewMode}
+                tools={tools}
+                layers={layers}
+                select={select}
+                apply={apply}
               />
             </Suspense>
           )}
@@ -695,7 +811,11 @@ function Editor({
             ))}
           </div>
           {tab === "Ship" && (
-            <ShipPanel doc={doc} commit={commit} changeId={store.changeId} />
+            <ShipPanel
+              doc={draft}
+              commit={storeCommit}
+              changeId={store.changeId}
+            />
           )}
           {tab === "Inspect" && (
             <Inspector
@@ -740,11 +860,11 @@ function Editor({
           {errors} errors, {warnings} warnings
         </button>
       </footer>
-      {publishing && (
+      {publishing && !multi && (
         <PublishDialog
-          doc={doc}
+          doc={draft}
           catalog={catalog}
-          commit={commit}
+          commit={storeCommit}
           onClose={() => setPublishing(false)}
           onPickIssue={pickIssue}
           onExport={exportJson}

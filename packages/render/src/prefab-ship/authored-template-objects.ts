@@ -3,6 +3,7 @@ import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
 import type { AuthoredInstanceInput } from "./wayfarer-authored-study";
+import { headroom, wallAllowance } from "./orbital-fit";
 import { componentMatrix } from "./frames";
 
 /** Functional modules without an authored counterpart keep their dedicated equipment model. */
@@ -105,6 +106,7 @@ export function authoredInteriorComponentPiece(
 export function authoredTemplateComponents(
   dressed: DressedShip,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
+  fitToDeck = false,
 ): TemplateObjectInstance[] {
   return dressed.components.flatMap((c) => {
     const id =
@@ -133,8 +135,8 @@ export function authoredTemplateComponents(
         matrix: fittedObjectMatrix(
           piece,
           p.anchor,
-          size,
-          (p.z[1] - p.z[0]) * TEXEL,
+          fitToDeck ? [size[0] - wallAllowance, size[1] - wallAllowance] : size,
+          Math.min(fitToDeck ? headroom : Infinity, (p.z[1] - p.z[0]) * TEXEL),
           turns,
           p.anchorZ * TEXEL,
         ),

@@ -1,0 +1,189 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import {
+  prefabOrigin,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { setMeshRole } from "../mesh-roles";
+import type { Playback } from "../orbital-motion";
+import {
+  TEMPLATE_MAIN_ENGINE_PIECE,
+  type TemplatePropulsionPlan,
+} from "./authored-template-propulsion";
+import { prefabExhaustActuator } from "./exhaust";
+import { authoredInstanceMatrix } from "./wayfarer-authored-study";
+
+/** The workshop fits the complete study pod to the module envelope. The flight
+ * force application point can sit well inside that model. Use its aft face. */
+export function orbitalNozzles(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  plan: TemplatePropulsionPlan,
+  view: "deck" | "flight",
+) {
+  const pod = plan.pieces.find((p) => p.id === TEMPLATE_MAIN_ENGINE_PIECE);
+  if (!pod) return [];
+  const { boundsMin: lo, boundsMax: hi } = pod;
+  const origin = prefabOrigin(doc);
+  // Study +X forward, +Y port, +Z up. The GLB uses Y up.
+  const exit = new Vector3(lo[0], (lo[2] + hi[2]) / 2, -(lo[1] + hi[1]) / 2);
+  return plan.instances.flatMap((row) => {
+    if (row.piece !== pod.id || (row.view !== "both" && row.view !== view))
+      return [];
+    const id = row.object.replace(/^propulsion:/, "mount-");
+    if (prefabExhaustActuator(id, doc, catalog)?.kind !== "main") return [];
+    const fit = Matrix.FromArray(
+      authoredInstanceMatrix(pod.frame, row.matrix, origin),
+    );
+    const outward = Vector3.TransformNormal(Vector3.Left(), fit).normalize();
+    const up = Vector3.TransformNormal(Vector3.Up(), fit);
+    const across = Vector3.TransformNormal(Vector3.Forward(), fit);
+    const radius =
+      Math.min(
+        up.length() * (hi[2] - lo[2]),
+        across.length() * (hi[1] - lo[1]),
+      ) / 2;
+    return [
+      {
+        id,
+        center: Vector3.TransformCoordinates(exit, fit),
+        outward,
+        up: up.normalize(),
+
+        radius,
+      },
+    ];
+  });
+}
+
+// One camera-facing gradient per nozzle. Its centre remains attached in
+// ship space. Projecting the axis gives a short, tapered side profile and
+// a round halo aft without masking the authored concentric emitter rings.
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec3 axis;
+uniform mat4 worldView;
+uniform mat4 projection;
+varying vec2 plane;
+varying vec3 direction;
+void main() {
+  vec4 center = worldView * vec4(position, 1.);
+  vec3 exitAxis = mat3(worldView) * axis;
+  direction = normalize(exitAxis);
+  plane = uv;
+  center.xy += uv * length(exitAxis);
+  gl_Position = projection * center;
+}`;
+const fragmentSource = `
+precision highp float;
+uniform vec3 plume;
+varying vec2 plane;
+varying vec3 direction;
+void main() {
+  float side = length(direction.xy);
+  vec2 dir = direction.xy / max(.001, side);
+  float along = dot(plane, dir);
+  float across = abs(dot(plane, vec2(-dir.y, dir.x)));
+  float radius2 = dot(plane, plane);
+  float bloom = exp(-3.8 * radius2) + .075 * exp(-1.6 * radius2);
+  float arc = along + .86 * across * across;
+  float lip = (1. - smoothstep(.16, .66, arc)) *
+              (1. - smoothstep(.43, .62, across)) * smoothstep(-.36, -.12, along);
+  float band = (1. - smoothstep(.025, .095, abs(arc - .13))) * lip;
+  vec3 rim = plume * plume;
+  vec3 corona = rim * rim * bloom * .93;
+  vec3 core = (rim * lip * 1.35 + plume * band * .68) * smoothstep(.45, .93, side);
+  gl_FragColor = vec4(corona + core, 1.);
+}`;
+
+/** Local workshop preview only. One additive batch per bank, shared by all
+ * active drives. Normal depth testing keeps the far drives behind the ship. */
+export function orbitalExhaust(
+  parent: TransformNode,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  plan: TemplatePropulsionPlan,
+  view: "deck" | "flight",
+  controls?: Playback,
+) {
+  const nozzles = orbitalNozzles(doc, catalog, plan, view);
+  if (!nozzles.length) return;
+  const positions: number[] = [],
+    axes: number[] = [],
+    uvs: number[] = [],
+    indices: number[] = [];
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  for (const { center, outward, up, radius } of nozzles) {
+    // The study emitter is centred 5.2% of a half-height below the casing
+    // midpoint. Seat the billboard just beyond the last ring to avoid z-fighting.
+    const anchor = center
+      .add(outward.scale(0.12 * radius))
+      .subtractInPlace(up.scale(0.052 * radius));
+    const axis = outward.scale(radius);
+    const base = positions.length / 3;
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      positions.push(anchor.x, anchor.y, anchor.z);
+      axes.push(axis.x, axis.y, axis.z);
+      uvs.push(1.8 * x, 1.8 * y);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    // Vertex positions expand in the shader. Include the halo in frustum tests.
+    const span = Vector3.One().scaleInPlace(1.8 * radius);
+    min.minimizeInPlace(anchor.subtract(span));
+    max.maximizeInPlace(anchor.add(span));
+  }
+  const scene = parent.getScene();
+  const material = new ShaderMaterial(
+    "orbital-nozzle",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position", "axis", "uv"],
+      uniforms: ["worldView", "projection", "plume"],
+      needAlphaBlending: true,
+    },
+  );
+  material.setColor3("plume", new Color3(...SHIP_THEMES[doc.theme].plume));
+  material.disableDepthWrite = true;
+  material.backFaceCulling = false;
+  material.alphaMode = Constants.ALPHA_ADD;
+  const mesh = setMeshRole(new Mesh("orbital-nozzles", scene), "effect");
+  const data = new VertexData();
+  data.positions = positions;
+  data.indices = indices;
+  data.uvs = uvs;
+  data.applyToMesh(mesh);
+  mesh.setVerticesData("axis", axes, false, 3);
+  mesh.setBoundingInfo(new BoundingInfo(min, max));
+  mesh.parent = parent;
+  mesh.isPickable = false;
+  mesh.material = material;
+  if (controls) {
+    const update = () => {
+      mesh.isVisible = controls.state !== "off";
+    };
+    update();
+    const observer = scene.onBeforeRenderObservable.add(update);
+    mesh.onDisposeObservable.addOnce(() =>
+      scene.onBeforeRenderObservable.remove(observer),
+    );
+  }
+  mesh.onDisposeObservable.addOnce(() => material.dispose());
+  return mesh;
+}

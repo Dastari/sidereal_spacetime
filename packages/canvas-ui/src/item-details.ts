@@ -113,28 +113,20 @@ function weaponStats(
       : []),
   ];
 }
-/** `weapon` is the instance's pinned weapon revision (X-2); revision 1 when omitted. */
-export function itemDetails(
-  d: InventoryDefinition,
-  weapon: WeaponDefinition | undefined = weaponDefinitionOf({
-    definitionId: d.id,
-  }),
-) {
-  const category: ItemCategory = d.storage
+/** Fast path for facets and sorting without constructing tooltip statistics. */
+export function itemCategory(d: InventoryDefinition): ItemCategory {
+  return d.storage
     ? "Storage"
     : d.characterComponentId || d.wardrobeId
       ? "Armor"
       : d.category
         ? HANDHELD_TABS[d.category]
         : "Supplies";
-  /** Category line of the detail panel: the item's own data where it has a family. */
-  const label = d.category
-    ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
-    : category;
-  const usable = !d.category || !!weapon;
-  const seed = [...d.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+}
+
+export function itemDescription(d: InventoryDefinition) {
   const archetype = d.characterComponentId?.split("-")[0] ?? "crew";
-  const description =
+  return (
     descriptions[d.id] ??
     (d.category === "weapon"
       ? `${d.name} (${(d.role ?? "weapon").toLowerCase()}). Provisional server stats; every shot is resolved by the ship's authority.`
@@ -148,7 +140,25 @@ export function itemDetails(
     (d.wardrobeId
       ? `${d.name}. Standard-issue modular kit, independently fitted ${d.equipSlot === "back" ? "storage with secured compartments" : "protection with articulated fittings"}. Compatible with either body type.`
       : undefined) ??
-    `${d.name} from the ${archetype} uniform. Independently fitted ${d.equipSlot === "back" ? "storage with secured compartments" : "protection with articulated fittings"} for a modular crew loadout. Compatible with either body type.`;
+    `${d.name} from the ${archetype} uniform. Independently fitted ${d.equipSlot === "back" ? "storage with secured compartments" : "protection with articulated fittings"} for a modular crew loadout. Compatible with either body type.`
+  );
+}
+
+/** `weapon` is the instance's pinned weapon revision (X-2); revision 1 when omitted. */
+export function itemDetails(
+  d: InventoryDefinition,
+  weapon: WeaponDefinition | undefined = weaponDefinitionOf({
+    definitionId: d.id,
+  }),
+) {
+  const category = itemCategory(d);
+  /** Category line of the detail panel: the item's own data where it has a family. */
+  const label = d.category
+    ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
+    : category;
+  const usable = !d.category || !!weapon;
+  const seed = [...d.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const description = itemDescription(d);
   const values = d.reservoir
     ? [
         ["Reservoir capacity", `${d.reservoir.capacityLitres} L`, 1],

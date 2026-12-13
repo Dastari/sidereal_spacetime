@@ -50,6 +50,7 @@ type Hit = {
     max: number;
     change: (text: string) => void;
     submit?: () => void;
+    clearOnEscape?: boolean;
   };
   drag?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
@@ -470,6 +471,18 @@ export class CanvasUI {
     if (e.code === "Escape") {
       e.preventDefault();
       e.stopImmediatePropagation();
+      const edit = this.hits.find(
+        (h) => h.id === this.focus && !h.disabled,
+      )?.edit;
+      if (edit?.clearOnEscape && e.repeat) return;
+      if (edit?.clearOnEscape && edit.value) {
+        this.clipboardRequest++;
+        this.selectedText = "";
+        edit.value = "";
+        edit.change("");
+        this.invalidate();
+        return;
+      }
       this.focus = "";
       this.keyboard = false;
       this.escape();
@@ -1004,7 +1017,11 @@ export class CanvasUI {
     r: Rect,
     change: (v: string) => void,
     max = 40,
-    options: { submit?: () => void; disabled?: boolean } = {},
+    options: {
+      submit?: () => void;
+      disabled?: boolean;
+      clearOnEscape?: boolean;
+    } = {},
   ) {
     this.button(id, value + (this.focus === id ? "│" : ""), r, () => {}, {
       disabled: options.disabled,
@@ -1021,7 +1038,13 @@ export class CanvasUI {
     Object.assign(this.hits[this.hits.length - 1], {
       label,
       action: undefined,
-      edit: { value, max, change, submit: options.submit },
+      edit: {
+        value,
+        max,
+        change,
+        submit: options.submit,
+        clearOnEscape: options.clearOnEscape,
+      },
     });
   }
   drag(

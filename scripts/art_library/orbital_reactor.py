@@ -1,0 +1,180 @@
+"""Serviceable horizontal fusion drum. Origin is the centre of the deck socket."""
+
+from math import cos, pi, sin
+
+
+def reactor(Block, size):
+    part = Block("reactor." + size)
+    center = 1.095
+
+    def panel(slot, x, y, z, w, d, h, bevel=0.02):
+        part.panel(
+            slot, x - w / 2, z - h / 2, w, h, y - d / 2, y + d / 2, bevel, bevel * 0.42
+        )
+
+    def ring(slot, x, width, radius, y=0, z=center, facets=16, bevel=0.018):
+        b = min(width * 0.23, radius * 0.22, bevel)
+        prev = None
+        for offset, r in [
+            (-width / 2, radius - b),
+            (-width / 2 + b, radius),
+            (width / 2 - b, radius),
+            (width / 2, radius - b),
+        ]:
+            start = len(part.verts)
+            for i in range(facets):
+                a = (i + 0.5) * pi * 2 / facets
+                part.verts.append((x + offset, y + r * cos(a), z + r * sin(a)))
+            circle = list(range(start, start + facets))
+            if prev is None:
+                part.faces.append(circle[::-1])
+                part.slots.append(slot)
+            else:
+                for i in range(facets):
+                    part.faces.append([prev[i - 1], prev[i], circle[i], circle[i - 1]])
+                    part.slots.append(slot)
+            prev = circle
+        part.faces.append(circle)
+        part.slots.append(slot)
+
+    def segment(slot, x, w, r, d, h, a, b=0):
+        start = len(part.verts)
+        panel(slot, x, r, 0, w, d, h, b)
+        for i in range(start, len(part.verts)):
+            u, v, t = part.verts[i]
+            part.verts[i] = (
+                u,
+                v * cos(a) - t * sin(a),
+                center + v * sin(a) + t * cos(a),
+            )
+
+    # Recessed drip pan and split bed. Nothing hangs below the mounting plane.
+    panel("dark", 0, 0, 0.059, 3.52, 1.82, 0.118, 0.043)
+    panel("trim", 0, 0, 0.136, 3.56, 1.704, 0.095, 0.022)
+    ring("secondary", 0, 3.29, 0.535)
+    ring("blue", 0, 1.37, 0.626)
+    # Alternating phases of the containment jacket remain individually addressable.
+    for i in range(16):
+        a = i * pi / 8
+        for side in (-1, 1):
+            segment(
+                "core." + str(i % 4), side * 0.316, 0.541, 0.627, 0.051, 0.213, a, 0.017
+            )
+            segment("ion", side * 0.318, 0.483, 0.657, 0.009, 0.029, a)
+        segment("dark", 0, 1.28, 0.656, 0.058, 0.057 if i % 2 else 0.038, a + pi / 16)
+        if i % 2 == 0:
+            segment("metal", 0, 0.103, 0.703, 0.034, 0.092, a, 0.006)
+    ring("metal", 0, 0.06, 0.689)
+    ring("dark", 0, 0.031, 0.7)
+    for s in (-1, 1):
+        ring("dark", s * 0.724, 0.27, 0.819)
+        ring("trim", s * 0.649, 0.087, 0.849)
+        ring("core.0", s * 0.582, 0.042, 0.756)
+        ring("metal", s * 0.86, 0.102, 0.758)
+        ring("secondary", s * 1.15, 0.55, 0.671)
+        ring("alarm", s * 1.219, 0.195, 0.737)
+        ring("dark", s * 1.447, 0.219, 0.782)
+        ring("trim", s * 1.601, 0.1, 0.68)
+        ring("metal", s * 1.675, 0.083, 0.48)
+        ring("secondary", s * 1.738, 0.106, 0.419)
+        ring("core.1", s * 1.79, 0.056, 0.289)
+        ring("trim", s * 1.838, 0.048, 0.201)
+        for i in range(12):
+            a = i * pi / 6
+            segment(
+                "primary" if i % 3 else "metal",
+                s * 1.451,
+                0.264,
+                0.79,
+                0.105,
+                0.329,
+                a,
+                0.032,
+            )
+            segment("dark", s * 1.451, 0.122, 0.851, 0.031, 0.147, a)
+            segment("secondary", s * 1.209, 0.268, 0.728, 0.093, 0.052, a + pi / 12)
+            segment(
+                "metal" if i % 2 else "trim",
+                s * 0.745,
+                0.187,
+                0.823,
+                0.112,
+                0.349,
+                a,
+                0.036,
+            )
+            segment(
+                "core.2" if i % 3 == 0 else "dark",
+                s * 0.747,
+                0.084,
+                0.881,
+                0.028,
+                0.148,
+                a,
+            )
+            segment("rotor", s * 0.983, 0.091, 0.717, 0.083, 0.198, a)
+        for d in (-1, 1):
+            panel("secondary", s * 1.43, d * 0.62, 0.365, 0.51, 0.458, 0.57, 0.07)
+            panel("primary", s * 1.432, d * 0.851, 0.292, 0.43, 0.226, 0.376, 0.05)
+            panel("trim", s * 1.432, d * 0.979, 0.25, 0.19, 0.038, 0.085, 0.012)
+            panel("alarm", s * 1.432, d * 0.977, 0.403, 0.207, 0.049, 0.048, 0)
+            panel("metal", s * 1.47, d * 0.62, 1.608, 0.25, 0.182, 0.628, 0.048)
+            panel("trim", s * 1.453, d * 0.48, 1.919, 0.269, 0.455, 0.169, 0.034)
+            panel("primary", s * 0.685, d * 0.408, 1.922, 0.238, 0.359, 0.146, 0.038)
+        # Rear service spine. Accessible from both ends.
+        panel("trim", s * 1.385, -0.855, 1.082, 0.368, 0.231, 1.914, 0.072)
+        panel("accent", s * 1.384, -0.851, 1.918, 0.264, 0.328, 0.174, 0.052)
+    for y, z, slot in [
+        (-0.8, 2.002, "hazard"),
+        (0.361, 1.98, "blue"),
+        (0.899, 0.25, "blue"),
+        (0.895, 0.404, "metal"),
+    ]:
+        ring(slot, 0, 2.91, 0.069, y, z, 8)
+        for x in (-1.385, -1.07, -0.647, -0.23, 0.23, 0.647, 1.07, 1.385):
+            ring("trim", x, 0.115, 0.097, y, z, 8)
+    # Exposed return line with twin unions. Leave the opposite side for diagnostics.
+    for x in (0.697, 1.412):
+        panel("metal", x, 0.919, 0.683, 0.126, 0.142, 0.608, 0.026)
+        for h in (0.54, 0.832):
+            panel("secondary", x, 0.92, h, 0.179, 0.176, 0.071, 0.012)
+        panel("trim", x, 0.883, 0.996, 0.207, 0.269, 0.189, 0.039)
+        panel("blue", x, 1.026, 0.996, 0.117, 0.035, 0.103, 0.018)
+    ring("blue", 1.053, 0.727, 0.067, 0.942, 0.982, 8)
+    for x in (0.861, 1.247):
+        ring("dark", x, 0.101, 0.097, 0.942, 0.982, 8)
+    # High-contrast fasteners and inset alignment marks around the end bells.
+    for s in (-1, 1):
+        for i in range(8):
+            a = (i + 0.5) * pi / 4
+            ring(
+                "metal",
+                s * 1.665,
+                0.063,
+                0.051,
+                0.574 * cos(a),
+                center + 0.574 * sin(a),
+                6,
+            )
+        for i in range(4):
+            segment("dark", s * 1.296, 0.05, 0.751, 0.048, 0.204, i * pi / 2)
+        panel("secondary", s * 0.252, -0.744, 1.963, 0.191, 0.263, 0.21, 0.035)
+    # Side diagnostics pod. A blank bezel remains visible when the screen sleeps.
+    panel("secondary", -1.276, 0.894, 1.09, 0.715, 0.242, 0.593, 0.064)
+    panel("primary", -1.276, 1.011, 1.09, 0.652, 0.099, 0.536, 0.048)
+    panel("dark", -1.276, 1.065, 1.092, 0.555, 0.034, 0.409, 0.025)
+    for i in range(6):
+        panel(
+            "trace." + str(i % 4),
+            -1.469 + 0.074 * i,
+            1.089,
+            1.085,
+            0.047,
+            0.016,
+            0.088 + (i * 7 % 5) * 0.042,
+            0,
+        )
+    panel("alarm", -1.262, 1.09, 1.249, 0.359, 0.012, 0.023, 0)
+    factor = {"lg": 1, "md": 0.735, "sm": 0.467}[size]
+    part.verts = [(x * factor, y * factor, z * factor) for x, y, z in part.verts]
+    return part

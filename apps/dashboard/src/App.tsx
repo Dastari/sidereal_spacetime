@@ -34,6 +34,7 @@ import { ThemePicker } from "./editor/ThemePicker";
 import { WorkspaceBoundary } from "./editor/WorkspaceBoundary";
 import "./editor/theme.css";
 import "./style.css";
+const Atlas = lazy(() => import("./atlas/Atlas"));
 const MapEditor = lazy(() => import("./map-editor/MapEditor"));
 const PlanetStudio = lazy(() => import("./planet-studio/PlanetStudio"));
 const PrefabShipyard = lazy(() => import("./shipyard/prefab/PrefabShipyard"));
@@ -115,24 +116,32 @@ const tools = [
   ],
 ] as const;
 type Route =
-  "map" | "planets" | "dashboard" | "prefabs" | "components" | "definitions";
+  | "atlas"
+  | "map"
+  | "planets"
+  | "dashboard"
+  | "prefabs"
+  | "components"
+  | "definitions";
 const ROUTE_PATHS: Partial<Record<Route, string>> = {
   dashboard: "/",
   prefabs: "/shipyard/prefabs",
 };
 /** The prefab Shipyard is the Shipyard: `/shipyard` and its old sub-paths open it. */
 const currentRoute = (): Route =>
-  location.pathname === "/map"
-    ? "map"
-    : location.pathname.includes("shipyard")
-      ? "prefabs"
-      : location.pathname.includes("planets")
-        ? "planets"
-        : location.pathname.startsWith("/definitions")
-          ? "definitions"
-          : location.pathname.includes("components")
-            ? "components"
-            : "dashboard";
+  location.pathname === "/atlas"
+    ? "atlas"
+    : location.pathname === "/map"
+      ? "map"
+      : location.pathname.includes("shipyard")
+        ? "prefabs"
+        : location.pathname.includes("planets")
+          ? "planets"
+          : location.pathname.startsWith("/definitions")
+            ? "definitions"
+            : location.pathname.includes("components")
+              ? "components"
+              : "dashboard";
 export default function App() {
   return (
     <StudioAuthGate>
@@ -204,6 +213,13 @@ function StudioApp() {
             <FlaskConical />
           </ToolButton>
           <ToolButton
+            label="Asset atlas"
+            active={route === "atlas"}
+            onClick={() => navigate("atlas")}
+          >
+            <Layers />
+          </ToolButton>
+          <ToolButton
             label="Definitions"
             active={route === "definitions"}
             onClick={() => navigate("definitions")}
@@ -244,7 +260,9 @@ function StudioApp() {
               </div>
             }
           >
-            {route === "map" ? (
+            {route === "atlas" ? (
+              <Atlas />
+            ) : route === "map" ? (
               <MapEditor />
             ) : route === "planets" ? (
               <PlanetStudio />

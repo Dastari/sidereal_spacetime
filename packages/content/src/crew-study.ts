@@ -22,6 +22,12 @@ export type StudyClip = {
   expressionTrack?: [number, string][];
   grabFrame?: number;
   supportIK?: [number, number][];
+  supportTarget?: {
+    axisPointItemVox: [number, number, number];
+    axisDirItem: [number, number, number];
+    rollDeg: number;
+    slideVox: number;
+  };
   sight?: string;
 };
 export type StudyItem = {

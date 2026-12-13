@@ -7,6 +7,8 @@ export type HudIcon =
   | "bolt"
   | "stamina"
   | "scan"
+  | "search"
+  | "grid"
   | "repair"
   | "dash"
   | "crosshair"
@@ -61,6 +63,17 @@ export function drawHudIcon(
     fill ? c.fill() : c.stroke();
   };
   switch (kind) {
+    case "search":
+      circle(-2, -2, 7);
+      line([
+        [3, 3],
+        [10, 10],
+      ]);
+      break;
+    case "grid":
+      for (const x of [-9, 2])
+        for (const y of [-9, 2]) c.strokeRect(x, y, 7, 7);
+      break;
     case "heart":
       c.beginPath();
       c.moveTo(0, 9);
