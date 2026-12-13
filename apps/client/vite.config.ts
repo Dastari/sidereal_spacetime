@@ -1,3 +1,4 @@
+import { crewPublicAssets } from "../../scripts/crew-public-assets";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,7 @@ const config = JSON.parse(
 };
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [react()],
+  plugins: [react(), crewPublicAssets()],
   define: {
     "import.meta.env.VITE_AUTH_ISSUER": JSON.stringify(config.authIssuer),
     "import.meta.env.VITE_AUTH_CLIENT_ID": JSON.stringify(config.authClientId),
