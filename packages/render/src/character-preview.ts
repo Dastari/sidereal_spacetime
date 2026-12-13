@@ -77,6 +77,14 @@ function buildCharacterPreview(
     scene.skipPointerDownPicking =
     scene.skipPointerUpPicking =
       true;
+  // Babylon retains the source cube until its async prefilter completes.
+  // Closing the portrait can precede this callback even after crew.ready.
+  let environmentPending = true;
+  function settleEnvironment() {
+    environmentPending = false;
+    if (disposed) release();
+    else invalidate();
+  }
   const environment = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
     scene,
@@ -85,15 +93,15 @@ function buildCharacterPreview(
     true,
     false,
     true,
-    invalidate,
+    settleEnvironment,
     (message) => {
-      if (disposed) return;
+      if (disposed) return settleEnvironment();
       // The key/fill lights remain a usable portrait if environment loading
       // fails. Remove the failed texture so readiness can settle normally.
       scene.environmentTexture = null;
       environment.dispose();
       error = `Portrait environment unavailable: ${message ?? "texture load failed"}`;
-      invalidate();
+      settleEnvironment();
     },
   );
   scene.environmentTexture = environment;
@@ -144,7 +152,7 @@ function buildCharacterPreview(
     framingDirty = true;
 
   function release() {
-    if (!disposed || released || pending) return;
+    if (!disposed || released || pending || environmentPending) return;
     released = true;
     gear?.dispose();
     outfit?.dispose();
