@@ -30,7 +30,8 @@ import {
   isDead,
   type AppliedDamage,
 } from "./combat-damage";
-import { resolveEvaShot } from "./eva";
+import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
+import { applyEvaRecoil, resolveEvaShot } from "./eva";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
@@ -416,10 +417,12 @@ export function fire(ctx: Context, args: WeaponArgs) {
     point = rays.main.point;
     kind = rays.main.kind;
     distanceM = rays.main.distanceM;
-    // The other ship's identity is not disclosed through the shooter's impact row.
+    // The other ship's or asteroid's identity is not disclosed through the shooter's impact row.
     // Nor another character's id: a crewmate hit reports only the damage dealt.
     targetId =
-      rays.main.kind === "ship" || rays.main.kind === "character"
+      rays.main.kind === "ship" ||
+      rays.main.kind === "character" ||
+      rays.main.kind === "asteroid"
         ? ""
         : rays.main.targetId;
     points = rays.hits.map((h) => [
@@ -427,6 +430,10 @@ export function fire(ctx: Context, args: WeaponArgs) {
       h.point[1],
       h.kind === "none" ? 0 : 1,
     ]);
+    if (evaBody) {
+      const impulseNs = evaWeaponRecoilImpulseNs(definition);
+      if (impulseNs > 0) applyEvaRecoil(ctx, evaBody, aim.angle, impulseNs);
+    }
   }
   const impact = {
     characterId: actor.id,

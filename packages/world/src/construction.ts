@@ -1,6 +1,12 @@
 import { recoverConstructionPilotsForGrant } from "./construction-pilot-authority";
 import { recoverConstructionSeatsForGrant } from "./construction-interactions";
+import { currentComponentCatalog } from "./component-catalog";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  parseShipPrefabJson,
+  validateShipPrefabDraft,
+} from "@sidereal/content/ship-prefab";
 import {
   SenderError,
   Range,
@@ -259,6 +265,54 @@ export function saveDraft(
   if (prior) ctx.db.constructionDraft.id.update(next);
   else ctx.db.constructionDraft.insert(next);
   receipt(ctx, op.key, op.request, args.draftId, next.revision);
+}
+/**
+ * Server-validated ship prefab draft admission (single- or multi-deck).
+ * Accepts pure `ShipPrefabDocumentV1` grammar JSON, validates against the server's
+ * authoritative component catalogue, derives the canonical multi-deck `ConstructionDocument`,
+ * enforces size-class immutability and CAS/idempotency, and stores the draft.
+ */
+export function savePrefabDraft(
+  ctx: Context,
+  args: {
+    workspaceId: string;
+    draftId: string;
+    prefabJson: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  requireGrant(ctx, args.workspaceId, "draft.write");
+  if (!validId(args.draftId)) throw new SenderError("Invalid draft ID");
+  let prefab;
+  try {
+    prefab = parseShipPrefabJson(args.prefabJson);
+  } catch (e) {
+    throw new SenderError(String(e));
+  }
+  const catalog = currentComponentCatalog(ctx);
+  const errors = validateShipPrefabDraft(prefab, catalog).filter(
+    (issue) => issue.severity === "error",
+  );
+  if (errors.length)
+    throw new SenderError(
+      `Invalid ship prefab draft: ${errors.map((e) => `${e.code}: ${e.message}`).join("; ")}`,
+    );
+  let documentJson: string;
+  try {
+    documentJson = JSON.stringify(
+      prefabConstructionDocument(prefab, catalog, { allowMultiDeck: true }),
+    );
+  } catch (e) {
+    throw new SenderError(String(e));
+  }
+  saveDraft(ctx, {
+    workspaceId: args.workspaceId,
+    draftId: args.draftId,
+    documentJson,
+    expectedRevision: args.expectedRevision,
+    operationId: args.operationId,
+  });
 }
 export function publishBlueprint(
   ctx: Context,

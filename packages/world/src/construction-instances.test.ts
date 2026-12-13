@@ -17,6 +17,8 @@ vi.mock("./auth", () => ({
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));
 import {
   spawnBlueprint,
+  captureBlueprint,
+  refitInstance,
   ownInstances,
   ownDecks,
   enterReview,
@@ -97,7 +99,7 @@ function fixture() {
       "stairId",
     ),
     constructionStairAudit: table({ by_owner: "owner" }),
-    constructionBlueprint: table(),
+    constructionBlueprint: table({ by_workspace: "workspaceId" }),
     constructionGrant: table({ by_principal: "principal" }),
     constructionReceipt: table({ by_principal: "principal" }),
     constructionInstance: table({ by_owner: "owner" }),
@@ -740,4 +742,208 @@ test("atomic test-ship switch preserves home and inventory, rejects stale/unsafe
     localY: 9,
   });
   expect(ownInstances(ctx)).toHaveLength(2);
+});
+
+test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (instance.refit) preserve identity safely", () => {
+  const { ctx, other } = fixture();
+  const db = ctx.db;
+  const owner = ctx.sender;
+  const otherCtx = { ...ctx, sender: other };
+  for (const cap of ["instance.capture", "blueprint.publish", "instance.refit"])
+    db.constructionGrant.insert({
+      id: `g-${cap}`,
+      principal: owner,
+      workspaceId: "w",
+      capability: cap,
+      expiresMicros: 1000n,
+      revoked: false,
+    });
+
+  const catalog = defaultPrefabComponentCatalog();
+  const wren = structuredClone(prefabById("fed.s.wren")!);
+  const hull0 = wren.volumes.find((v) => v.kind === "hull" && v.deck === 0)!;
+  const twoDeck = {
+    ...wren,
+    id: "custom.s.wren-2d",
+    name: "Wren Two-Deck",
+    mounts: wren.mounts.filter((m) => m.attach !== "top"),
+    mountTiles: [],
+    skylights: [],
+    decks: [
+      { index: 0, name: "Main deck" },
+      { index: 1, name: "Upper deck" },
+    ],
+    volumes: [
+      ...wren.volumes,
+      {
+        ...structuredClone(hull0),
+        id: "hull-d2",
+        deck: 1,
+        spine: false,
+        logo: false,
+      },
+    ],
+    rooms: [
+      ...wren.rooms,
+      ...wren.rooms.map((r) => ({
+        ...structuredClone(r),
+        id: `${r.id}-d2`,
+        deck: 1,
+        type: r.type === "bridge" ? ("quarters" as const) : r.type,
+      })),
+    ],
+    edges: [
+      ...wren.edges,
+      ...wren.edges
+        .filter((e) => e.type !== "canopy")
+        .map((e) => ({ ...structuredClone(e), id: `${e.id}-d2`, deck: 1 })),
+    ],
+  };
+
+  const snap1 = compileConstruction(
+    JSON.stringify(prefabConstructionDocument(wren, catalog)),
+  );
+  const snap2 = compileConstruction(
+    JSON.stringify(
+      prefabConstructionDocument(twoDeck, catalog, { allowMultiDeck: true }),
+    ),
+  );
+  const snapLarge = compileConstruction(
+    JSON.stringify(
+      prefabConstructionDocument(prefabById("fed.l.albatross-fleet")!, catalog),
+    ),
+  );
+  db.constructionBlueprint.insert({
+    id: "bp-1d",
+    workspaceId: "w",
+    draftId: "d-1d",
+    sourceRevision: 1n,
+    canonical: snap1.canonical,
+    sha256: snap1.sha256,
+    readinessJson: JSON.stringify(snap1.readiness),
+    publishedBy: owner,
+  });
+  db.constructionBlueprint.insert({
+    id: "bp-2d",
+    workspaceId: "w",
+    draftId: "d-2d",
+    sourceRevision: 2n,
+    canonical: snap2.canonical,
+    sha256: snap2.sha256,
+    readinessJson: JSON.stringify(snap2.readiness),
+    publishedBy: owner,
+  });
+  db.constructionBlueprint.insert({
+    id: "bp-large",
+    workspaceId: "w",
+    draftId: "d-large",
+    sourceRevision: 1n,
+    canonical: snapLarge.canonical,
+    sha256: snapLarge.sha256,
+    readinessJson: JSON.stringify(snapLarge.readiness),
+    publishedBy: owner,
+  });
+
+  // Spawn 1-deck instance
+  spawnBlueprint(ctx, {
+    blueprintId: "bp-1d",
+    expectedSha256: snap1.sha256,
+    sourceDeckId: "deck-0",
+    operationId: "spawn-1d",
+  });
+  const inst = ownInstances(ctx)[0];
+  const deck0Before = ownDecks(ctx).find((d) => d.instanceId === inst.id)!;
+
+  // Non-owner cannot refit or capture
+  expect(() =>
+    refitInstance(otherCtx, {
+      instanceId: inst.id,
+      blueprintId: "bp-2d",
+      expectedBlueprintSha256: snap2.sha256,
+      expectedInstanceRevision: 1n,
+      sourceDeckId: "deck-0",
+      operationId: "other-refit",
+    }),
+  ).toThrow(/Owned/);
+
+  // Size-class change during refit is rejected
+  expect(() =>
+    refitInstance(ctx, {
+      instanceId: inst.id,
+      blueprintId: "bp-large",
+      expectedBlueprintSha256: snapLarge.sha256,
+      expectedInstanceRevision: 1n,
+      sourceDeckId: "deck-0",
+      operationId: "refit-widen",
+    }),
+  ).toThrow(/fixed at creation/);
+
+  // Refit 1-deck -> 2-deck preserves instance id & deck-0 UUID, adds deck-1 at 2.75 m
+  refitInstance(ctx, {
+    instanceId: inst.id,
+    blueprintId: "bp-2d",
+    expectedBlueprintSha256: snap2.sha256,
+    expectedInstanceRevision: 1n,
+    sourceDeckId: "deck-0",
+    operationId: "refit-2d",
+  });
+  // Idempotent replay succeeds
+  refitInstance(ctx, {
+    instanceId: inst.id,
+    blueprintId: "bp-2d",
+    expectedBlueprintSha256: snap2.sha256,
+    expectedInstanceRevision: 1n,
+    sourceDeckId: "deck-0",
+    operationId: "refit-2d",
+  });
+  const afterRefit = ownInstances(ctx)[0];
+  expect(afterRefit.id).toBe(inst.id);
+  expect(afterRefit.revision).toBe(2n);
+  expect(afterRefit.blueprintSha256).toBe(snap2.sha256);
+  const decksAfter = ownDecks(ctx)
+    .filter((d) => d.instanceId === inst.id)
+    .sort((a, b) => a.elevation - b.elevation);
+  expect(decksAfter).toHaveLength(2);
+  expect(decksAfter[0].id).toBe(deck0Before.id);
+  expect(decksAfter[0].elevation).toBe(0);
+  expect(decksAfter[1].sourceDeckId).toBe("deck-1");
+  expect(decksAfter[1].elevation).toBeCloseTo(2.75, 6);
+
+  // Capture the 2-deck instance back into an immutable blueprint matching snap2's sha256
+  captureBlueprint(ctx, {
+    instanceId: inst.id,
+    workspaceId: "w",
+    draftId: "captured-2d",
+    expectedInstanceRevision: 2n,
+    operationId: "cap-2d",
+  });
+  // Idempotent replay does not duplicate blueprint
+  const bpCount = db.constructionBlueprint.rows.length;
+  captureBlueprint(ctx, {
+    instanceId: inst.id,
+    workspaceId: "w",
+    draftId: "captured-2d",
+    expectedInstanceRevision: 2n,
+    operationId: "cap-2d",
+  });
+  expect(db.constructionBlueprint.rows.length).toBe(bpCount);
+  const captured = db.constructionBlueprint.rows.find(
+    (b: any) => b.draftId === "captured-2d",
+  );
+  expect(captured.sha256).toBe(snap2.sha256);
+  expect(JSON.parse(captured.canonical).layout.source).toBeNull();
+
+  // Refitting back to 1-deck removes deck-1 cleanly and keeps deck-0 UUID
+  refitInstance(ctx, {
+    instanceId: inst.id,
+    blueprintId: "bp-1d",
+    expectedBlueprintSha256: snap1.sha256,
+    expectedInstanceRevision: 2n,
+    sourceDeckId: "deck-0",
+    operationId: "refit-back-1d",
+  });
+  const decksFinal = ownDecks(ctx).filter((d) => d.instanceId === inst.id);
+  expect(decksFinal).toHaveLength(1);
+  expect(decksFinal[0].id).toBe(deck0Before.id);
+  expect(ownInstances(ctx)[0].revision).toBe(3n);
 });

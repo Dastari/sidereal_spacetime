@@ -1274,9 +1274,24 @@ export const EvaSuit = __t.object("EvaSuit", {
   facingActive: __t.bool(),
   omega: __t.f64(),
   massKg: __t.f64(),
+  oxygenLitres: __t.f64(),
+  powerJ: __t.f64(),
+  propellantKg: __t.f64(),
+  helmetSealed: __t.bool(),
+  sealIntegrity: __t.f64(),
+  maglockRequested: __t.bool(),
+  lastExposureMicros: __t.u64(),
   revision: __t.u64(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
+
+export const EvaSuitReceipt = __t.object("EvaSuitReceipt", {
+  id: __t.string(),
+  characterId: __t.string(),
+  request: __t.string(),
+  createdMicros: __t.u64(),
+});
+export type EvaSuitReceipt = __Infer<typeof EvaSuitReceipt>;
 
 export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   characterId: __t.string(),
@@ -1285,6 +1300,13 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   facingActive: __t.bool(),
   omega: __t.f64(),
   massKg: __t.f64(),
+  oxygenLitres: __t.f64(),
+  powerJ: __t.f64(),
+  propellantKg: __t.f64(),
+  helmetSealed: __t.bool(),
+  sealIntegrity: __t.f64(),
+  maglockRequested: __t.bool(),
+  maglockActive: __t.bool(),
   revision: __t.u64(),
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
@@ -1778,6 +1800,9 @@ export type OwnReachableCargoItems = __Infer<typeof OwnReachableCargoItems>;
 export const OwnShipComponentDamage = __t.object("OwnShipComponentDamage", {});
 export type OwnShipComponentDamage = __Infer<typeof OwnShipComponentDamage>;
 
+export const OwnShipGravity = __t.object("OwnShipGravity", {});
+export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
+
 export const OwnShipNetworks = __t.object("OwnShipNetworks", {});
 export type OwnShipNetworks = __Infer<typeof OwnShipNetworks>;
 
@@ -2062,6 +2087,22 @@ export const ShipFurnishingState = __t.object("ShipFurnishingState", {
   overridesJson: __t.string(),
 });
 export type ShipFurnishingState = __Infer<typeof ShipFurnishingState>;
+
+export const ShipGravityState = __t.object("ShipGravityState", {
+  shipId: __t.string(),
+  enabled: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipGravityState = __Infer<typeof ShipGravityState>;
+
+export const ShipGravityStatus = __t.object("ShipGravityStatus", {
+  shipId: __t.string(),
+  enabled: __t.bool(),
+  effective: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipGravityStatus = __Infer<typeof ShipGravityStatus>;
 
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
