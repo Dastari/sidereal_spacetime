@@ -22,11 +22,13 @@ import { ensureCanonicalSystem } from "./shared-world";
 import { assignPrefabShip, prefabShipSpawner } from "./ship-assign";
 import { stockShipCargo } from "./ship-cargo-operator";
 import {
+  equipScopedCargoItem,
   legacyInventorySnapshot,
   moveScopedCargo,
   reachableCargoContainers,
   reachableCargoItems,
 } from "./scoped-inventory-authority";
+import { equipItem } from "./inventory";
 import {
   placeCargoContainer,
   transferBetweenContainers,
@@ -584,4 +586,206 @@ it("projects placed cargo containers into ship-local coordinates with prefabOrig
       operationId: "transfer-out-of-reach",
     }),
   ).toThrow(/reach|deck|access/i);
+});
+
+it("atomically equips all four EVA items from Wren's locker (including backpack swap with contents & liquid reservoir) without ground spills, preserves idempotency, rejects impossible swaps, and keeps personal equip intact", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  // Wren r8/r9 ships with an EVA suit locker stocked at its wall-locker socket.
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const locker = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.shipId === shipId && c.name === "EVA suit locker",
+  );
+  expect(locker).toBeDefined();
+  const lockerScope = f.db.inventoryContainerScope.containerId.find(locker.id);
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: lockerScope.accessX,
+    localY: lockerScope.accessY,
+  });
+
+  // Record starter field-pack, its contents, and its nested fuel reservoir before swapping.
+  const oldPack = s.item("field-pack");
+  const oldPackGrid = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === oldPack.id,
+  );
+  const starterContentIds = f.db.inventoryItem.rows
+    .filter((i: Row) => i.containerId === oldPackGrid.id)
+    .map((i: Row) => i.id as string)
+    .sort();
+  expect(starterContentIds.length).toBeGreaterThanOrEqual(6);
+  const canister = s.item("resource-canister");
+  const reservoir = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === canister.id,
+  );
+  expect(reservoir.amountLitres).toBe(2);
+
+  const lockerItems = reachableCargoItems(f.ctx).filter(
+    (i) => i.containerId === locker.id,
+  );
+  const evaPack = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-pack",
+  )!;
+  const evaBody = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-body",
+  )!;
+  const evaHelmet = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-helmet",
+  )!;
+  const evaBoots = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-boots",
+  )!;
+  expect([evaPack, evaBody, evaHelmet, evaBoots].every(Boolean)).toBe(true);
+
+  const evaPackGrid = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === evaPack.id,
+  );
+  expect(evaPackGrid).toBeDefined();
+
+  // 1. Atomic backpack swap: equip wardrobe-suit-pack directly from locker.
+  // Must transfer all starter contents + fuel reservoir into evaPackGrid, place emptied oldPack + oldPackGrid
+  // cleanly into the locker, and create ZERO ground drops!
+  const packEquipReq = {
+    operationId: "equip-eva-pack-atomic",
+    itemId: evaPack.id,
+    expectedItemRevision: s.itemRevision(evaPack.id),
+    sourceContainerId: locker.id,
+    expectedSourceRevision: s.revision(locker.id),
+    expectedCharacterRevision: s.characterRevision(),
+  };
+  equipScopedCargoItem(f.ctx, packEquipReq);
+
+  expect(
+    f.db.storageBinding.rows.filter((b: Row) =>
+      b.placementId.startsWith("ground:"),
+    ),
+  ).toHaveLength(0);
+  expect(f.db.inventoryItem.id.find(evaPack.id)).toMatchObject({
+    id: evaPack.id,
+    characterId: s.characterId,
+    containerId: "",
+    equipmentSlot: "back",
+  });
+  expect(f.db.inventoryContainer.id.find(evaPackGrid.id)).toMatchObject({
+    id: evaPackGrid.id,
+    characterId: s.characterId,
+    parentItemId: evaPack.id,
+  });
+  expect(
+    f.db.inventoryItem.rows
+      .filter((i: Row) => i.containerId === evaPackGrid.id)
+      .map((i: Row) => i.id as string)
+      .sort(),
+  ).toEqual(starterContentIds);
+  expect(f.db.inventoryContainer.id.find(reservoir.id)).toMatchObject({
+    id: reservoir.id,
+    characterId: s.characterId,
+    amountLitres: 2,
+    capacityLitres: 5,
+  });
+  // Old field-pack + its emptied grid moved cleanly into the locker (visible in reachable cargo, absent from personal inventory).
+  expect(f.db.inventoryItem.id.find(oldPack.id)).toMatchObject({
+    id: oldPack.id,
+    characterId: "",
+    containerId: locker.id,
+    equipmentSlot: "",
+  });
+  expect(
+    f.db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId === oldPackGrid.id,
+    ),
+  ).toHaveLength(0);
+  expect(reachableCargoItems(f.ctx).map((i) => i.id)).toContain(oldPack.id);
+  expect(
+    legacyInventorySnapshot(f.ctx, s.characterId).items.map((i) => i.id),
+  ).not.toContain(oldPack.id);
+
+  // 2. Idempotent exact replay writes nothing; changed payload rejects replay-conflict.
+  const revAfterPack = s.characterRevision();
+  equipScopedCargoItem(f.ctx, packEquipReq);
+  expect(s.characterRevision()).toBe(revAfterPack);
+  expect(() =>
+    equipScopedCargoItem(f.ctx, { ...packEquipReq, itemId: evaHelmet.id }),
+  ).toThrow("replay-conflict");
+
+  // 3. Equip remaining 3 EVA wearables (body, helmet, boots) directly from locker.
+  for (const [opId, item, slot] of [
+    ["equip-eva-body", evaBody, "uniform"],
+    ["equip-eva-helmet", evaHelmet, "helmet"],
+    ["equip-eva-boots", evaBoots, "boots"],
+  ] as const) {
+    equipScopedCargoItem(f.ctx, {
+      operationId: opId,
+      itemId: item.id,
+      expectedItemRevision: s.itemRevision(item.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: s.revision(locker.id),
+      expectedCharacterRevision: s.characterRevision(),
+    });
+    expect(f.db.inventoryItem.id.find(item.id)).toMatchObject({
+      characterId: s.characterId,
+      containerId: "",
+      equipmentSlot: slot,
+    });
+  }
+
+  // 4. Impossible swap (shrink oldPackGrid to 1x1 so carried items cannot fit back) rejects atomically
+  // with ZERO state changes, ZERO ground drops, and unchanged revisions.
+  f.db.inventoryContainer.id.update({
+    ...f.db.inventoryContainer.id.find(oldPackGrid.id),
+    width: 1,
+    height: 1,
+  });
+  const charRevBeforeFail = s.characterRevision();
+  const lockerRevBeforeFail = s.revision(locker.id);
+  expect(() =>
+    equipScopedCargoItem(f.ctx, {
+      operationId: "equip-impossible-back-swap",
+      itemId: oldPack.id,
+      expectedItemRevision: s.itemRevision(oldPack.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: lockerRevBeforeFail,
+      expectedCharacterRevision: charRevBeforeFail,
+    }),
+  ).toThrow("inventory-invalid");
+  expect(s.characterRevision()).toBe(charRevBeforeFail);
+  expect(s.revision(locker.id)).toBe(lockerRevBeforeFail);
+  expect(f.db.inventoryItem.id.find(evaPack.id).equipmentSlot).toBe("back");
+  expect(f.db.inventoryItem.id.find(oldPack.id).containerId).toBe(locker.id);
+  expect(
+    f.db.storageBinding.rows.filter((b: Row) =>
+      b.placementId.startsWith("ground:"),
+    ),
+  ).toHaveLength(0);
+
+  // 5. Out-of-reach rejects atomically.
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: 0,
+    localY: -5,
+  });
+  expect(() =>
+    equipScopedCargoItem(f.ctx, {
+      operationId: "equip-out-of-reach",
+      itemId: oldPack.id,
+      expectedItemRevision: s.itemRevision(oldPack.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: s.revision(locker.id),
+      expectedCharacterRevision: s.characterRevision(),
+    }),
+  ).toThrow(/out-of-reach|unsupported-pose|line-of-sight/);
+
+  // 6. Existing personal equipInventoryItem continues working cleanly on carried items inside the new evaPackGrid.
+  const pistol = s.item("compact-pistol");
+  expect(pistol.containerId).toBe(evaPackGrid.id);
+  equipItem(f.ctx, {
+    itemId: pistol.id,
+    expectedRevision: s.characterRevision(),
+    operationId: "personal-equip-pistol-after-swap",
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    characterId: s.characterId,
+    containerId: "",
+    equipmentSlot: "hand",
+  });
 });

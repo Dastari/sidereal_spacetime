@@ -3,6 +3,7 @@ import {
   resolveCargoAccess,
   inspectScopedCargo,
   transferScopedCargo,
+  equipScopedCargo,
   qualifyCargoAccessPoint,
   type CargoRepository,
   type CargoActor,
@@ -544,5 +545,94 @@ describe("unregistered scoped cargo authority adapter", () => {
       containers: [],
       items: [],
     });
+  });
+
+  it("atomically equips/swaps hand item from cargo, clears aim and hotbar on displaced item, and replays with zero writes", () => {
+    const f = fixture();
+    f.repo.definitions = [
+      { id: "kit", width: 1, height: 1, massKg: 2 },
+      { id: "torch", width: 1, height: 2, massKg: 1.5, equipSlot: "hand" },
+      { id: "cutter", width: 1, height: 2, massKg: 1.8, equipSlot: "hand" },
+    ];
+    // Fill alice-pockets completely (4x4 = 16 cells) with 1x1 kits so hand swap must displace into cargo!
+    f.items.delete("alice-item");
+    f.itemRoots.delete("alice-item");
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const id = `fill-${x}-${y}`;
+        f.items.set(id, {
+          id,
+          definitionId: "kit",
+          containerId: "alice-pockets",
+          equipmentSlot: "",
+          x,
+          y,
+          rotated: false,
+          revision: 1n,
+        });
+        f.itemRoots.set(id, "alice-pockets");
+      }
+    }
+    f.items.set("held-torch", {
+      id: "held-torch",
+      definitionId: "torch",
+      containerId: "",
+      equipmentSlot: "hand",
+      equippedByCharacterId: "alice",
+      x: 0,
+      y: 0,
+      rotated: false,
+      revision: 1n,
+    });
+    f.itemRoots.set("held-torch", "alice-pockets");
+    f.hotbar.set("alice", ["held-torch"]);
+    f.items.set("crate-cutter", {
+      id: "crate-cutter",
+      definitionId: "cutter",
+      containerId: "cargo",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      revision: 1n,
+    });
+    f.itemRoots.set("crate-cutter", "cargo");
+
+    const req = {
+      operationId: "equip-cutter-1",
+      itemId: "crate-cutter",
+      expectedItemRevision: 1n,
+      sourceContainerId: "cargo",
+      expectedSourceRevision: 1n,
+      expectedCharacterRevision: 1n,
+    };
+    const res = equipScopedCargo(f.repo, req);
+    expect(res).toMatchObject({
+      ok: true,
+      replay: false,
+      equippedSlot: "hand",
+    });
+    expect(f.items.get("crate-cutter")).toMatchObject({
+      containerId: "",
+      equipmentSlot: "hand",
+      equippedByCharacterId: "alice",
+      revision: 2n,
+    });
+    expect(f.items.get("held-torch")).toMatchObject({
+      containerId: "cargo",
+      equipmentSlot: "",
+      revision: 2n,
+    });
+    expect(f.itemRoots.get("crate-cutter")).toBe("alice-pockets");
+    expect(f.itemRoots.get("held-torch")).toBe("cargo");
+    expect(f.hotbar.get("alice")).toEqual([]);
+    expect(f.writes).toContain("aim");
+    expect(f.writes).toContain("hotbar");
+
+    // Exact replay performs zero writes.
+    f.writes.length = 0;
+    const replay = equipScopedCargo(f.repo, req);
+    expect(replay).toMatchObject({ ok: true, replay: true });
+    expect(f.writes).toEqual([]);
   });
 });

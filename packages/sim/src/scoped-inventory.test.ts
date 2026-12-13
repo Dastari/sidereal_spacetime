@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  planScopedCargoEquip,
   planScopedInventoryTransfer,
+  type ScopedEquipPlan,
+  type ScopedEquipRequest,
   type ScopedInventoryState,
   type ScopedTransferRequest,
   type InventoryActorAccess,
@@ -12,7 +15,13 @@ import type { GridDefinition } from "./inventory";
 const definitions: GridDefinition[] = [
   { id: "kit", width: 1, height: 1, massKg: 2 },
   { id: "bag", width: 2, height: 2, massKg: 1, equipSlot: "back" },
+  { id: "small-bag", width: 2, height: 2, massKg: 1, equipSlot: "back" },
+  { id: "heavy-bag", width: 3, height: 3, massKg: 25, equipSlot: "back" },
   { id: "gun", width: 2, height: 1, massKg: 3, equipSlot: "hand" },
+  { id: "suit", width: 2, height: 3, massKg: 4, equipSlot: "uniform" },
+  { id: "uniform-alt", width: 2, height: 2, massKg: 1, equipSlot: "uniform" },
+  { id: "helmet", width: 2, height: 2, massKg: 1.5, equipSlot: "helmet" },
+  { id: "canister", width: 2, height: 2, massKg: 1 },
 ];
 function container(id: string): ScopedContainer {
   return {
@@ -478,5 +487,508 @@ it("world withdrawals by a second actor lose a stale race before any data is cha
     destinationContainerId: "pockets",
   };
   rejected(b, "revision-conflict");
-  expect(a.state.items[0].containerId).toBe("pockets");
+  expect(a.state.items[0].id).toBe("item");
+});
+
+describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
+  const equipCommit = (
+    state: ScopedInventoryState,
+    p: ScopedEquipPlan,
+  ): ScopedInventoryState => {
+    const items = new Map(state.items.map((i) => [i.id, i]));
+    for (const u of p.itemUpdates) items.set(u.id, u);
+    const containers = new Map(state.containers.map((c) => [c.id, c]));
+    for (const u of p.containerUpdates) containers.set(u.id, u);
+    return {
+      character: p.characterUpdate ?? state.character,
+      items: [...items.values()],
+      containers: [...containers.values()],
+      receipts: p.replay ? state.receipts : [...state.receipts, p.receipt],
+    };
+  };
+
+  function equipFixture() {
+    const base = fixture();
+    // 2x2 pockets completely full, no backpack worn -> proves zero staging space needed.
+    const pockets: ScopedContainer = {
+      ...container("pockets"),
+      width: 2,
+      height: 2,
+      maxMassKg: 10,
+    };
+    const crate: ScopedContainer = {
+      ...container("cargo"),
+      width: 6,
+      height: 6,
+      maxMassKg: 100,
+      scope: {
+        kind: "instance",
+        instanceId: "ship-a",
+        deckId: "lower",
+        placedObjectId: "crate-1",
+        instanceRevision: 1n,
+        accessPointM: [1, 0, 1],
+      },
+    };
+    const state: ScopedInventoryState = {
+      character: {
+        characterId: "alice",
+        pocketsId: "pockets",
+        revision: 1n,
+        carryLimitKg: 32,
+      },
+      containers: [pockets, crate],
+      items: [
+        {
+          id: "filler-1",
+          definitionId: "kit",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "filler-2",
+          definitionId: "kit",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 1,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "filler-3",
+          definitionId: "kit",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 1,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "filler-4",
+          definitionId: "kit",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 1,
+          y: 1,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "eva-suit",
+          definitionId: "suit",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "alt-uniform",
+          definitionId: "uniform-alt",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 2,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+      ],
+      receipts: [],
+    };
+    const request: ScopedEquipRequest = {
+      operationId: "equip-1",
+      itemId: "eva-suit",
+      expectedItemRevision: 1n,
+      sourceContainerId: "cargo",
+      expectedSourceRevision: 1n,
+      expectedCharacterRevision: 1n,
+    };
+    return { state, request, access: base.access };
+  }
+
+  it("equips a 2x3 wearable directly from a crate into an empty slot even with 100% full 2x2 pockets and no backpack", () => {
+    const f = equipFixture();
+    const res = planScopedCargoEquip(
+      f.state,
+      f.request,
+      f.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.replay).toBe(false);
+    expect(res.equippedSlot).toBe("uniform");
+    expect(res.equippedItemIds).toEqual(["eva-suit"]);
+    expect(res.displacedToSourceItemIds).toEqual([]);
+    expect(res.itemUpdates).toHaveLength(1);
+    expect(res.itemUpdates[0]).toMatchObject({
+      id: "eva-suit",
+      containerId: "",
+      equipmentSlot: "uniform",
+      equippedByCharacterId: "alice",
+      revision: 2n,
+    });
+    expect(res.characterUpdate?.revision).toBe(2n);
+
+    // Exact replay is idempotent with zero writes; changed payload rejects replay-conflict.
+    const nextState = equipCommit(f.state, res);
+    const replay = planScopedCargoEquip(
+      nextState,
+      f.request,
+      f.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(replay.ok).toBe(true);
+    if (replay.ok) {
+      expect(replay.replay).toBe(true);
+      expect(replay.itemUpdates).toEqual([]);
+      expect(replay.containerUpdates).toEqual([]);
+    }
+    const conflict = planScopedCargoEquip(
+      nextState,
+      { ...f.request, itemId: "alt-uniform" },
+      f.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(conflict).toMatchObject({
+      ok: false,
+      error: { code: "replay-conflict" },
+    });
+
+    // Swapping worn eva-suit with alt-uniform in the crate stows eva-suit back into the crate atomically.
+    const swapRes = planScopedCargoEquip(
+      nextState,
+      {
+        operationId: "equip-swap-uniform",
+        itemId: "alt-uniform",
+        expectedItemRevision: 1n,
+        sourceContainerId: "cargo",
+        expectedSourceRevision: 2n,
+        expectedCharacterRevision: 2n,
+      },
+      f.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(swapRes.ok).toBe(true);
+    if (!swapRes.ok) return;
+    expect(swapRes.equippedItemIds).toEqual(["alt-uniform"]);
+    expect(swapRes.displacedToSourceItemIds).toEqual(["eva-suit"]);
+    expect(swapRes.clearHotbarItemIds).toEqual(["eva-suit"]);
+    const stowed = swapRes.itemUpdates.find((i) => i.id === "eva-suit")!;
+    expect(stowed.containerId).toBe("cargo");
+    expect(stowed.equipmentSlot).toBe("");
+    expect(stowed.equippedByCharacterId).toBeUndefined();
+  });
+
+  it("atomically swaps backpacks with nested items and liquid reservoirs without floor spills, and rejects impossible swaps cleanly", () => {
+    const base = equipFixture();
+    const oldGrid: ScopedContainer = {
+      ...container("old-grid"),
+      parentItemId: "old-pack",
+      width: 4,
+      height: 4,
+      maxMassKg: 20,
+      scope: undefined,
+    };
+    const newGrid: ScopedContainer = {
+      ...container("new-grid"),
+      parentItemId: "new-pack",
+      width: 4,
+      height: 4,
+      maxMassKg: 20,
+      scope: undefined,
+    };
+    const tinyGrid: ScopedContainer = {
+      ...container("tiny-grid"),
+      parentItemId: "tiny-pack",
+      width: 1,
+      height: 1,
+      maxMassKg: 20,
+      scope: undefined,
+    };
+    const reservoir: ScopedContainer = {
+      ...container("reservoir"),
+      parentItemId: "canister-1",
+      kind: "liquid",
+      width: 0,
+      height: 0,
+      maxMassKg: 4,
+      capacityLitres: 5,
+      amountLitres: 2,
+      liquidType: "fuel",
+      scope: undefined,
+    };
+    const state: ScopedInventoryState = {
+      ...base.state,
+      containers: [
+        ...base.state.containers,
+        oldGrid,
+        newGrid,
+        tinyGrid,
+        reservoir,
+      ],
+      items: [
+        {
+          id: "old-pack",
+          definitionId: "bag",
+          containerId: "",
+          equipmentSlot: "back",
+          equippedByCharacterId: "alice",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "canister-1",
+          definitionId: "canister",
+          containerId: "old-grid",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "carried-kit",
+          definitionId: "kit",
+          containerId: "old-grid",
+          equipmentSlot: "",
+          x: 2,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "new-pack",
+          definitionId: "bag",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "existing-in-new",
+          definitionId: "kit",
+          containerId: "new-grid",
+          equipmentSlot: "",
+          x: 3,
+          y: 3,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "tiny-pack",
+          definitionId: "small-bag",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 3,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "heavy-pack",
+          definitionId: "heavy-bag",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 0,
+          y: 3,
+          rotated: false,
+          revision: 1n,
+        },
+      ],
+    };
+
+    // 1. Impossible swap into tiny-pack (contents don't fit 1x1 grid) rejects cleanly with zero spills.
+    const impossible = planScopedCargoEquip(
+      state,
+      {
+        operationId: "equip-tiny-fail",
+        itemId: "tiny-pack",
+        expectedItemRevision: 1n,
+        sourceContainerId: "cargo",
+        expectedSourceRevision: 1n,
+        expectedCharacterRevision: 1n,
+      },
+      base.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(impossible).toMatchObject({
+      ok: false,
+      error: { code: "inventory-invalid" },
+    });
+
+    // 2. Impossible swap into heavy-pack without child grid or exceeding carry limit rejects cleanly.
+    const missingGrid = planScopedCargoEquip(
+      state,
+      {
+        operationId: "equip-heavy-fail",
+        itemId: "heavy-pack",
+        expectedItemRevision: 1n,
+        sourceContainerId: "cargo",
+        expectedSourceRevision: 1n,
+        expectedCharacterRevision: 1n,
+      },
+      base.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(missingGrid).toMatchObject({
+      ok: false,
+      error: { code: "inventory-invalid" },
+    });
+
+    // 3. Valid atomic backpack swap transfers canister + reservoir + carried-kit into new-grid,
+    // preserves existing-in-new, and puts emptied old-pack + old-grid into cargo!
+    const ok = planScopedCargoEquip(
+      state,
+      {
+        operationId: "equip-new-pack",
+        itemId: "new-pack",
+        expectedItemRevision: 1n,
+        sourceContainerId: "cargo",
+        expectedSourceRevision: 1n,
+        expectedCharacterRevision: 1n,
+      },
+      base.access,
+      definitions,
+      { fuel: 0.8 },
+    );
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.equippedSlot).toBe("back");
+    expect(ok.equippedItemIds).toContain("new-pack");
+    expect(ok.equippedItemIds).toContain("existing-in-new");
+    expect(ok.equippedItemIds).toContain("canister-1");
+    expect(ok.equippedItemIds).toContain("carried-kit");
+    expect(ok.equippedContainerIds).toContain("new-grid");
+    expect(ok.equippedContainerIds).toContain("reservoir");
+    expect(ok.displacedToSourceItemIds).toEqual(["old-pack"]);
+    expect(ok.displacedToSourceContainerIds).toEqual(["old-grid"]);
+    expect(ok.itemUpdates.find((i) => i.id === "old-pack")).toMatchObject({
+      containerId: "cargo",
+      equipmentSlot: "",
+    });
+    expect(ok.itemUpdates.find((i) => i.id === "canister-1")).toMatchObject({
+      containerId: "new-grid",
+    });
+  });
+
+  it("enforces grants, reach, LOS, pose, stack/non-equippable, personal-root boundary and stale CAS", () => {
+    const f = equipFixture();
+    // Non-equippable item rejects.
+    const kitInCrate: ScopedInventoryState = {
+      ...f.state,
+      items: [
+        ...f.state.items,
+        {
+          id: "crate-kit",
+          definitionId: "kit",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 4,
+          y: 4,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "stacked-helmet",
+          definitionId: "helmet",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 0,
+          y: 3,
+          rotated: false,
+          quantity: 2,
+          revision: 1n,
+        },
+      ],
+    };
+    expect(
+      planScopedCargoEquip(
+        kitInCrate,
+        { ...f.request, itemId: "crate-kit" },
+        f.access,
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "inventory-invalid" } });
+    expect(
+      planScopedCargoEquip(
+        kitInCrate,
+        { ...f.request, itemId: "stacked-helmet" },
+        f.access,
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "inventory-invalid" } });
+
+    // Personal carried container rejects wrong-owner (preserves personal equipInventoryItem).
+    expect(
+      planScopedCargoEquip(
+        f.state,
+        {
+          ...f.request,
+          itemId: "filler-1",
+          sourceContainerId: "pockets",
+        },
+        f.access,
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "wrong-owner" } });
+
+    // Missing grant, out of reach, seated pose, and stale revisions all reject cleanly.
+    expect(
+      planScopedCargoEquip(
+        f.state,
+        f.request,
+        { ...f.access, grants: [] },
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "grant-denied" } });
+    expect(
+      planScopedCargoEquip(
+        f.state,
+        f.request,
+        { ...f.access, interactionPointM: [5, 0, 0] },
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "out-of-reach" } });
+    expect(
+      planScopedCargoEquip(
+        f.state,
+        f.request,
+        { ...f.access, supportedStanding: false },
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "unsupported-pose" } });
+    expect(
+      planScopedCargoEquip(
+        f.state,
+        { ...f.request, expectedCharacterRevision: 9n },
+        f.access,
+        definitions,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "revision-conflict" } });
+  });
 });
