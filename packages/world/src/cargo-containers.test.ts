@@ -694,4 +694,94 @@ describe("multi-size ship cargo containers (#186)", () => {
       }),
     ).toThrow("Source container revision conflict");
   });
+
+  it("enforces monotonic unified revision under pre-existing scope/cargo drift and bumps source item membership on split", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-small",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Drifted Crate",
+      expectedRevision: 1n,
+      operationId: "place-drifted",
+    });
+    const crate = f.db.shipCargoContainer.rows[0];
+    // Simulate pre-existing drift where inventoryContainerScope advanced ahead of shipCargoContainer.
+    f.db.inventoryContainerScope.containerId.update({
+      ...f.db.inventoryContainerScope.containerId.find(crate.id),
+      revision: 6n,
+    });
+    expect(
+      ownShipCargoContainers(f.ctx).find((c) => c.id === crate.id)?.revision,
+    ).toBe(6n);
+    // Stale expectedRevision=1n (old shipCargoContainer.revision) is refused on both move and transfer.
+    expect(() =>
+      moveCargoContainer(f.ctx, {
+        containerId: crate.id,
+        deckId: f.deckId,
+        x: 0,
+        y: 0,
+        quarterTurns: 1,
+        expectedRevision: 1n,
+        operationId: "move-stale-drift",
+      }),
+    ).toThrow("Cargo container revision conflict");
+    expect(() =>
+      transferBetweenContainers(f.ctx, {
+        itemId: "item-cells-1",
+        sourceContainerId: "pockets-owner",
+        destinationContainerId: crate.id,
+        quantity: 3,
+        x: -1,
+        y: -1,
+        rotated: false,
+        expectedSourceRevision: 1n,
+        expectedDestinationRevision: 1n,
+        operationId: "transfer-stale-drift",
+      }),
+    ).toThrow("Destination container revision conflict");
+
+    // Valid split at unified revision 6n advances BOTH rows to 7n and bumps source item membership revision.
+    const itemRevBefore = f.db.inventoryItemMembership.itemId.find(
+      "item-cells-1",
+    ).revision as bigint;
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-cells-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: crate.id,
+      quantity: 3,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 1n,
+      expectedDestinationRevision: 6n,
+      operationId: "transfer-heal-drift",
+    });
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(7n);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(crate.id).revision,
+    ).toBe(7n);
+    expect(
+      f.db.inventoryItemMembership.itemId.find("item-cells-1").revision,
+    ).toBe(itemRevBefore + 1n);
+
+    // Valid moveCargoContainer at 7n advances BOTH rows to 8n.
+    moveCargoContainer(f.ctx, {
+      containerId: crate.id,
+      deckId: f.deckId,
+      x: 0,
+      y: 0,
+      quarterTurns: 1,
+      expectedRevision: 7n,
+      operationId: "move-after-heal",
+    });
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(8n);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(crate.id).revision,
+    ).toBe(8n);
+  });
 });

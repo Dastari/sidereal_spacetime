@@ -30,6 +30,8 @@ import {
 } from "./scoped-inventory-authority";
 import { equipItem } from "./inventory";
 import {
+  moveCargoContainer,
+  ownShipCargoContainers,
   placeCargoContainer,
   transferBetweenContainers,
 } from "./cargo-containers";
@@ -788,4 +790,290 @@ it("atomically equips all four EVA items from Wren's locker (including backpack 
     containerId: "",
     equipmentSlot: "hand",
   });
+});
+
+it("keeps placed cargo crate revisions strictly monotonic across interleaved scoped and Cargo Manager mutations and heals pre-existing drift without regression", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const deck = f.db.constructionDeck.rows.find(
+    (d: Row) => d.instanceId === shipId,
+  );
+  const binding = shipPrefabBinding(f.db as never, shipId)!;
+  const hold =
+    binding.doc.rooms.find((r) => r.id === "hold") ?? binding.doc.rooms[0]!;
+
+  // Place a small crate on deck-0 so both shipCargoContainer and inventoryContainerScope exist.
+  let placedId = "";
+  let placedCell: [number, number] | undefined;
+  for (
+    let gx = Math.floor(hold.rect[0]);
+    gx < Math.ceil(hold.rect[2]) && !placedId;
+    gx++
+  ) {
+    for (
+      let gy = Math.floor(hold.rect[1]);
+      gy < Math.ceil(hold.rect[3]) && !placedId;
+      gy++
+    ) {
+      const ship = f.db.ship.id.find(shipId);
+      try {
+        placeCargoContainer(f.ctx, {
+          shipId,
+          deckId: deck.id,
+          sizeClass: "cargo-crate-small",
+          x: gx,
+          y: gy,
+          quarterTurns: 0,
+          label: "Sync Crate",
+          expectedRevision: ship.revision,
+          operationId: `place-sync-${gx}-${gy}`,
+        });
+        placedId = f.db.shipCargoContainer.rows[0].id;
+        placedCell = [gx, gy];
+      } catch {
+        // try next cell
+      }
+    }
+  }
+  expect(placedId).toBeTruthy();
+  const [gx, gy] = placedCell!;
+
+  const moveActorToCrate = () => {
+    const scopeNow = f.db.inventoryContainerScope.containerId.find(placedId);
+    f.db.character.id.update({
+      ...f.db.character.id.find(s.characterId),
+      localX: scopeNow.accessX,
+      localY: scopeNow.accessY,
+    });
+  };
+  moveActorToCrate();
+
+  const assertUnifiedRevision = (expected: bigint) => {
+    expect(f.db.shipCargoContainer.id.find(placedId).revision).toBe(expected);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(placedId).revision,
+    ).toBe(expected);
+    expect(
+      ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+    ).toBe(expected);
+    expect(
+      reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+    ).toBe(expected);
+  };
+  assertUnifiedRevision(1n);
+
+  // 1. Interleaved scoped move (rotated 2x1 compact-pistol -> 1x2) advances BOTH rows 1n -> 2n.
+  const pistol = s.item("compact-pistol");
+  moveScopedCargo(f.ctx, {
+    operationId: "interleave-scoped-store-rotated",
+    itemId: pistol.id,
+    expectedItemRevision: s.itemRevision(pistol.id),
+    sourceContainerId: pistol.containerId,
+    expectedSourceRevision: s.revision(pistol.containerId),
+    destinationContainerId: placedId,
+    expectedDestinationRevision: 1n,
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: true,
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    containerId: placedId,
+    x: 0,
+    y: 0,
+    rotated: true,
+  });
+  assertUnifiedRevision(2n);
+
+  // 2. Stale Cargo Manager operations using pre-scoped revision 1n are REFUSED with zero writes.
+  const medkit = s.item("medkit");
+  expect(() =>
+    transferBetweenContainers(f.ctx, {
+      itemId: medkit.id,
+      sourceContainerId: medkit.containerId,
+      destinationContainerId: placedId,
+      quantity: 1,
+      x: 2,
+      y: 0,
+      rotated: false,
+      expectedSourceRevision: s.revision(medkit.containerId),
+      expectedDestinationRevision: 1n,
+      operationId: "stale-cargo-transfer-1",
+    }),
+  ).toThrow("Destination container revision conflict");
+  expect(() =>
+    moveCargoContainer(f.ctx, {
+      containerId: placedId,
+      deckId: deck.id,
+      x: gx,
+      y: gy,
+      quarterTurns: 1,
+      expectedRevision: 1n,
+      operationId: "stale-cargo-move-1",
+    }),
+  ).toThrow("Cargo container revision conflict");
+  assertUnifiedRevision(2n);
+
+  // 3. Valid Cargo Manager transfer at 2n advances BOTH rows 2n -> 3n.
+  transferBetweenContainers(f.ctx, {
+    itemId: medkit.id,
+    sourceContainerId: medkit.containerId,
+    destinationContainerId: placedId,
+    quantity: 1,
+    x: 2,
+    y: 0,
+    rotated: false,
+    expectedSourceRevision: s.revision(medkit.containerId),
+    expectedDestinationRevision: 2n,
+    operationId: "interleave-cargo-transfer-2",
+  });
+  assertUnifiedRevision(3n);
+
+  // 4. Stale scoped transfer using revision 2n is REFUSED; valid equipScopedCargoItem at 3n advances BOTH 3n -> 4n.
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "stale-scoped-retrieve-2",
+      itemId: pistol.id,
+      expectedItemRevision: s.itemRevision(pistol.id),
+      sourceContainerId: placedId,
+      expectedSourceRevision: 2n,
+      destinationContainerId: s.item("medkit")
+        ? f.db.inventoryContainer.by_character.filter(s.characterId)[0].id
+        : placedId,
+      expectedDestinationRevision: s.revision(
+        f.db.inventoryContainer.by_character.filter(s.characterId)[0].id,
+      ),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 0,
+      rotated: false,
+    }),
+  ).toThrow("revision-conflict");
+  equipScopedCargoItem(f.ctx, {
+    operationId: "interleave-scoped-equip-3",
+    itemId: pistol.id,
+    expectedItemRevision: s.itemRevision(pistol.id),
+    sourceContainerId: placedId,
+    expectedSourceRevision: 3n,
+    expectedCharacterRevision: s.characterRevision(),
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    equipmentSlot: "hand",
+    characterId: s.characterId,
+  });
+  assertUnifiedRevision(4n);
+
+  // 5. Valid moveCargoContainer rotating crate in-place at 4n advances BOTH rows 4n -> 5n.
+  moveCargoContainer(f.ctx, {
+    containerId: placedId,
+    deckId: deck.id,
+    x: gx,
+    y: gy,
+    quarterTurns: 1,
+    expectedRevision: 4n,
+    operationId: "interleave-cargo-rotate-4",
+  });
+  moveActorToCrate();
+  assertUnifiedRevision(5n);
+
+  // 6. Pre-existing drift direction A (scope 9n > cargo 5n): views unify to 9n, stale 5n refused,
+  //    and Cargo Manager transfer heals BOTH to 10n (never regressing scope to 6n!).
+  f.db.inventoryContainerScope.containerId.update({
+    ...f.db.inventoryContainerScope.containerId.find(placedId),
+    revision: 9n,
+  });
+  expect(
+    ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(9n);
+  expect(
+    reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(9n);
+  expect(() =>
+    transferBetweenContainers(f.ctx, {
+      itemId: medkit.id,
+      sourceContainerId: placedId,
+      destinationContainerId: f.db.inventoryContainer.by_character.filter(
+        s.characterId,
+      )[0].id,
+      quantity: 1,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 5n,
+      expectedDestinationRevision: s.revision(
+        f.db.inventoryContainer.by_character.filter(s.characterId)[0].id,
+      ),
+      operationId: "drift-a-stale-cargo-5",
+    }),
+  ).toThrow("Source container revision conflict");
+  expect(() =>
+    moveCargoContainer(f.ctx, {
+      containerId: placedId,
+      deckId: deck.id,
+      x: gx,
+      y: gy,
+      quarterTurns: 2,
+      expectedRevision: 5n,
+      operationId: "drift-a-stale-move-5",
+    }),
+  ).toThrow("Cargo container revision conflict");
+  const pocketsId = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.characterId === s.characterId && c.carried && !c.parentItemId,
+  ).id as string;
+  transferBetweenContainers(f.ctx, {
+    itemId: medkit.id,
+    sourceContainerId: placedId,
+    destinationContainerId: pocketsId,
+    quantity: 1,
+    x: -1,
+    y: -1,
+    rotated: false,
+    expectedSourceRevision: 9n,
+    expectedDestinationRevision: s.revision(pocketsId),
+    operationId: "drift-a-heal-cargo-9",
+  });
+  assertUnifiedRevision(10n);
+
+  // 7. Pre-existing drift direction B (cargo 14n > scope 10n): views unify to 14n, stale 10n refused,
+  //    and moveScopedCargo heals BOTH to 15n (never regressing cargo to 11n!).
+  f.db.shipCargoContainer.id.update({
+    ...f.db.shipCargoContainer.id.find(placedId),
+    revision: 14n,
+  });
+  expect(
+    ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(14n);
+  expect(
+    reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(14n);
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "drift-b-stale-scoped-10",
+      itemId: medkit.id,
+      expectedItemRevision: s.itemRevision(medkit.id),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: placedId,
+      expectedDestinationRevision: 10n,
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 0,
+      rotated: false,
+    }),
+  ).toThrow("revision-conflict");
+  moveScopedCargo(f.ctx, {
+    operationId: "drift-b-heal-scoped-14",
+    itemId: medkit.id,
+    expectedItemRevision: s.itemRevision(medkit.id),
+    sourceContainerId: pocketsId,
+    expectedSourceRevision: s.revision(pocketsId),
+    destinationContainerId: placedId,
+    expectedDestinationRevision: 14n,
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  assertUnifiedRevision(15n);
 });

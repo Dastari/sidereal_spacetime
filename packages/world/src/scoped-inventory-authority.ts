@@ -177,6 +177,15 @@ export function readCargoBase(
         }),
     };
   };
+  const effectivePlacedCargoRevision = (
+    containerId: string,
+    scopeRevision: bigint,
+  ): bigint => {
+    const cargoRev = ctx.db.shipCargoContainer?.id.find(containerId)?.revision;
+    return cargoRev !== undefined && cargoRev > scopeRevision
+      ? cargoRev
+      : scopeRevision;
+  };
   const container = (id: string): ScopedContainer | undefined => {
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -195,7 +204,7 @@ export function readCargoBase(
           };
     return {
       ...row,
-      revision: m.revision,
+      revision: effectivePlacedCargoRevision(id, m.revision),
       lifecycle: m.lifecycle === "active" ? "active" : "removed",
       scope,
     };
@@ -389,10 +398,23 @@ function buildCargoRepo(
     writeContainer: (c) => {
       const old = ctx.db.inventoryContainerScope.containerId.find(c.id);
       if (!old) fail("Inventory container changed");
+      const cargoRow = ctx.db.shipCargoContainer?.id.find(c.id);
+      const currentMax =
+        cargoRow && cargoRow.revision > old.revision
+          ? cargoRow.revision
+          : old.revision;
+      const minNext = currentMax + 1n;
+      const nextRevision = c.revision > minNext ? c.revision : minNext;
       ctx.db.inventoryContainerScope.containerId.update({
         ...old,
-        revision: c.revision,
+        revision: nextRevision,
       });
+      if (cargoRow)
+        ctx.db.shipCargoContainer.id.update({
+          ...cargoRow,
+          revision: nextRevision,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
     },
     writeCharacter: (c) => {
       const old = ctx.db.inventoryState.characterId.find(c.characterId);
