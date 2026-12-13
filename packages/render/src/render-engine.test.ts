@@ -143,9 +143,9 @@ test("createRenderEngine defaults preserveDrawingBuffer to false and allows expl
 
   await expect(createRenderEngine(fakeCanvas, "webgl")).rejects.toThrow();
   expect(seenOptions.length).toBeGreaterThan(0);
-  expect(seenOptions.every((opts) => opts?.preserveDrawingBuffer === false)).toBe(
-    true,
-  );
+  expect(
+    seenOptions.every((opts) => opts?.preserveDrawingBuffer === false),
+  ).toBe(true);
 
   seenOptions.length = 0;
   await expect(
@@ -154,7 +154,7 @@ test("createRenderEngine defaults preserveDrawingBuffer to false and allows expl
     }),
   ).rejects.toThrow();
   expect(seenOptions.length).toBeGreaterThan(0);
-  expect(seenOptions.every((opts) => opts?.preserveDrawingBuffer === true)).toBe(
-    true,
-  );
+  expect(
+    seenOptions.every((opts) => opts?.preserveDrawingBuffer === true),
+  ).toBe(true);
 });

@@ -100,6 +100,10 @@ test.each([
       resolved,
       options,
     );
+    // Babylon's TransmissionHelper._addMesh classifies newly added meshes
+    // asynchronously (see exhaust.test.ts); settle before comparing material
+    // texture lists so candidate and original observe the same helper state.
+    await new Promise((resolve) => setTimeout(resolve, 25));
     const signature = (prototype: typeof original) => {
       const parent = new TransformNode("placed", scene),
         consumer = prototype.instantiate(parent, "comparison");

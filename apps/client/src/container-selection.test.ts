@@ -264,7 +264,11 @@ test("parsed-binding resolver matches JSON wrapper without re-parsing and reflec
       ),
     ).toEqual({ storage: false });
     expect(
-      containerSelectionForShip("prefab:mount:reactor", [disclosedA], parsedVisit),
+      containerSelectionForShip(
+        "prefab:mount:reactor",
+        [disclosedA],
+        parsedVisit,
+      ),
     ).toEqual({ storage: false });
     // Parsed-binding resolver never re-parses JSON.
     expect(parseSpy).not.toHaveBeenCalled();

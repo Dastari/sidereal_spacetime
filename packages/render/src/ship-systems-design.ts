@@ -384,7 +384,8 @@ function buildView(
     }
     if (disposed) return;
     for (let i = 0; i < uniqueDefs.length; i++) {
-      if (prefetchedList[i]) downloadedByDef.set(uniqueDefs[i], prefetchedList[i]);
+      if (prefetchedList[i])
+        downloadedByDef.set(uniqueDefs[i], prefetchedList[i]);
     }
     for (const c of standardComponents) {
       if (disposed) return;

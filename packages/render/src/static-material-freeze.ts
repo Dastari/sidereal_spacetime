@@ -154,8 +154,7 @@ export function createStaticMaterialFreeze(
     for (let m = 0; m < uses.length; m++) {
       const mesh = uses[m];
       const eligible = isStaticMaterialUse(mesh);
-      const visible =
-        mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0;
+      const visible = mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0;
       // Static hidden banks have no binding to prepare. Keep exceptional hidden
       // uses in the veto scan: their animation can mutate a shared material.
       if (eligible && !visible && skipUndrawn()) continue;
@@ -219,13 +218,17 @@ export function createStaticMaterialFreeze(
             entry.hasFrameLights = true;
             // WebGL can skip binding frozen material uniforms on an adjacent
             // draw with the same effect. Never carry a previous receiver's UBO.
-            if (!entry.hasLights || !samePrefix(entry.lights, currentLights, count)) {
+            if (
+              !entry.hasLights ||
+              !samePrefix(entry.lights, currentLights, count)
+            ) {
               if (entry.owned && entry.hasLights) {
                 material.unfreeze();
                 entry.owned = false;
               }
               entry.lights.length = count;
-              for (let i = 0; i < count; i++) entry.lights[i] = currentLights[i];
+              for (let i = 0; i < count; i++)
+                entry.lights[i] = currentLights[i];
               entry.hasLights = true;
             }
           } else if (!samePrefix(entry.lights, currentLights, count)) {

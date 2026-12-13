@@ -104,7 +104,8 @@ function finitePlanes(planes: Plane[] | null | undefined): planes is Plane[] {
 
 function isFiniteMatrix(matrix: Matrix): boolean {
   const arr = matrix.asArray();
-  for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) return false;
+  for (let i = 0; i < arr.length; i++)
+    if (!Number.isFinite(arr[i])) return false;
   return true;
 }
 

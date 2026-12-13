@@ -5,8 +5,7 @@ const fixture = vi.hoisted(() => ({
   nextRenderDelayMs: 34,
   renderResult: false,
   onCreate: undefined as
-    | ((opts: { onInvalidate?: () => void }) => void)
-    | undefined,
+    ((opts: { onInvalidate?: () => void }) => void) | undefined,
   readyPromise: undefined as Promise<void> | undefined,
   create: vi.fn(),
   setAppearance: vi.fn(),

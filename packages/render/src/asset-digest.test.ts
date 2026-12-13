@@ -16,7 +16,9 @@ test("assetSha256 falls back to @noble/hashes when subtle.digest throws NotSuppo
   const expected = bytesToHex(sha256(bytes));
   const spy = vi
     .spyOn(globalThis.crypto.subtle, "digest")
-    .mockRejectedValueOnce(new DOMException("unsupported", "NotSupportedError"));
+    .mockRejectedValueOnce(
+      new DOMException("unsupported", "NotSupportedError"),
+    );
   try {
     expect(await assetSha256(bytes)).toBe(expected);
   } finally {
@@ -60,7 +62,9 @@ test("mapWithConcurrency stops scheduling after first error and invokes cleanup 
       2,
       async (item) => {
         started.push(item);
-        await new Promise((resolve) => setTimeout(resolve, item === 1 ? 5 : 15));
+        await new Promise((resolve) =>
+          setTimeout(resolve, item === 1 ? 5 : 15),
+        );
         if (item === 1) throw new Error("bad-item");
         return item;
       },
@@ -81,7 +85,9 @@ test("mapWithConcurrency rejects with cancelError and cleans up settled items wh
       [0, 1, 2, 3],
       2,
       async (item) => {
-        await new Promise((resolve) => setTimeout(resolve, item === 0 ? 5 : 15));
+        await new Promise((resolve) =>
+          setTimeout(resolve, item === 0 ? 5 : 15),
+        );
         if (item === 0) cancelled = true;
         return item;
       },

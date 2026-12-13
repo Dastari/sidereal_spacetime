@@ -995,7 +995,8 @@ test("re-enabling a previously restricted light whose inclusion list cleared dur
   // inclusion list is cleared to unrestricted.
   lamp.setEnabled(false);
   const originalCanAffect = custom.canAffectMesh;
-  custom.canAffectMesh = (candidate) => originalCanAffect.call(custom, candidate);
+  custom.canAffectMesh = (candidate) =>
+    originalCanAffect.call(custom, candidate);
   budget.update(focus);
   lamp.includedOnlyMeshes = [];
 

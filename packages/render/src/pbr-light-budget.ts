@@ -145,10 +145,7 @@ function syncMeshMembership(
   return true;
 }
 
-function prepareEligibility(
-  lights: readonly Light[],
-  s: UpdateScratch,
-) {
+function prepareEligibility(lights: readonly Light[], s: UpdateScratch) {
   for (let i = 0; i < lights.length; i++)
     if (lights[i].canAffectMesh !== stockEligibility) return undefined;
   const membership = s.membership;
@@ -712,7 +709,8 @@ export function createPbrLightBudget(
             guard(material);
             const before = material.maxSimultaneousLights;
             setPbrLightBudget(material);
-            if (before !== material.maxSimultaneousLights) clamped.add(material);
+            if (before !== material.maxSimultaneousLights)
+              clamped.add(material);
             changed ||= before !== material.maxSimultaneousLights;
           }
         // Writes made by this fallback scan are already represented this frame.

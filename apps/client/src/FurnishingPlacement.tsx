@@ -351,7 +351,12 @@ export function FurnishingPlacement({
         next,
         wall
           ? ""
-          : floorPreviewIssue(activeSource, next, activeFrame, activeBinding.doc),
+          : floorPreviewIssue(
+              activeSource,
+              next,
+              activeFrame,
+              activeBinding.doc,
+            ),
       );
     };
     const up = (e: PointerEvent) => {

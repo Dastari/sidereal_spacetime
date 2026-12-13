@@ -6,11 +6,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function stubDecodeEnvironment(options: {
-  drawError?: Error;
-  readbackError?: Error;
-  pixels?: Uint8ClampedArray;
-} = {}) {
+function stubDecodeEnvironment(
+  options: {
+    drawError?: Error;
+    readbackError?: Error;
+    pixels?: Uint8ClampedArray;
+  } = {},
+) {
   const close = vi.fn();
   const bitmap = { width: 16, height: 16, close };
   const pixels = options.pixels ?? new Uint8ClampedArray(16 * 16 * 4).fill(255);
@@ -96,9 +98,9 @@ describe("voxel-face ImageBitmap lifecycle", () => {
     const fail = stubDecodeEnvironment({
       readbackError: new Error("atlas readback failed"),
     });
-    await expect(
-      loadVoxelFaceAtlas("/face.json", "/face.png"),
-    ).rejects.toThrow("atlas readback failed");
+    await expect(loadVoxelFaceAtlas("/face.json", "/face.png")).rejects.toThrow(
+      "atlas readback failed",
+    );
     expect(fail.close).toHaveBeenCalledTimes(1);
   });
 });

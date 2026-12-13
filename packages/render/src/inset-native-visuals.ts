@@ -101,7 +101,8 @@ export async function loadInsetNativeVisuals(
       async (part) => {
         check();
         const response = await fetch(part.url, { signal: options.signal });
-        if (!response.ok) throw Error("Native visual fetch failed: " + part.key);
+        if (!response.ok)
+          throw Error("Native visual fetch failed: " + part.key);
         const bytes = new Uint8Array(await response.arrayBuffer());
         check();
         if ((await assetSha256(bytes)) !== part.sha256)

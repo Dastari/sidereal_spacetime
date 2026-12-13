@@ -167,8 +167,7 @@ export default function App({
   const [sharedPresentation] = useState(() => createSharedWorldPresentation());
   const sharedStore = sharedPresentation.store;
   const subscribeAdmission = useCallback(
-    (listener: () => void) =>
-      sharedStore.subscribeTable("admission", listener),
+    (listener: () => void) => sharedStore.subscribeTable("admission", listener),
     [sharedStore],
   );
   const getAdmission = useCallback(

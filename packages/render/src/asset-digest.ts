@@ -11,9 +11,7 @@ export async function assetSha256(bytes: Uint8Array): Promise<string> {
   if (subtle && buffer instanceof ArrayBuffer) {
     const view = new Uint8Array(buffer, bytes.byteOffset, bytes.byteLength);
     try {
-      return bytesToHex(
-        new Uint8Array(await subtle.digest("SHA-256", view)),
-      );
+      return bytesToHex(new Uint8Array(await subtle.digest("SHA-256", view)));
     } catch (error) {
       if (
         !(error instanceof TypeError) &&

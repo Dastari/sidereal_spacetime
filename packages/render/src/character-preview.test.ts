@@ -17,7 +17,12 @@ const mocks = vi.hoisted(() => ({
   outfitDispose: vi.fn(),
   outfitOnChange: undefined as (() => void) | undefined,
   equipPending: undefined as
-    | { resolve: (gear: { root: { getChildMeshes: () => unknown[] }; dispose: () => void }) => void }
+    | {
+        resolve: (gear: {
+          root: { getChildMeshes: () => unknown[] };
+          dispose: () => void;
+        }) => void;
+      }
     | undefined,
   equipGear: undefined as
     | { root: { getChildMeshes: () => unknown[] }; dispose: () => void }
