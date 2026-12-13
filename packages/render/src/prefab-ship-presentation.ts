@@ -125,12 +125,7 @@ export async function loadPrefabShipPresentation(
       doc.theme,
       {
         onGlowMesh(mesh) {
-          glowing.add(mesh);
-          glow.addIncludedOnlyMesh(mesh as Mesh);
-          mesh.onDisposeObservable.addOnce(() => {
-            glowing.delete(mesh);
-            glow.removeIncludedOnlyMesh(mesh as Mesh);
-          });
+          includeGlowMesh(mesh);
         },
       },
     );
@@ -213,8 +208,21 @@ export async function loadPrefabShipPresentation(
     // Exhaust templates exist before the first achieved output. Register
     // their ownership before adapt() can mistake the hidden source for a
     // black-mask occluder; replacements are registered by onGlowMesh above.
-    const glowing = new Set<AbstractMesh>(exhaust.glowMeshes());
-    for (const mesh of glowing) glow.addIncludedOnlyMesh(mesh as Mesh);
+    const glowing = new Set<AbstractMesh>();
+    const trackedGlow = new Set<AbstractMesh>();
+    const includeGlowMesh = (mesh: AbstractMesh) => {
+      if (mesh.isDisposed()) return;
+      glowing.add(mesh);
+      glow.addIncludedOnlyMesh(mesh as Mesh);
+      if (trackedGlow.has(mesh)) return;
+      trackedGlow.add(mesh);
+      mesh.onDisposeObservable.addOnce(() => {
+        trackedGlow.delete(mesh);
+        glowing.delete(mesh);
+        glow.removeIncludedOnlyMesh(mesh as Mesh);
+      });
+    };
+    for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
     const adapt = () => {
       const meshes = view.root
         .getChildMeshes()
@@ -237,7 +245,7 @@ export async function loadPrefabShipPresentation(
       glowBatches.set(opaque);
       // A previously hidden cohort can have been owned by the black-mask set.
       // Re-admit its emitters after those owners release their old memberships.
-      for (const mesh of emissive) glow.addIncludedOnlyMesh(mesh as Mesh);
+      for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
     // Draw-cost evidence: one line per presentation after its first rendered frame.
@@ -275,8 +283,7 @@ export async function loadPrefabShipPresentation(
           canvas.dataset.exhaustLit = lit;
         // Jets are created on first fire; add new ones to the ship glow.
         for (const mesh of exhaust.glowMeshes())
-          if (!glowing.has(mesh))
-            (glowing.add(mesh), glow.addIncludedOnlyMesh(mesh as Mesh));
+          if (!glowing.has(mesh)) includeGlowMesh(mesh);
       },
       exhaust: () => exhaust.lit(),
       doors: () => doors.doors(),

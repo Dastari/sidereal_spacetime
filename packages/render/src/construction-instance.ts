@@ -43,6 +43,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
@@ -471,24 +472,96 @@ export function createConstructionLighting(
   shadow.usePercentageCloserFiltering = true;
   shadow.bias = 0.0035;
   shadow.normalBias = 0.015;
+  const initialShadowMap = shadow.getShadowMap();
+  if (initialShadowMap)
+    initialShadowMap.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  let shadowDirty = true;
+  const markShadowDirty = () => {
+    shadowDirty = true;
+    const map = shadow.getShadowMap();
+    if (map) {
+      if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
+        map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      map.resetRefreshCounter();
+    }
+  };
+  let lastDirX = Number.NaN,
+    lastDirY = Number.NaN,
+    lastDirZ = Number.NaN,
+    lastPosX = Number.NaN,
+    lastPosY = Number.NaN,
+    lastPosZ = Number.NaN,
+    lastSunShadowEnabled: boolean | undefined,
+    lastSunEnabled: boolean | undefined,
+    lastSceneShadowsEnabled: boolean | undefined,
+    lastSceneLightsEnabled: boolean | undefined,
+    lastBias = Number.NaN,
+    lastNormalBias = Number.NaN;
   const casterTransforms = createShadowCasterTransformCache();
   const refreshCasterBounds = scene.onBeforeRenderObservable.add(() => {
-    if (!scene.shadowsEnabled || !sun.shadowEnabled) return;
+    const sunEnabled = sun.isEnabled();
+    if (
+      !Object.is(sun.direction.x, lastDirX) ||
+      !Object.is(sun.direction.y, lastDirY) ||
+      !Object.is(sun.direction.z, lastDirZ) ||
+      !Object.is(sun.position.x, lastPosX) ||
+      !Object.is(sun.position.y, lastPosY) ||
+      !Object.is(sun.position.z, lastPosZ) ||
+      sun.shadowEnabled !== lastSunShadowEnabled ||
+      sunEnabled !== lastSunEnabled ||
+      scene.shadowsEnabled !== lastSceneShadowsEnabled ||
+      scene.lightsEnabled !== lastSceneLightsEnabled ||
+      !Object.is(shadow.bias, lastBias) ||
+      !Object.is(shadow.normalBias, lastNormalBias)
+    ) {
+      lastDirX = sun.direction.x;
+      lastDirY = sun.direction.y;
+      lastDirZ = sun.direction.z;
+      lastPosX = sun.position.x;
+      lastPosY = sun.position.y;
+      lastPosZ = sun.position.z;
+      lastSunShadowEnabled = sun.shadowEnabled;
+      lastSunEnabled = sunEnabled;
+      lastSceneShadowsEnabled = scene.shadowsEnabled;
+      lastSceneLightsEnabled = scene.lightsEnabled;
+      lastBias = shadow.bias;
+      lastNormalBias = shadow.normalBias;
+      shadowDirty = true;
+    }
+    if (
+      !scene.shadowsEnabled ||
+      !scene.lightsEnabled ||
+      !sun.shadowEnabled ||
+      !sunEnabled
+    )
+      return;
     // Disabled deck/roof banks aren't evaluated by Scene, but the directional
     // fit still visits the complete registered list. Keep their world bounds
     // current too, so a view switch or ship rotation cannot change precision.
-    casterTransforms.update(shadow.getShadowMap()?.renderList ?? []);
+    const map = shadow.getShadowMap();
+    const { dirty } = casterTransforms.update(map?.renderList ?? []);
+    if (dirty || shadowDirty) {
+      shadowDirty = false;
+      if (map) {
+        if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
+          map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+        map.resetRefreshCounter();
+      }
+    }
   });
   scene.onDisposeObservable.addOnce(() => {
     scene.onBeforeRenderObservable.remove(refreshCasterBounds);
     casterTransforms.dispose();
   });
   const addActor = (actors: AbstractMesh[]) => {
+    let added = false;
     for (const mesh of actors) {
       if (mesh.metadata?.glowOccluder === true) continue;
       mesh.receiveShadows = true;
       shadow.addShadowCaster(mesh);
+      added = true;
     }
+    if (added) markShadowDirty();
   };
   let structure = [...meshes];
   addActor(structure);
@@ -497,6 +570,7 @@ export function createConstructionLighting(
       for (const mesh of structure) shadow.removeShadowCaster(mesh);
       structure = [...next];
       addActor(structure);
+      markShadowDirty();
     },
     primaryLight: sun,
     globalLights: [sun, fill] as const,

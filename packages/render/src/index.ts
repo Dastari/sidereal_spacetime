@@ -16,6 +16,7 @@ import {
 } from "./static-material-freeze";
 import { createDebugVisibilityRevision } from "./debug-visibility-revision";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
+import { createLocalGlowController } from "./local-glow-controller";
 import { setMeshRole } from "./mesh-roles";
 import { legacyMeshRole, legacyCutawayFade } from "./legacy-mesh-role";
 import {
@@ -695,6 +696,12 @@ async function buildWorld(
     blurKernelSize: 24,
   });
   glow.intensity = 0.4;
+  const localGlow = createLocalGlowController(
+    glow,
+    () => debugFeatures.snapshot().glow,
+  );
+  const includeLocalGlowMesh = (mesh: AbstractMesh) => localGlow.include(mesh);
+  localGlow.sync();
   let flightEffects =
     !options.construction ||
     !options.authoredFlightEffects ||
@@ -721,13 +728,17 @@ async function buildWorld(
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
   ];
-  const refreshLocalGlow = () =>
+  const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
       ...emitters,
       ...imported.meshes,
       ...actorMeshes(),
     ]);
+    for (const mesh of flightEffects.meshes) includeLocalGlowMesh(mesh);
+    for (const mesh of emitters) includeLocalGlowMesh(mesh);
+    localGlow.sync();
+  };
   refreshLocalGlow();
   environment.setOccluders([
     ...imported.meshes,
@@ -836,8 +847,10 @@ async function buildWorld(
       setMoldedClearCoat(renderQuality.clearCoat);
       refreshMoldedFinishes(scene);
     }
-    if (debugFeatures.snapshot().glow !== renderQuality.glow)
+    if (debugFeatures.snapshot().glow !== renderQuality.glow) {
       debugFeatures.toggle("glow");
+      localGlow.sync();
+    }
     if (previous.renderScale !== renderQuality.renderScale) {
       engine.setHardwareScalingLevel(
         hardwareScalingForRenderScale(renderQuality.renderScale),
@@ -867,36 +880,36 @@ async function buildWorld(
   let combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
   /** Last pointer position (client pixels) for the EVA facing. */
   let pointerClient: { x: number; y: number } | undefined;
-  for (const mesh of combatAim.meshes) glow.addIncludedOnlyMesh(mesh);
+  for (const mesh of combatAim.meshes) includeLocalGlowMesh(mesh);
   let prefabBeamClip = prefabBinding
     ? createPrefabBeamClip(shipRoot, prefabBinding)
     : undefined;
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
-      onEffectMesh: (mesh) => glow.addIncludedOnlyMesh(mesh),
+      onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
       tracers: false,
     });
   if (crewOutfit && crew && !assetFailure) {
     const voxel = crew as Awaited<ReturnType<typeof createVoxelCrewVisual>>;
     ownEva = createEvaBodyPresentation(scene, voxel, {
-      onMeshes: (meshes) => meshes.forEach((m) => glow.addIncludedOnlyMesh(m)),
+      onMeshes: (meshes) => meshes.forEach((m) => includeLocalGlowMesh(m)),
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
-      onEffectMesh: (mesh) => glow.addIncludedOnlyMesh(mesh),
+      onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       onShot: (impact) => {
         if (impact.struck)
           for (const mesh of impactFlash.play(impact.x, impact.y, 1.3))
-            glow.addIncludedOnlyMesh(mesh as Mesh);
+            includeLocalGlowMesh(mesh);
       },
     });
   }
   // r001 weapon effects for every accepted combat action on this deck (local and remote).
   const fxPlayer = heldItem
     ? createVoxelFxPlayer(scene, shipRoot, {
-        onMesh: (mesh) => glow.addIncludedOnlyMesh(mesh as Mesh),
+        onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
       })
     : undefined;
@@ -1392,6 +1405,7 @@ async function buildWorld(
       bodies,
     });
     debugFeatures.afterFrame();
+    localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
     localLights.update(
       [
@@ -1517,6 +1531,7 @@ async function buildWorld(
       Math.min(engine.getDeltaTime() / 1000, 0.1),
       state.combat?.range ?? 60,
     );
+    localGlow.sync();
   });
   const updateFurnishings = (next: AcceptedFurnishings) => {
     debugFeatures.beforeGeometryChange();
@@ -1767,7 +1782,7 @@ async function buildWorld(
         prefabPicker ? (event) => prefabPicker?.pick(event) : undefined,
       );
       combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
-      for (const mesh of combatAim.meshes) glow.addIncludedOnlyMesh(mesh);
+      for (const mesh of combatAim.meshes) includeLocalGlowMesh(mesh);
       root.setEnabled(false);
       refreshCrewPresentation();
       invalidateStaticMaterials(scene);
@@ -1952,6 +1967,7 @@ async function buildWorld(
       debugFeatures.toggle(key);
       antialiasing.resetHistory();
       if (key === "glow") {
+        localGlow.sync();
         renderQuality = {
           ...renderQuality,
           glow: debugFeatures.snapshot().glow,
@@ -1966,6 +1982,7 @@ async function buildWorld(
       invalidateStaticMaterials(scene);
       debugFeatures.reset();
       applyRenderQuality({ ...RENDER_QUALITY_DEFAULTS });
+      localGlow.sync();
     },
     /** F3 render-cost switches (plastic, SSAO, clear coat, glow, render scale): live and saved. */
     renderQuality: () => ({ ...renderQuality }),
@@ -2025,7 +2042,7 @@ async function buildWorld(
         lastImpactSequence = impact.shotSequence;
         if (impact.kind !== "none")
           for (const mesh of impactFlash.play(impact.x, impact.y, 1.3))
-            glow.addIncludedOnlyMesh(mesh as Mesh);
+            includeLocalGlowMesh(mesh);
       }
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
@@ -2103,6 +2120,7 @@ async function buildWorld(
       ownEva = undefined;
       crewOutfit?.dispose();
       crew?.dispose();
+      localGlow.dispose();
       localGlowOcclusion.dispose();
       flightEffects.dispose();
       environment.dispose();
