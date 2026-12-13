@@ -1,6 +1,6 @@
 {
-  "bytes": 8365735,
-  "sha256": "4f724ee712b8ee1cc603b460ff8d2b2de745b5137ae53037319c14bc5a7361d1",
+  "bytes": 8395227,
+  "sha256": "666d915dcace96680dd75958ce9392c22417d98754895ac2fde4047ff9f7703d",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -919,6 +919,18 @@
       "sha256": "c71e7ffdc5e97ac988ac1541fee117840dacc7b645f22cff997ebb039939aa02",
       "triangles": 1596,
       "bytes": 150936
+    },
+    {
+      "id": "prop.props_workrooms.workbench",
+      "sha256": "754f080565a4dc55eb732024fb5d9092d9931abf91aac6d4533d7ec97ff71b49",
+      "triangles": 1996,
+      "bytes": 141524
+    },
+    {
+      "id": "prop.props_workrooms.wall_shelf_screen",
+      "sha256": "6080befd16e524c75dba0fd6dd6459816cb035dc502cc9c5c97b074bf4bdedba",
+      "triangles": 460,
+      "bytes": 38812
     },
     {
       "id": "prop.props_workrooms.utility_console",

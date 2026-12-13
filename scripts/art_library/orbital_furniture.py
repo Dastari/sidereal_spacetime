@@ -648,6 +648,92 @@ def _cargo_case(part, shell, variant):
         lid("white", 0.337 + 0.071 * i, 0.626, 0.046, 0.131, 0.974, 0.016)
 
 
+def _workbench(part):
+    """Service bench with a removable tool chest and a clear work surface."""
+    p = part.panel
+    # Recessed kick plates, paired runners and a cross-braced lower tray.
+    for x in (0.041, 1.42):
+        _slab(part, "rubber", x, 0.038, 0, 0.139, 0.615, 0.07, 0.023)
+        for y in (0.064, 0.507):
+            _slab(part, "secondary", x + 0.012, y, 0.043, 0.114, 0.115, 0.585, 0.02)
+            _slab(part, "primary", x, y - 0.012, 0.095, 0.138, 0.139, 0.356, 0.015)
+    _slab(part, "trim", 0.116, 0.105, 0.113, 1.37, 0.45, 0.059, 0.029)
+    _slab(part, "secondary", 0.15, 0.09, 0.48, 1.29, 0.514, 0.158, 0.016)
+    for y, side in ((0.604, 1), (0.09, -1)):
+        for x in (0.196, 0.803):
+            p("primary", x, 0.49, 0.6, 0.134, y, y + side * 0.034, 0.019)
+            p(
+                "dark",
+                x + 0.132,
+                0.545,
+                0.336,
+                0.05,
+                y + side * 0.032,
+                y + side * 0.042,
+                0.009,
+            )
+        p(
+            "emit_b@low",
+            0.214,
+            0.536,
+            0.068,
+            0.026,
+            y + side * 0.034,
+            y + side * 0.043,
+            0,
+        )
+    # A parts case sits on the tray with twin catches and a lift handle.
+    _slab(part, "dark", 0.211, 0.131, 0.172, 0.614, 0.406, 0.246, 0.03)
+    _slab(part, "orange", 0.202, 0.12, 0.35, 0.632, 0.428, 0.094, 0.034)
+    for x in (0.263, 0.706):
+        p("secondary", x, 0.294, 0.066, 0.105, 0.531, 0.557, 0.009)
+    p("primary", 0.399, 0.277, 0.236, 0.038, 0.532, 0.556, 0)
+    # Sacrificial cutting mat, measuring ticks and clamped corners.
+    _slab(part, "trim", 0.007, 0.007, 0.619, 1.586, 0.68, 0.064, 0.048)
+    _slab(part, "wall", 0, 0, 0.657, 1.60, 0.694, 0.052, 0.047)
+    _slab(part, "secondary", 0.196, 0.096, 0.709, 0.949, 0.483, 0.009, 0.041)
+    for i in range(16):
+        _slab(
+            part,
+            "primary",
+            0.258 + 0.054 * i,
+            0.516 if i % 5 == 0 else 0.54,
+            0.718,
+            0.008,
+            0.043 if i % 5 == 0 else 0.019,
+            0.002,
+        )
+    for x in (0.048, 1.424):
+        for y in (0.017, 0.601):
+            _slab(part, "orange", x, y, 0.704, 0.128, 0.076, 0.021, 0.018)
+            _slab(part, "dark", x + 0.042, y + 0.016, 0.725, 0.044, 0.044, 0.004, 0.012)
+    # Induction cradle and two diagnostic probes.
+    _slab(part, "dark", 1.185, 0.108, 0.709, 0.297, 0.456, 0.049, 0.024)
+    for x, slot in ((1.226, "orange"), (1.36, "primary")):
+        _slab(part, slot, x, 0.148, 0.758, 0.081, 0.173, 0.038, 0.014)
+        _slab(part, "trim", x + 0.004, 0.256, 0.791, 0.073, 0.044, 0.005)
+        _slab(part, "primary", x + 0.027, 0.32, 0.758, 0.027, 0.119, 0.025)
+        _slab(part, "trim", x + 0.014, 0.334, 0.758, 0.053, 0.032, 0.03)
+        _slab(part, "emit_a@low", x, 0.492, 0.758, 0.081, 0.021, 0.008)
+
+
+def _shelf_reader(part):
+    """One half-metre wall dock with a protected readout and two keyed cartridges."""
+    p = part.panel
+    p("trim", 0, 0, 0.5, 0.20, 0, 0.07, 0.027)
+    p("primary", 0.008, 0.014, 0.484, 0.18, 0.063, 0.085, 0.017)
+    p("dark", 0.021, 0.061, 0.26, 0.119, 0.083, 0.104, 0.012)
+    for i, length in enumerate((0.118, 0.207, 0.155)):
+        p("emit_a@low", 0.041, 0.086 + i * 0.03, length, 0.014, 0.104, 0.108, 0)
+    _slab(part, "secondary", 0.018, 0.054, 0, 0.464, 0.206, 0.043, 0.019)
+    for x, slot in ((0.304, "orange"), (0.389, "primary")):
+        _slab(part, "dark", x, 0.094, 0.043, 0.078, 0.132, 0.066, 0.012)
+        _slab(part, slot, x, 0.094, 0.109, 0.078, 0.132, 0.062, 0.012)
+        p("emit_b", x + 0.018, 0.072, 0.042, 0.013, 0.226, 0.232, 0)
+    for i in range(4):
+        _slab(part, "trim", 0.065 + 0.043 * i, 0.129, 0.043, 0.033, 0.083, 0.013)
+
+
 def _fit(part, source):
     """Fit the entire closed assembly into its original unrotated socket."""
     lower = source["bounds_min"]
@@ -762,6 +848,8 @@ def furniture(Block):
         ("workrooms.bench_case", _cargo_case, ("accent", "small")),
         ("workrooms.planter_row", _hydro, (False,)),
         ("workrooms.grow_hood", _hydro, (True,)),
+        ("workrooms.workbench", _workbench, ()),
+        ("workrooms.wall_shelf_screen", _shelf_reader, ()),
         ("workrooms.utility_console", _wing_console, ()),
         ("bridge.pilot_chair", _helm, ()),
         ("bridge.wall_console", _console, ("wall_console",)),
