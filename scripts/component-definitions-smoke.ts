@@ -122,29 +122,27 @@ export async function componentDefinitionsSmoke(
 
     // Operator upgrade targets the current catalogue (dry run: the composed target is accepted).
     const op = `x3b-upgrade-dry-${stamp}`;
-    let refusals: string[] = [];
-    try {
-      operator(
-        "operator_upgrade_prefab_ship",
-        JSON.stringify(op),
-        "true",
-        JSON.stringify(oldShip),
-        JSON.stringify(oldPin.blueprint),
-        oldPin.revision,
-        JSON.stringify("fed.s.wren"),
-        JSON.stringify(newPin.blueprint),
-      );
-      refusals = JSON.parse(
-        String(
-          sql(
-            ["summary_json"],
-            `ship_operator_operation WHERE operation_id = '${op}'`,
-          )[0]!.summary_json,
-        ),
-      ).refusals;
-    } catch (error) {
-      refusals = [String(error)];
-    }
+    // Fail on transport or signature errors. Only a recorded dry-run
+    // result can establish whether the composed blueprint was accepted.
+    operator(
+      "operator_upgrade_prefab_ship",
+      JSON.stringify(op),
+      "true",
+      JSON.stringify(oldShip),
+      JSON.stringify(oldPin.blueprint),
+      oldPin.revision,
+      JSON.stringify("fed.s.wren"),
+      JSON.stringify(newPin.blueprint),
+      "null",
+    );
+    const refusals: string[] = JSON.parse(
+      String(
+        sql(
+          ["summary_json"],
+          `ship_operator_operation WHERE operation_id = '${op}'`,
+        )[0]!.summary_json,
+      ),
+    ).refusals;
     assert(
       !refusals.some((r) =>
         /target blueprint differs|not a known upgradable pin|already has/.test(
