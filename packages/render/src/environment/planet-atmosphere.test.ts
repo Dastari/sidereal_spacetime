@@ -59,7 +59,15 @@ it("keeps the native limb on one texture-free depth-tested plane per body", () =
       );
       expect(floats.strength).toBeGreaterThan(0);
       expect(floats.strength).toBeLessThanOrEqual(1);
-      if (style === "desert") expect(floats.radius).toBeLessThan(1.02);
+      if (style === "desert") {
+        expect(floats.radius).toBeLessThan(1.02);
+        expect(floats.spread).toBeGreaterThan(0.5);
+        expect(floats.haze).toBeLessThan(0.9);
+      }
+      if (style === "toxic") {
+        expect(floats.haze).toBeGreaterThan(0.9);
+        expect(floats.spread).toBeGreaterThan(1);
+      }
       if (style === "rock") expect(floats.strength).toBeGreaterThan(0.3);
       if (style === "toxic" || style === "ice" || style === "rock")
         expect(floats.spread).toBeGreaterThan(0);

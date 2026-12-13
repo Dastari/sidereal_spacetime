@@ -95,6 +95,7 @@ it.each([
       const ids = new Set<string>();
       const shelves = new Set<string>();
       const outcrops = new Map<string, number>();
+      const peaks = new Map<string, number>();
       const shared = createHash("sha256");
       let bytes = 0;
       const buttes = new Map<string, { foot: number; summit: number }>();
@@ -161,6 +162,15 @@ it.each([
           indices.forEach((v, i) =>
             data.set(bank.positions.subarray(v * 3, v * 3 + 3), i * 3),
           );
+          if (name === "desert-r014") {
+            let peak = peaks.get(range.partId) ?? 0;
+            for (let i = 0; i < data.length; i += 3)
+              peak = Math.max(
+                peak,
+                Math.hypot(data[i], data[i + 1], data[i + 2]),
+              );
+            peaks.set(range.partId, peak);
+          }
           hash.update(data);
         }
       }
@@ -180,7 +190,16 @@ it.each([
               (size) => size === trianglesFor("broad-shelf-" + suffix),
             ),
           ).toHaveLength(3);
-        expect(triangles).toBeLessThanOrEqual([177468, 113616, 95844][lod]);
+        // Each of the three lowland faults has a short rise followed by
+        // a taller face. Both must survive every mesh simplification.
+        for (const start of [0, 6, 12]) {
+          const low = peaks.get("outcrop-" + (start + 3))!;
+          const high = peaks.get("outcrop-" + (start + 5))!;
+          expect(low).toBeGreaterThan(1.17);
+          expect(high).toBeGreaterThan(low + 0.015);
+          expect(high).toBeLessThan(1.32);
+        }
+        expect(triangles).toBeLessThanOrEqual([139070, 103814, 94508][lod]);
         // Blender split normals and seams make hard edges costlier per
         // triangle than the sphere, so test bytes independently.
         expect(bytes).toBeLessThanOrEqual([8889808, 6973504, 6354160][lod]);

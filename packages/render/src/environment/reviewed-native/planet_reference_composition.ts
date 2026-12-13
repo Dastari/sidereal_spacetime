@@ -89,20 +89,50 @@ export function composeDesertReference(
     mark(point);
     return point;
   }
+  const faults = seeded(seed ^ 0x53eb);
   for (let i = 0; !unitOnly && i < 18; i++) {
     const anchor = gap();
-    // Three mesa massifs and six broad benches replace nine identical
-    // spires. Keep three samples per site so later anchors remain stable.
-    const massif = i % 6 === 0;
-    const bench = i % 3 === 1;
-    const frame = reliefFrame(
-      anchor,
-      random() * Math.PI * 2,
-      0.8,
-      bench ? 0.026 : 0,
-    );
-    const width = random(),
+    // Reserve the original gap sites for talus at close range. Keep the six
+    // strongest lowland outcrops in three staggered pairs at every distance.
+    const angle = random() * Math.PI * 2,
+      width = random(),
       rise = random();
+    const slot = i % 6;
+    if (slot === 3 || slot === 5) {
+      const high = slot === 5;
+      const longitude =
+        phase +
+        Math.floor(i / 6) * ((2 * Math.PI) / 3) +
+        (high ? 0.436 : 0.084) +
+        0.09 * faults();
+      const site = unit([
+        Math.cos(longitude),
+        -0.116 + 0.13 * faults(),
+        Math.sin(longitude),
+      ]);
+      emit("tower-group", "outcrop-" + i, {
+        frame: reliefFrame(
+          site,
+          (faults() - 0.5) * 0.88,
+          high ? 0.806 : 0.921,
+          0.023,
+        ),
+        scale: (high ? 0.352 : 0.321) + 0.072 * width,
+        height: (high ? 0.347 : 0.251) + 0.067 * rise,
+        offset: [0, 0, -0.009],
+      });
+      if (lod === 0)
+        emit("tiny-rock-group", "talus-" + i, {
+          frame: reliefFrame(anchor, angle),
+          scale: 0.18,
+          height: 0.194,
+          offset: [0, 0, -0.006],
+        });
+      continue;
+    }
+    const massif = slot === 0;
+    const bench = i % 3 === 1;
+    const frame = reliefFrame(anchor, angle, 0.8, bench ? 0.026 : 0);
     const rock = massif
       ? mesa[i / 6]
       : bench
@@ -124,7 +154,7 @@ export function composeDesertReference(
           : 0.085 + 0.138 * rise,
       offset: [0, 0, -0.01],
     });
-    if (i % (lod === 2 ? 6 : 3) === 0)
+    if (massif)
       emit("tiny-rock-group", "talus-" + i, {
         frame,
         scale: 0.115,
@@ -164,12 +194,12 @@ export function composeDesertReference(
       emit(shelf, "shelf-" + i, {
         frame,
         scale,
-        height: 0.49 + 0.08 * basin(),
+        height: (i < 8 ? 0.63 : 0.49) + 0.12 * basin(),
         offset: [0, 0, -0.004],
       });
     }
     if (lod === 0)
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 19; i++) {
         const frame = reliefFrame(gap(), basin() * Math.PI * 2);
         emit("tiny-rock-group", "bank-" + i, {
           frame,
