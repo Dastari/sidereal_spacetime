@@ -13,6 +13,10 @@ import type {
 import type { LocalTemplate } from "./ship-view";
 import { drawEmblemMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
+import {
+  instrumentCoordinates,
+  InstrumentMotion,
+} from "./orbital-instrument-motion";
 import { drawInstrument } from "./orbital-instrument-art";
 import { printAtlas, printVertices, type Transfer } from "./orbital-print";
 
@@ -86,11 +90,33 @@ function draw(
     ctx.fillStyle = "#20223c";
     ctx.fillRect(0, 0, W, H);
     if (p.type === "medbay") {
-      ctx.fillStyle = "#e3edf9";
-      ctx.fillRect(12, 6, 232, 116);
-      ctx.fillStyle = "#ff1246";
-      ctx.fillRect(102, 26, 52, 76);
-      ctx.fillRect(42, 53, 172, 22);
+      const plate = ctx.createLinearGradient(0, 0, 32, 128);
+      plate.addColorStop(0, "#fffaff");
+      plate.addColorStop(0.64, "#b8b9ce");
+      plate.addColorStop(1, "#8b91a6");
+      ctx.fillStyle = plate;
+      ctx.fillRect(6, 3, 244, 120);
+      ctx.fillStyle = "#daddef";
+      ctx.fillRect(17, 9, 222, 106);
+      for (const x of [27, 220])
+        for (const y of [14, 105]) {
+          ctx.fillStyle = "#60627c";
+          ctx.fillRect(x, y, 10, 4);
+          ctx.fillStyle = "#fbffff";
+          ctx.fillRect(x, y + 4, 10, 1);
+        }
+      for (const [dy, ink] of [
+        [4, "#8e2044"],
+        [0, "#ff1548"],
+      ] as const) {
+        ctx.fillStyle = ink;
+        ctx.fillRect(102, 24 + dy, 52, 76);
+        ctx.fillRect(42, 51 + dy, 172, 22);
+      }
+      ctx.fillStyle = "#ff8396";
+      ctx.fillRect(103, 24, 50, 2);
+      ctx.fillRect(44, 51, 58, 2);
+      ctx.fillRect(154, 51, 58, 2);
     } else {
       const wash = ctx.createLinearGradient(0, 0, W, H);
       wash.addColorStop(0, "#20115c");
@@ -189,7 +215,9 @@ export function attachPrints(
   );
   tex.hasAlpha = true;
   tex.anisotropicFilteringLevel = 4;
-  const material = new StandardMaterial("Orbital/print", scene);
+  const faces = instrumentCoordinates(prints);
+  const material = new StandardMaterial("Orbital/print", scene, !!faces);
+  const motion = faces && new InstrumentMotion(material);
   material.disableLighting = true;
   material.diffuseColor = Color3.Black();
   material.specularColor = Color3.Black();
@@ -227,9 +255,11 @@ export function attachPrints(
     return [l, b, r, b, r, t, l, t];
   });
   vd.applyToMesh(mesh);
+  if (faces) mesh.setVerticesData("instrumentFace", faces, false, 4);
   let active: ShipThemeId | undefined;
   return {
     triangles: 2 * prints.length,
+    motion,
     paint(theme: ShipThemeId) {
       if (theme === active) return;
       const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;

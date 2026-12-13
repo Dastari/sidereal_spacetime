@@ -7,6 +7,7 @@ const phosphor: Record<Instrument, [string, string]> = {
   adapter: ["#666382", "#aaa8b8"],
   course: ["#3cadff", "#aeffff"],
   scanner: ["#497fff", "#83ffff"],
+  patient: ["#3285ee", "#8dfffe"],
   pulse: ["#1dd8dd", "#6ffff2"],
   garden: ["#18d69f", "#90ff95"],
   manifest: ["#e0942e", "#fff28d"],
@@ -155,7 +156,7 @@ export function drawInstrument(
       ring(24, lit, 2);
       line(lit, 2, 16, 64, 112, 64);
       line(lit, 2, 64, 16, 64, 104);
-      line(white, 5, 64, 64, 87, 31);
+      fill(white, 60, 60, 8, 8);
       fill("#ffb742", 38, 67, 11, 11);
       fill(white, 77, 48, 10, 10);
       fill(lit, 69, 85, 7, 7);
@@ -167,6 +168,30 @@ export function drawInstrument(
       line(lit, 5, 92, 64, 118, 64);
       line(white, 9, 42, 78, 64, 41, 86, 78, 64, 68, 42, 78);
       fill("#ffc04b", 60, 83, 9, 8);
+      break;
+    case "patient":
+      // Cabin diagnostic, entirely schematic. Brackets frame the scan area.
+      for (const side of [-1, 1]) {
+        const x = 64 + side * 42;
+        for (const y of [23, 105])
+          line(lit, 4, x - side * 14, y, x, y, x, y + (y === 23 ? 12 : -12));
+        fill(lit, 64 + (side < 0 ? -14 : 4), 72, 10, 30);
+        line(
+          lit,
+          8,
+          64 + side * 13,
+          46,
+          64 + side * 23,
+          50,
+          64 + side * 28,
+          74,
+        );
+      }
+      fill(lit, 54, 19, 20, 19);
+      fill(lit, 50, 43, 28, 32);
+      fill(white, 63, 23, 11, 5);
+      fill("#114383", 54, 52, 20, 5);
+      fill("#114383", 54, 61, 20, 5);
       break;
     case "pulse":
       fill(white, 51, 23, 25, 52);

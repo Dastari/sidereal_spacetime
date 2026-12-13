@@ -49,6 +49,7 @@ export function printVertices(d: Transfer, origin: readonly [number, number]) {
 type Rail = Pick<Transfer, "nx" | "ny" | "x" | "y" | "z"> & {
   inset: number;
   displayHeight?: number;
+  low: boolean;
   room: string;
 };
 const railId = (r: Rail, i = 0) =>
@@ -82,6 +83,7 @@ export function orbitalPrints(
       )
     : [];
   const rails = new Map<string, Rail>();
+  const lowBezels: Rail[] = [];
   const prints: Transfer[] = [];
   for (const row of plan.instances) {
     if ((row.view !== "both" && row.view !== view) || row.verticalProfile)
@@ -125,7 +127,15 @@ export function orbitalPrints(
           height: badge ? Math.min(1.29, c[2] * 0.41) : 0.23,
         });
     }
-    if (!signs || c[2] < 1.5 || (belt && row.region !== deck.volume)) continue;
+    // Short C partitions retain their authored bezel. They cannot carry a
+    // header or extend a neighbouring full-height run.
+    const low = c[2] < 1.5;
+    if (
+      !signs ||
+      (low && (row.piece !== "wall.straight.c" || c[2] < 1)) ||
+      (belt && row.region !== deck.volume)
+    )
+      continue;
     for (const s of belt ? [-1] : [-1, 1]) {
       for (let i = 0; i < Math.floor(length); i++) {
         const shift =
@@ -162,6 +172,7 @@ export function orbitalPrints(
         if (!room) continue;
         const rail = {
           room,
+          low,
           x,
           y,
           z: c[3] + c[2],
@@ -172,7 +183,8 @@ export function orbitalPrints(
             row.piece === "wall.straight.c" && length === 1 ? c[2] : undefined,
           inset: belt ? 0.254 : 0.13 * Math.hypot(a[1], b[1]),
         };
-        rails.set(railId(rail), rail);
+        if (low) lowBezels.push(rail);
+        else rails.set(railId(rail), rail);
       }
     }
   }
@@ -187,7 +199,7 @@ export function orbitalPrints(
   const panels: (Transfer & { room: string })[] = [];
   const posters = new Map<string, { score: number; print: Transfer }>();
   const best = new Map<string, { score: number; print: Transfer }>();
-  for (const r of rails.values()) {
+  for (const r of [...rails.values(), ...lowBezels]) {
     const room = rooms.get(r.room);
     const { x, y, nx, ny, inset } = r;
     const turn = nx === 1 ? 0 : ny === 1 ? 1 : nx === -1 ? 2 : 3;
@@ -216,7 +228,8 @@ export function orbitalPrints(
         ? "adapter"
         : panelInstrument(
             type,
-            ((Math.floor(x + y) + (nx < 0 || ny < 0 ? 1 : 0)) & 1) === 0,
+            !r.low &&
+              ((Math.floor(x + y) + (nx < 0 || ny < 0 ? 1 : 0)) & 1) === 0,
           );
       if (art)
         panels.push({
@@ -232,6 +245,7 @@ export function orbitalPrints(
           height: (r.displayHeight * 0.68) / 1.75,
         });
     }
+    if (r.low) continue;
     if (room?.type === "lounge" || room?.type === "medbay") {
       const score = 4 * ny + nx + (rails.has(railId(r, -1)) ? 1 : 0);
       if (score > (posters.get(r.room)?.score ?? -Infinity) && vacant) {
@@ -311,6 +325,8 @@ export function orbitalPrints(
     const faces = consoleInstruments(row, room, type, mounts.get(row.object));
     if (prints.length + faces.length <= 64) prints.push(...faces);
   }
+  // Prioritise diagnostics at treatment bays when a dense ship reaches the cap.
+  panels.sort((a, b) => Number(b.art === "pulse") - Number(a.art === "pulse"));
   for (const panel of panels) {
     if (prints.length >= 64) break;
     const poster = posters.get(panel.room)?.print;

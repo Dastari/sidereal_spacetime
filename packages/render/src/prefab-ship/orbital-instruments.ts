@@ -2,13 +2,14 @@ import type { RoomTypeId } from "@sidereal/content/construction-grammar";
 import type { Transfer } from "./orbital-print";
 import type { AuthoredInstanceInput } from "./wayfarer-authored-study";
 
-// Fixed instrument art only. No readings, interaction targets or simulated state.
+// Decorative motifs only. No readings, interaction targets or simulated state.
 export type Instrument =
   | "chart"
   | "adapter"
   | "course"
   | "scanner"
   | "capacitor"
+  | "patient"
   | "pulse"
   | "manifest"
   | "security"
@@ -67,6 +68,9 @@ const sockets: Record<
     0.4375, -0.1995, 0.925, 0.675, 0.23, 0.1784,
   ],
   "prop.props_quarters.desk_set": [-0.206, -0.2219, 1.16, 0.699, 0.35, 0],
+  "medical.infusion": [0, 0.174, 0.253, 0.372, 0.284, 0],
+  // Cover the trace bank but leave the top activity lamps exposed.
+  "prop.props_lounge.wall_screen_tall": [0, 0.145, 0.462, 0.512, 0.65, 0],
   "prop.props_walls.walls_qa_terminal": [0, 0.0365, 1.007, 0.241, 0.279, 0],
 };
 export type InstrumentObject = Pick<AuthoredInstanceInput, "object"> &
@@ -102,6 +106,8 @@ export function consoleInstruments(
     height: h * scale,
     slope,
   });
+
+  if (row.piece === "medical.infusion") return [panel("patient", x)];
   if (row.piece?.startsWith("prop.props_bridge.wall_console")) {
     const low = row.piece.endsWith("_low");
     return [

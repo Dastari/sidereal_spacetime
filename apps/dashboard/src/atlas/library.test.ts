@@ -11,6 +11,11 @@ it("covers every kit pin once and separates published, local and planned rows", 
     manifest.pieces.map((p) => p.id).sort(),
   );
   const source = { files: new Map() };
+  expect(entries.find((e) => e.kitId === "medical.infusion")).toMatchObject({
+    group: "Interiors",
+    category: "Medical equipment",
+    path: null,
+  });
   expect(
     entries.filter((r) => available(r, source) === "Published"),
   ).toHaveLength(3193);

@@ -73,6 +73,12 @@ export function installedFurnishings(
       d / (max[1] - min[1]),
       headroom / (max[2] - min[2]),
     );
+    // Let the wall pass see actual clearance above known furnishings. This
+    // copy is only an input to dressing. Unknown items keep full clearance.
+    if (id && piece.id === id)
+      reservations[reservations.length - 1].heightTexels = Math.ceil(
+        ((max[2] - min[2]) * scale) / TEXEL,
+      );
     const x = ((min[0] + max[0]) * scale) / 2,
       y = ((min[1] + max[1]) * scale) / 2;
     rows.push({

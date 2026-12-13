@@ -1,6 +1,6 @@
 {
-  "bytes": 8353704,
-  "sha256": "ff8552ba0d53ebfb4244e12f158cdaaa54d375db35b78d8c5a06ba9f70952389",
+  "bytes": 8365735,
+  "sha256": "4f724ee712b8ee1cc603b460ff8d2b2de745b5137ae53037319c14bc5a7361d1",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -955,6 +955,12 @@
       "sha256": "d0bd006d4e5c24e7370a8d355136b9661a321ad4609cdb93fbcc7413a3b6ec4f",
       "triangles": 1008,
       "bytes": 74000
+    },
+    {
+      "id": "medical.infusion",
+      "sha256": "940ffcd7da21b74139855b958c476bfe10445d1b4b06679611bf6818105c2a65",
+      "triangles": 800,
+      "bytes": 66544
     },
     {
       "id": "dorsal.ridge",

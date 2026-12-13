@@ -89,3 +89,26 @@ it("filters by deck and reserves unrecognized designs without loading arbitrary 
     upper.rows[0].matrix[2][3] - projected.rows[0].matrix[2][3],
   ).toBeCloseTo(G.deck.pitchTexels * TEXEL);
 });
+
+it("keeps dressing reservations above the fitted bed and below the infusion rail", () => {
+  const { rows, reservations } = installedFurnishings(
+    doc,
+    [
+      {
+        ...item,
+        objectId: "shipyard.equipment.medical-bed",
+        x: 5.5,
+        y: 0.86,
+        footprintM: [2.125, 1.125],
+      },
+    ],
+    pieces,
+    0,
+  );
+  const bed = pieces.get(rows[0].piece)!;
+  const reserved = reservations[0].heightTexels * TEXEL;
+  expect(reserved).toBeGreaterThanOrEqual(
+    (bed.boundsMax[2] - bed.boundsMin[2]) * rows[0].matrix[2][2],
+  );
+  expect(reserved).toBeLessThan(0.9);
+});

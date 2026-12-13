@@ -71,6 +71,7 @@ type Slot = {
   depth: number;
   key: string;
   rank: number;
+  bedside: boolean;
   seed: number;
 };
 
@@ -122,13 +123,27 @@ export function orbitalWalls(
       Math.max(a[0], b[0]) + 0.15,
       Math.max(a[1], b[1]) + 0.15,
     ]);
-  for (const { placement: p } of dressed.components)
-    if (p.mount.attach !== "top") blocked.push(p.rect);
+  const tall: Rect[] = [];
+  for (const { placement: p } of dressed.components) {
+    if (p.mount.attach === "top") continue;
+    blocked.push(p.rect);
+    if (p.mount.attach === "interior" && p.z[1] * TEXEL > 1.2)
+      tall.push(p.rect);
+  }
+  const beds = new Map<string, Rect[]>();
   for (const {
     at: [x, y],
     size: [w, d],
-  } of dressed.objects)
-    blocked.push([x, y, x + w, y + d]);
+    heightTexels,
+    designId,
+    room,
+  } of dressed.objects) {
+    const rect: Rect = [x, y, x + w, y + d];
+    blocked.push(rect);
+    if (heightTexels * TEXEL > 1) tall.push(rect);
+    if (designId === "shipyard.equipment.medical-bed" && heightTexels <= 14)
+      beds.set(room, [...(beds.get(room) ?? []), rect]);
+  }
   for (const button of doc.logic?.devices ?? [])
     if (button.kind === "button" && button.at) {
       const [x, y] = button.at;
@@ -160,7 +175,29 @@ export function orbitalWalls(
         (s) => floors.get(`${cx + s * ny},${cy + s * nx}`) === room,
       );
       const key = `wall:${room}:${x},${y}:${turn}`;
+      // Reserve the rail above the long side of a treatment bed. Its
+      // lower extent clears the full 14-texel bed even in a short cabin.
+      const bedside =
+        palette.type === "medbay" &&
+        straight &&
+        pieces.has("medical.infusion") &&
+        !!beds
+          .get(room)
+          ?.some(([l, t, r, b]) =>
+            nx
+              ? b - t > r - l &&
+                y >= t + 0.425 &&
+                y <= b - 0.425 &&
+                x + nx * 0.55 >= l &&
+                x + nx * 0.55 <= r
+              : r - l > b - t &&
+                x >= l + 0.425 &&
+                x <= r - 0.425 &&
+                y + ny * 0.55 >= t &&
+                y + ny * 0.55 <= b,
+          );
       candidates.push({
+        bedside,
         room,
         type: palette.type,
         seed: palette.seed,
@@ -183,7 +220,9 @@ export function orbitalWalls(
       .filter((r) => typeof r.dressingSeed === "number")
       .map((r) => r.id),
   );
-  candidates.sort((a, b) => a.rank - b.rank);
+  candidates.sort(
+    (a, b) => Number(b.bedside) - Number(a.bedside) || a.rank - b.rank,
+  );
   const ordinals = new Map<string, number>();
   const ranked = candidates.map((slot) => {
     const index = ordinals.get(slot.room) ?? 0;
@@ -212,7 +251,25 @@ export function orbitalWalls(
     const w = (nx ? depth : width) / 2 + 0.025,
       h = (ny ? depth : width) / 2 + 0.025;
     const rect: Rect = [sx - w, sy - h, sx + w, sy + h];
-    if (blocked.some((r) => planRectsOverlap(r, rect))) continue;
+    if (
+      blocked.some(
+        (r) =>
+          planRectsOverlap(r, rect) &&
+          !(slot.bedside && beds.get(room)?.includes(r)),
+      )
+    )
+      continue;
+    // An otherwise clear mounting plate can sit directly behind the upper
+    // bunk or a locker. Require enough room to see and reach its face.
+    const probeX = x + nx * (inset + 0.38),
+      probeY = y + ny * (inset + 0.38);
+    const reach: Rect = [
+      probeX - 0.33,
+      probeY - 0.33,
+      probeX + 0.33,
+      probeY + 0.33,
+    ];
+    if (tall.some((r) => planRectsOverlap(r, reach))) continue;
     const pool = palettes[type];
     const start =
       previous.length === 0 && type !== "corridor"
@@ -225,8 +282,15 @@ export function orbitalWalls(
       .filter(
         (p): p is AuthoredStudyPiece => !!p && triangles + p.triangles <= 48000,
       );
-    const piece = choices.find((p) => !previous.includes(p.id));
-    if (!piece) continue;
+    const piece = slot.bedside
+      ? pieces.get("medical.infusion")
+      : choices.find((p) => !previous.includes(p.id));
+    if (
+      !piece ||
+      previous.includes(piece.id) ||
+      triangles + piece.triangles > 48000
+    )
+      continue;
     const size: [number, number] = nx ? [depth, width] : [width, depth];
     // Keep the crown free for the room sign even on the lower partition kit.
     const outside = inset === G.deck.exteriorWallTexels * TEXEL;
@@ -245,7 +309,8 @@ export function orbitalWalls(
     matrix[0][3] += nx * (inset + actualDepth / 2);
     matrix[1][3] += ny * (inset + actualDepth / 2);
     matrix[2][3] +=
-      G.deck.floorTopTexels * TEXEL + (outside ? 0.86 : 0.74) - height / 2;
+      G.deck.floorTopTexels * TEXEL +
+      (slot.bedside ? 0.9 : (outside ? 0.86 : 0.74) - height / 2);
     out.push({
       object: key,
       piece: piece.id,

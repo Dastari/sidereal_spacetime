@@ -703,6 +703,35 @@ def passage(Block, sealed):
     return part
 
 
+def infusion(Block):
+    """One overhead treatment rail, in metres. +Y looks into the cabin."""
+    part = Block("medical.infusion")
+    p = part.panel
+    # Aluminium track and two quick-release clamps in a one-metre lining.
+    p("trim", -0.425, 0.075, 0.85, 0.33, 0, 0.054, 0.024)
+    for z in (0.08, 0.344):
+        p("metal", -0.405, z, 0.81, 0.044, 0.05, 0.079, 0)
+    for x in (-0.406, 0.306):
+        p("primary", x, 0.031, 0.10, 0.414, 0.05, 0.107, 0.015)
+        p("accent", x + 0.016, 0.364, 0.068, 0.045, 0.103, 0.114, 0)
+    # A recessed diagnostic display flanked by two backlit fluid cartridges.
+    p("primary", -0.237, 0.037, 0.474, 0.414, 0.048, 0.148, 0.041)
+    p("trim", -0.206, 0.087, 0.412, 0.335, 0.143, 0.168, 0.016)
+    p("dark", -0.193, 0.104, 0.386, 0.298, 0.166, 0.174, 0)
+    for i in range(4):
+        p("trace." + str(i), -0.142 + i * 0.074, 0.061, 0.052, 0.016, 0.145, 0.154, 0)
+    for i, x in enumerate((-0.308, 0.308)):
+        p("secondary", x - 0.066, 0.061, 0.132, 0.345, 0.085, 0.141, 0.018)
+        p("metal", x - 0.016, 0, 0.032, 0.184, 0.122, 0.153, 0)
+        p("primary", x - 0.052, 0.139, 0.104, 0.218, 0.13, 0.179, 0.019)
+        p("emit_b@low" if i else "emit_a@low", x - 0.036, 0.159, 0.072, 0.129, 0.175, 0.185, 0)
+        for z in (0.103, 0.325):
+            p("trim", x - 0.053, z, 0.106, 0.038, 0.126, 0.194, 0.008)
+        for j in range(3):
+            p("metal", x - 0.037, 0.18 + j * 0.036, 0.026, 0.008, 0.183, 0.188, 0)
+    return part
+
+
 def furniture(Block):
     path = (
         Path(__file__).resolve().parents[2]
@@ -742,4 +771,4 @@ def furniture(Block):
         build(part, *args)
         _fit(part, sources[part.name])
         parts.append(part)
-    return parts + [passage(Block, False), passage(Block, True)]
+    return parts + [passage(Block, False), passage(Block, True), infusion(Block)]

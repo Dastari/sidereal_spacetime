@@ -511,6 +511,8 @@ def export(part, folder):
         source = dict(
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)], triangles=16000
         )
+    if part.name == "medical.infusion":
+        source = dict(boundsMin=[-0.425, 0, 0], boundsMax=[0.425, 0.194, 0.451], triangles=801)
     if part.name in ("access.passage", "access.seal"):
         source = dict(boundsMin=[0, 0, 0], boundsMax=[2, 0.375, 1.5625], triangles=1200)
     if part.name.startswith("dorsal."):

@@ -36,6 +36,7 @@ const local: Entry[] = pins.pieces
   .map((p) => {
     const [type, kind] = p.id.split(".");
     const category = {
+      medical: "Medical equipment",
       marking: "Floor markings",
       bow: "Bow tiles",
       upper: "Superstructure",
@@ -54,7 +55,9 @@ const local: Entry[] = pins.pieces
       kitId: p.id,
       materials: [],
       path: null,
-      group: ["prop", "marking"].includes(type) ? "Interiors" : "Structure",
+      group: ["prop", "marking", "medical"].includes(type)
+        ? "Interiors"
+        : "Structure",
       category: category[0].toUpperCase() + category.slice(1),
       name: label[0].toUpperCase() + label.slice(1),
     };

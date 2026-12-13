@@ -255,3 +255,19 @@ it("packs small instruments into unused sign space at full room-label resolution
       }
   }
 });
+
+it("fits short C glass without extending the room header or poster", () => {
+  const p = plan();
+  p.instances = p.instances.filter(
+    (r) => r.piece === "wall.straight.c" && r.matrix[2][2] < 1.5,
+  );
+  const prints = orbitalPrints(doc, p, "deck", () => 1);
+  expect(prints.length).toBeGreaterThan(0);
+  expect(
+    prints.every((m) => !m.text && m.height < 0.59 && m.width === 0.625),
+  ).toBe(true);
+  const face = prints.find((m) => m.room === "med" && m.x === 4.13)!;
+  expect(face.art).toBe("pulse");
+  expect(face.width / face.height).toBeGreaterThan(1.3);
+  expect(face.z + face.height / 2).toBeLessThan(1.1 + 0.1875);
+});

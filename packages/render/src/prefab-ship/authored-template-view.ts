@@ -140,6 +140,18 @@ export async function buildAuthoredTemplateView(
       { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
     ]),
   );
+  const infusion = review?.pieces.get("medical.infusion");
+  if (infusion)
+    propMap.set("medical.infusion", {
+      id: "medical.infusion",
+      file: "medical.infusion.glb",
+      frame: "piece-local",
+      boundsMin: [-0.425, 0, 0],
+      boundsMax: [0.425, 0.194, 0.451],
+      triangles: infusion.triangles,
+      sha256: infusion.sha256,
+      materials: [],
+    });
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
     : authoredTemplatePropulsion(dressed, propMap, options.catalog);
@@ -313,13 +325,16 @@ export async function buildAuthoredTemplateView(
     ...kit.pieces.map(
       (p) => [p.id, { ...p, base: AUTHORED_TEMPLATE_KIT_BASE }] as const,
     ),
-    ...props.pieces.map((p) => [p.id, { ...p, base: PROP_BASE }] as const),
+    ...Array.from(
+      propMap.values(),
+      (p) => [p.id, { ...p, base: PROP_BASE }] as const,
+    ),
     ...propulsion.pieces.map((p) => [p.id, p] as const),
   ]);
   // Only replace known structural sources. Keep the same frames, clipping, roles and
   // placement plan. importAuthoredSource checks the bytes against the replacement pin.
   const local = new Map<string, Uint8Array>();
-  for (const piece of [...kit.pieces, ...props.pieces]) {
+  for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = options.localTemplate?.pieces.get(piece.id);
     if (!replacement) continue;
     source.set(piece.id, {
@@ -687,14 +702,15 @@ export async function buildAuthoredTemplateView(
             tag,
             review.playback,
           );
-        const motion =
-          review &&
-          machineryMotion(loaded.meshes, review.playback ?? playback());
+        const controls = review?.playback ?? playback();
+        const motion = review && machineryMotion(loaded.meshes, controls);
         const observer =
-          motion &&
+          (motion || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
-            if (parent.isEnabled())
-              motion(scene.getEngine().getDeltaTime() / 1000);
+            if (!parent.isEnabled()) return;
+            const dt = scene.getEngine().getDeltaTime() / 1000;
+            motion?.(dt);
+            prints?.motion?.advance(dt, controls);
           });
         banks.push({
           prints,
