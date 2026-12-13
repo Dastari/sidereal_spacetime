@@ -1,3 +1,4 @@
+import { nativeGroves } from "./native-groves";
 import { globeAnchor, seeded, unit } from "./native_reference_assembly";
 import { reliefAssembly, reliefFrame } from "./native-relief";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
@@ -22,23 +23,7 @@ export function composeTemperateReference(
     ["ground-sphere", "ground-sphere-medium", "ground-sphere-low"][lod],
     "ground",
   );
-  // These anchors are on the matching Blender terraces in local units.
-  const grovePlan = [
-    [-0.89, 0.06, 0.1],
-    [-0.65, 0.12, 0.1],
-    [-0.76, 0.31, 0.1],
-    [-0.61, -0.09, 0.1],
-    [-0.95, -0.1, 0.1],
-    [0.03, 0.32, 0.16],
-    [0.21, 0.39, 0.16],
-    [0.28, 0.18, 0.16],
-    [0.03, 0.51, 0.16],
-    [0.74, -0.13, 0.07],
-    [0.92, -0.19, 0.07],
-    [0.75, -0.34, 0.07],
-    [-0.33, -0.38, 0],
-    [0.43, -0.37, 0],
-  ];
+  const groves = nativeGroves(kit);
 
   for (let i = 0; i < (diagnostic ? 1 : 14); i++) {
     const anchor = diagnostic
@@ -55,27 +40,27 @@ export function composeTemperateReference(
     const height = diagnostic
       ? scale
       : scale * [1.27, 1.02, 1.35, 1.22, 1.04][i % 5];
-    emit(
-      ["continent-a", "continent-b", "continent-c"][i % 3],
-      "continent-" + i,
-      { frame, scale, height },
+    const island = ["continent-a", "continent-b", "continent-c"][i % 3];
+    emit(island, "continent-" + i, { frame, scale, height });
+    // Retain the original 14 spin/height pairs in the geography stream.
+    // Vegetation has its own seed so rejection never shifts a later island.
+    for (let n = 0; n < 28; n++) random();
+    if (bankGroup === "lod") continue;
+    const plants = groves(
+      island,
+      seeded(seed ^ Math.imul(i + 1, 0x6d2b79f5)),
+      19,
+      true,
     );
-    const plateau = [0.22, 0.27, 0.19][i % 3];
-    for (let g = 0; g < grovePlan.length; g++) {
-      const [gx, gy, raised] = grovePlan[g];
-      const size = 0.07 + [0.015, 0.027, 0, 0.02, 0.01][(g + i) % 5];
-      const spin = random() * Math.PI * 2;
-      emit(
-        g % 4 === 3 || g === 2 ? "small-grove" : "tree-grove",
-        "forest-" + i + "-" + g,
-        {
-          frame,
-          scale: size * 1.25,
-          height: size * (0.96 + random() * 0.47),
-          offset: [gx * scale, gy * scale, (plateau + raised) * height],
-          spin,
-        },
-      );
+    for (const [g, plant] of plants.entries()) {
+      const [x, y, z] = plant.centre;
+      emit(plant.name, "forest-" + i + "-" + g, {
+        frame,
+        scale: plant.scale * scale,
+        height: plant.height * scale,
+        spin: plant.spin,
+        offset: [x * scale, y * scale, z * height],
+      });
     }
   }
   return finish();

@@ -33,7 +33,22 @@ it.each(["temperate", "ocean"] as const)(
       style,
     );
     expect(clouds.ranges).toHaveLength(10);
-    expect(clouds.indices.length / 3).toBeLessThanOrEqual(17064);
+    expect(clouds.indices.length / 3).toBeLessThanOrEqual(
+      style === "ocean" ? 16416 : 17064,
+    );
+    let low = Infinity,
+      high = 0;
+    for (let i = 0; i < clouds.positions.length; i += 3) {
+      const radius = Math.hypot(
+        clouds.positions[i],
+        clouds.positions[i + 1],
+        clouds.positions[i + 2],
+      );
+      low = Math.min(radius, low);
+      high = Math.max(radius, high);
+    }
+    expect(low).toBeGreaterThan(1.02);
+    expect(high).toBeLessThan(1.33);
     const centres = clouds.ranges.map(({ firstTriangle, triangleCount }) => {
       const centre: Vec = [0, 0, 0];
       for (
@@ -130,3 +145,33 @@ it("cools downward cloud facets without tinting the tops or changing alpha", () 
   expect(colours[1]).toBeLessThan(colours[2]);
   expect(Array.from(colours.slice(3))).toEqual([1, 1, 1, 1, 1]);
 });
+
+it.each(["temperate", "ocean"] as const)(
+  "keeps the tightened %s bevels outward-facing across all cloud variants",
+  (style) => {
+    // In cloud-r002 every disconnected Blender puff is a contiguous run
+    // of 108 faces. A collapsed or folded bevel invalidates its face normals.
+    const components = 108 * 3 * 3;
+    const [{ positions, normals }] = composeNativeClouds(
+      kit,
+      348113,
+      1,
+      0,
+      style,
+    );
+    expect(positions.length % components).toBe(0);
+    let minimum = Infinity;
+    for (let start = 0; start < positions.length; start += components) {
+      const centre = [0, 0, 0];
+      for (let j = 0; j < components; j++)
+        centre[j % 3] += positions[start + j] / (components / 3);
+      for (let i = start; i < start + components; i += 9) {
+        let distance = 0;
+        for (let a = 0; a < 3; a++)
+          distance += normals[i + a] * (positions[i + a] - centre[a]);
+        minimum = Math.min(minimum, distance);
+      }
+    }
+    expect(minimum).toBeGreaterThan(0);
+  },
+);

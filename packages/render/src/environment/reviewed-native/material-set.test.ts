@@ -114,3 +114,31 @@ test("planet facet daylight leaves shared moon role names alone", async () => {
   scene.dispose();
   engine.dispose();
 });
+
+test("only cloud banks get diffuse sky light, without another texture or scene light", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const role = {
+    name: "cloud-white",
+    linearColor: [0.86, 0.91, 1],
+    roughness: 0.94,
+  };
+  for (const layout of ["cloud-banks", "other-weather"]) {
+    const set = await createReviewedMaterialSet(scene, {
+      header: { layout: "temperate-native-continents", materials: [] },
+      weatherHeader: { layout, materials: [role] },
+      textureBaseURL: "/assets/",
+    });
+    const weather = set.weather!;
+    expect(weather.emissiveColor.asArray()).toEqual(
+      layout === "cloud-banks" ? [0.15, 0.14, 0.31] : [0, 0, 0],
+    );
+    expect(weather.albedoColor.asArray()).toEqual(role.linearColor);
+    expect(weather.getActiveTextures()).toHaveLength(0);
+    expect(scene.lights).toHaveLength(0);
+    set.dispose();
+    expect(scene.materials).toHaveLength(0);
+  }
+  scene.dispose();
+  engine.dispose();
+});

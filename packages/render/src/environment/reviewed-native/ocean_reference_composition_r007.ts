@@ -1,3 +1,4 @@
+import { nativeGroves } from "./native-groves";
 import {
   globeAnchor,
   seeded,
@@ -22,25 +23,26 @@ export function composeOceanReference(
     "ground",
   );
   const anchors: Vec[] = [];
+  const groves = nativeGroves(kit);
   const layouts = [
-    { name: "steep-island", scale: 0.25, height: 0.325 },
-    { name: "archipelago", scale: 0.25, height: 0.28 },
-    { name: "long-island", scale: 0.27, height: 0.23 },
-    { name: "archipelago", scale: 0.23, height: 0.28 },
-    { name: "steep-island", scale: 0.24, height: 0.325 },
-    { name: "lagoon-atoll", scale: 0.18, height: 0 },
-    { name: "steep-island", scale: 0.27, height: 0.325 },
-    { name: "long-island", scale: 0.22, height: 0.23 },
-    { name: "archipelago", scale: 0.25, height: 0.28 },
-    { name: "steep-island", scale: 0.25, height: 0.325 },
-    { name: "steep-island", scale: 0.25, height: 0.325 },
-    { name: "long-island", scale: 0.25, height: 0.23 },
-    { name: "steep-island", scale: 0.21, height: 0.325 },
-    { name: "long-island", scale: 0.16, height: 0.23 },
-    { name: "steep-island", scale: 0.24, height: 0.325 },
-    { name: "long-island", scale: 0.22, height: 0.23 },
-    { name: "steep-island", scale: 0.18, height: 0.325 },
-    { name: "steep-island", scale: 0.22, height: 0.325 },
+    { name: "steep-island", scale: 0.25, count: 3 },
+    { name: "archipelago", scale: 0.25, count: 4 },
+    { name: "long-island", scale: 0.27, count: 2 },
+    { name: "archipelago", scale: 0.23, count: 4 },
+    { name: "steep-island", scale: 0.24, count: 3 },
+    { name: "lagoon-atoll", scale: 0.18, count: 0 },
+    { name: "steep-island", scale: 0.27, count: 3 },
+    { name: "long-island", scale: 0.22, count: 2 },
+    { name: "archipelago", scale: 0.25, count: 4 },
+    { name: "steep-island", scale: 0.25, count: 3 },
+    { name: "steep-island", scale: 0.25, count: 3 },
+    { name: "long-island", scale: 0.25, count: 2 },
+    { name: "steep-island", scale: 0.21, count: 3 },
+    { name: "long-island", scale: 0.16, count: 2 },
+    { name: "steep-island", scale: 0.24, count: 3 },
+    { name: "long-island", scale: 0.22, count: 2 },
+    { name: "steep-island", scale: 0.18, count: 3 },
+    { name: "steep-island", scale: 0.22, count: 3 },
   ];
 
   for (let i = 0; i < layouts.length; i++) {
@@ -56,25 +58,21 @@ export function composeOceanReference(
     const scale = spec.scale * 1.64;
     const height = spec.scale * [1.58, 1.38, 1.24, 1.43][i % 4];
     emit(spec.name, "island-" + i, { frame, scale, height });
-    if (!spec.height) continue;
-    const groves =
-      spec.name === "archipelago"
-        ? [
-            [-0.55, 0.21, 0.058, 0.19],
-            [0.27, -0.24, 0.053, 0.28],
-          ]
-        : [
-            [-0.1, 0.08, 0.085, spec.height],
-            [0.19, -0.08, 0.072, spec.height],
-          ];
-    for (let g = 0; g < groves.length; g++) {
-      const [x, y, size, level] = groves[g];
-      emit(g === 0 ? "tree-grove" : "small-grove", "grove-" + i + "-" + g, {
+    if (!spec.count) continue;
+    const plants = groves(
+      spec.name,
+      seeded(seed ^ Math.imul(i + 1, 0x67479fea)),
+      spec.count,
+      false,
+    );
+    for (const [g, plant] of plants.entries()) {
+      const [x, y, z] = plant.centre;
+      emit(plant.name, "grove-" + i + "-" + g, {
         frame,
-        scale: size * 2.1,
-        height: size * 1.64,
-        offset: [x * scale, y * scale, level * height],
-        spin: i * 1.618,
+        scale: plant.scale * scale,
+        height: plant.height * scale,
+        spin: plant.spin,
+        offset: [x * scale, y * scale, z * height],
       });
     }
   }

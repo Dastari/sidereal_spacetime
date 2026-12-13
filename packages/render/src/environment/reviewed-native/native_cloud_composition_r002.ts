@@ -18,10 +18,10 @@ export const NATIVE_CLOUD_BANK_LIMIT = 16;
 // The first seven anchors cover the sphere with caps of about 60°.
 // Keep a fixed prefix at every coverage so changing density does not move weather.
 const ANCHOR_ORDER = [
-  7, 11, 1, 15, 5, 9, 8, 3, 12, 4, 13, 2, 14, 6, 10, 0,
+  7, 11, 1, 15, 5, 9, 8, 3, 10, 4, 13, 2, 14, 6, 12, 0,
 ] as const;
 // Each Blender cloud contains disconnected puffs. Group by shared indices so
-// gusts move whole puffs without stretching their sides or tearing the mesh.
+// gusts move and scale whole puffs around their centres without tearing the mesh.
 function cloudLobes(mesh: NativePlanetKit["variants"][number]) {
   const parent = Uint32Array.from(
     { length: mesh.positions.length / 3 },
@@ -39,8 +39,8 @@ function cloudLobes(mesh: NativePlanetKit["variants"][number]) {
     parent[root(mesh.indices[i + 1])] = first;
     parent[root(mesh.indices[i + 2])] = first;
   }
-  const centres: number[] = [],
-    counts: number[] = [];
+  const lower: Vec[] = [],
+    upper: Vec[] = [];
   const ids = new Map<number, number>();
   const lobe = parent.map((_, i) => {
     const key = root(i);
@@ -48,17 +48,36 @@ function cloudLobes(mesh: NativePlanetKit["variants"][number]) {
     if (id === undefined) {
       id = ids.size;
       ids.set(key, id);
-      centres.push(0);
-      counts.push(0);
+      lower.push([Infinity, Infinity, Infinity]);
+      upper.push([-Infinity, -Infinity, -Infinity]);
     }
-    centres[id] += mesh.positions[i * 3];
-    counts[id]++;
+    for (let j = 0; j < 3; j++) {
+      const v = mesh.positions[i * 3 + j];
+      lower[id][j] = Math.min(lower[id][j], v);
+      upper[id][j] = Math.max(upper[id][j], v);
+    }
     return id;
   });
-  return { lobe, centres: centres.map((v, i) => v / counts[i]) };
+  const centres = lower.map(
+    (min, i) => min.map((v, j) => (v + upper[i][j]) * 0.5) as Vec,
+  );
+  // Expand the flat facets within each puff's bounds. This monotone
+  // cubic keeps both extremes fixed and preserves the narrow bevel faces.
+  // Reuse the result for every bank of the same authored Blender shape.
+  const corners = new Float32Array(mesh.positions.length);
+  for (let i = 0; i < lobe.length; i++) {
+    const id = lobe[i];
+    for (let axis = 0; axis < 3; axis++) {
+      const centre = centres[id][axis];
+      const q = mesh.positions[3 * i + axis] - centre;
+      const t = Math.abs(q) / Math.max(1e-6, upper[id][axis] - centre);
+      corners[3 * i + axis] = centre + q * (1 + (1 - t) * (1.22 - 0.52 * t));
+    }
+  }
+  return { lobe, centres, corners };
 }
 
-/** Worker-safe assembly of exact native cloud lobes. No per-frame rebuild or LOD input.
+/** Worker-safe assembly retaining the native cloud topology. No per-frame rebuild or LOD input.
  * Weather uses an independent salted seed and hemisphere-interleaved anchors.
  * Every positive coverage has at least two banks, one in each hemisphere.
  * Coverage adds stable bank IDs; phase is one rigid rotation of the complete field.
@@ -91,44 +110,58 @@ export function composeNativeClouds(
             ),
           );
   const shapes = new Map<string, ReturnType<typeof cloudLobes>>();
-  const directionPhase = random() * Math.PI * 2,
+  const directionPhase = random() * Math.PI * 2 + (marine ? 1.05 : -0.67),
     c = Math.cos(phase),
     s = Math.sin(phase);
   for (let i = 0; i < count; i++) {
     // The fixed anchor population preserves every existing bank when coverage rises.
     // Unequal sweep scale and thickness avoid a continuous planetary ribbon.
+    // Southern banks follow a separate wind belt. Over water its track
+    // also bends toward the equator. tangent normalizes the direction.
     const anchor = globeAnchor(
       ANCHOR_ORDER[i],
       NATIVE_CLOUD_BANK_LIMIT,
-      directionPhase,
+      directionPhase + (ANCHOR_ORDER[i] >= 11 ? (marine ? 0.57 : 0.47) : 0),
     );
-    const scale = (marine ? 0.173 : 0.208) + random() * 0.105,
+    if (marine && anchor[1] < 0) anchor[1] *= 0.72;
+    const scale = (marine ? 0.27 : 0.28) + random() * 0.103,
       rotation = (random() - 0.5) * (marine ? 0.44 : 0.52) - anchor[1] * 0.18,
-      altitude = (marine ? 0.129 : 0.136) + random() * 0.012;
+      altitude = (marine ? 0.097 : 0.127) + random() * 0.021;
     const name =
         marine && i % 5 === 4 ? "cloud-broken-wisp" : BANKS[i % BANKS.length],
-      heightScale =
-        (name === "cloud-towering-bank" ? 0.076 : 0.084) *
-        (marine ? 1.35 : 1.4);
+      heightScale = (name === "cloud-towering-bank" ? 0.076 : 0.084) * 1.92;
     let shape = shapes.get(name);
     if (!shape) {
       shape = cloudLobes(kit.variants.find((v) => v.name === name)!);
       shapes.set(name, shape);
     }
-    const { lobe, centres } = shape;
+    const { lobe, centres, corners } = shape;
     const gust = seeded(
       seed ^ Math.imul(i, 0x9e3779b9) ^ (marine ? 0x96a952c3 : 0xc5a7142f),
     );
-    const wind = (i % 2 ? 1 : -1) * (marine ? 0.16 : 0.1);
-    const drift = centres.map((x) => [
-      x * (marine ? -0.02 : -0.035) + (gust() - 0.5) * 0.16,
-      wind * Math.sin(x * 2.15 + rotation) + (gust() - 0.5) * 0.25,
-      (gust() - 0.5) * 0.1,
-    ]);
+    const wind = (i % 2 ? 1 : -1) * (marine ? 0.21 : 0.185);
+    const front = (gust() - 0.5) * 0.49;
+    // Shift the two sides of a front apart, then scale about each lobe
+    // centre. Shared source indices always receive the same transform.
+    const drift = centres.map(([x, y, z]) => {
+      const size = 0.5 + gust() * 0.38;
+      const gap = x > front ? 0.068 : -0.068;
+      const dx = x * (0.65 - size * 1.04) + gap + (gust() - 0.5) * 0.12;
+      const dy =
+        y * (0.85 - size * 0.89) +
+        wind * Math.sin(x * 2.15 + rotation) +
+        (gust() - 0.5) * 0.24;
+      const dz = z * (1.09 - size) + (gust() - 0.5) * 0.18;
+      return { dx, dy, dz, size };
+    });
     const place = tangent(anchor, scale, rotation, altitude, true, heightScale);
-    assembly.emit(name, `cloud-bank-${String(i).padStart(3, "0")}`, (v, j) => {
-      const [dx, dy, dz] = drift[lobe[j]];
-      const p = place([v[0] + dx, v[1] + dy, v[2] + dz]);
+    assembly.emit(name, `cloud-bank-${String(i).padStart(3, "0")}`, (_v, j) => {
+      const { dx, dy, dz, size } = drift[lobe[j]];
+      const p = place([
+        corners[3 * j] * size * 1.04 + dx,
+        corners[3 * j + 1] * size * 0.89 + dy,
+        corners[3 * j + 2] * size + dz,
+      ]);
       return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]] as Vec;
     });
   }
@@ -145,8 +178,8 @@ export function cloudColours(positions: Float32Array, normals: Float32Array) {
       positions[i + 1] * normals[i + 1] +
       positions[i + 2] * normals[i + 2];
     const shade = Math.max(0, Math.min(1, 0.63 - 0.7 * up));
-    colours[j] = 1 - 0.47 * shade;
-    colours[j + 1] = 1 - 0.33 * shade;
+    colours[j] = 1 - 0.42 * shade;
+    colours[j + 1] = 1 - 0.27 * shade;
     colours[j + 2] = colours[j + 3] = 1;
   }
   return colours;

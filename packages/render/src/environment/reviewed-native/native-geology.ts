@@ -214,18 +214,20 @@ class NativeGeology extends MaterialPluginBase {
         finalDiffuse *= ${v}(1.62,2.33,0.95)*(0.92 + geoGrain*0.82 + geoTop*0.8);
         finalEmissive += ${v}(0.27,0.66,0.004)*(geoRim * 0.38 + geoWet * (0.025 + geoTop * 0.60));`,
       water: `${rim}${grain}
-        finalDiffuse *= ${v}(0.08,2.53,1.53) * (0.87 + geoGrain * 0.65);
+        finalDiffuse *= ${v}(0.052,2.14,1.47) * (0.76 + geoGrain * 0.37);
         finalEmissive += ${v}(0.006,0.54,1.35) * (1.28 * geoRim + max(0.0,geoGrain - 0.47)*5.8);
         finalEmissive += ${v}(0.72,1.54,1.97) * (geoRim * geoRim);`,
       reef: `${rim}${grain}
         finalDiffuse *= ${v}(0.11,1.34,1.54) * (1.0 + geoGrain * 0.62);
         finalEmissive += ${v}(0.002,0.43,0.63) * (0.7 + geoRim + geoGrain);`,
       grass: `${grain}
-        finalDiffuse *= ${v}(0.33,1.02,0.68) * (0.75 + geoGrain * 0.68);
+        finalDiffuse *= ${v}(0.61,1.04,0.53) * (0.86 + geoGrain * 0.49);
+        finalEmissive += ${v}(0.046,0.057,0.001)*smoothstep(0.68,0.99,${stone}.w);
         finalEmissive += ${v}(0.26,0.63,0.006) * max(0.0,geoGrain-0.37);`,
       canopy: `${grain}
-        finalDiffuse *= ${v}(0.18,1.45,0.33) * (0.73 + geoGrain * 0.59);
-        finalEmissive += ${v}(0.25,0.39,0.001) * smoothstep(0.93,1.0,${stone}.w) * (0.54 + geoGrain);`,
+        ${f} geoSunLeaf = smoothstep(0.58,0.96,${stone}.w);
+        finalDiffuse *= mix(${v}(0.024,0.54,0.31),${v}(0.55,1.88,0.078),geoSunLeaf)*(0.89 + geoGrain * 0.43);
+        finalEmissive += ${v}(0.43,0.77,0.008) * geoSunLeaf * geoSunLeaf * (0.59 + geoGrain);`,
       coast: `${grain}
         finalDiffuse *= ${v}(1.55,1.18,0.91) * (0.94 + geoGrain * 0.95);
         finalEmissive += ${v}(0.07,0.035,0.009) * max(0.0,geoGrain);`,

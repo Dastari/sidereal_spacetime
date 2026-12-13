@@ -195,6 +195,11 @@ export async function createReviewedMaterialSet(
       weather.albedoColor = Color3.FromArray(role.linearColor);
       weather.metallic = 0;
       weather.directIntensity = 2.4;
+      if (options.weatherHeader.layout === "cloud-banks") {
+        // The pale skylight keeps distant silhouettes visible on the dark limb.
+        weather.emissiveColor.set(0.15, 0.14, 0.31);
+        weather.directIntensity = 2.8;
+      }
       weather.subSurface.isTranslucencyEnabled = true;
       weather.subSurface.translucencyIntensity = 0.35;
       weather.subSurface.maximumThickness = 0.08;

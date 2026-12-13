@@ -69,7 +69,7 @@ it.each([
     name: "ocean-r007",
     packed: false,
     compose: composeOceanReference,
-    limit: 147902,
+    limit: 142160,
     parts: "island-",
     count: 18,
   },
