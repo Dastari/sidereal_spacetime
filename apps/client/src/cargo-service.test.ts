@@ -112,6 +112,7 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
   );
   function paint() {
     const buttons = new Map<string, { run: () => void; disabled: boolean }>();
+    const descriptions = new Map<string, string>();
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
     display.draw({
@@ -132,8 +133,9 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
         _label: string,
         _rect: unknown,
         run: () => void,
-        options: { disabled: boolean },
+        options: { disabled: boolean; description?: string },
       ) {
+        descriptions.set(id, options.description ?? _label);
         buttons.set(id.replace(/^cargo-/, ""), {
           run,
           disabled: options.disabled,
@@ -149,7 +151,7 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
         fields.set(id.replace(/^cargo-/, ""), change);
       },
     } as unknown as Parameters<typeof display.draw>[0]);
-    return { buttons, fields, messages };
+    return { buttons, fields, messages, descriptions };
   }
   function press(id: string) {
     const button = paint().buttons.get(id);
@@ -669,6 +671,29 @@ it("shares occupied floor feedback between room coordinates and the drag preview
   press("deck-cancel");
   press("suggest");
   expect(paint().buttons.get("submit")?.disabled).toBe(false);
+  dispose();
+});
+
+it("distinguishes identical accessible cases by grid and height without guessing hidden placements", () => {
+  const { data, paint, openStorage, press, dispose } = onDeck();
+  data.ownShipCargoContainers.push({ ...hold, id: "upper", baseZm: 1 });
+  data.ownReachableCargoContainers.push({
+    ...data.ownReachableCargoContainers[0],
+    id: "upper",
+  });
+  const rows = paint().descriptions;
+  expect(rows.get("cargo-open-hold")).toContain(
+    "Cold storage. Floor. Open  ·  Grid 2, 1",
+  );
+  expect(rows.get("cargo-open-upper")).toContain(
+    "Cold storage. +1 m. Open  ·  Grid 2, 1",
+  );
+  data.ownShipCargoContainers.pop();
+  expect(paint().descriptions.get("cargo-open-upper")).toBe(
+    "Open  ·  Cold storage",
+  );
+  press("open-upper");
+  expect(openStorage).toHaveBeenCalledWith("upper");
   dispose();
 });
 

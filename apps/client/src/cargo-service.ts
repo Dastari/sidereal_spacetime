@@ -12,6 +12,7 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { freightPaintWeights } from "@sidereal/content/freight-paint";
 import type { DbConnection } from "@sidereal/net";
 import {
+  type CargoContainerSpec,
   CARGO_CONTAINER_SIZE_CLASSES,
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
@@ -40,6 +41,17 @@ export function shipCargoRows(
         (deckId === undefined || row.deckId === deckId),
     )
     .map((row) => ({ ...row, baseZM: row.baseZm }));
+}
+
+function freightImage(spec: CargoContainerSpec, key: string) {
+  if (spec.mountKind !== "floor") return {};
+  const asset = "/assets/ship-objects/freight-r001/" + spec.sizeClass;
+  return {
+    thumbnail: asset + ".png",
+    thumbnailPaint: key
+      ? { mask: asset + ".mask.png", key, weights: freightPaintWeights }
+      : undefined,
+  };
 }
 
 type Page =
@@ -298,6 +310,21 @@ export function openCargoService(
     if (error) text(error, "error");
     if (notice) text(notice, "normal");
 
+    const currentLayout = () => {
+      const instance = [...db.ownConstructionInstances.iter()].find(
+        (i) => i.id === actor.shipId,
+      );
+      if (
+        !layout ||
+        instance?.documentJson !== cachedDocument ||
+        instance?.furnishingsJson !== cachedFurnishings
+      ) {
+        cachedDocument = instance?.documentJson;
+        cachedFurnishings = instance?.furnishingsJson;
+        layout = cargoLayout(cachedDocument, cachedFurnishings);
+      }
+      return layout;
+    };
     if (page === "home") {
       text(
         (ship?.name ?? "Current ship") +
@@ -320,22 +347,44 @@ export function openCargoService(
         !reachable.length,
       );
       if (host?.openStorage) {
+        const placements = new Map(here.map((h) => [h.id, h]));
+        const paintKey = placements.size ? currentLayout().paintKey : "";
         for (const root of reachable) {
           if (root.parentItemId) continue;
-          button(
-            "open-" + root.id,
-            "Open  ·  " + (root.name || "Ship storage"),
-            () => {
-              // Access can expire between painting the list and activating a row.
-              const latest = read().roots;
-              if (latest?.has(root.id) && host.openStorage?.(root.id)) {
-                close();
-                return;
-              }
-              error = "Storage unavailable. Move closer and check access.";
-              invalidate();
-            },
-          );
+          const open = () => {
+            if (!active()) return;
+            // Access can expire between painting the list and activating a row.
+            if (read().roots?.has(root.id) && host.openStorage?.(root.id)) {
+              close();
+              return;
+            }
+            error = "Storage unavailable. Move closer and check access.";
+            invalidate();
+          };
+          const hold = placements.get(root.id);
+          const spec = hold && cargoContainerSpec(hold.sizeClass);
+          const name = root.name || "Ship storage";
+          if (!hold || !spec || spec.mountKind !== "floor") {
+            button("open-" + root.id, "Open  ·  " + name, open);
+            continue;
+          }
+          rows.push({
+            kind: "choice",
+            id: "cargo-open-" + root.id,
+            text: name,
+            badge: hold.baseZM ? "+" + hold.baseZM + " m" : "Floor",
+            detail:
+              "Open  ·  Grid " +
+              hold.x +
+              ", " +
+              hold.y +
+              "  ·  " +
+              spec.slotCount +
+              " slots",
+            ...freightImage(spec, paintKey),
+            run: open,
+            disabled: pending,
+          });
         }
         view.roots = new Set(
           reachable.filter((c) => !c.parentItemId).map((c) => c.id),
@@ -379,19 +428,7 @@ export function openCargoService(
       return view;
     }
     if (page === "sizes" || page === "placement") {
-      const instance = [...db.ownConstructionInstances.iter()].find(
-        (i) => i.id === actor.shipId,
-      );
-      if (
-        !layout ||
-        instance?.documentJson !== cachedDocument ||
-        instance?.furnishingsJson !== cachedFurnishings
-      ) {
-        cachedDocument = instance?.documentJson;
-        cachedFurnishings = instance?.furnishingsJson;
-        layout = cargoLayout(cachedDocument, cachedFurnishings);
-      }
-      const plan = layout;
+      const plan = currentLayout();
       if (!deck) {
         text("Deck details are unavailable.", "warning");
         return view;
@@ -402,10 +439,6 @@ export function openCargoService(
         text("Snap every 0.5 m. Cover a level surface to stack.");
         for (const size of CARGO_CONTAINER_SIZE_CLASSES) {
           const spec = cargoContainerSpec(size)!;
-          const asset =
-            spec.mountKind === "floor"
-              ? `/assets/ship-objects/freight-r001/${size}`
-              : undefined;
           rows.push({
             kind: "choice",
             id: "cargo-" + size,
@@ -415,15 +448,7 @@ export function openCargoService(
                 ? "Wall"
                 : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
             detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
-            thumbnail: asset && asset + ".png",
-            thumbnailPaint:
-              asset && plan.paintKey
-                ? {
-                    mask: asset + ".mask.png",
-                    key: plan.paintKey,
-                    weights: freightPaintWeights,
-                  }
-                : undefined,
+            ...freightImage(spec, plan.paintKey),
             disabled: pending || !ship,
             run: () => {
               if (!active() || !ship) return;
