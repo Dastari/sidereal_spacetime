@@ -26,4 +26,5 @@ assets/reviewed-celestials/**/kit.json filter=lfs diff=lfs merge=lfs -text
 # CI bootstrap data must remain readable before LFS hydration.
 assets/ci/crew-study-r002-lfs.tar.xz -filter -diff -merge -text
 assets/ci/crew-refit-r001-lfs.tar.xz -filter -diff -merge -text
-assets/source/ship-kit/*/*.kit.gz filter=lfs diff=lfs merge=lfs -text
+# Keep the single gzip review pack readable before CI hydrates pinned native assets.
+assets/source/ship-kit/orbital-r001/orbital.kit.gz -filter -diff -merge -text
