@@ -1,5 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
-import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { flightlinePaint, loadFlightlinePart } from "./crew-flightline";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -91,10 +91,31 @@ export function createStudyCrewOutfit(
     toneCrewEmissive(crew.root.getChildMeshes());
     options.onChange?.();
   };
-  const load =
-    options.load ??
-    ((url: string) =>
-      SceneLoader.LoadAssetContainerAsync("", url, scene, undefined, ".glb"));
+  const load = (file: string) =>
+    options.load
+      ? options.load(crewStudyUrl(file))
+      : loadFlightlinePart(scene, file);
+  function garmentPalette(id: string) {
+    const palette = studyCrewPalette(appearance, CREW_STUDY.parts[id].palette);
+    // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
+    // from the actual department garment when available.
+    if (id === "armor.shoulders.t1") {
+      const owned = appearance.equippedComponents;
+      const role = owned?.chest && crewStudyEquipment("chest", owned.chest)?.id;
+      const uniform =
+        owned?.uniform && crewStudyEquipment("uniform", owned.uniform)?.id;
+      const layer = role?.startsWith("uniform.") ? role : uniform;
+      if (layer && layer.startsWith("uniform.")) {
+        const fabric = studyCrewPalette(
+          appearance,
+          CREW_STUDY.parts[layer].palette,
+        );
+        palette.suit_primary = fabric.suit_primary;
+        palette.suit_secondary = fabric.suit_secondary;
+      }
+    }
+    return palette;
+  }
   function sync(
     slot: string,
     request: Wanted | undefined,
@@ -128,7 +149,7 @@ export function createStudyCrewOutfit(
       return;
     }
     pending++;
-    void load(crewStudyUrl(file.file))
+    void load(file.file)
       .then((container) => {
         if (disposed || generations.get(slot) !== generation) {
           container.dispose();
@@ -168,10 +189,18 @@ export function createStudyCrewOutfit(
           }
         }
         const part = CREW_STUDY.parts[request.id];
+        const swatches = meshes.flatMap((mesh) => {
+          const apply = mesh instanceof Mesh && flightlinePaint(mesh);
+          return apply ? [apply] : [];
+        });
+        const repaint = (palette: Record<string, string>) =>
+          swatches.forEach((paint) => paint(palette));
+        const initial = garmentPalette(request.id);
+        repaint(initial);
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
           container.materials,
-          studyCrewPalette(appearance, part.palette),
+          initial,
           part.families,
         );
         const covers = request.regions
@@ -193,7 +222,9 @@ export function createStudyCrewOutfit(
           id: request.id,
           covers,
           recolor() {
-            registry.setPalette(studyCrewPalette(appearance, part.palette));
+            const palette = garmentPalette(request.id);
+            registry.setPalette(palette);
+            repaint(palette);
           },
           stow(on: boolean) {
             meshes.forEach((mesh, i) => mesh.setEnabled(!on && enabled[i]));
@@ -312,6 +343,8 @@ export function createStudyCrewOutfit(
     // swatch restores each part's palette, even when the swatch matched the role.
     const nextPaletteKey = JSON.stringify([
       next.outfit,
+      next.equippedComponents?.chest,
+      next.equippedComponents?.uniform,
       next.suit,
       next.trim,
       next.insignia,

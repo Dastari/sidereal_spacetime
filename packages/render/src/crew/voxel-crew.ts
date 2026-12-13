@@ -60,6 +60,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { flightlineMotion } from "./crew-flightline-motion";
 import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
@@ -282,7 +283,9 @@ export async function createVoxelCrewVisual(
   let footIk = true;
   let footSettleS = 0;
   let seatSpineOriginal: Quaternion | undefined;
+  const followThrough = study ? flightlineMotion(joints) : undefined;
   const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
+    followThrough?.restore();
     const spine = joints.get("spine");
     if (spine && seatSpineOriginal)
       spine.rotationQuaternion = seatSpineOriginal;
@@ -290,6 +293,12 @@ export async function createVoxelCrewVisual(
   });
   const ikObserver = scene.onAfterAnimationsObservable.add(() => {
     const m = lastMotion;
+    followThrough?.update(
+      m,
+      scene.getEngine().getDeltaTime() / 1000,
+      !!layers && "full" in layers && layers.full === "idle",
+      !!oneShot,
+    );
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
       if (spine && seatContact.lean) {

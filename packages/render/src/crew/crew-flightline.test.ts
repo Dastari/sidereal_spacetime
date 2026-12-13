@@ -1,0 +1,337 @@
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import {
+  CREW_WARDROBE_KITS,
+  crewWardrobeItem,
+} from "@sidereal/content/crew-wardrobe";
+import { crewStudyEquipment } from "@sidereal/content/crew-study";
+import { createConstructionLighting } from "../construction-instance";
+import { loadFlightlinePart } from "./crew-flightline";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import { expect, it, vi } from "vitest";
+import { Scene } from "@babylonjs/core/scene";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import { flightlineUrl, FLIGHTLINE_REVISION } from "./crew-flightline";
+import { createStudyCrewOutfit } from "./crew-study-outfit";
+import { createVoxelCrewVisual } from "./voxel-crew";
+import { flightlineMotion } from "./crew-flightline-motion";
+
+const read = (url: string) =>
+  readFileSync(
+    new URL(
+      "../../../../assets/runtime/" + url.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+const rig = (buffer: Buffer) =>
+  JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
+
+it("pins the fitted exports to the source or join refit, preserving each rig and consolidating opaque paint", () => {
+  const manifest = JSON.parse(
+    read(`/assets/crew/${FLIGHTLINE_REVISION}/manifest.json`).toString(),
+  );
+  const files = Object.values(CREW_STUDY.parts)
+    .flatMap((p) => Object.values(p.files))
+    .map((f) => f.file)
+    .filter((f) => flightlineUrl(f));
+  expect(files).toHaveLength(201);
+  expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
+  let previous = 0,
+    current = 0,
+    size = 0,
+    original = 0;
+  for (const file of files) {
+    const compressed = read(flightlineUrl(file)!);
+    const source = read(crewStudyUrl(file));
+    expect(manifest.files[file], file).toEqual({
+      source: hash(source),
+      sha256: hash(compressed),
+      bytes: compressed.length,
+    });
+    const base = rig(source),
+      derived = rig(gunzipSync(compressed));
+    const joints = (d: typeof base) =>
+      d.skins[0].joints.map((i: number) => d.nodes[i].name);
+    expect(joints(derived), file).toEqual(joints(base));
+    expect(derived.nodes, file).toEqual(base.nodes);
+    expect(derived.meshes[0].name).toEqual(base.meshes[0].name);
+    for (const p of derived.meshes[0].primitives) {
+      const spans = derived.materials[p.material].extras?.crewPaint;
+      if (spans)
+        expect(
+          spans.reduce(
+            (sum: number, [, count]: [string, number]) => sum + count,
+            0,
+          ),
+          file,
+        ).toBe(derived.accessors[p.attributes.POSITION].count);
+    }
+    current += derived.meshes[0].primitives.length;
+    previous += base.meshes[0].primitives.length;
+    size += compressed.length;
+    original += source.length;
+  }
+  expect(current).toBeLessThan(previous * 0.65);
+  expect(size).toBeLessThan(original * 0.32);
+  expect(
+    flightlineUrl("parts/hair/hair.long_ponytail@all#full@seated.glb"),
+  ).toBeUndefined();
+  expect(
+    flightlineUrl("parts/hair/facial.moustache@all#full.glb"),
+  ).toBeUndefined();
+});
+
+it("loads real compressed equipment through the default path and repaints without fetching or losing baked occlusion", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("review", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  const fetchFile = vi.fn(
+    async (url: string) =>
+      new Response(
+        new Uint8Array(
+          url.includes("pilot_helmet") ? gunzipSync(read(url)) : read(url),
+        ),
+      ),
+  );
+  vi.stubGlobal("fetch", fetchFile);
+  try {
+    const look = {
+      bodyType: "female",
+      outfit: "pilot",
+      equippedComponents: CHARACTER_COMPONENT_SETS.pilot,
+    } as const;
+    outfit.apply(look);
+    await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 5000 });
+    expect(outfit.armour.helmet).toBe("headwear.pilot_helmet");
+    expect(outfit.armour.shoulders).toBe("armor.shoulders.t1");
+    expect(outfit.armour.chest).toBe("uniform.pilot");
+    expect(outfit.armour.legs).toBe("uniform.pilot");
+    const requests = fetchFile.mock.calls.map(([url]) => url);
+    expect(
+      requests.filter((url) => url.includes("uniform.pilot")),
+    ).toHaveLength(1);
+    expect(requests.every((url) => url.endsWith(".glb.pack"))).toBe(true);
+    const shell = crew.root
+      .getChildMeshes()
+      .find(
+        (m) =>
+          m.isEnabled() &&
+          m.material?.name === "crew.flightline" &&
+          m.name.includes("headwear.pilot_helmet"),
+      )!;
+    const capture = () =>
+      Array.from(shell.getVerticesData(VertexBuffer.ColorKind)!);
+    const before = capture();
+    outfit.apply({ ...look, suit: "#00aa00" });
+    expect(capture()).not.toEqual(before);
+    outfit.apply(look);
+    expect(capture()).toEqual(before);
+    expect(fetchFile).toHaveBeenCalledTimes(requests.length);
+    expect(
+      crew.root
+        .getChildMeshes()
+        .some((m) => m.isEnabled() && m.material?.name === "crew.visor"),
+    ).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    outfit.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("banks the torso through changes of direction, counter-rotates the head, restores the clip and honors reduced motion", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const spine = new TransformNode("spine", scene),
+      head = new TransformNode("head", scene);
+    spine.rotationQuaternion = Quaternion.Identity();
+    head.rotationQuaternion = Quaternion.Identity();
+    const layer = flightlineMotion(
+      new Map([
+        ["spine", spine],
+        ["head", head],
+      ]),
+    )!;
+    const m = {
+      moving: true,
+      seated: false,
+      combat: true,
+      travelYaw: Math.PI / 2,
+    };
+    for (let i = 0; i < 60; i++) {
+      layer.restore();
+      layer.update(m, 1 / 60, false, false);
+    }
+    expect(spine.rotationQuaternion.z).toBeCloseTo(Math.sin(0.055 / 2), 4);
+    expect(head.rotationQuaternion.z).toBeLessThan(0);
+    layer.restore();
+    expect(spine.rotationQuaternion.equals(Quaternion.Identity())).toBe(true);
+    layer.update({ ...m, travelYaw: -Math.PI / 2 }, 1 / 60, false, false);
+    expect(spine.rotationQuaternion.z).toBeGreaterThan(0);
+    layer.restore();
+    layer.update({ ...m, reducedMotion: true }, 0.1, false, false);
+    expect(spine.rotationQuaternion.equals(Quaternion.Identity())).toBe(true);
+    layer.update(
+      {
+        ...m,
+        eva: {
+          phase: "free",
+          turn: 1,
+          strafe: 1,
+          forward: 0,
+          cycling: false,
+          walking: false,
+        },
+      },
+      0.1,
+      false,
+      false,
+    );
+    expect(spine.rotationQuaternion.z).toBeGreaterThan(0.05);
+    layer.restore();
+    layer.update({ ...m, seated: true }, 1 / 60, false, false);
+    expect(spine.rotationQuaternion.equals(Quaternion.Identity())).toBe(true);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("fits all role, tier and EVA sets on both body variants and keeps the pixel face clear of self-shadow bands", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("wearer", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) =>
+      new Response(
+        new Uint8Array(
+          url.includes("pilot_helmet") ? gunzipSync(read(url)) : read(url),
+        ),
+      ),
+  );
+  const kits: Record<string, Record<string, string>> = {
+    ...CHARACTER_COMPONENT_SETS,
+  };
+  const tiers = CREW_WARDROBE_KITS["uniforms-and-tiers"];
+  for (const [label, ids] of Object.entries({
+    ...CREW_WARDROBE_KITS,
+    t1: tiers.filter((k) => k.startsWith("wardrobe-t1-")),
+    t2: tiers.filter((k) => k.startsWith("wardrobe-t2-")),
+  })) {
+    if (!/^(?:study-eva-|eva-suit|t[12])/.test(label)) continue;
+    kits[label] = Object.fromEntries(
+      ids.map((id) => [crewWardrobeItem(id)!.slot, id]),
+    );
+  }
+  try {
+    const lighting = createConstructionLighting(scene, []);
+    const body = crew.root.getChildMeshes();
+    lighting.addActor(body);
+    const face = body.find((m) => m.material?.name.startsWith("crew.face"))!;
+    expect(face.receiveShadows).toBe(false);
+    expect(
+      body.find((m) => m.material?.name.startsWith("crew.skin"))!
+        .receiveShadows,
+    ).toBe(true);
+    expect(
+      lighting.primaryLight.getShadowGenerator()!.getShadowMap()!.renderList,
+    ).toContain(face);
+    for (const bodyType of ["male", "female"] as const) {
+      for (const [id, equippedComponents] of Object.entries(kits)) {
+        outfit.apply({ bodyType, hairStyle: "none", equippedComponents });
+        await vi.waitFor(() => expect(outfit.pending).toBe(0), {
+          timeout: 5000,
+          interval: 5,
+        });
+        const expected = Object.fromEntries(
+          Object.entries(equippedComponents).flatMap(([slot, component]) => {
+            const part = crewStudyEquipment(
+              slot,
+              component,
+              bodyType === "female",
+              id === "scientist" ? "scientist" : undefined,
+            );
+            return part ? [[slot, part.id]] : [];
+          }),
+        );
+        expect(Object.keys(expected).length, id).toBeGreaterThan(1);
+        expect(outfit.armour, id).toMatchObject(expected);
+      }
+    }
+    expect(
+      warnings.mock.calls.filter(([text]) => String(text).startsWith("Crew")),
+    ).toEqual([]);
+    outfit.apply({ equippedComponents: {}, hairStyle: "none" });
+    expect(outfit.armour).toEqual({});
+  } finally {
+    warnings.mockRestore();
+    vi.unstubAllGlobals();
+    outfit.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30000);
+
+it("loads the original pinned GLB when a pack is missing, invalid or gzip is unavailable", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const file = "parts/armor/armor.helmet.t3@all.glb";
+  const source = crewStudyUrl(file);
+  const glb = new Uint8Array(read(source));
+  const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+  const sceneLoader = vi
+    .spyOn(SceneLoader, "LoadAssetContainerAsync")
+    .mockImplementation((root, file, scene, progress, extension) =>
+      load(root, file === source ? glb : file, scene, progress, extension),
+    );
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const fetchFile = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response("unexpected index.html"));
+  vi.stubGlobal("fetch", fetchFile);
+  try {
+    for (let i = 0; i < 3; i++) {
+      if (i === 2) vi.stubGlobal("DecompressionStream", undefined);
+      const part = await loadFlightlinePart(scene, file);
+      expect(part.skeletons[0].bones).toHaveLength(32);
+      expect(sceneLoader.mock.calls.at(-1)?.[1]).toBe(source);
+      part.dispose();
+    }
+    expect(fetchFile).toHaveBeenCalledTimes(2);
+    expect(warnings).toHaveBeenCalledTimes(2);
+  } finally {
+    warnings.mockRestore();
+    sceneLoader.mockRestore();
+    vi.unstubAllGlobals();
+    scene.dispose();
+    engine.dispose();
+  }
+});
