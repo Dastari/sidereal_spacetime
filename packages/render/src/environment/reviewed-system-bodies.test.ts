@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
 import { createYellowStarRuntime } from "./yellow-star-runtime";
@@ -20,12 +22,17 @@ function fixture() {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     root = new TransformNode("environment", scene);
+  const glow = {
+    addIncludedOnlyMesh: vi.fn(),
+    removeIncludedOnlyMesh: vi.fn(),
+    isEnabled: false,
+  };
   const manager = createReviewedSystemBodies(
     scene,
     root,
     {} as never,
     {} as never,
-    { removeIncludedOnlyMesh: vi.fn() } as never,
+    glow as never,
   );
   const body = (id: string, x = 0, seed = 1): SpaceBodyState => ({
     id,
@@ -60,6 +67,7 @@ function fixture() {
   };
   return {
     scene,
+    glow,
     manager,
     body,
     update,
@@ -174,6 +182,57 @@ it("does not queue native builds for unresolved distant bodies", () => {
     ]);
     expect(createReviewedPlanetRuntime).not.toHaveBeenCalled();
     expect(f.manager.stats().retainedBodies).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("removes disposed LOD meshes from planetGlow and registers equal-count replacement LOD meshes", async () => {
+  const f = fixture();
+  try {
+    const planetRoot = new TransformNode("volcanic-root", f.scene);
+    const mat = new PBRMaterial("lava-mat", f.scene);
+    const lod2 = CreateBox("lod2-mesh", {}, f.scene);
+    lod2.material = mat;
+    lod2.parent = planetRoot;
+    let swapped = false;
+    let lod0: ReturnType<typeof CreateBox> | undefined;
+    const planet = {
+      root: planetRoot,
+      update: vi.fn(() => {
+        if (swapped && !lod0) {
+          lod2.dispose();
+          lod0 = CreateBox("lod0-mesh", {}, f.scene);
+          lod0.material = mat;
+          lod0.parent = planetRoot;
+        }
+      }),
+      stats: () => ({ active: swapped ? 0 : 2, requestedLOD: swapped ? 0 : 2 }),
+      dispose: vi.fn(() => planetRoot.dispose()),
+    };
+    vi.mocked(createReviewedPlanetRuntime).mockResolvedValue(planet as never);
+    vi.spyOn(
+      ShaderMaterial.prototype,
+      "forceCompilationAsync",
+    ).mockResolvedValue();
+    const volcanicBody: SpaceBodyState = {
+      ...f.body("volcanic"),
+      kind: "planet",
+      appearance: "volcanic-r023",
+    };
+    f.update([volcanicBody]);
+    await vi.waitFor(() => expect(f.manager.stats().pendingBodies).toBe(1));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    f.update([volcanicBody]);
+    expect(f.glow.addIncludedOnlyMesh).toHaveBeenCalledWith(lod2);
+    expect(f.glow.isEnabled).toBe(true);
+
+    // Swap LOD 2 -> LOD 0 with identical child mesh count (1 -> 1).
+    swapped = true;
+    f.update([volcanicBody]);
+    expect(f.glow.removeIncludedOnlyMesh).toHaveBeenCalledWith(lod2);
+    expect(lod0).toBeDefined();
+    expect(f.glow.addIncludedOnlyMesh).toHaveBeenCalledWith(lod0);
   } finally {
     f.dispose();
   }

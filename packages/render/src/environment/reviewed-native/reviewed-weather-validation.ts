@@ -9,6 +9,36 @@ export type ReviewedWeatherKit = ReviewedComposerInput & {
   readonly layout: string;
   readonly materials: readonly ModernNativeMaterial[];
 };
+function isFloatBuffer(
+  value: unknown,
+): value is readonly number[] | Float64Array {
+  return Array.isArray(value) || value instanceof Float64Array;
+}
+function isUintBuffer(
+  value: unknown,
+): value is readonly number[] | Uint32Array {
+  return Array.isArray(value) || value instanceof Uint32Array;
+}
+function allFinite(values: readonly number[] | Float64Array): boolean {
+  for (let j = 0; j < values.length; j++)
+    if (!Number.isFinite(values[j])) return false;
+  return true;
+}
+function allBoundedUints(
+  values: readonly number[] | Uint32Array,
+  limit: number,
+): boolean {
+  if (values instanceof Uint32Array) {
+    for (let j = 0; j < values.length; j++)
+      if (values[j] >= limit) return false;
+    return true;
+  }
+  for (let j = 0; j < values.length; j++) {
+    const x = values[j];
+    if (!Number.isSafeInteger(x) || x < 0 || x >= limit) return false;
+  }
+  return true;
+}
 /** Cloud r002 intentionally has geometry-only channels; toxic fog requires native UV/normals. */
 export function validateReviewedWeather(
   value: unknown,
@@ -50,13 +80,13 @@ export function validateReviewedWeather(
       uvs: u,
     } = v;
     if (
-      !Array.isArray(p) ||
+      !isFloatBuffer(p) ||
       !p.length ||
       p.length % 3 ||
-      !Array.isArray(i) ||
+      !isUintBuffer(i) ||
       !i.length ||
       i.length % 3 ||
-      !Array.isArray(m) ||
+      !isUintBuffer(m) ||
       m.length !== i.length / 3
     )
       throw new Error("Invalid weather geometry");
@@ -68,22 +98,16 @@ export function validateReviewedWeather(
     )
       throw new Error("Weather geometry budget");
     if (
-      p.some((x) => !Number.isFinite(x)) ||
-      i.some((x) => !Number.isSafeInteger(x) || x < 0 || x >= p.length / 3) ||
-      m.some(
-        (x) => !Number.isSafeInteger(x) || x < 0 || x >= kit.materials.length,
-      )
+      !allFinite(p) ||
+      !allBoundedUints(i, p.length / 3) ||
+      !allBoundedUints(m, kit.materials.length)
     )
       throw new Error("Invalid weather attributes");
     if (
       (n !== undefined &&
-        (!Array.isArray(n) ||
-          n.length !== p.length ||
-          n.some((x) => !Number.isFinite(x)))) ||
+        (!isFloatBuffer(n) || n.length !== p.length || !allFinite(n))) ||
       (u !== undefined &&
-        (!Array.isArray(u) ||
-          u.length !== (p.length / 3) * 2 ||
-          u.some((x) => !Number.isFinite(x))))
+        (!isFloatBuffer(u) || u.length !== (p.length / 3) * 2 || !allFinite(u)))
     )
       throw new Error("Invalid weather optical attributes");
     if (n)

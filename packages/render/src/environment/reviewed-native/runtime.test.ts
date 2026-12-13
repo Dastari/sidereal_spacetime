@@ -107,8 +107,12 @@ test("shares authored material across retained levels and swaps only after prepa
     runtime.update(200);
     expect(runtime.stats().active).toBe(0);
     expect(far.isEnabled()).toBe(false);
+    expect(far.isDisposed()).toBe(false);
+    expect(near.isDisposed()).toBe(false);
     runtime.update(20);
     expect(runtime.stats().active).toBe(2);
+    expect(near.isDisposed()).toBe(true);
+    expect(runtime.stats().retained).toEqual([2]);
     expect(f.worker.buildReviewed).toHaveBeenCalledTimes(2);
     runtime.dispose();
     expect(f.worker.releaseReviewed).toHaveBeenCalledExactlyOnceWith(
@@ -434,4 +438,73 @@ test("ready common banks stay body-owned when one peer retires, and scene dispos
   expect(f.scene.meshes).toHaveLength(0);
   expect(f.scene.materials).toHaveLength(0);
   f.engine.dispose();
+});
+
+test("forwards abort signal to registration and prunes evicted LOD meshes from local lights", async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  const crystalResult: ReviewedBuildResult = {
+    ...result,
+    batches: [
+      {
+        ...result.batches[0],
+        positions: new Float32Array([
+          1, 0, 0, 1.1, 0.2, 0, 1.1, 0, 0.2, 0, 1, 0, 0.2, 1.1, 0, 0, 1.1, 0.2,
+          -1, 0, 0, -1.1, 0.2, 0, -1.1, 0, 0.2, 0, -1, 0, 0.2, -1.1, 0, 0, -1.1,
+          0.2,
+        ]),
+        normals: new Float32Array([
+          1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, -1, 0, 0, -1, 0,
+          0, -1, 0, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0,
+        ]),
+        uvs: new Float32Array(24),
+        indices: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+        ranges: [
+          { partId: "colossal-0-0", firstTriangle: 0, triangleCount: 1 },
+          { partId: "colossal-2-0", firstTriangle: 1, triangleCount: 1 },
+          { partId: "colossal-4-0", firstTriangle: 2, triangleCount: 1 },
+          { partId: "colossal-6-0", firstTriangle: 3, triangleCount: 1 },
+        ],
+      },
+    ],
+  };
+  f.worker.buildReviewed.mockResolvedValue(crystalResult);
+  const runtime = await createReviewedPlanetRuntime(f.scene, {
+    bodyId: "crystal-1",
+    descriptor: { ...descriptor, localLight: true },
+    recipe: planetRecipe("crystal", 42),
+    worker: f.worker,
+    signal: controller.signal,
+    prepareMaterial: async () => {},
+  });
+  try {
+    expect(f.worker.registerReviewed).toHaveBeenCalledWith(
+      expect.objectContaining({ localLight: true }),
+      controller.signal,
+    );
+    runtime.update(20);
+    await flush();
+    runtime.update(20);
+    const lod2Mesh = runtime.root.getChildMeshes()[0];
+    runtime.update(200);
+    await flush();
+    runtime.update(200);
+    const lod0Mesh = runtime.root.getChildMeshes().find((m) => m !== lod2Mesh)!;
+    expect(
+      f.scene.lights.every((l) => l.includedOnlyMeshes.includes(lod0Mesh)),
+    ).toBe(true);
+    // Returning to LOD 2 evicts LOD 0 and prunes its disposed mesh from local lights.
+    runtime.update(20);
+    expect(lod0Mesh.isDisposed()).toBe(true);
+    expect(
+      f.scene.lights.every((l) => !l.includedOnlyMeshes.includes(lod0Mesh)),
+    ).toBe(true);
+    expect(
+      f.scene.lights.every((l) => l.includedOnlyMeshes.includes(lod2Mesh)),
+    ).toBe(true);
+  } finally {
+    runtime.dispose();
+    f.scene.dispose();
+    f.engine.dispose();
+  }
 });

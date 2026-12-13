@@ -44,7 +44,7 @@ type Entry = {
   pending?: Candidate;
   error?: string;
   retryAt?: number;
-  glowMeshCount?: number;
+  glowMeshes?: Set<Mesh>;
 };
 const MAX_RETAINED = 3;
 export const isReviewedSystemBody = (
@@ -75,8 +75,45 @@ export function createReviewedSystemBodies(
     candidate?.runtime?.dispose();
   };
   const release = (entry: Entry) => {
+    if (entry.glowMeshes) {
+      for (const mesh of entry.glowMeshes) glow.removeIncludedOnlyMesh(mesh);
+      entry.glowMeshes.clear();
+    }
     stop(entry.pending);
     stop(entry.active);
+  };
+  const syncEntryGlow = (entry: Entry, active: Runtime | undefined) => {
+    const tracked = (entry.glowMeshes ??= new Set<Mesh>());
+    const shouldGlow =
+      !!active && !!reviewedNativePlanet(entry.body.appearance)?.glow;
+    const next = new Set<Mesh>();
+    if (shouldGlow) {
+      for (const mesh of active.root.getChildMeshes()) {
+        if (
+          mesh instanceof Mesh &&
+          !mesh.isDisposed() &&
+          mesh.material instanceof PBRMaterial &&
+          mesh.material.alpha === 1
+        ) {
+          next.add(mesh);
+          if (!tracked.has(mesh)) {
+            tracked.add(mesh);
+            glow.addIncludedOnlyMesh(mesh);
+            mesh.onDisposeObservable.addOnce(() => {
+              tracked.delete(mesh);
+              glow.removeIncludedOnlyMesh(mesh);
+            });
+          }
+          glow.isEnabled = true;
+        }
+      }
+    }
+    for (const mesh of [...tracked]) {
+      if (!next.has(mesh)) {
+        tracked.delete(mesh);
+        glow.removeIncludedOnlyMesh(mesh);
+      }
+    }
   };
   async function start(entry: Entry, signature: string) {
     stop(entry.pending);
@@ -278,27 +315,12 @@ export function createReviewedSystemBodies(
           entry.active = entry.pending;
           entry.pending = undefined;
           entry.active.runtime!.root.setEnabled(true);
-          entry.glowMeshCount = undefined;
           stop(previous);
         }
         const active = entry.active?.runtime;
         if (active) {
           active.root.setEnabled(true);
-          if (reviewedNativePlanet(body.appearance)?.glow) {
-            const meshes = active.root.getChildMeshes();
-            if (entry.glowMeshCount !== meshes.length) {
-              entry.glowMeshCount = meshes.length;
-              for (const mesh of meshes)
-                if (
-                  mesh instanceof Mesh &&
-                  mesh.material instanceof PBRMaterial &&
-                  mesh.material.alpha === 1
-                ) {
-                  glow.addIncludedOnlyMesh(mesh);
-                  glow.isEnabled = true;
-                }
-            }
-          }
+          syncEntryGlow(entry, active);
         }
       }
     },
