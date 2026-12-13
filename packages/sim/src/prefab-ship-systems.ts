@@ -47,11 +47,23 @@ import { G } from "@sidereal/content/construction-grammar";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabToShipMetres } from "./prefab-construction";
 import {
+  SHIP_SYSTEMS_MODES,
   compileShipSystems,
+  degradeShipComponent,
+  shipPowerDemandKw,
+  shipPowerPriority,
+  type ShipNetworkReport,
   type ShipSystemsInput,
   type ShipSystemsMode,
   type ShipSystemsReport,
 } from "./ship-systems";
+import { MOUNT_FRAME_SPECS, isValidMountFrameKind } from "./ship-mounts";
+import {
+  allocateShipChannelViaRoutes,
+  channelToServiceNetworkKind,
+  type PersistedServiceFeedthroughInput,
+  type PersistedServiceRouteInput,
+} from "./ship-service-routes";
 
 /** Bump when the adapter's mapping changes, so stored compiles are recomputed. */
 export const PREFAB_SHIP_SYSTEMS_REVISION = 2;
@@ -115,11 +127,29 @@ export interface PrefabComponentCondition {
   performance: number;
 }
 
+export interface PersistedMountSlotInput {
+  mountId: string;
+  deckId: string;
+  frameKind: string;
+  socketedItemId: string;
+  componentDefinitionId: string;
+}
+
+export interface PrefabShipSystemsOptions {
+  mountSlots?: readonly PersistedMountSlotInput[];
+  serviceRoutes?: readonly PersistedServiceRouteInput[];
+  serviceFeedthroughs?: readonly PersistedServiceFeedthroughInput[];
+}
+
+const orderText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
 /** The `compileShipSystems` input for a prefab ship at a catalogue revision and damage state. */
 export function prefabShipSystemsInput(
   doc: ShipPrefabDocumentV1,
   catalogRevision: string,
   damage: readonly PrefabComponentCondition[] = [],
+  options?: PrefabShipSystemsOptions,
 ): ShipSystemsInput {
   const catalog = shipComponentCatalogFor(catalogRevision);
   const specs = prefabComponentCatalogFor(catalogRevision);
@@ -160,6 +190,52 @@ export function prefabShipSystemsInput(
       reflected: false,
       hardpointId,
     });
+  }
+  const mountSlots = options?.mountSlots ?? [];
+  if (mountSlots.length > 0) {
+    for (const slot of [...mountSlots].sort((a, b) =>
+      orderText(a.mountId, b.mountId),
+    )) {
+      const id = prefabMountObjectId(slot.mountId);
+      const existingIdx = components.findIndex((c) => c.id === id);
+      if (!slot.socketedItemId || !slot.componentDefinitionId) {
+        if (existingIdx >= 0) components.splice(existingIdx, 1);
+        continue;
+      }
+      const def = defs.get(slot.componentDefinitionId);
+      if (!def) continue;
+      if (existingIdx >= 0) {
+        components[existingIdx] = {
+          ...components[existingIdx],
+          componentId: def.id,
+        };
+      } else {
+        const frameSpec = isValidMountFrameKind(slot.frameKind)
+          ? MOUNT_FRAME_SPECS[slot.frameKind]
+          : undefined;
+        const socket = frameSpec?.socket ?? "interior";
+        let hardpointId: string | null = null;
+        if (socket !== "interior") {
+          hardpointId = `hardpoint:${slot.mountId}`;
+          hardpoints.push({
+            id: hardpointId,
+            socket,
+            sizeClass: frameSpec?.maxComponentSizeClass ?? def.sizeClass,
+            position: [0, 0, 0],
+            quarterTurns: 0,
+            reflected: false,
+          });
+        }
+        components.push({
+          id,
+          componentId: def.id,
+          position: [0, 0, 0],
+          quarterTurns: 0,
+          reflected: false,
+          hardpointId,
+        });
+      }
+    }
   }
   const tileMassKg = (doc.mountTiles ?? []).reduce(
     (kg, t) => kg + (mountTileSpec(t.kind, t.size)?.massKg ?? 0),
@@ -212,32 +288,235 @@ export interface PrefabShipSystemsCompile {
   destroyed: number;
 }
 
+function applyPersistedServiceRoutes(
+  input: ShipSystemsInput,
+  report: ShipSystemsReport,
+  serviceRoutes: readonly PersistedServiceRouteInput[],
+  serviceFeedthroughs: readonly PersistedServiceFeedthroughInput[],
+): ShipSystemsReport {
+  if (serviceRoutes.length === 0) return report;
+  const activeKinds = new Set(serviceRoutes.map((r) => r.networkKind));
+  const defs = new Map(input.catalog.components.map((c) => [c.id, c]));
+  const resolved = input.components
+    .map((p) => {
+      const base = defs.get(p.componentId);
+      if (!base) return undefined;
+      const perf = input.performance?.[p.id];
+      return {
+        p,
+        d: perf !== undefined ? degradeShipComponent(base, perf) : base,
+      };
+    })
+    .filter(
+      (r): r is { p: ShipComponentPlacement; d: ShipComponentDefinition } =>
+        !!r,
+    );
+
+  const nextNetworks: ShipNetworkReport[] = [];
+  const routedChannels = new Set<string>();
+  const channelSpecs: readonly {
+    channel: "power" | "coolant" | "fuel" | "data" | "ventilation";
+    rate: (d: ShipComponentDefinition) => [number, number];
+    unit: string;
+  }[] = [
+    {
+      channel: "power",
+      rate: (d) => [
+        d.power.generationKw +
+          (d.kind === "battery" ? d.power.maxDischargeKw : 0),
+        d.power.activeKw,
+      ],
+      unit: "kW",
+    },
+    {
+      channel: "coolant",
+      rate: (d) => [d.fluids.coolantSupplyLps, d.fluids.coolantDemandLps],
+      unit: "L/s",
+    },
+    {
+      channel: "fuel",
+      rate: (d) => [
+        d.ports.find((p) => p.id === "fuel-out")?.capacity ?? 0,
+        d.fluids.fuelActiveLps,
+      ],
+      unit: "L/s",
+    },
+    {
+      channel: "data",
+      rate: (d) => [d.data.supplyKbps, d.data.demandKbps],
+      unit: "kbit/s",
+    },
+    {
+      channel: "ventilation",
+      rate: (d) => [
+        d.fluids.airSupplyM3s,
+        d.ports.find((p) => p.id === "air-in")?.capacity ?? 0,
+      ],
+      unit: "m3/s",
+    },
+  ];
+
+  const byId = new Map(resolved.map((r) => [r.p.id, r]));
+  for (const spec of channelSpecs) {
+    const kind = channelToServiceNetworkKind(spec.channel);
+    if (!kind || !activeKinds.has(kind)) continue;
+    routedChannels.add(spec.channel);
+    const channelMembers = resolved.filter((r) =>
+      r.d.ports.some((port) => port.channel === spec.channel),
+    );
+    const alloc = allocateShipChannelViaRoutes({
+      channel: spec.channel,
+      nodeIds: channelMembers.map((r) => r.p.id),
+      routes: serviceRoutes,
+      feedthroughs: serviceFeedthroughs,
+      supplies: [],
+      demands: [],
+      seconds: 1,
+    });
+    for (const islandMembers of alloc.islands) {
+      const supply = islandMembers.reduce(
+        (n, id) => n + (byId.has(id) ? spec.rate(byId.get(id)!.d)[0] : 0),
+        0,
+      );
+      const demand = islandMembers.reduce(
+        (n, id) => n + (byId.has(id) ? spec.rate(byId.get(id)!.d)[1] : 0),
+        0,
+      );
+      nextNetworks.push({
+        channel: spec.channel,
+        members: islandMembers,
+        supply: r2(supply),
+        demand: r2(demand),
+        unit: spec.unit,
+      });
+    }
+  }
+
+  // Keep unrouted channels on their existing bus networks.
+  const mergedNetworks = [
+    ...report.networks.filter((n) => !routedChannels.has(n.channel)),
+    ...nextNetworks,
+  ];
+
+  // For routed power networks, recompute per-mode power supply via allocateConstructionServices.
+  const nextModes = { ...report.power.modes };
+  if (activeKinds.has("power")) {
+    const powerMembers = resolved.filter((r) =>
+      r.d.ports.some((port) => port.channel === "power"),
+    );
+    const nodeIds = powerMembers.map((r) => r.p.id);
+    for (const mode of SHIP_SYSTEMS_MODES) {
+      const supplies = powerMembers
+        .map((r) => ({
+          portId: r.p.id,
+          availableQuantity:
+            (r.d.power.generationKw +
+              (r.d.kind === "battery" ? r.d.power.maxDischargeKw : 0)) *
+            1000,
+        }))
+        .filter((s) => s.availableQuantity > 0);
+      const demands = powerMembers
+        .filter((r) =>
+          r.d.ports.some(
+            (port) =>
+              port.channel === "power" &&
+              (port.direction === "in" || port.direction === "both"),
+          ),
+        )
+        .map((r) => ({
+          portId: r.p.id,
+          requestedQuantity: shipPowerDemandKw(r.d, mode, r.p) * 1000,
+          priority: Math.max(0, Math.min(255, 255 - shipPowerPriority(r.d))),
+        }));
+      const alloc = allocateShipChannelViaRoutes({
+        channel: "power",
+        nodeIds,
+        routes: serviceRoutes,
+        feedthroughs: serviceFeedthroughs,
+        supplies,
+        demands,
+        seconds: 1,
+      });
+      const supply: Record<string, number> = {
+        ...report.power.modes[mode].supply,
+      };
+      let brownout = report.power.modes[mode].brownout;
+      for (const dem of demands) {
+        const frac = r2(alloc.deliveredFraction[dem.portId] ?? 0);
+        supply[dem.portId] = frac;
+        if (dem.requestedQuantity > 0 && frac < 1) brownout = true;
+      }
+      nextModes[mode] = {
+        ...report.power.modes[mode],
+        brownout,
+        supply,
+      };
+    }
+  }
+
+  return {
+    ...report,
+    connectionMode: "explicit",
+    power: {
+      ...report.power,
+      modes: nextModes,
+    },
+    networks: mergedNetworks,
+  };
+}
+
 /** Compile a prefab ship's systems budget. Throws only on malformed prefab or catalogue input. */
 export function compilePrefabShipSystems(
   doc: ShipPrefabDocumentV1,
   catalogRevision: string,
   damage: readonly PrefabComponentCondition[] = [],
+  options?: PrefabShipSystemsOptions,
 ): PrefabShipSystemsCompile {
-  const input = prefabShipSystemsInput(doc, catalogRevision, damage);
+  const input = prefabShipSystemsInput(doc, catalogRevision, damage, options);
   const performance = input.performance ?? {};
+  const mountSlots = options?.mountSlots ?? [];
+  const serviceRoutes = options?.serviceRoutes ?? [];
+  const serviceFeedthroughs = options?.serviceFeedthroughs ?? [];
+  const hasPersistedTopology =
+    mountSlots.length > 0 ||
+    serviceRoutes.length > 0 ||
+    serviceFeedthroughs.length > 0;
+  const hashPayload: Record<string, unknown> = {
+    adapter: PREFAB_SHIP_SYSTEMS_REVISION,
+    catalog: catalogRevision,
+    prefab: [doc.id, doc.revision],
+    hull: input.hull,
+    components: input.components,
+    performance,
+  };
+  if (hasPersistedTopology) {
+    hashPayload.mountSlots = [...mountSlots].sort((a, b) =>
+      orderText(a.mountId, b.mountId),
+    );
+    hashPayload.serviceRoutes = [...serviceRoutes].sort((a, b) =>
+      orderText(a.routeId, b.routeId),
+    );
+    hashPayload.serviceFeedthroughs = [...serviceFeedthroughs].sort((a, b) =>
+      orderText(a.feedthroughId, b.feedthroughId),
+    );
+  }
   const inputHash = bytesToHex(
-    sha256(
-      utf8ToBytes(
-        JSON.stringify({
-          adapter: PREFAB_SHIP_SYSTEMS_REVISION,
-          catalog: catalogRevision,
-          prefab: [doc.id, doc.revision],
-          hull: input.hull,
-          components: input.components,
-          performance,
-        }),
-      ),
-    ),
+    sha256(utf8ToBytes(JSON.stringify(hashPayload))),
   );
   const values = Object.values(performance);
+  const baseReport = compileShipSystems(input);
+  const report =
+    serviceRoutes.length > 0
+      ? applyPersistedServiceRoutes(
+          input,
+          baseReport,
+          serviceRoutes,
+          serviceFeedthroughs,
+        )
+      : baseReport;
   return {
     input,
-    report: compileShipSystems(input),
+    report,
     inputHash,
     damaged: values.filter((v) => v < 1).length,
     destroyed: values.filter((v) => v <= 0).length,
