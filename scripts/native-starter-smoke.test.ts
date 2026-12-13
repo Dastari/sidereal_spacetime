@@ -4,9 +4,11 @@ import type { DbConnection } from "../packages/net/src/generated";
 const probe = vi.hoisted(() => ({
   afterFirstRead: () => {},
   firstReady: false,
+  waitCalls: 0,
 }));
 vi.mock("./traversal-smoke", () => ({
   traversalWait: async (ready: () => boolean) => {
+    probe.waitCalls++;
     probe.firstReady = ready();
     if (probe.firstReady) return;
     probe.afterFirstRead();
@@ -44,6 +46,7 @@ function fixture() {
 beforeEach(() => {
   probe.afterFirstRead = () => {};
   probe.firstReady = false;
+  probe.waitCalls = 0;
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -103,4 +106,56 @@ test("exact server station rejection propagates without retry or movement mutati
   await expect(acquireNativePilot(f.connection)).rejects.toBe(denial);
   expect(f.enter).toHaveBeenCalledTimes(1);
   expect(f.flight.seatState).toBe("none");
+});
+
+test("event-capable tables wake immediately on ownShipPower update without polling delay and clean up listeners", async () => {
+  const f = fixture();
+  const powerListeners = new Set<() => void>();
+  const addPower = vi.fn((cb: () => void) => powerListeners.add(cb));
+  const removePower = vi.fn((cb: () => void) => powerListeners.delete(cb));
+  Object.assign(f.connection.db.ownShipPower, {
+    onInsert: addPower,
+    removeOnInsert: removePower,
+    onUpdate: addPower,
+    removeOnUpdate: removePower,
+  });
+
+  const pending = acquireNativePilot(f.connection);
+  // Cached power tick must not dispatch before an update arrives.
+  await Promise.resolve();
+  expect(f.enter).not.toHaveBeenCalled();
+  expect(powerListeners.size).toBe(1);
+
+  // Server delivers a fresh powered tick: event wake dispatches immediately with zero polling calls for readiness.
+  f.power.tick++;
+  for (const cb of [...powerListeners]) cb();
+  await pending;
+
+  expect(f.enter).toHaveBeenCalledTimes(1);
+  expect(powerListeners.size).toBe(0);
+  // Only the post-dispatch seated check uses traversalWait (1 call, not 2).
+  expect(probe.waitCalls).toBe(1);
+});
+
+test("stale-power and lease-loss SenderErrors propagate directly without blanket retries and release event listeners", async () => {
+  for (const message of [
+    "Ship power state is stale; wait for the next server power tick",
+    "Current input lease required",
+  ]) {
+    const f = fixture();
+    const powerListeners = new Set<() => void>();
+    Object.assign(f.connection.db.ownShipPower, {
+      onUpdate: (cb: () => void) => powerListeners.add(cb),
+      removeOnUpdate: (cb: () => void) => powerListeners.delete(cb),
+    });
+    const rejection = Error(message);
+    f.enter.mockRejectedValue(rejection);
+
+    const pending = acquireNativePilot(f.connection);
+    f.power.tick++;
+    for (const cb of [...powerListeners]) cb();
+    await expect(pending).rejects.toBe(rejection);
+    expect(f.enter).toHaveBeenCalledTimes(1);
+    expect(powerListeners.size).toBe(0);
+  }
 });
