@@ -33,6 +33,8 @@ import { commitFlightCharacter } from "./construction-flight-dirty";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { evaReturnAboard, restoreEvaSuitOnRespawn } from "./eva";
 import { recordLifecycleEvent } from "./lifecycle";
+import { spawnCorpseSalvage } from "./salvage";
+import { releaseTractorBeamForCharacter } from "./tractor-beam";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type CharacterRow = NonNullable<
@@ -59,7 +61,11 @@ export const vitalsOf = (row: VitalsRow): CharacterVitals => ({
 });
 
 /** Death releases control like a disconnect, without ending the session. Idempotent. */
-export function releaseForDeath(ctx: Context, characterId: string) {
+export function releaseForDeath(
+  ctx: Context,
+  characterId: string,
+  spawnCorpse = true,
+) {
   const actor = ctx.db.character.id.find(characterId);
   if (!actor) return;
   if (ctx.db.constructionPilotSeat.characterId.find(characterId))
@@ -72,6 +78,7 @@ export function releaseForDeath(ctx: Context, characterId: string) {
   )
     ctx.db.station.id.update({ ...station, occupantId: undefined });
   clearAim(ctx, characterId);
+  releaseTractorBeamForCharacter(ctx, characterId);
   // EVA: a death cancels a running airlock cycle (either direction); the body stays where it is.
   if (ctx.db.evaAirlockCycle.characterId.find(characterId))
     ctx.db.evaAirlockCycle.characterId.delete(characterId);
@@ -90,6 +97,7 @@ export function releaseForDeath(ctx: Context, characterId: string) {
     });
   const now = ctx.db.character.id.find(characterId);
   if (now?.sprinting) ctx.db.character.id.update({ ...now, sprinting: false });
+  if (spawnCorpse) spawnCorpseSalvage(ctx, characterId);
 }
 
 function freeOfCrew(
@@ -237,7 +245,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const actor = ctx.db.character.id.find(characterId);
   if (actor) {
-    releaseForDeath(ctx, characterId);
+    releaseForDeath(ctx, characterId, false);
     // EVA: bring the character back aboard the own ship's bound deck first (a fresh
     // `construction_location`), so the ordinary placement below applies. Without owned access the
     // body stays in EVA and respawns in place.

@@ -294,6 +294,10 @@ import {
   shipAtmosphereProjection,
 } from "./compartment-pressure-tables";
 import * as compartmentPressure from "./compartment-pressure";
+import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
+import * as tractorBeam from "./tractor-beam";
+import { salvageContainer, salvageReceipt } from "./salvage-tables";
+import * as salvage from "./salvage";
 import { schema, table, t, SenderError } from "spacetimedb/server";
 import { ScheduleAt } from "spacetimedb";
 import { walk, assertRevision } from "../../sim/src/index";
@@ -490,6 +494,10 @@ const db = schema({
   shipInventoryGrant,
   shipCargoContainer,
   shipCargoReceipt,
+  tractorBeamLink,
+  tractorBeamReceipt,
+  salvageContainer,
+  salvageReceipt,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -725,6 +733,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx)) {
     traversal.interruptConstructionTraversalOwner(ctx, ctx.sender);
+    tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
   }
 });
@@ -1046,6 +1055,8 @@ export const stepWorld = db.reducer(
           (row) => ctx.db.character.id.update(row),
         );
     }
+    tractorBeam.stepTractorBeams(ctx);
+    salvage.expireSalvageContainers(ctx);
   },
 );
 
@@ -2292,4 +2303,74 @@ export const editShipFurnishing = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(editFurnishing, true),
+);
+
+export const ownTractorBeamLinks = db.view(
+  { name: "own_tractor_beam_links", public: true },
+  t.array(tractorBeam.ownTractorBeamLinkProjection),
+  auth.gameView(tractorBeam.ownTractorBeamLinks),
+);
+export const visibleTractorBeamLinks = db.view(
+  { name: "visible_tractor_beam_links", public: true },
+  t.array(tractorBeam.visibleTractorBeamLinkProjection),
+  auth.gameView(tractorBeam.visibleTractorBeamLinks),
+);
+export const engageTractorBeam = db.reducer(
+  {
+    targetKind: t.string(),
+    targetId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.engageTractorBeam), true),
+);
+export const updateTractorTarget = db.reducer(
+  {
+    holdX: t.f64(),
+    holdY: t.f64(),
+    holdZ: t.f64(),
+    holdRotation: t.f64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.updateTractorTarget), true),
+);
+export const releaseTractorBeam = db.reducer(
+  {
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(tractorBeam.releaseTractorBeam, true),
+);
+export const snapTractorCargoToGrid = db.reducer(
+  {
+    containerId: t.string(),
+    gridX: t.f64(),
+    gridY: t.f64(),
+    quarterTurns: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.snapTractorCargoToGrid), true),
+);
+
+export const visibleSalvageContainers = db.view(
+  { name: "visible_salvage_containers", public: true },
+  t.array(salvage.visibleSalvageContainerProjection),
+  auth.gameView(salvage.visibleSalvageContainers),
+);
+export const visibleSalvageItems = db.view(
+  { name: "visible_salvage_items", public: true },
+  t.array(salvage.visibleSalvageItemProjection),
+  auth.gameView(salvage.visibleSalvageItems),
+);
+export const lootSalvageItem = db.reducer(
+  {
+    salvageId: t.string(),
+    itemId: t.string(),
+    targetContainerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(salvage.lootSalvageItem), true),
 );
