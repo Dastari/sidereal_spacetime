@@ -210,7 +210,13 @@ import * as combat from "./combat";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
 import * as eva from "./eva";
-import { evaBody, evaAirlockCycle, evaSuit } from "./eva-tables";
+import {
+  evaBody,
+  evaAirlockCycle,
+  evaSuit,
+  evaSuitReceipt,
+  shipGravityState,
+} from "./eva-tables";
 import * as shipLogic from "./ship-logic";
 import { shipLogicState, shipLogicTimer } from "./ship-logic-tables";
 import {
@@ -363,6 +369,8 @@ const db = schema({
   evaBody,
   evaAirlockCycle,
   evaSuit,
+  evaSuitReceipt,
+  shipGravityState,
   shipLogicState,
   shipLogicTimer,
   systemZone,
@@ -1310,6 +1318,28 @@ export const evaSetSuit = db.reducer(
     eva.setSuit(ctx, args);
   },
 );
+export const evaServiceSuit = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(eva.evaServiceSuit), true),
+);
+export const evaSetHelmetSeal = db.reducer(
+  { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(eva.evaSetHelmetSeal), true),
+);
+export const setShipGravity = db.reducer(
+  {
+    shipId: t.string(),
+    enabled: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(eva.setShipGravity), true),
+);
+export const ownShipGravity = db.view(
+  { name: "own_ship_gravity", public: true },
+  t.array(eva.shipGravityProjection),
+  auth.gameView(eva.ownShipGravity),
+);
 export const ownEvaSuit = db.view(
   { name: "own_eva_suit", public: true },
   t.array(eva.ownEvaSuitProjection),
@@ -1385,6 +1415,16 @@ export const saveConstructionDraft = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(construction.saveDraft, true),
+);
+export const savePrefabShipDraft = db.reducer(
+  {
+    workspaceId: t.string(),
+    draftId: t.string(),
+    prefabJson: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(construction.savePrefabDraft, true),
 );
 export const publishConstructionBlueprint = db.reducer(
   {
@@ -1521,6 +1561,27 @@ export const spawnConstructionBlueprint = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(constructionInstances.spawnBlueprint, true),
+);
+export const captureConstructionBlueprint = db.reducer(
+  {
+    instanceId: t.string(),
+    workspaceId: t.string(),
+    draftId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(constructionInstances.captureBlueprint, true),
+);
+export const refitConstructionInstance = db.reducer(
+  {
+    instanceId: t.string(),
+    blueprintId: t.string(),
+    expectedBlueprintSha256: t.string(),
+    expectedInstanceRevision: t.u64(),
+    sourceDeckId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(constructionInstances.refitInstance, true),
 );
 
 export const ownConstructionLocation = db.view(

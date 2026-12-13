@@ -42,6 +42,7 @@ let fixtureSequence = 0;
 const PRIMARY: Record<string, string> = {
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
+  shipGravityState: "shipId",
   personalStarterReceipt: "owner",
   shipSystemsState: "shipId",
   shipSystemsDirty: "shipId",
@@ -313,6 +314,12 @@ function seeded() {
     blueprintSha256: "abc",
     name: "Test ship",
     revision: 1n,
+  });
+  f.db.shipGravityState.insert({
+    shipId: a.actor.shipId,
+    enabled: false,
+    revision: 1n,
+    updatedMicros: 123000000n,
   });
   f.db.systemMapDefinition.insert({ id: "map", json: "{}" });
   f.db.fieldAsteroid.insert({ id: "rock" });

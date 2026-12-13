@@ -83,9 +83,9 @@ export const evaAirlockCycle = table(
 );
 
 /**
- * EVA milestone 2: the suit of a character in EVA (rigid body and suit IFCS state). Private; the
- * owner reads it through `own_eva_suit`. Created when the character steps outside, removed when it
- * comes back aboard. Angular velocity lives here because a rigid body keeps its spin.
+ * EVA milestone 2+: persistent suit state (rigid body, suit IFCS, life-support resources and
+ * maglock preference). Private; the owner reads it through `own_eva_suit`. Persists across
+ * boarding/EVA transitions so suit resources survive re-entry until serviced or respawned.
  */
 export const evaSuit = table(
   { name: "eva_suit" },
@@ -101,6 +101,44 @@ export const evaSuit = table(
     omega: t.f64(),
     /** Mass of body, suit and carried items (kg), refreshed while outside. */
     massKg: t.f64(),
+    oxygenLitres: t.f64().default(100),
+    powerJ: t.f64().default(180_000),
+    propellantKg: t.f64().default(10),
+    helmetSealed: t.bool().default(true),
+    sealIntegrity: t.f64().default(1),
+    maglockRequested: t.bool().default(true),
+    lastExposureMicros: t.u64().default(0n),
     revision: t.u64(),
+  },
+);
+
+/** Private idempotency receipts for suit servicing, helmet sealing and ship gravity actions. */
+export const evaSuitReceipt = table(
+  {
+    name: "eva_suit_receipt",
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    request: t.string(),
+    createdMicros: t.u64(),
+  },
+);
+
+/** Private per-ship interior deck gravity switch; defaults to enabled when absent. */
+export const shipGravityState = table(
+  { name: "ship_gravity_state" },
+  {
+    shipId: t.string().primaryKey(),
+    enabled: t.bool(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
   },
 );

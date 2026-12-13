@@ -46,6 +46,7 @@ export const WIPED_SHIP_TABLES = [
   "shipPowerDevice",
   "shipPowerInstallation",
   "shipPowerState",
+  "shipGravityState",
   "shipSystemsState",
   "shipSystemsDirty",
   "constructionPilotSeat",

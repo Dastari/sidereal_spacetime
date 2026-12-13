@@ -60,9 +60,9 @@ function beamModelFor(
 /** Other ships further than this from the shooter's ship are never tested. */
 const OTHER_SHIP_REACH_M = 200;
 
-/** A beam hit, or a character body (`kind: "character"`, `targetId` = character id). */
+/** A beam hit, a character body (`kind: "character"`), or a space obstacle (`kind: "asteroid"`). */
 export type ShotHit = Omit<BeamHit, "kind"> & {
-  kind: BeamHit["kind"] | "character";
+  kind: BeamHit["kind"] | "character" | "asteroid";
 };
 
 /** The structure hit, unless a character body on the same ship and deck is reached first. */

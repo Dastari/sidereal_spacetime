@@ -69,6 +69,7 @@ const PRIMARY: Record<string, string> = {
   shipPowerInstallation: "shipId",
   shipFurnishingState: "shipId",
   shipPowerState: "shipId",
+  shipGravityState: "shipId",
   personalStarterReceipt: "owner",
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
@@ -702,6 +703,12 @@ test(
   { timeout: 60_000 },
   () => {
     const { f, characterId, shipId } = liveWren(FED_WREN_R8_PIN, 8);
+    f.db.shipGravityState.insert({
+      shipId,
+      enabled: false,
+      revision: 3n,
+      updatedMicros: 123000000n,
+    });
     stockShipCargo(f.ctx, {
       operationId: "stock-preserved-r8-suit",
       dryRun: false,
@@ -728,6 +735,10 @@ test(
     const inventory = heldInventory(f, shipId);
     upgradePrefabShip(f.ctx, upgradeArgs(shipId, FED_WREN_R8_PIN));
     expect(heldInventory(f, shipId)).toEqual(inventory);
+    expect(f.db.shipGravityState.shipId.find(shipId)).toMatchObject({
+      enabled: false,
+      revision: 3n,
+    });
     const after = f.db.instanceInventoryBinding.rows.filter((b: Row) =>
       b.placedObjectId.endsWith(WREN_SUIT_LOCKER_SOCKET),
     );

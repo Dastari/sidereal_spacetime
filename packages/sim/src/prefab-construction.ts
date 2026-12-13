@@ -28,6 +28,7 @@ import {
   validateShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
+  type ValidateShipPrefabOptions,
 } from "@sidereal/content/ship-prefab";
 import {
   LAYOUT_COMPILER,
@@ -106,261 +107,306 @@ const key = (a: Point, b: Point) => {
   return `${p[0]},${p[1]}|${q[0]},${q[1]}`;
 };
 
-/** Derive the walkable layout (single deck at launch). Pure and deterministic. */
+/** Derive the walkable layout across all declared decks. Pure and deterministic.
+ * Single-deck ships keep exact legacy deck-0 IDs and ceiling so pinned hashes never drift. */
 export function prefabLayout(
   doc: ShipPrefabDocumentV1,
   catalog?: PrefabComponentCatalog,
 ): LayoutDocument {
   const toL = prefabToLayout(doc);
-  const interior = deriveInterior(doc, 0, catalog);
-  const deckId = PREFAB_DECK_ID;
-  // Floors: full cells only (partial hull-edge cells stay unwalkable), merged 2x2 per room.
-  const full = interior.floors.filter((f) => !f.partial);
-  const roomOf = new Map(
-    full.map((f) => [`${f.cell[0]},${f.cell[1]}`, f.room]),
-  );
-  const fragments = new Set(
-    full.filter((f) => f.extentM).map((f) => `${f.cell[0]},${f.cell[1]}`),
-  );
-  const used = new Set<string>();
+  const sortedDecks = [...doc.decks].sort((a, b) => a.index - b.index);
+  const maxDeckIndex = sortedDecks[sortedDecks.length - 1]?.index ?? 0;
+  const decks: LayoutDocument["decks"] = [];
   const tiles: FloorTile[] = [];
-  const tileRoom = new Map<string, string>();
-  const cells = [...full].sort(
-    (a, b) => a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1],
-  );
-  const cellPoly = (x: number, y: number, w: number, h: number): Point[] => {
-    const corners: Pt[] = [
-      [x, y],
-      [x + w, y],
-      [x + w, y + h],
-      [x, y + h],
-    ];
-    return corners.map(toL);
-  };
-  for (const f of cells) {
-    const [x, y] = f.cell;
-    const k = `${x},${y}`;
-    if (used.has(k)) continue;
-    const block = [`${x + 1},${y}`, `${x},${y + 1}`, `${x + 1},${y + 1}`];
-    const big =
-      !f.extentM &&
-      block.every(
-        (c) => roomOf.get(c) === f.room && !used.has(c) && !fragments.has(c),
-      );
-    const id = `floor-${x}-${y}`;
-    const size = big ? 2 : 1;
-    for (let a = 0; a < size; a++)
-      for (let b = 0; b < size; b++) used.add(`${x + a},${y + b}`);
-    tiles.push({
-      id,
-      deckId,
-      shape: "rectangle",
-      revision: SHAPE_REVISION,
-      vertices: cellPoly(x, y, f.extentM?.[0] ?? size, f.extentM?.[1] ?? size),
-      material: `prefab.${f.kind}`,
+  const partitions: Partition[] = [];
+  const openings: Opening[] = [];
+  const rooms: LayoutRoom[] = [];
+  const deckPitchUnits = G.deck.pitchTexels * 2;
+
+  for (const deckSpec of sortedDecks) {
+    const deckIndex = deckSpec.index;
+    const deckId = deckIndex === 0 ? PREFAB_DECK_ID : `deck-${deckIndex}`;
+    const idPrefix = deckIndex === 0 ? "" : `d${deckIndex}-`;
+    decks.push({
+      id: deckId,
+      name:
+        deckSpec.name ??
+        (deckIndex === 0 ? "Main deck" : `Deck ${deckIndex + 1}`),
+      order: deckIndex,
+      elevation: deckIndex * deckPitchUnits,
+      ceiling: deckIndex === 0 ? 96 : deckPitchUnits,
+      roof: deckIndex === maxDeckIndex,
+      holes: [],
     });
-    tileRoom.set(id, f.room);
-  }
-  // Partitions: maximal collinear runs of interior walls and door spans (between two floor tiles).
-  type Seg = {
-    a: Pt;
-    b: Pt;
-    seal: Partition["seal"];
-    door?: { id: string; kind: Opening["kind"]; clearWidthM?: number };
-  };
-  const segs: Seg[] = [];
-  const walkable = new Set(full.map((f) => `${f.cell[0]},${f.cell[1]}`));
-  const bothSidesFloor = (a: Pt, b: Pt) => {
-    if (isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)) {
-      const dx = b[0] - a[0],
-        dy = b[1] - a[1],
-        length = Math.hypot(dx, dy);
-      const center: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      return [-1, 1].every((side) => {
-        const x = center[0] - ((side * dy) / length) * 0.02;
-        const y = center[1] + ((side * dx) / length) * 0.02;
-        return full.some(
-          (f) =>
-            x >= f.cell[0] &&
-            x <= f.cell[0] + (f.extentM?.[0] ?? 1) &&
-            y >= f.cell[1] &&
-            y <= f.cell[1] + (f.extentM?.[1] ?? 1),
+    const interior = deriveInterior(doc, deckIndex, catalog);
+    // Floors: full cells only (partial hull-edge cells stay unwalkable), merged 2x2 per room.
+    const full = interior.floors.filter((f) => !f.partial);
+    const roomOf = new Map(
+      full.map((f) => [`${f.cell[0]},${f.cell[1]}`, f.room]),
+    );
+    const fragments = new Set(
+      full.filter((f) => f.extentM).map((f) => `${f.cell[0]},${f.cell[1]}`),
+    );
+    const used = new Set<string>();
+    const deckTiles: FloorTile[] = [];
+    const tileRoom = new Map<string, string>();
+    const cells = [...full].sort(
+      (a, b) => a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1],
+    );
+    const cellPoly = (x: number, y: number, w: number, h: number): Point[] => {
+      const corners: Pt[] = [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ];
+      return corners.map(toL);
+    };
+    for (const f of cells) {
+      const [x, y] = f.cell;
+      const k = `${x},${y}`;
+      if (used.has(k)) continue;
+      const block = [`${x + 1},${y}`, `${x},${y + 1}`, `${x + 1},${y + 1}`];
+      const big =
+        !f.extentM &&
+        block.every(
+          (c) => roomOf.get(c) === f.room && !used.has(c) && !fragments.has(c),
         );
+      const id = `${idPrefix}floor-${x}-${y}`;
+      const size = big ? 2 : 1;
+      for (let a = 0; a < size; a++)
+        for (let b = 0; b < size; b++) used.add(`${x + a},${y + b}`);
+      const tile: FloorTile = {
+        id,
+        deckId,
+        shape: "rectangle",
+        revision: SHAPE_REVISION,
+        vertices: cellPoly(
+          x,
+          y,
+          f.extentM?.[0] ?? size,
+          f.extentM?.[1] ?? size,
+        ),
+        material: `prefab.${f.kind}`,
+      };
+      deckTiles.push(tile);
+      tiles.push(tile);
+      tileRoom.set(id, f.room);
+    }
+    // Partitions: maximal collinear runs of interior walls and door spans (between two floor tiles).
+    type Seg = {
+      a: Pt;
+      b: Pt;
+      seal: Partition["seal"];
+      door?: { id: string; kind: Opening["kind"]; clearWidthM?: number };
+    };
+    const segs: Seg[] = [];
+    const walkable = new Set(full.map((f) => `${f.cell[0]},${f.cell[1]}`));
+    const bothSidesFloor = (a: Pt, b: Pt) => {
+      if (isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)) {
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          length = Math.hypot(dx, dy);
+        const center: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        return [-1, 1].every((side) => {
+          const x = center[0] - ((side * dy) / length) * 0.02;
+          const y = center[1] + ((side * dx) / length) * 0.02;
+          return full.some(
+            (f) =>
+              x >= f.cell[0] &&
+              x <= f.cell[0] + (f.extentM?.[0] ?? 1) &&
+              y >= f.cell[1] &&
+              y <= f.cell[1] + (f.extentM?.[1] ?? 1),
+          );
+        });
+      }
+      const horizontal = a[1] === b[1];
+      const x = Math.min(a[0], b[0]);
+      const y = Math.min(a[1], b[1]);
+      return horizontal
+        ? walkable.has(`${x},${y}`) && walkable.has(`${x},${y - 1}`)
+        : walkable.has(`${x},${y}`) && walkable.has(`${x - 1},${y}`);
+    };
+    for (const w of interior.partitions) {
+      if (isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)) {
+        const length = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+        const count = Math.round(length * 2);
+        for (let i = 0; i < count; i++) {
+          const point = (t: number): Pt => [
+            w.a[0] + ((w.b[0] - w.a[0]) * t) / count,
+            w.a[1] + ((w.b[1] - w.a[1]) * t) / count,
+          ];
+          const a = point(i),
+            b = point(i + 1);
+          if (bothSidesFloor(a, b))
+            segs.push({
+              a,
+              b,
+              seal: w.type === "wall.half" ? "open-divider" : "design-sealed",
+            });
+        }
+        continue;
+      }
+      if (!bothSidesFloor(w.a, w.b)) continue;
+      segs.push({
+        a: w.a,
+        b: w.b,
+        seal: w.type === "wall.half" ? "open-divider" : "design-sealed",
       });
     }
-    const horizontal = a[1] === b[1];
-    const x = Math.min(a[0], b[0]);
-    const y = Math.min(a[1], b[1]);
-    return horizontal
-      ? walkable.has(`${x},${y}`) && walkable.has(`${x},${y - 1}`)
-      : walkable.has(`${x},${y}`) && walkable.has(`${x - 1},${y}`);
-  };
-  for (const w of interior.partitions) {
-    if (isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)) {
-      const length = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-      const count = Math.round(length * 2);
-      for (let i = 0; i < count; i++) {
-        const point = (t: number): Pt => [
-          w.a[0] + ((w.b[0] - w.a[0]) * t) / count,
-          w.a[1] + ((w.b[1] - w.a[1]) * t) / count,
-        ];
-        const a = point(i),
-          b = point(i + 1);
+    for (const d of interior.doors) {
+      if (d.exterior) continue;
+      const L = Math.round(Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]));
+      const dir: Pt = [(d.b[0] - d.a[0]) / L, (d.b[1] - d.a[1]) / L];
+      for (let u = 0; u < L; u++) {
+        const a: Pt = [d.a[0] + dir[0] * u, d.a[1] + dir[1] * u];
+        const b: Pt = [a[0] + dir[0], a[1] + dir[1]];
         if (bothSidesFloor(a, b))
           segs.push({
             a,
             b,
-            seal: w.type === "wall.half" ? "open-divider" : "design-sealed",
+            seal: "design-sealed",
+            door: {
+              id: d.id,
+              kind: d.type === "door.airlock" ? "airlock" : "door",
+              clearWidthM: d.clearWidthM,
+            },
           });
       }
-      continue;
     }
-    if (!bothSidesFloor(w.a, w.b)) continue;
-    segs.push({
-      a: w.a,
-      b: w.b,
-      seal: w.type === "wall.half" ? "open-divider" : "design-sealed",
-    });
-  }
-  for (const d of interior.doors) {
-    if (d.exterior) continue;
-    const L = Math.round(Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]));
-    const dir: Pt = [(d.b[0] - d.a[0]) / L, (d.b[1] - d.a[1]) / L];
-    for (let u = 0; u < L; u++) {
-      const a: Pt = [d.a[0] + dir[0] * u, d.a[1] + dir[1] * u];
-      const b: Pt = [a[0] + dir[0], a[1] + dir[1]];
-      if (bothSidesFloor(a, b))
-        segs.push({
-          a,
-          b,
-          seal: "design-sealed",
-          door: {
-            id: d.id,
-            kind: d.type === "door.airlock" ? "airlock" : "door",
-            clearWidthM: d.clearWidthM,
-          },
-        });
+    // Group unit segments into maximal straight runs on each lattice line.
+    const lines = new Map<string, Seg[]>();
+    for (const s of segs) {
+      const horizontal = s.a[1] === s.b[1];
+      const k = horizontal ? `h${s.a[1]}` : `v${s.a[0]}`;
+      if (!lines.has(k)) lines.set(k, []);
+      lines.get(k)!.push(s);
     }
-  }
-  // Group unit segments into maximal straight runs on each lattice line.
-  const lines = new Map<string, Seg[]>();
-  for (const s of segs) {
-    const horizontal = s.a[1] === s.b[1];
-    const k = horizontal ? `h${s.a[1]}` : `v${s.a[0]}`;
-    if (!lines.has(k)) lines.set(k, []);
-    lines.get(k)!.push(s);
-  }
-  const partitions: Partition[] = [];
-  const openings: Opening[] = [];
-  for (const [lineKey, list] of [...lines.entries()].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    const horizontal = lineKey.startsWith("h");
-    const along = (p: Pt) => (horizontal ? p[0] : p[1]);
-    list.sort(
-      (m, n) =>
-        Math.min(along(m.a), along(m.b)) - Math.min(along(n.a), along(n.b)),
-    );
-    let run: Seg[] = [];
-    const flush = () => {
-      if (!run.length) return;
-      const lo = Math.min(...run.map((s) => Math.min(along(s.a), along(s.b))));
-      const hi = Math.max(...run.map((s) => Math.max(along(s.a), along(s.b))));
-      const fixed = horizontal ? run[0].a[1] : run[0].a[0];
-      const A: Pt = horizontal ? [lo, fixed] : [fixed, lo];
-      const B: Pt = horizontal ? [hi, fixed] : [fixed, hi];
-      const id = `partition-${lineKey}-${lo}`;
-      partitions.push({ id, deckId, a: toL(A), b: toL(B), seal: run[0].seal });
-      const doors = new Map<
-        string,
-        { kind: Opening["kind"]; lo: number; hi: number; clearWidthM?: number }
-      >();
-      for (const s of run)
-        if (s.door) {
-          const d = doors.get(s.door.id) ?? {
-            kind: s.door.kind,
-            lo: Infinity,
-            hi: -Infinity,
-            clearWidthM: s.door.clearWidthM,
-          };
-          d.lo = Math.min(d.lo, along(s.a), along(s.b));
-          d.hi = Math.max(d.hi, along(s.a), along(s.b));
-          doors.set(s.door.id, d);
-        }
-      for (const [doorId, d] of [...doors.entries()].sort(([a], [b]) =>
-        a.localeCompare(b),
-      )) {
-        const a: Pt = horizontal ? [d.lo, fixed] : [fixed, d.lo];
-        const b: Pt = horizontal ? [d.hi, fixed] : [fixed, d.hi];
-        // Keep a 0.25 m jamb inside each end of the 2 m module: 1.5 m clear opening.
-        const pa = toL(a);
-        const pb = toL(b);
-        const inset = (p: Point, q: Point): [Point, Point] => {
-          const span = Math.hypot(q[0] - p[0], q[1] - p[1]);
-          const jamb =
-            d.clearWidthM === undefined
-              ? 8
-              : Math.ceil((span - Math.floor(d.clearWidthM * U)) / 2);
-          const dx = Math.sign(q[0] - p[0]) * jamb;
-          const dy = Math.sign(q[1] - p[1]) * jamb;
-          return [
-            [p[0] + dx, p[1] + dy],
-            [q[0] - dx, q[1] - dy],
-          ];
-        };
-        const [oa, ob] = inset(pa, pb);
-        // Passages until prefab door leaves have game-player door state; the sealed-door
-        // intent stays in the prefab document for the pressure compiler.
-        void d.kind;
-        openings.push({
-          id: `opening-${doorId}`,
+    for (const [lineKey, list] of [...lines.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const horizontal = lineKey.startsWith("h");
+      const along = (p: Pt) => (horizontal ? p[0] : p[1]);
+      list.sort(
+        (m, n) =>
+          Math.min(along(m.a), along(m.b)) - Math.min(along(n.a), along(n.b)),
+      );
+      let run: Seg[] = [];
+      const flush = () => {
+        if (!run.length) return;
+        const lo = Math.min(
+          ...run.map((s) => Math.min(along(s.a), along(s.b))),
+        );
+        const hi = Math.max(
+          ...run.map((s) => Math.max(along(s.a), along(s.b))),
+        );
+        const fixed = horizontal ? run[0].a[1] : run[0].a[0];
+        const A: Pt = horizontal ? [lo, fixed] : [fixed, lo];
+        const B: Pt = horizontal ? [hi, fixed] : [fixed, hi];
+        const id = `${idPrefix}partition-${lineKey}-${lo}`;
+        partitions.push({
+          id,
           deckId,
-          partitionId: id,
-          a: oa,
-          b: ob,
-          kind: "passage",
-          clearance: 16,
-          sill: 0,
+          a: toL(A),
+          b: toL(B),
+          seal: run[0].seal,
         });
+        const doors = new Map<
+          string,
+          {
+            kind: Opening["kind"];
+            lo: number;
+            hi: number;
+            clearWidthM?: number;
+          }
+        >();
+        for (const s of run)
+          if (s.door) {
+            const d = doors.get(s.door.id) ?? {
+              kind: s.door.kind,
+              lo: Infinity,
+              hi: -Infinity,
+              clearWidthM: s.door.clearWidthM,
+            };
+            d.lo = Math.min(d.lo, along(s.a), along(s.b));
+            d.hi = Math.max(d.hi, along(s.a), along(s.b));
+            doors.set(s.door.id, d);
+          }
+        for (const [doorId, d] of [...doors.entries()].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          const a: Pt = horizontal ? [d.lo, fixed] : [fixed, d.lo];
+          const b: Pt = horizontal ? [d.hi, fixed] : [fixed, d.hi];
+          // Keep a 0.25 m jamb inside each end of the 2 m module: 1.5 m clear opening.
+          const pa = toL(a);
+          const pb = toL(b);
+          const inset = (p: Point, q: Point): [Point, Point] => {
+            const span = Math.hypot(q[0] - p[0], q[1] - p[1]);
+            const jamb =
+              d.clearWidthM === undefined
+                ? 8
+                : Math.ceil((span - Math.floor(d.clearWidthM * U)) / 2);
+            const dx = Math.sign(q[0] - p[0]) * jamb;
+            const dy = Math.sign(q[1] - p[1]) * jamb;
+            return [
+              [p[0] + dx, p[1] + dy],
+              [q[0] - dx, q[1] - dy],
+            ];
+          };
+          const [oa, ob] = inset(pa, pb);
+          // Passages until prefab door leaves have game-player door state; the sealed-door
+          // intent stays in the prefab document for the pressure compiler.
+          void d.kind;
+          openings.push({
+            id: `opening-${doorId}`,
+            deckId,
+            partitionId: id,
+            a: oa,
+            b: ob,
+            kind: "passage",
+            clearance: 16,
+            sill: 0,
+          });
+        }
+        run = [];
+      };
+      for (const s of list) {
+        const prev = run[run.length - 1];
+        const contiguous =
+          prev &&
+          Math.max(along(prev.a), along(prev.b)) ===
+            Math.min(along(s.a), along(s.b)) &&
+          prev.seal === s.seal;
+        if (!contiguous) flush();
+        run.push(s);
       }
-      run = [];
-    };
-    for (const s of list) {
-      const prev = run[run.length - 1];
-      const contiguous =
-        prev &&
-        Math.max(along(prev.a), along(prev.b)) ===
-          Math.min(along(s.a), along(s.b)) &&
-        prev.seal === s.seal;
-      if (!contiguous) flush();
-      run.push(s);
+      flush();
     }
-    flush();
-  }
-  // Rooms: explicit tile areas, seed at the first tile's centre.
-  const rooms: LayoutRoom[] = [];
-  for (const r of doc.rooms) {
-    const own = tiles
-      .filter((t) => tileRoom.get(t.id) === r.id)
-      .sort((a, b) => a.id.localeCompare(b.id));
-    if (!own.length) continue;
-    const v = own[0].vertices;
-    const seed: Point = [
-      Math.round(v.reduce((s, p) => s + p[0], 0) / v.length),
-      Math.round(v.reduce((s, p) => s + p[1], 0) / v.length),
-    ];
-    rooms.push({
-      id: `room-${r.id}`,
-      deckId,
-      name: r.label,
-      type: r.type,
-      seed,
-      boundaryIds: [],
-      tileIds: own.map((t) => t.id),
-      access: "crew",
-      floorTheme: G.roomTypes[r.type].floor,
-      wallTheme: doc.theme,
-    });
+    // Rooms: explicit tile areas on this deck, seed at the first tile's centre.
+    for (const r of doc.rooms) {
+      if (r.deck !== deckIndex) continue;
+      const own = deckTiles
+        .filter((t) => tileRoom.get(t.id) === r.id)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      if (!own.length) continue;
+      const v = own[0].vertices;
+      const seed: Point = [
+        Math.round(v.reduce((s, p) => s + p[0], 0) / v.length),
+        Math.round(v.reduce((s, p) => s + p[1], 0) / v.length),
+      ];
+      rooms.push({
+        id: `room-${r.id}`,
+        deckId,
+        name: r.label,
+        type: r.type,
+        seed,
+        boundaryIds: [],
+        tileIds: own.map((t) => t.id),
+        access: "crew",
+        floorTheme: G.roomTypes[r.type].floor,
+        wallTheme: doc.theme,
+      });
+    }
   }
   return {
     schema: LAYOUT_SCHEMA,
@@ -370,18 +416,8 @@ export function prefabLayout(
     kind: "ship",
     dependencies: [{ id: "floor-shapes", revision: SHAPE_REVISION }],
     source: null,
-    playableDeckId: deckId,
-    decks: [
-      {
-        id: deckId,
-        name: doc.decks[0]?.name ?? "Main deck",
-        order: 0,
-        elevation: 0,
-        ceiling: 96,
-        roof: true,
-        holes: [],
-      },
-    ],
+    playableDeckId: PREFAB_DECK_ID,
+    decks,
     tiles,
     partitions,
     openings,
@@ -402,9 +438,10 @@ export function prefabLayout(
 export function prefabConstructionDocument(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  options?: ValidateShipPrefabOptions,
 ): PrefabConstructionDocument {
   const prefab = readShipPrefab(JSON.parse(canonicalShipPrefabJson(doc)));
-  const errors = validateShipPrefab(prefab, catalog).filter(
+  const errors = validateShipPrefab(prefab, catalog, options).filter(
     (i) => i.severity === "error",
   );
   if (errors.length)
@@ -441,6 +478,7 @@ export function prefabConstructionDocument(
 export function verifyPrefabConstruction(
   input: ConstructionDocument & { prefab?: unknown },
   catalog: PrefabComponentCatalog,
+  options?: ValidateShipPrefabOptions,
 ): ShipPrefabDocumentV1 {
   const binding = input.prefab as Record<string, unknown> | undefined;
   if (!binding || typeof binding !== "object" || Array.isArray(binding))
@@ -457,6 +495,7 @@ export function verifyPrefabConstruction(
   const expected = prefabConstructionDocument(
     readShipPrefab(binding.document),
     catalog,
+    options,
   );
   const layoutOk =
     stableStringify(expected.layout) === stableStringify(input.layout);
@@ -512,6 +551,14 @@ export function restorePrefabSourceIdentities(
   const layout = doc.layout;
   if (layout.source === null)
     throw Error("Prefab identity map only applies to spawned instances");
+  const playableSource = src(layout.playableDeckId);
+  const restoredDecks = layout.decks.map((d) => ({
+    ...d,
+    id: src(d.id),
+    holes: d.holes.map((h) => ({ ...h, id: src(h.id) })),
+  }));
+  if (!restoredDecks.some((d) => d.id === playableSource))
+    throw Error("Prefab playable deck id without a declared source deck");
   const restored: PrefabConstructionDocument = {
     ...doc,
     prefab: binding,
@@ -519,12 +566,8 @@ export function restorePrefabSourceIdentities(
       ...layout,
       id: src(layout.id),
       source: null,
-      playableDeckId: src(layout.playableDeckId),
-      decks: layout.decks.map((d) => ({
-        ...d,
-        id: src(d.id),
-        holes: d.holes.map((h) => ({ ...h, id: src(h.id) })),
-      })),
+      playableDeckId: PREFAB_DECK_ID,
+      decks: restoredDecks,
       tiles: layout.tiles.map((t) => ({
         ...t,
         id: src(t.id),

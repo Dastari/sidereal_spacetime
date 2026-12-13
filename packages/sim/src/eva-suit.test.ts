@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   EVA_SUIT,
   EVA_SUIT_NOZZLES,
+  EVA_SUIT_RESOURCES,
   allocateEvaSuit,
+  evaExposureKind,
   evaSuitDemand,
   evaSuitMass,
+  evaSuitTick,
+  evaWeaponRecoilImpulseNs,
+  stepEvaSuitResources,
   type EvaSuitIntent,
 } from "./eva-suit";
 import { stepEvaFree, type EvaFreeState } from "./eva";
 import { actuatorWrench } from "./ifcs";
 import { evaSuitCheck, evaSuitMessage } from "@sidereal/content/crew-wardrobe";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 
 const mass = evaSuitMass(40);
 const intent = (over: Partial<EvaSuitIntent> = {}): EvaSuitIntent => ({
@@ -190,5 +196,155 @@ describe("suit rule (vacuum needs suit, helmet and jetpack)", () => {
     expect(evaSuitMessage(["suit", "helmet", "pack"])).toContain(
       "pressure suit, helmet and EVA jetpack",
     );
+  });
+});
+
+describe("suit life-support resources, exposure, availability and weapon recoil", () => {
+  const fullResources = () => ({
+    oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+    powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+    propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+    helmetSealed: true,
+    sealIntegrity: 1,
+  });
+
+  it("drains oxygen, power and propellant deterministically and accelerates O2 leak when damaged", () => {
+    const idleAlloc = allocateEvaSuit({ fx: 0, fy: 0, torque: 0 }, mass);
+    const freeIdle = stepEvaSuitResources(fullResources(), {
+      allocation: idleAlloc,
+      dt: 1,
+      mode: "free",
+    });
+    expect(freeIdle.oxygenLitres).toBeCloseTo(
+      EVA_SUIT_RESOURCES.maxOxygenLitres - EVA_SUIT_RESOURCES.oxygenRateLps,
+      9,
+    );
+    expect(freeIdle.powerJ).toBeCloseTo(
+      EVA_SUIT_RESOURCES.maxPowerJ - EVA_SUIT_RESOURCES.basePowerW,
+      9,
+    );
+    expect(freeIdle.propellantKg).toBe(EVA_SUIT_RESOURCES.maxPropellantKg);
+
+    const holdAlloc = allocateEvaSuit({ fx: 0, fy: 600, torque: 0 }, mass);
+    const burning = stepEvaSuitResources(fullResources(), {
+      allocation: holdAlloc,
+      dt: 1,
+      mode: "hold",
+    });
+    expect(burning.powerJ).toBeCloseTo(
+      EVA_SUIT_RESOURCES.maxPowerJ -
+        (EVA_SUIT_RESOURCES.basePowerW + EVA_SUIT_RESOURCES.ifcsPowerW),
+      9,
+    );
+    expect(burning.propellantKg).toBeCloseTo(
+      EVA_SUIT_RESOURCES.maxPropellantKg -
+        600 * EVA_SUIT_RESOURCES.propellantKgPerNs,
+      6,
+    );
+
+    const leaking = stepEvaSuitResources(
+      { ...fullResources(), sealIntegrity: 0.5 },
+      { allocation: idleAlloc, dt: 1, mode: "free" },
+    );
+    expect(leaking.oxygenLitres).toBeCloseTo(
+      EVA_SUIT_RESOURCES.maxOxygenLitres -
+        (EVA_SUIT_RESOURCES.oxygenRateLps +
+          0.5 * EVA_SUIT_RESOURCES.leakOxygenRateLps),
+      9,
+    );
+
+    const clamped = stepEvaSuitResources(
+      {
+        oxygenLitres: 0.001,
+        powerJ: 1,
+        propellantKg: 0.001,
+        helmetSealed: true,
+        sealIntegrity: 0,
+      },
+      { allocation: holdAlloc, dt: 10, mode: "hold" },
+    );
+    expect(clamped.oxygenLitres).toBe(0);
+    expect(clamped.powerJ).toBe(0);
+    expect(clamped.propellantKg).toBe(0);
+  });
+
+  it("classifies vacuum, hypoxia and safe suit states", () => {
+    const safe = {
+      suitReady: true,
+      helmetSealed: true,
+      sealIntegrity: 1,
+      oxygenLitres: 50,
+      powerJ: 10_000,
+    };
+    expect(evaExposureKind(safe)).toBe("none");
+    expect(evaExposureKind({ ...safe, suitReady: false })).toBe("vacuum");
+    expect(evaExposureKind({ ...safe, helmetSealed: false })).toBe("vacuum");
+    expect(
+      evaExposureKind({
+        ...safe,
+        sealIntegrity: EVA_SUIT_RESOURCES.minSealIntegrity - 0.01,
+      }),
+    ).toBe("vacuum");
+    expect(
+      evaExposureKind({
+        ...safe,
+        sealIntegrity: EVA_SUIT_RESOURCES.minSealIntegrity,
+      }),
+    ).toBe("none");
+    expect(evaExposureKind({ ...safe, oxygenLitres: 0 })).toBe("hypoxia");
+    expect(evaExposureKind({ ...safe, powerJ: 0 })).toBe("hypoxia");
+  });
+
+  it("zeros nozzle thrust cleanly when availability is 0 and prevents settling drift", () => {
+    const zero = allocateEvaSuit(
+      { fx: 200, fy: 300, torque: 40 },
+      mass,
+      EVA_SUIT_NOZZLES,
+      0,
+    );
+    expect(zero.achieved).toEqual({ fx: 0, fy: 0, torque: 0 });
+    expect(zero.throttles.every((t) => t.throttle === 0)).toBe(true);
+
+    const half = allocateEvaSuit(
+      { fx: 0, fy: 5000, torque: 0 },
+      mass,
+      EVA_SUIT_NOZZLES,
+      0.5,
+    );
+    expect(half.achieved.fy).toBeCloseTo(EVA_SUIT.nozzleN, 3);
+
+    const tickZero = evaSuitTick(
+      at({ vx: 1 }),
+      intent({ dx: 1 }),
+      mass,
+      undefined,
+      0,
+    );
+    expect(tickZero.linear).toEqual([0, 0]);
+    expect(tickZero.angular).toBe(0);
+
+    const drifted = stepEvaFree(
+      at({ vx: 0.01, omega: 0.01 }),
+      intent({ mode: "hold" }),
+      mass,
+      [0, 0],
+      0.05,
+      [0, 0],
+      0,
+    );
+    expect(drifted.state.vx).toBe(0.01);
+    expect(drifted.state.omega).toBe(0.01);
+  });
+
+  it("computes recoil impulse for beam/pellets and zero for melee/thrown", () => {
+    expect(evaWeaponRecoilImpulseNs(LAB_WEAPONS.baton)).toBe(0);
+    expect(evaWeaponRecoilImpulseNs(LAB_WEAPONS.grenade)).toBe(0);
+    expect(evaWeaponRecoilImpulseNs(LAB_WEAPONS.pistol)).toBe(
+      LAB_WEAPONS.pistol.shotCost * 2.5,
+    );
+    expect(evaWeaponRecoilImpulseNs(LAB_WEAPONS.shotgun)).toBe(
+      LAB_WEAPONS.shotgun.shotCost * 2.5,
+    );
+    expect(evaWeaponRecoilImpulseNs({ mode: "beam", shotCost: 200 })).toBe(150);
   });
 });
