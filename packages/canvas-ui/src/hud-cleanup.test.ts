@@ -245,6 +245,8 @@ const services = [
   { id: "eva-suit", label: "EVA suit" },
   { id: "test-ships", label: "Shipyard test ships (2)" },
   { id: "inventory-operations", label: "Inventory operations" },
+  { id: "cargo", label: "Cargo manager" },
+  { id: "atmosphere", label: "Atmosphere" },
 ];
 test.each([
   [320, 568],
@@ -252,7 +254,7 @@ test.each([
   [568, 320],
   [667, 375],
   [1280, 720],
-])("four vessel services are visible together at %i × %i", (width, height) => {
+])("six vessel services are visible together at %i × %i", (width, height) => {
   const { ui, draw, actions } = hud({ vesselServices: services });
   ui.width = width;
   ui.height = height;
@@ -275,7 +277,7 @@ test.each([
   );
 });
 
-test("Vessel services regain the full console width after phone rotation", () => {
+test("The vessel menu reflows to two columns on a short landscape phone", () => {
   const { ui, draw } = hud({ vesselServices: services });
   ui.width = 320;
   ui.height = 568;
@@ -287,7 +289,13 @@ test("Vessel services regain the full console width after phone rotation", () =>
   ui.height = 320;
   draw();
   const last = ui.hits.find((h) => h.id === "service-inventory-operations")!;
-  expect(last.rect.w).toBeGreaterThan(300);
+  const cargo = ui.hits.find((h) => h.id === "service-cargo")!;
+  const air = ui.hits.find((h) => h.id === "service-atmosphere")!;
+  expect(last.rect.w).toBeGreaterThan(140);
+  expect(air.rect.x).toBeGreaterThan(cargo.rect.x);
+  expect(air.rect.y).toBe(cargo.rect.y);
+  expect(air.rect.y + air.rect.h).toBeLessThanOrEqual(ui.height);
+  expect(air.rect.w).toBe(last.rect.w);
 });
 test("the combat readout cannot cover the movement hints", () => {
   const { ui, draw } = hud({

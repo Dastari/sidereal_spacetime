@@ -64,6 +64,8 @@ import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
+import { openCargoService } from "./cargo-service";
+import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
@@ -203,7 +205,7 @@ export default function App({
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [cruise] = useState(createCruiseControl);
-  /** The DOM service panel opened from the system menu ("" when none). */
+  /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
   const servicePanelOpen = useRef("");
   servicePanelOpen.current = furnishingEdit
@@ -403,29 +405,44 @@ export default function App({
       error: setError,
       canvas: () => canvas.current,
     };
-    const service =
-      servicePanel === "inventory-operations"
-        ? openInventoryOperations(c, closeServicePanel, invalidate)
-        : servicePanel === "eva-suit"
-          ? openEvaSuitService(c, closeServicePanel, invalidate)
-          : servicePanel === "ship-systems"
-            ? openShipSystemsService(c, options)
-            : servicePanel === "account"
-              ? openAccountService(c, {
-                  name: accountName,
-                  oidc: !!auth,
-                  close: closeServicePanel,
-                  signOut: () => onSignOutRef.current(),
-                  invalidate,
-                })
-              : servicePanel === "test-ships"
-                ? openShipReviewService(
-                    c,
-                    closeServicePanel,
-                    invalidate,
-                    setError,
-                  )
-                : undefined;
+    function openService(connection: NonNullable<typeof c>) {
+      switch (servicePanel) {
+        case "inventory-operations":
+          return openInventoryOperations(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
+        case "cargo":
+          return openCargoService(connection, closeServicePanel, invalidate);
+        case "atmosphere":
+          return openAtmosphereService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
+        case "eva-suit":
+          return openEvaSuitService(connection, closeServicePanel, invalidate);
+        case "ship-systems":
+          return openShipSystemsService(connection, options);
+        case "account":
+          return openAccountService(connection, {
+            name: accountName,
+            oidc: !!auth,
+            close: closeServicePanel,
+            signOut: () => onSignOutRef.current(),
+            invalidate,
+          });
+        case "test-ships":
+          return openShipReviewService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            setError,
+          );
+      }
+    }
+    const service = openService(c);
     if (!service) return;
     serviceDisplay.current = service.display;
     invalidate();
@@ -731,6 +748,7 @@ export default function App({
       selectedObject: undefined,
       crewmates: [],
       groundItems: [],
+      shipCargoContainers: [],
       shipLogic: undefined,
       constructionDoors: [],
       objectLights: [],
@@ -1106,6 +1124,17 @@ export default function App({
           : []),
         ...(actor
           ? [{ id: "inventory-operations", label: "Inventory operations" }]
+          : []),
+        ...(acceptedInterior &&
+        c &&
+        (ownsCurrentShip ||
+          [...c.db.ownShipCargoContainers.iter()].some(
+            (row) => row.shipId === actor?.shipId,
+          ))
+          ? [{ id: "cargo", label: "Cargo manager" }]
+          : []),
+        ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
+          ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
@@ -2080,6 +2109,14 @@ export default function App({
             }
           : undefined,
       selectedObject: deliverInterior ? selectedObject : undefined,
+      shipCargoContainers:
+        deliverInterior && ready && c && constructionVisit
+          ? [...c.db.ownShipCargoContainers.iter()].filter(
+              (row) =>
+                row.shipId === constructionVisit.instanceId &&
+                row.deckId === constructionVisit.deckId,
+            )
+          : [],
       groundItems:
         deliverInterior && ready && c
           ? groundItemsForScene(

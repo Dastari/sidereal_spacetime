@@ -999,7 +999,8 @@ export function createGameUI(
       // Prioritise the service buttons above the name and diagnostic rows.
       // Shrink the gap and button height on short landscape screens.
       const services = state.vesselServices ?? [];
-      const columns = viewport.w >= 402 ? 2 : 1;
+      const short = services.length * 30 + 22 > viewport.h;
+      const columns = viewport.w >= 402 || (short && viewport.w >= 302) ? 2 : 1;
       const rowCount = Math.max(1, Math.ceil(services.length / columns));
       const step = Math.min(
         44,
@@ -1138,7 +1139,17 @@ export function createGameUI(
               h: step - 5,
             },
             openService(service.id),
-            { disabled: !actions.openService },
+            {
+              disabled: !actions.openService,
+              compactLabel:
+                width >= 197
+                  ? undefined
+                  : service.id === "test-ships"
+                    ? "Test ships"
+                    : service.id === "inventory-operations"
+                      ? "Inventory"
+                      : undefined,
+            },
           ),
         );
         const y = inner.y + formTop;
