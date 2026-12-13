@@ -1,4 +1,5 @@
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
@@ -125,8 +126,19 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
         : "Supplies";
 }
 
+export function supplyEffect(id: string) {
+  return Object.hasOwn(CONSUMABLE_EFFECTS, id)
+    ? CONSUMABLE_EFFECTS[id]
+    : undefined;
+}
+
 /** Inventory protection comes from the same registered equipment used by EVA. */
 export function gearPurpose(d: InventoryDefinition) {
+  const effect = supplyEffect(d.id);
+  if (effect)
+    return effect.kind === "heal_self"
+      ? "Use on yourself"
+      : "Use on compatible equipment";
   const item = crewWardrobeItem(d.id);
   switch (item?.eva) {
     case "suit":
@@ -197,25 +209,35 @@ export function itemDetails(
   const label = d.category
     ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
     : category;
-  const usable = !d.category || !!weapon;
+  const effect = supplyEffect(d.id);
+  const usable = !d.category || !!weapon || !!effect;
   const description = itemDescription(d);
-  const values: [string, string, number?][] = d.reservoir
+  const values: [string, string, number?][] = effect
     ? [
-        ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
-        ["Contents", d.reservoir.liquidType],
+        [
+          "Use",
+          effect.kind === "heal_self"
+            ? `Up to +${effect.healAmount} health`
+            : `Up to +${effect.energyAmount} energy`,
+        ],
       ]
-    : (weaponStats(weapon) ??
-      (d.category
-        ? [
-            ["Use", "Not yet usable"],
-            ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-          ]
-        : d.storage
+    : d.reservoir
+      ? [
+          ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
+          ["Contents", d.reservoir.liquidType],
+        ]
+      : (weaponStats(weapon) ??
+        (d.category
           ? [
-              ["Grid capacity", d.storage.width + " × " + d.storage.height],
-              ["Payload", d.storage.maxMassKg + " kg"],
+              ["Use", "Not yet usable"],
+              ["Hold", d.twoHanded ? "Two hands" : "One hand"],
             ]
-          : []));
+          : d.storage
+            ? [
+                ["Grid capacity", d.storage.width + " × " + d.storage.height],
+                ["Payload", d.storage.maxMassKg + " kg"],
+              ]
+            : []));
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);

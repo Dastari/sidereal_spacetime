@@ -214,12 +214,17 @@ export default function App({
     ? "furnishing-editor"
     : servicePanel;
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
-  const closeServicePanel = useCallback(() => setServicePanel(""), []);
+  const supplyRequest = useRef<string | undefined>(undefined);
+  const closeServicePanel = useCallback(() => {
+    supplyRequest.current = undefined;
+    setServicePanel("");
+  }, []);
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
-  const openServicePanel = useCallback((name: string) => {
+  const openServicePanel = useCallback((name: string, supplyId?: string) => {
+    supplyRequest.current = supplyId;
     furnishingCancel.current?.();
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
@@ -415,6 +420,7 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
+            supplyRequest.current,
           );
         case "cargo":
           return openCargoService(connection, closeServicePanel, invalidate, {
@@ -1233,6 +1239,13 @@ export default function App({
       shotCost: combat?.shotCost ?? 0,
       lastHit,
     },
+    suit: evaSuitRow && {
+      reserves: evaReserves(evaSuitRow),
+      helmetSealed: evaSuitRow.helmetSealed,
+      sealIntegrity: evaSuitRow.sealIntegrity,
+      maglockActive: evaSuitRow.maglockActive,
+      maglockRequested: evaSuitRow.maglockRequested,
+    },
     // The server respawns the dead aboard their own ship (owned access), else in place.
     vitals: ownVitals && {
       ...ownVitals,
@@ -1821,6 +1834,8 @@ export default function App({
                   },
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   inventory: {
+                    openSupply: (id) =>
+                      openServicePanel("inventory-operations", id),
                     claimKit: () =>
                       void perform(() =>
                         connection.current!.reducers.claimStarterKit({}),

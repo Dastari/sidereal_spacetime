@@ -33,6 +33,7 @@ import { WindowStack, type FloatingWindow } from "./windows";
 import {
   createCharacterSheet,
   type CharacterCosmetics,
+  type CrewStatus,
 } from "./character-sheet";
 import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
 import { itemRarity } from "./character-data";
@@ -40,6 +41,7 @@ import {
   drawItemTooltip,
   itemCategory,
   itemDescription,
+  supplyEffect,
   ITEM_CATEGORIES,
   type ItemCategory,
 } from "./item-details";
@@ -77,6 +79,7 @@ export interface InventoryState {
   carryLimitKg: number;
 }
 export interface InventoryActions {
+  openSupply?(itemId: string): void;
   claimKit(): void;
   claimArmory?(): void;
   moveItem(input: {
@@ -96,6 +99,13 @@ export interface InventoryActions {
 }
 /** The instance's pinned definition (X-2): two copies of one item may differ by revision. */
 const definition = (item: InventoryItem) => itemDefinitionOf(item);
+function isCarried(state: InventoryState, item: InventoryItem) {
+  return (
+    !!item.equipmentSlot ||
+    state.containers.some((c) => c.id === item.containerId && c.carried)
+  );
+}
+const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
 export const INVENTORY_CELL_SIZE = 48;
 /** Release glide into the landing spot (or back to the origin). */
@@ -383,7 +393,9 @@ export function createInventoryUI(
   let context:
     | { itemId: string; trigger: string; keyboard: boolean; revision: string }
     | undefined;
-  let current: { state: InventoryState; pending: boolean } | undefined;
+  let current:
+    | { state: InventoryState; pending: boolean; status?: CrewStatus }
+    | undefined;
   let targets: {
     window: string;
     container: InventoryContainer;
@@ -518,6 +530,23 @@ export function createInventoryUI(
   const characterSheet = createCharacterSheet(ui, {
     cosmetics,
     icon,
+    onPageChange: () => {
+      const sheet = stack.windows.find((w) => w.id === "character");
+      if (sheet) sheet.scroll = 0;
+      cancelHeld();
+    },
+    equip: (id, revision) => {
+      if (!current || current.pending || !current.status?.connected) return;
+      if (
+        current.state.revision !== revision ||
+        !current.state.items.some((i) => i.id === id && !i.equipmentSlot)
+      ) {
+        message = "Gear changed. Choose again.";
+        invalidate();
+        return;
+      }
+      actions.equipItem(id);
+    },
     equipment: (slot) => {
       if (!current || current.pending) return;
       const item = current.state.items.find((i) => i.equipmentSlot === slot);
@@ -621,16 +650,22 @@ export function createInventoryUI(
       .reverse()
       .find((h) => contains(h.rect, px, py));
     const d = definition(item);
-    if (overlay?.id.startsWith("quick-slot-"))
+    if (overlay?.id.startsWith("quick-slot-")) {
+      if (!isCarried(state, item))
+        return {
+          rect: overlay.rect,
+          valid: false,
+          reason: QUICK_REQUIRES_CARRY,
+        };
       return {
         rect: overlay.rect,
         valid: true,
         bind: true,
         commit: () => {
-          quickBindings[Number(overlay.id.slice(11))] = item.id;
-          cancelHeld();
+          bindQuick(Number(overlay.id.slice(11)), item);
         },
       };
+    }
     if (overlay?.id.startsWith("tool-")) {
       const n = Number(overlay.id.slice(5));
       return n < 5
@@ -1231,10 +1266,19 @@ export function createInventoryUI(
         drawItemFrame(
           ui,
           { x: box.x + 2, y: box.y + 2, w: cell - 4, h: cell - 4 },
-          { rarity: "common", empty: true, disabled: true },
+          {
+            rarity: "common",
+            empty: true,
+            disabled: !selected || pending,
+            focused:
+              !!selected && ui.focus === `slot-${container.id}-${x}-${y}`,
+          },
         );
         ui.hits.push({
           id: `slot-${container.id}-${x}-${y}`,
+          // Keep pointer geometry for drag targets. Empty cells become
+          // keyboard/controller stops only while placing a held item.
+          disabled: pending || !selected,
           label: `${container.name} column ${x + 1} row ${y + 1}`,
           rect: box,
           action: () => {
@@ -1452,6 +1496,24 @@ export function createInventoryUI(
       ) + 8;
     return y - r.y + 8;
   }
+  function bindQuick(index: number, item: InventoryItem) {
+    const other = 1 - index;
+    if (quickBindings[other] === item.id)
+      quickBindings[other] = quickBindings[index];
+    quickBindings[index] = item.id;
+    cancelHeld();
+  }
+  function quickItem(index: number, state: InventoryState) {
+    const id = quickBindings[index];
+    if (id) return state.items.find((i) => i.id === id && isCarried(state, i));
+    const fallback = index ? "power-cell" : "medkit";
+    return state.items.find(
+      (item) =>
+        item.definitionId === fallback &&
+        item.id !== quickBindings[1 - index] &&
+        isCarried(state, item),
+    );
+  }
   function quickSlot(
     index: number,
     state: InventoryState,
@@ -1460,13 +1522,29 @@ export function createInventoryUI(
   ) {
     if (pending) return;
     if (assign && selected) {
-      quickBindings[index] = selected;
-      cancelHeld();
+      const item = state.items.find((i) => i.id === selected);
+      if (item && isCarried(state, item)) bindQuick(index, item);
+      else {
+        message = QUICK_REQUIRES_CARRY;
+        cancelHeld();
+      }
+      return;
+    }
+    const item = quickItem(index, state);
+    if (item && actions.openSupply && supplyEffect(item.definitionId)) {
+      actions.openSupply(item.id);
+      return;
+    }
+    if (item?.equipmentSlot) {
+      open("character");
+      ui.focus = "equip-slot-" + item.equipmentSlot;
       return;
     }
     open("inventory");
-    if (quickBindings[index])
-      ui.focus = "item-inventory-" + quickBindings[index];
+    if (item) {
+      activeContainer = item.containerId;
+      ui.focus = "item-inventory-" + item.id;
+    }
   }
   function hotbar(
     state: InventoryState,
@@ -1474,20 +1552,27 @@ export function createInventoryUI(
     assign = false,
     pending = false,
   ) {
-    current = { state, pending };
+    current = { state, pending, status: current?.status };
     const entry = (id: string | undefined) => {
       const item = state.items.find((i) => i.id === id),
         d = item && definition(item);
       return item && d
-        ? { id: item.id, definition: d, equipped: !!item.equipmentSlot }
+        ? {
+            id: item.id,
+            definition: d,
+            equipped: !!item.equipmentSlot,
+            quantity: item.quantity,
+            supply: !!actions.openSupply && !!supplyEffect(item.definitionId),
+          }
         : undefined;
     };
-    ["medkit", "power-cell"].forEach((id, i) => {
-      if (!state.items.some((item) => item.id === quickBindings[i]))
-        quickBindings[i] = state.items.find(
-          (item) => item.definitionId === id,
-        )?.id;
-    });
+    // Refresh defaults only when painting. A stale shortcut must not silently
+    // activate a replacement stack before the player sees its new binding.
+    for (let i = 0; i < 2; i++) {
+      if (quickBindings[i] && !quickItem(i, state))
+        quickBindings[i] = undefined;
+      quickBindings[i] ??= quickItem(i, state)?.id;
+    }
     drawActionBar(ui, r, {
       entries: Array.from({ length: 8 }, (_, n) =>
         entry(state.hotbar.find((h) => h.slot === n)?.itemId),
@@ -1495,6 +1580,7 @@ export function createInventoryUI(
       quick: quickBindings.map(entry),
       pending,
       assign,
+      binding: assign && !!selected,
       icon,
       activate: (n) => {
         if (assign && selected) {
@@ -1540,6 +1626,14 @@ export function createInventoryUI(
     }
     const child = state.containers.find((c) => c.parentItemId === item.id);
     const entries: ItemAction[] = [];
+    const effect = supplyEffect(item.definitionId);
+    if (effect && actions.openSupply && isCarried(state, item) && !child)
+      entries.push({
+        id: "use-supply",
+        label:
+          effect.kind === "heal_self" ? "Use medkit…" : "Recharge equipment…",
+        action: () => actions.openSupply?.(item.id),
+      });
     if (d.equipSlot)
       entries.push(
         item.equipmentSlot
@@ -1618,8 +1712,9 @@ export function createInventoryUI(
     error = "",
     dismissError: () => void = () => {},
     openOperations?: () => void,
+    status?: CrewStatus,
   ) {
-    current = { state, pending };
+    current = { state, pending, status };
     targets = [];
     panes = [];
     itemHits = new Map();
@@ -1687,7 +1782,7 @@ export function createInventoryUI(
       const content = { ...viewport, y: viewport.y - window.scroll };
       const height =
         window.id === "character"
-          ? characterSheet.draw(state, content, name, pending, viewport)
+          ? characterSheet.draw(state, content, name, pending, viewport, status)
           : storage(state, window, content, pending, viewport);
       window.limit = Math.max(0, height - viewport.h);
       window.scroll = Math.min(window.scroll, window.limit);

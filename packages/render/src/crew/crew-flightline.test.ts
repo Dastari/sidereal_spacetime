@@ -222,6 +222,43 @@ it("loads real compressed equipment through the default path and repaints withou
   }
 });
 
+it("only replaces static unit head scales in the pinned study clips", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const source = await SceneLoader.LoadAssetContainerAsync(
+      "",
+      new Uint8Array(read(crewStudyUrl(CREW_STUDY.animation.file))),
+      scene,
+      undefined,
+      ".glb",
+    );
+    const identity = Vector3.One();
+    const scales = source.animationGroups.flatMap((group) =>
+      group.targetedAnimations.filter(
+        (track) =>
+          track.target.name === "head" &&
+          track.animation.targetProperty === "scaling",
+      ),
+    );
+    expect(scales.length).toBeGreaterThan(0);
+    for (const track of scales) {
+      expect(
+        track.animation
+          .getKeys()
+          .every((key) =>
+            (key.value as Vector3).equalsWithEpsilon(identity, 1e-6),
+          ),
+        track.animation.name,
+      ).toBe(true);
+    }
+    source.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it("banks the torso through changes of direction, counter-rotates the head, restores the clip and honors reduced motion", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
@@ -549,6 +586,10 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
       });
       if (moving) crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
       scene.render();
+      const headScale = crew.joints.get("head")!.scaling;
+      expect(headScale.x).toBeCloseTo(0.86, 5);
+      expect(headScale.y).toBeCloseTo(0.95, 5);
+      expect(headScale.z).toBeCloseTo(0.9, 5);
       // Verify actual skinned vertices, independently of the IK corner probes.
       const points = boots.getPositionData(true)!;
       const m = boots.computeWorldMatrix(true).m;

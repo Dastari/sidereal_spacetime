@@ -35,10 +35,11 @@ export function openInventoryOperations(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
+  initialSupplyId?: string,
 ) {
   const { db, reducers } = connection;
-  let section: Section = "home",
-    selected = "",
+  let section: Section = initialSupplyId ? "use" : "home",
+    selected = initialSupplyId ?? "",
     quantity = "1",
     error = "",
     notice = "";
@@ -79,6 +80,8 @@ export function openInventoryOperations(
     try {
       await run(createOperationId());
       if (disposed) return;
+      // Never put another stack's use action under a just-confirmed shortcut.
+      if (section === "use" && selected) section = "home";
       selected = "";
       quantity = "1";
       notice = "Inventory updated.";
@@ -160,7 +163,9 @@ export function openInventoryOperations(
         selected
           ? section === "liquids"
             ? "Change source"
-            : "Choose another stack"
+            : section === "use"
+              ? "All supplies"
+              : "Choose another stack"
           : "All inventory operations",
         () => navigate(selected ? section : "home"),
       );
@@ -301,6 +306,13 @@ export function openInventoryOperations(
             }),
         );
     } else if (section === "use") {
+      const choices = selected
+        ? supplies.filter((item) => item.id === selected)
+        : supplies;
+      if (selected && !choices.length) {
+        text("This supply is no longer carried.", "warning");
+        return view;
+      }
       const vitals = [...db.ownCharacterVitals.iter()][0],
         held = [...db.ownCombat.iter()][0];
       if (!supplies.length) text("Carry a medkit or a power cell to use it.");
@@ -311,7 +323,7 @@ export function openInventoryOperations(
       if (vitals)
         text("Health " + Math.floor(vitals.health) + " / " + vitals.maxHealth);
       const targets = carried.filter((i) => weaponDefinitionOf(i));
-      for (const item of supplies) {
+      for (const item of choices) {
         const effect = CONSUMABLE_EFFECTS[item.definitionId];
         const use = (targetItemId: string, label: string, disabled: boolean) =>
           action(

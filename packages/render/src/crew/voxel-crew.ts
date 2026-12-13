@@ -233,6 +233,10 @@ export async function createVoxelCrewVisual(
     const node = bone.getTransformNode();
     if (node) joints.set(bone.name, node);
   }
+  // Shape the entire study head branch at the neck. Hair, helmet skins and
+  // face sockets inherit the fit without changing the shoulders or limbs.
+  const studyHead = study ? joints.get("head") : undefined;
+  studyHead?.scaling.set(0.86, 0.95, 0.9);
   let studyAnimationSource: AssetContainer | undefined;
   if (study) {
     visual.setEnabled(false);
@@ -454,6 +458,14 @@ export async function createVoxelCrewVisual(
         target,
     );
     clone.stop();
+    // The pinned export bakes unit head scales into every pose. Drop only
+    // that constant channel from the actor's copy, before masking or blending.
+    const scale = clone.targetedAnimations.find(
+      (track) =>
+        track.target === studyHead &&
+        track.animation.targetProperty === "scaling",
+    );
+    if (scale) clone.removeTargetedAnimation(scale.animation);
     clips.set(name, clone);
     owned.push(clone);
     return clone;

@@ -4,6 +4,7 @@ import type { Rect } from "./layout";
 import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
+import { drawStackBadge } from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 const STATUS_EDGE = 16,
@@ -84,7 +85,13 @@ export function contextHudRects(
   return { interaction, weapon };
 }
 type Entry =
-  | { id: string; definition: InventoryDefinition; equipped: boolean }
+  | {
+      id: string;
+      definition: InventoryDefinition;
+      equipped: boolean;
+      quantity?: number;
+      supply?: boolean;
+    }
   | undefined;
 /** Eight action positions and two distinct quick-item positions. Only assigned
  * server slots invoke action intents; future slots stay explicitly disabled. */
@@ -96,6 +103,7 @@ export function drawActionBar(
     quick: Entry[];
     pending: boolean;
     assign: boolean;
+    binding?: boolean;
     icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
     activate: (index: number) => void;
     clear: (index: number) => void;
@@ -194,10 +202,12 @@ export function drawActionBar(
       11,
       disabled ? "#7992b2" : palette.text,
     );
-    if (entry?.equipped)
+    if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
+      drawStackBadge(ui, box, entry?.quantity);
+    else if (entry?.equipped)
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick
-      ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.assign ? "bind selected item" : "inspect item"}`
+      ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
       : `${key}: ${entry?.definition.name ?? (index >= 5 ? "reserved action slot" : "unassigned action")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
     ui.hits.push({
       id,

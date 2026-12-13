@@ -68,7 +68,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasUI, palette } from "./toolkit";
 import { drawEvaReserves, type EvaReserves } from "./eva-reserves";
-import { drawVitalBars } from "./character-sheet";
+import { drawVitalBars, type CrewStatus } from "./character-sheet";
 import {
   createCombatFeedback,
   type CombatHitFeedback,
@@ -132,6 +132,7 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  suit?: CrewStatus["suit"];
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
@@ -1482,6 +1483,31 @@ export function createGameUI(
             )
             ? openService("inventory-operations")
             : undefined,
+          {
+            connected: state.connected,
+            health: state.vitals,
+            location: state.eva
+              ? "EVA"
+              : [
+                  state.resting
+                    ? "Resting"
+                    : state.seated
+                      ? "Seated"
+                      : state.interior
+                        ? "On deck"
+                        : "Aboard",
+                  state.shipName,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+            suit: state.suit,
+            openSuit:
+              actions.openService &&
+              state.connected &&
+              state.vesselServices?.some((s) => s.id === "eva-suit")
+                ? openService("eva-suit")
+                : undefined,
+          },
         );
     }
     if (!menu && state.hasActor && state.status === "ready")

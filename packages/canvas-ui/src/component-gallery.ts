@@ -1,3 +1,4 @@
+import { drawGearRow } from "./gear-list";
 import { drawSteeringControls } from "./controls-menu";
 import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
@@ -865,6 +866,24 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             },
           );
         });
+        add(62, (r) =>
+          drawGearRow(
+            ui,
+            r,
+            {
+              id: "gallery",
+              definition: inventoryDefinition("wardrobe-suit-helmet"),
+              source: "EVA suit locker",
+              stored: true,
+            },
+            drawInventoryIcon,
+            () => {
+              helmetOn = true;
+              change();
+            },
+            helmetOn,
+          ),
+        );
         const samples = [
           { name: "Survey scanner", group: "Tools" },
           { name: "Wrench", group: "Tools" },

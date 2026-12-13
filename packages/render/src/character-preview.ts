@@ -36,6 +36,8 @@ export function createCharacterPreview(
   options: {
     width?: number;
     height?: number;
+    /** Fill the equipment sheet while leaving room for helmets and the foot disc. */
+    loadout?: boolean;
     /** Wake an otherwise static/reduced-motion HUD after asynchronous work. */
     onInvalidate?: () => void;
   } = {},
@@ -246,7 +248,7 @@ function buildCharacterPreview(
     framedWidth = w;
     framedHeight = h;
     aspect = w / h;
-    baseHalfHeight = Math.max(1.4, 0.68 / aspect);
+    baseHalfHeight = Math.max(options.loadout ? 1.21 : 1.4, 0.68 / aspect);
     frameEquipment();
     framingDirty = false;
   }

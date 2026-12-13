@@ -154,6 +154,7 @@ function fixture() {
     takeAll: vi.fn(),
     storeAll: vi.fn(),
     dropItem: vi.fn(),
+    openSupply: vi.fn(),
     assignHotbar: vi.fn(),
     activateHotbar: vi.fn(),
   };
@@ -746,6 +747,86 @@ test("range loss closes storage and removes stale targets", () => {
   expect(board.isOpen("crate")).toBe(false);
   expect(ui.hits.some((h) => h.id.startsWith("item-crate-"))).toBe(false);
 });
+test.each([
+  ["medkit", 0, "Use medkit…"],
+  ["power-cell", 1, "Recharge equipment…"],
+] as const)(
+  "opens %s from item actions and quick slots without consuming it",
+  (definitionId, slot, label) => {
+    const { board, draw, hit, actions, state } = fixture();
+    state.items[1] = {
+      ...state.items[1],
+      id: "supply",
+      definitionId,
+      quantity: 3,
+    };
+    state.items.unshift({
+      ...state.items[1],
+      id: "stored",
+      containerId: "crate",
+    });
+    const before = JSON.stringify(state);
+    board.quickSlot(slot, state, false, true);
+    expect(actions.openSupply).not.toHaveBeenCalled();
+    board.quickSlot(slot, state);
+    expect(actions.openSupply).toHaveBeenCalledWith("supply");
+    board.open("inventory");
+    draw();
+    expect(hit("quick-slot-" + slot).label).toContain("review supply");
+    hit("quick-slot-" + slot).action?.();
+    hit("item-inventory-supply").context?.({
+      x: 0,
+      y: 0,
+      button: 2,
+      shiftKey: false,
+    });
+    draw();
+    expect(hit("use-supply").label).toBe(label);
+    hit("use-supply").action?.();
+    expect(actions.openSupply.mock.calls).toEqual([
+      ["supply"],
+      ["supply"],
+      ["supply"],
+    ]);
+    expect(actions.equipItem).not.toHaveBeenCalled();
+    expect(JSON.stringify(state)).toBe(before);
+  },
+);
+test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
+  const { board, draw, hit, actions, state, ui } = fixture();
+  const item = (state.items[1] = {
+    ...state.items[1],
+    id: "supply",
+    definitionId: "medkit",
+  });
+  board.open("inventory");
+  draw();
+  hit("item-inventory-supply").action?.();
+  board.quickSlot(1, state, true);
+  board.quickSlot(1, state);
+  expect(actions.openSupply).toHaveBeenCalledWith("supply");
+  actions.openSupply.mockClear();
+  item.containerId = "crate";
+  board.quickSlot(1, state);
+  board.open("crate");
+  draw();
+  expect(hit("quick-slot-0").label).toContain("empty quick slot");
+  expect(hit("quick-slot-1").label).toContain("empty quick slot");
+  hit("item-crate-supply").action?.();
+  board.quickSlot(1, state, true);
+  draw();
+  expect(hit("quick-slot-1").label).toContain("empty quick slot");
+  hit("inventory-dismiss-error").action?.();
+  hit("item-crate-supply").context?.({
+    x: 0,
+    y: 0,
+    button: 2,
+    shiftKey: false,
+  });
+  draw();
+  expect(ui.hits.some((h) => h.id === "use-supply")).toBe(false);
+  expect(actions.openSupply).not.toHaveBeenCalled();
+});
 test("hotbar quick slots bind locally without mutating inventory", () => {
   const { board, draw, hit, actions, state } = fixture();
   board.open("inventory");
@@ -1036,4 +1117,97 @@ test("item actions restore keyboard focus, cancel stale revisions and cannot sub
   submit();
   submit();
   expect(actions.equipItem).toHaveBeenCalledOnce();
+});
+
+test("empty slots filter gear and a locker change invalidates the equip request", () => {
+  const { board, state, actions, ui, hit } = fixture();
+  state.items.push({
+    ...state.items[1],
+    id: "helmet",
+    definitionId: "wardrobe-suit-helmet",
+    containerId: "crate",
+  });
+  state.containers[2].placementId = "locker";
+  const paint = (connected = true, pending = false) => {
+    ui.hits = [];
+    ui.panels = [];
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1280, h: 800 },
+      "Andrea",
+      () => {},
+      pending,
+      "",
+      undefined,
+      undefined,
+      { connected, location: "On deck" },
+    );
+  };
+  board.open("character");
+  paint();
+  hit("equip-slot-helmet").action?.();
+  paint();
+  expect(ui.hits.some((h) => h.id === "gear-equip-gun")).toBe(false);
+  const confirm = hit("gear-equip-helmet").confirmation;
+  expect(confirm?.message).toContain("Storage crate");
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  paint(false);
+  expect(hit("gear-equip-helmet").disabled).toBe(true);
+  paint(true, true);
+  expect(hit("gear-equip-helmet").disabled).toBe(true);
+  state.revision = "2";
+  paint();
+  confirm?.run();
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  hit("gear-equip-helmet").confirmation?.run();
+  expect(actions.equipItem).toHaveBeenCalledWith("helmet");
+  hit("gear-clear").action?.();
+  paint();
+  hit("gear-equip-gun").action?.();
+  expect(actions.equipItem).toHaveBeenCalledWith("gun");
+  state.containers[2].placementId = "ground:item";
+  paint();
+  expect(ui.hits.some((h) => h.id === "gear-equip-helmet")).toBe(false);
+});
+
+test("live vitals use the actor reading and never render study XP", () => {
+  const { board, ui, hit, state, draw } = fixture();
+  const text = vi.spyOn(ui, "text"),
+    openSuit = vi.fn();
+  board.open("character");
+  draw();
+  hit("character-page-1").action?.();
+  ui.hits = [];
+  board.draw(
+    state,
+    { x: 0, y: 0, w: 1280, h: 800 },
+    "Andrea",
+    () => {},
+    false,
+    "",
+    undefined,
+    undefined,
+    {
+      connected: true,
+      health: { health: 73, maxHealth: 125 },
+      location: "On deck",
+      openSuit,
+    },
+  );
+  const labels = text.mock.calls.map((call) => call[0]);
+  expect(labels).toContain("73 / 125");
+  expect(labels).toContain("Suit readings unavailable");
+  expect(labels.join(" ")).not.toMatch(/LEVEL 12|XP|386|480|RESISTANCES/);
+  hit("character-suit").action?.();
+  expect(openSuit).toHaveBeenCalledOnce();
+});
+
+test("idle backpack skips empty focus stops until placing an item", () => {
+  const { board, draw, hit } = fixture();
+  board.open("inventory");
+  draw();
+  expect(hit("slot-bag-4-1").disabled).toBe(true);
+  hit("item-inventory-gun").action?.();
+  draw();
+  expect(hit("slot-bag-4-1").disabled).toBe(false);
 });

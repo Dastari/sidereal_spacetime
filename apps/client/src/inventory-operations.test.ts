@@ -55,7 +55,7 @@ const pin = (itemId: string, itemRevision = 2n) => ({
   itemRevision,
   weaponRevision: 0n,
 });
-function setup() {
+function setup(initialSupplyId?: string) {
   const state = {
     revision: 7n,
     pocketsId: "pockets",
@@ -101,6 +101,7 @@ function setup() {
     connection as unknown as DbConnection,
     close,
     invalidate,
+    initialSupplyId,
   );
   // Capture calls through the real service window and control callbacks.
   function paint() {
@@ -274,6 +275,61 @@ it("stows equipped gear through the server's automatic placement policy", () => 
   expect(reducers.unequipInventoryItem).toHaveBeenCalledWith({
     itemId: "pack",
     destinationContainerId: "",
+    expectedRevision: 7n,
+    operationId: expect.any(String),
+  });
+});
+it("reviews only the requested medkit and waits for explicit confirmation", async () => {
+  const { press, paint, data, reducers } = setup("kit");
+  data.ownInventoryItems.push(
+    item("kit", "medkit"),
+    item("other", "medkit", 2),
+  );
+  expect(paint().buttons.get("use-kit-")?.label).toMatch(/50 health/);
+  expect(paint().buttons.has("use-other-")).toBe(false);
+  expect(reducers.useInventoryItem).not.toHaveBeenCalled();
+  press("use-kit-");
+  expect(reducers.useInventoryItem).toHaveBeenCalledWith({
+    itemId: "kit",
+    targetItemId: "",
+    expectedRevision: 7n,
+    operationId: expect.any(String),
+  });
+  await Promise.resolve();
+  expect(paint().buttons.has("use-other-")).toBe(false);
+  expect(paint().messages).toContain("Inventory updated.");
+});
+it("never substitutes another stack if a quick supply leaves the character", () => {
+  const { press, paint, data, reducers } = setup("kit");
+  data.ownInventoryItems.push(
+    item("kit", "medkit"),
+    item("other", "medkit", 2),
+  );
+  const old = paint().buttons.get("use-kit-")!;
+  data.ownInventoryItems[0].containerId = "locker";
+  old.run();
+  expect(reducers.useInventoryItem).not.toHaveBeenCalled();
+  expect(paint().messages.join(" ")).toMatch(/no longer carried/);
+  expect(paint().buttons.has("use-other-")).toBe(false);
+  press("back");
+  expect(paint().buttons.has("use-other-")).toBe(true);
+});
+it("requires a compatible target to confirm the requested power cell", () => {
+  const { press, paint, data, reducers } = setup("cell");
+  data.ownInventoryItems.push(
+    item("cell", "power-cell"),
+    item("kit", "medkit", 2),
+  );
+  expect(paint().messages.join(" ")).toMatch(/No compatible/);
+  expect(paint().buttons.has("use-kit-")).toBe(false);
+  data.ownInventoryItems.push(item("device", "compact-pistol", 3));
+  data.ownCombat[0].energy = 100;
+  expect(paint().buttons.get("use-cell-device")?.disabled).toBe(true);
+  data.ownCombat[0].energy = 0;
+  press("use-cell-device");
+  expect(reducers.useInventoryItem).toHaveBeenCalledWith({
+    itemId: "cell",
+    targetItemId: "device",
     expectedRevision: 7n,
     operationId: expect.any(String),
   });
