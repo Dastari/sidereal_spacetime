@@ -16,6 +16,8 @@ test("cosmetic previews cannot create held weapons or a backpack without invento
     suit: "#345678",
   });
   expect(result.equippedAsset).toBeNull();
+  expect(result.crewAppearance.civilianBase).toBe(true);
+  expect(result.crewAppearance.equippedComponents).toEqual({});
   expect(result.crewAppearance.weapon).toBe("none");
   expect(result.crewAppearance.backpack).toBe(false);
   expect(result.crewAppearance.suit).toBe("#345678");

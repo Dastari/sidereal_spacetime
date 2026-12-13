@@ -315,6 +315,24 @@ export function createStudyCrewOutfit(
         id: "uniform.marine",
         regions: ["hips", "legs"],
       });
+    // The body study includes an anatomy layer for rig review. The game uses
+    // civilian clothing where no equipped garment owns the region. Both
+    // pieces are presentation only, with no armour or pressure coverage.
+    if (next.civilianBase) {
+      if (!requests.has("uniform")) {
+        const regions = [];
+        if (!requests.has("chest"))
+          regions.push("torso", "upperArms", "forearms");
+        if (!requests.has("legs")) regions.push("hips", "legs");
+        if (regions.length)
+          requests.set("base-cloth", {
+            id: "uniform.civilian",
+            regions: regions.length === 5 ? undefined : regions,
+          });
+      }
+      if (!requests.has("boots"))
+        requests.set("base-shoes", { id: "boots.dress" });
+    }
     const ranking = ["full", "cap", "fringe", "hidden"];
     let mode = "full";
     for (const request of requests.values()) {
@@ -472,7 +490,10 @@ export function createStudyCrewOutfit(
     get armour() {
       return Object.fromEntries(
         [...active]
-          .filter(([slot]) => !["hair", "facial"].includes(slot))
+          .filter(
+            ([slot]) =>
+              !["hair", "facial", "base-cloth", "base-shoes"].includes(slot),
+          )
           .map(([slot, part]) => [slot, part.id]),
       );
     },

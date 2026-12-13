@@ -264,7 +264,12 @@ it("fits all role, tier and EVA sets on both body variants and keeps the pixel f
     ).toContain(face);
     for (const bodyType of ["male", "female"] as const) {
       for (const [id, equippedComponents] of Object.entries(kits)) {
-        outfit.apply({ bodyType, hairStyle: "none", equippedComponents });
+        outfit.apply({
+          bodyType,
+          hairStyle: "none",
+          equippedComponents,
+          civilianBase: true,
+        });
         await vi.waitFor(() => expect(outfit.pending).toBe(0), {
           timeout: 5000,
           interval: 5,
@@ -283,6 +288,46 @@ it("fits all role, tier and EVA sets on both body variants and keeps the pixel f
         expect(Object.keys(expected).length, id).toBeGreaterThan(1);
         expect(outfit.armour, id).toMatchObject(expected);
       }
+      const wear = async (equippedComponents: Record<string, string>) => {
+        outfit.apply({
+          bodyType,
+          hairStyle: "none",
+          civilianBase: true,
+          equippedComponents,
+        });
+        await vi.waitFor(() => expect(outfit.pending).toBe(0), {
+          timeout: 5000,
+          interval: 5,
+        });
+      };
+      const shown = (id: string) =>
+        crew.root
+          .getChildMeshes()
+          .reduce(
+            (sum, m) =>
+              sum +
+              (m.isEnabled() && m.name.includes(id) ? m.getTotalIndices() : 0),
+            0,
+          );
+      await wear({});
+      expect(outfit.armour).toEqual({});
+      const base = shown("uniform.civilian");
+      expect(base).toBeGreaterThan(0);
+      expect(shown("boots.dress")).toBeGreaterThan(0);
+      await wear({ chest: "pilot-chest", boots: "pilot-boots" });
+      expect(outfit.armour).toEqual({
+        chest: "uniform.pilot",
+        boots: "boots.flight",
+      });
+      expect(shown("boots.dress")).toBe(0);
+      expect(shown("uniform.civilian")).toBeGreaterThan(0);
+      expect(shown("uniform.civilian")).toBeLessThan(base);
+      await wear({ uniform: "wardrobe-study-clothing-captain" });
+      expect(shown("uniform.civilian")).toBe(0);
+      expect(shown("boots.dress")).toBeGreaterThan(0);
+      await wear({});
+      expect(shown("uniform.civilian")).toBe(base);
+      expect(outfit.armour).toEqual({});
     }
     expect(
       warnings.mock.calls.filter(([text]) => String(text).startsWith("Crew")),

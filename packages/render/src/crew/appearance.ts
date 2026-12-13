@@ -21,6 +21,8 @@ export type CrewAppearance = {
   /** Explicit presentation/review candidate; omitted preserves the published head kit. */
   headArtRevision?: string;
   bodyType?: CharacterBodyType;
+  /** Game-only base clothing on exposed regions. Never persisted or counted as equipment. */
+  civilianBase?: boolean;
   /** Omitted: catalog preview; provided (including {}): actual inventory authority. */
   equippedComponents?: EquippedCharacterComponents;
   outfit?: CrewLook | "crew" | "explorer";
@@ -109,6 +111,7 @@ export function resolveCrewAppearance(
   const resolved = {
     outfit,
     headArtRevision: "legacy",
+    civilianBase: false,
     bodyType: "male",
     faceVariant: "m_classic",
     equippedComponents:

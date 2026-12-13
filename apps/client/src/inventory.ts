@@ -80,6 +80,7 @@ export function equipmentAppearance(
   return {
     crewAppearance: {
       ...cosmetics,
+      civilianBase: true,
       equippedComponents,
       weapon: definition?.pose ?? "none",
       backpack,
