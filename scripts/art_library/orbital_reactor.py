@@ -5,6 +5,8 @@ from math import cos, pi, sin
 
 def reactor(Block, size):
     part = Block("reactor." + size)
+    if size != "lg":
+        return compact(part, size == "sm")
     center = 1.095
 
     def panel(slot, x, y, z, w, d, h, bevel=0.02):
@@ -194,6 +196,112 @@ def reactor(Block, size):
             0,
         )
     panel("alarm", -1.262, 1.09, 1.249, 0.359, 0.012, 0.023, 0)
-    factor = {"lg": 1, "md": 0.735, "sm": 0.467}[size]
-    part.verts = [(x * factor, y * factor, z * factor) for x, y, z in part.verts]
+    return part
+
+
+def compact(part, upright):
+    """Vertical four-phase core or transverse twin with a common service plinth."""
+    from orbital_drives import drum
+
+    def panel(slot, x, y, z, w, d, h, c=0.035):
+        part.panel(slot, x - w / 2, z - h / 2, w, h, y - d / 2, y + d / 2, c, c * 0.32)
+
+    w, d = (1.67, 1.45) if upright else (2.66, 2.15)
+    panel("trim", 0, 0, 0.065, w, d, 0.13, 0.065)
+    panel("secondary", 0, 0, 0.185, w - 0.09, d - 0.09, 0.13)
+    for side in (-1, 1):
+        panel("primary", side * (w / 2 - 0.156), 0, 0.25, 0.23, d - 0.11, 0.29)
+        panel(
+            "alarm", side * (w / 2 - 0.156), d / 2 - 0.05, 0.25, 0.133, 0.054, 0.04, 0
+        )
+    axis = 2 if upright else 0
+
+    # Use an axial frame for the core sections, then build individual saddles
+    # and auxiliary equipment for each orientation.
+    def point(t, u, v):
+        return (u, v, 1.013 + t) if upright else (t, u, 0.991 + v)
+
+    def collar(slot, t, r, span):
+        drum(part, slot, point(t, 0, 0), span, r, axis, 16)
+
+    collar("blue", 0, 0.412, 1.46 if upright else 2.39)
+    for i in range(4):
+        t = (i - 1.5) * 0.17
+        collar("core." + str(i), t, 0.456, 0.166)
+        collar("ion", t, 0.461, 0.025)
+    for side in (-1, 1):
+        for slot, t, r, b in [
+            ("metal", 0.365, 0.52, 0.06),
+            ("trim", 0.445, 0.593, 0.117),
+            ("alarm", 0.528, 0.517, 0.063),
+            ("secondary", 0.628, 0.55, 0.136),
+            ("primary", 0.733, 0.478, 0.081),
+            ("trim", 0.785, 0.358, 0.044),
+            ("core.1", 0.828, 0.315, 0.043),
+        ]:
+            collar(slot, side * t, r, b)
+        for n in range(12):
+            a = n * pi / 6
+            u, v = cos(a), sin(a)
+            panel(
+                "rotor",
+                *point(0.455 * side, 0.607 * u, 0.607 * v),
+                0.118,
+                0.103,
+                0.108,
+                0.016
+            )
+            panel(
+                "metal",
+                *point(0.635 * side, 0.542 * u, 0.542 * v),
+                0.14,
+                0.137,
+                0.131,
+                0.024
+            )
+            if side == 1:
+                drum(
+                    part, "trim", point(0, 0.472 * u, 0.472 * v), 0.721, 0.026, axis, 6
+                )
+        if upright:
+            panel("secondary", side * 0.664, -0.212, 1.012, 0.218, 0.355, 1.557, 0.052)
+            panel("primary", side * 0.668, -0.076, 1.324, 0.268, 0.255, 0.666, 0.046)
+            drum(part, "orange", (side * 0.679, 0.191, 0.905), 1.209, 0.062)
+            for z in (0.396, 0.702, 1.288, 1.476):
+                drum(part, "metal", (side * 0.679, 0.191, z), 0.085, 0.09)
+        else:
+            collar("secondary", side * 0.969, 0.579, 0.347)
+            collar("metal", side * 1.15, 0.628, 0.141)
+            collar("trim", side * 1.22, 0.454, 0.131)
+            collar("core.2", side * 1.287, 0.302, 0.041)
+            panel("primary", side * 1.047, 0, 0.468, 0.352, 1.304, 0.564, 0.063)
+            panel("secondary", side * 1.027, -0.568, 1.173, 0.281, 0.388, 1.613, 0.061)
+            panel("accent", side * 1.027, -0.568, 1.943, 0.335, 0.457, 0.187, 0.045)
+            drum(part, "blue", (side * 1.006, 0.754, 0.734), 0.88, 0.194)
+            for z in (0.378, 0.938, 1.144):
+                drum(part, "trim", (side * 1.006, 0.754, z), 0.105, 0.23)
+    if not upright:
+        for y, z, slot in (
+            (-0.598, 1.955, "orange"),
+            (-0.392, 1.814, "blue"),
+            (0.756, 0.422, "blue"),
+        ):
+            drum(part, slot, (0, y, z), 2.036, 0.07, 0)
+            for x in (-0.845, -0.467, 0, 0.467, 0.845):
+                drum(part, "metal", (x, y, z), 0.106, 0.097, 0, 8)
+    x, y = (-0.462, 0.589) if upright else (-0.874, 0.932)
+    panel("primary", x, y, 0.716, 0.61, 0.225, 0.596, 0.045)
+    panel("trim", x, y + 0.105, 0.716, 0.516, 0.061, 0.434)
+    for i in range(6):
+        panel(
+            "trace." + str(i % 4),
+            x - 0.176 + 0.071 * i,
+            y + 0.14,
+            0.694,
+            0.04,
+            0.021,
+            0.056 + (i * 7 % 5) * 0.043,
+            0,
+        )
+    panel("alarm", x, y + 0.144, 0.853, 0.381, 0.022, 0.018, 0)
     return part

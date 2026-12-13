@@ -277,7 +277,8 @@ export async function loadPrefabShipPresentation(
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       updateExhaust(actuators, nowMs) {
-        exhaust.update(prefabExhaustJets(doc, catalog, actuators), nowMs);
+        const jets = prefabExhaustJets(doc, catalog, actuators);
+        exhaust.update(view.mapExhaust?.(jets) ?? jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const canvas = scene.getEngine().getRenderingCanvas();
         const lit = String(exhaust.lit().length);

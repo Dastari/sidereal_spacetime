@@ -48,7 +48,7 @@ import {
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
 import { componentMatrix } from "./frames";
-import { orbitalExhaust } from "./orbital-exhaust";
+import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { applyOrbitalBelt } from "./orbital-belt";
@@ -113,14 +113,23 @@ export async function buildAuthoredTemplateView(
     });
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
-    : authoredTemplatePropulsion(dressed, propMap, options.catalog);
+    : authoredTemplatePropulsion(
+        dressed,
+        propMap,
+        options.catalog,
+        review?.services ? undefined : review?.pieces,
+        options.exteriorOnly,
+      );
   let replacedReactorObjects = false;
   const objectRows =
     options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
           ...authoredTemplateObjects(dressed, propMap, !!review),
-          ...authoredTemplateComponents(dressed, propMap, !!review),
+          ...authoredTemplateComponents(dressed, propMap, !!review).filter(
+            (row) =>
+              !propulsion.replacedMounts.has(row.object.slice("mount:".length)),
+          ),
         ];
   if (
     review &&
@@ -293,6 +302,10 @@ export async function buildAuthoredTemplateView(
   // Only replace known structural sources. Keep the same frames, clipping, roles and
   // placement plan. importAuthoredSource checks the bytes against the replacement pin.
   const local = new Map<string, Uint8Array>();
+  for (const { id } of propulsion.pieces) {
+    const replacement = review?.pieces.get(id);
+    if (replacement) local.set(id, replacement.bytes);
+  }
   for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = options.localTemplate?.pieces.get(piece.id);
     if (!replacement) continue;
@@ -748,13 +761,19 @@ export async function buildAuthoredTemplateView(
     return {
       plan,
       footings,
+      mapExhaust: mountExhaust(doc, options.catalog, propulsion),
       replacedMounts: propulsion.replacedMounts,
       replacedReactorObjects,
       nativeComponentCount:
         propulsion.replacedMounts.size +
         (options.exteriorOnly || options.standinComponents || review?.services
           ? 0
-          : authoredTemplateComponents(dressed, propMap).length),
+          : authoredTemplateComponents(dressed, propMap).filter(
+              (row) =>
+                !propulsion.replacedMounts.has(
+                  row.object.slice("mount:".length),
+                ),
+            ).length),
       revision: local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
       dispose,

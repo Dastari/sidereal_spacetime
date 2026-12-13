@@ -198,6 +198,8 @@ export interface LocalTemplate {
     {
       sha256: string;
       triangles: number;
+      /** Local X, Y, Z and radius in socket metres. */
+      exits?: readonly (readonly number[])[];
       bytes: Uint8Array;
     }
   >;
@@ -277,6 +279,9 @@ export interface PrefabShipMetrics {
 }
 
 export interface PrefabShipView {
+  readonly mapExhaust?: ReturnType<
+    typeof import("./orbital-exhaust").mountExhaust
+  >;
   root: TransformNode;
   readonly dressed: DressedShip;
   setView(v: PrefabShipPresentation): void;
@@ -1846,6 +1851,9 @@ async function createPrefabShipViewImpl(
 
   const handle: PrefabShipView = {
     root,
+    get mapExhaust() {
+      return built?.authored?.mapExhaust;
+    },
     get dressed() {
       return built!.dressed;
     },

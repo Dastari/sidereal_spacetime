@@ -1,4 +1,5 @@
 import type { LocalTemplate } from "./ship-view";
+import { assetSha256 } from "../asset-digest";
 import manifest from "./orbital-kit.json";
 export { manifest };
 
@@ -9,18 +10,15 @@ export async function readOrbitalKit(
   const [file] = files;
   if (files.length !== 1 || file.size !== manifest.bytes)
     throw Error("Choose the original orbital.kit.gz from orbital-r001");
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
-  );
-  if (
-    Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("") !==
-    manifest.sha256
-  )
+  const compressed = new Uint8Array(await file.arrayBuffer());
+  if ((await assetSha256(compressed)) !== manifest.sha256)
     throw Error("Orbital review pin mismatch");
-  // Verify the compressed payload before decompression. It contains no paths or URLs.
+  // Inflate exactly the bytes we checked, without a second read from disk.
   const data = new Uint8Array(
     await new Response(
-      file.stream().pipeThrough(new DecompressionStream("gzip")),
+      new Blob([compressed])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip")),
     ).arrayBuffer(),
   );
   let cursor = 512 * 512 * 4 * 3;
@@ -31,7 +29,12 @@ export async function readOrbitalKit(
       cursor += pin.bytes;
       return [
         pin.id,
-        { sha256: pin.sha256, triangles: pin.triangles, bytes },
+        {
+          sha256: pin.sha256,
+          triangles: pin.triangles,
+          exits: pin.exits,
+          bytes,
+        },
       ] as const;
     }),
   );

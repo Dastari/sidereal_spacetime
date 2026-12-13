@@ -108,18 +108,22 @@ def _quilt(part, z, bunk):
         (0.846, 0.506, cloth),
     ]
     if bunk:
-        sections.extend([(1.067, 0.511, cloth), (1.10, 0.488, cloth), (1.13, 0.51, cloth)])
-    sections.extend([
-        (1.372, 0.506, cloth),
-        (1.409, 0.482, cloth),
-        (1.445, 0.507, cloth),
-        (1.566, 0.508, cloth),
-        (1.593, 0.508, "fabric_white"),
-        (1.616, 0.508, cloth),
-        (1.691, 0.503, "fabric_white"),
-        (1.739, 0.497, cloth),
-        (1.771, 0.456, cloth),
-    ])
+        sections.extend(
+            [(1.067, 0.511, cloth), (1.10, 0.488, cloth), (1.13, 0.51, cloth)]
+        )
+    sections.extend(
+        [
+            (1.372, 0.506, cloth),
+            (1.409, 0.482, cloth),
+            (1.445, 0.507, cloth),
+            (1.566, 0.508, cloth),
+            (1.593, 0.508, "fabric_white"),
+            (1.616, 0.508, cloth),
+            (1.691, 0.503, "fabric_white"),
+            (1.739, 0.497, cloth),
+            (1.771, 0.456, cloth),
+        ]
+    )
     previous = None
     for x, top, slot in sections:
         # Let the leading edge hang over the mattress. Roll both long
@@ -127,10 +131,14 @@ def _quilt(part, z, bunk):
         hem = 0.333 if x > 0.56 else 0.386
         ring = []
         for y, h in [
-            (0.008, hem), (0.992, hem),
-            (0.992, top - 0.053), (0.946, top - 0.009),
-            (0.882, top), (0.118, top),
-            (0.054, top - 0.009), (0.008, top - 0.053),
+            (0.008, hem),
+            (0.992, hem),
+            (0.992, top - 0.053),
+            (0.946, top - 0.009),
+            (0.882, top),
+            (0.118, top),
+            (0.054, top - 0.009),
+            (0.008, top - 0.053),
         ]:
             ring.append(len(part.verts))
             part.verts.append((x, y, h + z))
@@ -140,7 +148,9 @@ def _quilt(part, z, bunk):
         else:
             for i in range(len(ring)):
                 part.faces.append([previous[i - 1], previous[i], ring[i], ring[i - 1]])
-                part.slots.append(binding if bunk and slot == cloth and i in (4, 6) else slot)
+                part.slots.append(
+                    binding if bunk and slot == cloth and i in (4, 6) else slot
+                )
         previous = ring
     part.faces.append(ring)
     part.slots.append(cloth)
@@ -166,22 +176,58 @@ def _bed(part, bunk):
         )
         _quilt(part, z, bunk)
         # A piped pillow with a pinched hem and raised centre.
-        _slab(part, "x_quarters_mattress", 0.071, 0.107, z + 0.416, 0.31, 0.786, 0.055, 0.052)
-        _slab(part, "fabric_white", 0.075, 0.121, z + 0.462, 0.302, 0.758, 0.088, 0.07, 0.049)
+        _slab(
+            part,
+            "x_quarters_mattress",
+            0.071,
+            0.107,
+            z + 0.416,
+            0.31,
+            0.786,
+            0.055,
+            0.052,
+        )
+        _slab(
+            part,
+            "fabric_white",
+            0.075,
+            0.121,
+            z + 0.462,
+            0.302,
+            0.758,
+            0.088,
+            0.07,
+            0.049,
+        )
         for y in (0.062, 0.821):
             _slab(part, "metal", 1.826, y, z + 0.208, 0.15, 0.122, 0.246, 0.024, 0)
         part.panel("trim", 0.185, z + 0.102, 1.615, 0.107, 0.973, 1.012, 0.018)
         # Two shallow drawers leave the ladder, foot sockets and pillow clear.
         for x in (0.16, 0.791):
             part.panel("dark", x, z + 0.067, 0.629, 0.198, 0.975, 1.016, 0)
-            part.panel("primary", x + 0.019, z + 0.085, 0.589, 0.16, 1.013, 1.034, 0.016)
+            part.panel(
+                "primary", x + 0.019, z + 0.085, 0.589, 0.16, 1.013, 1.034, 0.016
+            )
             part.panel("trim", x + 0.181, z + 0.152, 0.265, 0.074, 1.033, 1.045, 0)
             part.panel("metal", x + 0.196, z + 0.186, 0.235, 0.021, 1.043, 1.055, 0)
             part.panel("secondary", x + 0.051, z + 0.118, 0.066, 0.084, 1.033, 1.042, 0)
-            part.panel("emit_b@low", x + 0.065, z + 0.137, 0.038, 0.041, 1.041, 1.048, 0)
+            part.panel(
+                "emit_b@low", x + 0.065, z + 0.137, 0.038, 0.041, 1.041, 1.048, 0
+            )
         # Raised end armour with a recessed access light and dark bumper.
         for x in (0.0, 1.758):
-            _slab(part, "primary", x, 0.026, z + 0.181, 0.242, 0.96, 0.345 if x else 0.207, 0.05, 0.024)
+            _slab(
+                part,
+                "primary",
+                x,
+                0.026,
+                z + 0.181,
+                0.242,
+                0.96,
+                0.345 if x else 0.207,
+                0.05,
+                0.024,
+            )
             part.panel("trim", x, z + 0.116, 0.222, 0.363, 0.931, 1.019, 0.036, 0)
             part.panel("metal", x + 0.018, z + 0.149, 0.185, 0.272, 1.018, 1.033, 0.026)
             part.panel("emit_b@low", x + 0.046, z + 0.218, 0.043, 0.161, 1.03, 1.042, 0)
@@ -219,7 +265,9 @@ def _bed(part, bunk):
         part.panel("secondary", 1.454, 0.094, 0.375, 0.317, 0.945, 1.055, 0.045)
         part.panel("dark", 1.482, 0.121, 0.313, 0.248, 1.049, 1.071, 0.014)
         for n, height in enumerate((0.05, 0.127, 0.073, 0.101, 0.053)):
-            part.panel("emit_a@low", 1.518 + n * 0.051, 0.177, 0.026, height, 1.07, 1.079, 0)
+            part.panel(
+                "emit_a@low", 1.518 + n * 0.051, 0.177, 0.026, height, 1.07, 1.079, 0
+            )
     if bunk:
         _slab(part, "primary", -0.005, 0.02, 0.04, 0.081, 0.96, 1.53, 0.024)
         for x in (1.41, 1.87):
@@ -840,12 +888,101 @@ def infusion(Block):
         p("secondary", x - 0.066, 0.061, 0.132, 0.345, 0.085, 0.141, 0.018)
         p("metal", x - 0.016, 0, 0.032, 0.184, 0.122, 0.153, 0)
         p("primary", x - 0.052, 0.139, 0.104, 0.218, 0.13, 0.179, 0.019)
-        p("emit_b@low" if i else "emit_a@low", x - 0.036, 0.159, 0.072, 0.129, 0.175, 0.185, 0)
+        p(
+            "emit_b@low" if i else "emit_a@low",
+            x - 0.036,
+            0.159,
+            0.072,
+            0.129,
+            0.175,
+            0.185,
+            0,
+        )
         for z in (0.103, 0.325):
             p("trim", x - 0.053, z, 0.106, 0.038, 0.126, 0.194, 0.008)
         for j in range(3):
             p("metal", x - 0.037, 0.18 + j * 0.036, 0.026, 0.008, 0.183, 0.188, 0)
     return part
+
+
+def _drinks(part):
+    # Twin chilled shelves, recessed selector pad and a kick grille.
+    part.panel("secondary", 0, 0, 0.48, 0.9, 0, 0.48, 0.046)
+    part.panel("primary", 0.009, 0.192, 0.462, 0.676, 0.464, 0.517, 0.033)
+    part.panel("dark", 0.038, 0.226, 0.309, 0.586, 0.512, 0.532, 0.026)
+    for i in range(3):
+        z = 0.245 + 0.18 * i
+        part.panel("metal", 0.051, z, 0.284, 0.019, 0.516, 0.579, 0.006)
+        for j in range(4):
+            x = 0.062 + j * 0.068
+            part.panel(
+                ("accent", "blue", "orange", "leaf")[j],
+                x,
+                z + 0.02,
+                0.052,
+                0.116,
+                0.526,
+                0.561,
+                0.009,
+            )
+            part.panel("white", x, z + 0.062, 0.052, 0.022, 0.559, 0.563, 0, 0)
+            part.panel("metal", x + 0.008, z + 0.136, 0.036, 0.011, 0.528, 0.558, 0, 0)
+    part.panel("emit_a@low", 0.064, 0.789, 0.248, 0.015, 0.532, 0.558, 0)
+    part.panel("trim", 0.364, 0.26, 0.081, 0.54, 0.516, 0.554, 0.017)
+    for i in range(4):
+        part.panel(
+            "trace." + str(i), 0.383, 0.521 + i * 0.059, 0.043, 0.034, 0.551, 0.56, 0
+        )
+    part.panel("emit_b", 0.383, 0.318, 0.043, 0.054, 0.553, 0.562, 0.006)
+    for i in range(4):
+        part.panel("metal", 0.045, 0.047 + i * 0.033, 0.39, 0.012, 0.48, 0.493, 0)
+    _slab(part, "primary", 0.014, 0.012, 0.878, 0.452, 0.439, 0.033, 0.029)
+
+
+def _fabricator(part):
+    # Open print bay. Trace channels on the carriage follow machinery power.
+    part.panel("secondary", 0, 0, 0.71, 0.39, 0, 0.51, 0.067)
+    part.panel("primary", 0.007, 0.073, 0.696, 0.269, 0.483, 0.534, 0.027)
+    part.panel("trim", 0.039, 0.098, 0.362, 0.181, 0.534, 0.547, 0.018)
+    for i in range(4):
+        part.panel(
+            "trace." + str(i),
+            0.067 + i * 0.077,
+            0.131,
+            0.052,
+            0.03 + 0.026 * i,
+            0.547,
+            0.558,
+            0.006,
+        )
+    for i in range(5):
+        part.panel("dark", 0.461, 0.107 + 0.038 * i, 0.171, 0.019, 0.534, 0.541, 0)
+    _slab(part, "metal", 0.047, 0.039, 0.386, 0.612, 0.431, 0.053, 0.036)
+    _slab(part, "dark", 0.098, 0.086, 0.439, 0.515, 0.321, 0.032, 0.024)
+    for i in range(3):
+        _slab(
+            part,
+            "blue",
+            0.216 + 0.023 * i,
+            0.142,
+            0.471 + i * 0.043,
+            0.27 - 0.046 * i,
+            0.198,
+            0.043,
+            0.019,
+        )
+    for x in (0.02, 0.581):
+        part.panel("secondary", x, 0.352, 0.104, 0.598, 0.029, 0.204, 0.02)
+        part.panel("hazard", x + 0.019, 0.448, 0.066, 0.407, 0.202, 0.223, 0.014)
+        part.panel("primary", x - 0.017, 0.862, 0.137, 0.144, 0.023, 0.382, 0.016)
+    part.panel("metal", 0.093, 0.874, 0.527, 0.089, 0.22, 0.299, 0.011)
+    part.panel("trim", 0.254, 0.749, 0.219, 0.251, 0.173, 0.359, 0.031)
+    part.panel("accent", 0.274, 0.793, 0.179, 0.177, 0.355, 0.386, 0.018)
+    for i in range(3):
+        part.panel("dark", 0.312, 0.817 + i * 0.042, 0.101, 0.017, 0.385, 0.391, 0)
+    part.panel("ion", 0.332, 0.678, 0.059, 0.073, 0.194, 0.263, 0.012)
+    part.panel("secondary", 0.014, 0.373, 0.683, 0.551, 0, 0.062, 0.036)
+    part.panel("emit_a@low", 0.134, 0.691, 0.432, 0.023, 0.06, 0.075, 0)
 
 
 def furniture(Block):
@@ -866,6 +1003,8 @@ def furniture(Block):
             (0, 0, 0, 0.36, 1.35, "emit_a@low", True),
         ),
         ("quarters.locker_lit", _locker, ()),
+        ("lounge.fridge_cabinet", _drinks, ()),
+        ("workrooms.fabricator", _fabricator, ()),
         ("lounge.sofa_l", _sofa, ()),
         ("lounge.plant_tall", _plant, (0, 0, 0, 0.29)),
         ("lounge.coffee_table", _table, ("coffee",)),

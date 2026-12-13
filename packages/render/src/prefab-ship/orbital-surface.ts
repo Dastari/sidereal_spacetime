@@ -12,7 +12,7 @@ export function coatingUV(
   matrix: readonly (readonly number[])[],
 ) {
   if (material === "glass_canopy") return canopyUV(positions, matrix);
-  if (/^(utility|reactor|prop|access|medical|post)\./.test(piece))
+  if (/^(utility|reactor|prop|access|medical|post|drive|module)\./.test(piece))
     return fittingUV(uvs);
   if (material === "primary" && /^(belt\.|(wall|hull)\.straight\.)/.test(piece))
     return liningUV(uvs, positions, matrix, !piece.startsWith("wall."));

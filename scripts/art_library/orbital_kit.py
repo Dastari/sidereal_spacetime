@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 
 import bpy
@@ -332,7 +333,17 @@ def stanchion():
     # meet any face without sliding underneath a flared foot or a faceplate.
     p("secondary", -0.125, 0, 0.25, 1.584, -0.125, 0.125, 0)
     p("trim", -0.125, 1.584, 0.25, 0.144, -0.125, 0.125, 0)
-    p("metal", -0.109, -0.109, 0.218, 0.218, 1.728 / 1.75, 1.746 / 1.75, 0.021, top=True)
+    p(
+        "metal",
+        -0.109,
+        -0.109,
+        0.218,
+        0.218,
+        1.728 / 1.75,
+        1.746 / 1.75,
+        0.021,
+        top=True,
+    )
     p("dark", -0.052, -0.018, 0.104, 0.036, 1.746 / 1.75, 1, 0.008, top=True)
     return part
 
@@ -501,6 +512,16 @@ def export(part, folder):
             boundsMax=original["bounds_max"],
             triangles=3501,
         )
+    if part.name.startswith(("drive.", "module.")):
+        spec = next(s for s in COMPONENTS if s["id"] == part.name.split(".", 1)[1])
+        mount = spec["mount"]
+        lo, hi = (list(v) for v in mount["envelopeM"])
+        if mount["frame"] == "interior" and spec["kind"] != "hatch":
+            for i, cells in enumerate(mount["cells"]):
+                radius = cells / 2 - 0.125
+                lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
+            hi[2] = min(hi[2], 37 / 16)
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
     if part.name.startswith("reactor."):
         spec = next(s for s in COMPONENTS if s["id"] == part.name)
         lo, hi = spec["mount"]["envelopeM"]
@@ -511,7 +532,9 @@ def export(part, folder):
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)], triangles=16000
         )
     if part.name == "medical.infusion":
-        source = dict(boundsMin=[-0.425, 0, 0], boundsMax=[0.425, 0.194, 0.451], triangles=801)
+        source = dict(
+            boundsMin=[-0.425, 0, 0], boundsMax=[0.425, 0.194, 0.451], triangles=801
+        )
     if part.name in ("access.passage", "access.seal"):
         source = dict(boundsMin=[0, 0, 0], boundsMax=[2, 0.375, 1.5625], triangles=1200)
     if part.name.startswith("dorsal."):
@@ -530,19 +553,20 @@ def export(part, folder):
         )
         source = dict(boundsMin=bounds[0], boundsMax=bounds[1], triangles=2301)
     assert all("TEXCOORD_0" in p["attributes"] for p in primitives)
-    assert triangles < source["triangles"], part.name
+    assert triangles < source["triangles"], (part.name, triangles)
     assert len(primitives) == len(set(part.slots)) and "images" not in doc
     for v in part.verts:
         assert all(
             a - 1e-6 <= x <= b + 1e-6
             for a, x, b in zip(source["boundsMin"], v, source["boundsMax"])
-        )
+        ), (part.name, v, source)
     ob.scale.z = part.height
     return ob, dict(
         id=part.name,
         sha256=hashlib.sha256(data).hexdigest(),
         triangles=triangles,
         bytes=len(data),
+        **({"exits": part.exits} if hasattr(part, "exits") else {}),
     )
 
 
@@ -589,6 +613,36 @@ def main():
     from orbital_reactor import reactor
 
     parts += [reactor(Block, s) for s in ("sm", "md", "lg")]
+    from orbital_drives import drive
+    from orbital_lift import lift
+    from orbital_sensors import sensors
+    from orbital_modules import module
+    from orbital_power import power
+    from orbital_deck_equipment import equipment
+
+    for spec in COMPONENTS:
+        if spec["family"] == "propulsion":
+            parts.append(
+                (drive if spec["mount"]["frame"] == "face" else lift)(Block, spec)
+            )
+        elif (
+            spec["family"] in ("sensor", "utility") or spec["kind"] == "shield-emitter"
+        ):
+            parts.append(sensors(Block, spec))
+        elif (
+            spec["family"] in ("weapon", "ammunition", "structure")
+            or spec["kind"] == "armor-plate"
+        ):
+            parts.append(module(Block, spec))
+        elif spec["kind"] != "reactor" and (
+            spec["family"] in ("power", "thermal") or spec["kind"] == "shield-generator"
+        ):
+            parts.append(power(Block, spec))
+        elif spec["family"] == "interior":
+            parts.append(equipment(Block, spec))
+        elif spec["kind"] != "reactor":
+            raise ValueError("No Orbital source for " + spec["id"])
+    assert len(set(p.name for p in parts)) == len(parts)
     pins = []
     payload = bytearray(coating())
     for i, part in enumerate(parts):
@@ -599,7 +653,7 @@ def main():
         if out == ROOT / "assets/source/ship-kit/orbital-r001":
             path.unlink()
         # Space out the editable originals after exporting in the common socket frame.
-        ob.location = ((i % 10) * 5, -(i // 10) * 5, 0)
+        ob.location = ((i % 10) * 7, -(i // 10) * 11, 0)
     bpy.ops.wm.save_as_mainfile(filepath=str(out / "orbital.blend"), compress=True)
     pins_file = (
         ROOT / "packages/render/src/prefab-ship/orbital-kit.json"
@@ -612,7 +666,21 @@ def main():
     manifest = dict(
         bytes=len(packed), sha256=hashlib.sha256(packed).hexdigest(), pieces=pins
     )
-    pins_file.write_text(json.dumps(manifest, indent=2) + "\n")
+    # Format the generated nozzle arrays identically in scratch and repository exports.
+    formatted = subprocess.run(
+        [
+            "node",
+            str(ROOT / "node_modules/prettier/bin/prettier.cjs"),
+            "--parser",
+            "json",
+        ],
+        cwd=ROOT,
+        input=json.dumps(manifest, indent=2),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pins_file.write_text(formatted.stdout)
     print(
         "Orbital pieces",
         len(pins),

@@ -29,7 +29,8 @@ export function orbitalBatchRegions(
       !(
         r.role === "hull" ||
         r.role === "roof" ||
-        (r.role === "equipment" && r.piece.startsWith("prop.props_"))
+        (r.role === "equipment" &&
+          /^(prop\.props_|drive\.|module\.)/.test(r.piece))
       )
     ) {
       regions.set(r.object, group);
