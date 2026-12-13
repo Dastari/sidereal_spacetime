@@ -106,7 +106,9 @@
     "./fleet-formation-bounds": "./src/fleet-formation-bounds.ts",
     "./ship-systems-design": "./src/ship-systems-design.ts",
     "./ship-draft-ops": "./src/ship-draft-ops.ts",
-    "./ship-voxel-damage": "./src/ship-voxel-damage.ts"
+    "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
+    "./tractor-beam": "./src/tractor-beam.ts",
+    "./salvage": "./src/salvage.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
