@@ -42,6 +42,7 @@ import { releaseForDeath, vitalsOf } from "./character-death";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
+import { activeCharacterFor } from "./active-character";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -51,10 +52,10 @@ export function isDead(ctx: Pick<ReadContext, "db">, characterId: string) {
   return !!state && conditionOf(state) === "dead";
 }
 
-/** Reducer guard: the sender's character must be alive to act in the world. */
+/** Reducer guard: the sender's active character must be alive to act in the world. */
 export function requireAlive(ctx: Pick<ReadContext, "db" | "sender">) {
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender))
-    if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor && isDead(ctx, actor.id)) throw new SenderError("You are dead");
 }
 
 /** Characters a beam fired by `actor` can hit: same ship, same deck, standing on it. */
@@ -662,7 +663,7 @@ export const vitalsProjection = t.row("CharacterVitalsStatus", {
 });
 /** The actor's own health (full health when never hit). */
 export function vitalsView(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const row = ctx.db.characterVitals.characterId.find(actor.id);
   const fresh = freshVitals(0n);

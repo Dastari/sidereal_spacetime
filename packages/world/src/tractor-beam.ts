@@ -14,6 +14,7 @@ import {
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   TRACTOR_BEAM_LIMITS,
   evaluateTractorEngage,
@@ -89,7 +90,7 @@ function isCharacterDead(ctx: Pick<ReadContext, "db">, characterId: string) {
 }
 
 function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   return actor;
 }
@@ -1423,7 +1424,7 @@ export function stepTractorBeams(ctx: Context) {
 /** Public filtered view: active personal tractor beam link owned by the requesting actor. */
 export function ownTractorBeamLinks(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const link = ctx.db.tractorBeamLink.characterId.find(actor.id);
   if (!link?.active || !link.owner.isEqual(ctx.sender)) return [];
@@ -1437,7 +1438,7 @@ export function ownTractorBeamLinks(ctx: ReadContext) {
  */
 export function visibleTractorBeamLinks(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
   const found = new Map<string, ReturnType<typeof projectLink>>();

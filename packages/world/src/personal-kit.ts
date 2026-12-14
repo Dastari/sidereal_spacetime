@@ -7,6 +7,7 @@ import {
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { validateInventory } from "@sidereal/sim/inventory";
+import { activeCharacterFor } from "./active-character";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -165,12 +166,10 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
  * personal kit: replaying the public kit command must never fall through to the
  * legacy laboratory storage/uniform initializer. */
 export function preserveShipKit(ctx: Context): boolean {
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   const access = actor && ctx.db.gameShipAccess.shipId.find(actor.shipId);
   if (!access) return false;
   if (
-    actors.length !== 1 ||
     !actor?.owner.isEqual(ctx.sender) ||
     !actor.connected ||
     !access.owner.isEqual(ctx.sender) ||

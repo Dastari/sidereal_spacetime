@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
@@ -342,7 +343,7 @@ export function enterConstructionPilotAuthority(
   ctx: ConstructionPilotContext,
   args: PilotAction,
 ) {
-  const a = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const a = activeCharacterFor(ctx.db, ctx.sender);
   if (!a) throw new SenderError("Active character required");
   return enterConstructionPilot(
     constructionPilotRepository(ctx, a.id, true),

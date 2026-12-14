@@ -4,6 +4,7 @@ import {
   isStationActorRole,
   isStationAdmissionSource,
 } from "@sidereal/sim/station-hosting";
+import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
@@ -121,11 +122,7 @@ export function acceptedStationVisitorAccess(
   };
 }
 function currentActor(ctx: Context) {
-  let found;
-  for (const a of ctx.db.character.by_owner.filter(ctx.sender)) {
-    if (found) return;
-    found = a;
-  }
+  const found = activeCharacterFor(ctx.db, ctx.sender);
   return found?.connected && found.owner.isEqual(ctx.sender)
     ? found
     : undefined;

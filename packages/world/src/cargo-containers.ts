@@ -12,6 +12,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   CARGO_STANDING_OFFSET_M,
   DEFAULT_DECK_CLEAR_HEIGHT_M,
@@ -80,7 +81,7 @@ function fail(message: string): never {
 }
 
 function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   return actor;
 }
@@ -1369,7 +1370,7 @@ export function transferBetweenContainers(
 
 /** Filtered public view: only cargo containers on ships the actor owns or holds an active crew ACL for. */
 export function ownShipCargoContainers(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
   const shipIds = new Set<string>();

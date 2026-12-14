@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
@@ -336,7 +337,7 @@ export function requestDoor(
     requestNativeAirlockDoor(ctx, args, compilePublishedNativeExternalAirlock)
   )
     return;
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0],
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
     visit = actor && ctx.db.constructionLocation.characterId.find(actor.id),
     door = ctx.db.constructionDoor.id.find(args.openingId);
   const instance = door && ctx.db.constructionInstance.id.find(door.instanceId);
@@ -474,8 +475,7 @@ export function ownDoors(ctx: ReadContext) {
   const instances = [
     ...ctx.db.constructionInstance.by_owner.filter(ctx.sender),
   ];
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors.length === 1 ? actors[0] : undefined;
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (actor && !instances.some((i) => i.id === actor.shipId)) {
     const i = ctx.db.constructionInstance.id.find(actor.shipId);
     if (

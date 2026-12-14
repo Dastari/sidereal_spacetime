@@ -4,6 +4,10 @@ import {
   gameShipAccess,
   type GameShipBinding,
 } from "@sidereal/sim/game-ship-access";
+import {
+  activeCharacterFor,
+  type ActiveCharacterReadDb,
+} from "./active-character";
 export const GAME_OWNED_TEMPLATE_NAMESPACE = "trusted-starter-templates";
 type Find<T, K = string> = { find(id: K): T | null | undefined };
 type Owned = { owner: Identity };
@@ -11,6 +15,7 @@ type Actor = Owned & { id: string; shipId: string };
 /** Minimal read contract shared by views and command/tick access adapters. */
 export interface GameShipAccessDatabase {
   character: { by_owner: { filter(owner: Identity): Iterable<Actor> } };
+  activeCharacterSession?: ActiveCharacterReadDb<Actor>["activeCharacterSession"];
   gameShipAccess: {
     shipId: Find<
       Omit<GameShipBinding, "ownerId" | "lifecycle"> &
@@ -86,9 +91,8 @@ export function ownedGameShipAccess(
     )
   )
     return denied();
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (!actor || actors.length !== 1) return denied();
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return denied();
   const binding = ctx.db.gameShipAccess.shipId.find(targetInstanceId),
     deck = ctx.db.constructionDeck.id.find(targetDeckId),
     ship = ctx.db.ship.id.find(targetInstanceId),
@@ -138,9 +142,8 @@ export const gameShipAccessProjection = t.row("GameShipAccessStatus", {
   templateSha256: t.string(),
 });
 export function ownGameShipAccess(ctx: GameShipAccessContext) {
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (!actor || actors.length !== 1) return [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (
     !location ||

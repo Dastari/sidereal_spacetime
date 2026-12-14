@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import {
   markShipFlightDirty,
   markCharacterFlightDirty,
@@ -165,7 +166,7 @@ export function synchronizeLegacyInventory(
   }
 }
 function actorFor(ctx: ReadContext) {
-  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  return activeCharacterFor(ctx.db, ctx.sender);
 }
 /** Storage reader for bounded mass calculations; no dynamic walking approach lookup. */
 export function readCargoBase(
@@ -665,10 +666,7 @@ function executeScopedCargoTransfer(
   options?: { bypassStationSourcePolicy?: boolean },
 ) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
-  const mover = ctx.db.character.by_owner
-    .filter(ctx.sender)
-    [Symbol.iterator]()
-    .next().value?.id;
+  const mover = activeCharacterFor(ctx.db, ctx.sender)?.id;
   const repo = buildCargoRepo(ctx, reader, mover, request.operationId);
   const affectedRoots = [
     reader.rootForContainer(request.sourceContainerId),

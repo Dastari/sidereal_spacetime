@@ -35,13 +35,14 @@ import {
   type InventorySnapshot,
   type GridItem,
 } from "../../sim/src/inventory";
+import { activeCharacterFor } from "./active-character";
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
 type Context = ReducerCtx<InferSchema<typeof world>>;
 function fail(message: string): never {
   throw new SenderError(message);
 }
 function actorFor(ctx: ReadContext) {
-  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  return activeCharacterFor(ctx.db, ctx.sender);
 }
 function snapshot(ctx: ReadContext, characterId: string) {
   return legacyInventorySnapshot(ctx, characterId);

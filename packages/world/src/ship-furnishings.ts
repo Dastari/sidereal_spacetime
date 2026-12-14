@@ -4,6 +4,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import { requireGame } from "./auth";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import {
@@ -55,12 +56,10 @@ export function editShipFurnishing(
   },
 ) {
   requireGame(ctx);
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)],
-    actor = actors[0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   const instance = ctx.db.constructionInstance.id.find(args.instanceId);
   const visit = actor && ctx.db.constructionLocation.characterId.find(actor.id);
   if (
-    actors.length !== 1 ||
     !actor?.connected ||
     !instance ||
     !instance.owner.isEqual(ctx.sender) ||

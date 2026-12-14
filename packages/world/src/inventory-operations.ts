@@ -17,6 +17,7 @@ import { constructionCollision } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { requireBedEquipmentClearance } from "./construction-interactions";
 import { createConstructionStandingSupport } from "./construction-standing-support";
+import { activeCharacterFor } from "./active-character";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { commitPin } from "./item-definitions";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
@@ -257,7 +258,7 @@ export const visibleSharedGroundItemProjection = t.row(
 
 /** Deck-visible ground items on an admitted ship interior (redacting owner/character/ship ids). */
 export function visibleGroundItemsView(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.shipId) return [];
   const location = ctx.db.constructionLocation?.characterId.find(actor.id);
   if (!location || location.instanceId !== actor.shipId) return [];

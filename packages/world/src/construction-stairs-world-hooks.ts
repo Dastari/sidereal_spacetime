@@ -1,3 +1,4 @@
+import { isActiveCharacter } from "./active-character";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
   SenderError,
@@ -104,11 +105,7 @@ export function createConstructionStairWorldHooks(
         !auth.canConsume(ctx, actor.owner)
       )
         return false;
-      if (
-        ctx.db.character.by_owner.filter(actor.owner)[Symbol.iterator]().next()
-          .value?.id !== characterId
-      )
-        return false;
+      if (!isActiveCharacter(ctx.db, actor.owner, characterId)) return false;
       let count = 0;
       for (const _ of ctx.db.constructionReceipt.by_principal.filter(
         actor.owner,
@@ -139,13 +136,8 @@ export function createConstructionStairWorldHooks(
         throw new SenderError(
           "Committed supported stair egress and active game/input admission required",
         );
-      // Current leaveReview selects the first owned character. Reject any mismatch
-      // instead of letting that legacy single-character assumption return another.
-      const owned = ctx.db.character.by_owner
-        .filter(actor.owner)
-        [Symbol.iterator]()
-        .next().value;
-      if (owned?.id !== characterId)
+      // Ensure stair egress acts on the owner's authoritative active character.
+      if (!isActiveCharacter(ctx.db, actor.owner, characterId))
         throw new SenderError("Review exit character selection mismatch");
       leaveReview(
         { ...ctx, sender: actor.owner },

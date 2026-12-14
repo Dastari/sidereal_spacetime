@@ -10,6 +10,21 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const ActiveCharacterSession = __t.object("ActiveCharacterSession", {
+  owner: __t.identity(),
+  characterId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ActiveCharacterSession = __Infer<typeof ActiveCharacterSession>;
+
+export const ActiveCharacterStatus = __t.object("ActiveCharacterStatus", {
+  characterId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ActiveCharacterStatus = __Infer<typeof ActiveCharacterStatus>;
+
 export const ActuatorOutput = __t.object("ActuatorOutput", {
   id: __t.string(),
   shipId: __t.string(),
@@ -213,6 +228,16 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
   appearanceJson: __t.string(),
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
+
+export const CharacterSelectionReceipt = __t.object("CharacterSelectionReceipt", {
+  key: __t.string(),
+  owner: __t.identity(),
+  requestJson: __t.string(),
+  characterId: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type CharacterSelectionReceipt = __Infer<typeof CharacterSelectionReceipt>;
 
 export const CharacterUniformIssue = __t.object("CharacterUniformIssue", {
   characterId: __t.string(),
@@ -1736,6 +1761,9 @@ export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   updatedMicros: __t.u64(),
 });
 export type ObjectLifecycle = __Infer<typeof ObjectLifecycle>;
+
+export const OwnActiveCharacter = __t.object("OwnActiveCharacter", {});
+export type OwnActiveCharacter = __Infer<typeof OwnActiveCharacter>;
 
 export const OwnActuatorOutputs = __t.object("OwnActuatorOutputs", {});
 export type OwnActuatorOutputs = __Infer<typeof OwnActuatorOutputs>;

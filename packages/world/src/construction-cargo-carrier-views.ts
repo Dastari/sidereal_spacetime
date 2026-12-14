@@ -1,6 +1,7 @@
 /** Private keyed presentation projection. Read admission is separate from
  * manipulation: an accepted seated pilot may still see their cargo geometry. */
 import { t } from "spacetimedb/server";
+import { activeCharacterFor } from "./active-character";
 import { readableInstances } from "./construction-instances";
 import {
   cargoAssembly,
@@ -35,10 +36,8 @@ export const cargoCarrierProjection = t.row("CargoCarrierProjection", {
   maxGrossMassKg: t.f64(),
 });
 function acceptedLocation(ctx: CargoCarrierReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)].find(
-    (a) => a.connected,
-  );
-  if (!actor) return [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return [];
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location || actor.shipId !== location.instanceId) return [];
   const instance = readableInstances(ctx).find(

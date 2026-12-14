@@ -31,11 +31,12 @@ import {
   type AppliedDamage,
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
+import { activeCharacterFor } from "./active-character";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
-  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  return activeCharacterFor(ctx.db, ctx.sender);
 }
 function available(
   ctx: ReadContext,

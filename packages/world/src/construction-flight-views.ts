@@ -1,4 +1,8 @@
 import {
+  activeCharacterFor,
+  type ActiveCharacterReadDb,
+} from "./active-character";
+import {
   ownedGameShipAccess,
   GAME_OWNED_TEMPLATE_NAMESPACE,
   type GameShipAccessDatabase,
@@ -25,6 +29,9 @@ export interface FlightViewContext {
         ): Iterable<Owned & { id: string; connected: boolean; shipId: string }>;
       };
     };
+    activeCharacterSession?: ActiveCharacterReadDb<
+      Owned & { id: string; connected: boolean; shipId: string }
+    >["activeCharacterSession"];
     constructionFlightBinding: {
       by_owner: {
         filter(owner: Identity): Iterable<ConstructionFlightBindingRow>;
@@ -109,8 +116,9 @@ function bounded<T>(rows: Iterable<T>, max: number): T[] | undefined {
   return out;
 }
 function actor(ctx: FlightViewContext) {
-  const rows = bounded(ctx.db.character.by_owner.filter(ctx.sender), 1);
-  const a = rows?.length === 1 ? rows[0] : undefined;
+  const a = activeCharacterFor<
+    Owned & { id: string; connected: boolean; shipId: string }
+  >(ctx.db, ctx.sender);
   return a?.connected && a.owner.isEqual(ctx.sender) ? a : undefined;
 }
 /** Accepted membership, not a capability grant. Revoked authoring access cannot

@@ -107,6 +107,7 @@ import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
+import SelectCharacterReducer from "../select_character_reducer";
 import SetCharacterAppearanceReducer from "../set_character_appearance_reducer";
 import SetCombatAimReducer from "../set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "../set_construction_computer_power_reducer";
@@ -240,6 +241,7 @@ export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReduce
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
+export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
 export type SetCharacterAppearanceParams = __Infer<typeof SetCharacterAppearanceReducer>;
 export type SetCombatAimParams = __Infer<typeof SetCombatAimReducer>;
 export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionComputerPowerReducer>;

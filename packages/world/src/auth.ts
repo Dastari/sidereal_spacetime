@@ -12,6 +12,7 @@ import { GAME_AUTH_POLICY } from "../../content/src/auth-policy";
 import { classifyVerifiedClaims } from "../../sim/src/auth-policy";
 import * as combat from "./combat";
 import * as interactions from "./interactions";
+import { activeCharacterFor } from "./active-character";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -159,14 +160,24 @@ export function gameAction<A>(
 ) {
   return (ctx: Context, args: A) => {
     requireGame(ctx);
-    if (
-      requireStanding &&
-      (ctx.db.constructionTraversal.by_owner.filter(ctx.sender).next().value ||
-        ctx.db.constructionStairWalk.by_owner.filter(ctx.sender).next().value)
-    )
-      throw new SenderError(
-        "Finish active stair movement or finish/cancel the deck traversal before this action",
-      );
+    if (requireStanding) {
+      const active = activeCharacterFor(ctx.db, ctx.sender);
+      const blocked = active
+        ? !!(
+            ctx.db.constructionTraversal.characterId.find(active.id) ||
+            ctx.db.constructionStairWalk.characterId.find(active.id)
+          )
+        : !!(
+            ctx.db.constructionTraversal.by_owner.filter(ctx.sender).next()
+              .value ||
+            ctx.db.constructionStairWalk.by_owner.filter(ctx.sender).next()
+              .value
+          );
+      if (blocked)
+        throw new SenderError(
+          "Finish active stair movement or finish/cancel the deck traversal before this action",
+        );
+    }
     action(ctx, args);
   };
 }
@@ -403,6 +414,19 @@ export function acceptIdentityLink(
     owner: ctx.sender,
     connected: true,
   });
+  const sourceActive = ctx.db.activeCharacterSession?.owner?.find(row.source);
+  if (sourceActive) {
+    ctx.db.activeCharacterSession.owner.delete(row.source);
+    const existingTarget = ctx.db.activeCharacterSession.owner.find(ctx.sender);
+    const nextActive = {
+      owner: ctx.sender,
+      characterId: actor.id,
+      revision: (existingTarget?.revision ?? 0n) + 1n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    };
+    if (existingTarget) ctx.db.activeCharacterSession.owner.update(nextActive);
+    else ctx.db.activeCharacterSession.insert(nextActive);
+  }
   ctx.db.ship.id.update({ ...ship, owner: ctx.sender });
   for (const receipt of receipts)
     ctx.db.editReceipt.id.update({ ...receipt, owner: ctx.sender });
