@@ -117,7 +117,8 @@
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
-    "./transit-gate": "./src/transit-gate.ts"
+    "./transit-gate": "./src/transit-gate.ts",
+    "./interior-visibility": "./src/interior-visibility.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

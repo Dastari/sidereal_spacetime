@@ -13,11 +13,13 @@ import {
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { readGroundPlacement } from "@sidereal/sim/ground-placement";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { constructionCollision } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { requireBedEquipmentClearance } from "./construction-interactions";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { resolveInteriorVisibility } from "./interior-visibility";
 import { commitPin } from "./item-definitions";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
@@ -263,12 +265,14 @@ export function visibleGroundItemsView(ctx: ReadContext) {
   if (!location || location.instanceId !== actor.shipId) return [];
   if (
     !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
-    !acceptedPassengerAccess(ctx, actor.id).readInterior
+    !acceptedPassengerAccess(ctx, actor.id).readInterior &&
+    !acceptedStationVisitorAccess(ctx, actor.id).readInterior
   )
     return [];
   const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
   const deck = ctx.db.constructionDeck?.id.find(location.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return [];
+  const visibility = resolveInteriorVisibility(ctx, actor, instance, deck);
   const frame = constructionCollision(ctx, instance, deck.id);
   const from = {
     shipId: instance.id,
@@ -314,7 +318,7 @@ export function visibleGroundItemsView(ctx: ReadContext) {
       deckId: deck.id,
       position: [c.localX, c.localY] as [number, number],
     };
-    if (!canReachOnDeck(frame, from, to, 12)) continue;
+    if (!visibility.isPointVisible(c.localX, c.localY)) continue;
     let elevationM: number;
     try {
       elevationM = standingSupport({

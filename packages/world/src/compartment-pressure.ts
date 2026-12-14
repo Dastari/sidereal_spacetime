@@ -33,6 +33,11 @@ import {
 } from "./ship-logic";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { acceptedStationVisitorAccess } from "./construction-passenger-views";
+import {
+  isRoomNameVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 export { shipAtmosphereProjection } from "./compartment-pressure-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -416,6 +421,8 @@ function readableAtmosphereShips(ctx: ReadContext): Set<string> {
           acceptedPassengerAccess(ctx, actor.id).readInterior
         ) {
           ids.add(ship.id);
+        } else if (acceptedStationVisitorAccess(ctx, actor.id).readInterior) {
+          ids.add(ship.id);
         } else if (!hasConstruction) {
           ids.add(ship.id);
         }
@@ -429,6 +436,9 @@ function readableAtmosphereShips(ctx: ReadContext): Set<string> {
 export function ownShipAtmosphere(ctx: ReadContext) {
   const shipIds = readableAtmosphereShips(ctx);
   if (shipIds.size === 0) return [];
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actorLoc =
+    actor && ctx.db.constructionLocation?.characterId?.find(actor.id);
   const out: {
     id: string;
     shipId: string;
@@ -442,6 +452,24 @@ export function ownShipAtmosphere(ctx: ReadContext) {
     updatedMicros: bigint;
   }[] = [];
   for (const shipId of [...shipIds].sort()) {
+    const instance = ctx.db.constructionInstance?.id?.find(shipId);
+    const ship = ctx.db.ship?.id?.find(shipId);
+    const isOwner = Boolean(
+      instance?.owner.isEqual(ctx.sender) || ship?.owner.isEqual(ctx.sender),
+    );
+    const deck =
+      !isOwner &&
+      instance &&
+      actor &&
+      actorLoc &&
+      actorLoc.instanceId === shipId
+        ? ctx.db.constructionDeck?.id?.find(actorLoc.deckId)
+        : undefined;
+    const visitorVisibility =
+      !isOwner && instance && actor && deck && deck.instanceId === instance.id
+        ? resolveInteriorVisibility(ctx, actor, instance, deck)
+        : undefined;
+    if (!isOwner && instance && !visitorVisibility) continue;
     const byCompartment = new Map<
       string,
       {
@@ -484,6 +512,13 @@ export function ownShipAtmosphere(ctx: ReadContext) {
       }
     }
     for (const row of byCompartment.values()) {
+      if (
+        visitorVisibility &&
+        instance &&
+        deck &&
+        !isRoomNameVisible(visitorVisibility, instance, deck, row.compartmentId)
+      )
+        continue;
       out.push({
         id: row.id,
         shipId: row.shipId,

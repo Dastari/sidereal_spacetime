@@ -7,6 +7,7 @@ import {
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
+import { resolveInteriorVisibility } from "./interior-visibility";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
   ReturnType<Context["db"]["stationInstance"]["stationId"]["find"]>
@@ -275,6 +276,7 @@ export function visibleInteriorBodies(ctx: Context) {
   const instance = ctx.db.constructionInstance.id.find(a.shipId),
     deck = ctx.db.constructionDeck.id.find(l.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return undefined;
+  const visibility = resolveInteriorVisibility(ctx, a, instance, deck);
   const bodies = [];
   for (const location of ctx.db.constructionLocation.by_instance.filter(
     instance.id,
@@ -283,6 +285,11 @@ export function visibleInteriorBodies(ctx: Context) {
       continue;
     const body = ctx.db.character.id.find(location.characterId);
     if (!body || body.shipId !== instance.id) continue;
+    if (
+      body.id !== a.id &&
+      !visibility.isPointVisible(body.localX, body.localY)
+    )
+      continue;
     // Stair/traversal projections own moving vertical poses; do not expose stale
     // standing coordinates as an alternate accepted transform.
     if (

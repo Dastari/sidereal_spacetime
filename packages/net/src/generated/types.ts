@@ -1519,6 +1519,17 @@ export const InteriorCrew = __t.object("InteriorCrew", {
 });
 export type InteriorCrew = __Infer<typeof InteriorCrew>;
 
+export const InteriorVisibilityStatus = __t.object("InteriorVisibilityStatus", {
+  characterId: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  mode: __t.string(),
+  observerRoomIdsJson: __t.string(),
+  visibleRoomIdsJson: __t.string(),
+  visiblePortalIdsJson: __t.string(),
+});
+export type InteriorVisibilityStatus = __Infer<typeof InteriorVisibilityStatus>;
+
 export const InventoryContainer = __t.object("InventoryContainer", {
   id: __t.string(),
   characterId: __t.string(),
@@ -1859,6 +1870,9 @@ export type OwnIdentityLinks = __Infer<typeof OwnIdentityLinks>;
 
 export const OwnInteractions = __t.object("OwnInteractions", {});
 export type OwnInteractions = __Infer<typeof OwnInteractions>;
+
+export const OwnInteriorVisibility = __t.object("OwnInteriorVisibility", {});
+export type OwnInteriorVisibility = __Infer<typeof OwnInteriorVisibility>;
 
 export const OwnInventoryContainers = __t.object("OwnInventoryContainers", {});
 export type OwnInventoryContainers = __Infer<typeof OwnInventoryContainers>;
