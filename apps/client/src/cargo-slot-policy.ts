@@ -52,8 +52,7 @@ export function readSlotPolicy(
 
 export const slotErrors = {
   "slot-incompatible": "This item does not fit that compartment.",
-  "slot-capacity":
-    "Fit one item entirely inside an empty compartment.",
+  "slot-capacity": "Fit one item entirely inside an empty compartment.",
   "slot-policy-invalid": "Compartment layout unavailable. Reopen storage.",
 };
 
