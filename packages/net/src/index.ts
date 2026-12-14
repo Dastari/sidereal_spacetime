@@ -175,6 +175,7 @@ export function connect(
     connection.db.ownInventoryHotbar,
     connection.db.ownReachableCargoContainers,
     connection.db.ownReachableCargoItems,
+    connection.db.ownReachableCargoSlotPolicies,
     connection.db.ownCarriedInventoryRevisions,
   ]) {
     table.onInsert(onChange);

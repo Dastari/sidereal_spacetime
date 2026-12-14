@@ -73,6 +73,7 @@ function setup(initialSupplyId?: string) {
       kind: string;
       revision: bigint;
     }[],
+    ownReachableCargoSlotPolicies: [],
     ownReachableCargoContainers: [] as (typeof grid & { revision: bigint })[],
     ownCharacterVitals: [{ health: 20, maxHealth: 100, state: "alive" }],
     ownCombat: [{ weaponItemId: "device", energy: 80, capacity: 100 }],

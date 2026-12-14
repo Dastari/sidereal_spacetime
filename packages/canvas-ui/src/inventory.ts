@@ -33,11 +33,21 @@ import {
   itemDefinitionOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
+import type { ContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import {
+  compartmentError,
+  compartmentAt,
+  compartmentRotation,
+  compartmentInterior,
+  drawCompartment,
+  UNAVAILABLE,
+} from "./inventory-slots";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import { CanvasUI, palette, type GridNavigation } from "./toolkit";
 import {
   drawGridFocus,
   gridStep,
+  gridNeighbor,
   itemNavigation,
   revealOffset,
   type FocusCell,
@@ -73,6 +83,8 @@ export interface InventoryItem {
 export interface InventoryContainer {
   /** Includes nested cargo grids whose own placement ID is empty. */
   scopedCargo?: boolean;
+  /** Undefined is a free grid. Null means the policy could not be read. */
+  slotPolicy?: ContainerSlotPolicy | null;
   placementId?: string;
   id: string;
   parentItemId: string;
@@ -142,6 +154,16 @@ export function inventoryPlacement(
     return "Liquid storage accepts volume, not item slots";
   if (x < 0 || y < 0 || x + w > container.width || y + h > container.height)
     return "Item extends outside this container";
+  if (container.slotPolicy !== undefined) {
+    const reason = compartmentError(state, container, {
+      ...item,
+      containerId: container.id,
+      x,
+      y,
+      rotated,
+    });
+    if (reason) return reason;
+  }
   for (const other of state.items) {
     if (other.id === item.id || other.containerId !== container.id) continue;
     const o = definition(other);
@@ -432,7 +454,8 @@ export function createInventoryUI(
     { item: InventoryItem; rect: Rect; window: string }
   >();
   let quickBindings: (string | undefined)[] = [];
-  let keyboardDrop: { box: Rect; viewport: Rect; reason?: string } | undefined;
+  let keyboardDrop:
+    { box: Rect; viewport: Rect; reason?: string; turned: boolean } | undefined;
   let restoreSource: (() => void) | undefined;
   const invalidate = () => ui.invalidate();
   const cancelHeld = () => {
@@ -489,6 +512,16 @@ export function createInventoryUI(
   }
   function transfer(item: InventoryItem, containerId = "") {
     if (!current || current.pending) return;
+    const destination = current.state.containers.find(
+      (c) => c.id === containerId,
+    );
+    if (
+      destination?.slotPolicy !== undefined &&
+      compartmentError(current.state, destination)
+    ) {
+      message = UNAVAILABLE;
+      return;
+    }
     if (actions.transferItem) actions.transferItem(item.id, containerId);
     else {
       const pack = current.state.items.find((i) => i.equipmentSlot === "back");
@@ -499,7 +532,27 @@ export function createInventoryUI(
               c.parentItemId === pack?.id || (!c.parentItemId && c.carried),
           );
       let fit = false;
-      for (const c of containers)
+      for (const c of containers) {
+        if (fit) break;
+        if (c.slotPolicy !== undefined) {
+          for (const slot of c.slotPolicy?.slots ?? []) {
+            const turned = compartmentRotation(slot, item, item.rotated);
+            if (
+              inventoryPlacement(current.state, item, c, slot.x, slot.y, turned)
+            )
+              continue;
+            actions.moveItem({
+              itemId: item.id,
+              containerId: c.id,
+              x: slot.x,
+              y: slot.y,
+              rotated: turned,
+            });
+            fit = true;
+            break;
+          }
+          continue;
+        }
         for (let y = 0; y < c.height && !fit; y++)
           for (let x = 0; x < c.width && !fit; x++)
             if (
@@ -514,6 +567,7 @@ export function createInventoryUI(
               });
               fit = true;
             }
+      }
       if (!fit) message = "No room in the destination";
     }
     cancelHeld();
@@ -654,24 +708,19 @@ export function createInventoryUI(
     target: (typeof targets)[number],
     x: number,
     y: number,
+    turned = rotated,
   ) {
     if (!current || current.pending) return;
     message =
-      inventoryPlacement(
-        current.state,
-        item,
-        target.container,
-        x,
-        y,
-        rotated,
-      ) ?? "";
+      inventoryPlacement(current.state, item, target.container, x, y, turned) ??
+      "";
     if (!message) {
       actions.moveItem({
         itemId: item.id,
         containerId: target.container.id,
         x,
         y,
-        rotated,
+        rotated: turned,
       });
       cancelHeld();
     }
@@ -683,6 +732,7 @@ export function createInventoryUI(
    * about which target is chosen. It is only a prediction: the server validates every intent.
    */
   type Landing = {
+    clip?: Rect;
     /** Outline target: the landing footprint in a grid, or the slot/tab/icon under the pointer. */
     rect?: Rect;
     valid: boolean;
@@ -802,6 +852,38 @@ export function createInventoryUI(
       (t) => t.window === top?.id && contains(t.visible ?? t.rect, px, py),
     );
     if (grid && d) {
+      const policy = grid.container.slotPolicy;
+      if (policy) {
+        const slot = compartmentAt(
+          policy,
+          Math.floor((px - grid.rect.x) / grid.cell),
+          Math.floor((py - grid.rect.y) / grid.cell),
+        );
+        if (!slot) return { valid: false, reason: "Choose a compartment" };
+        const turned = compartmentRotation(slot, item, rotated);
+        const reason = inventoryPlacement(
+          state,
+          item,
+          grid.container,
+          slot.x,
+          slot.y,
+          turned,
+        );
+        return {
+          clip: grid.visible,
+          rect: compartmentInterior({
+            x: grid.rect.x + slot.x * grid.cell,
+            y: grid.rect.y + slot.y * grid.cell,
+            w: slot.width * grid.cell,
+            h: slot.height * grid.cell,
+          }),
+          valid: !reason,
+          reason,
+          holds: true,
+          label: turned !== rotated ? "Auto-rotate to fit" : undefined,
+          commit: () => place(item, grid, slot.x, slot.y, turned),
+        };
+      }
       // The landing cell is the one nearest the held item's top-left corner, kept inside the
       // grid; which grid is chosen still follows the pointer.
       const box = heldBox(d, px, py),
@@ -840,6 +922,8 @@ export function createInventoryUI(
     const pane = panes.find(
       (p) => p.window === top?.id && contains(p.rect, px, py),
     );
+    if (pane?.container.slotPolicy !== undefined)
+      return { valid: false, reason: "Choose a compartment" };
     if (pane)
       return {
         valid: true,
@@ -1156,6 +1240,14 @@ export function createInventoryUI(
     const offsetY = r.y - viewport.y + pane.scroll;
     const slotPrefix = "slot-" + container.id + "-";
     const itemPrefix = "item-" + window + "-";
+    const policy = container.slotPolicy;
+    const compartments = policy?.slots.map((slot) => ({
+      id: slotPrefix + slot.x + "-" + slot.y,
+      x: slot.x * cell,
+      y: slot.y * cell,
+      w: slot.width * cell - 4,
+      h: slot.height * cell - 4,
+    }));
     const revision = state.revision;
     const held = selected && state.items.find((item) => item.id === selected);
     const reveal = (box: FocusCell, icons = false) => {
@@ -1191,6 +1283,13 @@ export function createInventoryUI(
       invalidate();
     };
     function physical(item: InventoryItem): FocusCell {
+      if (policy && compartments) {
+        const slot = compartmentAt(policy, item.x, item.y)!;
+        return {
+          ...compartments[policy.slots.indexOf(slot)],
+          id: itemPrefix + item.id,
+        };
+      }
       const d = definition(item)!;
       return {
         id: itemPrefix + item.id,
@@ -1213,7 +1312,10 @@ export function createInventoryUI(
       f.view = "grid";
       const source = physical(item);
       restoreSource = () => reveal(source);
-      reveal({ ...source, id: slotPrefix + item.x + "-" + item.y });
+      reveal({
+        ...source,
+        id: slotPrefix + source.x / cell + "-" + source.y / cell,
+      });
     };
     // Keep one keyboard entry even if every matching item is offscreen. The
     // sentinel is never in the pointer surface and is never itself focused.
@@ -1227,7 +1329,7 @@ export function createInventoryUI(
       });
     }
     const visibleBottom = viewport.y + viewport.h;
-    if (f.view === "icons" && (!held || !ui.keyboard)) {
+    if (f.view === "icons" && (!held || (!ui.keyboard && !policy))) {
       const cols = Math.max(2, Math.floor(r.w / 77)),
         cell = (r.w - (cols - 1) * 7) / cols;
       const rank = Object.keys(ITEM_RARITY_PALETTES);
@@ -1370,6 +1472,11 @@ export function createInventoryUI(
       const d = held && definition(held);
       if (!d) return;
       message = "";
+      if (policy && compartments) {
+        const slot = compartmentAt(policy, x, y) ?? policy.slots[0];
+        reveal(compartments[policy.slots.indexOf(slot)]);
+        return;
+      }
       const size = footprint(d, rotated, cell);
       x = Math.min(x, Math.max(0, container.width - Math.ceil(size.w / cell)));
       y = Math.min(y, Math.max(0, container.height - Math.ceil(size.h / cell)));
@@ -1427,6 +1534,12 @@ export function createInventoryUI(
             }
             if (!code.startsWith("Arrow") && code !== "Home" && code !== "End")
               return false;
+            if (compartments) {
+              message = "";
+              const next = gridNeighbor(compartments, ui.focus, code);
+              if (next) reveal(next);
+              return true;
+            }
             const next = gridStep(
               x,
               y,
@@ -1459,6 +1572,80 @@ export function createInventoryUI(
       container.height,
       Math.ceil((visibleBottom - origin.y) / cell),
     );
+    if (policy && compartments) {
+      policy.slots.forEach((slot, i) => {
+        const entry = compartments[i];
+        const box = {
+          x: origin.x + entry.x,
+          y: origin.y + entry.y,
+          w: entry.w + 4,
+          h: entry.h + 4,
+        };
+        if (
+          box.x + box.w <= viewport.x ||
+          box.x >= viewport.x + viewport.w ||
+          box.y + box.h <= viewport.y ||
+          box.y >= visibleBottom
+        )
+          return;
+        const stock = items.find(
+          (item) => compartmentAt(policy, item.x, item.y) === slot,
+        );
+        const turned = held
+          ? compartmentRotation(slot, held, rotated)
+          : rotated;
+        const reason = held
+          ? inventoryPlacement(state, held, container, slot.x, slot.y, turned)
+          : undefined;
+        const status = stock
+          ? stock === held
+            ? "Held"
+            : "Occupied"
+          : !held
+            ? "Open"
+            : reason
+              ? "Incompatible"
+              : "Fits";
+        const label = drawCompartment(ui, box, i, slot.sizeClass, status);
+        const body = compartmentInterior(box);
+        ui.hits.push({
+          id: entry.id,
+          grid: held ? navigation : undefined,
+          disabled: pending || !held,
+          label,
+          rect: box,
+          action: () => {
+            if (
+              held &&
+              selected === held.id &&
+              current?.state === state &&
+              state.revision === revision &&
+              stack.windows.includes(pane)
+            ) {
+              place(held, target, slot.x, slot.y, turned);
+              if (!selected && ui.keyboard) ui.focus = itemPrefix + held.id;
+            }
+          },
+        });
+        if (held && ui.keyboard && ui.focus === entry.id)
+          keyboardDrop = { box: body, viewport, reason, turned };
+        if (stock) {
+          itemButton(
+            state,
+            stock,
+            body,
+            window,
+            pending,
+            !matches.has(stock.id),
+            navigation,
+          );
+          const hit = ui.hits.at(-1)!;
+          hit.label = label + " · " + hit.label;
+          hit.rect = box;
+        }
+      });
+      return target.rect.h + scrollHeight;
+    }
     for (let y = top; y < bottom; y++)
       for (let x = left; x < right; x++) {
         const box = {
@@ -1504,6 +1691,7 @@ export function createInventoryUI(
                 ...footprint(d, rotated, cell),
               },
               viewport,
+              turned: rotated,
               reason: inventoryPlacement(state, held, container, x, y, rotated),
             };
         }
@@ -1613,6 +1801,13 @@ export function createInventoryUI(
       );
       return 115;
     }
+    if (
+      container.slotPolicy !== undefined &&
+      compartmentError(state, container)
+    ) {
+      ui.text(UNAVAILABLE, r.x, y, 15, palette.red, r.w);
+      return y - r.y + 32;
+    }
     panes.push({
       window: window.id,
       container,
@@ -1692,9 +1887,9 @@ export function createInventoryUI(
     drawCapacity(
       ui,
       { x: r.x + offset, y, w, h: 30 },
-      "Slots",
-      used,
-      container.width * container.height,
+      container.slotPolicy ? "Bays" : "Slots",
+      container.slotPolicy ? count : used,
+      container.slotPolicy?.slots.length ?? container.width * container.height,
     );
     drawCapacity(
       ui,
@@ -2151,7 +2346,17 @@ export function createInventoryUI(
         const box = heldBox(d, p.x, p.y),
           target = landing(item, p.x, p.y);
         drawHeld(d, box, 0.9);
-        if (target.rect) drawPlacementTarget(ui, target.rect, target.valid);
+        if (target.rect) {
+          if (target.clip) {
+            const { x, y, w, h } = target.clip;
+            ui.ctx.save();
+            ui.ctx.beginPath();
+            ui.ctx.rect(x, y, w, h);
+            ui.ctx.clip();
+          }
+          drawPlacementTarget(ui, target.rect, target.valid);
+          if (target.clip) ui.ctx.restore();
+        }
         const note = target.valid
           ? target.label
           : target.rect
@@ -2256,7 +2461,7 @@ export function createInventoryUI(
     drawHeld(d, box, reason ? 0.56 : 0.92);
     drawPlacementTarget(ui, box, !reason);
     c.restore();
-    const size = rotated
+    const size = keyboardDrop.turned
       ? d.height + " × " + d.width
       : d.width + " × " + d.height;
     const switchHint = targets.length > 1 ? "   ·   Tab / LB switch" : "";
