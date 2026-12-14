@@ -1,0 +1,1675 @@
+/**
+ * Server-authoritative modular jump gates and linear accelerators (#248 Phase 2).
+ *
+ * Powered by the pure deterministic simulation contract in
+ * `@sidereal/sim/transit-gate`. All base tables remain private
+ * (`transit-gate-tables.ts`). Clients read transit gates strictly through
+ * `visible_transit_gates` (scoped to the observer's admitted star system, with
+ * zero private actor/pilot IDs exposed).
+ *
+ * Authority guarantees:
+ * - Only the deployment operator may register/reconfigure gates or inject
+ *   service faults/power loss/recovery.
+ * - Ship ownership grants NO piloting or transit initiation; only an admitted,
+ *   alive pilot occupying a valid operational control station (checked via
+ *   `canConsumeConstructionPilot` for construction-flight ships) may request
+ *   ship transit.
+ * - Ship geometry, distance, heading alignment, and speed are computed strictly
+ *   from server tables (`shipWorldMotion`, `shipPrefabBinding`, `ship`) — never
+ *   client-authored transforms.
+ * - Departure and arrival commits are atomic inside SpacetimeDB transactions:
+ *   `arrival_commit` (including fail-safe mid-transit recovery) relocates
+ *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
+ *   (owner + admitted passengers) in one transaction.
+ */
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  TRANSIT_STRUCTURE_LIMITS,
+  cancelTransitSequence,
+  createTransitGateState,
+  evaluateShipTransitEligibility,
+  injectTransitFault,
+  injectTransitPowerLoss,
+  isTransitGatePhase,
+  isTransitStructureKind,
+  recoverTransitGate,
+  requestTransitSequence,
+  stepTransitGate,
+  validateTransitStructureSpec,
+  type TransitGateEvent,
+  type TransitGatePhase,
+  type TransitGateState,
+  type TransitGateStepEnv,
+  type TransitPowerSupply,
+  type TransitReasonCode,
+  type TransitRouteDescriptor,
+  type TransitShipDescriptor,
+  type TransitStructureSpec,
+} from "@sidereal/sim/transit-gate";
+import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
+import { SHIP_OPERATOR, requireShipOperator } from "./ship-operator";
+import { requireGame } from "./auth";
+import { isDead, requireAlive } from "./combat-damage";
+import { clearAim } from "./combat";
+import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { shipsActivelyDocked } from "./eva-docking";
+import { shipPrefabBinding } from "./ship-logic";
+import { recordLifecycleEvent } from "./lifecycle";
+import type {
+  transitGateState,
+  transitGateStructure,
+} from "./transit-gate-tables";
+export { visibleTransitGateProjection } from "./transit-gate-tables";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
+type StructureRow = Infer<typeof transitGateStructure.rowType>;
+type StateRow = Infer<typeof transitGateState.rowType>;
+
+const VALID_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
+const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
+const MAX_RECEIPTS_PER_ACTOR = 256;
+export const MAX_TRANSIT_GATES_PER_TICK = 64;
+const MAX_VISIBLE_TRANSIT_GATES = 64;
+const MAX_ABOARD_CHARACTERS_PER_SHIP = 128;
+const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
+const DEFAULT_FALLBACK_SHIP_RADIUS_M = 12;
+export const TRANSIT_EXIT_SPEED_MPS = 8;
+const EPSILON = 1e-6;
+
+const VALID_FAULT_REASON_CODES = new Set<TransitReasonCode>([
+  "hardware_fault",
+  "aperture_interlock_fault",
+  "field_instability_fault",
+  "charge_timeout",
+]);
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+function zero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+function normalizeAngleRad(rad: number): number {
+  let wrapped = (rad + Math.PI) % (2 * Math.PI);
+  if (wrapped < 0) wrapped += 2 * Math.PI;
+  const result = wrapped - Math.PI;
+  return result === 0 ? 0 : result;
+}
+
+function isDeploymentOperator(ctx: Pick<ReadContext, "sender">): boolean {
+  return ctx.sender.toHexString() === SHIP_OPERATOR;
+}
+
+function actorFor(ctx: ReadContext) {
+  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+}
+
+function requireValidId(value: string, label: string): void {
+  if (!VALID_ID_RE.test(value)) {
+    fail(`${label} must be a valid non-empty identifier`);
+  }
+}
+
+function requireValidOperationId(operationId: string): void {
+  if (!OPERATION_ID_RE.test(operationId)) {
+    fail(
+      "Operation ID must be 1-96 characters of letters, digits, ':', '.', '_' or '-'",
+    );
+  }
+}
+
+function encodeCanonicalRequest(payload: unknown): string {
+  return JSON.stringify(payload, (_k, v) =>
+    typeof v === "bigint" ? v.toString() : v,
+  );
+}
+
+function checkTransitReceipt(
+  ctx: Context,
+  actorId: string,
+  operationId: string,
+  requestJson: string,
+): { key: string; replay: boolean } {
+  requireValidOperationId(operationId);
+  const key = JSON.stringify([actorId, operationId]);
+  const prior = ctx.db.transitGateReceipt.key.find(key);
+  if (prior) {
+    if (prior.requestJson !== requestJson) {
+      fail("Operation ID reused with a different transit gate request");
+    }
+    return { key, replay: true };
+  }
+  return { key, replay: false };
+}
+
+function writeTransitReceipt(
+  ctx: Context,
+  params: {
+    key: string;
+    actorId: string;
+    requestJson: string;
+    gateId: string;
+    sequenceId: bigint;
+    revision: bigint;
+  },
+): void {
+  const existing = [
+    ...ctx.db.transitGateReceipt.by_actor.filter(params.actorId),
+  ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
+  while (existing.length >= MAX_RECEIPTS_PER_ACTOR) {
+    ctx.db.transitGateReceipt.key.delete(existing.shift()!.key);
+  }
+  ctx.db.transitGateReceipt.insert({
+    ...params,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(specJson);
+  } catch {
+    fail("specJson must be valid JSON describing a TransitStructureSpec");
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    fail("specJson must decode to a TransitStructureSpec object");
+  }
+  const spec = raw as TransitStructureSpec;
+  const check = validateTransitStructureSpec(spec);
+  if (!check.ok) {
+    fail(`${check.code}: ${check.message}`);
+  }
+  return spec;
+}
+
+export function deriveTransitEnergyRequiredMJ(
+  spec: TransitStructureSpec,
+): number {
+  const minPower =
+    spec.minOperatingPowerMW ??
+    TRANSIT_STRUCTURE_LIMITS.defaultMinOperatingPowerMW;
+  return Math.min(
+    TRANSIT_STRUCTURE_LIMITS.maxEnergyRequiredMJ,
+    Math.max(10, minPower * 4),
+  );
+}
+
+function isActiveSequencePhase(phase: string): boolean {
+  return (
+    phase === "alignment" ||
+    phase === "charging" ||
+    phase === "opening" ||
+    phase === "transit" ||
+    phase === "exit"
+  );
+}
+
+function isPreCommitPhase(phase: string): boolean {
+  return phase === "alignment" || phase === "charging" || phase === "opening";
+}
+
+function toSimState(row: StateRow): TransitGateState {
+  if (!isTransitStructureKind(row.kind)) {
+    fail(`Corrupt transit gate kind on ${row.gateId}: ${row.kind}`);
+  }
+  if (!isTransitGatePhase(row.phase)) {
+    fail(`Corrupt transit gate phase on ${row.gateId}: ${row.phase}`);
+  }
+  return {
+    gateId: row.gateId,
+    kind: row.kind,
+    phase: row.phase,
+    phaseStartedAtMicros: row.phaseStartedAtMicros,
+    phaseDurationMicros: row.phaseDurationMicros,
+    lastUpdatedAtMicros: row.lastSteppedMicros,
+    sequenceId: row.sequenceId,
+    activeShipId: row.activeShipId || null,
+    originSystemId: row.originSystemId,
+    destinationSystemId: row.destinationSystemId || null,
+    destinationGateId: row.destinationGateId || null,
+    energyChargedMJ: row.energyChargedMJ,
+    energyRequiredMJ: row.energyRequiredMJ,
+    powerAvailableMW: row.powerAvailableMW,
+    reasonCode: row.reasonCode ? (row.reasonCode as TransitReasonCode) : null,
+    revision: row.revision,
+  };
+}
+
+function fromSimState(
+  state: TransitGateState,
+  systemId: string,
+  activePilotCharacterId: string,
+): StateRow {
+  return {
+    gateId: state.gateId,
+    systemId,
+    kind: state.kind,
+    phase: state.phase,
+    phaseStartedAtMicros: state.phaseStartedAtMicros,
+    phaseDurationMicros: state.phaseDurationMicros,
+    sequenceId: state.sequenceId,
+    activeShipId: state.activeShipId ?? "",
+    activePilotCharacterId: state.activeShipId ? activePilotCharacterId : "",
+    originSystemId: state.originSystemId,
+    destinationSystemId: state.destinationSystemId ?? "",
+    destinationGateId: state.destinationGateId ?? "",
+    energyChargedMJ: state.energyChargedMJ,
+    energyRequiredMJ: state.energyRequiredMJ,
+    powerAvailableMW: state.powerAvailableMW,
+    reasonCode: state.reasonCode ?? "",
+    lastSteppedMicros: state.lastUpdatedAtMicros,
+    revision: state.revision,
+  };
+}
+
+function safeRecordLifecycle(
+  ctx: Context,
+  ref: Parameters<typeof recordLifecycleEvent>[1],
+  kind: Parameters<typeof recordLifecycleEvent>[2],
+  cause: Parameters<typeof recordLifecycleEvent>[3],
+  payload: Parameters<typeof recordLifecycleEvent>[4],
+): void {
+  if (
+    !ctx.db.objectLifecycle ||
+    !ctx.db.lifecycleEvent ||
+    !ctx.db.lifecycleOutbox
+  ) {
+    return;
+  }
+  recordLifecycleEvent(ctx, ref, kind, cause, payload);
+}
+
+/** True when `shipId` is actively locked in a post-commit `"transit"` phase. */
+export function isShipLockedInTransit(
+  db: Pick<ReadContext["db"], "transitGateState">,
+  shipId: string,
+): boolean {
+  if (!db.transitGateState || !shipId) return false;
+  for (const row of db.transitGateState.by_active_ship.filter(shipId)) {
+    if (row.phase === "transit") return true;
+  }
+  return false;
+}
+
+/** True when `shipId` currently has any active `"docked"` collar link. */
+function isShipActivelyDocked(
+  db: Pick<Context["db"], "shipDockingLink">,
+  shipId: string,
+): boolean {
+  if (!db.shipDockingLink) return false;
+  for (const link of db.shipDockingLink.by_ship_a.filter(shipId)) {
+    if (
+      link.state === "docked" &&
+      shipsActivelyDocked(db, shipId, link.shipBId)
+    ) {
+      return true;
+    }
+  }
+  for (const link of db.shipDockingLink.by_ship_b.filter(shipId)) {
+    if (
+      link.state === "docked" &&
+      shipsActivelyDocked(db, shipId, link.shipAId)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates active pilot authority for `shipId`.
+ * Ship ownership grants NO piloting; only an alive, connected character
+ * occupying an operational control station (and passing
+ * `canConsumeConstructionPilot` when the ship has a construction flight
+ * binding) is authorized.
+ */
+function isAuthorizedActivePilot(
+  ctx: Context,
+  actorId: string,
+  shipId: string,
+): boolean {
+  const actor = ctx.db.character.id.find(actorId);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
+  if (actor.shipId !== shipId) return false;
+  if (isDead(ctx, actorId)) return false;
+  if (ctx.db.evaBody?.characterId?.find(actorId)) return false;
+  if (ctx.db.stationVisitorAdmission?.characterId?.find(actorId)) return false;
+  if (ctx.db.constructionStairWalk?.characterId?.find(actorId)) return false;
+  if (ctx.db.constructionTraversal?.characterId?.find(actorId)) return false;
+
+  const seat = ctx.db.station.shipId.find(shipId);
+  if (!seat?.operational || seat.occupantId !== actorId) return false;
+
+  const boundFlight = !!ctx.db.constructionFlightBinding?.shipId?.find(shipId);
+  if (boundFlight) {
+    return canConsumeConstructionPilot(ctx, actorId);
+  }
+  return true;
+}
+
+function isDestinationReady(
+  db: Pick<
+    Context["db"],
+    "worldSystem" | "transitGateStructure" | "transitGateState"
+  >,
+  destinationSystemId: string,
+  destinationGateId: string,
+): boolean {
+  if (!db.worldSystem.id.find(destinationSystemId)) return false;
+  const destGate = db.transitGateStructure.gateId.find(destinationGateId);
+  if (!destGate) {
+    // Destination gate ID may represent a one-way exit beacon in an existing system.
+    return true;
+  }
+  if (
+    destGate.systemId !== destinationSystemId ||
+    destGate.lifecycle !== "active" ||
+    !destGate.powered ||
+    destGate.faultCode !== ""
+  ) {
+    return false;
+  }
+  const destState = db.transitGateState.gateId.find(destinationGateId);
+  if (
+    destState &&
+    (destState.phase === "fault" || destState.phase === "power_loss")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function clearPilotAndShipInputs(
+  ctx: Context,
+  pilotCharacterId: string,
+  shipId: string,
+): void {
+  const actorIds = new Set<string>();
+  if (pilotCharacterId) actorIds.add(pilotCharacterId);
+  const occupantId = ctx.db.station?.shipId?.find(shipId)?.occupantId;
+  if (occupantId) actorIds.add(occupantId);
+
+  for (const characterId of actorIds) {
+    const command = ctx.db.input?.characterId?.find(characterId);
+    if (
+      command &&
+      (command.throttle !== 0 ||
+        command.turn !== 0 ||
+        command.dx !== 0 ||
+        command.dy !== 0 ||
+        command.sprint)
+    ) {
+      ctx.db.input.characterId.update({
+        ...command,
+        throttle: 0,
+        turn: 0,
+        dx: 0,
+        dy: 0,
+        sprint: false,
+      });
+    }
+    if (ctx.db.combatAim) {
+      clearAim(ctx, characterId);
+    }
+  }
+
+  if (ctx.db.actuatorOutput?.by_ship && shipId) {
+    let count = 0;
+    const toDelete: string[] = [];
+    for (const out of ctx.db.actuatorOutput.by_ship.filter(shipId)) {
+      if (++count > MAX_ACTUATOR_OUTPUTS_PER_SHIP) break;
+      toDelete.push(out.id);
+    }
+    for (const id of toDelete) {
+      ctx.db.actuatorOutput.id.delete(id);
+    }
+  }
+}
+
+function lockShipVelocityDuringTransit(
+  ctx: Context,
+  shipId: string,
+  pilotCharacterId: string,
+): void {
+  clearPilotAndShipInputs(ctx, pilotCharacterId, shipId);
+  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  if (motion && (motion.vx !== 0 || motion.vy !== 0 || motion.omega !== 0)) {
+    ctx.db.shipWorldMotion.shipId.update({
+      ...motion,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+      serverTick: motion.serverTick + 1n,
+    });
+  }
+  const shipRow = ctx.db.ship?.id?.find(shipId);
+  if (
+    shipRow &&
+    (shipRow.vx !== 0 || shipRow.vy !== 0 || shipRow.omega !== 0)
+  ) {
+    ctx.db.ship.id.update({
+      ...shipRow,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+  }
+}
+
+function collectAboardCharacterIds(ctx: Context, shipId: string): string[] {
+  const ids = new Set<string>();
+  if (ctx.db.constructionLocation?.by_instance) {
+    for (const loc of ctx.db.constructionLocation.by_instance.filter(shipId)) {
+      if (ids.size >= MAX_ABOARD_CHARACTERS_PER_SHIP) break;
+      if (ctx.db.evaBody?.characterId?.find(loc.characterId)) continue;
+      if (ctx.db.stationVisitorAdmission?.characterId?.find(loc.characterId)) {
+        continue;
+      }
+      ids.add(loc.characterId);
+    }
+  }
+  if (ctx.db.character?.by_ship) {
+    for (const actor of ctx.db.character.by_ship.filter(shipId)) {
+      if (ids.size >= MAX_ABOARD_CHARACTERS_PER_SHIP) break;
+      if (ids.has(actor.id)) continue;
+      if (ctx.db.evaBody?.characterId?.find(actor.id)) continue;
+      if (ctx.db.stationVisitorAdmission?.characterId?.find(actor.id)) continue;
+      const loc = ctx.db.constructionLocation?.characterId?.find(actor.id);
+      if (loc && loc.instanceId !== shipId) continue;
+      ids.add(actor.id);
+    }
+  }
+  return [...ids];
+}
+
+function commitShipArrival(
+  ctx: Context,
+  structure: StructureRow,
+  event: Extract<TransitGateEvent, { kind: "arrival_commit" }>,
+  pilotCharacterId: string,
+): void {
+  const motion = ctx.db.shipWorldMotion.shipId.find(event.shipId);
+  if (motion) {
+    const destX = structure.destinationX;
+    const destY = structure.destinationY;
+    const destHeading = structure.destinationHeading;
+    // Sidereal ship-local forward axis is +Y; world forward vector is (-sin(heading), cos(heading)).
+    const exitVx = zero(-Math.sin(destHeading) * TRANSIT_EXIT_SPEED_MPS);
+    const exitVy = zero(Math.cos(destHeading) * TRANSIT_EXIT_SPEED_MPS);
+    const cell = spatialCell({ x: destX, y: destY });
+    const destSystem = ctx.db.worldSystem.id.find(event.destinationSystemId);
+    const destSystemTick = destSystem?.lastSimulationTick ?? 0n;
+    const nextTick =
+      destSystemTick > motion.serverTick
+        ? destSystemTick
+        : motion.serverTick + 1n;
+
+    ctx.db.shipWorldMotion.shipId.update({
+      ...motion,
+      systemId: event.destinationSystemId,
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      x: destX,
+      y: destY,
+      vx: exitVx,
+      vy: exitVy,
+      heading: destHeading,
+      omega: 0,
+      serverTick: nextTick,
+    });
+
+    const shipRow = ctx.db.ship?.id?.find(event.shipId);
+    if (shipRow) {
+      ctx.db.ship.id.update({
+        ...shipRow,
+        x: destX,
+        y: destY,
+        vx: exitVx,
+        vy: exitVy,
+        heading: destHeading,
+        omega: 0,
+        tick: nextTick,
+      });
+    }
+  }
+
+  // Atomically update worldAdmission.systemId for EVERY character aboard activeShipId
+  // (owner + admitted passengers) and keep constructionPassengerVisit admissionRevision aligned.
+  const aboardIds = collectAboardCharacterIds(ctx, event.shipId);
+  for (const characterId of aboardIds) {
+    const adm = ctx.db.worldAdmission.characterId.find(characterId);
+    if (adm) {
+      const nextRevision = adm.revision + 1n;
+      ctx.db.worldAdmission.characterId.update({
+        ...adm,
+        systemId: event.destinationSystemId,
+        revision: nextRevision,
+      });
+      const visit =
+        ctx.db.constructionPassengerVisit?.characterId?.find(characterId);
+      if (visit && visit.shipId === event.shipId) {
+        ctx.db.constructionPassengerVisit.characterId.update({
+          ...visit,
+          admissionRevision: nextRevision,
+        });
+      }
+    }
+  }
+
+  clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
+
+  safeRecordLifecycle(
+    ctx,
+    {
+      objectId: event.shipId,
+      objectKind: "ship",
+      frameId: event.destinationSystemId,
+      adoptAs: "active",
+    },
+    "object.updated",
+    {
+      causationId: `transit:arrive:${event.gateId}:${event.sequenceId}`,
+      ...(pilotCharacterId ? { actorId: pilotCharacterId } : {}),
+    },
+    {
+      event: "transit.arrival_commit",
+      gateId: event.gateId,
+      sequenceId: event.sequenceId.toString(),
+      originSystemId: event.originSystemId,
+      destinationSystemId: event.destinationSystemId,
+      destinationGateId: event.destinationGateId,
+      failsafe: event.failsafe,
+      aboardCount: aboardIds.length,
+    },
+  );
+}
+
+function applyTransitEvents(
+  ctx: Context,
+  structure: StructureRow,
+  events: readonly TransitGateEvent[],
+  pilotCharacterId: string,
+): void {
+  for (const event of events) {
+    switch (event.kind) {
+      case "departure_commit": {
+        lockShipVelocityDuringTransit(ctx, event.shipId, pilotCharacterId);
+        safeRecordLifecycle(
+          ctx,
+          {
+            objectId: event.shipId,
+            objectKind: "ship",
+            frameId: event.originSystemId,
+            adoptAs: "active",
+          },
+          "object.updated",
+          {
+            causationId: `transit:depart:${event.gateId}:${event.sequenceId}`,
+            ...(pilotCharacterId ? { actorId: pilotCharacterId } : {}),
+          },
+          {
+            event: "transit.departure_commit",
+            gateId: event.gateId,
+            sequenceId: event.sequenceId.toString(),
+            originSystemId: event.originSystemId,
+            destinationSystemId: event.destinationSystemId,
+            destinationGateId: event.destinationGateId,
+            energyConsumedMJ: event.energyConsumedMJ,
+          },
+        );
+        break;
+      }
+      case "arrival_commit": {
+        commitShipArrival(ctx, structure, event, pilotCharacterId);
+        break;
+      }
+      case "sequence_completed": {
+        safeRecordLifecycle(
+          ctx,
+          {
+            objectId: event.shipId,
+            objectKind: "ship",
+            frameId: event.destinationSystemId,
+            adoptAs: "active",
+          },
+          "object.updated",
+          {
+            causationId: `transit:complete:${event.gateId}:${event.sequenceId}`,
+            ...(pilotCharacterId ? { actorId: pilotCharacterId } : {}),
+          },
+          {
+            event: "transit.sequence_completed",
+            gateId: event.gateId,
+            sequenceId: event.sequenceId.toString(),
+            originSystemId: event.originSystemId,
+            destinationSystemId: event.destinationSystemId,
+            destinationGateId: event.destinationGateId,
+          },
+        );
+        break;
+      }
+      case "sequence_aborted": {
+        if (event.shipId) {
+          clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
+        }
+        safeRecordLifecycle(
+          ctx,
+          {
+            objectId: event.shipId ?? event.gateId,
+            objectKind: event.shipId ? "ship" : "station",
+            frameId: structure.systemId,
+            adoptAs: "active",
+          },
+          "object.updated",
+          {
+            causationId: `transit:abort:${event.gateId}:${event.sequenceId}:${event.atMicros}`,
+            ...(pilotCharacterId ? { actorId: pilotCharacterId } : {}),
+          },
+          {
+            event: "transit.sequence_aborted",
+            gateId: event.gateId,
+            sequenceId: event.sequenceId.toString(),
+            fromPhase: event.fromPhase,
+            reasonCode: event.reasonCode,
+            failsafeExit: event.failsafeExit,
+          },
+        );
+        break;
+      }
+      case "gate_recovered": {
+        safeRecordLifecycle(
+          ctx,
+          {
+            objectId: event.gateId,
+            objectKind: "station",
+            frameId: structure.systemId,
+            adoptAs: "active",
+          },
+          "object.updated",
+          {
+            causationId: `transit:recover:${event.gateId}:${event.atMicros}`,
+          },
+          {
+            event: "transit.gate_recovered",
+            gateId: event.gateId,
+            fromPhase: event.fromPhase,
+          },
+        );
+        break;
+      }
+      default:
+        break;
+    }
+  }
+}
+
+function buildShipDescriptor(
+  ctx: Context,
+  structure: StructureRow,
+  shipId: string,
+  motion: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    heading: number;
+  },
+): TransitShipDescriptor {
+  const prefabRadiusM = shipPrefabBinding(ctx.db, shipId)?.eva.radiusM;
+  const boundingRadiusM =
+    typeof prefabRadiusM === "number" &&
+    Number.isFinite(prefabRadiusM) &&
+    prefabRadiusM > 0
+      ? prefabRadiusM
+      : DEFAULT_FALLBACK_SHIP_RADIUS_M;
+  const lengthM = boundingRadiusM * 2;
+  const shipRow = ctx.db.ship?.id?.find(shipId);
+  const massKg =
+    shipRow && Number.isFinite(shipRow.massKg) && shipRow.massKg > 0
+      ? shipRow.massKg
+      : undefined;
+
+  return {
+    shipId,
+    boundingRadiusM,
+    lengthM,
+    ...(massKg !== undefined ? { massKg } : {}),
+    distanceToEntryM: Math.hypot(
+      motion.x - structure.x,
+      motion.y - structure.y,
+    ),
+    headingErrorRad: normalizeAngleRad(motion.heading - structure.heading),
+    relativeSpeedMps: Math.hypot(motion.vx, motion.vy),
+    authorized: true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Authoritative Reducers
+// ---------------------------------------------------------------------------
+
+export interface RegisterTransitGateArgs {
+  operationId: string;
+  gateId: string;
+  systemId: string;
+  name: string;
+  x: number;
+  y: number;
+  heading: number;
+  specJson: string;
+  destinationSystemId: string;
+  destinationGateId: string;
+  destinationX: number;
+  destinationY: number;
+  destinationHeading: number;
+  powerAvailableMW: number;
+  powered: boolean;
+  expectedRevision: bigint;
+}
+
+/**
+ * Operator-only reducer: registers or updates a modular jump gate or linear
+ * accelerator structure after validating `TransitStructureSpec` and both star
+ * systems, and initializes its live state in `standby`.
+ */
+export function registerTransitGate(
+  ctx: Context,
+  args: RegisterTransitGateArgs,
+): void {
+  requireShipOperator(ctx);
+  const actorId = `operator:${ctx.sender.toHexString()}`;
+  const requestJson = encodeCanonicalRequest({
+    op: "register-transit-gate-v1",
+    ...args,
+  });
+  const receipt = checkTransitReceipt(
+    ctx,
+    actorId,
+    args.operationId,
+    requestJson,
+  );
+  if (receipt.replay) return;
+
+  requireValidId(args.gateId, "gateId");
+  requireValidId(args.systemId, "systemId");
+  requireValidId(args.destinationSystemId, "destinationSystemId");
+  requireValidId(args.destinationGateId, "destinationGateId");
+  if (args.destinationGateId === args.gateId) {
+    fail("destinationGateId must differ from gateId");
+  }
+
+  const trimmedName = args.name.trim();
+  if (trimmedName.length < 2 || trimmedName.length > 64) {
+    fail("Transit gate name must be 2-64 characters");
+  }
+
+  try {
+    validateSpacePoint({ x: args.x, y: args.y });
+    validateSpacePoint({ x: args.destinationX, y: args.destinationY });
+  } catch (error) {
+    fail(error instanceof Error ? error.message : "Invalid space coordinates");
+  }
+  if (
+    !Number.isFinite(args.heading) ||
+    !Number.isFinite(args.destinationHeading)
+  ) {
+    fail("Gate heading and destinationHeading must be finite numbers");
+  }
+  if (
+    !Number.isFinite(args.powerAvailableMW) ||
+    args.powerAvailableMW < 0 ||
+    args.powerAvailableMW > TRANSIT_STRUCTURE_LIMITS.maxPowerMW
+  ) {
+    fail(
+      `powerAvailableMW must be finite and in [0, ${TRANSIT_STRUCTURE_LIMITS.maxPowerMW}]`,
+    );
+  }
+
+  const spec = parseTransitStructureSpec(args.specJson);
+
+  if (!ctx.db.worldSystem.id.find(args.systemId)) {
+    fail(`Unknown origin star system: ${args.systemId}`);
+  }
+  if (!ctx.db.worldSystem.id.find(args.destinationSystemId)) {
+    fail(`Unknown destination star system: ${args.destinationSystemId}`);
+  }
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const existing = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  const effectivePowerMW = args.powered ? args.powerAvailableMW : 0;
+
+  if (!existing) {
+    if (args.expectedRevision !== 0n) {
+      fail(
+        "Revision conflict: expectedRevision must be 0 when creating a gate",
+      );
+    }
+    const structureRow: StructureRow = {
+      gateId: args.gateId,
+      systemId: args.systemId,
+      kind: spec.kind,
+      name: trimmedName,
+      factionPaletteId: spec.factionPaletteId,
+      x: args.x,
+      y: args.y,
+      heading: args.heading,
+      specJson: JSON.stringify(spec),
+      destinationSystemId: args.destinationSystemId,
+      destinationGateId: args.destinationGateId,
+      destinationX: args.destinationX,
+      destinationY: args.destinationY,
+      destinationHeading: args.destinationHeading,
+      powerAvailableMW: args.powerAvailableMW,
+      powered: args.powered,
+      faultCode: "",
+      lifecycle: "active",
+      revision: 1n,
+      createdMicros: now,
+      updatedMicros: now,
+    };
+    ctx.db.transitGateStructure.insert(structureRow);
+
+    const initialSim = createTransitGateState(
+      {
+        gateId: args.gateId,
+        kind: spec.kind,
+        originSystemId: args.systemId,
+        powerAvailableMW: effectivePowerMW,
+      },
+      now,
+    );
+    const initialStateRow: StateRow = {
+      ...fromSimState(initialSim, args.systemId, ""),
+      revision: 1n,
+    };
+    ctx.db.transitGateState.insert(initialStateRow);
+
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: args.gateId,
+      sequenceId: 0n,
+      revision: 1n,
+    });
+    safeRecordLifecycle(
+      ctx,
+      {
+        objectId: args.gateId,
+        objectKind: "station",
+        frameId: args.systemId,
+      },
+      "object.created",
+      { causationId: `transit:register:${args.operationId}` },
+      {
+        event: "transit.gate_registered",
+        kind: spec.kind,
+        systemId: args.systemId,
+        destinationSystemId: args.destinationSystemId,
+      },
+    );
+    return;
+  }
+
+  if (existing.revision !== args.expectedRevision) {
+    fail("Revision conflict: reload the current transit gate structure");
+  }
+  const existingState = ctx.db.transitGateState.gateId.find(args.gateId);
+  if (existingState && isActiveSequencePhase(existingState.phase)) {
+    fail("Cannot reconfigure transit gate while a transit sequence is active");
+  }
+
+  const nextStructureRevision = existing.revision + 1n;
+  ctx.db.transitGateStructure.gateId.update({
+    ...existing,
+    systemId: args.systemId,
+    kind: spec.kind,
+    name: trimmedName,
+    factionPaletteId: spec.factionPaletteId,
+    x: args.x,
+    y: args.y,
+    heading: args.heading,
+    specJson: JSON.stringify(spec),
+    destinationSystemId: args.destinationSystemId,
+    destinationGateId: args.destinationGateId,
+    destinationX: args.destinationX,
+    destinationY: args.destinationY,
+    destinationHeading: args.destinationHeading,
+    powerAvailableMW: args.powerAvailableMW,
+    powered: args.powered,
+    revision: nextStructureRevision,
+    updatedMicros: now,
+  });
+
+  let nextStateRevision = nextStructureRevision;
+  if (existingState) {
+    nextStateRevision = existingState.revision + 1n;
+    ctx.db.transitGateState.gateId.update({
+      ...existingState,
+      systemId: args.systemId,
+      originSystemId: args.systemId,
+      kind: spec.kind,
+      powerAvailableMW: effectivePowerMW,
+      lastSteppedMicros: now,
+      revision: nextStateRevision,
+    });
+  } else {
+    const freshSim = createTransitGateState(
+      {
+        gateId: args.gateId,
+        kind: spec.kind,
+        originSystemId: args.systemId,
+        powerAvailableMW: effectivePowerMW,
+      },
+      now,
+    );
+    ctx.db.transitGateState.insert({
+      ...fromSimState(freshSim, args.systemId, ""),
+      revision: nextStructureRevision,
+    });
+  }
+
+  writeTransitReceipt(ctx, {
+    key: receipt.key,
+    actorId,
+    requestJson,
+    gateId: args.gateId,
+    sequenceId: existingState?.sequenceId ?? 0n,
+    revision: nextStateRevision,
+  });
+  safeRecordLifecycle(
+    ctx,
+    {
+      objectId: args.gateId,
+      objectKind: "station",
+      frameId: args.systemId,
+      adoptAs: "active",
+    },
+    "object.updated",
+    { causationId: `transit:register:${args.operationId}` },
+    {
+      event: "transit.gate_updated",
+      kind: spec.kind,
+      systemId: args.systemId,
+      destinationSystemId: args.destinationSystemId,
+    },
+  );
+}
+
+export interface SetTransitGateServiceArgs {
+  operationId: string;
+  gateId: string;
+  /** "power_loss" | "restore_power" | "inject_fault" | "recover" | "set_lifecycle" */
+  action: string;
+  powerAvailableMW: number;
+  faultCode: string;
+  lifecycle: string;
+  expectedRevision: bigint;
+}
+
+/**
+ * Operator-only reducer: injects/restores power loss, injects hardware/field
+ * faults (including fail-safe mid-transit arrival commit), triggers recovery
+ * into `cooldown -> standby`, or updates route lifecycle, preserving CAS
+ * `expectedRevision` and idempotent `operationId`.
+ */
+export function setTransitGateService(
+  ctx: Context,
+  args: SetTransitGateServiceArgs,
+): void {
+  requireShipOperator(ctx);
+  const actorId = `operator:${ctx.sender.toHexString()}`;
+  const requestJson = encodeCanonicalRequest({
+    op: "set-transit-gate-service-v1",
+    ...args,
+  });
+  const receipt = checkTransitReceipt(
+    ctx,
+    actorId,
+    args.operationId,
+    requestJson,
+  );
+  if (receipt.replay) return;
+
+  const structure = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  const stateRow = ctx.db.transitGateState.gateId.find(args.gateId);
+  if (!structure || !stateRow) {
+    fail(`Transit gate not found: ${args.gateId}`);
+  }
+  if (stateRow.revision !== args.expectedRevision) {
+    fail("Revision conflict: reload the current transit gate state");
+  }
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const simState = toSimState(stateRow);
+  const priorPilotId = stateRow.activePilotCharacterId;
+
+  if (args.action === "power_loss") {
+    const stepped = injectTransitPowerLoss(simState, now);
+    applyTransitEvents(ctx, structure, stepped.events, priorPilotId);
+
+    const nextRevision =
+      stepped.state.revision > stateRow.revision
+        ? stepped.state.revision
+        : stateRow.revision + 1n;
+    const nextStateRow: StateRow = {
+      ...fromSimState(stepped.state, structure.systemId, ""),
+      revision: nextRevision,
+    };
+    ctx.db.transitGateStructure.gateId.update({
+      ...structure,
+      powered: false,
+      powerAvailableMW: 0,
+      revision: structure.revision + 1n,
+      updatedMicros: now,
+    });
+    ctx.db.transitGateState.gateId.update(nextStateRow);
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: structure.gateId,
+      sequenceId: nextStateRow.sequenceId,
+      revision: nextStateRow.revision,
+    });
+    return;
+  }
+
+  if (args.action === "restore_power") {
+    if (
+      !Number.isFinite(args.powerAvailableMW) ||
+      args.powerAvailableMW <= 0 ||
+      args.powerAvailableMW > TRANSIT_STRUCTURE_LIMITS.maxPowerMW
+    ) {
+      fail(
+        `powerAvailableMW must be finite and in (0, ${TRANSIT_STRUCTURE_LIMITS.maxPowerMW}]`,
+      );
+    }
+    const nextRevision = stateRow.revision + 1n;
+    ctx.db.transitGateStructure.gateId.update({
+      ...structure,
+      powered: true,
+      powerAvailableMW: args.powerAvailableMW,
+      revision: structure.revision + 1n,
+      updatedMicros: now,
+    });
+    ctx.db.transitGateState.gateId.update({
+      ...stateRow,
+      powerAvailableMW: args.powerAvailableMW,
+      lastSteppedMicros: now,
+      revision: nextRevision,
+    });
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: structure.gateId,
+      sequenceId: stateRow.sequenceId,
+      revision: nextRevision,
+    });
+    return;
+  }
+
+  if (args.action === "inject_fault") {
+    const faultCode: TransitReasonCode = args.faultCode
+      ? (args.faultCode as TransitReasonCode)
+      : "hardware_fault";
+    if (!VALID_FAULT_REASON_CODES.has(faultCode)) {
+      fail(`Unsupported transit fault code: ${args.faultCode}`);
+    }
+    const stepped = injectTransitFault(simState, now, faultCode);
+    applyTransitEvents(ctx, structure, stepped.events, priorPilotId);
+
+    const nextRevision =
+      stepped.state.revision > stateRow.revision
+        ? stepped.state.revision
+        : stateRow.revision + 1n;
+    const nextStateRow: StateRow = {
+      ...fromSimState(stepped.state, structure.systemId, ""),
+      revision: nextRevision,
+    };
+    ctx.db.transitGateStructure.gateId.update({
+      ...structure,
+      faultCode,
+      revision: structure.revision + 1n,
+      updatedMicros: now,
+    });
+    ctx.db.transitGateState.gateId.update(nextStateRow);
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: structure.gateId,
+      sequenceId: nextStateRow.sequenceId,
+      revision: nextStateRow.revision,
+    });
+    return;
+  }
+
+  if (args.action === "recover") {
+    const requestedPower =
+      Number.isFinite(args.powerAvailableMW) && args.powerAvailableMW > 0
+        ? args.powerAvailableMW
+        : structure.powerAvailableMW;
+    if (
+      !Number.isFinite(requestedPower) ||
+      requestedPower < 0 ||
+      requestedPower > TRANSIT_STRUCTURE_LIMITS.maxPowerMW
+    ) {
+      fail("Invalid recovery powerAvailableMW");
+    }
+    const powerOnline = requestedPower > 0;
+    const recovered = recoverTransitGate(simState, now, {
+      powerOnline,
+      powerAvailableMW: requestedPower,
+    });
+    if (!recovered.ok) {
+      fail(`${recovered.reasonCode}: ${recovered.message}`);
+    }
+    applyTransitEvents(ctx, structure, recovered.events, "");
+
+    const nextStateRow = fromSimState(recovered.state, structure.systemId, "");
+    ctx.db.transitGateStructure.gateId.update({
+      ...structure,
+      powered: powerOnline,
+      powerAvailableMW: requestedPower,
+      faultCode: "",
+      revision: structure.revision + 1n,
+      updatedMicros: now,
+    });
+    ctx.db.transitGateState.gateId.update(nextStateRow);
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: structure.gateId,
+      sequenceId: nextStateRow.sequenceId,
+      revision: nextStateRow.revision,
+    });
+    return;
+  }
+
+  if (args.action === "set_lifecycle") {
+    if (args.lifecycle !== "active" && args.lifecycle !== "disabled") {
+      fail("Transit gate lifecycle must be 'active' or 'disabled'");
+    }
+    const nextRevision = stateRow.revision + 1n;
+    ctx.db.transitGateStructure.gateId.update({
+      ...structure,
+      lifecycle: args.lifecycle,
+      revision: structure.revision + 1n,
+      updatedMicros: now,
+    });
+    ctx.db.transitGateState.gateId.update({
+      ...stateRow,
+      lastSteppedMicros: now,
+      revision: nextRevision,
+    });
+    writeTransitReceipt(ctx, {
+      key: receipt.key,
+      actorId,
+      requestJson,
+      gateId: structure.gateId,
+      sequenceId: stateRow.sequenceId,
+      revision: nextRevision,
+    });
+    return;
+  }
+
+  fail(`Unsupported transit gate service action: ${args.action}`);
+}
+
+export interface RequestShipTransitArgs {
+  operationId: string;
+  gateId: string;
+  shipId: string;
+}
+
+/**
+ * Admitted alive active pilot reducer: requests a transit sequence for `shipId`
+ * through `gateId`. Computes ship radius, distance, alignment, and speed
+ * strictly server-side; rejects non-pilot owners and docked ships; commits
+ * either `"alignment"` or `"denied"` cleanly with idempotent receipt.
+ */
+export function requestShipTransit(
+  ctx: Context,
+  args: RequestShipTransitArgs,
+): void {
+  requireGame(ctx);
+  requireAlive(ctx);
+  const actor = actorFor(ctx);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) {
+    fail("Connected character required for ship transit");
+  }
+
+  const requestJson = encodeCanonicalRequest({
+    op: "request-ship-transit-v1",
+    gateId: args.gateId,
+    shipId: args.shipId,
+  });
+  const receipt = checkTransitReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+  );
+  if (receipt.replay) return;
+
+  // Ship ownership grants NO piloting; an occupied operational control station is mandatory.
+  if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
+    fail("Active occupied control station required to initiate ship transit");
+  }
+
+  const admission = ctx.db.worldAdmission.characterId.find(actor.id);
+  if (
+    !admission ||
+    !admission.owner.isEqual(ctx.sender) ||
+    admission.shipId !== args.shipId
+  ) {
+    fail("Admitted star system presence aboard ship required for transit");
+  }
+
+  const structure = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  const stateRow = ctx.db.transitGateState.gateId.find(args.gateId);
+  if (!structure || !stateRow) {
+    fail(`Transit gate not found: ${args.gateId}`);
+  }
+  if (admission.systemId !== structure.systemId) {
+    fail("Ship must be in the transit gate's star system");
+  }
+
+  const motion = ctx.db.shipWorldMotion.shipId.find(args.shipId);
+  if (!motion || motion.systemId !== structure.systemId) {
+    fail("Ship world motion in the transit gate's star system is required");
+  }
+
+  if (isShipActivelyDocked(ctx.db, args.shipId)) {
+    fail("Undock ship before initiating transit");
+  }
+
+  // Prevent starting a second sequence for a ship already bound to any active gate.
+  for (const active of ctx.db.transitGateState.by_active_ship.filter(
+    args.shipId,
+  )) {
+    if (isActiveSequencePhase(active.phase)) {
+      fail("Ship is already bound to an active transit sequence");
+    }
+  }
+
+  const spec = parseTransitStructureSpec(structure.specJson);
+  const shipDesc = buildShipDescriptor(ctx, structure, args.shipId, motion);
+  const route: TransitRouteDescriptor = {
+    originSystemId: structure.systemId,
+    destinationSystemId: structure.destinationSystemId,
+    destinationGateId: structure.destinationGateId,
+    routeOpen: structure.lifecycle === "active",
+    destinationReady: isDestinationReady(
+      ctx.db,
+      structure.destinationSystemId,
+      structure.destinationGateId,
+    ),
+    energyRequiredMJ: deriveTransitEnergyRequiredMJ(spec),
+  };
+  const power: TransitPowerSupply = {
+    online: structure.powered && structure.faultCode === "",
+    powerAvailableMW: structure.powered ? structure.powerAvailableMW : 0,
+  };
+
+  // Explicit pure eligibility check + state-machine initiation.
+  evaluateShipTransitEligibility(spec, route, shipDesc, power);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const simState = toSimState(stateRow);
+  const result = requestTransitSequence(
+    simState,
+    { spec, route, ship: shipDesc, power },
+    now,
+  );
+
+  // If the gate refused without state mutation (busy/cooldown/fault/power_loss),
+  // reject cleanly so the active or latched gate state is untouched.
+  if (!result.accepted && result.state === simState) {
+    fail(`${result.reasonCode}: ${result.message}`);
+  }
+
+  const nextStateRow = fromSimState(
+    result.state,
+    structure.systemId,
+    result.accepted ? actor.id : "",
+  );
+  ctx.db.transitGateState.gateId.update(nextStateRow);
+
+  writeTransitReceipt(ctx, {
+    key: receipt.key,
+    actorId: actor.id,
+    requestJson,
+    gateId: structure.gateId,
+    sequenceId: nextStateRow.sequenceId,
+    revision: nextStateRow.revision,
+  });
+
+  safeRecordLifecycle(
+    ctx,
+    {
+      objectId: structure.gateId,
+      objectKind: "station",
+      frameId: structure.systemId,
+      adoptAs: "active",
+    },
+    "object.updated",
+    {
+      causationId: `transit:request:${args.operationId}`,
+      actorId: actor.id,
+    },
+    result.accepted
+      ? {
+          event: "transit.sequence_initiated",
+          gateId: structure.gateId,
+          shipId: args.shipId,
+          sequenceId: nextStateRow.sequenceId.toString(),
+        }
+      : {
+          event: "transit.sequence_denied",
+          gateId: structure.gateId,
+          shipId: args.shipId,
+          reasonCode: result.reasonCode ?? "denied",
+        },
+  );
+}
+
+export interface CancelShipTransitArgs {
+  operationId: string;
+  gateId: string;
+}
+
+/**
+ * Active pilot of `activeShipId` or deployment operator reducer: cancels a
+ * pre-commit transit sequence safely, clears stale helm inputs, and refuses
+ * cancellation past the point of no return (`transit` / `exit`).
+ */
+export function cancelShipTransit(
+  ctx: Context,
+  args: CancelShipTransitArgs,
+): void {
+  const operator = isDeploymentOperator(ctx);
+  let actorId: string;
+  let callingCharacterId = "";
+
+  if (operator) {
+    actorId = `operator:${ctx.sender.toHexString()}`;
+  } else {
+    requireGame(ctx);
+    requireAlive(ctx);
+    const actor = actorFor(ctx);
+    if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) {
+      fail("Connected pilot or deployment operator required");
+    }
+    actorId = actor.id;
+    callingCharacterId = actor.id;
+  }
+
+  const requestJson = encodeCanonicalRequest({
+    op: "cancel-ship-transit-v1",
+    gateId: args.gateId,
+  });
+  const receipt = checkTransitReceipt(
+    ctx,
+    actorId,
+    args.operationId,
+    requestJson,
+  );
+  if (receipt.replay) return;
+
+  const structure = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  const stateRow = ctx.db.transitGateState.gateId.find(args.gateId);
+  if (!structure || !stateRow) {
+    fail(`Transit gate not found: ${args.gateId}`);
+  }
+
+  if (!operator) {
+    if (
+      !stateRow.activeShipId ||
+      !isAuthorizedActivePilot(ctx, callingCharacterId, stateRow.activeShipId)
+    ) {
+      fail(
+        "Active pilot of the transiting ship or deployment operator required",
+      );
+    }
+  }
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const priorShipId = stateRow.activeShipId;
+  const priorPilotId = stateRow.activePilotCharacterId;
+  const result = cancelTransitSequence(
+    toSimState(stateRow),
+    now,
+    "cancelled_by_request",
+  );
+  if (!result.ok) {
+    fail(`${result.reasonCode}: ${result.message}`);
+  }
+
+  const nextStateRow = fromSimState(result.state, structure.systemId, "");
+  ctx.db.transitGateState.gateId.update(nextStateRow);
+
+  if (priorShipId) {
+    clearPilotAndShipInputs(
+      ctx,
+      priorPilotId || callingCharacterId,
+      priorShipId,
+    );
+  }
+  applyTransitEvents(
+    ctx,
+    structure,
+    result.events,
+    priorPilotId || callingCharacterId,
+  );
+
+  writeTransitReceipt(ctx, {
+    key: receipt.key,
+    actorId,
+    requestJson,
+    gateId: structure.gateId,
+    sequenceId: nextStateRow.sequenceId,
+    revision: nextStateRow.revision,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 20 Hz Scheduled World Tick
+// ---------------------------------------------------------------------------
+
+function needsTickStep(structure: StructureRow, stateRow: StateRow): boolean {
+  if (stateRow.phase !== "standby") {
+    // Latched fault/power_loss rows with matching status don't need writes every tick.
+    if (stateRow.phase === "fault" && structure.faultCode !== "") {
+      return false;
+    }
+    if (stateRow.phase === "power_loss" && !structure.powered) {
+      return false;
+    }
+    return true;
+  }
+  // Idle standby gate only needs a step if structure fault/power drifted.
+  const expectedPower = structure.powered ? structure.powerAvailableMW : 0;
+  return (
+    !structure.powered ||
+    structure.faultCode !== "" ||
+    stateRow.powerAvailableMW !== expectedPower
+  );
+}
+
+/**
+ * Advances active transit gates deterministically from the server clock
+ * (`ctx.timestamp.microsSinceUnixEpoch`), bounded to `MAX_TRANSIT_GATES_PER_TICK`
+ * (64) active gates per tick.
+ */
+export function stepTransitGatesTick(ctx: Context): number {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const states = [...ctx.db.transitGateState.iter()].sort((a, b) =>
+    a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0,
+  );
+
+  let steppedCount = 0;
+  for (const stateRow of states) {
+    const structure = ctx.db.transitGateStructure.gateId.find(stateRow.gateId);
+    if (!structure) continue;
+    if (!needsTickStep(structure, stateRow)) continue;
+    if (steppedCount >= MAX_TRANSIT_GATES_PER_TICK) break;
+    steppedCount++;
+
+    const spec = parseTransitStructureSpec(structure.specJson);
+    const maxEntryDistanceM =
+      spec.entryZoneRadiusM ??
+      Math.max(spec.apertureRadiusM * 4, spec.corridorLengthM);
+    const maxHeadingErrorRad =
+      spec.maxHeadingErrorRad ??
+      TRANSIT_STRUCTURE_LIMITS.defaultMaxHeadingErrorRad;
+
+    let shipPresent: boolean | undefined;
+    let shipAligned: boolean | undefined;
+    if (isPreCommitPhase(stateRow.phase) && stateRow.activeShipId) {
+      const motion = ctx.db.shipWorldMotion.shipId.find(stateRow.activeShipId);
+      const docked = isShipActivelyDocked(ctx.db, stateRow.activeShipId);
+      if (!motion || motion.systemId !== structure.systemId || docked) {
+        shipPresent = false;
+        shipAligned = false;
+      } else {
+        const dist = Math.hypot(motion.x - structure.x, motion.y - structure.y);
+        const headingErr = Math.abs(
+          normalizeAngleRad(motion.heading - structure.heading),
+        );
+        shipPresent = dist <= maxEntryDistanceM + EPSILON;
+        shipAligned = headingErr <= maxHeadingErrorRad + EPSILON;
+      }
+    }
+
+    const env: TransitGateStepEnv = {
+      powerOnline: structure.powered,
+      powerAvailableMW: structure.powered ? structure.powerAvailableMW : 0,
+      routeOpen: structure.lifecycle === "active",
+      destinationReady: isDestinationReady(
+        ctx.db,
+        structure.destinationSystemId,
+        structure.destinationGateId,
+      ),
+      ...(shipPresent !== undefined ? { shipPresent } : {}),
+      ...(shipAligned !== undefined ? { shipAligned } : {}),
+      faultCode: structure.faultCode
+        ? (structure.faultCode as TransitReasonCode)
+        : null,
+    };
+
+    const simState = toSimState(stateRow);
+    const step = stepTransitGate(simState, env, now);
+    const priorPilotId = stateRow.activePilotCharacterId;
+
+    applyTransitEvents(ctx, structure, step.events, priorPilotId);
+
+    // Keep ship velocity & helm inputs locked throughout the post-commit transit phase.
+    if (step.state.phase === "transit" && step.state.activeShipId) {
+      lockShipVelocityDuringTransit(ctx, step.state.activeShipId, priorPilotId);
+    }
+
+    const nextRow = fromSimState(
+      step.state,
+      structure.systemId,
+      step.state.activeShipId ? priorPilotId : "",
+    );
+    const changed =
+      nextRow.phase !== stateRow.phase ||
+      nextRow.revision !== stateRow.revision ||
+      nextRow.energyChargedMJ !== stateRow.energyChargedMJ ||
+      nextRow.powerAvailableMW !== stateRow.powerAvailableMW ||
+      nextRow.phaseDurationMicros !== stateRow.phaseDurationMicros ||
+      nextRow.activeShipId !== stateRow.activeShipId ||
+      nextRow.reasonCode !== stateRow.reasonCode ||
+      step.events.length > 0;
+    if (changed) {
+      ctx.db.transitGateState.gateId.update(nextRow);
+    }
+  }
+
+  return steppedCount;
+}
+
+// ---------------------------------------------------------------------------
+// Filtered Actor-Scoped Public View (never expose private base tables)
+// ---------------------------------------------------------------------------
+
+/**
+ * Projects modular transit gate structures and their live timestamped phase
+ * state strictly for the observer's admitted star system. Both pilot and
+ * external observers receive identical timestamped rows for
+ * `sampleTransitTimeline`, with zero private actor/pilot IDs disclosed.
+ */
+export function visibleTransitGates(ctx: ReadContext) {
+  if (ctx.db.retiredIdentity?.source?.find(ctx.sender)) return [];
+  const actor = actorFor(ctx);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
+
+  const admission = ctx.db.worldAdmission?.characterId?.find(actor.id);
+  if (
+    !admission ||
+    !admission.owner.isEqual(ctx.sender) ||
+    !ctx.db.worldSystem.id.find(admission.systemId)
+  ) {
+    return [];
+  }
+
+  const structures = [
+    ...ctx.db.transitGateStructure.by_system.filter(admission.systemId),
+  ].sort((a, b) => (a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0));
+
+  const out = [];
+  for (const structure of structures) {
+    const state = ctx.db.transitGateState.gateId.find(structure.gateId);
+    if (!state) continue;
+    let spec: TransitStructureSpec;
+    try {
+      spec = parseTransitStructureSpec(structure.specJson);
+    } catch {
+      continue;
+    }
+    out.push({
+      gateId: structure.gateId,
+      systemId: structure.systemId,
+      kind: structure.kind,
+      name: structure.name,
+      factionPaletteId: structure.factionPaletteId,
+      x: structure.x,
+      y: structure.y,
+      heading: structure.heading,
+      apertureRadiusM: spec.apertureRadiusM,
+      corridorLengthM: spec.corridorLengthM,
+      sectorCount: spec.sectorCount,
+      towerCount: spec.towerCount,
+      railSegmentCount: spec.railSegmentCount,
+      destinationSystemId: structure.destinationSystemId,
+      destinationGateId: structure.destinationGateId,
+      phase: state.phase as TransitGatePhase,
+      phaseStartedAtMicros: state.phaseStartedAtMicros,
+      phaseDurationMicros: state.phaseDurationMicros,
+      sequenceId: state.sequenceId,
+      activeShipId: state.activeShipId,
+      energyChargedMJ: state.energyChargedMJ,
+      energyRequiredMJ: state.energyRequiredMJ,
+      powerAvailableMW: state.powerAvailableMW,
+      reasonCode: state.reasonCode,
+      revision: state.revision,
+    });
+    if (out.length >= MAX_VISIBLE_TRANSIT_GATES) break;
+  }
+  return out;
+}

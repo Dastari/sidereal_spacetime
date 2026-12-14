@@ -342,6 +342,13 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import {
+  transitGateStructure,
+  transitGateState,
+  transitGateReceipt,
+  visibleTransitGateProjection,
+} from "./transit-gate-tables";
+import * as transitGate from "./transit-gate";
+import {
   prefabCompartmentAtmosphere,
   compartmentVentReceipt,
   shipAtmosphereProjection,
@@ -636,6 +643,9 @@ const db = schema({
   stationContainerPolicy,
   stationCommerceReceipt,
   characterWallet,
+  transitGateStructure,
+  transitGateState,
+  transitGateReceipt,
 });
 export default db;
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -1122,14 +1132,17 @@ export const stepWorld = db.reducer(
         return (
           !!actor &&
           !combatDamage.isDead(ctx, characterId) &&
+          !transitGate.isShipLockedInTransit(ctx.db, actor.shipId) &&
           (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
             canConsumeConstructionPilot(ctx, characterId))
         );
       },
     });
-    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then EVA:
-    // ride-along, jetpack flight, hull contact, tethers and doorway hand-offs (eva.ts).
+    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then
+    // modular transit gates (#248), then EVA: ride-along, jetpack flight, hull contact, tethers
+    // and doorway hand-offs (eva.ts).
     evaDocking.stepDockedShips(ctx);
+    transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -2936,4 +2949,58 @@ export const restockStationContainer = db.reducer(
     expectedContainerRevision: t.u64(),
   },
   stationHosting.restockStationContainer,
+);
+
+export const visibleTransitGates = db.view(
+  { name: "visible_transit_gates", public: true },
+  t.array(visibleTransitGateProjection),
+  auth.gameView(transitGate.visibleTransitGates),
+);
+export const registerTransitGate = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    systemId: t.string(),
+    name: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+    specJson: t.string(),
+    destinationSystemId: t.string(),
+    destinationGateId: t.string(),
+    destinationX: t.f64(),
+    destinationY: t.f64(),
+    destinationHeading: t.f64(),
+    powerAvailableMW: t.f64(),
+    powered: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  transitGate.registerTransitGate,
+);
+export const setTransitGateService = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    action: t.string(),
+    powerAvailableMW: t.f64(),
+    faultCode: t.string(),
+    lifecycle: t.string(),
+    expectedRevision: t.u64(),
+  },
+  transitGate.setTransitGateService,
+);
+export const requestShipTransit = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    shipId: t.string(),
+  },
+  auth.gameAction(alive(transitGate.requestShipTransit), true),
+);
+export const cancelShipTransit = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+  },
+  operatorOrGameAction(transitGate.cancelShipTransit, true),
 );
