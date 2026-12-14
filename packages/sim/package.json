@@ -111,7 +111,9 @@
     "./scu-footprints": "./src/scu-footprints.ts",
     "./ship-draft-ops": "./src/ship-draft-ops.ts",
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
-    "./station-conveyor": "./src/station-conveyor.ts"
+    "./station-conveyor": "./src/station-conveyor.ts",
+    "./tractor-beam": "./src/tractor-beam.ts",
+    "./salvage": "./src/salvage.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
