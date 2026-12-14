@@ -143,6 +143,7 @@ import {
   evaReserves,
   evaStatusLabel,
   localAimAngle,
+  airlockNotice,
   logicButtonAction,
   logicDoorStates,
   logicModelOfDocument,
@@ -764,6 +765,10 @@ export default function App({
   const logicModel = logicModelOfDocument(constructionInstance?.documentJson);
   const logicRows = c ? [...c.db.visibleShipLogic.iter()] : [];
   const logicShipId = constructionInstance?.id;
+  const aboardPoint =
+    actor && constructionVisit && !evaBody
+      ? ([actor.localX, actor.localY] as const)
+      : undefined;
   const evaAction =
     exteriorButtonAction({
       body: evaBody,
@@ -774,11 +779,8 @@ export default function App({
     logicButtonAction({
       shipId: logicShipId,
       logic: logicModel,
-      aboard:
-        actor && constructionVisit && !evaBody
-          ? [actor.localX, actor.localY]
-          : undefined,
-      outside: undefined,
+      aboard: aboardPoint,
+      rows: logicRows,
     });
   const logicDoors = logicDoorStates(logicRows, logicShipId, logicModel);
   const evaNowMicros = BigInt(Math.round(Date.now() * 1000));
@@ -1213,6 +1215,7 @@ export default function App({
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
+      airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
         ? {
             title: "No ship assigned",

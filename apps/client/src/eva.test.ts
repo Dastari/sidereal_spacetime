@@ -16,6 +16,7 @@ import {
   evaIntent,
   evaScene,
   localAimAngle,
+  airlockNotice,
   logicButtonAction,
   logicDoorStates,
   logicPanelLights,
@@ -308,6 +309,63 @@ describe("wall buttons (E)", () => {
       logicButtonAction({ shipId: "wren", logic, aboard: [0, 0] }),
     ).toBeUndefined();
   });
+  it("guides the player through an interlocked exit without offering repeated cycles", () => {
+    const at = panel("btn-lock-in").front;
+    const controller: ShipLogicRow = {
+      shipId: "wren",
+      deviceId: "lock",
+      kind: "airlock-controller",
+      state: "pressurised",
+      light: "green",
+      open: false,
+      endsMicros: 0n,
+      pressedMicros: 0n,
+    };
+    const rows = [
+      { ...controller, shipId: "other", state: "vacuum" },
+      controller,
+    ];
+    const action = () =>
+      logicButtonAction({ shipId: "wren", logic, aboard: at, rows });
+    const notice = (p: readonly [number, number] = at) =>
+      airlockNotice(rows, "wren", logic, p);
+    expect(action()?.label).toBe("Open outer hatch");
+    expect(notice()).toBeUndefined();
+    expect(notice([3.1, 0])?.title).toBe("Outer hatch closed");
+    expect(
+      logicButtonAction({
+        shipId: "wren",
+        logic,
+        aboard: panel("btn-hall").front,
+        rows: [
+          ...rows,
+          { ...controller, deviceId: "door-inner", kind: "door", open: true },
+        ],
+      }),
+    ).toBeUndefined();
+    controller.state = "depressurising";
+    expect(action()).toBeUndefined();
+    expect(notice([1.9, 0])?.lines[0]).toContain("Step clear");
+    expect(notice()?.title).toBe("Inner door blocked");
+    controller.endsMicros = 4000000n;
+    expect(notice()?.title).toBe("Depressurising");
+    controller.state = "vacuum";
+    controller.endsMicros = 0n;
+    expect(notice()).toBeUndefined();
+    rows.push({
+      ...controller,
+      deviceId: "door-outer",
+      kind: "door",
+      open: true,
+    });
+    expect(notice([3, 0])?.title).toBe("Outer hatch open");
+    expect(notice([0, 0])).toBeUndefined();
+    expect(action()?.label).toBe("Open inner door");
+    controller.state = "pressurising";
+    expect(notice([3, 0])?.title).toBe("Outer hatch blocked");
+    expect(action()).toBeUndefined();
+  });
+
   it("reads door states and lights from the logic view for the loaded ship only", () => {
     const rows: ShipLogicRow[] = [
       {

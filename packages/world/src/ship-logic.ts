@@ -81,18 +81,41 @@ export function shipPrefabBinding(
   try {
     const raw = (
       JSON.parse(instance.documentJson) as {
-        prefab?: { document?: unknown; catalog?: unknown };
+        prefab?: {
+          document?: unknown;
+          catalog?: unknown;
+          identities?: Record<string, string>;
+        };
       }
     ).prefab;
     if (raw && typeof raw === "object" && typeof raw.catalog === "string") {
       const doc = readShipPrefab(raw.document);
       const catalog = prefabComponentCatalogFor(raw.catalog);
+      // Spawn remaps walking openings to instance UUIDs but leaves the logic
+      // graph and device ids in prefab space. Resolve the join once per revision
+      // without mutating the cached source model or changing stored state keys.
+      const model = shipLogicModel(doc, catalog);
+      const ids = raw.identities;
+      const logic =
+        model && ids
+          ? {
+              ...model,
+              doors: model.doors.map((door) =>
+                door.openingId
+                  ? {
+                      ...door,
+                      openingId: ids[door.openingId] ?? door.openingId,
+                    }
+                  : door,
+              ),
+            }
+          : model;
       binding = {
         shipId,
         revision: instance.revision,
         doc,
         catalog,
-        logic: shipLogicModel(doc, catalog),
+        logic,
         eva: prefabEvaModel(doc, catalog),
       };
     }
