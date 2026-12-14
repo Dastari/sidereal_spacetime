@@ -138,8 +138,9 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
       // the gaze remains stable while crossing a deck or braking in free EVA.
       const bank = m.eva
         ? clamp(m.eva.strafe) * 0.16 + clamp(m.eva.turn) * 0.11
-        : m.moving && m.combat
-          ? clamp(Math.sin(m.travelYaw ?? 0)) * 0.055
+        : m.moving
+          ? clamp(Math.sin(m.travelYaw ?? 0)) *
+            (m.combat ? 0.055 : m.sprinting ? 0.18 : 0.105)
           : 0;
       const look =
         idle && !m.combat && !m.moving && !m.eva

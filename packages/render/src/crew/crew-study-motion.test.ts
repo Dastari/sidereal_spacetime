@@ -6,7 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
-import { SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
   VOXEL_CREW_ANKLE_HEIGHT_M,
   type VoxelCrewAction,
@@ -152,9 +152,9 @@ describe("study rig movement", () => {
       crew.update(rest);
       const landing = Array.from({ length: 75 }, () => frame(false));
       const ground = VOXEL_CREW_ANKLE_HEIGHT_M * crew.modelScale;
-      const planted = landing[9][1];
+      const planted = landing[11][1];
       expect(planted.y).toBeCloseTo(ground, 3);
-      for (const [, right] of landing.slice(9, 16)) {
+      for (const [, right] of landing.slice(11, 18)) {
         expect(Vector3.Distance(right, planted)).toBeLessThan(0.001);
       }
       expect(crew.root.position.z).toBeCloseTo(
@@ -166,7 +166,7 @@ describe("study rig movement", () => {
         for (const ankle of feet)
           expect(ankle.y).toBeGreaterThan(ground - 0.001);
       crew.update(run);
-      for (let i = 0; i < 19; i++) frame(true);
+      for (let i = 0; i < 15; i++) frame(true);
       const [before] = frame(true);
       crew.play("wave");
       const [during] = frame(true);
@@ -231,7 +231,10 @@ describe("study rig movement", () => {
       }
       stance.sort((a, b) => a - b);
       expect(stance.length).toBeGreaterThan(8);
-      expect(stance[Math.floor(stance.length / 2)]).toBeCloseTo(-2.5, 0);
+      expect(stance[Math.floor(stance.length / 2)]).toBeCloseTo(
+        -WALK_SPEED_MPS,
+        0,
+      );
       crew.setFootIk(true);
       expect(crew.supportError).toBeLessThan(0.002);
       const left = crew.joints.get("prop.L")!;

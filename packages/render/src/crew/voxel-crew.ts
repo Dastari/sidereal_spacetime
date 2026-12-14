@@ -67,6 +67,7 @@ import {
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
 import { flightlineMotion } from "./crew-flightline-motion";
+import { createHeldMotion } from "./crew-held-motion";
 import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
@@ -300,8 +301,13 @@ export async function createVoxelCrewVisual(
   let footIk = true;
   let footSettleS = 0;
   let seatSpineOriginal: Quaternion | undefined;
+  const heldMotion = study
+    ? createHeldMotion(joints, rigRoot, visual)
+    : undefined;
+  let gripWeight = 0;
   const followThrough = study ? flightlineMotion(joints) : undefined;
   const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
+    heldMotion?.restore();
     followThrough?.restore();
     const spine = joints.get("spine");
     if (spine && seatSpineOriginal)
@@ -362,6 +368,13 @@ export async function createVoxelCrewVisual(
         );
       } else footPlanting.reset();
     }
+    heldMotion?.update(
+      m,
+      armedClass,
+      gripClip,
+      scene.getEngine().getDeltaTime() / 1000,
+    );
+    if (!gripping) gripWeight = 0;
     gripping = false;
     supportError = 0;
     if (!supportTarget || !joints.get("upper_arm.L")) return;
@@ -384,6 +397,9 @@ export async function createVoxelCrewVisual(
       )
         return;
       gripping = true;
+      // A mask or gait swap changes the driver, but both clips can still
+      // own the same contact. Never drop a planted hand on that first frame.
+      gripWeight = Math.max(gripWeight, gripDriver.weight);
       // Keep authored motion as the starting point of a blend. Once settled,
       // skip the expensive solve when the baked grip is already on target.
       const current = hand.computeWorldMatrix(true);
@@ -392,13 +408,8 @@ export async function createVoxelCrewVisual(
         gripGoal.getTranslation(),
       );
       if (supportError < 0.00025) return;
-      if (gripDriver.weight < 1) {
-        Matrix.DecomposeLerpToRef(
-          current,
-          gripGoal,
-          gripDriver.weight,
-          gripScratch,
-        );
+      if (gripWeight < 1) {
+        Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
         gripGoal.copyFrom(gripScratch);
       }
     }
@@ -854,6 +865,18 @@ export async function createVoxelCrewVisual(
       (motion.seated || motion.dead || motion.downed || motion.climbing)
     )
       oneShot = undefined;
+    // Starting to walk mid-gesture hands the legs back to locomotion. Keep
+    // the sampled action frame so the arms never replay the opening pose.
+    if (
+      oneShot?.layer === "full" &&
+      motion.moving &&
+      !motion.reducedMotion &&
+      voxelCrewActionLayer(oneShot.clip, true) === "upper"
+    ) {
+      const frame = oneShot.group.getCurrentFrame();
+      startOneShot(oneShot.clip, motion);
+      oneShot.group.goToFrame(frame);
+    }
     // one-shot triggers
     if (
       motion.shotSequence !== undefined &&
@@ -1075,6 +1098,14 @@ export async function createVoxelCrewVisual(
     /** Lazily retarget a source clip for deterministic review without playing it. */
     prepareClip(name: string) {
       return ensureClip(name);
+    },
+    /** A single visual state for the live and preview versions of a held prop. */
+    get raisedSight() {
+      return (
+        lastMotion.holdPose === "scoped" &&
+        !!gripClip &&
+        CREW_STUDY.clips[gripClip]?.sight === "deployed"
+      );
     },
     /** Masked clip keys currently blending toward full weight. */
     get activeClips() {

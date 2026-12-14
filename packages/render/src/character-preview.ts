@@ -1,3 +1,4 @@
+import type { VoxelCrewMotion } from "./crew/voxel-crew-clips";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import { characterPresentationStatus } from "./character-preview-state";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -143,6 +144,7 @@ function buildCharacterPreview(
   const disc = createHolographicDisc(scene, { radius: 0.64 });
   const placement = new TransformNode("portrait-display-pivot", scene);
   placement.rotation.y = 0.38;
+  let previewMotion: Partial<VoxelCrewMotion> | undefined;
   let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
   let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
   let gear: Awaited<ReturnType<typeof equipVoxelCrewItem>> | undefined;
@@ -212,7 +214,12 @@ function buildCharacterPreview(
       return;
     }
     pending++;
-    equipVoxelCrewItem(scene, crew, asset)
+    equipVoxelCrewItem(
+      scene,
+      crew,
+      asset,
+      () => !disposed && revision === gearRevision,
+    )
       .then((loaded) => {
         if (disposed || revision !== gearRevision) {
           loaded.dispose();
@@ -363,6 +370,10 @@ function buildCharacterPreview(
       appearanceJson = nextJson;
       applyAppearance();
     },
+    setMotion(motion?: Partial<VoxelCrewMotion>) {
+      previewMotion = motion;
+      dirty = true;
+    },
     focusFace(enabled: boolean) {
       if (disposed || closeUp === enabled) return;
       closeUp = enabled;
@@ -400,8 +411,9 @@ function buildCharacterPreview(
       crew?.update({
         moving: false,
         seated: false,
-        reducedMotion,
         combat: !!gear,
+        ...previewMotion,
+        reducedMotion,
       });
       withSceneCoordinateContext(scene, () => {
         engine.beginFrame();

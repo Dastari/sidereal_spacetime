@@ -212,7 +212,7 @@ const toeOff = {
   ],
   run: [
     { hold: 0, end: 0.109, lift: 0.056 },
-    { hold: 0.033, end: 0.156, lift: 0.056 },
+    { hold: 0.032, end: 0.132, lift: 0.08 },
   ],
   stop: [
     { hold: 0.028, end: 0.109, lift: 0.034 },
@@ -407,7 +407,8 @@ export function createFootPlanting(
           Vector3.TransformCoordinatesToRef(target, frameInv, here);
           state.contact =
             clamped.y < options.restAnkle + 0.043 ? here : undefined;
-          if (state.origin && error > 0.003) state.origin = state.contact;
+          if (state.origin && error > 0.003 && state.contact)
+            state.origin = state.contact;
         }
         maxSlip = Math.max(maxSlip, error);
       });

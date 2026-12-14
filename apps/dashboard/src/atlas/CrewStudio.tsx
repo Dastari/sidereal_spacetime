@@ -1,3 +1,5 @@
+import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
+import { Activity } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, ScanFace, Shirt } from "lucide-react";
 import {
@@ -20,6 +22,21 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { createCharacterPreview } from "@sidereal/render/character-preview";
 
+const motions = {
+  Idle: {},
+  Walk: { moving: true },
+  Sprint: { moving: true, sprinting: true },
+  "Side step": { moving: true, travelYaw: Math.PI / 2 },
+  Reverse: { moving: true, travelYaw: Math.PI },
+  Crouch: { crouching: true },
+  "Crouch walk": { moving: true, crouching: true },
+  Climb: { climbing: true, moving: true },
+  Seated: { seated: true },
+  "EVA drift": { hovering: true },
+  "Carry cargo": { carrying: true, moving: true },
+  Downed: { downed: true },
+};
+type Pose = "carry" | "hip" | "aim" | "scoped";
 const options = CHARACTER_EQUIPMENT_SLOTS.map((slot) => ({
   slot,
   parts: [
@@ -50,6 +67,15 @@ export default function CrewStudio({
   const preview = useRef<ReturnType<typeof createCharacterPreview> | null>(
     null,
   );
+  const [motion, setMotion] = useState<keyof typeof motions>("Idle");
+  const [equipment, setEquipment] = useState("");
+  const [pose, setPose] = useState<Pose>("aim");
+  const [action, setAction] = useState<{
+    name: "wave" | "pick_up" | "reload" | "use_interact";
+    sequence: number;
+  }>();
+  const item = HANDHELD_DEFINITIONS.find((d) => d.id === equipment);
+  const held = item?.pose ? pose : "carry";
   const [face, setFace] = useState(false);
   const [message, setMessage] = useState("Loading crew…");
   useEffect(() => {
@@ -92,8 +118,17 @@ export default function CrewStudio({
         look.equippedComponents ??
         CHARACTER_COMPONENT_SETS[look.outfit ?? "captain"],
       civilianBase: true,
+      equipmentItem: item?.crewItemId,
     });
-  }, [look]);
+  }, [look, item]);
+  useEffect(() => {
+    preview.current?.setMotion({
+      ...motions[motion],
+      combat: held !== "carry",
+      holdPose: held === "carry" ? undefined : held,
+      action,
+    });
+  }, [motion, held, action]);
   useEffect(() => {
     preview.current?.focusFace(face);
   }, [face]);
@@ -143,6 +178,81 @@ export default function CrewStudio({
         </div>
       </div>
       <div className="wb-properties">
+        <h3>
+          <Activity />
+          Motion
+        </h3>
+        <div className="wb-pairs">
+          <label>
+            Movement
+            <select
+              value={motion}
+              onChange={(e) =>
+                setMotion(e.target.value as keyof typeof motions)
+              }
+            >
+              {Object.keys(motions).map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Held item
+            <select
+              value={equipment}
+              onChange={(e) => {
+                setEquipment(e.target.value);
+                setPose("aim");
+              }}
+            >
+              <option value="">None</option>
+              {HANDHELD_DEFINITIONS.filter((d) => d.crewItemId).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {item?.pose && (
+          <div className="wb-row">
+            {(["carry", "hip", "aim", "scoped"] as const)
+              .filter((p) => p !== "scoped" || item.pose === "rifle")
+              .map((p) => (
+                <button
+                  key={p}
+                  aria-pressed={held === p}
+                  onClick={() => setPose(p)}
+                >
+                  {p[0].toUpperCase() + p.slice(1)}
+                </button>
+              ))}
+          </div>
+        )}
+        <div className="wb-row">
+          {(
+            ["wave", "use_interact", item?.pose ? "reload" : "pick_up"] as const
+          ).map((name) => (
+            <button
+              key={name}
+              onClick={() =>
+                setAction((prev) => ({
+                  name,
+                  sequence: (prev?.sequence ?? 0) + 1,
+                }))
+              }
+            >
+              {
+                {
+                  wave: "Wave",
+                  pick_up: "Pick up",
+                  reload: "Reload",
+                  use_interact: "Interact",
+                }[name]
+              }
+            </button>
+          ))}
+        </div>
         <h3>
           <Shirt />
           Wardrobe

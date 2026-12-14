@@ -171,6 +171,7 @@ export type GameUIState = {
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
   combat?: {
+    presentation?: "hip" | "aim" | "scoped";
     enabled: boolean;
     active: boolean;
     weaponName: string;
@@ -740,7 +741,7 @@ export function createGameUI(
                     ? "A / D turn · W / S overrides cruise · X cancels"
                     : "W / S thrust · A / D turn · X cruise · Release to brake"
                   : state.combat?.enabled
-                    ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
+                    ? `Mouse aim · Left click fire · R reload${state.combat.presentation ? " · G pose (" + state.combat.presentation + ")" : ""} · Right-drag orbit · V leave combat`
                     : "WASD walk · Shift sprint · E use · C character · I inventory · N map · V combat · Esc menu",
           combatPanel = showCombat ? weapon : undefined;
         if (combatPanel) {

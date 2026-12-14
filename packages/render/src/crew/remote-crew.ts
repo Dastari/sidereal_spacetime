@@ -17,6 +17,7 @@ import type { CrewAppearance } from "./appearance";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
+import { createCrewLocomotion } from "./crew-locomotion";
 import { createRemoteCrewMotion } from "./remote-crew-motion";
 import {
   assignCrewTiers,
@@ -73,6 +74,7 @@ type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 interface Entry {
   state: RemoteCrewState;
   motion: ReturnType<typeof createRemoteCrewMotion>;
+  gait: ReturnType<typeof createCrewLocomotion>;
   /** Presentation tier (presentation-lod.ts); a marker body is still a drawn, perceived body. */
   tier: CrewLodTier;
   /** Marker tier: one instance of the shared low-poly body. */
@@ -317,6 +319,7 @@ export function createRemoteCrew(
     const entry: Entry = {
       state,
       motion: createRemoteCrewMotion(),
+      gait: createCrewLocomotion(),
       tier,
       generation: 0,
       appearanceKey: "",
@@ -468,8 +471,15 @@ export function createRemoteCrew(
           reducedMotion,
           dead: state.dead,
         });
+        const gait = entry.gait(
+          d.speed,
+          dt,
+          state.sprinting,
+          !!state.eva || !d.moving,
+        );
         crew.update({
           eva: state.eva,
+          speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
           seated: state.seated,

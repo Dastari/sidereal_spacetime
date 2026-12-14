@@ -89,6 +89,25 @@ function fakeCrew(scene: Scene) {
 }
 
 describe("held r001 item with draw and holster", () => {
+  it("an out-of-order preview load cannot override the selected pose", async () => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const scene = new Scene(engine);
+    const crew = fakeCrew(scene);
+    const current = await equipVoxelCrewItem(scene, crew as never, "rifle");
+    const stale = await equipVoxelCrewItem(
+      scene,
+      crew as never,
+      "pistol",
+      () => false,
+    );
+    stale.dispose();
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    expect(crew.armed).toBe("rifle");
+    expect(crew.supportTarget).toBe(current.supportTarget);
+    current.dispose();
+  });
+
   it("dashboard equipment previews use the same ready/aim grip and release reload/seated poses", async () => {
     const engine = new NullEngine();
     engines.push(engine);

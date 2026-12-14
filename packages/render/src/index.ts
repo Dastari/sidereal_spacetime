@@ -63,6 +63,7 @@ import {
   type GraphicsSettings,
 } from "./graphics-settings";
 import { createCombatAim } from "./combat-aim";
+import { createCrewLocomotion } from "./crew/crew-locomotion";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
 import {
@@ -171,6 +172,7 @@ export type SceneState = {
   groundItems?: readonly GroundItem[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
+    presentation?: "hip" | "aim" | "scoped";
     active: boolean;
     angle: number;
     range: number;
@@ -970,6 +972,7 @@ async function buildWorld(
     localX: 0,
     localY: PILOT_LAYOUT.station.y,
   };
+  const locomotion = createCrewLocomotion();
   let initialized = false;
   const reviewDeck = sessionTemplate(canvas);
   const deckAspect = () =>
@@ -1159,6 +1162,8 @@ async function buildWorld(
     }
     // All ship, actor and camera transforms share this render-only time line.
     displayed.heading += angleDelta(displayed.heading, state.heading) * motion;
+    const beforeX = displayed.localX,
+      beforeY = displayed.localY;
     // A server relocation (respawn) is a jump, not a walk: snap instead of gliding through walls.
     if (
       Math.hypot(
@@ -1237,25 +1242,40 @@ async function buildWorld(
       lastStairPosition = undefined;
       stairTravelHeading = undefined;
     }
-    const dx = state.localX - displayed.localX,
-      dy = state.localY - displayed.localY;
+    const dx = displayed.localX - beforeX,
+      dy = displayed.localY - beforeY;
+    const travelled = Math.hypot(dx, dy);
+    const gait = locomotion(
+      dt > 0 ? travelled / dt : 0,
+      dt,
+      !!state.sprinting,
+      !!(
+        state.seated ||
+        state.dead ||
+        eva ||
+        traversalFrame?.inTransit ||
+        travelled > 2
+      ),
+    );
     const walking = eva
       ? eva.phase === "maglocked" && eva.walking
-      : !state.seated &&
-        (stairMoving ||
-          (Math.hypot(dx, dy) > 0.015 && !traversalFrame?.inTransit));
+      : !state.seated && (stairMoving || gait.moving);
     const movementHeading = stairMoving
       ? stairTravelHeading
-      : walking
+      : walking && travelled > 0.00001
         ? Math.atan2(dx, dy)
         : undefined;
-    avatar.rotation.y = -posePlacementHeading({
+    const desiredYaw = -posePlacementHeading({
       currentHeading: -avatar.rotation.y,
       travelHeading: movementHeading,
       bound: false,
       active: !!state.combat?.active,
       sprinting: state.sprinting,
     });
+    if (!eva)
+      avatar.rotation.y +=
+        angleDelta(avatar.rotation.y, desiredYaw) *
+        (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
     if (state.combat?.active && !state.seated)
       avatar.rotation.y = -state.combat.angle;
     if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
@@ -1292,6 +1312,8 @@ async function buildWorld(
       crew?.update({
         eva,
         moving: walking,
+        holdPose: state.combat?.presentation,
+        speed: eva || stairMoving ? undefined : gait.speed,
         travelYaw:
           movementHeading === undefined
             ? undefined
