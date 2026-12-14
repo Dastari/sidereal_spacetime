@@ -77,3 +77,4 @@ export function inventoryFits(
   );
 }
 export * from "./station-hosting";
+export * from "./transit-gate";

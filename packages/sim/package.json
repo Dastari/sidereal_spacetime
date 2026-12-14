@@ -116,7 +116,8 @@
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
-    "./ship-service-routes": "./src/ship-service-routes.ts"
+    "./ship-service-routes": "./src/ship-service-routes.ts",
+    "./transit-gate": "./src/transit-gate.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
