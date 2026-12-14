@@ -225,7 +225,7 @@ export function freeDeckSpot(
         continue;
       try {
         standingSupport({
-          actor: { ...actor, localX: x, localY: y },
+          actor: { ...actor, shipId: instance.id, localX: x, localY: y },
           location: { ...location, instanceId: instance.id, deckId: deck.id },
           instance,
           deck,

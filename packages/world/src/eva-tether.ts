@@ -28,7 +28,11 @@ import { freeDeckSpot } from "./character-death";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
-import { boardRescuedEvaActor, evaEntryAllowed } from "./eva";
+import {
+  boardRescuedEvaActor,
+  evaEntryAllowed,
+  resolveBoardingAuthority,
+} from "./eva";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -417,10 +421,19 @@ export function boardTetheredRescue(
   if (!access) {
     throw new SenderError("Ship entry access required for tethered rescue");
   }
+  const targetBoarding = resolveBoardingAuthority(
+    ctx,
+    targetActor,
+    args.shipId,
+    targetBody.exitShipId || targetActor.shipId,
+  );
+  if (!targetBoarding.ok) {
+    throw new SenderError(targetBoarding.reason);
+  }
   const binding = shipPrefabBinding(ctx.db, args.shipId);
   if (!binding) throw new SenderError("Ship has no exterior airlock doors");
   const open = openExteriorDoors(ctx.db, binding);
-  const shipPose = shipPoseOf(access.motion);
+  const shipPose = shipPoseOf(targetBoarding.access.motion);
   let nearestDoor: (typeof binding.eva.entries)[number] | null = null;
   let bestDist = Infinity;
   for (const entry of binding.eva.entries) {
@@ -457,7 +470,7 @@ export function boardTetheredRescue(
     characterId: targetActor.id,
     visitId: targetBody.visitId || ctx.newUuidV4().toString(),
     instanceId: args.shipId,
-    deckId: access.deck.id,
+    deckId: targetBoarding.access.deck.id,
     returnShipId: "",
     returnX: 0,
     returnY: 0,
@@ -466,8 +479,8 @@ export function boardTetheredRescue(
   const spot = freeDeckSpot(
     ctx,
     targetActor,
-    access.instance,
-    access.deck,
+    targetBoarding.access.instance,
+    targetBoarding.access.deck,
     probeLocation,
     [nearestDoor.inside[0], nearestDoor.inside[1]],
   );
@@ -475,14 +488,17 @@ export function boardTetheredRescue(
     throw new SenderError("No free standing space inside airlock for rescue");
   }
 
-  // Board the rescued character onto the ship's deck & detach the tether.
+  // Board the rescued character onto the ship's deck & clear tethers (commitAboard already
+  // invokes clearAllEvaTethersFor, so guard the link delete against duplicate removal).
   boardRescuedEvaActor(
     ctx,
     targetActor,
     targetBody,
     args.shipId,
-    access.deck.id,
+    targetBoarding.access.deck.id,
     [spot.x, spot.y],
+    targetBoarding.access,
+    targetBoarding.homeAccess,
   );
   // Stabilize emergency baseline suit oxygen if alive.
   if (!isDead(ctx, targetActor.id)) {
@@ -495,7 +511,9 @@ export function boardTetheredRescue(
       });
     }
   }
-  ctx.db.evaTetherLink.id.delete(link.id);
+  if (ctx.db.evaTetherLink.id.find(link.id)) {
+    ctx.db.evaTetherLink.id.delete(link.id);
+  }
   recordLifecycleEvent(
     ctx,
     { objectId: targetActor.id, objectKind: "character" },

@@ -25,9 +25,6 @@ vi.mock("./construction-pilot-authority", () => ({
 vi.mock("./construction-doors", () => ({
   constructionCollision: () => ({ stub: true }),
 }));
-vi.mock("./construction-standing-support", () => ({
-  createConstructionStandingSupport: () => () => 0.1875,
-}));
 vi.mock("@sidereal/sim/construction-collision", () => ({
   canOccupyDeck: () => true,
   withoutPenetratedObstacles: (frame: unknown) => frame,
@@ -49,7 +46,9 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { localToWorld, prefabEvaModel } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { shipPrefabBinding } from "./ship-logic";
+import { tryStepOut } from "./eva";
 import {
   attachEvaTether,
   boardTetheredRescue,
@@ -95,7 +94,8 @@ function mockTable(
       }
       return (
         r[col]?.isEqual?.(v) ||
-        r[col]?.toHexString?.() === v?.toHexString?.() ||
+        (typeof r[col]?.toHexString === "function" &&
+          r[col].toHexString() === v?.toHexString?.()) ||
         String(r[col]) === String(v)
       );
     };
@@ -174,68 +174,90 @@ function makeFixture() {
     omega: 0,
   });
 
-  db.ship.insert({ id: "ship-a", owner: alice, name: "Wren", revision: 1n });
-  db.constructionInstance.insert({
-    id: "ship-a",
-    owner: alice,
-    workspaceId: "trusted-starter-templates",
-    blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
-    blueprintSha256: FED_WREN_PIN.blueprintSha256,
-    documentJson: docJson,
-    spawnX: 0,
-    spawnY: 0,
-    revision: 1n,
-  });
-  db.constructionDeck.insert({
-    id: "ship-a:deck-0",
-    instanceId: "ship-a",
-    sourceDeckId: "deck-0",
-  });
-  db.constructionFlightBinding.insert({
-    shipId: "ship-a",
-    owner: alice,
-    instanceId: "ship-a",
-    instanceRevision: 1n,
-    deckId: "ship-a:deck-0",
-    revision: 1n,
-  });
-  db.gameShipAccess.insert({
-    id: "access-a",
-    shipId: "ship-a",
-    instanceId: "ship-a",
-    deckId: "ship-a:deck-0",
-    characterId: "char-a",
-    owner: alice,
-    templateSha256: FED_WREN_PIN.blueprintSha256,
-    instanceRevision: 1n,
-    lifecycle: "active",
-    revoked: false,
-  });
-  db.shipWorldMotion.insert({
-    shipId: "ship-a",
-    systemId: "sys-sol",
-    cellX: 0n,
-    cellY: 0n,
-    ...shipPose,
-    serverTick: 1n,
-  });
-  const bindingA = shipPrefabBinding(db, "ship-a");
-  const doorDevA =
-    bindingA?.logic?.doors.find((d) => d.doorId === collar.id)?.deviceId ??
-    collar.id;
-  db.shipLogicState.insert({
-    key: `ship-a/${doorDevA}`,
-    shipId: "ship-a",
-    deviceId: doorDevA,
-    instanceRevision: 1n,
-    stateJson: JSON.stringify({
-      kind: "door",
-      open: true,
-      locked: false,
-      pendingClose: false,
-      pendingLock: false,
-      retryMicros: 0,
-    }),
+  const installOwnedWren = (
+    shipId: string,
+    owner: Identity,
+    characterId: string,
+    pose: typeof shipPose,
+  ) => {
+    const cell = spatialCell({ x: pose.x, y: pose.y });
+    db.ship.insert({ id: shipId, owner, name: `Wren-${shipId}`, revision: 1n });
+    db.constructionInstance.insert({
+      id: shipId,
+      owner,
+      workspaceId: "trusted-starter-templates",
+      blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+      documentJson: docJson,
+      idMapJson: "{}",
+      spawnX: 0,
+      spawnY: 0,
+      revision: 1n,
+    });
+    db.constructionDeck.insert({
+      id: `${shipId}:deck-0`,
+      instanceId: shipId,
+      sourceDeckId: "deck-0",
+      elevation: 0,
+    });
+    db.constructionFlightBinding.insert({
+      shipId,
+      owner,
+      instanceId: shipId,
+      instanceRevision: 1n,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+      deckId: `${shipId}:deck-0`,
+      lifecycle: "active",
+      revision: 1n,
+    });
+    db.gameShipAccess.insert({
+      id: `access-${shipId}`,
+      shipId,
+      instanceId: shipId,
+      deckId: `${shipId}:deck-0`,
+      characterId,
+      owner,
+      templateSha256: FED_WREN_PIN.blueprintSha256,
+      instanceRevision: 1n,
+      lifecycle: "active",
+      revoked: false,
+    });
+    db.shipWorldMotion.insert({
+      shipId,
+      systemId: "sys-sol",
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      ...pose,
+      serverTick: 1n,
+    });
+    const binding = shipPrefabBinding(db, shipId);
+    const doorDev =
+      binding?.logic?.doors.find((d) => d.doorId === collar.id)?.deviceId ??
+      collar.id;
+    db.shipLogicState.insert({
+      key: `${shipId}/${doorDev}`,
+      shipId,
+      deviceId: doorDev,
+      instanceRevision: 1n,
+      stateJson: JSON.stringify({
+        kind: "door",
+        open: true,
+        locked: false,
+        pendingClose: false,
+        pendingLock: false,
+        retryMicros: 0,
+      }),
+    });
+  };
+
+  installOwnedWren("ship-a", alice, "char-a", shipPose);
+  installOwnedWren("ship-b", bob, "char-b", {
+    x: 25,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
   });
 
   const addEvaActor = (
@@ -256,7 +278,12 @@ function makeFixture() {
       connected: true,
       sprinting: false,
     });
-    db.authSession.insert({ id: `sess-${id}`, owner, game: true });
+    db.authSession.insert({
+      id: `sess-${id}`,
+      owner,
+      game: true,
+      expiresMicros: 100_000_000n,
+    });
     db.worldAdmission.insert({
       characterId: id,
       owner,
@@ -289,7 +316,7 @@ function makeFixture() {
       walking: false,
       exitShipId: shipId,
       visitId: `visit-${id}`,
-      deckId: "ship-a:deck-0",
+      deckId: `${shipId}:deck-0`,
       returnEndsMicros: 0n,
       serverTick: 1n,
       revision: 1n,
@@ -322,9 +349,9 @@ function makeFixture() {
     });
   };
 
-  // Alice (rescuer) floats 1.5 m outside open door; Bob (zero-propellant target) floats 6 m away.
+  // Alice (rescuer, owns ship-a) floats 1.5 m outside open door; Bob (owns separate Wren ship-b, zero propellant) floats 6 m away.
   addEvaActor("char-a", alice, doorWorld.x + 1.5, doorWorld.y, "ship-a");
-  addEvaActor("char-b", bob, doorWorld.x + 7.5, doorWorld.y, "ship-a");
+  addEvaActor("char-b", bob, doorWorld.x + 7.5, doorWorld.y, "ship-b");
 
   const makeCtx = (sender: Identity, now = 1_000_000n): any => ({
     db,
@@ -384,20 +411,148 @@ describe("eva-tether authority & incapacitated crew rescue", () => {
     expect(endDist).toBeLessThan(startDist);
     expect(endDist).toBeLessThan(6);
 
-    // Pull Bob aboard ship-a via open airlock door!
+    // Without a passenger grant from Alice to Bob, cross-ship rescue onto ship-a is denied
+    // and both EVA bodies plus the tether link remain untouched (#268).
+    expect(() =>
+      boardTetheredRescue(ctxA, {
+        targetCharacterId: "char-b",
+        shipId: "ship-a",
+        operationId: "rescue-denied-no-grant",
+      }),
+    ).toThrow(/passenger grant|ownership/i);
+    expect(f.db.evaTetherLink.rows).toHaveLength(1);
+    expect(f.db.evaBody.characterId.find("char-b")).toBeDefined();
+
+    // Grant Bob passenger access to ship-a -> cross-ship freeDeckSpot + standingSupport succeed!
+    f.db.constructionPassengerGrant.insert({
+      id: "grant-a-bob",
+      shipId: "ship-a",
+      owner: f.alice,
+      granteeId: "char-b",
+      granteeOwner: f.bob,
+      deckId: "ship-a:deck-0",
+      instanceRevision: 1n,
+      expiresMicros: 50_000_000n,
+      revision: 1n,
+    });
+
+    const deleteSpy = vi.spyOn(f.db.evaTetherLink.id, "delete");
     boardTetheredRescue(ctxA, {
       targetCharacterId: "char-b",
       shipId: "ship-a",
       operationId: "rescue-1",
     });
+    // Replay idempotency is a safe no-op.
+    boardTetheredRescue(ctxA, {
+      targetCharacterId: "char-b",
+      shipId: "ship-a",
+      operationId: "rescue-1",
+    });
+    // commitAboard already cleared the tether; no duplicate delete should happen (#268).
+    expect(deleteSpy).toHaveBeenCalledTimes(1);
     expect(f.db.evaBody.characterId.find("char-b")).toBeUndefined();
     expect(
       f.db.constructionLocation.characterId.find("char-b")?.instanceId,
     ).toBe("ship-a");
+    expect(f.db.character.id.find("char-b").shipId).toBe("ship-a");
+    expect(f.db.worldAdmission.characterId.find("char-b").shipId).toBe(
+      "ship-a",
+    );
+    const visit = f.db.constructionPassengerVisit.characterId.find("char-b");
+    expect(visit).toMatchObject({
+      characterId: "char-b",
+      shipId: "ship-a",
+      deckId: "ship-a:deck-0",
+      grantId: "grant-a-bob",
+      sourceShipId: "ship-b",
+      sourceDeckId: "ship-b:deck-0",
+      sourceVisitId: "visit-char-b",
+    });
+    expect(
+      acceptedPassengerAccess(ctxB, "char-b", 1_000_000n).readInterior,
+    ).toBe(true);
+    expect(acceptedPassengerAccess(ctxB, "char-b", 1_000_000n).walkDeck).toBe(
+      true,
+    );
     expect(
       f.db.evaSuit.characterId.find("char-b").oxygenLitres,
     ).toBeGreaterThanOrEqual(25);
     expect(f.db.evaTetherLink.rows).toHaveLength(0);
+
+    // Bob can step back out of ship-a into EVA and safely recover his home ship-b identity.
+    const bobAboard = f.db.character.id.find("char-b");
+    f.db.character.id.update({
+      ...bobAboard,
+      localX: f.collar.hatch[0] - f.collar.normal[0] * 0.1,
+      localY: f.collar.hatch[1] - f.collar.normal[1] * 0.1,
+    });
+    expect(
+      tryStepOut(ctxB, f.db.character.id.find("char-b"), {
+        dx: f.collar.normal[0],
+        dy: f.collar.normal[1],
+      }),
+    ).toBe(true);
+    expect(
+      f.db.constructionPassengerVisit.characterId.find("char-b"),
+    ).toBeUndefined();
+    expect(f.db.character.id.find("char-b").shipId).toBe("ship-b");
+    expect(f.db.worldAdmission.characterId.find("char-b").shipId).toBe(
+      "ship-b",
+    );
+    expect(f.db.evaBody.characterId.find("char-b")?.exitShipId).toBe("ship-b");
+  });
+
+  it("denies cross-ship rescue when safe home return or passenger visit cap is unavailable (#268)", () => {
+    const f = makeFixture();
+    const ctxA = f.makeCtx(f.alice);
+    // Move Bob within 6 m of ship-a's open airlock and attach tether.
+    f.db.evaBody.characterId.update({
+      ...f.db.evaBody.characterId.find("char-b"),
+      x: f.doorWorld.x + 2,
+      y: f.doorWorld.y,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "eva_body",
+      targetId: "char-b",
+      maxLengthM: 15,
+      mode: "tow",
+      operationId: "tether-cap-1",
+    });
+    f.db.constructionPassengerGrant.insert({
+      id: "grant-a-bob",
+      shipId: "ship-a",
+      owner: f.alice,
+      granteeId: "char-b",
+      granteeOwner: f.bob,
+      deckId: "ship-a:deck-0",
+      instanceRevision: 1n,
+      expiresMicros: 50_000_000n,
+      revision: 1n,
+    });
+
+    // 1. Boarding limit (128 active visits) blocks new passenger visit cleanly.
+    const origCount = f.db.constructionPassengerVisit.count;
+    f.db.constructionPassengerVisit.count = () => 128n;
+    expect(() =>
+      boardTetheredRescue(ctxA, {
+        targetCharacterId: "char-b",
+        shipId: "ship-a",
+        operationId: "rescue-denied-cap",
+      }),
+    ).toThrow(/boarding limit/i);
+    f.db.constructionPassengerVisit.count = origCount;
+
+    // 2. Missing owned home ship blocks unsafe passenger rescue cleanly.
+    f.db.gameShipAccess.shipId.delete("ship-b");
+    expect(() =>
+      boardTetheredRescue(ctxA, {
+        targetCharacterId: "char-b",
+        shipId: "ship-a",
+        operationId: "rescue-denied-no-home",
+      }),
+    ).toThrow(/home ship/i);
+    expect(f.db.evaTetherLink.rows).toHaveLength(1);
+    expect(f.db.evaBody.characterId.find("char-b")).toBeDefined();
   });
 
   it("supports ship_anchor tethering and allows either participant to detach with CAS", () => {

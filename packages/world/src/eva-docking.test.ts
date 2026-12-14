@@ -25,9 +25,6 @@ vi.mock("./construction-pilot-authority", () => ({
 vi.mock("./construction-doors", () => ({
   constructionCollision: () => ({ stub: true }),
 }));
-vi.mock("./construction-standing-support", () => ({
-  createConstructionStandingSupport: () => () => 0.1875,
-}));
 vi.mock("@sidereal/sim/construction-collision", () => ({
   canOccupyDeck: () => true,
   withoutPenetratedObstacles: (frame: unknown) => frame,
@@ -50,6 +47,7 @@ import { prefabEvaModel } from "@sidereal/sim/eva";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   acceptShipDock,
@@ -96,7 +94,8 @@ function mockTable(
       }
       return (
         r[col]?.isEqual?.(v) ||
-        r[col]?.toHexString?.() === v?.toHexString?.() ||
+        (typeof r[col]?.toHexString === "function" &&
+          r[col].toHexString() === v?.toHexString?.()) ||
         String(r[col]) === String(v)
       );
     };
@@ -205,6 +204,7 @@ function makeFixture() {
       blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
       blueprintSha256: FED_WREN_PIN.blueprintSha256,
       documentJson: docJson,
+      idMapJson: "{}",
       spawnX: 0,
       spawnY: 0,
       revision: 1n,
@@ -213,13 +213,16 @@ function makeFixture() {
       id: `${shipId}:deck-0`,
       instanceId: shipId,
       sourceDeckId: "deck-0",
+      elevation: 0,
     });
     db.constructionFlightBinding.insert({
       shipId,
       owner,
       instanceId: shipId,
       instanceRevision: 1n,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
       deckId: `${shipId}:deck-0`,
+      lifecycle: "active",
       revision: 1n,
     });
     db.constructionLocation.insert({
@@ -291,7 +294,12 @@ function makeFixture() {
     ["sess-b", bob],
     ["sess-c", charlie],
   ] as const) {
-    db.authSession.insert({ id, owner, game: true });
+    db.authSession.insert({
+      id,
+      owner,
+      game: true,
+      expiresMicros: 100_000_000n,
+    });
   }
 
   const makeCtx = (sender: Identity, now = 1_000_000n): any => ({
@@ -371,7 +379,7 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     const mB = f.db.shipWorldMotion.shipId.find("ship-b");
     expect(Math.hypot(mB.x - 50, mB.y - 20)).toBeLessThan(20);
 
-    // Open both paired collar exterior doors -> Alice walks straight onto ship-b with zero evaBody!
+    // Open both paired collar exterior doors.
     const openCollar = (shipId: string) => {
       const binding = shipPrefabBinding(f.db, shipId);
       const doorDev =
@@ -400,6 +408,30 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
       localX: f.collar.hatch[0] - f.collar.normal[0] * 0.1,
       localY: f.collar.hatch[1] - f.collar.normal[1] * 0.1,
     });
+
+    // Without a passenger grant from Bob, mated-door transit onto ship-b is denied
+    // and Alice stays safely aboard ship-a (never ejected into vacuum) (#268).
+    const deniedCross = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
+      dx: f.collar.normal[0],
+      dy: f.collar.normal[1],
+    });
+    expect(deniedCross).toBe(false);
+    expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
+    expect(f.db.character.id.find("char-a").shipId).toBe("ship-a");
+
+    // Grant Alice passenger access to ship-b -> direct collar walk-through succeeds with real
+    // standingSupport, zero evaBody, and valid constructionPassengerVisit!
+    f.db.constructionPassengerGrant.insert({
+      id: "grant-b-alice",
+      shipId: "ship-b",
+      owner: f.bob,
+      granteeId: "char-a",
+      granteeOwner: f.alice,
+      deckId: "ship-b:deck-0",
+      instanceRevision: 1n,
+      expiresMicros: 50_000_000n,
+      revision: 1n,
+    });
     const crossed = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
       dx: f.collar.normal[0],
       dy: f.collar.normal[1],
@@ -407,6 +439,50 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     expect(crossed).toBe(true);
     expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
     expect(f.db.character.id.find("char-a").shipId).toBe("ship-b");
+    expect(f.db.worldAdmission.characterId.find("char-a").shipId).toBe(
+      "ship-b",
+    );
+    expect(
+      f.db.constructionPassengerVisit.characterId.find("char-a"),
+    ).toMatchObject({
+      characterId: "char-a",
+      shipId: "ship-b",
+      deckId: "ship-b:deck-0",
+      grantId: "grant-b-alice",
+      sourceShipId: "ship-a",
+      sourceDeckId: "ship-a:deck-0",
+      sourceVisitId: "visit-char-a",
+    });
+    expect(
+      acceptedPassengerAccess(ctxA, "char-a", 1_000_000n).readInterior,
+    ).toBe(true);
+    expect(acceptedPassengerAccess(ctxA, "char-a", 1_000_000n).walkDeck).toBe(
+      true,
+    );
+
+    // Walking back through the mated collar returns Alice home to ship-a and clears the visit (#268).
+    const aliceOnB = f.db.character.id.find("char-a");
+    f.db.character.id.update({
+      ...aliceOnB,
+      localX: f.collar.hatch[0] - f.collar.normal[0] * 0.1,
+      localY: f.collar.hatch[1] - f.collar.normal[1] * 0.1,
+    });
+    const returnedHome = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
+      dx: f.collar.normal[0],
+      dy: f.collar.normal[1],
+    });
+    expect(returnedHome).toBe(true);
+    expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
+    expect(f.db.character.id.find("char-a").shipId).toBe("ship-a");
+    expect(f.db.worldAdmission.characterId.find("char-a").shipId).toBe(
+      "ship-a",
+    );
+    expect(
+      f.db.constructionPassengerVisit.characterId.find("char-a"),
+    ).toBeUndefined();
+    expect(f.db.constructionLocation.characterId.find("char-a")?.visitId).toBe(
+      "visit-char-a",
+    );
 
     // Undocking with stale revision fails; valid revision separates ships cleanly.
     expect(() =>
