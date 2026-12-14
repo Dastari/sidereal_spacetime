@@ -33,4 +33,8 @@ export default __t.row({
   parcelCount: __t.u32().name("parcel_count"),
   queueCount: __t.u32().name("queue_count"),
   revision: __t.u64(),
+  effectiveSpeedMps: __t.f64().name("effective_speed_mps"),
+  lastTickMicros: __t.u64().name("last_tick_micros"),
+  sourceContainerId: __t.string().name("source_container_id"),
+  destinationContainerId: __t.string().name("destination_container_id"),
 });

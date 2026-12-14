@@ -321,10 +321,13 @@ import * as cargoContainers from "./cargo-containers";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
+  stationConveyorBinding,
+  stationConveyorParcelItem,
   stationConveyorLaneProjection,
   stationConveyorParcelProjection,
 } from "./station-conveyor-tables";
 import * as stationConveyor from "./station-conveyor";
+import { SHIP_OPERATOR } from "./ship-operator";
 import {
   stationInstance,
   stationRoomPolicy,
@@ -593,6 +596,8 @@ const db = schema({
   salvageExpiryCursor,
   stationConveyorLane,
   stationConveyorReceipt,
+  stationConveyorBinding,
+  stationConveyorParcelItem,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -642,6 +647,20 @@ const alive =
     combatDamage.requireAlive(ctx);
     action(ctx, args);
   };
+/** Wrap an action callable either by the deployment operator or a live standing game character. */
+const operatorOrGameAction = <A>(
+  action: Parameters<typeof auth.gameAction<A>>[0],
+  requireStanding = false,
+) => {
+  const gated = auth.gameAction(alive(action), requireStanding);
+  return (ctx: Parameters<typeof gated>[0], args: A) => {
+    if (ctx.sender.toHexString() === SHIP_OPERATOR) {
+      action(ctx, args);
+      return;
+    }
+    gated(ctx, args);
+  };
+};
 export const ownAppearance = db.view(
   { name: "own_appearance", public: true },
   t.array(appearance.appearanceProjection),
@@ -1053,6 +1072,7 @@ export const stepWorld = db.reducer(
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     shipPower.stepShipPower(ctx);
+    stationConveyor.stepStationConveyorLanesTick(ctx);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     stepSharedWorld(ctx, undefined, {
@@ -2725,7 +2745,29 @@ export const installStationConveyorLane = db.reducer(
     accessY: t.f64(),
     accessZ: t.f64(),
   },
-  auth.gameAction(alive(stationConveyor.installStationConveyorLane), true),
+  operatorOrGameAction(stationConveyor.installStationConveyorLane, true),
+);
+export const bindStationConveyorContainers = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    sourceContainerId: t.string(),
+    destinationContainerId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  operatorOrGameAction(stationConveyor.bindStationConveyorContainers, true),
+);
+export const enqueueInventoryConveyorParcel = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    sourceContainerId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    expectedContainerRevision: t.u64(),
+    expectedItemRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.enqueueInventoryConveyorParcel), true),
 );
 export const enqueueStationConveyorParcel = db.reducer(
   {
@@ -2735,7 +2777,7 @@ export const enqueueStationConveyorParcel = db.reducer(
     definitionId: t.string(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.enqueueStationConveyorParcel), true),
+  stationConveyor.enqueueStationConveyorParcel,
 );
 export const setStationConveyorControl = db.reducer(
   {
@@ -2750,7 +2792,7 @@ export const setStationConveyorControl = db.reducer(
     segmentsJson: t.string(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.setStationConveyorControl), true),
+  operatorOrGameAction(stationConveyor.setStationConveyorControl, true),
 );
 export const stepStationConveyorTick = db.reducer(
   {
@@ -2759,7 +2801,7 @@ export const stepStationConveyorTick = db.reducer(
     dtS: t.f64(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.stepStationConveyorTick), true),
+  stationConveyor.stepStationConveyorTick,
 );
 export const unloadStationConveyorParcel = db.reducer(
   {
