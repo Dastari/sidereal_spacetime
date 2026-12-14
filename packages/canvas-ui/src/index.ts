@@ -738,9 +738,7 @@ export function createGameUI(
                 : state.seated
                   ? state.shipHud?.cruiseActive
                     ? "A / D turn · W / S overrides cruise · X cancels"
-                    : state.steeringStyle === "cursor" && !state.interior
-                      ? "Mouse steers · W/S thrust · A/D override · X cruise"
-                      : "W / S thrust · A / D turn · X cruise · Release to brake"
+                    : "W / S thrust · A / D turn · X cruise · Release to brake"
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · N map · V combat · Esc menu",
