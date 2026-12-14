@@ -1,4 +1,15 @@
-import { ArrowLeft, Dices, Pickaxe, RotateCcw, Undo2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Dices,
+  Pickaxe,
+  RotateCcw,
+  Undo2,
+  Play,
+  Sun,
+  Orbit,
+  Grid2X2,
+  Boxes,
+} from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -7,20 +18,33 @@ import {
   MAX_ASTEROID_CUTS,
   type AsteroidCut,
   type AsteroidMineral,
+  type AsteroidShape,
+  type AsteroidFracture,
 } from "@sidereal/render/asteroid-preview";
 import "./asteroids.css";
 
+const shapes = {
+  boulder: "Craggy rock",
+  cratered: "Impact craters",
+  ridge: "Fractured ridge",
+  binary: "Contact binary",
+  dumbbell: "Dumbbell",
+  arch: "Broken arch",
+};
+const breaks = { intact: "Intact", split: "Split", shatter: "Shatter" };
 const minerals = {
   none: "Bare rock",
   iron: "Iron",
   ice: "Water ice",
   copper: "Copper",
+  crystal: "Amethyst crystals",
 };
 const colors = {
   none: "#8fa1b9",
   iron: "#ff9b4c",
   ice: "#43eaff",
   copper: "#34dbab",
+  crystal: "#d576ff",
 };
 
 export default function AtlasAsteroids({ close }: { close: () => void }) {
@@ -30,13 +54,18 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
   const preview = useRef<ReturnType<typeof createAsteroidPreview> | null>(null);
   const [seed, setSeed] = useState(941);
   const [size, setSize] = useState(48);
-  const [mineral, setMineral] = useState<AsteroidMineral>("iron");
+  const [mineral, setMineral] = useState<AsteroidMineral>("crystal");
+  const [shape, setShape] = useState<AsteroidShape>("boulder");
+  const [fracture, setFracture] = useState<AsteroidFracture>("intact");
+  const [azimuth, setAzimuth] = useState(46);
+  const [field, setField] = useState(false);
   const [cuts, setCuts] = useState<AsteroidCut[]>([]);
   const [diameter, setDiameter] = useState(0.25);
   const [error, setError] = useState(false);
   const body = useMemo(
-    () => buildAsteroid({ seed, resolution: size, mineral, cuts }),
-    [seed, size, mineral, cuts],
+    () =>
+      buildAsteroid({ seed, resolution: size, mineral, shape, fracture, cuts }),
+    [seed, size, mineral, shape, fracture, cuts],
   );
   const state = useRef({ diameter, body, size });
   function intersects(x: number, y: number) {
@@ -78,6 +107,12 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
     };
   }, []);
   useLayoutEffect(() => {
+    preview.current?.field(field, seed);
+  }, [field, seed]);
+  useLayoutEffect(() => {
+    preview.current?.light(azimuth);
+  }, [azimuth]);
+  useLayoutEffect(() => {
     preview.current?.setBody(body);
     const context = map.current!.getContext("2d");
     if (!context) return;
@@ -117,15 +152,33 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
           aria-label="Asteroid preview. Drag to orbit and scroll to zoom. Click the rock to cut."
         />
         <div className="rock-caption">
-          <strong>{width} m</strong> · {minerals[mineral]} · Seed {seed}
+          <strong>{shapes[shape]}</strong> · {width} m · {minerals[mineral]}
         </div>
         {error ? (
           <p role="alert">3D unavailable. Inspect the XY survey below.</p>
         ) : !body.columns ? (
           <p>Fully excavated. Undo a cut or reset the rock.</p>
         ) : null}
+        <div className="rock-angle">
+          <button
+            aria-pressed={field}
+            onClick={() => setField((value) => !value)}
+          >
+            <Boxes size={15} aria-hidden />
+            Rubble
+          </button>
+          <button onClick={() => preview.current?.face(false)}>
+            <Orbit size={15} aria-hidden />
+            Orbit
+          </button>
+          <button onClick={() => preview.current?.face(true)}>
+            <Grid2X2 size={15} aria-hidden />
+            Plan
+          </button>
+        </div>
         <div className="rock-guide">
-          Drag to orbit · Scroll to zoom · Click to cut
+          Drag to orbit · Scroll to zoom ·{" "}
+          {field ? "Click the central body to cut" : "Click to cut"}
         </div>
       </div>
       <aside>
@@ -146,6 +199,21 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
             </button>
           ))}
         </div>
+        <label htmlFor="asteroid-shape">Silhouette</label>
+        <select
+          id="asteroid-shape"
+          value={shape}
+          onChange={(e) => {
+            setShape(e.target.value as AsteroidShape);
+            setCuts([]);
+          }}
+        >
+          {Object.entries(shapes).map(([id, title]) => (
+            <option key={id} value={id}>
+              {title}
+            </option>
+          ))}
+        </select>
         <label htmlFor="asteroid-seed">Shape seed</label>
         <div className="rock-row">
           <input
@@ -177,6 +245,41 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
             </option>
           ))}
         </select>
+        <label htmlFor="asteroid-sun">
+          <span>
+            <Sun size={15} aria-hidden /> Sun angle
+          </span>
+          <output>{azimuth}°</output>
+        </label>
+        <input
+          type="range"
+          min="0"
+          max="360"
+          step="1"
+          id="asteroid-sun"
+          value={azimuth}
+          onChange={(e) => setAzimuth(Number(e.target.value))}
+        />
+        <h2>Fracture test</h2>
+        <div className="rock-row rock-fracture">
+          {Object.entries(breaks).map(([id, title]) => (
+            <button
+              key={id}
+              aria-pressed={fracture === id}
+              onClick={() => setFracture(id as AsteroidFracture)}
+            >
+              {title}
+            </button>
+          ))}
+          <button
+            aria-label="Replay breakup"
+            title="Replay breakup"
+            disabled={body.fragments.length < 2}
+            onClick={() => preview.current?.replay()}
+          >
+            <Play size={15} aria-hidden />
+          </button>
+        </div>
         <h2>XY survey</h2>
         <div className="rock-survey">
           <canvas
@@ -197,6 +300,10 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
             <div>
               <dt>Removed</dt>
               <dd>{body.excavated}</dd>
+            </div>
+            <div>
+              <dt>Fragments</dt>
+              <dd>{body.fragments.length}</dd>
             </div>
             <div>
               <dt>Triangles</dt>
@@ -247,8 +354,8 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
           {cuts.length === MAX_ASTEROID_CUTS
             ? "Cut limit reached. Undo or reset to continue. "
             : ""}
-          Cuts remove whole columns. This preview uses simulated deposits and
-          never changes a live field.
+          Cuts remove whole columns. The survey shows original positions.
+          Deposits and breakup are local to Atlas.
         </p>
       </aside>
     </dialog>,

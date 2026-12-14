@@ -6,6 +6,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
 import { createStaticAsteroidInstances } from "./asteroid-instances";
+import type { RockGeometry } from "./asteroid-crystal";
 import { buildAsteroid } from "./asteroid-voxel";
 
 export function asteroidMaterial(scene: Scene) {
@@ -14,10 +15,7 @@ export function asteroidMaterial(scene: Scene) {
   material.specularPower = 18;
   return material;
 }
-export function asteroidMesh(
-  data: ReturnType<typeof buildAsteroid>,
-  material: StandardMaterial,
-) {
+export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {
   const mesh = setMeshRole(
     new Mesh("voxel-asteroid", material.getScene()),
     "environment",
@@ -58,7 +56,22 @@ export function createAsteroidField(
       const source = new TransformNode("asteroid-source-" + key, scene);
       source.parent = root;
       const mesh = asteroidMesh(
-        buildAsteroid({ seed, resolution }),
+        buildAsteroid({
+          seed,
+          resolution,
+          shape: (
+            [
+              "cratered",
+              "boulder",
+              "binary",
+              "ridge",
+              "boulder",
+              "dumbbell",
+              "cratered",
+              "ridge",
+            ] as const
+          )[seed],
+        }),
         (material ??= asteroidMaterial(scene)),
       );
       mesh.parent = source;
@@ -77,4 +90,44 @@ export function createAsteroidField(
     node.scaling.setAll(body.radius);
     return node;
   };
+}
+
+// Studio context only. Keep the shattering sample and its drift path free
+// of the surrounding field. All centres remain on the same XY plane.
+export function rubbleContacts(seed: number) {
+  let state = seed >>> 0;
+  function random() {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  }
+  const contacts: {
+    id: string;
+    seed: number;
+    x: number;
+    y: number;
+    radius: number;
+    heading: number;
+  }[] = [];
+  for (let i = 0; i < 160 && contacts.length < 43; i++) {
+    const angle = random() * Math.PI * 2;
+    const radius = 0.047 + 0.232 * random() ** 3;
+    const distance = 2.16 + radius + random() * 1.49;
+    const x = Math.cos(angle) * distance,
+      y = Math.sin(angle) * distance;
+    if (
+      contacts.some(
+        (p) => Math.hypot(p.x - x, p.y - y) < radius + p.radius + 0.055,
+      )
+    )
+      continue;
+    contacts.push({
+      id: "debris-" + i,
+      seed: state,
+      x,
+      y,
+      radius,
+      heading: random() * Math.PI * 2,
+    });
+  }
+  return contacts;
 }

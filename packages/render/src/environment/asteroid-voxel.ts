@@ -1,3 +1,13 @@
+import { crystalCluster } from "./asteroid-crystal";
+import {
+  connectedRock,
+  limitFragments,
+  separateRock,
+  type AsteroidFracture,
+} from "./asteroid-fracture";
+export type AsteroidShape =
+  "boulder" | "cratered" | "ridge" | "binary" | "dumbbell" | "arch";
+
 // Coordinates are normalized to the contact radius in the game's XY plane.
 // A missing cell is a through-cut. Height is relief only, never collision data.
 export interface AsteroidCut {
@@ -5,9 +15,11 @@ export interface AsteroidCut {
   y: number;
   radius: number;
 }
-export type AsteroidMineral = "none" | "iron" | "ice" | "copper";
+export type AsteroidMineral = "none" | "iron" | "ice" | "copper" | "crystal";
 export interface AsteroidRecipe {
   seed: number;
+  shape?: AsteroidShape;
+  fracture?: AsteroidFracture;
   resolution: number;
   mineral?: AsteroidMineral;
   cuts?: readonly AsteroidCut[];
@@ -15,8 +27,9 @@ export interface AsteroidRecipe {
 export const MAX_ASTEROID_CUTS = 32;
 type RGB = readonly [number, number, number];
 const seams: Record<Exclude<AsteroidMineral, "none">, RGB> = {
-  iron: [1, 0.57, 0.23],
-  ice: [0.27, 0.94, 1],
+  iron: [1.55, 0.53, 0.043],
+  ice: [0.11, 0.69, 1.52],
+  crystal: [1.01, 0.12, 1.95],
   copper: [0.16, 0.88, 0.64],
 };
 function hash(seed: number, x: number, y: number) {
@@ -43,6 +56,8 @@ export function buildAsteroid({
   seed,
   resolution: n,
   mineral = "none",
+  shape = "boulder",
+  fracture = "intact",
   cuts = [],
 }: AsteroidRecipe) {
   if (
@@ -55,6 +70,8 @@ export function buildAsteroid({
   const unit = 2 / n;
   const low = new Int16Array(n * n),
     high = new Int16Array(n * n);
+  const sectors = fracture === "intact" ? undefined : new Uint8Array(n * n);
+  const pit = new Float32Array(n * n);
   const ore = new Uint8Array(n * n),
     removed = new Uint8Array(n * n);
   const phase = hash(seed, 1, 2) * Math.PI * 2,
@@ -62,7 +79,16 @@ export function buildAsteroid({
     s = Math.sin(phase);
   const flatten = 1.02 + hash(seed, 9, 4) * 0.39;
   const hue = hash(seed, 3, 8);
-  const rock: RGB = [0.44 + hue * 0.11, 0.45 + hue * 0.026, 0.57 - hue * 0.13];
+  const rock: RGB =
+    mineral === "ice"
+      ? [0.69, 0.84, 1.04]
+      : mineral === "iron"
+        ? [0.348, 0.303, 0.398]
+        : mineral === "crystal"
+          ? [0.505, 0.45, 0.551]
+          : [0.44 + hue * 0.11, 0.43 + hue * 0.05, 0.57 - hue * 0.13];
+  const binary = shape === "binary" || shape === "dumbbell";
+  const cratered = shape === "cratered";
   const craters = Array.from({ length: 6 }, (_, i) => {
     const angle = hash(seed, i, 12) * Math.PI * 2,
       d = hash(seed, i, 13) * 0.69;
@@ -72,6 +98,11 @@ export function buildAsteroid({
       r: 0.075 + hash(seed, i, 14) * 0.18,
     };
   });
+  if (cratered) {
+    craters[0] = { x: 0.21, y: -0.22, r: 0.355 };
+    craters[1] = { x: -0.39, y: 0.16, r: 0.21 };
+    craters[2] = { x: 0.28, y: 0.39, r: 0.16 };
+  }
   let columns = 0,
     excavated = 0,
     deposits = 0;
@@ -91,23 +122,66 @@ export function buildAsteroid({
         0.23 * hills +
         0.085 * grit +
         0.075 * Math.cos(3 * Math.atan2(v, u) + phase);
-      const depth = contour * contour - u * u - v * v;
-      if (depth <= 0) continue;
-      if (cuts.some((cut) => Math.hypot(x - cut.x, y - cut.y) <= cut.radius)) {
-        removed[k] = 1;
-        excavated++;
+      const roughness = 0.065 * hills + 0.043 * grit;
+      let depth = contour * contour - u * u - v * v;
+      if (binary) {
+        // An uneven contact pair and a curved, narrow-waisted pair use
+        // different necks. Preserve the neck down to the field's far LOD.
+        const twin = shape === "dumbbell";
+        const a = twin ? 0.55 : 0.329,
+          b = twin ? 0.55 : 0.591;
+        const r = twin ? 0.42 : 0.632,
+          r2 = twin ? 0.409 : 0.389;
+        const t = v - 0.087 * Math.sin(4.4 * u + phase);
+        const lobe = (r + roughness) ** 2 - (u + a) ** 2 - (t - 0.027) ** 2;
+        const bud = (r2 + roughness) ** 2 - (u - b) ** 2 - (t + 0.024) ** 2;
+        const waist = Math.max(twin ? 0.132 : 0.177, unit * 0.99);
+        depth = Math.max(
+          lobe,
+          bud,
+          waist * waist - t * t - (u - (b - a) / 2) ** 2 * 0.076,
+        );
+      } else if (shape === "ridge") {
+        const ridge = v - 0.18 * Math.sin(5 * u + phase);
+        depth =
+          0.49 * (contour ** 2 - u * u) - ridge * ridge * 1.27 + roughness;
+      } else if (shape === "arch") {
+        // A breached annulus gives a recognisable silhouette from orbit.
+        const gap = Math.hypot(u - 0.37, v + 0.03) - 0.54 + roughness;
+        depth = Math.min(depth, gap) * 0.85;
+      } else if (cratered) {
+        depth = 0.785 - u * u - 0.8 * v * v + roughness * 2.2;
       }
-      // Roll off the outer shell before grid clipping so no sheer wall
-      // forms along the edge of the XY contact circle.
-      const h = 0.74 * Math.sqrt(Math.min(depth, 1 - x * x - y * y));
-      let top = h + 0.18 * grit + 0.12 * hills;
+      if (depth <= 0) continue;
+      if (cuts.some((cut) => Math.hypot(x - cut.x, y - cut.y) <= cut.radius))
+        removed[k] = 1;
+      if (sectors) {
+        const fault =
+          u +
+          0.046 * Math.sin(v * 13 + phase) +
+          0.082 * grit -
+          (shape === "binary" ? 0.252 : 0);
+        sectors[k] =
+          (fault > 0 ? 1 : 0) +
+          (fracture === "shatter"
+            ? (v + 0.12 * hills > 0 ? 2 : 0) +
+              (Math.abs(fault) > 0.45 + 0.117 * grit ? 4 : 0)
+            : 0);
+      }
+      const h =
+        (binary ? 0.92 : 0.79) * Math.sqrt(Math.min(depth, 1 - x * x - y * y));
+      // Short ledges break up the regular staircase on steep slopes.
+      const ledge = noise(seed + 24, x * 18, y * 18);
+      let top = h + 0.19 * grit + 0.14 * hills + 0.096 * ledge;
       for (const crater of craters) {
         const d = Math.hypot(x - crater.x, y - crater.y) / crater.r;
-        if (d < 1.24)
-          top +=
-            crater.r *
-            (0.21 * Math.max(0, 1 - Math.abs(d - 1) * 4) -
-              0.95 * Math.max(0, 1 - d * d));
+        if (d >= 1.24) continue;
+        const depression = Math.max(0, 1 - d * d);
+        pit[k] = Math.max(pit[k], depression);
+        top +=
+          crater.r *
+          (0.31 * Math.max(0, 1 - Math.abs(d - 1) * 4) -
+            (cratered ? 1.2 : 0.75) * depression);
       }
       high[k] = Math.max(1, Math.round(top / unit));
       low[k] = -Math.max(
@@ -116,20 +190,24 @@ export function buildAsteroid({
       );
       // Keep the intact rim until after erosion. A fresh cut must not
       // change the height or ore content of surviving columns.
-      if (removed[k]) continue;
-      columns++;
+
       if (mineral !== "none") {
         const distance =
           v +
           0.23 * Math.sin(4.7 * u + phase) +
           0.25 * noise(seed + 3, 4 * u, 4 * v);
         const branch = distance - 0.49 * Math.sin(2.95 * u - 0.3);
+        const width = mineral === "iron" ? 0.034 : 0.092;
+        const pocket =
+          mineral === "ice" && noise(seed + 15, 3 * u, 3 * v) > 0.263;
         if (
-          Math.abs(distance) < 0.092 + 0.08 * grit ||
-          (u > 0.08 && Math.abs(branch) < 0.058)
+          Math.abs(distance) < width + 0.08 * grit ||
+          (u > 0.08 && Math.abs(branch) < 0.058) ||
+          pocket
         ) {
           ore[k] = 1;
-          deposits++;
+          if (mineral === "iron")
+            high[k] = Math.max(1, high[k] - Math.ceil(0.037 * n));
         }
       }
     }
@@ -154,7 +232,38 @@ export function buildAsteroid({
       );
     }
   }
-  for (let k = 0; k < removed.length; k++) if (removed[k]) high[k] = low[k] = 0;
+  // Reject stray specks from the sampling step before applying damage.
+  // The occupancy and seam are then immutable for all surviving columns.
+  const base = connectedRock(high, low);
+  for (const p of base.pieces.slice(1))
+    for (const k of p.cells) removed[k] = high[k] = low[k] = ore[k] = 0;
+  const crystals: number[] = [];
+  for (let k = 0; k < high.length; k++) {
+    if (!high[k]) continue;
+    if (mineral === "crystal" && ore[k] && high[k] > n * 0.09) crystals.push(k);
+    if (removed[k]) {
+      excavated++;
+      high[k] = low[k] = ore[k] = 0;
+      continue;
+    }
+    columns++;
+    deposits += ore[k];
+  }
+  const nodes = new Set<number>();
+  const distance2 = (a: number, b: number) =>
+    ((a % n) - (b % n)) ** 2 + (Math.floor(a / n) - Math.floor(b / n)) ** 2;
+  crystals.sort((a, b) => hash(seed, a, 35) - hash(seed, b, 35));
+  for (const k of crystals) {
+    if (nodes.size === 7) break;
+    if (![...nodes].some((j) => distance2(j, k) < (n * 0.116) ** 2))
+      nodes.add(k);
+  }
+  const { ids, pieces } =
+    sectors || excavated
+      ? connectedRock(high, low, sectors)
+      : { ids: base.ids, pieces: base.pieces.slice(0, 1) };
+  limitFragments(pieces);
+  separateRock(pieces);
   const positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
@@ -194,18 +303,30 @@ export function buildAsteroid({
     [0, 1],
     [0, -1],
   ];
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const k = j * n + i;
-      if (!high[k]) continue;
+  const fragments = pieces.map((piece) => {
+    const first = positions.length / 3,
+      indexStart = indices.length;
+    for (const k of piece.cells) {
+      const i = k % n,
+        j = Math.floor(k / n);
       const x = (i + 0.5) * unit - 1,
         z = 1 - (j + 0.5) * unit;
       const vein = ore[k] && mineral !== "none" ? seams[mineral] : null;
       const fleck = hash(seed + 9, i, j),
         band = noise(seed + 10, x * 4, z * 4);
-      const shade = 0.99 + band * 0.78 + (fleck - 0.5) * 0.35;
+      const craterShadow = 1 - pit[k] * (cratered ? 0.82 : 0.56);
+      const shade = (1.02 + band * 0.72 + (fleck - 0.5) * 0.42) * craterShadow;
+      const warm = ore[k + 1] + ore[k - 1] + ore[k + n] + ore[k - n];
+      const basalt: RGB =
+        warm && mineral === "iron"
+          ? [rock[0] + 0.125 * warm, rock[1], rock[2]]
+          : rock;
       // Most veins surface in short runs, leaving parts of the seam buried.
-      const outcrop = vein && noise(seed + 8, x * 4, z * 4) > -0.12;
+      const outcrop =
+        vein &&
+        (mineral === "ice" ||
+          noise(seed + 8, x * 4, z * 4) >
+            (mineral === "crystal" ? 0.095 : -0.12));
       const veinTop = outcrop
         ? high[k]
         : Math.max(1, Math.floor(high[k] * 0.45));
@@ -222,6 +343,17 @@ export function buildAsteroid({
           brightness: number,
         ) => {
           if (hi <= lo) return;
+          // A fresh fracture exposes dark internal layers. Keep the outer
+          // skin compact and split only tall, newly exposed sections.
+          const cutFace =
+            removed[neighbor] || (high[neighbor] && ids[k] !== ids[neighbor]);
+          if (cutFace && hi - lo > 4) {
+            const split = Math.round((lo + hi) / 2);
+            const strata = noise(seed + 47, (i + j) * 0.34, split * 0.48);
+            side(lo, split, material, brightness * (0.84 + strata * 0.51));
+            side(split, hi, material, brightness * (1 - strata * 0.47));
+            return;
+          }
           quad(
             x + (dx * unit) / 2,
             ((lo + hi) * unit) / 2,
@@ -251,7 +383,7 @@ export function buildAsteroid({
             side(veinTop, hi, rock, value);
           }
         };
-        if (!high[neighbor]) {
+        if (!high[neighbor] || ids[k] !== ids[neighbor]) {
           surface(low[k], high[k]);
         } else {
           if (high[neighbor] > high[k]) occlusion *= 0.76;
@@ -268,13 +400,32 @@ export function buildAsteroid({
         1,
         0,
         unit / 2,
-        outcrop ? vein : rock,
-        Math.max(0.5, occlusion) * (outcrop ? 0.93 + 0.27 * fleck : shade),
-        0.96,
+        outcrop ? vein : basalt,
+        outcrop ? 0.99 + 0.44 * fleck : Math.max(0.4, occlusion) * shade,
+        outcrop ? 0.71 : 0.92,
       );
       quad(x, low[k] * unit, z, 0, -1, 0, unit / 2, rock, shade, 0.96);
+      if (nodes.has(k)) {
+        crystalCluster(
+          { positions, normals, colors, indices },
+          x,
+          high[k] * unit,
+          z,
+          0.17 + 0.244 * fleck,
+          fleck,
+        );
+      }
     }
+    return {
+      ...piece,
+      first,
+      count: positions.length / 3 - first,
+      indexStart,
+      indexCount: indices.length - indexStart,
+    };
+  });
   return {
+    fragments,
     positions,
     normals,
     indices,

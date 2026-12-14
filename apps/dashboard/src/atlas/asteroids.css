@@ -186,3 +186,41 @@
     font-size: 13px;
   }
 }
+.atlas-asteroids .rock-stage .rock-angle {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  left: auto;
+  top: 16px;
+  right: 16px;
+  padding: 0;
+  border: 0;
+}
+.atlas-asteroids .rock-angle button {
+  font-size: 14px;
+  padding: 6px 9px;
+}
+.atlas-asteroids .rock-fracture {
+  gap: 5px;
+}
+.atlas-asteroids .rock-fracture button {
+  padding: 9px 6px;
+}
+.atlas-asteroids .rock-fracture button:last-child {
+  width: 42px;
+  flex-shrink: 0;
+}
+.atlas-asteroids label span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.atlas-asteroids aside input[type="range"] {
+  margin: 3px 0;
+}
+@media (max-width: 910px) {
+  .atlas-asteroids .rock-stage .rock-angle {
+    top: 54px;
+    right: 10px;
+  }
+}

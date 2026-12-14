@@ -9,6 +9,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import {
   createAsteroidField,
+  rubbleContacts,
   asteroidMesh,
   asteroidMaterial,
 } from "./asteroid-field";
@@ -117,4 +118,20 @@ test("live environment keeps XY contact transforms and switches LOD only on visu
   environment.dispose();
   scene.dispose();
   engine.dispose();
+});
+
+test("studio rubble is seeded, separated and outside the fragment envelope", () => {
+  const field = rubbleContacts(941);
+  expect(field).toEqual(rubbleContacts(941));
+  expect(field).not.toEqual(rubbleContacts(942));
+  expect(field.length).toBe(43);
+  for (const [i, body] of field.entries()) {
+    expect(Math.hypot(body.x, body.y) - body.radius).toBeGreaterThanOrEqual(
+      2.16,
+    );
+    for (const p of field.slice(i + 1)) {
+      if (Math.hypot(p.x - body.x, p.y - body.y) < p.radius + body.radius)
+        throw Error("Overlapping rubble");
+    }
+  }
 });
