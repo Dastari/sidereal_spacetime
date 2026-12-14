@@ -45,6 +45,7 @@ import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BeginAuthoredFlightReviewReducer from "./begin_authored_flight_review_reducer";
 import BeginConstructionTraversalReducer from "./begin_construction_traversal_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
+import BindStationConveyorContainersReducer from "./bind_station_conveyor_containers_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
@@ -64,6 +65,7 @@ import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "./edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
 import EngageTractorBeamReducer from "./engage_tractor_beam_reducer";
+import EnqueueInventoryConveyorParcelReducer from "./enqueue_inventory_conveyor_parcel_reducer";
 import EnqueueStationConveyorParcelReducer from "./enqueue_station_conveyor_parcel_reducer";
 import EnterAuthoredPilotReducer from "./enter_authored_pilot_reducer";
 import EnterConstructionReviewReducer from "./enter_construction_review_reducer";
@@ -983,6 +985,7 @@ const reducersSchema = __reducers(
   __reducerSchema("begin_authored_flight_review", BeginAuthoredFlightReviewReducer),
   __reducerSchema("begin_construction_traversal", BeginConstructionTraversalReducer),
   __reducerSchema("bind_game_session", BindGameSessionReducer),
+  __reducerSchema("bind_station_conveyor_containers", BindStationConveyorContainersReducer),
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
@@ -1002,6 +1005,7 @@ const reducersSchema = __reducers(
   __reducerSchema("edit_ship_service_feedthrough", EditShipServiceFeedthroughReducer),
   __reducerSchema("edit_ship_service_route", EditShipServiceRouteReducer),
   __reducerSchema("engage_tractor_beam", EngageTractorBeamReducer),
+  __reducerSchema("enqueue_inventory_conveyor_parcel", EnqueueInventoryConveyorParcelReducer),
   __reducerSchema("enqueue_station_conveyor_parcel", EnqueueStationConveyorParcelReducer),
   __reducerSchema("enter_authored_pilot", EnterAuthoredPilotReducer),
   __reducerSchema("enter_construction_review", EnterConstructionReviewReducer),

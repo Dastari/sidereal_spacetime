@@ -21,4 +21,7 @@ export default __t.row({
   queued: __t.bool(),
   queueIndex: __t.i32().name("queue_index"),
   revision: __t.u64(),
+  itemId: __t.string().name("item_id"),
+  lastTickMicros: __t.u64().name("last_tick_micros"),
+  effectiveSpeedMps: __t.f64().name("effective_speed_mps"),
 });

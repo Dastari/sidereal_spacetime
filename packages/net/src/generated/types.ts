@@ -2949,6 +2949,18 @@ export const StationContainerPolicyStatus = __t.object("StationContainerPolicySt
 });
 export type StationContainerPolicyStatus = __Infer<typeof StationContainerPolicyStatus>;
 
+export const StationConveyorBinding = __t.object("StationConveyorBinding", {
+  laneKey: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
+  transitContainerId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationConveyorBinding = __Infer<typeof StationConveyorBinding>;
+
 export const StationConveyorLane = __t.object("StationConveyorLane", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -3002,8 +3014,25 @@ export const StationConveyorLaneStatus = __t.object("StationConveyorLaneStatus",
   parcelCount: __t.u32(),
   queueCount: __t.u32(),
   revision: __t.u64(),
+  effectiveSpeedMps: __t.f64(),
+  lastTickMicros: __t.u64(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
 });
 export type StationConveyorLaneStatus = __Infer<typeof StationConveyorLaneStatus>;
+
+export const StationConveyorParcelItem = __t.object("StationConveyorParcelItem", {
+  id: __t.string(),
+  laneKey: __t.string(),
+  instanceId: __t.string(),
+  parcelId: __t.string(),
+  itemId: __t.string(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
+  ownerCharacterId: __t.string(),
+  enqueuedMicros: __t.u64(),
+});
+export type StationConveyorParcelItem = __Infer<typeof StationConveyorParcelItem>;
 
 export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStatus", {
   id: __t.string(),
@@ -3016,6 +3045,9 @@ export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStat
   queued: __t.bool(),
   queueIndex: __t.i32(),
   revision: __t.u64(),
+  itemId: __t.string(),
+  lastTickMicros: __t.u64(),
+  effectiveSpeedMps: __t.f64(),
 });
 export type StationConveyorParcelStatus = __Infer<typeof StationConveyorParcelStatus>;
 
