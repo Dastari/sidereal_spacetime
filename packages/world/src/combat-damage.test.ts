@@ -25,6 +25,7 @@ import {
   applyShotDamage,
   characterTargets,
   componentDamageView,
+  damageCharacter,
   damageComponent,
   isDead,
   requireAlive,
@@ -40,7 +41,9 @@ import { consumeFlightDamage } from "./construction-flight-availability";
 // Frozen Wren r2 document (catalogue @1), so later Wren layout revisions do not move these ids.
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 import {
+  characterArmorMitigation,
   CHARACTER_MAX_HEALTH,
+  mitigateCharacterDamage,
   RESPAWN_MICROS,
 } from "@sidereal/sim/combat-damage";
 import { lifecycleEvents, lifecycleTestTables } from "./lifecycle-test-tables";
@@ -724,4 +727,162 @@ test("lifecycle: one event per applied hit, the killing hit is the death, respaw
     db.objectLifecycle.objectId.find("wren|mount:core").definitionRef,
   ).toBe("ship-components-v1@1/computer-core.sm");
   expect(db.lifecycleOutbox.id.find(0).rejectedEvents).toBe(0n);
+});
+
+test("equipped Tier 2 armor mitigates combat shot damage identically to pure sim rules", () => {
+  const { db, ctx } = fixture();
+  const shooter = db.character.id.find("pilot");
+  const t2Slots = [
+    "chest",
+    "shoulders",
+    "gloves",
+    "belt",
+    "legs",
+    "boots",
+  ] as const;
+  for (const slot of t2Slots) {
+    db.inventoryItem.insert({
+      id: `armor-${slot}`,
+      characterId: "mate",
+      containerId: "equip-mate",
+      definitionId: `wardrobe-t2-${slot}`,
+      equipmentSlot: slot,
+      revision: 1n,
+    });
+  }
+  const { mitigation } = characterArmorMitigation(
+    t2Slots.map((slot) => ({
+      definitionId: `wardrobe-t2-${slot}`,
+      equipmentSlot: slot,
+    })),
+  );
+  expect(mitigation).toBe(0.4375);
+
+  const rawDamage = 20;
+  const expectedDamage = mitigateCharacterDamage(rawDamage, mitigation);
+  expect(expectedDamage).toBe(11.25);
+
+  const hit = applyShotDamage(
+    ctx,
+    shooter,
+    { kind: "character", targetId: "mate" },
+    rawDamage,
+    { causationId: "pilot:armor-shot-1", actorId: "pilot" },
+  );
+  expect(hit.damage).toBe(expectedDamage);
+  expect(db.characterVitals.characterId.find("mate")).toMatchObject({
+    health: CHARACTER_MAX_HEALTH - expectedDamage,
+    lastHitDamage: expectedDamage,
+    hitSequence: 1n,
+  });
+  const events = lifecycleEvents(db);
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    objectId: "mate",
+    kind: "combat.after_damage",
+    payload: {
+      damage: expectedDamage,
+      rawDamage,
+      mitigation,
+      health: CHARACTER_MAX_HEALTH - expectedDamage,
+    },
+  });
+});
+
+test("unequipped carried armor and ordinary uniforms/RP eyewear grant zero combat mitigation", () => {
+  const { db, ctx } = fixture();
+  const shooter = db.character.id.find("pilot");
+  // Carried unequipped T2 chest plate + mismatched slot T2 legs + ordinary uniform + RP goggles + backpack.
+  db.inventoryItem.insert({
+    id: "loose-chest",
+    characterId: "mate",
+    containerId: "pack-mate",
+    definitionId: "wardrobe-t2-chest",
+    equipmentSlot: "",
+    revision: 1n,
+  });
+  db.inventoryItem.insert({
+    id: "wrong-slot-legs",
+    characterId: "mate",
+    containerId: "equip-mate",
+    definitionId: "wardrobe-t2-legs",
+    equipmentSlot: "chest",
+    revision: 1n,
+  });
+  db.inventoryItem.insert({
+    id: "uniform",
+    characterId: "mate",
+    containerId: "equip-mate",
+    definitionId: "wardrobe-uniform-command",
+    equipmentSlot: "uniform",
+    revision: 1n,
+  });
+  db.inventoryItem.insert({
+    id: "rp-goggles",
+    characterId: "mate",
+    containerId: "equip-mate",
+    definitionId: "wardrobe-study-goggles_blue",
+    equipmentSlot: "helmet",
+    revision: 1n,
+  });
+  db.inventoryItem.insert({
+    id: "pack",
+    characterId: "mate",
+    containerId: "equip-mate",
+    definitionId: "field-pack",
+    equipmentSlot: "back",
+    revision: 1n,
+  });
+
+  const hit = applyShotDamage(
+    ctx,
+    shooter,
+    { kind: "character", targetId: "mate" },
+    20,
+  );
+  expect(hit.damage).toBe(20);
+  expect(db.characterVitals.characterId.find("mate").health).toBe(80);
+  expect(lifecycleEvents(db)[0]?.payload).toMatchObject({
+    damage: 20,
+    rawDamage: 20,
+    mitigation: 0,
+    health: 80,
+  });
+});
+
+test("bypassArmor applies full unmitigated damage even to a fully armored character", () => {
+  const { db, ctx } = fixture();
+  for (const slot of [
+    "chest",
+    "shoulders",
+    "gloves",
+    "belt",
+    "legs",
+    "boots",
+    "helmet",
+  ] as const) {
+    db.inventoryItem.insert({
+      id: `marine-${slot}`,
+      characterId: "mate",
+      containerId: "equip-mate",
+      definitionId: `crew-marine-${slot}`,
+      equipmentSlot: slot,
+      revision: 1n,
+    });
+  }
+  const hit = damageCharacter(
+    ctx,
+    "mate",
+    25,
+    { causationId: "eva-exposure:vacuum:mate@1" },
+    { bypassArmor: true },
+  );
+  expect(hit.damage).toBe(25);
+  expect(db.characterVitals.characterId.find("mate").health).toBe(75);
+  expect(lifecycleEvents(db)[0]?.payload).toMatchObject({
+    damage: 25,
+    rawDamage: 25,
+    mitigation: 0,
+    health: 75,
+  });
 });

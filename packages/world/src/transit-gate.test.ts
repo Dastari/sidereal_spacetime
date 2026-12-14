@@ -1,0 +1,1276 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Identity } from "spacetimedb";
+
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("./auth", () => ({
+  requireGame: (ctx: { live?: boolean }) => {
+    if (ctx.live === false) throw Error("Active game authentication required");
+  },
+  canReadGame: (ctx: { live?: boolean }) => ctx.live !== false,
+}));
+vi.mock("./combat", () => ({ clearAim: vi.fn() }));
+
+let mockConstructionPilotAllowed = true;
+vi.mock("./construction-pilot-authority", () => ({
+  canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
+}));
+
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { prefabEvaModel } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import {
+  DEFAULT_JUMP_GATE_SPEC,
+  DEFAULT_LINEAR_ACCELERATOR_SPEC,
+  createDefaultTransitStructureSpec,
+  sampleTransitTimeline,
+  type TransitGateState,
+} from "@sidereal/sim/transit-gate";
+import { SHIP_OPERATOR } from "./ship-operator";
+import {
+  MAX_TRANSIT_GATES_PER_TICK,
+  TRANSIT_EXIT_SPEED_MPS,
+  cancelShipTransit,
+  isShipLockedInTransit,
+  registerTransitGate,
+  requestShipTransit,
+  setTransitGateService,
+  stepTransitGatesTick,
+  visibleTransitGates,
+} from "./transit-gate";
+
+type Row = Record<string, any>;
+
+function mockTable(
+  primary = "id",
+  indexes: Record<string, string | readonly string[]> = {},
+) {
+  const rows: Row[] = [];
+  const table: any = {
+    rows,
+    iter: () => rows.values(),
+    count: () => BigInt(rows.length),
+    insert: (r: Row) => {
+      if (rows.some((x) => x[primary] === r[primary])) {
+        throw Error(`duplicate ${primary}: ${String(r[primary])}`);
+      }
+      rows.push({ ...r });
+      return r;
+    },
+  };
+  table[primary] = {
+    find: (v: any) =>
+      rows.find(
+        (r) =>
+          r[primary] === v ||
+          (r[primary]?.isEqual && r[primary].isEqual(v)) ||
+          (r[primary]?.toHexString &&
+            v?.toHexString &&
+            r[primary].toHexString() === v.toHexString()),
+      ),
+    update: (r: Row) => {
+      const i = rows.findIndex((x) => x[primary] === r[primary]);
+      if (i < 0) throw Error(`missing ${primary}: ${String(r[primary])}`);
+      rows[i] = { ...r };
+    },
+    delete: (v: any) => {
+      const i = rows.findIndex((x) => x[primary] === v);
+      if (i >= 0) rows.splice(i, 1);
+    },
+  };
+  for (const [name, col] of Object.entries(indexes)) {
+    const match = (r: Row, v: any) => {
+      if (Array.isArray(col)) {
+        return col.every((c, idx) => String(r[c]) === String(v[idx]));
+      }
+      return (
+        r[col as string]?.isEqual?.(v) ||
+        (r[col as string]?.toHexString &&
+          v?.toHexString &&
+          r[col as string].toHexString() === v.toHexString()) ||
+        String(r[col as string]) === String(v)
+      );
+    };
+    table[name] = {
+      filter: (v: any) => rows.filter((r) => match(r, v)),
+      find: (v: any) => rows.find((r) => match(r, v)),
+    };
+  }
+  return table;
+}
+
+function makeFixture() {
+  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const catalog = defaultPrefabComponentCatalog();
+  const wrenDocJson = JSON.stringify(prefabConstructionDocument(wren, catalog));
+  const wrenEva = prefabEvaModel(wren, catalog);
+
+  const operatorId = Identity.fromString(SHIP_OPERATOR);
+  const pilotOwner = Identity.fromString("1".repeat(64));
+  const passengerOwner = Identity.fromString("2".repeat(64));
+  const observerOwner = Identity.fromString("3".repeat(64));
+  const remoteOwner = Identity.fromString("4".repeat(64));
+
+  const db: any = {
+    worldSystem: mockTable("id"),
+    character: mockTable("id", { by_owner: "owner", by_ship: "shipId" }),
+    ship: mockTable("id", { by_owner: "owner" }),
+    station: mockTable("id", { shipId: "shipId" }),
+    input: mockTable("characterId"),
+    combatAim: mockTable("characterId"),
+    actuatorOutput: mockTable("id", { by_ship: "shipId" }),
+    shipWorldMotion: mockTable("shipId", { by_system: "systemId" }),
+    worldAdmission: mockTable("characterId", {
+      by_owner: "owner",
+      by_system: "systemId",
+    }),
+    constructionInstance: mockTable("id"),
+    constructionLocation: mockTable("characterId", {
+      by_instance: "instanceId",
+    }),
+    constructionFlightBinding: mockTable("shipId"),
+    constructionPassengerVisit: mockTable("characterId"),
+    constructionStairWalk: mockTable("characterId"),
+    constructionTraversal: mockTable("characterId"),
+    stationVisitorAdmission: mockTable("characterId"),
+    evaBody: mockTable("characterId"),
+    characterVitals: mockTable("characterId"),
+    retiredIdentity: mockTable("source"),
+    shipDockingLink: mockTable("id", {
+      by_ship_a: "shipAId",
+      by_ship_b: "shipBId",
+      by_system: "systemId",
+    }),
+    objectLifecycle: mockTable("objectId"),
+    lifecycleEvent: mockTable("eventId"),
+    lifecycleOutbox: mockTable("id"),
+    lifecycleCursor: mockTable("consumerId"),
+    transitGateStructure: mockTable("gateId", { by_system: "systemId" }),
+    transitGateState: mockTable("gateId", {
+      by_system: "systemId",
+      by_active_ship: "activeShipId",
+    }),
+    transitGateReceipt: mockTable("key", { by_actor: "actorId" }),
+  };
+
+  // Seed two star systems: sys-alpha and sys-beta.
+  db.worldSystem.insert({
+    id: "sys-alpha",
+    seedRevision: 1n,
+    seedSha256: "a".repeat(64),
+    migrationRevision: 1n,
+    lastSimulationTick: 10n,
+  });
+  db.worldSystem.insert({
+    id: "sys-beta",
+    seedRevision: 1n,
+    seedSha256: "b".repeat(64),
+    migrationRevision: 1n,
+    lastSimulationTick: 25n,
+  });
+
+  // Ship 1: pilot's Wren prefab ship in sys-alpha positioned cleanly at (1000, 2000), heading 0.
+  const cell1 = spatialCell({ x: 1000, y: 2000 });
+  db.ship.insert({
+    id: "ship-1",
+    owner: pilotOwner,
+    name: "Wren One",
+    revision: 1n,
+    x: 1000,
+    y: 2000,
+    vx: 0,
+    vy: 5,
+    heading: 0,
+    omega: 0,
+    massKg: 25_000,
+    thrustN: 100_000,
+    turnAcceleration: 1,
+    tick: 10n,
+  });
+  db.constructionInstance.insert({
+    id: "ship-1",
+    revision: 1n,
+    documentJson: wrenDocJson,
+  });
+  db.shipWorldMotion.insert({
+    shipId: "ship-1",
+    systemId: "sys-alpha",
+    x: 1000,
+    y: 2000,
+    vx: 0,
+    vy: 5,
+    heading: 0,
+    omega: 0,
+    serverTick: 10n,
+    cellX: BigInt(cell1.cellX),
+    cellY: BigInt(cell1.cellY),
+  });
+  db.station.insert({
+    id: "helm-1",
+    shipId: "ship-1",
+    occupantId: "char-pilot",
+    localX: 0,
+    localY: 0,
+    operational: true,
+  });
+
+  // Pilot character aboard ship-1.
+  db.character.insert({
+    id: "char-pilot",
+    owner: pilotOwner,
+    name: "Captain Ada",
+    shipId: "ship-1",
+    localX: 0,
+    localY: 0,
+    connected: true,
+    sprinting: false,
+  });
+  db.worldAdmission.insert({
+    characterId: "char-pilot",
+    owner: pilotOwner,
+    shipId: "ship-1",
+    systemId: "sys-alpha",
+    revision: 1n,
+  });
+  db.constructionLocation.insert({
+    characterId: "char-pilot",
+    instanceId: "ship-1",
+    deckId: "deck-0",
+    visitId: "visit-pilot",
+    revision: 1n,
+  });
+  db.input.insert({
+    characterId: "char-pilot",
+    sequence: 1n,
+    throttle: 0.8,
+    turn: 0.4,
+    dx: 0,
+    dy: 0,
+    updatedMicros: 1_000_000n,
+    sprint: false,
+  });
+  db.actuatorOutput.insert({
+    id: "ship-1:main-0",
+    shipId: "ship-1",
+    actuatorId: "main-0",
+    throttle: 0.8,
+    tick: 10n,
+  });
+
+  // Admitted passenger aboard ship-1.
+  db.character.insert({
+    id: "char-passenger",
+    owner: passengerOwner,
+    name: "Passenger Bea",
+    shipId: "ship-1",
+    localX: 1,
+    localY: 0,
+    connected: true,
+    sprinting: false,
+  });
+  db.worldAdmission.insert({
+    characterId: "char-passenger",
+    owner: passengerOwner,
+    shipId: "ship-1",
+    systemId: "sys-alpha",
+    revision: 3n,
+  });
+  db.constructionLocation.insert({
+    characterId: "char-passenger",
+    instanceId: "ship-1",
+    deckId: "deck-0",
+    visitId: "visit-passenger",
+    revision: 1n,
+  });
+  db.constructionPassengerVisit.insert({
+    characterId: "char-passenger",
+    owner: passengerOwner,
+    shipId: "ship-1",
+    deckId: "deck-0",
+    grantId: "grant-1",
+    grantRevision: 1n,
+    visitId: "visit-passenger",
+    admissionRevision: 3n,
+    revision: 1n,
+  });
+
+  // External observer aboard ship-2 in sys-alpha.
+  const cell2 = spatialCell({ x: 1150, y: 2050 });
+  db.ship.insert({
+    id: "ship-2",
+    owner: observerOwner,
+    name: "Observer Craft",
+    revision: 1n,
+    x: 1150,
+    y: 2050,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    massKg: 20_000,
+    thrustN: 80_000,
+    turnAcceleration: 1,
+    tick: 10n,
+  });
+  db.shipWorldMotion.insert({
+    shipId: "ship-2",
+    systemId: "sys-alpha",
+    x: 1150,
+    y: 2050,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    serverTick: 10n,
+    cellX: BigInt(cell2.cellX),
+    cellY: BigInt(cell2.cellY),
+  });
+  db.character.insert({
+    id: "char-observer",
+    owner: observerOwner,
+    name: "Watcher Cy",
+    shipId: "ship-2",
+    localX: 0,
+    localY: 0,
+    connected: true,
+    sprinting: false,
+  });
+  db.worldAdmission.insert({
+    characterId: "char-observer",
+    owner: observerOwner,
+    shipId: "ship-2",
+    systemId: "sys-alpha",
+    revision: 1n,
+  });
+  db.constructionLocation.insert({
+    characterId: "char-observer",
+    instanceId: "ship-2",
+    deckId: "deck-0",
+    visitId: "visit-obs",
+    revision: 1n,
+  });
+
+  // Remote observer in sys-beta.
+  const cell3 = spatialCell({ x: 0, y: 0 });
+  db.shipWorldMotion.insert({
+    shipId: "ship-3",
+    systemId: "sys-beta",
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    serverTick: 25n,
+    cellX: BigInt(cell3.cellX),
+    cellY: BigInt(cell3.cellY),
+  });
+  db.character.insert({
+    id: "char-remote",
+    owner: remoteOwner,
+    name: "Remote Dex",
+    shipId: "ship-3",
+    localX: 0,
+    localY: 0,
+    connected: true,
+    sprinting: false,
+  });
+  db.worldAdmission.insert({
+    characterId: "char-remote",
+    owner: remoteOwner,
+    shipId: "ship-3",
+    systemId: "sys-beta",
+    revision: 1n,
+  });
+
+  let nowMicros = 10_000_000n;
+  const ctxFor = (sender: Identity): any => ({
+    sender,
+    db,
+    timestamp: { microsSinceUnixEpoch: nowMicros },
+  });
+  const advanceMicros = (delta: bigint) => {
+    nowMicros += delta;
+  };
+  const setNowMicros = (value: bigint) => {
+    nowMicros = value;
+  };
+  const getNowMicros = () => nowMicros;
+
+  return {
+    db,
+    wrenEva,
+    operatorId,
+    pilotOwner,
+    passengerOwner,
+    observerOwner,
+    remoteOwner,
+    ctxFor,
+    advanceMicros,
+    setNowMicros,
+    getNowMicros,
+  };
+}
+
+function registerDefaultJumpGate(
+  f: ReturnType<typeof makeFixture>,
+  overrides: Partial<Parameters<typeof registerTransitGate>[1]> = {},
+) {
+  registerTransitGate(f.ctxFor(f.operatorId), {
+    operationId: "op-reg-jg-1",
+    gateId: "gate-alpha-beta",
+    systemId: "sys-alpha",
+    name: "Alpha-Beta Jump Gate",
+    x: 1000,
+    y: 2050,
+    heading: 0,
+    specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
+    destinationSystemId: "sys-beta",
+    destinationGateId: "gate-beta-alpha",
+    destinationX: -5000,
+    destinationY: 3200,
+    destinationHeading: Math.PI / 2,
+    powerAvailableMW: 50,
+    powered: true,
+    expectedRevision: 0n,
+    ...overrides,
+  });
+}
+
+describe("modular jump gates & linear accelerators server authority (#248)", () => {
+  beforeEach(() => {
+    mockConstructionPilotAllowed = true;
+  });
+
+  it("enforces operator-only registration, spec validation, system existence, CAS, and idempotency", () => {
+    const f = makeFixture();
+
+    // Non-operator is rejected.
+    expect(() =>
+      registerTransitGate(f.ctxFor(f.pilotOwner), {
+        operationId: "op-bad-actor",
+        gateId: "gate-1",
+        systemId: "sys-alpha",
+        name: "Unauthorized Gate",
+        x: 0,
+        y: 0,
+        heading: 0,
+        specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
+        destinationSystemId: "sys-beta",
+        destinationGateId: "gate-2",
+        destinationX: 0,
+        destinationY: 0,
+        destinationHeading: 0,
+        powerAvailableMW: 50,
+        powered: true,
+        expectedRevision: 0n,
+      }),
+    ).toThrow(/Deployment operator required/i);
+
+    // Invalid spec is rejected.
+    expect(() =>
+      registerDefaultJumpGate(f, {
+        operationId: "op-bad-spec",
+        specJson: JSON.stringify({
+          ...DEFAULT_LINEAR_ACCELERATOR_SPEC,
+          railSegmentCount: 1, // below minRailSegmentCount (4)
+        }),
+      }),
+    ).toThrow(/invalid_rail_segment_count/i);
+
+    // Unknown origin or destination star system is rejected.
+    expect(() =>
+      registerDefaultJumpGate(f, {
+        operationId: "op-bad-sys",
+        destinationSystemId: "sys-nonexistent",
+      }),
+    ).toThrow(/Unknown destination star system/i);
+
+    // Valid jump_gate registration initializes standby state at revision 1.
+    registerDefaultJumpGate(f);
+    const structure = f.db.transitGateStructure.gateId.find("gate-alpha-beta");
+    const state = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(structure.kind).toBe("jump_gate");
+    expect(structure.revision).toBe(1n);
+    expect(state.phase).toBe("standby");
+    expect(state.sequenceId).toBe(0n);
+    expect(state.revision).toBe(1n);
+
+    // Exact operationId replay is idempotent.
+    registerDefaultJumpGate(f);
+    expect(
+      f.db.transitGateStructure.gateId.find("gate-alpha-beta").revision,
+    ).toBe(1n);
+
+    // Reusing operationId with different payload throws.
+    expect(() =>
+      registerDefaultJumpGate(f, { name: "Renamed Replay Conflict" }),
+    ).toThrow(/Operation ID reused/i);
+
+    // Valid linear_accelerator registration succeeds too.
+    registerTransitGate(f.ctxFor(f.operatorId), {
+      operationId: "op-reg-linac-1",
+      gateId: "linac-alpha-beta",
+      systemId: "sys-alpha",
+      name: "Alpha-Beta Linear Accelerator",
+      x: 1000,
+      y: 2100,
+      heading: 0,
+      specJson: JSON.stringify(DEFAULT_LINEAR_ACCELERATOR_SPEC),
+      destinationSystemId: "sys-beta",
+      destinationGateId: "linac-beta-alpha",
+      destinationX: 2500,
+      destinationY: -1800,
+      destinationHeading: 0,
+      powerAvailableMW: 40,
+      powered: true,
+      expectedRevision: 0n,
+    });
+    expect(f.db.transitGateStructure.gateId.find("linac-alpha-beta").kind).toBe(
+      "linear_accelerator",
+    );
+    expect(f.db.transitGateState.gateId.find("linac-alpha-beta").phase).toBe(
+      "standby",
+    );
+
+    // CAS mismatch on update throws; matching expectedRevision updates cleanly.
+    expect(() =>
+      registerDefaultJumpGate(f, {
+        operationId: "op-upd-bad-rev",
+        name: "Updated Name",
+        expectedRevision: 0n,
+      }),
+    ).toThrow(/Revision conflict/i);
+    registerDefaultJumpGate(f, {
+      operationId: "op-upd-good-rev",
+      name: "Alpha-Beta Primary Gate",
+      expectedRevision: 1n,
+    });
+    expect(f.db.transitGateStructure.gateId.find("gate-alpha-beta").name).toBe(
+      "Alpha-Beta Primary Gate",
+    );
+    expect(
+      f.db.transitGateStructure.gateId.find("gate-alpha-beta").revision,
+    ).toBe(2n);
+  });
+
+  it("requires an active occupied pilot seat (rejecting non-pilot owners and docked ships) and cleanly denies ineligible ships", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+
+    // 1. Non-pilot owner (standing, not occupying helm) is REJECTED.
+    const helm = f.db.station.shipId.find("ship-1");
+    f.db.station.id.update({ ...helm, occupantId: undefined });
+    expect(() =>
+      requestShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "op-non-pilot",
+        gateId: "gate-alpha-beta",
+        shipId: "ship-1",
+      }),
+    ).toThrow(/occupied control station required/i);
+
+    // 2. Construction flight binding enforces canConsumeConstructionPilot.
+    f.db.station.id.update({ ...helm, occupantId: "char-pilot" });
+    f.db.constructionFlightBinding.insert({
+      shipId: "ship-1",
+      owner: f.pilotOwner,
+      lifecycle: "active",
+    });
+    mockConstructionPilotAllowed = false;
+    expect(() =>
+      requestShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "op-no-flight-auth",
+        gateId: "gate-alpha-beta",
+        shipId: "ship-1",
+      }),
+    ).toThrow(/occupied control station required/i);
+    mockConstructionPilotAllowed = true;
+
+    // 3. Actively docked ship is REJECTED.
+    f.db.shipDockingLink.insert({
+      id: "dock-1",
+      collarAKey: "ship-1/airlock-0",
+      collarBKey: "ship-2/airlock-0",
+      shipAId: "ship-1",
+      entryAId: "airlock-0",
+      shipBId: "ship-2",
+      entryBId: "airlock-0",
+      systemId: "sys-alpha",
+      state: "docked",
+      requestedBy: f.pilotOwner,
+      requestedByCharacterId: "char-pilot",
+      sealPressurized: true,
+      revision: 1n,
+      createdMicros: 1n,
+      updatedMicros: 1n,
+    });
+    expect(() =>
+      requestShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "op-docked",
+        gateId: "gate-alpha-beta",
+        shipId: "ship-1",
+      }),
+    ).toThrow(/Undock ship before initiating transit/i);
+    f.db.shipDockingLink.id.delete("dock-1");
+
+    // 4. Misaligned ship -> cleanly commits "denied" with reasonCode "misaligned".
+    const m = f.db.shipWorldMotion.shipId.find("ship-1");
+    f.db.shipWorldMotion.shipId.update({ ...m, heading: Math.PI / 2 });
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-misaligned",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    let st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("denied");
+    expect(st.reasonCode).toBe("misaligned");
+    expect(st.activeShipId).toBe("");
+
+    // After deniedMicros (2s), server tick returns gate to standby cleanly.
+    f.advanceMicros(2_100_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "standby",
+    );
+
+    // 5. Oversized ship against small aperture gate -> cleanly commits "denied" with "ship_exceeds_aperture".
+    const smallSpec = createDefaultTransitStructureSpec("jump_gate", {
+      apertureRadiusM: Math.max(12, Math.floor(f.wrenEva.radiusM)),
+      clearanceMarginM: 4,
+    });
+    registerTransitGate(f.ctxFor(f.operatorId), {
+      operationId: "op-reg-small",
+      gateId: "gate-small",
+      systemId: "sys-alpha",
+      name: "Tight Aperture Gate",
+      x: 1000,
+      y: 2050,
+      heading: 0,
+      specJson: JSON.stringify(smallSpec),
+      destinationSystemId: "sys-beta",
+      destinationGateId: "gate-small-exit",
+      destinationX: 0,
+      destinationY: 0,
+      destinationHeading: 0,
+      powerAvailableMW: 50,
+      powered: true,
+      expectedRevision: 0n,
+    });
+    f.db.shipWorldMotion.shipId.update({ ...m, heading: 0 });
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-oversized",
+      gateId: "gate-small",
+      shipId: "ship-1",
+    });
+    st = f.db.transitGateState.gateId.find("gate-small");
+    expect(st.phase).toBe("denied");
+    expect(st.reasonCode).toBe("ship_exceeds_aperture");
+
+    // 6. Out-of-range and excessive-speed denials computed strictly server-side from shipWorldMotion.
+    f.db.shipWorldMotion.shipId.update({ ...m, x: 5000, y: 5000, heading: 0 });
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-out-of-range",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("denied");
+    expect(st.reasonCode).toBe("out_of_range");
+
+    f.advanceMicros(2_100_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    f.db.shipWorldMotion.shipId.update({
+      ...m,
+      x: 1000,
+      y: 2000,
+      vx: 0,
+      vy: 200,
+      heading: 0,
+    });
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-too-fast",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("denied");
+    expect(st.reasonCode).toBe("excessive_speed");
+
+    // 7. Dead pilot is rejected.
+    f.advanceMicros(2_100_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    f.db.shipWorldMotion.shipId.update({
+      ...m,
+      x: 1000,
+      y: 2000,
+      vx: 0,
+      vy: 5,
+      heading: 0,
+    });
+    f.db.characterVitals.insert({
+      characterId: "char-pilot",
+      state: "dead",
+    });
+    expect(() =>
+      requestShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "op-dead-pilot",
+        gateId: "gate-alpha-beta",
+        shipId: "ship-1",
+      }),
+    ).toThrow(/dead|alive|incapacitated|occupied/i);
+  });
+
+  it("executes full end-to-end 11-phase transit via server clock, atomically relocating ship and all aboard crew (pilot + passenger), and supports repeat travel", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+
+    // Register return gate in sys-beta to also verify repeat travel (sequenceId 1 -> 2 on origin gate).
+    registerTransitGate(f.ctxFor(f.operatorId), {
+      operationId: "op-reg-return",
+      gateId: "gate-beta-alpha",
+      systemId: "sys-beta",
+      name: "Beta-Alpha Return Gate",
+      x: -5000,
+      y: 3200,
+      heading: Math.PI / 2,
+      specJson: JSON.stringify(DEFAULT_LINEAR_ACCELERATOR_SPEC),
+      destinationSystemId: "sys-alpha",
+      destinationGateId: "gate-alpha-beta",
+      destinationX: 1000,
+      destinationY: 2040,
+      destinationHeading: 0,
+      powerAvailableMW: 50,
+      powered: true,
+      expectedRevision: 0n,
+    });
+
+    // Initiate transit on gate-alpha-beta (jump_gate).
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-transit-1",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    let st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("alignment");
+    expect(st.sequenceId).toBe(1n);
+    expect(st.activeShipId).toBe("ship-1");
+    expect(st.activePilotCharacterId).toBe("char-pilot");
+
+    // alignment (2.5s) -> charging
+    f.advanceMicros(2_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("charging");
+    expect(st.energyRequiredMJ).toBe(100);
+
+    // Mid-charging (1.0s at 50 MW -> 50 MJ)
+    f.advanceMicros(1_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("charging");
+    expect(st.energyChargedMJ).toBeCloseTo(50, 4);
+
+    // Finish charging (another 1.0s -> 100 MJ, minChargingMicros=2.0s) -> opening
+    f.advanceMicros(1_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("opening");
+
+    // Finish opening (1.5s) -> transit (atomic departure_commit!)
+    f.advanceMicros(1_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("transit");
+    expect(isShipLockedInTransit(f.db, "ship-1")).toBe(true);
+
+    // Verify departure_commit zeroed velocity, cleared stale helm inputs & actuator outputs.
+    const midMotion = f.db.shipWorldMotion.shipId.find("ship-1");
+    expect(midMotion.vx).toBe(0);
+    expect(midMotion.vy).toBe(0);
+    expect(midMotion.omega).toBe(0);
+    expect(midMotion.systemId).toBe("sys-alpha");
+    const pilotInput = f.db.input.characterId.find("char-pilot");
+    expect(pilotInput.throttle).toBe(0);
+    expect(pilotInput.turn).toBe(0);
+    expect([...f.db.actuatorOutput.by_ship.filter("ship-1")]).toHaveLength(0);
+
+    // Finish transit (3.0s) -> exit (atomic arrival_commit!)
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    st = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(st.phase).toBe("exit");
+    expect(isShipLockedInTransit(f.db, "ship-1")).toBe(false);
+
+    // Verify shipWorldMotion authoritatively relocated to sys-beta with gentle exit velocity.
+    const arrivedMotion = f.db.shipWorldMotion.shipId.find("ship-1");
+    const expectedCell = spatialCell({ x: -5000, y: 3200 });
+    expect(arrivedMotion.systemId).toBe("sys-beta");
+    expect(arrivedMotion.x).toBe(-5000);
+    expect(arrivedMotion.y).toBe(3200);
+    expect(arrivedMotion.cellX).toBe(BigInt(expectedCell.cellX));
+    expect(arrivedMotion.cellY).toBe(BigInt(expectedCell.cellY));
+    expect(arrivedMotion.heading).toBeCloseTo(Math.PI / 2, 6);
+    expect(arrivedMotion.vx).toBeCloseTo(-TRANSIT_EXIT_SPEED_MPS, 6);
+    expect(arrivedMotion.vy).toBeCloseTo(0, 6);
+    expect(arrivedMotion.omega).toBe(0);
+    expect(arrivedMotion.serverTick).toBeGreaterThanOrEqual(25n);
+
+    // Verify EVERY character aboard ship-1 (pilot + admitted passenger) transitioned to sys-beta!
+    const pilotAdm = f.db.worldAdmission.characterId.find("char-pilot");
+    const passengerAdm = f.db.worldAdmission.characterId.find("char-passenger");
+    const passengerVisit =
+      f.db.constructionPassengerVisit.characterId.find("char-passenger");
+    const observerAdm = f.db.worldAdmission.characterId.find("char-observer");
+    expect(pilotAdm.systemId).toBe("sys-beta");
+    expect(passengerAdm.systemId).toBe("sys-beta");
+    expect(passengerVisit.admissionRevision).toBe(passengerAdm.revision);
+    // Bystander on ship-2 MUST remain in sys-alpha!
+    expect(observerAdm.systemId).toBe("sys-alpha");
+
+    // Verify lifecycle audit events were recorded for departure and arrival.
+    const lifecyclePayloads = f.db.lifecycleEvent.rows.map((r: Row) =>
+      JSON.parse(r.payloadJson),
+    );
+    expect(
+      lifecyclePayloads.some(
+        (p: any) => p.event === "transit.departure_commit",
+      ),
+    ).toBe(true);
+    expect(
+      lifecyclePayloads.some((p: any) => p.event === "transit.arrival_commit"),
+    ).toBe(true);
+
+    // Finish exit (1.5s) -> cooldown -> (3.0s) -> standby.
+    f.advanceMicros(1_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "cooldown",
+    );
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "standby",
+    );
+
+    // Travel back via linear_accelerator gate-beta-alpha to sys-alpha, then repeat gate-alpha-beta!
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-return-1",
+      gateId: "gate-beta-alpha",
+      shipId: "ship-1",
+    });
+    expect(f.db.transitGateState.gateId.find("gate-beta-alpha").phase).toBe(
+      "alignment",
+    );
+    // Step through linear_accelerator phases (2s align + 2s charge + 1s open + 3.5s transit + 1.5s exit + 2.5s cooldown).
+    for (const dt of [
+      2_000_000n,
+      2_000_000n,
+      1_000_000n,
+      3_500_000n,
+      1_500_000n,
+      2_500_000n,
+    ]) {
+      f.advanceMicros(dt);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    expect(f.db.shipWorldMotion.shipId.find("ship-1").systemId).toBe(
+      "sys-alpha",
+    );
+    expect(f.db.worldAdmission.characterId.find("char-pilot").systemId).toBe(
+      "sys-alpha",
+    );
+    expect(
+      f.db.worldAdmission.characterId.find("char-passenger").systemId,
+    ).toBe("sys-alpha");
+
+    // Repeat travel on gate-alpha-beta increments sequenceId 1n -> 2n!
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-transit-2",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    const repeatState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(repeatState.phase).toBe("alignment");
+    expect(repeatState.sequenceId).toBe(2n);
+  });
+
+  it("allows safe cancellation before point-of-no-return, rejects unauthorized cancel, and refuses cancel mid-transit", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-req-c1",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    // Advance into charging.
+    f.advanceMicros(2_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "charging",
+    );
+
+    // Passenger / external observer cannot cancel another pilot's sequence.
+    expect(() =>
+      cancelShipTransit(f.ctxFor(f.passengerOwner), {
+        operationId: "op-cancel-unauth",
+        gateId: "gate-alpha-beta",
+      }),
+    ).toThrow(/Active pilot of the transiting ship/i);
+
+    // Active pilot cancels safely during charging; stale helm input is cleared.
+    f.db.input.characterId.update({
+      ...f.db.input.characterId.find("char-pilot"),
+      throttle: 0.5,
+      turn: -0.3,
+    });
+    cancelShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-cancel-ok",
+      gateId: "gate-alpha-beta",
+    });
+    const cancelled = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(cancelled.phase).toBe("cancelled");
+    expect(cancelled.reasonCode).toBe("cancelled_by_request");
+    expect(cancelled.activeShipId).toBe("");
+    expect(f.db.input.characterId.find("char-pilot").throttle).toBe(0);
+    expect(f.db.input.characterId.find("char-pilot").turn).toBe(0);
+
+    // Step cancelled -> cooldown -> standby.
+    f.advanceMicros(1_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "standby",
+    );
+
+    // Start new sequence and advance past departure_commit into "transit".
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-req-c2",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    for (const dt of [2_500_000n, 2_000_000n, 1_500_000n]) {
+      f.advanceMicros(dt);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "transit",
+    );
+
+    // Cancellation past point-of-no-return is REFUSED for both pilot and operator!
+    expect(() =>
+      cancelShipTransit(f.ctxFor(f.pilotOwner), {
+        operationId: "op-cancel-late-pilot",
+        gateId: "gate-alpha-beta",
+      }),
+    ).toThrow(/past_point_of_no_return/i);
+    expect(() =>
+      cancelShipTransit(f.ctxFor(f.operatorId), {
+        operationId: "op-cancel-late-op",
+        gateId: "gate-alpha-beta",
+      }),
+    ).toThrow(/past_point_of_no_return/i);
+
+    // Reconfiguring the gate while an active sequence is running is also rejected.
+    expect(() =>
+      registerDefaultJumpGate(f, {
+        operationId: "op-reconfig-busy",
+        name: "Illegal Mid-Transit Reconfig",
+        expectedRevision: 1n,
+      }),
+    ).toThrow(/while a transit sequence is active/i);
+  });
+
+  it("aborts pre-commit sequence cleanly if ship departs entry zone and fail-safe relocates on mid-transit power loss", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+
+    // 1. Ship leaves entry zone during alignment -> tick aborts cleanly with ship_departed_zone.
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-req-drift",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    const m = f.db.shipWorldMotion.shipId.find("ship-1");
+    f.db.shipWorldMotion.shipId.update({ ...m, x: 5000, y: 5000 });
+    f.advanceMicros(500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    const aborted = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(aborted.phase).toBe("cancelled");
+    expect(aborted.reasonCode).toBe("ship_departed_zone");
+    expect(aborted.activeShipId).toBe("");
+
+    // Step back to standby and return ship to entry zone.
+    f.advanceMicros(1_500_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "standby",
+    );
+    f.db.shipWorldMotion.shipId.update({ ...m, x: 1000, y: 2000 });
+
+    // 2. Power loss mid-transit fires fail-safe arrival_commit so ship + crew arrive safely!
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-req-pl-fs",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    for (const dt of [2_500_000n, 2_000_000n, 1_500_000n]) {
+      f.advanceMicros(dt);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    const transitState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(transitState.phase).toBe("transit");
+
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-pl-midtransit",
+      gateId: "gate-alpha-beta",
+      action: "power_loss",
+      powerAvailableMW: 0,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: transitState.revision,
+    });
+    expect(f.db.transitGateState.gateId.find("gate-alpha-beta").phase).toBe(
+      "power_loss",
+    );
+    expect(f.db.shipWorldMotion.shipId.find("ship-1").systemId).toBe(
+      "sys-beta",
+    );
+    expect(f.db.worldAdmission.characterId.find("char-pilot").systemId).toBe(
+      "sys-beta",
+    );
+    expect(
+      f.db.worldAdmission.characterId.find("char-passenger").systemId,
+    ).toBe("sys-beta");
+  });
+
+  it("handles power loss and fault injection (including fail-safe mid-transit arrival!) and operator recovery back to standby", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+
+    // Non-operator cannot invoke setTransitGateService.
+    expect(() =>
+      setTransitGateService(f.ctxFor(f.pilotOwner), {
+        operationId: "op-svc-unauth",
+        gateId: "gate-alpha-beta",
+        action: "power_loss",
+        powerAvailableMW: 0,
+        faultCode: "",
+        lifecycle: "",
+        expectedRevision: 1n,
+      }),
+    ).toThrow(/Deployment operator required/i);
+
+    // Start transit and advance into post-commit "transit" phase.
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-req-fs1",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    for (const dt of [2_500_000n, 2_000_000n, 1_500_000n]) {
+      f.advanceMicros(dt);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    const transitState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(transitState.phase).toBe("transit");
+
+    // CAS revision conflict is rejected.
+    expect(() =>
+      setTransitGateService(f.ctxFor(f.operatorId), {
+        operationId: "op-svc-bad-cas",
+        gateId: "gate-alpha-beta",
+        action: "inject_fault",
+        powerAvailableMW: 0,
+        faultCode: "field_instability_fault",
+        lifecycle: "",
+        expectedRevision: transitState.revision - 1n,
+      }),
+    ).toThrow(/Revision conflict/i);
+
+    // Inject fault mid-transit -> gate faults AND fail-safe arrival relocates ship + crew so nobody is stranded!
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-svc-fault-midtransit",
+      gateId: "gate-alpha-beta",
+      action: "inject_fault",
+      powerAvailableMW: 0,
+      faultCode: "field_instability_fault",
+      lifecycle: "",
+      expectedRevision: transitState.revision,
+    });
+    const faultedState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(faultedState.phase).toBe("fault");
+    expect(faultedState.reasonCode).toBe("field_instability_fault");
+    expect(faultedState.activeShipId).toBe("");
+
+    // Ship and both aboard crew members arrived safely at sys-beta via fail-safe commit!
+    expect(f.db.shipWorldMotion.shipId.find("ship-1").systemId).toBe(
+      "sys-beta",
+    );
+    expect(f.db.worldAdmission.characterId.find("char-pilot").systemId).toBe(
+      "sys-beta",
+    );
+    expect(
+      f.db.worldAdmission.characterId.find("char-passenger").systemId,
+    ).toBe("sys-beta");
+    expect(
+      f.db.lifecycleEvent.rows.some((r: Row) => {
+        const p = JSON.parse(r.payloadJson);
+        return p.event === "transit.arrival_commit" && p.failsafe === true;
+      }),
+    ).toBe(true);
+
+    // Recover gate from fault -> enters cooldown -> steps back to standby.
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-svc-recover-1",
+      gateId: "gate-alpha-beta",
+      action: "recover",
+      powerAvailableMW: 50,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: faultedState.revision,
+    });
+    const coolingState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(coolingState.phase).toBe("cooldown");
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    const standbyState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(standbyState.phase).toBe("standby");
+
+    // Inject power_loss on standby gate -> latches power_loss -> recover restores standby!
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-svc-power-loss",
+      gateId: "gate-alpha-beta",
+      action: "power_loss",
+      powerAvailableMW: 0,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: standbyState.revision,
+    });
+    const powerLossState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(powerLossState.phase).toBe("power_loss");
+    expect(powerLossState.powerAvailableMW).toBe(0);
+
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-svc-recover-power",
+      gateId: "gate-alpha-beta",
+      action: "recover",
+      powerAvailableMW: 60,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: powerLossState.revision,
+    });
+    f.advanceMicros(3_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    const finalState = f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(finalState.phase).toBe("standby");
+    expect(finalState.powerAvailableMW).toBe(60);
+  });
+
+  it("projects identical visible_transit_gates rows to pilot and external observer in system, hides from other systems, and leaks zero private actor IDs", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "op-vis-1",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+
+    const pilotRows = visibleTransitGates(f.ctxFor(f.pilotOwner));
+    const observerRows = visibleTransitGates(f.ctxFor(f.observerOwner));
+    const remoteRows = visibleTransitGates(f.ctxFor(f.remoteOwner));
+
+    expect(pilotRows).toHaveLength(1);
+    expect(observerRows).toEqual(pilotRows);
+    expect(remoteRows).toHaveLength(0);
+
+    // Zero private actor/pilot IDs in projected row.
+    const row = pilotRows[0]!;
+    expect(Object.keys(row)).not.toContain("activePilotCharacterId");
+    expect(Object.keys(row)).not.toContain("owner");
+    expect(Object.keys(row)).not.toContain("actorId");
+    expect(
+      JSON.stringify(row, (_k, v) =>
+        typeof v === "bigint" ? v.toString() : v,
+      ),
+    ).not.toContain("char-pilot");
+
+    // Feeding projected row into sampleTransitTimeline yields bit-for-bit identical world cues!
+    const toTimelineState = (r: typeof row): TransitGateState => ({
+      gateId: r.gateId,
+      kind: r.kind as TransitGateState["kind"],
+      phase: r.phase,
+      phaseStartedAtMicros: r.phaseStartedAtMicros,
+      phaseDurationMicros: r.phaseDurationMicros,
+      lastUpdatedAtMicros: r.phaseStartedAtMicros,
+      sequenceId: r.sequenceId,
+      activeShipId: r.activeShipId || null,
+      originSystemId: r.systemId,
+      destinationSystemId: r.destinationSystemId || null,
+      destinationGateId: r.destinationGateId || null,
+      energyChargedMJ: r.energyChargedMJ,
+      energyRequiredMJ: r.energyRequiredMJ,
+      powerAvailableMW: r.powerAvailableMW,
+      reasonCode: (r.reasonCode || null) as TransitGateState["reasonCode"],
+      revision: r.revision,
+    });
+    const sampleAt = f.getNowMicros() + 1_250_000n;
+    const pilotSample = sampleTransitTimeline(
+      toTimelineState(pilotRows[0]!),
+      sampleAt,
+      {
+        observer: "pilot",
+      },
+    );
+    const extSample = sampleTransitTimeline(
+      toTimelineState(observerRows[0]!),
+      sampleAt,
+      {
+        observer: "external_observer",
+      },
+    );
+    expect(pilotSample.lightIntensity).toBe(extSample.lightIntensity);
+    expect(pilotSample.shutterOpen).toBe(extSample.shutterOpen);
+    expect(pilotSample.fieldLineIntensity).toBe(extSample.fieldLineIntensity);
+    expect(pilotSample.spatialDistortion).toBe(extSample.spatialDistortion);
+    expect(pilotSample.audioIntensity).toBe(extSample.audioIntensity);
+  });
+
+  it("bounds stepTransitGatesTick to MAX_TRANSIT_GATES_PER_TICK (64) active gates per tick", () => {
+    const f = makeFixture();
+    for (let i = 0; i < 70; i++) {
+      const id = `gate-bulk-${String(i).padStart(3, "0")}`;
+      registerDefaultJumpGate(f, {
+        operationId: `op-bulk-${i}`,
+        gateId: id,
+        destinationGateId: `dest-${id}`,
+        x: i * 10,
+        y: 0,
+      });
+      // Put each gate in "denied" so it actively requires stepping back to standby.
+      const st = f.db.transitGateState.gateId.find(id);
+      f.db.transitGateState.gateId.update({
+        ...st,
+        phase: "denied",
+        phaseStartedAtMicros: f.getNowMicros(),
+        phaseDurationMicros: 2_000_000n,
+      });
+    }
+    f.advanceMicros(3_000_000n);
+    const firstBatch = stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(firstBatch).toBe(MAX_TRANSIT_GATES_PER_TICK);
+    const secondBatch = stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(secondBatch).toBe(6);
+  });
+});

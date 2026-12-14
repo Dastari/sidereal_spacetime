@@ -45,9 +45,11 @@ import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BeginAuthoredFlightReviewReducer from "./begin_authored_flight_review_reducer";
 import BeginConstructionTraversalReducer from "./begin_construction_traversal_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
+import BindStationConveyorContainersReducer from "./bind_station_conveyor_containers_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
+import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
@@ -64,6 +66,7 @@ import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "./edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
 import EngageTractorBeamReducer from "./engage_tractor_beam_reducer";
+import EnqueueInventoryConveyorParcelReducer from "./enqueue_inventory_conveyor_parcel_reducer";
 import EnqueueStationConveyorParcelReducer from "./enqueue_station_conveyor_parcel_reducer";
 import EnterAuthoredPilotReducer from "./enter_authored_pilot_reducer";
 import EnterConstructionReviewReducer from "./enter_construction_review_reducer";
@@ -77,6 +80,7 @@ import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
+import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
 import GrantStationCreditsReducer from "./grant_station_credits_reducer";
 import HostStationInstanceReducer from "./host_station_instance_reducer";
@@ -112,6 +116,7 @@ import PublishDefinitionReducer from "./publish_definition_reducer";
 import PurchaseStationItemReducer from "./purchase_station_item_reducer";
 import RefitConstructionInstanceReducer from "./refit_construction_instance_reducer";
 import RefreshDefinitionUsageReducer from "./refresh_definition_usage_reducer";
+import RegisterTransitGateReducer from "./register_transit_gate_reducer";
 import ReleaseInputControlReducer from "./release_input_control_reducer";
 import ReleaseTractorBeamReducer from "./release_tractor_beam_reducer";
 import ReloadWeaponReducer from "./reload_weapon_reducer";
@@ -121,6 +126,7 @@ import RepairShipServiceRouteReducer from "./repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
+import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RestockStationContainerReducer from "./restock_station_container_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
@@ -140,6 +146,7 @@ import SetIntentReducer from "./set_intent_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetStationConveyorControlReducer from "./set_station_conveyor_control_reducer";
+import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -263,6 +270,7 @@ import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
+import VisibleTransitGatesRow from "./visible_transit_gates_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -968,6 +976,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleTractorBeamLinksRow),
+  visibleTransitGates: __table({
+    name: 'visible_transit_gates',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleTransitGatesRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -983,9 +998,11 @@ const reducersSchema = __reducers(
   __reducerSchema("begin_authored_flight_review", BeginAuthoredFlightReviewReducer),
   __reducerSchema("begin_construction_traversal", BeginConstructionTraversalReducer),
   __reducerSchema("bind_game_session", BindGameSessionReducer),
+  __reducerSchema("bind_station_conveyor_containers", BindStationConveyorContainersReducer),
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
+  __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
@@ -1002,6 +1019,7 @@ const reducersSchema = __reducers(
   __reducerSchema("edit_ship_service_feedthrough", EditShipServiceFeedthroughReducer),
   __reducerSchema("edit_ship_service_route", EditShipServiceRouteReducer),
   __reducerSchema("engage_tractor_beam", EngageTractorBeamReducer),
+  __reducerSchema("enqueue_inventory_conveyor_parcel", EnqueueInventoryConveyorParcelReducer),
   __reducerSchema("enqueue_station_conveyor_parcel", EnqueueStationConveyorParcelReducer),
   __reducerSchema("enter_authored_pilot", EnterAuthoredPilotReducer),
   __reducerSchema("enter_construction_review", EnterConstructionReviewReducer),
@@ -1015,6 +1033,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
+  __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
   __reducerSchema("grant_station_credits", GrantStationCreditsReducer),
   __reducerSchema("host_station_instance", HostStationInstanceReducer),
@@ -1050,6 +1069,7 @@ const reducersSchema = __reducers(
   __reducerSchema("purchase_station_item", PurchaseStationItemReducer),
   __reducerSchema("refit_construction_instance", RefitConstructionInstanceReducer),
   __reducerSchema("refresh_definition_usage", RefreshDefinitionUsageReducer),
+  __reducerSchema("register_transit_gate", RegisterTransitGateReducer),
   __reducerSchema("release_input_control", ReleaseInputControlReducer),
   __reducerSchema("release_tractor_beam", ReleaseTractorBeamReducer),
   __reducerSchema("reload_weapon", ReloadWeaponReducer),
@@ -1059,6 +1079,7 @@ const reducersSchema = __reducers(
   __reducerSchema("repair_ship_voxel", RepairShipVoxelReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
+  __reducerSchema("request_ship_transit", RequestShipTransitReducer),
   __reducerSchema("restock_station_container", RestockStationContainerReducer),
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
@@ -1078,6 +1099,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_station_conveyor_control", SetStationConveyorControlReducer),
+  __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),

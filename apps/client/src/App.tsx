@@ -89,12 +89,25 @@ import "@fontsource/barlow-condensed/600.css";
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
+  type RevisionDomain,
   type CharacterRow,
   type StationRow,
   type SpaceBodyRow,
 } from "@sidereal/net";
+
+const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
+  "admission",
+  "flight",
+  "inventory",
+  "shipLogic",
+  "appearance",
+  "world",
+  "combat",
+  "eva",
+];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "../../../packages/content/src/space";
 import { LAB_INTERACTIONS } from "../../../packages/content/src/interactions";
@@ -272,7 +285,6 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
-  const dbVersion = useRef(0);
   const fieldBodiesCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -366,10 +378,23 @@ export default function App({
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
     const active = createConnectionSession(
-      connect,
+      (change, onStatus, sessionAuth) =>
+        connect(
+          (domains) => {
+            // Remote exhaust and asteroid field rows are read only by the renderer
+            // via domain-versioned caches, so skip React/CanvasUI refreshes for them.
+            if (
+              !domains ||
+              UI_REACTIVE_DOMAINS.some((domain) => domains.has(domain))
+            ) {
+              change();
+            }
+          },
+          onStatus,
+          sessionAuth,
+        ),
       (c) => {
         connection.current = c;
-        dbVersion.current++;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
@@ -386,7 +411,6 @@ export default function App({
           );
       },
       () => {
-        dbVersion.current++;
         refresh((v) => v + 1);
       },
       auth,
@@ -514,8 +538,10 @@ export default function App({
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
   );
-  const readFieldBodies = () =>
-    fieldBodiesCache.get(connection.current, dbVersion.current);
+  const readFieldBodies = () => {
+    const conn = connection.current;
+    return fieldBodiesCache.get(conn, getDomainRevisions(conn).asteroids);
+  };
 
   const ownedActors = c ? [...c.db.ownCharacters.iter()] : [];
   const actor = (
@@ -1704,16 +1730,21 @@ export default function App({
                     store: sharedPresentation.store,
                     localShipId: () => localShipId.current,
                     warmShipId: () => live.current.ship?.id,
-                    exhaust: () =>
-                      remoteExhaustCache.get(
-                        connection.current,
-                        dbVersion.current,
-                      ),
-                    exteriorLogic: () =>
-                      exteriorLogicCache.get(
-                        connection.current,
-                        dbVersion.current,
-                      ),
+                    exhaust: () => {
+                      const conn = connection.current;
+                      return remoteExhaustCache.get(
+                        conn,
+                        getDomainRevisions(conn).exhaust,
+                      );
+                    },
+                    exteriorLogic: () => {
+                      const conn = connection.current;
+                      const revisions = getDomainRevisions(conn);
+                      return exteriorLogicCache.get(
+                        conn,
+                        revisions.shipLogic + revisions.appearance,
+                      );
+                    },
                   },
                 }
               : undefined,

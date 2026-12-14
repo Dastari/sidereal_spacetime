@@ -138,6 +138,56 @@ describe("keyed shared-world cache", () => {
     expect(store.getSnapshot().shipMotion).toEqual([]);
     expect(store.upsert("shipMotion", motion("b"))).toBe(false);
   });
+  it("preserves sorted key order on value-only updates without re-sorting the table", () => {
+    const store = new SharedWorldStore(() => 1000);
+    store.batch(() => {
+      store.upsert("shipMotion", motion("c", 10n, 3));
+      store.upsert("shipMotion", motion("a", 10n, 1));
+      store.upsert("shipMotion", motion("b", 10n, 2));
+    });
+    const before = store.getSnapshot().shipMotion;
+    expect(before.map((s) => s.shipId)).toEqual(["a", "b", "c"]);
+
+    const sortSpy = vi.spyOn(Array.prototype, "sort");
+    try {
+      store.upsert("shipMotion", motion("b", 11n, 20));
+      store.batch(() => {
+        store.upsert("shipMotion", motion("c", 12n, 30));
+        store.upsert("shipMotion", motion("b", 12n, 25));
+      });
+      expect(sortSpy).not.toHaveBeenCalled();
+    } finally {
+      sortSpy.mockRestore();
+    }
+
+    const after = store.getSnapshot().shipMotion;
+    expect(after.map((s) => s.shipId)).toEqual(["a", "b", "c"]);
+    expect(after.map((s) => s.x)).toEqual([1, 25, 30]);
+    // Unchanged row keeps exact frozen identity and prior snapshot remains immutable.
+    expect(after[0]).toBe(before[0]);
+    expect(before.map((s) => s.x)).toEqual([1, 2, 3]);
+
+    // Membership changes (insert + delete) re-sort deterministically.
+    store.batch(() => {
+      store.upsert("shipMotion", motion("aa", 13n, 4));
+      store.remove("shipMotion", "b");
+    });
+    expect(store.getSnapshot().shipMotion.map((s) => s.shipId)).toEqual([
+      "a",
+      "aa",
+      "c",
+    ]);
+
+    // Subsequent value-only update on the newly inserted key again skips sorting.
+    const secondSortSpy = vi.spyOn(Array.prototype, "sort");
+    try {
+      store.upsert("shipMotion", motion("aa", 14n, 44));
+      expect(secondSortSpy).not.toHaveBeenCalled();
+    } finally {
+      secondSortSpy.mockRestore();
+    }
+    expect(store.getSnapshot().shipMotion.map((s) => s.x)).toEqual([1, 44, 30]);
+  });
 });
 describe("server-sample interpolation", () => {
   it("interpolates position at synchronized50ms stamps without modifying accepted cache", () => {

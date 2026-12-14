@@ -241,6 +241,124 @@ for (const d of INVENTORY_DEFINITIONS) {
   garments.set(d.id, { source: d.iconUrl, bounds: [x, y, x + size, y + size] });
 }
 
+const MAX_SCALED_ICON_CACHE = 256;
+type ScaledIconSurface = OffscreenCanvas | HTMLCanvasElement;
+const scaledIconCache = new Map<string, ScaledIconSurface>();
+let nextIconImageId = 1;
+const iconImageIds = new WeakMap<object, number>();
+
+/** Clear the pre-scaled inventory icon cache (useful in tests and teardown). */
+export function clearScaledIconCache() {
+  scaledIconCache.clear();
+}
+
+function iconImageId(image: object): number {
+  let id = iconImageIds.get(image);
+  if (id === undefined) {
+    id = nextIconImageId++;
+    iconImageIds.set(image, id);
+  }
+  return id;
+}
+
+function resolveIconScale(ctx: CanvasRenderingContext2D): number {
+  const t =
+    typeof ctx.getTransform === "function" ? ctx.getTransform() : undefined;
+  const raw =
+    t && typeof t.a === "number" && Number.isFinite(t.a)
+      ? typeof t.b === "number" && Number.isFinite(t.b)
+        ? Math.hypot(t.a, t.b)
+        : Math.abs(t.a)
+      : 1;
+  return Math.min(3, Math.max(1, Math.round(raw * 4) / 4));
+}
+
+function createIconScratch(
+  width: number,
+  height: number,
+): {
+  surface: ScaledIconSurface;
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+} | null {
+  try {
+    if (typeof OffscreenCanvas === "function") {
+      const surface = new OffscreenCanvas(width, height);
+      const ctx = surface.getContext("2d");
+      if (ctx && typeof ctx.drawImage === "function") {
+        return { surface, ctx };
+      }
+    }
+  } catch {
+    // Fall through to HTMLCanvasElement or direct draw.
+  }
+  try {
+    if (
+      typeof document !== "undefined" &&
+      typeof document.createElement === "function"
+    ) {
+      const surface = document.createElement("canvas");
+      surface.width = width;
+      surface.height = height;
+      const ctx = surface.getContext("2d");
+      if (ctx && typeof ctx.drawImage === "function") {
+        return { surface, ctx };
+      }
+    }
+  } catch {
+    // Fall through to direct draw.
+  }
+  return null;
+}
+
+function getScaledIcon(
+  source: HTMLImageElement | HTMLCanvasElement,
+  crop: Rect | undefined,
+  w: number,
+  h: number,
+  dpr: number,
+): ScaledIconSurface | null {
+  const pw = Math.max(1, Math.round(w * dpr));
+  const ph = Math.max(1, Math.round(h * dpr));
+  if (!Number.isFinite(pw + ph) || pw > 512 || ph > 512) return null;
+  const cropKey = crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : "full";
+  const cacheKey = `${iconImageId(source)}:${cropKey}:${pw}x${ph}`;
+  const cached = scaledIconCache.get(cacheKey);
+  if (cached) {
+    scaledIconCache.delete(cacheKey);
+    scaledIconCache.set(cacheKey, cached);
+    return cached;
+  }
+  const scratch = createIconScratch(pw, ph);
+  if (!scratch) return null;
+  try {
+    scratch.ctx.imageSmoothingEnabled = true;
+    scratch.ctx.imageSmoothingQuality = "high";
+    if (crop) {
+      scratch.ctx.drawImage(
+        source,
+        crop.x,
+        crop.y,
+        crop.w,
+        crop.h,
+        0,
+        0,
+        pw,
+        ph,
+      );
+    } else {
+      scratch.ctx.drawImage(source, 0, 0, pw, ph);
+    }
+  } catch {
+    return null;
+  }
+  if (scaledIconCache.size >= MAX_SCALED_ICON_CACHE) {
+    const oldest = scaledIconCache.keys().next().value;
+    if (oldest !== undefined) scaledIconCache.delete(oldest);
+  }
+  scaledIconCache.set(cacheKey, scratch.surface);
+  return scratch.surface;
+}
+
 /** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
 function icon(
   ui: CanvasUI,
@@ -294,19 +412,33 @@ function icon(
     const w = sw * scale,
       h = sh * scale;
     const ctx = ui.ctx;
+    const source = painted || bitmap;
+    const srcCrop = painted ? undefined : { x: sx, y: sy, w: sw, h: sh };
+    const preScaled = getScaledIcon(
+      source,
+      srcCrop,
+      w,
+      h,
+      resolveIconScale(ctx),
+    );
     ctx.save();
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
     if (angle) ctx.rotate(angle);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingQuality = preScaled && !angle ? "low" : "high";
     drawGlassMedia(
       ui,
       { x: -w / 2, y: -h / 2, w, h },
-      {
-        image: painted || bitmap,
-        crop: painted ? undefined : { x: sx, y: sy, w: sw, h: sh },
-        alt: d.name,
-      },
+      preScaled
+        ? {
+            image: preScaled,
+            alt: d.name,
+          }
+        : {
+            image: source,
+            crop: srcCrop,
+            alt: d.name,
+          },
     );
     ctx.restore();
     return;
@@ -1035,6 +1167,7 @@ export function createInventoryUI(
     window: FloatingWindow,
     r: Rect,
     counts: ReadonlyMap<ItemCategory, number>,
+    viewport: Rect,
   ) {
     const f = filterFor(container.id);
     const glyphs: Record<ItemCategory, HudIcon> = {
@@ -1047,6 +1180,12 @@ export function createInventoryUI(
     };
     const compact = r.w < 410;
     const tabHeight = r.w >= 368 ? 48 : 32;
+    const searchY = r.y + tabHeight + 8;
+    const controlY = searchY + (compact ? 35 : 0);
+    const totalHeight = controlY + 41 - r.y;
+    if (r.y + totalHeight <= viewport.y || r.y >= viewport.y + viewport.h) {
+      return totalHeight;
+    }
     drawCountTabs(
       ui,
       "filter-" + window.id,
@@ -1065,7 +1204,7 @@ export function createInventoryUI(
     );
     const search = {
       x: r.x,
-      y: r.y + tabHeight + 8,
+      y: searchY,
       w: compact ? r.w : r.w - 276,
       h: 29,
     };
@@ -1082,8 +1221,7 @@ export function createInventoryUI(
       },
     );
     const right = compact ? r.x : search.x + search.w + 7;
-    const controlY = search.y + (compact ? 35 : 0),
-      controlW = compact ? (r.w - 12) / 3 : 0;
+    const controlW = compact ? (r.w - 12) / 3 : 0;
     ui.select(
       "rarity-" + window.id,
       "Rarity",
@@ -1259,14 +1397,23 @@ export function createInventoryUI(
         pickUp,
       );
       register(navigation);
-      visible.forEach((item, i) => {
-        const y = r.y + Math.floor(i / cols) * (cell + 7);
-        if (y + cell <= viewport.y || y >= visibleBottom) return;
+      const rowStride = cell + 7;
+      const firstRow = Math.max(0, Math.floor((viewport.y - r.y) / rowStride));
+      const lastRow = Math.ceil((visibleBottom - r.y) / rowStride);
+      const startIndex = Math.min(visible.length, firstRow * cols);
+      const endIndex = Math.max(
+        startIndex,
+        Math.min(visible.length, lastRow * cols),
+      );
+      for (let i = startIndex; i < endIndex; i++) {
+        const item = visible[i];
+        const y = r.y + Math.floor(i / cols) * rowStride;
+        if (y + cell <= viewport.y || y >= visibleBottom) continue;
         itemButton(
           state,
           item,
           {
-            x: r.x + (i % cols) * (cell + 7),
+            x: r.x + (i % cols) * rowStride,
             y,
             w: cell,
             h: cell,
@@ -1276,7 +1423,7 @@ export function createInventoryUI(
           false,
           navigation,
         );
-      });
+      }
       if (!visible.length) {
         const filtered = f.query || f.category !== "All" || f.rarity !== "All";
         ui.text(
@@ -1312,7 +1459,7 @@ export function createInventoryUI(
     }
     // Keep the physical layout visible, including filtered-out occupied cells.
     f.scrollX = Math.max(0, Math.min(limitX, f.scrollX));
-    if (limitX) {
+    if (limitX && r.y + 26 > viewport.y && r.y < visibleBottom) {
       const pan = (delta: number) => {
         f.scrollX = Math.max(0, Math.min(limitX, f.scrollX + delta));
         invalidate();
@@ -1508,26 +1655,28 @@ export function createInventoryUI(
             };
         }
       }
-    for (const item of items) {
-      const d = definition(item);
-      if (!d || item.x >= right || item.y >= bottom) continue;
-      const width = item.rotated ? d.height : d.width,
-        height = item.rotated ? d.width : d.height;
-      if (item.x + width <= left || item.y + height <= top) continue;
-      itemButton(
-        state,
-        item,
-        {
-          x: origin.x + item.x * cell + 2,
-          y: origin.y + item.y * cell + 2,
-          w: width * cell - 4,
-          h: height * cell - 4,
-        },
-        window,
-        pending,
-        !matches.has(item.id),
-        navigation,
-      );
+    if (left < right && top < bottom) {
+      for (const item of items) {
+        const d = definition(item);
+        if (!d || item.x >= right || item.y >= bottom) continue;
+        const width = item.rotated ? d.height : d.width,
+          height = item.rotated ? d.width : d.height;
+        if (item.x + width <= left || item.y + height <= top) continue;
+        itemButton(
+          state,
+          item,
+          {
+            x: origin.x + item.x * cell + 2,
+            y: origin.y + item.y * cell + 2,
+            w: width * cell - 4,
+            h: height * cell - 4,
+          },
+          window,
+          pending,
+          !matches.has(item.id),
+          navigation,
+        );
+      }
     }
     return target.rect.h + scrollHeight;
   }
@@ -1566,7 +1715,10 @@ export function createInventoryUI(
         return 50;
       }
       const tabColumns = Math.max(1, Math.floor(r.w / 114));
-      personal.forEach((entry, i) =>
+      const viewBottom = viewport.y + viewport.h;
+      personal.forEach((entry, i) => {
+        const tabY = y + Math.floor(i / tabColumns) * 39;
+        if (tabY + 29 <= viewport.y || tabY >= viewBottom) return;
         ui.button(
           "storage-tab-" + entry.id,
           entry.parentItemId
@@ -1577,7 +1729,7 @@ export function createInventoryUI(
             : "Pockets",
           {
             x: r.x + (i % tabColumns) * 114,
-            y: y + Math.floor(i / tabColumns) * 39,
+            y: tabY,
             w: Math.min(106, r.w),
             h: 29,
           },
@@ -1587,8 +1739,8 @@ export function createInventoryUI(
             invalidate();
           },
           { selected: container?.id === entry.id },
-        ),
-      );
+        );
+      });
       y += 39 * Math.ceil(personal.length / tabColumns);
     }
     if (!container) return 0;
@@ -1646,7 +1798,7 @@ export function createInventoryUI(
       if (filters.category === "All" || filters.category === category)
         matches.add(item.id);
     }
-    y += toolbar(container, window, { ...r, y }, counts);
+    y += toolbar(container, window, { ...r, y }, counts, viewport);
     const destination =
       window.id === "inventory" ? openTransferContainer() : undefined;
     const personalHeader = window.id === "inventory";
@@ -1658,28 +1810,31 @@ export function createInventoryUI(
           LIQUID_DENSITY_KG_PER_LITRE,
         ).containerMass(container.id);
     const capacity = personalHeader ? state.carryLimitKg : container.maxMassKg;
-    if (personalHeader && destination && actions.storeAll) {
-      ui.button(
-        "store-all-" + container.id,
-        "Store all",
-        { x: r.x, y, w: 128, h: 32 },
-        () => {
-          actions.storeAll!(container.id, destination.id);
-          cancelHeld();
-        },
-        { disabled: pending || !count },
-      );
-    } else if (!container.carried && actions.takeAll) {
-      ui.button(
-        "take-all-" + container.id,
-        "Take all",
-        { x: r.x, y, w: 128, h: 32 },
-        () => {
-          actions.takeAll!(container.id);
-          cancelHeld();
-        },
-        { disabled: pending || !count },
-      );
+    const viewBottom = viewport.y + viewport.h;
+    if (y + 32 > viewport.y && y < viewBottom) {
+      if (personalHeader && destination && actions.storeAll) {
+        ui.button(
+          "store-all-" + container.id,
+          "Store all",
+          { x: r.x, y, w: 128, h: 32 },
+          () => {
+            actions.storeAll!(container.id, destination.id);
+            cancelHeld();
+          },
+          { disabled: pending || !count },
+        );
+      } else if (!container.carried && actions.takeAll) {
+        ui.button(
+          "take-all-" + container.id,
+          "Take all",
+          { x: r.x, y, w: 128, h: 32 },
+          () => {
+            actions.takeAll!(container.id);
+            cancelHeld();
+          },
+          { disabled: pending || !count },
+        );
+      }
     }
     const bulk = !!(
       (personalHeader && destination && actions.storeAll) ||
@@ -1689,21 +1844,23 @@ export function createInventoryUI(
     if (wrap) y += 40;
     const offset = bulk && !wrap ? 140 : 0;
     const w = (r.w - offset - 14) / 2;
-    drawCapacity(
-      ui,
-      { x: r.x + offset, y, w, h: 30 },
-      "Slots",
-      used,
-      container.width * container.height,
-    );
-    drawCapacity(
-      ui,
-      { x: r.x + offset + w + 14, y, w, h: 30 },
-      personalHeader ? "Carry" : "Cargo",
-      payload,
-      capacity,
-      " kg",
-    );
+    if (y + 30 > viewport.y && y < viewBottom) {
+      drawCapacity(
+        ui,
+        { x: r.x + offset, y, w, h: 30 },
+        "Slots",
+        used,
+        container.width * container.height,
+      );
+      drawCapacity(
+        ui,
+        { x: r.x + offset + w + 14, y, w, h: 30 },
+        personalHeader ? "Carry" : "Cargo",
+        payload,
+        capacity,
+        " kg",
+      );
+    }
     y += 42;
     y +=
       grid(

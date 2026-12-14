@@ -15,7 +15,9 @@ vi.mock("./construction-doors", () => ({
   constructionCollision: () => ({ segments: [] }),
 }));
 import {
+  combatView,
   fire,
+  fireWithAim,
   reload,
   setAim,
   stepCombat,
@@ -410,4 +412,372 @@ test("X-2: a thrown charge detonates with the revision it was thrown with", () =
   at(11_300_000n);
   stepCombat({ db, timestamp: { microsSinceUnixEpoch: 11_300_000n } } as any);
   expect(100 - health("mate")).toBeCloseTo(blastDamage(10, 0.6, 3.5, 0.35), 5);
+});
+
+test("fireWithAim atomically sets aim and fires without any prior setAim or after expired/inactive aim", () => {
+  const { db, ctx, at, health } = fixture("pistol");
+  // No combatAim row exists yet; legacy fire rejects, atomic fireWithAim succeeds.
+  expect(() =>
+    fire(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "legacy-no-aim",
+    }),
+  ).toThrow("Aim intent expired");
+
+  // Out-of-range finite angle 2*pi normalizes to 0 (straight toward mate at [0, 3]).
+  fireWithAim(ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "atomic-1",
+    aimAngle: 2 * Math.PI,
+  });
+
+  expect(db.combatAim.characterId.find("shooter")).toMatchObject({
+    characterId: "shooter",
+    active: true,
+    updatedMicros: 10_000_000n,
+  });
+  expect(db.combatAim.characterId.find("shooter").angle).toBeCloseTo(0, 12);
+  expect(db.weaponEnergy.itemId.find("item-shooter")).toMatchObject({
+    energy: LAB_WEAPONS.pistol.capacity - LAB_WEAPONS.pistol.shotCost,
+    revision: 1n,
+    shotSequence: 1n,
+  });
+  expect(100 - health("mate")).toBe(LAB_WEAPONS.pistol.damage);
+  expect(db.combatImpact.characterId.find("shooter")).toMatchObject({
+    kind: "character",
+    shotSequence: 1n,
+    damage: LAB_WEAPONS.pistol.damage,
+  });
+  expect(combatView(ctx)[0]).toMatchObject({
+    aimActive: true,
+    shotSequence: 1n,
+    revision: 1n,
+  });
+
+  // Even when prior combatAim is inactive and well past the 300 ms aim timeout, fireWithAim succeeds.
+  db.combatAim.characterId.update({
+    characterId: "shooter",
+    active: false,
+    angle: 1.25,
+    updatedMicros: 1_000_000n,
+  });
+  at(12_000_000n);
+  fireWithAim(ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 1n,
+    operationId: "atomic-2",
+    aimAngle: 0,
+  });
+  expect(db.combatAim.characterId.find("shooter")).toEqual({
+    characterId: "shooter",
+    active: true,
+    angle: 0,
+    updatedMicros: 12_000_000n,
+  });
+  expect(db.weaponEnergy.itemId.find("item-shooter").shotSequence).toBe(2n);
+  expect(100 - health("mate")).toBe(2 * LAB_WEAPONS.pistol.damage);
+});
+
+test("fireWithAim supports ranged, pellets, melee, and thrown modes, and rejects thrown in EVA without mutating combatAim", () => {
+  // Ranged (pellets)
+  const pellets = fixture("shotgun");
+  fireWithAim(pellets.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "atomic-shotgun",
+    aimAngle: 0,
+  });
+  expect(pellets.db.combatAction.characterId.find("shooter")).toMatchObject({
+    mode: "pellets",
+    shotSequence: 1n,
+  });
+  expect(100 - pellets.health("mate")).toBe(4 * LAB_WEAPONS.shotgun.damage);
+  expect(pellets.db.combatAim.characterId.find("shooter")).toMatchObject({
+    active: true,
+    angle: 0,
+  });
+
+  // Melee
+  const melee = fixture("baton", [0, 1.2]);
+  fireWithAim(melee.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "atomic-baton",
+    aimAngle: 0,
+  });
+  expect(melee.db.combatAction.characterId.find("shooter")).toMatchObject({
+    mode: "melee",
+    shotSequence: 1n,
+  });
+  expect(100 - melee.health("mate")).toBe(LAB_WEAPONS.baton.damage);
+  expect(melee.db.combatAim.characterId.find("shooter")).toMatchObject({
+    active: true,
+    angle: 0,
+  });
+
+  // Thrown on deck
+  const thrown = fixture("grenade");
+  fireWithAim(thrown.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "atomic-grenade",
+    aimAngle: 0,
+  });
+  expect(thrown.db.combatAction.characterId.find("shooter")).toMatchObject({
+    mode: "thrown",
+    shotSequence: 1n,
+    detonated: false,
+  });
+  expect(thrown.db.combatAction.characterId.find("shooter").landY).toBeCloseTo(
+    2.4,
+    5,
+  );
+  expect(thrown.db.combatAim.characterId.find("shooter")).toMatchObject({
+    active: true,
+    angle: 0,
+  });
+
+  // Thrown in EVA: rejected cleanly with ZERO mutation to combatAim or weaponEnergy
+  const evaThrown = fixture("grenade");
+  evaThrown.db.evaBody.insert({
+    characterId: "shooter",
+    systemId: "sol",
+    x: 0,
+    y: 0,
+  });
+  expect(() =>
+    fireWithAim(evaThrown.ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "atomic-eva-grenade",
+      aimAngle: 0.5,
+    }),
+  ).toThrow("Nothing to throw at in EVA");
+  expect(evaThrown.db.combatAim.characterId.find("shooter")).toBeUndefined();
+  expect(evaThrown.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+});
+
+test("fireWithAim validation failures perform zero partial mutation to combatAim or weaponEnergy", () => {
+  // Invalid aimAngle (NaN / Infinity / -Infinity)
+  for (const badAngle of [
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ]) {
+    const f = fixture("pistol");
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 0n,
+        operationId: "bad-angle",
+        aimAngle: badAngle,
+      }),
+    ).toThrow("Invalid aim angle");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+  }
+
+  // Cooldown violation
+  {
+    const f = fixture("pistol");
+    fireWithAim(f.ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "shot-1",
+      aimAngle: 0,
+    });
+    const aimBefore = { ...f.db.combatAim.characterId.find("shooter") };
+    const energyBefore = { ...f.db.weaponEnergy.itemId.find("item-shooter") };
+    f.at(10_050_000n); // 50 ms < pistol cooldown
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 1n,
+        operationId: "shot-cooldown",
+        aimAngle: 1.2,
+      }),
+    ).toThrow("Weapon cooling down");
+    expect(f.db.combatAim.characterId.find("shooter")).toEqual(aimBefore);
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toEqual(energyBefore);
+  }
+
+  // Insufficient weapon energy
+  {
+    const f = fixture("pistol");
+    f.db.weaponEnergy.insert({
+      itemId: "item-shooter",
+      energy: 1,
+      checkpointMicros: 10_000_000n,
+      lastShotMicros: 9_000_000n,
+      revision: 3n,
+      shotSequence: 3n,
+      lastShotAngle: 0,
+    });
+    const energyBefore = { ...f.db.weaponEnergy.itemId.find("item-shooter") };
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 3n,
+        operationId: "shot-low-energy",
+        aimAngle: 0.4,
+      }),
+    ).toThrow("Insufficient weapon energy");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toEqual(energyBefore);
+  }
+
+  // Stale expectedRevision
+  {
+    const f = fixture("pistol");
+    f.db.weaponEnergy.insert({
+      itemId: "item-shooter",
+      energy: LAB_WEAPONS.pistol.capacity,
+      checkpointMicros: 10_000_000n,
+      lastShotMicros: 0n,
+      revision: 2n,
+      shotSequence: 2n,
+      lastShotAngle: 0,
+    });
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 1n,
+        operationId: "shot-stale-rev",
+        aimAngle: 0.7,
+      }),
+    ).toThrow("Weapon revision conflict");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter").revision).toBe(2n);
+  }
+
+  // Stunned actor
+  {
+    const f = fixture("pistol");
+    f.db.combatAction.insert({
+      characterId: "shooter",
+      shipId: "ship",
+      deckId: "deck",
+      definitionId: "",
+      mode: "",
+      shotSequence: 0n,
+      shotMicros: 0n,
+      originX: 0,
+      originY: 0,
+      pointsJson: "[]",
+      landX: 0,
+      landY: 0,
+      detonateMicros: 0n,
+      detonated: false,
+      blastRadiusM: 0,
+      reloadSequence: 0n,
+      reloadItemId: "",
+      reloadUntilMicros: 0n,
+      stunnedUntilMicros: 12_000_000n,
+      stunSequence: 1n,
+    });
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 0n,
+        operationId: "shot-stunned",
+        aimAngle: 0.3,
+      }),
+    ).toThrow("You are stunned");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+  }
+
+  // Dead actor
+  {
+    const f = fixture("pistol");
+    f.db.characterVitals.insert({
+      characterId: "shooter",
+      health: 0,
+      maxHealth: 100,
+      state: "dead",
+      deathMicros: 9_000_000n,
+    });
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 0n,
+        operationId: "shot-dead",
+        aimAngle: 0.3,
+      }),
+    ).toThrow("You are dead");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+  }
+
+  // Seated actor (couch seat & pilot station)
+  {
+    const f = fixture("pistol");
+    f.db.couchSeat.insert({ characterId: "shooter", shipId: "ship" });
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 0n,
+        operationId: "shot-couch",
+        aimAngle: 0.3,
+      }),
+    ).toThrow("Stand on deck before firing");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+  }
+  {
+    const f = fixture("pistol");
+    f.db.station.insert({ shipId: "ship", occupantId: "shooter" });
+    expect(() =>
+      fireWithAim(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 0n,
+        operationId: "shot-station",
+        aimAngle: 0.3,
+      }),
+    ).toThrow("Stand on deck before firing");
+    expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
+    expect(f.db.weaponEnergy.itemId.find("item-shooter")).toBeUndefined();
+  }
+});
+
+test("fireWithAim replays idempotently for identical operationId + aimAngle and rejects conflicting aimAngle", () => {
+  const { db, ctx, at, health } = fixture("pistol");
+  const args = {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "idem-op-1",
+    aimAngle: 0,
+  };
+  fireWithAim(ctx, args);
+  const aimAfterFirst = { ...db.combatAim.characterId.find("shooter") };
+  const energyAfterFirst = { ...db.weaponEnergy.itemId.find("item-shooter") };
+  const mateHealthAfterFirst = health("mate");
+
+  // Exact replay at a later timestamp: no-op (does not re-fire or mutate combatAim)
+  at(11_000_000n);
+  fireWithAim(ctx, args);
+  // Negative zero normalizes to the same canonical JSON 0: also an idempotent no-op
+  fireWithAim(ctx, { ...args, aimAngle: -0 });
+  expect(db.combatAim.characterId.find("shooter")).toEqual(aimAfterFirst);
+  expect(db.weaponEnergy.itemId.find("item-shooter")).toEqual(energyAfterFirst);
+  expect(health("mate")).toBe(mateHealthAfterFirst);
+
+  // Conflicting replay with same operationId and a different aimAngle fails with zero mutation
+  expect(() => fireWithAim(ctx, { ...args, aimAngle: 0.5 })).toThrow(
+    "Operation ID already used",
+  );
+  expect(db.combatAim.characterId.find("shooter")).toEqual(aimAfterFirst);
+  expect(db.weaponEnergy.itemId.find("item-shooter")).toEqual(energyAfterFirst);
+  expect(health("mate")).toBe(mateHealthAfterFirst);
+
+  // Reusing a fireWithAim operationId on legacy fire also fails cleanly
+  expect(() =>
+    fire(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "idem-op-1",
+    }),
+  ).toThrow("Operation ID already used");
 });
