@@ -64,6 +64,23 @@ export function clearAim(ctx: Context, characterId: string) {
   if (aim?.active)
     ctx.db.combatAim.characterId.update({ ...aim, active: false });
 }
+function upsertAim(
+  ctx: Context,
+  characterId: string,
+  active: boolean,
+  angle: number,
+  now: bigint,
+) {
+  const row = {
+    characterId,
+    active,
+    angle,
+    updatedMicros: now,
+  };
+  if (ctx.db.combatAim.characterId.find(characterId))
+    ctx.db.combatAim.characterId.update(row);
+  else ctx.db.combatAim.insert(row);
+}
 export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
   const actor = actorFor(ctx);
   if (!actor?.connected) throw new SenderError("Character unavailable");
@@ -82,15 +99,13 @@ export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
     isStunned(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)
   )
     throw new SenderError("You are stunned");
-  const row = {
-    characterId: actor.id,
-    active: args.active,
+  upsertAim(
+    ctx,
+    actor.id,
+    args.active,
     angle,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  };
-  if (ctx.db.combatAim.characterId.find(actor.id))
-    ctx.db.combatAim.characterId.update(row);
-  else ctx.db.combatAim.insert(row);
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
 }
 export const combatProjection = t.row("CombatStatus", {
   characterId: t.string().primaryKey(),
@@ -136,15 +151,21 @@ export function combatView(ctx: ReadContext) {
 }
 
 type Actor = NonNullable<ReturnType<typeof actorFor>>;
-type WeaponArgs = {
+export type WeaponArgs = {
   itemId: string;
   expectedRevision: bigint;
   operationId: string;
 };
+export type FireWithAimArgs = WeaponArgs & { aimAngle: number };
 
 /** Shared intent checks of fire/reload: alive, standing, the item in hand is a weapon, a fresh
  * operation id (a replay of the same request is a no-op, returning undefined). */
-function weaponIntent(ctx: Context, args: WeaponArgs, kind: string) {
+function weaponIntent(
+  ctx: Context,
+  args: WeaponArgs,
+  kind: string,
+  aimAngle?: number,
+) {
   const actor = actorFor(ctx);
   if (actor && isDead(ctx, actor.id)) throw new SenderError("You are dead");
   if (!actor || !available(ctx, actor))
@@ -163,8 +184,10 @@ function weaponIntent(ctx: Context, args: WeaponArgs, kind: string) {
     throw new SenderError("Invalid operation ID");
   const request = JSON.stringify({
       ...(kind === "fire" ? {} : { kind }),
-      ...args,
+      itemId: args.itemId,
       expectedRevision: args.expectedRevision.toString(),
+      operationId: args.operationId,
+      ...(aimAngle === undefined ? {} : { aimAngle }),
     }),
     id = actor.id + ":" + args.operationId,
     previous = ctx.db.combatReceipt.id.find(id);
@@ -329,9 +352,14 @@ function resolveRays(
   return { hits, main, applied };
 }
 
-export function fire(ctx: Context, args: WeaponArgs) {
-  const intent = weaponIntent(ctx, args, "fire");
-  if (!intent) return;
+type WeaponIntent = NonNullable<ReturnType<typeof weaponIntent>>;
+
+function executeShot(
+  ctx: Context,
+  intent: WeaponIntent,
+  angle: number,
+  writeAim: boolean,
+) {
   const {
     actor,
     item,
@@ -343,9 +371,6 @@ export function fire(ctx: Context, args: WeaponArgs) {
     id,
     request,
   } = intent;
-  const aim = ctx.db.combatAim.characterId.find(actor.id);
-  if (!aim || !aimIsFresh(aim.active, aim.updatedMicros, now))
-    throw new SenderError("Aim intent expired");
   const evaBody = ctx.db.evaBody.characterId.find(actor.id);
   // A thrown charge lands and detonates on a deck; space has no deck to land on yet.
   if (evaBody && weaponMode(definition) === "thrown")
@@ -362,6 +387,7 @@ export function fire(ctx: Context, args: WeaponArgs) {
   } catch (error) {
     throw new SenderError((error as Error).message);
   }
+  if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
   const row = {
     itemId: item.id,
     energy: energy - definition.shotCost,
@@ -369,7 +395,7 @@ export function fire(ctx: Context, args: WeaponArgs) {
     lastShotMicros: now,
     revision: (old?.revision ?? 0n) + 1n,
     shotSequence: (old?.shotSequence ?? 0n) + 1n,
-    lastShotAngle: aim.angle,
+    lastShotAngle: angle,
   };
   if (old) ctx.db.weaponEnergy.itemId.update(row);
   else ctx.db.weaponEnergy.insert(row);
@@ -385,15 +411,10 @@ export function fire(ctx: Context, args: WeaponArgs) {
   let landing: { x: number; y: number } | undefined;
   if (mode === "thrown") {
     // Lands at the first obstacle (body or structure) along the aim, detonates after the fuse.
-    const hit = resolveShotImpact(
-      ctx,
-      actor,
-      aim.angle,
-      definition.rangeMeters,
-    );
+    const hit = resolveShotImpact(ctx, actor, angle, definition.rangeMeters);
     const land = throwLanding(
       [actor.localX, actor.localY],
-      aim.angle,
+      angle,
       hit.distanceM,
       hit.kind !== "none",
     );
@@ -404,15 +425,7 @@ export function fire(ctx: Context, args: WeaponArgs) {
     targetId = "";
     points = [[landing.x, landing.y, 0]];
   } else {
-    const rays = resolveRays(
-      ctx,
-      actor,
-      definition,
-      aim.angle,
-      now,
-      evaBody,
-      id,
-    );
+    const rays = resolveRays(ctx, actor, definition, angle, now, evaBody, id);
     applied = rays.applied;
     point = rays.main.point;
     kind = rays.main.kind;
@@ -432,7 +445,7 @@ export function fire(ctx: Context, args: WeaponArgs) {
     ]);
     if (evaBody) {
       const impulseNs = evaWeaponRecoilImpulseNs(definition);
-      if (impulseNs > 0) applyEvaRecoil(ctx, evaBody, aim.angle, impulseNs);
+      if (impulseNs > 0) applyEvaRecoil(ctx, evaBody, angle, impulseNs);
     }
   }
   const impact = {
@@ -480,6 +493,27 @@ export function fire(ctx: Context, args: WeaponArgs) {
     ctx.db.combatActionPin.characterId.update(actionPin);
   else ctx.db.combatActionPin.insert(actionPin);
   receipt(ctx, actor, id, request, now);
+}
+
+export function fire(ctx: Context, args: WeaponArgs) {
+  const intent = weaponIntent(ctx, args, "fire");
+  if (!intent) return;
+  const aim = ctx.db.combatAim.characterId.find(intent.actor.id);
+  if (!aim || !aimIsFresh(aim.active, aim.updatedMicros, intent.now))
+    throw new SenderError("Aim intent expired");
+  executeShot(ctx, intent, aim.angle, false);
+}
+
+export function fireWithAim(ctx: Context, args: FireWithAimArgs) {
+  let angle: number;
+  try {
+    angle = normalizedAim(args.aimAngle);
+  } catch {
+    throw new SenderError("Invalid aim angle");
+  }
+  const intent = weaponIntent(ctx, args, "fireWithAim", angle);
+  if (!intent) return;
+  executeShot(ctx, intent, angle, true);
 }
 
 /** Manual reload: refills the equipped weapon to capacity after its reload time (a cell or

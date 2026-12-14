@@ -1460,6 +1460,16 @@ export const fireWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(combat.fire, true),
 );
+/** Additive (#258): atomically update aim and fire the equipped weapon in one transaction. */
+export const fireWeaponWithAim = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+    aimAngle: t.f64(),
+  },
+  auth.gameAction(combat.fireWithAim, true),
+);
 /** Additive (items batch A, 2026-09-29): manual reload of the equipped weapon. */
 export const reloadWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
