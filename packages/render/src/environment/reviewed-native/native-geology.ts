@@ -204,6 +204,18 @@ class NativeGeology extends MaterialPluginBase {
        ${f} geoSun = smoothstep(0.008,0.24,dot(finalDiffuse,${v}(0.28,0.54,0.18)));
        finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * (0.49 + 0.74*geoSun) + finalEmissive * 0.48 * (1.0 - geoSun), finalColor.a);
     `;
+    // Two folded fields break up broad exposed faces with short terraces.
+    // Keep the narrow lip on the high side of the cut and fade it below a
+    // pixel. Sampling object positions makes seams and LOD changes continuous.
+    const erosion = `
+      ${vec} geoPlate = abs(fract(${stone}.xyz * ${v}(4.8,6.1,5.4) + ${stone}.yzx * 1.67) - ${v}(0.5));
+      ${vec} geoRock = abs(fract(geoTile * ${v}(0.24,0.18,0.28) + geoPlate * 0.8) - ${v}(0.5));
+      ${f} geoCut = dot(geoPlate,${v}(0.56,0.81,-0.38)) +
+        dot(geoRock,${v}(0.34,0.29,-0.51)) + 0.14 * geoGrain;
+      ${f} geoWidth = clamp(fwidth(geoCut) * 0.45,0.02,0.16);
+      ${f} geoPit = (1.0-smoothstep(0.065-geoWidth,0.065+geoWidth,geoCut))*geoFade;
+      ${f} geoLip = (1.0-smoothstep(0.012,0.048+geoWidth,abs(geoCut-0.134)))*geoFade;
+    `;
     // The radial distance separates the tops from the low cliffs and
     // preserves individual strata as the camera moves across each chart.
     const finishes = {
@@ -223,7 +235,7 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoFrost = smoothstep(0.18,0.71,geoHeight + 0.12 * geoGrain) * geoTop * (1.0 - geoSnow);
         finalEmissive += ${v}(0.20,0.19,0.38) * geoFrost * (1.0 - 0.55 * geoBreak);
         finalEmissive += ${v}(0.017,0.68,1.62) * geoHeight * (geoRim + 1.5 * geoBreak * (1.0 - geoTop));`,
-      sandstone: `${rim}${grain}
+      sandstone: `${rim}${grain}${erosion}
         ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
         ${f} geoHeight = length(${stone}.xyz);
         ${f} geoBed = fract(geoHeight*31.0 + geoGrain * 0.11);
@@ -238,13 +250,15 @@ class NativeGeology extends MaterialPluginBase {
           * mix(${v}(1.0),${v}(0.73,0.139,0.222),geoSediment)
           * (1.05 + geoGrain * 0.25 + (geoBed-0.5)*(1.0-geoTop)*geoFade*0.62)
           * (1.0 - geoFade * 0.86 * smoothstep(0.835,1.005,geoOxide + 0.15*geoGrain));
+        finalDiffuse *= ${v}(1.0) + geoLip * ${v}(0.34,0.3,0.16) - geoPit * ${v}(0.52,0.88,0.79);
         finalEmissive += ${v}(1.32,0.37,0.046)*geoRim*(0.07 + geoTop);
         finalEmissive += ${v}(0.013,0.002,0.032) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
-      regolith: `${rim}${grain}
+      regolith: `${rim}${grain}${erosion}
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
-        finalDiffuse *= ${v}(1.03,0.88,1.06)*(0.77 + geoGrain*0.39);
+        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.78 + geoGrain*0.38 + 0.65 * geoLip - 0.61 * geoPit);
+        finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
         finalEmissive += ${v}(0.11,0.12,0.72)*geoRim*(0.13+${stone}.w);`,
       mineral: `${grain}

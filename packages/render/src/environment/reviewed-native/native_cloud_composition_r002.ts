@@ -141,26 +141,36 @@ export function composeNativeClouds(
     );
     const wind = (i % 2 ? 1 : -1) * (marine ? 0.21 : 0.185);
     const front = (gust() - 0.5) * 0.49;
-    // Shift the two sides of a front apart, then scale about each lobe
-    // centre. Shared source indices always receive the same transform.
+    // The tallest lobes form a connected core. Peel smaller puffs off
+    // both flanks and turn them about their own axes as the wind shifts.
     const drift = centres.map(([x, y, z]) => {
-      const size = 0.5 + gust() * 0.38;
-      const gap = x > front ? 0.068 : -0.068;
-      const dx = x * (0.65 - size * 1.04) + gap + (gust() - 0.5) * 0.12;
+      const size = 0.36 + gust() * 0.4 + Math.max(0, z) * 0.11;
+      const gap = x > front ? 0.083 : -0.083;
+      const dx = x * 0.707 + gap + (gust() - 0.5) * 0.16;
       const dy =
-        y * (0.85 - size * 0.89) +
-        wind * Math.sin(x * 2.15 + rotation) +
-        (gust() - 0.5) * 0.24;
-      const dz = z * (1.09 - size) + (gust() - 0.5) * 0.18;
-      return { dx, dy, dz, size };
+        y * 0.98 + wind * Math.sin(x * 2.15 + rotation) + (gust() - 0.5) * 0.26;
+      const dz = z * 1.14 + (gust() - 0.5) * 0.25;
+      const turn = wind * Math.sin(x * 4) + (gust() - 0.5) * 0.86;
+      return {
+        dx,
+        dy,
+        dz,
+        east: Math.cos(turn) * size,
+        north: Math.sin(turn) * size,
+        rise: size * 1.18,
+      };
     });
     const place = tangent(anchor, scale, rotation, altitude, true, heightScale);
     assembly.emit(name, `cloud-bank-${String(i).padStart(3, "0")}`, (_v, j) => {
-      const { dx, dy, dz, size } = drift[lobe[j]];
+      const id = lobe[j],
+        centre = centres[id];
+      const { dx, dy, dz, east, north, rise } = drift[id];
+      const u = corners[3 * j] - centre[0],
+        v = corners[3 * j + 1] - centre[1];
       const p = place([
-        corners[3 * j] * size * 1.04 + dx,
-        corners[3 * j + 1] * size * 0.89 + dy,
-        corners[3 * j + 2] * size + dz,
+        dx + u * east - v * north,
+        dy + u * north + v * east,
+        dz + (corners[3 * j + 2] - centre[2]) * rise,
       ]);
       return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]] as Vec;
     });
@@ -178,8 +188,8 @@ export function cloudColours(positions: Float32Array, normals: Float32Array) {
       positions[i + 1] * normals[i + 1] +
       positions[i + 2] * normals[i + 2];
     const shade = Math.max(0, Math.min(1, 0.63 - 0.7 * up));
-    colours[j] = 1 - 0.42 * shade;
-    colours[j + 1] = 1 - 0.27 * shade;
+    colours[j] = 1 - 0.63 * shade;
+    colours[j + 1] = 1 - 0.43 * shade;
     colours[j + 2] = colours[j + 3] = 1;
   }
   return colours;

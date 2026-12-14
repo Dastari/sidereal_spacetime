@@ -175,3 +175,65 @@ it.each(["temperate", "ocean"] as const)(
     expect(minimum).toBeGreaterThan(0);
   },
 );
+
+it.each(["temperate", "ocean"] as const)(
+  "leaves clear gaps around the outer %s puffs while retaining tall cores",
+  (style) => {
+    const seed = 348112;
+    const [{ positions, ranges }] = composeNativeClouds(
+      kit,
+      seed,
+      planetRecipe(style, seed).cloudCoverage,
+      0,
+      style,
+    );
+    let detached = 0;
+    let tallest = 0;
+    for (const range of ranges) {
+      // Disjoint enclosing spheres prove a real gap between whole puffs,
+      // independent of camera, orbital phase and screen resolution.
+      const bounds = [];
+      const end = (range.firstTriangle + range.triangleCount) * 9;
+      const stride = 108 * 9;
+      for (let start = range.firstTriangle * 9; start < end; start += stride) {
+        const centre: Vec = [0, 0, 0];
+        for (let k = 0; k < stride; k++)
+          centre[k % 3] += positions[start + k] / (stride / 3);
+        let radius = 0,
+          top = 0,
+          bottom = Infinity;
+        for (let k = start; k < start + stride; k += 3) {
+          const x = positions[k],
+            y = positions[k + 1],
+            z = positions[k + 2];
+          radius = Math.max(
+            radius,
+            Math.hypot(x - centre[0], y - centre[1], z - centre[2]),
+          );
+          const height = Math.hypot(x, y, z);
+          top = Math.max(top, height);
+          bottom = Math.min(bottom, height);
+        }
+        tallest = Math.max(tallest, top - bottom);
+        bounds.push({ centre, radius });
+      }
+      for (const a of bounds) {
+        if (
+          bounds.every(
+            (b) =>
+              a === b ||
+              Math.hypot(
+                a.centre[0] - b.centre[0],
+                a.centre[1] - b.centre[1],
+                a.centre[2] - b.centre[2],
+              ) >
+                a.radius + b.radius,
+          )
+        )
+          detached++;
+      }
+    }
+    expect(detached).toBeGreaterThanOrEqual(25);
+    expect(tallest).toBeGreaterThan(0.09);
+  },
+);

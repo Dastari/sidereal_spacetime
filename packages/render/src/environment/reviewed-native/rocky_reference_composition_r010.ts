@@ -1,4 +1,5 @@
 import { reliefAssembly, reliefFrame } from "./native-relief";
+import { exposedRelief } from "./native-scree";
 import {
   globeAnchor,
   seeded,
@@ -23,6 +24,21 @@ function bowl(
   return 1 - t * t * (3 - 2 * t);
 }
 
+// Landing sites in the two authored charts, in local kit units. The first
+// three sit on the same shelf around the secondary pit. The other four
+// follow district top heights in build_rocky_native_kit_r010.py. Leave the
+// weathered lip and the recessed central bowl clear on both variants.
+const rimSites = [
+  // X, Y, shelf A, shelf B, along-strike angle
+  [1.22, -0.46, 0.124, 0.124, 0],
+  [0.86, 0.42, 0.124, 0.124, 0.76],
+  [1.59, -0.25, 0.124, 0.124, 1.04],
+  [-1.35, -0.53, 0.17, 0.136, 0.32],
+  [-0.67, 0.77, 0.11, 0.1265, 0.15],
+  [0.08, -0.87, 0.13, 0.1105, -0.45],
+  [1.21, 0.89, 0.09, 0.099, 0.97],
+] as const;
+
 /** Native battered regions retain their two crater cavities. Keep narrow
  * seams on the opposing shelves, clear of the depressions and their rims. */
 export function composeRockyReference(
@@ -31,11 +47,20 @@ export function composeRockyReference(
   _lod: 0 | 1 | 2,
   diagnostic = false,
 ) {
-  const { emit, finish } = reliefAssembly(kit);
+  // The deepest bowl is 0.44 × 0.37 deep. The ground triangles still
+  // enclose radius 0.835. At the smallest chart scale (0.39) the district
+  // undersides at -0.43 cannot reach radius 0.833.
+  const { emit, finish } = reliefAssembly(
+    diagnostic
+      ? kit
+      : exposedRelief(kit, (name) =>
+          name.startsWith("battered-region-") ? -0.429 : undefined,
+        ),
+  );
   const random = seeded(seed),
     phase = random() * Math.PI * 2;
   const scales = [
-    0.43, 0.39, 0.42, 0.4, 0.44, 0.38, 0.41, 0.4, 0.43, 0.39, 0.42, 0.4,
+    0.43, 0.39, 0.42, 0.4, 0.44, 0.39, 0.41, 0.4, 0.43, 0.39, 0.42, 0.4,
   ];
   const regions = Array.from({ length: diagnostic ? 1 : 12 }, (_, i) => {
     const scale = diagnostic ? 0.32 : scales[i];
@@ -65,6 +90,7 @@ export function composeRockyReference(
       p[2] * (1 - depression),
     ];
   });
+  const debris = seeded(seed ^ 0x2a945);
   for (const [i, { scale, frame }] of regions.entries()) {
     const second = i % 2 === 1;
     emit(
@@ -88,6 +114,20 @@ export function composeRockyReference(
       offset: [-0.5 * scale, 0.74 * scale, (second ? 0.125 : 0.105) * scale],
       spin: random() * Math.PI,
     });
+    for (const [j, [x, y, a, b, angle]] of rimSites.entries()) {
+      const ledge = debris() < 0.56;
+      emit(
+        ledge ? "fractured-shelf" : "angular-outcrops",
+        "ejecta-" + i + "-" + j,
+        {
+          frame,
+          scale: scale * (ledge ? 0.14 : 0.2) * (0.75 + 0.5 * debris()),
+          height: scale * (ledge ? 0.59 : 0.28) * (0.72 + 0.55 * debris()),
+          offset: [x * scale, y * scale, (second ? b : a) * scale],
+          spin: angle + (debris() - 0.5) * 0.54,
+        },
+      );
+    }
   }
   return finish();
 }
