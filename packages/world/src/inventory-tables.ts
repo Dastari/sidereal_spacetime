@@ -15,7 +15,17 @@ export const inventoryState = table(
   },
 );
 export const inventoryItem = table(
-  { name: "inventory_item", indexes: byCharacter },
+  {
+    name: "inventory_item",
+    indexes: [
+      ...byCharacter,
+      {
+        accessor: "by_container",
+        algorithm: "btree",
+        columns: ["containerId"],
+      },
+    ],
+  },
   {
     id: t.string().primaryKey(),
     characterId: t.string(),
@@ -34,6 +44,11 @@ export const inventoryContainer = table(
     indexes: [
       ...byCharacter,
       { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      {
+        accessor: "by_parent_item",
+        algorithm: "btree",
+        columns: ["parentItemId"],
+      },
     ],
   },
   {
