@@ -8,6 +8,7 @@ import { drawSteeringControls } from "./controls-menu";
 import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { grid, type Rect } from "./layout";
+import { drawRoutePlanner, routePlannerHeight } from "./route-planner";
 import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { drawServiceChoice } from "./service-window";
 import { type CanvasUI, palette } from "./toolkit";
@@ -67,6 +68,7 @@ export const galleryPages = [
   "Inventory",
   "Media & Focus",
   "Stock",
+  "Routing",
   "Placement",
 ] as const;
 
@@ -127,6 +129,12 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   ];
   let phase = "Crew";
   let order = "Name";
+  let circuit = 0;
+  const routes = [
+    { axis: 0, offset: 0 },
+    { axis: 0, offset: 0 },
+  ];
+  const prior = routes.map(() => [] as typeof routes);
   const placement = {
     x: 1,
     y: 1,
@@ -284,6 +292,54 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Routing") {
+        const w = Math.min(content.w, 288);
+        const r = {
+          ...content,
+          w,
+          x: content.x + (content.w - w) / 2,
+          h: routePlannerHeight,
+        };
+        const bend = routes[circuit];
+        const stack = prior[circuit];
+        if (content.h >= routePlannerHeight)
+          drawRoutePlanner(
+            ui,
+            r,
+            {
+              axis: bend.axis ? "Y" : "X",
+              coordinate: bend.offset,
+              length: 5 + Math.abs(bend.offset),
+              changed: !!(bend.axis || bend.offset),
+              canUndo: stack.length > 0,
+              canLess: bend.offset > -5,
+              canMore: bend.offset < 5,
+              canFlip: true,
+            },
+            circuit ? "Data · Flight computer" : "Power · Battery",
+            circuit,
+            2,
+            (i) => {
+              circuit = i;
+              change();
+            },
+            (step) => {
+              if (step === "undo") {
+                routes[circuit] = stack.pop() ?? bend;
+              } else {
+                stack.push({ ...bend });
+                if (stack.length > 24) stack.shift();
+                if (step === "reset") routes[circuit] = { axis: 0, offset: 0 };
+                else if (step === "flip") bend.axis = 1 - bend.axis;
+                else bend.offset += step === "less" ? -0.5 : 0.5;
+              }
+              change();
+            },
+          );
+        else
+          ui.text("Enlarge to edit routes.", r.x, r.y, 13, palette.muted, r.w);
         return true;
       }
       if (galleryPages[page] === "Placement") {

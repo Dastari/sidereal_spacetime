@@ -31,6 +31,8 @@ const open = () => {
       { doc: HULL_ACCESS_SOURCE, catalogRevision: "ship-components-v1@4" },
       close,
       canvas,
+      undefined,
+      { actorId: "fixture-owner", shipId: "fixture-wayfarer" },
     );
 };
 ui.draw = () => {

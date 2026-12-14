@@ -71,7 +71,7 @@ export function createShipSystemsWindow(
         y += 28;
         ui.button(
           "systems-design-open",
-          "Open systems design view",
+          "Open planning deck",
           { x: content!.x, y, w: content!.w, h: 36 },
           actions.inspect,
           { disabled: !state.ready || !state.canInspect },
