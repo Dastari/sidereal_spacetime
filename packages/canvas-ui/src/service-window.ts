@@ -28,7 +28,7 @@ export interface ServiceChoice {
 // Two sources per painted tile. Retain only a working set for this canvas,
 // including failed requests so a missing mask does not retry on every frame.
 const images = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
-function requestImage(ui: CanvasUI, url: string) {
+export function requestImage(ui: CanvasUI, url: string) {
   let cache = images.get(ui);
   if (!cache) {
     cache = new Map();

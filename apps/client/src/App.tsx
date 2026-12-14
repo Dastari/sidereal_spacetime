@@ -786,6 +786,7 @@ export default function App({
       groundItems: [],
       shipCargoContainers: [],
       shipLogic: undefined,
+      shipSystems: undefined,
       constructionDoors: [],
       objectLights: [],
       combatActions: [],
@@ -964,6 +965,12 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const currentShipDamage =
+    c && ready && ownsCurrentShip && ship
+      ? [...c.db.ownShipComponentDamage.iter()].filter(
+          (d) => d.shipId === ship.id,
+        )
+      : undefined;
   const prefabBaseDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabObjectDetails(
         selectedObject,
@@ -981,9 +988,7 @@ export default function App({
                 ...c.db.ownAuthoredFlightPowerFittings.iter(),
               ].filter((f) => f.shipId === ship.id),
               throttles: ready ? displayedOutputs : [],
-              damage: [...c.db.ownShipComponentDamage.iter()].filter(
-                (d) => d.shipId === ship.id,
-              ),
+              damage: currentShipDamage ?? [],
             }
           : {},
         actor,
@@ -1262,7 +1267,7 @@ export default function App({
             actor.shipId,
             !!gameShipAccess,
             prefabShip,
-            c && ready ? [...c.db.ownShipComponentDamage.iter()] : [],
+            currentShipDamage ?? [],
           ),
           flight:
             compiledPhysics?.status === "ready"
@@ -2162,6 +2167,30 @@ export default function App({
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     sceneState.current = {
+      shipSystems:
+        deliverInterior &&
+        c &&
+        ready &&
+        ship &&
+        constructionInstance?.id === ship.id &&
+        constructionInstance.revision !== undefined
+          ? {
+              shipId: ship.id,
+              revision: constructionInstance.revision,
+              power: shipPower && {
+                corePowered: shipPower.corePowered,
+                brownout: shipPower.brownout,
+                generationW: shipPower.generationW,
+                energyJ: shipPower.energyJ,
+              },
+              damage: currentShipDamage?.map(({ id, hp, maxHp, revision }) => ({
+                id,
+                hp,
+                maxHp,
+                revision,
+              })),
+            }
+          : undefined,
       furnishings:
         deliverInterior && constructionInstance
           ? {

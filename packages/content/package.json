@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./ship-layout": "./src/ship-layout.ts",
+    "./station-space": "./src/station-space.ts",
+    "./station-display": "./src/station-display.ts",
+    "./station-layout": "./src/station-layout.ts",
     "./construction": "./src/construction.ts",
     "./construction-boundary": "./src/construction-boundary.ts",
     "./construction-roof": "./src/construction-roof.ts",

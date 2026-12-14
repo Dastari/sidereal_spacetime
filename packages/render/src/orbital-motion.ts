@@ -4,7 +4,13 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 
 export type MachineryState = "off" | "running" | "overload";
-export type Playback = { state: MachineryState; paused: boolean };
+export type Playback = {
+  state: MachineryState;
+  paused: boolean;
+  /** Optional view-local levels from the accepted ship. Preview defaults are full power. */
+  display?: number;
+  supply?: number;
+};
 export const playback = (): Playback => ({ state: "running", paused: false });
 
 /** Time in seconds, with four staggered phases on the containment jacket and displays. */
@@ -80,10 +86,18 @@ export function machineryMotion(
   }
   if (!lights.size && !rotors.length) return;
   let clock = 0,
-    previous: MachineryState | undefined;
+    previous: MachineryState | undefined,
+    previousSupply = 1;
   return (delta: number) => {
     const state = controls.state;
-    if (state === previous && (state === "off" || controls.paused)) return;
+    const supply = controls.supply ?? 1;
+    if (
+      state === previous &&
+      supply === previousSupply &&
+      (state === "off" || controls.paused)
+    )
+      return;
+    previousSupply = supply;
     previous = state;
     const dt = controls.paused || state === "off" ? 0 : Math.min(0.1, delta);
     clock += dt;
@@ -92,7 +106,9 @@ export function machineryMotion(
         mesh.rotate(axis, dt * (state === "overload" ? 1.85 : 0.57));
     for (const light of spill) {
       light.intensity =
-        state === "off" ? 0 : 3.8 + 1.8 * signalLevel(state, clock, 1);
+        state === "off"
+          ? 0
+          : supply * (3.8 + 1.8 * signalLevel(state, clock, 1));
       if (state === "overload") light.diffuse.set(1, 0.11, 0.02);
       else light.diffuse.set(0.015, 0.38, 1);
     }
@@ -117,6 +133,7 @@ export function machineryMotion(
         m.emissiveIntensity =
           kind === "core" ? 0.8 + amount * 1.35 : 0.2 + amount * amount * 3.8;
       }
+      m.emissiveIntensity *= supply;
     }
   };
 }

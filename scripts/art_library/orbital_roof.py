@@ -39,7 +39,39 @@ def _piece(Block, kind):
 
     # The entire underside is sealed, including below the heat exchanger.
     cap("dark", 0, 0, 1, 1, -0.17, -0.018)
-    if kind in ("ridge", "ramp", "clamp"):
+    if kind == "sump":
+        # The renderer turns this socket over under the side belt. +Y is
+        # outboard. Keep the chamfers inside the tile even on the last bay.
+        _shell(part, "secondary", [
+            (0.006, 0.008, 0.073, -0.025),
+            (0.006, 0.008, 0.073, 0.305),
+            (0.061, 0.134, 0.055, 0.489),
+        ])
+        cap("trim", 0.078, 0.174, 0.844, 0.652, 0.482, 0.519, 0.061)
+        cap("dark", 0.111, 0.257, 0.778, 0.486, 0.505, 0.533, 0.048)
+        for x in (0.114, 0.784):
+            cap("metal", x, 0.691, 0.102, 0.300, 0.205, 0.572, 0.024, 0.016)
+        part.panel("dark", 0.268, 0.021, 0.464, 0.274, 0.954, 0.996, 0.039)
+        for i in range(3):
+            part.panel("trim", 0.294, 0.051 + i * 0.089, 0.412, 0.029, 0.991, 1, 0)
+        part.panel("emit_b", 0.127, 0.324, 0.076, 0.082, 0.982, 1, 0.011)
+    elif kind == "radiator":
+        # Paired armour scallops around a sunken bank of heat fins.
+        _shell(part, "secondary", [
+            (0.006, 0.012, 0.057, -0.021),
+            (0.006, 0.012, 0.057, 0.117),
+            (0.055, 0.125, 0.055, 0.313),
+        ])
+        cap("dark", 0.104, 0.223, 0.792, 0.554, 0.295, 0.337, 0.037)
+        for i in range(8):
+            cap("metal", 0.133 + 0.098 * i, 0.264, 0.036, 0.472, 0.328, 0.396)
+        for y in (0.112, 0.741):
+            cap("primary", 0.054, y, 0.892, 0.147, 0.224, 0.474, 0.040, 0.024)
+            cap("trim", 0.186, y + 0.029, 0.628, 0.089, 0.454, 0.488, 0.015)
+            cap("emit_a@low", 0.241, y + 0.042, 0.518, 0.063, 0.479, 0.499, 0.009)
+        for x in (0.054, 0.859):
+            cap("accent", x, 0.269, 0.087, 0.462, 0.300, 0.415, 0.025, 0.013)
+    elif kind in ("ridge", "ramp", "clamp"):
         _shell(
             part,
             "secondary",
@@ -121,5 +153,5 @@ def _piece(Block, kind):
 def roofs(Block):
     return [
         _piece(Block, kind)
-        for kind in ("ridge", "ramp", "clamp", "armor", "hatch", "grille", "rail")
+        for kind in ("ridge", "ramp", "clamp", "armor", "hatch", "grille", "rail", "radiator", "sump")
     ]

@@ -137,7 +137,10 @@ export function applyOrbitalBelt(
     if (pieces.has(piece)) row.piece = piece;
   }
 
-  if (!doc.authoredGameplay) lineCabins(plan);
+  if (!doc.authoredGameplay) {
+    lineCabins(plan);
+    if (!level && pieces.has("dorsal.sump")) fitUndertrays(doc, plan);
+  }
 
   // Combine matching square-ended adjacent panels into two-metre bays.
   // A hatch, miter, direction change or independent volume always ends the run.
@@ -177,4 +180,74 @@ export function applyOrbitalBelt(
   }
   if (removed.size)
     plan.instances = plan.instances.filter((r) => !removed.has(r));
+}
+
+// Underfloor bays are children of the lowest shell, clear of all intermediate
+// deck joins. Only use whole uncut squares with the same exposed side. Base
+// rows already resolve overlapping volumes and slope/arc boundary fragments.
+function fitUndertrays(doc: ShipPrefabDocumentV1, plan: AuthoredTemplatePlan) {
+  const bases = new Map(
+    plan.instances
+      .filter(
+        (r) =>
+          r.role === "hull" &&
+          r.piece === "floor.square.plate" &&
+          r.object.endsWith(":base") &&
+          r.clipPlanes?.length === 4,
+      )
+      .map((r) => [r.object, r.matrix[2][3]]),
+  );
+  for (const volume of doc.volumes) {
+    if (
+      volume.deck !== 0 ||
+      (volume.height !== "deck" && volume.height !== "wing")
+    )
+      continue;
+    const byRow = new Map<number, number[]>();
+    const bottom = new Map<string, number>();
+    volume.tiles.forEach(({ x, y, shape, bow }, i) => {
+      if (bow || shape !== "square") return;
+      const z = bases.get(`${volume.id}:tile${i}:${x},${y}:base`);
+      if (z === undefined) return;
+      bottom.set([x, y].join(), z);
+      const row = byRow.get(y) ?? [];
+      row.push(x);
+      byRow.set(y, row);
+    });
+    for (const [y, row] of byRow) {
+      const side = (x: number) =>
+        bottom.has([x, y - 1].join())
+          ? bottom.has([x, y + 1].join())
+            ? 0
+            : 1
+          : -1;
+      row.sort((a, b) => a - b);
+      for (let i = 0; i < row.length;) {
+        const x = row[i],
+          sign = side(x);
+        i++;
+        if (!sign) continue;
+        let w = 1;
+        while (w < 3 && row[i] === x + w && side(row[i]) === sign) {
+          i++;
+          w++;
+        }
+        if (w === 1) continue;
+        const z = bottom.get([x, y].join())!;
+        plan.instances.push({
+          object: `${volume.id}:sump:${x},${y}`,
+          piece: "dorsal.sump",
+          view: "both",
+          role: "hull",
+          region: volume.id + ":sump",
+          matrix: [
+            [-sign * w, 0, 0, sign > 0 ? x + w : x],
+            [0, sign, 0, sign > 0 ? y : y + 1],
+            [0, 0, -1, z - 0.063],
+            [0, 0, 0, 1],
+          ],
+        });
+      }
+    }
+  }
 }

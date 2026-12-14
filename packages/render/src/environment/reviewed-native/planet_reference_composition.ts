@@ -5,6 +5,7 @@ import {
   type Vec,
 } from "./native_reference_assembly";
 import { reliefAssembly, reliefFrame } from "./native-relief";
+import { exposedRelief } from "./native-scree";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
 
 /** Keep the authored ridges continuous at every distance. Alternate the wider
@@ -15,7 +16,20 @@ export function composeDesertReference(
   lod: 0 | 1 | 2,
   unitOnly = false,
 ) {
-  const { emit, finish } = reliefAssembly(kit);
+  // The native base sphere encloses radius 0.998 at all detail levels.
+  // Each of these groups has a negative chart offset of at least 0.004.
+  const { emit, finish } = reliefAssembly(
+    unitOnly
+      ? kit
+      : exposedRelief(kit, (name) =>
+          name.startsWith("regional-") ||
+          name === "broken-cliff-shelves" ||
+          name === "sand-plateau" ||
+          name === "tiny-rock-group"
+            ? -0.005
+            : undefined,
+        ),
+  );
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
   const ridgePhase = phase - 1.28;
@@ -208,6 +222,29 @@ export function composeDesertReference(
           offset: [0, 0, -0.006],
         });
       }
+  }
+  if (!unitOnly) {
+    // Repeat the same staggered escarpments in all three meshes. The
+    // neighbouring rock groups run along their fault instead of spreading
+    // uniformly through the open sand.
+    const erosion = seeded(seed ^ 0x8416e);
+    for (let i = 0; i < 7; i++) {
+      const n = globeAnchor(i, 7, phase + 1.51);
+      const frame = reliefFrame(n, (erosion() - 0.5) * 1.26, 0.61, 0.017);
+      emit("sand-plateau", "terrace-" + i, {
+        frame,
+        scale: 0.28 + 0.11 * erosion(),
+        height: 1.02 + 0.44 * erosion(),
+        offset: [0, 0, -0.005],
+      });
+      emit("tiny-rock-group", "talus-ridge-" + i, {
+        frame,
+        scale: 0.26 + erosion() * 0.14,
+        height: 0.53 + erosion() * 0.28,
+        offset: [-0.04, -0.11, -0.006],
+        spin: erosion() - 0.5,
+      });
+    }
   }
   return finish();
 }

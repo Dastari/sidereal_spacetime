@@ -258,3 +258,22 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
   expect(disabledCard).toBeDefined();
   expect((disabledCard as { disabled?: boolean }).disabled).toBe(true);
 });
+
+test("stock gallery places a spare item and returns it without gameplay callbacks", () => {
+  const { ui, gallery, controls } = fixture();
+  ui.width = 480;
+  ui.height = 760;
+  gallery.open();
+  gallery.draw();
+  for (let i = 0; i < galleryPages.indexOf("Stock"); i++)
+    controls.get("gallery-next")!.action();
+  gallery.draw();
+  expect(controls.get("rack-stock-drone")!.options.disabled).toBe(true);
+  expect(controls.get("rack-take")!.options.disabled).toBe(true);
+  controls.get("rack-stock-data-pad")!.action();
+  gallery.draw();
+  expect(controls.get("rack-take")!.options.disabled).toBe(false);
+  controls.get("rack-take")!.action();
+  gallery.draw();
+  expect(controls.get("rack-stock-data-pad")!.options.disabled).toBe(false);
+});

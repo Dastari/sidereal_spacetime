@@ -12,7 +12,11 @@ import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { drawServiceChoice } from "./service-window";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
-import { inventoryDefinition } from "@sidereal/content/inventory";
+import { createRackInventory } from "./rack-inventory";
+import {
+  handheldGridIconUrl,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
 import {
   freightPaintKey,
   freightPaintWeights,
@@ -63,6 +67,7 @@ export const galleryPages = [
   "Ship HUD",
   "Inventory",
   "Media & Focus",
+  "Stock",
   "Placement",
 ] as const;
 
@@ -151,6 +156,24 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     onClose?.();
     change();
   };
+  const rackSlots: (string | null)[] = ["scanner", null, null];
+  const rack = createRackInventory(
+    ui,
+    () => ({
+      title: "Survey display",
+      slots: rackSlots,
+      items: [
+        { id: "scanner", name: "Scanner", compatible: true },
+        { id: "data-pad", name: "Data pad", compatible: true },
+        { id: "drone", name: "Drone", compatible: false },
+      ].map((item) => ({ ...item, icon: handheldGridIconUrl(item.id) })),
+    }),
+    (id, slot) => {
+      if (slot < 0) rackSlots[rackSlots.indexOf(id)] = null;
+      else rackSlots[slot] = id;
+    },
+    close,
+  );
   const example = () => {
     clicks++;
     message = `Example action used ${clicks} ${clicks === 1 ? "time" : "times"}.`;
@@ -244,6 +267,26 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Stock") {
+        if (content.w >= 278 && content.h >= 428) {
+          const w = Math.min(content.w, 376);
+          rack.draw({
+            ...content,
+            x: content.x + (content.w - w) / 2,
+            w,
+            h: Math.min(content.h, 600),
+          });
+        } else
+          ui.text(
+            "Enlarge the gallery to view stock.",
+            content.x,
+            content.y,
+            14,
+            palette.muted,
+            content.w,
+          );
+        return true;
+      }
       if (galleryPages[page] === "Placement") {
         const width = placement.turns % 2 ? 1 : 2;
         const height = 3 - width;

@@ -94,6 +94,7 @@ it.each([
       const banks = compose(kit, seed, lod);
       const ids = new Set<string>();
       const shelves = new Set<string>();
+      const terraces = new Set<string>();
       const outcrops = new Map<string, number>();
       const peaks = new Map<string, number>();
       const shared = createHash("sha256");
@@ -147,12 +148,17 @@ it.each([
               }
             }
           }
-          if (!range.partId.startsWith(parts)) continue;
-          ids.add(range.partId);
-          outcrops.set(
-            range.partId,
-            (outcrops.get(range.partId) ?? 0) + range.triangleCount,
-          );
+          // Track the new exposed shelves and paired talus across all
+          // distances without including them in the butte inventory.
+          if (/^(terrace-|talus-ridge-)/.test(range.partId)) {
+            terraces.add(range.partId);
+          } else if (range.partId.startsWith(parts)) {
+            ids.add(range.partId);
+            outcrops.set(
+              range.partId,
+              (outcrops.get(range.partId) ?? 0) + range.triangleCount,
+            );
+          } else continue;
           hash.update(range.partId);
           const indices = bank.indices.subarray(
             range.firstTriangle * 3,
@@ -176,6 +182,7 @@ it.each([
       }
       if (name === "desert-r014") {
         expect(shelves.size).toBe([12, 6, 0][lod]);
+        expect(terraces.size).toBe(14);
         const trianglesFor = (name: string) =>
           kit.variants.find((v) => v.name === name)!.indices.length / 3;
         const types = [...outcrops.values()];

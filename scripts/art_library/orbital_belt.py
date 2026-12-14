@@ -29,7 +29,7 @@ def _plate(Block, kind):
         p("dark", 0.255, 0.41, 0.49, 0.298, 0.407, 0.421, 0.049)
         for x in (0.316, 0.57):
             p(
-                "emit_b" if kind == "rib" else "metal",
+                "emit_b" if kind == "rib" else "emit_a",
                 x,
                 0.443,
                 0.114,
@@ -90,6 +90,18 @@ def _plate(Block, kind):
         else:
             p("trim", 0.655, 0.26, 0.21, 0.084, 0.39, 0.405, 0.016)
             p("dark", 0.694, 0.29, 0.131, 0.023, 0.4, 0.417, 0)
+    # Keep the two socket rails continuous. Change the silhouette between
+    # stations with alternating armour returns, lamps and a recessed latch.
+    if kind in ("rib", "cassette", "exchanger"):
+        paint = "accent" if kind == "cassette" else "primary"
+        p(paint, 0.092, 0.883, 0.816, 0.117, 0.015, 0.394, 0.032, 0.012)
+        p("trim", 0.148, 0.914, 0.704, 0.052, 0.388, 0.406, 0.013)
+        p("dark", 0.152, 0.046, 0.696, 0.100, 0.385, 0.413, 0.027)
+        for x in (0.21, 0.681):
+            p("emit_b@low", x, 0.066, 0.109, 0.056, 0.402, 0.429, 0.014)
+    elif kind in ("signal", "keel"):
+        p("metal", 0.125, 0.052, 0.750, 0.117, 0.381, 0.424, 0.026)
+        p("dark", 0.261, 0.087, 0.478, 0.050, 0.422, 0.429, 0)
     # Work-light cornices and service access on the cabin side. Keep most bays unlit.
     p("wall_dark", 0, 0.019, 1, 0.963, -0.15, -0.18, 0.009)
     p("primary", 0.016, 0.136, 0.968, 0.686, -0.17, -0.213, 0.036)

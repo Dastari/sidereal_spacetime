@@ -1648,3 +1648,4 @@ export function createGameUI(
     },
   };
 }
+export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
