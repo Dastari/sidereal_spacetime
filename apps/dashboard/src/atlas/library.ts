@@ -64,6 +64,7 @@ const local: Entry[] = pins.pieces
     const [type, kind] = p.id.split(".");
     const category = {
       medical: "Medical equipment",
+      station: "Station bays",
       marking: "Floor markings",
       bow: "Bow tiles",
       upper: "Superstructure",

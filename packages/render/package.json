@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./atlas": "./src/atlas.ts",
+    "./faction-finishes": "./src/faction-finishes.ts",
+    "./station-preview": "./src/station-preview.ts",
     "./atlas-paint": "./src/atlas-paint.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
     "./equipment": "./src/equipment/index.ts",

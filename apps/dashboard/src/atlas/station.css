@@ -1,0 +1,199 @@
+.atlas .station-studio {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  color: var(--ink);
+  background: #08101e;
+}
+.station-studio[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.atlas .station-studio header {
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: wrap;
+}
+.station-studio h2 {
+  margin: 0 auto 0 8px;
+  font-size: 21px;
+}
+.station-body {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 0;
+}
+.station-body aside {
+  padding: 0 20px;
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--edge);
+}
+.station-body h3 {
+  font:
+    700 13px Barlow,
+    sans-serif;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin: 26px 0 14px;
+}
+.station-body label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  color: var(--secondary);
+}
+.atlas .station-body :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #334761;
+  background: #091322;
+  color: var(--ink);
+  border-radius: 5px;
+}
+.station-seed,
+.station-palette,
+.station-body dl > div,
+.station-views {
+  display: flex;
+  gap: 6px;
+}
+.station-palette span {
+  flex: 1;
+  height: 18px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #ffffff23;
+}
+.station-body dl > div {
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.station-body dt {
+  color: var(--secondary);
+}
+.station-body dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.station-body section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.station-views {
+  padding: 12px 18px;
+  flex-wrap: wrap;
+}
+.atlas .station-views button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #102b43;
+}
+.station-viewport {
+  position: relative;
+  overflow: hidden;
+}
+.atlas .station-viewport canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.station-viewport [role="status"] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-direction: column;
+  background: #050d1cba;
+}
+.atlas .station-body footer {
+  color: var(--secondary);
+  justify-content: center;
+  padding: 10px;
+}
+@media (max-width: 790px) {
+  .station-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .station-body aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+    padding: 10px;
+  }
+  .station-body label {
+    margin: 0;
+    min-width: 0;
+  }
+  .station-body :is(dl, h3, .station-palette) {
+    display: none;
+  }
+  .station-views {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .station-views button {
+    white-space: nowrap;
+  }
+  .station-studio h2 {
+    display: none;
+  }
+  .atlas .station-studio header {
+    padding: 8px;
+  }
+}
+.station-fixtures {
+  display: flex;
+  gap: 5px;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 10px;
+}
+.atlas .station-fixtures button {
+  background: #0a1931ec;
+  white-space: nowrap;
+}
+.atlas .station-fixtures button[aria-pressed="true"] {
+  border-color: #65ceff;
+  color: #8bddff;
+}
+.atlas .station-viewport .station-inventory {
+  position: absolute;
+  right: 12px;
+  top: 64px;
+  height: min(600px, calc(100% - 76px));
+  width: min(376px, calc(100% - 24px));
+}
+.station-body output {
+  display: block;
+  margin: 10px 0;
+  color: var(--blue);
+  line-height: 1.4;
+}
+.station-body .boarding {
+  align-self: end;
+  justify-content: center;
+}
+@media (max-width: 790px) {
+  .station-body output {
+    grid-column: span 2;
+    margin: 0;
+  }
+  .station-body aside {
+    max-height: 39vh;
+  }
+}

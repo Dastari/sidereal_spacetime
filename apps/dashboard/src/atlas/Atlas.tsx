@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   Box,
@@ -54,6 +54,7 @@ import {
   socketOutline,
 } from "./component-families";
 import "./atlas.css";
+const StationStudio = lazy(() => import("./StationStudio"));
 const wiki = (page: string) =>
   "https://wiki.sidereal.dastari.net/" +
   page.split("/").map(encodeURIComponent).join("/");
@@ -278,6 +279,7 @@ export default function Atlas() {
     original: false,
   });
   const input = useRef<HTMLInputElement>(null);
+  const [station, setStation] = useState(false);
   const [docs, setDocs] = useState(false);
   const categories = useMemo(
     () =>
@@ -385,6 +387,10 @@ export default function Atlas() {
       <header>
         <Boxes size={26} />
         <h1>Asset atlas</h1>
+        <button onClick={() => setStation(true)}>
+          <Layers />
+          Station studio
+        </button>
         <label className="at-search">
           <Search size={18} />
           <input
@@ -419,6 +425,19 @@ export default function Atlas() {
           Load local files
         </button>
       </header>
+      {station && (
+        <Suspense fallback={<span>Opening studio…</span>}>
+          <StationStudio
+            kit={source.kit}
+            finish={finish}
+            faction={style.id}
+            choose={choose}
+            load={() => input.current?.click()}
+            close={() => setStation(false)}
+            notice={notice}
+          />
+        </Suspense>
+      )}
       <nav aria-label="Asset library">
         <h3>Collections</h3>
         <button
