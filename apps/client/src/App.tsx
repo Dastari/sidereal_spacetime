@@ -8,12 +8,7 @@ import {
   awaitingDeckPresentation,
   createDeckViewRestoration,
 } from "./vessel-view";
-import { cursorShipTurn, evaSteering, steeringHelp } from "./steering";
-import {
-  readSteeringStyle,
-  saveSteeringStyle,
-  type SteeringStyle,
-} from "@sidereal/canvas-ui/control-settings";
+import { evaSteering, EVA_HELP } from "./steering";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -270,16 +265,6 @@ export default function App({
   );
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
-  const [steeringStyle, setSteeringStyle] = useState<SteeringStyle>(() => {
-    try {
-      return readSteeringStyle(localStorage);
-    } catch {
-      return readSteeringStyle();
-    }
-  });
-  const steeringRef = useRef(steeringStyle);
-  steeringRef.current = steeringStyle;
-  const clearSteeringInput = useRef<() => void>(() => {});
   const [loadStage, setLoadStage] = useState("connecting");
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
@@ -807,7 +792,7 @@ export default function App({
     ? {
         reserves: evaSuitRow && evaReserves(evaSuitRow),
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
-        help: steeringHelp(steeringStyle),
+        help: EVA_HELP,
         maglock: false,
         stranded: evaBody.stranded,
         beacon: evaBody.returnEndsMicros > 0n,
@@ -1231,7 +1216,6 @@ export default function App({
           : []),
       ];
   const uiState: GameUIState = {
-    steeringStyle,
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
@@ -1407,12 +1391,10 @@ export default function App({
     storageId: reachableStorage?.id,
     evaAction,
     evaPhase: evaView?.phase,
-    evaLocal: false,
     evaFrameHeading: 0,
     evaSuitMode: "hold",
     evaBeaconAvailable: false,
     shipHeading: 0,
-    shipOmega: 0,
   });
   live.current = {
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
@@ -1431,7 +1413,6 @@ export default function App({
     storageId: reachableStorage?.id,
     evaAction,
     evaPhase: evaView?.phase,
-    evaLocal,
     // The body's heading in its current frame (the facing fallback when there is no pointer).
     evaFrameHeading: evaBody
       ? evaLocal
@@ -1442,7 +1423,6 @@ export default function App({
     evaBeaconAvailable:
       !!evaBody && (evaBody.stranded || evaBody.returnEndsMicros > 0n),
     shipHeading: evaShipPose?.heading ?? 0,
-    shipOmega: evaShipPose?.omega ?? 0,
   };
   const submitFurnishing = useCallback((request: FurnishingRequest) => {
     const current = connection.current;
@@ -1786,24 +1766,6 @@ export default function App({
                   sharedEntry: {
                     join: () => sharedEntryActions.current.join(),
                     review: () => sharedEntryActions.current.review(),
-                  },
-                  steeringStyle: (style) => {
-                    clearSteeringInput.current();
-                    cruise.cancel();
-                    suitSent.current = undefined;
-                    steeringRef.current = style;
-                    setSteeringStyle(style);
-                    try {
-                      saveSteeringStyle(style, localStorage);
-                    } catch {
-                      /* Session preference remains. */
-                    }
-                    const next = {
-                      ...live.current.uiState,
-                      steeringStyle: style,
-                    };
-                    live.current.uiState = next;
-                    gui.current?.update(next);
                   },
                   interact,
                   combat: () => setCombatEnabled((v) => !v),
@@ -2449,7 +2411,6 @@ export default function App({
     status,
     error,
     modelStatus,
-    steeringStyle,
     loadedSceneKey,
     pending,
     cosmetics,
@@ -2471,7 +2432,6 @@ export default function App({
   ]);
   useEffect(() => {
     const keys = new Set<string>();
-    clearSteeringInput.current = () => keys.clear();
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
       send: (c, intent) => {
@@ -2532,24 +2492,11 @@ export default function App({
       if (blocked) keys.clear();
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
-        // Outside the hull (suit IFCS, wiki Systems/EVA): the pointer is the facing the suit
-        // turns to through torque; W/S thrust toward/away from it, A/D strafe. Intent only.
         const mode = suitMode.current ?? live.current.evaSuitMode;
-        // Free (Newtonian) mode: no pointer facing; thrust along the body and A/D spin it.
-        const pointer =
-          blocked || steeringRef.current === "keyboard"
-            ? undefined
-            : view.current?.pointerDirection();
-        const aim = pointer
-          ? Math.atan2(-pointer[0], pointer[1]) +
-            (live.current.evaLocal ? 0 : live.current.shipHeading)
-          : undefined;
         const steering = evaSteering(
           keys,
-          steeringRef.current,
           mode,
           live.current.evaFrameHeading,
-          aim,
           blocked,
         );
         const { facing, active: facingActive } = steering;
@@ -2568,7 +2515,7 @@ export default function App({
           !last ||
           last.mode !== mode ||
           last.active !== facingActive ||
-          (turned && now - last.at > 100)
+          (facingActive && turned && now - last.at > 100)
         ) {
           suitSent.current = {
             facing,
@@ -2600,15 +2547,7 @@ export default function App({
         c,
         {
           throttle,
-          turn:
-            seated && !interior && steeringRef.current === "cursor"
-              ? cursorShipTurn(
-                  view.current?.pointerDirection(),
-                  live.current.shipOmega,
-                  intent.turn,
-                  blocked,
-                )
-              : intent.turn,
+          turn: intent.turn,
           dx: walk.dx,
           dy: walk.dy,
           sprint: intent.sprint,

@@ -19,6 +19,7 @@ import {
   orbitalDeckFrame,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
+  flightWheelZoom,
 } from "./camera";
 test("EVA projection loss, delayed admission and shader install keep actor framing before one direct deck transition", () => {
   for (const fps of [30, 60, 144]) {
@@ -426,4 +427,10 @@ test("keeps the player centred in portrait for native and streamed decks", () =>
   expect(deckCameraActorWeight(12, 12, false, 0.75)).toBeCloseTo(0.8);
   expect(deckCameraActorWeight(12, 12, false, 16 / 9)).toBe(0.6);
   expect(deckCameraActorWeight(12, 12, true, 390 / 844)).toBe(1);
+});
+test("EVA scroll moves inward from seven without jumping to ship scale", () => {
+  expect(flightWheelZoom(7, -60, true)).toBeLessThan(7);
+  expect(flightWheelZoom(2, -300, true)).toBe(2);
+  expect(flightWheelZoom(18, -300, false)).toBe(18);
+  expect(flightWheelZoom(650, 300, true)).toBe(650);
 });

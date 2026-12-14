@@ -532,38 +532,19 @@ export function evaIntent(
   return { ...none, dx: d.dx, dy: d.dy };
 }
 
-/**
- * Facing target of the suit IFCS from the pointer's aim angle (combat convention, own-ship frame:
- * 0 = +Y, clockwise): a heading in the body's frame (ship-local while riding along, world while
- * free).
- */
-export function evaFacingFromAim(
-  aimLocal: number,
-  local: boolean,
-  shipHeading: number,
-): number {
-  return wrapAngle(local ? -aimLocal : shipHeading - aimLocal);
-}
-
-/**
- * Jetpack intent from the keys, relative to a facing (any direction is reachable by pointing, not
- * only eight). Stabilised: `facing` is the pointer; W/S toward/away from it, A/D strafe. Free
- * (Newtonian): `facing` is the body's current heading; W/S along it, A/D yaw torque, Shift+A/D
- * strafe. Returns the frame direction and the yaw command.
- */
+/** Jetpack thrust follows the current body heading in the authoritative frame. */
 export function evaThrustFromKeys(
   keys: ReadonlySet<string>,
   facing: number,
   blocked: boolean,
-  free = false,
 ) {
   const none = { throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false };
   if (blocked) return none;
   const forward = pressed(keys, "KeyW") - pressed(keys, "KeyS");
   const side = pressed(keys, "KeyD") - pressed(keys, "KeyA");
   const shift = keys.has("ShiftLeft") || keys.has("ShiftRight");
-  const turn = free && !shift ? -side : 0;
-  const strafe = free && !shift ? 0 : side;
+  const turn = shift || !side ? 0 : -side;
+  const strafe = shift ? side : 0;
   if (!forward && !strafe) return { ...none, turn };
   const len = Math.hypot(forward, strafe);
   const f = [-Math.sin(facing), Math.cos(facing)],
@@ -651,9 +632,6 @@ export function evaStatusLabel(
   const speed = Math.hypot(body.vx - vx, body.vy - vy);
   return `${mode} · ${speed.toFixed(1)} m/s`;
 }
-
-export const EVA_HELP =
-  "Stabilised: mouse faces, W/S toward/away, A/D strafe · X free (Newtonian): W/S thrust, A/D spin, Shift+A/D strafe · E button · V combat";
 
 /** Other EVA bodies as own-ship-local remote crew states (the renderer draws them like crewmates). */
 export function evaBodiesForScene(

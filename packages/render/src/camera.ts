@@ -157,3 +157,13 @@ export function orbitalDeckFrame(
   );
   return { overview, zoom };
 }
+
+/** EVA starts closer than the ship minimum. Keep that range during the airlock handoff. */
+export function flightWheelZoom(
+  current: number,
+  delta: number,
+  closeView: boolean,
+) {
+  const factor = Math.exp(Math.max(-300, Math.min(300, delta)) * 0.002);
+  return Math.max(closeView ? 2 : 18, Math.min(650, current * factor));
+}

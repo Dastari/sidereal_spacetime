@@ -161,6 +161,7 @@ import {
   createObservationCamera,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
+  flightWheelZoom,
 } from "./camera";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -1058,13 +1059,10 @@ async function buildWorld(
       return;
     }
     if (!state.interior) {
-      flightZoom = Math.max(
-        constructionFrame ? 2 : 18,
-        Math.min(
-          650,
-          flightZoom *
-            Math.exp(Math.max(-300, Math.min(300, e.deltaY)) * 0.002),
-        ),
+      flightZoom = flightWheelZoom(
+        flightZoom,
+        e.deltaY,
+        !!constructionFrame || evaCameraShown || !!state.eva,
       );
       return;
     }

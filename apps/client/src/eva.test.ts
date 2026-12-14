@@ -6,7 +6,6 @@ import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
-  evaFacingFromAim,
   evaThrustFromKeys,
   evaBodiesForScene,
   exteriorButtonAction,
@@ -457,14 +456,14 @@ describe("remote spacewalkers and aim", () => {
   });
 });
 
-describe("suit IFCS controls (pointer facing, thrust relative to it)", () => {
-  it("W thrusts toward the facing at any angle; A/D strafe; nothing pressed sends nothing", () => {
+describe("suit IFCS controls (body-relative thrust)", () => {
+  it("W thrusts toward the facing at any angle; Shift+A/D strafe; nothing pressed sends nothing", () => {
     for (const facing of [0, 0.37, -2.2]) {
       const w = evaThrustFromKeys(keys("KeyW"), facing, false);
       expect(w.dx).toBeCloseTo(-Math.sin(facing), 9);
       expect(w.dy).toBeCloseTo(Math.cos(facing), 9);
     }
-    const d = evaThrustFromKeys(keys("KeyD"), 0, false);
+    const d = evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false);
     expect([d.dx, d.dy]).toEqual([1, 0]);
     expect(evaThrustFromKeys(keys(), 1, false)).toMatchObject({ dx: 0, dy: 0 });
     expect(evaThrustFromKeys(keys("KeyW"), 1, true)).toMatchObject({
@@ -473,21 +472,18 @@ describe("suit IFCS controls (pointer facing, thrust relative to it)", () => {
     });
   });
   it("free mode: W/S along the body heading, A/D spin, Shift+A/D strafe", () => {
-    expect(evaThrustFromKeys(keys("KeyA"), 0, false, true)).toMatchObject({
+    expect(evaThrustFromKeys(keys("KeyA"), 0, false)).toMatchObject({
       turn: 1,
       dx: 0,
       dy: 0,
     });
     expect(
-      evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false, true),
+      evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false),
     ).toMatchObject({ turn: 0, dx: 1, dy: 0 });
-    expect(
-      evaThrustFromKeys(keys("KeyW"), Math.PI / 2, false, true).dx,
-    ).toBeCloseTo(-1, 9);
-  });
-  it("maps the pointer aim (combat convention) to a heading in the body's frame", () => {
-    expect(evaFacingFromAim(0.5, true, 1.2)).toBeCloseTo(-0.5, 9);
-    expect(evaFacingFromAim(0.5, false, 1.2)).toBeCloseTo(0.7, 9);
+    expect(evaThrustFromKeys(keys("KeyW"), Math.PI / 2, false).dx).toBeCloseTo(
+      -1,
+      9,
+    );
   });
 });
 

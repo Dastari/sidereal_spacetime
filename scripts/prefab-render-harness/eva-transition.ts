@@ -8,11 +8,6 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { EngineStore } from "@babylonjs/core/Engines/engineStore";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import {
-  readSteeringStyle,
-  saveSteeringStyle,
-  type SteeringStyle,
-} from "@sidereal/canvas-ui/control-settings";
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
 import "@fontsource/barlow-condensed/600.css";
@@ -88,7 +83,6 @@ let uiState: GameUIState = {
   vistaId: "frontier",
   reducedMotion: false,
   destinations: [],
-  steeringStyle: readSteeringStyle(localStorage),
 };
 const world = await createWorld(
   canvas,
@@ -130,11 +124,6 @@ const world = await createWorld(
           crew: nothing,
           dismiss: nothing,
           retry: nothing,
-          steeringStyle: (style: SteeringStyle) => {
-            saveSteeringStyle(style, localStorage);
-            uiState = { ...uiState, steeringStyle: style };
-            gui?.update(uiState);
-          },
         },
         [],
       );
@@ -195,7 +184,6 @@ const stats = () => ({
   domWidgets: document.querySelectorAll(
     "button,input,select,form,[role=dialog]",
   ).length,
-  steeringStyle: uiState.steeringStyle,
   detachedMaterials: scene.meshes
     .filter((m) => m.material && !scene.materials.includes(m.material))
     .map((m) => ({ mesh: m.name, material: m.material!.name }))

@@ -50,7 +50,7 @@ export function createDiagnosticsUI(
     backend?: () => RenderBackendControls | undefined;
   },
 ) {
-  const stack = new WindowStack();
+  const stack = new WindowStack(ui);
   let refresh: ReturnType<typeof setInterval> | undefined;
   let enabled: Partial<Record<DebugFeature, boolean>> = {};
   let tab: "metrics" | "visuals" = "metrics";
@@ -80,7 +80,7 @@ export function createDiagnosticsUI(
       else {
         refresh = setInterval(() => ui.invalidate(), 500);
         stack.open("diagnostics", {
-          x: Math.max(16, ui.width - 394),
+          x: 8,
           y: 75,
           w: 376,
           h: 580,
