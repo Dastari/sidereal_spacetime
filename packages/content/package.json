@@ -82,6 +82,7 @@
     "./wayfarer-prefab.v1.json": "./src/wayfarer-prefab.v1.json",
     "./ship-components": "./src/ship-components.ts",
     "./weapons": "./src/weapons.ts",
+    "./weapon-ammunition": "./src/weapon-ammunition.ts",
     "./ship-components-source": "./src/ship-components-source.ts",
     "./ship-components.v1.json": "./src/ship-components.v1.json",
     "./ship-components-reference-fits": "./src/ship-components-reference-fits.ts",

@@ -14,8 +14,10 @@ import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
+import { AMMO_REFILL_SPECS } from "@sidereal/content/weapon-ammunition";
 import { clearAim } from "./combat";
 import { useItemInternal } from "./inventory-consumables";
+import { ensureStarterAmmo } from "./personal-kit";
 import {
   SenderError,
   t,
@@ -296,6 +298,7 @@ function claimKitInternal(ctx: Context) {
     x: number,
     y: number,
     equipmentSlot = "",
+    quantity = 1,
   ) => {
     const row = {
       id: uuid(),
@@ -306,7 +309,7 @@ function claimKitInternal(ctx: Context) {
       x,
       y,
       rotated: false,
-      quantity: 1,
+      quantity,
     };
     defs.stage(row.id, definitionId);
     ctx.db.inventoryItem.insert(row);
@@ -322,6 +325,8 @@ function claimKitInternal(ctx: Context) {
   item("medkit", packGrid, 5, 0);
   item("power-cell", packGrid, 7, 0);
   const canister = item("resource-canister", packGrid, 0, 2);
+  item("ammo-mag-sidearm", packGrid, 4, 2, "", 2);
+  item("ammo-mag-carbine", packGrid, 5, 2, "", 2);
   const liquid = (
     name: string,
     parentItemId: string,
@@ -351,6 +356,8 @@ function claimKitInternal(ctx: Context) {
   const crate = grid("Storage supply crate", 6, 6, 500, false, "", -3.1, 3);
   item("long-rifle", crate, 0, 0);
   item("heavy-handgun", crate, 2, 0);
+  item("ammo-mag-heavy-slug", crate, 4, 0, "", 2);
+  item("ammo-mag-penetrator", crate, 5, 0, "", 2);
   liquid("Engineering fuel tank", "", 100, 20, -3.1, -6);
   seedStorageInternal(ctx, actor.id);
   seedCharacterUniformsInternal(ctx, actor.id);
@@ -716,7 +723,9 @@ export function assignHotbar(
       if (
         !item ||
         !a.canItem(args.itemId) ||
-        (!def?.equipSlot && !CONSUMABLE_EFFECTS[item.definitionId])
+        (!def?.equipSlot &&
+          !CONSUMABLE_EFFECTS[item.definitionId] &&
+          AMMO_REFILL_SPECS[item.definitionId]?.supplyKind !== "magazine")
       )
         fail("Hotbar requires an accessible equippable or consumable item");
     }
@@ -743,7 +752,10 @@ export function activateHotbar(
     const item = a.data.items.find((i) => i.id === itemId)!;
     const def = a.defs.item(item);
     if (def.equipSlot) equip(ctx, a, itemId);
-    else if (CONSUMABLE_EFFECTS[item.definitionId])
+    else if (
+      CONSUMABLE_EFFECTS[item.definitionId] ||
+      AMMO_REFILL_SPECS[item.definitionId]?.supplyKind === "magazine"
+    )
       useItemInternal(ctx, a, itemId, "");
     else fail("Item cannot be equipped or used");
   });
@@ -966,6 +978,7 @@ export function seedStorage(ctx: Context, characterId: string) {
   const before = snapshot(ctx, characterId);
   seedStorageInternal(ctx, characterId);
   synchronizeLegacyInventory(ctx, characterId, before);
+  ensureStarterAmmo(ctx, characterId);
 }
 export function seedCharacterUniforms(
   ctx: Context,

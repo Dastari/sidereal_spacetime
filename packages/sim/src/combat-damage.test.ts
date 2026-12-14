@@ -3,6 +3,7 @@ import {
   ARMOR_SLOT_WEIGHTS,
   armorRatingForDefinition,
   availabilityLoss,
+  calibreBallisticsForWeapon,
   castCharacterBeam,
   prefabPowerFactor,
   catalogDamageStates,
@@ -421,5 +422,56 @@ describe("equipped armor combat mitigation", () => {
     expect(() =>
       mitigateCharacterDamage(Number.POSITIVE_INFINITY, 0.2),
     ).toThrow(/Invalid damage/);
+  });
+
+  it("applies distinct fictional calibre penetration against equipped armour and ship components", () => {
+    const heavyMitigation = 0.6;
+    const raw = 100;
+    const scatterPen =
+      calibreBallisticsForWeapon("shotgun")!.characterArmorPenetration;
+    const dartPen =
+      calibreBallisticsForWeapon("pistol")!.characterArmorPenetration;
+    const flechettePen =
+      calibreBallisticsForWeapon("rifle")!.characterArmorPenetration;
+    const penetratorPen =
+      calibreBallisticsForWeapon("long-rifle")!.characterArmorPenetration;
+    const railPen =
+      calibreBallisticsForWeapon("rail-rifle")!.characterArmorPenetration;
+
+    const dScatter = mitigateCharacterDamage(raw, heavyMitigation, scatterPen);
+    const dDart = mitigateCharacterDamage(raw, heavyMitigation, dartPen);
+    const dFlechette = mitigateCharacterDamage(
+      raw,
+      heavyMitigation,
+      flechettePen,
+    );
+    const dPenetrator = mitigateCharacterDamage(
+      raw,
+      heavyMitigation,
+      penetratorPen,
+    );
+    const dRail = mitigateCharacterDamage(raw, heavyMitigation, railPen);
+
+    expect(dScatter).toBe(40);
+    expect(dDart).toBe(46);
+    expect(dFlechette).toBe(55);
+    expect(dPenetrator).toBe(67);
+    expect(dRail).toBe(79);
+
+    // Component armour multiplier differentiates anti-armour calibres from scatter pellets
+    expect(
+      componentHitDamage(
+        20,
+        10,
+        calibreBallisticsForWeapon("rail-rifle")!.componentArmorMultiplier,
+      ),
+    ).toBe(15);
+    expect(
+      componentHitDamage(
+        20,
+        10,
+        calibreBallisticsForWeapon("shotgun")!.componentArmorMultiplier,
+      ),
+    ).toBe(8.5);
   });
 });

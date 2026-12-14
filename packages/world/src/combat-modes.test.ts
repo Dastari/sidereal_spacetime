@@ -241,8 +241,20 @@ test("a grenade lands short of the first body, detonates after its fuse and hurt
   expect(100 - health("mate")).toBeCloseTo(mateLoss, 5);
 });
 
-test("reload refills after its time, refuses fire meanwhile and is a replay-safe intent", () => {
+test("reload consumes a compatible carried magazine, refuses fire meanwhile and is a replay-safe intent", () => {
   const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
+  // Carry two compatible 6.8mm Flechette magazines for the rifle
+  db.inventoryItem.insert({
+    id: "mag-rifle-1",
+    characterId: "shooter",
+    definitionId: "ammo-mag-carbine",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 2,
+  });
   for (let i = 0; i < 3; i++) {
     at(10_000_000n + BigInt(i) * 300_000n);
     shoot();
@@ -256,7 +268,8 @@ test("reload refills after its time, refuses fire meanwhile and is a replay-safe
   };
   at(11_000_000n);
   reload(ctx, args);
-  reload(ctx, args); // replay: no-op
+  reload(ctx, args); // replay: no-op (must NOT consume a second magazine!)
+  expect(db.inventoryItem.id.find("mag-rifle-1").quantity).toBe(1);
   const row = db.weaponEnergy.itemId.find("item-shooter");
   expect(row).toMatchObject({ energy: 120, checkpointMicros: 13_000_000n });
   expect(row.revision).toBe(energy.revision + 1n);
@@ -276,7 +289,7 @@ test("reload refills after its time, refuses fire meanwhile and is a replay-safe
   at(13_000_001n);
   shoot();
   expect(db.weaponEnergy.itemId.find("item-shooter").energy).toBe(110);
-  // full weapons and weapons without a reload refuse it
+  // Consumes the second (last) magazine, deleting the empty stack
   expect(() =>
     reload(ctx, {
       itemId: "item-shooter",
@@ -284,6 +297,17 @@ test("reload refills after its time, refuses fire meanwhile and is a replay-safe
       operationId: "reload-3",
     }),
   ).not.toThrow();
+  expect(db.inventoryItem.id.find("mag-rifle-1")).toBeUndefined();
+  // Fire once more after reload finishes, then reload with NO magazines left -> refused!
+  at(16_000_000n);
+  shoot();
+  expect(() =>
+    reload(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: db.weaponEnergy.itemId.find("item-shooter").revision,
+      operationId: "reload-empty-bag",
+    }),
+  ).toThrow(/No compatible .* magazine/);
   const baton = fixture("baton");
   expect(() =>
     reload(baton.ctx, {
@@ -623,7 +647,7 @@ test("fireWithAim validation failures perform zero partial mutation to combatAim
         operationId: "shot-low-energy",
         aimAngle: 0.4,
       }),
-    ).toThrow("Insufficient weapon energy");
+    ).toThrow("Magazine empty");
     expect(f.db.combatAim.characterId.find("shooter")).toBeUndefined();
     expect(f.db.weaponEnergy.itemId.find("item-shooter")).toEqual(energyBefore);
   }
@@ -780,4 +804,160 @@ test("fireWithAim replays idempotently for identical operationId + aimAngle and 
       operationId: "idem-op-1",
     }),
   ).toThrow("Operation ID already used");
+});
+
+test("#312: ballistic magazines and battery weapons are strictly finite, never auto-recover, and require compatible refills", () => {
+  // 1. Ballistic pistol: 12 whole shots (100 / 8 -> remainder 4 < 8), never passively recovers
+  const pistol = fixture("compact-pistol", [5, 0]);
+  for (let i = 0; i < 12; i++) {
+    pistol.at(10_000_000n + BigInt(i) * 300_000n);
+    pistol.shoot();
+  }
+  expect(pistol.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(4);
+  // Advance 60 seconds and tick stepCombat: magazine stays empty (4), NO passive regeneration!
+  pistol.at(70_000_000n);
+  stepCombat(pistol.ctx);
+  expect(pistol.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(4);
+  expect(() => pistol.shoot()).toThrow("Magazine empty");
+  // Carrying only a power-cell or wrong calibre mag still refuses reload!
+  pistol.db.inventoryItem.insert({
+    id: "wrong-cell",
+    characterId: "shooter",
+    definitionId: "power-cell",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  pistol.db.inventoryItem.insert({
+    id: "wrong-mag",
+    characterId: "shooter",
+    definitionId: "ammo-mag-carbine",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 1,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  expect(() =>
+    reload(pistol.ctx, {
+      itemId: "item-shooter",
+      expectedRevision:
+        pistol.db.weaponEnergy.itemId.find("item-shooter").revision,
+      operationId: "reload-wrong-only",
+    }),
+  ).toThrow(/No compatible .* magazine/);
+  expect(pistol.db.inventoryItem.id.find("wrong-cell")).toBeDefined();
+  expect(pistol.db.inventoryItem.id.find("wrong-mag")).toBeDefined();
+
+  // 2. Battery beam-rifle: finite energy, never auto-recovers, requires power-cell (rejects magazines)
+  const beam = fixture("beam-rifle", [5, 0]);
+  beam.db.weaponEnergy.insert({
+    itemId: "item-shooter",
+    energy: 6,
+    checkpointMicros: 10_000_000n,
+    lastShotMicros: 10_000_000n,
+    revision: 1n,
+    shotSequence: 1n,
+    lastShotAngle: 0,
+  });
+  beam.at(70_000_000n);
+  stepCombat(beam.ctx);
+  expect(beam.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(6);
+  expect(() => beam.shoot()).toThrow("Battery depleted");
+  beam.db.inventoryItem.insert({
+    id: "wrong-ballistic-mag",
+    characterId: "shooter",
+    definitionId: "ammo-mag-carbine",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  expect(() =>
+    reload(beam.ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 1n,
+      operationId: "beam-reload-no-cell",
+    }),
+  ).toThrow("No power cell in carried inventory");
+  // Add a carried power-cell -> reload consumes it and refills beam-rifle to capacity
+  beam.db.inventoryItem.insert({
+    id: "cell-1",
+    characterId: "shooter",
+    definitionId: "power-cell",
+    containerId: "pockets",
+    equipmentSlot: "",
+    x: 2,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  reload(beam.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 1n,
+    operationId: "beam-reload-ok",
+  });
+  expect(beam.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(
+    LAB_WEAPONS["beam-rifle"].capacity,
+  );
+  expect(beam.db.inventoryItem.id.find("cell-1")).toBeUndefined();
+  expect(beam.db.inventoryItem.id.find("wrong-ballistic-mag")).toBeDefined();
+});
+
+test("#312: distinct fictional calibres apply distinct armour penetration against armoured targets", () => {
+  const equipHeavyChest = (db: any) => {
+    db.inventoryItem.insert({
+      id: "mate-chest",
+      characterId: "mate",
+      definitionId: "wardrobe-t2-chest",
+      containerId: "",
+      equipmentSlot: "chest",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    db.inventoryItem.insert({
+      id: "mate-legs",
+      characterId: "mate",
+      definitionId: "wardrobe-t2-legs",
+      containerId: "",
+      equipmentSlot: "legs",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+  };
+  // Compare two weapons pinned to identical raw damage (40) but different fictional calibres:
+  // shotgun-calibre-equivalent vs pistol (0.10 pen) vs rail-rifle (0.65 pen).
+  const dart = fixture("pistol");
+  equipHeavyChest(dart.db);
+  publishRevision(dart.db, "weapon", "pistol", 2n, {
+    ...LAB_WEAPONS.pistol,
+    damage: 40,
+  });
+  pin(dart.db, "pistol", 2n);
+  dart.shoot();
+  const dartDamage = 100 - dart.health("mate");
+
+  const rail = fixture("rail-rifle");
+  equipHeavyChest(rail.db);
+  publishRevision(rail.db, "weapon", "rail-rifle", 2n, {
+    ...LAB_WEAPONS["rail-rifle"],
+    damage: 40,
+  });
+  pin(rail.db, "rail-rifle", 2n);
+  rail.shoot();
+  const railDamage = 100 - rail.health("mate");
+
+  expect(dartDamage).toBeLessThan(40);
+  expect(railDamage).toBeLessThan(40);
+  expect(railDamage).toBeGreaterThan(dartDamage);
 });

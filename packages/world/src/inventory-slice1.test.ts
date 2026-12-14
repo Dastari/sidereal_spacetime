@@ -51,6 +51,8 @@ import {
   mergeStacks,
 } from "./inventory-operations";
 import { useInventoryItem } from "./inventory-consumables";
+import { ensureStarterAmmo } from "./personal-kit";
+import { reload as reloadWeapon } from "./combat";
 import { transferLiquid } from "./inventory-liquids";
 import {
   legacyInventorySnapshot,
@@ -645,8 +647,9 @@ describe("Slice 1 Part 2: dedicated unequip + hotbar consumables", () => {
     equipItem(f.ctx, {
       itemId: pistol.id,
       expectedRevision: s.rev(ownerId),
-      operationId: "equip-pistol-for-cell",
+      operationId: "equip-pistol-for-mag",
     });
+    const sidearmMag = s.charItem(ownerId, "ammo-mag-sidearm");
     f.db.weaponEnergy.insert({
       itemId: pistol.id,
       energy: 20,
@@ -656,22 +659,41 @@ describe("Slice 1 Part 2: dedicated unequip + hotbar consumables", () => {
       shotSequence: 1n,
       lastShotAngle: 0,
     });
+    // Power cell refuses ballistic pistol even when activated from hotbar
     assignHotbar(f.ctx, {
       slot: 2,
       itemId: cell.id,
       expectedRevision: s.rev(ownerId),
       operationId: "hotbar-cell",
     });
-    activateHotbar(f.ctx, {
-      slot: 2,
+    expect(() =>
+      activateHotbar(f.ctx, {
+        slot: 2,
+        expectedRevision: s.rev(ownerId),
+        operationId: "activate-cell-on-pistol",
+      }),
+    ).toThrow(/battery-powered/);
+    expect(f.db.inventoryItem.id.find(cell.id)).toBeDefined();
+
+    // Compatible sidearm magazine reloads ballistic pistol from hotbar and decrements stack (2 -> 1)
+    assignHotbar(f.ctx, {
+      slot: 3,
+      itemId: sidearmMag.id,
       expectedRevision: s.rev(ownerId),
-      operationId: "activate-cell",
+      operationId: "hotbar-sidearm-mag",
+    });
+    activateHotbar(f.ctx, {
+      slot: 3,
+      expectedRevision: s.rev(ownerId),
+      operationId: "activate-sidearm-mag",
     });
     expect(f.db.weaponEnergy.itemId.find(pistol.id).energy).toBe(
-      Math.min(LAB_WEAPONS["compact-pistol"].capacity, 80),
+      LAB_WEAPONS["compact-pistol"].capacity,
     );
-    expect(f.db.inventoryItem.id.find(cell.id)).toBeUndefined();
-    expect(f.db.inventoryHotbar.id.find(`${ownerId}:2`).itemId).toBe("");
+    expect(f.db.inventoryItem.id.find(sidearmMag.id).quantity).toBe(1);
+    expect(f.db.inventoryHotbar.id.find(`${ownerId}:3`).itemId).toBe(
+      sidearmMag.id,
+    );
   });
 });
 
@@ -762,7 +784,29 @@ describe("Slice 1 Part 3: consumables and liquid transfer", () => {
       f.db.constructionFlightDirty.shipId.find(s.ownerShipId),
     ).toBeTruthy();
 
-    // Power cell refuses mid-reload weapon
+    // Add a carried battery weapon (`beam-rifle`) in pockets for battery recharge guards
+    const pockets = s.charPockets(ownerId);
+    const beamId = "carried-beam-rifle";
+    f.db.inventoryItem.insert({
+      id: beamId,
+      characterId: ownerId,
+      definitionId: "beam-rifle",
+      containerId: pockets.id,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    f.db.inventoryItemMembership.insert({
+      itemId: beamId,
+      revision: 1n,
+      containerId: pockets.id,
+      rootContainerId: pockets.id,
+      rootCharacterId: ownerId,
+    });
+
+    // Power cell refuses ballistic compact-pistol
     f.db.weaponEnergy.insert({
       itemId: pistol.id,
       energy: 10,
@@ -777,23 +821,71 @@ describe("Slice 1 Part 3: consumables and liquid transfer", () => {
         itemId: cell.id,
         targetItemId: pistol.id,
         expectedRevision: s.rev(ownerId),
+        operationId: "cell-rejects-ballistic",
+      }),
+    ).toThrow(/battery-powered/);
+
+    // Mismatched carbine magazine refuses compact-pistol
+    const carbineMag = s.charItem(ownerId, "ammo-mag-carbine");
+    expect(() =>
+      useInventoryItem(f.ctx, {
+        itemId: carbineMag.id,
+        targetItemId: pistol.id,
+        expectedRevision: s.rev(ownerId),
+        operationId: "carbine-mag-rejects-pistol",
+      }),
+    ).toThrow(/Incompatible magazine/);
+
+    // Power cell refuses mid-reload battery weapon
+    f.db.weaponEnergy.insert({
+      itemId: beamId,
+      energy: 10,
+      checkpointMicros: now,
+      lastShotMicros: now,
+      revision: 1n,
+      shotSequence: 1n,
+      lastShotAngle: 0,
+    });
+    f.db.combatAction.characterId.update({
+      ...f.db.combatAction.characterId.find(ownerId),
+      reloadItemId: beamId,
+      reloadUntilMicros: now + 2_000_000n,
+    });
+    expect(() =>
+      useInventoryItem(f.ctx, {
+        itemId: cell.id,
+        targetItemId: beamId,
+        expectedRevision: s.rev(ownerId),
         operationId: "cell-reloading",
       }),
     ).toThrow(/reloading/);
 
-    // Clear reload -> power cell recharges carried pistol explicitly
+    // Clear reload -> power cell recharges carried battery weapon explicitly (+60)
     f.db.combatAction.characterId.update({
       ...f.db.combatAction.characterId.find(ownerId),
       reloadUntilMicros: 0n,
     });
     useInventoryItem(f.ctx, {
       itemId: cell.id,
-      targetItemId: pistol.id,
+      targetItemId: beamId,
       expectedRevision: s.rev(ownerId),
       operationId: "cell-ok",
     });
-    expect(f.db.weaponEnergy.itemId.find(pistol.id).energy).toBe(70);
+    expect(f.db.weaponEnergy.itemId.find(beamId).energy).toBe(70);
     expect(f.db.inventoryItem.id.find(cell.id)).toBeUndefined();
+
+    // Compatible sidearm magazine reloads carried compact-pistol and decrements stack
+    const sidearmMag = s.charItem(ownerId, "ammo-mag-sidearm");
+    useInventoryItem(f.ctx, {
+      itemId: sidearmMag.id,
+      targetItemId: pistol.id,
+      expectedRevision: s.rev(ownerId),
+      operationId: "mag-reloads-pistol",
+    });
+    expect(f.db.weaponEnergy.itemId.find(pistol.id).energy).toBe(
+      LAB_WEAPONS["compact-pistol"].capacity,
+    );
+    expect(f.db.inventoryItem.id.find(sidearmMag.id).quantity).toBe(1);
   });
 
   it("transfers liquid on both personal/legacy and ship-scoped instance roots with CAS, replay, and flight dirty", async () => {
@@ -1292,5 +1384,92 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
         operationId: "cap-overflow",
       }),
     ).toThrow(/Per-ship inventory grant capacity/);
+  });
+
+  it("idempotently grants compatible starter magazines once to pre-#312 starter characters without altering existing UUIDs", async () => {
+    const s = await setupWrenWithOwnerAndCrew();
+    const { f, ownerId } = s;
+    f.as(OWNER);
+
+    // Simulate a pre-#312 live starter character: remove the new starter magazines & marker.
+    const existingMags = f.db.inventoryItem.rows.filter(
+      (i: Row) =>
+        i.characterId === ownerId &&
+        (i.definitionId === "ammo-mag-sidearm" ||
+          i.definitionId === "ammo-mag-carbine"),
+    );
+    expect(existingMags.length).toBe(2);
+    for (const mag of existingMags) {
+      f.db.inventoryItem.id.delete(mag.id);
+      f.db.inventoryItemPin.itemId.delete(mag.id);
+      f.db.inventoryItemMembership.itemId.delete(mag.id);
+    }
+    const existingItemIdsBefore = f.db.inventoryItem.rows
+      .filter((i: Row) => i.characterId === ownerId)
+      .map((i: Row) => i.id)
+      .sort();
+    const revBefore = s.rev(ownerId);
+
+    // Equip compact-pistol, spend 2 shots, then call reloadWeapon directly as a returning starter player.
+    const pistol = s.charItem(ownerId, "compact-pistol");
+    equipItem(f.ctx, {
+      itemId: pistol.id,
+      expectedRevision: revBefore,
+      operationId: "equip-legacy-starter-pistol",
+    });
+    f.db.weaponEnergy.insert({
+      itemId: pistol.id,
+      energy: 84,
+      checkpointMicros: f.raw.timestamp.microsSinceUnixEpoch,
+      lastShotMicros: f.raw.timestamp.microsSinceUnixEpoch,
+      revision: 1n,
+      shotSequence: 2n,
+      lastShotAngle: 0,
+    });
+    reloadWeapon(f.ctx, {
+      itemId: pistol.id,
+      expectedRevision: 1n,
+      operationId: "legacy-starter-reload-1",
+    });
+
+    // Pistol reloaded to full capacity; starter magazines were granted once and 1 sidearm mag consumed (2 -> 1).
+    expect(f.db.weaponEnergy.itemId.find(pistol.id).energy).toBe(
+      LAB_WEAPONS["compact-pistol"].capacity,
+    );
+    const grantedSidearm = f.db.inventoryItem.rows.find(
+      (i: Row) =>
+        i.characterId === ownerId && i.definitionId === "ammo-mag-sidearm",
+    );
+    const grantedCarbine = f.db.inventoryItem.rows.find(
+      (i: Row) =>
+        i.characterId === ownerId && i.definitionId === "ammo-mag-carbine",
+    );
+    expect(grantedSidearm?.quantity).toBe(1);
+    expect(grantedCarbine?.quantity).toBe(2);
+    // Scoped inventory sidecar synced for every newly granted magazine.
+    expect(
+      f.db.inventoryItemMembership.itemId.find(grantedSidearm.id),
+    ).toBeDefined();
+    expect(
+      f.db.inventoryItemMembership.itemId.find(grantedCarbine.id),
+    ).toBeDefined();
+    // Every pre-existing item UUID survived untouched.
+    const survivingIds = f.db.inventoryItem.rows
+      .filter((i: Row) => i.characterId === ownerId)
+      .map((i: Row) => i.id);
+    for (const id of existingItemIdsBefore) expect(survivingIds).toContain(id);
+
+    // Even if the player later uses up all mags, ensureStarterAmmo is strictly one-time (never re-mints).
+    f.db.inventoryItem.id.delete(grantedSidearm.id);
+    f.db.inventoryItem.id.delete(grantedCarbine.id);
+    expect(ensureStarterAmmo(f.ctx, ownerId)).toBe(false);
+    expect(
+      f.db.inventoryItem.rows.filter(
+        (i: Row) =>
+          i.characterId === ownerId &&
+          (i.definitionId === "ammo-mag-sidearm" ||
+            i.definitionId === "ammo-mag-carbine"),
+      ),
+    ).toHaveLength(0);
   });
 });

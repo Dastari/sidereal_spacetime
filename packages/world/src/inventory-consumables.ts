@@ -1,6 +1,15 @@
 import { SenderError } from "spacetimedb/server";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
-import { recoveredEnergy } from "@sidereal/sim/combat";
+import {
+  AMMO_REFILL_SPECS,
+  isCompatibleAmmoItem,
+  weaponSupplyKind,
+} from "@sidereal/content/weapon-ammunition";
+import {
+  canReloadWeapon,
+  reloadUntil,
+  settledWeaponEnergy,
+} from "@sidereal/sim/combat";
 import { freshVitals, healCharacter } from "@sidereal/sim/combat-damage";
 import { vitalsOf } from "./character-death";
 import { clearAim, isStunned } from "./combat";
@@ -34,9 +43,11 @@ export function useItemInternal(
   if (a.data.containers.some((c) => c.parentItemId === item.id))
     fail("Container or reservoir items cannot be consumed");
   const effect = CONSUMABLE_EFFECTS[item.definitionId];
-  if (!effect) fail("Item cannot be used");
+  const refillSpec = AMMO_REFILL_SPECS[item.definitionId];
+  const isMagazineRefill = refillSpec?.supplyKind === "magazine";
+  if (!effect && !isMagazineRefill) fail("Item cannot be used");
 
-  if (effect.kind === "heal_self") {
+  if (effect?.kind === "heal_self") {
     const row = ctx.db.characterVitals.characterId.find(a.actor.id);
     const before = row ? vitalsOf(row) : freshVitals(now);
     const healed = healCharacter(before, effect.healAmount, now);
@@ -48,7 +59,7 @@ export function useItemInternal(
     };
     if (row) ctx.db.characterVitals.characterId.update(next);
     else ctx.db.characterVitals.insert(next);
-  } else if (effect.kind === "recharge_weapon") {
+  } else if (effect?.kind === "recharge_weapon") {
     const target = targetItemId
       ? a.data.items.find((i) => i.id === targetItemId)
       : a.data.items.find((i) => i.equipmentSlot === "hand");
@@ -58,12 +69,15 @@ export function useItemInternal(
     if (!targetCarried) fail("Carry the weapon before recharging it");
     const weaponDef = a.defs.weapon(target);
     if (!weaponDef) fail("Target item is not a rechargeable weapon");
+    if (weaponSupplyKind(target.definitionId) !== "battery")
+      fail("Power cells only recharge battery-powered weapons");
     const action = ctx.db.combatAction?.characterId.find(a.actor.id);
     if (action?.reloadItemId === target.id && action.reloadUntilMicros > now)
       fail("Cannot recharge a weapon while reloading");
     const oldEnergy = ctx.db.weaponEnergy.itemId.find(target.id);
     const currentEnergy = oldEnergy
-      ? recoveredEnergy(
+      ? settledWeaponEnergy(
+          target.definitionId,
           oldEnergy.energy,
           weaponDef.capacity,
           oldEnergy.checkpointMicros,
@@ -88,6 +102,90 @@ export function useItemInternal(
     };
     if (oldEnergy) ctx.db.weaponEnergy.itemId.update(energyRow);
     else ctx.db.weaponEnergy.insert(energyRow);
+  } else if (isMagazineRefill) {
+    const target = targetItemId
+      ? a.data.items.find((i) => i.id === targetItemId)
+      : a.data.items.find((i) => i.equipmentSlot === "hand");
+    if (!target) fail("Select or equip a compatible weapon to reload");
+    const targetCarried =
+      Boolean(target.equipmentSlot) || a.carriedContainer(target.containerId);
+    if (!targetCarried) fail("Carry the weapon before reloading it");
+    const weaponDef = a.defs.weapon(target);
+    if (!weaponDef) fail("Target item is not a reloadable weapon");
+    if (!isCompatibleAmmoItem(target.definitionId, item.definitionId))
+      fail("Incompatible magazine for this weapon");
+    const action = ctx.db.combatAction?.characterId.find(a.actor.id);
+    if (action?.reloadItemId === target.id && action.reloadUntilMicros > now)
+      fail("Weapon is already reloading");
+    const oldEnergy = ctx.db.weaponEnergy.itemId.find(target.id);
+    const currentEnergy = oldEnergy
+      ? settledWeaponEnergy(
+          target.definitionId,
+          oldEnergy.energy,
+          weaponDef.capacity,
+          oldEnergy.checkpointMicros,
+          oldEnergy.lastShotMicros,
+          now,
+        )
+      : weaponDef.capacity;
+    if (
+      !canReloadWeapon(
+        target.definitionId,
+        currentEnergy,
+        weaponDef.capacity,
+        weaponDef.shotCost,
+      )
+    )
+      fail("Weapon magazine is already full");
+    const until = weaponDef.reloadMs
+      ? reloadUntil(now, weaponDef.reloadMs)
+      : now;
+    const energyRow = {
+      itemId: target.id,
+      energy: weaponDef.capacity,
+      checkpointMicros: until,
+      lastShotMicros: oldEnergy?.lastShotMicros ?? 0n,
+      revision: (oldEnergy?.revision ?? 0n) + 1n,
+      shotSequence: oldEnergy?.shotSequence ?? 0n,
+      lastShotAngle: oldEnergy?.lastShotAngle ?? 0,
+    };
+    if (oldEnergy) ctx.db.weaponEnergy.itemId.update(energyRow);
+    else ctx.db.weaponEnergy.insert(energyRow);
+    if (weaponDef.reloadMs && ctx.db.combatAction) {
+      const nextAction = action
+        ? {
+            ...action,
+            shipId: a.actor.shipId,
+            definitionId: target.definitionId,
+            reloadSequence: action.reloadSequence + 1n,
+            reloadItemId: target.id,
+            reloadUntilMicros: until,
+          }
+        : {
+            characterId: a.actor.id,
+            shipId: a.actor.shipId,
+            deckId: "",
+            definitionId: target.definitionId,
+            mode: "",
+            shotSequence: 0n,
+            shotMicros: 0n,
+            originX: 0,
+            originY: 0,
+            pointsJson: "[]",
+            landX: 0,
+            landY: 0,
+            detonateMicros: 0n,
+            detonated: false,
+            blastRadiusM: 0,
+            reloadSequence: 1n,
+            reloadItemId: target.id,
+            reloadUntilMicros: until,
+            stunnedUntilMicros: 0n,
+            stunSequence: 0n,
+          };
+      if (action) ctx.db.combatAction.characterId.update(nextAction);
+      else ctx.db.combatAction.insert(nextAction);
+    }
   }
 
   const qty = item.quantity ?? 1;

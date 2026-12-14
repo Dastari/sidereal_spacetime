@@ -16,12 +16,16 @@ export const STARTER_KIT_DEFINITION_IDS = [
   "medkit",
   "power-cell",
   "resource-canister",
+  "ammo-mag-sidearm",
+  "ammo-mag-carbine",
 ] as const;
-/** Lab starter kit (`claim_starter_kit`): the personal kit plus the supply crate weapons. */
+/** Lab starter kit (`claim_starter_kit`): the personal kit plus the supply crate weapons and magazines. */
 export const LAB_KIT_DEFINITION_IDS = [
   ...STARTER_KIT_DEFINITION_IDS,
   "long-rifle",
   "heavy-handgun",
+  "ammo-mag-heavy-slug",
+  "ammo-mag-penetrator",
 ] as const;
 
 /**
