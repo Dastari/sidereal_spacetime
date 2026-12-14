@@ -27,10 +27,12 @@ import { characterInteriorExposure } from "./compartment-pressure";
 import {
   availabilityLoss,
   catalogDamageStates,
+  characterArmorMitigation,
   componentDamageState,
   componentHitDamage,
   freshVitals,
   hitCharacter,
+  mitigateCharacterDamage,
   settledVitals,
   conditionOf,
   type CharacterTarget,
@@ -103,11 +105,39 @@ const NO_DAMAGE: AppliedDamage = {
   targetMaxHp: 0,
 };
 
+export interface DamageCharacterOptions {
+  /** Bypass equipped combat armor mitigation (e.g. vacuum/hypoxia environmental exposure). */
+  bypassArmor?: boolean;
+}
+
+const MAX_EQUIPPED_ARMOR_SCAN = 256;
+
+function equippedArmorMitigationFor(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+): number {
+  if (!ctx.db.inventoryItem?.by_character) return 0;
+  const equipped: { definitionId: string; equipmentSlot: string }[] = [];
+  let count = 0;
+  for (const item of ctx.db.inventoryItem.by_character.filter(characterId)) {
+    if (++count > MAX_EQUIPPED_ARMOR_SCAN) break;
+    if (item.equipmentSlot && item.equipmentSlot.length > 0) {
+      equipped.push({
+        definitionId: item.definitionId,
+        equipmentSlot: item.equipmentSlot,
+      });
+    }
+  }
+  if (equipped.length === 0) return 0;
+  return characterArmorMitigation(equipped).mitigation;
+}
+
 export function damageCharacter(
   ctx: Context,
   characterId: string,
   damage: number,
-  cause: LifecycleCause = { causationId: "damage:" + characterId },
+  cause?: LifecycleCause,
+  options?: DamageCharacterOptions,
 ): AppliedDamage {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const row = ctx.db.characterVitals.characterId.find(characterId);
@@ -117,7 +147,21 @@ export function damageCharacter(
       ? { ...vitalsOf(row), lastDamageMicros: now, checkpointMicros: now }
       : vitalsOf(row)
     : freshVitals(now);
-  const result = hitCharacter(baseVitals, damage, now);
+  // Unattributed EVA collision impacts (`eva.ts:applyImpact`) omit `cause` while the character
+  // has an active `evaBody`; keep them unmitigated so hull-impact damage stays coupled to suit
+  // seal degradation. Combat hits (including EVA gunfire) always supply a `cause`.
+  const implicitEvaImpactBypass =
+    options?.bypassArmor === undefined &&
+    cause === undefined &&
+    !!ctx.db.evaBody?.characterId.find(characterId);
+  const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
+  const mitigation =
+    !bypassArmor && damage > 0
+      ? equippedArmorMitigationFor(ctx, characterId)
+      : 0;
+  const effectiveDamage =
+    damage > 0 ? mitigateCharacterDamage(damage, mitigation) : damage;
+  const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
     ...result.vitals,
@@ -137,8 +181,13 @@ export function damageCharacter(
         frameId: ctx.db.character.id.find(characterId)?.shipId,
       },
       result.killed ? "combat.death" : "combat.after_damage",
-      cause,
-      { damage: result.applied, health: result.vitals.health },
+      cause ?? { causationId: "damage:" + characterId },
+      {
+        damage: result.applied,
+        rawDamage: damage,
+        mitigation,
+        health: result.vitals.health,
+      },
     );
   if (result.killed) releaseForDeath(ctx, characterId);
   return {
@@ -525,9 +574,15 @@ export function stepDamage(ctx: Context) {
         exposure === "vacuum"
           ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
           : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
-      damageCharacter(ctx, body.characterId, rate * stepSeconds, {
-        causationId: `eva-exposure:${exposure}:${body.characterId}@${now}`,
-      });
+      damageCharacter(
+        ctx,
+        body.characterId,
+        rate * stepSeconds,
+        {
+          causationId: `eva-exposure:${exposure}:${body.characterId}@${now}`,
+        },
+        { bypassArmor: true },
+      );
     }
   }
   if (ctx.db.prefabCompartmentAtmosphere) {
@@ -585,9 +640,15 @@ export function stepDamage(ctx: Context) {
           exposure === "vacuum"
             ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
             : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
-        damageCharacter(ctx, actor.id, rate * stepSeconds, {
-          causationId: `interior-exposure:${exposure}:${actor.id}@${now}`,
-        });
+        damageCharacter(
+          ctx,
+          actor.id,
+          rate * stepSeconds,
+          {
+            causationId: `interior-exposure:${exposure}:${actor.id}@${now}`,
+          },
+          { bypassArmor: true },
+        );
       }
     }
   }
