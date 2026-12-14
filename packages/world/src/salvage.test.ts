@@ -3,9 +3,20 @@ import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
+  class MockRange<T> {
+    from: { tag: string; value?: T };
+    to: { tag: string; value?: T };
+    constructor(
+      from?: { tag: string; value?: T } | null,
+      to?: { tag: string; value?: T } | null,
+    ) {
+      this.from = from ?? { tag: "unbounded" };
+      this.to = to ?? { tag: "unbounded" };
+    }
+  }
   return {
     SenderError: class SenderError extends Error {},
-    Range: class {},
+    Range: MockRange,
     table: () => ({}),
     t: new Proxy({}, { get: () => () => chain }),
   };
@@ -30,18 +41,28 @@ import {
   visibleSalvageItems,
 } from "./salvage";
 import { releaseForDeath } from "./character-death";
+import {
+  damageComponent,
+  handleShipDestruction,
+  isShipDestroyed,
+} from "./combat-damage";
+import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
 
 const PRIMARY: Record<string, string> = {
   salvageReceipt: "key",
+  salvageExpirySchedule: "salvageId",
+  salvageExpiryCursor: "id",
   tractorBeamLink: "characterId",
+  tractorBeamMotion: "characterId",
   characterVitals: "characterId",
   evaBody: "characterId",
   evaAirlockCycle: "characterId",
   constructionLocation: "characterId",
   worldAdmission: "characterId",
   shipWorldMotion: "shipId",
+  shipSystemsDirty: "shipId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
   inventoryItemMembership: "itemId",
@@ -70,6 +91,9 @@ const FIELD: Record<string, string> = {
   by_ship: "shipId",
   by_system: "systemId",
   by_character: "characterId",
+  by_container: "containerId",
+  by_parent_item: "parentItemId",
+  by_expires: "expiresMicros",
   by_instance: "instanceId",
 };
 
@@ -117,8 +141,43 @@ function makeFixture() {
             return {
               find: (value: unknown) =>
                 rows.find((r) => key(r[column]) === key(value)),
-              filter: (value: unknown) =>
-                rows.filter((r) => key(r[column]) === key(value)),
+              filter: (value: unknown) => {
+                if (
+                  value &&
+                  typeof value === "object" &&
+                  "from" in value &&
+                  "to" in value
+                ) {
+                  const range = value as {
+                    from: { tag: string; value?: any };
+                    to: { tag: string; value?: any };
+                  };
+                  return rows
+                    .filter((r) => {
+                      const v = r[column];
+                      if (range.from.tag === "included" && v < range.from.value)
+                        return false;
+                      if (
+                        range.from.tag === "excluded" &&
+                        v <= range.from.value
+                      )
+                        return false;
+                      if (range.to.tag === "included" && v > range.to.value)
+                        return false;
+                      if (range.to.tag === "excluded" && v >= range.to.value)
+                        return false;
+                      return true;
+                    })
+                    .sort((a, b) =>
+                      a[column] < b[column]
+                        ? -1
+                        : a[column] > b[column]
+                          ? 1
+                          : 0,
+                    );
+                }
+                return rows.filter((r) => key(r[column]) === key(value));
+              },
               update: (row: Row) => {
                 const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
                 if (at < 0) throw Error(`Missing row: ${name}`);
@@ -260,7 +319,11 @@ function makeFixture() {
     sender,
     live,
     db,
-    timestamp: { microsSinceUnixEpoch: now },
+    timestamp: {
+      get microsSinceUnixEpoch() {
+        return now;
+      },
+    },
     newUuidV4: () => ({
       toString: () => `uuid-${++uuidCounter}`,
     }),
@@ -526,5 +589,238 @@ describe("salvage world authority", () => {
     spawnCorpseSalvage(ctxFor(OWNER), "char-other");
     expect(visibleSalvageContainers(ctxFor(OWNER, false))).toEqual([]);
     expect(visibleSalvageItems(ctxFor(OWNER, false))).toEqual([]);
+  });
+
+  it("spawns a single idempotent salvage wreck on ship destruction via combat-damage, preserving cargo UUIDs", () => {
+    const { db, ctxFor } = makeFixture();
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 1n,
+      blueprintId: "trusted-prefab:fed.s.wren@2",
+      blueprintSha256: "wren-sha",
+      spawnDeckId: "deck-1",
+      spawnX: 2,
+      spawnY: 2,
+      documentJson: JSON.stringify({
+        prefab: { document: WREN_R2, catalog: "ship-components-v1@1" },
+      }),
+    });
+    db.shipCargoContainer.insert({
+      id: "crate-cargo-1",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      x: 4,
+      y: 2,
+      quarterTurns: 0,
+      label: "Freight",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "crate-cargo-1",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Freight",
+      width: 4,
+      height: 2,
+      maxMassKg: 250,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 4.5,
+      localY: 2.5,
+      carried: false,
+    });
+    db.inventoryItem.insert({
+      id: "cargo-item-uuid-42",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: "crate-cargo-1",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 2,
+    });
+    db.inventoryItemMembership.insert({
+      itemId: "cargo-item-uuid-42",
+      revision: 1n,
+      containerId: "crate-cargo-1",
+      rootContainerId: "crate-cargo-1",
+      rootCharacterId: "",
+    });
+    db.inventoryItem.insert({
+      id: "personal-item-safe",
+      characterId: "char-owner",
+      definitionId: "wrench",
+      containerId: "pockets-owner",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+
+    const ctx = ctxFor(OWNER);
+
+    // Partial reactor damage does not destroy the ship yet.
+    damageComponent(ctx, "ship-1", "mount:reactor", 200, true);
+    expect(isShipDestroyed(ctx, "ship-1")).toBe(false);
+    expect([...db.salvageContainer.by_system.filter("sys-1")]).toHaveLength(0);
+
+    // Destroying the ship's reactor triggers ship destruction and spawns a wreck at (100, 200).
+    damageComponent(ctx, "ship-1", "mount:reactor", 1000, true);
+    expect(isShipDestroyed(ctx, "ship-1")).toBe(true);
+    const wrecks = [...db.salvageContainer.by_system.filter("sys-1")];
+    expect(wrecks).toHaveLength(1);
+    const wreck = wrecks[0]!;
+    expect(wreck).toMatchObject({
+      kind: "ship_wreck",
+      sourceId: "ship-1",
+      sourceName: "Wren Wreck",
+      systemId: "sys-1",
+      x: 100,
+      y: 200,
+    });
+    expect(db.salvageExpirySchedule.salvageId.find(wreck.id)).toMatchObject({
+      salvageId: wreck.id,
+      expiresMicros: wreck.expiresMicros,
+    });
+
+    // Unowned ship cargo transferred into the wreck preserving exact item UUID and membership.
+    expect(db.inventoryItem.id.find("cargo-item-uuid-42")).toMatchObject({
+      id: "cargo-item-uuid-42",
+      characterId: "",
+      containerId: wreck.containerId,
+      quantity: 2,
+    });
+    expect(
+      db.inventoryItemMembership.itemId.find("cargo-item-uuid-42"),
+    ).toMatchObject({
+      containerId: wreck.containerId,
+      rootContainerId: wreck.containerId,
+      revision: 2n,
+    });
+
+    // Personal inventory stayed untouched.
+    expect(db.inventoryItem.id.find("personal-item-safe")).toMatchObject({
+      characterId: "char-owner",
+      containerId: "pockets-owner",
+    });
+
+    // Idempotency: destroying another component or re-invoking handleShipDestruction does not double-wreck.
+    damageComponent(ctx, "ship-1", "mount:core", 1000, true);
+    const secondCall = handleShipDestruction(ctx, "ship-1");
+    expect(secondCall?.id).toBe(wreck.id);
+    expect([...db.salvageContainer.by_system.filter("sys-1")]).toHaveLength(1);
+  });
+
+  it("fairly expires salvage rows beyond row 256 via indexed due-time schedule without starving", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+    const ctx = ctxFor(OWNER);
+
+    // Spawn 300 long-lived unexpired wrecks BEFORE 40 soon-expiring wrecks.
+    setNow(10_000_000_000n);
+    const unexpiredIds: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      const row = spawnShipWreckSalvage(ctx, "", "sys-1", 10 + i, 20);
+      unexpiredIds.push(row.id);
+    }
+
+    // Spawn 40 wrecks whose TTL expires at t = 10_000_000_000n + shipWreckTtlMicros - 1s.
+    setNow(9_999_000_000n);
+    const dueIds: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const row = spawnShipWreckSalvage(ctx, "", "sys-1", 500 + i, 20);
+      dueIds.push(row.id);
+    }
+
+    // Advance time past the 40 due wrecks, while the 300 earlier wrecks remain unexpired.
+    const dueTime = 9_999_000_000n + SALVAGE_LIMITS.shipWreckTtlMicros;
+    setNow(dueTime);
+
+    // Tick 1 immediately expires 32 (MAX_EXPIRE_PER_TICK) of the 40 due rows via by_expires range query.
+    expireSalvageContainers(ctx);
+    expect(db.salvageContainer.count()).toBe(308n);
+    expect(db.salvageExpirySchedule.count()).toBe(308n);
+
+    // Tick 2 expires the remaining 8 due rows; all 300 unexpired rows remain untouched.
+    expireSalvageContainers(ctx);
+    expect(db.salvageContainer.count()).toBe(300n);
+    expect(db.salvageExpirySchedule.count()).toBe(300n);
+    for (const id of dueIds)
+      expect(db.salvageContainer.id.find(id)).toBeUndefined();
+    for (const id of unexpiredIds)
+      expect(db.salvageContainer.id.find(id)).toBeDefined();
+  });
+
+  it("fairly expires legacy unindexed salvage rows beyond row 256 via persistent fair cursor", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+    const now = 50_000_000n;
+    setNow(now);
+
+    // Directly seed 300 unexpired raw rows (skipping salvageExpirySchedule) followed by 40 expired rows.
+    const expiredIds: string[] = [];
+    for (let i = 0; i < 340; i++) {
+      const isExpired = i >= 300;
+      const salvageId = `raw-salv-${i}`;
+      const containerId = `raw-cont-${i}`;
+      if (isExpired) expiredIds.push(salvageId);
+      db.inventoryContainer.insert({
+        id: containerId,
+        characterId: "",
+        parentItemId: "",
+        kind: "grid",
+        name: "Legacy Wreck",
+        width: 8,
+        height: 8,
+        maxMassKg: 2000,
+        capacityLitres: 0,
+        amountLitres: 0,
+        liquidType: "",
+        shipId: "",
+        localX: i,
+        localY: 0,
+        carried: false,
+      });
+      db.salvageContainer.insert({
+        id: salvageId,
+        kind: "ship_wreck",
+        sourceId: "",
+        sourceName: "Legacy Wreck",
+        systemId: "sys-1",
+        shipId: "",
+        deckId: "",
+        x: i,
+        y: 0,
+        cellX: 0n,
+        cellY: 0n,
+        containerId,
+        expiresMicros: isExpired ? now - 1n : now + 10_000_000n,
+        revision: 1n,
+      });
+    }
+
+    const ctx = ctxFor(OWNER);
+
+    // Tick 1: scans first 256 unexpired rows, backfills schedule, advances cursor to 256.
+    expireSalvageContainers(ctx);
+    expect(db.salvageExpiryCursor.id.find(0)?.skipCount).toBe(256n);
+    expect(db.salvageContainer.count()).toBe(340n);
+
+    // Tick 2: resumes at 256, backfills remaining 44 unexpired rows, expires first 32 due rows!
+    expireSalvageContainers(ctx);
+    expect(db.salvageContainer.count()).toBe(308n);
+
+    // Tick 3: expires remaining 8 due rows and wraps cursor cleanly back to 0.
+    expireSalvageContainers(ctx);
+    expect(db.salvageContainer.count()).toBe(300n);
+    expect(db.salvageExpiryCursor.id.find(0)?.skipCount).toBe(0n);
+    for (const id of expiredIds)
+      expect(db.salvageContainer.id.find(id)).toBeUndefined();
   });
 });

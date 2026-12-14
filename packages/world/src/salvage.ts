@@ -7,6 +7,7 @@
  * CAS/idempotent looting preserving item UUIDs, and scheduled expiry cleanup.
  */
 import {
+  Range,
   SenderError,
   type InferSchema,
   type ReducerCtx,
@@ -167,9 +168,12 @@ function itemsInContainer(
   ctx: Pick<ReadContext, "db">,
   containerId: string,
 ): ItemRow[] {
+  const source = ctx.db.inventoryItem.by_container
+    ? ctx.db.inventoryItem.by_container.filter(containerId)
+    : ctx.db.inventoryItem.iter();
   const out: ItemRow[] = [];
   let scanned = 0;
-  for (const item of ctx.db.inventoryItem.iter()) {
+  for (const item of source) {
     if (++scanned > MAX_ITEM_SCAN) break;
     if (item.containerId === containerId && !item.equipmentSlot) out.push(item);
   }
@@ -180,16 +184,40 @@ function unownedItemsInContainer(
   ctx: Pick<ReadContext, "db">,
   containerId: string,
 ): ItemRow[] {
-  const source = ctx.db.inventoryItem.by_character
-    ? ctx.db.inventoryItem.by_character.filter("")
-    : ctx.db.inventoryItem.iter();
+  const source = ctx.db.inventoryItem.by_container
+    ? ctx.db.inventoryItem.by_container.filter(containerId)
+    : ctx.db.inventoryItem.by_character
+      ? ctx.db.inventoryItem.by_character.filter("")
+      : ctx.db.inventoryItem.iter();
   const out: ItemRow[] = [];
   let scanned = 0;
   for (const item of source) {
     if (++scanned > MAX_ITEM_SCAN) break;
-    if (item.containerId === containerId && !item.equipmentSlot) out.push(item);
+    if (
+      item.containerId === containerId &&
+      item.characterId === "" &&
+      !item.equipmentSlot
+    )
+      out.push(item);
   }
   return out;
+}
+
+function registerSalvageExpiry(
+  ctx: Pick<Context, "db">,
+  salvageId: string,
+  expiresMicros: bigint,
+) {
+  if (!ctx.db.salvageExpirySchedule?.salvageId) return;
+  const row = { salvageId, expiresMicros };
+  if (ctx.db.salvageExpirySchedule.salvageId.find(salvageId))
+    ctx.db.salvageExpirySchedule.salvageId.update(row);
+  else ctx.db.salvageExpirySchedule.insert(row);
+}
+
+function unregisterSalvageExpiry(ctx: Pick<Context, "db">, salvageId: string) {
+  if (ctx.db.salvageExpirySchedule?.salvageId.find(salvageId))
+    ctx.db.salvageExpirySchedule.salvageId.delete(salvageId);
 }
 
 function isPersonalContainerCarried(
@@ -391,12 +419,15 @@ export function spawnCorpseSalvage(
     revision: 1n,
   };
   ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
   return row;
 }
 
 /**
- * Spawn a TTL-bounded ship wreck salvage container in space and authoritatively roll
- * any configured `LOOT_TABLE_KIND` entries on the server using a server-derived seed.
+ * Spawn a TTL-bounded ship wreck salvage container in space, idempotent per active ship
+ * wreck, safely transferring unowned ship cargo items (preserving exact item UUIDs) and
+ * authoritatively rolling any configured `LOOT_TABLE_KIND` entries on the server using a
+ * server-derived seed.
  */
 export function spawnShipWreckSalvage(
   ctx: Context,
@@ -405,6 +436,7 @@ export function spawnShipWreckSalvage(
   x: number,
   y: number,
   lootTableJson?: string,
+  cause?: { readonly causationId: string; readonly actorId?: string },
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
   let cell: { cellX: number; cellY: number };
@@ -414,7 +446,27 @@ export function spawnShipWreckSalvage(
     fail("Ship wreck coordinates must be finite and within system bounds");
   }
 
+  let parsedLootTable: ReturnType<typeof parseLootTableJson> | undefined;
+  if (lootTableJson && lootTableJson.trim().length > 0) {
+    try {
+      parsedLootTable = parseLootTableJson(lootTableJson);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Invalid loot table JSON");
+    }
+  }
+
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (shipId && ctx.db.salvageContainer.by_system) {
+    for (const existing of ctx.db.salvageContainer.by_system.filter(systemId)) {
+      if (
+        existing.kind === "ship_wreck" &&
+        existing.sourceId === shipId &&
+        existing.expiresMicros > now
+      )
+        return existing;
+    }
+  }
+
   const salvageId = ctx.newUuidV4().toString();
   const containerId = ctx.newUuidV4().toString();
   const ship = shipId ? ctx.db.ship?.id.find(shipId) : undefined;
@@ -455,23 +507,91 @@ export function spawnShipWreckSalvage(
     revision: 1n,
   };
   ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
 
-  if (lootTableJson && lootTableJson.trim().length > 0) {
-    let table: ReturnType<typeof parseLootTableJson>;
-    try {
-      table = parseLootTableJson(lootTableJson);
-    } catch (err) {
-      fail(err instanceof Error ? err.message : "Invalid loot table JSON");
+  const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
+  const occupied: { x: number; y: number; w: number; h: number }[] = [];
+  let placedItems = 0;
+
+  // Safely transfer unowned ship cargo items into the wreck, preserving exact item UUIDs.
+  if (shipId && ctx.db.shipCargoContainer?.by_ship && ctx.db.inventoryItem) {
+    cargoTransfer: for (const crate of ctx.db.shipCargoContainer.by_ship.filter(
+      shipId,
+    )) {
+      const crateItems = itemsInContainer(ctx, crate.id);
+      for (const item of crateItems) {
+        if (placedItems >= SALVAGE_LIMITS.maxItemsPerSalvage)
+          break cargoTransfer;
+        if (item.characterId !== "" || item.equipmentSlot) continue;
+        const def = defs?.find(item);
+        const w = def?.width ?? 1;
+        const h = def?.height ?? 1;
+        const slot = findGridSlot(
+          SALVAGE_GRID_WIDTH,
+          SALVAGE_GRID_HEIGHT,
+          occupied,
+          w,
+          h,
+        );
+        if (!slot) break cargoTransfer;
+        const moved: ItemRow = {
+          ...item,
+          characterId: "",
+          containerId,
+          equipmentSlot: "",
+          x: slot.x,
+          y: slot.y,
+          rotated: slot.rotated,
+        };
+        ctx.db.inventoryItem.id.update(moved);
+        if (ctx.db.objectLifecycle) {
+          recordItemMove(
+            ctx,
+            item,
+            moved,
+            cause ?? { causationId: `ship-wreck:${shipId}:${salvageId}` },
+          );
+        }
+        if (ctx.db.inventoryItemMembership) {
+          const mem = ctx.db.inventoryItemMembership.itemId.find(item.id);
+          if (mem) {
+            ctx.db.inventoryItemMembership.itemId.update({
+              ...mem,
+              containerId,
+              rootContainerId: containerId,
+              rootCharacterId: "",
+              revision: mem.revision + 1n,
+            });
+          } else {
+            ctx.db.inventoryItemMembership.insert({
+              itemId: item.id,
+              revision: 1n,
+              containerId,
+              rootContainerId: containerId,
+              rootCharacterId: "",
+            });
+          }
+        }
+        occupied.push({
+          x: slot.x,
+          y: slot.y,
+          w: slot.rotated ? h : w,
+          h: slot.rotated ? w : h,
+        });
+        placedItems++;
+      }
     }
+  }
+
+  if (parsedLootTable && placedItems < SALVAGE_LIMITS.maxItemsPerSalvage) {
     // Server-derived deterministic seed (server UUID + shipId + server timestamp).
     const serverSeed = `${salvageId}:${shipId}:${now.toString()}`;
-    const rolled = rollLootTable(serverSeed, table, {
-      maxItems: SALVAGE_LIMITS.maxItemsPerSalvage,
+    const rolled = rollLootTable(serverSeed, parsedLootTable, {
+      maxItems: SALVAGE_LIMITS.maxItemsPerSalvage - placedItems,
     });
-    const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
-    const occupied: { x: number; y: number; w: number; h: number }[] = [];
 
     for (const drop of rolled) {
+      if (placedItems >= SALVAGE_LIMITS.maxItemsPerSalvage) break;
       const def = defs?.find({ id: "", definitionId: drop.itemId });
       const w = def?.width ?? 1;
       const h = def?.height ?? 1;
@@ -521,6 +641,7 @@ export function spawnShipWreckSalvage(
         w: slot.rotated ? h : w,
         h: slot.rotated ? w : h,
       });
+      placedItems++;
     }
   }
 
@@ -771,18 +892,104 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
 }
 
 /**
- * Scheduled tick step: removes expired salvage containers together with their
+ * Scheduled tick step: fairly removes expired salvage containers together with their
  * unowned items, backing containers, and any active tractor beam links targeting them.
+ *
+ * Uses the indexed due-time schedule (`salvage_expiry_schedule.by_expires`) for O(due)
+ * bounded expiry, plus a self-healing bounded fair cursor (`salvage_expiry_cursor`) over
+ * `salvage_container` whenever unindexed/legacy rows exist so expired rows beyond row 256
+ * are never starved behind unexpired rows.
  */
 export function expireSalvageContainers(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const expired: SalvageRow[] = [];
-  let scanned = 0;
+  const seenIds = new Set<string>();
+  const orphanScheduleIds: string[] = [];
 
-  for (const row of ctx.db.salvageContainer.iter()) {
-    if (++scanned > MAX_EXPIRE_SCAN || expired.length >= MAX_EXPIRE_PER_TICK)
-      break;
-    if (row.expiresMicros <= now) expired.push(row);
+  const scheduleAvailable = Boolean(ctx.db.salvageExpirySchedule?.by_expires);
+  if (scheduleAvailable) {
+    const dueRange = new Range<bigint>(
+      { tag: "unbounded" },
+      { tag: "included", value: now },
+    );
+    let scheduleScanned = 0;
+    for (const entry of ctx.db.salvageExpirySchedule.by_expires.filter(
+      dueRange,
+    )) {
+      if (++scheduleScanned > MAX_EXPIRE_SCAN) break;
+      if (entry.expiresMicros > now) continue;
+      const row = ctx.db.salvageContainer.id.find(entry.salvageId);
+      if (!row) {
+        orphanScheduleIds.push(entry.salvageId);
+        if (orphanScheduleIds.length >= MAX_EXPIRE_PER_TICK) break;
+        continue;
+      }
+      if (row.expiresMicros <= now && !seenIds.has(row.id)) {
+        seenIds.add(row.id);
+        expired.push(row);
+        if (expired.length >= MAX_EXPIRE_PER_TICK) break;
+      }
+    }
+    for (const orphanId of orphanScheduleIds)
+      unregisterSalvageExpiry(ctx, orphanId);
+  }
+
+  const totalSalvage = Number(ctx.db.salvageContainer.count());
+  const scheduledCount = scheduleAvailable
+    ? Number(ctx.db.salvageExpirySchedule.count())
+    : 0;
+  const needsCursorSweep =
+    totalSalvage > 0 &&
+    expired.length < MAX_EXPIRE_PER_TICK &&
+    (!scheduleAvailable || scheduledCount < totalSalvage);
+
+  if (needsCursorSweep) {
+    const cursorRow = ctx.db.salvageExpiryCursor?.id.find(0);
+    let startOffset = Number(cursorRow?.skipCount ?? 0n);
+    if (
+      !Number.isFinite(startOffset) ||
+      startOffset < 0 ||
+      startOffset >= totalSalvage
+    )
+      startOffset = 0;
+
+    let idx = 0;
+    let examined = 0;
+    let cursorExpired = 0;
+    let reachedEnd = true;
+
+    for (const row of ctx.db.salvageContainer.iter()) {
+      if (idx++ < startOffset) continue;
+      if (
+        examined >= MAX_EXPIRE_SCAN ||
+        expired.length >= MAX_EXPIRE_PER_TICK
+      ) {
+        reachedEnd = false;
+        break;
+      }
+      examined++;
+      if (row.expiresMicros <= now) {
+        if (!seenIds.has(row.id)) {
+          seenIds.add(row.id);
+          expired.push(row);
+          cursorExpired++;
+        }
+      } else if (
+        scheduleAvailable &&
+        !ctx.db.salvageExpirySchedule.salvageId.find(row.id)
+      ) {
+        registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+      }
+    }
+
+    if (ctx.db.salvageExpiryCursor?.id) {
+      const nextOffset = reachedEnd
+        ? 0
+        : Math.max(0, startOffset + examined - cursorExpired);
+      const nextCursor = { id: 0, skipCount: BigInt(nextOffset) };
+      if (cursorRow) ctx.db.salvageExpiryCursor.id.update(nextCursor);
+      else ctx.db.salvageExpiryCursor.insert(nextCursor);
+    }
   }
 
   for (const row of expired) {
@@ -793,8 +1000,11 @@ export function expireSalvageContainers(ctx: Context) {
         row.id,
       ]))
         holders.push(link.characterId);
-      for (const characterId of holders)
+      for (const characterId of holders) {
         ctx.db.tractorBeamLink.characterId.delete(characterId);
+        if (ctx.db.tractorBeamMotion?.characterId.find(characterId))
+          ctx.db.tractorBeamMotion.characterId.delete(characterId);
+      }
     }
 
     const leftoverItems = unownedItemsInContainer(ctx, row.containerId);
@@ -811,6 +1021,7 @@ export function expireSalvageContainers(ctx: Context) {
       ctx.db.inventoryContainerScope.containerId.delete(row.containerId);
     if (ctx.db.inventoryContainer?.id.find(row.containerId))
       ctx.db.inventoryContainer.id.delete(row.containerId);
+    unregisterSalvageExpiry(ctx, row.id);
     ctx.db.salvageContainer.id.delete(row.id);
   }
 }
@@ -882,12 +1093,6 @@ export function visibleSalvageItems(ctx: ReadContext) {
   const containers = visibleSalvageContainers(ctx);
   if (containers.length === 0) return [];
 
-  const salvageByContainerId = new Map<string, string>();
-  for (const c of containers) salvageByContainerId.set(c.containerId, c.id);
-
-  const source = ctx.db.inventoryItem.by_character
-    ? ctx.db.inventoryItem.by_character.filter("")
-    : ctx.db.inventoryItem.iter();
   const out: {
     id: string;
     salvageId: string;
@@ -900,21 +1105,47 @@ export function visibleSalvageItems(ctx: ReadContext) {
   }[] = [];
 
   let scanned = 0;
-  for (const item of source) {
-    if (++scanned > MAX_ITEM_SCAN) break;
-    if (item.equipmentSlot) continue;
-    const salvageId = salvageByContainerId.get(item.containerId);
-    if (!salvageId) continue;
-    out.push({
-      id: item.id,
-      salvageId,
-      containerId: item.containerId,
-      definitionId: item.definitionId,
-      x: item.x,
-      y: item.y,
-      rotated: item.rotated,
-      quantity: item.quantity ?? 1,
-    });
+  if (ctx.db.inventoryItem.by_container) {
+    outer: for (const c of containers) {
+      for (const item of ctx.db.inventoryItem.by_container.filter(
+        c.containerId,
+      )) {
+        if (++scanned > MAX_ITEM_SCAN) break outer;
+        if (item.equipmentSlot || item.characterId !== "") continue;
+        out.push({
+          id: item.id,
+          salvageId: c.id,
+          containerId: item.containerId,
+          definitionId: item.definitionId,
+          x: item.x,
+          y: item.y,
+          rotated: item.rotated,
+          quantity: item.quantity ?? 1,
+        });
+      }
+    }
+  } else {
+    const salvageByContainerId = new Map<string, string>();
+    for (const c of containers) salvageByContainerId.set(c.containerId, c.id);
+    const source = ctx.db.inventoryItem.by_character
+      ? ctx.db.inventoryItem.by_character.filter("")
+      : ctx.db.inventoryItem.iter();
+    for (const item of source) {
+      if (++scanned > MAX_ITEM_SCAN) break;
+      if (item.equipmentSlot) continue;
+      const salvageId = salvageByContainerId.get(item.containerId);
+      if (!salvageId) continue;
+      out.push({
+        id: item.id,
+        salvageId,
+        containerId: item.containerId,
+        definitionId: item.definitionId,
+        x: item.x,
+        y: item.y,
+        rotated: item.rotated,
+        quantity: item.quantity ?? 1,
+      });
+    }
   }
 
   return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

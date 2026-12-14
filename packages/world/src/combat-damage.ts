@@ -40,6 +40,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
+import { spawnShipWreckSalvage } from "./salvage";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -189,6 +190,118 @@ function parseBinding(documentJson: string): PrefabBinding | undefined {
   }
 }
 
+/**
+ * Determine whether a prefab ship has suffered catastrophic destruction:
+ * all reactor mounts destroyed (or, for reactorless craft, all damageable mounts destroyed).
+ */
+export function isShipDestroyed(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  binding?: PrefabBinding,
+): boolean {
+  const resolved =
+    binding ??
+    (() => {
+      const instance = ctx.db.constructionInstance?.id.find(shipId);
+      return instance ? prefabBindingOf(instance) : undefined;
+    })();
+  if (!resolved) return false;
+
+  const damageableMounts = resolved.doc.mounts.filter((m) => {
+    const def = prefabComponentDefinition(m.component, resolved.catalog);
+    return !!def && def.integrity.hp > 0;
+  });
+  if (damageableMounts.length === 0) return false;
+
+  const reactorMounts = damageableMounts.filter((m) => {
+    const def = prefabComponentDefinition(m.component, resolved.catalog);
+    return def?.kind === "reactor" || m.component.startsWith("reactor.");
+  });
+  const criticalMounts =
+    reactorMounts.length > 0 ? reactorMounts : damageableMounts;
+
+  return criticalMounts.every((m) => {
+    const dmg = ctx.db.shipComponentDamage?.id.find(`${shipId}|mount:${m.id}`);
+    return !!dmg && (dmg.state === "destroyed" || dmg.hp <= 0);
+  });
+}
+
+/**
+ * Authoritative ship-destruction hook (matching `releaseForDeath` -> `spawnCorpseSalvage`):
+ * idempotently spawns a space salvage wreck at the ship's current motion coordinates,
+ * transferring unowned ship cargo while preserving item UUIDs. Safe in minimal fixtures.
+ */
+export function handleShipDestruction(
+  ctx: Context,
+  shipId: string,
+  cause: LifecycleCause = { causationId: "ship-destroyed:" + shipId },
+  lootTableJson?: string,
+) {
+  if (
+    !shipId ||
+    !ctx.db.salvageContainer ||
+    !ctx.db.inventoryContainer ||
+    typeof ctx.newUuidV4 !== "function"
+  )
+    return undefined;
+
+  const motion = ctx.db.shipWorldMotion?.shipId.find(shipId);
+  const ship = ctx.db.ship?.id.find(shipId);
+  const systemId = motion?.systemId ?? "";
+  const x = motion?.x ?? ship?.x;
+  const y = motion?.y ?? ship?.y;
+  if (
+    !systemId ||
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  )
+    return undefined;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let alreadyActive = false;
+  if (ctx.db.salvageContainer.by_system) {
+    for (const existing of ctx.db.salvageContainer.by_system.filter(systemId)) {
+      if (
+        existing.kind === "ship_wreck" &&
+        existing.sourceId === shipId &&
+        existing.expiresMicros > now
+      ) {
+        alreadyActive = true;
+        break;
+      }
+    }
+  }
+
+  const wreck = spawnShipWreckSalvage(
+    ctx,
+    shipId,
+    systemId,
+    x,
+    y,
+    lootTableJson,
+    cause,
+  );
+
+  if (!alreadyActive && ctx.db.objectLifecycle) {
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: shipId,
+        objectKind: "ship",
+        frameId: systemId,
+        ownerId: ship?.owner ? ship.owner.toHexString() : "",
+      },
+      "object.destroyed",
+      cause,
+      { wreckId: wreck.id, x, y, systemId },
+    );
+  }
+
+  return wreck;
+}
+
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
 export function damageComponent(
   ctx: Context,
@@ -261,6 +374,13 @@ export function damageComponent(
       markShipSystemsDirty(ctx, shipId, "damage");
       // Tank and generator damage change actuator supply (prefab-flight-supply): recompile flight.
       markShipFlightDirty(ctx, shipId);
+    }
+    if (
+      state.state === "destroyed" &&
+      row?.state !== "destroyed" &&
+      isShipDestroyed(ctx, shipId, binding)
+    ) {
+      handleShipDestruction(ctx, shipId, cause);
     }
   }
   return {
