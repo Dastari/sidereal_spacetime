@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARMOR_SLOT_WEIGHTS,
+  armorRatingForDefinition,
   availabilityLoss,
   castCharacterBeam,
   prefabPowerFactor,
   catalogDamageStates,
+  characterArmorMitigation,
   CHARACTER_MAX_HEALTH,
   componentDamageState,
   componentHitDamage,
@@ -11,6 +14,8 @@ import {
   freshVitals,
   healCharacter,
   hitCharacter,
+  MAX_CHARACTER_ARMOR_MITIGATION,
+  mitigateCharacterDamage,
   REGEN_DELAY_MICROS,
   RESPAWN_MICROS,
   respawnDue,
@@ -18,6 +23,10 @@ import {
   settledVitals,
 } from "./combat-damage";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import {
+  STUDY_CLOTHING,
+  STUDY_RP_WEARABLES,
+} from "@sidereal/content/crew-study-equipment";
 
 const S = 1_000_000n;
 
@@ -199,5 +208,218 @@ describe("character beam targets", () => {
       castCharacterBeam([0, 0], Math.PI / 2, 4, [{ id: "a", x: 3, y: 0 }])
         ?.point,
     ).toEqual([2.7, 0]);
+  });
+});
+
+describe("equipped armor combat mitigation", () => {
+  const ARMOR_SLOTS = [
+    "chest",
+    "shoulders",
+    "gloves",
+    "belt",
+    "legs",
+    "boots",
+  ] as const;
+
+  it("returns zero mitigation for an unarmored character", () => {
+    expect(characterArmorMitigation([])).toEqual({ mitigation: 0, pieces: 0 });
+  });
+
+  it("grants strictly zero mitigation for ordinary uniforms, clothing, RP wearables, backpacks and handhelds", () => {
+    const nonArmor = [
+      { definitionId: "wardrobe-uniform-command", equipmentSlot: "uniform" },
+      { definitionId: "wardrobe-uniform-security", equipmentSlot: "uniform" },
+      {
+        definitionId: "wardrobe-study-clothing-civilian",
+        equipmentSlot: "uniform",
+      },
+      { definitionId: "wardrobe-study-t0-chest", equipmentSlot: "chest" },
+      {
+        definitionId: "wardrobe-study-t0-shoulders",
+        equipmentSlot: "shoulders",
+      },
+      {
+        definitionId: "wardrobe-study-goggles_blue",
+        equipmentSlot: "helmet",
+      },
+      {
+        definitionId: "wardrobe-study-scarf_yellow",
+        equipmentSlot: "helmet",
+      },
+      { definitionId: "wardrobe-study-nurse-cap", equipmentSlot: "helmet" },
+      { definitionId: "field-pack", equipmentSlot: "back" },
+      { definitionId: "wardrobe-t1-back", equipmentSlot: "back" },
+      { definitionId: "wardrobe-t2-back", equipmentSlot: "back" },
+      { definitionId: "wardrobe-suit-pack", equipmentSlot: "back" },
+      { definitionId: "compact-pistol", equipmentSlot: "hand" },
+      { definitionId: "crew-pilot-chest", equipmentSlot: "chest" },
+      { definitionId: "crew-captain-chest", equipmentSlot: "chest" },
+      { definitionId: "crew-scientist-chest", equipmentSlot: "chest" },
+      { definitionId: "crew-marine-visor", equipmentSlot: "visor" },
+      { definitionId: "crew-security-back", equipmentSlot: "back" },
+    ];
+    for (const item of nonArmor) {
+      expect(
+        armorRatingForDefinition(item.definitionId, item.equipmentSlot),
+      ).toBe(0);
+    }
+    expect(characterArmorMitigation(nonArmor)).toEqual({
+      mitigation: 0,
+      pieces: 0,
+    });
+    // Exhaustive contract guard: every STUDY_RP_WEARABLES and STUDY_CLOTHING item grants strictly 0.
+    for (const w of [...STUDY_RP_WEARABLES, ...STUDY_CLOTHING]) {
+      expect(armorRatingForDefinition(`wardrobe-${w.id}`, w.slot)).toBe(0);
+    }
+  });
+
+  it("scales strictly monotonically across T1 light, T2 standard and T3 heavy armor sets", () => {
+    const t1 = characterArmorMitigation(
+      ARMOR_SLOTS.map((slot) => ({
+        definitionId: `wardrobe-t1-${slot}`,
+        equipmentSlot: slot,
+      })),
+    );
+    const t1WithHelmet = characterArmorMitigation([
+      ...ARMOR_SLOTS.map((slot) => ({
+        definitionId: `wardrobe-t1-${slot}`,
+        equipmentSlot: slot,
+      })),
+      {
+        definitionId: "wardrobe-study-eva-salvage-helmet",
+        equipmentSlot: "helmet",
+      },
+    ]);
+    const t2 = characterArmorMitigation(
+      ARMOR_SLOTS.map((slot) => ({
+        definitionId: `wardrobe-t2-${slot}`,
+        equipmentSlot: slot,
+      })),
+    );
+    const t3Body = characterArmorMitigation(
+      ARMOR_SLOTS.map((slot) => ({
+        definitionId: `crew-marine-${slot}`,
+        equipmentSlot: slot,
+      })),
+    );
+    const t3Full = characterArmorMitigation([
+      ...ARMOR_SLOTS.map((slot) => ({
+        definitionId: `crew-marine-${slot}`,
+        equipmentSlot: slot,
+      })),
+      { definitionId: "crew-marine-helmet", equipmentSlot: "helmet" },
+    ]);
+
+    expect(t1).toEqual({ mitigation: 0.25, pieces: 6 });
+    expect(t1WithHelmet).toEqual({ mitigation: 0.3, pieces: 7 });
+    expect(t2).toEqual({ mitigation: 0.4375, pieces: 6 });
+    expect(t3Body).toEqual({ mitigation: 0.575, pieces: 6 });
+    expect(t3Full).toEqual({
+      mitigation: MAX_CHARACTER_ARMOR_MITIGATION,
+      pieces: 7,
+    });
+
+    expect(t1.mitigation).toBeGreaterThan(0);
+    expect(t1.mitigation).toBeLessThan(t2.mitigation);
+    expect(t2.mitigation).toBeLessThan(t3Body.mitigation);
+    expect(t3Body.mitigation).toBeLessThanOrEqual(
+      MAX_CHARACTER_ARMOR_MITIGATION,
+    );
+  });
+
+  it("grants modest light protection for rated EVA pressure hardware and legacy armored archetypes", () => {
+    expect(armorRatingForDefinition("wardrobe-suit-body", "uniform")).toBe(
+      ARMOR_SLOT_WEIGHTS.chest * 0.5,
+    );
+    expect(armorRatingForDefinition("wardrobe-suit-helmet", "helmet")).toBe(
+      ARMOR_SLOT_WEIGHTS.helmet * 0.5,
+    );
+    expect(armorRatingForDefinition("wardrobe-suit-pack", "back")).toBe(0);
+    expect(
+      armorRatingForDefinition("wardrobe-suit-boots", "boots"),
+    ).toBeGreaterThan(0);
+    expect(
+      armorRatingForDefinition("wardrobe-study-eva-medic-chest", "chest"),
+    ).toBe(ARMOR_SLOT_WEIGHTS.chest * 0.5);
+    expect(
+      armorRatingForDefinition("wardrobe-study-eva-marine-chest", "chest"),
+    ).toBe(0.23);
+
+    const security = characterArmorMitigation(
+      ARMOR_SLOTS.map((slot) => ({
+        definitionId: `crew-security-${slot}`,
+        equipmentSlot: slot,
+      })),
+    );
+    const recon = characterArmorMitigation(
+      ARMOR_SLOTS.map((slot) => ({
+        definitionId: `crew-recon-${slot}`,
+        equipmentSlot: slot,
+      })),
+    );
+    expect(recon.mitigation).toBe(0.25);
+    expect(security.mitigation).toBe(0.4375);
+    expect(
+      armorRatingForDefinition("crew-legacy-armor-expedition-chest", "chest"),
+    ).toBe(ARMOR_SLOT_WEIGHTS.chest);
+  });
+
+  it("enforces the strict 60% hard cap even when stacking heavy armor with an EVA pressure suit", () => {
+    const stacked = characterArmorMitigation([
+      ...ARMOR_SLOTS.map((slot) => ({
+        definitionId: `crew-marine-${slot}`,
+        equipmentSlot: slot,
+      })),
+      { definitionId: "crew-marine-helmet", equipmentSlot: "helmet" },
+      { definitionId: "wardrobe-suit-body", equipmentSlot: "uniform" },
+    ]);
+    expect(stacked.mitigation).toBe(MAX_CHARACTER_ARMOR_MITIGATION);
+    expect(stacked.pieces).toBe(8);
+  });
+
+  it("fails closed on empty/mismatched slots and deduplicates duplicate slot entries", () => {
+    expect(armorRatingForDefinition("wardrobe-t2-chest", "")).toBe(0);
+    expect(armorRatingForDefinition("wardrobe-t2-chest", "legs")).toBe(0);
+    expect(armorRatingForDefinition("unknown-armor-id", "chest")).toBe(0);
+
+    const looseAndWrong = characterArmorMitigation([
+      { definitionId: "wardrobe-t2-chest", equipmentSlot: "" },
+      { definitionId: "wardrobe-t2-chest", equipmentSlot: "legs" },
+      { definitionId: "wardrobe-t2-legs", equipmentSlot: "chest" },
+    ]);
+    expect(looseAndWrong).toEqual({ mitigation: 0, pieces: 0 });
+
+    const duplicateChest = characterArmorMitigation([
+      { definitionId: "wardrobe-t2-chest", equipmentSlot: "chest" },
+      { definitionId: "crew-marine-chest", equipmentSlot: "chest" },
+      { definitionId: "wardrobe-t1-chest", equipmentSlot: "chest" },
+    ]);
+    expect(duplicateChest).toEqual({
+      mitigation: armorRatingForDefinition("wardrobe-t2-chest", "chest"),
+      pieces: 1,
+    });
+  });
+
+  it("computes mitigated damage cleanly and guards invalid inputs", () => {
+    expect(mitigateCharacterDamage(0, 0.4)).toBe(0);
+    expect(mitigateCharacterDamage(20, 0)).toBe(20);
+    expect(mitigateCharacterDamage(8.885714285714286, 0)).toBe(
+      8.885714285714286,
+    );
+    expect(mitigateCharacterDamage(20, 0.25)).toBe(15);
+    expect(mitigateCharacterDamage(15, 0.4375)).toBe(8.4375);
+    // Clamps mitigation into [0, MAX_CHARACTER_ARMOR_MITIGATION].
+    expect(mitigateCharacterDamage(20, 0.95)).toBe(8);
+    expect(mitigateCharacterDamage(20, -0.5)).toBe(20);
+    expect(mitigateCharacterDamage(20, Number.NaN)).toBe(20);
+    expect(mitigateCharacterDamage(20, Number.POSITIVE_INFINITY)).toBe(20);
+    // Rejects invalid rawDamage.
+    expect(() => mitigateCharacterDamage(-1, 0.2)).toThrow(/Invalid damage/);
+    expect(() => mitigateCharacterDamage(Number.NaN, 0.2)).toThrow(
+      /Invalid damage/,
+    );
+    expect(() =>
+      mitigateCharacterDamage(Number.POSITIVE_INFINITY, 0.2),
+    ).toThrow(/Invalid damage/);
   });
 });
