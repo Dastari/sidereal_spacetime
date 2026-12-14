@@ -58,6 +58,7 @@ export async function fleetComponents(
   dressed: Pick<DressedShip, "components" | "objects">,
   exteriorOnly = false,
   canopy = false,
+  portals: ReadonlySet<string> = new Set(),
 ): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
   const ids = new Set<string>();
   for (const { component, placement } of dressed.components) {
@@ -81,11 +82,14 @@ export async function fleetComponents(
             ["bow.glass", "bow.joint", "bow.armor"].includes(p.id)),
       )
     : [];
-  if (!ids.size && !glazing.length) return;
+  const frames = exteriorOnly
+    ? []
+    : pins.pieces.filter((p) => portals.has(p.id));
+  if (!ids.size && !glazing.length && !frames.length) return;
   const [maps, entries] = await Promise.all([
     fleetBytes(pins.surfaceSha256, 512 * 512 * 12),
     Promise.all(
-      [...Array.from(ids, (id) => models.get(id)!), ...glazing].map(
+      [...Array.from(ids, (id) => models.get(id)!), ...glazing, ...frames].map(
         async (pin) => {
           return [
             pin.id,
