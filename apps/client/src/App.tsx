@@ -2835,10 +2835,14 @@ export default function App({
                   },
                   health: ownVitals?.health,
                   maxHealth: ownVitals?.maxHealth,
-                  equipment: equipped.map((item) => ({
-                    name: itemDefinitionOf(item)?.name ?? "Equipment",
-                    slot: item.equipmentSlot,
-                  })),
+                  equipment: equipped.map((item) => {
+                    const definition = itemDefinitionOf(item);
+                    return {
+                      name: definition?.name ?? "Equipment",
+                      slot: item.equipmentSlot,
+                      definition,
+                    };
+                  }),
                 }
               : undefined,
           }

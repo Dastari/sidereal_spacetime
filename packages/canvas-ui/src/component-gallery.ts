@@ -1,3 +1,4 @@
+import { drawCrewPreview } from "./crew-preview";
 import { drawGearRow } from "./gear-list";
 import { drawSteeringControls } from "./controls-menu";
 import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
@@ -1139,6 +1140,34 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Media & Focus") {
+        add(116, (r) => {
+          drawCrewPreview(
+            ui,
+            { ...r, h: 104 },
+            {
+              status: mediaSample,
+              alt: "Suit helmet",
+              statusLabel:
+                mediaSample === "pending"
+                  ? "Loading character…"
+                  : "Character preview unavailable",
+              draw: (target, box) => {
+                const size = Math.min(box.w, box.h);
+                drawInventoryIcon(
+                  target,
+                  inventoryDefinition("wardrobe-suit-helmet")!,
+                  {
+                    x: box.x + (box.w - size) / 2,
+                    y: box.y + (box.h - size) / 2,
+                    w: size,
+                    h: size,
+                  },
+                );
+              },
+            },
+            true,
+          );
+        });
         const previewHook: GlassMediaSource = {
           status: mediaSample,
           alt: "Modular hull silhouette preview",

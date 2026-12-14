@@ -170,6 +170,7 @@ test("placement gallery exercises blocked, pending and actionable states without
 
 test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
   const { ui, gallery, controls } = fixture();
+  const labels = vi.spyOn(ui, "text");
   ui.width = 340;
   ui.height = 560;
   gallery.open();
@@ -189,6 +190,16 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
     btn!.action();
     ui.hits = [];
     gallery.draw();
+    if (status === "pending" || status === "error")
+      expect(
+        labels.mock.calls.some(
+          (c) =>
+            (c as unknown[])[0] ===
+            (status === "pending"
+              ? "Loading character…"
+              : "Character preview unavailable"),
+        ),
+      ).toBe(true);
     expect(controls.get(`gallery-media-${status}`)?.options.selected).toBe(
       true,
     );
