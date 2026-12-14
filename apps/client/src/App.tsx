@@ -660,6 +660,15 @@ export default function App({
       version: sceneDocument.current.version + 1,
     };
   }
+  // A passenger's previous visit never qualifies for owner-only reuse.
+  const ownedVesselId =
+    status === "ready" &&
+    actor?.connected &&
+    c?.db.ownShips.id.find(actor.shipId)
+      ? actor.shipId
+      : undefined;
+  const evaReturnShipId =
+    evaBody && !constructionScene.egress ? ownedVesselId : undefined;
   const sceneKey = JSON.stringify([
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
@@ -667,12 +676,16 @@ export default function App({
     constructionInstance?.id,
     constructionVisit?.deckId,
     sceneDocument.current.version,
+    ownedVesselId,
+    evaReturnShipId,
     constructionScene.egress?.proofHash,
     constructionScene.egress?.stairId,
     acceptedInterior,
   ]);
   const worldKey = c?.identity?.toHexString();
   const vesselInput = {
+    ownedVesselId,
+    evaReturnShipId,
     construction: acceptedInterior ? constructionScene.construction : undefined,
     constructionEgress: !evaBody ? constructionScene.egress : undefined,
     authoredFlightEffects: true,

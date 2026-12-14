@@ -34,6 +34,7 @@ import {
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
   setInterior(interior: boolean): void;
+  setDormant(dormant: boolean): void;
   updateSystems: ReturnType<typeof shipSystems>;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
@@ -294,6 +295,10 @@ export async function loadPrefabShipPresentation(
           0,
         ),
       ),
+      setDormant(dormant) {
+        // The render target belongs to the scene, outside the disabled ship tree.
+        glow.isEnabled = !dormant;
+      },
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;
