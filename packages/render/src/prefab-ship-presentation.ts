@@ -25,6 +25,7 @@ import {
   authoredGlowTargetOptions,
 } from "./ship-glow-profile";
 import {
+  createPrefabExhaustBuffer,
   createShipExhaust,
   prefabExhaustJets,
   type ShipExhaust,
@@ -277,6 +278,11 @@ export async function loadPrefabShipPresentation(
       cleanups.push(() => scene.onAfterRenderObservable.remove(observer));
     };
     logMetrics();
+    const exhaustBuffer =
+      typeof createPrefabExhaustBuffer === "function"
+        ? createPrefabExhaustBuffer(doc, catalog)
+        : undefined;
+    let lastLitCount = -1;
     const handle: PrefabShipViewHandle = {
       updateSystems: shipSystems(view.root, controls),
       setInterior(next) {
@@ -294,16 +300,25 @@ export async function loadPrefabShipPresentation(
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       updateExhaust(actuators, nowMs) {
-        const jets = prefabExhaustJets(doc, catalog, actuators);
-        exhaust.update(view.mapExhaust?.(jets) ?? jets, nowMs);
+        const jets = exhaustBuffer
+          ? exhaustBuffer.update(actuators, view.mapExhaust)
+          : (() => {
+              const raw = prefabExhaustJets(doc, catalog, actuators);
+              return view.mapExhaust?.(raw) ?? raw;
+            })();
+        exhaust.update(jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
-        const canvas = scene.getEngine().getRenderingCanvas();
-        const lit = String(exhaust.lit().length);
-        if (canvas && canvas.dataset.exhaustLit !== lit)
-          canvas.dataset.exhaustLit = lit;
-        // Jets are created on first fire; add new ones to the ship glow.
-        for (const mesh of exhaust.glowMeshes())
-          if (!glowing.has(mesh)) includeGlowMesh(mesh);
+        const litCount =
+          typeof exhaust.litCount === "function"
+            ? exhaust.litCount()
+            : exhaust.lit().length;
+        if (litCount !== lastLitCount) {
+          lastLitCount = litCount;
+          const canvas = scene.getEngine().getRenderingCanvas();
+          const lit = String(litCount);
+          if (canvas && canvas.dataset.exhaustLit !== lit)
+            canvas.dataset.exhaustLit = lit;
+        }
       },
       exhaust: () => exhaust.lit(),
       doors: () => doors.doors(),
