@@ -537,6 +537,11 @@ def export(part, folder):
         )
     if part.name in ("access.passage", "access.seal"):
         source = dict(boundsMin=[0, 0, 0], boundsMax=[2, 0.375, 1.5625], triangles=1200)
+    if part.name.startswith("station."):
+        from orbital_station import SOCKETS
+
+        lo, hi, limit = SOCKETS[part.name.split(".", 1)[1]]
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=limit + 1)
     if part.name.startswith("dorsal."):
         source = dict(boundsMin=[0, 0, -0.17], boundsMax=[1, 1, 0.62], triangles=2301)
     if part.name.startswith("utility."):
@@ -642,6 +647,9 @@ def main():
             parts.append(equipment(Block, spec))
         elif spec["kind"] != "reactor":
             raise ValueError("No Orbital source for " + spec["id"])
+    from orbital_station import stations
+
+    parts += stations(Block)
     assert len(set(p.name for p in parts)) == len(parts)
     pins = []
     payload = bytearray(coating())
