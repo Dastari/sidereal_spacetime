@@ -28,6 +28,7 @@ blender = "/usr/bin/blender"
 mcp_port = 9886
 
 [atlas]
+origin = "https://sidereal.tail7a58a6.ts.net:9449"
 host = "127.0.0.1"
 port = 5295
 

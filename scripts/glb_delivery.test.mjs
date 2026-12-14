@@ -470,7 +470,7 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
   }
 });
 
-test("managed preview configuration serves assets, SPA and database proxy", async () => {
+test("managed preview configuration serves assets, SPA and restricted game gateway", async () => {
   const { preview } = await import("vite");
   const folder = await mkdtemp(join(tmpdir(), "sidereal-preview-"));
   await mkdir(join(folder, "assets"));
@@ -479,6 +479,13 @@ test("managed preview configuration serves assets, SPA and database proxy", asyn
   await writeFile(join(folder, "assets/model.glb"), bytes);
   const upstream = createServer((req, res) => res.end(`database:${req.url}`));
   await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  process.env.SIDEREAL_PUBLIC_POLICY = JSON.stringify({
+    issuer: "https://issuer.test",
+    audience: "game",
+    origin: "https://example.test",
+    database: "test",
+    atlas: "https://studio.test",
+  });
   process.env.SIDEREAL_PUBLIC_ROOT = folder;
   process.env.SIDEREAL_PUBLIC_DATABASE_URL = `http://127.0.0.1:${upstream.address().port}`;
   process.env.SIDEREAL_PUBLIC_ALLOWED_HOSTS = '["example.test"]';
@@ -530,10 +537,7 @@ test("managed preview configuration serves assets, SPA and database proxy", asyn
       (await get("/callback")).bytes.toString(),
       "<html>immutable game</html>",
     );
-    assert.equal(
-      (await get("/v1/database/test")).bytes.toString(),
-      "database:/v1/database/test",
-    );
+    assert.equal((await get("/v1/database/test")).status, 404);
     assert.equal(
       (
         await get("/assets/model.glb", {
@@ -547,6 +551,7 @@ test("managed preview configuration serves assets, SPA and database proxy", asyn
     await app.close();
     await new Promise((resolve) => upstream.close(resolve));
     await rm(folder, { recursive: true });
+    delete process.env.SIDEREAL_PUBLIC_POLICY;
     delete process.env.SIDEREAL_PUBLIC_ROOT;
     delete process.env.SIDEREAL_PUBLIC_DATABASE_URL;
     delete process.env.SIDEREAL_PUBLIC_ALLOWED_HOSTS;
