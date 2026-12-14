@@ -175,10 +175,18 @@ export async function combatSmoke(
   });
   await wait(
     () =>
-      ![...a.db.ownInventoryItems.iter()].some(
-        (i) => i.definitionId === "ammo-mag-sidearm",
-      ),
-    "last sidearm magazine dropped",
+      [...a.db.ownGroundItems.iter()].some((i) => i.id === lastSidearmMag.id) &&
+      (() => {
+        const dropped = [...a.db.ownInventoryItems.iter()].find(
+          (i) => i.id === lastSidearmMag.id,
+        );
+        if (!dropped) return true;
+        const container = [...a.db.ownInventoryContainers.iter()].find(
+          (c) => c.id === dropped.containerId,
+        );
+        return !!container && !container.carried && !container.parentItemId;
+      })(),
+    "last sidearm magazine dropped to uncarried ground container",
   );
   await assert.rejects(
     a.reducers.reloadWeapon({
