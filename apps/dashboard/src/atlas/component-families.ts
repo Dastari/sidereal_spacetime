@@ -37,7 +37,24 @@ function collect() {
   return [...families.values()];
 }
 export const families = collect();
-const floorProps = entries.filter((row) => row.grid?.mount === "floor");
+const freightPrefix = "ship-objects/freight-r001/";
+const freight = [
+  { id: "freight.cases", name: "Dry freight", kind: "cargo-crate-" },
+  { id: "freight.tanks", name: "Sealed tanks", kind: "cargo-tank-" },
+].map(({ id, name, kind }) => ({
+  id,
+  name,
+  models: entries
+    .filter((row) => row.id.startsWith(freightPrefix + kind))
+    .sort((a, b) => volume(a) - volume(b)),
+}));
+function volume(row: Entry) {
+  const grid = row.grid!;
+  return grid.width * grid.depth * grid.height!;
+}
+const floorProps = entries.filter(
+  (row) => row.grid?.mount === "floor" && !row.id.startsWith(freightPrefix),
+);
 const furniture = [...new Set(floorProps.map((r) => r.category))].map(
   (name) => ({
     id: "floor." + name.toLowerCase(),
@@ -52,7 +69,8 @@ export const sections = [
   families: families.filter((f) => f.models[0].category === category),
 }));
 sections.push({ category: "Furniture", families: furniture });
-export const comparisons = [...families, ...furniture];
+sections.push({ category: "Cargo", families: freight });
+export const comparisons = [...families, ...furniture, ...freight];
 
 export interface Still {
   url: string;
