@@ -211,3 +211,88 @@ it("keeps serving existing, updated and newly staged assets after repeat prepare
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("keeps serving dashboard manifests and help after repeat prepare against a running Vite dev server (#215)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vite-dashboard-prepare-215-"));
+  const appRoot = join(dir, "apps/dashboard");
+  const publicDir = join(appRoot, "public");
+  let server: Awaited<ReturnType<typeof createServer>> | undefined;
+  try {
+    seedFixtureRuntime(dir);
+    mkdirSync(join(dir, "docs/public"), { recursive: true });
+    writeFileSync(join(dir, "docs/public/shipyard.md"), "# Shipyard Help v1\n");
+    const manifestRel = "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json";
+    mkdirSync(join(dir, manifestRel, ".."), { recursive: true });
+    const manifestV1 = JSON.stringify({
+      revision: "r001",
+      parts: [{ url: "/assets/ship-study/wayfarer-authored-r001/hull.glb" }],
+    });
+    const manifestV2 = JSON.stringify({
+      revision: "r001-updated",
+      parts: [{ url: "/assets/ship-study/wayfarer-authored-r001/hull.glb" }],
+    });
+    writeFileSync(join(dir, manifestRel), manifestV1);
+    writeFileSync(
+      join(dir, "assets/runtime/ship-study/wayfarer-authored-r001/hull.glb"),
+      Buffer.from("glTF\x02\x00\x00\x00"),
+    );
+
+    mkdirSync(appRoot, { recursive: true });
+    writeFileSync(
+      join(appRoot, "index.html"),
+      "<!doctype html><html><body><div id='root'>Dashboard SPA</div></body></html>",
+    );
+
+    runPrepareOnFixture(dir, "dashboard");
+
+    server = await createServer({
+      root: appRoot,
+      publicDir,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [crewPublicAssets()],
+      server: {
+        host: "127.0.0.1",
+        port: 0,
+        strictPort: false,
+      },
+    });
+    await server.listen();
+    const address = server.httpServer?.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const initialManifest = await fetch(
+      `${baseUrl}/assets/ship-study/wayfarer-authored-r001/manifest.json`,
+    );
+    expect(initialManifest.status).toBe(200);
+    expect(initialManifest.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8",
+    );
+    expect(await initialManifest.text()).toBe(manifestV1);
+
+    // Refresh dashboard public assets (as `npm run build` / `up-dashboard` does)
+    // while Vite dev is already serving on the dashboard port.
+    writeFileSync(join(dir, manifestRel), manifestV2);
+    writeFileSync(join(dir, "docs/public/shipyard.md"), "# Shipyard Help v2\n");
+    runPrepareOnFixture(dir, "dashboard");
+
+    const updatedManifest = await fetch(
+      `${baseUrl}/assets/ship-study/wayfarer-authored-r001/manifest.json`,
+    );
+    expect(updatedManifest.status).toBe(200);
+    expect(updatedManifest.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8",
+    );
+    expect(await updatedManifest.text()).toBe(manifestV2);
+
+    const updatedHelp = await fetch(`${baseUrl}/help/shipyard.md`);
+    expect(updatedHelp.status).toBe(200);
+    expect(updatedHelp.headers.get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    );
+    expect(await updatedHelp.text()).toBe("# Shipyard Help v2\n");
+  } finally {
+    if (server) await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
