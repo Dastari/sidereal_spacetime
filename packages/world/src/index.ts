@@ -202,8 +202,13 @@ import {
 import * as auth from "./auth";
 import { authSession, retiredIdentity, identityLink } from "./auth-tables";
 import { connectionPresence, connected, lastDisconnected } from "./presence";
-import { characterAppearance, appearanceReceipt } from "./appearance-tables";
+import {
+  characterAppearance,
+  appearanceReceipt,
+  characterCreationReceipt,
+} from "./appearance-tables";
 import * as appearance from "./appearance";
+import * as characterCreation from "./character-creation";
 import { storageBinding } from "./storage-tables";
 import {
   combatAim,
@@ -456,6 +461,7 @@ const db = schema({
   identityLink,
   characterAppearance,
   appearanceReceipt,
+  characterCreationReceipt,
   storageBinding,
   combatAim,
   weaponEnergy,
@@ -541,6 +547,14 @@ export const setCharacterAppearance = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(appearance.setCharacterAppearance, true),
+);
+export const createCrewCharacter = db.reducer(
+  {
+    name: t.string(),
+    appearanceJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(characterCreation.createCrewCharacter),
 );
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
