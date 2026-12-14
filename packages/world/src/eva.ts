@@ -1,3 +1,4 @@
+import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
  * `Decisions/2026-09-29 Same-Plane EVA and Airlock Logic`).
@@ -812,6 +813,36 @@ export function toggleMaglock(ctx: Context) {
   });
 }
 
+/** Recover only the observed, stranded sortie. A later EVA may reuse the visit ID. */
+export function operatorRecoverStrandedEva(
+  ctx: Context,
+  args: {
+    characterId: string;
+    expectedShipId: string;
+    expectedVisitId: string;
+    expectedAdmissionRevision: bigint;
+  },
+) {
+  requireShipOperator(ctx);
+  const { characterId } = args;
+  const actor = ctx.db.character.id.find(characterId);
+  const body = ctx.db.evaBody.characterId.find(characterId);
+  if (
+    !actor ||
+    !body ||
+    actor.shipId !== args.expectedShipId ||
+    body.visitId !== args.expectedVisitId ||
+    ctx.db.worldAdmission.characterId.find(characterId)?.revision !==
+      args.expectedAdmissionRevision ||
+    isDead(ctx, characterId)
+  )
+    throw new SenderError("EVA sortie changed");
+  if (!evaStranded(ctx.db, actor, body))
+    throw new SenderError("Ship is within reach");
+  if (!evaReturnAboard(ctx, characterId, false))
+    throw new SenderError("No standing room on the home ship");
+}
+
 /** Start (or cancel) the rescue beacon when stranded. */
 export function emergencyReturn(ctx: Context) {
   const actor = actorOf(ctx);
@@ -1279,7 +1310,11 @@ function safeHarborFallbackPoint(
  * system, or has no free standing spot, relocate the stranded EVA actor to the system's safe-harbor
  * recovery point with emergency baseline life-support resources instead of silently cancelling.
  */
-export function evaReturnAboard(ctx: Context, characterId: string) {
+export function evaReturnAboard(
+  ctx: Context,
+  characterId: string,
+  allowSafeHarbor = true,
+) {
   const actor = ctx.db.character.id.find(characterId);
   const body = ctx.db.evaBody.characterId.find(characterId);
   if (!actor || !body) return false;
@@ -1320,6 +1355,7 @@ export function evaReturnAboard(ctx: Context, characterId: string) {
     }
   }
 
+  if (!allowSafeHarbor) return false;
   // Station safe-harbor fallback: own ship is missing, destroyed, in another system, or full.
   const [hx, hy] = safeHarborFallbackPoint(ctx.db, body.systemId);
   clearOutgoingEvaTethers(ctx, actor.id);

@@ -1,3 +1,4 @@
+import { SHIP_OPERATOR } from "./ship-operator";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", () => {
@@ -57,6 +58,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
   cycleAirlock,
   emergencyReturn,
+  operatorRecoverStrandedEva,
   evaModelFor,
   evaServiceSuit,
   evaSetHelmetSeal,
@@ -1311,6 +1313,48 @@ describe("death, respawn and stranding in EVA", () => {
     expect(
       ctx.db.constructionLocation.characterId.find("cap")?.instanceId,
     ).toBe("wren");
+  });
+
+  it("restricts operator recovery to the observed stranded trip and the actor's home deck", () => {
+    goOutside();
+    const body = ctx.db.evaBody.characterId.find("cap");
+    const args = {
+      characterId: "cap",
+      expectedShipId: "wren",
+      expectedVisitId: body.visitId,
+      expectedAdmissionRevision:
+        ctx.db.worldAdmission.characterId.find("cap").revision,
+    };
+    const operator = { ...ctx, sender: { toHexString: () => SHIP_OPERATOR } };
+    expect(() => operatorRecoverStrandedEva(ctx, args)).toThrow(
+      "Deployment operator",
+    );
+    expect(() => operatorRecoverStrandedEva(operator, args)).toThrow(
+      "within reach",
+    );
+    ctx.db.evaBody.characterId.update({
+      ...body,
+      phase: "free",
+      anchorShipId: "",
+      x: 5000,
+      ...cell(5000, body.y),
+    });
+    for (const stale of [
+      { expectedAdmissionRevision: args.expectedAdmissionRevision + 1n },
+      { expectedVisitId: "old" },
+      { expectedShipId: "other" },
+    ])
+      expect(() =>
+        operatorRecoverStrandedEva(operator, { ...args, ...stale }),
+      ).toThrow("sortie changed");
+    operatorRecoverStrandedEva(operator, args);
+    expect(ctx.db.evaBody.characterId.find("cap")).toBeUndefined();
+    expect(
+      ctx.db.constructionLocation.characterId.find("cap")?.instanceId,
+    ).toBe("wren");
+    expect(() => operatorRecoverStrandedEva(operator, args)).toThrow(
+      "sortie changed",
+    );
   });
 
   it("offers an emergency return only when stranded, then returns aboard", () => {
