@@ -148,4 +148,79 @@ describe("stable active socket presentation", () => {
     bridge.select(selected);
     expect(bridge.store.getSnapshot().shipMotion).toEqual([]);
   });
+  it("skips description refiltering and preserves description references on motion-only ticks", () => {
+    const bridge = createSharedWorldPresentation();
+    const selected = source();
+    selected.batch(() => {
+      selected.upsert("bodyMotion", {
+        ...motion("unused", 50, 1n, "a"),
+        bodyId: "moon",
+      });
+      selected.upsert("bodyDescription", {
+        bodyId: "moon",
+        kind: "moon",
+        appearance: "rock",
+        radius: 4,
+        seed: 2,
+        height: 0,
+      });
+      selected.upsert("shipDescription", {
+        shipId: "third",
+        displayName: "Third",
+        publishedExteriorAssetId: "hull",
+        appearanceRevision: 1n,
+      });
+    });
+    bridge.select(selected);
+
+    const initialShipDesc = bridge.store.getTableSnapshot("shipDescription");
+    const initialBodyDesc = bridge.store.getTableSnapshot("bodyDescription");
+    const shipDescChanged = vi.fn();
+    const bodyDescChanged = vi.fn();
+    bridge.store.subscribeTable("shipDescription", shipDescChanged);
+    bridge.store.subscribeTable("bodyDescription", bodyDescChanged);
+
+    const filterSpy = vi.spyOn(Array.prototype, "filter");
+    try {
+      for (let tick = 2; tick <= 6; tick++) {
+        selected.batch(() => {
+          selected.upsert(
+            "shipMotion",
+            motion("remote", tick * 10, BigInt(tick)),
+          );
+          selected.upsert("bodyMotion", {
+            ...motion("unused", 50 + tick, BigInt(tick), "a"),
+            bodyId: "moon",
+          });
+        });
+      }
+      expect(filterSpy).not.toHaveBeenCalled();
+    } finally {
+      filterSpy.mockRestore();
+    }
+
+    expect(bridge.store.getTableSnapshot("shipDescription")).toBe(
+      initialShipDesc,
+    );
+    expect(bridge.store.getTableSnapshot("bodyDescription")).toBe(
+      initialBodyDesc,
+    );
+    expect(shipDescChanged).not.toHaveBeenCalled();
+    expect(bodyDescChanged).not.toHaveBeenCalled();
+    expect(
+      bridge.store
+        .getTableSnapshot("shipMotion")
+        .find((row) => row.shipId === "remote")?.x,
+    ).toBe(60);
+
+    // Same-size membership swap (remove remote, add third in one batch) updates descriptions accurately.
+    selected.batch(() => {
+      selected.remove("shipMotion", "remote");
+      selected.upsert("shipMotion", motion("third", 120, 7n));
+    });
+    expect(shipDescChanged).toHaveBeenCalledTimes(1);
+    expect(
+      bridge.store.getTableSnapshot("shipDescription").map((d) => d.shipId),
+    ).toEqual(["third"]);
+  });
 });
