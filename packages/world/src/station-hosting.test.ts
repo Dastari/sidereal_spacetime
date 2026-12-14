@@ -32,7 +32,9 @@ import {
 import { SHIP_OPERATOR } from "./ship-operator";
 import { clearConstructionCollisionCache } from "./construction-doors";
 import {
+  acceptedStationVisitorAccess,
   admitStationVisitor,
+  clearStationRoomCache,
   configureStationContainerPolicy,
   configureStationRoomPolicy,
   grantStationCredits,
@@ -43,8 +45,21 @@ import {
   purchaseStationItem,
   reachableStationContainerPolicies,
   restockStationContainer,
+  stationVisitorPositionAllowed,
   visibleStationInstances,
 } from "./station-hosting";
+import {
+  leaveReview,
+  ownDecks,
+  ownInstances,
+  ownLocation,
+  readableInstances,
+  stepActor,
+} from "./construction-instances";
+import {
+  currentInteriorCrew,
+  visibleInteriorBodies,
+} from "./construction-passenger-views";
 import {
   equipScopedCargoItem,
   moveScopedCargo,
@@ -66,12 +81,19 @@ const PRIMARY: Record<string, string> = {
   constructionFlightBinding: "shipId",
   constructionFlightCompiled: "shipId",
   constructionFlightDirty: "shipId",
+  constructionFlightReview: "characterId",
+  constructionReviewOrigin: "characterId",
   constructionPassengerVisit: "characterId",
   constructionPilotSeat: "characterId",
   constructionTraversal: "characterId",
   constructionStairWalk: "characterId",
   couchSeat: "characterId",
   evaBody: "characterId",
+  evaSuit: "characterId",
+  shipGravityState: "shipId",
+  shipPowerInstallation: "shipId",
+  authSession: "connectionId",
+  retiredIdentity: "source",
   characterVitals: "characterId",
   station: "id",
   input: "characterId",
@@ -143,6 +165,86 @@ function stationDocument(deckId: string): string {
   };
   return JSON.stringify(doc);
 }
+
+/**
+ * Multi-room station concourse deck (x: 0..24, y: 0..10):
+ * - `market`: x in [0, 8], y in [0, 10] plus south corridor x in [8, 24], y in [0, 2]
+ * - `stockroom`: x in [8, 16], y in [2, 10]
+ * - `locker-bay`: x in [16, 24], y in [2, 10]
+ */
+function multiRoomStationDocument(deckId: string): string {
+  const layout = emptyLayout("helion-waypoint-rooms", deckId, "station-module");
+  layout.tiles = [];
+  const marketTiles: string[] = [];
+  const stockroomTiles: string[] = [];
+  const lockerTiles: string[] = [];
+  for (let gx = 0; gx < 12; gx++) {
+    for (let gy = 0; gy < 5; gy++) {
+      const id = `t-${gx}-${gy}`;
+      layout.tiles.push(stampTile(id, deckId, "rectangle", [gx * 64, gy * 64]));
+      if (gx < 4 || gy === 0) marketTiles.push(id);
+      else if (gx < 8) stockroomTiles.push(id);
+      else lockerTiles.push(id);
+    }
+  }
+  layout.rooms = [
+    {
+      id: "market",
+      deckId,
+      name: "Market Concourse",
+      type: "market",
+      seed: [32, 32],
+      boundaryIds: [],
+      tileIds: marketTiles,
+      access: "visitors",
+      floorTheme: "station",
+      wallTheme: "station",
+    },
+    {
+      id: "stockroom",
+      deckId,
+      name: "Staff Stockroom",
+      type: "storage",
+      seed: [288, 96],
+      boundaryIds: [],
+      tileIds: stockroomTiles,
+      access: "restricted",
+      floorTheme: "station",
+      wallTheme: "station",
+    },
+    {
+      id: "locker-bay",
+      deckId,
+      name: "Leased Locker Bay",
+      type: "locker",
+      seed: [544, 96],
+      boundaryIds: [],
+      tileIds: lockerTiles,
+      access: "restricted",
+      floorTheme: "station",
+      wallTheme: "station",
+    },
+  ];
+  const doc: ConstructionDocument = {
+    schema: CONSTRUCTION_SCHEMA,
+    compiler: CONSTRUCTION_COMPILER,
+    layout,
+    floorKit: { id: "station-floor", revision: "r1", sha256: "0".repeat(64) },
+    floors: [],
+  };
+  return JSON.stringify(doc);
+}
+
+const denyWalkStairHooks = {
+  physicalChanged: () => {},
+  mayConsumeMovement: () => false,
+  mayEnter: () => false,
+  incompatibleActivity: () => false,
+  clearControls: () => {},
+  suspendCombat: () => {},
+  completeSafeEgress: () => {},
+  otherAcceptedPosition: () => undefined,
+};
 
 function makeFixture() {
   const key = (v: unknown): string =>
@@ -308,6 +410,13 @@ function makeFixture() {
       localY: 1,
       connected: true,
       sprinting: false,
+    });
+    db.authSession.insert({
+      connectionId: `conn-${charId}`,
+      owner,
+      kind: "development",
+      game: true,
+      expiresMicros: NOW_MICROS + 3_600_000_000n,
     });
     db.inventoryState.insert({
       characterId: charId,
@@ -484,6 +593,7 @@ function makeFixture() {
 describe("station-hosting authority (#246)", () => {
   beforeEach(() => {
     clearConstructionCollisionCache();
+    clearStationRoomCache();
   });
 
   it("hosts static non-flight stations and rejects flight-bound ships and non-operators", () => {
@@ -1311,5 +1421,462 @@ describe("station-hosting authority (#246)", () => {
     expect(items[0]!.containerId).toBe("shop-c-000");
     expect(policies.length).toBe(10);
     expect(policies.length).toBeLessThanOrEqual(16);
+  });
+
+  it("grants admitted station visitors interior reads, decks, and multi-visitor crew visibility while staying fail-closed", () => {
+    const f = makeFixture();
+    f.hostDefaultStation(true);
+
+    // Fail-closed on partial mock DBs that omit station tables
+    expect(
+      acceptedStationVisitorAccess(
+        { sender: f.visitorId, db: {} as any },
+        "char-visitor",
+      ),
+    ).toEqual({ readInterior: false, walkDeck: false });
+
+    // Before admission: stranger sees no station location, instances, decks, or interior crew
+    f.as(f.visitorId);
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(ownInstances(f.ctx)).toEqual([]);
+    expect(ownDecks(f.ctx)).toEqual([]);
+    expect(visibleInteriorBodies(f.ctx)).toBeUndefined();
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+
+    // Admit visitor 1 (char-visitor) and visitor 2 (char-lessee) onto the same station deck
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-v1",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+
+    const access1 = acceptedStationVisitorAccess(
+      f.ctx,
+      "char-visitor",
+      NOW_MICROS,
+    );
+    expect(access1.readInterior).toBe(true);
+    expect(access1.walkDeck).toBe(true);
+    expect(access1.station?.stationId).toBe(f.stationId);
+    expect(access1.admission?.characterId).toBe("char-visitor");
+
+    expect(ownLocation(f.ctx)).toHaveLength(1);
+    expect(ownLocation(f.ctx)[0]!.instanceId).toBe(f.stationInstId);
+    expect(ownLocation(f.ctx)[0]!.deckId).toBe(f.deckId);
+    expect(readableInstances(f.ctx).map((i) => i.id)).toEqual([
+      f.stationInstId,
+    ]);
+    expect(ownInstances(f.ctx).map((i) => i.id)).toEqual([f.stationInstId]);
+    expect(ownDecks(f.ctx).map((d) => d.id)).toEqual([f.deckId]);
+    expect(currentInteriorCrew(f.ctx).map((c) => c.characterId)).toEqual([
+      "char-visitor",
+    ]);
+
+    // Admit second visitor onto the same station deck -> both see each other
+    f.as(f.lesseeId);
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-v2",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+
+    expect(
+      currentInteriorCrew(f.ctx)
+        .map((c) => c.characterId)
+        .sort(),
+    ).toEqual(["char-lessee", "char-visitor"]);
+
+    f.as(f.visitorId);
+    expect(
+      currentInteriorCrew(f.ctx)
+        .map((c) => c.characterId)
+        .sort(),
+    ).toEqual(["char-lessee", "char-visitor"]);
+
+    // Third player aboard a ship outside sees neither station visitor
+    f.as(f.staffId);
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+
+    // Deactivating the station revokes interior reads and crew visibility immediately
+    const stationRow = f.db.stationInstance.stationId.find(f.stationId);
+    f.db.stationInstance.stationId.update({
+      ...stationRow,
+      lifecycle: "offline",
+    });
+    f.as(f.visitorId);
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(ownDecks(f.ctx)).toEqual([]);
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+
+    // Reactivate station, then test disconnected, expired session, retired identity, and departure
+    f.db.stationInstance.stationId.update({
+      ...stationRow,
+      lifecycle: "active",
+    });
+    expect(ownLocation(f.ctx)).toHaveLength(1);
+
+    // Disconnected visitor fails closed
+    const vChar = f.db.character.id.find("char-visitor");
+    f.db.character.id.update({ ...vChar, connected: false });
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+    f.db.character.id.update({ ...vChar, connected: true });
+
+    // Expired session fails closed when checked with nowMicros (tick/walk)
+    const vSession = f.db.authSession.connectionId.find("conn-char-visitor");
+    f.db.authSession.connectionId.update({
+      ...vSession,
+      expiresMicros: NOW_MICROS - 1n,
+    });
+    expect(
+      acceptedStationVisitorAccess(f.ctx, "char-visitor", NOW_MICROS),
+    ).toEqual({ readInterior: false, walkDeck: false });
+    f.db.authSession.connectionId.update(vSession);
+
+    // Retired identity fails closed
+    f.db.retiredIdentity.insert({
+      source: f.visitorId,
+      target: f.lesseeId,
+      characterId: "char-visitor",
+      linkedMicros: NOW_MICROS,
+    });
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+    f.db.retiredIdentity.source.delete(f.visitorId);
+
+    // Leaving station removes visitor's interior read access
+    leaveStationVisitor(f.ctx, {
+      operationId: "op-leave-v1",
+      expectedRevision: 1n,
+    });
+    expect(ownLocation(f.ctx)).toEqual([]);
+    expect(readableInstances(f.ctx)).toEqual([]);
+    expect(ownDecks(f.ctx)).toEqual([]);
+    expect(currentInteriorCrew(f.ctx)).toEqual([]);
+
+    // Remaining visitor on station still sees themselves and no longer sees departed visitor
+    f.as(f.lesseeId);
+    expect(currentInteriorCrew(f.ctx).map((c) => c.characterId)).toEqual([
+      "char-lessee",
+    ]);
+  });
+
+  it("enforces deck walking under station gravity, per-room stationRoomPolicy boundaries, escape hatch, and review leave guard", () => {
+    const f = makeFixture();
+    // Replace station document with multi-room concourse:
+    // market [0..8], stockroom [8..16], locker-bay [16..24]
+    const inst = f.db.constructionInstance.id.find(f.stationInstId);
+    f.db.constructionInstance.id.update({
+      ...inst,
+      documentJson: multiRoomStationDocument(f.deckId),
+      spawnX: 4,
+      spawnY: 5,
+    });
+    f.hostDefaultStation(true);
+
+    // Configure room policies: market=public, stockroom=staff, locker-bay=lessee(char-lessee)
+    f.as(f.operatorId);
+    configureStationRoomPolicy(f.ctx, {
+      operationId: "op-pol-market",
+      stationId: f.stationId,
+      roomId: "market",
+      accessPolicy: "public",
+      lesseeCharacterId: "",
+      expectedRevision: 0n,
+    });
+    configureStationRoomPolicy(f.ctx, {
+      operationId: "op-pol-stockroom",
+      stationId: f.stationId,
+      roomId: "stockroom",
+      accessPolicy: "staff",
+      lesseeCharacterId: "",
+      expectedRevision: 0n,
+    });
+    configureStationRoomPolicy(f.ctx, {
+      operationId: "op-pol-locker",
+      stationId: f.stationId,
+      roomId: "locker-bay",
+      accessPolicy: "lessee",
+      lesseeCharacterId: "char-lessee",
+      expectedRevision: 0n,
+    });
+
+    // Admit visitor at (4, 5) inside public `market`
+    f.as(f.visitorId);
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-walk-v",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+
+    // leaveReview refuses to orphan active stationVisitorAdmission
+    const vLoc = ownLocation(f.ctx)[0]!;
+    expect(() =>
+      leaveReview(f.ctx, {
+        expectedVisitId: vLoc.visitId,
+        expectedRevision: vLoc.revision,
+        operationId: "op-orphan-leave-review",
+      }),
+    ).toThrow(/leave_station_visitor/i);
+    expect(
+      f.db.stationVisitorAdmission.characterId.find("char-visitor"),
+    ).toBeDefined();
+    expect(f.db.character.id.find("char-visitor").shipId).toBe(f.stationInstId);
+
+    // Visitor walks freely inside public `market` under station gravity
+    const beforeX = f.db.character.id.find("char-visitor").localX;
+    for (let i = 0; i < 10; i++) {
+      const handled = stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: 1, dy: 0, sprint: true },
+        denyWalkStairHooks,
+      );
+      expect(handled).toBe(true);
+    }
+    const afterWalk = f.db.character.id.find("char-visitor");
+    expect(afterWalk.localX).toBeGreaterThan(beforeX + 1.5);
+    expect(afterWalk.sprinting).toBe(true);
+
+    // Dead visitor cannot walk (walkDeck=false) even though readInterior stays true
+    f.db.characterVitals.insert({
+      characterId: "char-visitor",
+      health: 0,
+      maxHealth: 100,
+      state: "dead",
+    });
+    expect(
+      acceptedStationVisitorAccess(f.ctx, "char-visitor", NOW_MICROS),
+    ).toMatchObject({ readInterior: true, walkDeck: false });
+    const deadPosX = f.db.character.id.find("char-visitor").localX;
+    stepActor(
+      f.ctx,
+      f.db.character.id.find("char-visitor"),
+      { dx: 1, dy: 0, sprint: false },
+      denyWalkStairHooks,
+    );
+    expect(f.db.character.id.find("char-visitor").localX).toBe(deadPosX);
+    f.db.characterVitals.characterId.update({
+      characterId: "char-visitor",
+      health: 100,
+      maxHealth: 100,
+      state: "active",
+    });
+
+    // Visitor walking east hits the `stockroom` (staff-only) boundary at x = 8 and is BLOCKED
+    for (let i = 0; i < 40; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: 1, dy: 0, sprint: true },
+        denyWalkStairHooks,
+      );
+    }
+    const stoppedAtStaff = f.db.character.id.find("char-visitor");
+    expect(stoppedAtStaff.localX).toBeLessThan(8);
+    expect(stoppedAtStaff.localX).toBeGreaterThan(7.5);
+
+    // Diagonal input against the staff-only boundary slides along Y without crossing x = 8
+    const preSlideY = stoppedAtStaff.localY;
+    for (let i = 0; i < 5; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: 1, dy: 1, sprint: false },
+        denyWalkStairHooks,
+      );
+    }
+    const postSlide = f.db.character.id.find("char-visitor");
+    expect(postSlide.localX).toBeLessThan(8);
+    expect(postSlide.localY).toBeGreaterThan(preSlideY + 0.2);
+
+    // Visitor is also BLOCKED from walking north out of south corridor into `locker-bay` (y >= 2)
+    f.db.character.id.update({
+      ...f.db.character.id.find("char-visitor"),
+      localX: 18,
+      localY: 1.5,
+    });
+    for (let i = 0; i < 15; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: 0, dy: 1, sprint: false },
+        denyWalkStairHooks,
+      );
+    }
+    expect(f.db.character.id.find("char-visitor").localY).toBeLessThan(2);
+
+    // Staff visitor CAN walk straight into `stockroom` (x >= 8)
+    f.as(f.staffId);
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-walk-staff",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+    const staffAdm =
+      f.db.stationVisitorAdmission.characterId.find("char-staff");
+    f.db.stationVisitorAdmission.characterId.update({
+      ...staffAdm,
+      role: "staff",
+    });
+    for (let i = 0; i < 35; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-staff"),
+        { dx: 1, dy: 0, sprint: true },
+        denyWalkStairHooks,
+      );
+    }
+    expect(f.db.character.id.find("char-staff").localX).toBeGreaterThan(9.5);
+
+    // Lessee (`char-lessee`) CAN walk from south corridor into their own `locker-bay` (y >= 2),
+    // while still BLOCKED from `stockroom`
+    f.as(f.lesseeId);
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-walk-lessee",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+    expect(ownStationAdmission(f.ctx)[0]!.role).toBe("lessee");
+    expect(
+      stationVisitorPositionAllowed(
+        f.ctx,
+        "char-lessee",
+        f.db.constructionInstance.id.find(f.stationInstId),
+        f.deckId,
+        10,
+        5,
+        7.5,
+        5,
+      ),
+    ).toBe(false);
+    f.db.character.id.update({
+      ...f.db.character.id.find("char-lessee"),
+      localX: 18,
+      localY: 1.5,
+    });
+    for (let i = 0; i < 15; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-lessee"),
+        { dx: 0, dy: 1, sprint: false },
+        denyWalkStairHooks,
+      );
+    }
+    expect(f.db.character.id.find("char-lessee").localY).toBeGreaterThan(3);
+
+    // Escape hatch: if visitor is ALREADY standing inside `stockroom` when role is revoked/tightened,
+    // they can walk OUT back into `market` (x < 8), and once outside CANNOT re-enter!
+    f.as(f.visitorId);
+    f.db.character.id.update({
+      ...f.db.character.id.find("char-visitor"),
+      localX: 8.6,
+      localY: 5,
+    });
+    for (let i = 0; i < 15; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: -1, dy: 0, sprint: false },
+        denyWalkStairHooks,
+      );
+    }
+    const escaped = f.db.character.id.find("char-visitor");
+    expect(escaped.localX).toBeLessThan(7.5);
+
+    // Once back in `market`, trying to re-enter `stockroom` is blocked!
+    for (let i = 0; i < 20; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-visitor"),
+        { dx: 1, dy: 0, sprint: true },
+        denyWalkStairHooks,
+      );
+    }
+    expect(f.db.character.id.find("char-visitor").localX).toBeLessThan(8);
+
+    // Station owner visiting their own hosted station via admitStationVisitor can read & walk
+    // even without a workspace draft.read grant or stairHooks.mayEnter permission!
+    f.db.ship.insert({
+      id: "ship-operator",
+      owner: f.operatorId,
+      name: "Operator Ship",
+      revision: 1n,
+      x: 1000,
+      y: 1000,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      massKg: 10000,
+      thrustN: 50000,
+      turnAcceleration: 1,
+      tick: 0n,
+    });
+    f.db.shipWorldMotion.insert({
+      shipId: "ship-operator",
+      systemId: f.systemId,
+      x: 1000,
+      y: 1000,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      serverTick: 1n,
+      cellX: 0n,
+      cellY: 0n,
+    });
+    f.db.worldAdmission.insert({
+      characterId: "char-operator",
+      owner: f.operatorId,
+      shipId: "ship-operator",
+      systemId: f.systemId,
+      revision: 1n,
+    });
+    f.db.character.insert({
+      id: "char-operator",
+      owner: f.operatorId,
+      name: "Operator",
+      shipId: "ship-operator",
+      localX: 1,
+      localY: 1,
+      connected: true,
+      sprinting: false,
+    });
+    f.db.authSession.insert({
+      connectionId: "conn-char-operator",
+      owner: f.operatorId,
+      kind: "development",
+      game: true,
+      expiresMicros: NOW_MICROS + 3_600_000_000n,
+    });
+    f.as(f.operatorId);
+    admitStationVisitor(f.ctx, {
+      operationId: "op-admit-owner-self",
+      stationId: f.stationId,
+      admittedVia: "dock",
+    });
+    expect(ownStationAdmission(f.ctx)[0]!.role).toBe("staff");
+    expect(readableInstances(f.ctx).map((i) => i.id)).toEqual([
+      f.stationInstId,
+    ]);
+    const opStartX = f.db.character.id.find("char-operator").localX;
+    for (let i = 0; i < 10; i++) {
+      stepActor(
+        f.ctx,
+        f.db.character.id.find("char-operator"),
+        { dx: 1, dy: 0, sprint: false },
+        denyWalkStairHooks,
+      );
+    }
+    expect(f.db.character.id.find("char-operator").localX).toBeGreaterThan(
+      opStartX + 1,
+    );
   });
 });

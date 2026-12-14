@@ -1,5 +1,9 @@
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import {
+  acceptedStationVisitorAccess,
+  stationVisitorPositionAllowed,
+} from "./station-hosting";
 import { recordSpawn } from "./lifecycle";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { qualifiedConstructionReviewEntry } from "./construction-review-entry";
@@ -812,6 +816,14 @@ export function leaveReview(
 ) {
   const actor = actorFor(ctx);
   if (!actor?.connected) throw new SenderError("Connected character required");
+  if (
+    (
+      ctx.db as Partial<Context["db"]>
+    ).stationVisitorAdmission?.characterId?.find(actor.id)
+  )
+    throw new SenderError(
+      "Active station visit must depart via leave_station_visitor",
+    );
   requireStandingConstructionActor(ctx, actor.id);
   requireNoConstructionStair(ctx, actor.id);
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
@@ -894,7 +906,11 @@ export function ownLocation(ctx: ReadContext) {
     deck = ctx.db.constructionDeck.id.find(location.deckId);
   if (!instance || !deck) return [];
   const passenger = !instance.owner.isEqual(ctx.sender);
-  if (passenger && !acceptedPassengerAccess(ctx, actor.id).readInterior)
+  if (
+    passenger &&
+    !acceptedPassengerAccess(ctx, actor.id).readInterior &&
+    !acceptedStationVisitorAccess(ctx, actor.id).readInterior
+  )
     return [];
   if (
     instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE &&
@@ -942,20 +958,26 @@ export function stepActor(
   if (!instance || actor.shipId !== instance.id) return true;
   // A retained review visit does not restore workspace interaction after revocation.
   const passenger = !instance.owner.isEqual(actor.owner);
+  const stationAccess = acceptedStationVisitorAccess(
+    { ...ctx, sender: actor.owner },
+    actor.id,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
   const mayWalk = passenger
     ? acceptedPassengerAccess(
         { ...ctx, sender: actor.owner },
         actor.id,
         ctx.timestamp.microsSinceUnixEpoch,
-      ).walkDeck
-    : instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE
-      ? ownedGameShipAccess(
-          { ...ctx, sender: actor.owner },
-          instance.id,
-          location.deckId,
-          ctx.timestamp.microsSinceUnixEpoch,
-        ).walkDeck
-      : stairHooks.mayEnter(actor.owner, instance.workspaceId);
+      ).walkDeck || stationAccess.walkDeck
+    : stationAccess.walkDeck ||
+      (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE
+        ? ownedGameShipAccess(
+            { ...ctx, sender: actor.owner },
+            instance.id,
+            location.deckId,
+            ctx.timestamp.microsSinceUnixEpoch,
+          ).walkDeck
+        : stairHooks.mayEnter(actor.owner, instance.workspaceId));
   if (!mayWalk) return true;
   if (!passenger && tryEnterConstructionStair(ctx, stairHooks, actor.id))
     return true;
@@ -991,12 +1013,55 @@ export function stepActor(
       : WALK_SPEED_MPS * 0.25;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     distance = speed * 0.05;
-  const next = sweepDeckCircle(
+  let next = sweepDeckCircle(
     frame,
     start,
     [(command.dx / norm) * distance, (command.dy / norm) * distance],
     0.3,
   );
+  if (
+    stationAccess.walkDeck &&
+    !stationVisitorPositionAllowed(
+      ctx,
+      actor.id,
+      instance,
+      location.deckId,
+      next.position[0],
+      next.position[1],
+      actor.localX,
+      actor.localY,
+    )
+  ) {
+    // Allow sliding smoothly along a restricted room boundary on diagonal input.
+    let slid: typeof next | undefined;
+    if (command.dx !== 0 && command.dy !== 0) {
+      for (const delta of [
+        [(command.dx / norm) * distance, 0] as [number, number],
+        [0, (command.dy / norm) * distance] as [number, number],
+      ]) {
+        const candidate = sweepDeckCircle(frame, start, delta, 0.3);
+        if (
+          (candidate.position[0] !== actor.localX ||
+            candidate.position[1] !== actor.localY) &&
+          stationVisitorPositionAllowed(
+            ctx,
+            actor.id,
+            instance,
+            location.deckId,
+            candidate.position[0],
+            candidate.position[1],
+            actor.localX,
+            actor.localY,
+          )
+        ) {
+          slid = candidate;
+          break;
+        }
+      }
+    }
+    if (!slid) return true;
+    next = slid;
+  }
   if (
     !constructionTraversalPositionAllowed(
       ctx,
@@ -1053,8 +1118,9 @@ export function readableInstances(ctx: ReadContext) {
     const i = ctx.db.constructionInstance.id.find(a.shipId);
     if (
       i &&
-      !i.owner.isEqual(ctx.sender) &&
-      acceptedPassengerAccess(ctx, a.id).readInterior
+      ((!i.owner.isEqual(ctx.sender) &&
+        acceptedPassengerAccess(ctx, a.id).readInterior) ||
+        acceptedStationVisitorAccess(ctx, a.id).readInterior)
     )
       owned.push(i);
   }
