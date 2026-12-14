@@ -1,5 +1,5 @@
 {
-  "revision": "flightline-r002",
+  "revision": "flightline-r003",
   "files": {
     "parts/hair/hair.swept@all#full.glb": {
       "source": "a75b0f7d51b5378149f9ac1ae852ccd313e6fb6d2e7b1428b20cb6f01aa16560",
@@ -743,13 +743,13 @@
     },
     "parts/headwear/headwear.hardhat_lamp@all.glb": {
       "source": "2d8dbeadbfb2b7e711665c07708680345dfae785b11e3e1dcabc11d781b9f61b",
-      "sha256": "fed2a5f418f21746150cf4234a4bb33e5ef72a3d3a3860718ba1cbbb9b12ee97",
-      "bytes": 43431
+      "sha256": "fdfef4712fafb13da880aa7ab9c9eedab20f5cf219e1ff0c1d5deb75cd50bff3",
+      "bytes": 45026
     },
     "parts/headwear/headwear.medic_helmet@all.glb": {
       "source": "279117416e1e043cdb472260ea97773b69885c6f1746017f8087d7dfbdd74dda",
-      "sha256": "3457109114a3d61cf27d45d320e6395d77dde7e05995aef439650066fda047ec",
-      "bytes": 54421
+      "sha256": "2ab13e90dc3047e86dd0bf8a7c122a8dea1283fb95521a37db4637f9d84a99e1",
+      "bytes": 55564
     },
     "parts/headwear/headwear.nurse_cap@all.glb": {
       "source": "cb3faf8dcac5a7ceb725f5f1a76c727842bbfd9b744d76107fbded518ca1137b",
@@ -758,8 +758,8 @@
     },
     "parts/headwear/headwear.pilot_helmet@all.glb": {
       "source": "b7f622a1ff640e629e15f2810f03cebfc2126a7e9b20344ae200ba6774376dd2",
-      "sha256": "4971a26e69b2317a92fc0fe5690cdc2e343ccaaea34c0c3d1eaee87294f8d758",
-      "bytes": 50367
+      "sha256": "b1dc67b7157cda91bbee1931431a4e95bd8d345968eeddf3d9c22092fdd26bd1",
+      "bytes": 52471
     },
     "parts/headwear/headwear.police_cap@all.glb": {
       "source": "5ebf2b272a5aa2a5ab90497051e0d0e5ee57d8ca1f3be0d8602e73455a53a189",
@@ -768,8 +768,8 @@
     },
     "parts/headwear/headwear.eva_helmet@all.glb": {
       "source": "531f8366579910668108dc682b73d3e037233df58a036f491a94d1435ad81d11",
-      "sha256": "1064e51f51a5888b4a0a2f55ffbbd68699be5175186f6ccbd39dc5e1b8231b81",
-      "bytes": 52933
+      "sha256": "ab4194f2fbde798012835a834542b2f61597d8742ada40e47b745f5b17bf989f",
+      "bytes": 56433
     },
     "parts/headwear/headwear.salvage_hardhat@all.glb": {
       "source": "65a16d849aa42c71453fed36fd1e97ec605fa4875ba329e9b3414cc0e27bb29d",
@@ -778,8 +778,8 @@
     },
     "parts/headwear/headwear.nv_helmet@all.glb": {
       "source": "8b6e1a94c10fa65a557ad68d2e8937adacf728af22a98732dbdf5977cab38bc0",
-      "sha256": "6c2408339e1952d5b54cd25ef4b1e580f640cbcbac6ae4d93d0a798f87623779",
-      "bytes": 37895
+      "sha256": "dc478967e3531e81c518c2bdd981aef10b2897dd4c00e8908b313eab709e11b5",
+      "bytes": 40790
     },
     "parts/headwear/headwear.mechanic_cap@wide.glb": {
       "source": "1005656aff8d314a4a4e63351a2550e6172be78abd14468ccaf0868a204b4bf9",

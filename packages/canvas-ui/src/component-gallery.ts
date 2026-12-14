@@ -1,3 +1,5 @@
+import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
+import type { GearPaint } from "./gear-paint";
 import { drawCrewPreview } from "./crew-preview";
 import { drawGearRow } from "./gear-list";
 import { drawSteeringControls } from "./controls-menu";
@@ -86,6 +88,8 @@ export function galleryLayout(width: number, height: number) {
 
 /** Developer specimens only: interactions mutate local gallery state, never game actions. */
 export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
+  const drawPaint = createGearPaintControls("gallery-paint");
+  let paint: GearPaint = {};
   let visible = false;
   let page = 0,
     scrollY = 0,
@@ -1382,6 +1386,25 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
                 change();
               },
             });
+          });
+        });
+        add(434, (r) => {
+          const view = paintViewport(r);
+          const size = Math.min(view.w, view.h);
+          drawInventoryIcon(
+            ui,
+            inventoryDefinition("wardrobe-suit-helmet")!,
+            {
+              x: view.x + (view.w - size) / 2,
+              y: view.y + (view.h - size) / 2,
+              w: size,
+              h: size,
+            },
+            paint,
+          );
+          drawPaint(ui, r, paint, (patch) => {
+            paint = { ...paint, ...patch };
+            ui.invalidate();
           });
         });
       } else {

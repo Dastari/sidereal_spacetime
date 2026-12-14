@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import {
   createComponentGallery,
   galleryLayout,
@@ -168,8 +168,11 @@ test("placement gallery exercises blocked, pending and actionable states without
   expect(ui).not.toHaveProperty("allowScenePointer", true);
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
   const { ui, gallery, controls } = fixture();
+  vi.stubGlobal("Image", class {});
   const labels = vi.spyOn(ui, "text");
   ui.width = 340;
   ui.height = 560;
@@ -180,6 +183,13 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
   for (let i = 0; i < targetIndex; i++) {
     controls.get("gallery-next")!.action();
   }
+  gallery.draw();
+  controls.get("gallery-paint-scheme")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-paint-factory")?.options.disabled).toBe(false);
+  controls.get("gallery-paint-factory")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-paint-factory")?.options.disabled).toBe(true);
   ui.hits = [];
   gallery.draw();
 

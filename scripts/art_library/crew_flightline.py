@@ -19,12 +19,12 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 from refit_crew_joints import Glb, ROOT, sha
-from crew_flightline_parts import dress
+from crew_flightline_parts import dress, ROUNDED
 
 STUDY = ROOT / "assets/runtime/crew/study-v2-r002"
 REFIT = ROOT / "assets/runtime/crew/refit-r001"
 CATALOG = json.loads((ROOT / "packages/content/src/crew-study.catalog.json").read_text())
-REVISION = "flightline-r002"
+REVISION = "flightline-r003"
 # Ten deterministic hemisphere directions, in the tangent frame.
 RAYS = []
 for i in range(10):
@@ -175,7 +175,8 @@ class Garment:
         doc["accessors"]=[]
         doc["bufferViews"]=[]
         doc["materials"]=[]
-        doc["asset"]["generator"]="Sidereal Blender "+REVISION
+        # Preserve byte identity for previously baked parts outside this refit.
+        doc["asset"]["generator"]="Sidereal Blender "+(REVISION if self.name in ROUNDED else "flightline-r002")
         data=bytearray()
         def write(rows,kind,component,fmt,**kwargs):
             data.extend(b'\0'*(-len(data)%4))

@@ -577,12 +577,17 @@ export function createCanvasEntryUI(
           ctx.fillRect(x, y, 2, row - 3);
           const size = item.definition && width >= 180 ? row - 7 : 0;
           if (size && item.definition)
-            drawInventoryIcon(ui, item.definition, {
-              x: x + 6,
-              y: y + 2,
-              w: size,
-              h: size,
-            });
+            drawInventoryIcon(
+              ui,
+              item.definition,
+              {
+                x: x + 6,
+                y: y + 2,
+                w: size,
+                h: size,
+              },
+              actor.appearance,
+            );
           drawReadout(
             ui,
             { x: x + 11 + size, y, w: width - 20 - size, h: row - 3 },
