@@ -1,9 +1,125 @@
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import {
+  isStationActorRole,
+  isStationAdmissionSource,
+} from "@sidereal/sim/station-hosting";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type StationInstanceRow = NonNullable<
+  ReturnType<Context["db"]["stationInstance"]["stationId"]["find"]>
+>;
+type StationVisitorAdmissionRow = NonNullable<
+  ReturnType<Context["db"]["stationVisitorAdmission"]["characterId"]["find"]>
+>;
+
+export interface StationVisitorAccess {
+  readonly readInterior: boolean;
+  readonly walkDeck: boolean;
+  readonly station?: StationInstanceRow;
+  readonly admission?: StationVisitorAdmissionRow;
+}
+
+/**
+ * Single-source-of-truth authoritative check for admitted space-station visitors (#246).
+ *
+ * Fail-closed on partial mock databases without station tables, retired/unauthenticated
+ * callers, deactivated or flight-bound instances, mismatched visits, or active EVA.
+ * Views omit `nowMicros` (matching `acceptedPassengerAccess`); reducer/tick callers supply
+ * `ctx.timestamp.microsSinceUnixEpoch` so expired sessions cannot walk.
+ */
+export function acceptedStationVisitorAccess(
+  ctx: Context,
+  characterId: string,
+  nowMicros?: bigint,
+): StationVisitorAccess {
+  const denied: StationVisitorAccess = {
+    readInterior: false,
+    walkDeck: false,
+  };
+  const db = ctx.db as Partial<Context["db"]>;
+  if (
+    !db.stationVisitorAdmission?.characterId ||
+    !db.stationInstance?.stationId ||
+    !db.character?.id ||
+    !db.constructionLocation?.characterId ||
+    !db.constructionInstance?.id ||
+    !db.constructionDeck?.id ||
+    !db.authSession?.by_owner
+  )
+    return denied;
+
+  const actor = db.character.id.find(characterId);
+  if (
+    !actor ||
+    !actor.connected ||
+    !actor.owner.isEqual(ctx.sender) ||
+    db.retiredIdentity?.source?.find(ctx.sender)
+  )
+    return denied;
+
+  let liveGame = false;
+  let sessions = 0;
+  for (const s of db.authSession.by_owner.filter(ctx.sender)) {
+    if (++sessions > 64) return denied;
+    if (s.game && (nowMicros === undefined || s.expiresMicros > nowMicros))
+      liveGame = true;
+  }
+  if (!liveGame) return denied;
+
+  const admission = db.stationVisitorAdmission.characterId.find(characterId);
+  if (
+    !admission ||
+    !admission.owner.isEqual(ctx.sender) ||
+    !isStationActorRole(admission.role) ||
+    !isStationAdmissionSource(admission.admittedVia)
+  )
+    return denied;
+
+  const station = db.stationInstance.stationId.find(admission.stationId);
+  if (
+    !station ||
+    station.lifecycle !== "active" ||
+    station.constructionInstanceId !== admission.constructionInstanceId
+  )
+    return denied;
+
+  // Hosted stations are strictly static non-flight instances.
+  if (
+    db.constructionFlightBinding?.shipId?.find(station.constructionInstanceId)
+  )
+    return denied;
+
+  if (actor.shipId !== admission.constructionInstanceId) return denied;
+
+  const location = db.constructionLocation.characterId.find(characterId);
+  if (
+    !location ||
+    location.instanceId !== admission.constructionInstanceId ||
+    location.visitId !== admission.visitId
+  )
+    return denied;
+
+  const instance = db.constructionInstance.id.find(
+    admission.constructionInstanceId,
+  );
+  const deck = db.constructionDeck.id.find(location.deckId);
+  if (!instance || !deck || deck.instanceId !== instance.id) return denied;
+
+  if (db.evaBody?.characterId?.find(characterId)) return denied;
+
+  const vitals = db.characterVitals?.characterId?.find(characterId);
+  const alive = !vitals || vitals.state === "active";
+
+  return {
+    readInterior: true,
+    walkDeck: actor.connected && alive,
+    station,
+    admission,
+  };
+}
 function currentActor(ctx: Context) {
   let found;
   for (const a of ctx.db.character.by_owner.filter(ctx.sender)) {
@@ -138,7 +254,8 @@ export const interiorCrewProjection = t.row("InteriorCrew", {
 const support = createConstructionStandingSupport();
 /**
  * The bodies the current actor may see: characters standing on the actor's own current deck of the
- * ship the actor is aboard, when the actor holds owned or accepted-passenger interior access there.
+ * ship or hosted station the actor is aboard, when the actor holds owned, accepted-passenger, or
+ * admitted-station-visitor interior access there.
  * Stair/traversal bodies are excluded (their projections own moving vertical poses). Returns
  * undefined when the viewer has no valid interior scope. Membership comes from accepted
  * locations, so other decks' moving character rows do not invalidate this deck's crew.
@@ -151,7 +268,8 @@ export function visibleInteriorBodies(ctx: Context) {
     !a ||
     !l ||
     (!ownedGameShipAccess(ctx, a.shipId, l.deckId).readInterior &&
-      !acceptedPassengerAccess(ctx, a.id).readInterior)
+      !acceptedPassengerAccess(ctx, a.id).readInterior &&
+      !acceptedStationVisitorAccess(ctx, a.id).readInterior)
   )
     return undefined;
   const instance = ctx.db.constructionInstance.id.find(a.shipId),
