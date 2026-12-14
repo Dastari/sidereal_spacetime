@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withBow } from "@sidereal/content/bow-profiles";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -86,14 +87,25 @@ describe("prefab beam", () => {
     expect(BEAM_HEIGHT_M).toBeGreaterThan(1);
   });
 
-  it("bow profiles stop a beam where the sloped roof comes down", () => {
+  it("bow profiles stop a beam where the sloped roof comes down (r9 sloped bow preserved)", () => {
+    // Reconstruct Wren's r9 sloped bow profile to preserve sloped-roof beam interception coverage.
+    const slopedWren = structuredClone(wren);
+    slopedWren.volumes[0]!.tiles = slopedWren.volumes[0]!.tiles.map((t) =>
+      t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,
+    );
+    slopedWren.edges = slopedWren.edges.filter((e) => e.id !== "canopy-bow");
+    const slopedModel = prefabBeamModel(slopedWren, catalog);
     // Just inside the nose, a beam at head height meets the roof slope before the outline.
     const nose = toShip([10.9, 3.5]);
-    const high = castPrefabBeam(model, nose, FORE, 60, 1.9);
+    const high = castPrefabBeam(slopedModel, nose, FORE, 60, 1.9);
     expect(high.kind).toBe("hull");
     expect(high.targetId.startsWith("bow-")).toBe(true);
-    const chest = castPrefabBeam(model, nose, FORE, 60);
+    const chest = castPrefabBeam(slopedModel, nose, FORE, 60);
     expect(chest.distanceM).toBeGreaterThan(high.distanceM);
+
+    // Wren r10 (#242): flat walkable bridge deck with wraparound outline canopy stops fore shots at glass.
+    const canopyHit = castPrefabBeam(model, nose, FORE, 60, 1.9);
+    expect(canopyHit.kind).toBe("glass");
   });
 
   it("another ship's hull stops a beam that leaves the shooter's ship", () => {

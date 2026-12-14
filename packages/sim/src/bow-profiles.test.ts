@@ -15,6 +15,7 @@ import {
   bowSection,
   bowWalkable,
   sharedTileEdges,
+  withBow,
 } from "@sidereal/content/bow-profiles";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -161,8 +162,20 @@ describe("grid-true bow contract", () => {
         .length,
     ).toBeGreaterThan(0);
   });
-  it("admits legacy documents unchanged and rejects tampered bow profiles at publication", () => {
+  const slopedWrenR9 = () => {
     const w = structuredClone(PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!);
+    w.revision = 9;
+    w.volumes[0]!.tiles = w.volumes[0]!.tiles.map((t) =>
+      t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,
+    );
+    w.edges = w.edges.filter((e) => e.id !== "canopy-bow");
+    w.mounts = w.mounts.map((m) =>
+      m.id === "helm" ? { ...m, at: [9, 3] as [number, number] } : m,
+    );
+    return w;
+  };
+  it("admits legacy documents unchanged and rejects tampered bow profiles at publication", () => {
+    const w = slopedWrenR9();
     expect(readShipPrefab(w)).toEqual(w);
     const t = w.volumes[0].tiles.find((t) => t.bow?.step === 1)!;
     t.bow!.step = 3;
@@ -176,7 +189,7 @@ describe("grid-true bow contract", () => {
     ).toThrow();
   });
   it("compiles the footprint and pressure glass from the same tiles, independent of flight/deck view", () => {
-    const w = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+    const w = slopedWrenR9(),
       structure = derivePrefabStructure(w);
     const snap = compileConstruction(
       JSON.stringify(
