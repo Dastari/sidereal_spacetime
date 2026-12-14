@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   choiceLayout,
   drawGauge,
+  drawMasthead,
   drawStages,
   drawStepper,
   drawNotice,
@@ -425,5 +426,20 @@ it("buttons, toggles, sliders and glass cards honor opt-in icon hooks, narrow la
   );
   tabHits[1].action!();
   expect(onTab).not.toHaveBeenCalled();
+  ui.dispose();
+});
+
+it("fits the complete entry masthead inside the card before fonts settle", () => {
+  const { ui } = fixture();
+  const paint = vi.fn();
+  ui.ctx.fillText = paint;
+  ui.ctx.measureText = () => ({ width: 900 }) as TextMetrics;
+  drawMasthead(ui, 0, 0, 67, 426);
+  expect(paint).toHaveBeenCalledWith(
+    "SIDEREAL",
+    67 * 1.2,
+    -67 * 0.035,
+    426 - 67 * 1.2,
+  );
   ui.dispose();
 });

@@ -165,14 +165,12 @@ export function drawMasthead(
     colors.glow,
   );
   c.letterSpacing = Math.max(1, size * 0.065) + "px";
-  ui.text(
-    "SIDEREAL",
-    x + size * 1.2,
-    y - size * 0.035,
-    size,
-    colors.text,
-    width - size * 1.2,
-  );
+  // Fit the entire wordmark even during the initial fallback-font frame.
+  // Unlike a content label, the brand must never be ellipsized.
+  c.font = `600 ${size}px ${uiTheme.fonts.title}`;
+  c.textBaseline = "top";
+  c.fillStyle = colors.text;
+  c.fillText("SIDEREAL", x + size * 1.2, y - size * 0.035, width - size * 1.2);
   c.restore();
 }
 
