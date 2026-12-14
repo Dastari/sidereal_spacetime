@@ -1,4 +1,3 @@
-import { withBow } from "../bow-profiles";
 /** Federation (Orion Crest line): warm white, navy and crimson; tidy symmetric hulls. */
 import {
   airlockController,
@@ -20,12 +19,12 @@ import {
   volume,
 } from "./builders";
 
-/** Starter candidate: two-person courier with a sloped bow and swept wings. */
+/** Starter candidate: two-person courier with a wraparound canopy bow and swept wings. */
 export const FED_WREN = prefab({
   id: "fed.s.wren",
   name: "Wren",
   description:
-    "Orion Crest light courier. Sloped bow, swept wings, one airlock and a snug four-room deck. Starter candidate.",
+    "Orion Crest light courier. Wraparound canopy bow, swept wings, one airlock and a snug four-room deck. Starter candidate.",
   faction: "Federation",
   role: "Courier",
   theme: "federation",
@@ -46,7 +45,7 @@ export const FED_WREN = prefab({
         [12, 5],
         [10, 7],
         [0, 7],
-      ]).map((t) => (t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t)),
+      ]),
       { spine: true, logo: true },
     ),
     volume(
@@ -88,7 +87,8 @@ export const FED_WREN = prefab({
     door("d-bridge", [8, 2], [8, 4], "door.sliding"),
     edge("g-bridge-s", [8, 0], [8, 2], "wall.glazed"),
     edge("g-bridge-p", [8, 4], [8, 7], "wall.glazed"),
-    // Pressure glass is the inset roof face of the bow tiles; the outer shoulder edges are armour.
+    // Revision 10 (#242): flat walkable bridge deck with wraparound outline canopy, matching Crest.
+    edge("canopy-bow", [10, 0], [10, 7], "canopy"),
   ],
   // Revision 4 (2026-09-28): the bigger hull (21.6 t) keeps r3's acceleration with four small
   // thrust blocks (24 kN each, as on the Federation heavy's pods) fed by a medium fuel tank, and the
@@ -116,7 +116,9 @@ export const FED_WREN = prefab({
     opening("airlock", "airlock.exterior.md", "starboard", [6, 0]),
     top("rad-a", "radiator.md", [0.5, 1]),
     top("rad-b", "radiator.md", [0.5, 4]),
-    module("helm", "console.navigation.sm", [9, 3], "fore"),
+    // Revision 10 (#242): helm advances to [9.5, 3] (station [10, 3.5]) to occupy the derived
+    // pilot-seat slot cleanly behind the bow command console while keeping bridge-bank clear of d-bridge.
+    module("helm", "console.navigation.sm", [9.5, 3], "fore"),
     module("core", "computer-core.sm", [8, 0.5], "port"),
     module("reactor", "reactor.md", [0, 4], "starboard"),
     module("life", "life-support.sm", [2, 0], "port"),
@@ -178,7 +180,7 @@ export const FED_WREN = prefab({
   ],
 });
 
-FED_WREN.revision = 9;
+FED_WREN.revision = 10;
 
 /** Medium: the prototype Wayfarer-class corvette, re-cut on the 1 m grammar. */
 export const FED_CREST = prefab({

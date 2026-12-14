@@ -68,9 +68,11 @@ export function machineryMotion(
       rotors.push({
         mesh,
         axis:
-          box.extendSize.x > box.extendSize.z
-            ? Vector3.Right()
-            : Vector3.Forward(),
+          box.extendSize.y < Math.min(box.extendSize.x, box.extendSize.z)
+            ? Vector3.Up()
+            : box.extendSize.x > box.extendSize.z
+              ? Vector3.Right()
+              : Vector3.Forward(),
       });
     }
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);

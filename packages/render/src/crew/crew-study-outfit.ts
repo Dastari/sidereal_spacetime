@@ -1,5 +1,10 @@
 import type { Scene } from "@babylonjs/core/scene";
-import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import {
+  fitStudyGoggles,
+  fitStudyHair,
+  flightlinePaint,
+  loadFlightlinePart,
+} from "./crew-flightline";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -31,10 +36,22 @@ type Attachment = {
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
+  fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
 type Wanted = StudyPartRequest & { mode?: string; state?: string };
+
+// Dedicated eyewear uses the helmet slot. The recon helmet also has its
+// own pair of night-vision lenses in the authored mesh.
+function coversVisor(helmet?: string, visor?: string) {
+  const shell = helmet && CREW_STUDY.parts[helmet];
+  return (
+    helmet?.startsWith("visor.") ||
+    (shell && shell.hair_mode === "hidden" && !!shell.palette.visor) ||
+    (helmet === "headwear.nv_helmet" && visor === "visor.nv_goggles")
+  );
+}
 
 /** Successful loaded parts own coverage. Requests retain old visibility until they settle. */
 export function createStudyCrewOutfit(
@@ -53,6 +70,10 @@ export function createStudyCrewOutfit(
   let hairState = "stand";
   let seated = false;
   let faceKey = "";
+  // Edits to marks, expression and colour share the current face sheets.
+  let sheets:
+    | { variant: string; pending: ReturnType<typeof loadCrewFaceAtlas> }
+    | undefined;
   let faceGeneration = 0;
   const wanted = new Map<string, string>();
   const generations = new Map<string, number>();
@@ -65,8 +86,23 @@ export function createStudyCrewOutfit(
       p: joint?.position.clone(),
     };
   });
+  const fitHeadwear = () => {
+    // Only stow the visor once the outer mesh loads. It remains available
+    // immediately when the helmet is removed.
+    const visor = active.get("visor");
+    const helmet = active.get("helmet")?.id;
+    const integrated = coversVisor(helmet, visor?.id);
+    visor?.stow(integrated);
+    active
+      .get("hair")
+      ?.fitHair?.(
+        integrated ? helmet : (visor?.id ?? helmet),
+        active.has("back") && !seated && hairState === "stand",
+      );
+  };
   const changed = () => {
     if (disposed) return;
+    fitHeadwear();
     // Owned clothing stays intact until covering equipment has actually loaded.
     active
       .get("uniform")
@@ -91,10 +127,59 @@ export function createStudyCrewOutfit(
     toneCrewEmissive(crew.root.getChildMeshes());
     options.onChange?.();
   };
-  const load =
-    options.load ??
-    ((url: string) =>
-      SceneLoader.LoadAssetContainerAsync("", url, scene, undefined, ".glb"));
+  const load = (file: string) =>
+    options.load
+      ? options.load(crewStudyUrl(file))
+      : loadFlightlinePart(scene, file);
+  function garmentPalette(id: string) {
+    const palette = studyCrewPalette(appearance, CREW_STUDY.parts[id].palette);
+    // Vacuum gear reuses the pilot cut, heavy boots and marine pack. Match
+    // by the actual item, so mixed loadouts retain the other role's paint.
+    const gear = appearance.equippedComponents;
+    const helmet =
+      id === "headwear.eva_helmet" && gear?.helmet === "wardrobe-suit-helmet";
+    const pack = id === "armor.back.t3" && gear?.back === "wardrobe-suit-pack";
+    const suit =
+      id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
+    const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
+    if (helmet || pack || suit || boots) {
+      palette.suit_primary = appearance.suit ?? "#edf4ff";
+      palette.suit_secondary = appearance.trim ?? "#304577";
+      palette.accent = appearance.insignia ?? "#ff9425";
+      palette.dark = appearance.accent ?? "#171c36";
+      palette.signal = appearance.light ?? "#43deff";
+    }
+    if (helmet) {
+      palette.visor = appearance.visor ?? "#0c3067";
+      palette.emit = appearance.light ?? "#ff9425";
+    }
+    if (pack) {
+      palette.metal = appearance.suit ?? "#cfddf8";
+      palette.emit = appearance.light ?? "#12bfff";
+      palette.emit_b = appearance.light ?? "#ff9425";
+    }
+    if (id === "headwear.medic_helmet") {
+      palette.emit = appearance.light ?? "#3376ad";
+    }
+    // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
+    // from the actual department garment when available.
+    if (id === "armor.shoulders.t1") {
+      const owned = appearance.equippedComponents;
+      const role = owned?.chest && crewStudyEquipment("chest", owned.chest)?.id;
+      const uniform =
+        owned?.uniform && crewStudyEquipment("uniform", owned.uniform)?.id;
+      const layer = role?.startsWith("uniform.") ? role : uniform;
+      if (layer && layer.startsWith("uniform.")) {
+        const fabric = studyCrewPalette(
+          appearance,
+          CREW_STUDY.parts[layer].palette,
+        );
+        palette.suit_primary = fabric.suit_primary;
+        palette.suit_secondary = fabric.suit_secondary;
+      }
+    }
+    return palette;
+  }
   function sync(
     slot: string,
     request: Wanted | undefined,
@@ -128,7 +213,7 @@ export function createStudyCrewOutfit(
       return;
     }
     pending++;
-    void load(crewStudyUrl(file.file))
+    void load(file.file)
       .then((container) => {
         if (disposed || generations.get(slot) !== generation) {
           container.dispose();
@@ -168,10 +253,19 @@ export function createStudyCrewOutfit(
           }
         }
         const part = CREW_STUDY.parts[request.id];
+        fitStudyGoggles(request.id, meshes);
+        const swatches = meshes.flatMap((mesh) => {
+          const apply = mesh instanceof Mesh && flightlinePaint(mesh);
+          return apply ? [apply] : [];
+        });
+        const repaint = (palette: Record<string, string>) =>
+          swatches.forEach((paint) => paint(palette));
+        const initial = garmentPalette(request.id);
+        repaint(initial);
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
           container.materials,
-          studyCrewPalette(appearance, part.palette),
+          initial,
           part.families,
         );
         const covers = request.regions
@@ -192,8 +286,15 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
+          fitHair:
+            slot === "hair" &&
+            (request.mode === "full" || request.mode === "cap")
+              ? fitStudyHair(meshes, request.id, request.mode)
+              : undefined,
           recolor() {
-            registry.setPalette(studyCrewPalette(appearance, part.palette));
+            const palette = garmentPalette(request.id);
+            registry.setPalette(palette);
+            repaint(palette);
           },
           stow(on: boolean) {
             meshes.forEach((mesh, i) => mesh.setEnabled(!on && enabled[i]));
@@ -284,9 +385,32 @@ export function createStudyCrewOutfit(
         id: "uniform.marine",
         regions: ["hips", "legs"],
       });
+    // The body study includes an anatomy layer for rig review. The game uses
+    // civilian clothing where no equipped garment owns the region. Both
+    // pieces are presentation only, with no armour or pressure coverage.
+    if (next.civilianBase) {
+      if (!requests.has("uniform")) {
+        const regions = [];
+        if (!requests.has("chest"))
+          regions.push("torso", "upperArms", "forearms");
+        if (!requests.has("legs")) regions.push("hips", "legs");
+        if (regions.length)
+          requests.set("base-cloth", {
+            id: "uniform.civilian",
+            regions: regions.length === 5 ? undefined : regions,
+          });
+      }
+      if (!requests.has("boots"))
+        requests.set("base-shoes", { id: "boots.dress" });
+    }
     const ranking = ["full", "cap", "fringe", "hidden"];
     let mode = "full";
-    for (const request of requests.values()) {
+    for (const [slot, request] of requests) {
+      if (
+        slot === "visor" &&
+        coversVisor(requests.get("helmet")?.id, request.id)
+      )
+        continue;
       const part = CREW_STUDY.parts[request.id];
       const candidate = part.hair_mode ?? "full";
       if (ranking.indexOf(candidate) > ranking.indexOf(mode)) mode = candidate;
@@ -312,6 +436,11 @@ export function createStudyCrewOutfit(
     // swatch restores each part's palette, even when the swatch matched the role.
     const nextPaletteKey = JSON.stringify([
       next.outfit,
+      next.equippedComponents?.chest,
+      next.equippedComponents?.uniform,
+      next.equippedComponents?.helmet,
+      next.equippedComponents?.boots,
+      next.equippedComponents?.back,
       next.suit,
       next.trim,
       next.insignia,
@@ -330,23 +459,39 @@ export function createStudyCrewOutfit(
     if (options.face !== false) {
       const variant = look.faceVariant;
       const key = JSON.stringify([
+        look.bodyType,
         variant,
         look.skin,
         look.hair,
         look.eyes,
         look.faceAge,
         look.faceDetail,
+        look.expression,
       ]);
       if (key !== faceKey) {
         faceKey = key;
         const generation = ++faceGeneration;
         const face = CREW_STUDY.face[variant];
         pending++;
-        void loadCrewFaceAtlas(crewStudyUrl(face.json), crewStudyUrl(face.png))
+        if (sheets?.variant !== variant) {
+          sheets = {
+            variant,
+            pending: loadCrewFaceAtlas(
+              crewStudyUrl(face.json),
+              crewStudyUrl(face.png),
+            ),
+          };
+        }
+        void sheets.pending
           .then(({ atlas, image }) => {
             if (disposed || generation !== faceGeneration) return;
+            // Full and low scalp meshes share a face material per body.
+            // A saved face shape is independent of the head it sits on.
             const material = crew.root
               .getChildMeshes()
+              .filter((mesh) =>
+                mesh.name.startsWith("GEO-crew-head-" + look.bodyType),
+              )
               .map((mesh) => mesh.material)
               .find(
                 (m): m is PBRMaterial =>
@@ -359,8 +504,12 @@ export function createStudyCrewOutfit(
                 image,
                 {
                   ...state,
-                  detail:
-                    look.faceDetail === "scar" ? "scars" : look.faceDetail,
+                  // Authored reactions still take precedence over the resting look.
+                  expression:
+                    !state.expression || state.expression === "neutral"
+                      ? look.expression
+                      : state.expression,
+                  detail: look.faceDetail,
                   age:
                     look.faceAge === "mature"
                       ? "lines"
@@ -375,8 +524,15 @@ export function createStudyCrewOutfit(
                 },
               ),
             );
+            // A reduced-motion portrait may already be asleep by this point.
+            options.onChange?.();
           })
-          .catch((error) => console.warn("Crew study face unavailable", error))
+          .catch((error) => {
+            if (disposed || generation !== faceGeneration) return;
+            faceKey = "";
+            sheets = undefined;
+            console.warn("Crew study face unavailable", error);
+          })
           .finally(() => {
             pending--;
           });
@@ -392,6 +548,7 @@ export function createStudyCrewOutfit(
     if (nextSeated !== seated) {
       seated = nextSeated;
       active.get("back")?.stow(seated);
+      fitHeadwear();
     }
     let nextState = nextSeated ? "seated" : "stand";
     const chest = crew.joints.get("chest");
@@ -439,7 +596,10 @@ export function createStudyCrewOutfit(
     get armour() {
       return Object.fromEntries(
         [...active]
-          .filter(([slot]) => !["hair", "facial"].includes(slot))
+          .filter(
+            ([slot]) =>
+              !["hair", "facial", "base-cloth", "base-shoes"].includes(slot),
+          )
           .map(([slot, part]) => [slot, part.id]),
       );
     },

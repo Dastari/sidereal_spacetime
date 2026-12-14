@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 import {
   drawCapacity,
+  drawPlacementTarget,
+  drawSlotWell,
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
@@ -75,3 +77,34 @@ test("capacity bar handles unavailable, full and overweight quantities", () => {
     expect(ui.bar).toHaveBeenLastCalledWith(expect.anything(), fraction, color);
   }
 });
+
+test("empty wells allocate no gradients and do not change the hit list", () => {
+  const ui = fixture(),
+    gradient = vi.fn();
+  ui.ctx.createLinearGradient = gradient;
+  drawSlotWell(ui, { x: 0, y: 0, w: 44, h: 44 });
+  drawSlotWell(ui, { x: 48, y: 0, w: 44, h: 44 }, true);
+  expect(gradient).not.toHaveBeenCalled();
+  expect(ui.hits).toHaveLength(0);
+});
+test.each([false, true])(
+  "placement %s has a distinct edge and glyph inside the target",
+  (valid) => {
+    const ui = fixture(),
+      dash = vi.fn(),
+      outline = vi.fn(),
+      move = vi.fn();
+    ui.ctx.setLineDash = dash;
+    ui.ctx.strokeRect = outline;
+    ui.ctx.moveTo = move;
+    drawPlacementTarget(ui, { x: 3, y: 5, w: 140, h: 92 }, valid);
+    expect(outline).toHaveBeenCalledWith(3, 5, 140, 92);
+    expect(dash.mock.calls.some(([pattern]) => pattern.length > 0)).toBe(
+      !valid,
+    );
+    expect(dash).toHaveBeenLastCalledWith([]);
+    // The tick is a single stroke, the X has two separate diagonals.
+    expect(move).toHaveBeenCalledTimes(valid ? 2 : 3);
+    expect(ui.hits).toHaveLength(0);
+  },
+);

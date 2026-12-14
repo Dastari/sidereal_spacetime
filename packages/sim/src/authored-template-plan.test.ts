@@ -22,7 +22,7 @@ import {
   type Pt,
   type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
-import { bowHeights } from "@sidereal/content/bow-profiles";
+import { bowHeights, withBow } from "@sidereal/content/bow-profiles";
 import {
   canonicalShipPrefabJson,
   deriveInterior,
@@ -505,8 +505,21 @@ describe("authored template presentation", () => {
       ).toBe(1);
   });
 
-  it("uses the Wren's lowered authored roof and keel profiles", () => {
-    const doc = structuredClone(prefabById("fed.s.wren")!),
+  const slopedWrenR9 = () => {
+    const w = structuredClone(prefabById("fed.s.wren")!);
+    w.revision = 9;
+    w.volumes[0]!.tiles = w.volumes[0]!.tiles.map((t) =>
+      t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,
+    );
+    w.edges = w.edges.filter((e) => e.id !== "canopy-bow");
+    w.mounts = w.mounts.map((m) =>
+      m.id === "helm" ? { ...m, at: [9, 3] as [number, number] } : m,
+    );
+    return w;
+  };
+
+  it("uses the Wren r9's lowered authored roof and keel profiles", () => {
+    const doc = slopedWrenR9(),
       plan = compileAuthoredTemplatePlan(doc, { catalog });
     const t = doc.volumes[0].tiles.find((t) => t.bow?.step === 3)!;
     const index = doc.volumes[0].tiles.indexOf(t);
@@ -743,8 +756,8 @@ describe("authored template presentation", () => {
     ).toHaveLength(4);
   });
 
-  it("partitions the Wren bow at the deck cut while retaining both native cap profiles", () => {
-    const doc = prefabById("fed.s.wren")!,
+  it("partitions the Wren r9 sloped bow at the deck cut while retaining both native cap profiles", () => {
+    const doc = slopedWrenR9(),
       plan = compileAuthoredTemplatePlan(doc, { catalog });
     let originalCaps = 0,
       cutCaps = 0;

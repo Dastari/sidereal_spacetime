@@ -58,6 +58,10 @@ export const COMPRESSIBLE = new Set([
   ".webmanifest",
   ".ttf",
 ]);
+// These are complete gzip payloads fetched by the wardrobe, never HTTP
+// encoding sidecars. No other .pack path is part of the public surface.
+const CREW_PACK =
+  /^\/assets\/crew\/flightline-r\d+\/parts\/(?:armor|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?\.glb\.pack$/;
 const SIDECARS = new Set([".br", ".gz"]);
 const PUBLIC_ASSET_PREFIXES = [
   "/assets/",
@@ -72,7 +76,7 @@ const HASHED_BUNDLE =
   /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|mjs|css|wasm|map|woff2?|ttf)$/;
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
-  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|refit-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
 const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 const MAX_HASH_CACHE = 16384;
@@ -170,7 +174,9 @@ export function assetDelivery(root) {
     }
     if (!isPublicAssetPath(pathname)) return next();
     const extension = extname(pathname).toLowerCase();
-    const type = TYPES[extension];
+    const type = CREW_PACK.test(pathname)
+      ? "application/octet-stream"
+      : TYPES[extension];
     // Unknown types and the sidecars themselves are not part of the public surface.
     if (!type || SIDECARS.has(extension)) return next();
     if (req.method !== "GET" && req.method !== "HEAD") {

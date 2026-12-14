@@ -1,3 +1,4 @@
+import { machineryMotion, playback } from "../orbital-motion";
 import {
   isWayfarerHullAccessProfile,
   HULL_ACCESS_PHYSICAL,
@@ -270,6 +271,17 @@ export async function createWayfarerLiveView(
       return Object.freeze({ ...piece, frame: "piece-local" as const });
     };
     const resolveAccess = (id: string) => accessResolver(accessPiece(id));
+    // A room prop is exported into the exact local bounds of its source. Reuse
+    // every object id and accepted placement, including moves and deletions.
+    const replacements = options.localTemplate?.pieces;
+    const deckPieces = study.pieces.map((piece) => {
+      const original = WAYFARER_POST_APERTURES[piece.id] ?? piece;
+      const local =
+        piece.id.startsWith("prop.props_") && replacements?.get(piece.id);
+      return local
+        ? { ...original, sha256: local.sha256, triangles: local.triangles }
+        : original;
+    });
     const used = new Set(instances.map((row) => row.piece));
     const regions = new Map(
       instances.map((row) => [
@@ -281,9 +293,7 @@ export async function createWayfarerLiveView(
       candidate = await loadAuthoredStudy(
         scene,
         [
-          ...study.pieces
-            .filter((piece) => used.has(piece.id))
-            .map((piece) => WAYFARER_POST_APERTURES[piece.id] ?? piece),
+          ...deckPieces.filter((piece) => used.has(piece.id)),
           ...(used.has(RCS.id) ? [RCS] : []),
           ...(accessProfile ? [accessPiece("native.deck")] : []),
         ],
@@ -293,9 +303,11 @@ export async function createWayfarerLiveView(
         (piece) =>
           piece.id === "native.deck"
             ? resolveAccess(piece.id)
-            : bytes(
-                `${WAYFARER_POST_APERTURES[piece.id] ? DETAILS_BASE : BASE}${piece.file}`,
-              ),
+            : piece.id.startsWith("prop.props_") && replacements?.has(piece.id)
+              ? Promise.resolve(replacements.get(piece.id)!.bytes)
+              : bytes(
+                  `${WAYFARER_POST_APERTURES[piece.id] ? DETAILS_BASE : BASE}${piece.file}`,
+                ),
         {
           parent: root,
           batchRegions: regions,
@@ -469,6 +481,21 @@ export async function createWayfarerLiveView(
       deckRig?.setEnabled(view === "deck");
       flightRig.setEnabled(view === "flight");
     };
+    if (candidate && options.localTemplate) {
+      const motion = machineryMotion(
+        candidate.meshes,
+        options.localTemplate.playback ?? playback(),
+      );
+      if (motion) {
+        const observer = scene.onBeforeRenderObservable.add(() => {
+          if (view === "deck" && root.isEnabled())
+            motion(scene.getEngine().getDeltaTime() / 1000);
+        });
+        root.onDisposeObservable.addOnce(() =>
+          scene.onBeforeRenderObservable.remove(observer),
+        );
+      }
+    }
     setView(options.view);
     return {
       root,
@@ -527,11 +554,14 @@ export async function createWayfarerLiveView(
           0,
         );
         return {
-          visualRevision: accessProfile
-            ? `${accessPhysical.revision}-${view}-proposal`
-            : view === "deck"
-              ? "wayfarer-authored-r001-live"
-              : "wayfarer-dorsal-r001-live",
+          visualRevision:
+            replacements && view === "deck"
+              ? "local-review"
+              : accessProfile
+                ? `${accessPhysical.revision}-${view}-proposal`
+                : view === "deck"
+                  ? "wayfarer-authored-r001-live"
+                  : "wayfarer-dorsal-r001-live",
           drawCalls: scene.getEngine()._drawCalls?.current ?? 0,
           instances: activeInstances.length,
           triangles,

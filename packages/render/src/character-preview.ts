@@ -36,6 +36,8 @@ export function createCharacterPreview(
   options: {
     width?: number;
     height?: number;
+    /** Fill the equipment sheet while leaving room for helmets and the foot disc. */
+    loadout?: boolean;
     /** Wake an otherwise static/reduced-motion HUD after asynchronous work. */
     onInvalidate?: () => void;
   } = {},
@@ -77,6 +79,14 @@ function buildCharacterPreview(
     scene.skipPointerDownPicking =
     scene.skipPointerUpPicking =
       true;
+  // Babylon retains the source cube until its async prefilter completes.
+  // Closing the portrait can precede this callback even after crew.ready.
+  let environmentPending = true;
+  function settleEnvironment() {
+    environmentPending = false;
+    if (disposed) release();
+    else invalidate();
+  }
   const environment = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
     scene,
@@ -85,15 +95,15 @@ function buildCharacterPreview(
     true,
     false,
     true,
-    invalidate,
+    settleEnvironment,
     (message) => {
-      if (disposed) return;
+      if (disposed) return settleEnvironment();
       // The key/fill lights remain a usable portrait if environment loading
       // fails. Remove the failed texture so readiness can settle normally.
       scene.environmentTexture = null;
       environment.dispose();
       error = `Portrait environment unavailable: ${message ?? "texture load failed"}`;
-      invalidate();
+      settleEnvironment();
     },
   );
   scene.environmentTexture = environment;
@@ -103,7 +113,7 @@ function buildCharacterPreview(
     -Math.PI / 2 + 0.19,
     1.31,
     5,
-    new Vector3(0, 1.01, 0),
+    new Vector3(0, 0.84, 0),
     scene,
   );
   camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
@@ -120,6 +130,16 @@ function buildCharacterPreview(
   fill.diffuse = new Color3(0.6, 0.77, 1);
   fill.groundColor = new Color3(0.025, 0.07, 0.13);
   fill.intensity = 0.58;
+  // A grazing light separates dark hair and pack edges from the navy
+  // canvas. It belongs only to the portrait scene and casts no shadows.
+  const rim = new DirectionalLight(
+    "portrait-rim",
+    new Vector3(-0.83, -0.34, -0.72),
+    scene,
+  );
+  rim.diffuse = new Color3(0.24, 0.53, 1);
+  rim.specular = new Color3(0.54, 0.79, 1);
+  rim.intensity = 2.35;
   const disc = createHolographicDisc(scene, { radius: 0.64 });
   const placement = new TransformNode("portrait-display-pivot", scene);
   placement.rotation.y = 0.38;
@@ -138,13 +158,14 @@ function buildCharacterPreview(
   let previousFrame = -Infinity,
     previousReducedMotion: boolean | undefined;
   let aspect = 360 / 560,
+    closeUp = false,
     baseHalfHeight = 1.4,
     framedWidth = 0,
     framedHeight = 0,
     framingDirty = true;
 
   function release() {
-    if (!disposed || released || pending) return;
+    if (!disposed || released || pending || environmentPending) return;
     released = true;
     gear?.dispose();
     outfit?.dispose();
@@ -238,13 +259,13 @@ function buildCharacterPreview(
     framedWidth = w;
     framedHeight = h;
     aspect = w / h;
-    baseHalfHeight = Math.max(1.4, 0.68 / aspect);
+    baseHalfHeight = Math.max(options.loadout ? 1.21 : 1.26, 0.68 / aspect);
     frameEquipment();
     framingDirty = false;
   }
   function frameEquipment() {
-    let halfHeight = baseHalfHeight;
-    if (gear) {
+    let halfHeight = closeUp ? Math.max(0.57, 0.67 / aspect) : baseHalfHeight;
+    if (gear && !closeUp) {
       const view = camera.getViewMatrix();
       for (const mesh of gear.root.getChildMeshes()) {
         if (!mesh.isEnabled() || !mesh.getTotalVertices()) continue;
@@ -341,6 +362,14 @@ function buildCharacterPreview(
       appearance = { ...next };
       appearanceJson = nextJson;
       applyAppearance();
+    },
+    focusFace(enabled: boolean) {
+      if (disposed || closeUp === enabled) return;
+      closeUp = enabled;
+      camera.target.y = enabled ? 1.32 : 0.84;
+      camera.beta = enabled ? 1.49 : 1.31;
+      frameEquipment();
+      dirty = true;
     },
     setRotation(radians: number) {
       if (disposed || !Number.isFinite(radians)) return;

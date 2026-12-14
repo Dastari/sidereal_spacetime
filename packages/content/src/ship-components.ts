@@ -27,6 +27,12 @@
  */
 import type { ServiceChannel } from "./ship-layout";
 
+import {
+  normalizeScuFootprintMask,
+  readScuFootprintMask,
+  type ScuFootprintMask,
+} from "./scu-footprints";
+
 export const SHIP_COMPONENT_SCHEMA = "sidereal.ship-components.v1" as const;
 export const SHIP_SIZE_CLASSES = ["SM", "MD", "LG", "XL"] as const;
 export type ShipSizeClass = (typeof SHIP_SIZE_CLASSES)[number];
@@ -190,6 +196,11 @@ export interface ShipComponentMount {
   sockets: readonly ShipMountSocket[];
   /** Hardpoint (external) or floor (interior) footprint in whole 1 m cells, [x, y]. */
   cells: readonly [number, number];
+  /**
+   * Optional modular SCU footprint mask (1 SCU = 1 m x 1 m or ¼ SCU = 0.5 m x 0.5 m)
+   * supporting non-rectangular L/H/custom shapes. Omitted on published r1-r4 revisions.
+   */
+  scuFootprint?: ScuFootprintMask;
   /** Axis-aligned envelope in the part-local frame: [min xyz, max xyz]. */
   envelopeM: readonly [ShipVec3, ShipVec3];
   clearance: ShipComponentClearance | null;
@@ -469,6 +480,28 @@ export function validateShipComponentCatalog(
       bad(id, "frame must match the first socket");
     if (c.mount.rearOnly && c.mount.sockets.some((s) => s !== "rear"))
       bad(id, "rear-only component lists non-rear sockets");
+    if (c.mount.scuFootprint !== undefined) {
+      try {
+        const parsed = readScuFootprintMask(
+          c.mount.scuFootprint,
+          `${id}.mount.scuFootprint`,
+        );
+        const norm = normalizeScuFootprintMask(parsed);
+        const maxPlanX = Math.max(1, c.mount.cells[1]);
+        const maxPlanY = Math.max(1, c.mount.cells[0]);
+        if (
+          norm.boundsM[0] > maxPlanX + 1e-6 ||
+          norm.boundsM[1] > maxPlanY + 1e-6
+        ) {
+          bad(
+            id,
+            `scuFootprint extent ${norm.boundsM[0]}x${norm.boundsM[1]} m exceeds mount.cells ${maxPlanX}x${maxPlanY} m`,
+          );
+        }
+      } catch (error) {
+        bad(id, String(error));
+      }
+    }
     const portIds = new Set<string>();
     for (const p of c.ports) {
       if (portIds.has(p.id)) bad(id, `duplicate port ${p.id}`);

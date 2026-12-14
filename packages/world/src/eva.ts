@@ -89,6 +89,17 @@ import {
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { isCharacterInVacuumInterior } from "./compartment-pressure";
+import { recordLifecycleEvent } from "./lifecycle";
+import {
+  activeDockedCollarPartner,
+  pairedCollarDoorsOpen,
+  shipsActivelyDocked,
+} from "./eva-docking";
+import {
+  clearAllEvaTethersFor,
+  clearOutgoingEvaTethers,
+  stepEvaTethers,
+} from "./eva-tether";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -302,9 +313,33 @@ export function passengerDeckAccess(
   };
 }
 
+/** Active ship-to-ship docked collar access between `actor.shipId` and `shipId`. */
+function dockedDeckAccess(
+  ctx: Pick<Context, "db">,
+  actor: CharacterRow,
+  shipId: string,
+) {
+  if (!actor.shipId || actor.shipId === shipId) return;
+  if (!shipsActivelyDocked(ctx.db, actor.shipId, shipId)) return;
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const flightBinding = ctx.db.constructionFlightBinding.shipId.find(shipId);
+  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  if (!instance || !flightBinding || !motion) return;
+  const deck = ctx.db.constructionDeck.id.find(flightBinding.deckId);
+  if (!deck || deck.instanceId !== instance.id) return;
+  return {
+    kind: "docked" as const,
+    instance,
+    deck,
+    flightBinding,
+    motion,
+  };
+}
+
 /**
  * The single entry decision (boarding hook): may this character pass the ship's exterior doorway
- * (and operate its exterior panels)? Accepts owned game-ship access or an active passenger grant.
+ * (and operate its exterior panels)? Accepts owned game-ship access, an active passenger grant,
+ * or an active ship-to-ship docked collar link.
  */
 export function evaEntryAllowed(
   ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
@@ -314,7 +349,8 @@ export function evaEntryAllowed(
 ) {
   return (
     ownedDeckAccess(ctx, actor, shipId) ??
-    passengerDeckAccess(ctx, actor, shipId)
+    passengerDeckAccess(ctx, actor, shipId) ??
+    dockedDeckAccess(ctx, actor, shipId)
   );
 }
 
@@ -853,6 +889,70 @@ export function tryStepOut(
   );
   const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
   if (!entry || !motion) return false;
+  // Direct docked-collar transit: if this open door is coupled to a partner ship whose paired
+  // collar door is also open, step straight aboard the partner ship without entering vacuum.
+  const dockedPartner = activeDockedCollarPartner(
+    ctx.db,
+    motion.shipId,
+    entry.id,
+  );
+  if (
+    dockedPartner &&
+    pairedCollarDoorsOpen(
+      ctx.db,
+      motion.shipId,
+      entry.id,
+      dockedPartner.partnerShipId,
+      dockedPartner.partnerEntryId,
+    )
+  ) {
+    const partnerBinding = shipPrefabBinding(
+      ctx.db,
+      dockedPartner.partnerShipId,
+    );
+    const partnerEntry = partnerBinding?.eva.entries.find(
+      (e) => e.id === dockedPartner.partnerEntryId,
+    );
+    const partnerAccess = evaEntryAllowed(
+      ctx,
+      actor,
+      dockedPartner.partnerShipId,
+      { kind: "door", id: dockedPartner.partnerEntryId },
+    );
+    if (partnerEntry && partnerAccess) {
+      const probe = {
+        characterId: actor.id,
+        visitId: location.visitId,
+        instanceId: dockedPartner.partnerShipId,
+        deckId: partnerAccess.deck.id,
+        returnShipId: "",
+        returnX: 0,
+        returnY: 0,
+        revision: 0n,
+      };
+      const spot = freeDeckSpot(
+        ctx,
+        actor,
+        partnerAccess.instance,
+        partnerAccess.deck,
+        probe,
+        [partnerEntry.inside[0], partnerEntry.inside[1]],
+      );
+      if (spot) {
+        commitAboard(
+          ctx,
+          actor,
+          undefined,
+          dockedPartner.partnerShipId,
+          partnerAccess.deck.id,
+          [spot.x, spot.y],
+          partnerAccess,
+          ownedDeckAccess(ctx, actor, actor.shipId),
+        );
+        return true;
+      }
+    }
+  }
   // Physical crossing is independent of protective equipment. Exposure damage is deferred.
   const pose = poseOf(motion);
   const local = {
@@ -1046,7 +1146,9 @@ function commitAboard(
   if (!admission || !motion || motion.systemId !== admission.systemId)
     throw Error("Boarding admission changed");
   const nextAdmissionRevision = admission.revision + 1n;
-  ctx.db.evaBody.characterId.delete(actor.id);
+  clearAllEvaTethersFor(ctx, actor.id);
+  if (ctx.db.evaBody.characterId.find(actor.id))
+    ctx.db.evaBody.characterId.delete(actor.id);
   const suit = ctx.db.evaSuit.characterId.find(actor.id);
   if (suit)
     ctx.db.evaSuit.characterId.update({
@@ -1123,45 +1225,158 @@ function commitAboard(
   markShipFlightDirty(ctx, shipId);
 }
 
+/** Board a rescued EVA character directly onto a qualified ship deck (used by tethered rescue). */
+export function boardRescuedEvaActor(
+  ctx: Context,
+  targetActor: CharacterRow,
+  body: EvaRow,
+  shipId: string,
+  deckId: string,
+  point: readonly [number, number],
+) {
+  commitAboard(ctx, targetActor, body, shipId, deckId, point);
+  zeroInput(ctx, targetActor.id);
+}
+
+/**
+ * Deterministic safe-harbor recovery point in `systemId` when a stranded EVA actor's own ship
+ * is missing, destroyed, or inaccessible. Guarantees placement clear of all celestial body radii.
+ */
+function safeHarborFallbackPoint(
+  db: Db,
+  systemId: string,
+): readonly [number, number] {
+  let x = 0;
+  let y = 0;
+  const bodies: { x: number; y: number; radiusM: number }[] = [];
+  if (db.systemBody?.by_system) {
+    let count = 0;
+    for (const body of db.systemBody.by_system.filter(systemId)) {
+      if (++count > 64) break;
+      const motion = db.bodyWorldMotion?.bodyId.find(body.id);
+      bodies.push({
+        x: motion?.x ?? 0,
+        y: motion?.y ?? 0,
+        radiusM: body.radius,
+      });
+    }
+  }
+  // Step outward along +X if origin lies within any body's safety clearance radius.
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const obstructed = bodies.find(
+      (b) => Math.hypot(x - b.x, y - b.y) < b.radiusM + 100,
+    );
+    if (!obstructed) break;
+    x = obstructed.x + obstructed.radiusM + 150;
+    y = obstructed.y;
+  }
+  return [x, y];
+}
+
 /**
  * Respawn and emergency return: bring an EVA character back aboard their own ship at its trusted
- * spawn point (a free spot within rings of it). No-op without owned access.
+ * spawn point (a free spot within rings of it). If the own ship is missing, destroyed, in another
+ * system, or has no free standing spot, relocate the stranded EVA actor to the system's safe-harbor
+ * recovery point with emergency baseline life-support resources instead of silently cancelling.
  */
 export function evaReturnAboard(ctx: Context, characterId: string) {
   const actor = ctx.db.character.id.find(characterId);
   const body = ctx.db.evaBody.characterId.find(characterId);
-  if (!actor?.shipId || !body) return false;
-  const access = ownedDeckAccess(ctx, actor, actor.shipId);
-  if (!access) return false;
-  const location = {
-    characterId: actor.id,
-    visitId: body.visitId,
-    instanceId: actor.shipId,
-    deckId: access.deck.id,
-    returnShipId: "",
-    returnX: 0,
-    returnY: 0,
-    revision: 0n,
-  };
-  const spot = freeDeckSpot(
-    ctx,
-    actor,
-    access.instance,
-    access.deck,
-    location,
-    [access.instance.spawnX, access.instance.spawnY],
-  );
-  if (!spot) return false;
-  commitAboard(
-    ctx,
-    actor,
-    body,
-    actor.shipId,
-    access.deck.id,
-    [spot.x, spot.y],
-    access,
-  );
+  if (!actor || !body) return false;
+  const access = actor.shipId
+    ? ownedDeckAccess(ctx, actor, actor.shipId)
+    : undefined;
+  if (access) {
+    const location = {
+      characterId: actor.id,
+      visitId: body.visitId,
+      instanceId: actor.shipId,
+      deckId: access.deck.id,
+      returnShipId: "",
+      returnX: 0,
+      returnY: 0,
+      revision: 0n,
+    };
+    const spot = freeDeckSpot(
+      ctx,
+      actor,
+      access.instance,
+      access.deck,
+      location,
+      [access.instance.spawnX, access.instance.spawnY],
+    );
+    if (spot) {
+      commitAboard(
+        ctx,
+        actor,
+        body,
+        actor.shipId,
+        access.deck.id,
+        [spot.x, spot.y],
+        access,
+      );
+      zeroInput(ctx, actor.id);
+      return true;
+    }
+  }
+
+  // Station safe-harbor fallback: own ship is missing, destroyed, in another system, or full.
+  const [hx, hy] = safeHarborFallbackPoint(ctx.db, body.systemId);
+  clearOutgoingEvaTethers(ctx, actor.id);
+  writeBody(ctx, {
+    ...body,
+    phase: "free",
+    x: hx,
+    y: hy,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    anchorShipId: "",
+    localX: 0,
+    localY: 0,
+    localHeading: 0,
+    refShipId: "",
+    refVx: 0,
+    refVy: 0,
+    forward: 0,
+    strafe: 0,
+    turn: 0,
+    walking: false,
+    returnEndsMicros: 0n,
+    revision: body.revision + 1n,
+  });
+  const suit = ctx.db.evaSuit?.characterId.find(actor.id);
+  if (suit) {
+    const norm = normalizeSuit(suit);
+    ctx.db.evaSuit.characterId.update({
+      ...norm,
+      omega: 0,
+      facingActive: false,
+      oxygenLitres: Math.max(
+        norm.oxygenLitres,
+        EVA_SUIT_RESOURCES.maxOxygenLitres * 0.5,
+      ),
+      powerJ: Math.max(norm.powerJ, EVA_SUIT_RESOURCES.maxPowerJ * 0.35),
+      propellantKg: Math.max(
+        norm.propellantKg,
+        EVA_SUIT_RESOURCES.maxPropellantKg * 0.5,
+      ),
+      helmetSealed: true,
+      sealIntegrity: Math.max(norm.sealIntegrity, 0.5),
+      revision: norm.revision + 1n,
+    });
+  }
   zeroInput(ctx, actor.id);
+  recordLifecycleEvent(
+    ctx,
+    { objectId: actor.id, objectKind: "character" },
+    "object.updated",
+    {
+      causationId: `eva-fallback:${actor.id}:${ctx.timestamp.microsSinceUnixEpoch}`,
+      actorId: actor.id,
+    },
+    { action: "eva.station_fallback", systemId: body.systemId, x: hx, y: hy },
+  );
   return true;
 }
 
@@ -1660,12 +1875,14 @@ export function stepEva(ctx: Context) {
     const current = ctx.db.evaBody.characterId.find(body.characterId);
     if (current) stepBody(ctx, current, tick);
   }
+  stepEvaTethers(ctx);
 }
 
-/** Clear an EVA character's input and aim when they leave or die (used by death release). */
+/** Clear an EVA character's input, aim and outgoing tether when they leave or die (used by death release). */
 export function clearEvaIntent(ctx: Context, characterId: string) {
   clearAim(ctx, characterId);
   zeroInput(ctx, characterId);
+  clearOutgoingEvaTethers(ctx, characterId);
 }
 
 // ------------------------------------------------------------------ combat
@@ -1834,6 +2051,7 @@ export function applyEvaRecoil(
     ...current,
     vx: current.vx - Math.sin(angle) * dv,
     vy: current.vy - Math.cos(angle) * dv,
+    revision: current.revision + 1n,
   });
 }
 

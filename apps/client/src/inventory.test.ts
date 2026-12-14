@@ -16,6 +16,8 @@ test("cosmetic previews cannot create held weapons or a backpack without invento
     suit: "#345678",
   });
   expect(result.equippedAsset).toBeNull();
+  expect(result.crewAppearance.civilianBase).toBe(true);
+  expect(result.crewAppearance.equippedComponents).toEqual({});
   expect(result.crewAppearance.weapon).toBe("none");
   expect(result.crewAppearance.backpack).toBe(false);
   expect(result.crewAppearance.suit).toBe("#345678");
@@ -95,6 +97,10 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
       ownInventoryContainers: table([]),
       ownInventoryHotbar: table([]),
       ownReachableCargoContainers: table(cargo),
+      ownShipCargoContainers: table([
+        { id: "cargo-root", baseZm: 1.5, x: 8, y: 2 },
+        { id: "hidden", baseZm: 2, x: 8, y: 2 },
+      ]),
       ownReachableCargoItems: table(contents),
     },
   } as unknown as import("@sidereal/net").DbConnection;
@@ -103,8 +109,19 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
     amountLitres: 7,
     liquidType: "fuel",
     carried: false,
+    scopedCargo: true,
   });
   expect(inventoryView(connection, true).items[0].equipmentSlot).toBe("");
+  cargo.push({
+    ...cargo[0],
+    id: "cargo-root",
+    kind: "grid",
+    name: "Case",
+    parentItemId: "",
+  });
+  expect(inventoryView(connection, true).containers.map((c) => c.name)).toEqual(
+    ["Fuel", "+1.5m · 8, 2 · Case"],
+  );
   cargo.length = 0;
   contents.length = 0;
   expect(inventoryView(connection, true).items).toEqual([]);

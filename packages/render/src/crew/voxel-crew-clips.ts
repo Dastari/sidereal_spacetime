@@ -136,6 +136,10 @@ const RIGHT_CONTACT: Partial<Record<VoxelCrewAction, number>> = {
   crouch_strafe_right: 0,
 };
 
+export function isStudyStride(clip: VoxelCrewAction) {
+  return RIGHT_CONTACT[clip] !== undefined;
+}
+
 export function studyStridePhase(
   previous: VoxelCrewAction,
   next: VoxelCrewAction,

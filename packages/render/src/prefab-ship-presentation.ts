@@ -76,7 +76,12 @@ export async function loadPrefabShipPresentation(
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
 ): Promise<PrefabShipViewHandle | undefined> {
-  let binding: { document?: unknown; catalog?: unknown } | undefined;
+  let binding:
+    | ({
+        document?: unknown;
+        catalog?: unknown;
+      } & import("@sidereal/sim/ship-draft-ops").ShipDraftExtensions)
+    | undefined;
   try {
     binding = (JSON.parse(documentJson) as { prefab?: typeof binding }).prefab;
   } catch {
@@ -109,6 +114,11 @@ export async function loadPrefabShipPresentation(
     const view = await createPrefabShipView(scene, doc, {
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
+      installations: {
+        deckIndex: 0,
+        furnishings: binding.furnishings,
+        servicePipes: binding.servicePipes,
+      },
       visualVariant,
       view: interior ? "deck" : "flight",
       parent: shipRoot,
@@ -125,12 +135,7 @@ export async function loadPrefabShipPresentation(
       doc.theme,
       {
         onGlowMesh(mesh) {
-          glowing.add(mesh);
-          glow.addIncludedOnlyMesh(mesh as Mesh);
-          mesh.onDisposeObservable.addOnce(() => {
-            glowing.delete(mesh);
-            glow.removeIncludedOnlyMesh(mesh as Mesh);
-          });
+          includeGlowMesh(mesh);
         },
       },
     );
@@ -213,8 +218,21 @@ export async function loadPrefabShipPresentation(
     // Exhaust templates exist before the first achieved output. Register
     // their ownership before adapt() can mistake the hidden source for a
     // black-mask occluder; replacements are registered by onGlowMesh above.
-    const glowing = new Set<AbstractMesh>(exhaust.glowMeshes());
-    for (const mesh of glowing) glow.addIncludedOnlyMesh(mesh as Mesh);
+    const glowing = new Set<AbstractMesh>();
+    const trackedGlow = new Set<AbstractMesh>();
+    const includeGlowMesh = (mesh: AbstractMesh) => {
+      if (mesh.isDisposed()) return;
+      glowing.add(mesh);
+      glow.addIncludedOnlyMesh(mesh as Mesh);
+      if (trackedGlow.has(mesh)) return;
+      trackedGlow.add(mesh);
+      mesh.onDisposeObservable.addOnce(() => {
+        trackedGlow.delete(mesh);
+        glowing.delete(mesh);
+        glow.removeIncludedOnlyMesh(mesh as Mesh);
+      });
+    };
+    for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
     const adapt = () => {
       const meshes = view.root
         .getChildMeshes()
@@ -237,7 +255,7 @@ export async function loadPrefabShipPresentation(
       glowBatches.set(opaque);
       // A previously hidden cohort can have been owned by the black-mask set.
       // Re-admit its emitters after those owners release their old memberships.
-      for (const mesh of emissive) glow.addIncludedOnlyMesh(mesh as Mesh);
+      for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
     // Draw-cost evidence: one line per presentation after its first rendered frame.
@@ -267,7 +285,8 @@ export async function loadPrefabShipPresentation(
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       updateExhaust(actuators, nowMs) {
-        exhaust.update(prefabExhaustJets(doc, catalog, actuators), nowMs);
+        const jets = prefabExhaustJets(doc, catalog, actuators);
+        exhaust.update(view.mapExhaust?.(jets) ?? jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const canvas = scene.getEngine().getRenderingCanvas();
         const lit = String(exhaust.lit().length);
@@ -275,8 +294,7 @@ export async function loadPrefabShipPresentation(
           canvas.dataset.exhaustLit = lit;
         // Jets are created on first fire; add new ones to the ship glow.
         for (const mesh of exhaust.glowMeshes())
-          if (!glowing.has(mesh))
-            (glowing.add(mesh), glow.addIncludedOnlyMesh(mesh as Mesh));
+          if (!glowing.has(mesh)) includeGlowMesh(mesh);
       },
       exhaust: () => exhaust.lit(),
       doors: () => doors.doors(),

@@ -83,6 +83,12 @@ export function drawGraphicsMenu(
     },
     () => reset?.(),
     {
+      confirmation: {
+        title: "Reset graphics?",
+        message:
+          "Restore display settings, antialiasing and local lights to their defaults on this device.",
+        accept: "Reset graphics",
+      },
       disabled:
         !reset ||
         (Object.values(value).every((v) => v === 1) &&

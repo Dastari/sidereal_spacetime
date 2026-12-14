@@ -95,6 +95,22 @@ export const scopedInventoryReceipt = table(
     resultingItemRevision: t.u64(),
   },
 );
+/** Opt-in server-authoritative slot compatibility and capacity policy for scoped containers (#244). */
+export const inventoryContainerSlotPolicy = table(
+  {
+    name: "inventory_container_slot_policy",
+    indexes: [
+      { accessor: "by_instance", algorithm: "btree", columns: ["instanceId"] },
+    ],
+  },
+  {
+    containerId: t.string().primaryKey(),
+    instanceId: t.string(),
+    fixtureKind: t.string(),
+    policyJson: t.string(),
+    revision: t.u64(),
+  },
+);
 /** Ship-scoped container/ground inventory access grants issued by a ship owner to crew. */
 export const shipInventoryGrant = table(
   {
@@ -152,6 +168,16 @@ export const scopedCarriedRevisionProjection = t.row(
   {
     id: t.string().primaryKey(),
     kind: t.string(),
+    revision: t.u64(),
+  },
+);
+
+export const scopedCargoSlotPolicyProjection = t.row(
+  "ScopedCargoSlotPolicyStatus",
+  {
+    containerId: t.string().primaryKey(),
+    fixtureKind: t.string(),
+    policyJson: t.string(),
     revision: t.u64(),
   },
 );

@@ -5,8 +5,10 @@
  * Design invariants:
  * - Multi-deck origin remains anchored to deck 0 (`prefabOrigin`), preserving single-deck pins.
  * - Rooms are labels only (`PrefabRoom` with bounds + deckIndex + role type); never structural walls.
- * - Auto-decor and Services visualization remain presentation/review-only — strict key allowlists
- *   reject any auto-decor fields on every operation and persisted record.
+ * - Cosmetic per-room dressing choices (`PrefabRoom.dressingSeed`: omitted = default/inherit,
+ *   `null` = disabled, integer `0..2147483647` = stable seed) are mutated exclusively via the
+ *   explicit `set_room_dressing` operation; strict key allowlists continue to reject arbitrary
+ *   auto-decor fields on every other operation and persisted furnishing record.
  * - Reuses `readShipPrefab` and `validateShipPrefabDraft` from `@sidereal/content/ship-prefab` so
  *   size class limits, hardpoint budgets, non-overlap, and roof-mount clearance are enforced
  *   identically across direct draft saves and incremental assembly operations.
@@ -29,6 +31,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import {
   PREFAB_FIXTURE_DESIGNS,
+  ROOM_DRESSING_SEED_MAX,
   SHIP_PREFAB_LIMITS,
   SHIP_PREFAB_SCHEMA,
   deckApproachZones,
@@ -36,8 +39,11 @@ import {
   deriveInterior,
   fixtureDesignTexels,
   fixtureSize,
+  mountClearanceRects,
+  mountOccupiedRects,
   placeMount,
   planRectsOverlap,
+  prefabOrigin,
   readShipPrefab,
   roomCells,
   validateShipPrefabDraft,
@@ -49,7 +55,9 @@ import {
   type PrefabRoom,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { positiveOverlap } from "./layout-geometry";
+import { fleetAccessPhysicalGeometry } from "@sidereal/content/prefabs";
+import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
+import { canonicalPolygon, positiveOverlap } from "./layout-geometry";
 
 export const SERVICE_PIPE_CHANNELS = [
   "power",
@@ -183,8 +191,21 @@ export interface RemoveFurnishingOperation {
   deckIndex?: number;
 }
 
+export const ROOM_DRESSING_MODES = ["default", "disabled", "seed"] as const;
+export type RoomDressingMode = (typeof ROOM_DRESSING_MODES)[number];
+
+export interface SetRoomDressingOperation {
+  kind: "set_room_dressing";
+  roomId: string;
+  /** "default" clears override (inherit), "disabled" sets null (bare), "seed" locks an integer seed. */
+  mode: RoomDressingMode;
+  /** Required integer 0..2147483647 when mode === "seed"; must be omitted otherwise. */
+  seed?: number;
+}
+
 export type ShipDraftOperation =
   | StampRoomOperation
+  | SetRoomDressingOperation
   | SetWallOpeningOperation
   | PlaceMountOperation
   | RemoveMountOperation
@@ -400,6 +421,41 @@ export function readShipDraftOperation(value: unknown): ShipDraftOperation {
       deckIndex: readInt(o.deckIndex, "stamp_room.deckIndex", 0, 7),
       bounds,
     };
+  }
+  if (kind === "set_room_dressing") {
+    const o = strictObj(
+      value,
+      "set_room_dressing",
+      ["kind", "roomId", "mode"],
+      ["seed"],
+    );
+    const roomId = readStr(o.roomId, "set_room_dressing.roomId", ID_RE);
+    const mode = readOneOf(
+      o.mode,
+      "set_room_dressing.mode",
+      ROOM_DRESSING_MODES,
+    );
+    if (mode === "seed") {
+      if (o.seed === undefined)
+        fail("set_room_dressing.seed", "seed is required when mode is 'seed'");
+      return {
+        kind: "set_room_dressing",
+        roomId,
+        mode,
+        seed: readInt(
+          o.seed,
+          "set_room_dressing.seed",
+          0,
+          ROOM_DRESSING_SEED_MAX,
+        ),
+      };
+    }
+    if (o.seed !== undefined)
+      fail(
+        "set_room_dressing.seed",
+        `seed is not allowed when mode is '${mode}'`,
+      );
+    return { kind: "set_room_dressing", roomId, mode };
   }
   if (kind === "set_wall_opening") {
     const o = strictObj(
@@ -704,20 +760,70 @@ export function validateShipServicePipes(
   return normalized.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function furnishingFootprint(f: ShipDraftFurnishing): [number, number] {
+const GRAMMAR_SOCKET_TEXELS: ReadonlyMap<string, readonly [number, number]> =
+  (() => {
+    const map = new Map<string, readonly [number, number]>();
+    for (const spec of Object.values(G.roomTypes)) {
+      for (const [id, wT, dT] of spec.sockets) {
+        if (!map.has(id)) map.set(id, [wT, dT]);
+      }
+    }
+    // Preserve explicit fleet-fixture study envelopes (e.g. lounge-sofa, bridge-bank).
+    for (const design of PREFAB_FIXTURE_DESIGNS) {
+      const [wT, dT] = fixtureDesignTexels(design);
+      map.set(design, [wT, dT]);
+    }
+    return map;
+  })();
+
+const ROOM_PROP_SIZES: ReadonlyMap<string, readonly [number, number]> = new Map(
+  ROOM_PROPS.map((prop) => [prop.id, prop.size] as const),
+);
+
+/**
+ * Room-grammar, fixture, and `ROOM_PROPS` objectIds with authoritative server-known
+ * default footprints. Any other valid objectId matching OBJECT_RE (such as Orbital
+ * study `prop.props_*` ids) is accepted and uses its explicit `footprintM` when
+ * supplied, or the 1.0 x 1.0 m default.
+ */
+export const SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS: readonly string[] =
+  Object.freeze(
+    [
+      ...new Set([...GRAMMAR_SOCKET_TEXELS.keys(), ...ROOM_PROP_SIZES.keys()]),
+    ].sort(),
+  );
+
+const roundMetres = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
+
+/** Known server-side plan footprint [widthM, depthM] for a grammar/fixture or `ROOM_PROPS` objectId, if any. */
+export function shipDraftFurnishingKnownFootprint(
+  objectId: string,
+): [number, number] | undefined {
+  const texels = GRAMMAR_SOCKET_TEXELS.get(objectId);
+  if (texels) return [texels[0] * TEXEL, texels[1] * TEXEL];
+  const propSize = ROOM_PROP_SIZES.get(objectId);
+  if (propSize) return [propSize[0], propSize[1]];
+  return undefined;
+}
+
+/** Effective authoritative plan footprint [widthM, depthM] (m) for a ShipDraftFurnishing. */
+export function shipDraftFurnishingFootprint(
+  f: Pick<ShipDraftFurnishing, "objectId" | "footprintM">,
+): [number, number] {
   if (f.footprintM) return [f.footprintM[0], f.footprintM[1]];
-  if ((PREFAB_FIXTURE_DESIGNS as readonly string[]).includes(f.objectId)) {
-    const [wT, dT] = fixtureDesignTexels(f.objectId as PrefabFixtureDesign);
-    return [wT * TEXEL, dT * TEXEL];
-  }
+  const known = shipDraftFurnishingKnownFootprint(f.objectId);
+  if (known) return known;
   return [
     SHIP_DRAFT_OP_LIMITS.defaultFurnishingFootprintM[0],
     SHIP_DRAFT_OP_LIMITS.defaultFurnishingFootprintM[1],
   ];
 }
 
-function furnishingPolygon(f: ShipDraftFurnishing): [number, number][] {
-  const [w, d] = furnishingFootprint(f);
+/** Exact oriented 4-corner plan-metre footprint polygon (+X fore, +Y port, CCW). */
+export function shipDraftFurnishingPolygonPlan(
+  f: Pick<ShipDraftFurnishing, "objectId" | "x" | "y" | "yaw" | "footprintM">,
+): [number, number][] {
+  const [w, d] = shipDraftFurnishingFootprint(f);
   const hw = w / 2;
   const hd = d / 2;
   const c = Math.cos(f.yaw);
@@ -729,9 +835,57 @@ function furnishingPolygon(f: ShipDraftFurnishing): [number, number][] {
     [-hw, hd],
   ];
   return corners.map(([lx, ly]) => [
-    f.x + lx * c - ly * s,
-    f.y + lx * s + ly * c,
+    roundMetres(f.x + lx * c - ly * s),
+    roundMetres(f.y + lx * s + ly * c),
   ]);
+}
+
+/** Exact oriented 4-corner ship-local collision polygon (x starboard, y fore, canonical CCW, metres). */
+export function shipDraftFurnishingPolygonShip(
+  doc: ShipPrefabDocumentV1,
+  f: Pick<ShipDraftFurnishing, "objectId" | "x" | "y" | "yaw" | "footprintM">,
+): [number, number][] {
+  const [ox, oy] = prefabOrigin(doc);
+  return canonicalPolygon(
+    shipDraftFurnishingPolygonPlan(f).map(([px, py]) => [
+      roundMetres(-(py - oy)),
+      roundMetres(px - ox),
+    ]),
+  );
+}
+
+function segmentIntersectsPolygonInterior(
+  a: Pt,
+  b: Pt,
+  poly: readonly [number, number][],
+): boolean {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let tMin = 0;
+  let tMax = 1;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const ex = q[0] - p[0];
+    const ey = q[1] - p[1];
+    const len = Math.hypot(ex, ey);
+    if (len <= EPS) continue;
+    // CCW polygon inward normal.
+    const nx = -ey;
+    const ny = ex;
+    const num = nx * (a[0] - p[0]) + ny * (a[1] - p[1]);
+    const den = nx * dx + ny * dy;
+    const margin = EPS * len;
+    if (Math.abs(den) <= 1e-12) {
+      if (num <= margin) return false;
+      continue;
+    }
+    const tEdge = (margin - num) / den;
+    if (den > 0) tMin = Math.max(tMin, tEdge);
+    else tMax = Math.min(tMax, tEdge);
+    if (tMin >= tMax - 1e-9) return false;
+  }
+  return tMax > tMin + 1e-9;
 }
 
 function rectToPoly(
@@ -753,7 +907,7 @@ function polyAabb(
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-/** Validate persisted room furnishings against deck outlines, rooms, approaches, mounts & overlaps. */
+/** Validate persisted room furnishings against deck outlines, rooms, walls, approaches, sockets, mounts & overlaps. */
 export function validateShipDraftFurnishings(
   doc: ShipPrefabDocumentV1,
   furnishings: readonly ShipDraftFurnishing[],
@@ -762,6 +916,10 @@ export function validateShipDraftFurnishings(
   if (furnishings.length > SHIP_DRAFT_OP_LIMITS.maxFurnishings)
     throw Error(
       `Too many draft furnishings (max ${SHIP_DRAFT_OP_LIMITS.maxFurnishings})`,
+    );
+  if (doc.authoredGameplay && furnishings.length > 0)
+    throw Error(
+      "Draft furnishings are not available for fixed authored gameplay ships",
     );
   const declaredDecks = new Set(doc.decks.map((d) => d.index));
   const seenIds = new Set<string>();
@@ -795,8 +953,26 @@ export function validateShipDraftFurnishings(
       );
       const rooms = doc.rooms.filter((r) => r.deck === deckIndex);
       const polys: { id: string; poly: [number, number][] }[] = [];
+      // Reserve derived room sockets (including control seats & deck-0 fixtures) on this deck.
+      const socketCounts = new Map<string, number>();
+      const seenFixtures = new Set<string>();
+      for (const s of interior.sockets) {
+        const n = socketCounts.get(s.room) ?? 0;
+        socketCounts.set(s.room, n + 1);
+        if (s.fixture) seenFixtures.add(s.fixture);
+        polys.push({
+          id: s.fixture ? `fixture:${s.fixture}` : `socket:${s.room}:${n}`,
+          poly: rectToPoly([
+            s.at[0],
+            s.at[1],
+            s.at[0] + s.size[0],
+            s.at[1] + s.size[1],
+          ]),
+        });
+      }
       if (deckIndex === 0) {
         for (const fx of doc.fixtures ?? []) {
+          if (seenFixtures.has(fx.id)) continue;
           const [w, h] = fixtureSize(fx);
           polys.push({
             id: `fixture:${fx.id}`,
@@ -806,11 +982,24 @@ export function validateShipDraftFurnishings(
         if (catalog) {
           for (const m of doc.mounts) {
             if (m.attach !== "interior" || !catalog.get(m.component)) continue;
+            const placed = placeMount(m, catalog.get(m.component), [], doc);
+            for (const rect of [
+              ...mountOccupiedRects(placed),
+              ...mountClearanceRects(placed),
+            ]) {
+              polys.push({
+                id: `mount:${m.id}`,
+                poly: rectToPoly(rect),
+              });
+            }
+          }
+        }
+        for (const access of fleetAccessPhysicalGeometry(doc)) {
+          for (const solid of [...access.frame, ...access.pockets]) {
+            if (solid.minZ >= 1.8 + 0.1875 || solid.maxZ <= 0.1875) continue;
             polys.push({
-              id: `mount:${m.id}`,
-              poly: rectToPoly(
-                placeMount(m, catalog.get(m.component), []).rect,
-              ),
+              id: `access:${solid.id}`,
+              poly: solid.polygon.map(([x, y]) => [x, y] as [number, number]),
             });
           }
         }
@@ -826,6 +1015,20 @@ export function validateShipDraftFurnishings(
     if (seenIds.has(f.placementId))
       throw Error(`Duplicate furnishing placementId ${f.placementId}`);
     seenIds.add(f.placementId);
+    // Prevent spoofed undersized footprints on ROOM_PROPS-only designs (e.g. decor.*);
+    // accepts exact mesh size (Fine mode) and >= enclosing ¼ SCU rectangles (SCU mode).
+    if (
+      f.footprintM &&
+      !GRAMMAR_SOCKET_TEXELS.has(f.objectId) &&
+      ROOM_PROP_SIZES.has(f.objectId)
+    ) {
+      const [minW, minD] = ROOM_PROP_SIZES.get(f.objectId)!;
+      if (f.footprintM[0] + EPS < minW || f.footprintM[1] + EPS < minD) {
+        throw Error(
+          `Furnishing ${f.placementId} footprint [${f.footprintM[0]}, ${f.footprintM[1]}] is smaller than design ${f.objectId} envelope [${minW}, ${minD}]`,
+        );
+      }
+    }
     if (!declaredDecks.has(f.deckIndex))
       throw Error(
         `Furnishing ${f.placementId} references undeclared deck ${f.deckIndex}`,
@@ -835,7 +1038,7 @@ export function validateShipDraftFurnishings(
       throw Error(
         `Furnishing ${f.placementId} requires a walkable hull volume on deck ${f.deckIndex}`,
       );
-    const poly = furnishingPolygon(f);
+    const poly = shipDraftFurnishingPolygonPlan(f);
     const samplePts: [number, number][] = [[f.x, f.y], ...poly];
     for (const [px, py] of samplePts) {
       if (!insideOutline(ctx.dv.outline, px, py))
@@ -864,11 +1067,28 @@ export function validateShipDraftFurnishings(
     const cMaxY = Math.ceil(aabb[3] - EPS);
     for (let cx = cMinX; cx < cMaxX; cx++) {
       for (let cy = cMinY; cy < cMaxY; cy++) {
+        if (!positiveOverlap(poly, rectToPoly([cx, cy, cx + 1, cy + 1])))
+          continue;
         if (!ctx.walkableCells.has(`${cx},${cy}`))
           throw Error(
             `Furnishing ${f.placementId} requires full walkable floor cells on deck ${f.deckIndex}`,
           );
       }
+    }
+    // Must not straddle interior partition walls or explicit non-walkable edges (flush contact is legal).
+    for (const partition of ctx.interior.partitions) {
+      if (segmentIntersectsPolygonInterior(partition.a, partition.b, poly))
+        throw Error(
+          `Furnishing ${f.placementId} intersects an interior partition on deck ${f.deckIndex}`,
+        );
+    }
+    for (const edge of doc.edges) {
+      if (edge.deck !== f.deckIndex || G.edgeTypes[edge.type].walkable)
+        continue;
+      if (segmentIntersectsPolygonInterior(edge.a, edge.b, poly))
+        throw Error(
+          `Furnishing ${f.placementId} intersects an interior partition on deck ${f.deckIndex}`,
+        );
     }
     // Must not block door or pilot approach clearance zones.
     for (const zone of ctx.approaches) {
@@ -877,7 +1097,7 @@ export function validateShipDraftFurnishings(
           `Furnishing ${f.placementId} blocks ${zone.id} approach clearance`,
         );
     }
-    // Must not overlap fixtures, interior mounts or other furnishings on the same deck.
+    // Must not overlap derived sockets, fixtures, interior mounts, access frames, or other furnishings.
     for (const other of ctx.polys) {
       if (positiveOverlap(poly, other.poly))
         throw Error(`Furnishing ${f.placementId} overlaps ${other.id}`);
@@ -969,11 +1189,35 @@ export function applyShipDraftOperation(
       if (!roomCells(nextRoom, dv.outline).length)
         throw Error(`Room ${op.id} has no cells inside deck ${op.deckIndex}`);
       const idx = doc.rooms.findIndex((r) => r.id === op.id);
-      if (idx >= 0) doc.rooms[idx] = nextRoom;
-      else {
+      if (idx >= 0) {
+        const existingSeed = doc.rooms[idx]!.dressingSeed;
+        doc.rooms[idx] =
+          existingSeed !== undefined
+            ? { ...nextRoom, dressingSeed: existingSeed }
+            : nextRoom;
+      } else {
         if (doc.rooms.length >= SHIP_PREFAB_LIMITS.rooms)
           throw Error(`Room limit (${SHIP_PREFAB_LIMITS.rooms}) reached`);
         doc.rooms.push(nextRoom);
+      }
+      break;
+    }
+
+    case "set_room_dressing": {
+      if (doc.authoredGameplay)
+        throw Error(
+          "Procedural room dressing is not available for fixed authored gameplay ships",
+        );
+      const idx = doc.rooms.findIndex((r) => r.id === op.roomId);
+      if (idx < 0) throw Error(`Room ${op.roomId} not found`);
+      const current = doc.rooms[idx]!;
+      if (op.mode === "default") {
+        const { dressingSeed: _drop, ...rest } = current;
+        doc.rooms[idx] = rest;
+      } else if (op.mode === "disabled") {
+        doc.rooms[idx] = { ...current, dressingSeed: null };
+      } else {
+        doc.rooms[idx] = { ...current, dressingSeed: op.seed! };
       }
       break;
     }

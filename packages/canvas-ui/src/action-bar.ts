@@ -4,21 +4,34 @@ import type { Rect } from "./layout";
 import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
-import type { InventoryDefinition } from "../../content/src/inventory";
+import {
+  drawOccupiedSlot,
+  drawSlotWell,
+  drawStackBadge,
+} from "./inventory-controls";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 const STATUS_EDGE = 16,
-  STATUS_WIDTH = 233,
+  STATUS_WIDTH = 284,
   STATUS_GAP = 12,
   /** Narrowest action bar kept beside the status panel (47 px slots). */
   MIN_BESIDE_BAR = 560;
-const statusWidth = (width: number) => Math.min(STATUS_WIDTH, width - 32);
+// On short landscape screens, keep a second column for context prompts.
+const statusWidth = (width: number, height: number) =>
+  Math.min(
+    STATUS_WIDTH,
+    width - 2 * STATUS_EDGE,
+    height < 450
+      ? Math.max(228, width - 2 * STATUS_EDGE - STATUS_GAP - 200)
+      : STATUS_WIDTH,
+  );
 /** The action bar is centred; when the centred bar would run into the
  * bottom-left player status it starts after it (narrowing to fit), and only
  * narrow screens keep it centred with the status stacked above. */
 export function actionBarRect(width: number, height: number): Rect {
   const full = Math.min(710, width - 24),
     centred = (width - full) / 2,
-    reserve = STATUS_EDGE + statusWidth(width) + STATUS_GAP,
+    reserve = STATUS_EDGE + statusWidth(width, height) + STATUS_GAP,
     beside = Math.min(710, width - reserve - 12);
   if (centred >= reserve || beside < MIN_BESIDE_BAR)
     return { x: centred, y: height - 97, w: full, h: 87 };
@@ -29,7 +42,7 @@ export const PLAYER_STATUS_HEIGHT = 150;
  * its bottom edge; on narrow screens it stacks above the bar instead. */
 export function playerStatusRect(width: number, height: number): Rect {
   const bar = actionBarRect(width, height),
-    w = statusWidth(width);
+    w = statusWidth(width, height);
   return bar.x >= STATUS_EDGE + w + STATUS_GAP
     ? {
         x: STATUS_EDGE,
@@ -44,8 +57,53 @@ export function playerStatusRect(width: number, height: number): Rect {
         h: PLAYER_STATUS_HEIGHT,
       };
 }
+/** Keep context actions beside the lower instruments if possible. A full
+ * control bar can force the instruments to stack at compact widths. */
+export function contextHudRects(
+  width: number,
+  height: number,
+  combat: boolean,
+) {
+  const status = playerStatusRect(width, height);
+  const bar = actionBarRect(width, height);
+  const available = status.x + status.w + STATUS_GAP;
+  const stacked = width < available + 200 + STATUS_EDGE;
+  const weapon = {
+    x: stacked
+      ? Math.max(STATUS_EDGE, (width - 300) / 2)
+      : Math.max(available, (width - 300) / 2),
+    y: stacked ? status.y - 72 : height - 170,
+    w: Math.min(300, width - (stacked ? STATUS_EDGE : available) - STATUS_EDGE),
+    h: 64,
+  };
+  const interaction = {
+    x: Math.max(STATUS_EDGE, width - 200),
+    y:
+      width < available + 200
+        ? status.y - 47
+        : width - 200 < bar.x + bar.w + 8
+          ? height - 146
+          : height - 63,
+    w: Math.min(184, width - 2 * STATUS_EDGE),
+    h: 39,
+  };
+  if (
+    combat &&
+    weapon.x + weapon.w + 8 > interaction.x &&
+    interaction.y + interaction.h + 8 > weapon.y &&
+    interaction.y < weapon.y + weapon.h + 8
+  )
+    interaction.y = weapon.y - interaction.h - 8;
+  return { interaction, weapon };
+}
 type Entry =
-  | { id: string; definition: InventoryDefinition; equipped: boolean }
+  | {
+      id: string;
+      definition: InventoryDefinition;
+      equipped: boolean;
+      quantity?: number;
+      supply?: boolean;
+    }
   | undefined;
 /** Eight action positions and two distinct quick-item positions. Only assigned
  * server slots invoke action intents; future slots stay explicitly disabled. */
@@ -57,30 +115,47 @@ export function drawActionBar(
     quick: Entry[];
     pending: boolean;
     assign: boolean;
+    binding?: boolean;
     icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
     activate: (index: number) => void;
     clear: (index: number) => void;
     activateQuick: (index: number) => void;
   },
 ) {
-  const gap = 5,
-    size = Math.max(18, Math.min(62, (r.w - 86) / 10));
-  const mainW = 8 * size + 7 * gap + 18,
-    quickX = r.x + mainW + 10,
-    quickW = 2 * size + gap + 18;
-  const main = { x: r.x, y: r.y, w: mainW, h: r.h },
-    quick = { x: quickX, y: r.y, w: quickW, h: r.h };
+  // Keep all ten key targets at full height. On narrow screens the number
+  // gets its own row above the item instead of landing on top of the icon.
+  const narrow = r.w < 515,
+    gap = narrow ? 2 : 5,
+    pad = narrow ? 5 : 9;
+  const split = narrow ? 6 : 10;
+  const size = (r.w - 4 * pad - 8 * gap - split) / 10;
+  const mainW = 8 * size + 7 * gap + 2 * pad;
+  const main = { ...r, w: mainW },
+    quick = { ...r, x: r.x + mainW + split, w: r.w - mainW - split };
   ui.panel(main, true);
   ui.panel(quick, true);
-  ui.text("ACTION BAR", main.x + 10, main.y + 6, 10, palette.blue);
+  ui.text("Actions", main.x + 10, main.y + 6, 14, palette.blue);
   ui.text(
-    "QUICK SLOTS",
+    quick.w < 95 ? "Quick" : "Quick slots",
     quick.x + 9,
     quick.y + 6,
-    9,
+    14,
     palette.blue,
-    quick.w - 16,
+    quick.w - 14,
   );
+  if (options.assign && main.w >= 210) {
+    ui.ctx.save();
+    ui.ctx.textAlign = "right";
+    ui.text(
+      options.binding ? "Choose a slot" : "Drag to assign",
+      main.x + main.w - 10,
+      main.y + 7,
+      13,
+      palette.muted,
+      main.w - 90,
+    );
+    ui.ctx.restore();
+  }
   const glyphs: HudIconKind[] = [
     "dash",
     "crosshair",
@@ -95,51 +170,72 @@ export function drawActionBar(
     const id = isQuick ? "quick-slot-" + index : "tool-" + index,
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
     const disabled = options.pending || (!isQuick && index >= 5);
-    drawItemFrame(ui, box, {
-      rarity: entry ? itemRarity(entry.definition.id) : "common",
-      selected: entry?.equipped,
-      hovered: ui.hover === id,
-      focused: ui.focus === id,
-      disabled,
-      empty: !entry,
-    });
+    const c = ui.ctx;
+    const focus = ui.focus === id,
+      hover = ui.hover === id;
     if (entry)
-      options.icon(ui, entry.definition, {
-        x: box.x + 7,
-        y: box.y + 9,
-        w: box.w - 14,
-        h: box.h - 15,
+      drawOccupiedSlot(ui, box, {
+        rarity: itemRarity(entry.definition.id),
+        selected: entry.equipped,
+        hovered: hover,
+        focused: focus,
+        disabled,
       });
-    else if (!isQuick && index < 5) {
-      ui.ctx.save();
-      ui.ctx.globalAlpha = 0.75;
+    else if (!disabled && (focus || hover))
+      drawItemFrame(ui, box, {
+        rarity: "common",
+        hovered: hover,
+        focused: focus,
+        empty: true,
+      });
+    else drawSlotWell(ui, box, !disabled && !!options.binding);
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2 + (narrow ? 8 : 4);
+    const side = Math.max(1, Math.min(box.w - 5, box.h - (narrow ? 22 : 10)));
+    const glyph = Math.min(side, 28);
+    if (entry) {
+      options.icon(ui, entry.definition, {
+        x: cx - side / 2,
+        y: cy - side / 2,
+        w: side,
+        h: side,
+      });
+    } else if (!isQuick && index < 5) {
       drawHudIcon(
         ui,
-        {
-          x: box.x + size * 0.28,
-          y: box.y + size * 0.23,
-          w: size * 0.44,
-          h: size * 0.44,
-        },
+        { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
         glyphs[index],
-        { color: palette.blue },
+        { color: options.binding ? palette.blue : "#76b5d9" },
       );
-      ui.ctx.restore();
-      if (size >= 40)
-        ui.text(
-          "ASSIGN",
-          box.x + 6,
-          box.y + box.h - 13,
-          8,
-          palette.muted,
-          box.w - 12,
-        );
+    } else if (!isQuick) {
+      // Reserved positions cannot accept an assignment.
+      c.save();
+      c.strokeStyle = c.fillStyle = "#436487";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(cx, cy - 3, 4, Math.PI, 2 * Math.PI);
+      c.lineTo(cx + 4, cy);
+      c.moveTo(cx - 4, cy - 3);
+      c.lineTo(cx - 4, cy);
+      c.stroke();
+      c.fillRect(cx - 6, cy - 1, 12, 9);
+      c.restore();
     }
-    ui.text(key, box.x + 5, box.y + 3, 10, disabled ? "#62809c" : palette.text);
-    if (entry?.equipped)
+    const keyX = narrow ? cx : box.x + 11;
+    c.save();
+    c.textAlign = "center";
+    c.fillStyle = disabled ? "#0a1c31" : "#123456";
+    c.fillRect(keyX - 8, box.y + 2, 16, 16);
+    c.fillStyle = disabled ? "#325174" : "#4484ad";
+    c.fillRect(keyX - 7, box.y + 17, 14, 1);
+    ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
+    c.restore();
+    if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
+      drawStackBadge(ui, box, entry?.quantity);
+    else if (entry?.equipped && !options.assign)
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
     const label = isQuick
-      ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.assign ? "bind selected item" : "inspect item"}`
+      ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
       : `${key}: ${entry?.definition.name ?? (index >= 5 ? "reserved action slot" : "unassigned action")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
     ui.hits.push({
       id,
@@ -165,13 +261,23 @@ export function drawActionBar(
   for (let i = 0; i < 8; i++)
     cell(
       options.entries[i],
-      { x: main.x + 9 + i * (size + gap), y: main.y + 21, w: size, h: size },
+      {
+        x: main.x + pad + i * (size + gap),
+        y: main.y + 24,
+        w: size,
+        h: main.h - 30,
+      },
       i,
     );
   for (let i = 0; i < 2; i++)
     cell(
       options.quick[i],
-      { x: quick.x + 9 + i * (size + gap), y: quick.y + 21, w: size, h: size },
+      {
+        x: quick.x + pad + i * (size + gap),
+        y: quick.y + 24,
+        w: size,
+        h: quick.h - 30,
+      },
       i,
       true,
     );

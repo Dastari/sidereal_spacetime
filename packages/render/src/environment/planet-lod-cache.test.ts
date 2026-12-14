@@ -4,7 +4,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { createPlanetLODCache } from "./planet-lod-cache";
 import type { PlanetLOD } from "./layered-planet";
-it("keeps the old LOD visible until ready, swaps in update, and retains all levels", async () => {
+it("keeps the old LOD visible until ready, retains LOD 2 fallback, and evicts superseded heavy LODs", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const finish = new Map<
@@ -42,13 +42,37 @@ it("keeps the old LOD visible until ready, swaps in update, and retains all leve
   expect(low.isEnabled()).toBe(false);
   expect(medium.isEnabled()).toBe(true);
   expect(low.isDisposed()).toBe(false);
+  expect(cache.snapshot().retained.sort()).toEqual([1, 2]);
+  // Upgrading to LOD 0 evicts superseded heavy LOD 1 while retaining tiny LOD 2 fallback.
+  cache.update(0, 200);
+  expect(medium.isEnabled()).toBe(true);
+  const high = CreateSphere("high", {}, scene);
+  high.metadata = { role: "planet" };
+  high.setEnabled(false);
+  finish.get(0)!({ root: high });
+  await Promise.resolve();
+  cache.update(0, 200);
+  expect(high.isEnabled()).toBe(true);
+  expect(medium.isDisposed()).toBe(true);
+  expect(low.isDisposed()).toBe(false);
+  expect(cache.snapshot().retained.sort()).toEqual([0, 2]);
+  // Returning to LOD 2 commits immediately and evicts superseded heavy LOD 0.
   cache.update(2, 20);
   expect(low.isEnabled()).toBe(true);
-  expect(medium.isEnabled()).toBe(false);
-  expect(cache.snapshot().retained.sort()).toEqual([1, 2]);
+  expect(high.isDisposed()).toBe(true);
+  expect(cache.snapshot().retained).toEqual([2]);
+  // A stale heavy completion arriving after desired moved back to LOD 2 is discarded immediately.
+  cache.update(0, 200);
+  cache.update(2, 20);
+  const staleHigh = CreateSphere("stale-high", {}, scene);
+  staleHigh.metadata = { role: "planet" };
+  staleHigh.setEnabled(false);
+  finish.get(0)!({ root: staleHigh });
+  await Promise.resolve();
+  expect(staleHigh.isDisposed()).toBe(true);
+  expect(cache.snapshot().retained).toEqual([2]);
   cache.dispose();
   expect(low.isDisposed()).toBe(true);
-  expect(medium.isDisposed()).toBe(true);
   scene.dispose();
   engine.dispose();
 });

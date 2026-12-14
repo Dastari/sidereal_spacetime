@@ -1,10 +1,52 @@
+import { createAppearancePicker } from "./appearance-controls";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
+import type { GearPaint } from "./gear-paint";
+import { drawCrewPreview } from "./crew-preview";
+import { drawGearRow } from "./gear-list";
 import { drawSteeringControls } from "./controls-menu";
 import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
-import { type Rect } from "./layout";
+import { grid, type Rect } from "./layout";
+import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
+import { drawServiceChoice } from "./service-window";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  freightPaintKey,
+  freightPaintWeights,
+} from "@sidereal/content/freight-paint";
+import { drawInventoryIcon } from "./inventory";
+import { drawGridFocus, itemNavigation } from "./inventory-focus";
+import { itemRarity } from "./character-data";
+import { drawActionBar } from "./action-bar";
+import { drawItemActions } from "./item-actions";
+import {
+  drawServiceAction,
+  drawImpact,
+  drawBearing,
+  drawGauge,
+  drawStepper,
+  drawNotice,
+  drawMasthead,
+  drawReadout,
+  drawResourceMeter,
+  drawStages,
+  drawGlassMediaFrame,
+  drawGlassCard,
+  drawGlassTabBar,
+} from "./glass-controls";
+import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
+import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
+import { drawHudIcon } from "./hud-icons";
+import { CHARACTER_PREVIEW } from "./character-data";
+import { drawHudStatus } from "./ship-hud";
+import {
+  drawStackBadge,
+  drawSlotWell,
+  drawOccupiedSlot,
+  drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
@@ -17,7 +59,10 @@ export const galleryPages = [
   "Frames",
   "Status",
   "World labels",
+  "Ship HUD",
   "Inventory",
+  "Media & Focus",
+  "Placement",
 ] as const;
 
 /** Logical viewport geometry; DPR is owned solely by CanvasUI's texture transform. */
@@ -49,6 +94,10 @@ export function galleryLayout(width: number, height: number) {
 
 /** Developer specimens only: interactions mutate local gallery state, never game actions. */
 export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
+  const drawPaint = createGearPaintControls("gallery-paint");
+  let paint: GearPaint = {};
+  const picker = createAppearancePicker("gallery-create");
+  let draft: CrewAppearance = {};
   let visible = false;
   let page = 0,
     scrollY = 0,
@@ -63,10 +112,38 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     clicks = 0;
   let tab: "All" | "Tools" | "Supplies" = "All";
   let query = "";
+  const phases = [
+    "Connect",
+    "Ship",
+    "Environment",
+    "Crew",
+    "Equipment",
+    "Render",
+  ];
+  let phase = "Crew";
+  let order = "Name";
+  const placement = {
+    x: 1,
+    y: 1,
+    turns: 0,
+    pending: false,
+    note: "Sample only. No ship changes.",
+  };
+  let telemetry = true,
+    sampleQuantity = "2";
+  let inspect = false,
+    helmetOn = false;
+  let reviewed = 4,
+    showNotice = true,
+    heading = 15;
+  let mediaSample: GlassMediaStatus = "ready";
+  let glassTab: "overview" | "loadout" | "locked" = "overview";
+  let selectedCard = "gallery-card-ready";
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const close = () => {
+    inspect = false;
     visible = false;
     ui.focus = "";
     ui.keyboard = false;
@@ -126,14 +203,35 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
-      ui.text(
-        galleryPages[page],
-        selector.x + 45,
-        selector.y + 9,
-        17,
-        palette.blue,
-        Math.max(0, selector.w - 45),
-      );
+      if (content.w >= 940)
+        galleryPages.forEach((label, index) => {
+          const width = (content.w - 86) / galleryPages.length;
+          ui.button(
+            "gallery-page-" + index,
+            label,
+            {
+              x: content.x + 43 + index * width,
+              y: selector.y,
+              w: width - 3,
+              h: selector.h,
+            },
+            () => {
+              page = index;
+              scrollY = 0;
+              change();
+            },
+            { selected: page === index, variant: "ghost" },
+          );
+        });
+      else
+        ui.text(
+          galleryPages[page],
+          selector.x + 45,
+          selector.y + 9,
+          17,
+          palette.blue,
+          Math.max(0, content.w - 90),
+        );
       ui.button(
         "gallery-next",
         "›",
@@ -145,6 +243,132 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Placement") {
+        const width = placement.turns % 2 ? 1 : 2;
+        const height = 3 - width;
+        const covered = (x: number, y: number) =>
+          x >= placement.x &&
+          x < placement.x + width &&
+          y >= placement.y &&
+          y < placement.y + height;
+        const problem =
+          placement.x + width > 5 || placement.y + height > 3
+            ? "Outside the deck grid."
+            : covered(3, 1)
+              ? "This cell is already occupied."
+              : undefined;
+        const sample = placement.pending ? 2 : problem ? 1 : 0;
+        const selectCell = (x: number, y: number, pending = false) => {
+          Object.assign(placement, {
+            x,
+            y,
+            pending,
+            note: "Sample only. No ship changes.",
+          });
+          change();
+        };
+        if (content.h >= 169) {
+          const positions = grid({ ...content, h: 34 }, 3, 3);
+          ["Clear", "Blocked", "Saving"].forEach((label, index) =>
+            ui.button(
+              "gallery-placement-" + index,
+              label,
+              positions[index],
+              () => selectCell(index === 1 ? 3 : 1, 1, index === 2),
+              { selected: sample === index, variant: "secondary" },
+            ),
+          );
+        }
+        const space = deckPlacementLayout(content).panel.y - content.y - 92;
+        const step = Math.min(
+          72,
+          Math.floor(content.w / 5),
+          Math.floor(space / 3),
+        );
+        if (step >= 32) {
+          ui.text(
+            "Choose a cell, then rotate or apply.",
+            content.x,
+            content.y + 53,
+            15,
+            palette.muted,
+            content.w,
+          );
+          const left = content.x + (content.w - step * 5) / 2;
+          const top = content.y + 77 + (space - step * 3) / 2;
+          for (let i = 0; i < 15; i++) {
+            const x = i % 5,
+              y = Math.floor(i / 5);
+            const r = {
+              x: left + step * x + 2,
+              y: top + step * y + 2,
+              w: step - 4,
+              h: step - 4,
+            };
+            const occupied = x === 3 && y === 1;
+            const current = covered(x, y);
+            ui.button("gallery-cell-" + i, "", r, () => selectCell(x, y), {
+              variant: current
+                ? problem
+                  ? "warning"
+                  : "primary"
+                : "secondary",
+              disabled: placement.pending,
+              description: `Cell ${x}, ${y}${occupied ? ", occupied" : current ? ", selected" : ""}`,
+            });
+            if (occupied || (x === placement.x && y === placement.y))
+              drawHudIcon(
+                ui,
+                {
+                  x: r.x + r.w / 4,
+                  y: r.y + r.h / 4,
+                  w: r.w / 2,
+                  h: r.h / 2,
+                },
+                "cargo",
+                { color: occupied ? palette.gold : palette.text },
+              );
+          }
+        }
+        if (content.h >= 108)
+          drawDeckPlacement(
+            ui,
+            () => ({
+              title: "Medium cargo crate",
+              baseZM: 0.5,
+              x: placement.x,
+              y: placement.y,
+              width,
+              height,
+              quarterTurns: placement.turns,
+              pending: placement.pending,
+              problem,
+              rotate: () => {
+                placement.turns = (placement.turns + 1) % 4;
+                change();
+              },
+              cancel: () => {
+                placement.turns = 0;
+                selectCell(1, 1);
+                placement.note = "Sample placement reset.";
+              },
+              confirm: () => {
+                placement.note = "Sample placement applied.";
+                change();
+              },
+            }),
+            content,
+          );
+        ui.text(
+          placement.note,
+          content.x,
+          frame.y + frame.h - 35,
+          13,
+          palette.muted,
+          content.w,
+        );
+        return true;
+      }
       if (galleryPages[page] === "World labels") {
         // A moving projected pile exercises the production painter and hits.
         ui.fluid = true;
@@ -213,6 +437,64 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             { ...r, y: r.y + 24, h: 44 },
             example,
           );
+        });
+        add(70, (r) => {
+          ui.text("Confirmation", r.x, r.y, 14, palette.muted);
+          ui.button(
+            "gallery-confirm",
+            "Reset sample",
+            { ...r, y: r.y + 24, h: 44 },
+            () => {
+              reviewed = 1;
+              showNotice = true;
+              change();
+            },
+            {
+              variant: "danger",
+              confirmation: {
+                title: "Reset sample?",
+                message:
+                  "Reset the example counter to one. Your game is unaffected.",
+                accept: "Reset",
+              },
+            },
+          );
+        });
+        add(70, (r) => {
+          ui.text("Counter", r.x, r.y, 14, palette.muted);
+          drawStepper(
+            ui,
+            "gallery-count",
+            { ...r, y: r.y + 24, h: 44 },
+            reviewed,
+            1,
+            12,
+            (v) => {
+              reviewed = v;
+              change();
+            },
+            { label: "quantity" },
+          );
+        });
+        add(100, (r) => {
+          if (showNotice)
+            drawNotice(
+              ui,
+              "gallery-dismiss",
+              r,
+              "Interface ready",
+              "Use the controller bumpers or Tab to move focus.",
+              "success",
+              () => {
+                showNotice = false;
+                change();
+              },
+            );
+          else
+            ui.button("gallery-notice", "Show notice", { ...r, h: 40 }, () => {
+              showNotice = true;
+              change();
+            });
         });
       } else if (page === 1) {
         add(44, (r) =>
@@ -387,7 +669,365 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             },
           );
         });
+      } else if (galleryPages[page] === "Ship HUD") {
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Wayfarer",
+            mode: "Helm",
+            speed: telemetry ? 22.4 : undefined,
+            heading: telemetry ? heading : undefined,
+            mass: telemetry ? 85000 : undefined,
+            ship: {
+              integrity: telemetry
+                ? {
+                    hp: Math.round(960 * amount),
+                    maxHp: 960,
+                    damaged: amount < 1 ? 2 : 0,
+                    count: 18,
+                  }
+                : undefined,
+              flight: telemetry
+                ? "Core powered"
+                : "Flight telemetry unavailable",
+              cruiseAvailable: true,
+              cruiseActive: false,
+            },
+          });
+        });
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Ada Vale",
+            mode: "On foot",
+            speed: telemetry ? 7.7 : undefined,
+            heading: telemetry ? heading : undefined,
+            health: telemetry
+              ? { health: Math.round(amount * 100), maxHealth: 100 }
+              : undefined,
+          });
+        });
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Ada Vale",
+            mode: "EVA",
+            eva: {
+              label: "Stabilised · 0.0 m/s",
+              reserves: telemetry
+                ? {
+                    oxygenLitres: { current: 81.1, max: 100 },
+                    batteryKJ: { current: 104, max: 180 },
+                    propellantKg: { current: 1.6, max: 10 },
+                  }
+                : undefined,
+            },
+            health: telemetry ? { health: 96, maxHealth: 100 } : undefined,
+          });
+        });
+        add(168, (r) => {
+          ui.panel(r);
+          drawGauge(
+            ui,
+            { x: r.x + 12, y: r.y + 10, w: 74, h: 74 },
+            amount,
+            1,
+            palette.green,
+          );
+          drawReadout(
+            ui,
+            { x: r.x + 88, y: r.y + 32, w: r.w - 103, h: 30 },
+            "Power",
+            Math.round(400 * amount) + " kW",
+          );
+          ui.slider(
+            "gallery-output",
+            "Test output",
+            amount,
+            { x: r.x + 14, y: r.y + 93, w: r.w - 28, h: 54 },
+            (v) => {
+              amount = v;
+              change();
+            },
+          );
+        });
+        add(168, (r) => {
+          ui.panel(r);
+          drawMasthead(ui, r.x + 14, r.y + 13, 29, r.w - 28);
+          ui.select(
+            "gallery-phase",
+            "Stage",
+            phases,
+            phase,
+            { x: r.x + 14, y: r.y + 61, w: r.w - 28, h: 36 },
+            (v) => {
+              phase = v;
+              change();
+            },
+          );
+          drawStages(
+            ui,
+            { x: r.x + 14, y: r.y + 115, w: r.w - 28, h: 6 },
+            phases,
+            phase,
+          );
+          ui.text("Loading stage", r.x + 14, r.y + 132, 13, palette.muted);
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Crew vitals", r.x + 15, r.y + 12, 20);
+          CHARACTER_PREVIEW.vitals.forEach((v, i) =>
+            drawResourceMeter(
+              ui,
+              { x: r.x + 15, y: r.y + 46 + 34 * i, w: r.w - 30, h: 34 },
+              { ...v, current: telemetry ? v.current : undefined },
+            ),
+          );
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Status icons", r.x + 15, r.y + 12, 20);
+          const rows = [
+            ["heart", "shield", "bolt", "stamina", "scan"],
+            ["repair", "gear", "medkit", "cargo", "dash"],
+            ["flame", "radiation", "emp", "corrosion", "kinetic"],
+          ] as const;
+          rows.forEach((icons, row) =>
+            icons.forEach((icon, i) => {
+              const size = Math.min(30, (r.w - 30) / 5);
+              const tone = [palette.blue, palette.green, palette.gold][row];
+              drawHudIcon(
+                ui,
+                {
+                  x: r.x + 15 + ((i + 0.5) * (r.w - 30)) / 5 - size / 2,
+                  y: r.y + 47 + 44 * row,
+                  w: size,
+                  h: size,
+                },
+                icon,
+                { color: tone, glow: true },
+              );
+            }),
+          );
+        });
+        add(181, (r) => {
+          ui.panel(r);
+          ui.text("Ship telemetry", r.x + 15, r.y + 12, 20);
+          ui.toggle(
+            "gallery-telemetry",
+            "Signal available",
+            telemetry,
+            { x: r.x + 15, y: r.y + 46, w: r.w - 30, h: 38 },
+            (v) => {
+              telemetry = v;
+              change();
+            },
+          );
+          drawGauge(
+            ui,
+            { x: r.x + 15, y: r.y + 100, w: 74, h: 74 },
+            telemetry ? amount : undefined,
+            1,
+            palette.gold,
+          );
+          drawReadout(
+            ui,
+            { x: r.x + 95, y: r.y + 117, w: r.w - 110, h: 31 },
+            "Reserve",
+            telemetry ? Math.round(90 * amount) + " L" : "Unavailable",
+          );
+        });
+        add(110, (r) => {
+          ui.panel(r);
+          drawBearing(ui, { x: r.x + 12, y: r.y + 13, w: 84, h: 84 }, heading);
+          ui.text(
+            "Relative bearing",
+            r.x + 107,
+            r.y + 16,
+            16,
+            palette.text,
+            r.w - 118,
+          );
+          drawStepper(
+            ui,
+            "gallery-bearing",
+            { x: r.x + 107, y: r.y + 49, w: r.w - 120, h: 38 },
+            heading,
+            -180,
+            180,
+            (v) => {
+              heading = v;
+              change();
+            },
+            { label: "bearing" },
+          );
+        });
+        add(110, (r) => {
+          drawImpact(
+            ui,
+            { ...r, y: r.y + 7, h: 39 },
+            "−12  Computer core · 32/80",
+            "hit",
+          );
+          drawImpact(
+            ui,
+            { ...r, y: r.y + 60, h: 39 },
+            "No damage  ·  Shield",
+            "absorbed",
+          );
+        });
+        add(110, (r) => {
+          ui.panel(r);
+          ui.text("Navigation", r.x + 15, r.y + 14, 19, palette.text, r.w - 30);
+          drawStepper(
+            ui,
+            "gallery-pager",
+            { x: r.x + 14, y: r.y + 50, w: r.w - 28, h: 39 },
+            reviewed,
+            1,
+            12,
+            (v) => {
+              reviewed = v;
+              change();
+            },
+            { pages: true, label: "page" },
+          );
+        });
       } else if (galleryPages[page] === "Inventory") {
+        add(151, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Arrow keys or D-pad to move",
+            r.x + 12,
+            r.y + 10,
+            14,
+            palette.blue,
+            r.w - 24,
+          );
+          const boxes = grid(
+            { x: r.x + 12, y: r.y + 34, w: r.w - 24, h: 102 },
+            3,
+            6,
+            2,
+          );
+          const slots = ["medkit", "", "power-cell", "", "scanner", ""];
+          const cells = slots.flatMap((id, i) =>
+            id ? [{ id: "gallery-grid-" + id, ...boxes[i] }] : [],
+          );
+          const navigation = itemNavigation(
+            ui,
+            () => cells,
+            (target) => {
+              ui.focus = target.id;
+              change();
+            },
+          );
+          slots.forEach((id, i) => {
+            const box = boxes[i];
+            const hit = "gallery-grid-" + id;
+            if (!id) return drawSlotWell(ui, box);
+            drawOccupiedSlot(ui, box, {
+              rarity: itemRarity(id),
+              hovered: ui.hover === hit,
+            });
+            const d = inventoryDefinition(id);
+            drawInventoryIcon(ui, d, {
+              x: box.x + 5,
+              y: box.y + 5,
+              w: box.w - 10,
+              h: box.h - 10,
+            });
+            if (ui.focus === hit) drawGridFocus(ui, box);
+            ui.hits.push({
+              id: hit,
+              rect: box,
+              label: d.name,
+              grid: navigation,
+              action: () => {
+                message = d.name + " selected in the sample grid.";
+                change();
+              },
+            });
+          });
+        });
+        add(100, (r) => {
+          ui.panel(r);
+          const boxes = grid(
+            { x: r.x + 10, y: r.y + 33, w: r.w - 20, h: 55 },
+            3,
+            3,
+            8,
+          );
+          const d = inventoryDefinition("medkit");
+          ["Occupied", "Fits", "Blocked"].forEach((label, i) => {
+            const box = boxes[i];
+            ui.text(label, box.x, r.y + 9, 14, palette.text, box.w);
+            drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id) });
+            drawInventoryIcon(ui, d, {
+              x: box.x + 4,
+              y: box.y + 4,
+              w: box.w - 8,
+              h: box.h - 8,
+            });
+            if (i) drawPlacementTarget(ui, box, i === 1);
+          });
+        });
+        if (cellWidth >= 248)
+          add(87, (r) =>
+            drawActionBar(
+              ui,
+              { ...r, w: Math.min(r.w, 710) },
+              {
+                entries: [],
+                quick: ["medkit", "power-cell"].map((id) => ({
+                  id,
+                  definition: inventoryDefinition(id),
+                  equipped: false,
+                })),
+                pending: false,
+                assign: false,
+                icon: drawInventoryIcon,
+                activate: example,
+                clear: example,
+                activateQuick: example,
+              },
+            ),
+          );
+        add(86, (r) => {
+          ui.panel(r);
+          ui.text(
+            helmetOn ? "Helmet equipped" : "EVA suit locker",
+            r.x + 10,
+            r.y + 9,
+            15,
+            palette.text,
+            r.w - 20,
+          );
+          ui.button(
+            "gallery-inspect",
+            "Inspect helmet",
+            { ...r, x: r.x + 10, y: r.y + 34, w: r.w - 20, h: 38 },
+            () => {
+              inspect = true;
+              change();
+            },
+          );
+        });
+        add(62, (r) =>
+          drawGearRow(
+            ui,
+            r,
+            {
+              id: "gallery",
+              definition: inventoryDefinition("wardrobe-suit-helmet"),
+              source: "EVA suit locker",
+              stored: true,
+            },
+            drawInventoryIcon,
+            () => {
+              helmetOn = true;
+              change();
+            },
+            helmetOn,
+          ),
+        );
         const samples = [
           { name: "Survey scanner", group: "Tools" },
           { name: "Wrench", group: "Tools" },
@@ -431,9 +1071,13 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               change();
             },
           );
-          const matches = results.filter(
-            (s) => tab === "All" || s.group === tab,
-          );
+          const matches = results
+            .filter((s) => tab === "All" || s.group === tab)
+            .sort((a, b) =>
+              order === "Name"
+                ? a.name.localeCompare(b.name)
+                : a.group.localeCompare(b.group),
+            );
           if (!matches.length)
             ui.text(
               "No matching items",
@@ -457,6 +1101,366 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             32,
             " kg",
           );
+        });
+        add(80, (r) => {
+          ui.text("Sort matching items", r.x, r.y, 14, palette.muted);
+          ui.select(
+            "gallery-sort",
+            "Order",
+            ["Name", "Type"],
+            order,
+            { ...r, y: r.y + 25, h: 37 },
+            (v) => {
+              order = v;
+              change();
+            },
+          );
+        });
+        add(150, (r) => {
+          ui.panel(r);
+          ui.text("Stacks", r.x + 10, r.y + 12, 18, palette.text, r.w - 126);
+          drawServiceAction(
+            ui,
+            "gallery-operations",
+            "Inventory operations",
+            { x: r.x + r.w - 115, y: r.y + 8, w: 105, h: 28 },
+            example,
+            { compactLabel: "Operations" },
+          );
+          const q = Number(sampleQuantity);
+          const valid = q >= 1 && q <= 11 && Number.isInteger(q);
+          [valid ? 12 - q : 12, valid ? q : 0].forEach((n, i) => {
+            if (!n) return;
+            const box = { x: r.x + 10 + i * 52, y: r.y + 47, w: 45, h: 45 };
+            ui.ctx.fillStyle = palette.well;
+            ui.ctx.fillRect(box.x, box.y, box.w, box.h);
+            drawHudIcon(
+              ui,
+              { x: box.x + 6, y: box.y + 5, w: 30, h: 30 },
+              "cargo",
+              { color: palette.blue },
+            );
+            drawStackBadge(ui, box, n);
+          });
+          ui.text(
+            valid ? "Split quantity" : "Enter 1–11",
+            r.x + 118,
+            r.y + 59,
+            14,
+            valid ? palette.muted : palette.gold,
+            r.w - 126,
+          );
+          const update = (value: string) => {
+            sampleQuantity = value;
+            change();
+          };
+          drawStepper(
+            ui,
+            "gallery-split",
+            { x: r.x + 10, y: r.y + 104, w: r.w - 20, h: 35 },
+            q,
+            1,
+            11,
+            (n) => update(String(n)),
+            {
+              label: "Split quantity",
+              input: { value: sampleQuantity, change: update, maxLength: 2 },
+            },
+          );
+        });
+      } else if (galleryPages[page] === "Media & Focus") {
+        add(116, (r) => {
+          drawCrewPreview(
+            ui,
+            { ...r, h: 104 },
+            {
+              status: mediaSample,
+              alt: "Suit helmet",
+              statusLabel:
+                mediaSample === "pending"
+                  ? "Loading character…"
+                  : "Character preview unavailable",
+              draw: (target, box) => {
+                const size = Math.min(box.w, box.h);
+                drawInventoryIcon(
+                  target,
+                  inventoryDefinition("wardrobe-suit-helmet")!,
+                  {
+                    x: box.x + (box.w - size) / 2,
+                    y: box.y + (box.h - size) / 2,
+                    w: size,
+                    h: size,
+                  },
+                );
+              },
+            },
+            true,
+          );
+        });
+        const previewHook: GlassMediaSource = {
+          status: mediaSample,
+          alt: "Modular hull silhouette preview",
+          fallback: mediaSample === "error" ? "!" : "—",
+          statusLabel:
+            mediaSample === "pending"
+              ? "Loading"
+              : mediaSample === "error"
+                ? "Unavailable"
+                : undefined,
+          draw: (targetUi, rect, ctx) => {
+            const c = targetUi.ctx;
+            c.fillStyle = uiTheme.colors.input;
+            c.fillRect(rect.x, rect.y, rect.w, rect.h);
+            const cx = rect.x + rect.w / 2;
+            const cy = rect.y + rect.h / 2;
+            const rx = Math.max(6, rect.w * 0.34);
+            const ry = Math.max(6, rect.h * 0.3);
+            c.strokeStyle = ctx.tone;
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(cx, cy - ry);
+            c.lineTo(cx + rx, cy + ry * 0.65);
+            c.lineTo(cx, cy + ry * 0.25);
+            c.lineTo(cx - rx, cy + ry * 0.65);
+            c.closePath();
+            c.stroke();
+          },
+        };
+        add(156, (r) => {
+          drawGlassMediaFrame(
+            ui,
+            { x: r.x, y: r.y, w: r.w, h: 112 },
+            previewHook,
+            {
+              title: "Preview hook",
+              badge: mediaSample.toUpperCase(),
+              strong: true,
+              phase: 1,
+            },
+          );
+          const states: readonly GlassMediaStatus[] = [
+            "ready",
+            "pending",
+            "error",
+            "empty",
+          ];
+          const buttons = grid(
+            { x: r.x, y: r.y + 118, w: r.w, h: 32 },
+            4,
+            4,
+            4,
+          );
+          states.forEach((status, i) => {
+            ui.button(
+              `gallery-media-${status}`,
+              status[0].toUpperCase() + status.slice(1),
+              buttons[i],
+              () => {
+                mediaSample = status;
+                message = `Preview media state: ${status}.`;
+                change();
+              },
+              { variant: "ghost", selected: mediaSample === status },
+            );
+          });
+        });
+        add(156, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Accessible tab bar & icon hooks",
+            r.x + 10,
+            r.y + 10,
+            14,
+            palette.muted,
+            r.w - 20,
+          );
+          drawGlassTabBar(
+            ui,
+            "gallery-glass-tab",
+            { x: r.x + 10, y: r.y + 34, w: r.w - 20, h: 36 },
+            [
+              {
+                id: "overview",
+                label: "Overview",
+                compactLabel: "Info",
+                icon: {
+                  draw: (u, box, c) =>
+                    drawHudIcon(u, box, "scan", { color: c.tone }),
+                },
+              },
+              {
+                id: "loadout",
+                label: "Loadout",
+                compactLabel: "Gear",
+                icon: {
+                  draw: (u, box, c) =>
+                    drawHudIcon(u, box, "gear", { color: c.tone }),
+                },
+              },
+              {
+                id: "locked",
+                label: "Locked",
+                compactLabel: "Lock",
+                disabled: true,
+                icon: { status: "error", fallback: "!" },
+              },
+            ],
+            glassTab,
+            (next) => {
+              glassTab = next;
+              message = `Glass tab selected: ${next}.`;
+              change();
+            },
+          );
+          ui.button(
+            "gallery-icon-action",
+            "Icon button",
+            { x: r.x + 10, y: r.y + 80, w: Math.min(r.w - 20, 176), h: 34 },
+            example,
+            {
+              variant: "secondary",
+              icon: {
+                draw: (u, box, c) =>
+                  drawHudIcon(u, box, "shield", { color: c.tone }),
+              },
+            },
+          );
+          ui.button(
+            "gallery-icon-disabled",
+            "Disabled",
+            { x: r.x + 10, y: r.y + 118, w: Math.min(r.w - 20, 176), h: 30 },
+            example,
+            {
+              variant: "ghost",
+              disabled: true,
+              icon: { status: "pending", statusLabel: "Wait" },
+            },
+          );
+        });
+        add(156, (r) => {
+          const cards = grid(r, 2, 4, 8);
+          const cardSpecs: {
+            id: string;
+            title: string;
+            subtitle: string;
+            badge?: string;
+            disabled?: boolean;
+            pending?: boolean;
+            media: GlassMediaSource;
+          }[] = [
+            {
+              id: "gallery-card-ready",
+              title: "Ready preview",
+              subtitle: "Hook + focus ring",
+              badge: "OK",
+              media: {
+                draw: (u, box, c) =>
+                  drawHudIcon(u, box, "bolt", { color: c.tone }),
+              },
+            },
+            {
+              id: "gallery-card-pending",
+              title: "Pending asset",
+              subtitle: "Loading state",
+              pending: true,
+              media: { status: "pending", statusLabel: "Loading" },
+            },
+            {
+              id: "gallery-card-error",
+              title: "Missing asset",
+              subtitle: "Safe fallback",
+              media: { status: "error", fallback: "!", statusLabel: "Error" },
+            },
+            {
+              id: "gallery-card-disabled",
+              title: "Locked slot",
+              subtitle: "Focus skipped",
+              disabled: true,
+              media: { status: "empty", fallback: "—" },
+            },
+          ];
+          const focusItems: GlassFocusItem[] = cardSpecs.map((spec, idx) => ({
+            id: spec.id,
+            rect: cards[idx],
+            disabled: spec.disabled || spec.pending,
+            label: spec.title,
+          }));
+          const ring = createGlassFocusRing(
+            ui,
+            () => focusItems,
+            (target) => {
+              message = `Focused card: ${target.label ?? target.id}.`;
+              change();
+            },
+            { orientation: "grid" },
+          );
+          cardSpecs.forEach((spec, idx) => {
+            drawGlassCard(ui, spec.id, cards[idx], {
+              title: spec.title,
+              subtitle: spec.subtitle,
+              badge: spec.badge,
+              disabled: spec.disabled,
+              pending: spec.pending,
+              selected: selectedCard === spec.id,
+              media: spec.media,
+              grid: ring,
+              phase: 1,
+              onActivate: () => {
+                selectedCard = spec.id;
+                message = `Activated ${spec.title}.`;
+                change();
+              },
+            });
+          });
+        });
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-service-choice",
+              text: "Federation freight case",
+              detail: "1 × 0.5 × 0.5 m  ·  6 slots",
+              badge: "0.5 SCU",
+              thumbnail:
+                "/assets/ship-objects/freight-r001/cargo-crate-half.png",
+              thumbnailPaint: {
+                mask: "/assets/ship-objects/freight-r001/cargo-crate-half.mask.png",
+                key: freightPaintKey("federation"),
+                weights: freightPaintWeights,
+              },
+              media: mediaSample === "ready" ? undefined : previewHook,
+              run: () => {
+                mediaSample = mediaSample === "ready" ? "pending" : "ready";
+                change();
+              },
+            },
+          ),
+        );
+        add(434, (r) => {
+          const view = paintViewport(r);
+          const size = Math.min(view.w, view.h);
+          drawInventoryIcon(
+            ui,
+            inventoryDefinition("wardrobe-suit-helmet")!,
+            {
+              x: view.x + (view.w - size) / 2,
+              y: view.y + (view.h - size) / 2,
+              w: size,
+              h: size,
+            },
+            paint,
+          );
+          drawPaint(ui, r, paint, (patch) => {
+            paint = { ...paint, ...patch };
+            ui.invalidate();
+          });
+        });
+        add(298, (r) => {
+          picker.draw(ui, r, draft, (patch) => {
+            draft = { ...draft, ...patch };
+            ui.invalidate();
+          });
         });
       } else {
         for (const [label, color] of [
@@ -535,6 +1539,32 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           palette.blue,
           100,
         );
+      if (inspect) {
+        const trigger = ui.hits.find((h) => h.id === "gallery-inspect");
+        if (!trigger) inspect = false;
+        else
+          drawItemActions(ui, {
+            item: inventoryDefinition("wardrobe-suit-helmet"),
+            anchor: trigger.rect,
+            source: "EVA suit locker",
+            equipped: helmetOn,
+            icon: drawInventoryIcon,
+            entries: [
+              {
+                id: "gallery-equip",
+                label: helmetOn ? "Unequip" : "Equip",
+                action: () => {
+                  helmetOn = !helmetOn;
+                },
+              },
+            ],
+            close: () => {
+              inspect = false;
+              ui.focus = trigger.id;
+              change();
+            },
+          });
+      }
       return true;
     },
   };

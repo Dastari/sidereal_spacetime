@@ -17,11 +17,7 @@ import { planetRecipe, planetEffects } from "@sidereal/content/environment";
 import { createGlowOccluders } from "../glow-occluders";
 import { createPlanetWorkerClient } from "./planet-worker-client";
 import { createPlanetShadows } from "./planet-shadows";
-import {
-  createPlanetAtmosphere,
-  planetAirColor,
-  nativeAirRadius,
-} from "./planet-atmosphere";
+import { createNativePlanetAtmosphere } from "./planet-atmosphere";
 import { reviewedNativePlanet } from "./reviewed-native-planet-catalog";
 import {
   createReviewedPlanetRuntime,
@@ -190,11 +186,10 @@ export function createReviewedNativePreview(
         return;
       }
       runtime.root.setEnabled(false);
-      const atmosphere = createPlanetAtmosphere(
+      const atmosphere = createNativePlanetAtmosphere(
         scene,
         `genesis:${token}`,
-        nativeAirRadius(descriptor.layout),
-        planetAirColor(descriptor.style),
+        descriptor.style,
         planetEffects(recipe).atmosphere,
         sun.direction.negate().normalize(),
       );

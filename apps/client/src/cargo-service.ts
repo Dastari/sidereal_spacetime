@@ -1,0 +1,948 @@
+import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
+import {
+  deckCargoEditor,
+  type DeckCargoFrame,
+  type DeckCargoHost,
+} from "./deck-cargo";
+import {
+  createServiceWindow,
+  type ServiceRow,
+} from "@sidereal/canvas-ui/service-window";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { freightPaintWeights } from "@sidereal/content/freight-paint";
+import type { DbConnection } from "@sidereal/net";
+import {
+  type CargoContainerSpec,
+  CARGO_CONTAINER_SIZE_CLASSES,
+  CARGO_STANDING_OFFSET_M,
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+  validateCargoGridPlacement,
+} from "@sidereal/sim/cargo-containers";
+import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import {
+  cargoLayout,
+  cargoTransferPreview,
+  suggestCargoCell,
+} from "./cargo-service-layout";
+import { createOperationId } from "./operation-id";
+
+// SpacetimeDB generates baseZm from base_zm. The shared simulation and
+// rendering contract uses baseZM (Z coordinate in metres).
+export function shipCargoRows(
+  connection: DbConnection,
+  shipId: string,
+  deckId?: string,
+) {
+  return [...connection.db.ownShipCargoContainers.iter()]
+    .filter(
+      (row) =>
+        row.shipId === shipId &&
+        (deckId === undefined || row.deckId === deckId),
+    )
+    .map((row) => ({ ...row, baseZM: row.baseZm }));
+}
+
+function freightImage(spec: CargoContainerSpec, key: string) {
+  if (spec.mountKind !== "floor") return {};
+  const asset = "/assets/ship-objects/freight-r001/" + spec.sizeClass;
+  return {
+    thumbnail: asset + ".png",
+    thumbnailPaint: key
+      ? { mask: asset + ".mask.png", key, weights: freightPaintWeights }
+      : undefined,
+  };
+}
+
+type Page =
+  "home" | "sizes" | "placement" | "items" | "destination" | "transfer";
+type Command = {
+  stamp: string;
+  run: (id: string) => Promise<unknown>;
+  success: string;
+};
+const integer = (input: string) =>
+  /^-?\d+$/.test(input) ? Number(input) : NaN;
+// Keep item-grid coordinates and quantities integral. Only deck metres snap in halves.
+const deckCoordinate = (input: string) =>
+  /^-?(?:\d+(?:\.[05])?|\.5)$/.test(input) ? Number(input) : NaN;
+const clearHeight = (ceiling: number) =>
+  Number.isFinite(ceiling) && ceiling > CARGO_STANDING_OFFSET_M + 1e-6
+    ? ceiling - CARGO_STANDING_OFFSET_M
+    : undefined;
+const reach = SCOPED_INVENTORY_LIMITS.reachM;
+/** The ship manifest authorizes metadata only. Transfer endpoints come from
+ * the carried and reachable projections; never infer an empty hold from silence. */
+export function openCargoService(
+  connection: DbConnection,
+  close: () => void,
+  invalidate: () => void,
+  host?: DeckCargoHost & { openStorage?(id: string): boolean },
+) {
+  const { db, reducers } = connection;
+  let page: Page = "home",
+    scope = "",
+    generation = 0;
+  let pending = false,
+    disposed = false,
+    error = "",
+    notice = "";
+  let draft = {
+    containerId: "",
+    sizeClass: "",
+    deckId: "",
+    x: "",
+    y: "",
+    turns: 0,
+    label: "",
+  };
+  let sourceId = "",
+    itemId = "",
+    destinationId = "",
+    quantity = "1",
+    manual = false,
+    rotated = false,
+    column = "1",
+    row = "1";
+  let layout: ReturnType<typeof cargoLayout> | undefined,
+    cachedDocument: string | undefined,
+    cachedFurnishings: string | undefined;
+  let retry: { stamp: string; operationId: string } | undefined;
+  let editor: ReturnType<typeof deckCargoEditor>;
+  const form = createServiceWindow(() => read(), close);
+  const display: CanvasServiceView & { close(): boolean } = {
+    draw: (ui) => (editor?.display ?? form).draw(ui),
+    scroll: (delta, x, y) => (editor?.display ?? form).scroll(delta, x, y),
+    close: () => editor?.display.close?.() ?? form.close(),
+  };
+  function endPreview() {
+    editor?.dispose();
+    editor = undefined;
+  }
+  function startPreview(frame: DeckCargoFrame) {
+    if (!host || editor || disposed || pending) return;
+    const original = { ...draft };
+    editor = deckCargoEditor(host, frame, {
+      read: () => read().preview,
+      pending: () => pending,
+      invalidate,
+      move(x, y, turn) {
+        draft.x = String(x);
+        draft.y = String(y);
+        draft.turns = turn;
+        error = "";
+        invalidate();
+      },
+      submit: (stamp) => void send(stamp),
+      cancel() {
+        endPreview();
+        draft = original;
+        navigate("placement");
+      },
+    });
+    if (!editor) error = "Wait for the deck to finish loading and try again.";
+    generation++;
+    invalidate();
+  }
+  function navigate(next: Page) {
+    page = next;
+    generation++;
+    error = notice = "";
+    display.scroll(-Infinity);
+    invalidate();
+  }
+
+  async function send(stamp: string) {
+    if (disposed || pending) return;
+    const current = read().command;
+    if (!current || current.stamp !== stamp) {
+      error = "Storage changed. Check your selection before submitting again.";
+      display.scroll(-Infinity);
+      invalidate();
+      return;
+    }
+    const operationId =
+      retry?.stamp === stamp ? retry.operationId : createOperationId();
+    pending = true;
+    generation++;
+    error = notice = "";
+    invalidate();
+    try {
+      await current.run(operationId);
+      if (disposed) return;
+      retry = undefined;
+      endPreview();
+      page = "home";
+      notice = current.success;
+    } catch (e) {
+      if (disposed) return;
+      retry = { stamp, operationId };
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      pending = false;
+      if (!disposed) {
+        display.scroll(-Infinity);
+        invalidate();
+      }
+    }
+  }
+  function read() {
+    const rows: ServiceRow[] = [];
+    const view = {
+      title: "Cargo manager",
+      rows,
+      pending,
+      command: undefined as Command | undefined,
+      preview: undefined as DeckCargoFrame | undefined,
+      roots: undefined as Set<string> | undefined,
+    };
+    const epoch = generation;
+    const active = () => !disposed && !pending && generation === epoch;
+    const text = (
+      text: string,
+      tone: "normal" | "muted" | "warning" | "error" = "muted",
+    ) => rows.push({ kind: "text", text, tone });
+    const button = (
+      id: string,
+      text: string,
+      run: () => void,
+      disabled = false,
+      primary = false,
+    ) =>
+      rows.push({
+        kind: "button",
+        id: "cargo-" + id,
+        text,
+        primary,
+        disabled: pending || disabled,
+        run: () => {
+          if (active() && !disabled) run();
+        },
+      });
+    function input(
+      id: string,
+      label: string,
+      value: string,
+      change: (v: string) => void,
+      maxQuantity?: number,
+    ) {
+      rows.push({
+        kind: "input",
+        id: "cargo-" + id,
+        label,
+        value,
+        max: id === "label" ? 48 : 10,
+        maxQuantity,
+        change(v) {
+          if (!active()) return;
+          change(v);
+          error = "";
+          invalidate();
+        },
+      });
+    }
+    function commit(
+      label: string,
+      args: object,
+      success: string,
+      run: Command["run"],
+      disabled = false,
+      supportHeight?: number,
+    ) {
+      const stamp = JSON.stringify(
+        [scope, page, args, supportHeight],
+        (_, v) => (typeof v === "bigint" ? String(v) : v),
+      );
+      if (!disabled) view.command = { stamp, success, run };
+      button(
+        "submit",
+        pending
+          ? "Waiting for confirmation…"
+          : retry?.stamp === stamp
+            ? "Retry " + label.toLowerCase()
+            : label,
+        () => void send(stamp),
+        disabled,
+        true,
+      );
+    }
+    const actor =
+      connection.isActive && !disposed
+        ? [...db.ownCharacters.iter()][0]
+        : undefined;
+    const visit = actor?.connected
+      ? [...db.ownConstructionLocation.iter()].find(
+          (v) => v.characterId === actor.id && v.instanceId === actor.shipId,
+        )
+      : undefined;
+    if (!visit || !actor) {
+      text("Board a ship to manage cargo.", "warning");
+      return view;
+    }
+    const identity = JSON.stringify([
+      actor.id,
+      actor.shipId,
+      visit.visitId,
+      visit.deckId,
+    ]);
+    if (scope && identity !== scope) {
+      text("Ship or deck changed. Reopen cargo to load this deck.", "warning");
+      return view;
+    }
+    scope = identity;
+    const ship = [...db.ownShips.iter()].find((s) => s.id === actor.shipId);
+    const decks = [...db.ownConstructionDecks.iter()].filter(
+      (d) => d.instanceId === actor.shipId,
+    );
+    const deck = decks.find((d) => d.id === visit.deckId);
+    const holds = shipCargoRows(connection, actor.shipId);
+    const reachable = [...db.ownReachableCargoContainers.iter()].filter(
+      (c) => c.kind === "grid",
+    );
+    const visible = new Set(reachable.map((c) => c.id));
+    const here = holds.filter((c) => c.deckId === visit.deckId);
+    const accessHelp =
+      "Stand within " +
+      reach +
+      " m on clear floor with a direct view. If access stays blocked, move the container or check crew permissions.";
+    if (page !== "home")
+      button("back", "Cargo manager", () => navigate("home"));
+    if (error) text(error, "error");
+    if (notice) text(notice, "normal");
+
+    const currentLayout = () => {
+      const instance = [...db.ownConstructionInstances.iter()].find(
+        (i) => i.id === actor.shipId,
+      );
+      if (
+        !layout ||
+        instance?.documentJson !== cachedDocument ||
+        instance?.furnishingsJson !== cachedFurnishings
+      ) {
+        cachedDocument = instance?.documentJson;
+        cachedFurnishings = instance?.furnishingsJson;
+        layout = cargoLayout(cachedDocument, cachedFurnishings);
+      }
+      return layout;
+    };
+    if (page === "home") {
+      text(
+        (ship?.name ?? "Current ship") +
+          "  ·  " +
+          (deck?.name ?? "Current deck"),
+        "normal",
+      );
+      text(`On deck  ${here.length}  ·  Aboard  ${holds.length}`);
+      button(
+        "place",
+        "Place a container",
+        () => navigate("sizes"),
+        !ship || !deck,
+        true,
+      );
+      button(
+        "items",
+        "Transfer items",
+        () => navigate("items"),
+        !reachable.length,
+      );
+      if (host?.openStorage) {
+        const placements = new Map(here.map((h) => [h.id, h]));
+        const paintKey = placements.size ? currentLayout().paintKey : "";
+        for (const root of reachable) {
+          if (root.parentItemId) continue;
+          const open = () => {
+            if (!active()) return;
+            // Access can expire between painting the list and activating a row.
+            if (read().roots?.has(root.id) && host.openStorage?.(root.id)) {
+              close();
+              return;
+            }
+            error = "Storage unavailable. Move closer and check access.";
+            invalidate();
+          };
+          const hold = placements.get(root.id);
+          const spec = hold && cargoContainerSpec(hold.sizeClass);
+          const name = root.name || "Ship storage";
+          if (!hold || !spec || spec.mountKind !== "floor") {
+            button("open-" + root.id, "Open  ·  " + name, open);
+            continue;
+          }
+          rows.push({
+            kind: "choice",
+            id: "cargo-open-" + root.id,
+            text: name,
+            badge: hold.baseZM ? "+" + hold.baseZM + " m" : "Floor",
+            detail:
+              "Open  ·  Grid " +
+              hold.x +
+              ", " +
+              hold.y +
+              "  ·  " +
+              spec.slotCount +
+              " slots",
+            ...freightImage(spec, paintKey),
+            run: open,
+            disabled: pending,
+          });
+        }
+        view.roots = new Set(
+          reachable.filter((c) => !c.parentItemId).map((c) => c.id),
+        );
+      }
+      if (!ship) text("Ask the ship owner to place new containers.", "warning");
+      if (!reachable.length || here.some((c) => !visible.has(c.id)))
+        text(accessHelp, "warning");
+      if (holds.length) text("Select a container to move or rotate it.");
+      for (const hold of holds) {
+        const deckName =
+          decks.find((d) => d.id === hold.deckId)?.name ?? "Other deck";
+        button(
+          "move-" + hold.id,
+          hold.label +
+            "  ·  " +
+            hold.x +
+            ", " +
+            hold.y +
+            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
+            "  ·  " +
+            (visible.has(hold.id)
+              ? "In reach"
+              : hold.deckId === visit.deckId
+                ? "No access"
+                : deckName),
+          () => {
+            draft = {
+              containerId: hold.id,
+              deckId: hold.deckId,
+              sizeClass: hold.sizeClass,
+              x: String(hold.x),
+              y: String(hold.y),
+              turns: hold.quarterTurns,
+              label: hold.label,
+            };
+            navigate("placement");
+          },
+        );
+      }
+      return view;
+    }
+    if (page === "sizes" || page === "placement") {
+      const plan = currentLayout();
+      if (!deck) {
+        text("Deck details are unavailable.", "warning");
+        return view;
+      }
+      const at = plan.actorCell(actor.localX, actor.localY);
+      if (page === "sizes") {
+        view.title = "Choose storage";
+        text("Snap every 0.5 m. Cover a level surface to stack.");
+        for (const size of CARGO_CONTAINER_SIZE_CLASSES) {
+          const spec = cargoContainerSpec(size)!;
+          rows.push({
+            kind: "choice",
+            id: "cargo-" + size,
+            text: spec.displayName,
+            badge:
+              spec.mountKind === "wall"
+                ? "Wall"
+                : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
+            detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
+            ...freightImage(spec, plan.paintKey),
+            disabled: pending || !ship,
+            run: () => {
+              if (!active() || !ship) return;
+              const cell =
+                suggestCargoCell(
+                  at,
+                  deck.id,
+                  size,
+                  0,
+                  plan.bounds(deck),
+                  holds,
+                  undefined,
+                  plan.clearance(
+                    deck,
+                    actor.localX,
+                    actor.localY,
+                    spec.footprintCellsX,
+                    spec.footprintCellsY,
+                  ),
+                  clearHeight(deck.ceiling),
+                ) ?? at;
+              draft = {
+                containerId: "",
+                sizeClass: size,
+                deckId: deck.id,
+                x: String(cell.x),
+                y: String(cell.y),
+                turns: 0,
+                label: "",
+              };
+              navigate("placement");
+            },
+          });
+        }
+        return view;
+      }
+      const held = holds.find((h) => h.id === draft.containerId);
+      const spec = cargoContainerSpec(draft.sizeClass);
+      const target = decks.find((d) => d.id === draft.deckId);
+      if (!spec || !target || (draft.containerId ? !held : !ship)) {
+        text("Container or deck is no longer available.", "warning");
+        return view;
+      }
+      view.title = held ? "Move container" : "Place container";
+      const bounds = plan.bounds(target);
+      const footprint = cargoFootprintForRotation(spec, draft.turns)!;
+      const coords = {
+        deckId: target.id,
+        x: deckCoordinate(draft.x),
+        y: deckCoordinate(draft.y),
+        quarterTurns: draft.turns,
+      };
+      const result = validateCargoGridPlacement({
+        ...coords,
+        sizeClass: spec.sizeClass,
+        containerId: held?.id,
+        bounds,
+        existing: holds,
+        deckClearHeightM: clearHeight(target.ceiling),
+      });
+      text(
+        (held?.label || spec.displayName) +
+          "  ·  " +
+          footprint.width +
+          " × " +
+          footprint.height +
+          " × " +
+          spec.heightM +
+          " m",
+        "normal",
+      );
+      text(
+        spec.gridWidth +
+          " × " +
+          spec.gridHeight +
+          " slots  ·  " +
+          spec.maxMassKg +
+          " kg  ·  " +
+          target.name,
+      );
+      if (result.ok && result.baseZM)
+        text(
+          `Stacked  ·  Base ${result.baseZM} m  ·  Top ${result.baseZM + spec.heightM} m`,
+          "normal",
+        );
+      // Keep a load-bearing container installed and visible. Hiding it to
+      // preview an impossible move would leave the rest of the stack floating.
+      if (!result.ok && result.code === "supporting_cargo") {
+        text(result.message, "warning");
+        button("submit", "Move container", () => {}, true);
+        return view;
+      }
+      const onDeck =
+        !!host &&
+        target.id === deck.id &&
+        Number.isFinite(coords.x) &&
+        Number.isFinite(coords.y);
+      if (host)
+        button(
+          "on-deck",
+          "Position on deck",
+          () => {
+            if (view.preview) startPreview(view.preview);
+          },
+          !onDeck,
+          true,
+        );
+      if (decks.length > 1)
+        button("deck", "Change deck  ·  " + target.name, () => {
+          draft.deckId = decks[(decks.indexOf(target) + 1) % decks.length].id;
+          navigate("placement");
+        });
+      if (!held)
+        input(
+          "label",
+          "Label (optional)",
+          draft.label,
+          (v) => (draft.label = v),
+        );
+      input(
+        "x",
+        "Room grid X  ·  " +
+          bounds.minX +
+          " to " +
+          (bounds.maxX - footprint.width),
+        draft.x,
+        (v) => (draft.x = v),
+      );
+      input(
+        "y",
+        "Room grid Y  ·  " +
+          bounds.minY +
+          " to " +
+          (bounds.maxY - footprint.height),
+        draft.y,
+        (v) => (draft.y = v),
+      );
+      button(
+        "rotate",
+        "Rotate 90°  ·  Current " + draft.turns * 90 + "°",
+        () => {
+          draft.turns = (draft.turns + 1) % 4;
+          navigate("placement");
+        },
+      );
+      const clear =
+        target.id === deck.id
+          ? plan.clearance(
+              deck,
+              actor.localX,
+              actor.localY,
+              footprint.width,
+              footprint.height,
+              draft.turns,
+            )
+          : undefined;
+      const placementIssue = !result.ok
+        ? result.code === "overlap"
+          ? "Another container occupies this footprint."
+          : result.message
+        : clear && !clear(coords.x, coords.y)
+          ? "Choose clear floor away from crew and fittings."
+          : undefined;
+      if (placementIssue || error) {
+        if (placementIssue) text(placementIssue, "warning");
+        button("suggest", "Find a nearby free cell", () => {
+          const proposed = suggestCargoCell(
+            at,
+            target.id,
+            spec.sizeClass,
+            draft.turns,
+            bounds,
+            holds,
+            held?.id,
+            clear,
+            clearHeight(target.ceiling),
+          );
+          if (proposed) {
+            draft.x = String(proposed.x);
+            draft.y = String(proposed.y);
+            navigate("placement");
+          } else {
+            error = "No free footprint nearby. Try another area.";
+            display.scroll(-Infinity);
+            invalidate();
+          }
+        });
+      }
+      const unchanged =
+        held &&
+        held.deckId === target.id &&
+        held.x === coords.x &&
+        held.y === coords.y &&
+        held.quarterTurns === coords.quarterTurns;
+      if (held) {
+        const args = {
+          ...coords,
+          containerId: held.id,
+          expectedRevision: held.revision,
+        };
+        commit(
+          "Move container",
+          args,
+          "Container moved.",
+          (operationId) =>
+            reducers.moveCargoContainer({ ...args, operationId }),
+          !!placementIssue || unchanged,
+          result.ok ? result.baseZM : undefined,
+        );
+      } else if (ship) {
+        const args = {
+          ...coords,
+          shipId: ship.id,
+          sizeClass: spec.sizeClass,
+          label: draft.label.trim(),
+          expectedRevision: ship.revision,
+        };
+        commit(
+          "Place container",
+          args,
+          "Container placed.",
+          (operationId) =>
+            reducers.placeCargoContainer({ ...args, operationId }),
+          !!placementIssue,
+          result.ok ? result.baseZM : undefined,
+        );
+      }
+      if (onDeck) {
+        const problem =
+          error ||
+          placementIssue ||
+          (unchanged
+            ? "Move or rotate to apply."
+            : !view.command && !pending
+              ? "Container unavailable."
+              : undefined);
+        view.preview = {
+          supports: here,
+          row: {
+            baseZM: result.ok ? result.baseZM : (result.previewBaseZM ?? 0),
+            ...coords,
+            id: held?.id ?? "",
+            shipId: actor.shipId,
+            sizeClass: spec.sizeClass,
+            revision: held?.revision ?? ship!.revision,
+          },
+          title: held?.label || draft.label.trim() || spec.displayName,
+          width: footprint.width,
+          height: footprint.height,
+          problem,
+          stamp: view.command?.stamp,
+        };
+      }
+      return view;
+    }
+    const revisions = new Map(
+      [...db.ownCarriedInventoryRevisions.iter()]
+        .filter((r) => r.kind === "container")
+        .map((r) => [r.id, r.revision]),
+    );
+    const grids = new Map(
+      reachable.map((c) => [c.id, { ...c, name: c.name || "Ship storage" }]),
+    );
+    for (const c of db.ownInventoryContainers.iter()) {
+      const revision = revisions.get(c.id);
+      if (
+        c.carried &&
+        c.kind === "grid" &&
+        revision !== undefined &&
+        !grids.has(c.id)
+      ) {
+        grids.set(c.id, {
+          ...c,
+          name: c.name || "Carried",
+          revision,
+          placedObjectId: "",
+        });
+      }
+    }
+    const items = [
+      ...[...db.ownInventoryItems.iter()].filter(
+        (i) => !i.equipmentSlot && !visible.has(i.containerId),
+      ),
+      ...db.ownReachableCargoItems.iter(),
+    ].filter((i) => grids.has(i.containerId));
+    const nameOf = (i: (typeof items)[number]) =>
+      itemDefinitionOf(i)?.name ?? i.definitionId;
+    const gridName = (id: string) => {
+      const hold = holds.find((h) => h.id === id);
+      return hold
+        ? hold.label +
+            " (" +
+            hold.x +
+            ", " +
+            hold.y +
+            (hold.baseZM ? `  ↑ ${hold.baseZM} m` : "") +
+            ")"
+        : (grids.get(id)?.name ?? "Storage");
+    };
+    if (page === "items") {
+      view.title = "Transfer items";
+      if (!reachable.length) text(accessHelp, "warning");
+      else if (!items.length)
+        text("No loose items in your bags or nearby cargo.");
+      else {
+        const grouped = new Map<string, typeof items>();
+        for (const i of items) {
+          if (!grouped.has(i.containerId)) grouped.set(i.containerId, []);
+          grouped.get(i.containerId)!.push(i);
+        }
+        for (const [id, list] of grouped) {
+          text(
+            gridName(id) + "  ·  " + (visible.has(id) ? "Ship" : "Carried"),
+            "normal",
+          );
+          for (const i of list) {
+            button(
+              "item-" + i.id,
+              nameOf(i) +
+                "  × " +
+                i.quantity +
+                "  ·  " +
+                (i.x + 1) +
+                ", " +
+                (i.y + 1),
+              () => {
+                itemId = i.id;
+                sourceId = id;
+                quantity = String(i.quantity);
+                navigate("destination");
+              },
+            );
+          }
+        }
+      }
+      return view;
+    }
+    const item = items.find(
+      (i) => i.id === itemId && i.containerId === sourceId,
+    );
+    const source = grids.get(sourceId);
+    if (!source || !item) {
+      text("The item moved or access changed. " + accessHelp, "warning");
+      return view;
+    }
+    text(
+      nameOf(item) + "  × " + item.quantity + "  ·  " + gridName(sourceId),
+      "normal",
+    );
+    const parents = new Map(items.map((i) => [i.id, i.containerId]));
+    function eligible(id: string) {
+      if (id === sourceId || (!visible.has(sourceId) && !visible.has(id)))
+        return false;
+      const seen = new Set<string>();
+      for (let parent = grids.get(id)?.parentItemId; parent;) {
+        if (seen.has(parent) || parent === itemId) return false;
+        seen.add(parent);
+        parent = grids.get(parents.get(parent) ?? "")?.parentItemId;
+      }
+      return true;
+    }
+    if (page === "destination") {
+      view.title = "Choose destination";
+      button("change-item", "Change item", () => navigate("items"));
+      const options = [...grids.values()].filter((g) => eligible(g.id));
+      if (!options.length)
+        text("No other suitable grid is accessible. " + accessHelp, "warning");
+      for (const g of options) {
+        button(
+          "to-" + g.id,
+          gridName(g.id) +
+            "  ·  " +
+            g.width +
+            " × " +
+            g.height +
+            "  ·  " +
+            g.maxMassKg +
+            " kg",
+          () => {
+            destinationId = g.id;
+            manual = rotated = false;
+            column = row = "1";
+            navigate("transfer");
+          },
+        );
+      }
+      return view;
+    }
+    view.title = "Confirm transfer";
+    button("change", "Change destination", () => navigate("destination"));
+    const destination = grids.get(destinationId);
+    if (!destination || !eligible(destinationId)) {
+      text("Destination unavailable. " + accessHelp, "warning");
+      return view;
+    }
+    text(
+      "To " +
+        gridName(destinationId) +
+        "  ·  " +
+        destination.width +
+        " × " +
+        destination.height +
+        " grid  ·  " +
+        destination.maxMassKg +
+        " kg",
+    );
+    if (item.quantity > 1)
+      input(
+        "quantity",
+        "Quantity",
+        quantity,
+        (v) => (quantity = v),
+        item.quantity,
+      );
+    const amount = integer(quantity);
+    const invalidQuantity =
+      !Number.isInteger(amount) || amount < 1 || amount > item.quantity;
+    if (invalidQuantity)
+      text("Choose between 1 and " + item.quantity + " items.", "warning");
+    button(
+      "mode",
+      manual ? "Use automatic placement" : "Choose a grid position",
+      () => {
+        manual = !manual;
+        navigate("transfer");
+      },
+    );
+    if (manual) {
+      input("column", "Column", column, (v) => (column = v), destination.width);
+      input("row", "Row", row, (v) => (row = v), destination.height);
+      button(
+        "turn-item",
+        rotated ? "Orientation  ·  Rotated 90°" : "Orientation  ·  Upright",
+        () => {
+          rotated = !rotated;
+          navigate("transfer");
+        },
+      );
+    }
+    const args = {
+      itemId: item.id,
+      sourceContainerId: source.id,
+      destinationContainerId: destination.id,
+      quantity: amount,
+      x: manual ? integer(column) - 1 : -1,
+      y: manual ? integer(row) - 1 : -1,
+      rotated: manual && rotated,
+      // transferBetweenContainers uses the manifest revision for placed
+      // cargo and the scope revision for other roots. Check both at click.
+      expectedSourceRevision:
+        holds.find((h) => h.id === source.id)?.revision ?? source.revision,
+      expectedDestinationRevision:
+        holds.find((h) => h.id === destination.id)?.revision ??
+        destination.revision,
+    };
+    const invalidCell =
+      manual &&
+      !(
+        args.x >= 0 &&
+        args.y >= 0 &&
+        args.x < destination.width &&
+        args.y < destination.height
+      );
+    if (invalidCell)
+      text("Choose a cell inside the destination grid.", "warning");
+    const preview =
+      invalidCell || invalidQuantity
+        ? undefined
+        : cargoTransferPreview(source, destination, items, args);
+    if (preview && !preview.ok) text(preview.message, "warning");
+    else if (preview?.ok && preview.mergeTargetItemId)
+      text("Merge into a stack of " + preview.destinationQuantity + ".");
+    commit(
+      "Transfer items",
+      {
+        ...args,
+        available: item.quantity,
+        definition: item.definitionId,
+        sourceScope: source.revision,
+        destinationScope: destination.revision,
+      },
+      "Transfer complete.",
+      (operationId) =>
+        reducers.transferBetweenContainers({ ...args, operationId }),
+      invalidCell || invalidQuantity || preview?.ok === false,
+    );
+    return view;
+  }
+  return {
+    display,
+    dispose() {
+      disposed = true;
+      endPreview();
+      generation++;
+    },
+  };
+}

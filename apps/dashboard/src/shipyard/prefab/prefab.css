@@ -1988,3 +1988,47 @@ section.prefab-preview > .prefab-preview-status:only-child {
   font-size: 12px;
   color: var(--pf-warn);
 }
+.prefab-editor .pf-right .layout-tabs button {
+  padding-inline: 5px;
+  min-width: 0;
+}
+.pf-outfit {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  overflow: auto;
+}
+.pf-outfit :is(h3, p) {
+  margin: 0;
+}
+.pf-outfit p,
+.pf-outfit output {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a4c0d9;
+  overflow-wrap: anywhere;
+}
+.pf-outfit p[role="alert"] {
+  color: #ffac8b;
+}
+.pf-outfit button[aria-pressed="true"] {
+  border-color: #6ddfff;
+  background: #103854;
+  color: #c9faff;
+}
+.pf-outfit .pf-row {
+  justify-content: space-between;
+}
+.pf-outfit .pf-row > span {
+  font-size: 12px;
+}
+.prefab-editor .pf-outfit .pf-row {
+  margin: 0;
+}
+.prefab-editor .pf-outfit button.layout-primary:not(:disabled) {
+  background: var(--accent);
+  color: var(--creator-input);
+}
+.prefab-editor .pf-outfit button.layout-primary:hover:not(:disabled) {
+  background: var(--pf-glass);
+}

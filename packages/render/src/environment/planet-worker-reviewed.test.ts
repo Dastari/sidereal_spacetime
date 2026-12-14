@@ -97,3 +97,39 @@ test("fatal worker error invalidates registrations and permits explicit registra
     vi.unstubAllGlobals();
   }
 });
+
+test("aborting registerReviewed cancels in-flight registration only when final lease aborts", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  FakeWorker.instances = [];
+  const client = createPlanetWorkerClient();
+  const fullDescriptor = {
+    id: "gas-r005",
+    runtimeKitSha256: "b".repeat(64),
+  } as ReviewedAssetDescriptor;
+  try {
+    const c1 = new AbortController(),
+      c2 = new AbortController();
+    const first = client.registerReviewed(fullDescriptor, c1.signal),
+      second = client.registerReviewed(fullDescriptor, c2.signal),
+      worker = FakeWorker.instances[0];
+    expect(worker.messages).toHaveLength(1);
+    expect(worker.messages[0].type).toBe("reviewed-register");
+
+    // Aborting first caller while second is still waiting does NOT release worker registration.
+    c1.abort();
+    await expect(first).rejects.toThrow("cancelled");
+    expect(worker.messages).toHaveLength(1);
+
+    // Aborting final caller immediately sends reviewed-release to abort the worker fetch.
+    c2.abort();
+    await expect(second).rejects.toThrow("cancelled");
+    expect(worker.messages).toHaveLength(2);
+    expect(worker.messages[1].type).toBe("reviewed-release");
+    expect(worker.messages[1].assetKey).toBe(
+      `gas-r005:${fullDescriptor.runtimeKitSha256}`,
+    );
+  } finally {
+    client.dispose();
+    vi.unstubAllGlobals();
+  }
+});

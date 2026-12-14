@@ -36,6 +36,15 @@ import {
 import { packArmorIssue } from "@sidereal/sim/armor-issue";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
+  buildHandheldDisplayPolicy,
+  parseContainerSlotPolicy,
+  planSlotPolicyStock,
+  validateContainerSlotPolicy,
+  type ContainerSlotPolicy,
+  type HandheldDisplayFixtureKind,
+} from "@sidereal/sim/inventory-slot-policy";
+import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
+import {
   archiveJson,
   priorOperation,
   requireShipOperator,
@@ -68,7 +77,37 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-function parseDefinitionIds(json: string, defs: PinnedItemDefinitions) {
+export interface StockSlottedShipCargoArgs extends StockShipCargoArgs {
+  fixtureKind: string;
+}
+
+const VALID_HANDHELD_FIXTURE_KINDS = new Set<HandheldDisplayFixtureKind>([
+  "display-case",
+  "equipment-locker",
+  "equipment-cubby",
+]);
+
+function resolveHandheldDisplayPreset(fixtureKind: string) {
+  if (
+    !VALID_HANDHELD_FIXTURE_KINDS.has(fixtureKind as HandheldDisplayFixtureKind)
+  ) {
+    fail(
+      "Unknown display fixture kind: " +
+        fixtureKind +
+        " (expected display-case, equipment-locker, or equipment-cubby)",
+    );
+  }
+  return buildHandheldDisplayPolicy(
+    fixtureKind as HandheldDisplayFixtureKind,
+    HANDHELD_DEFINITIONS.map((d) => d.id),
+  );
+}
+
+function parseDefinitionIds(
+  json: string,
+  defs: PinnedItemDefinitions,
+  allowEmpty = false,
+) {
   let ids: unknown;
   try {
     ids = JSON.parse(json);
@@ -77,11 +116,13 @@ function parseDefinitionIds(json: string, defs: PinnedItemDefinitions) {
   }
   if (
     !Array.isArray(ids) ||
-    !ids.length ||
+    (!allowEmpty && !ids.length) ||
     ids.length > MAX_STOCK_ITEMS ||
     !ids.every((id) => typeof id === "string")
   )
-    fail(`definitionIdsJson must list 1-${MAX_STOCK_ITEMS} definition ids`);
+    fail(
+      `definitionIdsJson must list ${allowEmpty ? 0 : 1}-${MAX_STOCK_ITEMS} definition ids`,
+    );
   // Existence and instantiability come from the registry (current revision) or the seed.
   for (const id of ids as string[])
     try {
@@ -128,10 +169,17 @@ function prefabStorageSocket(
   return { deck, socket };
 }
 
+interface SlottedStockTarget {
+  readonly width: number;
+  readonly height: number;
+  readonly maxMassKg: number;
+  readonly policy: ContainerSlotPolicy;
+}
+
 /**
  * Plans NEW items into the container bound to a storage socket (a new container, with a standing
  * approach qualified against current collision, when none is bound yet). Pure reads; throws,
- * rolling back, on any failed check.
+ * rolling back, on any failed check. Enforces any existing or opt-in container slot policy.
  */
 function planSocketStock(
   ctx: Context,
@@ -140,6 +188,7 @@ function planSocketStock(
   socket: PrefabCargoSocket,
   definitionIds: readonly string[],
   defs: PinnedItemDefinitions,
+  slottedTarget?: SlottedStockTarget,
 ) {
   const placedObjectId = `${instance.id}:${deck.id}:${socket.key}`;
 
@@ -160,6 +209,26 @@ function planSocketStock(
       rootScope.instanceId !== instance.id)
   )
     fail("Bound storage container is incomplete");
+  const existingPolicyRow =
+    root && ctx.db.inventoryContainerSlotPolicy?.containerId.find(root.id);
+  const existingPolicy =
+    root && existingPolicyRow
+      ? parseContainerSlotPolicy(existingPolicyRow.policyJson, root)
+      : undefined;
+  if (slottedTarget) {
+    validateContainerSlotPolicy(slottedTarget.policy, slottedTarget);
+    if (root) {
+      if (!existingPolicy)
+        fail(
+          "Existing storage container has no slot policy; cannot attach a display policy retroactively",
+        );
+      if (existingPolicy.fixtureKind !== slottedTarget.policy.fixtureKind)
+        fail(
+          `Existing container slot policy (${existingPolicy.fixtureKind}) does not match ${slottedTarget.policy.fixtureKind}`,
+        );
+    }
+  }
+  const activePolicy = existingPolicy ?? slottedTarget?.policy;
   let accessPoint: [number, number, number];
   if (rootScope)
     accessPoint = [rootScope.accessX, rootScope.accessY, rootScope.accessZ];
@@ -186,9 +255,12 @@ function planSocketStock(
     if (!found) fail("Storage socket has no qualified standing approach");
     accessPoint = [found[0], found[1], z];
   }
-  const width = root?.width ?? STOCKED_CARGO_GRID.width,
-    height = root?.height ?? STOCKED_CARGO_GRID.height,
-    maxMassKg = root?.maxMassKg ?? STOCKED_CARGO_GRID.maxMassKg;
+  const width = root?.width ?? slottedTarget?.width ?? STOCKED_CARGO_GRID.width,
+    height = root?.height ?? slottedTarget?.height ?? STOCKED_CARGO_GRID.height,
+    maxMassKg =
+      root?.maxMassKg ??
+      slottedTarget?.maxMassKg ??
+      STOCKED_CARGO_GRID.maxMassKg;
 
   // Existing contents: footprints of top-level items, totals for budgets and mass.
   const members = root
@@ -212,36 +284,74 @@ function planSocketStock(
       0,
     ) + newDefinitions.reduce((sum, d) => sum + d.massKg, 0);
   if (massKg > maxMassKg + 1e-8) fail("Container mass limit exceeded");
-  const occupied = existing
-    .filter((i) => root && i.containerId === root.id)
-    .map((i) => {
-      const d = defs.item(i);
-      return {
-        locker: 0,
-        x: i.x,
-        y: i.y,
-        width: i.rotated ? d.height : d.width,
-        height: i.rotated ? d.width : d.height,
-      };
-    });
-  // Largest first for a dense deterministic packing; ties keep the request order.
-  const ordered = newDefinitions
-    .map((d, index) => ({ ...d, index }))
-    .sort(
-      (a, b) => b.width * b.height - a.width * a.height || a.index - b.index,
+
+  let items: {
+    definitionId: string;
+    x: number;
+    y: number;
+    rotated: boolean;
+    slotId?: string;
+    id?: string;
+  }[];
+
+  if (activePolicy) {
+    const existingTopLevel = existing.filter(
+      (i) => root && i.containerId === root.id,
     );
-  let placements: ReturnType<typeof packArmorIssue>["placements"];
-  try {
-    placements = packArmorIssue(ordered, width, height, 1, occupied).placements;
-  } catch {
-    fail("No room for these items in the storage container");
-  }
-  const items: { definitionId: string; x: number; y: number; id?: string }[] =
-    ordered.map((d, i) => ({
+    const slotPlan = planSlotPolicyStock(
+      { width, height },
+      activePolicy,
+      existingTopLevel,
+      newDefinitions,
+      (item) => defs.item(item),
+    );
+    if (!slotPlan.ok) fail(slotPlan.code + ": " + slotPlan.message);
+    items = slotPlan.placements.map((p) => ({
+      definitionId: p.definitionId,
+      x: p.x,
+      y: p.y,
+      rotated: p.rotated,
+      slotId: p.slotId,
+    }));
+  } else {
+    const occupied = existing
+      .filter((i) => root && i.containerId === root.id)
+      .map((i) => {
+        const d = defs.item(i);
+        return {
+          locker: 0,
+          x: i.x,
+          y: i.y,
+          width: i.rotated ? d.height : d.width,
+          height: i.rotated ? d.width : d.height,
+        };
+      });
+    // Largest first for a dense deterministic packing; ties keep the request order.
+    const ordered = newDefinitions
+      .map((d, index) => ({ ...d, index }))
+      .sort(
+        (a, b) => b.width * b.height - a.width * a.height || a.index - b.index,
+      );
+    let placements: ReturnType<typeof packArmorIssue>["placements"];
+    try {
+      placements = packArmorIssue(
+        ordered,
+        width,
+        height,
+        1,
+        occupied,
+      ).placements;
+    } catch {
+      fail("No room for these items in the storage container");
+    }
+    items = ordered.map((d, i) => ({
       definitionId: d.id,
       x: placements[i].x,
       y: placements[i].y,
+      rotated: false,
     }));
+  }
+
   return {
     placedObjectId,
     root,
@@ -252,6 +362,7 @@ function planSocketStock(
     maxMassKg,
     massKg,
     items,
+    newSlotPolicy: !root ? slottedTarget?.policy : undefined,
   };
 }
 
@@ -315,6 +426,15 @@ function commitSocketStock(
       deckId: deck.id,
       definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
     });
+    if (plan.newSlotPolicy) {
+      ctx.db.inventoryContainerSlotPolicy.insert({
+        containerId: id,
+        instanceId: instance.id,
+        fixtureKind: plan.newSlotPolicy.fixtureKind,
+        policyJson: JSON.stringify(plan.newSlotPolicy),
+        revision: 1n,
+      });
+    }
   } else
     ctx.db.inventoryContainerScope.containerId.update({
       ...rootScope!,
@@ -338,7 +458,7 @@ function commitSocketStock(
       equipmentSlot: "",
       x: item.x,
       y: item.y,
-      rotated: false,
+      rotated: item.rotated,
       quantity: 1,
     });
     commitPin(ctx, defs, id);
@@ -470,6 +590,134 @@ export function stockShipCargo(ctx: Context, args: StockShipCargoArgs) {
     characterName: actor.name,
     shipId: instance.id,
     socketKey: socket.key,
+    placedObjectId: plan.placedObjectId,
+    containerId: plan.root?.id ?? "",
+    createdContainer: !plan.root,
+    accessPointM: plan.accessPoint,
+    massKg: plan.massKg,
+    items: plan.items,
+  };
+  if (args.dryRun) {
+    ctx.db.shipOperatorOperation.insert({
+      operationId: args.operationId,
+      principal: ctx.sender,
+      kind,
+      request,
+      summaryJson: archiveJson(summary),
+      createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    return;
+  }
+  const containerId = commitSocketStock(
+    ctx,
+    instance,
+    deck,
+    socket,
+    plan,
+    name,
+    defs,
+  );
+  ctx.db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({ ...summary, containerId }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+/**
+ * Trusted server-side helper: bind a storage socket with an opt-in handheld display slot policy
+ * (`display-case`, `equipment-locker`, `equipment-cubby`) and stock 0..N compatible items.
+ */
+export function issueSlottedSocketStock(
+  ctx: Context,
+  shipId: string,
+  socketKey: string,
+  containerName: string,
+  fixtureKind: HandheldDisplayFixtureKind,
+  definitionIdsJson: string,
+) {
+  const name = containerName.trim();
+  if (!name || name.length > 40) fail("Container name must be 1-40 characters");
+  const preset = resolveHandheldDisplayPreset(fixtureKind);
+  const defs = itemDefinitions(ctx);
+  const definitionIds = parseDefinitionIds(definitionIdsJson, defs, true);
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  if (!instance || instance.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE)
+    fail("Game-owned construction instance required");
+  const { deck, socket } = prefabStorageSocket(ctx, instance, socketKey);
+  const plan = planSocketStock(
+    ctx,
+    instance,
+    deck,
+    socket,
+    definitionIds,
+    defs,
+    preset,
+  );
+  return commitSocketStock(ctx, instance, deck, socket, plan, name, defs);
+}
+
+/**
+ * Operator-only, opt-in slotted container binding & stocking (#244 Phase 1).
+ * Uses server-authored handheld display presets (`display-case`, `equipment-locker`,
+ * `equipment-cubby`) — never client-supplied policies or grants.
+ */
+export function stockSlottedShipCargo(
+  ctx: Context,
+  args: StockSlottedShipCargoArgs,
+) {
+  requireShipOperator(ctx);
+  const kind = args.dryRun
+    ? "stock-slotted-ship-cargo-dry-run"
+    : "stock-slotted-ship-cargo";
+  const request = JSON.stringify({
+    characterId: args.characterId,
+    shipId: args.shipId,
+    socketKey: args.socketKey,
+    containerName: args.containerName,
+    fixtureKind: args.fixtureKind,
+    definitionIdsJson: args.definitionIdsJson,
+  });
+  if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
+    return;
+  const name = args.containerName.trim();
+  if (!name || name.length > 40) fail("Container name must be 1-40 characters");
+  const preset = resolveHandheldDisplayPreset(args.fixtureKind);
+  const defs = itemDefinitions(ctx);
+  const definitionIds = parseDefinitionIds(args.definitionIdsJson, defs, true);
+
+  const actor = ctx.db.character.id.find(args.characterId);
+  if (!actor) fail("Character not found");
+  const access = ctx.db.gameShipAccess.shipId.find(args.shipId);
+  if (
+    !access ||
+    access.characterId !== actor.id ||
+    access.lifecycle !== "active" ||
+    access.owner.toHexString() !== actor.owner.toHexString()
+  )
+    fail("Ship is not the character's active game ship");
+  const instance = ctx.db.constructionInstance.id.find(args.shipId);
+  if (!instance || instance.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE)
+    fail("Game-owned construction instance required");
+  const { deck, socket } = prefabStorageSocket(ctx, instance, args.socketKey);
+  const plan = planSocketStock(
+    ctx,
+    instance,
+    deck,
+    socket,
+    definitionIds,
+    defs,
+    preset,
+  );
+  const summary = {
+    characterId: actor.id,
+    characterName: actor.name,
+    shipId: instance.id,
+    socketKey: socket.key,
+    fixtureKind: preset.policy.fixtureKind,
     placedObjectId: plan.placedObjectId,
     containerId: plan.root?.id ?? "",
     createdContainer: !plan.root,

@@ -27,7 +27,6 @@ import {
   eraseTiles,
   paintTiles,
   placeEdge,
-  checkFixture,
   checkLogicButton,
   fixtureCandidate,
   snapLogicWallPoint,
@@ -50,6 +49,7 @@ import {
   tileCandidate,
   type PlacementCheck,
 } from "./snapping";
+import { fixtureLayout } from "./scu-layout";
 import { sameEdge } from "./symmetry";
 
 type Doc = ShipPrefabDocumentV1;
@@ -372,27 +372,41 @@ export function storagePreview(
   tools: ToolState,
   p: Pt,
 ) {
-  const candidate = fixtureCandidate(
-    p,
-    tools.fixtureDesign ?? "shipyard.equipment.wall-locker",
-    tools.facing,
-  );
+  const design = tools.fixtureDesign ?? "shipyard.equipment.wall-locker";
+  const layout = tools.fixtureLayout;
+  const stamp =
+    layout && layout !== "Fine"
+      ? fixtureLayout(design, tools.facing, layout, p)
+      : undefined;
+  const fixtures = stamp?.fixtures ?? [
+    fixtureCandidate(p, design, tools.facing),
+  ];
+  // Build the whole edit on immutable intermediate documents. Checking each
+  // new fixture against the preceding ones also catches shared capacity limits.
+  let command: CommandResult = { doc };
+  for (const fixture of fixtures) {
+    command = addFixture(command.doc, fixture, catalog);
+    if (command.error) {
+      command = { doc, error: command.error };
+      break;
+    }
+  }
   return {
-    candidate,
-    check: checkFixture(doc, { id: "ghost", ...candidate }, catalog),
+    candidate: fixtures[0],
+    stamp,
+    command,
+    check: { ok: !command.error, reason: command.error },
   };
 }
 
-/** Storage tool: click the floor to place a wall locker or crate (R turns the side it opens to). */
+/** One stamp is one undo step. Individual pieces stay selectable and editable. */
 export function storagePlace(
   doc: Doc,
   catalog: PrefabComponentCatalog,
   tools: ToolState,
   p: Pt,
 ): CommandResult {
-  const { candidate, check } = storagePreview(doc, catalog, tools, p);
-  if (!check.ok) return { doc, error: check.reason };
-  return addFixture(doc, candidate, catalog);
+  return storagePreview(doc, catalog, tools, p).command;
 }
 
 // ------------------------------------------------------------------ ship logic: wall buttons

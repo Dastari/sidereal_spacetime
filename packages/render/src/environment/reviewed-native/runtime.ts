@@ -47,7 +47,7 @@ export async function createReviewedPlanetRuntime(
 ) {
   const { worker, descriptor, recipe, bodyId, signal } = options;
   if (!bodyId) throw new Error("Reviewed planet requires a body identity");
-  const registration = await worker.registerReviewed(descriptor);
+  const registration = await worker.registerReviewed(descriptor, signal);
   let released = false;
   const release = () => {
     if (!released) {
@@ -157,6 +157,19 @@ export async function createReviewedPlanetRuntime(
       }
       return result;
     };
+    const syncLights = () => {
+      if (disposed || !lights || lights.disposed) return;
+      lights.replaceMeshes(
+        root
+          .getChildMeshes()
+          .filter(
+            (m) =>
+              !m.isDisposed() &&
+              m.material instanceof PBRMaterial &&
+              !m.metadata?.planetWeather,
+          ),
+      );
+    };
     const upload = async (
       node: TransformNode,
       result: ReviewedBuildResult,
@@ -189,15 +202,7 @@ export async function createReviewedPlanetRuntime(
               partId: `${bodyId}:${recipe.seed}:${range.partId}`,
             })),
           };
-          lights?.replaceMeshes(
-            root
-              .getChildMeshes()
-              .filter(
-                (m) =>
-                  m.material instanceof PBRMaterial &&
-                  !m.metadata?.planetWeather,
-              ),
-          );
+          syncLights();
           await lifetime.yieldFrame(nextFrame);
           await lifetime.wait(prepare(mesh));
         }
@@ -287,7 +292,10 @@ export async function createReviewedPlanetRuntime(
         await upload(node, result, lod);
         return { root: node };
       },
-      (value) => value.root.dispose(false, false),
+      (value) => {
+        value.root.dispose(false, false);
+        syncLights();
+      },
     );
     return {
       root,

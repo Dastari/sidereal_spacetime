@@ -9,9 +9,13 @@ import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
+  pointToPolygonDistance,
   projectCargoFootprintToShipLocal,
+  verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
+import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
@@ -20,13 +24,24 @@ import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
 
 function nearestClearCargoApproach(
   frame: DeckCollisionFrame,
-  approachesM: readonly (readonly [number, number])[],
+  projected: {
+    readonly centreM: readonly [number, number];
+    readonly polygonM: readonly (readonly [number, number])[];
+    readonly approachesM: readonly (readonly [number, number])[];
+  },
   actorPos: readonly [number, number],
   supportHeightM: number,
+  disjointObstacleIds: readonly string[],
 ): readonly [number, number, number] | undefined {
+  if (
+    pointToPolygonDistance(actorPos, projected.polygonM) >
+    SCOPED_INVENTORY_LIMITS.reachM + 1e-6
+  ) {
+    return undefined;
+  }
   let best: readonly [number, number, number] | undefined;
   let bestDist = Infinity;
-  for (const [ax, ay] of approachesM) {
+  for (const [ax, ay] of projected.approachesM) {
     if (
       !canOccupyDeck(
         frame,
@@ -35,9 +50,19 @@ function nearestClearCargoApproach(
       )
     )
       continue;
+    if (
+      !hasClearCargoApproachToFootprint(
+        frame,
+        [ax, ay],
+        projected.centreM,
+        disjointObstacleIds,
+      )
+    )
+      continue;
     if (!hasClearDeckSightline(frame, [actorPos[0], actorPos[1]], [ax, ay]))
       continue;
     const dist = Math.hypot(actorPos[0] - ax, actorPos[1] - ay);
+    if (dist > SCOPED_INVENTORY_LIMITS.reachM + 1e-6) continue;
     if (dist < bestDist) {
       bestDist = dist;
       best = [ax, ay, supportHeightM];
@@ -121,12 +146,27 @@ export function withCargoCarrierApproaches(
               (deck
                 ? deck.elevation + CARGO_STANDING_OFFSET_M
                 : cargoGeometry.frame.elevationM + CARGO_STANDING_OFFSET_M);
-            point = nearestClearCargoApproach(
-              cargoGeometry.frame,
-              projected.approachesM,
-              [actor.localX, actor.localY],
-              supportZ,
-            );
+            const existingOnDeck = [
+              ...(ctx.db.shipCargoContainer.by_ship?.filter(
+                cargoRow.shipId,
+              ) ?? [cargoRow]),
+            ].filter((c) => c.deckId === cargoRow.deckId);
+            const disjointIds = verticallyDisjointCargoObstacleIds({
+              containerId: cargoRow.id,
+              deckId: cargoRow.deckId,
+              baseZM: cargoRow.baseZM ?? 0,
+              heightM: spec.heightM,
+              existing: existingOnDeck,
+            });
+            point =
+              nearestClearCargoApproach(
+                cargoGeometry.frame,
+                projected,
+                [actor.localX, actor.localY],
+                supportZ,
+                disjointIds,
+              ) ??
+              ([projected.centreM[0], projected.centreM[1], supportZ] as const);
           }
         }
       }

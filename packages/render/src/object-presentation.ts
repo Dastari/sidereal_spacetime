@@ -21,7 +21,10 @@ export function createObjectPresentation(
   blocked: () => boolean,
   onSelect?: (placementId?: string) => void,
   /** Objects without meshes of their own (batched prefab ships): a geometric pick. */
-  fallbackPick?: (event: PointerEvent) => string | undefined,
+  fallbackPick?: (
+    event: PointerEvent,
+    maxDistance?: number,
+  ) => string | undefined,
 ) {
   let selected: string | undefined;
   let silhouette: ReturnType<typeof createSelectionSilhouette> | undefined;
@@ -51,7 +54,15 @@ export function createObjectPresentation(
     if (event.button !== 0 || blocked()) return;
     const rect = canvas.getBoundingClientRect();
     // Pick all visible geometry first: an opaque wall must block objects behind it.
-    const hit = scene.pick(event.clientX - rect.left, event.clientY - rect.top);
+    const engine = scene.getEngine();
+    const scaling = engine.getHardwareScalingLevel();
+    const x =
+        (event.clientX - rect.left) *
+        (rect.width ? (engine.getRenderWidth() * scaling) / rect.width : 1),
+      y =
+        (event.clientY - rect.top) *
+        (rect.height ? (engine.getRenderHeight() * scaling) / rect.height : 1);
+    const hit = scene.pick(x, y);
     const picked = hit?.pickedMesh;
     const candidate = picked
       ? (placementAtFace(picked, hit!.faceId) as string | undefined)
@@ -61,7 +72,31 @@ export function createObjectPresentation(
       ["floor", "roof", "wall", "superstructure", "decoration"].includes(
         picked?.metadata?.category,
       ) || /^(floor|roof|superstructure|bulkhead)-/.test(candidate ?? "");
-    const id = structural ? undefined : (candidate ?? fallbackPick?.(event));
+    const cargoId = picked?.metadata?.shipCargoIds?.[hit!.thinInstanceIndex] as
+      string | undefined;
+    let id: string | undefined;
+    if (cargoId && !structural) {
+      // A console's placement box includes air above its seat. Resolve
+      // occlusion against actual visible faces only on cargo clicks, keeping
+      // these large authored batches out of the per-frame pointer path.
+      let authored = false;
+      const foreground = scene.pick(x, y, (mesh) => {
+        if (
+          !mesh.metadata?.authoredStudy ||
+          !mesh.isVisible ||
+          mesh.visibility <= 0 ||
+          !mesh.isEnabled()
+        )
+          return false;
+        authored = true;
+        return true;
+      });
+      id = authored
+        ? foreground?.hit && foreground.distance < hit!.distance
+          ? fallbackPick?.(event, hit!.distance)
+          : "cargo:" + cargoId
+        : (fallbackPick?.(event, hit!.distance) ?? "cargo:" + cargoId);
+    } else if (!structural) id = candidate ?? fallbackPick?.(event);
     select(id);
     onSelect?.(id);
   };

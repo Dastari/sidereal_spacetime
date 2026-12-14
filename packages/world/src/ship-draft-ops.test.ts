@@ -473,3 +473,102 @@ test("applyShipDraftOperation rejects auto-decor fields, roof-blocked mounts and
     before,
   );
 });
+
+test("savePrefabDraft, applyShipDraftOperation(set_room_dressing) and publishBlueprint enforce CAS, idempotency, grants and zero furnishings", () => {
+  const f = fixture();
+  f.grant(f.alice, "draft.write");
+  f.grant(f.alice, "draft.read");
+  f.grant(f.alice, "blueprint.publish");
+
+  const initial = makeTwoDeckPrefab();
+  initial.rooms[0]!.dressingSeed = 11;
+  savePrefabDraft(f.a, {
+    workspaceId: "ws-ship",
+    draftId: "draft-dressing",
+    prefabJson: JSON.stringify(initial),
+    expectedRevision: 0n,
+    operationId: "op-dress-seed-save",
+  });
+
+  // Client-readable draft shape exposes rooms[].dressingSeed and zero furnishings.
+  const draft1 = JSON.parse(
+    ownDrafts(f.a).find((d: any) => d.id === "draft-dressing")!.documentJson,
+  );
+  expect(draft1.prefab.document.rooms[0].dressingSeed).toBe(11);
+  expect(draft1.prefab.furnishings).toBeUndefined();
+
+  // Unauthorized actor cannot mutate room dressing.
+  expect(() =>
+    applyShipDraftOperation(f.b, {
+      workspaceId: "ws-ship",
+      draftId: "draft-dressing",
+      operationJson: JSON.stringify({
+        kind: "set_room_dressing",
+        roomId: "bridge",
+        mode: "disabled",
+      }),
+      expectedRevision: 1n,
+      operationId: "op-dress-unauth",
+    }),
+  ).toThrow();
+
+  // Stale expectedRevision fails closed.
+  expect(() =>
+    applyShipDraftOperation(f.a, {
+      workspaceId: "ws-ship",
+      draftId: "draft-dressing",
+      operationJson: JSON.stringify({
+        kind: "set_room_dressing",
+        roomId: "bridge",
+        mode: "disabled",
+      }),
+      expectedRevision: 0n,
+      operationId: "op-dress-stale",
+    }),
+  ).toThrow(/revision/i);
+
+  // Authoritative set_room_dressing -> disabled (null), with replay idempotency.
+  applyShipDraftOperation(f.a, {
+    workspaceId: "ws-ship",
+    draftId: "draft-dressing",
+    operationJson: JSON.stringify({
+      kind: "set_room_dressing",
+      roomId: "bridge",
+      mode: "disabled",
+    }),
+    expectedRevision: 1n,
+    operationId: "op-dress-disable",
+  });
+  applyShipDraftOperation(f.a, {
+    workspaceId: "ws-ship",
+    draftId: "draft-dressing",
+    operationJson: JSON.stringify({
+      kind: "set_room_dressing",
+      roomId: "bridge",
+      mode: "disabled",
+    }),
+    expectedRevision: 1n,
+    operationId: "op-dress-disable",
+  });
+  expect(f.db.constructionDraft.id.find("draft-dressing").revision).toBe(2n);
+  const draft2 = JSON.parse(
+    ownDrafts(f.a).find((d: any) => d.id === "draft-dressing")!.documentJson,
+  );
+  expect(draft2.prefab.document.rooms[0].dressingSeed).toBeNull();
+  expect(draft2.prefab.furnishings).toBeUndefined();
+
+  // Publish preserves rooms[].dressingSeed in immutable blueprint canonical JSON.
+  publishBlueprint(f.a, {
+    workspaceId: "ws-ship",
+    draftId: "draft-dressing",
+    expectedRevision: 2n,
+    operationId: "op-dress-publish",
+  });
+  const bp = f.db.constructionBlueprint.rows.find(
+    (b: any) => b.draftId === "draft-dressing",
+  );
+  expect(bp).toBeDefined();
+  const bpDoc = JSON.parse(bp.canonical);
+  expect(bpDoc.prefab.document.rooms[0].dressingSeed).toBeNull();
+  expect(bpDoc.prefab.furnishings).toBeUndefined();
+});

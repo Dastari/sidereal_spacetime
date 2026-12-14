@@ -37,7 +37,9 @@ import {
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
+import { wallSockets } from "./ship-wall-sockets";
 import { dressShip, tileFrame, type KitPlacement } from "./ship-dresser";
+export { wallSockets };
 
 export type AuthoredTemplateMatrix = [number[], number[], number[], number[]];
 /** World-author plane; keep n.x*x+n.y*y+n.z*z+d >= 0. */
@@ -547,6 +549,26 @@ export function compileAuthoredTemplatePlan(
       inhabited =
         deckVolume(doc, v.deck)?.volume.id === v.id &&
         !!interior?.floors.length;
+    // A side volume's outer miter may project past the hull centreline,
+    // especially at an acute wing root. Terminate the return at the shared
+    // boundary so its shell cannot protrude into the occupied cabin.
+    const cabin =
+      !inhabited && interior?.floors.length
+        ? geoms.find(
+            (other) =>
+              other.volume.id === interior.volume &&
+              other.volume.deck === v.deck,
+          )?.outline
+        : undefined;
+    const boundaries = cabin
+      ? [cabin.outer, ...cabin.holes].flatMap((loop) =>
+          loop.map((a, i) => {
+            const b = loop[(i + 1) % loop.length];
+            const u = unit(a, b);
+            return { a, b, outside: plane([u[1], -u[0]], a) };
+          }),
+        )
+      : [];
     const deckOffset = v.deck * G.deck.pitchTexels * TEXEL;
     const zbase =
       Math.max(0, g.z[0] - (v.kind === "hull" ? G.tierRule.skirtTexels : 0)) *
@@ -914,6 +936,14 @@ export function compileAuthoredTemplatePlan(
               pb,
             ),
           ];
+          for (const { a: edgeA, b: edgeB, outside } of boundaries) {
+            const touches =
+              (s < EPS && onSegment(pa, edgeA, edgeB)) ||
+              (e > length - EPS && onSegment(pb, edgeA, edgeB));
+            if (!touches) continue;
+            const [nx, ny, , d] = outside;
+            if (nx * p[0] + ny * p[1] + d > EPS) clips.push(outside);
+          }
           const sample: Pt = [p[0] + u[1] * 0.02, p[1] - u[0] * 0.02];
           const extension = (other: Pt) => {
             const dot = Math.max(
@@ -1113,10 +1143,17 @@ export function compileAuthoredTemplatePlan(
     const offset = interior.deck * G.deck.pitchTexels * TEXEL,
       ft = G.deck.floorTopTexels * TEXEL + offset,
       cut = G.deck.interiorCutTexels * TEXEL + offset;
+    // Resolve all shared faces before cutting airlock leaf recesses. This
+    // gives the new connector the same clearance as the neighbouring panels.
+    const { spans, posts } = wallSockets(interior);
     for (let i = 0; i < interior.partitions.length; i++) {
       const w = interior.partitions[i],
         half = w.type === "wall.half",
         glazed = w.type === "wall.glazed" || w.type === "window";
+      const { start, end } = spans.get(w)!;
+      const u = unit(w.a, w.b);
+      const from: Pt = [w.a[0] + u[0] * start, w.a[1] + u[1] * start];
+      const to: Pt = [w.b[0] - u[0] * end, w.b[1] - u[1] * end];
       add({
         object: `deck${interior.deck}:wall${i}`,
         piece: glazed
@@ -1124,8 +1161,8 @@ export function compileAuthoredTemplatePlan(
           : `wall.straight.${variant(doc, "wall", ...w.a)}`,
         role: glazed ? "glass" : "wall",
         matrix: spanMatrix(
-          w.a,
-          w.b,
+          from,
+          to,
           ft,
           half ? Math.min(cut - ft, 1.1) : cut - ft,
           w.variant === "reinforced" ? 1.5 : 1,
@@ -1134,16 +1171,16 @@ export function compileAuthoredTemplatePlan(
         region: `interior:${interior.deck}`,
       });
     }
-    for (let i = 0; i < interior.posts.length; i++) {
-      const p = interior.posts[i];
+    const width = G.deck.partitionTexels * TEXEL;
+    for (const [key, p] of posts) {
       add({
-        object: `deck${interior.deck}:post${i}`,
+        object: `deck${interior.deck}:joint:${key}`,
         piece: "post.normal",
         role: "post",
         matrix: [
-          [1, 0, 0, p[0]],
-          [0, 1, 0, p[1]],
-          [0, 0, cut - ft, ft],
+          [p.w / width, 0, 0, p.x],
+          [0, p.d / width, 0, p.y],
+          [0, 0, p.height, ft],
           [0, 0, 0, 1],
         ],
         view: "deck",

@@ -1,0 +1,442 @@
+import { describe, expect, test, vi } from "vitest";
+import { Identity } from "spacetimedb";
+
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("./auth", () => ({
+  requireGame: (ctx: { live: boolean }) => {
+    if (!ctx.live) throw Error("Live game required");
+  },
+  canReadGame: (ctx: { live: boolean }) => ctx.live,
+}));
+
+import { SHIP_OPERATOR } from "./ship-operator";
+import { ensureCanonicalSystem } from "./shared-world";
+import "./prefab-ship-spawners";
+import { prefabShipSpawner } from "./ship-assign";
+import { onboardNewCharacter, setStarterPrefab } from "./ship-policy";
+import { ownAppearance, setCharacterAppearance } from "./appearance";
+import { createCrewCharacter } from "./character-creation";
+
+type Row = Record<string, any>;
+let fixtureSequence = 0;
+
+const PRIMARY: Record<string, string> = {
+  characterAppearance: "characterId",
+  characterCreationReceipt: "characterId",
+  characterUniformIssue: "characterId",
+  shipPowerInstallation: "shipId",
+  shipPowerState: "shipId",
+  shipGravityState: "shipId",
+  personalStarterReceipt: "owner",
+  shipSystemsState: "shipId",
+  shipSystemsDirty: "shipId",
+  objectLifecycle: "objectId",
+  lifecycleEvent: "eventId",
+  lifecycleCursor: "consumerId",
+  gameShipAccess: "shipId",
+  shipWorldMotion: "shipId",
+  bodyWorldMotion: "bodyId",
+  worldAdmission: "characterId",
+  constructionFlightBinding: "shipId",
+  constructionFlightCompiled: "shipId",
+  constructionFlightDirty: "shipId",
+  constructionFlightStation: "stationId",
+  constructionLocation: "characterId",
+  input: "characterId",
+  inventoryState: "characterId",
+  inventoryContainerScope: "containerId",
+  inventoryItemMembership: "itemId",
+  instanceInventoryBinding: "placedObjectId",
+  constructionInteractionBinding: "objectId",
+  constructionPilotSeat: "characterId",
+  shipZoneState: "shipId",
+  pilotLayoutReceipt: "shipId",
+  legacyBodyAlias: "legacyBodyId",
+  constructionStairWalk: "characterId",
+  constructionStairReservation: "stairId",
+  constructionTraversal: "characterId",
+  constructionTraversalReservation: "linkId",
+  couchSeat: "characterId",
+  constructionPassengerVisit: "characterId",
+  constructionFlightReview: "characterId",
+  constructionReviewOrigin: "characterId",
+  constructionCargoAssembly: "containerId",
+  constructionCargoPlacement: "containerId",
+  weaponEnergy: "itemId",
+  inventoryItemPin: "itemId",
+  combatActionPin: "characterId",
+  contentDefinition: "definitionRef",
+  contentDefinitionHead: "definitionKey",
+  shipOperatorOperation: "operationId",
+};
+
+const FIELD: Record<string, string> = {
+  by_owner: "owner",
+  by_system: "systemId",
+  by_ship: "shipId",
+  by_root: "rootContainerId",
+  by_deck: "deckId",
+  by_instance: "instanceId",
+  by_character: "characterId",
+  by_principal: "principal",
+  by_operation: "operationId",
+};
+
+function fixture() {
+  const tables = new Map<string, Row[]>();
+  const key = (v: unknown) =>
+    v && typeof (v as { toHexString?: () => string }).toHexString === "function"
+      ? (v as { toHexString: () => string }).toHexString()
+      : String(v);
+  const db = new Proxy({} as Record<string, any>, {
+    get(target, name: string) {
+      if (target[name]) return target[name];
+      const rows: Row[] = [];
+      tables.set(name, rows);
+      const pk = PRIMARY[name] ?? "id";
+      target[name] = new Proxy(
+        {
+          rows,
+          iter: () => rows.values(),
+          count: () => BigInt(rows.length),
+          delete: (row: Row) => {
+            const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
+            if (at < 0) return false;
+            rows.splice(at, 1);
+            return true;
+          },
+          insert: (row: Row) => {
+            if (rows.some((r) => key(r[pk]) === key(row[pk])))
+              throw Error("Duplicate row:" + name);
+            rows.push({ ...row });
+            return row;
+          },
+        },
+        {
+          get(t, index: string) {
+            if (index in t) return (t as any)[index];
+            const column = FIELD[index] ?? index;
+            return {
+              find: (value: unknown) =>
+                rows.find((r) => key(r[column]) === key(value)),
+              filter: (value: unknown) =>
+                rows.filter((r) => key(r[column]) === key(value)),
+              update: (row: Row) => {
+                const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
+                if (at < 0) throw Error("Missing row");
+                rows[at] = { ...row };
+              },
+              delete: (value: unknown) => {
+                const at = rows.findIndex((r) => key(r[column]) === key(value));
+                if (at >= 0) rows.splice(at, 1);
+              },
+            };
+          },
+        },
+      );
+      return target[name];
+    },
+  });
+  let sequence = 1 + ++fixtureSequence * 100000;
+  const raw = {
+    db,
+    sender: Identity.fromString("14".repeat(32)),
+    live: true,
+    timestamp: { microsSinceUnixEpoch: 123000000n },
+    newUuidV4: () => ({
+      toString: () =>
+        `66666666-6666-4666-8666-${(sequence++).toString(16).padStart(12, "0")}`,
+    }),
+  };
+  const ctx = raw as any;
+  const as = (hex: string) => {
+    raw.sender = Identity.fromString(hex);
+    return raw.sender;
+  };
+  const snapshot = () =>
+    JSON.stringify(
+      [...tables]
+        .filter(([, rows]) => rows.length)
+        .sort(([a], [b]) => a.localeCompare(b)),
+      (_, v) =>
+        typeof v === "bigint"
+          ? v.toString()
+          : v && typeof v.toHexString === "function"
+            ? v.toHexString()
+            : v,
+    );
+  ensureCanonicalSystem(db as never);
+  return { ctx, raw, db, tables, as, snapshot };
+}
+
+const OWNER_A = "14".repeat(32);
+const OWNER_B = "15".repeat(32);
+
+const VALID_LOOK = {
+  bodyStyle: "flight-suit",
+  bodyType: "female",
+  armor: "pilot",
+  helmet: "pilot",
+  suit: "#334455",
+  accent: "#D97B29",
+};
+
+describe("createCrewCharacter authority (#217)", () => {
+  test("atomically onboards a fresh account with default no-starter policy and appearance revision 1", () => {
+    const f = fixture();
+    f.as(OWNER_A);
+
+    createCrewCharacter(f.ctx, {
+      name: "  Nova Vance  ",
+      appearanceJson: JSON.stringify(VALID_LOOK),
+      operationId: "create-nova-1",
+    });
+
+    const characters = [...f.db.character.by_owner.filter(f.raw.sender)];
+    expect(characters).toHaveLength(1);
+    expect(characters[0]!.name).toBe("Nova Vance");
+    expect(characters[0]!.shipId).toBe("");
+    expect(characters[0]!.connected).toBe(true);
+    expect(f.db.ship.rows).toHaveLength(0);
+    // Personal kit is still server-authoritatively issued via onboardNewCharacter.
+    expect(f.db.inventoryItem.rows.length).toBeGreaterThan(0);
+
+    const view = ownAppearance(f.ctx);
+    expect(view).toHaveLength(1);
+    expect(view[0]!.characterId).toBe(characters[0]!.id);
+    expect(view[0]!.revision).toBe(1n);
+    expect(JSON.parse(view[0]!.appearanceJson)).toEqual({
+      accent: "#d97b29",
+      armor: "pilot",
+      bodyStyle: "flight-suit",
+      bodyType: "female",
+      helmet: "pilot",
+      suit: "#334455",
+    });
+  });
+
+  test("honors operator-configured starter prefab policy through onboardNewCharacter", () => {
+    const f = fixture();
+    const wren = prefabShipSpawner("fed.s.wren")!;
+    f.as(SHIP_OPERATOR);
+    setStarterPrefab(f.ctx, {
+      operationId: "policy-wren",
+      prefabId: wren.prefabId,
+      expectedCatalogRevision: wren.catalogRevision,
+      allowLegacy: false,
+    });
+
+    f.as(OWNER_A);
+    createCrewCharacter(f.ctx, {
+      name: "Captain Vega",
+      appearanceJson: JSON.stringify({
+        armor: "officer",
+        helmet: "captain",
+        suit: "#223344",
+      }),
+      operationId: "create-vega-1",
+    });
+
+    const actor = [...f.db.character.by_owner.filter(f.raw.sender)][0]!;
+    expect(actor.name).toBe("Captain Vega");
+    expect(actor.shipId).not.toBe("");
+    expect(f.db.ship.rows).toHaveLength(1);
+    const look = ownAppearance(f.ctx)[0]!;
+    expect(look.revision).toBe(1n);
+    expect(JSON.parse(look.appearanceJson)).toEqual({
+      armor: "officer",
+      helmet: "captain",
+      suit: "#223344",
+    });
+  });
+
+  test("rejects invalid appearance, invalid name, or invalid operationId with zero state mutations", () => {
+    const f = fixture();
+    f.as(OWNER_A);
+    const before = f.snapshot();
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: JSON.stringify({ helmet: "not-a-real-helmet" }),
+        operationId: "create-bad-enum",
+      }),
+    ).toThrow(/Unknown appearance choice/);
+    expect(f.snapshot()).toBe(before);
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: "{not-json",
+        operationId: "create-bad-json",
+      }),
+    ).toThrow(/Invalid appearance JSON/);
+    expect(f.snapshot()).toBe(before);
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: JSON.stringify({ suit: "red" }),
+        operationId: "create-bad-color",
+      }),
+    ).toThrow(/Unsupported appearance field or color/);
+    expect(f.snapshot()).toBe(before);
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "X",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "create-short-name",
+      }),
+    ).toThrow(/2 and 40 characters/);
+    expect(f.snapshot()).toBe(before);
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "bad op id with spaces",
+      }),
+    ).toThrow(/Invalid appearance operation ID/);
+    expect(f.snapshot()).toBe(before);
+  });
+
+  test("idempotent replay is a strict no-op and never overwrites later appearance edits or character state", () => {
+    const f = fixture();
+    f.as(OWNER_A);
+
+    createCrewCharacter(f.ctx, {
+      name: "Nova",
+      appearanceJson: JSON.stringify(VALID_LOOK),
+      operationId: "create-op-1",
+    });
+
+    // Player subsequently edits appearance to revision 2 and disconnects.
+    setCharacterAppearance(f.ctx, {
+      appearanceJson: JSON.stringify({
+        ...VALID_LOOK,
+        helmet: "recon",
+        suit: "#112233",
+      }),
+      expectedRevision: 1n,
+      operationId: "edit-op-2",
+    });
+    const actor = [...f.db.character.by_owner.filter(f.raw.sender)][0]!;
+    f.db.character.id.update({ ...actor, connected: false });
+    const afterEdit = f.snapshot();
+
+    // Replay with reordered keys and different hex case still matches canonically and mutates nothing.
+    createCrewCharacter(f.ctx, {
+      name: "  Nova  ",
+      appearanceJson: JSON.stringify({
+        accent: "#d97b29",
+        suit: "#334455",
+        helmet: "pilot",
+        armor: "pilot",
+        bodyType: "female",
+        bodyStyle: "flight-suit",
+      }),
+      operationId: "create-op-1",
+    });
+    expect(f.snapshot()).toBe(afterEdit);
+    expect(ownAppearance(f.ctx)[0]!.revision).toBe(2n);
+    expect(JSON.parse(ownAppearance(f.ctx)[0]!.appearanceJson).helmet).toBe(
+      "recon",
+    );
+
+    // Reusing the same operationId with a different name or look must fail without mutation.
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Different Name",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "create-op-1",
+      }),
+    ).toThrow(/Operation ID reused with a different request/);
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: JSON.stringify({ ...VALID_LOOK, armor: "heavy" }),
+        operationId: "create-op-1",
+      }),
+    ).toThrow(/Operation ID reused with a different request/);
+    expect(f.snapshot()).toBe(afterEdit);
+  });
+
+  test("never overwrites an existing character on concurrent entry race or fresh operationId", () => {
+    const f = fixture();
+    f.as(OWNER_A);
+
+    // Concurrent entry via enterLab/onboardNewCharacter creates a character at appearance revision 0.
+    const existingId = onboardNewCharacter(f.ctx, "Returning Pilot");
+    const afterEnterLab = f.snapshot();
+
+    // Even at revision 0, createCrewCharacter must refuse rather than overwrite appearance.
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Returning Pilot",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "race-op-1",
+      }),
+    ).toThrow(/Account already has a character/);
+    expect(f.snapshot()).toBe(afterEnterLab);
+    expect(ownAppearance(f.ctx)[0]!.revision).toBe(0n);
+
+    // Even if that character later uses setCharacterAppearance with the exact same operationId,
+    // createCrewCharacter must still distinguish creation receipts from edit receipts.
+    setCharacterAppearance(f.ctx, {
+      appearanceJson: JSON.stringify(VALID_LOOK),
+      expectedRevision: 0n,
+      operationId: "shared-op-id",
+    });
+    const afterManualEdit = f.snapshot();
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Returning Pilot",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "shared-op-id",
+      }),
+    ).toThrow(/Account already has a character/);
+    expect(f.snapshot()).toBe(afterManualEdit);
+
+    // Also verify a fresh second operationId after createCrewCharacter is rejected.
+    f.as(OWNER_B);
+    createCrewCharacter(f.ctx, {
+      name: "Second Crew",
+      appearanceJson: "{}",
+      operationId: "b-create-1",
+    });
+    const afterB = f.snapshot();
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Second Crew",
+        appearanceJson: JSON.stringify(VALID_LOOK),
+        operationId: "b-create-2",
+      }),
+    ).toThrow(/Account already has a character/);
+    expect(f.snapshot()).toBe(afterB);
+
+    // Simulate identity transfer (character.owner moved, character.id preserved):
+    // new owner retains appearance and creation receipt and cannot overwrite via createCrewCharacter.
+    const transferredOwner = Identity.fromString("16".repeat(32));
+    const existingActor = f.db.character.id.find(existingId)!;
+    f.db.character.id.update({ ...existingActor, owner: transferredOwner });
+    f.as("16".repeat(32));
+    expect(ownAppearance(f.ctx)[0]!.characterId).toBe(existingId);
+    expect(ownAppearance(f.ctx)[0]!.revision).toBe(1n);
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Overwrite Attempt",
+        appearanceJson: "{}",
+        operationId: "post-transfer-op",
+      }),
+    ).toThrow(/Account already has a character/);
+  });
+});

@@ -13,8 +13,8 @@ import {
 export default {
   containerId: __t.string(),
   deckId: __t.string(),
-  x: __t.i32(),
-  y: __t.i32(),
+  x: __t.f64(),
+  y: __t.f64(),
   quarterTurns: __t.u8(),
   expectedRevision: __t.u64(),
   operationId: __t.string(),

@@ -35,12 +35,37 @@ export interface PrefabIssueStock {
 export const WREN_SUIT_LOCKER_SOCKET = "hold/shipyard.equipment.wall-locker";
 
 /**
- * Wren revision 9 (2026-09-30, S4-2 prerequisite): r8 plus a small black-start battery in the
- * engine room. The catalogue stays at @4; battery mass changes the flight definition hash.
- * New ships retain r8's EVA suit issue-stock; operator upgrades preserve inventory and add the
- * battery mount. Battery contents and runtime startup/debit land in the subsequent S4-2 PR.
+ * Wren revision 10 (#242): flat walkable modular bridge deck without sloped bow bands, using the
+ * wraparound `canopy-bow` outline grammar matching Crest. Opens eight full forward floor cells,
+ * advances the helm console to `[9.5, 3]` (station `[10, 3.5]`, occupying the derived pilot-seat
+ * slot with no duplicate chair), and keeps the forward bow `command-console`, port `bridge-bank`,
+ * ship logic, and existing cargo placements clear. Existing r9 instances stay pinned until an
+ * explicit `operator_upgrade_prefab_ship` upgrade.
  */
 export const FED_WREN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.wren",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "e46c6f084df45ebb18dd9f734a0784a95392ee9833db6d4a0f96c65800126c71",
+  flightDefinitionSha256:
+    "8d0678f0d6dc34db2e13964028d4803dc7b753b577254c8be127ad9480c38d9b",
+  description: "Wren (Federation courier, size S, prefab r10)",
+  issueStock: [
+    {
+      socketKey: WREN_SUIT_LOCKER_SOCKET,
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+};
+
+/**
+ * Wren revision 9 (2026-09-30, S4-2 prerequisite): r8 plus a small black-start battery in the
+ * engine room, retaining the legacy sloped bow profile. Frozen in
+ * `fixtures/fed-s-wren-r9.prefab.json`; existing r9 instances keep these pins until
+ * `operator_upgrade_prefab_ship` moves them to r10 (`FED_WREN_PIN`).
+ */
+export const FED_WREN_R9_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.wren",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
@@ -242,4 +267,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   FED_WREN_R6_PIN,
   FED_WREN_R7_PIN,
   FED_WREN_R8_PIN,
+  FED_WREN_R9_PIN,
 ];
