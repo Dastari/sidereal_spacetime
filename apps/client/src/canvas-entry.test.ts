@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { EntryState } from "@sidereal/canvas-ui/entry";
+import type { EntryState, EntryActions } from "@sidereal/canvas-ui/entry";
 import { startCanvasClient } from "./canvas-entry";
 
 const harness = vi.hoisted(() => ({
+  previewDraft: undefined as EntryActions["previewDraft"],
+  draft: { hair: "#123456" },
   receive: undefined as undefined | ((p: { state: EntryState }) => void),
   portrait: undefined as
     undefined | (() => { failed: boolean; view?: unknown }),
@@ -34,11 +36,16 @@ vi.mock("@sidereal/canvas-ui/entry", () => ({
   createCanvasEntryUI: (
     _canvas: unknown,
     _read: unknown,
-    _actions: unknown,
+    actions: EntryActions,
     portrait: typeof harness.portrait,
   ) => {
     harness.portrait = portrait;
-    return { invalidate: vi.fn(), dispose: vi.fn() };
+    harness.previewDraft = actions.previewDraft;
+    return {
+      invalidate: vi.fn(),
+      dispose: vi.fn(),
+      getDraft: () => harness.draft,
+    };
   },
 }));
 afterEach(() => {
@@ -47,7 +54,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("uses the most recent gear during renderer import and restarts the deadline for a later swap", async () => {
+async function setup() {
+  harness.receive = undefined;
   vi.useFakeTimers();
   vi.stubGlobal("document", {
     createElement: () => ({ style: {}, remove: vi.fn() }),
@@ -61,8 +69,65 @@ it("uses the most recent gear during renderer import and restarts the deadline f
   const client = startCanvasClient({
     appendChild: vi.fn(),
   } as unknown as HTMLElement);
+  await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+  return client;
+}
+
+it("shows the latest draft without gear, then replaces the preview with the server loadout", async () => {
+  const client = await setup();
   try {
-    await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+    harness.receive!({
+      state: { kind: "character", pending: false, error: "" },
+    });
+    harness.draft.hair = "#9347ff";
+    harness.previewDraft!();
+    await vi.waitFor(() =>
+      expect(harness.preview.setAppearance).toHaveBeenCalledWith(
+        "engineer",
+        expect.objectContaining({
+          hair: "#9347ff",
+          civilianBase: true,
+          weapon: "none",
+          equippedComponents: {},
+          backpack: false,
+        }),
+      ),
+    );
+    harness.draft.hair = "#ffd111";
+    harness.previewDraft!();
+    expect(harness.preview.setAppearance).toHaveBeenLastCalledWith(
+      "engineer",
+      expect.objectContaining({ hair: "#ffd111" }),
+    );
+    harness.receive!({
+      state: {
+        kind: "character",
+        pending: false,
+        error: "",
+        character: {
+          id: "server",
+          name: "Vale",
+          shipName: "Wren",
+          equipment: [],
+          appearance: { backpack: true },
+        },
+      },
+    });
+    expect(harness.preview.dispose).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(harness.preview.setAppearance).toHaveBeenLastCalledWith(
+        "engineer",
+        { backpack: true },
+      ),
+    );
+  } finally {
+    client.dispose();
+  }
+});
+
+it("uses the most recent gear during renderer import and restarts the deadline for a later swap", async () => {
+  const client = await setup();
+  try {
     const change = (backpack: boolean) =>
       harness.receive!({
         state: {

@@ -158,6 +158,7 @@ function buildCharacterPreview(
   let previousFrame = -Infinity,
     previousReducedMotion: boolean | undefined;
   let aspect = 360 / 560,
+    closeUp = false,
     baseHalfHeight = 1.4,
     framedWidth = 0,
     framedHeight = 0,
@@ -263,8 +264,8 @@ function buildCharacterPreview(
     framingDirty = false;
   }
   function frameEquipment() {
-    let halfHeight = baseHalfHeight;
-    if (gear) {
+    let halfHeight = closeUp ? Math.max(0.57, 0.67 / aspect) : baseHalfHeight;
+    if (gear && !closeUp) {
       const view = camera.getViewMatrix();
       for (const mesh of gear.root.getChildMeshes()) {
         if (!mesh.isEnabled() || !mesh.getTotalVertices()) continue;
@@ -361,6 +362,14 @@ function buildCharacterPreview(
       appearance = { ...next };
       appearanceJson = nextJson;
       applyAppearance();
+    },
+    focusFace(enabled: boolean) {
+      if (disposed || closeUp === enabled) return;
+      closeUp = enabled;
+      camera.target.y = enabled ? 1.32 : 0.84;
+      camera.beta = enabled ? 1.49 : 1.31;
+      frameEquipment();
+      dirty = true;
     },
     setRotation(radians: number) {
       if (disposed || !Number.isFinite(radians)) return;

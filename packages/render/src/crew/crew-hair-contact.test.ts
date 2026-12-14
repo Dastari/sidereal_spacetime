@@ -20,28 +20,30 @@ const bytes = (url: string) =>
     ),
   );
 
-it("drapes the animated ponytail outside light packs and restores its exact loose cut after gear swaps", async () => {
-  const engine = new NullEngine();
-  engine.getDeltaTime = () => 16;
-  const scene = new Scene(engine);
-  scene.useConstantAnimationDeltaTime = true;
-  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
-  const crew = await createVoxelCrewVisual(
-    scene,
-    new TransformNode("deck", scene),
-    bytes(crewStudyUrl(CREW_STUDY.body.file)),
-    {
-      faceAtlas: false,
-      studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
-    },
-  );
-  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
-  vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
-  try {
-    for (const [hairStyle, back] of [
-      ["hair.long_ponytail", "medic-back"],
-      ["hair.high_ponytail", "pilot-back"],
-    ] as const) {
+it.each([
+  ["hair.long_ponytail", "medic-back"],
+  ["hair.high_ponytail", "pilot-back"],
+  ["groom.high_ponytail", "engineer-back"],
+] as const)(
+  "drapes %s outside %s during motion and restores its exact loose cut after gear swaps",
+  async (hairStyle, back) => {
+    const engine = new NullEngine();
+    engine.getDeltaTime = () => 16;
+    const scene = new Scene(engine);
+    scene.useConstantAnimationDeltaTime = true;
+    scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+    const crew = await createVoxelCrewVisual(
+      scene,
+      new TransformNode("deck", scene),
+      bytes(crewStudyUrl(CREW_STUDY.body.file)),
+      {
+        faceAtlas: false,
+        studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
+      },
+    );
+    const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+    vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
+    try {
       const wear = async (equippedComponents: Record<string, string>) => {
         outfit.apply({ bodyType: "female", hairStyle, equippedComponents });
         await vi.waitFor(() => expect(outfit.pending).toBe(0), {
@@ -95,6 +97,13 @@ it("drapes the animated ponytail outside light packs and restores its exact loos
               point,
             );
             if (mesh === hair) {
+              // The field pack's full box includes empty space at the nape.
+              // Check the sculpted tail, excluding the scalp and side locks.
+              if (
+                hairStyle === "groom.high_ponytail" &&
+                loose[i + 2] <= 10 / 32
+              )
+                continue;
               if (
                 point.x > lo.x &&
                 point.x < hi.x &&
@@ -118,12 +127,12 @@ it("drapes the animated ponytail outside light packs and restores its exact loos
       await wear({});
       expect(positions()).toEqual(loose);
       expect(normals()).toEqual(light);
+    } finally {
+      vi.unstubAllGlobals();
+      outfit.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
     }
-  } finally {
-    vi.unstubAllGlobals();
-    outfit.dispose();
-    crew.dispose();
-    scene.dispose();
-    engine.dispose();
-  }
-});
+  },
+);

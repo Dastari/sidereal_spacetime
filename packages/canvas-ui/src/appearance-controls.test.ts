@@ -11,6 +11,7 @@ import {
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import {
+  createAppearancePicker,
   drawAppearanceControls,
   appearanceControlsHeight,
   HAIR_COLORS,
@@ -219,3 +220,53 @@ test.each(["skin", "hair", "eyes"] as const)(
     expect(edit().value).toBe(f.appearance()[role]);
   },
 );
+
+test("creator tabs keep a local personal draft, wrap styles and disable submissions during save", () => {
+  const f = fixture(264);
+  f.ui.invalidate = vi.fn();
+  const picker = createAppearancePicker("sample");
+  const draw = (disabled = false) => {
+    f.ui.hits = [];
+    picker.draw(
+      f.ui,
+      { ...f.rect, h: 177 },
+      f.appearance(),
+      f.change,
+      disabled,
+    );
+    for (const { rect } of f.ui.hits) {
+      expect(rect.x + rect.w).toBeLessThanOrEqual(284.01);
+      expect(rect.y + rect.h).toBeLessThanOrEqual(207.01);
+    }
+  };
+  draw();
+  f.click("sample-bodyType-next");
+  draw();
+  expect(resolveCrewAppearance(f.appearance()).faceVariant).toEqual(
+    "f_classic",
+  );
+  f.click("sample-tab-eyes");
+  draw();
+  expect(picker.closeUp).toBe(true);
+  f.click("sample-expression-prev");
+  f.click("sample-eyes-3");
+  f.click("sample-tab-hair");
+  draw();
+  for (let i = 0; i < 3; i++) {
+    f.click("sample-hairStyle-prev");
+    draw();
+  }
+  f.click("sample-hair-31");
+  draw();
+  f.click("sample-hair-reset");
+  expect(JSON.parse(JSON.stringify(f.appearance()))).toEqual({
+    bodyType: "female",
+    expression: "determined",
+    eyes: "#8c823f",
+    hairStyle: "groom.twin_tails",
+  });
+  draw(true);
+  expect(f.ui.hits.every((h) => h.disabled)).toBe(true);
+  picker.reset();
+  expect(picker.closeUp).toBe(false);
+});

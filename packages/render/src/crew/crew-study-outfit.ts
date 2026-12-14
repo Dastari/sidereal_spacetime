@@ -70,6 +70,10 @@ export function createStudyCrewOutfit(
   let hairState = "stand";
   let seated = false;
   let faceKey = "";
+  // Edits to marks, expression and colour share the current face sheets.
+  let sheets:
+    | { variant: string; pending: ReturnType<typeof loadCrewFaceAtlas> }
+    | undefined;
   let faceGeneration = 0;
   const wanted = new Map<string, string>();
   const generations = new Map<string, number>();
@@ -285,7 +289,7 @@ export function createStudyCrewOutfit(
           fitHair:
             slot === "hair" &&
             (request.mode === "full" || request.mode === "cap")
-              ? fitStudyHair(meshes, request.id)
+              ? fitStudyHair(meshes, request.id, request.mode)
               : undefined,
           recolor() {
             const palette = garmentPalette(request.id);
@@ -455,23 +459,39 @@ export function createStudyCrewOutfit(
     if (options.face !== false) {
       const variant = look.faceVariant;
       const key = JSON.stringify([
+        look.bodyType,
         variant,
         look.skin,
         look.hair,
         look.eyes,
         look.faceAge,
         look.faceDetail,
+        look.expression,
       ]);
       if (key !== faceKey) {
         faceKey = key;
         const generation = ++faceGeneration;
         const face = CREW_STUDY.face[variant];
         pending++;
-        void loadCrewFaceAtlas(crewStudyUrl(face.json), crewStudyUrl(face.png))
+        if (sheets?.variant !== variant) {
+          sheets = {
+            variant,
+            pending: loadCrewFaceAtlas(
+              crewStudyUrl(face.json),
+              crewStudyUrl(face.png),
+            ),
+          };
+        }
+        void sheets.pending
           .then(({ atlas, image }) => {
             if (disposed || generation !== faceGeneration) return;
+            // Full and low scalp meshes share a face material per body.
+            // A saved face shape is independent of the head it sits on.
             const material = crew.root
               .getChildMeshes()
+              .filter((mesh) =>
+                mesh.name.startsWith("GEO-crew-head-" + look.bodyType),
+              )
               .map((mesh) => mesh.material)
               .find(
                 (m): m is PBRMaterial =>
@@ -484,8 +504,12 @@ export function createStudyCrewOutfit(
                 image,
                 {
                   ...state,
-                  detail:
-                    look.faceDetail === "scar" ? "scars" : look.faceDetail,
+                  // Authored reactions still take precedence over the resting look.
+                  expression:
+                    !state.expression || state.expression === "neutral"
+                      ? look.expression
+                      : state.expression,
+                  detail: look.faceDetail,
                   age:
                     look.faceAge === "mature"
                       ? "lines"
@@ -500,8 +524,15 @@ export function createStudyCrewOutfit(
                 },
               ),
             );
+            // A reduced-motion portrait may already be asleep by this point.
+            options.onChange?.();
           })
-          .catch((error) => console.warn("Crew study face unavailable", error))
+          .catch((error) => {
+            if (disposed || generation !== faceGeneration) return;
+            faceKey = "";
+            sheets = undefined;
+            console.warn("Crew study face unavailable", error);
+          })
           .finally(() => {
             pending--;
           });

@@ -158,7 +158,7 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   enter: () => void;
-  create: (name: string) => Promise<void>;
+  create: (name: string, draft: CrewAppearance) => Promise<void>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
 };
@@ -2864,7 +2864,7 @@ export default function App({
         setEnteredWorld(true);
         requestAnimationFrame(() => canvas.current?.focus());
       },
-      create: async (name) => {
+      create: async (name, draft) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready || actionPending.current)
           return;
@@ -2872,7 +2872,11 @@ export default function App({
         setPending(true);
         setError("");
         try {
-          await current.reducers.enterLab({ name });
+          await current.reducers.createCrewCharacter({
+            name,
+            appearanceJson: JSON.stringify(draft),
+            operationId: createOperationId(),
+          });
         } catch (error) {
           setError(String(error));
         } finally {

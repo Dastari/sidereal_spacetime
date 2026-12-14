@@ -1,3 +1,5 @@
+import { createAppearancePicker } from "./appearance-controls";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { drawInventoryIcon } from "./inventory";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
@@ -50,7 +52,8 @@ export type EntryActions = {
   signOut: () => void;
   development: () => void;
   enter: () => void;
-  create: (name: string) => void;
+  create: (name: string, draft: CrewAppearance) => void;
+  previewDraft?: () => void;
   retry: () => void;
   retryPreview: () => void;
 };
@@ -60,6 +63,7 @@ export type EntryPortrait = {
   resize: (w: number, h: number) => void;
   needsRender: boolean;
   presentationStatus: string;
+  focusFace?: (enabled: boolean) => void;
   rotate?: (delta: number) => void;
 };
 const phases: Record<string, string> = {
@@ -89,7 +93,13 @@ export function createCanvasEntryUI(
     gallery.open();
   let detailsScroll = 0,
     detailsLimit = 0;
-  let creationError = "";
+  const picker = createAppearancePicker("create");
+  let draft: CrewAppearance = {};
+  const resetDraft = () => {
+    name = "";
+    draft = {};
+    picker.reset();
+  };
   let detailRect: Rect | undefined;
   ui.scroll = (delta, x, y) => {
     if (actions.readService?.()?.scroll(delta, x, y)) {
@@ -135,6 +145,11 @@ export function createCanvasEntryUI(
     const state = read();
     const w = ui.width,
       h = ui.height;
+    if (
+      state.kind === "sign-in" ||
+      (state.kind === "character" && state.character)
+    )
+      resetDraft();
     if (state.kind === "world") return;
     const ctx = ui.ctx;
     ctx.fillStyle = "#02091b";
@@ -329,110 +344,35 @@ export function createCanvasEntryUI(
             : Math.min(634, Math.max(512, 334 + 39 * actor.equipment.length)),
           maxHeight,
         )
-      : Math.min(
-          294 + (actions.account ? 48 : 0) + (state.error ? 36 : 0),
-          maxHeight,
-        );
-    const frameWidth = actor
-      ? Math.min(1000, w - 2 * margin)
-      : Math.min(450, w - 2 * margin);
+      : Math.min(narrow ? 756 : 564, maxHeight);
+    const frameWidth = Math.min(1000, w - 2 * margin);
     const r = {
-      x: actor ? (w - frameWidth) / 2 : margin,
+      x: (w - frameWidth) / 2,
       y: top + (maxHeight - fullHeight) * 0.45,
       w: frameWidth,
       h: fullHeight,
     };
-    if (!actor) {
-      ui.panel(r, true);
-      const x = r.x + pad,
-        inner = r.w - 2 * pad;
-      ui.text("Create character", x, r.y + pad, 29, palette.text, inner);
-      detailRect = {
-        x,
-        y: r.y + pad + 45,
-        w: inner,
-        h: Math.max(1, r.h - 2 * pad - 45),
-      };
-      const bottom = 171 + (actions.account ? 48 : 0) + (state.error ? 33 : 0);
-      detailsLimit = Math.max(0, bottom - detailRect.h);
-      if (state.error && state.error !== creationError)
-        detailsScroll = detailsLimit;
-      creationError = state.error;
-      detailsScroll = Math.min(detailsScroll, detailsLimit);
-      const clean = name.trim();
-      const invalid = clean.length < 2 || clean.length > 40;
-      const create = () => {
-        // Typing and Enter may both arrive before the next throttled repaint.
-        const value = name.trim();
-        if (!state.pending && value.length >= 2 && value.length <= 40)
-          actions.create(value);
-      };
-      ui.scrollRegion(detailRect, () => {
-        const y = r.y + pad + 45 - detailsScroll;
-        ui.text(
-          "Choose a name for your character.",
-          x,
-          y,
-          15,
-          palette.muted,
-          inner,
-        );
-        ui.text("Character name", x, y + 37, 14, palette.blue, inner - 60);
-        ui.text(
-          clean.length + " / 40",
-          x + inner - 49,
-          y + 37,
-          13,
-          palette.muted,
-          49,
-        );
-        ui.input(
-          "character-name",
-          "Character name",
-          name,
-          { x, y: y + 58, w: inner, h: 42 },
-          changeName,
-          40,
-          { disabled: state.pending, submit: create },
-        );
-        ui.button(
-          "create-character",
-          state.pending ? "Creating…" : "Create character",
-          { x, y: y + 117, w: inner, h: 44 },
-          create,
-          { variant: "primary", pending: state.pending, disabled: invalid },
-        );
-        if (actions.account)
-          ui.button(
-            "character-transfer",
-            "Character transfer",
-            { x, y: y + 171, w: inner, h: 36 },
-            actions.account,
-            { variant: "ghost", disabled: state.pending },
-          );
-        if (state.error)
-          ui.text(state.error, x, y + bottom - 24, 14, palette.red, inner);
-      });
-    } else {
-      creationError = "";
-      const compact = narrow && h > w;
-      const previewHeight = compact
+    const compact = narrow && h > w;
+    const previewHeight = compact
+      ? actor
         ? Math.max(90, Math.min(243, r.h * 0.38))
-        : r.h;
-      const area = {
-        x: r.x,
-        y: r.y,
-        w: compact ? r.w : r.w * 0.48 - 10,
-        h: previewHeight,
-      };
-      const profile = compact
-        ? {
-            x: r.x,
-            y: r.y + previewHeight + 10,
-            w: r.w,
-            h: r.h - previewHeight - 10,
-          }
-        : { x: r.x + r.w * 0.48 + 10, y: r.y, w: r.w * 0.52 - 10, h: r.h };
+        : Math.max(90, Math.min(235, r.h - 357))
+      : r.h;
+    const area = {
+      x: r.x,
+      y: r.y,
+      w: compact ? r.w : r.w * 0.48 - 10,
+      h: previewHeight,
+    };
+    const profile = compact
+      ? {
+          x: r.x,
+          y: r.y + previewHeight + 10,
+          w: r.w,
+          h: r.h - previewHeight - 10,
+        }
+      : { x: r.x + r.w * 0.48 + 10, y: r.y, w: r.w * 0.52 - 10, h: r.h };
+    const drawPortrait = () => {
       const portraitState = portrait();
       const preview = portraitState.view;
       let failed =
@@ -446,6 +386,7 @@ export function createCanvasEntryUI(
             portraitSize = key;
             lastPreview = preview;
           }
+          preview.focusFace?.(!actor && picker.closeUp);
           preview.render(performance.now() / 1000, true);
         } catch {
           failed = true;
@@ -495,6 +436,119 @@ export function createCanvasEntryUI(
           actions.retryPreview,
         );
       }
+    };
+    if (!actor) {
+      ui.panel(profile, true);
+      const tight = profile.h < 390;
+      const gutter = tight ? 10 : profile.h < 490 ? 15 : pad;
+      const x = profile.x + gutter,
+        inner = profile.w - gutter * 2;
+      const y = profile.y + gutter;
+      const clean = name.trim();
+      const create = () => {
+        // Typing and Enter may both arrive before the next throttled repaint.
+        const value = name.trim();
+        if (!state.pending && value.length >= 2 && value.length <= 40)
+          actions.create(value, draft);
+      };
+      const transferWidth = actions.account ? Math.min(116, inner * 0.36) : 0;
+      const heading = tight ? 0 : inner < 310 ? 21 : 27;
+      ui.text(
+        tight ? "Character name" : "Create character",
+        x,
+        y + 3,
+        tight ? 16 : heading,
+        palette.text,
+        inner - transferWidth - 5,
+      );
+      if (!tight) {
+        ui.text("Character name", x, y + 46, 15, palette.blue, inner - 60);
+        ui.text(
+          clean.length + " / 40",
+          x + inner - 50,
+          y + 46,
+          14,
+          palette.muted,
+          50,
+        );
+      }
+      const input = {
+        x,
+        y: y + (tight ? 28 : 68),
+        w: inner,
+        h: tight ? 31 : 39,
+      };
+      ui.input(
+        "character-name",
+        "Character name",
+        name,
+        input,
+        changeName,
+        40,
+        { disabled: state.pending, submit: create },
+      );
+      if (actions.account)
+        ui.button(
+          "character-transfer",
+          "Transfer",
+          {
+            x: x + inner - transferWidth,
+            y,
+            w: transferWidth,
+            h: tight ? 25 : 33,
+          },
+          actions.account,
+          {
+            variant: "ghost",
+            disabled: state.pending,
+            a11y: { label: "Character transfer" },
+          },
+        );
+      const bottom = profile.y + profile.h - gutter;
+      const actionHeight = tight ? 31 : 43;
+      const actionY = bottom - actionHeight - (state.error ? 24 : 0);
+      const gap = tight ? 6 : profile.h < 490 ? 12 : 22;
+      const start = input.y + input.h + gap;
+      detailRect = {
+        x,
+        y: start,
+        w: inner,
+        h: Math.max(1, actionY - start - Math.max(gap, 13)),
+      };
+      const pickerHeight = Math.max(173, detailRect.h);
+      detailsLimit = pickerHeight - detailRect.h;
+      detailsScroll = Math.min(detailsScroll, detailsLimit);
+      ui.scrollRegion(detailRect, () => {
+        picker.draw(
+          ui,
+          { x, y: start - detailsScroll, w: inner, h: pickerHeight },
+          draft,
+          (patch) => {
+            draft = { ...draft, ...patch };
+            actions.previewDraft?.();
+            ui.invalidate();
+          },
+          state.pending,
+        );
+      });
+      ui.button(
+        "create-character",
+        state.pending ? "Creating…" : "Create character",
+        { x, y: actionY, w: inner, h: actionHeight },
+        create,
+        {
+          variant: "primary",
+          pending: state.pending,
+          disabled: clean.length < 2 || clean.length > 40,
+        },
+      );
+      if (state.error)
+        ui.scrollRegion(profile, () =>
+          ui.text(state.error, x, bottom - 17, 14, palette.red, inner),
+        );
+      drawPortrait();
+    } else {
+      drawPortrait();
       ui.panel(profile, true);
       const x = profile.x + pad,
         inner = profile.w - pad * 2;
@@ -656,6 +710,7 @@ export function createCanvasEntryUI(
   ui.paint();
   return {
     invalidate: () => ui.invalidate(),
+    getDraft: () => draft,
     snapshot: () => ({
       state: read().kind,
       controls: ui.hits.map(({ id, label, rect, disabled }) => ({
