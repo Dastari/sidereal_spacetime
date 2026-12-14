@@ -1,10 +1,13 @@
 """Prepare one app's published runtime assets and explicitly public help only."""
 from pathlib import Path
 import argparse
+import filecmp
 import fnmatch
 import json
+import os
 import re
 import shutil
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 # Source -> public URL. Internal docs, ledgers and references are not public.
@@ -1405,23 +1408,133 @@ def _unpublished(relative: str) -> bool:
     )
 
 
-def _copy_published(runtime: Path, public_assets: Path, app: str = "dashboard") -> None:
+_TEMP_PREFIX = ".prepare-tmp-"
+_INLINE_COMPARE_BYTES = 65536
+
+
+def _collect_published_files(runtime: Path) -> dict[str, Path]:
+    desired: dict[str, Path] = {}
     for entry in PUBLISHED_RUNTIME:
         source = runtime / entry
-        target = public_assets / entry
         if source.is_file():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            desired[entry] = source
         elif source.is_dir():
-            def ignore(folder, names, _entry=entry, _source=source):
-                base = Path(folder).relative_to(runtime).as_posix()
-                return [
-                    n for n in names
-                    if _unpublished(f"{base}/{n}")
+            for folder, dirnames, filenames in os.walk(source):
+                folder_path = Path(folder)
+                base = folder_path.relative_to(runtime).as_posix()
+                dirnames[:] = [
+                    name for name in dirnames
+                    if not _unpublished(f"{base}/{name}")
                 ]
-            shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
+                for name in filenames:
+                    relative = f"{base}/{name}"
+                    if _unpublished(relative):
+                        continue
+                    desired[relative] = folder_path / name
         else:
             raise FileNotFoundError(f"Published runtime entry missing: {entry}")
+    return desired
+
+
+def _collect_directory_files(source_dir: Path) -> dict[str, Path]:
+    desired: dict[str, Path] = {}
+    if not source_dir.is_dir():
+        return desired
+    for folder, _dirnames, filenames in os.walk(source_dir):
+        folder_path = Path(folder)
+        for name in filenames:
+            file_path = folder_path / name
+            desired[file_path.relative_to(source_dir).as_posix()] = file_path
+    return desired
+
+
+def _same_file(source: Path, target: Path) -> bool:
+    if target.is_symlink() or not target.is_file():
+        return False
+    src_stat = source.stat()
+    dst_stat = target.stat()
+    if src_stat.st_size != dst_stat.st_size:
+        return False
+    if src_stat.st_size <= _INLINE_COMPARE_BYTES:
+        return source.read_bytes() == target.read_bytes()
+    if src_stat.st_mtime_ns == dst_stat.st_mtime_ns:
+        return True
+    return filecmp.cmp(source, target, shallow=False)
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _ensure_parent_dirs(target_root: Path, target: Path) -> None:
+    current = target_root
+    for part in target.relative_to(target_root).parts[:-1]:
+        current = current / part
+        if current.is_symlink() or current.is_file():
+            current.unlink()
+        current.mkdir(exist_ok=True)
+
+
+def _atomic_copy(source: Path, target_root: Path, target: Path) -> None:
+    _ensure_parent_dirs(target_root, target)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    fd, temp_name = tempfile.mkstemp(prefix=_TEMP_PREFIX, dir=target.parent)
+    os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        shutil.copy2(source, temp_path)
+        os.replace(temp_path, target)
+    except Exception:
+        if temp_path.exists() or temp_path.is_symlink():
+            temp_path.unlink()
+        raise
+
+
+def _sync_tree(target_root: Path, desired: dict[str, Path]) -> dict[str, int]:
+    """Synchronize `target_root` in place without deleting unchanged files or directories."""
+    stats = {"added": 0, "updated": 0, "removed": 0}
+    if not desired:
+        if target_root.exists() or target_root.is_symlink():
+            _remove_path(target_root)
+            stats["removed"] += 1
+        return stats
+    if target_root.is_symlink() or target_root.is_file():
+        target_root.unlink()
+    target_root.mkdir(parents=True, exist_ok=True)
+    for relative, source in desired.items():
+        target = target_root / relative
+        existed = target.is_file() and not target.is_symlink()
+        if existed and _same_file(source, target):
+            continue
+        _atomic_copy(source, target_root, target)
+        stats["updated" if existed else "added"] += 1
+    for folder, dirnames, filenames in os.walk(target_root, topdown=False):
+        folder_path = Path(folder)
+        for name in filenames:
+            file_path = folder_path / name
+            relative = file_path.relative_to(target_root).as_posix()
+            if relative not in desired or file_path.is_symlink():
+                file_path.unlink()
+                stats["removed"] += 1
+        for name in dirnames:
+            dir_path = folder_path / name
+            if dir_path.is_symlink():
+                dir_path.unlink()
+                stats["removed"] += 1
+            else:
+                try:
+                    dir_path.rmdir()
+                except OSError:
+                    pass
+    return stats
+
+
+def _copy_published(runtime: Path, public_assets: Path, app: str = "dashboard") -> dict[str, int]:
+    return _sync_tree(public_assets, _collect_published_files(runtime))
 
 
 def check_references(public_assets: Path) -> None:
@@ -1443,34 +1556,27 @@ def prepare(app: str, root: Path = ROOT) -> None:
     public.mkdir(parents=True, exist_ok=True)
     # Remove generated legacy copies, never repository source documents.
     # Clear the previous build too, until the independent app build replaces it.
-    for output in (public, root / "apps" / app / "dist"):
-        for name in ("docs", "reference", "help", "PIVOT.md"):
-            path = output / name
-            if path.is_symlink() or path.is_file():
-                path.unlink()
-            elif path.is_dir():
-                shutil.rmtree(path)
-    # Rebuild the published tree from scratch so withdrawn assets do not linger.
+    for name in ("docs", "reference", "PIVOT.md"):
+        _remove_path(public / name)
+    dist = root / "apps" / app / "dist"
+    for name in ("docs", "reference", "help", "PIVOT.md"):
+        _remove_path(dist / name)
+    # Sync published trees in place so an already running Vite dev server never
+    # loses directory watches or serves HTML fallback while assets are refreshed.
     public_assets = public / "assets"
-    if public_assets.is_symlink() or public_assets.is_file():
-        public_assets.unlink()
-    elif public_assets.is_dir():
-        shutil.rmtree(public_assets)
     _copy_published(root / "assets/runtime", public_assets, app)
     check_references(public_assets)
     for name in ("reviewed-planets", "reviewed-stars"):
         source = root / "assets/reviewed-celestials" / name
-        target = public / name
-        if target.is_symlink() or target.is_file():
-            target.unlink()
-        elif target.is_dir():
-            shutil.rmtree(target)
-        if source.is_dir():
-            shutil.copytree(source, target)
+        _sync_tree(public / name, _collect_directory_files(source))
+    help_desired: dict[str, Path] = {}
     for source, destination in PUBLIC_HELP[app].items():
-        target = public / destination
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / source, target)
+        rel = Path(destination)
+        if rel.parts and rel.parts[0] == "help":
+            help_desired[Path(*rel.parts[1:]).as_posix()] = root / source
+        else:
+            _atomic_copy(root / source, public, public / destination)
+    _sync_tree(public / "help", help_desired)
 
 
 if __name__ == "__main__":

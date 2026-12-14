@@ -190,6 +190,47 @@ class PrepareAppTests(unittest.TestCase):
             prepare("dashboard", root)
             check_references(root / "apps/dashboard/public/assets")
 
+    def test_repeat_prepare_syncs_in_place_without_replacing_unchanged_tree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            seed_runtime(root)
+            asteroid = root / "assets/runtime/voxels/asteroid.glb"
+            asteroid.parent.mkdir(parents=True, exist_ok=True)
+            asteroid.write_bytes(b"glTF\x02\x00\x00\x00" + b"A" * 1024)
+            withdrawn = root / "assets/runtime/voxels/withdrawn.glb"
+            withdrawn.write_bytes(b"glTF\x02\x00\x00\x00old")
+            updated = root / "assets/runtime/ui/manifest.json"
+            updated.parent.mkdir(parents=True, exist_ok=True)
+            updated.write_text('{"rev": 1}')
+
+            prepare("client", root)
+            public_assets = root / "apps/client/public/assets"
+            pub_asteroid = public_assets / "voxels/asteroid.glb"
+            pub_withdrawn = public_assets / "voxels/withdrawn.glb"
+            pub_updated = public_assets / "ui/manifest.json"
+            assets_ino_before = public_assets.stat().st_ino
+            voxels_ino_before = (public_assets / "voxels").stat().st_ino
+            asteroid_stat_before = pub_asteroid.stat()
+
+            # Stage a new helmet pack, a new icon sheet, a same-size JSON edit,
+            # a leftover temp file, and withdraw an obsolete asset.
+            write(root, "assets/runtime/crew/packs/helmet-r002.pack", "PACK-NEW")
+            write(root, "assets/runtime/ui/icons-r002.png", "PNG-NEW")
+            updated.write_text('{"rev": 2}')
+            withdrawn.unlink()
+            (public_assets / "voxels/.prepare-tmp-stale").write_text("leftover")
+
+            prepare("client", root)
+            self.assertEqual(public_assets.stat().st_ino, assets_ino_before)
+            self.assertEqual((public_assets / "voxels").stat().st_ino, voxels_ino_before)
+            self.assertEqual(pub_asteroid.stat().st_ino, asteroid_stat_before.st_ino)
+            self.assertEqual(pub_asteroid.stat().st_mtime_ns, asteroid_stat_before.st_mtime_ns)
+            self.assertEqual((public_assets / "crew/packs/helmet-r002.pack").read_text(), "PACK-NEW")
+            self.assertEqual((public_assets / "ui/icons-r002.png").read_text(), "PNG-NEW")
+            self.assertEqual(pub_updated.read_text(), '{"rev": 2}')
+            self.assertFalse(pub_withdrawn.exists())
+            self.assertFalse((public_assets / "voxels/.prepare-tmp-stale").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
