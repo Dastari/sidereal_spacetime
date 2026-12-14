@@ -36,10 +36,12 @@ export async function createFederationFleetAccessDoors(
   const specs = prefabDoorSpecs(doc, catalog);
   const airlocks = new Set(specs.filter((s) => s.airlock).map((s) => s.id));
   const placements = accessDoorPlacements(specs);
+  const inboardFinish = !options.exteriorOnly && !isFederationFleet(doc);
   const authored = await loadAuthoredAccessDoors(scene, root, placements, {
     pack: WAYFARER_ACCESS_DOORS,
     fetchBytes,
     instanceMeshes: options.exteriorOnly,
+    inboardFinish,
   });
   const fields = createDoorFields(
     scene,
@@ -63,6 +65,7 @@ export async function createFederationFleetAccessDoors(
   const backers: Material[] = [];
   for (const mesh of authored.meshes()) {
     if (
+      inboardFinish ||
       options.exteriorOnly ||
       mesh.metadata?.authoredAccessDoor?.part !== "frame" ||
       mesh.material?.name !== "access.navy"
@@ -86,13 +89,14 @@ export async function createFederationFleetAccessDoors(
       : null;
     for (const material of backers) material.clipPlane = plane;
   };
-  const cutawayObserver = options.exteriorOnly
+  const cutawayObserver = !backers.length
     ? null
     : scene.onBeforeRenderObservable.add(updateCutaway);
   return {
     setView(view: "deck" | "flight") {
       deck = !options.exteriorOnly && view === "deck";
-      updateCutaway();
+      authored.setInboardVisible(deck);
+      if (backers.length) updateCutaway();
       ordinary?.setView(view);
       authored.setEnabled(true);
     },

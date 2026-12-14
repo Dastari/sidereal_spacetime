@@ -68,6 +68,26 @@ describe("fleet native exterior doors", () => {
         fields: new Set(["airlock"]),
       };
       handle.setView("deck");
+      const finish = scene.getTransformNodeByName(
+        "access-door:airlock:leaf:inboard",
+      )!;
+      expect(finish.parent).toBe(leaf);
+      expect(finish.isEnabled()).toBe(true);
+      const toLeaf = leaf.computeWorldMatrix(true).clone().invert();
+      const depth = finish
+        .getChildMeshes()
+        .filter((m) => m.getTotalVertices())
+        .flatMap((m) => {
+          m.computeWorldMatrix(true);
+          return m
+            .getBoundingInfo()
+            .boundingBox.vectorsWorld.map(
+              (p) => Vector3.TransformCoordinates(p, toLeaf).z,
+            );
+        });
+      expect(Math.max(...depth)).toBeGreaterThan(0.38);
+      expect(Math.max(...depth)).toBeLessThan(0.395625);
+      expect(handle.meshes().every((m) => !m.material?.clipPlane)).toBe(true);
       expect(handle.doors().filter((d) => d.id === "airlock")).toMatchObject([
         { open: 0, airlock: true },
       ]);
@@ -86,6 +106,7 @@ describe("fleet native exterior doors", () => {
         { id: "airlock", open: 0.5, active: true, blocksBodies: false },
       ]);
       handle.setView("flight");
+      expect(finish.isEnabled()).toBe(false);
       handle.update(state);
       expect(leaf.isEnabled()).toBe(true);
       expect(leaf.position.x).toBeCloseTo(-1.225);

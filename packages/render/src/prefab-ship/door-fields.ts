@@ -67,7 +67,7 @@ export function createDoorFields(
     };
     const material = new StandardMaterial(`hull-field:${p.id}:cyan`, scene);
     material.disableLighting = true;
-    material.emissiveColor = new Color3(0.025, 0.36, 0.65);
+    material.emissiveColor = new Color3(0.025, 0.75, 1.4);
     material.alpha = 0;
     material.backFaceCulling = false;
     material.transparencyMode = Material.MATERIAL_ALPHABLEND;
@@ -110,8 +110,8 @@ export function createDoorFields(
         if (field.open === open) continue;
         field.open = open;
         field.root.setEnabled(open > 0.001);
-        field.material.alpha = 0.14 * open;
-        field.perimeter.alpha = 0.52 * open;
+        field.material.alpha = 0.42 * open;
+        field.perimeter.alpha = 0.9 * open;
       }
     },
     states: () =>
