@@ -83,3 +83,49 @@ it("shares one non-pickable effect per view, tracks machinery power and releases
     engine.dispose();
   }
 });
+
+it("splits only achieved main thrust over the exact authored outlets", async () => {
+  const { manifest } = await import("./orbital-kit");
+  const { mountExhaust } = await import("./orbital-exhaust");
+  const models = new Map(
+    manifest.pieces.map((p) => [p.id, { ...p, bytes: new Uint8Array() }]),
+  );
+  const mounted = authoredTemplatePropulsion(
+    dressShip(doc, { catalog }),
+    new Map(),
+    catalog,
+    models,
+  );
+  const nozzles = orbitalNozzles(doc, catalog, mounted, "flight");
+  expect(nozzles).toHaveLength(7);
+  for (const nozzle of nozzles) {
+    expect(nozzle.center.z).toBeCloseTo(
+      nozzle.id === "mount-main-c" ? 16.625 : 17.75,
+    );
+    expect(nozzle.outward.z).toBeCloseTo(1);
+  }
+  const map = mountExhaust(doc, catalog, mounted)!;
+  const triple = nozzles.filter((n) => n.id !== "mount-main-c")[0];
+  const jet = {
+    id: triple.id,
+    kind: "main" as const,
+    nozzleX: 0,
+    nozzleY: 0,
+    height: 0,
+    exhaustX: 0,
+    exhaustY: -1,
+    radius: 1,
+    throttle: 0.42,
+  };
+  expect(map([])).toEqual([]);
+  const jets = map([jet]);
+  expect(jets).toHaveLength(3);
+  expect(new Set(jets.map((j) => j.id)).size).toBe(3);
+  expect(jets.every((j) => j.throttle === jet.throttle)).toBe(true);
+  expect(jets.map((j) => [j.nozzleX, j.height, -j.nozzleY])).toEqual(
+    nozzles.filter((n) => n.id === jet.id).map((n) => n.center.asArray()),
+  );
+  expect(map([{ ...jet, kind: "reverser" }])).toEqual([
+    { ...jet, kind: "reverser" },
+  ]);
+});

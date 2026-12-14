@@ -387,7 +387,7 @@ describe("multi-size ship cargo containers (#186)", () => {
         expectedRevision: 2n,
         operationId: "place-overlap-1",
       }),
-    ).toThrow(/overlaps/);
+    ).toThrow(/full, level stackable support surface/);
 
     // Out-of-bounds placement rejected
     expect(() =>
@@ -510,7 +510,7 @@ describe("multi-size ship cargo containers (#186)", () => {
         expectedRevision: 2n,
         operationId: "move-overlap",
       }),
-    ).toThrow(/overlaps/);
+    ).toThrow(/full, level stackable support surface/);
 
     // Rotating in-place to 1x2 at (0,0) succeeds and keeps UUID + medkit intact
     moveCargoContainer(f.ctx, {
@@ -693,5 +693,296 @@ describe("multi-size ship cargo containers (#186)", () => {
         operationId: "stale-transfer",
       }),
     ).toThrow("Source container revision conflict");
+  });
+
+  it("enforces monotonic unified revision under pre-existing scope/cargo drift and bumps source item membership on split", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-small",
+      x: 0,
+      y: 0,
+      quarterTurns: 0,
+      label: "Drifted Crate",
+      expectedRevision: 1n,
+      operationId: "place-drifted",
+    });
+    const crate = f.db.shipCargoContainer.rows[0];
+    // Simulate pre-existing drift where inventoryContainerScope advanced ahead of shipCargoContainer.
+    f.db.inventoryContainerScope.containerId.update({
+      ...f.db.inventoryContainerScope.containerId.find(crate.id),
+      revision: 6n,
+    });
+    expect(
+      ownShipCargoContainers(f.ctx).find((c) => c.id === crate.id)?.revision,
+    ).toBe(6n);
+    // Stale expectedRevision=1n (old shipCargoContainer.revision) is refused on both move and transfer.
+    expect(() =>
+      moveCargoContainer(f.ctx, {
+        containerId: crate.id,
+        deckId: f.deckId,
+        x: 0,
+        y: 0,
+        quarterTurns: 1,
+        expectedRevision: 1n,
+        operationId: "move-stale-drift",
+      }),
+    ).toThrow("Cargo container revision conflict");
+    expect(() =>
+      transferBetweenContainers(f.ctx, {
+        itemId: "item-cells-1",
+        sourceContainerId: "pockets-owner",
+        destinationContainerId: crate.id,
+        quantity: 3,
+        x: -1,
+        y: -1,
+        rotated: false,
+        expectedSourceRevision: 1n,
+        expectedDestinationRevision: 1n,
+        operationId: "transfer-stale-drift",
+      }),
+    ).toThrow("Destination container revision conflict");
+
+    // Valid split at unified revision 6n advances BOTH rows to 7n and bumps source item membership revision.
+    const itemRevBefore = f.db.inventoryItemMembership.itemId.find(
+      "item-cells-1",
+    ).revision as bigint;
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-cells-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: crate.id,
+      quantity: 3,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 1n,
+      expectedDestinationRevision: 6n,
+      operationId: "transfer-heal-drift",
+    });
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(7n);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(crate.id).revision,
+    ).toBe(7n);
+    expect(
+      f.db.inventoryItemMembership.itemId.find("item-cells-1").revision,
+    ).toBe(itemRevBefore + 1n);
+
+    // Valid moveCargoContainer at 7n advances BOTH rows to 8n.
+    moveCargoContainer(f.ctx, {
+      containerId: crate.id,
+      deckId: f.deckId,
+      x: 0,
+      y: 0,
+      quarterTurns: 1,
+      expectedRevision: 7n,
+      operationId: "move-after-heal",
+    });
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(8n);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(crate.id).revision,
+    ).toBe(8n);
+  });
+
+  it("enforces half-metre snap, mixed-crate auto-stacking baseZM, framed sealed-fluid tanks, support locks, wall-locker exclusion, ceiling clearance, and stacked reachability (#225)", () => {
+    const f = makeFixture();
+    f.as(OWNER);
+
+    // Off-snap coordinate rejected.
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-quarter",
+        x: 0.25,
+        y: 0,
+        quarterTurns: 0,
+        label: "Bad Snap",
+        expectedRevision: 1n,
+        operationId: "p225-bad-snap",
+      }),
+    ).toThrow(/0\.5 m/);
+
+    // Place mixed floor supports at half-metre coordinates forming a complete 1x1 platform at z = 0.5 m:
+    // half crate (1x0.5x0.5) at (0.5, 0.5) + two quarter crates (0.5x0.5x0.5) at (0.5, 1.0) & (1.0, 1.0).
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-half",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      label: "Half Base",
+      expectedRevision: 1n,
+      operationId: "p225-half",
+    });
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-quarter",
+      x: 0.5,
+      y: 1.0,
+      quarterTurns: 0,
+      label: "Quarter Base A",
+      expectedRevision: 2n,
+      operationId: "p225-q1",
+    });
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-quarter",
+      x: 1.0,
+      y: 1.0,
+      quarterTurns: 0,
+      label: "Quarter Base B",
+      expectedRevision: 3n,
+      operationId: "p225-q2",
+    });
+
+    // Stack a small framed sealed fluid freight tank (1x1x1) atop the mixed level support -> server derives baseZM = 0.5.
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-tank-small",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      label: "Sealed Coolant Frame",
+      expectedRevision: 4n,
+      operationId: "p225-tank",
+    });
+
+    const projected = ownShipCargoContainers(f.ctx);
+    const halfRow = projected.find((c) => c.label === "Half Base")!;
+    const tankRow = projected.find((c) => c.label === "Sealed Coolant Frame")!;
+    expect(halfRow.x).toBe(0.5);
+    expect(halfRow.y).toBe(0.5);
+    expect(halfRow.baseZM).toBe(0);
+    expect(tankRow.x).toBe(0.5);
+    expect(tankRow.y).toBe(0.5);
+    expect(tankRow.baseZM).toBe(0.5);
+
+    // Framed tank is honest sealed fluid freight (standard grid container, not live fluid sim).
+    const tankBacking = f.db.inventoryContainer.id.find(tankRow.id);
+    expect(tankBacking.kind).toBe("grid");
+    expect(tankBacking.capacityLitres).toBe(0);
+    expect(tankBacking.amountLitres).toBe(0);
+    expect(tankBacking.liquidType).toBe("");
+
+    // Cannot move or rotate a supporting base crate while the tank rests on top of it.
+    expect(() =>
+      moveCargoContainer(f.ctx, {
+        containerId: halfRow.id,
+        deckId: f.deckId,
+        x: 3,
+        y: 0,
+        quarterTurns: 0,
+        expectedRevision: halfRow.revision,
+        operationId: "p225-move-support",
+      }),
+    ).toThrow(/stacked cargo above/);
+
+    // Ceiling check: stacking a 1.5 m tall crate atop the tank (top 1.5 m -> 3.0 m > 2.8125 m) is rejected.
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-crate-tall",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        label: "Too Tall",
+        expectedRevision: 5n,
+        operationId: "p225-ceiling-fail",
+      }),
+    ).toThrow(/ceiling/);
+
+    // Wall locker excluded: cannot stack a wall locker atop crates.
+    expect(() =>
+      placeCargoContainer(f.ctx, {
+        shipId: f.shipId,
+        deckId: f.deckId,
+        sizeClass: "cargo-locker-wall",
+        x: 0.5,
+        y: 0.5,
+        quarterTurns: 0,
+        label: "Illegal Stack Locker",
+        expectedRevision: 5n,
+        operationId: "p225-locker-stack",
+      }),
+    ).toThrow(/Wall lockers cannot stack/);
+
+    // Third tier flat crate (0.5 m) atop tank (top 1.5 m -> 2.0 m <= 2.8125 m) succeeds at baseZM = 1.5!
+    placeCargoContainer(f.ctx, {
+      shipId: f.shipId,
+      deckId: f.deckId,
+      sizeClass: "cargo-crate-flat",
+      x: 0.5,
+      y: 0.5,
+      quarterTurns: 0,
+      label: "Top Flat",
+      expectedRevision: 5n,
+      operationId: "p225-tier3",
+    });
+    const tier3 = ownShipCargoContainers(f.ctx).find(
+      (c) => c.label === "Top Flat",
+    )!;
+    expect(tier3.baseZM).toBe(1.5);
+
+    // Transfer items into the stacked tank works cleanly.
+    transferBetweenContainers(f.ctx, {
+      itemId: "item-cells-1",
+      sourceContainerId: "pockets-owner",
+      destinationContainerId: tankRow.id,
+      quantity: 2,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 1n,
+      expectedDestinationRevision: tankRow.revision,
+      operationId: "p225-transfer-stacked",
+    });
+
+    // Moving the upper tiers off unlocks moving the base half crate!
+    moveCargoContainer(f.ctx, {
+      containerId: tier3.id,
+      deckId: f.deckId,
+      x: 4,
+      y: 0,
+      quarterTurns: 0,
+      expectedRevision: tier3.revision,
+      operationId: "p225-unstack-tier3",
+    });
+    expect(f.db.shipCargoContainer.id.find(tier3.id).baseZM).toBe(0);
+    const updatedTank = ownShipCargoContainers(f.ctx).find(
+      (c) => c.id === tankRow.id,
+    )!;
+    moveCargoContainer(f.ctx, {
+      containerId: tankRow.id,
+      deckId: f.deckId,
+      x: 4,
+      y: 2,
+      quarterTurns: 0,
+      expectedRevision: updatedTank.revision,
+      operationId: "p225-unstack-tank",
+    });
+    expect(f.db.shipCargoContainer.id.find(tankRow.id).baseZM).toBe(0);
+
+    // Base half crate is now free to move!
+    moveCargoContainer(f.ctx, {
+      containerId: halfRow.id,
+      deckId: f.deckId,
+      x: 3,
+      y: 0,
+      quarterTurns: 1,
+      expectedRevision: halfRow.revision,
+      operationId: "p225-move-freed-base",
+    });
+    const movedBase = f.db.shipCargoContainer.id.find(halfRow.id);
+    expect(movedBase.x).toBe(3);
+    expect(movedBase.y).toBe(0);
+    expect(movedBase.baseZM).toBe(0);
+    expect(movedBase.quarterTurns).toBe(1);
   });
 });

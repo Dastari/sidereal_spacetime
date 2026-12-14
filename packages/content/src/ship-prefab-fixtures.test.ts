@@ -22,7 +22,7 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
     expect(
       PREFAB_SHIPS.filter((p) => p.fixtures).map((p) => [p.id, p.revision]),
     ).toEqual([
-      ["fed.s.wren", 9],
+      ["fed.s.wren", 10],
       ["fed.s.wren-fleet", 1],
       ["fed.s.petrel-fleet", 1],
       ["fed.m.wayfarer-fleet", 1],

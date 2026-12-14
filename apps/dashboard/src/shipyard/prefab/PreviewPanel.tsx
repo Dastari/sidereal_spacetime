@@ -33,7 +33,9 @@ import {
   projectDeck,
   topDeck,
 } from "./deck-draft";
-import { readOrbitalKit } from "./orbital-kit";
+import { readOrbitalKit } from "@sidereal/render/orbital-kit";
+import { RoomDressing } from "./RoomDressing";
+import { setRoomDressing, nextVariation } from "./room-dressing";
 import { OrbitalFinish } from "./orbital-finish";
 import { withPalette, type AtlasPalette } from "../../atlas/finishes";
 import {
@@ -42,6 +44,8 @@ import {
   type ServiceGrid,
   type ServiceMode,
 } from "./orbital-service-edit";
+import { bindOutfitInput, type OutfitTool } from "./outfit-input";
+import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 import { bindServiceInput } from "./orbital-service-input";
 import { mountEditorCanvas } from "../../editor/mountEditorCanvas";
 
@@ -55,6 +59,10 @@ async function loadShipView(): Promise<ShipViewModule> {
 }
 
 export default function PreviewPanel({
+  extensions,
+  outfit,
+  seed,
+  setSeed,
   doc,
   draft,
   deck,
@@ -66,6 +74,10 @@ export default function PreviewPanel({
   select,
   apply,
 }: SpatialTools & {
+  extensions?: ShipDraftExtensions;
+  outfit?: OutfitTool;
+  seed: number;
+  setSeed: (seed: number) => void;
   doc: Doc;
   draft: Doc;
   deck: number;
@@ -85,6 +97,16 @@ export default function PreviewPanel({
   const [kit, setLocalTemplate] = useState<LocalTemplate>();
   const [palette, setPalette] = useState<AtlasPalette>();
   const [displayKit, setDisplayKit] = useState<LocalTemplate>();
+  const savedRoutes = extensions?.servicePipes;
+  const persistent = !!savedRoutes || !!outfit?.pipes;
+  const installations = useMemo(
+    () => ({
+      ...extensions,
+      deckIndex: deck,
+      ...(persistent && { servicePipes: savedRoutes ?? [] }),
+    }),
+    [deck, extensions, persistent, savedRoutes],
+  );
   const [services, setServices] = useState(false);
   const [routeMode, setRouteMode] = useState<ServiceMode>("orbit");
   const [routes, editRoute] = useReducer(routeHistory, new Map());
@@ -94,7 +116,7 @@ export default function PreviewPanel({
   const servicesShown =
     services && displayKit?.services && displayKit.level === deck;
   const grid = servicesShown && support?.doc === doc ? support : undefined;
-  const edits = services ? history.present : undefined;
+  const edits = services && !persistent ? history.present : undefined;
   const tileCount = useMemo(
     () =>
       grid &&
@@ -103,12 +125,11 @@ export default function PreviewPanel({
       ).length,
     [grid, history.present],
   );
-  const [seed, setSeed] = useState(1);
   const [selected, setSelected] = useState("");
-  const [decorated, setDecorated] = useState(true);
-  const [overrides, setOverrides] = useState(new Map<string, number | null>());
+  const [dressing, setDressing] = useState<"study" | "surfaces" | "hidden">(
+    "study",
+  );
   const room = doc.rooms.find((r) => r.id === selected) ?? doc.rooms[0];
-  const override = room && overrides.get(room.id);
   const localTemplate = useMemo<LocalTemplate | undefined>(
     () =>
       kit && {
@@ -120,12 +141,11 @@ export default function PreviewPanel({
         above: deck < topDeck(draft) ? projectDeck(draft, deck + 1) : undefined,
         services,
         serviceEdits: edits,
-        decor: decorated
-          ? (id: string) => (overrides.has(id) ? overrides.get(id)! : seed)
-          : undefined,
+        decor:
+          dressing === "hidden" ? undefined : { placement: dressing, seed },
         stair: landingOf(draft, deck),
       },
-    [kit, deck, decorated, overrides, seed, draft, services, edits, palette],
+    [kit, deck, dressing, seed, draft, services, edits, palette, persistent],
   );
   const latestTemplate = useRef(localTemplate);
   latestTemplate.current = localTemplate;
@@ -133,6 +153,13 @@ export default function PreviewPanel({
   const [webGPU, setWebGPU] = useState(false);
   const [fallback, setFallback] = useState("");
   const [overview, setOverview] = useState(false);
+  useEffect(() => {
+    if (!outfit) return;
+    setOverview(false);
+    setServices(outfit.pipes && !!kit);
+    onMode("deck");
+    setRouteMode("orbit");
+  }, [outfit?.pipes, kit]);
   const stack = overview && draft.decks.length > 1;
   const [stackError, setStackError] = useState("");
   const [hint, setHint] = useState("");
@@ -278,6 +305,7 @@ export default function PreviewPanel({
           }
           const initial = latest.current;
           const view = await mod.createPrefabShipView(scene, initial, {
+            installations,
             localTemplate,
             catalog,
             view: mode,
@@ -366,7 +394,7 @@ export default function PreviewPanel({
           )
             return;
           setStatus("Rebuilding");
-          await c.view.update(doc, localTemplate);
+          await c.view.update(doc, localTemplate, installations);
           if (c.disposed) return;
           c.view.setTheme(doc.theme);
           c.refreshShadows();
@@ -421,6 +449,25 @@ export default function PreviewPanel({
     if (!c?.view || doc !== shown) return;
     const input = c.camera.inputs.attached
       .pointers as ArcRotateCameraPointersInput;
+    if (
+      outfit &&
+      mode === "deck" &&
+      !stack &&
+      outfit.pipes === services &&
+      (!services || servicesShown)
+    ) {
+      input.buttons = [1, 2];
+      return bindOutfitInput(
+        c,
+        prefabOrigin(doc),
+        deck * DECK_PITCH + (services ? 0.165 : 0.1875),
+        outfit,
+      );
+    }
+    if ((services && persistent) || outfit) {
+      input.buttons = [0, 1, 2];
+      return;
+    }
     if (services) {
       input.buttons = routeMode === "orbit" ? [0, 1, 2] : [1, 2];
       if (!grid || routeMode === "orbit") return;
@@ -463,6 +510,9 @@ export default function PreviewPanel({
     routeMode,
     routeId,
     grid,
+    outfit,
+    persistent,
+    servicesShown,
   ]);
 
   // Keep the working view alive. Build the remaining layers only while inspecting the
@@ -481,6 +531,7 @@ export default function PreviewPanel({
         const slice = projectDeck(draft, index);
         if (!slice.volumes.some((v) => v.tiles.length)) continue;
         const view = await mod.createPrefabShipView(c.scene, slice, {
+          installations: { ...extensions, deckIndex: index },
           // The active deck owns the local light budget. Additional decks keep their
           // emissive surfaces without compiling more per-room lights into every shader.
           roomLights: 0,
@@ -556,7 +607,8 @@ export default function PreviewPanel({
       data-expanded={expanded}
       aria-label="3D preview"
       onKeyDown={(event) => {
-        if (!services || !(event.ctrlKey || event.metaKey)) return;
+        if (!services || persistent || !(event.ctrlKey || event.metaKey))
+          return;
         const key = event.key.toLowerCase();
         if (key !== "z" && key !== "y") return;
         event.stopPropagation();
@@ -687,67 +739,75 @@ export default function PreviewPanel({
               <option value="overload">Overload</option>
             </select>
           </label>
-          <button
-            type="button"
-            aria-pressed={decorated}
-            onClick={() => setDecorated(!decorated)}
+          <select
+            aria-label="Décor preview"
+            value={dressing}
+            onChange={(e) => setDressing(e.target.value as typeof dressing)}
           >
-            Auto décor
-          </button>
-          {decorated && (
+            <option value="study">Furnishing ideas</option>
+            <option value="surfaces">
+              {seed === 1 ? "As aboard" : "Room finishes"}
+            </option>
+            <option value="hidden">Hide décor</option>
+          </select>
+          {dressing !== "hidden" && room && !doc.authoredGameplay && (
             <>
+              <select
+                aria-label="Room to dress"
+                value={room.id}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                {doc.rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <RoomDressing
+                compact
+                room={room}
+                previewSeed={seed}
+                change={(choice) =>
+                  apply("Change room décor", {
+                    doc: setRoomDressing(doc, room.id, choice),
+                  })
+                }
+              />
               <button
                 type="button"
-                title="Vary unlocked rooms in the local preview"
-                onClick={() => setSeed((v) => v + 1)}
+                title="Preview a new variation for automatic rooms. Pin a variation to prioritize its room."
+                disabled={!doc.rooms.some((r) => r.dressingSeed === undefined)}
+                onClick={() => setSeed(nextVariation(seed))}
               >
                 Shuffle · {seed}
               </button>
-              {room && (
-                <>
-                  <select
-                    aria-label="Room to dress"
-                    value={room.id}
-                    onChange={(e) => setSelected(e.target.value)}
-                  >
-                    {doc.rooms.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Décor policy"
-                    value={
-                      override === null
-                        ? "bare"
-                        : override === undefined
-                          ? "auto"
-                          : "lock"
-                    }
-                    onChange={(e) => {
-                      const next = new Map(overrides);
-                      if (e.target.value === "auto") next.delete(room.id);
-                      else
-                        next.set(
-                          room.id,
-                          e.target.value === "bare" ? null : seed,
-                        );
-                      setOverrides(next);
-                    }}
-                  >
-                    <option value="auto">Automatic</option>
-                    <option value="lock">Keep layout</option>
-                    <option value="bare">Leave bare</option>
-                  </select>
-                </>
+              {seed !== 1 && (
+                <button type="button" onClick={() => setSeed(1)}>
+                  Reset preview
+                </button>
               )}
             </>
-          )}{" "}
-          <span>Preview only</span>
+          )}
+          <span>
+            {dressing === "study"
+              ? "Preview furniture · pinned rooms first"
+              : dressing === "surfaces"
+                ? seed === 1
+                  ? "Installed fittings and room finishes"
+                  : "Shuffled preview · pin a variation to save it"
+                : "Décor hidden in preview"}
+          </span>
         </div>
       )}
-      {services && (
+      {services && persistent && (
+        <div className="pf-deckstrip pf-service-tools">
+          <span>
+            {savedRoutes?.filter((p) => p.deckIndex === deck).length ?? 0} saved
+            routes · Outfit → Piping
+          </span>
+        </div>
+      )}
+      {services && !persistent && (
         <div
           className="pf-deckstrip pf-service-tools"
           role="group"
@@ -826,16 +886,26 @@ export default function PreviewPanel({
         )}
       </div>
       <footer>
-        {services
-          ? hint ||
-            (routeMode === "orbit"
-              ? "Bundled services · Red power · Blue data · Yellow air · Silver coolant"
-              : "Click or drag over full cells · Right drag to orbit · Esc cancels")
-          : stack
-            ? `${mode === "deck" ? "Exploded cutaway" : "Assembled hull"} · ${draft.decks.length} decks · Turn off Stack to edit in 3D`
-            : hint ||
-              fallback ||
-              "Right drag to orbit · Middle drag to pan · Wheel to zoom"}
+        {outfit
+          ? outfit.pipes && !kit
+            ? "Load the local Orbital kit to edit pipe runs in 3D"
+            : outfit.pipes !== services || stack || mode !== "deck"
+              ? "Return to the working deck to place items"
+              : outfit.pipes
+                ? "Click to set route points · Right drag to orbit"
+                : "Click to set the prop centre · Right drag to orbit"
+          : services && persistent
+            ? "Open Outfit → Piping to edit routes"
+            : services
+              ? hint ||
+                (routeMode === "orbit"
+                  ? "Bundled services · Red power · Blue data · Yellow air · Silver coolant"
+                  : "Click or drag over full cells · Right drag to orbit · Esc cancels")
+              : stack
+                ? `${mode === "deck" ? "Exploded cutaway" : "Assembled hull"} · ${draft.decks.length} decks · Turn off Stack to edit in 3D`
+                : hint ||
+                  fallback ||
+                  "Right drag to orbit · Middle drag to pan · Wheel to zoom"}
       </footer>
     </section>
   );

@@ -172,6 +172,9 @@ export function planShipWipe(ctx: Context) {
     inventoryContainerScope: [...ctx.db.inventoryContainerScope.iter()].filter(
       (s) => inventory.shipHeldContainers.has(s.containerId),
     ).length,
+    inventoryContainerSlotPolicy: [
+      ...(ctx.db.inventoryContainerSlotPolicy?.iter() ?? []),
+    ].filter((s) => inventory.shipHeldContainers.has(s.containerId)).length,
     inventoryHotbar: [...ctx.db.inventoryHotbar.iter()].filter((h) =>
       inventory.shipHeldItems.has(h.itemId),
     ).length,
@@ -373,6 +376,10 @@ export function wipePlayerShips(ctx: Context, args: ShipWipeArgs) {
     inventory.shipHeldContainers.has(s.containerId),
   ))
     archiveDelete(ctx, op, sequence, "inventoryContainerScope", row);
+  for (const row of [
+    ...(ctx.db.inventoryContainerSlotPolicy?.iter() ?? []),
+  ].filter((s) => inventory.shipHeldContainers.has(s.containerId)))
+    archiveDelete(ctx, op, sequence, "inventoryContainerSlotPolicy", row);
   // Definition pins (X-2) go with their items, so an archive restore keeps each item's revision.
   for (const row of [...ctx.db.inventoryItemPin.iter()].filter((p) =>
     inventory.shipHeldItems.has(p.itemId),

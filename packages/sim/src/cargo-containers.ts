@@ -6,6 +6,7 @@
  */
 import {
   CARGO_CONTAINER_SPECS,
+  CARGO_GRID_STEP_M,
   isCargoContainerSizeClass,
   type CargoContainerSpec,
 } from "@sidereal/content/cargo-containers";
@@ -19,6 +20,7 @@ import { inside, positiveOverlap } from "./layout-geometry";
 import { footprintFloorCoverage } from "./ship-furnishings";
 
 export type {
+  CargoContainerFreightKind,
   CargoContainerMountKind,
   CargoContainerSizeClass,
   CargoContainerSpec,
@@ -26,6 +28,7 @@ export type {
 export {
   CARGO_CONTAINER_SIZE_CLASSES,
   CARGO_CONTAINER_SPECS,
+  CARGO_GRID_STEP_M,
   isCargoContainerSizeClass,
 } from "@sidereal/content/cargo-containers";
 
@@ -36,6 +39,9 @@ export type CargoValidationErrorCode =
   | "invalid_bounds"
   | "out_of_bounds"
   | "unsupported_floor"
+  | "unsupported_stack"
+  | "ceiling_exceeded"
+  | "supporting_cargo"
   | "obstacle_collision"
   | "wall_collision"
   | "crew_blocked"
@@ -65,17 +71,21 @@ export interface PlacedCargoFootprint {
   readonly id: string;
   readonly deckId: string;
   readonly sizeClass: string;
+  /** Deck X origin in metres (exact multiple of 0.5 m). */
   readonly x: number;
+  /** Deck Y origin in metres (exact multiple of 0.5 m). */
   readonly y: number;
   readonly quarterTurns: number;
+  /** Authoritative base elevation above the standing deck floor in metres (default 0). */
+  readonly baseZM?: number;
 }
 
 export interface DeckCargoGridBounds {
   readonly minX: number;
   readonly minY: number;
-  /** Exclusive upper X bound in grid cells. */
+  /** Exclusive upper X bound in metres (exact multiple of 0.5 m). */
   readonly maxX: number;
-  /** Exclusive upper Y bound in grid cells. */
+  /** Exclusive upper Y bound in metres (exact multiple of 0.5 m). */
   readonly maxY: number;
 }
 
@@ -84,20 +94,30 @@ export interface CargoGridPlacementInput {
   readonly containerId?: string;
   readonly deckId: string;
   readonly sizeClass: string;
+  /** Deck X origin in metres (must snap to exact 0.5 m step). */
   readonly x: number;
+  /** Deck Y origin in metres (must snap to exact 0.5 m step). */
   readonly y: number;
   readonly quarterTurns: number;
   readonly bounds: DeckCargoGridBounds;
   readonly existing: readonly PlacedCargoFootprint[];
+  /** Clear height above standing deck floor in metres (default 2.8125 m = 90/32 m). */
+  readonly deckClearHeightM?: number;
 }
 
 export interface CargoGridPlacementSuccess {
   readonly spec: CargoContainerSpec;
+  /** Server-derived landing base elevation above standing deck floor in metres (0 = floor). */
+  readonly baseZM: number;
+  /** Sorted IDs of existing containers directly supporting this placement at `baseZM`. */
+  readonly supportingIds: readonly string[];
   readonly footprint: {
     readonly x: number;
     readonly y: number;
     readonly width: number;
     readonly height: number;
+    readonly baseZM: number;
+    readonly heightM: number;
   };
 }
 
@@ -163,6 +183,11 @@ export interface CargoTransferPlan {
 }
 
 const MASS_EPSILON = 1e-8;
+const HEIGHT_EPSILON = 1e-6;
+const HALF_METRE_EPSILON = 1e-9;
+
+/** Standard clear height above the standing floor on a 3.0 m (96/32 m) deck: 2.8125 m (90/32 m). */
+export const DEFAULT_DECK_CLEAR_HEIGHT_M = 3 - 6 / 32;
 
 function fail(
   code: CargoValidationErrorCode,
@@ -175,6 +200,22 @@ function fail(
   return { ok: false, code, message };
 }
 
+/** True when `value` is a finite exact multiple of `CARGO_GRID_STEP_M` (0.5 m). */
+export function isCargoGridSnap(value: number): boolean {
+  if (!Number.isFinite(value)) return false;
+  const steps = value / CARGO_GRID_STEP_M;
+  return Math.abs(steps - Math.round(steps)) <= HALF_METRE_EPSILON;
+}
+
+/** Normalize an exact half-metre coordinate to avoid `-0` or floating noise. */
+export function normalizeCargoGridCoord(value: number): number {
+  return Math.round(value / CARGO_GRID_STEP_M) * CARGO_GRID_STEP_M + 0;
+}
+
+function toHalfMetreSteps(value: number): number {
+  return Math.round(value / CARGO_GRID_STEP_M);
+}
+
 /** Resolve canonical cargo container spec by size class, or undefined if unknown. */
 export function cargoContainerSpec(
   sizeClass: string,
@@ -184,7 +225,7 @@ export function cargoContainerSpec(
     : undefined;
 }
 
-/** Compute integer cell footprint width/height after quarter-turn rotation (0..3). */
+/** Compute rotated footprint width/height in metres (multiples of 0.5 m) after quarter-turn rotation (0..3). */
 export function cargoFootprintForRotation(
   spec: Pick<CargoContainerSpec, "footprintCellsX" | "footprintCellsY">,
   quarterTurns: number,
@@ -206,13 +247,68 @@ function aabbOverlaps(
   bw: number,
   bh: number,
 ): boolean {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  return (
+    ax < bx + bw - HALF_METRE_EPSILON &&
+    ax + aw > bx + HALF_METRE_EPSILON &&
+    ay < by + bh - HALF_METRE_EPSILON &&
+    ay + ah > by + HALF_METRE_EPSILON
+  );
 }
 
-/** Validate deck placement bounds and AABB non-overlap against existing cargo containers. */
+/**
+ * Return sorted IDs of any containers on the same deck resting directly on top
+ * of `containerId` (touching its top surface with overlapping 2D footprint).
+ */
+export function findStackedCargoAbove(
+  containerId: string,
+  existing: readonly PlacedCargoFootprint[],
+): readonly string[] {
+  const target = existing.find((c) => c.id === containerId);
+  if (!target) return [];
+  const targetSpec = cargoContainerSpec(target.sizeClass);
+  const targetSize =
+    targetSpec && cargoFootprintForRotation(targetSpec, target.quarterTurns);
+  if (!targetSpec || !targetSize) return [];
+  const targetTopZ = (target.baseZM ?? 0) + targetSpec.heightM;
+  const supported: string[] = [];
+  for (const other of existing) {
+    if (other.id === target.id || other.deckId !== target.deckId) continue;
+    const otherBaseZ = other.baseZM ?? 0;
+    if (Math.abs(otherBaseZ - targetTopZ) > HEIGHT_EPSILON) continue;
+    const otherSpec = cargoContainerSpec(other.sizeClass);
+    const otherSize =
+      otherSpec && cargoFootprintForRotation(otherSpec, other.quarterTurns);
+    if (!otherSpec || !otherSize) continue;
+    if (
+      aabbOverlaps(
+        target.x,
+        target.y,
+        targetSize.width,
+        targetSize.height,
+        other.x,
+        other.y,
+        otherSize.width,
+        otherSize.height,
+      )
+    ) {
+      supported.push(other.id);
+    }
+  }
+  return supported.sort();
+}
+
+/**
+ * Validate half-metre snapped deck placement, automatic level stacking over mixed
+ * smaller crates/tanks, wall-locker exclusion, moving-support refusal, and deck
+ * ceiling clearance. Client height input is never accepted: `baseZM` is derived
+ * solely by the server/validator.
+ */
 export function validateCargoGridPlacement(
   input: CargoGridPlacementInput,
-): CargoValidationResult<CargoGridPlacementSuccess> {
+): CargoValidationResult<CargoGridPlacementSuccess> & {
+  /** Rejected stack preview only. A command never accepts this elevation. */
+  readonly previewBaseZM?: number;
+} {
   const spec = cargoContainerSpec(input.sizeClass);
   if (!spec)
     return fail(
@@ -225,36 +321,72 @@ export function validateCargoGridPlacement(
       "invalid_rotation",
       "Cargo container quarterTurns must be an integer 0..3",
     );
-  if (
-    !Number.isInteger(input.x) ||
-    !Number.isInteger(input.y) ||
-    !Number.isFinite(input.x) ||
-    !Number.isFinite(input.y)
-  )
+  if (!isCargoGridSnap(input.x) || !isCargoGridSnap(input.y))
     return fail(
       "invalid_coordinates",
-      "Cargo container grid coordinates must be finite integers",
+      "Cargo container coordinates must snap to exact 0.5 m increments",
     );
+  const x = normalizeCargoGridCoord(input.x);
+  const y = normalizeCargoGridCoord(input.y);
+
   const { bounds } = input;
   if (
-    !Number.isInteger(bounds.minX) ||
-    !Number.isInteger(bounds.minY) ||
-    !Number.isInteger(bounds.maxX) ||
-    !Number.isInteger(bounds.maxY) ||
+    !isCargoGridSnap(bounds.minX) ||
+    !isCargoGridSnap(bounds.minY) ||
+    !isCargoGridSnap(bounds.maxX) ||
+    !isCargoGridSnap(bounds.maxY) ||
     bounds.minX >= bounds.maxX ||
     bounds.minY >= bounds.maxY
   )
     return fail("invalid_bounds", "Deck cargo grid bounds are invalid");
+
+  const clearHeightM = input.deckClearHeightM ?? DEFAULT_DECK_CLEAR_HEIGHT_M;
+  if (!Number.isFinite(clearHeightM) || clearHeightM <= 0)
+    return fail("invalid_bounds", "Deck clear height is invalid");
+
   if (
-    input.x < bounds.minX ||
-    input.y < bounds.minY ||
-    input.x + rotated.width > bounds.maxX ||
-    input.y + rotated.height > bounds.maxY
+    x < bounds.minX - HALF_METRE_EPSILON ||
+    y < bounds.minY - HALF_METRE_EPSILON ||
+    x + rotated.width > bounds.maxX + HALF_METRE_EPSILON ||
+    y + rotated.height > bounds.maxY + HALF_METRE_EPSILON
   )
     return fail(
       "out_of_bounds",
       "Cargo container footprint extends outside deck cargo bounds",
     );
+
+  // Prevent moving or rotating any container that currently supports stacked cargo above it.
+  if (input.containerId) {
+    const stackedAbove = findStackedCargoAbove(
+      input.containerId,
+      input.existing,
+    );
+    if (stackedAbove.length > 0)
+      return fail(
+        "supporting_cargo",
+        "Remove or move stacked cargo above this container first",
+      );
+  }
+
+  interface ResolvedExisting {
+    readonly id: string;
+    readonly spec: CargoContainerSpec;
+    readonly ix0: number;
+    readonly iy0: number;
+    readonly ix1: number;
+    readonly iy1: number;
+    readonly baseZM: number;
+    readonly topZM: number;
+  }
+
+  const ix0 = toHalfMetreSteps(x);
+  const iy0 = toHalfMetreSteps(y);
+  const iw = toHalfMetreSteps(rotated.width);
+  const ih = toHalfMetreSteps(rotated.height);
+  const ix1 = ix0 + iw;
+  const iy1 = iy0 + ih;
+
+  const overlapping: ResolvedExisting[] = [];
   for (const other of input.existing) {
     if (other.deckId !== input.deckId) continue;
     if (input.containerId && other.id === input.containerId) continue;
@@ -266,31 +398,133 @@ export function validateCargoGridPlacement(
         "invalid_size_class",
         `Existing cargo container ${other.id} has invalid size class or rotation`,
       );
-    if (
-      aabbOverlaps(
-        input.x,
-        input.y,
-        rotated.width,
-        rotated.height,
-        other.x,
-        other.y,
-        otherSize.width,
-        otherSize.height,
-      )
-    )
+    if (!isCargoGridSnap(other.x) || !isCargoGridSnap(other.y))
+      return fail(
+        "invalid_coordinates",
+        `Existing cargo container ${other.id} has invalid coordinates`,
+      );
+    const otherBaseZM = other.baseZM ?? 0;
+    if (!Number.isFinite(otherBaseZM) || otherBaseZM < -HEIGHT_EPSILON)
+      return fail(
+        "invalid_coordinates",
+        `Existing cargo container ${other.id} has invalid base elevation`,
+      );
+    const ox0 = toHalfMetreSteps(other.x);
+    const oy0 = toHalfMetreSteps(other.y);
+    const ox1 = ox0 + toHalfMetreSteps(otherSize.width);
+    const oy1 = oy0 + toHalfMetreSteps(otherSize.height);
+    if (ix0 < ox1 && ix1 > ox0 && iy0 < oy1 && iy1 > oy0) {
+      overlapping.push({
+        id: other.id,
+        spec: otherSpec,
+        ix0: ox0,
+        iy0: oy0,
+        ix1: ox1,
+        iy1: oy1,
+        baseZM: Math.max(0, otherBaseZM),
+        topZM: Math.max(0, otherBaseZM) + otherSpec.heightM,
+      });
+    }
+  }
+
+  let baseZM = 0;
+  let supportingIds: string[] = [];
+
+  if (overlapping.length > 0) {
+    if (!spec.stackable)
       return fail(
         "overlap",
-        `Cargo container footprint overlaps existing container ${other.id}`,
+        "Wall lockers cannot stack onto or overlap other cargo containers",
       );
+
+    // Evaluate every covered 0.5 m × 0.5 m sub-cell: find the highest top surface in each cell.
+    const cellTopZ: number[] = [];
+    const cellTopContainer: (ResolvedExisting | undefined)[] = [];
+    let maxTopZ = 0;
+
+    for (let cy = iy0; cy < iy1; cy++) {
+      for (let cx = ix0; cx < ix1; cx++) {
+        let bestZ = 0;
+        let bestContainer: ResolvedExisting | undefined;
+        for (const other of overlapping) {
+          if (
+            cx >= other.ix0 &&
+            cx < other.ix1 &&
+            cy >= other.iy0 &&
+            cy < other.iy1 &&
+            other.topZM > bestZ + HEIGHT_EPSILON
+          ) {
+            bestZ = other.topZM;
+            bestContainer = other;
+          }
+        }
+        cellTopZ.push(bestZ);
+        cellTopContainer.push(bestContainer);
+        if (bestZ > maxTopZ) maxTopZ = bestZ;
+      }
+    }
+
+    // Wall lockers cannot support stacked cargo even if they overlap any covered cell.
+    if (cellTopContainer.some((c) => c && !c.spec.stackable))
+      return fail(
+        "overlap",
+        "Cannot stack cargo on top of a wall cargo locker",
+      );
+
+    // Every single covered 0.5 m sub-cell must be supported at the exact same level top height.
+    const supportSet = new Set<string>();
+    for (let i = 0; i < cellTopZ.length; i++) {
+      const z = cellTopZ[i]!;
+      const supporter = cellTopContainer[i];
+      if (!supporter || Math.abs(z - maxTopZ) > HEIGHT_EPSILON)
+        return {
+          ...fail(
+            "unsupported_stack",
+            "Stacked cargo requires a full, level stackable support surface",
+          ),
+          previewBaseZM: maxTopZ,
+        };
+      supportSet.add(supporter.id);
+    }
+
+    baseZM = Math.round(maxTopZ * 1e6) / 1e6 + 0;
+    supportingIds = [...supportSet].sort();
+
+    // Defensive 3D non-overlap verification across all overlapping 2D containers.
+    const topZM = baseZM + spec.heightM;
+    for (const other of overlapping) {
+      if (
+        baseZM < other.topZM - HEIGHT_EPSILON &&
+        topZM > other.baseZM + HEIGHT_EPSILON
+      )
+        return fail(
+          "overlap",
+          `Cargo container overlaps existing container ${other.id}`,
+        );
+    }
   }
+
+  if (baseZM + spec.heightM > clearHeightM + HEIGHT_EPSILON)
+    return {
+      ...fail(
+        "ceiling_exceeded",
+        `Cargo stack height (${(baseZM + spec.heightM).toFixed(2)} m) exceeds deck ceiling clearance (${clearHeightM.toFixed(2)} m)`,
+      ),
+      previewBaseZM: baseZM,
+    };
+
   return {
     ok: true,
     spec,
+    baseZM,
+    supportingIds,
     footprint: {
-      x: input.x,
-      y: input.y,
+      x,
+      y,
       width: rotated.width,
       height: rotated.height,
+      baseZM,
+      heightM: spec.heightM,
     },
   };
 }
@@ -573,7 +807,7 @@ export const CARGO_STANDING_OFFSET_M = 6 / 32;
  */
 export const CARGO_CELL_INSET_M = 0.08;
 
-const CARGO_APPROACH_GAPS_M = [0.45, 0.6, 0.8] as const;
+const CARGO_APPROACH_GAPS_M = [0.45, 0.6, 0.8, 1.1, 1.4] as const;
 const CARGO_APPROACH_ALONG_M = [0, -0.3, 0.3] as const;
 const PLAN_FACE_NORMALS: readonly (readonly [number, number])[] = [
   [1, 0], // quarterTurns 0: fore (+X plan)
@@ -680,6 +914,13 @@ export function projectCargoFootprintToShipLocal(input: {
 export interface CargoDeckPlacementValidationInput {
   /** Existing container ID to exclude from self-collision on moves. */
   readonly containerId?: string;
+  /**
+   * Optional obstacle IDs (e.g. `ship-cargo:<id>` for crates strictly below/above
+   * this container's vertical interval `[baseZM, baseZM + heightM)`) to exclude
+   * from 2D deck-obstacle collision while preserving them as floor blockers for
+   * crew standing approach checks.
+   */
+  readonly ignoreObstacleIds?: readonly string[];
   /** Optional nominal full cell polygon for supported-floor validation (defaults to `polygonM`). */
   readonly cellPolygonM?: readonly (readonly [number, number])[];
   readonly polygonM: readonly (readonly [number, number])[];
@@ -734,7 +975,27 @@ export function validateCargoDeckPlacement(
   const selfObstacleId = input.containerId
     ? `ship-cargo:${input.containerId}`
     : undefined;
+  const ignoredIds = new Set<string>(input.ignoreObstacleIds ?? []);
+  if (selfObstacleId) ignoredIds.add(selfObstacleId);
+  const isIgnoredSegment = (segId: string): boolean => {
+    for (const id of ignoredIds) {
+      if (segId === id || segId.startsWith(`${id}:`) || segId.includes(id))
+        return true;
+    }
+    return false;
+  };
   const polygon = input.polygonM.map(([x, y]) => [x, y] as [number, number]);
+  // Obstacles/segments excluded for 2D collision (self + vertically disjoint cargo crates).
+  const collisionObstacles =
+    ignoredIds.size > 0
+      ? input.frame.obstacles.filter((o) => !ignoredIds.has(o.id))
+      : input.frame.obstacles;
+  const collisionSegments =
+    ignoredIds.size > 0
+      ? input.frame.segments.filter((s) => !isIgnoredSegment(s.id))
+      : input.frame.segments;
+  // For standing-floor approach checks (step 5), only exclude self — supporting crates
+  // remain solid floor obstacles so crew never stand inside a base crate.
   const filteredObstacles = selfObstacleId
     ? input.frame.obstacles.filter((o) => o.id !== selfObstacleId)
     : input.frame.obstacles;
@@ -758,8 +1019,8 @@ export function validateCargoDeckPlacement(
       "Cargo container footprint needs complete supported deck floor",
     );
 
-  // 2. Non-overlap against all deck obstacles (installed furnishings, modules, carriers, other crates).
-  for (const obstacle of filteredObstacles) {
+  // 2. Non-overlap against all deck obstacles (installed furnishings, modules, carriers, same-elevation crates).
+  for (const obstacle of collisionObstacles) {
     if (
       positiveOverlap(
         polygon,
@@ -774,8 +1035,8 @@ export function validateCargoDeckPlacement(
 
   // 3. Non-overlap against walls, bulkheads, partitions, doorways, and protected openings.
   const allSegments = input.protectedSegments
-    ? [...filteredSegments, ...input.protectedSegments]
-    : filteredSegments;
+    ? [...collisionSegments, ...input.protectedSegments]
+    : collisionSegments;
   for (const segment of allSegments) {
     const quad = segmentQuad(segment.a, segment.b, segment.halfWidthM);
     if (quad && positiveOverlap(polygon, quad))
@@ -830,16 +1091,28 @@ export function validateCargoDeckPlacement(
     segments: [...filteredSegments, ...candidateSegments],
   };
 
-  const found = input.approachesM.find(([ax, ay]) =>
-    canOccupyDeck(
-      frameAfter,
-      {
-        shipId: frameAfter.shipId,
-        deckId: frameAfter.deckId,
-        position: [ax, ay],
-      },
-      0.3,
-    ),
+  const centreM: [number, number] = [
+    polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length,
+    polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length,
+  ];
+  const approachIgnoreIds = [placedId, ...ignoredIds];
+  const found = input.approachesM.find(
+    ([ax, ay]) =>
+      canOccupyDeck(
+        frameAfter,
+        {
+          shipId: frameAfter.shipId,
+          deckId: frameAfter.deckId,
+          position: [ax, ay],
+        },
+        0.3,
+      ) &&
+      hasClearCargoApproachToFootprint(
+        frameAfter,
+        [ax, ay],
+        centreM,
+        approachIgnoreIds,
+      ),
   );
   if (!found) {
     if (input.requireApproach !== false)
@@ -857,6 +1130,99 @@ export function validateCargoDeckPlacement(
     ok: true,
     accessPointM: [found[0], found[1], input.supportHeightM],
   };
+}
+
+/** Minimum Euclidean distance in metres from a 2D point to a closed polygon (0 if inside). */
+export function pointToPolygonDistance(
+  point: readonly [number, number],
+  polygon: readonly (readonly [number, number])[],
+): number {
+  if (polygon.length === 0) return Infinity;
+  const p: [number, number] = [point[0], point[1]];
+  if (inside(p, polygon as [number, number][])) return 0;
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq > 0
+        ? Math.max(
+            0,
+            Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq),
+          )
+        : 0;
+    const d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Return `ship-cargo:<id>` obstacle IDs for the target container itself (when given)
+ * plus any cargo containers on the same deck whose vertical interval `[baseZM, baseZM + heightM)`
+ * is strictly below or strictly above `[baseZM, baseZM + heightM)`.
+ */
+export function verticallyDisjointCargoObstacleIds(input: {
+  readonly containerId?: string;
+  readonly deckId: string;
+  readonly baseZM: number;
+  readonly heightM: number;
+  readonly existing: readonly (Pick<
+    PlacedCargoFootprint,
+    "id" | "sizeClass" | "baseZM"
+  > & { readonly deckId?: string })[];
+}): string[] {
+  const ids: string[] = [];
+  if (input.containerId) ids.push(`ship-cargo:${input.containerId}`);
+  const topZ = input.baseZM + input.heightM;
+  for (const other of input.existing) {
+    if (other.deckId !== undefined && other.deckId !== input.deckId) continue;
+    if (input.containerId && other.id === input.containerId) continue;
+    const spec = cargoContainerSpec(other.sizeClass);
+    if (!spec) continue;
+    const otherBaseZ = other.baseZM ?? 0;
+    const otherTopZ = otherBaseZ + spec.heightM;
+    if (
+      input.baseZM >= otherTopZ - HEIGHT_EPSILON ||
+      topZ <= otherBaseZ + HEIGHT_EPSILON
+    ) {
+      ids.push(`ship-cargo:${other.id}`);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Verify that an approach point on the deck floor has an unobstructed sightline to
+ * the container's ship-local centre without crossing structural walls, closed doors,
+ * installed furnishings, or same-elevation cargo containers.
+ */
+export function hasClearCargoApproachToFootprint(
+  frame: DeckCollisionFrame,
+  approachPoint: readonly [number, number],
+  footprintCentre: readonly [number, number],
+  ignoreObstacleIds?: readonly string[],
+): boolean {
+  const ignored = new Set<string>(ignoreObstacleIds ?? []);
+  const isIgnoredSegment = (segId: string): boolean => {
+    for (const id of ignored) {
+      if (segId === id || segId.startsWith(`${id}:`) || segId.includes(id))
+        return true;
+    }
+    return false;
+  };
+  const filteredFrame: DeckCollisionFrame =
+    ignored.size > 0
+      ? {
+          ...frame,
+          obstacles: frame.obstacles.filter((o) => !ignored.has(o.id)),
+          segments: frame.segments.filter((s) => !isIgnoredSegment(s.id)),
+        }
+      : frame;
+  return hasClearDeckSightline(filteredFrame, approachPoint, footprintCentre);
 }
 
 function closedSegmentsMeet(

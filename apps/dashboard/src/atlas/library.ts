@@ -1,6 +1,8 @@
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
-import { readOrbitalKit } from "../shipyard/prefab/orbital-kit";
-import pins from "../shipyard/prefab/orbital-kit.json";
+import { scuSize } from "../shipyard/prefab/scu-layout";
+import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
+import { readOrbitalKit } from "@sidereal/render/orbital-kit";
+import { manifest as pins } from "@sidereal/render/orbital-kit";
 import catalogue from "./catalogue.json";
 import requirements from "./requirements.json";
 export { styles } from "./finishes";
@@ -20,22 +22,48 @@ export interface Entry {
   grid?: {
     width: number;
     depth: number;
-    height: number;
+    height?: number;
     mount: string;
-    fits: boolean;
+    fits?: boolean;
     reason?: string;
     measured?: number[];
   };
 }
-const models: Entry[] = catalogue.map((row) =>
-  row.id.startsWith("reactor.") ? { ...row, kitId: row.id } : row,
+// Keep each chassis on its original catalogue row. Loading the private kit
+// overrides its source only for the lifetime of this Atlas session.
+const pieces = new Set(pins.pieces.map((p) => p.id));
+const furnishings = new Map(
+  ROOM_PROPS.map((p) => ["prop.props_" + p.source, p]),
 );
+const models: Entry[] = catalogue.map((row) => {
+  if (row.id.startsWith("reactor.")) return { ...row, kitId: row.id };
+  if (row.group === "Interiors") {
+    const id = row.id.split("/").at(-1)!;
+    const furniture = furnishings.get(id);
+    if (furniture) {
+      // A draft may predate the half-metre grid. Round the reservation
+      // outwards, keeping the authored dimensions and saved transforms.
+      const [width, depth] = scuSize(furniture.size);
+      return {
+        ...row,
+        name: furniture.name,
+        kitId: pieces.has(id) ? id : undefined,
+        grid: { width, depth, mount: "floor" },
+      };
+    }
+  }
+  const kitId = (row.category === "Propulsion" ? "drive." : "module.") + row.id;
+  return row.group === "Ship systems" && pieces.has(kitId)
+    ? { ...row, kitId }
+    : row;
+});
 const matched = new Set(models.map((i) => i.kitId));
 const local: Entry[] = pins.pieces
   .filter((p) => !matched.has(p.id))
   .map((p) => {
     const [type, kind] = p.id.split(".");
     const category = {
+      medical: "Medical equipment",
       marking: "Floor markings",
       bow: "Bow tiles",
       upper: "Superstructure",
@@ -43,6 +71,8 @@ const local: Entry[] = pins.pieces
       belt: "Side plating",
       access: "Stairs",
       utility: "Pipes and wiring",
+      drive: "Propulsion",
+      module: "Other components",
       prop: kind.slice(6),
     }[type]!;
     const label = (type === "prop" ? p.id.split(".").at(-1)! : p.id).replace(
@@ -54,7 +84,12 @@ const local: Entry[] = pins.pieces
       kitId: p.id,
       materials: [],
       path: null,
-      group: ["prop", "marking"].includes(type) ? "Interiors" : "Structure",
+      group:
+        type === "drive" || type === "module"
+          ? "Ship systems"
+          : ["prop", "marking", "medical"].includes(type)
+            ? "Interiors"
+            : "Structure",
       category: category[0].toUpperCase() + category.slice(1),
       name: label[0].toUpperCase() + label.slice(1),
     };
@@ -82,7 +117,7 @@ export const available = (r: Entry, s: Source) =>
     ? "Loaded"
     : r.path
       ? "Published"
-      : r.status === "planned"
+      : !r.kitId && r.status === "planned"
         ? "Planned"
         : "Local file";
 export async function loadFiles(files: File[], source: Source) {

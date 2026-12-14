@@ -16,6 +16,7 @@ import {
   easeCameraZoom,
   createObservationCamera,
   deckCameraActorWeight,
+  orbitalDeckFrame,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
 } from "./camera";
@@ -405,4 +406,24 @@ test("an actor near the far end of a deck can leave the close viewport under fix
       before.every((p) => p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1),
     ),
   ).toBe(true);
+});
+
+test("streamed decks frame on first install, preserve wheel zoom and fit narrow screens", () => {
+  const wide = orbitalDeckFrame(7, 1.6);
+  expect(wide.zoom).toBeCloseTo(7.875);
+  expect(deckCameraActorWeight(wide.zoom, wide.overview, true)).toBeCloseTo(
+    0.18,
+  );
+  expect(deckCameraActorWeight(2, wide.overview, true)).toBe(1);
+  expect(wide.zoom).toBe(wide.overview);
+  expect(orbitalDeckFrame(7, 1.6, wide.overview, 3).zoom).toBeCloseTo(3);
+  expect(orbitalDeckFrame(7, 0.55).overview).toBe(12);
+  expect(orbitalDeckFrame(2, 2, 10, 2).zoom).toBe(2);
+});
+
+test("keeps the player centred in portrait for native and streamed decks", () => {
+  expect(deckCameraActorWeight(12, 12, false, 390 / 844)).toBe(1);
+  expect(deckCameraActorWeight(12, 12, false, 0.75)).toBeCloseTo(0.8);
+  expect(deckCameraActorWeight(12, 12, false, 16 / 9)).toBe(0.6);
+  expect(deckCameraActorWeight(12, 12, true, 390 / 844)).toBe(1);
 });

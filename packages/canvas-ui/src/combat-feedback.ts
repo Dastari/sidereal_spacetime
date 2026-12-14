@@ -4,6 +4,8 @@
  * screen with its respawn countdown (`own_character_vitals`). Nothing here predicts or decides
  * damage, death or respawn: the server respawns the character automatically.
  */
+import { drawImpact } from "./glass-controls";
+import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
 
 export interface CombatHitFeedback {
@@ -82,6 +84,7 @@ export function createCombatFeedback(
     h: number,
     state: {
       connected: boolean;
+      reducedMotion?: boolean;
       combat?: { lastHit?: CombatHitFeedback };
       vitals?: VitalsFeedback;
     },
@@ -118,7 +121,7 @@ export function createCombatFeedback(
     if (hurtK < 1) {
       animating = true;
       c.save();
-      const alpha = 0.55 * (1 - hurtK);
+      const alpha = (state.reducedMotion ? 0.16 : 0.55) * (1 - hurtK);
       const grad = c.createRadialGradient(
         w / 2,
         h / 2,
@@ -146,14 +149,26 @@ export function createCombatFeedback(
       const text = hitText(shot);
       c.save();
       c.globalAlpha = Math.min(1, 2.2 * (1 - shotK));
-      c.font = '600 20px "Barlow Condensed", Barlow, sans-serif';
-      const width = c.measureText(text).width;
-      ui.text(
+      const rect = contextHudRects(w, h, true).weapon;
+      const width = Math.min(w - 24, 364);
+      const lift = state.reducedMotion ? 0 : shotK * 18;
+      drawImpact(
+        ui,
+        {
+          x: Math.max(
+            12,
+            Math.min(w - width - 12, rect.x + (rect.w - width) / 2),
+          ),
+          y: Math.max(60, rect.y - 53 - lift),
+          w: width,
+          h: 36,
+        },
         text,
-        Math.max(16, (w - width) / 2),
-        h - 214 - shotK * 34,
-        20,
-        shot.damage > 0 ? palette.gold : palette.muted,
+        shot.targetState === "dead" || shot.targetState === "destroyed"
+          ? "lost"
+          : shot.damage > 0
+            ? "hit"
+            : "absorbed",
       );
       c.restore();
     }

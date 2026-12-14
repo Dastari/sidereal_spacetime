@@ -1,0 +1,359 @@
+import { describe, expect, it, vi } from "vitest";
+import { Identity } from "spacetimedb";
+
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  PREFAB_DECK_ID,
+  prefabConstructionDocument,
+} from "@sidereal/sim/prefab-construction";
+import {
+  PREFAB_FLIGHT_DEFINITION,
+  prefabFlightModel,
+} from "@sidereal/sim/prefab-flight";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import {
+  classifyPilotIntentRejection,
+  isPrefabPowerStale,
+} from "./pilot-intent-guard";
+import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
+
+const OWNER = Identity.fromString("11".repeat(32));
+const OTHER = Identity.fromString("22".repeat(32));
+const DB_ID = Identity.fromString("ff".repeat(32));
+const CONN_ID = "aa".repeat(16);
+
+const WREN = prefabById("fed.s.wren")!;
+const CATALOG = defaultPrefabComponentCatalog();
+const FLIGHT_MODEL = prefabFlightModel(WREN, CATALOG);
+const POSE = prefabPilotPose(FLIGHT_MODEL.station!);
+const WREN_DOC = JSON.stringify(prefabConstructionDocument(WREN, CATALOG));
+
+function makeTable<T extends Record<string, any>>(
+  pk: string,
+  initial: T[] = [],
+) {
+  const rows = initial.map((r) => ({ ...r }));
+  let writes = 0;
+  const key = (v: unknown) =>
+    v && typeof (v as { toHexString?: () => string }).toHexString === "function"
+      ? (v as { toHexString: () => string }).toHexString()
+      : String(v);
+  const index = (field: string) => ({
+    find: (v: unknown) => rows.find((r) => key(r[field]) === key(v)),
+    filter: (v: unknown) => rows.filter((r) => key(r[field]) === key(v)),
+    update: (row: T) => {
+      writes++;
+      const at = rows.findIndex((r) => key(r[pk]) === key(row[pk]));
+      if (at < 0) throw Error(`Missing row in ${pk}`);
+      rows[at] = { ...row };
+    },
+    delete: (v: unknown) => {
+      writes++;
+      const at = rows.findIndex((r) => key(r[field]) === key(v));
+      if (at >= 0) rows.splice(at, 1);
+    },
+  });
+  return {
+    rows,
+    writes: () => writes,
+    insert: (row: T) => {
+      writes++;
+      rows.push({ ...row });
+    },
+    [pk]: index(pk),
+    by_owner: index("owner"),
+    by_ship: index("shipId"),
+    by_instance: index("instanceId"),
+    by_connection: index("connectionId"),
+    by_recovery: index("recoveryRequested"),
+  };
+}
+
+function makeFixture(nowMicros = 1_000_000n) {
+  const shipId = "ship-wren";
+  const charId = "char-alpha";
+  const stationId = "station-helm";
+  const solvedMicros = 1_000_000n;
+  const solvedTick = solvedMicros / 50_000n;
+  const inputHash = "hash-v1";
+
+  const tables = {
+    character: makeTable("id", [
+      {
+        id: charId,
+        owner: OWNER,
+        connected: true,
+        shipId,
+        localX: POSE.position[0],
+        localY: POSE.position[1],
+        sprinting: false,
+      },
+    ]),
+    constructionLocation: makeTable("characterId", [
+      { characterId: charId, instanceId: shipId, deckId: PREFAB_DECK_ID },
+    ]),
+    constructionInstance: makeTable("id", [
+      {
+        id: shipId,
+        owner: OWNER,
+        workspaceId: GAME_OWNED_TEMPLATE_NAMESPACE,
+        blueprintId: "trusted-prefab:fed.s.wren@1",
+        blueprintSha256: "sha-wren",
+        revision: 3n,
+        documentJson: WREN_DOC,
+      },
+    ]),
+    constructionDeck: makeTable("id", [
+      { id: PREFAB_DECK_ID, instanceId: shipId, elevation: 0 },
+    ]),
+    gameShipAccess: makeTable("shipId", [
+      {
+        shipId,
+        characterId: charId,
+        owner: OWNER,
+        instanceId: shipId,
+        deckId: PREFAB_DECK_ID,
+        blueprintId: "trusted-prefab:fed.s.wren@1",
+        templateSha256: "sha-wren",
+        instanceRevision: 3n,
+        revision: 1n,
+        lifecycle: "active",
+      },
+    ]),
+    ship: makeTable("id", [{ id: shipId, owner: OWNER }]),
+    shipWorldMotion: makeTable("shipId", [{ shipId, systemId: "sys-1" }]),
+    worldAdmission: makeTable("characterId", [
+      { characterId: charId, owner: OWNER, shipId, systemId: "sys-1" },
+    ]),
+    station: makeTable("id", [
+      {
+        id: stationId,
+        shipId,
+        occupantId: charId as string | undefined,
+        operational: true,
+        localX: FLIGHT_MODEL.station![0],
+        localY: FLIGHT_MODEL.station![1],
+      },
+    ]),
+    constructionFlightStation: makeTable("stationId", [
+      {
+        stationId,
+        shipId,
+        deckId: PREFAB_DECK_ID,
+        seatPlacedObjectId: "seat-1",
+      },
+    ]),
+    constructionFlightBinding: makeTable("shipId", [
+      {
+        shipId,
+        instanceId: shipId,
+        deckId: PREFAB_DECK_ID,
+        stationId,
+        instanceRevision: 3n,
+        revision: 5n,
+        definitionId: PREFAB_FLIGHT_DEFINITION,
+        lifecycle: "active",
+      },
+    ]),
+    constructionPilotSeat: makeTable("characterId", [
+      {
+        characterId: charId,
+        owner: OWNER,
+        stationId,
+        shipId,
+        deckId: PREFAB_DECK_ID,
+        instanceRevision: 3n,
+        revision: 1n,
+        recoveryRequested: false,
+        recoveryReason: "",
+      },
+    ]),
+    couchSeat: makeTable("characterId"),
+    constructionStairWalk: makeTable("characterId"),
+    constructionTraversal: makeTable("characterId"),
+    constructionGrant: makeTable("id"),
+    inputControl: makeTable("characterId", [
+      {
+        characterId: charId,
+        owner: OWNER,
+        connectionId: CONN_ID,
+        sequence: 1n,
+      },
+    ]),
+    input: makeTable("characterId", [
+      {
+        characterId: charId,
+        sequence: 1n,
+        throttle: 0,
+        turn: 0,
+        dx: 0,
+        dy: 0,
+        sprint: false,
+        updatedMicros: solvedMicros,
+      },
+    ]),
+    connectionPresence: makeTable("connectionId", [
+      { connectionId: CONN_ID, owner: OWNER },
+    ]),
+    authSession: makeTable("connectionId", [
+      {
+        connectionId: CONN_ID,
+        owner: OWNER,
+        game: true,
+        expiresMicros: 9_000_000n,
+      },
+    ]),
+    retiredIdentity: makeTable("source"),
+    shipPowerState: makeTable("shipId", [
+      {
+        shipId,
+        instanceRevision: 3n,
+        inputHash,
+        tick: solvedTick,
+        solvedMicros,
+        corePowered: true,
+      },
+    ]),
+    shipSystemsState: makeTable("shipId", [
+      { shipId, instanceRevision: 3n, inputHash },
+    ]),
+    shipSystemsDirty: makeTable("shipId"),
+    shipPowerClock: makeTable("id", [
+      { id: 0, lastTick: solvedTick, admissionValid: true },
+    ]),
+  };
+
+  const ctx = {
+    sender: OWNER,
+    databaseIdentity: DB_ID,
+    connectionId: { toHexString: () => CONN_ID },
+    timestamp: { microsSinceUnixEpoch: nowMicros },
+    db: tables,
+  } as any;
+
+  const totalWrites = () =>
+    Object.values(tables).reduce((sum, t) => sum + t.writes(), 0);
+
+  return { ctx, tables, shipId, charId, solvedMicros, totalWrites };
+}
+
+describe("pilot-intent-guard (#230)", () => {
+  it("classifies induced >100 ms stale power for a seated, leased, authorized pilot without writing state", () => {
+    const f = makeFixture(1_100_001n); // 100.001 ms past solvedMicros
+    expect(isPrefabPowerStale(f.ctx, f.shipId)).toBe(true);
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe("stale-power");
+    expect(f.totalWrites()).toBe(0);
+  });
+
+  it("does not classify fresh power (<= 100 ms) as stale-power", () => {
+    const f = makeFixture(1_100_000n); // exact 100.000 ms boundary -> still fresh
+    expect(isPrefabPowerStale(f.ctx, f.shipId)).toBe(false);
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+      "occupy-station",
+    );
+  });
+
+  it("returns occupy-station when corePowered is false or shipSystemsDirty is present", () => {
+    const unpowered = makeFixture(1_200_000n);
+    unpowered.tables.shipPowerState.rows[0]!.corePowered = false;
+    expect(classifyPilotIntentRejection(unpowered.ctx, unpowered.charId)).toBe(
+      "occupy-station",
+    );
+
+    const dirty = makeFixture(1_200_000n);
+    dirty.tables.shipSystemsDirty.rows.push({ shipId: dirty.shipId });
+    expect(classifyPilotIntentRejection(dirty.ctx, dirty.charId)).toBe(
+      "occupy-station",
+    );
+  });
+
+  it("returns occupy-station when actor is unseated, pending recovery, unleased, or unauthorized even if power is stale", () => {
+    const unseated = makeFixture(1_200_000n);
+    unseated.tables.station.rows[0]!.occupantId = undefined;
+    expect(classifyPilotIntentRejection(unseated.ctx, unseated.charId)).toBe(
+      "occupy-station",
+    );
+
+    const recovering = makeFixture(1_200_000n);
+    recovering.tables.constructionPilotSeat.rows[0]!.recoveryRequested = true;
+    expect(
+      classifyPilotIntentRejection(recovering.ctx, recovering.charId),
+    ).toBe("occupy-station");
+
+    const wrongOwner = makeFixture(1_200_000n);
+    wrongOwner.ctx.sender = OTHER;
+    expect(
+      classifyPilotIntentRejection(wrongOwner.ctx, wrongOwner.charId),
+    ).toBe("occupy-station");
+
+    const lostLease = makeFixture(1_200_000n);
+    lostLease.tables.inputControl.rows.length = 0;
+    expect(classifyPilotIntentRejection(lostLease.ctx, lostLease.charId)).toBe(
+      "occupy-station",
+    );
+  });
+
+  it("rejects missing clock, invalid clock admission, and future solves as occupy-station while classifying clock tick lag as stale-power", () => {
+    const missingClock = makeFixture(1_200_000n);
+    missingClock.tables.shipPowerClock.rows.length = 0;
+    expect(isPrefabPowerStale(missingClock.ctx, missingClock.shipId)).toBe(
+      false,
+    );
+    expect(
+      classifyPilotIntentRejection(missingClock.ctx, missingClock.charId),
+    ).toBe("occupy-station");
+
+    const invalidAdmission = makeFixture(1_200_000n);
+    invalidAdmission.tables.shipPowerClock.rows[0]!.admissionValid = false;
+    expect(
+      isPrefabPowerStale(invalidAdmission.ctx, invalidAdmission.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(
+        invalidAdmission.ctx,
+        invalidAdmission.charId,
+      ),
+    ).toBe("occupy-station");
+
+    // Solve tick ahead of shipPowerClock.lastTick (future relative to clock).
+    const futureClockTick = makeFixture(1_000_000n);
+    futureClockTick.tables.shipPowerClock.rows[0]!.lastTick =
+      futureClockTick.tables.shipPowerState.rows[0]!.tick - 1n;
+    expect(
+      isPrefabPowerStale(futureClockTick.ctx, futureClockTick.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(futureClockTick.ctx, futureClockTick.charId),
+    ).toBe("occupy-station");
+
+    // Solve timestamp more than 50 ms in the future relative to ctx.timestamp.
+    const futureTimestamp = makeFixture(949_999n);
+    expect(
+      isPrefabPowerStale(futureTimestamp.ctx, futureTimestamp.shipId),
+    ).toBe(false);
+    expect(
+      classifyPilotIntentRejection(futureTimestamp.ctx, futureTimestamp.charId),
+    ).toBe("occupy-station");
+
+    // Genuine clock tick lag (clock.lastTick > row.tick + 2n) with valid clock & non-future timestamp.
+    const laggedTick = makeFixture(1_050_000n);
+    laggedTick.tables.shipPowerClock.rows[0]!.lastTick =
+      laggedTick.tables.shipPowerState.rows[0]!.tick + 3n;
+    expect(isPrefabPowerStale(laggedTick.ctx, laggedTick.shipId)).toBe(true);
+    expect(
+      classifyPilotIntentRejection(laggedTick.ctx, laggedTick.charId),
+    ).toBe("stale-power");
+    expect(laggedTick.totalWrites()).toBe(0);
+  });
+});

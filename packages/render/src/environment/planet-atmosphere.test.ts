@@ -10,13 +10,20 @@ import {
   Color3,
   TransformNode,
 } from "@babylonjs/core";
-import { createPlanetAtmosphere } from "./planet-atmosphere";
+import {
+  PLANET_STYLES,
+  defaultPlanetEffects,
+} from "@sidereal/content/environment";
+import {
+  createPlanetAtmosphere,
+  createNativePlanetAtmosphere,
+} from "./planet-atmosphere";
 
-it("keeps the atmosphere centered while orbiting a distant parented planet", () => {
+function createTestEngine() {
   // NullEngine calls its base constructor without WebGL options; initialize the
   // tracked shared scratch matrices just as the real large-world engine does.
   PerformanceConfigurator.SetMatrixPrecision(true);
-  const engine = new NullEngine({
+  return new NullEngine({
     renderWidth: 1574,
     renderHeight: 907,
     textureSize: 64,
@@ -24,6 +31,62 @@ it("keeps the atmosphere centered while orbiting a distant parented planet", () 
     lockstepMaxSteps: 4,
     useHighPrecisionMatrix: true,
   });
+}
+
+it("keeps the native limb on one texture-free depth-tested plane per body", () => {
+  const engine = createTestEngine();
+  const scene = new Scene(engine);
+  try {
+    for (const style of PLANET_STYLES) {
+      const { mesh, material } = createNativePlanetAtmosphere(
+        scene,
+        style,
+        style,
+        defaultPlanetEffects(style).atmosphere,
+      );
+      const { floats } = material.serialize();
+      expect(mesh.getTotalIndices()).toBe(6);
+      expect(mesh.isPickable).toBe(false);
+      expect(material.disableDepthWrite).toBe(true);
+      expect(material.getActiveTextures()).toEqual([]);
+      expect(floats.radius).toBeGreaterThanOrEqual(1);
+      expect(floats.radius).toBeLessThan(1.1);
+      // A close camera shrinks the projected shell. Its outermost haze
+      // still fades before it could clip at the edge of the quad.
+      const halfWidth = mesh.getBoundingInfo().boundingBox.extendSize.x;
+      expect((halfWidth * Math.sqrt(0.8)) / floats.radius).toBeGreaterThan(
+        1.135 + floats.spread * 0.128,
+      );
+      expect(floats.strength).toBeGreaterThan(0);
+      expect(floats.strength).toBeLessThanOrEqual(1);
+      if (style === "desert") {
+        expect(floats.radius).toBeLessThan(1.02);
+        expect(floats.spread).toBeGreaterThan(0.5);
+        expect(floats.haze).toBeLessThan(0.9);
+      }
+      if (style === "toxic") {
+        expect(floats.haze).toBeGreaterThan(0.9);
+        expect(floats.spread).toBeGreaterThan(1);
+      }
+      if (style === "rock") expect(floats.strength).toBeGreaterThan(0.3);
+      if (style === "toxic" || style === "ice" || style === "rock")
+        expect(floats.spread).toBeGreaterThan(0);
+      if (style === "moon")
+        expect(floats).toMatchObject({ radius: 1, strength: 0.1, haze: 0 });
+      mesh.dispose();
+      material.dispose();
+    }
+    expect(scene.meshes).toHaveLength(0);
+    const off = createNativePlanetAtmosphere(scene, "off", "rock", 0);
+    expect(off.material.serialize().floats.strength).toBe(0);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("keeps the atmosphere centered while orbiting a distant parented planet", () => {
+  const engine = createTestEngine();
   const scene = new Scene(engine, { useFloatingOrigin: true });
   const center = new Vector3(24701760.125, -85, -8321590.375);
   const root = new TransformNode("body", scene);

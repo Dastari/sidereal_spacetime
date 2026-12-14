@@ -49,6 +49,7 @@ import {
   FED_WREN_R6_PIN,
   FED_WREN_R7_PIN,
   FED_WREN_R8_PIN,
+  FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
   WREN_SUIT_LOCKER_SOCKET,
   type PinnedPrefabShip,
@@ -305,6 +306,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     FED_WREN_R6_PIN,
     FED_WREN_R7_PIN,
     FED_WREN_R8_PIN,
+    FED_WREN_R9_PIN,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -315,7 +317,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
 // for different source revisions, so each liveWren starts from an empty cache.
 const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
   test(
-    `a live Wren r${revision} upgrades to r9 in place: same ship, deck, pose, containers and items; the suit locker is stocked after`,
+    `a live Wren r${revision} upgrades to r10 in place: same ship, deck, pose, containers and items; the suit locker is stocked after`,
     HEAVY,
     () => {
       const { f, characterId, shipId, deckId } = liveWren(pin, revision);
@@ -373,7 +375,7 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
       }
       const instance = f.db.constructionInstance.id.find(shipId);
       expect(instance.blueprintSha256).toBe(FED_WREN_PIN.blueprintSha256);
-      expect(instance.blueprintId).toBe("trusted-prefab:fed.s.wren:r9");
+      expect(instance.blueprintId).toBe("trusted-prefab:fed.s.wren:r10");
       expect(instance.revision).toBe(2n);
       expect(f.db.constructionDeck.rows.map((d: Row) => d.id)).toEqual([
         deckId,
@@ -697,9 +699,53 @@ upgradeCase(FED_WREN_R6_PIN, 6);
 upgradeCase(FED_WREN_R7_PIN, 7);
 
 upgradeCase(FED_WREN_R8_PIN, 8);
+upgradeCase(FED_WREN_R9_PIN, 9);
 
 test(
-  "r8 occupied EVA suit locker survives r9 upgrade with all item pins and grid positions",
+  "r9 occupied EVA suit locker survives r10 upgrade with all item pins, grid positions, and updated bow pilot station",
+  { timeout: 60_000 },
+  () => {
+    const { f, characterId, shipId } = liveWren(FED_WREN_R9_PIN, 9);
+    stockShipCargo(f.ctx, {
+      operationId: "stock-preserved-r9-suit",
+      dryRun: false,
+      characterId,
+      shipId,
+      socketKey: WREN_SUIT_LOCKER_SOCKET,
+      containerName: "EVA suit locker",
+      definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS["eva-suit"]),
+    });
+    const binding = {
+      ...f.db.instanceInventoryBinding.rows.find((b: Row) =>
+        b.placedObjectId.endsWith(WREN_SUIT_LOCKER_SOCKET),
+      ),
+    };
+    const inventory = heldInventory(f, shipId);
+    // Existing r9 stays pinned before explicit upgrade.
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      FED_WREN_R9_PIN.blueprintSha256,
+    );
+    upgradePrefabShip(f.ctx, upgradeArgs(shipId, FED_WREN_R9_PIN));
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      FED_WREN_PIN.blueprintSha256,
+    );
+    expect(f.db.constructionInstance.id.find(shipId).blueprintId).toBe(
+      "trusted-prefab:fed.s.wren:r10",
+    );
+    expect(heldInventory(f, shipId)).toEqual(inventory);
+    expect(
+      f.db.instanceInventoryBinding.rows.filter((b: Row) =>
+        b.placedObjectId.endsWith(WREN_SUIT_LOCKER_SOCKET),
+      ),
+    ).toEqual([binding]);
+    // Authoritative pilot station moves cleanly to r10 bow helm ([0, 4.0] ship-local).
+    const station = f.db.station.rows.find((s: Row) => s.shipId === shipId);
+    expect([station.localX, station.localY]).toEqual([0, 4]);
+  },
+);
+
+test(
+  "r8 occupied EVA suit locker survives r10 upgrade with all item pins and grid positions",
   { timeout: 60_000 },
   () => {
     const { f, characterId, shipId } = liveWren(FED_WREN_R8_PIN, 8);

@@ -77,7 +77,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; hint: string }[] =
       id: "storage",
       label: "Storage",
       key: "O",
-      hint: "Click the floor to place a wall locker or storage crate (a storage socket). R turns the side it opens to. It stays clear of doors, wall buttons and modules.",
+      hint: "Place furniture or storage on the floor. R rotates the whole layout. Keep doors, buttons and modules clear.",
     },
     {
       id: "button",
@@ -137,6 +137,7 @@ export interface ToolState {
   tileSize?: MountSizeId;
   skylight: [number, number];
   /** Storage tool: the deck-object design to place (default: wall locker). */
+  fixtureLayout?: import("./scu-layout").FixtureLayout;
   fixtureDesign?: PrefabFixtureDesign;
   symmetry: boolean;
   centreline: number;

@@ -1,3 +1,4 @@
+import { sessionTemplate } from "../orbital-session";
 import {
   resolveSpaceBackground,
   type SpaceRegion,
@@ -77,6 +78,7 @@ import {
   skyVertex,
   skyFragment,
   skyCubeFragment,
+  orbitalSkyFragment,
   planetFragment,
   ringFragment,
   coronaFragment,
@@ -168,6 +170,25 @@ export function createSpaceEnvironment(
   sky.parent = root;
   sky.isPickable = false;
   sky.alwaysSelectAsActiveMesh = true;
+  // The local art review uses the same world-locked projection as the Atlas.
+  // Keep the original star field, world bodies and depth pass on this scene.
+  const workshop = !!sessionTemplate(scene.getEngine().getRenderingCanvas());
+  const skyMat = workshop
+    ? new ShaderMaterial(
+        "orbital-review-sky",
+        scene,
+        { vertexSource: skyVertex, fragmentSource: orbitalSkyFragment },
+        {
+          attributes: ["position"],
+          uniforms: ["world", "viewProjection"],
+          samplers: ["orion"],
+        },
+      )
+    : undefined;
+  if (skyMat) {
+    skyMat.disableDepthWrite = true;
+    sky.material = skyMat;
+  }
   const starfield = createDistantStarfield(scene, root);
   const planetGlow = new GlowLayer("celestial-deposit-glow", scene, {
     blurKernelSize: 24,
@@ -204,7 +225,10 @@ export function createSpaceEnvironment(
     t.wrapU = Texture.CLAMP_ADDRESSMODE;
     t.wrapV = Texture.CLAMP_ADDRESSMODE;
   }
-  const bakedSky = createBakedSky(scene, sky, nebula, violet);
+  const bakedSky = workshop
+    ? undefined
+    : createBakedSky(scene, sky, nebula, violet);
+  if (skyMat) skyMat.setTexture("orion", violet);
   const dustField = createDustField(scene, root);
   let asteroidInstances: ReturnType<typeof createStaticAsteroidInstances>;
   let prefab: TransformNode | undefined,
@@ -712,7 +736,7 @@ export function createSpaceEnvironment(
             t[i] += v.nebulaTint[i] * v.nebulaStrength * w.weight;
           if (v.id !== "deep-space") gas += w.weight;
         }
-        bakedSky.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
+        bakedSky?.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
@@ -884,7 +908,7 @@ export function createSpaceEnvironment(
       planetOccluders.dispose();
       planetGlow.dispose();
       starfield.dispose();
-      bakedSky.dispose();
+      bakedSky?.dispose();
       root.dispose(false, true);
       nebula.dispose();
       violet.dispose();

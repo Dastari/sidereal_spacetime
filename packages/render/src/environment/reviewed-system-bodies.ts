@@ -14,11 +14,7 @@ import {
   type ReviewedPlanetRuntime,
 } from "./reviewed-native/runtime";
 import { createYellowStarRuntime } from "./yellow-star-runtime";
-import {
-  createPlanetAtmosphere,
-  planetAirColor,
-  nativeAirRadius,
-} from "./planet-atmosphere";
+import { createNativePlanetAtmosphere } from "./planet-atmosphere";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
 import { bodyWithinRenderRange } from "./body-visibility";
@@ -156,7 +152,8 @@ export function createReviewedSystemBodies(
               shadows.prepare(mesh, nextFrame, { signal, opaqueRefraction }),
           },
         );
-        let atmosphere: ReturnType<typeof createPlanetAtmosphere> | undefined;
+        let atmosphere:
+          ReturnType<typeof createNativePlanetAtmosphere> | undefined;
         created = {
           root: planet.root,
           update: (projected) => planet.update(projected),
@@ -171,11 +168,10 @@ export function createReviewedSystemBodies(
           },
         };
         upload.check();
-        atmosphere = createPlanetAtmosphere(
+        atmosphere = createNativePlanetAtmosphere(
           scene,
           body.id + ":atmosphere",
-          nativeAirRadius(descriptor.layout),
-          planetAirColor(descriptor.style),
+          descriptor.style,
           planetEffects(recipe).atmosphere,
           options.lightDirection,
         );

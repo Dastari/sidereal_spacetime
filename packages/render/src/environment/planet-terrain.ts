@@ -139,7 +139,7 @@ export function surfaceSample(
     mountain = n(6.5, 71);
   const { water, effects, craters } = fields;
   const land = !water || broad > recipe.seaLevel;
-  let height = water ? 0.952 + Math.floor(n(47, 319) * 3) * 0.0008 : 0.955;
+  let height = !land ? 0.952 + Math.floor(n(47, 319) * 3) * 0.0008 : 0.955;
   let color = water
     ? broad > recipe.seaLevel - 0.026
       ? 2
@@ -153,23 +153,32 @@ export function surfaceSample(
       : Math.max(0, broad - 0.34);
     // Continental shape and plateau height use independent fields: tall stone
     // shelves no longer form uniform concentric contour rings around every coast.
-    const coastal = Math.min(1, low / 0.016);
+    // A low tide line, then two shallow shelves before the plateau rises.
+    // The same continuous fields drive colour and relief at every resolution.
+    const coastal = Math.min(3, Math.floor(low / 0.017)) / 3;
     const ridge = 1 - Math.abs(mountain * 2 - 1);
+    const mesa = water ? 0 : n(8.5, 617);
     const elevation = water
-      ? (0.045 +
-          Math.floor(n(4.2, 431) * 4) * 0.03 * coastal +
-          Math.floor(detail * 5) * 0.003 +
+      ? (0.011 +
+          (0.033 + Math.floor(n(4.2, 431) * 4) * 0.034) * coastal +
           Math.floor(Math.max(0, ridge - 0.72) * 18) *
             0.022 *
+            coastal *
             recipe.mountains) *
         recipe.terrain
       : (0.018 +
           Math.floor(n(4.2, 431) * 4) * 0.027 +
-          (n(8.5, 617) > 0.59 ? 0.17 + Math.floor(mountain * 3) * 0.04 : 0) *
+          (recipe.style === "desert"
+            ? Math.min(4, Math.floor(Math.max(0, mesa - 0.48) * 15)) * 0.07
+            : mesa > 0.59
+              ? 0.17 + Math.floor(mountain * 3) * 0.04
+              : 0) *
             recipe.mountains +
           Math.floor(detail * 4) * 0.0015) *
         recipe.terrain;
-    height += Math.min(0.185, elevation) + Math.floor(detail * 4) * 0.002;
+    height +=
+      Math.min(0.185, elevation) +
+      Math.floor(detail * 4) * (water ? 0.001 : 0.002);
     color = water
       ? low < 0.018
         ? 4
@@ -179,8 +188,8 @@ export function surfaceSample(
       : Math.min(8, Math.floor(broad * 7 + detail * 2));
     if (water && (height > 1.14 || Math.abs(d[1]) > 0.91)) color = 8;
     if (recipe.style === "desert")
-      height +=
-        Math.floor(Math.max(0, detail - 0.52) * 9) * 0.013 * recipe.mountains;
+      color =
+        height > 1.092 ? 8 : height > 1.035 ? 5 : 2 + Math.floor(broad * 4);
     if (recipe.style === "ice") {
       height +=
         Math.floor(Math.max(0, detail - 0.46) * 12) * 0.014 * recipe.mountains;
@@ -192,10 +201,7 @@ export function surfaceSample(
     if (recipe.style === "toxic") {
       height +=
         Math.floor(Math.max(0, detail - 0.5) * 10) * 0.015 * recipe.mountains;
-      color =
-        n(8.5, 617) > 0.59
-          ? Math.floor(detail * 3)
-          : 4 + Math.floor(detail * 2);
+      color = mesa > 0.59 ? Math.floor(detail * 3) : 4 + Math.floor(detail * 2);
     }
     if (recipe.style === "volcanic" || recipe.style === "crystal")
       color = Math.min(4, Math.floor(detail * 5));
@@ -399,21 +405,23 @@ export function buildLayeredTerrain(
                 ? (palette[
                     1 + Math.min(2, Math.floor(((band + 0.5) / bands) * 3))
                   ].map((c) => c * (0.9 + 0.08 * (band % 2))) as Vec)
-                : ["temperate", "ocean"].includes(recipe.style)
-                  ? high > 1.022 && r0 < high - 0.008
-                    ? ([
-                        0.34 + 0.07 * (band % 3),
-                        0.39 + 0.075 * (band % 3),
-                        0.47 + 0.07 * (band % 3),
-                      ] as Vec)
-                    : ([
-                        0.34 + 0.045 * (band % 3),
-                        0.27 + 0.035 * (band % 3),
-                        0.17 + 0.025 * (band % 3),
-                      ] as Vec)
-                  : (topColor.map(
-                      (c) => c * (0.68 + 0.08 * (band % 3)),
-                    ) as Vec);
+                : recipe.style === "desert"
+                  ? palette[[1, 2, 3, 6, 7][Math.floor((r0 + r1) * 27) % 5]]
+                  : fields.water
+                    ? high > 1.022 && r0 < high - 0.008
+                      ? ([
+                          0.34 + 0.07 * (band % 3),
+                          0.39 + 0.075 * (band % 3),
+                          0.47 + 0.07 * (band % 3),
+                        ] as Vec)
+                      : ([
+                          0.34 + 0.045 * (band % 3),
+                          0.27 + 0.035 * (band % 3),
+                          0.17 + 0.025 * (band % 3),
+                        ] as Vec)
+                    : (topColor.map(
+                        (c) => c * (0.68 + 0.08 * (band % 3)),
+                      ) as Vec);
             const wall = [
               scale(a, r0),
               scale(b, r0),

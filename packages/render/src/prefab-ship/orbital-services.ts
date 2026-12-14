@@ -7,6 +7,10 @@ import type {
   ShipPrefabDocumentV1 as Doc,
 } from "@sidereal/content/ship-prefab";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
+import {
+  validateShipServicePipes,
+  type ShipServicePipe,
+} from "@sidereal/sim/ship-draft-ops";
 import type { TemplateObjectInstance } from "./authored-template-objects";
 
 // The Blender units are centred on (.5,.5), +Y north. Each port carries the
@@ -286,4 +290,121 @@ export function orbitalServices(
       };
     },
   );
+}
+
+type RouteNode = { x: number; y: number; mask: number };
+
+/** Persisted waypoints are lattice points, not the centres of the automatic
+ * routing cells. Only edges actually traversed by this pipe contribute ports.
+ * Returning to a point within one run can form a tee, a cross or a closed loop. */
+function routeNodes(pipe: ShipServicePipe) {
+  const nodes = new Map<string, RouteNode>();
+  function pin(x: number, y: number, port: number) {
+    const id = key(x, y);
+    const node = nodes.get(id);
+    if (node) node.mask |= port;
+    else nodes.set(id, { x, y, mask: port });
+  }
+  for (let i = 1; i < pipe.waypoints.length; i++) {
+    let [x, y] = pipe.waypoints[i - 1];
+    const [u, v] = pipe.waypoints[i];
+    const dx = Math.sign(u - x),
+      dy = Math.sign(v - y);
+    const direction = dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3;
+    while (x !== u || y !== v) {
+      pin(x, y, 1 << direction);
+      x += dx;
+      y += dy;
+      pin(x, y, 1 << ((direction + 2) % 4));
+    }
+  }
+  return nodes;
+}
+
+/** The Blender sleeves carry the complete colour bundle. Channel and run
+ * identity stay in the placement name for inspection, never inferred from the
+ * sleeve colours (there is no separate fuel mesh). No automatic feeds here.
+ *
+ * Pass the active deck's document and its original index when the workshop
+ * projects an upper deck to zero. Validate against that projected hull before
+ * expanding any segments, including the authority's length and overlap limits.
+ */
+export function orbitalServiceRoutes(
+  doc: Doc,
+  routes: readonly ShipServicePipe[],
+  pieces: ReadonlyMap<string, unknown>,
+  deckIndex = 0,
+): TemplateObjectInstance[] {
+  if (doc.authoredGameplay || !pieces.size || !routes.length) return [];
+  const local = doc.decks.length === 1 ? doc.decks[0].index : deckIndex;
+  let pipes: ShipServicePipe[];
+  try {
+    pipes = validateShipServicePipes(
+      doc,
+      routes
+        .filter((p) => p.deckIndex === deckIndex)
+        .map((p) => (local === deckIndex ? p : { ...p, deckIndex: local })),
+    );
+  } catch {
+    // A footprint edit may leave a stored route outside the draft hull.
+    // Never display a partially connected circuit in place of an invalid one.
+    return [];
+  }
+
+  // Assign a constant elevation to each run so a shared waypoint or segment
+  // never welds two distinct pipes, even when they carry the same service.
+  // The validator sorts by ID. Keep the lowest available lane on every build.
+  const occupied = new Map<string, Set<number>>();
+  let layers = 1;
+  const runs = pipes.map((pipe) => {
+    const nodes = routeNodes(pipe);
+    const conflicts = new Set<number>();
+    for (const id of nodes.keys())
+      for (const layer of occupied.get(id) ?? []) conflicts.add(layer);
+    let layer = 0;
+    while (conflicts.has(layer)) layer++;
+    for (const id of nodes.keys()) {
+      const at = occupied.get(id);
+      if (at) at.add(layer);
+      else occupied.set(id, new Set([layer]));
+    }
+    layers = Math.max(layers, layer + 1);
+    return { pipe, nodes, layer };
+  });
+
+  const rows: TemplateObjectInstance[] = [];
+  for (const { pipe, nodes, layer } of runs) {
+    const ordered = [...nodes.values()].sort((a, b) => a.x - b.x || a.y - b.y);
+    for (const { x, y, mask } of ordered) {
+      if (!nodes.has(key(x, y))) continue;
+      const { piece, turn } = variants.get(mask)!;
+      if (!pieces.has(piece)) return [];
+      const [c, s] = directions[turn];
+      // Collapse long collinear runs without stretching bends or terminals.
+      // Up to four metres per sleeve keeps regular retaining clips visible.
+      let length = 1;
+      if (piece === "utility.straight") {
+        while (length < 4) {
+          const next = key(x + c * length, y + s * length);
+          if (nodes.get(next)?.mask !== mask) break;
+          nodes.delete(next);
+          length++;
+        }
+      }
+      rows.push({
+        object: `service:${deckIndex}:${pipe.channel}:${pipe.id}:${x},${y}`,
+        piece,
+        role: "equipment",
+        view: "deck",
+        region: `services:${deckIndex}`,
+        matrix: [
+          [c * length, -s, 0, x - (c - s) / 2],
+          [s * length, c, 0, y - (s + c) / 2],
+          [0, 0, 1 / layers, 0.005 + (layer * 0.17) / layers],
+          [0, 0, 0, 1],
+        ],
+      });
+    }
+  }
+  return rows;
 }

@@ -154,6 +154,7 @@ export interface RemoteExteriorPrototype {
   readonly sources: readonly Mesh[];
   /** Hull theme (exhaust colour) and nozzle geometry keyed by flight source id (exhaust.ts). */
   readonly theme: ShipPrefabDocumentV1["theme"];
+  readonly mapExhaust?: (jets: ExhaustJet[]) => ExhaustJet[];
   readonly nozzles: readonly Omit<ExhaustJet, "throttle">[];
   readonly metrics: {
     exteriorMeshes: number;
@@ -326,6 +327,7 @@ export async function loadRemoteExteriorPrototype(
     sources,
     theme: resolved.doc.theme,
     nozzles,
+    mapExhaust: view.mapExhaust,
     metrics: {
       exteriorMeshes: exterior.length,
       exteriorTriangles: exterior.reduce((n, m) => n + triangles(m), 0),
@@ -1042,8 +1044,12 @@ export function createRemoteShipExteriors(
             entry.root,
             entry.prototype.theme,
           );
+          const active = jetsFromLayout(
+            entry.prototype.nozzles,
+            jets ?? new Map(),
+          );
           entry.exhaust.update(
-            jetsFromLayout(entry.prototype.nozzles, jets ?? new Map()),
+            entry.prototype.mapExhaust?.(active) ?? active,
             nowMs,
           );
         } else entry.exhaust?.update([], nowMs);

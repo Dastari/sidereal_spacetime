@@ -150,7 +150,7 @@ precision highp float;
 attribute vec3 position;
 uniform mat4 viewProjection; uniform mat4 world;
 uniform vec3 lightDirection; uniform float radius;
-varying vec3 vLimb;
+varying vec4 vLimb;
 void main(){
  vec3 radial = mat3(world) * position;
  gl_Position = viewProjection * (world * vec4(position,1.));
@@ -160,24 +160,73 @@ void main(){
  vec3 depthAxis = vec3(viewProjection[0].w,viewProjection[1].w,viewProjection[2].w);
  float fraction = scale * radius * length(depthAxis) / max(abs(gl_Position.w),.0001);
  float correction = sqrt(max(.8, 1. - fraction * fraction));
- vLimb = vec3(position.xy * correction/radius, dot(radial,lightDirection)/(scale*radius));
+ vec3 direction = radial * (correction/(scale*radius));
+ vLimb = vec4(direction, dot(direction,lightDirection));
 }
 `;
 export const planetHaloFragment = /* glsl */ `
 precision highp float;
-varying vec3 vLimb;
-uniform vec3 primary; uniform float strength;
+varying vec4 vLimb;
+uniform vec3 primary; uniform float strength; uniform float haze; uniform float spread;
 void main(){
- float r = length(vLimb.xy);
- float day = smoothstep(-.75,.85,vLimb.z);
- // A hot, narrow scattering rim and a softer, more saturated outer veil.
- // Depth testing lets real ridges and cloud silhouettes interrupt both.
- float height = max(0., r - 1.);
- float rim = exp2(-height * 33.);
- float veil = exp2(-height * 14.);
- float edge = 1. - smoothstep(1.12,1.21,r);
- vec3 tint = mix(primary,vec3(1.),.33*rim*day);
- float brightness = (.54*veil + 1.48*rim) * mix(.42,1.32,day);
+ float r = length(vLimb.xyz);
+ float day = smoothstep(-.74,.87,vLimb.w);
+ // Project a pair of folds along the actual world-space limb. Their effect
+ // fades on distant planets before they become smaller than a screen pixel.
+ float plume = 0.;
+ if(haze>0.) {
+   vec3 folds = abs(fract(vLimb.xyz*vec3(5.1,6.3,4.8)+vLimb.yzx*3.7)-.5);
+   // Break the repeated fine cells into larger pockets in dense vapour.
+   vec3 drift = vLimb.zxy;
+   if (haze>.9) {
+     vec3 billow = abs(fract(vLimb.yzx*2.72 + vLimb.xyz*1.93)-.5);
+     drift += .24 * (billow.yzx*billow + folds*folds.zxy);
+     folds = mix(folds, billow,.38);
+   }
+   vec3 wisps = abs(fract(drift*17.3 + folds*.91 + vLimb.xyz*7.9)-.5);
+   plume = smoothstep(.17,.77, dot(folds,vec3(.79,.82,-.32))+dot(wisps,vec3(.47,-.28,.6)));
+ }
+ float air = plume * haze * (1.-smoothstep(.012,.058,fwidth(r)));
+ float height = max(0.,r - 1.) / (1.+spread*.72);
+ float rim = exp2(-height*94.);
+ float glow = exp2(-height*39.);
+ float veil = exp2(-height*(26.-air*14.));
+ // Leave room for the outer wisps even at the minimum perspective
+ // correction of sqrt(.8). Low density air fades out much earlier.
+ float edge = 1.-smoothstep(1.006,1.135+spread*(.038+.09*air),r);
+ vec3 tint = mix(primary,vec3(1.),(.21+.58*day)*rim);
+ float brightness = (rim*1.62 + glow*.94 + veil*(.63 + air*1.1 + spread*air*air*.71)) * mix(.38+spread*.28,1.12,day);
  gl_FragColor = vec4(tint,edge*strength*brightness);
+}
+`;
+
+// The spiral and the dust lanes are anchored to world directions. Fade the edges
+// of each tangent projection before it can stretch into the opposite hemisphere.
+export const orbitalSkyFragment = /* glsl */ `
+precision highp float;
+varying vec3 vLocal;
+uniform sampler2D orion;
+vec3 plate(vec3 d, vec3 axis, vec2 offset, vec2 scale) {
+  vec3 right = normalize(cross(axis, vec3(0.,1.,0.)));
+  vec3 up = cross(right, axis);
+  float depth = dot(d, axis);
+  vec2 uv = offset + scale * vec2(dot(d, right), dot(d, up)) / max(depth, .1);
+  vec2 edge = smoothstep(vec2(0.), vec2(.12), min(uv, 1.-uv));
+  return vec3(clamp(uv, vec2(.001), vec2(.999)), edge.x * edge.y * smoothstep(.1,.4,depth));
+}
+void main() {
+  vec3 d = normalize(vLocal);
+  vec3 spiral = plate(d, normalize(vec3(.816,-.5,.289)), vec2(.60,.45), vec2(-.67,-1.005));
+  vec3 dust = plate(d, normalize(vec3(-.78,-.46,.42)), vec2(.43,.56), vec2(.53,-.795));
+  vec3 haze = plate(d, normalize(vec3(.864,-.46,-.25)), vec2(.84,.68), vec2(-.52,.78));
+  vec3 a = texture2D(orion, spiral.xy).rgb * spiral.z;
+  vec3 b = texture2D(orion, dust.xy).rgb * dust.z;
+  vec3 c = texture2D(orion, haze.xy).rgb * haze.z * smoothstep(.25,.58,haze.x);
+  vec3 color = vec3(.009,.014,.055) + a*vec3(1.12,.96,1.26) + b*vec3(1.48,.48,1.15);
+  color += c*vec3(.80,.36,.74);
+  #ifdef ORBITAL_HDR
+    color = pow(color,vec3(2.2));
+  #endif
+  gl_FragColor = vec4(color,1.);
 }
 `;

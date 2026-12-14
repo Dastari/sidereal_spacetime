@@ -92,6 +92,73 @@ export async function enterNativePilot(c: DbConnection) {
   await walkStarterTo(c, STARTER_PILOT_POSE.approach);
   await acquireNativePilot(c);
 }
+type EventTable = {
+  onInsert?: (cb: (...args: unknown[]) => void) => void;
+  removeOnInsert?: (cb: (...args: unknown[]) => void) => void;
+  onUpdate?: (cb: (...args: unknown[]) => void) => void;
+  removeOnUpdate?: (cb: (...args: unknown[]) => void) => void;
+};
+
+/**
+ * Wake immediately when SpacetimeDB delivers a fresh power/flight row update
+ * instead of burning up to 40 ms in `traversalWait` polling against the
+ * server's 100 ms power-freshness window. Falls back to `traversalWait` for
+ * minimal test doubles that omit event registration methods.
+ */
+async function waitForPilotReadiness(
+  c: DbConnection,
+  ready: () => boolean,
+  message: string,
+  timeout = 20000,
+) {
+  const tables = [
+    c.db.ownShipPower,
+    c.db.ownAuthoredFlights,
+    c.db.ownAuthoredFlightPhysics,
+  ] as unknown as (EventTable | undefined)[];
+  const eventCapable = tables.some(
+    (t) =>
+      typeof t?.onInsert === "function" || typeof t?.onUpdate === "function",
+  );
+  if (!eventCapable) {
+    await wait(ready, message, timeout);
+    return;
+  }
+  if (ready()) return;
+  await new Promise<void>((resolve, reject) => {
+    const cleanups: (() => void)[] = [];
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const cleanup of cleanups) cleanup();
+      if (err) reject(err);
+      else resolve();
+    };
+    const check = () => {
+      if (ready()) finish();
+    };
+    const timer = setTimeout(
+      () => finish(Error("Traversal review timeout: " + message)),
+      timeout,
+    );
+    for (const table of tables) {
+      if (typeof table?.onInsert === "function") {
+        table.onInsert(check);
+        if (typeof table.removeOnInsert === "function")
+          cleanups.push(() => table.removeOnInsert!(check));
+      }
+      if (typeof table?.onUpdate === "function") {
+        table.onUpdate(check);
+        if (typeof table.removeOnUpdate === "function")
+          cleanups.push(() => table.removeOnUpdate!(check));
+      }
+    }
+    check();
+  });
+}
+
 export async function acquireNativePilot(c: DbConnection) {
   // Wait for a newly observed powered solve. The actor-filtered power view is
   // already server-freshness checked. Its tick is floor(solvedMicros / 50_000),
@@ -128,7 +195,11 @@ export async function acquireNativePilot(c: DbConnection) {
     );
   };
   try {
-    await wait(ready, "starter fresh powered tick and compiled flight ready");
+    await waitForPilotReadiness(
+      c,
+      ready,
+      "starter fresh powered tick and compiled flight ready",
+    );
   } catch (error) {
     console.error(
       "Starter readiness timeout: " + JSON.stringify(lastReadiness),
