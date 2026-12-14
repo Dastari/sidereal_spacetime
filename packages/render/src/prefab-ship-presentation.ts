@@ -117,6 +117,8 @@ export async function loadPrefabShipPresentation(
   };
   try {
     const controls = playback();
+    const thrustByMount = new Map<string, number>();
+    controls.thrustByMount = thrustByMount;
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     const view = await createPrefabShipView(scene, doc, {
@@ -284,7 +286,14 @@ export async function loadPrefabShipPresentation(
         : undefined;
     let lastLitCount = -1;
     const handle: PrefabShipViewHandle = {
-      updateSystems: shipSystems(view.root, controls),
+      updateSystems: shipSystems(
+        view.root,
+        controls,
+        doc.mounts.reduce(
+          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+          0,
+        ),
+      ),
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;
@@ -306,6 +315,17 @@ export async function loadPrefabShipPresentation(
               const raw = prefabExhaustJets(doc, catalog, actuators);
               return view.mapExhaust?.(raw) ?? raw;
             })();
+        if (local) {
+          thrustByMount.clear();
+          for (const jet of jets) {
+            if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
+              continue;
+            const index = jet.id.indexOf("#");
+            const mount = index < 0 ? jet.id : jet.id.slice(0, index);
+            if (jet.throttle > (thrustByMount.get(mount) ?? 0))
+              thrustByMount.set(mount, jet.throttle);
+          }
+        }
         exhaust.update(jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =

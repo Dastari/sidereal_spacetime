@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   lazy,
   Suspense,
@@ -72,6 +73,7 @@ import {
 import { hostedLibrary } from "./hosted";
 import type { VisualManifest } from "@sidereal/render/asset-library";
 import Textures from "./Textures";
+import { OutputSlider } from "./OutputSlider";
 import "./atlas.css";
 const AtlasShips = lazy(() => import("./AtlasShips"));
 const AtlasAsteroids = lazy(() => import("./AtlasAsteroids"));
@@ -248,6 +250,7 @@ function useModels(
   return {
     view,
     reset: () => main.current?.reset(),
+    draw: () => main.current?.draw(),
     playback:
       !loading && main.current?.animated ? main.current.controls : undefined,
     clips: loading ? [] : (main.current?.clips ?? []),
@@ -1101,51 +1104,64 @@ export default function Atlas({
               <ClipPlayer key={selected.id} model={model} />
             )}
             {model.playback && (
-              <div className="at-play" key={selected.id}>
-                <span>Preview</span>
-                <select
-                  aria-label="Machinery state"
-                  defaultValue={model.playback.state}
-                  onChange={(e) =>
-                    model.motion(
-                      e.target.value as MachineryState,
-                      !!model.playback?.paused,
-                    )
-                  }
-                >
-                  <option value="off">Off</option>
-                  <option value="running">Running</option>
-                  {canFire(selected.kitId) && (
-                    <option value="firing">Firing</option>
-                  )}
-                  <option value="overload">Overcharged</option>
-                  <option value="damaged">Damaged</option>
-                </select>
-                <label className="at-original">
-                  <input
-                    type="checkbox"
-                    defaultChecked={model.playback.paused}
-                    onChange={(e) =>
-                      model.motion(model.playback!.state, e.target.checked)
-                    }
-                  />
-                  Pause
-                </label>
-                <label className="at-original">
-                  <input
-                    type="checkbox"
-                    defaultChecked={model.playback.effects !== false}
+              <Fragment key={selected.id}>
+                <div className="at-play">
+                  <span>Preview</span>
+                  <select
+                    aria-label="Machinery state"
+                    defaultValue={model.playback.state}
                     onChange={(e) =>
                       model.motion(
-                        model.playback!.state,
-                        model.playback!.paused,
-                        e.target.checked,
+                        e.target.value as MachineryState,
+                        !!model.playback?.paused,
                       )
                     }
-                  />
-                  FX
-                </label>
-              </div>
+                  >
+                    <option value="off">Off</option>
+                    <option value="running">Running</option>
+                    {canFire(selected.kitId) && (
+                      <option value="firing">Firing</option>
+                    )}
+                    <option value="overload">Overcharged</option>
+                    <option value="damaged">Damaged</option>
+                  </select>
+                  <label className="at-original">
+                    <input
+                      type="checkbox"
+                      defaultChecked={model.playback.paused}
+                      onChange={(e) =>
+                        model.motion(model.playback!.state, e.target.checked)
+                      }
+                    />
+                    Pause
+                  </label>
+                  <label className="at-original">
+                    <input
+                      type="checkbox"
+                      defaultChecked={model.playback.effects !== false}
+                      onChange={(e) =>
+                        model.motion(
+                          model.playback!.state,
+                          model.playback!.paused,
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    FX
+                  </label>
+                </div>
+                {local &&
+                  (selected.kitId?.startsWith("drive.") ||
+                    selected.kitId?.startsWith("reactor.")) && (
+                    <OutputSlider
+                      controls={model.playback}
+                      channel={
+                        selected.kitId.startsWith("drive.") ? "thrust" : "load"
+                      }
+                      draw={model.draw}
+                    />
+                  )}
+              </Fragment>
             )}
             {selected.wiki && (
               <a href={wiki(selected.wiki)} target="_blank" rel="noreferrer">

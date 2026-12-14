@@ -13,7 +13,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { setMeshRole } from "../mesh-roles";
-import type { Playback } from "../orbital-motion";
+import { driveOutput, fraction, type Playback } from "../orbital-motion";
 import {
   TEMPLATE_MAIN_ENGINE_PIECE,
   type TemplatePropulsionPlan,
@@ -146,6 +146,7 @@ precision highp float;
 uniform vec3 plume;
 uniform float supply;
 uniform float overload;
+uniform float thrust;
 varying vec2 plane;
 varying vec3 direction;
 varying float phase;
@@ -168,7 +169,7 @@ void main() {
   float flare = exp(-1.8 * dot(offset, offset)) + .32 * exp(-.82 * radius2);
   // A moving compression knot crosses a tapered inner plume. Aft, the
   // same pulse washes over the lip without covering the authored rings.
-  float lengthScale = 1. + .36 * overload;
+  float lengthScale = .18 + .82 * thrust + .36 * overload;
   float travel = along / lengthScale;
   float pressure = .5 + .5 * cos(8. * travel - phase);
   float tailWidth = mix(.48, .03, smoothstep(.15, 1.74, travel)) *
@@ -197,6 +198,26 @@ export function orbitalExhaust(
   controls?: Playback,
 ) {
   const nozzles = orbitalNozzles(doc, catalog, plan, view);
+  return previewPlumes(
+    parent,
+    nozzles,
+    new Color3(...SHIP_THEMES[doc.theme].plume),
+    controls,
+  );
+}
+
+export function previewPlumes(
+  parent: TransformNode,
+  nozzles: readonly {
+    center: Vector3;
+    outward: Vector3;
+    up: Vector3;
+    radius: number;
+    offset: number;
+  }[],
+  colour: Color3,
+  controls?: Playback,
+) {
   if (!nozzles.length) return;
   const positions: number[] = [],
     axes: number[] = [],
@@ -242,12 +263,13 @@ export function orbitalExhaust(
         "plume",
         "supply",
         "overload",
+        "thrust",
         "ionPhase",
       ],
       needAlphaBlending: true,
     },
   );
-  material.setColor3("plume", new Color3(...SHIP_THEMES[doc.theme].plume));
+  material.setColor3("plume", colour);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_ADD;
@@ -265,19 +287,22 @@ export function orbitalExhaust(
   let phase = 0;
   const update = (dt: number) => {
     if (!parent.isEnabled() && dt > 0) return;
+    const thrust = controls ? driveOutput(controls) : 1;
     const supply =
-      controls?.state === "off"
-        ? 0
-        : Math.max(0, Math.min(1, controls?.supply ?? 1));
+      fraction(controls?.supply ?? 1) *
+      thrust *
+      (controls?.state === "damaged" ? 0.26 : 1);
     const overload = controls?.state === "overload";
-    mesh.isVisible = supply > 0;
+    mesh.isVisible = supply > 0 && controls?.effects !== false;
     if (!mesh.isVisible) return;
     if (!controls?.paused) {
       phase =
-        (phase + Math.min(0.1, dt) * (overload ? 19 : 11)) % (2 * Math.PI);
+        (phase + Math.min(0.1, dt) * (4 + 7 * thrust + (overload ? 8 : 0))) %
+        (2 * Math.PI);
     }
     material.setFloat("ionPhase", phase);
     material.setFloat("supply", supply);
+    material.setFloat("thrust", thrust);
     material.setFloat("overload", overload ? 1 : 0);
   };
   update(0);

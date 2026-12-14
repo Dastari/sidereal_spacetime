@@ -123,6 +123,18 @@ it("holds the preview pulse when paused and resumes from the same phase after su
     expect(mesh.isVisible).toBe(true);
     expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(1.5));
     expect(phase).toHaveBeenCalledWith("overload", 1);
+    controls.thrust = 0;
+    tick();
+    expect(mesh.isVisible).toBe(false);
+    controls.thrust = 0.25;
+    controls.state = "running";
+    tick();
+    expect(phase).toHaveBeenCalledWith("supply", 0.25);
+    expect(phase).toHaveBeenCalledWith("thrust", 0.25);
+    expect(phase).toHaveBeenCalledWith(
+      "ionPhase",
+      expect.closeTo(1.5 + 0.05 * (4 + 7 * 0.25)),
+    );
     parent.dispose();
     tick();
     expect(phase).not.toHaveBeenCalled();

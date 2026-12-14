@@ -1,7 +1,7 @@
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Playback } from "../orbital-motion";
+import { fraction, type Playback } from "../orbital-motion";
 
 /** Only accepted projections for the current visit. Component damage rows
  * exist on first HP loss and are private to the ship owner. */
@@ -25,7 +25,11 @@ export interface ShipSystems {
 
 /** One view owns its playback and authored materials. Never touch the
  * scene-wide prefab slot pool, remote ships, access indicators or exhaust. */
-export function shipSystems(root: TransformNode, controls: Playback) {
+export function shipSystems(
+  root: TransformNode,
+  controls: Playback,
+  ratedW = 0,
+) {
   const lamps = root
     .getScene()
     .lights.filter(
@@ -42,6 +46,7 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
       pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
+    if (mesh.metadata?.driveSource) continue;
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name))
       emitters.set(m, {
         intensity: m.emissiveIntensity,
@@ -123,7 +128,14 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     const dip = 1 - 0.32 * fade * fade;
     const level = (offline ? 0.075 : limited ? 0.44 : 1) * dip;
     const display = dark ? 0 : level;
+    // The solver publishes delivered watts (including storage charging).
+    // Demand divided by delivered watts would show full load almost constantly.
+    const load =
+      power && ratedW > 0 ? fraction(power.generationW / ratedW) : undefined;
+    const generating = power ? power.generationW > 0 : undefined;
     const changed =
+      controls.generating !== generating ||
+      controls.load !== load ||
       previousLevel !== level ||
       controls.display !== display ||
       controls.paused !== reduced;
@@ -131,6 +143,8 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     previousLevel = level;
     controls.paused = reduced;
     controls.state = offline ? "off" : "running";
+    controls.generating = generating;
+    controls.load = load;
     controls.display = display;
     controls.supply = level;
     for (const [pool, alpha] of pools) pool.alpha = offline ? 0 : alpha * level;

@@ -17,6 +17,7 @@ import {
 } from "@sidereal/render/prefab-ship";
 import { createOrbitalLighting } from "@sidereal/render/prefab-ship/orbital-lighting";
 import type { Finish, MachineryState } from "@sidereal/render/atlas";
+import { OutputSlider } from "./OutputSlider";
 import { styles, withPalette } from "./finishes";
 import type { Source } from "./library";
 
@@ -203,6 +204,14 @@ export default function AtlasShips({
       </header>
       <canvas ref={canvas} aria-label="Orbit assembled ship" />
       <footer role="status">
+        {mode !== "services" && (
+          <>
+            {mode === "deck" && (
+              <OutputSlider controls={motion.current} channel="load" />
+            )}
+            <OutputSlider controls={motion.current} channel="thrust" />
+          </>
+        )}
         {status || "Drag to orbit · Scroll to zoom · Right-drag to pan"}
       </footer>
     </dialog>,

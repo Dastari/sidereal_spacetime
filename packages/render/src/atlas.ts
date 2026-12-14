@@ -2,6 +2,8 @@ import { atlasEffect, canFire } from "./orbital-effects";
 import { machineryMotion, playback } from "./orbital-motion";
 export * from "./orbital-motion";
 export { canFire };
+import { previewPlumes } from "./prefab-ship/orbital-exhaust";
+import kit from "./prefab-ship/orbital-kit.json";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -307,6 +309,27 @@ export function createAtlasStage(
         interactive && kitId
           ? atlasEffect(world, kitId, min, max, controls)
           : undefined;
+      // Share the flight review shader and authored outlet coordinates.
+      // The GLB root already carries the scene handedness conversion.
+      if (interactive && kitId?.startsWith("drive.")) {
+        const sockets = kit.pieces.find((p) => p.id === kitId)?.exits;
+        const emitter = model.materials.find((m) => m.name.endsWith("@high"));
+        if (sockets?.length && model.meshes.length)
+          previewPlumes(
+            model.meshes[0],
+            sockets.map(([x, y, z, radius]) => ({
+              center: new Vector3(x, z, -y),
+              outward: Vector3.Forward(),
+              up: Vector3.Up(),
+              offset: 0,
+              radius,
+            })),
+            emitter instanceof PBRMaterial
+              ? emitter.emissiveColor.clone()
+              : new Color3(0.2, 0.62, 1),
+            controls,
+          );
+      }
       const ion = model.materials.some((m) => m.name === "ion");
       const glow =
         interactive &&

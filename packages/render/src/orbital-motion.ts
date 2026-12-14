@@ -1,7 +1,7 @@
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 
@@ -12,11 +12,45 @@ export type Playback = {
   paused: boolean;
   effects?: boolean;
   mountFaults?: ReadonlyMap<string, "damaged" | "off">;
-  /** Optional view-local levels from the accepted ship. Preview defaults are full power. */
+  /** Normalised generation/rating and achieved thrust. Undefined means a standalone preview. */
+  generating?: boolean;
+  load?: number;
+  thrust?: number;
+  thrustByMount?: ReadonlyMap<string, number>;
   display?: number;
   supply?: number;
 };
 export const playback = (): Playback => ({ state: "running", paused: false });
+
+export function fraction(v: number) {
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+// Two opposed collars share a circular cross-section. Their separation may
+// be smaller OR larger than their diameter. Authored mounts turn by 90°.
+export function collarAxis({ x, y, z }: Vector3) {
+  const yz = Math.abs(y - z),
+    xz = Math.abs(x - z),
+    xy = Math.abs(x - y);
+  if (yz <= xz && yz <= xy) return Vector3.Right();
+  return xz <= xy ? Vector3.Up() : Vector3.Forward();
+}
+
+const heatStops = [
+  new Color3(0.001, 0.035, 1),
+  new Color3(0.002, 0.3, 1),
+  new Color3(0.015, 0.87, 1),
+  new Color3(1, 0.72, 0.21),
+  new Color3(1, 0.19, 0.008),
+  new Color3(1, 0.009, 0.002),
+];
+
+export function driveOutput(controls: Playback, mount?: string) {
+  if (controls.state === "off") return 0;
+  if (mount && controls.thrustByMount)
+    return fraction(controls.thrustByMount.get(mount) ?? 0);
+  return fraction(controls.thrust ?? 1);
+}
 
 /** Time in seconds, with four staggered phases on the containment jacket and displays. */
 export function signalLevel(
@@ -49,31 +83,42 @@ export function machineryMotion(
   const lamps = new Map<
     PBRMaterial,
     {
+      drive?: string;
+      phase: number;
       strength: number;
       colour: Color3;
       albedo: Color3;
     }
   >();
   const spill: PointLight[] = [];
-  const lights = new Map<PBRMaterial, { phase: number; kind: string }>();
+  const lights = new Map<
+    PBRMaterial,
+    { phase: number; kind: string; fixture: boolean }
+  >();
   const rotors: { mesh: AbstractMesh; axis: Vector3 }[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
     if (!(m instanceof PBRMaterial)) continue;
-    if (inspectionId && /^(emit_|scr_|screen)/.test(m.name))
+    const drive: string | undefined =
+      mesh.metadata?.driveSource ??
+      (inspectionId?.startsWith("drive.") ? "preview" : undefined);
+    if ((inspectionId || drive) && /^(emit_|scr_|screen)/.test(m.name))
       lamps.set(m, {
+        drive,
+        phase: 0,
         strength: m.emissiveIntensity,
         albedo: m.albedoColor.clone(),
         colour: m.emissiveColor.clone(),
       });
     if (m.name === "rotor") {
       const box = mesh.getBoundingInfo().boundingBox;
+      const axis = collarAxis(box.extendSize);
       mesh.setPivotPoint(box.center.clone());
       // Keep the light anchored to the mount, independent of the spinning collar.
       // Limit it to the local equipment and deck. Each rotor owns its light.
       if (spill.length < 2) {
-        const alongX = box.extendSize.x > box.extendSize.z;
-        const size = Math.max(box.extendSize.x, box.extendSize.z);
+        const alongX = axis.x === 1;
+        const size = alongX ? box.extendSize.z : box.extendSize.x;
         const light = new PointLight(
           "reactor-bounce",
           box.center.add(
@@ -96,40 +141,63 @@ export function machineryMotion(
         mesh.onDisposeObservable.addOnce(() => light.dispose());
         spill.push(light);
       }
-      rotors.push({
-        mesh,
-        axis:
-          box.extendSize.y < Math.min(box.extendSize.x, box.extendSize.z)
-            ? Vector3.Up()
-            : box.extendSize.x > box.extendSize.z
-              ? Vector3.Right()
-              : Vector3.Forward(),
-      });
+      rotors.push({ mesh, axis });
     }
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);
-    if (match) lights.set(m, { phase: Number(match[2] ?? 0), kind: match[1] });
+    if (match)
+      lights.set(m, {
+        phase: Number(match[2] ?? 0),
+        kind: match[1],
+        fixture:
+          !!mesh.metadata?.authoredStudy?.placementRanges?.[0]?.piece.startsWith(
+            "prop.",
+          ),
+      });
   }
   if (!lights.size && !rotors.length && !parts && !lamps.size) return;
   const shutters = meshes.some((m) =>
     m.metadata?.orbitalJoint?.startsWith("slide"),
   );
-  let cycle = 0;
+  const heat = new Color3();
+  const jacket = (phase: number) =>
+    0.5 + 0.5 * Math.cos(wave - (phase * Math.PI) / 2);
+  let previousGenerating: boolean | undefined;
+  let cycle = 0,
+    wave = 0,
+    previousLoad = -1,
+    previousThrust = -1;
   let clock = 0,
     previous: MachineryState | undefined,
     previousSupply = 1;
   return (delta: number) => {
     const state = controls.supply === 0 ? "off" : controls.state;
     const supply = controls.supply ?? 1;
+    const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
+    const thrust = driveOutput(controls);
     if (
+      !controls.thrustByMount &&
+      previousGenerating === controls.generating &&
+      previousLoad === load &&
+      previousThrust === thrust &&
       state === previous &&
       supply === previousSupply &&
       (state === "off" || controls.paused)
     )
       return;
+    previousGenerating = controls.generating;
+    const cold = controls.generating === false;
+    previousLoad = load;
+    previousThrust = thrust;
     previousSupply = supply;
     previous = state;
     const dt = controls.paused || state === "off" ? 0 : Math.min(0.1, delta);
     clock += dt;
+    // Integrate angular velocity. Scrubbing power must never rewind the cycle.
+    if (!cold) wave = (wave + dt * (2.6 + 10.6 * load * load)) % (2 * Math.PI);
+    const t = load * (heatStops.length - 1),
+      i = Math.min(Math.floor(t), heatStops.length - 2);
+    Color3.LerpToRef(heatStops[i], heatStops[i + 1], t - i, heat);
+
     parts?.(delta);
     const broken = state === "damaged";
     cycle =
@@ -141,9 +209,14 @@ export function machineryMotion(
       1 - Math.abs(((cycle / launchPeriod) % 1) - 0.39) * 8,
     );
     const fault = 0.09 + 0.38 * Math.max(0, Math.sin(clock * 4.1)) ** 5;
-    for (const [lamp, { strength, colour, albedo }] of lamps) {
+    for (const [lamp, settings] of lamps) {
+      const { drive, strength, colour, albedo } = settings;
+      const output = drive ? driveOutput(controls, drive) : 1;
+      if (drive)
+        settings.phase =
+          (settings.phase + dt * (2 + 6 * output)) % (2 * Math.PI);
       albedo.scaleToRef(
-        state === "off" ? 0.035 : broken ? 0.14 : 1,
+        state === "off" ? 0.035 : broken ? 0.14 : 0.035 + 0.965 * output,
         lamp.albedoColor,
       );
       if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
@@ -152,7 +225,8 @@ export function machineryMotion(
       lamp.emissiveIntensity =
         state === "off"
           ? 0
-          : supply *
+          : (drive && controls.thrustByMount ? 1 : supply) *
+            output *
             strength *
             (broken
               ? fault
@@ -160,34 +234,38 @@ export function machineryMotion(
                 ? 1.6 + 0.35 * Math.cos(clock * 7)
                 : state === "firing"
                   ? 1.3
-                  : 0.91 + 0.09 * Math.cos(clock * 2.8));
+                  : 0.91 +
+                    0.09 * Math.cos(drive ? settings.phase : clock * 2.8));
       if (pulse && lamp.name === "emit_a")
         lamp.emissiveIntensity *= 1 + 1.75 * pulse;
     }
-    if (dt)
+    if (dt && !cold)
       for (const { mesh, axis } of rotors)
-        mesh.rotate(
-          axis,
-          dt * (broken ? 0.08 : state === "overload" ? 1.85 : 0.57),
-        );
+        mesh.rotate(axis, dt * (broken ? 0.08 : 0.85 + 3.75 * load));
     for (const light of spill) {
       light.intensity =
-        state === "off"
+        cold || state === "off"
           ? 0
-          : supply * (3.8 + 1.8 * signalLevel(state, clock, 1));
+          : supply * (2.4 + 2.8 * load + 2.1 * jacket(1));
       if (broken) light.intensity *= fault;
-      if (broken || state === "overload") light.diffuse.set(1, 0.11, 0.02);
-      else light.diffuse.set(0.015, 0.38, 1);
+      if (broken) light.diffuse.set(1, 0.11, 0.02);
+      else light.diffuse.copyFrom(heat);
     }
-    for (const [m, { phase, kind }] of lights) {
-      const amount = signalLevel(state, clock, phase);
+    for (const [m, { phase, kind, fixture }] of lights) {
+      const reactor = rotors.length > 0 && kind !== "trace" && !fixture;
+      const amount = reactor ? jacket(phase) : signalLevel(state, clock, phase);
       const hot = state === "overload";
       m.albedoColor.set(0.009, 0.021, 0.044);
-      if (state === "off") {
+      if (state === "off" || (reactor && cold)) {
         m.emissiveIntensity = 0;
         continue;
       }
-      if (kind === "ion") {
+      if (reactor) {
+        m.emissiveColor.copyFrom(heat);
+        m.emissiveIntensity =
+          (kind === "ion" ? 1.8 : kind === "alarm" ? 0.55 : 0.76) *
+          (0.78 + 0.6 * load + (1.12 + 0.4 * load) * amount);
+      } else if (kind === "ion") {
         if (hot) m.emissiveColor.set(1, 0.51, 0.15);
         else m.emissiveColor.set(0.28, 0.82, 1);
         m.emissiveIntensity = 2.5 + amount * 1.6;

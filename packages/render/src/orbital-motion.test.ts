@@ -53,3 +53,87 @@ it("drives sequential display phases from elapsed time", () => {
   expect(signalLevel("running", Math.PI / 4.6, 1)).toBeCloseTo(1);
   expect(signalLevel("off", 12, 2)).toBe(0);
 });
+
+it.each([
+  ["upright", 1.332, 1.018, 1.318, "y"],
+  ["transverse", 1.028, 1.322, 1.318, "x"],
+  ["long", 2.056, 1.518, 1.516, "x"],
+  ["rotated", 1.318, 1.322, 1.028, "z"],
+] as const)(
+  "keeps the %s collar axial while ramping generator output",
+  (_, width, height, depth, axis) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    try {
+      const rotor = CreateBox("rotor", { width, height, depth }, scene);
+      rotor.material = new PBRMaterial("rotor", scene);
+      const jacket = CreateBox("core", {}, scene),
+        light = new PBRMaterial("core.0", scene);
+      jacket.material = light;
+      const controls = playback();
+      const step = machineryMotion([rotor, jacket], controls)!;
+      controls.load = 0;
+      step(0.05);
+      const q = rotor.rotationQuaternion!.clone();
+      expect(q[axis]).toBeCloseTo(Math.sin((0.85 * 0.05) / 2));
+      expect(light.emissiveColor.b).toBe(1);
+      const nominal = light.emissiveIntensity;
+      controls.paused = true;
+      controls.load = 1;
+      step(0.05);
+      expect(q.equals(rotor.rotationQuaternion!)).toBe(true);
+      expect(light.emissiveColor.r).toBe(1);
+      expect(light.emissiveColor.b).toBeLessThan(0.01);
+      expect(scene.lights[0].diffuse.equals(light.emissiveColor)).toBe(true);
+      const hot = light.emissiveIntensity;
+      expect(hot).toBeGreaterThan(nominal);
+      controls.paused = false;
+      step(0.05);
+      expect(rotor.rotationQuaternion![axis]).toBeCloseTo(
+        Math.sin(((0.85 + 4.6) * 0.05) / 2),
+      );
+      expect(hot - light.emissiveIntensity).toBeGreaterThan(0.15);
+      controls.generating = false;
+      step(0.05);
+      expect(scene.lights[0].intensity).toBe(0);
+      expect(light.emissiveIntensity).toBe(0);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);
+
+it("dims individual nozzles with achieved output, even on a paused or missing feed", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const controls = playback(),
+      levels = new Map([
+        ["mount-a", 0.25],
+        ["mount-b", 1],
+      ]);
+    controls.thrustByMount = levels;
+    controls.paused = true;
+    const drives = [...levels.keys()].map((driveSource) => {
+      const mesh = CreateBox("outlet", {}, scene);
+      mesh.metadata = { driveSource };
+      mesh.material = new PBRMaterial("emit_a@high", scene);
+      return mesh;
+    });
+    const step = machineryMotion(drives, controls)!;
+    const intensity = () =>
+      drives.map((m) => (m.material as PBRMaterial).emissiveIntensity);
+    step(0.04);
+    expect(intensity()).toEqual([0.25, 1]);
+    levels.delete("mount-b");
+    step(0.04);
+    expect(intensity()).toEqual([0.25, 0]);
+    levels.set("mount-a", NaN);
+    step(0.04);
+    expect(intensity()).toEqual([0, 0]);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

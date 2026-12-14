@@ -905,3 +905,43 @@
   font-size: 14px;
   color: #aacde4;
 }
+.at-output {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: #cee4fa;
+  white-space: nowrap;
+}
+.at-item .at-output {
+  margin-top: 12px;
+}
+.at-ships .at-output {
+  margin-right: 18px;
+}
+.at-output output {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.at-output input[type="range"] {
+  flex: 1;
+  min-width: 72px;
+  cursor: pointer;
+  accent-color: #81eaff;
+  appearance: none;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #325388, #49baf5, #b2faff);
+}
+.at-output[data-channel="load"] input[type="range"] {
+  background: linear-gradient(
+    90deg,
+    #2264ff,
+    #27dafa 40%,
+    #ffe37c 60%,
+    #ff3c25
+  );
+}
