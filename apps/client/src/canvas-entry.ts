@@ -32,9 +32,16 @@ export function startCanvasClient(parent: HTMLElement) {
     ready = false,
     disposed = false,
     signInPending = false;
-  let development =
+  // A Vite dev build can also be served behind the public HTTPS proxy.
+  // Only local HTTP review sessions may opt into a lab identity.
+  const allowDevelopment =
     import.meta.env.DEV &&
     location.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(
+      new URL(location.origin).hostname,
+    );
+  let development =
+    allowDevelopment &&
     !!localStorage.getItem("sidereal.lab.token") &&
     !new URLSearchParams(location.search).has("login");
   let error = "",
@@ -44,7 +51,7 @@ export function startCanvasClient(parent: HTMLElement) {
     ready,
     pending: false,
     error,
-    development: import.meta.env.DEV,
+    development: allowDevelopment,
   };
   let presentation: GamePresentation | undefined;
   let preview: ReturnType<typeof createCharacterPreview> | undefined,
@@ -147,7 +154,7 @@ export function startCanvasClient(parent: HTMLElement) {
         ready,
         pending: signInPending,
         error,
-        development: import.meta.env.DEV,
+        development: allowDevelopment,
       };
       entry.hidden = false;
       entry.inert = false;
@@ -224,21 +231,35 @@ export function startCanvasClient(parent: HTMLElement) {
       running = true;
       const gen = ++appGeneration;
       const auth = user ? gameAuthentication(user) : undefined;
-      const accountName =
-        user?.profile.preferred_username ?? "Development character";
-      void import("./App").then(({ default: App }) => {
-        if (disposed || !running || gen !== appGeneration) return;
-        root.render(
-          React.createElement(App, {
-            canvasElement: game,
-            onPresentation: receive,
-            onCanvasInvalidate: invalidateEntry,
-            auth,
-            accountName,
-            onSignOut: () => void signOut(),
-          }),
-        );
-      });
+      const accountName = user
+        ? (user.profile.preferred_username ?? user.profile.name ?? "Player")
+        : "Development character";
+      void import("./App")
+        .then(({ default: App }) => {
+          if (disposed || !running || gen !== appGeneration) return;
+          root.render(
+            React.createElement(App, {
+              canvasElement: game,
+              onPresentation: receive,
+              onCanvasInvalidate: invalidateEntry,
+              auth,
+              accountName,
+              onSignOut: () => void signOut(),
+            }),
+          );
+        })
+        .catch(() => {
+          if (disposed || !running || gen !== appGeneration) return;
+          state = {
+            kind: "loading",
+            stage: "connecting",
+            shipName: "",
+            error:
+              "The game client could not load. Check your connection and retry.",
+            awaitingShip: false,
+          };
+          ui.invalidate();
+        });
     } else if (running) {
       running = false;
       appGeneration++;
@@ -295,11 +316,25 @@ export function startCanvasClient(parent: HTMLElement) {
       signIn: () => void signIn(),
       signOut: () => void signOut(),
       development: () => {
+        if (
+          !allowDevelopment ||
+          disposed ||
+          !ready ||
+          signInPending ||
+          state.kind !== "sign-in"
+        )
+          return;
         development = true;
         start();
       },
-      enter: () => presentation?.enter(),
-      create: (name, draft) => void presentation?.create(name, draft),
+      enter: () => {
+        if (state.kind === "character" && state.character && !state.pending)
+          presentation?.enter();
+      },
+      create: (name, draft) => {
+        if (state.kind === "character" && !state.character && !state.pending)
+          void presentation?.create(name, draft);
+      },
       previewDraft: updatePreview,
       retry: () => location.reload(),
       retryPreview: () => {
