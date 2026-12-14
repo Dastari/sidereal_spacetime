@@ -94,7 +94,8 @@ export function contextHudRects(
     interaction.y < weapon.y + weapon.h + 8
   )
     interaction.y = weapon.y - interaction.h - 8;
-  return { interaction, weapon };
+  const airlock = { ...interaction, y: interaction.y - 47, h: 43 };
+  return { interaction, weapon, airlock };
 }
 type Entry =
   | {

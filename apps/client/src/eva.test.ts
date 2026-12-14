@@ -1,3 +1,4 @@
+import { airlockReadout } from "./airlock-readout";
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -8,6 +9,7 @@ import {
   evaStatusLabel,
   evaFacingFromAim,
   evaThrustFromKeys,
+  evaControlFrame,
   evaBodiesForScene,
   exteriorButtonAction,
   exteriorLogicPresentation,
@@ -473,5 +475,173 @@ it("uses real suit capacities, relative speed and prioritises rescue in the comp
     oxygenLitres: { current: 29, max: 100 },
     batteryKJ: { current: 62.5, max: 180 },
     propellantKg: { current: 0, max: 10 },
+  });
+});
+
+describe("contextual airlock readings", () => {
+  const [localX, localY] = logic.panels.find(
+    (p) => p.deviceId === "btn-lock-in",
+  )!.front;
+  const actor = { id: "cap", connected: true, shipId: ship.id, localX, localY };
+  const visit = {
+    characterId: actor.id,
+    instanceId: actor.shipId,
+    deckId: "deck",
+  };
+  const controller: ShipLogicRow = {
+    shipId: ship.id,
+    deviceId: "lock",
+    kind: "airlock-controller",
+    state: "depressurising",
+    light: "amber",
+    open: false,
+    endsMicros: 3000000n,
+    pressedMicros: 0n,
+  };
+  const hold = {
+    shipId: ship.id,
+    compartmentId: "hold",
+    pressureKpa: 25.1,
+    breathable: false,
+    updatedMicros: 1n,
+  };
+  const input = {
+    actor,
+    visit,
+    logic,
+    action: undefined,
+    rows: [{ ...controller, shipId: "other", state: "vacuum" }, controller],
+    atmosphere: [
+      { ...hold, shipId: "other", pressureKpa: 99 },
+      { ...hold, compartmentId: "hall", pressureKpa: 98 },
+      hold,
+    ],
+    native: [],
+  };
+  it("follows the chamber and its hall button, matching both ship and room", () => {
+    expect(airlockReadout(input)).toMatchObject({
+      phase: "Depressurising",
+      cycle: { endsMicros: 3000000n, cycleMicros: 3000000 },
+      pressureKpa: 25.1,
+      unsafe: true,
+    });
+    const hall = logic.panels.find((p) => p.deviceId === "btn-hall")!.front;
+    const outside = {
+      ...input,
+      actor: { ...actor, localX: hall[0], localY: hall[1] },
+    };
+    expect(airlockReadout(outside)).toBeUndefined();
+    const action = logicButtonAction({ shipId: ship.id, logic, aboard: hall });
+    expect(airlockReadout({ ...outside, action })).toMatchObject({
+      pressureKpa: 25.1,
+    });
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, updatedMicros: 0n }],
+      }),
+    ).not.toHaveProperty("pressureKpa");
+  });
+  it("never carries over lost access, old readings or a stale timer", () => {
+    expect(airlockReadout({ ...input, visit: undefined })).toBeUndefined();
+    expect(
+      airlockReadout({ ...input, actor: { ...actor, connected: false } }),
+    ).toBeUndefined();
+    expect(airlockReadout({ ...input, body: body() })).toBeUndefined();
+    expect(airlockReadout({ ...input, rows: [] })).toBeUndefined();
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [],
+        rows: [{ ...controller, state: "vacuum" }],
+      }),
+    ).toEqual({ phase: "Vacuum", warning: true });
+    expect(
+      airlockReadout({
+        ...input,
+        rows: [{ ...controller, state: "pressurising", endsMicros: 0n }],
+      }),
+    ).toMatchObject({ phase: "Pressurising", cycle: { endsMicros: 0n } });
+  });
+  it("uses only the target's public panel and hatch during EVA", () => {
+    const outside = logic.panels.find(
+      (p) => p.deviceId === "btn-lock-out",
+    )!.front;
+    const action = logicButtonAction({ shipId: "other", logic, outside });
+    const panel = {
+      ...controller,
+      shipId: "other",
+      deviceId: action!.deviceId,
+      kind: "button",
+    };
+    const exposed = {
+      ...input,
+      logic: null,
+      action,
+      body: body({ anchorShipId: "other" }),
+      atmosphere: [hold],
+      rows: [...input.rows, panel],
+    };
+    expect(airlockReadout(exposed)).toEqual({
+      phase: "Cycling",
+      warning: true,
+    });
+    expect(
+      airlockReadout({
+        ...exposed,
+        rows: [
+          { ...panel, light: "red" },
+          { ...panel, deviceId: "door-outer", kind: "door", open: true },
+        ],
+      }),
+    ).toEqual({ phase: "Outer hatch open" });
+    expect(airlockReadout({ ...exposed, rows: input.rows })).toBeUndefined();
+    expect(airlockReadout({ ...exposed, body: body() })).toBeUndefined();
+  });
+  it("native locks require the same deck and service context and do not fabricate cycle timing", () => {
+    const lock = {
+      id: ship.id,
+      deckId: "deck",
+      chamberPressurePa: 12345,
+      innerFraction: 0,
+      outerFraction: 0.2,
+      innerCanService: false,
+      outerCanService: true,
+      manualServiceActive: false,
+    };
+    const native = { ...input, logic: null, native: [lock] };
+    expect(airlockReadout(native)).toEqual({
+      phase: "Outer door · 20%",
+      pressureKpa: 12.345,
+    });
+    expect(
+      airlockReadout({ ...native, native: [{ ...lock, deckId: "other" }] }),
+    ).toBeUndefined();
+    expect(
+      airlockReadout({
+        ...native,
+        native: [{ ...lock, outerCanService: false }],
+      }),
+    ).toBeUndefined();
+  });
+});
+
+it("rotates EVA intent into the active anchor without rotating the camera frame", () => {
+  const ship = { id: "home", heading: 1 };
+  const row = {
+    phase: "local",
+    anchorShipId: "other",
+    heading: 1.45,
+    localHeading: -0.25,
+  };
+  const remote = evaControlFrame(row, ship);
+  expect(remote.heading).toBe(-0.25);
+  expect(remote.pointerOffset).toBeCloseTo(-0.7);
+  expect(
+    evaControlFrame({ ...row, anchorShipId: "home" }, ship).pointerOffset,
+  ).toBe(0);
+  expect(evaControlFrame({ ...row, phase: "free" }, ship)).toEqual({
+    heading: 1.45,
+    pointerOffset: 1,
   });
 });

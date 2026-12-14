@@ -337,7 +337,19 @@ export function evaHomeVisit(
 }
 
 export type EvaAction =
-  | { kind: "button"; shipId: string; deviceId: string; label: string }
+  | {
+      kind: "button";
+      shipId: string;
+      deviceId: string;
+      label: string;
+      /** Published wiring for the actual panel target, including on other hulls. */
+      airlock?: {
+        controllerId: string;
+        room: string;
+        outerId?: string;
+        controllerLight: boolean;
+      };
+    }
   | undefined;
 
 const BUTTON_LABELS: Record<string, string> = {
@@ -366,12 +378,25 @@ export function logicButtonAction(input: {
     input.aboard ? "interior" : "exterior",
   );
   if (!panel) return;
-  const port = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0]?.port;
+  const wire = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0];
+  const port = wire?.port;
+  const chamber = logic.chambers.find((c) => c.controllerId === wire?.device);
   return {
     kind: "button",
     shipId,
     deviceId: panel.deviceId,
     label: (port && BUTTON_LABELS[port]) || "Press button",
+    airlock: chamber && {
+      controllerId: chamber.controllerId,
+      room: chamber.room,
+      outerId: logic.graph.wires.get(`${chamber.controllerId}.outer`)?.[0]
+        ?.device,
+      controllerLight: !!logic.graph.wires
+        .get(`${chamber.controllerId}.light`)
+        ?.some(
+          (link) => link.device === panel.deviceId && link.port === "light",
+        ),
+    },
   };
 }
 
@@ -595,4 +620,22 @@ export function evaBodiesForScene(
     });
   }
   return out;
+}
+
+/** Pointer directions are displayed relative to the loaded ship. Server suit
+ * intent follows the current EVA anchor, which can be a different vessel. */
+export function evaControlFrame(
+  body: Pick<EvaBodyRow, "phase" | "anchorShipId" | "heading" | "localHeading">,
+  ship: { id: string; heading: number } | undefined,
+) {
+  const local =
+    !!body.anchorShipId &&
+    (body.phase === "local" || body.phase === "maglocked");
+  const shipHeading = ship?.heading ?? 0;
+  if (!local) return { heading: body.heading, pointerOffset: shipHeading };
+  const pointerOffset =
+    body.anchorShipId === ship?.id
+      ? 0
+      : wrapAngle(shipHeading - (body.heading - body.localHeading));
+  return { heading: body.localHeading, pointerOffset };
 }
