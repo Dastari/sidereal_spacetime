@@ -20,8 +20,16 @@ async function start() {
     revision,
     "review",
   );
+  const studio = import.meta.env.VITE_STUDIO_ORIGIN;
   createRoot(document.getElementById("root")!).render(
-    <Atlas manifest={manifest} />,
+    <Atlas
+      manifest={manifest}
+      tools={{
+        shipyard: studio + "/shipyard/prefabs",
+        universe: studio + "/map",
+        definitions: studio + "/definitions",
+      }}
+    />,
   );
 }
 void start().catch((error) => {

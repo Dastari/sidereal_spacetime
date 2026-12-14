@@ -17,7 +17,13 @@ const catalogue = json("apps/dashboard/src/atlas/catalogue.json");
 const kit = readFileSync("assets/source/ship-kit/orbital-r001/orbital.kit.gz");
 if (digest(kit) !== pins.sha256)
   throw Error("Orbital kit mismatch. Check Git LFS.");
+const { authOrigin } = JSON.parse(
+  execFileSync("python3", ["scripts/public_config.py", "dashboard"], {
+    encoding: "utf8",
+  }),
+);
 const options = {
+  define: { "import.meta.env.VITE_STUDIO_ORIGIN": JSON.stringify(authOrigin) },
   root,
   configFile: false,
   publicDir: false,
@@ -143,8 +149,7 @@ for (const path of [
   "ship-components/r004",
   "ship-kit/r002",
   "ship-objects/r001",
-  "crew/items/r001",
-  "crew/inventory-icons-r001",
+  "crew",
   "equipment/icons",
   "ship-objects/freight-r001/cargo-crate-half.png",
   "ship-objects/freight-r001/cargo-crate-half.mask.png",

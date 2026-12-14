@@ -945,3 +945,289 @@
     #ff3c25
   );
 }
+.atlas {
+  --edge: #21344b;
+  --surface: #101e2e;
+  --blue: #7ee2ff;
+  --secondary: #9eafc5;
+  background: #080f19;
+}
+.atlas .at-workbar {
+  padding: 0 16px;
+  gap: 14px;
+  background: #0c1725;
+  position: relative;
+  z-index: 5;
+}
+.at-brand,
+.at-studios {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-brand {
+  padding-right: 16px;
+  border-right: 1px solid var(--edge);
+  gap: 9px;
+}
+.at-brand svg {
+  width: 27px;
+  height: 27px;
+  color: var(--blue);
+}
+.atlas .at-brand h1 {
+  font:
+    600 23px "Barlow Condensed",
+    sans-serif;
+  margin: 0;
+}
+.at-brand strong {
+  color: var(--blue);
+  font-weight: 600;
+}
+.at-studios {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.atlas .at-workbar .at-load {
+  margin-left: auto;
+  flex: none;
+}
+.atlas .at-workbar button {
+  border-radius: 4px;
+  font-size: 14px;
+  padding: 9px 10px;
+  color: #c8d8e9;
+  gap: 6px;
+  white-space: nowrap;
+}
+.atlas .at-workbar :is(.at-active, [aria-expanded="true"]) {
+  background: #133149;
+  color: var(--blue);
+  box-shadow: inset 0 -2px var(--blue);
+}
+.at-menu {
+  position: relative;
+}
+.at-menu > button svg:last-child {
+  width: 12px;
+}
+.at-flyout {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 5px);
+  z-index: 5;
+  padding: 5px;
+  display: grid;
+  gap: 2px;
+  min-width: 198px;
+  background: #102236;
+  border: 1px solid #395269;
+  box-shadow: 0 10px 28px #0009;
+  border-radius: 5px;
+}
+.at-menu:last-child .at-flyout {
+  right: 0;
+  left: auto;
+}
+.atlas .at-flyout a {
+  padding: 10px 9px;
+  font-size: 14px;
+}
+.at-flyout a svg:last-child {
+  margin-left: auto;
+}
+.atlas .at-library .at-search {
+  order: 0;
+  flex: none;
+  width: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 4px;
+}
+.atlas .at-grid button {
+  border-color: var(--edge);
+  border-radius: 4px;
+}
+.atlas .at-grid button[aria-pressed="true"] {
+  box-shadow: none;
+}
+.atlas nav button {
+  font-size: 14px;
+  height: 35px;
+  border-radius: 3px;
+}
+.atlas nav button[aria-pressed="true"] {
+  box-shadow: inset 2px 0 var(--blue);
+  background: #112e45;
+}
+.atlas nav h3 {
+  margin: 22px 11px 10px;
+}
+.atlas .at-photo:not(.at-sizes .at-photo) {
+  background: radial-gradient(ellipse at 50% 70%, #273f5a, #101d2d 77%);
+}
+.at-library {
+  gap: 12px;
+}
+.at-grade {
+  padding: 14px 20px;
+  border-top: 1px solid var(--edge);
+}
+.at-grade summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: #c5def4;
+}
+.at-grade summary svg:last-child {
+  margin-left: auto;
+}
+.at-grade[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.at-grade label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.at-grade input {
+  min-width: 60px;
+  flex: 1;
+  accent-color: var(--blue);
+}
+.at-grade output {
+  min-width: 5ch;
+  text-align: right;
+}
+.at-stage[data-backdrop="dark"] {
+  background: #030303;
+}
+.at-stage[data-backdrop="neutral"] {
+  background: #808080;
+}
+.at-stage[data-backdrop="light"] {
+  background: #fafafa;
+  color: #24435a;
+}
+.at-stage:not([data-backdrop="grid"]):before {
+  display: none;
+}
+.at-stage[data-backdrop="light"] small {
+  color: inherit;
+}
+.at-expanded aside {
+  grid-template-rows: auto auto 1fr;
+}
+.at-expanded .at-stage {
+  grid-row: 1/4;
+}
+.at-pending {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #091420;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 1470px) {
+  .atlas .at-workbar {
+    gap: 7px;
+    padding-inline: 10px;
+  }
+  .atlas .at-workbar button {
+    padding: 8px 7px;
+  }
+  .atlas .at-load span {
+    display: none;
+  }
+}
+@media (max-width: 1290px) {
+  .atlas .at-studios button svg:first-child {
+    display: none;
+  }
+  .atlas .at-workbar .at-load svg,
+  .atlas .at-flyout button svg:first-child {
+    display: block;
+  }
+}
+@media (max-width: 1050px) {
+  .atlas .at-workbar {
+    padding: 10px;
+    flex-wrap: nowrap;
+  }
+  .at-brand {
+    border: none;
+    padding-right: 0;
+  }
+  .at-studios {
+    gap: 0;
+  }
+  .at-menu:nth-last-child(-n + 4) .at-flyout {
+    left: auto;
+    right: 0;
+  }
+}
+@media (max-width: 940px) {
+  .atlas .at-workbar {
+    flex-wrap: wrap;
+  }
+  .at-studios {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .at-menu {
+    position: static;
+  }
+  .atlas .at-flyout,
+  .atlas .at-menu .at-flyout {
+    left: 8px;
+    right: 8px;
+    top: 100%;
+  }
+}
+.at-interface[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  color: var(--ink);
+  font:
+    500 14px Barlow,
+    sans-serif;
+}
+.at-screen-checks,
+.at-screen-checks label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.at-screen-checks {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--edge);
+  background: #101c2c;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.at-screen-checks output {
+  width: 5ch;
+}
+.at-screen-checks input[type="range"] {
+  width: 100px;
+}
+.at-screen-checks input {
+  accent-color: var(--blue);
+}
+.at-preview-window {
+  background: repeating-linear-gradient(
+    135deg,
+    #091220,
+    #091220 8px,
+    #0c1727 8px,
+    #0c1727 16px
+  );
+}
+.at-preview-window canvas {
+  margin: auto;
+  background: #07182a;
+}
