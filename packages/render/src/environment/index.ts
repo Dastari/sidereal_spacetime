@@ -205,7 +205,7 @@ export function createSpaceEnvironment(
     planetWorker,
     heroShadows,
     planetGlow,
-    { ...options, lightDirection: light },
+    { ...options, lightDirection: light, manageGlowEnabled: false },
   );
   const nebula = new Texture(
     "/assets/environment/veil-nebula-v1.png",
@@ -300,6 +300,10 @@ export function createSpaceEnvironment(
   if (typeof document !== "undefined")
     document.addEventListener("visibilitychange", visibilityRotation);
   const farPlane = new Plane(0, 0, 1, 0);
+  const visibleBodyIds = new Set<string>();
+  const scratchLegacyGlow = new Set<Mesh>();
+  const tempCenter = new Vector3();
+  const tempStarPos = new Vector3();
   const entries = new Map<
     string,
     {
@@ -327,8 +331,77 @@ export function createSpaceEnvironment(
         reducedMotion: boolean,
       ) => TransformNode | undefined;
       gas?: TransformNode;
+      hasEmitters: boolean;
+      glowMeshes: Set<Mesh>;
     }
   >();
+  function syncLegacyEntryGlow(
+    glowMeshes: Set<Mesh>,
+    meshesRoot: TransformNode,
+    hasEmitters: boolean,
+  ) {
+    if (!hasEmitters) {
+      if (glowMeshes.size > 0) {
+        for (const mesh of glowMeshes) planetGlow.removeIncludedOnlyMesh(mesh);
+        glowMeshes.clear();
+      }
+      return;
+    }
+    scratchLegacyGlow.clear();
+    // Opaque non-emissive geometry also writes depth in the glow mask,
+    // preventing deposits on the rear hemisphere shining through rock.
+    const children = meshesRoot.getChildMeshes();
+    for (let i = 0; i < children.length; i++) {
+      const mesh = children[i];
+      if (
+        !(mesh instanceof Mesh) ||
+        mesh.isDisposed() ||
+        mesh.material instanceof ShaderMaterial ||
+        mesh.material?.alpha !== 1
+      )
+        continue;
+      scratchLegacyGlow.add(mesh);
+      if (!glowMeshes.has(mesh)) {
+        glowMeshes.add(mesh);
+        planetGlow.addIncludedOnlyMesh(mesh);
+        mesh.onDisposeObservable.addOnce(() => {
+          glowMeshes.delete(mesh);
+          planetGlow.removeIncludedOnlyMesh(mesh);
+        });
+      }
+    }
+    for (const mesh of glowMeshes) {
+      if (!scratchLegacyGlow.has(mesh)) {
+        glowMeshes.delete(mesh);
+        planetGlow.removeIncludedOnlyMesh(mesh);
+      }
+    }
+    scratchLegacyGlow.clear();
+  }
+  function releaseLegacyEntryGlow(glowMeshes: Set<Mesh>) {
+    if (glowMeshes.size === 0) return;
+    for (const mesh of glowMeshes) planetGlow.removeIncludedOnlyMesh(mesh);
+    glowMeshes.clear();
+  }
+  function syncCelestialGlow(environmentEnabled: boolean) {
+    let active = false;
+    if (environmentEnabled) {
+      active = reviewedSystem.activeGlowCount() > 0;
+      if (!active) {
+        for (const entry of entries.values()) {
+          if (
+            entry.hasEmitters &&
+            entry.glowMeshes.size > 0 &&
+            entry.node.isEnabled(false)
+          ) {
+            active = true;
+            break;
+          }
+        }
+      }
+    }
+    if (planetGlow.isEnabled !== active) planetGlow.isEnabled = active;
+  }
   function add(body: SpaceBodyState, lod: PlanetLOD) {
     let lodRuntime:
       | ReturnType<typeof createNativeIceLODRuntime>
@@ -345,6 +418,8 @@ export function createSpaceEnvironment(
     let gas: TransformNode | undefined;
     let smoke: TransformNode | undefined;
     let cloudSpeed = 0.025;
+    let hasEmitters = false;
+    const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
       if (!prefab) return;
       const clone =
@@ -518,20 +593,8 @@ export function createSpaceEnvironment(
           };
           materials.push(...layered.animatedMaterials);
           smoke = layered.smoke;
-          if (layered.emitters.length) {
-            // Opaque non-emissive geometry also writes depth in the glow mask,
-            // preventing deposits on the rear hemisphere shining through rock.
-            for (const mesh of layered.root.getChildMeshes()) {
-              if (
-                !(mesh instanceof Mesh) ||
-                mesh.material instanceof ShaderMaterial ||
-                mesh.material?.alpha !== 1
-              )
-                continue;
-              planetGlow.addIncludedOnlyMesh(mesh);
-            }
-            planetGlow.isEnabled = true;
-          }
+          hasEmitters = layered.emitters.length > 0;
+          if (hasEmitters) syncLegacyEntryGlow(glowMeshes, layered.root, true);
         }
         // Bounded by admitted luminous bodies (maximum two lights in this environment).
         if (
@@ -648,6 +711,8 @@ export function createSpaceEnvironment(
       updateWeather,
       radius: body.radius,
       ownsMaterials: body.kind !== "asteroid",
+      hasEmitters,
+      glowMeshes,
       signature: visualRevision(
         body,
         lodRuntime || gas ? 2 : lod,
@@ -713,6 +778,7 @@ export function createSpaceEnvironment(
       );
       root.setEnabled(options.enabled);
       if (!options.enabled) {
+        syncCelestialGlow(false);
         heroShadows.update([]);
         return;
       }
@@ -742,9 +808,12 @@ export function createSpaceEnvironment(
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
       sky.position.copyFrom(camera);
       starfield.update(camera);
-      const visible = new Set(options.bodies.map((b) => b.id));
+      visibleBodyIds.clear();
+      for (let i = 0; i < options.bodies.length; i++)
+        visibleBodyIds.add(options.bodies[i].id);
       for (const [id, entry] of entries)
-        if (!visible.has(id)) {
+        if (!visibleBodyIds.has(id)) {
+          releaseLegacyEntryGlow(entry.glowMeshes);
           entry.lodRuntime?.dispose();
           entry.node.dispose(false, entry.ownsMaterials);
           entries.delete(id);
@@ -753,12 +822,10 @@ export function createSpaceEnvironment(
       const star = options.bodies.find(
         (body) => body.appearance === "yellow-main-sequence-r013",
       );
-      if (star && primaryLight)
-        orientStellarLight(
-          primaryLight,
-          new Vector3(star.x - options.x, star.height, -(star.y - options.y)),
-          camera,
-        );
+      if (star && primaryLight) {
+        tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
+        orientStellarLight(primaryLight, tempStarPos, camera);
+      }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
       reviewedSystem.update(
         options.bodies,
@@ -776,20 +843,16 @@ export function createSpaceEnvironment(
           setBodyRenderEnabled(entry?.node, false);
           continue;
         }
-        const center = new Vector3(
-          body.x - options.x,
-          body.height,
-          -(body.y - options.y),
-        );
+        tempCenter.set(body.x - options.x, body.height, -(body.y - options.y));
         const distance = Math.max(
           body.radius,
-          Vector3.Distance(camera, center),
+          Vector3.Distance(camera, tempCenter),
         );
         const projected =
           (body.radius * scene.getEngine().getRenderHeight()) /
           (distance * 2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
         if (
-          !bodyWithinRenderRange(center, body.radius, projected, rangePlane)
+          !bodyWithinRenderRange(tempCenter, body.radius, projected, rangePlane)
         ) {
           setBodyRenderEnabled(entry?.node, false);
           continue;
@@ -810,6 +873,7 @@ export function createSpaceEnvironment(
                   body.recipe?.style === "volcanic"),
             )
         ) {
+          releaseLegacyEntryGlow(entry.glowMeshes);
           entry.lodRuntime?.dispose();
           entry.node.dispose(false, entry.ownsMaterials);
           entries.delete(body.id);
@@ -823,15 +887,13 @@ export function createSpaceEnvironment(
           entry.smoke = entry.lodRuntime.smoke;
           for (const mat of entry.lodRuntime.animatedMaterials)
             if (!entry.materials.includes(mat)) entry.materials.push(mat);
-          if (changedLOD && entry.lodRuntime.emitters.length) {
-            for (const mesh of entry.lodRuntime.root.getChildMeshes())
-              if (
-                mesh instanceof Mesh &&
-                !(mesh.material instanceof ShaderMaterial) &&
-                mesh.material?.alpha === 1
-              )
-                planetGlow.addIncludedOnlyMesh(mesh);
-            planetGlow.isEnabled = true;
+          if (changedLOD) {
+            entry.hasEmitters = entry.lodRuntime.emitters.length > 0;
+            syncLegacyEntryGlow(
+              entry.glowMeshes,
+              entry.lodRuntime.root,
+              entry.hasEmitters,
+            );
           }
         }
         entry.x += (body.x - entry.x) * blend;
@@ -876,6 +938,7 @@ export function createSpaceEnvironment(
           }
         }
       }
+      syncCelestialGlow(true);
       heroShadows.update(
         [...entries.values(), ...reviewedSystem.shadowCandidates()].filter(
           (entry) => entry.node.isEnabled(),
@@ -897,7 +960,10 @@ export function createSpaceEnvironment(
     },
     dispose() {
       disposed = true;
-      for (const entry of entries.values()) entry.lodRuntime?.dispose();
+      for (const entry of entries.values()) {
+        releaseLegacyEntryGlow(entry.glowMeshes);
+        entry.lodRuntime?.dispose();
+      }
       reviewedSystem.dispose();
       planetWorker.dispose();
       if (typeof document !== "undefined")

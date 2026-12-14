@@ -62,28 +62,291 @@ export interface ExhaustJet {
 /** Below this achieved throttle nothing is drawn. */
 export const EXHAUST_VISIBLE_THROTTLE = 0.01;
 
+export interface PrefabActuatorRow {
+  placedObjectId?: string;
+  nozzleX: number;
+  nozzleY: number;
+  height: number;
+  exhaustX: number;
+  exhaustY: number;
+  throttle: number;
+}
+
+export interface CompiledPrefabExhaustBindings {
+  resolve(sourceId: string): { kind: ExhaustKind; radius: number } | undefined;
+  fillJets(
+    actuators: readonly PrefabActuatorRow[],
+    target: ExhaustJet[],
+  ): number;
+}
+
+const compiledBindingsCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  WeakMap<PrefabComponentCatalog, CompiledPrefabExhaustBindings>
+>();
+
+/** Compile and cache propulsion mount bindings once per (doc, catalog) layout. */
+export function compilePrefabExhaustBindings(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): CompiledPrefabExhaustBindings {
+  let byCatalog = compiledBindingsCache.get(doc);
+  if (!byCatalog) {
+    byCatalog = new WeakMap();
+    compiledBindingsCache.set(doc, byCatalog);
+  }
+  let cached = byCatalog.get(catalog);
+  if (cached) return cached;
+
+  const mountPropulsion = new Map<
+    string,
+    { mainRadius?: number; rcsRadius?: number }
+  >();
+  for (let i = 0; i < doc.mounts.length; i++) {
+    const mount = doc.mounts[i];
+    const spec = catalog.get(mount.component);
+    if (!spec || spec.category !== "propulsion") continue;
+    const entry: { mainRadius?: number; rcsRadius?: number } = {};
+    if ((spec.maneuverThrustN ?? 0) > 0)
+      entry.rcsRadius = spec.sizeClass === "SM" ? 0.09 : 0.14;
+    if ((spec.thrustN ?? 0) > 0) {
+      const size = Math.max(1, Math.min(spec.cells[0], spec.cells[1]));
+      entry.mainRadius = 0.26 * size;
+    }
+    mountPropulsion.set(mount.id, entry);
+  }
+
+  const sourceCache = new Map<
+    string,
+    { kind: ExhaustKind; radius: number } | null
+  >();
+  const placedCache = new Map<
+    string,
+    { id: string; kind: ExhaustKind; radius: number } | null
+  >();
+
+  const resolve = (
+    sourceId: string,
+  ): { kind: ExhaustKind; radius: number } | undefined => {
+    const hit = sourceCache.get(sourceId);
+    if (hit !== undefined) return hit ?? undefined;
+    let resolved: { kind: ExhaustKind; radius: number } | null = null;
+    if (
+      !isWayfarerDisabledActuator(doc, sourceId) &&
+      sourceId.startsWith("mount-")
+    ) {
+      const rest = sourceId.slice("mount-".length);
+      const hash = rest.indexOf("#");
+      const mountId = hash < 0 ? rest : rest.slice(0, hash);
+      const suffix = hash < 0 ? "" : rest.slice(hash + 1);
+      const info = mountPropulsion.get(mountId);
+      if (info) {
+        if (info.rcsRadius !== undefined && suffix)
+          resolved = { kind: "rcs", radius: info.rcsRadius };
+        else if (info.mainRadius !== undefined)
+          resolved = {
+            kind: suffix === "reverser" ? "reverser" : "main",
+            radius: info.mainRadius,
+          };
+      }
+    }
+    sourceCache.set(sourceId, resolved);
+    return resolved ?? undefined;
+  };
+
+  const resolvePlaced = (
+    placedObjectId: string,
+  ): { id: string; kind: ExhaustKind; radius: number } | undefined => {
+    const hit = placedCache.get(placedObjectId);
+    if (hit !== undefined) return hit ?? undefined;
+    const at = placedObjectId.indexOf(":mount-");
+    let resolved: { id: string; kind: ExhaustKind; radius: number } | null =
+      null;
+    if (at >= 0) {
+      const id = placedObjectId.slice(at + 1);
+      const spec = resolve(id);
+      if (spec) resolved = { id, kind: spec.kind, radius: spec.radius };
+    }
+    placedCache.set(placedObjectId, resolved);
+    return resolved ?? undefined;
+  };
+
+  cached = {
+    resolve,
+    fillJets(actuators, target) {
+      let count = 0;
+      for (let i = 0; i < actuators.length; i++) {
+        const a = actuators[i];
+        if (!a.placedObjectId) continue;
+        const binding = resolvePlaced(a.placedObjectId);
+        if (!binding) continue;
+        let slot = target[count];
+        if (!slot) {
+          slot = {
+            id: binding.id,
+            kind: binding.kind,
+            radius: binding.radius,
+            nozzleX: a.nozzleX,
+            nozzleY: a.nozzleY,
+            height: a.height,
+            exhaustX: a.exhaustX,
+            exhaustY: a.exhaustY,
+            throttle: a.throttle,
+          };
+          target[count] = slot;
+        } else {
+          slot.id = binding.id;
+          slot.kind = binding.kind;
+          slot.radius = binding.radius;
+          slot.nozzleX = a.nozzleX;
+          slot.nozzleY = a.nozzleY;
+          slot.height = a.height;
+          slot.exhaustX = a.exhaustX;
+          slot.exhaustY = a.exhaustY;
+          slot.throttle = a.throttle;
+        }
+        count++;
+      }
+      target.length = count;
+      return count;
+    },
+  };
+  byCatalog.set(catalog, cached);
+  return cached;
+}
+
+/** Reusable per-ship exhaust jet buffer updating achieved throttles in place. */
+export function createPrefabExhaustBuffer(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const bindings = compilePrefabExhaustBindings(doc, catalog);
+  const raw: ExhaustJet[] = [];
+  const mapped: ExhaustJet[] = [];
+  let activeMapFn: ((jets: ExhaustJet[]) => ExhaustJet[]) | undefined;
+  const mappedBySource = new Map<
+    string,
+    {
+      nozzleX: number;
+      nozzleY: number;
+      height: number;
+      radius: number;
+      ports: readonly {
+        id: string;
+        kind: ExhaustKind;
+        radius: number;
+        nozzleX: number;
+        nozzleY: number;
+        height: number;
+      }[];
+    }
+  >();
+  const singleScratch: [ExhaustJet] = [
+    {
+      id: "",
+      kind: "main",
+      radius: 0,
+      nozzleX: 0,
+      nozzleY: 0,
+      height: 0,
+      exhaustX: 0,
+      exhaustY: 0,
+      throttle: 0,
+    },
+  ];
+  return {
+    update(
+      actuators: readonly PrefabActuatorRow[],
+      mapExhaust?: (jets: ExhaustJet[]) => ExhaustJet[],
+    ): readonly ExhaustJet[] {
+      const count = bindings.fillJets(actuators, raw);
+      if (!mapExhaust) return raw;
+      if (activeMapFn !== mapExhaust) {
+        activeMapFn = mapExhaust;
+        mappedBySource.clear();
+      }
+      let outCount = 0;
+      for (let i = 0; i < count; i++) {
+        const src = raw[i];
+        let cached = mappedBySource.get(src.id);
+        if (
+          !cached ||
+          cached.nozzleX !== src.nozzleX ||
+          cached.nozzleY !== src.nozzleY ||
+          cached.height !== src.height ||
+          cached.radius !== src.radius
+        ) {
+          const s = singleScratch[0];
+          s.id = src.id;
+          s.kind = src.kind;
+          s.radius = src.radius;
+          s.nozzleX = src.nozzleX;
+          s.nozzleY = src.nozzleY;
+          s.height = src.height;
+          s.exhaustX = src.exhaustX;
+          s.exhaustY = src.exhaustY;
+          s.throttle = src.throttle;
+          const expanded = mapExhaust(singleScratch);
+          cached = {
+            nozzleX: src.nozzleX,
+            nozzleY: src.nozzleY,
+            height: src.height,
+            radius: src.radius,
+            ports: expanded.map((p) => ({
+              id: p.id,
+              kind: p.kind,
+              radius: p.radius,
+              nozzleX: p.nozzleX,
+              nozzleY: p.nozzleY,
+              height: p.height,
+            })),
+          };
+          mappedBySource.set(src.id, cached);
+        }
+        const ports = cached.ports;
+        for (let p = 0; p < ports.length; p++) {
+          const port = ports[p];
+          let dst = mapped[outCount];
+          if (!dst) {
+            dst = {
+              id: port.id,
+              kind: port.kind,
+              radius: port.radius,
+              nozzleX: port.nozzleX,
+              nozzleY: port.nozzleY,
+              height: port.height,
+              exhaustX: src.exhaustX,
+              exhaustY: src.exhaustY,
+              throttle: src.throttle,
+            };
+            mapped[outCount] = dst;
+          } else {
+            dst.id = port.id;
+            dst.kind = port.kind;
+            dst.radius = port.radius;
+            dst.nozzleX = port.nozzleX;
+            dst.nozzleY = port.nozzleY;
+            dst.height = port.height;
+            dst.exhaustX = src.exhaustX;
+            dst.exhaustY = src.exhaustY;
+            dst.throttle = src.throttle;
+          }
+          outCount++;
+        }
+      }
+      mapped.length = outCount;
+      return mapped;
+    },
+  };
+}
+
 /** Mount id and exhaust kind of a prefab flight source id (`mount-<id>[#suffix]`). */
 export function prefabExhaustActuator(
   sourceId: string,
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ): { kind: ExhaustKind; radius: number } | undefined {
-  if (isWayfarerDisabledActuator(doc, sourceId)) return undefined;
-  if (!sourceId.startsWith("mount-")) return undefined;
-  const [mountId, suffix] = sourceId.slice("mount-".length).split("#");
-  const mount = doc.mounts.find((m) => m.id === mountId);
-  const spec = mount && catalog.get(mount.component);
-  if (!spec || spec.category !== "propulsion") return undefined;
-  if ((spec.maneuverThrustN ?? 0) > 0 && suffix)
-    return { kind: "rcs", radius: spec.sizeClass === "SM" ? 0.09 : 0.14 };
-  if ((spec.thrustN ?? 0) > 0) {
-    const size = Math.max(1, Math.min(spec.cells[0], spec.cells[1]));
-    return {
-      kind: suffix === "reverser" ? "reverser" : "main",
-      radius: 0.26 * size,
-    };
-  }
-  return undefined;
+  return compilePrefabExhaustBindings(doc, catalog).resolve(sourceId);
 }
 
 /** Jet shape for a throttle: width factor and length in nozzle radii. Pure. */
@@ -99,34 +362,10 @@ export function exhaustShape(kind: ExhaustKind, throttle: number) {
 export function prefabExhaustJets(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
-  actuators: readonly {
-    placedObjectId?: string;
-    nozzleX: number;
-    nozzleY: number;
-    height: number;
-    exhaustX: number;
-    exhaustY: number;
-    throttle: number;
-  }[],
+  actuators: readonly PrefabActuatorRow[],
 ): ExhaustJet[] {
   const jets: ExhaustJet[] = [];
-  for (const a of actuators) {
-    const at = a.placedObjectId?.indexOf(":mount-") ?? -1;
-    if (at < 0) continue;
-    const id = a.placedObjectId!.slice(at + 1);
-    const kind = prefabExhaustActuator(id, doc, catalog);
-    if (kind)
-      jets.push({
-        id,
-        ...kind,
-        nozzleX: a.nozzleX,
-        nozzleY: a.nozzleY,
-        height: a.height,
-        exhaustX: a.exhaustX,
-        exhaustY: a.exhaustY,
-        throttle: a.throttle,
-      });
-  }
+  compilePrefabExhaustBindings(doc, catalog).fillJets(actuators, jets);
   return jets;
 }
 
@@ -209,6 +448,8 @@ export interface ShipExhaust {
   meshes(): AbstractMesh[];
   /** Hidden render owners plus placed handles for both stock and custom glow admission. */
   glowMeshes(): AbstractMesh[];
+  /** Count of currently lit jets without allocating a diagnostic array. */
+  litCount(): number;
   /** Currently lit jets (diagnostics and review harnesses). */
   lit(): { id: string; kind: ExhaustKind; throttle: number }[];
   dispose(): void;
@@ -249,12 +490,16 @@ export function createShipExhaust(
       clones: AbstractMesh[];
       instances?: AbstractMesh[];
       throttle: number;
+      lit: boolean;
+      seenStamp: number;
       sides: number[];
       phases: number[];
       batched: boolean;
     }
   >();
-  let phase = 0;
+  let phase = 0,
+    updateStamp = 0,
+    activeLitCount = 0;
   const announced = new Set<AbstractMesh>();
   const announce = (mesh: AbstractMesh) => {
     if (announced.has(mesh)) return;
@@ -392,27 +637,28 @@ export function createShipExhaust(
     cold.dispose();
     entries.clear();
     announced.clear();
+    activeLitCount = 0;
   }
 
   return {
     update(jets, nowMs) {
       if (disposed) return;
-      const seen = new Set<string>();
-      for (const j of jets) {
+      const stamp = ++updateStamp;
+      const previousSize = entries.size;
+      let matchedExisting = 0;
+      for (let idx = 0; idx < jets.length; idx++) {
+        const j = jets[idx];
         if (
           !j.id ||
-          ![
-            j.radius,
-            j.nozzleX,
-            j.nozzleY,
-            j.height,
-            j.exhaustX,
-            j.exhaustY,
-            j.throttle,
-          ].every(Number.isFinite)
+          !Number.isFinite(j.radius) ||
+          !Number.isFinite(j.nozzleX) ||
+          !Number.isFinite(j.nozzleY) ||
+          !Number.isFinite(j.height) ||
+          !Number.isFinite(j.exhaustX) ||
+          !Number.isFinite(j.exhaustY) ||
+          !Number.isFinite(j.throttle)
         )
           continue;
-        seen.add(j.id);
         let e = entries.get(j.id);
         if (!e) {
           const node = new TransformNode(`ship-exhaust:${j.id}`, scene);
@@ -443,33 +689,59 @@ export function createShipExhaust(
             jets: meshes,
             clones: meshes,
             throttle: 0,
+            lit: false,
+            seenStamp: stamp,
             sides,
             phases,
             batched,
           };
           entries.set(j.id, e);
+        } else if (e.seenStamp !== stamp) {
+          e.seenStamp = stamp;
+          matchedExisting++;
         }
         const t = Math.max(0, Math.min(1, j.throttle));
         e.throttle = t;
         const on = t > EXHAUST_VISIBLE_THROTTLE;
-        e.node.setEnabled(on);
+        if (e.lit !== on) {
+          e.lit = on;
+          activeLitCount += on ? 1 : -1;
+        }
+        if (e.node.isEnabled(false) !== on) e.node.setEnabled(on);
         if (!on) continue;
         e.node.position.set(j.nozzleX, j.height, -j.nozzleY);
         // Local +Z (the jet) points along the plan exhaust (x, y) -> Babylon (x, -y).
         e.node.rotation.y = Math.atan2(j.exhaustX, -j.exhaustY);
-        const shape = exhaustShape(j.kind, t);
-        for (const jet of e.jets) {
-          const flicker =
-            1 + 0.08 * Math.sin(nowMs * 0.037 + jet.metadata.exhaustPhase);
-          const w = j.radius * shape.width;
-          jet.scaling.set(w, w, j.radius * shape.length * flicker);
+        let shapeWidth: number;
+        let shapeLength: number;
+        if (j.kind === "rcs") {
+          shapeWidth = 0.9 + 0.5 * t;
+          shapeLength = 3 + 12 * t;
+        } else if (j.kind === "reverser") {
+          shapeWidth = 0.55 + 0.25 * t;
+          shapeLength = 1.5 + 4 * t;
+        } else {
+          shapeWidth = 0.8 + 0.35 * Math.sqrt(t);
+          shapeLength = 2 + 11 * t;
+        }
+        const w = j.radius * shapeWidth;
+        const baseLen = j.radius * shapeLength;
+        const timePhase = nowMs * 0.037;
+        for (let k = 0; k < e.jets.length; k++) {
+          const jet = e.jets[k];
+          const flicker = 1 + 0.08 * Math.sin(timePhase + e.phases[k]);
+          jet.scaling.set(w, w, baseLen * flicker);
         }
       }
-      for (const [id, e] of entries)
-        if (!seen.has(id)) {
-          e.node.dispose();
-          entries.delete(id);
+      if (matchedExisting < previousSize) {
+        for (const [id, e] of entries) {
+          if (e.seenStamp !== stamp) {
+            if (e.lit) activeLitCount--;
+            e.node.dispose();
+            entries.delete(id);
+          }
         }
+      }
     },
     meshes: () => [...entries.values()].flatMap((e) => e.jets),
     glowMeshes: () => [
@@ -479,10 +751,14 @@ export function createShipExhaust(
         ...(e.instances ?? []),
       ]),
     ],
-    lit: () =>
-      [...entries]
-        .filter(([, e]) => e.throttle > EXHAUST_VISIBLE_THROTTLE)
-        .map(([id, e]) => ({ id, kind: e.kind, throttle: e.throttle })),
+    litCount: () => activeLitCount,
+    lit: () => {
+      if (activeLitCount === 0) return [];
+      const out: { id: string; kind: ExhaustKind; throttle: number }[] = [];
+      for (const [id, e] of entries)
+        if (e.lit) out.push({ id, kind: e.kind, throttle: e.throttle });
+      return out;
+    },
     dispose,
   };
 }

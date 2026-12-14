@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import {
+  compilePrefabExhaustBindings,
+  createPrefabExhaustBuffer,
   exhaustShape,
   jetsFromLayout,
   prefabExhaustJets,
@@ -499,4 +501,88 @@ it("rejects an opaque controlling mesh that selects a transparent LOD", async ()
   } finally {
     f.dispose();
   }
+});
+
+describe("cached exhaust bindings and allocation-free updates", () => {
+  it("reuses compiled nozzle bindings and jet slots in place with identical outputs", () => {
+    const compiled = compilePrefabFlight(wren, catalog);
+    const rows = compiled.actuators.map((a) => ({ ...a, throttle: 0.25 }));
+    const bindingsA = compilePrefabExhaustBindings(wren, catalog);
+    const bindingsB = compilePrefabExhaustBindings(wren, catalog);
+    expect(bindingsA).toBe(bindingsB);
+
+    const buffer = createPrefabExhaustBuffer(wren, catalog);
+    const first = buffer.update(rows);
+    expect(first).toEqual(prefabExhaustJets(wren, catalog, rows));
+    const firstSlots = first.map((j) => j);
+
+    // Update throttles in place; array and slot objects must be reused without reallocation.
+    const nextRows = compiled.actuators.map((a, i) => ({
+      ...a,
+      throttle: i % 2 === 0 ? 0.9 : 0,
+    }));
+    const second = buffer.update(nextRows);
+    expect(second).toBe(first);
+    expect(second).toEqual(prefabExhaustJets(wren, catalog, nextRows));
+    for (let i = 0; i < second.length; i++)
+      expect(second[i]).toBe(firstSlots[i]);
+  });
+
+  it("caches mapExhaust port expansion across steady frames and updates throttles in place", () => {
+    const compiled = compilePrefabFlight(wren, catalog);
+    const rows = compiled.actuators.map((a) => ({ ...a, throttle: 0.6 }));
+    const mapExhaust = vi.fn((jets: ExhaustJet[]) =>
+      jets.flatMap((jet) =>
+        jet.kind === "main"
+          ? [
+              { ...jet, id: `${jet.id}#port-0`, nozzleX: jet.nozzleX - 0.5 },
+              { ...jet, id: `${jet.id}#port-1`, nozzleX: jet.nozzleX + 0.5 },
+            ]
+          : [jet],
+      ),
+    );
+    const buffer = createPrefabExhaustBuffer(wren, catalog);
+    const first = buffer.update(rows, mapExhaust);
+    const expectedFirst = mapExhaust(prefabExhaustJets(wren, catalog, rows));
+    expect(first).toEqual(expectedFirst);
+    const callsAfterFirst = mapExhaust.mock.calls.length;
+
+    // Steady frame with new throttle values must not re-invoke mapExhaust.
+    const nextRows = compiled.actuators.map((a) => ({ ...a, throttle: 0.15 }));
+    const second = buffer.update(nextRows, mapExhaust);
+    expect(second).toBe(first);
+    expect(mapExhaust.mock.calls.length).toBe(callsAfterFirst);
+    expect(second.every((j) => j.throttle === 0.15)).toBe(true);
+  });
+
+  it("tracks litCount accurately in place without calling lit()", () => {
+    const h = exhaustScene(false);
+    try {
+      expect(h.exhaust.litCount()).toBe(0);
+      h.frame(100);
+      expect(h.exhaust.litCount()).toBe(2);
+      expect(h.exhaust.litCount()).toBe(h.exhaust.lit().length);
+
+      // Throttle one down to zero.
+      h.jets[1].throttle = 0;
+      h.frame(116);
+      expect(h.exhaust.litCount()).toBe(1);
+      expect(h.exhaust.litCount()).toBe(h.exhaust.lit().length);
+
+      // Remove all jets -> litCount drops to 0.
+      h.exhaust.update([], 132);
+      expect(h.exhaust.litCount()).toBe(0);
+      expect(h.exhaust.lit()).toEqual([]);
+
+      // Re-light and dispose -> litCount resets to 0.
+      h.jets[0].throttle = 0.8;
+      h.jets[1].throttle = 0.5;
+      h.frame(148);
+      expect(h.exhaust.litCount()).toBe(2);
+      h.exhaust.dispose();
+      expect(h.exhaust.litCount()).toBe(0);
+    } finally {
+      h.dispose();
+    }
+  });
 });

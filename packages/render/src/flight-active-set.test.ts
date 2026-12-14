@@ -125,3 +125,71 @@ test("active-list revision covers geometry, material queue classification, camer
   scene.dispose();
   engine.dispose();
 });
+
+test("exposes active-set telemetry and backs off futile full-scene scans during dynamic flight", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const camera = new FreeCamera("camera", new Vector3(0, 0, -10), scene);
+  camera.setTarget(Vector3.Zero());
+  const mesh = CreateBox("ship-hull", {}, scene);
+  mesh.metadata = { role: "hull", partId: "ship-hull" };
+  const material = new StandardMaterial("hull-mat", scene);
+  mesh.material = material;
+  vi.spyOn(material, "isReady").mockReturnValue(true);
+  vi.spyOn(material, "isReadyForSubMesh").mockReturnValue(true);
+  vi.spyOn(mesh, "render").mockReturnValue(mesh);
+  const owner = createFlightActiveSet(scene);
+  try {
+    const frame = (flight = true) => {
+      owner.prepare(flight);
+      scene.render();
+    };
+    // Static scene freezes cleanly with zero cooldown skips or invalidations.
+    for (let i = 0; i < 6; i++) frame();
+    expect(owner.snapshot().frozen).toBe(true);
+    expect(owner.metrics()).toMatchObject({
+      attempts: 6,
+      freezes: 1,
+      invalidations: 0,
+      skippedCooldown: 0,
+    });
+    expect(owner.metrics().lastCaptureMs).toBeGreaterThanOrEqual(0);
+
+    // Continuous dynamic flight (ship moves every frame for 60 frames) backs off scans.
+    const beforeDynamic = owner.metrics();
+    for (let i = 0; i < 60; i++) {
+      mesh.position.x += 0.25;
+      frame();
+    }
+    const afterDynamic = owner.metrics();
+    const dynamicAttempts = afterDynamic.attempts - beforeDynamic.attempts;
+    const dynamicSkips =
+      afterDynamic.skippedCooldown - beforeDynamic.skippedCooldown;
+    expect(owner.snapshot().frozen).toBe(false);
+    expect(dynamicAttempts + dynamicSkips).toBe(60);
+    // Exponential backoff capped at 16 frames skips the vast majority of futile scans.
+    expect(dynamicSkips).toBeGreaterThanOrEqual(45);
+    expect(dynamicAttempts).toBeLessThanOrEqual(15);
+    expect(afterDynamic.invalidations).toBeGreaterThan(
+      beforeDynamic.invalidations,
+    );
+
+    // Explicit invalidate() resets cooldown immediately so the next frame probes.
+    const beforeInvalidate = owner.metrics();
+    owner.invalidate();
+    frame();
+    expect(owner.metrics().attempts).toBe(beforeInvalidate.attempts + 1);
+    expect(owner.metrics().skippedCooldown).toBe(
+      beforeInvalidate.skippedCooldown,
+    );
+
+    // Once motion stops, the scene transitions back to quiet and freezes conservatively.
+    for (let i = 0; i < 4; i++) frame();
+    expect(owner.snapshot().frozen).toBe(true);
+    expect(owner.metrics().freezes).toBe(2);
+  } finally {
+    owner.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

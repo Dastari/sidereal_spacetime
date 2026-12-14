@@ -36,11 +36,22 @@ type Candidate = {
 type Entry = {
   body: SpaceBodyState;
   seen: number;
+  priority: number;
   active?: Candidate;
   pending?: Candidate;
   error?: string;
   retryAt?: number;
   glowMeshes?: Set<Mesh>;
+  glowActive: boolean;
+  glowDirty: boolean;
+  glowSyncRuntime?: Runtime;
+  glowSyncLod?: number;
+  glowSyncMeshGen: number;
+};
+type AdmittedSlot = {
+  body?: SpaceBodyState;
+  position: Vector3;
+  projected: number;
 };
 const MAX_RETAINED = 3;
 export const isReviewedSystemBody = (
@@ -60,12 +71,27 @@ export function createReviewedSystemBodies(
   options: {
     shareTemperateInvariantBanks?: boolean;
     lightDirection?: Vector3;
+    manageGlowEnabled?: boolean;
   } = {},
 ) {
+  const manageGlowEnabled = options.manageGlowEnabled !== false;
   const entries = new Map<string, Entry>();
   const distantStars = new Map<string, ReturnType<typeof createDistantStar>>();
+  const allIds = new Set<string>();
+  const selectedIds = new Set<string>();
+  const scratchGlowMeshes = new Set<Mesh>();
+  const tempPosition = new Vector3();
+  const topSlots: AdmittedSlot[] = Array.from({ length: MAX_RETAINED }, () => ({
+    body: undefined,
+    position: new Vector3(),
+    projected: 0,
+  }));
   let serial = 0,
-    disposed = false;
+    disposed = false,
+    sceneMeshGeneration = 0;
+  const onNewMeshObserver = scene.onNewMeshAddedObservable.add(() => {
+    sceneMeshGeneration++;
+  });
   const stop = (candidate?: Candidate) => {
     candidate?.controller.abort();
     candidate?.runtime?.dispose();
@@ -75,41 +101,79 @@ export function createReviewedSystemBodies(
       for (const mesh of entry.glowMeshes) glow.removeIncludedOnlyMesh(mesh);
       entry.glowMeshes.clear();
     }
+    entry.glowActive = false;
+    entry.glowDirty = true;
+    entry.glowSyncRuntime = undefined;
+    entry.glowSyncLod = undefined;
     stop(entry.pending);
     stop(entry.active);
   };
   const syncEntryGlow = (entry: Entry, active: Runtime | undefined) => {
-    const tracked = (entry.glowMeshes ??= new Set<Mesh>());
     const shouldGlow =
       !!active && !!reviewedNativePlanet(entry.body.appearance)?.glow;
-    const next = new Set<Mesh>();
-    if (shouldGlow) {
-      for (const mesh of active.root.getChildMeshes()) {
-        if (
-          mesh instanceof Mesh &&
-          !mesh.isDisposed() &&
-          mesh.material instanceof PBRMaterial &&
-          mesh.material.alpha === 1
-        ) {
-          next.add(mesh);
-          if (!tracked.has(mesh)) {
-            tracked.add(mesh);
-            glow.addIncludedOnlyMesh(mesh);
-            mesh.onDisposeObservable.addOnce(() => {
-              tracked.delete(mesh);
-              glow.removeIncludedOnlyMesh(mesh);
-            });
-          }
-          glow.isEnabled = true;
+    if (!shouldGlow) {
+      if (entry.glowMeshes && entry.glowMeshes.size > 0) {
+        for (const mesh of entry.glowMeshes) glow.removeIncludedOnlyMesh(mesh);
+        entry.glowMeshes.clear();
+      }
+      entry.glowActive = false;
+      entry.glowDirty = false;
+      entry.glowSyncRuntime = active;
+      entry.glowSyncLod = active?.lod();
+      entry.glowSyncMeshGen = sceneMeshGeneration;
+      return;
+    }
+    const lod = active.lod();
+    if (
+      !entry.glowDirty &&
+      entry.glowSyncRuntime === active &&
+      entry.glowSyncLod === lod &&
+      entry.glowSyncMeshGen === sceneMeshGeneration
+    ) {
+      entry.glowActive = (entry.glowMeshes?.size ?? 0) > 0;
+      return;
+    }
+    const tracked = (entry.glowMeshes ??= new Set<Mesh>());
+    scratchGlowMeshes.clear();
+    const children = active.root.getChildMeshes();
+    for (let i = 0; i < children.length; i++) {
+      const mesh = children[i];
+      if (
+        mesh instanceof Mesh &&
+        !mesh.isDisposed() &&
+        mesh.material instanceof PBRMaterial &&
+        mesh.material.alpha === 1
+      ) {
+        scratchGlowMeshes.add(mesh);
+        if (!tracked.has(mesh)) {
+          tracked.add(mesh);
+          glow.addIncludedOnlyMesh(mesh);
+          mesh.onDisposeObservable.addOnce(() => {
+            tracked.delete(mesh);
+            entry.glowDirty = true;
+            if (tracked.size === 0) entry.glowActive = false;
+            glow.removeIncludedOnlyMesh(mesh);
+          });
         }
       }
     }
-    for (const mesh of [...tracked]) {
-      if (!next.has(mesh)) {
+    for (const mesh of tracked) {
+      if (!scratchGlowMeshes.has(mesh)) {
         tracked.delete(mesh);
         glow.removeIncludedOnlyMesh(mesh);
       }
     }
+    scratchGlowMeshes.clear();
+    entry.glowDirty = false;
+    entry.glowSyncRuntime = active;
+    entry.glowSyncLod = lod;
+    entry.glowSyncMeshGen = sceneMeshGeneration;
+    entry.glowActive = tracked.size > 0;
+  };
+  const activeGlowCount = () => {
+    let count = 0;
+    for (const entry of entries.values()) if (entry.glowActive) count++;
+    return count;
   };
   async function start(entry: Entry, signature: string) {
     stop(entry.pending);
@@ -139,13 +203,24 @@ export function createReviewedSystemBodies(
       } else {
         const descriptor = reviewedNativePlanet(body.appearance)!;
         const recipe = planetRecipe(descriptor.style, body.seed);
+        const bodyWorker =
+          typeof worker?.nextFrame === "function"
+            ? {
+                ...worker,
+                nextFrame: (opts?: Parameters<typeof worker.nextFrame>[0]) =>
+                  worker.nextFrame({
+                    priority: opts?.priority ?? entry.priority,
+                    signal: opts?.signal ?? signal,
+                  }),
+              }
+            : worker;
         const planet: ReviewedPlanetRuntime = await createReviewedPlanetRuntime(
           scene,
           {
             bodyId: body.id,
             descriptor,
             recipe,
-            worker,
+            worker: bodyWorker,
             signal,
             shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
             prepareMaterial: (mesh, nextFrame, opaqueRefraction) =>
@@ -214,72 +289,109 @@ export function createReviewedSystemBodies(
       time: number,
       planetsEnabled: boolean,
     ) {
-      const all = new Set(bodies.map((b) => b.id));
+      allIds.clear();
+      for (let i = 0; i < bodies.length; i++) allIds.add(bodies[i].id);
       for (const [id, entry] of entries)
-        if (!all.has(id)) {
+        if (!allIds.has(id)) {
           release(entry);
           entries.delete(id);
         }
       for (const [id, star] of distantStars)
-        if (!all.has(id)) {
+        if (!allIds.has(id)) {
           star.dispose();
           distantStars.delete(id);
         }
-      const admitted = bodies
-        .filter(isReviewedSystemBody)
-        .map((body) => {
-          const position = new Vector3(
-            body.x - origin.x,
-            body.height,
-            -(body.y - origin.y),
-          );
-          const distance = Math.max(
-            body.radius,
-            Vector3.Distance(camera, position),
-          );
-          const projected =
-            (body.radius * scene.getEngine().getRenderHeight()) /
-            (distance * 2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
-          if (body.kind === "star") {
-            let light = distantStars.get(body.id);
-            if (!light) {
-              light = createDistantStar(scene, body.id);
-              distantStars.set(body.id, light);
-            }
-            light.update(position, camera, projected);
+      const renderHeight = scene.getEngine().getRenderHeight();
+      const projScale =
+        renderHeight / (2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
+      let admittedCount = 0;
+      for (let i = 0; i < bodies.length; i++) {
+        const body = bodies[i];
+        if (!isReviewedSystemBody(body)) continue;
+        tempPosition.set(body.x - origin.x, body.height, -(body.y - origin.y));
+        const distance = Math.max(
+          body.radius,
+          Vector3.Distance(camera, tempPosition),
+        );
+        const projected = (body.radius * projScale) / distance;
+        if (body.kind === "star") {
+          let light = distantStars.get(body.id);
+          if (!light) {
+            light = createDistantStar(scene, body.id);
+            distantStars.set(body.id, light);
           }
-          return { body, position, projected };
-        })
-        .filter(
-          (v) =>
-            (v.body.kind === "star" || planetsEnabled) &&
-            // Do not fill the shared compilation queue for unresolved subpixel
-            // bodies. Observe uses the camera projection, so its target warms
-            // normally even when the player's ship is millions of metres away.
-            v.projected >= 0.25 &&
-            bodyWithinRenderRange(v.position, v.body.radius, v.projected, far),
+          light.update(tempPosition, camera, projected);
+        }
+        if (
+          !(body.kind === "star" || planetsEnabled) ||
+          // Do not fill the shared compilation queue for unresolved subpixel
+          // bodies. Observe uses the camera projection, so its target warms
+          // normally even when the player's ship is millions of metres away.
+          projected < 0.25 ||
+          !bodyWithinRenderRange(tempPosition, body.radius, projected, far)
         )
-        .sort((a, b) => b.projected - a.projected)
-        .slice(0, MAX_RETAINED);
-      const selected = new Set(admitted.map((v) => v.body.id));
+          continue;
+        let insertAt = admittedCount;
+        for (let k = 0; k < admittedCount; k++) {
+          if (projected > topSlots[k].projected) {
+            insertAt = k;
+            break;
+          }
+        }
+        if (insertAt < MAX_RETAINED) {
+          if (admittedCount < MAX_RETAINED) admittedCount++;
+          const slot = topSlots[admittedCount - 1];
+          for (let k = admittedCount - 1; k > insertAt; k--)
+            topSlots[k] = topSlots[k - 1];
+          topSlots[insertAt] = slot;
+          slot.body = body;
+          slot.position.copyFrom(tempPosition);
+          slot.projected = projected;
+        }
+      }
+      selectedIds.clear();
+      for (let i = 0; i < admittedCount; i++)
+        selectedIds.add(topSlots[i].body!.id);
       for (const [id, entry] of entries)
-        if (!selected.has(id)) entry.active?.runtime?.root.setEnabled(false);
-      for (const { body, position, projected } of admitted) {
+        if (!selectedIds.has(id)) {
+          entry.active?.runtime?.root.setEnabled(false);
+          entry.glowActive = false;
+        }
+      const nowMs = performance.now();
+      for (let i = 0; i < admittedCount; i++) {
+        const slot = topSlots[i];
+        const body = slot.body!;
+        const position = slot.position;
+        const projected = slot.projected;
         let entry = entries.get(body.id);
         if (!entry) {
           if (entries.size >= MAX_RETAINED) {
-            const oldest = [...entries]
-              .filter(([id]) => !selected.has(id))
-              .sort((a, b) => a[1].seen - b[1].seen)[0];
-            if (!oldest) continue;
-            release(oldest[1]);
-            entries.delete(oldest[0]);
+            let oldestId: string | undefined;
+            let oldestEntry: Entry | undefined;
+            for (const [id, candidate] of entries) {
+              if (selectedIds.has(id)) continue;
+              if (!oldestEntry || candidate.seen < oldestEntry.seen) {
+                oldestId = id;
+                oldestEntry = candidate;
+              }
+            }
+            if (!oldestEntry || oldestId === undefined) continue;
+            release(oldestEntry);
+            entries.delete(oldestId);
           }
-          entry = { body, seen: ++serial };
+          entry = {
+            body,
+            seen: ++serial,
+            priority: projected,
+            glowActive: false,
+            glowDirty: true,
+            glowSyncMeshGen: -1,
+          };
           entries.set(body.id, entry);
         }
         entry.body = body;
         entry.seen = ++serial;
+        entry.priority = projected;
         const signature = `${body.appearance}:${body.seed}:${body.radius}`;
         if (
           !entry.pending &&
@@ -289,18 +401,21 @@ export function createReviewedSystemBodies(
           void start(entry, signature);
         else if (entry.pending && entry.pending.signature !== signature)
           void start(entry, signature);
-        for (const candidate of [entry.active, entry.pending])
-          if (candidate?.runtime) {
-            candidate.runtime.root.position.copyFrom(position);
-            candidate.runtime.update(projected, time);
-          }
+        if (entry.active?.runtime) {
+          entry.active.runtime.root.position.copyFrom(position);
+          entry.active.runtime.update(projected, time);
+        }
+        if (entry.pending?.runtime) {
+          entry.pending.runtime.root.position.copyFrom(position);
+          entry.pending.runtime.update(projected, time);
+        }
         const failure =
           entry.pending?.runtime?.error?.() ?? entry.active?.runtime?.error?.();
         if (failure && !entry.error) {
           entry.error = failure;
-          entry.retryAt = performance.now() + 5000;
+          entry.retryAt = nowMs + 5000;
         }
-        if (entry.error && performance.now() >= (entry.retryAt ?? Infinity)) {
+        if (entry.error && nowMs >= (entry.retryAt ?? Infinity)) {
           stop(entry.pending);
           entry.pending = undefined;
           entry.error = undefined;
@@ -310,6 +425,7 @@ export function createReviewedSystemBodies(
           const previous = entry.active;
           entry.active = entry.pending;
           entry.pending = undefined;
+          entry.glowDirty = true;
           entry.active.runtime!.root.setEnabled(true);
           stop(previous);
         }
@@ -317,9 +433,18 @@ export function createReviewedSystemBodies(
         if (active) {
           active.root.setEnabled(true);
           syncEntryGlow(entry, active);
+        } else {
+          entry.glowActive = false;
         }
       }
+      for (let i = 0; i < MAX_RETAINED; i++) topSlots[i].body = undefined;
+      if (manageGlowEnabled) {
+        const nextGlowEnabled = activeGlowCount() > 0;
+        if (glow.isEnabled !== nextGlowEnabled)
+          glow.isEnabled = nextGlowEnabled;
+      }
     },
+    activeGlowCount,
     shadowCandidates: () =>
       [...entries.values()].flatMap((e) =>
         e.active?.runtime
@@ -344,10 +469,15 @@ export function createReviewedSystemBodies(
     }),
     dispose() {
       disposed = true;
+      scene.onNewMeshAddedObservable.remove(onNewMeshObserver);
       for (const entry of entries.values()) release(entry);
       entries.clear();
       for (const light of distantStars.values()) light.dispose();
       distantStars.clear();
+      allIds.clear();
+      selectedIds.clear();
+      scratchGlowMeshes.clear();
+      if (manageGlowEnabled && glow.isEnabled) glow.isEnabled = false;
     },
   };
 }

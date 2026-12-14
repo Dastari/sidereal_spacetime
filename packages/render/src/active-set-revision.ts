@@ -71,15 +71,18 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
           matrix(mesh.computeWorldMatrix().m);
           if (mesh.getTotalVertices() > 0) {
             const bounds = mesh.getBoundingInfo();
-            for (const point of [
-              bounds.minimum,
-              bounds.maximum,
-              bounds.boundingSphere.centerWorld,
-            ]) {
-              take(point.x);
-              take(point.y);
-              take(point.z);
-            }
+            const min = bounds.minimum;
+            take(min.x);
+            take(min.y);
+            take(min.z);
+            const max = bounds.maximum;
+            take(max.x);
+            take(max.y);
+            take(max.z);
+            const center = bounds.boundingSphere.centerWorld;
+            take(center.x);
+            take(center.y);
+            take(center.z);
             take(bounds.boundingSphere.radiusWorld);
           }
         }
@@ -105,24 +108,28 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
           }
           entry.seen = epoch;
         }
-        take(mesh.subMeshes?.length);
-        for (const sub of mesh.subMeshes ?? []) {
-          take(sub.indexStart);
-          take(sub.indexCount);
-          take(sub.verticesStart);
-          take(sub.verticesCount);
-          take(sub.materialIndex);
-          const material = sub.getMaterial();
-          take(material?.uniqueId);
-          take(material?.alpha);
-          take(material?.transparencyMode);
-          take(material?.needAlphaBlendingForMesh(mesh));
-          take(material?.needAlphaTestingForMesh(mesh));
-          take(material?.needDepthPrePass);
-          const targets = material?.getRenderTargetTextures?.();
-          take(targets?.length ?? 0);
-          for (let i = 0; i < (targets?.length ?? 0); i++)
-            take(targets!.data[i].uniqueId);
+        const subMeshes = mesh.subMeshes;
+        take(subMeshes?.length);
+        if (subMeshes) {
+          for (let s = 0; s < subMeshes.length; s++) {
+            const sub = subMeshes[s];
+            take(sub.indexStart);
+            take(sub.indexCount);
+            take(sub.verticesStart);
+            take(sub.verticesCount);
+            take(sub.materialIndex);
+            const material = sub.getMaterial();
+            take(material?.uniqueId);
+            take(material?.alpha);
+            take(material?.transparencyMode);
+            take(material?.needAlphaBlendingForMesh(mesh));
+            take(material?.needAlphaTestingForMesh(mesh));
+            take(material?.needDepthPrePass);
+            const targets = material?.getRenderTargetTextures?.();
+            const targetLen = targets?.length ?? 0;
+            take(targetLen);
+            for (let i = 0; i < targetLen; i++) take(targets!.data[i].uniqueId);
+          }
         }
       }
       for (const [geometry, entry] of geometries)
@@ -137,19 +144,28 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
         take(target.uniqueId);
         take(target.samples);
       }
-      take(camera?._postProcesses.length ?? 0);
-      for (const pass of camera?._postProcesses ?? []) {
-        take(pass?.uniqueId);
-        take(pass?.samples);
+      const postProcesses = camera?._postProcesses;
+      take(postProcesses?.length ?? 0);
+      if (postProcesses) {
+        for (let i = 0; i < postProcesses.length; i++) {
+          const pass = postProcesses[i];
+          take(pass?.uniqueId);
+          take(pass?.samples);
+        }
       }
-      take(scene.effectLayers?.length ?? 0);
-      for (const layer of scene.effectLayers ?? []) {
-        take(layer.uniqueId);
-        take(layer.isEnabled);
+      const effectLayers = scene.effectLayers;
+      take(effectLayers?.length ?? 0);
+      if (effectLayers) {
+        for (let i = 0; i < effectLayers.length; i++) {
+          const layer = effectLayers[i];
+          take(layer.uniqueId);
+          take(layer.isEnabled);
+        }
       }
       take(scene.particlesEnabled);
       take(scene.particleSystems.length);
-      for (const system of scene.particleSystems) {
+      for (let i = 0; i < scene.particleSystems.length; i++) {
+        const system = scene.particleSystems[i];
         take(system.uniqueId);
         take(system.isStarted());
         const emitter = system.emitter;
@@ -159,10 +175,15 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
         } else take(emitter);
       }
       take(scene.spritesEnabled);
-      take(scene.spriteManagers?.length ?? 0);
-      for (const manager of scene.spriteManagers ?? []) take(manager.uniqueId);
+      const spriteManagers = scene.spriteManagers;
+      take(spriteManagers?.length ?? 0);
+      if (spriteManagers) {
+        for (let i = 0; i < spriteManagers.length; i++)
+          take(spriteManagers[i].uniqueId);
+      }
       take(scene.lights.length);
-      for (const light of scene.lights) {
+      for (let i = 0; i < scene.lights.length; i++) {
+        const light = scene.lights[i];
         take(light.uniqueId);
         take(light.isEnabled());
         take(light.shadowEnabled);

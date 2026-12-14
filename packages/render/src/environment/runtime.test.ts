@@ -579,3 +579,132 @@ it("retains gas geometry and materials across Observe LOD thresholds", async () 
   scene.dispose();
   engine.dispose();
 });
+
+it("celestial glow layer stays asleep with ship occluders only, wakes for active emitters, and sleeps again when inactive", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new FreeCamera("camera", new Vector3(0, 0, -300), scene);
+  camera.maxZ = 20000;
+  camera.setTarget(Vector3.Zero());
+  vi.spyOn(SceneLoader, "ImportMeshAsync").mockResolvedValue({
+    meshes: [CreateBox("source", {}, scene)],
+    particleSystems: [],
+    skeletons: [],
+    animationGroups: [],
+    transformNodes: [],
+    geometries: [],
+    lights: [],
+    spriteManagers: [],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("unavailable", { status: 404 })),
+  );
+  const shipOccluder = CreateBox("ship-hull-occluder", {}, scene);
+  const environment = createSpaceEnvironment(scene);
+  try {
+    await environment.ready;
+    const glow = scene.effectLayers.find(
+      (layer) => layer.name === "celestial-deposit-glow",
+    )!;
+    expect(glow).toBeDefined();
+    expect(glow.isEnabled).toBe(false);
+
+    // Registering ship occluders alone must NOT wake the celestial glow pass.
+    environment.setOccluders([shipOccluder]);
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: true,
+      reducedMotion: true,
+      bodies: [],
+    });
+    expect(glow.isEnabled).toBe(false);
+
+    // A nearby glowing volcanic planet wakes the glow layer immediately.
+    const volcanic: SpaceBodyState = {
+      id: "glow-volcanic",
+      kind: "planet",
+      appearance: "volcanic",
+      seed: 7,
+      radius: 40,
+      x: 0,
+      y: 0,
+      height: 0,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      recipe: {
+        ...planetRecipe("volcanic", 7),
+        resolution: 12,
+        cloudCoverage: 0,
+        emission: 0.9,
+      },
+    };
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: true,
+      reducedMotion: true,
+      bodies: [volcanic],
+    });
+    expect(glow.isEnabled).toBe(true);
+
+    // Disabling planets sleeps the glow layer immediately.
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: true,
+      planetsEnabled: false,
+      reducedMotion: true,
+      bodies: [volcanic],
+    });
+    expect(glow.isEnabled).toBe(false);
+
+    // Re-enabling wakes it immediately.
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: true,
+      planetsEnabled: true,
+      reducedMotion: true,
+      bodies: [volcanic],
+    });
+    expect(glow.isEnabled).toBe(true);
+
+    // Disabling environment or removing the emitting body sleeps glow again.
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: false,
+      reducedMotion: true,
+      bodies: [volcanic],
+    });
+    expect(glow.isEnabled).toBe(false);
+    environment.update({
+      id: "orion-veil",
+      x: 0,
+      y: 0,
+      dt: 0.016,
+      enabled: true,
+      reducedMotion: true,
+      bodies: [],
+    });
+    expect(glow.isEnabled).toBe(false);
+  } finally {
+    environment.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

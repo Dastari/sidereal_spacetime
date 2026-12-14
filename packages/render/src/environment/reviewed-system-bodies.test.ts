@@ -237,3 +237,114 @@ it("removes disposed LOD meshes from planetGlow and registers equal-count replac
     f.dispose();
   }
 });
+
+it("sleeps celestial glow when zero emitters are active, wakes immediately, and skips steady-frame membership rebuilds", async () => {
+  const f = fixture();
+  try {
+    const planetRoot = new TransformNode("volcanic-root", f.scene);
+    const mat = new PBRMaterial("lava-mat", f.scene);
+    const mesh = CreateBox("lava-mesh", {}, f.scene);
+    mesh.material = mat;
+    mesh.parent = planetRoot;
+    const planet = {
+      root: planetRoot,
+      update: vi.fn(),
+      stats: () => ({ active: 2, requestedLOD: 2 }),
+      dispose: vi.fn(() => planetRoot.dispose()),
+    };
+    vi.mocked(createReviewedPlanetRuntime).mockResolvedValue(planet as never);
+    vi.spyOn(
+      ShaderMaterial.prototype,
+      "forceCompilationAsync",
+    ).mockResolvedValue();
+    const volcanicBody: SpaceBodyState = {
+      ...f.body("volcanic"),
+      kind: "planet",
+      appearance: "volcanic-r023",
+    };
+
+    // Initially no emitting bodies -> glow stays asleep.
+    f.update([]);
+    expect(f.glow.isEnabled).toBe(false);
+    expect(f.manager.activeGlowCount()).toBe(0);
+
+    // Activate volcanic planet -> glow wakes immediately.
+    f.update([volcanicBody]);
+    await vi.waitFor(() => expect(f.manager.stats().pendingBodies).toBe(1));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    f.update([volcanicBody]);
+    expect(f.glow.isEnabled).toBe(true);
+    expect(f.manager.activeGlowCount()).toBe(1);
+
+    // Steady-state frames should NOT re-scan child meshes or re-add glow membership.
+    const childSpy = vi.spyOn(planetRoot, "getChildMeshes");
+    const addCallsBefore = f.glow.addIncludedOnlyMesh.mock.calls.length;
+    for (let i = 0; i < 5; i++) f.update([volcanicBody]);
+    expect(childSpy).not.toHaveBeenCalled();
+    expect(f.glow.addIncludedOnlyMesh.mock.calls.length).toBe(addCallsBefore);
+
+    // Move planet out of render range -> glow sleeps immediately.
+    f.update([{ ...volcanicBody, x: 1e9 }]);
+    expect(f.glow.isEnabled).toBe(false);
+    expect(f.manager.activeGlowCount()).toBe(0);
+
+    // Return planet into range -> glow wakes immediately without re-scanning.
+    f.update([volcanicBody]);
+    expect(f.glow.isEnabled).toBe(true);
+    expect(f.manager.activeGlowCount()).toBe(1);
+    expect(childSpy).not.toHaveBeenCalled();
+
+    // Disable planets -> glow sleeps again.
+    f.manager.update(
+      [volcanicBody],
+      { x: 0, y: 0 },
+      Vector3.Zero(),
+      undefined,
+      1,
+      false,
+    );
+    expect(f.glow.isEnabled).toBe(false);
+    expect(f.manager.activeGlowCount()).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("selects the exact top-3 bodies by descending projected radius with stable tie-breaking", async () => {
+  const f = fixture();
+  try {
+    const created: string[] = [];
+    vi.mocked(createYellowStarRuntime).mockImplementation(
+      async (_scene, options) => {
+        created.push(options.bodyId);
+        return f.ready(options.bodyId);
+      },
+    );
+    // Construct 6 stars with different projected radii (closer / larger = larger projected radius),
+    // including an exact tie between tieA and tieB.
+    const bodies: SpaceBodyState[] = [
+      { ...f.body("far", 2000), radius: 50 },
+      { ...f.body("tieA", 200), radius: 80 },
+      { ...f.body("biggest", 100), radius: 120 },
+      { ...f.body("medium", 500), radius: 60 },
+      { ...f.body("tieB", 200), radius: 80 },
+      { ...f.body("tieC", 200), radius: 80 },
+    ];
+    f.update(bodies);
+    await Promise.resolve();
+    f.update(bodies);
+    // Top 3 must be: biggest, tieA, tieB (stable tie-breaking keeps tieA & tieB over tieC).
+    expect(created).toEqual(["biggest", "tieA", "tieB"]);
+    expect(f.manager.stats().retainedBodies).toBe(3);
+
+    // Promote "far" to be closest/largest; it should evict the oldest unselected entry.
+    bodies[0] = { ...bodies[0], x: 10, radius: 150 };
+    f.update(bodies);
+    await Promise.resolve();
+    f.update(bodies);
+    expect(created).toEqual(["biggest", "tieA", "tieB", "far"]);
+    expect(f.manager.stats().retainedBodies).toBe(3);
+  } finally {
+    f.dispose();
+  }
+});
