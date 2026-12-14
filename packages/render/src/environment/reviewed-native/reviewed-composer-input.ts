@@ -11,10 +11,10 @@ export interface ReviewedComposerInput {
   }[];
   readonly variants: readonly {
     readonly name: string;
-    readonly positions: readonly number[];
-    readonly indices: readonly number[];
-    readonly triangleMaterials: readonly number[];
-    readonly normals?: readonly number[];
-    readonly uvs?: readonly number[];
+    readonly positions: readonly number[] | Float64Array;
+    readonly indices: readonly number[] | Uint32Array;
+    readonly triangleMaterials: readonly number[] | Uint32Array;
+    readonly normals?: readonly number[] | Float64Array;
+    readonly uvs?: readonly number[] | Float64Array;
   }[];
 }

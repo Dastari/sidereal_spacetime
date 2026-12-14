@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -132,4 +134,101 @@ test("private caster membership is replaced without recreating world sunlight or
   ).toEqual([actor.name, next.name]);
   scene.dispose();
   engine.dispose();
+});
+
+test("stationary construction shadow map uses RENDER_ONCE and refreshes on caster, light, bias or membership changes", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("camera", new Vector3(0, 5, -10), scene);
+  const hull = CreateBox("hull", {}, scene);
+  const lighting = createConstructionLighting(scene, [hull]);
+  const sun = lighting.primaryLight;
+  const shadow = sun.getShadowGenerator() as ShadowGenerator;
+  const shadowMap = shadow.getShadowMap()!;
+  const reset = vi.spyOn(shadowMap, "resetRefreshCounter");
+  const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+  try {
+    expect(shadowMap.refreshRate).toBe(
+      RenderTargetTexture.REFRESHRATE_RENDER_ONCE,
+    );
+    // First frame refreshes once, subsequent stationary frames skip.
+    frame();
+    expect(reset).toHaveBeenCalledTimes(1);
+    frame();
+    frame();
+    expect(reset).toHaveBeenCalledTimes(1);
+
+    // Caster motion refreshes once, then stays stationary.
+    hull.position.x = 5;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(2);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(2);
+
+    // Sun direction and position changes refresh.
+    sun.direction.x = -0.3;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(3);
+    sun.position.y = 40;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(4);
+
+    // Shadow bias and normalBias changes refresh.
+    shadow.bias = 0.005;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(5);
+    shadow.normalBias = 0.02;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(6);
+
+    // Light / shadow enable toggles refresh on re-enable.
+    scene.shadowsEnabled = false;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(6);
+    scene.shadowsEnabled = true;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(7);
+
+    scene.lightsEnabled = false;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(7);
+    scene.lightsEnabled = true;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(8);
+
+    sun.shadowEnabled = false;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(8);
+    sun.shadowEnabled = true;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(9);
+
+    sun.setEnabled(false);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(9);
+    sun.setEnabled(true);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(10);
+
+    // addActor and replaceStructure refresh immediately.
+    const actor = CreateBox("actor", {}, scene);
+    lighting.addActor([actor]);
+    expect(reset).toHaveBeenCalledTimes(11);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(12);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(12);
+
+    const next = CreateBox("next", {}, scene);
+    lighting.replaceStructure([next]);
+    expect(reset.mock.calls.length).toBeGreaterThanOrEqual(13);
+    const afterReplace = reset.mock.calls.length;
+    frame();
+    expect(reset.mock.calls.length).toBe(afterReplace + 1);
+    frame();
+    expect(reset.mock.calls.length).toBe(afterReplace + 1);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });

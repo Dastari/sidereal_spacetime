@@ -373,3 +373,106 @@ test("owned bank root ancestry and temporarily absent casters refresh before fit
     expect([a, b].map(snapshot)).toEqual(geometry);
     cache.dispose();
   }));
+
+test("dirty signal tracks membership, visibility, owned banks, unowned rigid matrices, and deforming casters", () =>
+  fixture((scene) => {
+    scene.getEngine().getCaps().instancedArrays = true;
+    const root = new TransformNode("bank-root", scene);
+    const owned = CreateBox("owned", {}, scene);
+    owned.parent = root;
+    const unowned = CreateBox("unowned", {}, scene);
+    const extra = CreateBox("extra", {}, scene);
+    const bank = registerOwnedShadowCasterBank(root, [owned]);
+    const cache = createShadowCasterTransformCache();
+
+    // First frame is always dirty; subsequent stationary frames are clean.
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+
+    // (a) Membership and ordering changes.
+    expect(cache.update([owned, unowned, extra])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned, extra])).toEqual({ dirty: false });
+    expect(cache.update([unowned, owned, extra])).toEqual({ dirty: true });
+    expect(cache.update([unowned, owned, extra])).toEqual({ dirty: false });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+
+    // (b) Effective enabled/visible/visibility transitions.
+    owned.setEnabled(false);
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    owned.setEnabled(true);
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    root.setEnabled(false);
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    root.setEnabled(true);
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    unowned.isVisible = false;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    unowned.isVisible = true;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    unowned.visibility = 0;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    unowned.visibility = 0.5;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+
+    // (c) Owned bank root motion and revision invalidation.
+    root.position.x = 12;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    bank.invalidate();
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+
+    // (d) Unowned rigid caster world-matrix change.
+    unowned.position.z = -4;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+    unowned.rotation.y = 0.7;
+    expect(cache.update([owned, unowned])).toEqual({ dirty: true });
+    expect(cache.update([owned, unowned])).toEqual({ dirty: false });
+
+    // (e) Deforming / thin-instanced casters keep shadow map dirty only while enabled & visible.
+    const skinned = CreateBox("skinned", {}, scene);
+    skinned.skeleton = new Skeleton("s", "s", scene);
+    expect(cache.update([owned, skinned])).toEqual({ dirty: true });
+    expect(cache.update([owned, skinned])).toEqual({ dirty: true });
+    skinned.setEnabled(false);
+    expect(cache.update([owned, skinned])).toEqual({ dirty: true });
+    expect(cache.update([owned, skinned])).toEqual({ dirty: false });
+    skinned.setEnabled(true);
+    skinned.isVisible = false;
+    expect(cache.update([owned, skinned])).toEqual({ dirty: false });
+
+    const thin = CreateBox("thin", {}, scene);
+    thin.thinInstanceAdd(Matrix.Identity());
+    expect(cache.update([owned, thin])).toEqual({ dirty: true });
+    expect(cache.update([owned, thin])).toEqual({ dirty: true });
+    thin.visibility = 0;
+    expect(cache.update([owned, thin])).toEqual({ dirty: true });
+    expect(cache.update([owned, thin])).toEqual({ dirty: false });
+
+    const morphed = CreateBox("morphed", {}, scene);
+    morphed.morphTargetManager = {} as never;
+    expect(cache.update([owned, morphed])).toEqual({ dirty: true });
+    expect(cache.update([owned, morphed])).toEqual({ dirty: true });
+    morphed.morphTargetManager = null;
+    expect(cache.update([owned, morphed])).toEqual({ dirty: false });
+
+    const vat = CreateBox("vat", {}, scene);
+    vat.bakedVertexAnimationManager = {} as never;
+    expect(cache.update([owned, vat])).toEqual({ dirty: true });
+    expect(cache.update([owned, vat])).toEqual({ dirty: true });
+    vat.bakedVertexAnimationManager = null;
+    expect(cache.update([owned, vat])).toEqual({ dirty: false });
+
+    cache.dispose();
+  }));
