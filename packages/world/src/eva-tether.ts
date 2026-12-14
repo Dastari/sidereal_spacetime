@@ -15,6 +15,7 @@ import type world from "./index";
 import { localToWorld, worldToLocal, type ShipPose } from "@sidereal/sim/eva";
 import {
   EVA_TETHER_LIMITS,
+  evaluateShipTetherRange,
   isEvaTetherMode,
   normalizeTetherConfig,
   stepEvaTetherConstraint,
@@ -243,43 +244,20 @@ export function attachEvaTether(
     if (!shipMotion || shipMotion.systemId !== sourceBody.systemId) {
       throw new SenderError("Target ship is not in the same system");
     }
-    const dist = Math.hypot(
-      shipMotion.x - sourceBody.x,
-      shipMotion.y - sourceBody.y,
+    const binding = shipPrefabBinding(ctx.db, args.targetId);
+    const resolved = evaluateShipTetherRange(
+      shipPoseOf(shipMotion),
+      [sourceBody.x, sourceBody.y],
+      binding?.eva ?? null,
+      config.maxLengthM,
     );
-    if (dist > config.maxLengthM + 20) {
-      throw new SenderError("Target ship is out of tether range");
-    }
-    const local = worldToLocal(shipPoseOf(shipMotion), {
-      x: sourceBody.x,
-      y: sourceBody.y,
-      vx: 0,
-      vy: 0,
-      heading: 0,
-      omega: 0,
-    });
-    // Clamp anchor point near the hull direction toward the spacewalker:
-    const len = Math.hypot(local.x, local.y);
-    const clampedLen = Math.min(len, 12);
-    anchorLocalX = len > 1e-6 ? (local.x / len) * clampedLen : 0;
-    anchorLocalY = len > 1e-6 ? (local.y / len) * clampedLen : 0;
-    const worldAnchor = localToWorld(shipPoseOf(shipMotion), {
-      x: anchorLocalX,
-      y: anchorLocalY,
-      vx: 0,
-      vy: 0,
-      heading: 0,
-      omega: 0,
-    });
-    const anchorDist = Math.hypot(
-      worldAnchor.x - sourceBody.x,
-      worldAnchor.y - sourceBody.y,
-    );
-    if (anchorDist > config.maxLengthM) {
+    if (!resolved.inRange) {
       throw new SenderError(
-        `Ship hull anchor is ${anchorDist.toFixed(1)} m away (max tether length ${config.maxLengthM} m)`,
+        `Ship hull anchor is ${resolved.distanceM.toFixed(1)} m away (max tether length ${config.maxLengthM} m)`,
       );
     }
+    anchorLocalX = resolved.anchorLocalX;
+    anchorLocalY = resolved.anchorLocalY;
   }
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -642,8 +620,8 @@ export function stepEvaTethers(ctx: Context) {
         {
           x: worldAnchor.x,
           y: worldAnchor.y,
-          vx: shipMotion.vx,
-          vy: shipMotion.vy,
+          vx: worldAnchor.vx,
+          vy: worldAnchor.vy,
           massKg: Number.POSITIVE_INFINITY,
         },
         config,

@@ -431,4 +431,171 @@ describe("eva-tether authority & incapacitated crew rescue", () => {
     });
     expect(f.db.evaTetherLink.rows).toHaveLength(0);
   });
+
+  it("anchors ship_anchor tethers to the closest authoritative hull/entry point inside and outside 12 m and for rotated ships (#264)", () => {
+    const f = makeFixture();
+    const ctxA = f.makeCtx(f.alice);
+
+    // 1. Exact #264 reproduction: Wren r10 starboard hatch at local (4.2721, -0.3434).
+    const bodyA = f.db.evaBody.characterId.find("char-a");
+    f.db.evaBody.characterId.update({
+      ...bodyA,
+      x: 4.2721,
+      y: -0.3434,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 12,
+      mode: "tow",
+      operationId: "tether-wren-near",
+    });
+    const nearLink = ownEvaTetherLinks(ctxA)[0];
+    expect(nearLink.anchorLocalX).toBeCloseTo(3.5, 4);
+    expect(nearLink.anchorLocalY).toBeCloseTo(-0.3434, 4);
+    // Must not store the floating body coordinate.
+    expect(
+      Math.hypot(
+        nearLink.anchorLocalX - 4.2721,
+        nearLink.anchorLocalY - -0.3434,
+      ),
+    ).toBeCloseTo(0.7721, 3);
+
+    // 2. Outside 12 m from ship origin straight ahead of bow (0, 17.5 -> 11.5 m from bow y=6):
+    // rejected at 10 m maxLengthM, accepted at 12 m maxLengthM with anchor on bow hull (0, 6).
+    f.db.evaBody.characterId.update({
+      ...f.db.evaBody.characterId.find("char-a"),
+      x: 0,
+      y: 17.5,
+    });
+    expect(() =>
+      attachEvaTether(ctxA, {
+        targetKind: "ship_anchor",
+        targetId: "ship-a",
+        maxLengthM: 10,
+        mode: "tow",
+        operationId: "tether-wren-too-far",
+      }),
+    ).toThrow(/11\.5 m away/);
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 12,
+      mode: "reel_in",
+      operationId: "tether-wren-outside-12",
+    });
+    const farLink = ownEvaTetherLinks(ctxA)[0];
+    expect(farLink.anchorLocalX).toBeCloseTo(0, 4);
+    expect(farLink.anchorLocalY).toBeCloseTo(6, 4);
+
+    // 2b. Outside 12 m from ship origin abeam starboard wing (15, -3):
+    // closest real exterior geometry is starboard wing edge at x=5.5 (9.5 m away).
+    f.db.evaBody.characterId.update({
+      ...f.db.evaBody.characterId.find("char-a"),
+      x: 15,
+      y: -3,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 10,
+      mode: "tow",
+      operationId: "tether-wren-wing-tip",
+    });
+    const wingLink = ownEvaTetherLinks(ctxA)[0];
+    expect(wingLink.anchorLocalX).toBeCloseTo(5.5, 4);
+    expect(wingLink.anchorLocalY).toBeCloseTo(-3, 4);
+
+    // 3. Rotated & translated ship: verify near-hatch attachment at rotated (4.2721, -0.3434)
+    // and bow reel-in from rotated (0, 12) (6 m off bow hull y=6).
+    const rotatedPose = {
+      x: 80,
+      y: -30,
+      vx: 0,
+      vy: 0,
+      heading: Math.PI / 2,
+      omega: 0,
+    };
+    const shipMotion = f.db.shipWorldMotion.shipId.find("ship-a");
+    f.db.shipWorldMotion.shipId.update({
+      ...shipMotion,
+      ...rotatedPose,
+    });
+    const nearRotWorld = localToWorld(rotatedPose, {
+      x: 4.2721,
+      y: -0.3434,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+    });
+    f.db.evaBody.characterId.update({
+      ...f.db.evaBody.characterId.find("char-a"),
+      x: nearRotWorld.x,
+      y: nearRotWorld.y,
+      vx: 0,
+      vy: 0,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 12,
+      mode: "tow",
+      operationId: "tether-wren-rotated-near",
+    });
+    const nearRotLink = ownEvaTetherLinks(ctxA)[0];
+    expect(nearRotLink.anchorLocalX).toBeCloseTo(3.5, 4);
+    expect(nearRotLink.anchorLocalY).toBeCloseTo(-0.3434, 4);
+
+    const startWorld = localToWorld(rotatedPose, {
+      x: 0,
+      y: 12,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+    });
+    f.db.evaBody.characterId.update({
+      ...f.db.evaBody.characterId.find("char-a"),
+      x: startWorld.x,
+      y: startWorld.y,
+      vx: 0,
+      vy: 0,
+    });
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 12,
+      mode: "reel_in",
+      operationId: "tether-wren-rotated",
+    });
+    const rotLink = ownEvaTetherLinks(ctxA)[0];
+    expect(rotLink.anchorLocalX).toBeCloseTo(0, 4);
+    expect(rotLink.anchorLocalY).toBeCloseTo(6, 4);
+
+    const anchorWorld = localToWorld(rotatedPose, {
+      x: rotLink.anchorLocalX,
+      y: rotLink.anchorLocalY,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+    });
+    const distBefore = Math.hypot(
+      startWorld.x - anchorWorld.x,
+      startWorld.y - anchorWorld.y,
+    );
+    expect(distBefore).toBeCloseTo(6.0, 4);
+
+    for (let i = 0; i < 20; i++) {
+      stepEvaTethers(ctxA);
+    }
+    const afterBody = f.db.evaBody.characterId.find("char-a");
+    const distAfter = Math.hypot(
+      afterBody.x - anchorWorld.x,
+      afterBody.y - anchorWorld.y,
+    );
+    expect(distAfter).toBeLessThan(distBefore - 1.0);
+    expect(distAfter).toBeGreaterThanOrEqual(1.4);
+  });
 });
