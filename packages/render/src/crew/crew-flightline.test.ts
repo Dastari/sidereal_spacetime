@@ -47,6 +47,8 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
   let previous = 0,
     current = 0,
+    triangles = 0,
+    decoded = 0,
     size = 0,
     original = 0;
   for (const file of files) {
@@ -57,14 +59,41 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
       sha256: hash(compressed),
       bytes: compressed.length,
     });
+    const packed = gunzipSync(compressed);
+    decoded += packed.length;
     const base = rig(source),
-      derived = rig(gunzipSync(compressed));
+      derived = rig(packed);
     const joints = (d: typeof base) =>
       d.skins[0].joints.map((i: number) => d.nodes[i].name);
     expect(joints(derived), file).toEqual(joints(base));
     expect(derived.nodes, file).toEqual(base.nodes);
     expect(derived.meshes[0].name).toEqual(base.meshes[0].name);
     for (const p of derived.meshes[0].primitives) {
+      triangles += derived.accessors[p.indices].count / 3;
+      expect(derived.accessors[p.attributes.COLOR_0], file).toMatchObject({
+        type: "VEC4",
+        normalized: true,
+        componentType: 5121,
+      });
+      const weights = derived.accessors[p.attributes.WEIGHTS_0];
+      if (weights.componentType === 5121) {
+        expect(weights.normalized).toBe(true);
+        const start =
+          28 +
+          packed.readUInt32LE(12) +
+          derived.bufferViews[weights.bufferView].byteOffset;
+        for (let i = start; i < start + 4 * weights.count; i += 4) {
+          // The source can bind a rigid vertex to any of the four lanes.
+          const word = packed.readUInt32LE(i);
+          if (
+            word !== 0xff &&
+            word !== 0xff00 &&
+            word !== 0xff0000 &&
+            word !== 0xff000000
+          )
+            throw Error("Expected exact rigid weight in " + file);
+        }
+      } else expect(weights.componentType).toBe(5126);
       const spans = derived.materials[p.material].extras?.crewPaint;
       if (spans)
         expect(
@@ -82,6 +111,10 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   }
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
+  expect(current).toBeLessThanOrEqual(260);
+  expect(triangles).toBeLessThan(390_000);
+  expect(decoded).toBeLessThan(22_500_000);
+  expect(size).toBeLessThan(5_000_000);
   expect(
     flightlineUrl("parts/hair/hair.long_ponytail@all#full@seated.glb"),
   ).toBeUndefined();
@@ -156,6 +189,8 @@ it("loads real compressed equipment through the default path and repaints withou
       equippedComponents: {
         helmet: "wardrobe-suit-helmet",
         boots: "wardrobe-suit-boots",
+        back: "wardrobe-suit-pack",
+        uniform: "wardrobe-suit-body",
       },
     };
     outfit.apply(eva);
@@ -185,6 +220,19 @@ it("loads real compressed equipment through the default path and repaints withou
     const helmetPaint = () =>
       Array.from(helmet.getVerticesData(VertexBuffer.ColorKind)!);
     const crown = helmetPaint();
+    const pack = fitted("armor.back.t3");
+    const packPaint = () =>
+      Array.from(pack.getVerticesData(VertexBuffer.ColorKind)!);
+    const pressurePack = packPaint();
+    outfit.apply({
+      ...eva,
+      equippedComponents: { ...eva.equippedComponents, back: "marine-back" },
+    });
+    expect(fitted("armor.back.t3")).toBe(pack);
+    expect(packPaint()).not.toEqual(pressurePack);
+    expect(helmetPaint()).toEqual(crown);
+    outfit.apply(eva);
+    expect(packPaint()).toEqual(pressurePack);
     const xyz = helmet.getVerticesData(VertexBuffer.PositionKind)!;
     let top = 0,
       white = 0;
@@ -304,6 +352,20 @@ it("fits goggles without clipping the fringe, restores loose hair and stows dupl
     });
     expect(nv.every((m) => !m.isEnabled())).toBe(true);
     await wear({ visor: "recon-visor" });
+    expect(nv.every((m) => m.isEnabled())).toBe(true);
+    for (const helmet of [
+      "marine-helmet",
+      "medic-helmet",
+      "pilot-helmet",
+      "wardrobe-suit-helmet",
+    ]) {
+      await wear({ helmet, visor: "recon-visor" });
+      expect(
+        nv.every((m) => !m.isEnabled()),
+        helmet,
+      ).toBe(true);
+    }
+    await wear({ helmet: "engineer-helmet", visor: "recon-visor" });
     expect(nv.every((m) => m.isEnabled())).toBe(true);
   } finally {
     vi.unstubAllGlobals();

@@ -45,8 +45,10 @@ type Wanted = StudyPartRequest & { mode?: string; state?: string };
 // Dedicated eyewear uses the helmet slot. The recon helmet also has its
 // own pair of night-vision lenses in the authored mesh.
 function coversVisor(helmet?: string, visor?: string) {
+  const shell = helmet && CREW_STUDY.parts[helmet];
   return (
     helmet?.startsWith("visor.") ||
+    (shell && shell.hair_mode === "hidden" && !!shell.palette.visor) ||
     (helmet === "headwear.nv_helmet" && visor === "visor.nv_goggles")
   );
 }
@@ -127,24 +129,34 @@ export function createStudyCrewOutfit(
       : loadFlightlinePart(scene, file);
   function garmentPalette(id: string) {
     const palette = studyCrewPalette(appearance, CREW_STUDY.parts[id].palette);
-    // The pressure helmet's primary channel wraps the entire stepped crown.
-    // Keep it ceramic against space and frame the reflective lens in cobalt.
-    // The heavy boot GLB is shared with the marine kit. Only the pressure
-    // item gets a matching toe/heel shell and amber latch stripe.
+    // Vacuum gear reuses the pilot cut, heavy boots and marine pack. Match
+    // by the actual item, so mixed loadouts retain the other role's paint.
     const gear = appearance.equippedComponents;
-    if (
-      id === "headwear.eva_helmet" &&
-      gear?.helmet === "wardrobe-suit-helmet"
-    ) {
+    const helmet =
+      id === "headwear.eva_helmet" && gear?.helmet === "wardrobe-suit-helmet";
+    const pack = id === "armor.back.t3" && gear?.back === "wardrobe-suit-pack";
+    const suit =
+      id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
+    const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
+    if (helmet || pack || suit || boots) {
       palette.suit_primary = appearance.suit ?? "#edf4ff";
-      palette.suit_secondary = appearance.trim ?? "#869ec5";
-      palette.visor = appearance.visor ?? "#103565";
-      palette.crown = appearance.insignia ?? "#f58b22";
+      palette.suit_secondary = appearance.trim ?? "#304577";
+      palette.accent = appearance.insignia ?? "#ff9425";
+      palette.dark = appearance.accent ?? "#171c36";
+      palette.signal = appearance.light ?? "#43deff";
     }
-    if (id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots") {
-      palette.suit_primary = appearance.suit ?? "#edf4ff";
-      palette.suit_secondary = appearance.trim ?? "#34477a";
-      palette.accent = appearance.insignia ?? "#ff9b21";
+    if (helmet) {
+      palette.visor = appearance.visor ?? "#0c3067";
+      palette.crown = palette.accent;
+      palette.emit = appearance.light ?? "#ff9425";
+    }
+    if (pack) {
+      palette.metal = appearance.suit ?? "#cfddf8";
+      palette.emit = appearance.light ?? "#12bfff";
+      palette.emit_b = appearance.light ?? "#ff9425";
+    }
+    if (id === "headwear.medic_helmet") {
+      palette.emit = appearance.light ?? "#3376ad";
     }
     // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
     // from the actual department garment when available.
@@ -425,6 +437,7 @@ export function createStudyCrewOutfit(
       next.equippedComponents?.uniform,
       next.equippedComponents?.helmet,
       next.equippedComponents?.boots,
+      next.equippedComponents?.back,
       next.suit,
       next.trim,
       next.insignia,

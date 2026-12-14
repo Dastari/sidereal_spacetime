@@ -7,7 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { crewStudyUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
-export const FLIGHTLINE_REVISION = "flightline-r001";
+export const FLIGHTLINE_REVISION = "flightline-r002";
 
 /** Same study identity and rest rig. Keep special seated/lying hair fits and
  * facial accessories on their original, immutable exports. */
@@ -233,8 +233,13 @@ function shadeCrewHighlights(mesh: Mesh) {
   const stride = colors.length / mesh.getTotalVertices();
   for (let i = 0; i < mesh.getTotalVertices(); i++) {
     const h = (points[i * 3 + 1] - minimum.y) / height;
+    // Cool sky reflected across the upper bevel, broken by the centre
+    // facet. Keep the centre dark and let the PBR environment move over it.
+    const x = points[i * 3];
     const gain = visor
-      ? 0.55 + h * h * (3.35 + 0.75 * Math.sin(points[i * 3] * 12))
+      ? 0.28 +
+        h * h * (4.2 + 1.25 * Math.sin(x * 12)) +
+        8 * Math.max(0, 1 - Math.abs(h - (x < -0.07 ? 0.82 : 0.9)) * 8)
       : 0.63 + 0.87 * h * h;
     for (let c = 0; c < 3; c++) colors[i * stride + c] *= gain;
   }
@@ -266,7 +271,7 @@ export function flightlinePaint(mesh: Mesh) {
     const points = cap && mesh.getVerticesData(VertexBuffer.PositionKind);
     let i = 0;
     for (const [name, count] of spans) {
-      const base = linearColour(fittings[name] ?? palette[name] ?? "#ffffff");
+      const base = linearColour(palette[name] ?? fittings[name] ?? "#ffffff");
       for (const end = i + count; i < end; i++) {
         const c =
           cap &&
