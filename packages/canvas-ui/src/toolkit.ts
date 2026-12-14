@@ -280,11 +280,13 @@ export class CanvasUI {
     horizontalDelta?: number,
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
+  private readonly scopedInput: boolean;
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly scene?: Scene,
-    options: { label?: string } = {},
+    options: { label?: string; scopedInput?: boolean } = {},
   ) {
+    this.scopedInput = !!options.scopedInput;
     this.defaultLabel =
       options.label ??
       "Sidereal game. WASD moves. Shift sprints on deck. Tab changes view. E uses the control seat. Escape opens the console. F6 focuses interface controls.";
@@ -605,7 +607,11 @@ export class CanvasUI {
     this.invalidate();
   }
   private paste = (event: ClipboardEvent) => {
-    if (this.canvas.closest("[inert]") || isEditableTarget(event.target))
+    if (
+      (this.scopedInput && event.target !== this.canvas) ||
+      this.canvas.closest("[inert]") ||
+      isEditableTarget(event.target)
+    )
       return;
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
     if (!hit?.edit || !event.clipboardData) return;
@@ -621,6 +627,7 @@ export class CanvasUI {
     );
   };
   private key = (e: KeyboardEvent) => {
+    if (this.scopedInput && document.activeElement !== this.canvas) return;
     // The DOM loading/error layer owns input while the game surface is inert.
     // Window listeners still receive keys even when their canvas is inert.
     if (this.canvas.closest("[inert]")) return;
@@ -920,7 +927,8 @@ export class CanvasUI {
   };
   paint() {
     if (this.disposed) return;
-    this.controller?.poll();
+    if (!this.scopedInput || document.activeElement === this.canvas)
+      this.controller?.poll();
     const frameRevision = this.frameRevision();
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
