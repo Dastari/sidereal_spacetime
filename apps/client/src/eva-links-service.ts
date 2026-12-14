@@ -154,6 +154,112 @@ const note = (text: string, tone: Notice["tone"] = "muted"): Notice => ({
   tone,
 });
 
+function passengerRows(c: DbConnection, state: Contacts): Row[] {
+  const { actor, body, crew, ships, owned, shipName } = state;
+  const rows: Row[] = [];
+  const shipId = actor.shipId;
+  const ship = ships.get(shipId);
+  const visit = [...c.db.ownPassengerVisit.iter()].find(
+    (v) => v.characterId === actor.id && v.shipId === shipId,
+  );
+  if (visit && !body) {
+    const { visitId: expectedVisitId, revision: expectedRevision } = visit;
+    rows.push({
+      kind: "action",
+      id: `return:${expectedVisitId}:${expectedRevision}`,
+      text: "Return to home ship",
+      send: (operationId) =>
+        c.reducers.returnShipPassenger({
+          expectedVisitId,
+          expectedRevision,
+          operationId,
+        }),
+    });
+    if (visit.recoveryReason) rows.push(note(visit.recoveryReason, "warning"));
+  }
+  // Only display the owner's own invitations or those issued to this character.
+  // A coupled ship never grants passenger access by itself.
+  const invited = new Set<string>();
+  for (const grant of c.db.ownPassengerGrants.iter()) {
+    if (!grant.issuedByYou) {
+      if (
+        grant.granteeId === actor.id &&
+        ships.has(grant.shipId) &&
+        grant.expiresMicros >
+          (body?.serverTick ?? ships.get(grant.shipId)!.serverTick) * 50_000n
+      )
+        rows.push(note("Boarding pass · " + shipName(grant.shipId), "normal"));
+      continue;
+    }
+    if (grant.shipId !== shipId || !owned.has(shipId)) continue;
+    const { id: grantId, revision: expectedRevision, granteeId } = grant;
+    invited.add(granteeId);
+    const name =
+      crew.get(granteeId)?.name ??
+      [...c.db.currentInteriorCrew.iter()].find(
+        (row) => row.shipId === shipId && row.characterId === granteeId,
+      )?.name;
+    rows.push({
+      kind: "action",
+      id: `revoke:${grantId}:${expectedRevision}`,
+      text: `Revoke pass · ${shortId(granteeId)} · ${name || "Crew"}`,
+      danger: true,
+      send: (operationId) =>
+        c.reducers.revokeShipPassenger({
+          grantId,
+          expectedRevision,
+          operationId,
+        }),
+    });
+  }
+  if (owned.has(shipId) && ship && crew.size) {
+    const flight = [...c.db.ownAuthoredFlights.iter()].find(
+      (f) => f.shipId === shipId && f.active,
+    );
+    // Interior data disappears in EVA. The owner power view still carries the
+    // instance revision. The grant reducer checks both revisions again.
+    const expectedInstanceRevision =
+      [...c.db.ownConstructionInstances.iter()].find((i) => i.id === shipId)
+        ?.revision ??
+      (body
+        ? [...c.db.ownShipPower.iter()].find((p) => p.shipId === shipId)
+            ?.instanceRevision
+        : undefined);
+    if (flight && expectedInstanceRevision !== undefined) {
+      const expectedFlightRevision = flight.revision;
+      const model = state.model(shipId)?.eva;
+      for (const [granteeId, suit] of crew) {
+        if (
+          invited.has(granteeId) ||
+          !evaluateShipTetherRange(
+            ship,
+            [suit.x, suit.y],
+            model,
+            EVA_TETHER_LIMITS.maxLengthM,
+          ).inRange
+        )
+          continue;
+        rows.push({
+          kind: "action",
+          id: `pass:${shipId}:${granteeId}:${expectedInstanceRevision}:${expectedFlightRevision}`,
+          text: `10 min pass · ${shortId(granteeId)} · ${suit.name}`,
+          send: (operationId) =>
+            c.reducers.grantShipPassenger({
+              shipId,
+              granteeId,
+              expectedInstanceRevision,
+              expectedFlightRevision,
+              durationSeconds: 600,
+              operationId,
+            }),
+        });
+      }
+    }
+  }
+  if (rows.length) rows.unshift(note("Passenger access", "normal"));
+  return rows;
+}
+
 function rescueRows(
   c: DbConnection,
   state: Contacts,
@@ -165,7 +271,8 @@ function rescueRows(
   const range = EVA_TETHER_LIMITS.rescueBoardRangeM;
   if (!body || !target) return [note("Waiting for crew position…")];
   const eligible = new Set(owned.keys());
-  for (const grant of c.db.ownPassengerGrants.iter())
+  const passes = [...c.db.ownPassengerGrants.iter()];
+  for (const grant of passes)
     if (
       !grant.issuedByYou &&
       grant.granteeId === actor.id &&
@@ -196,6 +303,23 @@ function rescueRows(
         Math.max(distance({ x, y }, body), distance({ x, y }, target)) > range
       )
         continue;
+      if (
+        owned.has(shipId) &&
+        !passes.some(
+          (g) =>
+            g.shipId === shipId &&
+            g.issuedByYou &&
+            g.granteeId === link.targetId &&
+            g.expiresMicros > body.serverTick * 50_000n,
+        )
+      ) {
+        rows.push(
+          note(
+            `A passenger pass is required to bring ${crewName(link.targetId)} aboard ${shipName(shipId)}.`,
+          ),
+        );
+        break;
+      }
       rows.push({
         kind: "action",
         id: `rescue:${link.id}:${link.revision}:${link.targetId}:${shipId}`,
@@ -382,7 +506,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
       rows.push(
         note(
           d.sealPressurized
-            ? "Docked · Seal pressurised. Open both outer doors to cross."
+            ? "Docked · Seal pressurised. Crossing requires both outer doors open and boarding access."
             : "Docked · Seal unpressurised",
           d.sealPressurized ? "muted" : "warning",
         ),
@@ -481,6 +605,7 @@ function readLinks(c: DbConnection) {
   const tether = tetherRows(c, state),
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
+  rows.push(...passengerRows(c, state));
   if (otherTethers) rows.push(note(`Other tethers in view · ${otherTethers}`));
   return {
     rows,

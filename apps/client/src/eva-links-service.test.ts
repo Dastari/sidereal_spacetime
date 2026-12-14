@@ -79,12 +79,27 @@ function setup() {
   };
   const hatch = { shipId: "b", deviceId, kind: "door", open: true };
   const grant = {
+    id: "pass-1",
+    revision: 3n,
     shipId: "b",
     granteeId: "me",
     expiresMicros: 2_000_000n,
     issuedByYou: false,
   };
   const data = {
+    ownPassengerVisit: [] as {
+      characterId: string;
+      shipId: string;
+      visitId: string;
+      revision: bigint;
+    }[],
+    currentInteriorCrew: [] as {
+      characterId: string;
+      shipId: string;
+      name: string;
+    }[],
+    ownShipPower: [] as { shipId: string; instanceRevision: bigint }[],
+    ownConstructionInstances: [{ id: "a", revision: 6n }],
     ownCharacters: [{ id: "me", shipId: "a", connected: true }],
     ownWorldAdmission: [
       { characterId: "me", shipId: "a", systemId: "sol", revision: 1n },
@@ -92,6 +107,7 @@ function setup() {
     ownCharacterVitals: [{ characterId: "me", state: "active" }],
     ownAuthoredFlights: [] as {
       shipId: string;
+      revision?: bigint;
       flightAdmitted: boolean;
       active: boolean;
       seatState: string;
@@ -112,6 +128,9 @@ function setup() {
     visibleShipDockingLinks: [] as (typeof dock)[],
   };
   const reducers = {
+    grantShipPassenger: vi.fn(),
+    revokeShipPassenger: vi.fn(),
+    returnShipPassenger: vi.fn(),
     requestShipDock: vi.fn(),
     acceptShipDock: vi.fn(),
     undockShip: vi.fn(),
@@ -430,4 +449,94 @@ it("links a confirmed pair at the actual hatch planes, removing it with a lost e
   data.visibleShipDescriptions[1].appearanceRevision--;
   data.visibleShipMotion[1].systemId = "elsewhere";
   expect(project()).toBeUndefined();
+});
+
+it("requires an explicit current owner pass to bring a tethered visitor onto the host ship", async () => {
+  const { data, body, crew, grant, link, hatch, paint, reducers } = setup();
+  data.ownEvaBody.push(body);
+  data.ownEvaTetherLinks.push(link);
+  data.visibleShipLogic.push({ ...hatch, shipId: "a" });
+  const flight = {
+    shipId: "a",
+    active: true,
+    revision: 8n,
+    flightAdmitted: false,
+    seatState: "none",
+  };
+  data.ownAuthoredFlights.push(flight);
+  expect(paint().get("Bring")).toBeUndefined();
+  data.ownConstructionInstances.length = 0;
+  expect(paint().get("10 min pass")).toBeUndefined();
+  data.ownShipPower.push({ shipId: "a", instanceRevision: 6n });
+  const stale = paint().get("10 min pass");
+  flight.revision++;
+  await stale();
+  expect(reducers.grantShipPassenger).not.toHaveBeenCalled();
+  await paint().get("10 min pass")();
+  expect(reducers.grantShipPassenger).toHaveBeenCalledWith({
+    shipId: "a",
+    granteeId: "bea",
+    expectedInstanceRevision: 6n,
+    expectedFlightRevision: 9n,
+    durationSeconds: 600,
+    operationId: expect.any(String),
+  });
+  const issued = {
+    ...grant,
+    issuedByYou: true,
+    shipId: "a",
+    granteeId: crew.characterId,
+  };
+  data.ownPassengerGrants.push(issued);
+  expect(paint().get("10 min pass")).toBeUndefined();
+  expect(paint().get("Bring Bea aboard Alpha")).toBeDefined();
+  issued.expiresMicros = 100n;
+  expect(paint().get("Bring")).toBeUndefined();
+  data.visibleEvaBodies.length = 0;
+  data.currentInteriorCrew.push({
+    characterId: "bea",
+    name: "Bea",
+    shipId: "a",
+  });
+  await paint().get("Revoke pass")();
+  expect(reducers.revokeShipPassenger).toHaveBeenCalledWith({
+    grantId: "pass-1",
+    expectedRevision: 3n,
+    operationId: expect.any(String),
+  });
+  data.ownShips.length = 0;
+  expect(paint().get("Revoke")).toBeUndefined();
+});
+
+it("limits pass controls to nearby suits and binds return to the current passenger visit", async () => {
+  const { data, crew, paint, reducers } = setup();
+  data.ownAuthoredFlights.push({
+    shipId: "a",
+    active: true,
+    revision: 8n,
+    flightAdmitted: true,
+    seatState: "none",
+  });
+  const stale = paint().get("10 min pass");
+  crew.x += 100;
+  await stale();
+  expect(reducers.grantShipPassenger).not.toHaveBeenCalled();
+  expect(paint().get("10 min pass")).toBeUndefined();
+  const visit = {
+    characterId: "me",
+    shipId: "a",
+    visitId: "v1",
+    revision: 42n,
+  };
+  data.ownPassengerVisit.push(visit);
+  const back = paint().get("Return to home ship");
+  visit.visitId = "v2";
+  await back();
+  expect(reducers.returnShipPassenger).not.toHaveBeenCalled();
+  await paint().get("Return to home ship")();
+  expect(reducers.returnShipPassenger).toHaveBeenCalledWith({
+    expectedVisitId: "v2",
+    expectedRevision: 42n,
+    operationId: expect.any(String),
+  });
 });
