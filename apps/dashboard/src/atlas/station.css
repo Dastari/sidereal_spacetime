@@ -197,3 +197,31 @@
     max-height: 39vh;
   }
 }
+.station-panels strong {
+  float: right;
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.atlas .station-body .station-panels input {
+  accent-color: var(--blue);
+  padding: 0;
+  cursor: pointer;
+  margin: 4px 0 0;
+}
+.station-panels div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.at-finish .station-panels label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  color: var(--secondary);
+}
+.at-finish .station-panels :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--blue);
+}

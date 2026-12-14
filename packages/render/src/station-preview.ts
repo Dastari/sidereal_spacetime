@@ -11,7 +11,12 @@ import {
   type Displays,
   type Fixture,
 } from "@sidereal/content/station-display";
-import { stationDeck, stationDeckLights, deckUV } from "./station-deck";
+import {
+  stationDeck,
+  stationDeckLights,
+  deckUV,
+  galleryDeck,
+} from "./station-deck";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -35,7 +40,8 @@ import type {
 import type { LocalTemplate } from "./prefab-ship/ship-view";
 import { loadAuthoredStudy } from "./prefab-ship/wayfarer-authored-study";
 import { fittingUV, orbitalSurface } from "./prefab-ship/orbital-surface";
-import { finishColour, type Finish } from "./atlas-paint";
+import { panelLayer } from "./prefab-ship/panel-coating";
+import { cleanPanels, finishColour, type Finish } from "./atlas-paint";
 import { createDistantStarfield } from "./environment/starfield";
 
 export const stationCameras = [
@@ -227,15 +233,7 @@ function signs(scene: Scene, plan: StationLayout, upper: boolean) {
       const title = { locker: "LOCKERS", case: "DISPLAY", cubby: "COMPACT" }[
         p.part
       ];
-      board(
-        "G2   /   " + title,
-        p.x + 1,
-        p.y + 0.41,
-        p.z + 2.85,
-        0,
-        1.88,
-        0.43,
-      );
+      board(title, p.x + 1, p.y + 0.41, p.z + 2.82, 0, 1.33, 0.325);
     }
     if (!p.label || (p.layer === "gallery") !== upper) continue;
     const t = p.turn,
@@ -416,11 +414,13 @@ export async function stationPreview(
       return;
     }
     signal.addEventListener("abort", stop, { once: true });
+    const panels = panelLayer(scene, cleanPanels);
     const apply = orbitalSurface(scene, kit.maps);
     const materials = new Map<PBRMaterial, Color3>();
     const deck = stationDeck(scene, plan);
     deck.coordinatesIndex = 1;
     const inlays = stationDeckLights(scene, plan);
+    const gallery = galleryDeck(scene, plan);
     // A single blurred reflection for the polished mezzanine. Reflect just
     // the static shop and ceiling batches. Cache until the camera or finish
     // changes and detach the target for wide views and other levels.
@@ -455,28 +455,26 @@ export async function stationPreview(
     }
     for (const mesh of body.meshes) {
       const m = mesh.material as PBRMaterial;
+      const upper =
+        mesh.metadata.authoredStudy.receiverRegion === "gallery-inside";
       if (m.name === "deck") {
         const layer = mesh.metadata.authoredStudy.receiverRegion.split("-")[0];
         const pos = mesh.getVerticesData("position")!;
         const uv = [];
         for (let i = 0; i < pos.length; i += 3) {
-          uv.push(
-            ...deckUV(
-              plan,
-              plan.width / 2 - pos[i + 2],
-              plan.depth / 2 - pos[i],
-              layer,
-            ),
-          );
+          const x = plan.width / 2 - pos[i + 2],
+            y = plan.depth / 2 - pos[i];
+          uv.push(...(upper ? gallery.uv(x, y) : deckUV(plan, x, y, layer)));
         }
         mesh.setVerticesData("uv2", uv);
       }
+      panels.apply(mesh, m);
       if (!materials.has(m)) {
         materials.set(m, m.albedoColor.clone());
         apply(mesh, m);
         if (m.name === "deck") {
-          m.albedoTexture = deck;
-          m.emissiveTexture = inlays;
+          m.albedoTexture = upper ? gallery.deck : deck;
+          m.emissiveTexture = upper ? gallery.inlays : inlays;
           m.emissiveColor.set(1, 1, 1);
           m.emissiveIntensity = 1.45;
           m.useParallax = false;
@@ -650,6 +648,7 @@ export async function stationPreview(
         stock.update(value, showStock);
       },
       paint(finish: Finish, light: StationLight) {
+        panels.update(finish.panels ?? cleanPanels);
         const { sky: fill, sun: key, gloss } = stationLights[light];
         level = stationLights[light].level;
         lit = light === "night" ? 2.6 : 1.5;

@@ -24,8 +24,9 @@ import {
 } from "@sidereal/render/station-preview";
 import { channels, type Finish } from "@sidereal/render/atlas-paint";
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
+import { PanelControls } from "./PanelControls";
+import type { PanelFinish } from "@sidereal/render/atlas-paint";
 import { styles } from "./finishes";
-import "./station.css";
 
 type Preview = Awaited<ReturnType<typeof stationPreview>>;
 export default function StationStudio({
@@ -33,6 +34,8 @@ export default function StationStudio({
   finish,
   faction,
   choose,
+  panels,
+  setPanels,
   load,
   close,
   notice,
@@ -40,6 +43,8 @@ export default function StationStudio({
   kit?: LocalTemplate;
   finish: Finish;
   faction: string;
+  panels: PanelFinish;
+  setPanels: (panels: PanelFinish) => void;
   choose: (style: (typeof styles)[number]) => void;
   close: () => void;
   load: () => void;
@@ -103,8 +108,8 @@ export default function StationStudio({
     return () => stop.abort();
   }, [kit, plan]);
   useEffect(() => {
-    stage?.paint(finish, light);
-  }, [stage, finish, light]);
+    stage?.paint({ ...finish, panels }, light);
+  }, [stage, finish, light, panels]);
   useEffect(() => {
     if (stage) setStats(stage.focus(view, rack, ceiling));
   }, [stage, view, rack, ceiling]);
@@ -119,7 +124,7 @@ export default function StationStudio({
               seed,
               light,
               faction,
-              finish,
+              finish: { ...finish, panels },
               plan,
               previewStock: stock,
             },
@@ -281,6 +286,7 @@ export default function StationStudio({
             {audible ? "Mute terminal" : "Enable audio"}
           </button>
           <output>{stage ? report : ""}</output>
+          <PanelControls value={panels} change={setPanels} />
           <h3>Building schedule</h3>
           <dl>
             {[

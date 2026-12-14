@@ -13,7 +13,13 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
 import { orbitalSurface } from "./prefab-ship/orbital-surface";
-import { finishColour, type Finish } from "./atlas-paint";
+import { panelLayer, panelRole } from "./prefab-ship/panel-coating";
+import {
+  cleanPanels,
+  finishColour,
+  type Finish,
+  type PanelFinish,
+} from "./atlas-paint";
 export * from "./atlas-paint";
 import {
   finishFreight,
@@ -43,6 +49,8 @@ export function createAtlasStage(
     stencil: true,
   });
   let scene: Scene | undefined;
+  let panels: ReturnType<typeof panelLayer> | undefined;
+  let panelFinish = cleanPanels;
   let measure: AtlasMeasure | undefined;
   const controls = playback();
   let animate: ReturnType<typeof machineryMotion>;
@@ -91,6 +99,16 @@ export function createAtlasStage(
   }
   return {
     controls,
+    get supportsPanels() {
+      return !!panels;
+    },
+    setPanels(value: PanelFinish) {
+      panelFinish = value;
+      if (panels) {
+        panels.update(value);
+        draw();
+      }
+    },
     get measure() {
       return measure;
     },
@@ -118,6 +136,7 @@ export function createAtlasStage(
       draw();
     },
     clear() {
+      panels = undefined;
       measure = undefined;
       activeClip = undefined;
       animate = undefined;
@@ -132,8 +151,10 @@ export function createAtlasStage(
       view?: AtlasView,
       footprint?: [number, number, number][],
       floorCentered = false,
+      piece?: string,
     ) {
       if (stopped) return;
+      panels = undefined;
       measure = undefined;
       activeClip = undefined;
       scene?.dispose();
@@ -184,6 +205,10 @@ export function createAtlasStage(
             finishFreight(mesh, freightFinishKey(finish));
           } else {
             surface?.(mesh, m);
+            if (interactive && piece && panelRole(piece, m.name)) {
+              panels ??= panelLayer(world, panelFinish);
+              panels.apply(mesh, m, piece);
+            }
             const colour = finishColour(finish, m.name);
             if (colour) {
               // Multiplication in linear space preserves the baked texture, AO, relief and emissive mask.

@@ -1,3 +1,5 @@
+import { PanelControls } from "./PanelControls";
+import { cleanPanels, type PanelFinish } from "@sidereal/render/atlas-paint";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
@@ -98,6 +100,7 @@ function useModels(
   selected: Entry | undefined,
   source: Source,
   finish: Finish,
+  panels: PanelFinish,
   compare?: AtlasView,
 ) {
   const view = useRef<HTMLCanvasElement>(null),
@@ -126,6 +129,9 @@ function useModels(
     };
   }, []);
   useEffect(() => {
+    main.current?.setPanels(panels);
+  }, [panels]);
+  useEffect(() => {
     const stop = new AbortController(),
       { signal } = stop;
     const screen = main.current;
@@ -146,6 +152,10 @@ function useModels(
           finish,
           asset.maps,
           reverse(selected),
+          undefined,
+          undefined,
+          false,
+          selected.kitId,
         );
         if (!signal.aborted) setMaterials([...new Set(names)]);
       } catch {
@@ -206,6 +216,7 @@ function useModels(
   return {
     view,
     reset: () => main.current?.reset(),
+    supportsPanels: main.current?.supportsPanels,
     playback: main.current?.controls,
     clips: loading ? [] : (main.current?.clips ?? []),
     play: (index: number) => main.current?.play(index),
@@ -272,6 +283,7 @@ export default function Atlas() {
     [id, setId] = useState("");
   const [source, setSource] = useState<Source>(empty),
     [notice, setNotice] = useState("");
+  const [panels, setPanels] = useState(cleanPanels);
   const [style, setStyle] = useState(styles[0]);
   const [finish, setFinish] = useState<Finish>({
     dye: style.dye,
@@ -323,6 +335,7 @@ export default function Atlas() {
     selected,
     source,
     finish,
+    panels,
     family ? angle : undefined,
   );
   const frame = comparisonWidth(model.thumbs);
@@ -355,6 +368,7 @@ export default function Atlas() {
       if (files.length === 1 && files[0].name.endsWith(".json")) {
         const data = readPalette(await files[0].text());
         setStyle(styles.find((s) => s.id === data.id)!);
+        setPanels(data.panels ?? cleanPanels);
         setFinish({
           dye: data.dye,
           mapping: data.mapping ?? {},
@@ -432,6 +446,8 @@ export default function Atlas() {
             finish={finish}
             faction={style.id}
             choose={choose}
+            panels={panels}
+            setPanels={setPanels}
             load={() => input.current?.click()}
             close={() => setStation(false)}
             notice={notice}
@@ -891,7 +907,12 @@ export default function Atlas() {
                 "data:application/json," +
                 encodeURIComponent(
                   JSON.stringify(
-                    { id: style.id, dye: finish.dye, mapping: finish.mapping },
+                    {
+                      id: style.id,
+                      dye: finish.dye,
+                      mapping: finish.mapping,
+                      panels,
+                    },
                     null,
                     2,
                   ),
@@ -901,6 +922,9 @@ export default function Atlas() {
               <Download />
             </a>
           </div>
+          {model.supportsPanels && !model.loading && (
+            <PanelControls value={panels} change={setPanels} />
+          )}
           {docs && (
             <article>
               <strong>

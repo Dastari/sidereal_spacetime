@@ -50,11 +50,19 @@ const ink = "#24314b",
   gold = "#ffca51",
   cyan = "#5aeaff";
 
-function plates(ctx: Paint, plan: StationLayout, layer: StationLayer) {
+function plates(
+  ctx: Paint,
+  plan: StationLayout,
+  layer: StationLayer,
+  west = 0,
+  south = 0,
+  east = plan.width,
+  north = plan.depth,
+) {
   const roof = layer === "roof";
   const span = roof ? BAY : 2;
-  for (let x = 0; x < plan.width; x += span)
-    for (let y = 0; y < plan.depth; y += span) {
+  for (let x = west; x < east; x += span)
+    for (let y = south; y < north; y += span) {
       const freight = x < plan.freightWidth;
       const index = ((x * 37 + y * 19 + plan.seed) >>> 1) % 7;
       if (roof) ctx.fillStyle = index === 1 ? "#77879e" : "#576984";
@@ -436,7 +444,15 @@ function fixture(
       case "case":
       case "locker":
       case "cubby":
-        halo(ctx, 1, -0.47, 1.26, 1.22, "#9cc4ec22");
+        // Narrow reflected bars sit inside a wider pool under each shelf.
+        halo(ctx, 1, -0.47, 1.26, 1.22, "#9cc4ec34");
+        halo(ctx, 1, -0.38, 0.93, 0.19, "#a5d4ff50");
+        for (const u of [0.18, 1.82])
+          halo(ctx, u, -0.33, 0.14, 0.56, "#ffb96050");
+        break;
+      case "island":
+        halo(ctx, 1, -0.22, 1.42, 0.56, "#ffa65a38");
+        halo(ctx, 1, -0.15, 1.12, 0.13, "#ffb76556");
         break;
       case "orbit":
         ctx.beginPath();
@@ -508,11 +524,15 @@ function fixture(
     case "cubby":
       halo(ctx, 1, 0.1, 1.82, 0.97, "#0c101ffe");
       path(ctx, ink, 0.22, 0, -0.02, 2, -0.02);
+      for (const u of [0.15, 1.85])
+        halo(ctx, u, -0.08, 0.32, 0.27, "#03091cde");
       break;
     case "island":
       halo(ctx, 1, 0.45, 2, 1.42, "#060b19fa");
       path(ctx, "#090d1ac4", 1.18, -0.04, 0.46, 2.04, 0.46);
       apron(ctx, -0.39, -0.49, 2.78, 1.88);
+      for (const u of [0.16, 1.84])
+        for (const v of [0.07, 0.83]) halo(ctx, u, v, 0.41, 0.39, "#06091adc");
       break;
     case "store":
     case "shop":
@@ -600,4 +620,96 @@ export function stationDeckLights(
   plan: StationLayout,
 ): DynamicTexture {
   return deckMap(scene, plan, true);
+}
+
+/** Allocate extra texels to the two storefronts and landing. All changes
+ * of scale lie on complete bay edges, so the affine interpolation on a
+ * single floor mesh matches the painter even on the curved end cap. */
+export function galleryProjection(plan: StationLayout) {
+  const west = plan.freightWidth;
+  const start = Math.min(...plan.boutiques.map((shop) => shop.x));
+  const end = Math.max(...plan.boutiques.map((shop) => shop.x)) + 2 * BAY;
+  const shopPixels =
+    Math.ceil((3 * (size - 2 * border)) / plan.width) * (end - start);
+  const remaining = size - 2 * border - shopPixels;
+  const left =
+    border +
+    2 *
+      Math.round(
+        (0.5 * remaining * (start - west)) / (plan.width - west - end + start),
+      );
+  const columns = [west, start, end, plan.width];
+  const rows = [4 * BAY, plan.landing, plan.depth];
+  const u = [border, left, left + shopPixels, size - border];
+  // Keep 56 texels per metre in depth across the 12 m shop and landing
+  // strip. Align split texels on even pixels for the half-size light map.
+  const top = size / 2 - border;
+  const v = [border, top - 56 * (plan.depth - plan.landing), top];
+  function project(value: number, metres: number[], pixels: number[]) {
+    let i = 0;
+    while (i < metres.length - 2 && value > metres[i + 1]) i++;
+    return (
+      pixels[i] +
+      ((pixels[i + 1] - pixels[i]) * (value - metres[i])) /
+        (metres[i + 1] - metres[i])
+    );
+  }
+  const uv = (x: number, y: number): [number, number] => [
+    project(x, columns, u) / size,
+    project(y, rows, v) / (size / 2),
+  ];
+  return { columns, rows, uv };
+}
+
+export function galleryDeck(scene: Scene, plan: StationLayout) {
+  const { columns, rows, uv } = galleryProjection(plan);
+  const side = gallerySide(plan);
+  const fixtures = plan.pieces.filter(
+    (p) => p.layer === "gallery" && p.part !== "floor",
+  );
+  function draw(lighting: boolean) {
+    const width = lighting ? size / 2 : size,
+      height = width / 2;
+    const texture = new DynamicTexture(
+      lighting ? "gallery-inlays" : "gallery-deck",
+      { width, height },
+      scene,
+      true,
+    );
+    texture.coordinatesIndex = 1;
+    texture.anisotropicFilteringLevel = 8;
+    const ctx = texture.getContext() as CanvasRenderingContext2D;
+    ctx.fillStyle = lighting ? "#000000" : ink;
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < columns.length - 1; i++)
+      for (let j = 0; j < rows.length - 1; j++) {
+        const x = columns[i],
+          y = rows[j],
+          east = columns[i + 1],
+          north = rows[j + 1];
+        // The lower strip is only the narrow return along one side.
+        if (!j && (east <= side - BAY || x >= side + BAY)) continue;
+        const [u, v] = uv(x, y),
+          [um, vm] = uv(east, north);
+        const sx = (width * (um - u)) / (east - x),
+          sy = (height * (v - vm)) / (north - y);
+        ctx.save();
+        ctx.translate(width * u, height * (1 - v));
+        ctx.scale(sx, sy);
+        ctx.translate(-x, -y);
+        ctx.beginPath();
+        ctx.rect(x, y, east - x, north - y);
+        ctx.clip();
+        if (!lighting) {
+          plates(ctx, plan, "gallery", x, y, east, north);
+          routes(ctx, plan, "gallery");
+        }
+        for (const p of fixtures) fixture(ctx, p, lighting);
+        signals(ctx, plan, "gallery", lighting);
+        ctx.restore();
+      }
+    texture.update(true);
+    return texture;
+  }
+  return { deck: draw(false), inlays: draw(true), uv };
 }

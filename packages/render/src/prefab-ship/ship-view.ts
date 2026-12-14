@@ -172,6 +172,7 @@ export type PrefabShipPresentation = "flight" | "deck";
 export { orbitalServiceGrid } from "./orbital-services";
 
 export interface LocalTemplate {
+  panels?: import("../atlas-paint").PanelFinish;
   /** In the game only achieved engine output drives plumes. */
   gameplay?: boolean;
   maps: Uint8Array;
