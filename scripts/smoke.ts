@@ -1,4 +1,5 @@
 import {
+  enterNativePilotSeatFresh,
   runSmokePhase,
   sendSeatedPilotIntent,
   smokePilotDiagnostics,
@@ -11,11 +12,10 @@ import {
   solarBodyForLegacyKey,
 } from "@sidereal/content/shared-system";
 import {
-  acquireNativePilot,
   nextSequence,
   intentSequences,
-  enterNativePilot,
   leaveNativePilot,
+  walkStarterTo,
   STARTER_CATALOG,
   STARTER_FLIGHT_MODEL,
   STARTER_PILOT_POSE,
@@ -404,11 +404,11 @@ if (restore) {
       observerToken: second.token,
       wait,
     });
-    await runSmokePhase(
-      "alpha:enter-pilot",
-      () => enterNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:enter-pilot",
+      conn: a,
+      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+    });
     // Alpha starts on the approach rock axis and can only send piloting intent. Contact and impulse must come from the
     // scheduled authority; there is no transform/velocity/collision reducer.
     // A gentle approach (the starter prefab accelerates hard): stop commanding
@@ -469,11 +469,12 @@ if (restore) {
       await flight.reducers.enterLab({ name: "IFCS proof" });
       await flight.reducers.claimInputControl({});
       await wait(() => flight.db.ownShips.count() === 1n, "IFCS fixture");
-      await runSmokePhase(
-        "ifcs:enter-pilot",
-        () => enterNativePilot(flight),
-        () => smokePilotDiagnostics(flight),
-      );
+      await enterNativePilotSeatFresh({
+        phase: "ifcs:enter-pilot",
+        conn: flight,
+        walkToApproach: () =>
+          walkStarterTo(flight, STARTER_PILOT_POSE.approach),
+      });
       const actuatorCount = BigInt(
         STARTER_FLIGHT_MODEL.fittings.filter((f) => f.role === "actuator")
           .length,
@@ -703,11 +704,11 @@ if (restore) {
     summary.invalid_input_rejected = true;
     // Anchor each short sprint near the seat so timing variance cannot make
     // the later acquisition assertion depend on network round-trip latency.
-    await runSmokePhase(
-      "alpha:sprint-anchor:enter-pilot",
-      () => enterNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:sprint-anchor:enter-pilot",
+      conn: a,
+      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+    });
     await runSmokePhase(
       "alpha:sprint-anchor:leave-pilot",
       () => leaveNativePilot(a),
@@ -758,11 +759,11 @@ if (restore) {
     assert.equal(ownActor().sprinting, false);
     summary.stale_input_is_noop = true;
 
-    await runSmokePhase(
-      "alpha:sprint-timeout:enter-pilot",
-      () => enterNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:sprint-timeout:enter-pilot",
+      conn: a,
+      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+    });
     await runSmokePhase(
       "alpha:sprint-timeout:leave-pilot",
       () => leaveNativePilot(a),
@@ -778,11 +779,11 @@ if (restore) {
     });
     await wait(() => ownActor().sprinting, "sprint before input timeout");
     await wait(() => !ownActor().sprinting, "input timeout clears sprint");
-    await runSmokePhase(
-      "alpha:seated-walk-block:enter-pilot",
-      () => enterNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:seated-walk-block:enter-pilot",
+      conn: a,
+      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+    });
     await a.reducers.setIntent({
       sequence: nextSequence(a),
       throttle: 0,
@@ -811,11 +812,10 @@ if (restore) {
       sprint: true,
     });
     await wait(() => ownActor().sprinting, "sprint before station acquisition");
-    await runSmokePhase(
-      "alpha:sprint-acquisition:acquire-pilot",
-      () => acquireNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:sprint-acquisition:acquire-pilot",
+      conn: a,
+    });
     await wait(
       () => !ownActor().sprinting,
       "station acquisition clears sprint",
@@ -828,11 +828,11 @@ if (restore) {
     summary.authoritative_sprint_and_resets = true;
 
     // Re-seat to a known server-owned position, then walk toward an actual room bulkhead.
-    await runSmokePhase(
-      "alpha:hull-collision:enter-pilot",
-      () => enterNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
+    await enterNativePilotSeatFresh({
+      phase: "alpha:hull-collision:enter-pilot",
+      conn: a,
+      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+    });
     await runSmokePhase(
       "alpha:hull-collision:leave-pilot",
       () => leaveNativePilot(a),
