@@ -51,7 +51,7 @@ async function reviewCrew() {
   };
 }
 
-it("keeps the braid tails animated under a cap and hardhat and hides them under a full helmet", async () => {
+it("keeps the braid tails animated under open caps and hides them under hardhats and full helmets", async () => {
   const { crew, outfit, scene, dispose } = await reviewCrew();
   try {
     const hair = () =>
@@ -72,7 +72,7 @@ it("keeps the braid tails animated under a cap and hardhat and hides them under 
     };
     for (const hat of [
       "captain-helmet",
-      "engineer-helmet",
+      "security-helmet",
       "mechanic-helmet",
     ]) {
       await wear(hat);
@@ -103,8 +103,16 @@ it("keeps the braid tails animated under a cap and hardhat and hides them under 
           swing = Math.max(swing, Math.abs(before[i] - after[i]));
       expect(swing, hat).toBeGreaterThan(0.025);
     }
-    await wear("pilot-helmet");
-    expect(hair()).toHaveLength(0);
+    for (const helmet of [
+      "engineer-helmet",
+      "salvage-helmet",
+      "pilot-helmet",
+    ]) {
+      await wear(helmet);
+      expect(hair(), helmet).toHaveLength(0);
+      await wear("captain-helmet");
+      expect(hair().length).toBeGreaterThan(0);
+    }
     await wear();
     expect(hair().length).toBeGreaterThan(0);
   } finally {
@@ -115,7 +123,8 @@ it("keeps the braid tails animated under a cap and hardhat and hides them under 
 it.each([
   ["hair.braids", "medic-back", undefined],
   ["hair.braids", "medic-back", "captain-helmet"],
-  ["hair.braids", "engineer-back", "engineer-helmet"],
+  ["hair.braids", "engineer-back", "mechanic-helmet"],
+  ["hair.braids", "engineer-back", undefined],
   ["hair.long_ponytail", "medic-back", undefined],
   ["hair.high_ponytail", "pilot-back", undefined],
   ["groom.high_ponytail", "engineer-back", undefined],
@@ -218,8 +227,7 @@ it.each([
             if (mesh === hair) {
               // The field pack's full box includes empty space at the nape.
               // Check the sculpted tail, excluding the scalp and side locks.
-              if (helmet === "engineer-helmet" && loose[i + 2] <= 9 / 32)
-                continue;
+              if (back === "engineer-back" && loose[i + 2] <= 9 / 32) continue;
               if (
                 hairStyle === "groom.high_ponytail" &&
                 loose[i + 2] <= 10 / 32

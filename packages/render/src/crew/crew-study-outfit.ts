@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   fitStudyGoggles,
   fitStudyHair,
+  fitStudyPack,
   type PackFit,
   flightlinePaint,
   loadFlightlinePart,
@@ -101,7 +102,6 @@ export function createStudyCrewOutfit(
     hair?.fitHair?.(
       integrated ? helmet : (visor?.id ?? helmet),
       packed ? active.get("back")?.pack : undefined,
-      helmet,
     );
     crew.setHairMotion(
       hair?.fitHair && flowingHair(hair.id) && hairState === "stand"
@@ -296,23 +296,7 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
-          pack:
-            slot === "back"
-              ? {
-                  depth:
-                    Math.max(
-                      ...meshes.map(
-                        (mesh) => mesh.getBoundingInfo().boundingBox.maximum.z,
-                      ),
-                    ) * 32,
-                  top:
-                    Math.max(
-                      ...meshes.map(
-                        (mesh) => mesh.getBoundingInfo().boundingBox.maximum.y,
-                      ),
-                    ) * 32,
-                }
-              : undefined,
+          pack: slot === "back" ? fitStudyPack(meshes) : undefined,
           fitHair:
             slot === "hair" &&
             (request.mode === "full" || request.mode === "cap")
@@ -452,16 +436,14 @@ export function createStudyCrewOutfit(
             : undefined
         : undefined;
     const hair = crewStudyHair(look.hairStyle, female, defaultRole);
-    // The lamp hardhat covers the crown and ears but leaves the nape open.
-    // Its fringe-only export has no tail. Tuck the cap cut under the ear cups.
-    if (
-      hair &&
-      flowingHair(hair) &&
-      mode === "fringe" &&
-      requests.get("helmet")?.id === "headwear.hardhat_lamp"
-    )
-      mode = "cap";
-    if (hair && mode !== "hidden")
+    // The catalogue's cap and fringe cuts describe available meshes. Both
+    // hardhats cover the back of the head, but still allow separate eyewear
+    // and facial hair. Only open hats expose a fitted scalp mesh.
+    const headwear = requests.get("helmet")?.id;
+    const hardhat =
+      headwear === "headwear.hardhat_lamp" ||
+      headwear === "headwear.salvage_hardhat";
+    if (hair && mode !== "hidden" && !hardhat)
       requests.set("hair", { id: hair, mode, state: hairState });
     const facial = look.facialHair;
     if (mode !== "hidden" && facial && facial !== "none") {
