@@ -37,6 +37,7 @@ type Payload = Pick<
 type Asset = {
   promise: Promise<ModernNativePlanetKit | ReviewedWeatherKit>;
   refs: number;
+  controller: AbortController;
 };
 /** Only these accepted source hashes have bank-level invariance qualified. */
 function invariantBanks(descriptor: ReviewedAssetDescriptor) {
@@ -76,8 +77,14 @@ export function createReviewedWorkerRegistry(
     options.digest ?? (async (bytes: Uint8Array) => bytesToHex(sha256(bytes)));
   const decode = options.decode ?? decodeReviewedNativePayload;
   let disposed = false;
-  async function load(payload: Payload, weather: boolean) {
-    const response = await fetcher(payload.kitURL);
+  const checkAborted = (signal: AbortSignal) => {
+    if (disposed) throw new Error("Reviewed registry disposed");
+    if (signal.aborted) throw new Error("Reviewed asset fetch aborted");
+  };
+  async function load(payload: Payload, weather: boolean, signal: AbortSignal) {
+    checkAborted(signal);
+    const response = await fetcher(payload.kitURL, { signal });
+    checkAborted(signal);
     if (!response.ok)
       throw new Error(`Reviewed asset fetch ${response.status}`);
     const length = Number(response.headers.get("content-length") ?? 0);
@@ -88,9 +95,15 @@ export function createReviewedWorkerRegistry(
       const reader = response.body.getReader(),
         chunks: Uint8Array[] = [];
       let size = 0;
+      const cancelOnAbort = () => {
+        void reader.cancel().catch(() => {});
+      };
+      signal.addEventListener("abort", cancelOnAbort, { once: true });
       try {
         for (;;) {
+          checkAborted(signal);
           const next = await reader.read();
+          checkAborted(signal);
           if (next.done) break;
           size += next.value.byteLength;
           if (size > MODERN_NATIVE_PLANET_LIMITS.payloadBytes)
@@ -104,18 +117,21 @@ export function createReviewedWorkerRegistry(
           offset += chunk.length;
         }
       } catch (error) {
-        await reader.cancel();
+        await reader.cancel().catch(() => {});
         throw error;
       } finally {
+        signal.removeEventListener("abort", cancelOnAbort);
         reader.releaseLock();
       }
     } else bytes = new Uint8Array(await response.arrayBuffer());
+    checkAborted(signal);
     if (bytes.byteLength > MODERN_NATIVE_PLANET_LIMITS.payloadBytes)
       throw new Error("Reviewed payload exceeds64MiB");
     if ((await digest(bytes)) !== payload.runtimeKitSha256)
       throw new Error("Reviewed asset SHA256 mismatch");
-    if (disposed) throw new Error("Reviewed registry disposed");
+    checkAborted(signal);
     const raw = decode(bytes, payload.encoding);
+    checkAborted(signal);
     return weather
       ? validateReviewedWeather(raw, bytes.byteLength)
       : validateModernNativePlanetKit(raw, bytes.byteLength);
@@ -129,7 +145,12 @@ export function createReviewedWorkerRegistry(
     ]);
     let asset = assets.get(key);
     if (!asset) {
-      asset = { refs: 0, promise: load(payload, weather) };
+      const controller = new AbortController();
+      asset = {
+        refs: 0,
+        controller,
+        promise: load(payload, weather, controller.signal),
+      };
       assets.set(key, asset);
     }
     asset.refs++;
@@ -137,7 +158,10 @@ export function createReviewedWorkerRegistry(
   }
   function drop(key: string) {
     const asset = assets.get(key);
-    if (asset && --asset.refs === 0) assets.delete(key);
+    if (asset && --asset.refs === 0) {
+      assets.delete(key);
+      asset.controller.abort();
+    }
   }
   return {
     register(
@@ -249,6 +273,7 @@ export function createReviewedWorkerRegistry(
     dispose() {
       disposed = true;
       registrations.clear();
+      for (const asset of assets.values()) asset.controller.abort();
       assets.clear();
     },
     stats: () => ({

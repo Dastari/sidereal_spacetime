@@ -32,6 +32,7 @@ import type {
   ScopedItem,
   ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
+import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { requireBedEquipmentClearance } from "./construction-interactions";
 import {
   CHARACTER_CARRY_LIMIT_KG,
@@ -202,11 +203,16 @@ export function readCargoBase(
             instanceRevision: m.instanceRevision,
             accessPointM: [m.accessX, m.accessY, m.accessZ] as const,
           };
+    const policyRow = ctx.db.inventoryContainerSlotPolicy?.containerId.find(id);
+    const slotPolicy = policyRow
+      ? parseContainerSlotPolicy(policyRow.policyJson, row)
+      : undefined;
     return {
       ...row,
       revision: effectivePlacedCargoRevision(id, m.revision),
       lifecycle: m.lifecycle === "active" ? "active" : "removed",
       scope,
+      ...(slotPolicy ? { slotPolicy } : {}),
     };
   };
   return {
@@ -549,6 +555,27 @@ export function reachableCargoContainers(ctx: ReadContext) {
 }
 export function reachableCargoItems(ctx: ReadContext) {
   return reachableCargo(ctx).items;
+}
+/** Server-derived read-only slot policies for currently reachable policy-backed containers. */
+export function reachableCargoSlotPolicies(ctx: ReadContext) {
+  const { containers } = reachableCargo(ctx);
+  const policies: {
+    containerId: string;
+    fixtureKind: string;
+    policyJson: string;
+    revision: bigint;
+  }[] = [];
+  for (const c of containers) {
+    const row = ctx.db.inventoryContainerSlotPolicy?.containerId.find(c.id);
+    if (!row) continue;
+    policies.push({
+      containerId: row.containerId,
+      fixtureKind: row.fixtureKind,
+      policyJson: row.policyJson,
+      revision: row.revision,
+    });
+  }
+  return policies;
 }
 
 /** CAS metadata for current carried inventory only; old private lab roots stay

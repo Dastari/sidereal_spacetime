@@ -1,0 +1,101 @@
+import { table, t } from "spacetimedb/server";
+
+/**
+ * Private: authoritative persisted under-floor service routes (issue #188).
+ * Projected ONLY to owned/admitted ships via `own_ship_service_routes`.
+ */
+export const shipServiceRoute = table(
+  {
+    name: "ship_service_route",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `${shipId}/${routeId}` */
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    routeId: t.string(),
+    deckId: t.string(),
+    /** "power" | "data" | "fluid" | "life_support" */
+    networkKind: t.string(),
+    fromNodeId: t.string(),
+    toNodeId: t.string(),
+    waypointsJson: t.string(),
+    severed: t.bool(),
+    severedByCellJson: t.string(),
+    revision: t.u64(),
+  },
+);
+
+/**
+ * Private: authoritative multi-deck service feedthrough risers (issue #188).
+ * Projected ONLY to owned/admitted ships via `own_ship_service_feedthroughs`.
+ */
+export const shipServiceFeedthrough = table(
+  {
+    name: "ship_service_feedthrough",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `${shipId}/${feedthroughId}` */
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    feedthroughId: t.string(),
+    fromDeckId: t.string(),
+    toDeckId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    networkKind: t.string(),
+    severed: t.bool(),
+    revision: t.u64(),
+  },
+);
+
+/**
+ * Private bounded idempotency ledger for service route and feedthrough mutations.
+ * Keyed by `${actorId}:${operationId}`.
+ */
+export const shipServiceRouteReceipt = table(
+  {
+    name: "ship_service_route_receipt",
+    indexes: [
+      { accessor: "by_actor", algorithm: "btree", columns: ["actorId"] },
+    ],
+  },
+  {
+    /** `${actorId}:${operationId}` */
+    key: t.string().primaryKey(),
+    actorId: t.string(),
+    requestJson: t.string(),
+    revision: t.u64(),
+  },
+);
+
+export const shipServiceRouteProjection = t.row("ShipServiceRouteStatus", {
+  key: t.string().primaryKey(),
+  shipId: t.string(),
+  routeId: t.string(),
+  deckId: t.string(),
+  networkKind: t.string(),
+  fromNodeId: t.string(),
+  toNodeId: t.string(),
+  waypointsJson: t.string(),
+  severed: t.bool(),
+  severedByCellJson: t.string(),
+  revision: t.u64(),
+});
+
+export const shipServiceFeedthroughProjection = t.row(
+  "ShipServiceFeedthroughStatus",
+  {
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    feedthroughId: t.string(),
+    fromDeckId: t.string(),
+    toDeckId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    networkKind: t.string(),
+    severed: t.bool(),
+    revision: t.u64(),
+  },
+);

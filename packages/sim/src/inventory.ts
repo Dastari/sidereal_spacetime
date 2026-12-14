@@ -28,6 +28,9 @@ export interface GridDefinition {
   massKg: number;
   equipSlot?: string;
   maxStack?: number;
+  category?: string;
+  storage?: { width: number; height: number; maxMassKg: number };
+  reservoir?: { capacityLitres: number; liquidType: string };
 }
 export type InventoryLocation = Pick<
   GridItem,

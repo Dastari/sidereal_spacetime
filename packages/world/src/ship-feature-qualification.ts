@@ -6,17 +6,17 @@ const QUALIFIED_PASSENGER_BLUEPRINTS = new Set(
 
 /**
  * Ship feature qualification gate:
- * - `"passengers"` is qualified only for registered prefab blueprint pins.
+ * - `"passengers"` and `"docking"` are qualified only for registered prefab blueprint pins.
  * - `"device-power"` and `"fitting-disposition"` remain closed until qualified.
  */
 export type QualifiedShipFeature =
-  "passengers" | "device-power" | "fitting-disposition";
+  "passengers" | "docking" | "device-power" | "fitting-disposition";
 
 export function shipFeatureQualified(
   feature: QualifiedShipFeature,
   blueprintSha256: string,
 ): boolean {
-  if (feature === "passengers")
+  if (feature === "passengers" || feature === "docking")
     return QUALIFIED_PASSENGER_BLUEPRINTS.has(blueprintSha256);
   return false;
 }

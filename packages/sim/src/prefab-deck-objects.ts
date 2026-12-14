@@ -42,6 +42,7 @@ import {
   PILOT_APPROACH_OFFSET_M,
   deckApproachZones,
   deriveInterior,
+  mountOccupiedRects,
   placeMount,
   planRectsOverlap,
   prefabOrigin,
@@ -441,25 +442,39 @@ export function prefabDeckBlockers(
     interior.station?.at ?? null,
     (x, y) => cellRoom.has(`${Math.floor(x)},${Math.floor(y)}`),
   );
+  const geoms = doc.volumes.map(volumeGeometry);
+  const mountsById = new Map(doc.mounts.map((m) => [m.id, m]));
   const out: PrefabDeckBlocker[] = [];
   for (const o of prefabShipObjects(doc, catalog)) {
     if (!o.blocks) continue;
-    let rect: Rect | null = [o.min[0], o.min[1], o.max[0], o.max[1]];
-    for (const z of zones) {
-      if (!rect) break;
-      rect = trimOutOf(rect, z.rect);
+    const mount =
+      o.kind === "component" && o.attach === "interior"
+        ? mountsById.get(o.sourceId)
+        : undefined;
+    const spec = mount ? catalog.get(mount.component) : undefined;
+    const rawRects: Rect[] =
+      mount && spec?.scuFootprint
+        ? mountOccupiedRects(placeMount(mount, spec, geoms, doc))
+        : [[o.min[0], o.min[1], o.max[0], o.max[1]]];
+    for (let i = 0; i < rawRects.length; i++) {
+      const base = rawRects[i];
+      let rect: Rect | null = [base[0], base[1], base[2], base[3]];
+      for (const z of zones) {
+        if (!rect) break;
+        rect = trimOutOf(rect, z.rect);
+      }
+      if (!rect) continue;
+      out.push({
+        objectId: rawRects.length > 1 ? `${o.id}:${i}` : o.id,
+        definitionId: o.componentId ?? o.designId ?? o.kind,
+        rect,
+        trimmed:
+          rect[0] !== base[0] ||
+          rect[1] !== base[1] ||
+          rect[2] !== base[2] ||
+          rect[3] !== base[3],
+      });
     }
-    if (!rect) continue;
-    out.push({
-      objectId: o.id,
-      definitionId: o.componentId ?? o.designId ?? o.kind,
-      rect,
-      trimmed:
-        rect[0] !== o.min[0] ||
-        rect[1] !== o.min[1] ||
-        rect[2] !== o.max[0] ||
-        rect[3] !== o.max[1],
-    });
   }
   return out;
 }

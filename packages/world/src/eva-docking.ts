@@ -1,0 +1,641 @@
+/**
+ * Authoritative ship-to-ship collar docking (issue #187).
+ *
+ * Enforces:
+ * - Both ships exist in the same system and qualify for `"docking"` (registered prefab pins).
+ * - Both collars are real exterior airlocks (`EvaEntry.airlock === true`).
+ * - Physical alignment, proximity, opposing normals, relative speed and spin via `@sidereal/sim/eva-docking`.
+ * - Mutual ship authority: requester must own or actively pilot `shipId`; partner ship owner/pilot must
+ *   accept (unless requester holds authority on both ships, in which case docking couples immediately).
+ * - Rigid-body collar coupling during `stepDockedShips` and gentle opposing separation on `undockShip`.
+ * - Private-by-default tables with `own_ship_docking_links` and redacted `visible_ship_docking_links`.
+ */
+import { SenderError, t } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import {
+  computeDockedPoseB,
+  evaluateDockingAlignment,
+  undockSeparationDeltas,
+  type DockingShipState,
+} from "@sidereal/sim/eva-docking";
+import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import { isDead } from "./combat-damage";
+import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
+import { shipFeatureQualified } from "./ship-feature-qualification";
+import { spaceObserver } from "./shared-world-views";
+import { recordLifecycleEvent } from "./lifecycle";
+import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = Context["db"];
+type DockingLinkRow = NonNullable<
+  ReturnType<Db["shipDockingLink"]["id"]["find"]>
+>;
+
+const OPERATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$/;
+const MAX_RECEIPTS_PER_ACTOR = 128;
+
+export const shipDockingLinkProjection = t.row("ShipDockingLinkStatus", {
+  id: t.string().primaryKey(),
+  shipAId: t.string(),
+  entryAId: t.string(),
+  shipBId: t.string(),
+  entryBId: t.string(),
+  systemId: t.string(),
+  state: t.string(),
+  sealPressurized: t.bool(),
+  revision: t.u64(),
+  updatedMicros: t.u64(),
+});
+
+function requireActor(ctx: Context) {
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  if (!actor?.connected) throw new SenderError("Character unavailable");
+  if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
+  return actor;
+}
+
+function requireOpId(operationId: string) {
+  if (!OPERATION_ID_RE.test(operationId)) {
+    throw new SenderError("Invalid operationId");
+  }
+}
+
+function checkReceipt(
+  ctx: Context,
+  actorId: string,
+  operationId: string,
+  requestJson: string,
+): boolean {
+  const key = `${actorId}:${operationId}`;
+  const prior = ctx.db.shipDockingReceipt.key.find(key);
+  if (!prior) return false;
+  if (prior.requestJson !== requestJson) {
+    throw new SenderError(
+      "Operation ID already used for a different docking request",
+    );
+  }
+  return true;
+}
+
+function writeReceipt(
+  ctx: Context,
+  actorId: string,
+  operationId: string,
+  requestJson: string,
+  linkId: string,
+  revision: bigint,
+) {
+  const key = `${actorId}:${operationId}`;
+  ctx.db.shipDockingReceipt.insert({
+    key,
+    actorId,
+    requestJson,
+    linkId,
+    revision,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  const own = [...ctx.db.shipDockingReceipt.by_actor.filter(actorId)].sort(
+    (a, b) =>
+      a.createdMicros < b.createdMicros
+        ? -1
+        : a.createdMicros > b.createdMicros
+          ? 1
+          : a.key.localeCompare(b.key),
+  );
+  for (let i = 0; i < own.length - MAX_RECEIPTS_PER_ACTOR; i++) {
+    ctx.db.shipDockingReceipt.key.delete(own[i].key);
+  }
+}
+
+function hasShipDockAuthority(
+  ctx: Context,
+  actor: { id: string; owner: Context["sender"]; shipId: string },
+  shipId: string,
+): boolean {
+  const ship = ctx.db.ship.id.find(shipId);
+  if (!ship) return false;
+  if (ship.owner.toHexString() === actor.owner.toHexString()) return true;
+  if (actor.shipId === shipId && canConsumeConstructionPilot(ctx, actor.id)) {
+    return true;
+  }
+  return false;
+}
+
+function loadDockableShip(db: Db, shipId: string, entryId: string) {
+  const ship = db.ship.id.find(shipId);
+  const instance = db.constructionInstance.id.find(shipId);
+  const motion = db.shipWorldMotion.shipId.find(shipId);
+  if (!ship || !instance || !motion) {
+    throw new SenderError(`Ship ${shipId} is not available for docking`);
+  }
+  if (!shipFeatureQualified("docking", instance.blueprintSha256)) {
+    throw new SenderError(`Ship ${shipId} is not qualified for collar docking`);
+  }
+  const binding = shipPrefabBinding(db, shipId);
+  if (!binding) {
+    throw new SenderError(`Ship ${shipId} has no prefab docking collars`);
+  }
+  const entry = binding.eva.entries.find((e) => e.id === entryId);
+  if (!entry) {
+    throw new SenderError(`Collar ${entryId} not found on ship ${shipId}`);
+  }
+  const state: DockingShipState = {
+    shipId,
+    systemId: motion.systemId,
+    x: motion.x,
+    y: motion.y,
+    vx: motion.vx,
+    vy: motion.vy,
+    heading: motion.heading,
+    omega: motion.omega,
+  };
+  return { ship, instance, motion, binding, entry, state };
+}
+
+function updateShipWorldPose(
+  ctx: Context,
+  motion: NonNullable<ReturnType<Db["shipWorldMotion"]["shipId"]["find"]>>,
+  pose: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    heading: number;
+    omega: number;
+  },
+) {
+  const cell = spatialCell({ x: pose.x, y: pose.y });
+  ctx.db.shipWorldMotion.shipId.update({
+    ...motion,
+    cellX: BigInt(cell.cellX),
+    cellY: BigInt(cell.cellY),
+    x: pose.x,
+    y: pose.y,
+    vx: pose.vx,
+    vy: pose.vy,
+    heading: pose.heading,
+    omega: pose.omega,
+    serverTick: ctx.timestamp.microsSinceUnixEpoch / 50_000n,
+  });
+}
+
+function zeroShipPilotInputs(ctx: Context, shipId: string) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const actor of ctx.db.character.iter()) {
+    if (actor.shipId !== shipId) continue;
+    const input = ctx.db.input.characterId.find(actor.id);
+    if (!input) continue;
+    if (input.throttle !== 0 || input.turn !== 0) {
+      ctx.db.input.characterId.update({
+        ...input,
+        throttle: 0,
+        turn: 0,
+        updatedMicros: now,
+      });
+    }
+  }
+}
+
+/**
+ * Find an active `"docked"` partner ship & collar paired with `(shipId, entryId)`, if any.
+ * Used by `eva.ts` for direct collar walk-through without entering vacuum.
+ */
+export function activeDockedCollarPartner(
+  db: Pick<Db, "shipDockingLink">,
+  shipId: string,
+  entryId: string,
+): {
+  readonly linkId: string;
+  readonly partnerShipId: string;
+  readonly partnerEntryId: string;
+  readonly sealPressurized: boolean;
+} | null {
+  const key = `${shipId}/${entryId}`;
+  const asA = db.shipDockingLink?.collarAKey.find(key);
+  if (asA && asA.state === "docked") {
+    return {
+      linkId: asA.id,
+      partnerShipId: asA.shipBId,
+      partnerEntryId: asA.entryBId,
+      sealPressurized: asA.sealPressurized,
+    };
+  }
+  const asB = db.shipDockingLink?.collarBKey.find(key);
+  if (asB && asB.state === "docked") {
+    return {
+      linkId: asB.id,
+      partnerShipId: asB.shipAId,
+      partnerEntryId: asB.entryAId,
+      sealPressurized: asB.sealPressurized,
+    };
+  }
+  return null;
+}
+
+/** True when `shipAId` and `shipBId` currently share an active `"docked"` collar link. */
+export function shipsActivelyDocked(
+  db: Pick<Db, "shipDockingLink">,
+  shipAId: string,
+  shipBId: string,
+): boolean {
+  if (!db.shipDockingLink || shipAId === shipBId) return false;
+  for (const link of db.shipDockingLink.by_ship_a.filter(shipAId)) {
+    if (link.state === "docked" && link.shipBId === shipBId) return true;
+  }
+  for (const link of db.shipDockingLink.by_ship_b.filter(shipAId)) {
+    if (link.state === "docked" && link.shipAId === shipBId) return true;
+  }
+  return false;
+}
+
+/**
+ * Request (or immediately engage, if caller has authority on both ships) a collar docking link.
+ */
+export function requestShipDock(
+  ctx: Context,
+  args: {
+    shipId: string;
+    entryId: string;
+    targetShipId: string;
+    targetEntryId: string;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "request_dock",
+    shipId: args.shipId,
+    entryId: args.entryId,
+    targetShipId: args.targetShipId,
+    targetEntryId: args.targetEntryId,
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  if (!hasShipDockAuthority(ctx, actor, args.shipId)) {
+    throw new SenderError("Ship ownership or active pilot control required");
+  }
+  const a = loadDockableShip(ctx.db, args.shipId, args.entryId);
+  const b = loadDockableShip(ctx.db, args.targetShipId, args.targetEntryId);
+
+  const collarAKey = `${args.shipId}/${args.entryId}`;
+  const collarBKey = `${args.targetShipId}/${args.targetEntryId}`;
+  if (
+    ctx.db.shipDockingLink.collarAKey.find(collarAKey) ||
+    ctx.db.shipDockingLink.collarBKey.find(collarAKey)
+  ) {
+    throw new SenderError(`Collar ${collarAKey} already has a docking link`);
+  }
+  if (
+    ctx.db.shipDockingLink.collarAKey.find(collarBKey) ||
+    ctx.db.shipDockingLink.collarBKey.find(collarBKey)
+  ) {
+    throw new SenderError(`Collar ${collarBKey} already has a docking link`);
+  }
+
+  const check = evaluateDockingAlignment(a.state, a.entry, b.state, b.entry);
+  if (!check.ok) {
+    throw new SenderError(check.reason);
+  }
+
+  const immediate = hasShipDockAuthority(ctx, actor, args.targetShipId);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const linkId = ctx.newUuidV4().toString();
+  const state = immediate ? "docked" : "requested";
+
+  ctx.db.shipDockingLink.insert({
+    id: linkId,
+    collarAKey,
+    collarBKey,
+    shipAId: args.shipId,
+    entryAId: args.entryId,
+    shipBId: args.targetShipId,
+    entryBId: args.targetEntryId,
+    systemId: a.motion.systemId,
+    state,
+    requestedBy: ctx.sender,
+    requestedByCharacterId: actor.id,
+    sealPressurized: immediate,
+    revision: 1n,
+    createdMicros: now,
+    updatedMicros: now,
+  });
+
+  if (immediate) {
+    updateShipWorldPose(ctx, b.motion, check.coupledB);
+    zeroShipPilotInputs(ctx, args.targetShipId);
+    recordLifecycleEvent(
+      ctx,
+      { objectId: args.shipId, objectKind: "ship" },
+      "object.updated",
+      { causationId: `dock:${linkId}`, actorId: actor.id },
+      {
+        action: "ship.docked",
+        linkId,
+        shipAId: args.shipId,
+        entryAId: args.entryId,
+        shipBId: args.targetShipId,
+        entryBId: args.targetEntryId,
+      },
+    );
+  }
+  writeReceipt(ctx, actor.id, args.operationId, requestJson, linkId, 1n);
+}
+
+/** Accept a pending `"requested"` docking link as the partner ship's owner or active pilot. */
+export function acceptShipDock(
+  ctx: Context,
+  args: {
+    linkId: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "accept_dock",
+    linkId: args.linkId,
+    expectedRevision: args.expectedRevision.toString(),
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  const link = ctx.db.shipDockingLink.id.find(args.linkId);
+  if (!link) throw new SenderError("Docking link not found");
+  if (link.revision !== args.expectedRevision) {
+    throw new SenderError("Docking link revision mismatch");
+  }
+  if (link.state !== "requested") {
+    throw new SenderError("Docking link is already coupled");
+  }
+  if (!hasShipDockAuthority(ctx, actor, link.shipBId)) {
+    throw new SenderError(
+      "Target ship ownership or active pilot control required to accept docking",
+    );
+  }
+
+  const a = loadDockableShip(ctx.db, link.shipAId, link.entryAId);
+  const b = loadDockableShip(ctx.db, link.shipBId, link.entryBId);
+  const check = evaluateDockingAlignment(a.state, a.entry, b.state, b.entry);
+  if (!check.ok) {
+    throw new SenderError(check.reason);
+  }
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const nextRevision = link.revision + 1n;
+  ctx.db.shipDockingLink.id.update({
+    ...link,
+    state: "docked",
+    sealPressurized: true,
+    revision: nextRevision,
+    updatedMicros: now,
+  });
+  updateShipWorldPose(ctx, b.motion, check.coupledB);
+  zeroShipPilotInputs(ctx, link.shipBId);
+
+  recordLifecycleEvent(
+    ctx,
+    { objectId: link.shipAId, objectKind: "ship" },
+    "object.updated",
+    { causationId: `dock:${link.id}`, actorId: actor.id },
+    {
+      action: "ship.docked",
+      linkId: link.id,
+      shipAId: link.shipAId,
+      entryAId: link.entryAId,
+      shipBId: link.shipBId,
+      entryBId: link.entryBId,
+    },
+  );
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+    link.id,
+    nextRevision,
+  );
+}
+
+/** Cancel a pending docking request or release an active collar coupling with gentle separation. */
+export function undockShip(
+  ctx: Context,
+  args: {
+    linkId: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "undock",
+    linkId: args.linkId,
+    expectedRevision: args.expectedRevision.toString(),
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  const link = ctx.db.shipDockingLink.id.find(args.linkId);
+  if (!link) throw new SenderError("Docking link not found");
+  if (link.revision !== args.expectedRevision) {
+    throw new SenderError("Docking link revision mismatch");
+  }
+  if (
+    !hasShipDockAuthority(ctx, actor, link.shipAId) &&
+    !hasShipDockAuthority(ctx, actor, link.shipBId)
+  ) {
+    throw new SenderError("Ship authority required to undock");
+  }
+
+  const wasDocked = link.state === "docked";
+  ctx.db.shipDockingLink.id.delete(link.id);
+
+  if (wasDocked) {
+    const motionA = ctx.db.shipWorldMotion.shipId.find(link.shipAId);
+    const motionB = ctx.db.shipWorldMotion.shipId.find(link.shipBId);
+    const bindingA = shipPrefabBinding(ctx.db, link.shipAId);
+    const entryA = bindingA?.eva.entries.find((e) => e.id === link.entryAId);
+    if (motionA && motionB && entryA) {
+      const { deltaA, deltaB } = undockSeparationDeltas(
+        {
+          x: motionA.x,
+          y: motionA.y,
+          vx: motionA.vx,
+          vy: motionA.vy,
+          heading: motionA.heading,
+          omega: motionA.omega,
+        },
+        entryA,
+      );
+      updateShipWorldPose(ctx, motionA, {
+        x: motionA.x,
+        y: motionA.y,
+        vx: motionA.vx + deltaA[0],
+        vy: motionA.vy + deltaA[1],
+        heading: motionA.heading,
+        omega: motionA.omega,
+      });
+      updateShipWorldPose(ctx, motionB, {
+        x: motionB.x,
+        y: motionB.y,
+        vx: motionB.vx + deltaB[0],
+        vy: motionB.vy + deltaB[1],
+        heading: motionB.heading,
+        omega: motionB.omega,
+      });
+    }
+    recordLifecycleEvent(
+      ctx,
+      { objectId: link.shipAId, objectKind: "ship" },
+      "object.updated",
+      { causationId: `undock:${link.id}`, actorId: actor.id },
+      {
+        action: "ship.undocked",
+        linkId: link.id,
+        shipAId: link.shipAId,
+        shipBId: link.shipBId,
+      },
+    );
+  }
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+    link.id,
+    link.revision + 1n,
+  );
+}
+
+/**
+ * Scheduled 20 Hz coupling step (runs right after `stepSharedWorld`):
+ * keeps rigidly docked partner ships locked collar-to-collar and cleans up orphaned links.
+ */
+export function stepDockedShips(ctx: Context) {
+  if (!ctx.db.shipDockingLink) return;
+  const links: DockingLinkRow[] = [];
+  for (const link of ctx.db.shipDockingLink.iter()) {
+    if (links.length >= 64) break;
+    links.push(link);
+  }
+  links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const link of links) {
+    const motionA = ctx.db.shipWorldMotion.shipId.find(link.shipAId);
+    const motionB = ctx.db.shipWorldMotion.shipId.find(link.shipBId);
+    if (!motionA || !motionB || motionA.systemId !== motionB.systemId) {
+      ctx.db.shipDockingLink.id.delete(link.id);
+      continue;
+    }
+    if (link.state !== "docked") continue;
+    const bindingA = shipPrefabBinding(ctx.db, link.shipAId);
+    const bindingB = shipPrefabBinding(ctx.db, link.shipBId);
+    const entryA = bindingA?.eva.entries.find((e) => e.id === link.entryAId);
+    const entryB = bindingB?.eva.entries.find((e) => e.id === link.entryBId);
+    if (!entryA || !entryB) {
+      ctx.db.shipDockingLink.id.delete(link.id);
+      continue;
+    }
+    const coupledB = computeDockedPoseB(
+      {
+        x: motionA.x,
+        y: motionA.y,
+        vx: motionA.vx,
+        vy: motionA.vy,
+        heading: motionA.heading,
+        omega: motionA.omega,
+      },
+      entryA,
+      entryB,
+    );
+    updateShipWorldPose(ctx, motionB, coupledB);
+    zeroShipPilotInputs(ctx, link.shipBId);
+  }
+}
+
+/** True when both paired exterior collar doors are physically open for direct walk-through. */
+export function pairedCollarDoorsOpen(
+  db: Db,
+  shipAId: string,
+  entryAId: string,
+  shipBId: string,
+  entryBId: string,
+): boolean {
+  const bA = shipPrefabBinding(db, shipAId);
+  const bB = shipPrefabBinding(db, shipBId);
+  if (!bA || !bB) return false;
+  return (
+    openExteriorDoors(db, bA).has(entryAId) &&
+    openExteriorDoors(db, bB).has(entryBId)
+  );
+}
+
+// ------------------------------------------------------------------ views
+
+function projectLink(row: DockingLinkRow) {
+  return {
+    id: row.id,
+    shipAId: row.shipAId,
+    entryAId: row.entryAId,
+    shipBId: row.shipBId,
+    entryBId: row.entryBId,
+    systemId: row.systemId,
+    state: row.state,
+    sealPressurized: row.sealPressurized,
+    revision: row.revision,
+    updatedMicros: row.updatedMicros,
+  };
+}
+
+/** Docking links involving any ship owned by the authenticated caller. */
+export function ownShipDockingLinks(ctx: ReadContext) {
+  if (!ctx.db.shipDockingLink) return [];
+  const ownShips = new Set<string>();
+  let count = 0;
+  for (const s of ctx.db.ship.by_owner.filter(ctx.sender)) {
+    if (++count > 64) break;
+    ownShips.add(s.id);
+  }
+  const seen = new Set<string>();
+  const out = [];
+  for (const shipId of ownShips) {
+    for (const row of ctx.db.shipDockingLink.by_ship_a.filter(shipId)) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      out.push(projectLink(row));
+    }
+    for (const row of ctx.db.shipDockingLink.by_ship_b.filter(shipId)) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      out.push(projectLink(row));
+    }
+  }
+  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Active `"docked"` links in the observer's admitted system within space discovery distance. */
+export function visibleShipDockingLinks(ctx: ReadContext) {
+  if (!ctx.db.shipDockingLink) return [];
+  const origin = spaceObserver(ctx);
+  if (!origin) return [];
+  const { admitted, point: center } = origin;
+  const out = [];
+  let examined = 0;
+  for (const row of ctx.db.shipDockingLink.by_system.filter(
+    admitted.systemId,
+  )) {
+    if (++examined > 128) break;
+    if (row.state !== "docked") continue;
+    const motionA = ctx.db.shipWorldMotion.shipId.find(row.shipAId);
+    const motionB = ctx.db.shipWorldMotion.shipId.find(row.shipBId);
+    if (
+      (motionA && withinSpaceDiscovery(center, motionA)) ||
+      (motionB && withinSpaceDiscovery(center, motionB))
+    ) {
+      out.push(projectLink(row));
+    }
+  }
+  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}

@@ -77,11 +77,13 @@ import {
   surfaceVertex,
   skyVertex,
   skyFragment,
+  skyCubeFragment,
   orbitalSkyFragment,
   planetFragment,
   ringFragment,
   coronaFragment,
 } from "./shaders";
+import { createBakedSky, quantizeVistaKey } from "./baked-sky";
 export interface SpaceBodyState {
   id: string;
   kind: string;
@@ -107,7 +109,10 @@ export function material(
     name,
     scene,
     {
-      vertexSource: fragmentSource === skyFragment ? skyVertex : surfaceVertex,
+      vertexSource:
+        fragmentSource === skyFragment || fragmentSource === skyCubeFragment
+          ? skyVertex
+          : surfaceVertex,
       fragmentSource,
     },
     {
@@ -129,7 +134,10 @@ export function material(
         "gasStrength",
         "viewportHeight",
       ],
-      samplers: ["nebula", "nebula2"],
+      samplers:
+        fragmentSource === skyCubeFragment
+          ? ["skyCube"]
+          : ["nebula", "nebula2"],
       needAlphaBlending: alpha,
     },
   );
@@ -176,9 +184,11 @@ export function createSpaceEnvironment(
           samplers: ["orion"],
         },
       )
-    : material(scene, "directional-galaxy-material", skyFragment);
-  skyMat.disableDepthWrite = true;
-  sky.material = skyMat;
+    : undefined;
+  if (skyMat) {
+    skyMat.disableDepthWrite = true;
+    sky.material = skyMat;
+  }
   const starfield = createDistantStarfield(scene, root);
   const planetGlow = new GlowLayer("celestial-deposit-glow", scene, {
     blurKernelSize: 24,
@@ -215,7 +225,10 @@ export function createSpaceEnvironment(
     t.wrapU = Texture.CLAMP_ADDRESSMODE;
     t.wrapV = Texture.CLAMP_ADDRESSMODE;
   }
-  if (workshop) skyMat.setTexture("orion", violet);
+  const bakedSky = workshop
+    ? undefined
+    : createBakedSky(scene, sky, nebula, violet);
+  if (skyMat) skyMat.setTexture("orion", violet);
   const dustField = createDustField(scene, root);
   let asteroidInstances: ReturnType<typeof createStaticAsteroidInstances>;
   let prefab: TransformNode | undefined,
@@ -710,13 +723,11 @@ export function createSpaceEnvironment(
             height: 0,
           })
         : [{ id: options.id, weight: 1 }];
-      const key = weights
-        .map((w) => `${w.id}:${w.weight.toFixed(4)}`)
-        .join("|");
+      const key = quantizeVistaKey(weights);
       if (active !== key) {
         active = key;
-        const tint = [0, 0, 0],
-          tint2 = [0, 0, 0];
+        const tint: [number, number, number] = [0, 0, 0],
+          tint2: [number, number, number] = [0, 0, 0];
         let gas = 0;
         for (const w of weights) {
           const v = spaceVista(w.id);
@@ -725,21 +736,12 @@ export function createSpaceEnvironment(
             t[i] += v.nebulaTint[i] * v.nebulaStrength * w.weight;
           if (v.id !== "deep-space") gas += w.weight;
         }
-        if (!workshop) {
-          skyMat.setTexture("nebula", nebula);
-          skyMat.setTexture("nebula2", violet);
-          skyMat.setVector3("tint", Vector3.FromArray(tint));
-          skyMat.setVector3("tint2", Vector3.FromArray(tint2));
-          skyMat.setFloat("gasStrength", gas);
-          skyMat.setFloat("seed", 17);
-        }
+        bakedSky?.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
       sky.position.copyFrom(camera);
       starfield.update(camera);
-      skyMat.setFloat("time", age);
-      skyMat.setFloat("viewportHeight", scene.getEngine().getRenderHeight());
       const visible = new Set(options.bodies.map((b) => b.id));
       for (const [id, entry] of entries)
         if (!visible.has(id)) {
@@ -906,6 +908,7 @@ export function createSpaceEnvironment(
       planetOccluders.dispose();
       planetGlow.dispose();
       starfield.dispose();
+      bakedSky?.dispose();
       root.dispose(false, true);
       nebula.dispose();
       violet.dispose();

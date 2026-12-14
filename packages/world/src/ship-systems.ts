@@ -39,6 +39,11 @@ import {
 } from "./shared-world-views";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
+import { persistedMountSlotsOf } from "./ship-mounts";
+import {
+  persistedServiceFeedthroughsOf,
+  persistedServiceRoutesOf,
+} from "./ship-service-routes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -121,6 +126,20 @@ function conditionsOf(db: Db, shipId: string): PrefabComponentCondition[] {
   return out;
 }
 
+/** Optional persisted mount slots & under-floor service routes for a ship. */
+function persistedTopologyOf(db: Db, shipId: string) {
+  const mountSlots = persistedMountSlotsOf(db, shipId);
+  const serviceRoutes = persistedServiceRoutesOf(db, shipId);
+  const serviceFeedthroughs = persistedServiceFeedthroughsOf(db, shipId);
+  if (
+    mountSlots.length === 0 &&
+    serviceRoutes.length === 0 &&
+    serviceFeedthroughs.length === 0
+  )
+    return undefined;
+  return { mountSlots, serviceRoutes, serviceFeedthroughs };
+}
+
 /**
  * Compile one ship now and write its row when the input changed. A ship that no longer exists (or
  * is no longer a prefab ship) loses its row. Throws only on a malformed binding.
@@ -142,6 +161,7 @@ export function compileShipSystemsFor(
     binding.doc,
     binding.catalog,
     conditionsOf(db, shipId),
+    persistedTopologyOf(db, shipId),
   );
   if (
     old &&
@@ -242,6 +262,7 @@ export function shipSystemsAvailabilityOf(
     binding.doc,
     binding.catalog,
     conditionsOf(db, shipId),
+    persistedTopologyOf(db, shipId),
   );
   if (compiled.inputHash !== row.inputHash) return undefined;
   const result = shipSystemsAvailability(compiled, mode);

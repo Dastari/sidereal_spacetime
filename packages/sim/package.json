@@ -19,6 +19,8 @@
     "./combat-damage": "./src/combat-damage.ts",
     "./eva": "./src/eva.ts",
     "./eva-suit": "./src/eva-suit.ts",
+    "./eva-docking": "./src/eva-docking.ts",
+    "./eva-tether": "./src/eva-tether.ts",
     "./ship-logic": "./src/ship-logic.ts",
     "./ship-logic-model": "./src/ship-logic-model.ts",
     "./construction-transactions": "./src/construction-transactions.ts",
@@ -46,6 +48,7 @@
     "./construction-stairs-document": "./src/construction-stairs-document.ts",
     "./collision": "./src/collision.ts",
     "./scoped-inventory": "./src/scoped-inventory.ts",
+    "./inventory-slot-policy": "./src/inventory-slot-policy.ts",
     "./layout-validation": "./src/layout-validation.ts",
     "./inventory": "./src/inventory.ts",
     "./construction-layout": "./src/construction-layout.ts",
@@ -105,9 +108,14 @@
     "./authored-template-plan": "./src/authored-template-plan.ts",
     "./fleet-formation-bounds": "./src/fleet-formation-bounds.ts",
     "./ship-systems-design": "./src/ship-systems-design.ts",
+    "./scu-footprints": "./src/scu-footprints.ts",
     "./ship-draft-ops": "./src/ship-draft-ops.ts",
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
-    "./station-conveyor": "./src/station-conveyor.ts"
+    "./station-conveyor": "./src/station-conveyor.ts",
+    "./tractor-beam": "./src/tractor-beam.ts",
+    "./salvage": "./src/salvage.ts",
+    "./ship-mounts": "./src/ship-mounts.ts",
+    "./ship-service-routes": "./src/ship-service-routes.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

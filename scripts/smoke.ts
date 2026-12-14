@@ -1,3 +1,8 @@
+import {
+  runSmokePhase,
+  sendSeatedPilotIntent,
+  smokePilotDiagnostics,
+} from "./smoke-phase";
 import { toCenterOfMassMotion } from "../packages/sim/src/flight-frame";
 import { PREFAB_FLIGHT_PROFILE } from "../packages/sim/src/prefab-flight";
 import { systemMapDenialSmoke } from "./system-map-smoke";
@@ -399,7 +404,11 @@ if (restore) {
       observerToken: second.token,
       wait,
     });
-    await enterNativePilot(a);
+    await runSmokePhase(
+      "alpha:enter-pilot",
+      () => enterNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     // Alpha starts on the approach rock axis and can only send piloting intent. Contact and impulse must come from the
     // scheduled authority; there is no transform/velocity/collision reducer.
     // A gentle approach (the starter prefab accelerates hard): stop commanding
@@ -409,25 +418,31 @@ if (restore) {
       sharedBodies(b).some(
         (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
       );
-    for (let i = 1; i <= 300 && !rockMoving(); i++) {
-      await a.reducers.setIntent({
-        sprint: false,
-        sequence: nextSequence(a),
-        throttle: 0.15,
-        turn: 0,
-        dx: 0,
-        dy: 0,
-      });
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    await a.reducers.setIntent({
-      sprint: false,
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-    });
+    await runSmokePhase(
+      "alpha:asteroid-approach",
+      async () => {
+        for (let i = 1; i <= 300 && !rockMoving(); i++) {
+          await sendSeatedPilotIntent({
+            phase: "alpha:asteroid-approach:set-intent",
+            conn: a,
+            nextSequence,
+            throttle: 0.15,
+            turn: 0,
+            minTickDelta: i === 1 ? 1n : 2n,
+            extraDiagnostics: { iteration: i },
+          });
+        }
+        await a.reducers.setIntent({
+          sprint: false,
+          sequence: nextSequence(a),
+          throttle: 0,
+          turn: 0,
+          dx: 0,
+          dy: 0,
+        });
+      },
+      () => smokePilotDiagnostics(a),
+    );
     summary.remote_exhaust = await exhaustWatch.finish();
     await wait(
       () =>
@@ -454,7 +469,11 @@ if (restore) {
       await flight.reducers.enterLab({ name: "IFCS proof" });
       await flight.reducers.claimInputControl({});
       await wait(() => flight.db.ownShips.count() === 1n, "IFCS fixture");
-      await enterNativePilot(flight);
+      await runSmokePhase(
+        "ifcs:enter-pilot",
+        () => enterNativePilot(flight),
+        () => smokePilotDiagnostics(flight),
+      );
       const actuatorCount = BigInt(
         STARTER_FLIGHT_MODEL.fittings.filter((f) => f.role === "actuator")
           .length,
@@ -475,18 +494,47 @@ if (restore) {
         .onError(() => (outputRejected = true))
         .subscribe("SELECT * FROM actuator_output");
       await wait(() => outputRejected, "private actuator table rejected");
-      const commandFlight = async (throttle: number, turn: number) => {
-        await flight.reducers.setIntent({
-          sprint: false,
-          sequence: nextSequence(flight),
-          throttle,
-          turn,
-          dx: 0,
-          dy: 0,
-        });
+      const commandFlight = async (
+        subPhase: string,
+        iteration: number,
+        throttle: number,
+        turn: number,
+      ) => {
+        if (throttle !== 0 || turn !== 0) {
+          await sendSeatedPilotIntent({
+            phase: `ifcs:${subPhase}`,
+            conn: flight,
+            nextSequence,
+            throttle,
+            turn,
+            minTickDelta: iteration === 0 ? 1n : 2n,
+            extraDiagnostics: { iteration },
+          });
+          return;
+        }
+        const seq = nextSequence(flight);
+        await runSmokePhase(
+          `ifcs:${subPhase}`,
+          () =>
+            flight.reducers.setIntent({
+              sprint: false,
+              sequence: seq,
+              throttle,
+              turn,
+              dx: 0,
+              dy: 0,
+            }),
+          () =>
+            smokePilotDiagnostics(flight, {
+              iteration,
+              sequence: seq.toString(),
+              throttle,
+              turn,
+            }),
+        );
         await new Promise((r) => setTimeout(r, 100));
       };
-      for (let i = 0; i < 6; i++) await commandFlight(1, 1);
+      for (let i = 0; i < 6; i++) await commandFlight("accel", i, 1, 1);
       const moving = [...flight.db.ownShips.iter()][0];
       const physics = [...flight.db.ownAuthoredFlightPhysics.iter()].find(
         (p) => p.shipId === moving.id,
@@ -520,7 +568,7 @@ if (restore) {
         [...flight.db.ownActuatorOutputs.iter()].some((o) => o.throttle > 0);
       let brakingSeen = false;
       for (let i = 0; i < 45; i++) {
-        await commandFlight(0, 0);
+        await commandFlight("brake", i, 0, 0);
         brakingSeen ||= brakingFiring();
       }
       assert(brakingSeen, "achieved braking output is subscribed");
@@ -533,7 +581,7 @@ if (restore) {
         Math.abs(stopped.omega) < 0.003,
         "fresh released input applies counter-torque",
       );
-      for (let i = 0; i < 4; i++) await commandFlight(1, 1);
+      for (let i = 0; i < 4; i++) await commandFlight("coast-setup", i, 1, 1);
       await new Promise((r) => setTimeout(r, 500));
       await wait(
         () =>
@@ -561,7 +609,7 @@ if (restore) {
         "expired control cannot continue assisted torque",
       );
       await leaveNativePilot(flight);
-      await commandFlight(0, 0);
+      await commandFlight("unseated-zero", 0, 0, 0);
       const unseated = [...flight.db.ownShips.iter()][0];
       assert.equal(
         unseated.omega,
@@ -606,13 +654,13 @@ if (restore) {
       "one idempotent receipt",
     );
     summary.revision_idempotency = true;
-    await a.reducers.setIntent({
-      sprint: false,
-      sequence: nextSequence(a),
+    await sendSeatedPilotIntent({
+      phase: "alpha:authoritative-flight:set-intent",
+      conn: a,
+      nextSequence,
       throttle: 1,
       turn: 0,
-      dx: 0,
-      dy: 0,
+      minTickDelta: 1n,
     });
     await wait(() => [...a.db.ownShips.iter()][0].vy > 0, "authority thrust");
     summary.authoritative_flight = true;
@@ -626,6 +674,7 @@ if (restore) {
         dx: 0,
         dy: 0,
       }),
+      /Occupy the control station to pilot/,
     );
     summary.unseated_control_rejected = true;
     await a.reducers.setIntent({
@@ -654,8 +703,16 @@ if (restore) {
     summary.invalid_input_rejected = true;
     // Anchor each short sprint near the seat so timing variance cannot make
     // the later acquisition assertion depend on network round-trip latency.
-    await enterNativePilot(a);
-    await leaveNativePilot(a);
+    await runSmokePhase(
+      "alpha:sprint-anchor:enter-pilot",
+      () => enterNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
+    await runSmokePhase(
+      "alpha:sprint-anchor:leave-pilot",
+      () => leaveNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     const ownActor = () => [...a.db.ownCharacters.iter()][0];
     const sprintStartX = ownActor().localX;
     await a.reducers.setIntent({
@@ -701,8 +758,16 @@ if (restore) {
     assert.equal(ownActor().sprinting, false);
     summary.stale_input_is_noop = true;
 
-    await enterNativePilot(a);
-    await leaveNativePilot(a);
+    await runSmokePhase(
+      "alpha:sprint-timeout:enter-pilot",
+      () => enterNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
+    await runSmokePhase(
+      "alpha:sprint-timeout:leave-pilot",
+      () => leaveNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     await a.reducers.setIntent({
       sequence: nextSequence(a),
       throttle: 0,
@@ -713,7 +778,11 @@ if (restore) {
     });
     await wait(() => ownActor().sprinting, "sprint before input timeout");
     await wait(() => !ownActor().sprinting, "input timeout clears sprint");
-    await enterNativePilot(a);
+    await runSmokePhase(
+      "alpha:seated-walk-block:enter-pilot",
+      () => enterNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     await a.reducers.setIntent({
       sequence: nextSequence(a),
       throttle: 0,
@@ -728,7 +797,11 @@ if (restore) {
     assert.equal(ownActor().sprinting, false);
     assert.equal(ownActor().localX, STARTER_PILOT_POSE.position[0]);
     assert.equal(ownActor().localY, STARTER_PILOT_POSE.position[1]);
-    await leaveNativePilot(a);
+    await runSmokePhase(
+      "alpha:seated-walk-block:leave-pilot",
+      () => leaveNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     await a.reducers.setIntent({
       sequence: nextSequence(a),
       throttle: 0,
@@ -738,17 +811,33 @@ if (restore) {
       sprint: true,
     });
     await wait(() => ownActor().sprinting, "sprint before station acquisition");
-    await acquireNativePilot(a);
+    await runSmokePhase(
+      "alpha:sprint-acquisition:acquire-pilot",
+      () => acquireNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     await wait(
       () => !ownActor().sprinting,
       "station acquisition clears sprint",
     );
-    await leaveNativePilot(a);
+    await runSmokePhase(
+      "alpha:sprint-acquisition:leave-pilot",
+      () => leaveNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     summary.authoritative_sprint_and_resets = true;
 
     // Re-seat to a known server-owned position, then walk toward an actual room bulkhead.
-    await enterNativePilot(a);
-    await leaveNativePilot(a);
+    await runSmokePhase(
+      "alpha:hull-collision:enter-pilot",
+      () => enterNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
+    await runSmokePhase(
+      "alpha:hull-collision:leave-pilot",
+      () => leaveNativePilot(a),
+      () => smokePilotDiagnostics(a),
+    );
     const walkFor = async (dx: number, dy: number, duration: number) => {
       const end = Date.now() + duration;
       while (Date.now() < end) {
