@@ -39,6 +39,8 @@ import {
   deriveInterior,
   fixtureDesignTexels,
   fixtureSize,
+  mountClearanceRects,
+  mountOccupiedRects,
   placeMount,
   planRectsOverlap,
   prefabOrigin,
@@ -54,6 +56,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { fleetAccessPhysicalGeometry } from "@sidereal/content/prefabs";
+import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
 import { canonicalPolygon, positiveOverlap } from "./layout-geometry";
 
 export const SERVICE_PIPE_CHANNELS = [
@@ -773,23 +776,34 @@ const GRAMMAR_SOCKET_TEXELS: ReadonlyMap<string, readonly [number, number]> =
     return map;
   })();
 
+const ROOM_PROP_SIZES: ReadonlyMap<string, readonly [number, number]> = new Map(
+  ROOM_PROPS.map((prop) => [prop.id, prop.size] as const),
+);
+
 /**
- * Room-grammar / fixture objectIds with authoritative server-known default footprints.
- * Any other valid objectId matching OBJECT_RE (such as Orbital study `prop.props_*` ids)
- * is accepted and uses its explicit `footprintM` when supplied, or the 1.0 x 1.0 m default.
+ * Room-grammar, fixture, and `ROOM_PROPS` objectIds with authoritative server-known
+ * default footprints. Any other valid objectId matching OBJECT_RE (such as Orbital
+ * study `prop.props_*` ids) is accepted and uses its explicit `footprintM` when
+ * supplied, or the 1.0 x 1.0 m default.
  */
 export const SHIP_DRAFT_FURNISHING_KNOWN_DESIGN_IDS: readonly string[] =
-  Object.freeze([...GRAMMAR_SOCKET_TEXELS.keys()].sort());
+  Object.freeze(
+    [
+      ...new Set([...GRAMMAR_SOCKET_TEXELS.keys(), ...ROOM_PROP_SIZES.keys()]),
+    ].sort(),
+  );
 
 const roundMetres = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
 
-/** Known server-side plan footprint [widthM, depthM] for a grammar/fixture objectId, if any. */
+/** Known server-side plan footprint [widthM, depthM] for a grammar/fixture or `ROOM_PROPS` objectId, if any. */
 export function shipDraftFurnishingKnownFootprint(
   objectId: string,
 ): [number, number] | undefined {
   const texels = GRAMMAR_SOCKET_TEXELS.get(objectId);
-  if (!texels) return undefined;
-  return [texels[0] * TEXEL, texels[1] * TEXEL];
+  if (texels) return [texels[0] * TEXEL, texels[1] * TEXEL];
+  const propSize = ROOM_PROP_SIZES.get(objectId);
+  if (propSize) return [propSize[0], propSize[1]];
+  return undefined;
 }
 
 /** Effective authoritative plan footprint [widthM, depthM] (m) for a ShipDraftFurnishing. */
@@ -968,12 +982,16 @@ export function validateShipDraftFurnishings(
         if (catalog) {
           for (const m of doc.mounts) {
             if (m.attach !== "interior" || !catalog.get(m.component)) continue;
-            polys.push({
-              id: `mount:${m.id}`,
-              poly: rectToPoly(
-                placeMount(m, catalog.get(m.component), []).rect,
-              ),
-            });
+            const placed = placeMount(m, catalog.get(m.component), [], doc);
+            for (const rect of [
+              ...mountOccupiedRects(placed),
+              ...mountClearanceRects(placed),
+            ]) {
+              polys.push({
+                id: `mount:${m.id}`,
+                poly: rectToPoly(rect),
+              });
+            }
           }
         }
         for (const access of fleetAccessPhysicalGeometry(doc)) {
@@ -997,6 +1015,20 @@ export function validateShipDraftFurnishings(
     if (seenIds.has(f.placementId))
       throw Error(`Duplicate furnishing placementId ${f.placementId}`);
     seenIds.add(f.placementId);
+    // Prevent spoofed undersized footprints on ROOM_PROPS-only designs (e.g. decor.*);
+    // accepts exact mesh size (Fine mode) and >= enclosing ¼ SCU rectangles (SCU mode).
+    if (
+      f.footprintM &&
+      !GRAMMAR_SOCKET_TEXELS.has(f.objectId) &&
+      ROOM_PROP_SIZES.has(f.objectId)
+    ) {
+      const [minW, minD] = ROOM_PROP_SIZES.get(f.objectId)!;
+      if (f.footprintM[0] + EPS < minW || f.footprintM[1] + EPS < minD) {
+        throw Error(
+          `Furnishing ${f.placementId} footprint [${f.footprintM[0]}, ${f.footprintM[1]}] is smaller than design ${f.objectId} envelope [${minW}, ${minD}]`,
+        );
+      }
+    }
     if (!declaredDecks.has(f.deckIndex))
       throw Error(
         `Furnishing ${f.placementId} references undeclared deck ${f.deckIndex}`,

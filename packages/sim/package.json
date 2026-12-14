@@ -106,6 +106,7 @@
     "./authored-template-plan": "./src/authored-template-plan.ts",
     "./fleet-formation-bounds": "./src/fleet-formation-bounds.ts",
     "./ship-systems-design": "./src/ship-systems-design.ts",
+    "./scu-footprints": "./src/scu-footprints.ts",
     "./ship-draft-ops": "./src/ship-draft-ops.ts",
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
     "./station-conveyor": "./src/station-conveyor.ts"
