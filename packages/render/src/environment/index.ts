@@ -19,7 +19,7 @@ import {
   updateBodyRangePlane,
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
-import { createStaticAsteroidInstances } from "./asteroid-instances";
+import { createAsteroidField } from "./asteroid-field";
 import { createDustField } from "./dust-field";
 import { createDistantStarfield } from "./starfield";
 import { setMeshRole } from "../mesh-roles";
@@ -51,7 +51,6 @@ import {
 } from "./layered-planet";
 import { TargetCamera } from "@babylonjs/core/Cameras/targetCamera";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -230,32 +229,13 @@ export function createSpaceEnvironment(
     : createBakedSky(scene, sky, nebula, violet);
   if (skyMat) skyMat.setTexture("orion", violet);
   const dustField = createDustField(scene, root);
-  let asteroidInstances: ReturnType<typeof createStaticAsteroidInstances>;
-  let prefab: TransformNode | undefined,
-    rockRadius = 1,
-    disposed = false,
+  const rocks = createAsteroidField(
+    root,
+    options.instanceStaticAsteroids !== false,
+  );
+  let disposed = false,
     active = "",
     age = 0;
-  const rocksReady = SceneLoader.ImportMeshAsync(
-    "",
-    "/assets/voxels/",
-    "asteroid.glb",
-    scene,
-  ).then((imported) => {
-    if (disposed) {
-      for (const mesh of imported.meshes) mesh.dispose();
-      return;
-    }
-    for (const mesh of imported.meshes) setMeshRole(mesh, "environment");
-    prefab = new TransformNode("asteroid-source", scene);
-    for (const mesh of imported.meshes) if (!mesh.parent) mesh.parent = prefab;
-    const bounds = prefab.getHierarchyBoundingVectors();
-    rockRadius = Math.max(bounds.max.length(), bounds.min.length());
-    prefab.parent = root;
-    prefab.setEnabled(false);
-    if (options.instanceStaticAsteroids !== false)
-      asteroidInstances = createStaticAsteroidInstances(prefab);
-  });
   let nativeIceKit: NativePlanetKit | undefined;
   let nativeIceCache: NativePlanetCache | undefined;
   let nativeIceReady: Promise<void> | undefined;
@@ -421,15 +401,7 @@ export function createSpaceEnvironment(
     let hasEmitters = false;
     const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
-      if (!prefab) return;
-      const clone =
-        asteroidInstances?.("physical-asteroid-" + body.id, root) ??
-        prefab.clone("physical-asteroid-" + body.id, root);
-      if (!clone) throw new Error("Asteroid clone failed");
-      node = clone;
-      node.setEnabled(true);
-      node.scaling.setAll(body.radius / rockRadius);
-      // Shape and contact proxy share the same planar orientation and radius.
+      node = rocks(body, lod);
     } else {
       node = new TransformNode("world-body-" + body.id, scene);
       node.parent = root;
@@ -727,11 +699,9 @@ export function createSpaceEnvironment(
   }
   return {
     get ready() {
-      return Promise.all([
-        rocksReady,
-        nativeIceReady,
-        nativeVolcanicReady,
-      ]).then(() => undefined);
+      return Promise.all([nativeIceReady, nativeVolcanicReady]).then(
+        () => undefined,
+      );
     },
     planetBuildSnapshot() {
       return {
@@ -859,7 +829,9 @@ export function createSpaceEnvironment(
         }
         setBodyRenderEnabled(entry?.node, true);
         const lod: PlanetLOD =
-          body.kind === "planet" ? planetLOD(projected, entry?.lod) : 2;
+          body.kind === "planet" || body.kind === "asteroid"
+            ? planetLOD(projected, entry?.lod)
+            : 2;
         if (
           entry &&
           entry.signature !==
