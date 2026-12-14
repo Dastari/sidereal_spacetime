@@ -74,6 +74,9 @@ const local: Entry[] = pins.pieces
       utility: "Pipes and wiring",
       drive: "Propulsion",
       module: "Other components",
+      battery: "Heavy mounts",
+      thermal: "Heat exchangers",
+      munition: kind === "missile" ? "Missiles" : "Torpedoes",
       prop: kind.slice(6),
     }[type]!;
     const label = (type === "prop" ? p.id.split(".").at(-1)! : p.id).replace(
@@ -85,12 +88,13 @@ const local: Entry[] = pins.pieces
       kitId: p.id,
       materials: [],
       path: null,
-      group:
-        type === "drive" || type === "module"
-          ? "Ship systems"
-          : ["prop", "marking", "medical"].includes(type)
-            ? "Interiors"
-            : "Structure",
+      group: ["drive", "module", "battery", "munition", "thermal"].includes(
+        type,
+      )
+        ? "Ship systems"
+        : ["prop", "marking", "medical"].includes(type)
+          ? "Interiors"
+          : "Structure",
       category: category[0].toUpperCase() + category.slice(1),
       name: label[0].toUpperCase() + label.slice(1),
     };

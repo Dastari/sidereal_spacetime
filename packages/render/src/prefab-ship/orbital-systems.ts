@@ -16,6 +16,7 @@ export interface ShipSystems {
   };
   damage?: readonly {
     id: string;
+    objectId?: string;
     hp: number;
     maxHp: number;
     revision: bigint;
@@ -52,6 +53,7 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     // The static batching pass may otherwise freeze an animated emitter.
     m.metadata = { ...m.metadata, mutableMaterial: true };
   }
+  const faults = new Map<string, "damaged" | "off">();
   let previous: ShipSystems | undefined;
   let lastPower: ShipSystems["power"];
   let hitAt = -Infinity,
@@ -91,7 +93,15 @@ export function shipSystems(root: TransformNode, controls: Playback) {
         }
       }
       health.clear();
-      for (const row of state?.damage ?? []) health.set(row.id, row);
+      faults.clear();
+      for (const row of state?.damage ?? []) {
+        health.set(row.id, row);
+        if (row.objectId && row.hp < row.maxHp)
+          faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
+      }
+      // A changed visit or loss of the owner-only projection drops all
+      // previous faults, even if the new hull uses identical mount names.
+      controls.mountFaults = faults;
       previous = state;
     }
     if (reduced) hitAt = -Infinity;

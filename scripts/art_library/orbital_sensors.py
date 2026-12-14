@@ -220,6 +220,7 @@ class _Mount:
         p("primary", 0, 0, 0.312, 0.321, 0.331, 0.776, 0.059)
         p("trim", 0, 0, 0.74, 0.303, 0.319, 0.853, 0.056)
         p("metal", 0, 0, 0.819, 0.116, 0.129, 1.625, 0.041)
+        start = len(self.part.slots)
         for i in range(self.size):
             z = 1.248 - i * 0.317
             b = len(self.part.verts)
@@ -232,6 +233,7 @@ class _Mount:
                 p("accent", x, 0, z + 0.133, 0.119, 0.167, z + 0.172, 0.022)
                 p("metal", x, 0, z + 0.168, 0.033, 0.033, z + 0.348)
             self.turn(b, i * tau / 4)
+        self.part.joint(start, "scan")
         p("secondary", 0, 0, 1.474, 0.198, 0.198, 1.625, 0.062)
         p("emit_b", 0, 0, 1.612, 0.125, 0.125, 1.659, 0.041)
         p("metal", 0, 0, 1.639, 0.043, 0.043, 1.784)
@@ -279,6 +281,7 @@ class _Mount:
         p("secondary", 0, 0, 0.313, 0.414, 0.414, 0.671, 0.119)
         p("accent", 0, 0, 0.514, 0.535, 0.535, 0.639, 0.155)
         p("metal", 0, 0, 0.611, 0.582, 0.582, 0.713, 0.183)
+        start = len(self.part.slots)
         p("blue", 0, 0, 0.687, 0.284, 0.284, 1.149, 0.093)
         _sweep(
             self.part,
@@ -295,6 +298,7 @@ class _Mount:
             ],
             8,
         )
+        self.part.joint(start, "field")
         p("metal", 0, 0, 1.214, 0.139, 0.139, 1.318, 0.048)
         for i in range(2 + self.size):
             b = len(self.part.verts)
@@ -327,6 +331,7 @@ class _Mount:
         f("dark", 0, z, -0.431, 0.27, 0.289, -0.464, 0.08)
         f("emit_a", 0, z, -0.461, 0.145, 0.156, -0.479, 0.042)
         f("blue", 0, z, 0.019, 0.415, 0.419, 0.107, 0.125)
+        start = len(self.part.slots)
         f("emit_a@high", 0, z, 0.096, 0.293, 0.298, 0.159, 0.08)
         for i in range(self.size + 2):
             b = len(self.part.verts)
@@ -349,6 +354,8 @@ class _Mount:
                 16,
                 upright=True,
             )
+
+        self.part.joint(start, "projector")
 
     def mining(self):
         # A compact forward-facing work lamp and slatted cooling jacket.
@@ -426,12 +433,14 @@ class _Mount:
                 p("accent", 0.298, 0, 0.502, 0.035, 0.106, 0.681, 0.026)
                 self.turn(a, 0.358, 1, (0.24, 0, 0.425))
                 p("secondary", 0.373, 0, 0.832, 0.205, 0.204, 1.077, 0.039)
+                first_slot = len(self.part.slots)
                 p("hazard", 0.317, 0, 1.034, 0.321, 0.213, 1.17, 0.051)
                 p("dark", 0.221, 0, 0.976, 0.143, 0.194, 1.05, 0.029)
                 p("emit_b", 0.398, 0, 1.161, 0.061, 0.144, 1.186)
                 for j in range(3):
                     p("trim", 0.218 + j * 0.052, 0, 1.158, 0.031, 0.155, 1.179)
                 self.turn(b, (i + 0.5) * tau / 4)
+                self.part.joint(first_slot, f"jaw{i}")
             return
         for i in range(2):
             b = len(self.part.verts)
@@ -441,6 +450,7 @@ class _Mount:
             for j in range(4):
                 p("metal", 0.476, 0, 0.584 + 0.077 * j, 0.022, 0.137, 0.623 + 0.077 * j)
             p("trim", 0.339, 0, 0.89, 0.274, 0.284, 1.073, 0.057)
+            first_slot = len(self.part.slots)
             x = 0.273
             p("hazard", x, 0, 1.039, 0.917 - 2 * x, 0.254, 1.157, 0.049)
             p("dark", x - 0.06, 0, 0.997, 0.157, 0.237, 1.052, 0.019)
@@ -448,6 +458,7 @@ class _Mount:
             for j in range(3):
                 p("trim", x - 0.105 + 0.051 * j, 0, 1.147, 0.027, 0.162, 1.169)
             self.turn(b, i * tau / 2)
+            self.part.joint(first_slot, f"jaw{i}")
 
     def arm(self):
         p = self.plate
@@ -507,8 +518,10 @@ class _Mount:
                         ],
                         12,
                     )
+                    first_slot=len(self.part.slots)
                     p("trim", x, y, 0.651, 0.191, 0.191, 0.688, 0.061)
                     p("hazard", x, y, 0.681, 0.125, 0.064, 0.703, 0.017)
+                    self.part.joint(first_slot, "latch" + str(2 * int(side > 0) + int(sign > 0)))
                     self.face(
                         "accent",
                         x,
@@ -551,6 +564,7 @@ class _Mount:
             self.face("accent", 0, 0.442, -0.468, 0.28, 0.157, -0.485, 0.027)
             self.face("emit_b", 0, 0.444, -0.483, 0.195, 0.047, -0.493)
             self.turn(b, side * tau / 4)
+        first_slot=len(self.part.slots)
         col = 0
         width = 0.553
         p("secondary", col, 0, 0.588, width, 0.707, 0.635, 0.043)
@@ -577,6 +591,7 @@ class _Mount:
             )
         p("hazard", col, 0, 0.658, 0.136, 0.133, 0.68, 0.039)
         p("dark", col, 0, 0.676, 0.081, 0.073, 0.691, 0.02)
+        self.part.joint(first_slot, "lid")
 
 
 def sensors(Block, spec):
@@ -584,6 +599,7 @@ def sensors(Block, spec):
     size = spec["mount"]["cells"][0]
     mount = _Mount(part, size)
     mount.base()
+    bearing = len(part.slots)
     {
         "sensor-dish": mount.dish,
         "radar-array": mount.radar,
@@ -596,5 +612,7 @@ def sensors(Block, spec):
         "mining-laser": mount.mining,
         "drone-bay": mount.bay,
     }[spec["kind"]]()
+    if spec["kind"] in ("sensor-dish", "radar-array", "salvage-arm"):
+        part.joint(bearing, "slew" if spec["kind"] == "salvage-arm" else "scan")
     part.verts = [(x * size, y * size, z * size) for x, y, z in part.verts]
     return part

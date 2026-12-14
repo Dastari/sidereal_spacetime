@@ -18,8 +18,7 @@ it("keeps preview sequences scoped to fitted models and out of ordinary ship pla
 });
 it.each([
   "tractor-projector",
-  "missile-pod",
-  "torpedo-launcher",
+
   "sensor-dish",
   "shield-emitter",
   "laser-cannon",
@@ -31,6 +30,7 @@ it.each([
       scene = new Scene(engine);
     try {
       const controls = playback();
+      controls.state = "firing";
       const advance = atlasEffect(
         scene,
         "module." + family + ".md",

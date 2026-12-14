@@ -273,7 +273,7 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
         "accent",
         "wall_dark",
         "deck_dark",
-      ].includes(m.name)
+      ].includes(m.name.split("~")[0])
     )
       return;
     m.albedoTexture = paint;

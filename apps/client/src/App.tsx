@@ -2183,12 +2183,15 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
-              damage: currentShipDamage?.map(({ id, hp, maxHp, revision }) => ({
-                id,
-                hp,
-                maxHp,
-                revision,
-              })),
+              damage: currentShipDamage?.map(
+                ({ id, objectId, hp, maxHp, revision }) => ({
+                  id,
+                  objectId,
+                  hp,
+                  maxHp,
+                  revision,
+                }),
+              ),
             }
           : undefined,
       furnishings:

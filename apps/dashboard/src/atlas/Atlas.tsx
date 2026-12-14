@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
   createAtlasStage,
+  canFire,
   materialAssignments,
   channels,
   channelFor,
@@ -85,6 +86,9 @@ const reverse = (row: Entry) =>
   row.group === "Crew" ||
   (row.category === "Weapon" && row.grid?.mount !== "face") ||
   row.category === "Sensor" ||
+  !!row.kitId?.startsWith("munition.") ||
+  !!row.kitId?.startsWith("thermal.") ||
+  (!!row.kitId?.startsWith("battery.") && !row.kitId.includes("torpedo")) ||
   (row.category === "Interior" && !row.id.startsWith("console.")) ||
   row.category === "Quarters" ||
   row.id.startsWith("reactor.") ||
@@ -216,9 +220,10 @@ function useModels(
     clips: loading ? [] : (main.current?.clips ?? []),
     play: (index: number) => main.current?.play(index),
     pause: (paused: boolean) => main.current?.pause(paused),
-    motion: (state: MachineryState, paused: boolean) => {
+    motion: (state: MachineryState, paused: boolean, effects?: boolean) => {
       if (main.current) {
         Object.assign(main.current.controls, { state, paused });
+        if (effects !== undefined) main.current.controls.effects = effects;
         main.current.draw();
       }
     },
@@ -839,7 +844,11 @@ export default function Atlas() {
                 >
                   <option value="off">Off</option>
                   <option value="running">Running</option>
-                  <option value="overload">Overload</option>
+                  {canFire(selected.kitId) && (
+                    <option value="firing">Firing</option>
+                  )}
+                  <option value="overload">Overcharged</option>
+                  <option value="damaged">Damaged</option>
                 </select>
                 <label className="at-original">
                   <input
@@ -850,6 +859,20 @@ export default function Atlas() {
                     }
                   />
                   Pause
+                </label>
+                <label className="at-original">
+                  <input
+                    type="checkbox"
+                    defaultChecked={model.playback.effects !== false}
+                    onChange={(e) =>
+                      model.motion(
+                        model.playback!.state,
+                        model.playback!.paused,
+                        e.target.checked,
+                      )
+                    }
+                  />
+                  FX
                 </label>
               </div>
             )}
