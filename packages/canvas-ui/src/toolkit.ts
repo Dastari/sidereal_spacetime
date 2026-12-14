@@ -83,6 +83,185 @@ type Hit = {
   drop?: (x: number, y: number) => void;
   cancel?: () => void;
 };
+/** Repaint and skip telemetry for CanvasUI performance verification. */
+export interface CanvasUIPaintMetrics {
+  readonly repaints: number;
+  readonly skippedUnchanged: number;
+  readonly textureUploads: number;
+}
+const MAX_VISUAL_STATE_DEPTH = 32;
+function isPlainObject(value: object): boolean {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function visualStateEqualInternal(
+  prev: unknown,
+  next: unknown,
+  depth: number,
+  stackA: object[],
+  stackB: object[],
+): boolean {
+  if (Object.is(prev, next)) return true;
+  // Function references (callbacks/handlers) do not affect rendered pixels;
+  // presence vs absence still matters (e.g. optional action enabling a button).
+  if (typeof prev === "function" && typeof next === "function") return true;
+  if (
+    prev === null ||
+    next === null ||
+    typeof prev !== "object" ||
+    typeof next !== "object"
+  ) {
+    return false;
+  }
+  if (depth >= MAX_VISUAL_STATE_DEPTH) return false;
+  const indexA = stackA.indexOf(prev);
+  const indexB = stackB.indexOf(next);
+  if (indexA !== -1 || indexB !== -1) {
+    return indexA !== -1 && indexA === indexB;
+  }
+  const prevIsArray = Array.isArray(prev);
+  if (prevIsArray !== Array.isArray(next)) return false;
+  if (prevIsArray) {
+    const a = prev as readonly unknown[];
+    const b = next as readonly unknown[];
+    if (a.length !== b.length) return false;
+    stackA.push(prev);
+    stackB.push(next);
+    let equal = true;
+    for (let i = 0; i < a.length; i++) {
+      if (!visualStateEqualInternal(a[i], b[i], depth + 1, stackA, stackB)) {
+        equal = false;
+        break;
+      }
+    }
+    stackA.pop();
+    stackB.pop();
+    return equal;
+  }
+  if (prev instanceof Date || next instanceof Date) {
+    return (
+      prev instanceof Date &&
+      next instanceof Date &&
+      Object.is(prev.getTime(), next.getTime())
+    );
+  }
+  if (prev instanceof RegExp || next instanceof RegExp) {
+    return (
+      prev instanceof RegExp &&
+      next instanceof RegExp &&
+      prev.source === next.source &&
+      prev.flags === next.flags
+    );
+  }
+  if (ArrayBuffer.isView(prev) || ArrayBuffer.isView(next)) {
+    if (
+      !ArrayBuffer.isView(prev) ||
+      !ArrayBuffer.isView(next) ||
+      prev.constructor !== next.constructor ||
+      prev.byteLength !== next.byteLength
+    ) {
+      return false;
+    }
+    const bytesA = new Uint8Array(
+      prev.buffer,
+      prev.byteOffset,
+      prev.byteLength,
+    );
+    const bytesB = new Uint8Array(
+      next.buffer,
+      next.byteOffset,
+      next.byteLength,
+    );
+    for (let i = 0; i < bytesA.length; i++) {
+      if (bytesA[i] !== bytesB[i]) return false;
+    }
+    return true;
+  }
+  if (prev instanceof Set || next instanceof Set) {
+    if (
+      !(prev instanceof Set) ||
+      !(next instanceof Set) ||
+      prev.size !== next.size
+    ) {
+      return false;
+    }
+    for (const value of prev) {
+      if (!next.has(value)) return false;
+    }
+    return true;
+  }
+  if (prev instanceof Map || next instanceof Map) {
+    if (
+      !(prev instanceof Map) ||
+      !(next instanceof Map) ||
+      prev.size !== next.size
+    ) {
+      return false;
+    }
+    stackA.push(prev);
+    stackB.push(next);
+    let equal = true;
+    for (const [key, value] of prev) {
+      if (
+        !next.has(key) ||
+        !visualStateEqualInternal(
+          value,
+          next.get(key),
+          depth + 1,
+          stackA,
+          stackB,
+        )
+      ) {
+        equal = false;
+        break;
+      }
+    }
+    stackA.pop();
+    stackB.pop();
+    return equal;
+  }
+  if (!isPlainObject(prev) || !isPlainObject(next)) return false;
+  if (Object.getPrototypeOf(prev) !== Object.getPrototypeOf(next)) return false;
+  const a = prev as Record<string, unknown>;
+  const b = next as Record<string, unknown>;
+  stackA.push(prev);
+  stackB.push(next);
+  let equal = true;
+  let prevCount = 0;
+  for (const key in a) {
+    if (!Object.prototype.hasOwnProperty.call(a, key)) continue;
+    prevCount++;
+    if (
+      !Object.prototype.hasOwnProperty.call(b, key) ||
+      !visualStateEqualInternal(a[key], b[key], depth + 1, stackA, stackB)
+    ) {
+      equal = false;
+      break;
+    }
+  }
+  if (equal) {
+    let nextCount = 0;
+    for (const key in b) {
+      if (!Object.prototype.hasOwnProperty.call(b, key)) continue;
+      nextCount++;
+    }
+    if (prevCount !== nextCount) equal = false;
+  }
+  stackA.pop();
+  stackB.pop();
+  return equal;
+}
+/**
+ * Fast, deterministic structural equality for CanvasUI state objects.
+ * Compares all non-function data deeply (NaN- and bigint-safe via Object.is,
+ * with strict cycle and depth guards) while ignoring function reference identity
+ * so freshly allocated callback closures alone do not force repaints.
+ */
+export function visualStateEqual(prev: unknown, next: unknown): boolean {
+  if (Object.is(prev, next)) return true;
+  if (typeof prev === "function" && typeof next === "function") return true;
+  return visualStateEqualInternal(prev, next, 0, [], []);
+}
 /** CPU raster backing texture, composited by Babylon in the sole visible WebGL canvas. */
 /** A DOM text field or editable element owns its key presses. */
 export function isEditableTarget(target: EventTarget | null) {
@@ -260,6 +439,9 @@ export class CanvasUI {
   pointerAction: (event: PointerAction) => boolean = () => false;
   private dirty = true;
   private lastPaint = 0;
+  private repaintCount = 0;
+  private skippedUnchangedCount = 0;
+  private textureUploadCount = 0;
   /** A changing world projection paints in the same camera frame. Static chrome
    * still uses invalidation and the ordinary HUD cadence. */
   frameRevision: () => string = () => "";
@@ -365,6 +547,18 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Record an update skipped because visible state did not change. */
+  recordSkippedUnchanged() {
+    this.skippedUnchangedCount = (this.skippedUnchangedCount ?? 0) + 1;
+  }
+  /** Read-only repaint and GPU texture upload counters for performance assertions. */
+  paintMetrics(): CanvasUIPaintMetrics {
+    return {
+      repaints: this.repaintCount ?? 0,
+      skippedUnchanged: this.skippedUnchangedCount ?? 0,
+      textureUploads: this.textureUploadCount ?? 0,
+    };
+  }
   blocked() {
     return (
       !!this.actionMenu ||
@@ -438,9 +632,10 @@ export class CanvasUI {
       .reverse()
       .find((h) => contains(h.rect, this.pointer.x, this.pointer.y));
     if (!hit && !this.pointerBlocked()) {
+      const changed = this.focus !== "" || this.keyboard;
       this.focus = "";
       this.keyboard = false;
-      this.invalidate();
+      if (changed) this.invalidate();
       return;
     }
     e.preventDefault();
@@ -471,6 +666,7 @@ export class CanvasUI {
     const hit = [...this.hits]
       .reverse()
       .find((h) => contains(h.rect, this.pointer.x, this.pointer.y));
+    const previousHover = this.hover;
     this.hover = hit?.id ?? "";
     if (this.active) {
       e.preventDefault();
@@ -494,7 +690,14 @@ export class CanvasUI {
       this.active.y = this.pointer.y;
     }
     this.updateCursor();
-    this.invalidate();
+    if (
+      this.hover !== previousHover ||
+      this.hover !== "" ||
+      !!this.active ||
+      this.holding ||
+      this.fluid
+    )
+      this.invalidate();
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
@@ -535,6 +738,13 @@ export class CanvasUI {
     this.invalidate();
   };
   private blur = () => {
+    const changed =
+      !!this.actionMenu ||
+      !!this.dialog ||
+      !!this.picker ||
+      !!this.active ||
+      this.focus !== "" ||
+      this.keyboard;
     this.actionMenu?.dismiss();
     this.dialog = undefined;
     this.picker = undefined;
@@ -543,7 +753,7 @@ export class CanvasUI {
     this.active = undefined;
     this.focus = "";
     this.keyboard = false;
-    this.invalidate();
+    if (changed) this.invalidate();
   };
   private wheel = (e: WheelEvent) => {
     if (this.dialog || this.actionMenu) {
@@ -1003,7 +1213,9 @@ export class CanvasUI {
             : `Sidereal. ${resolvedLabel}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
       );
     }
+    this.repaintCount = (this.repaintCount ?? 0) + 1;
     this.texture.update(true);
+    this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
   }
   private closeDialog() {
     if (!this.dialog) return;

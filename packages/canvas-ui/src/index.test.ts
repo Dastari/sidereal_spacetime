@@ -1,0 +1,560 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import type { RenderBackendSnapshot } from "@sidereal/render/render-backend";
+import { createGameUI, type GameUIActions, type GameUIState } from "./index";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
+  return {
+    steeringStyle: "keyboard",
+    zones: ["Bridge", "Deck 1"],
+    accountKind: "oidc",
+    account: { name: "Dastari", note: "Saved.", transfer: false },
+    vesselServices: [{ id: "ship-systems", label: "Ship systems" }],
+    sharedEntry: {
+      admitted: false,
+      ready: true,
+      canJoin: true,
+      pending: false,
+      contactCount: 0,
+      message: "Ready to enter shared system.",
+      reviewRequired: false,
+    },
+    characterAppearance: { outfit: "pilot" },
+    combat: {
+      enabled: false,
+      active: false,
+      weaponName: "Pulse Carbine",
+      energy: 40,
+      capacity: 100,
+      shotCost: 10,
+      lastHit: {
+        shotSequence: 7n,
+        damage: 12,
+        kind: "object",
+        label: "Crate",
+        targetState: "damaged",
+        targetHp: 38,
+        targetMaxHp: 50,
+      },
+    },
+    vitals: {
+      health: 100,
+      maxHealth: 100,
+      state: "alive",
+      downedUntilMicros: 0n,
+      hitSequence: 2n,
+      lastHitDamage: 0,
+    },
+    inventory: {
+      revision: "11",
+      items: [
+        {
+          id: "item-1",
+          definitionId: "scanner",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+        },
+      ],
+      containers: [
+        {
+          id: "pockets",
+          parentItemId: "",
+          kind: "grid",
+          name: "Pockets",
+          width: 4,
+          height: 2,
+          maxMassKg: 10,
+          capacityLitres: 0,
+          amountLitres: 0,
+          liquidType: "",
+          carried: true,
+        },
+      ],
+      hotbar: [{ slot: 0, itemId: "item-1" }],
+      carriedMassKg: 1.5,
+      carryLimitKg: 32,
+    },
+    objectDetails: {
+      placementId: "obj-1",
+      name: "Airlock Console",
+      category: "Controls",
+      stats: [{ label: "Power", value: "Online" }],
+      distance: 1.2,
+      reachable: true,
+      status: "Ready",
+      actions: [{ id: "cycle", label: "Cycle airlock", enabled: true }],
+    },
+    status: "ready",
+    error: "Docking clamp jammed",
+    modelStatus: "Loaded",
+    hasActor: true,
+    connected: true,
+    actorName: "Captain",
+    shipName: "Wren",
+    seated: false,
+    nearStation: true,
+    interior: true,
+    speed: 12.5,
+    heading: 90,
+    mass: 18500,
+    thrust: 42000,
+    x: 100,
+    y: -40,
+    revision: "5",
+    receipts: 3,
+    pending: false,
+    vistaId: "default",
+    reducedMotion: false,
+    destinations: [
+      { id: "dest-1", name: "Ceres Station", kind: "station", x: 1000, y: 200 },
+    ],
+    ...overrides,
+  };
+}
+
+function makeActions(overrides: Partial<GameUIActions> = {}): GameUIActions {
+  return {
+    view: vi.fn(),
+    station: vi.fn(),
+    interact: vi.fn(),
+    enter: vi.fn(),
+    rename: vi.fn(),
+    vista: vi.fn(),
+    motion: vi.fn(),
+    camera: vi.fn(),
+    focusDestination: vi.fn(),
+    crew: vi.fn(),
+    dismiss: vi.fn(),
+    retry: vi.fn(),
+    combat: vi.fn(),
+    cruise: vi.fn(),
+    openService: vi.fn(),
+    closeService: vi.fn(() => false),
+    signOut: vi.fn(),
+    sharedEntry: {
+      join: vi.fn(),
+      review: vi.fn(),
+    },
+    objectDetails: {
+      action: vi.fn(),
+      close: vi.fn(),
+    },
+    inventory: {
+      claimKit: vi.fn(),
+      moveItem: vi.fn(),
+      equipItem: vi.fn(),
+      assignHotbar: vi.fn(),
+      activateHotbar: vi.fn(),
+    },
+    ...overrides,
+  };
+}
+
+function createGameUIFixture(
+  initialState: GameUIState = makeState(),
+  initialActions: GameUIActions = makeActions(),
+) {
+  const canvasHandlers = new Map<string, Function>();
+  const windowHandlers = new Map<string, Function>();
+  vi.stubGlobal("window", {
+    devicePixelRatio: 1,
+    addEventListener: (name: string, fn: Function) => {
+      if (name !== "pointermove") windowHandlers.set(name, fn);
+    },
+    removeEventListener() {},
+  });
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("document", {
+    fonts: { ready: Promise.resolve() },
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = false;
+      decoding = "";
+      src = "";
+    },
+  );
+  const noop = () => {};
+  const ctx = new Proxy(
+    {
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+    },
+    {
+      get: (target, key) => Reflect.get(target, key) ?? noop,
+      set: (target, key, value) => Reflect.set(target, key, value),
+    },
+  );
+  const engine = new NullEngine();
+  vi.spyOn(engine, "createCanvas").mockReturnValue({
+    width: 1280,
+    height: 720,
+    getContext: () => ctx,
+    remove() {},
+  } as never);
+  const textureUpdateSpy = vi.spyOn(DynamicTexture.prototype, "update");
+  const scene = new Scene(engine);
+  const camera = new FreeCamera("ui-cam", new Vector3(0, 2, -8), scene);
+  camera.setTarget(Vector3.Zero());
+
+  const canvas = {
+    clientWidth: 1280,
+    clientHeight: 720,
+    style: {} as Record<string, string>,
+    dataset: {} as Record<string, string>,
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    focus() {},
+    setPointerCapture() {},
+    hasPointerCapture: () => true,
+    releasePointerCapture() {},
+    setAttribute() {},
+    addEventListener: (name: string, fn: Function) =>
+      canvasHandlers.set(name, fn),
+    removeEventListener() {},
+  } as unknown as HTMLCanvasElement;
+
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+
+  const game = createGameUI(canvas, scene, initialState, initialActions, [
+    { id: "default", name: "Default" },
+  ]);
+
+  const renderFrame = (advanceMs = 40) => {
+    now += advanceMs;
+    scene.render();
+  };
+
+  const emitPointer = (name: string, x: number, y: number, button = 0) =>
+    canvasHandlers.get(name)?.({
+      clientX: x,
+      clientY: y,
+      button,
+      shiftKey: false,
+      pointerId: 1,
+      pointerType: "mouse",
+      preventDefault() {},
+      stopImmediatePropagation() {},
+    });
+
+  const emitKey = (key: string, code: string) =>
+    windowHandlers.get("keydown")?.({
+      key,
+      code,
+      repeat: false,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      target: canvas,
+      preventDefault() {},
+      stopImmediatePropagation() {},
+    });
+
+  return {
+    game,
+    textureUpdateSpy,
+    renderFrame,
+    emitPointer,
+    emitKey,
+    dispose() {
+      game.dispose();
+      scene.dispose();
+      engine.dispose();
+    },
+  };
+}
+
+describe("createGameUI unchanged-state invalidation skip & callback freshness", () => {
+  test("unchanged updates with fresh objects, arrays, and callbacks cause 0 repaints and 0 GPU texture uploads", () => {
+    const f = createGameUIFixture();
+
+    // Initial render paints once and uploads once.
+    f.renderFrame();
+    expect(f.game.paintMetrics()).toEqual({
+      repaints: 1,
+      skippedUnchanged: 0,
+      textureUploads: 1,
+    });
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+
+    // Send 15 structurally identical updates with freshly allocated wrappers & callbacks.
+    for (let i = 0; i < 15; i++) {
+      f.game.update(makeState(), makeActions());
+      f.renderFrame(40);
+    }
+
+    expect(f.game.paintMetrics()).toEqual({
+      repaints: 1,
+      skippedUnchanged: 15,
+      textureUploads: 1,
+    });
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+
+    f.dispose();
+  });
+
+  test("clicking and pressing shortcuts after skipped unchanged updates invokes the LATEST callback closures (zero stale closures)", () => {
+    const actionsV1 = makeActions();
+    const actionsV2 = makeActions();
+    const actionsV3 = makeActions();
+    const actionsV4 = makeActions();
+    // Keep objectDetails omitted so the right-hand sharedEntry panel is unobstructed.
+    const hudState = () => makeState({ objectDetails: undefined });
+    const f = createGameUIFixture(hudState(), actionsV1);
+
+    // Paint once with actionsV1.
+    f.renderFrame();
+    expect(f.game.paintMetrics().repaints).toBe(1);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+
+    // Swap to actionsV2 with identical visible state -> 0 repaints, 0 uploads.
+    f.game.update(hudState(), actionsV2);
+    f.renderFrame(40);
+    expect(f.game.paintMetrics()).toEqual({
+      repaints: 1,
+      skippedUnchanged: 1,
+      textureUploads: 1,
+    });
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+
+    // Trigger hotbar shortcut Digit1 -> must invoke actionsV2, never actionsV1!
+    f.emitKey("1", "Digit1");
+    expect(actionsV1.inventory!.activateHotbar).not.toHaveBeenCalled();
+    expect(actionsV2.inventory!.activateHotbar).toHaveBeenCalledExactlyOnceWith(
+      0,
+    );
+
+    // Click the "E Control seat" button (bottom-right of 1280x720 canvas: x=1080..1264, y=657..696).
+    f.emitPointer("pointerdown", 1150, 675);
+    f.emitPointer("pointerup", 1150, 675);
+    expect(actionsV1.interact).not.toHaveBeenCalled();
+    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
+
+    // Let pointerup repaint settle, then swap to actionsV3 with identical visible state -> skipped!
+    f.renderFrame(40);
+    const repaintsBeforeV3 = f.game.paintMetrics().repaints;
+    f.game.update(hudState(), actionsV3);
+    f.renderFrame(40);
+    expect(f.game.paintMetrics().repaints).toBe(repaintsBeforeV3);
+    expect(f.game.paintMetrics().skippedUnchanged).toBe(2);
+
+    // Click the "station" button again -> must invoke actionsV3, never V1 or V2!
+    f.emitPointer("pointerdown", 1150, 675);
+    f.emitPointer("pointerup", 1150, 675);
+    expect(actionsV1.interact).not.toHaveBeenCalled();
+    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
+    expect(actionsV3.interact).toHaveBeenCalledTimes(1);
+
+    // Click the error-notice dismiss button (notice rect x=18, y=155, w=500, h=98; button at x=478..506, y=167..193).
+    f.renderFrame(40);
+    f.emitPointer("pointerdown", 492, 180);
+    f.emitPointer("pointerup", 492, 180);
+    expect(actionsV1.dismiss).not.toHaveBeenCalled();
+    expect(actionsV2.dismiss).not.toHaveBeenCalled();
+    expect(actionsV3.dismiss).toHaveBeenCalledTimes(1);
+
+    // Open navigation panel (KeyN) -> paints sharedEntry panel, then swap actions to V4 with 0 repaints and click Join.
+    f.emitKey("n", "KeyN");
+    f.renderFrame(40);
+    const repaintsBeforeV4 = f.game.paintMetrics().repaints;
+    f.game.update(hudState(), actionsV4);
+    f.renderFrame(40);
+    expect(f.game.paintMetrics().repaints).toBe(repaintsBeforeV4);
+
+    // Shared entry panel sits at top-right (navX = 1280 - 280 = 1000, y = 140, w = 262, h = 208).
+    // Join button is at x = 1012..1250, y = 140 + 208 - 46 = 302..334.
+    f.emitPointer("pointerdown", 1100, 315);
+    f.emitPointer("pointerup", 1100, 315);
+    expect(actionsV3.sharedEntry!.join).not.toHaveBeenCalled();
+    expect(actionsV4.sharedEntry!.join).toHaveBeenCalledTimes(1);
+
+    f.dispose();
+  });
+
+  test("changing ANY visible field, bigint sequence, optional action presence, or external pull snapshot immediately triggers repaint", () => {
+    let currentBackend: RenderBackendSnapshot = {
+      requested: "auto",
+      active: "webgl",
+      reloadRequired: false,
+    };
+    let activeService:
+      | {
+          draw: ReturnType<typeof vi.fn>;
+          scroll: () => boolean;
+          close: () => boolean;
+        }
+      | undefined;
+
+    const actions = makeActions({
+      readRenderBackend: () => ({ ...currentBackend }),
+      renderBackend: vi.fn(),
+      applyRenderBackend: vi.fn(),
+      readService: () => activeService as never,
+    });
+
+    const f = createGameUIFixture(makeState(), actions);
+    f.renderFrame();
+    let expectedRepaints = 1;
+    expect(f.game.paintMetrics().repaints).toBe(expectedRepaints);
+
+    const expectRepaintOn = (
+      next: GameUIState,
+      nextActions?: GameUIActions,
+    ) => {
+      f.game.update(next, nextActions);
+      f.renderFrame(40);
+      expectedRepaints++;
+      expect(f.game.paintMetrics().repaints).toBe(expectedRepaints);
+      expect(f.textureUpdateSpy).toHaveBeenCalledTimes(expectedRepaints);
+    };
+
+    // 1. HUD speed telemetry change
+    expectRepaintOn(makeState({ speed: 15.2 }));
+    // 2. Ship name / status change
+    expectRepaintOn(makeState({ speed: 15.2, shipName: "Kestrel" }));
+    // 3. Combat bigint shotSequence change
+    expectRepaintOn(
+      makeState({
+        speed: 15.2,
+        shipName: "Kestrel",
+        combat: {
+          ...makeState().combat!,
+          lastHit: { ...makeState().combat!.lastHit!, shotSequence: 8n },
+        },
+      }),
+    );
+    // 4. Vitals health change
+    expectRepaintOn(
+      makeState({
+        speed: 15.2,
+        shipName: "Kestrel",
+        combat: {
+          ...makeState().combat!,
+          lastHit: { ...makeState().combat!.lastHit!, shotSequence: 8n },
+        },
+        vitals: { ...makeState().vitals!, health: 75 },
+      }),
+    );
+    // 5. Inventory item position change
+    const withMovedItem = makeState({
+      speed: 15.2,
+      shipName: "Kestrel",
+      combat: {
+        ...makeState().combat!,
+        lastHit: { ...makeState().combat!.lastHit!, shotSequence: 8n },
+      },
+      vitals: { ...makeState().vitals!, health: 75 },
+    });
+    withMovedItem.inventory!.items[0].x = 2;
+    expectRepaintOn(withMovedItem);
+
+    // 6. Optional action removed (changes button disabled state -> must repaint!)
+    expectRepaintOn(
+      structuredClone(withMovedItem),
+      makeActions({
+        readRenderBackend: () => ({ ...currentBackend }),
+        renderBackend: vi.fn(),
+        applyRenderBackend: vi.fn(),
+        readService: () => activeService as never,
+        openService: undefined,
+      }),
+    );
+
+    // 7. External service panel opened (readService() changed even with identical uiState!)
+    activeService = {
+      draw: vi.fn(),
+      scroll: () => false,
+      close: () => false,
+    };
+    expectRepaintOn(structuredClone(withMovedItem));
+    expect(activeService.draw).toHaveBeenCalledTimes(1);
+
+    // 8. External service panel closed
+    activeService = undefined;
+    expectRepaintOn(structuredClone(withMovedItem));
+
+    // 9. Open Menu (first Escape closes objectDetails, second Escape opens Menu) -> Graphics tab -> external readRenderBackend() change triggers repaint!
+    f.emitKey("Escape", "Escape");
+    f.renderFrame(40);
+    f.emitKey("Escape", "Escape");
+    f.renderFrame(40);
+    expectedRepaints = f.game.paintMetrics().repaints;
+
+    // Click Graphics tab inside centered 620x560 menu (x=330..950, y=80..640; tab-Graphics is index 2 -> y = 80 + 66 + 2*45 = 236)
+    f.emitPointer("pointerdown", 380, 250);
+    f.emitPointer("pointerup", 380, 250);
+    f.renderFrame(40);
+    expectedRepaints = f.game.paintMetrics().repaints;
+
+    // Unchanged update on Graphics tab skips repaint!
+    f.game.update(structuredClone(withMovedItem));
+    f.renderFrame(40);
+    expect(f.game.paintMetrics().repaints).toBe(expectedRepaints);
+
+    // Changing readRenderBackend() while on Graphics tab immediately repaints!
+    currentBackend = {
+      ...currentBackend,
+      requested: "webgpu",
+      reloadRequired: true,
+    };
+    expectRepaintOn(structuredClone(withMovedItem));
+
+    f.dispose();
+  });
+
+  test("pointer hover and click remain immediately responsive after a streak of skipped updates", () => {
+    const actionsV1 = makeActions();
+    const actionsV2 = makeActions();
+    const f = createGameUIFixture(
+      makeState({ objectDetails: undefined }),
+      actionsV1,
+    );
+    f.renderFrame();
+    expect(f.game.paintMetrics().repaints).toBe(1);
+
+    // 10 unchanged updates with new actions -> 0 repaints.
+    for (let i = 0; i < 10; i++) {
+      f.game.update(makeState({ objectDetails: undefined }), actionsV2);
+      f.renderFrame(40);
+    }
+    expect(f.game.paintMetrics()).toEqual({
+      repaints: 1,
+      skippedUnchanged: 10,
+      textureUploads: 1,
+    });
+
+    // Hovering over the "station" button repaints immediately on the next frame.
+    f.emitPointer("pointermove", 1150, 675);
+    f.renderFrame(40);
+    expect(f.game.paintMetrics().repaints).toBe(2);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(2);
+
+    // Clicking invokes actionsV2 (never actionsV1) and repaints immediately.
+    f.emitPointer("pointerdown", 1150, 675);
+    f.emitPointer("pointerup", 1150, 675);
+    expect(actionsV1.interact).not.toHaveBeenCalled();
+    expect(actionsV2.interact).toHaveBeenCalledTimes(1);
+    f.renderFrame(40);
+    expect(f.game.paintMetrics().repaints).toBe(3);
+
+    f.dispose();
+  });
+});
