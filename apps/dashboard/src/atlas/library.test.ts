@@ -64,3 +64,49 @@ it("covers every material family and ship preset without changing protected sign
   ])
     expect(channelFor(m)).toBeUndefined();
 });
+
+import { hostedLibrary } from "./hosted";
+import { textureChannel } from "./Textures";
+it("separates the earlier model, the review model, and unbuilt design entries", () => {
+  const row = entries.find((e) => e.id === "ion-drive.lg")!;
+  const earlier = { sha256: "a".repeat(64), bytes: 20 };
+  const draft = { sha256: "b".repeat(64), bytes: 28 };
+  const host = hostedLibrary({
+    schema: "sidereal.visual-assets.v1",
+    audience: "review",
+    assets: {
+      ["published/" + row.id]: earlier,
+      ["orbital/" + row.kitId]: draft,
+    },
+  });
+  const source = { files: new Map(), host };
+  expect(host.pin(row)).toBe(draft);
+  expect(host.pin(row, true)).toBe(earlier);
+  expect(available(row, source)).toBe("Review");
+  expect(available(row, { ...source, baseline: true })).toBe("Published");
+  expect(
+    available(
+      entries.find((e) => !!e.wiki)!,
+      source,
+    ),
+  ).toBe("Planned");
+});
+it("separates the actual scalar map channels and retains normal RGB", () => {
+  const stride = 512 * 512 * 4;
+  const data = new Uint8Array(3 * stride);
+  data.set([18, 55, 111, 255], stride);
+  data.set([10, 20, 30, 99], stride * 2);
+  for (const [i, value] of [
+    [1, 18],
+    [2, 55],
+    [3, 111],
+    [5, 99],
+  ])
+    expect([...textureChannel(data, i).slice(0, 4)]).toEqual([
+      value,
+      value,
+      value,
+      255,
+    ]);
+  expect([...textureChannel(data, 4).slice(0, 4)]).toEqual([10, 20, 30, 255]);
+});

@@ -1,11 +1,26 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
+  useCallback,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Ship,
+  Hexagon,
+  PanelsTopLeft,
+  Play,
+  Maximize,
+  Minimize,
+  SwatchBook,
   Boxes,
   Box,
   Search,
   ChevronLeft,
   ChevronRight,
-  Scan,
+  RotateCw,
   Upload,
   BookOpen,
   RotateCcw,
@@ -54,7 +69,16 @@ import {
   footprintLabel,
   socketOutline,
 } from "./component-families";
+import { hostedLibrary } from "./hosted";
+import type { VisualManifest } from "@sidereal/render/asset-library";
+import Textures from "./Textures";
 import "./atlas.css";
+const AtlasShips = lazy(() => import("./AtlasShips"));
+const AtlasAsteroids = lazy(() => import("./AtlasAsteroids"));
+const InterfaceGallery = lazy(() => import("./InterfaceGallery"));
+const AtlasWorlds = lazy(() => import("./AtlasWorlds"));
+import { manifest as kitPins } from "@sidereal/render/orbital-kit";
+const kitTriangles = new Map(kitPins.pieces.map((p) => [p.id, p.triangles]));
 const StationStudio = lazy(() => import("./StationStudio"));
 const wiki = (page: string) =>
   "https://wiki.sidereal.dastari.net/" +
@@ -70,18 +94,27 @@ const symbols: Record<string, typeof Box> = {
   Environment: Orbit,
 };
 function matchesRevision(r: Entry, s: string, source: Source) {
+  const pin = source.host?.pin(r, source.baseline);
+  if (s === "Animated") return !!pin?.motion;
+  if (s === "Rig" || s === "Articulated" || s === "Signals" || s === "Flight")
+    return pin?.motion === s;
   if (s === "Orbital") return Boolean(r.kitId);
   if (s === "Fit review")
     return (
       !!r.grid?.measured &&
       !r.grid.fits &&
-      !(r.kitId && source.kit?.pieces.has(r.kitId))
+      !(
+        r.kitId &&
+        (source.kit?.pieces.has(r.kitId) ||
+          (!source.baseline && source.host?.kit(r)))
+      )
     );
   if (s === "Sockets") return !!r.grid;
   return !s || available(r, source) === s;
 }
 const number = (v: number) => v.toLocaleString("en-US");
 const perPage = 9;
+const noRows: Entry[] = [];
 const reverse = (row: Entry) =>
   row.group === "Crew" ||
   (row.category === "Weapon" && row.grid?.mount !== "face") ||
@@ -271,7 +304,28 @@ function ClipPlayer({ model }: { model: ReturnType<typeof useModels> }) {
     </div>
   );
 }
-export default function Atlas() {
+export default function Atlas({
+  manifest,
+}: { manifest?: VisualManifest } = {}) {
+  const host = useMemo(
+    () => (manifest ? hostedLibrary(manifest) : undefined),
+    [manifest],
+  );
+  const [initial] = useState(() => new URLSearchParams(location.hash.slice(1)));
+  const studio = manifest && initial.get("studio");
+  const [ships, setShips] = useState(studio === "ships");
+  const [asteroids, setAsteroids] = useState(studio === "asteroids");
+  const [gallery, setGallery] = useState(studio === "gallery");
+  const closeGallery = useCallback(() => setGallery(false), []);
+  const [worlds, setWorlds] = useState(studio === "worlds");
+  const [expanded, setExpanded] = useState(false);
+  const [texture, setTexture] = useState<Uint8Array>();
+  const [stationKit, setStationKit] = useState<Source["kit"]>();
+  const [stationStatus, setStationStatus] = useState("");
+
+  const start = entries.findIndex((e) => e.id === initial.get("asset"));
+  const initialStyle =
+    styles.find((e) => e.id === initial.get("theme")) ?? styles[0];
   const [group, setGroup] = useState(groups[0]),
     [category, setCategory] = useState(""),
     [query, setQuery] = useState(""),
@@ -279,18 +333,38 @@ export default function Atlas() {
   const [family, setFamily] = useState<(typeof comparisons)[number]>();
   const [angle, setAngle] = useState<AtlasView>("quarter");
   const [overlay, setOverlay] = useState(true);
-  const [page, setPage] = useState(0),
-    [id, setId] = useState("");
-  const [source, setSource] = useState<Source>(empty),
+  const [page, setPage] = useState(Math.floor(Math.max(0, start) / perPage)),
+    [id, setId] = useState(entries[start]?.id ?? "");
+  const [source, setSource] = useState<Source>(() => ({ ...empty(), host })),
     [notice, setNotice] = useState("");
-  const [style, setStyle] = useState(styles[0]);
+  const [style, setStyle] = useState(initialStyle);
   const [finish, setFinish] = useState<Finish>({
     dye: style.dye,
     mapping: {},
     original: false,
   });
   const input = useRef<HTMLInputElement>(null);
-  const [station, setStation] = useState(false);
+  const [station, setStation] = useState(studio === "station");
+  useEffect(() => {
+    if (!station || !host || source.kit || stationKit) return;
+    const stop = new AbortController();
+    setStationStatus("Streaming station models…");
+    void host
+      .assembly(stop.signal, "station")
+      .then((kit) => {
+        if (!stop.signal.aborted) {
+          setStationKit(kit);
+          setStationStatus("");
+        }
+      })
+      .catch(() => {
+        if (!stop.signal.aborted)
+          setStationStatus(
+            "Station models failed to load. Close and reopen to retry.",
+          );
+      });
+    return () => stop.abort();
+  }, [host, station, source.kit, stationKit]);
   const [docs, setDocs] = useState(false);
   const categories = useMemo(
     () =>
@@ -316,22 +390,38 @@ export default function Atlas() {
         (!category || category === r.category) &&
         matchesRevision(r, status, source) &&
         words.every((w) =>
-          [r.id, r.name, r.category, r.group, ...r.materials]
+          [
+            r.id,
+            r.kitId,
+            r.name,
+            r.category,
+            r.group,
+            ...r.materials,
+            ...(host?.pin(r, source.baseline)?.clips ?? []),
+          ]
             .join(" ")
             .toLowerCase()
             .includes(w),
         ),
     );
-  }, [category, group, query, source, status]);
+  }, [category, group, query, source, status, host]);
   const rows = useMemo(
     () =>
       family?.models ?? filtered.slice(page * perPage, (page + 1) * perPage),
     [family, filtered, page],
   );
   const selected = rows.find((r) => r.id === id) ?? rows[0];
+  const obscured = !!(
+    worlds ||
+    station ||
+    gallery ||
+    texture ||
+    asteroids ||
+    ships
+  );
   const model = useModels(
-    rows,
-    selected,
+    obscured ? noRows : rows,
+    obscured ? undefined : selected,
     source,
     finish,
     family ? angle : undefined,
@@ -339,10 +429,48 @@ export default function Atlas() {
   const frame = comparisonWidth(model.thumbs);
   const metre = 100 / frame + "%";
   const chosenFamily = comparisons.find((f) => f.models.includes(selected));
-  const local = selected?.kitId && source.kit?.pieces.has(selected.kitId);
+  const pin = selected && host?.pin(selected, source.baseline);
+  const local =
+    selected?.kitId &&
+    (source.kit?.pieces.has(selected.kitId) ||
+      (pin && pin === host?.kit(selected)));
+  useEffect(() => {
+    if (!manifest || !selected) return;
+    const panel = ships
+      ? "ships"
+      : station
+        ? "station"
+        : asteroids
+          ? "asteroids"
+          : worlds
+            ? "worlds"
+            : gallery
+              ? "gallery"
+              : "";
+    history.replaceState(
+      null,
+      "",
+      "#" +
+        new URLSearchParams({
+          asset: selected.id,
+          theme: style.id,
+          ...(panel ? { studio: panel } : {}),
+        }).toString(),
+    );
+  }, [
+    manifest,
+    selected,
+    style.id,
+    station,
+    asteroids,
+    worlds,
+    gallery,
+    ships,
+  ]);
   const measurement = model.thumbs[selected?.id]?.measure;
   const state = selected && available(selected, source);
-  const visible = state === "Loaded" || state === "Published";
+  const visible =
+    state === "Review" || state === "Loaded" || state === "Published";
   const pages = Math.ceil(filtered.length / perPage);
   const change = () => {
     setPage(0);
@@ -394,10 +522,72 @@ export default function Atlas() {
       ? entries.length
       : entries.filter((r) => r.group === g).length;
   return (
-    <main className="atlas">
+    <main
+      className={"atlas" + (expanded ? " at-expanded" : "")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setExpanded(false);
+      }}
+    >
+      {ships && (
+        <Suspense fallback={null}>
+          <AtlasShips
+            source={source}
+            finish={finish}
+            faction={style.id}
+            choose={choose}
+            close={() => setShips(false)}
+          />
+        </Suspense>
+      )}
+      {asteroids && (
+        <Suspense fallback={null}>
+          <AtlasAsteroids close={() => setAsteroids(false)} />
+        </Suspense>
+      )}
+      {gallery && (
+        <Suspense fallback={null}>
+          <InterfaceGallery close={closeGallery} />
+        </Suspense>
+      )}
+      {worlds && (
+        <Suspense fallback={<span>Opening worlds…</span>}>
+          <AtlasWorlds close={() => setWorlds(false)} />
+        </Suspense>
+      )}
+      {texture && (
+        <Textures maps={texture} close={() => setTexture(undefined)} />
+      )}
       <header>
         <Boxes size={26} />
         <h1>Asset atlas</h1>
+        {host && (
+          <button onClick={() => setShips(true)}>
+            <Ship />
+            Ships
+          </button>
+        )}
+        <button onClick={() => setWorlds(true)}>
+          <Orbit /> Worlds
+        </button>
+        <button onClick={() => setAsteroids(true)}>
+          <Hexagon /> Asteroids
+        </button>
+        {(source.kit || host) && (
+          <button
+            onClick={async () => {
+              try {
+                setTexture(source.kit?.maps ?? (await host!.maps()));
+              } catch {
+                setNotice("Could not open the surface maps.");
+              }
+            }}
+          >
+            <SwatchBook /> Textures
+          </button>
+        )}
+        <button onClick={() => setGallery(true)}>
+          <PanelsTopLeft /> UI kit
+        </button>
         <button onClick={() => setStation(true)}>
           <Layers />
           Station studio
@@ -439,13 +629,13 @@ export default function Atlas() {
       {station && (
         <Suspense fallback={<span>Opening studio…</span>}>
           <StationStudio
-            kit={source.kit}
+            kit={source.kit ?? stationKit}
             finish={finish}
             faction={style.id}
             choose={choose}
             load={() => input.current?.click()}
             close={() => setStation(false)}
-            notice={notice}
+            notice={notice || (!source.kit && stationStatus) || ""}
           />
         </Suspense>
       )}
@@ -467,6 +657,8 @@ export default function Atlas() {
               aria-pressed={!family && g === group}
               onClick={() => {
                 setGroup(g);
+                setStatus("");
+                setQuery("");
                 setCategory("");
                 change();
               }}
@@ -477,11 +669,40 @@ export default function Atlas() {
             </button>
           );
         })}
+        {host && (
+          <>
+            <h3>Animation</h3>
+            {["Animated", "Articulated", "Rig", "Signals", "Flight"].map(
+              (s) => (
+                <button
+                  key={s}
+                  aria-pressed={!family && status === s}
+                  onClick={() => {
+                    setStatus(status === s ? "" : s);
+                    setGroup(groups[0]);
+                    setCategory("");
+                    setQuery("");
+                    change();
+                  }}
+                >
+                  <Play />
+                  {s === "Animated" ? "All motion" : s === "Rig" ? "Clips" : s}
+                  <small>
+                    {number(
+                      entries.filter((r) => matchesRevision(r, s, source))
+                        .length,
+                    )}
+                  </small>
+                </button>
+              ),
+            )}
+          </>
+        )}
         <h3>Availability</h3>
         {[
           "",
           "Published",
-          "Local file",
+          ...(host ? ["Review"] : ["Local file"]),
           "Loaded",
           "Planned",
           "Orbital",
@@ -508,12 +729,16 @@ export default function Atlas() {
           </button>
         ))}
         <div className="at-links">
-          <a href="/shipyard/prefabs">
-            Shipyard <ArrowUpRight />
-          </a>
-          <a href="/planets">
-            Planet studio <ArrowUpRight />
-          </a>
+          {!host && (
+            <>
+              <a href="/shipyard/prefabs">
+                Shipyard <ArrowUpRight />
+              </a>
+              <a href="/planets">
+                Planet studio <ArrowUpRight />
+              </a>
+            </>
+          )}
           <a href={wiki("Art/Visual Theme")} target="_blank" rel="noreferrer">
             Art direction <ArrowUpRight />
           </a>
@@ -525,7 +750,7 @@ export default function Atlas() {
           <button
             className="at-local"
             onClick={() => {
-              setSource(empty());
+              setSource({ ...empty(), host });
               if (!family) change();
             }}
           >
@@ -618,6 +843,7 @@ export default function Atlas() {
           }
         >
           {rows.map((r) => {
+            const motion = host?.pin(r, source.baseline)?.motion;
             const item = available(r, source),
               still = model.thumbs[r.id],
               measure = still?.measure,
@@ -631,6 +857,12 @@ export default function Atlas() {
               >
                 <div className="at-photo">
                   <i data-kind={item} title={item} />
+                  {motion && (
+                    <b className="at-motion">
+                      <Play />
+                      {motion}
+                    </b>
+                  )}
                   {url && url !== "failed" ? (
                     <>
                       <img
@@ -674,7 +906,9 @@ export default function Atlas() {
                       <PackageOpen />
                       {model.failed || url === "failed"
                         ? "Unavailable"
-                        : item === "Published" || item === "Loaded"
+                        : item === "Published" ||
+                            item === "Loaded" ||
+                            item === "Review"
                           ? "Rendering…"
                           : item}
                     </span>
@@ -752,8 +986,15 @@ export default function Atlas() {
           />
           {visible && (
             <>
+              <button
+                className="at-enlarge"
+                aria-label={expanded ? "Shrink model" : "Enlarge model"}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? <Minimize /> : <Maximize />}
+              </button>
               <button aria-label="Reset camera" onClick={model.reset}>
-                <Scan />
+                <RotateCw />
               </button>
               <small>Drag to orbit · Scroll to zoom</small>
             </>
@@ -784,12 +1025,42 @@ export default function Atlas() {
               <small>
                 {number(
                   (selected.kitId &&
-                    source.kit?.pieces.get(selected.kitId)?.triangles) ||
+                    (source.kit?.pieces.get(selected.kitId)?.triangles ??
+                      (local
+                        ? kitTriangles.get(selected.kitId)
+                        : undefined))) ||
                     selected.triangles,
                 )}{" "}
                 triangles · {model.materials.length} materials
               </small>
             )}
+            {pin && !source.kit && !source.files.has(selected.id) && (
+              <small title={pin.sha256}>
+                {number(Math.ceil(pin.bytes / 1024))} KiB · SHA-256{" "}
+                {pin.sha256.slice(0, 12)}
+              </small>
+            )}
+            {host?.kit(selected) &&
+              host.original(selected) &&
+              !source.kit &&
+              !source.files.has(selected.id) && (
+                <label className="at-original">
+                  <input
+                    type="checkbox"
+                    checked={!!source.baseline}
+                    onChange={(e) => {
+                      setSource({ ...source, baseline: e.target.checked });
+                      setStatus("");
+                      setGroup(groups[0]);
+                      setCategory("");
+                      setQuery("");
+                      setPage(Math.floor(entries.indexOf(selected) / perPage));
+                      setId(selected.id);
+                    }}
+                  />{" "}
+                  Compare with earlier model
+                </label>
+              )}
             {selected.grid && (
               <small>
                 {footprintLabel(selected.grid)}

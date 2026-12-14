@@ -1,3 +1,4 @@
+import type { hostedLibrary } from "./hosted";
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
 import { scuSize } from "../shipyard/prefab/scu-layout";
 import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
@@ -116,15 +117,22 @@ const priority = (row: Entry) => {
   return index >= 0 ? index : row.kitId ? 11 : 12;
 };
 export const entries = all.sort((a, b) => priority(a) - priority(b));
-export type Source = { kit?: LocalTemplate; files: Map<string, Uint8Array> };
+export type Source = {
+  host?: ReturnType<typeof hostedLibrary>;
+  baseline?: boolean;
+  kit?: LocalTemplate;
+  files: Map<string, Uint8Array>;
+};
 export const available = (r: Entry, s: Source) =>
   (r.kitId && s.kit?.pieces.has(r.kitId)) || s.files.has(r.id)
     ? "Loaded"
-    : r.path
-      ? "Published"
-      : !r.kitId && r.status === "planned"
-        ? "Planned"
-        : "Local file";
+    : s.host?.pin(r, s.baseline) && (!r.path || (s.host.kit(r) && !s.baseline))
+      ? "Review"
+      : r.path
+        ? "Published"
+        : !r.kitId && r.status === "planned"
+          ? "Planned"
+          : "Local file";
 export async function loadFiles(files: File[], source: Source) {
   const next = { ...source, files: new Map(source.files) };
   let count = 0;
@@ -150,11 +158,16 @@ export async function loadFiles(files: File[], source: Source) {
     throw Error("Choose orbital.kit.gz or matching r005 component files.");
   return next;
 }
-export async function geometry(row: Entry, s: Source, signal: AbortSignal) {
+export async function geometry(
+  row: Entry,
+  s: Source,
+  signal: AbortSignal,
+): Promise<{ bytes: Uint8Array; maps?: Uint8Array } | undefined> {
   const piece = row.kitId ? s.kit?.pieces.get(row.kitId) : null;
   if (piece) return { bytes: piece.bytes, maps: s.kit?.maps };
   const bytes = s.files.get(row.id);
   if (bytes) return { bytes };
+  if (s.host) return s.host.geometry(row, signal, s.baseline);
   if (!row.path) return;
   const r = await fetch(encodeURI(row.path), {
     signal,

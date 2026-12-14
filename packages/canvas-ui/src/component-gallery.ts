@@ -11,7 +11,7 @@ import { grid, type Rect } from "./layout";
 import { drawRoutePlanner, routePlannerHeight } from "./route-planner";
 import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { drawServiceChoice } from "./service-window";
-import { type CanvasUI, palette } from "./toolkit";
+import { CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { createRackInventory } from "./rack-inventory";
 import {
@@ -1666,5 +1666,34 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
       }
       return true;
     },
+  };
+}
+
+/** Run the same interactive specimens without a game connection. */
+export function mountComponentGallery(
+  canvas: HTMLCanvasElement,
+  close: () => void,
+) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label: "Interface gallery",
+    scopedInput: true,
+  });
+  const gallery = createComponentGallery(ui, close);
+  const resize = () => {
+    ui.scale = Math.min(1, Math.max(0.55, canvas.clientWidth / 720));
+    ui.invalidate();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  ui.scroll = gallery.scroll;
+  ui.escape = gallery.close;
+  ui.draw = gallery.draw;
+  canvas.tabIndex = 0;
+  canvas.focus({ preventScroll: true });
+  resize();
+  gallery.open();
+  return () => {
+    observer.disconnect();
+    ui.dispose();
   };
 }
