@@ -1,6 +1,7 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { SerializationHelper } from "@babylonjs/core/Misc/decorators.serialization";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { copyNativeGeology } from "./reviewed-native/native-geology";
 
 /** Controlled native PBR preparation clone: standard plugin fields are cloned by
  * Babylon, then decorated texture references are shared. Never bound to live meshes.
@@ -22,7 +23,8 @@ export function createOpaquePlanetPreparationMaterial(source: PBRMaterial) {
   }
   try {
     material = source.clone(source.name + "-opaque-preparation");
-    // clone() preserves complete plugin configuration; Instanciate shares decorated
+    copyNativeGeology(source, material);
+    // clone() preserves standard plugin configuration; Instanciate shares decorated
     // resources instead of allocating another texture copy. Shared values stay read-only.
     SerializationHelper.Instanciate(() => material!, source);
     for (const name of [

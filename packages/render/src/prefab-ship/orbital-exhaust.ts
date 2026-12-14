@@ -18,7 +18,7 @@ import {
   TEMPLATE_MAIN_ENGINE_PIECE,
   type TemplatePropulsionPlan,
 } from "./authored-template-propulsion";
-import { prefabExhaustActuator } from "./exhaust";
+import { prefabExhaustActuator, type ExhaustJet } from "./exhaust";
 import { authoredInstanceMatrix } from "./wayfarer-authored-study";
 
 /** The workshop fits the complete study pod to the module envelope. The flight
@@ -29,20 +29,33 @@ export function orbitalNozzles(
   plan: TemplatePropulsionPlan,
   view: "deck" | "flight",
 ) {
-  const pod = plan.pieces.find((p) => p.id === TEMPLATE_MAIN_ENGINE_PIECE);
-  if (!pod) return [];
-  const { boundsMin: lo, boundsMax: hi } = pod;
+  const pieces = new Map(plan.pieces.map((p) => [p.id, p]));
   const origin = prefabOrigin(doc);
-  // Study +X forward, +Y port, +Z up. The GLB uses Y up.
-  const exit = new Vector3(lo[0], (lo[2] + hi[2]) / 2, -(lo[1] + hi[1]) / 2);
   return plan.instances.flatMap((row) => {
-    if (row.piece !== pod.id || (row.view !== "both" && row.view !== view))
+    if (
+      !row.object.startsWith("propulsion:") ||
+      (row.view !== "both" && row.view !== view)
+    )
       return [];
+    const pod = pieces.get(row.piece);
+    if (!pod) return [];
     const id = row.object.replace(/^propulsion:/, "mount-");
     if (prefabExhaustActuator(id, doc, catalog)?.kind !== "main") return [];
     const fit = Matrix.FromArray(
       authoredInstanceMatrix(pod.frame, row.matrix, origin),
     );
+    if (pod.exits)
+      return pod.exits.map(([x, y, z, radius]) => ({
+        id,
+        center: Vector3.TransformCoordinates(new Vector3(x, z, -y), fit),
+        outward: Vector3.TransformNormal(Vector3.Forward(), fit).normalize(),
+        up: Vector3.TransformNormal(Vector3.Up(), fit).normalize(),
+        radius,
+        offset: 0,
+      }));
+    if (pod.id !== TEMPLATE_MAIN_ENGINE_PIECE) return [];
+    const { boundsMin: lo, boundsMax: hi } = pod;
+    const exit = new Vector3(lo[0], (lo[2] + hi[2]) / 2, -(lo[1] + hi[1]) / 2);
     const outward = Vector3.TransformNormal(Vector3.Left(), fit).normalize();
     const up = Vector3.TransformNormal(Vector3.Up(), fit);
     const across = Vector3.TransformNormal(Vector3.Forward(), fit);
@@ -59,9 +72,50 @@ export function orbitalNozzles(
         up: up.normalize(),
 
         radius,
+        offset: 0.052,
       },
     ];
   });
+}
+
+/** Bind each bank to its original actuator once. Both local and remote ships
+ * pass achieved output through this adapter, including zero and loss of input. */
+export function mountExhaust(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  plan: TemplatePropulsionPlan,
+) {
+  if (!plan.pieces.some((p) => p.exits)) return undefined;
+  const bySource = new Map<
+    string,
+    { nozzleX: number; nozzleY: number; height: number; radius: number }[]
+  >();
+  for (const { id, center, radius } of orbitalNozzles(
+    doc,
+    catalog,
+    plan,
+    "flight",
+  )) {
+    const group = bySource.get(id) ?? [];
+    group.push({
+      nozzleX: center.x,
+      nozzleY: -center.z,
+      height: center.y,
+      radius: 0.62 * radius,
+    });
+    bySource.set(id, group);
+  }
+  if (!bySource.size) return undefined;
+  return (jets: ExhaustJet[]) =>
+    jets.flatMap((jet) => {
+      const bank = bySource.get(jet.id);
+      if (!bank || jet.kind !== "main") return [jet];
+      return bank.map((port, index) => ({
+        ...jet,
+        ...port,
+        id: index ? jet.id + "#exit-" + index : jet.id,
+      }));
+    });
 }
 
 // One camera-facing gradient per nozzle. Its centre remains attached in
@@ -124,12 +178,12 @@ export function orbitalExhaust(
     indices: number[] = [];
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
-  for (const { center, outward, up, radius } of nozzles) {
+  for (const { center, outward, up, radius, offset } of nozzles) {
     // The study emitter is centred 5.2% of a half-height below the casing
     // midpoint. Seat the billboard just beyond the last ring to avoid z-fighting.
     const anchor = center
       .add(outward.scale(0.12 * radius))
-      .subtractInPlace(up.scale(0.052 * radius));
+      .subtractInPlace(up.scale(offset * radius));
     const axis = outward.scale(radius);
     const base = positions.length / 3;
     for (const [x, y] of [

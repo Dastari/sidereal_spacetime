@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", () => ({
+  SenderError: class SenderError extends Error {},
   Range: class {},
   t: {
     row: () => ({}),
@@ -622,4 +623,81 @@ test("registered prefab pins qualify passenger admission only; device-power, fit
   expect(
     acceptedPassengerAccess(f.pctx, "passenger", 1_000_000n).readInterior,
   ).toBe(true);
+});
+
+test("passenger validation denials throw SenderError instead of bare reducer panics (#221)", async () => {
+  const { SenderError } = await import("spacetimedb/server");
+  const f = fixture();
+  for (const shipId of ["captain-ship", "passenger-ship"]) {
+    const inst = f.db.constructionInstance.id.find(shipId);
+    f.db.constructionInstance.id.update({
+      ...inst,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    });
+    const fb = f.db.constructionFlightBinding.shipId.find(shipId);
+    f.db.constructionFlightBinding.shipId.update({
+      ...fb,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    });
+    const ga = f.db.gameShipAccess.shipId.find(shipId);
+    f.db.gameShipAccess.shipId.update({
+      ...ga,
+      templateSha256: FED_WREN_PIN.blueprintSha256,
+    });
+  }
+  grantShipPassenger(f.ctx, f.grant);
+
+  // Move passenger ship beyond the 50 m proximity limit (same system, stationary).
+  const pm = f.db.shipWorldMotion.shipId.find("passenger-ship");
+  f.db.shipWorldMotion.shipId.update({ ...pm, x: 250, y: 0 });
+  let distantError: unknown;
+  try {
+    boardShipPassenger(f.pctx, { ...f.board, operationId: "board-distant" });
+  } catch (err) {
+    distantError = err;
+  }
+  expect(distantError).toBeInstanceOf(SenderError);
+  expect((distantError as Error).message).toBe(
+    "Boarding requires nearby stationary ships in the same system",
+  );
+  expect(f.db.constructionPassengerVisit.rows.size).toBe(0);
+
+  // Move within proximity but moving too fast -> still SenderError.
+  f.db.shipWorldMotion.shipId.update({ ...pm, x: 15, y: 0, vx: 0.5 });
+  let movingError: unknown;
+  try {
+    boardShipPassenger(f.pctx, { ...f.board, operationId: "board-moving" });
+  } catch (err) {
+    movingError = err;
+  }
+  expect(movingError).toBeInstanceOf(SenderError);
+  expect((movingError as Error).message).toBe(
+    "Boarding requires nearby stationary ships in the same system",
+  );
+
+  // Adjacent and stationary -> succeeds cleanly.
+  f.db.shipWorldMotion.shipId.update({ ...pm, x: 15, y: 0, vx: 0, vy: 0 });
+  boardShipPassenger(f.pctx, { ...f.board, operationId: "board-adjacent" });
+  expect(f.db.constructionPassengerVisit.rows.size).toBe(1);
+
+  // Bad operation ID and stale revoke revision also throw SenderError.
+  let badOpError: unknown;
+  try {
+    grantShipPassenger(f.ctx, { ...f.grant, operationId: "bad op!" });
+  } catch (err) {
+    badOpError = err;
+  }
+  expect(badOpError).toBeInstanceOf(SenderError);
+
+  let staleRevokeError: unknown;
+  try {
+    revokeShipPassenger(f.ctx, {
+      grantId: [...f.db.constructionPassengerGrant.rows.values()][0].id,
+      expectedRevision: 99n,
+      operationId: "revoke-stale",
+    });
+  } catch (err) {
+    staleRevokeError = err;
+  }
+  expect(staleRevokeError).toBeInstanceOf(SenderError);
 });

@@ -29,6 +29,7 @@ import {
   CREW_STUDY,
   CREW_STUDY_SCALE,
 } from "../../packages/content/src/crew-study";
+import type { CrewAppearance } from "../../packages/render/src/crew/appearance";
 import type { VoxelCrewMotion } from "../../packages/render/src/crew/voxel-crew-clips";
 
 type Mode =
@@ -437,6 +438,7 @@ const restorePose = () => {
   posing = false;
 };
 
+let reviewAppearance: CrewAppearance | undefined;
 const applyMode = () => {
   const m = MODES[mode] ?? MODES.idle;
   state = {
@@ -461,6 +463,7 @@ const applyMode = () => {
       bodyType: body as "male",
       hairStyle: STUDY_CASES[caseName]?.hair ?? "swept",
       weapon: m.weapon ?? "none",
+      ...reviewAppearance,
     },
   };
   crew()?.setMotionOverride?.(m.override);
@@ -690,7 +693,13 @@ Object.assign(window, {
         return directHeld;
       }
     },
+    /** Review exact saved customization and equipment in the real study path. */
+    setAppearance(next?: CrewAppearance) {
+      reviewAppearance = next;
+      applyMode();
+    },
     setCase(name: string) {
+      reviewAppearance = undefined;
       restorePose();
       state = { ...state, seatContact: undefined, seatFacing: undefined };
       selectCase(name);

@@ -591,6 +591,38 @@ export function currentShipPower(
   }
   return row;
 }
+export type PrefabPowerStatus = "ready" | "stale-power" | "unpowered";
+
+/**
+ * Pure read-only classifier for prefab ship power readiness.
+ * Preserves currentShipPower's 100 ms freshness window and never advances simulation.
+ */
+export function prefabPowerStatus(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  shipId: string,
+): PrefabPowerStatus {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  if (!instance || !prefabBindingOf(instance)) return "ready";
+  const current = currentShipPower(ctx, shipId);
+  if (current) return current.corePowered ? "ready" : "unpowered";
+  const row = ctx.db.shipPowerState.shipId.find(shipId);
+  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
+  const clock = ctx.db.shipPowerClock.id.find(0);
+  if (
+    row &&
+    compiled &&
+    !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
+    row.instanceRevision === instance.revision &&
+    row.inputHash === compiled.inputHash &&
+    compiled.instanceRevision === instance.revision &&
+    clock?.admissionValid &&
+    row.tick === row.solvedMicros / 50_000n &&
+    row.corePowered
+  ) {
+    return "stale-power";
+  }
+  return "unpowered";
+}
 export function prefabPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
   shipId: string,

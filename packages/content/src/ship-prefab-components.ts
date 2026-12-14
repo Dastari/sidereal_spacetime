@@ -6,6 +6,7 @@
  * not restate catalog data or validation; it only reads the fields grammar needs.
  */
 import type { MountSizeId } from "./construction-grammar";
+import type { ScuFootprintMask } from "./scu-footprints";
 import {
   componentCatalogFrom,
   type PrefabComponentCatalog,
@@ -26,6 +27,7 @@ export interface ShipComponentLike {
   mount: {
     sockets: readonly string[];
     cells: readonly [number, number];
+    scuFootprint?: ScuFootprintMask;
     envelopeM: readonly [Vec3, Vec3];
   };
   massKg: number;
@@ -88,6 +90,9 @@ export function prefabSpecFromComponent(
     sizeClass: c.sizeClass,
     attach,
     cells: [c.mount.cells[0], c.mount.cells[1]],
+    ...(c.mount.scuFootprint !== undefined
+      ? { scuFootprint: c.mount.scuFootprint }
+      : {}),
     heightTexels: Math.max(1, Math.round(heightM * TEXELS_PER_M)),
     massKg: c.massKg,
     thrustN:

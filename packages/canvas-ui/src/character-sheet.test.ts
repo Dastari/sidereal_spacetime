@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   setAppearance: vi.fn(),
   setRotation: vi.fn(),
   render: vi.fn(),
-  canvas: {},
+  canvas: { width: 360, height: 540 },
   dispose: vi.fn(),
   lastOnInvalidate: undefined as (() => void) | undefined,
 }));
@@ -62,7 +62,9 @@ afterEach(() => {
   fixture.readyPromise = undefined;
   fixture.lastOnInvalidate = undefined;
 });
-function harness(options: { reducedMotion?: boolean } = {}) {
+function harness(
+  options: { reducedMotion?: boolean; change?: () => void } = {},
+) {
   fixture.presentation = "loading";
   let reducedMotion = options.reducedMotion ?? false;
   let releasePreview: (() => void) | undefined;
@@ -70,6 +72,7 @@ function harness(options: { reducedMotion?: boolean } = {}) {
     text = vi.fn(),
     drawImage = vi.fn(),
     invalidate = vi.fn();
+  const actions = new Map<string, () => void>();
   const dragHandlers = new Map<string, (dx: number, dy: number) => void>();
   vi.stubGlobal("document", {});
   vi.stubGlobal("Image", images);
@@ -96,7 +99,8 @@ function harness(options: { reducedMotion?: boolean } = {}) {
       ) => {
         dragHandlers.set(id, onDrag);
       },
-      button: () => {
+      button: (id: string, _label: string, _r: unknown, fn: () => void) => {
+        actions.set(id, fn);
         ui.hits.push({
           label: "",
           id: "test",
@@ -112,6 +116,7 @@ function harness(options: { reducedMotion?: boolean } = {}) {
   const cosmetics = {
     presets: ["engineer"],
     selected: () => "engineer",
+    change: options.change,
     select: noop,
     reducedMotion: () => reducedMotion,
     appearance: () => ({
@@ -141,13 +146,21 @@ function harness(options: { reducedMotion?: boolean } = {}) {
     text,
     drawImage,
     invalidate,
+    actions,
     dragHandlers,
     setReducedMotion: (next: boolean) => {
       reducedMotion = next;
     },
     release: () => releasePreview?.(),
     draw: () =>
-      sheet.draw(state, { x: 0, y: 0, w: 460, h: 540 }, "Actual actor", false),
+      sheet.draw(
+        state,
+        { x: 0, y: 0, w: 460, h: 540 },
+        "Actual actor",
+        false,
+        undefined,
+        { connected: true, location: "Deck" },
+      ),
   };
 }
 describe("actual character sheet portrait loading", () => {
@@ -311,4 +324,64 @@ describe("actual character sheet portrait loading", () => {
 
     h.sheet.dispose();
   });
+});
+
+it("keeps the sheet usable and can retry when the first GPU frame throws", async () => {
+  const h = harness();
+  h.draw();
+  expect(h.actions.has("character-turn-left")).toBe(false);
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledOnce());
+  fixture.render.mockImplementationOnce(() => {
+    throw new Error("context lost");
+  });
+  h.draw();
+  expect(h.actions.has("character-page-2")).toBe(true);
+  expect(h.dragHandlers.has("character-rotate")).toBe(false);
+  expect(fixture.dispose).toHaveBeenCalledOnce();
+  h.actions.get("character-retry")!();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(2));
+  fixture.presentation = "ready";
+  h.draw();
+  expect(h.dragHandlers.has("character-rotate")).toBe(true);
+  expect(h.drawImage).toHaveBeenCalledOnce();
+  h.sheet.dispose();
+});
+it("times out a stalled portrait without retaining a timer for a closed sheet", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  h.draw();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledOnce());
+  vi.advanceTimersByTime(30000);
+  expect(fixture.dispose).toHaveBeenCalledOnce();
+  h.draw();
+  expect(h.actions.has("character-retry")).toBe(true);
+  h.actions.get("character-retry")!();
+  h.draw();
+  h.sheet.dispose();
+  h.invalidate.mockClear();
+  vi.advanceTimersByTime(30000);
+  expect(h.invalidate).not.toHaveBeenCalled();
+});
+
+it("shows paint only for editable portraits and reuses the worn rig while rotating", async () => {
+  const readOnly = harness();
+  readOnly.draw();
+  expect(readOnly.actions.has("character-page-3")).toBe(false);
+  readOnly.sheet.dispose();
+  const change = vi.fn();
+  const h = harness({ change });
+  h.draw();
+  await vi.waitFor(() => expect(fixture.create).toHaveBeenCalled());
+  fixture.presentation = "ready";
+  h.actions.get("character-page-3")!();
+  h.actions.clear();
+  h.draw();
+  h.actions.get("character-paint-trim")!();
+  h.draw();
+  h.actions.get("character-paint-swatch-0")!();
+  expect(change).toHaveBeenCalledWith({ trim: "#edf5ff" });
+  expect(h.actions.has("equip-slot-back")).toBe(false);
+  h.actions.get("character-turn-left")!();
+  expect(fixture.setRotation).toHaveBeenCalled();
+  h.sheet.dispose();
 });

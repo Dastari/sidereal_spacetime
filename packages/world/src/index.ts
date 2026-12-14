@@ -1,3 +1,8 @@
+import {
+  classifyPilotIntentRejection,
+  OCCUPY_CONTROL_STATION_ERROR,
+  STALE_SHIP_POWER_ERROR,
+} from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
@@ -18,7 +23,7 @@ import {
 import { wipePlayerShips } from "./ship-wipe";
 import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
-import { stockShipCargo } from "./ship-cargo-operator";
+import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import { upgradePrefabShip } from "./ship-upgrade";
 import { replacePrefabShip } from "./ship-replace";
 import {
@@ -126,6 +131,10 @@ import {
   worldJoinReceipt,
   legacyBodyAlias,
 } from "./shared-world-tables";
+import { shipDockingLink, shipDockingReceipt } from "./eva-docking-tables";
+import * as evaDocking from "./eva-docking";
+import { evaTetherLink, evaTetherReceipt } from "./eva-tether-tables";
+import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import { stepSharedWorld } from "./shared-world-physics";
@@ -216,8 +225,13 @@ import {
 import * as auth from "./auth";
 import { authSession, retiredIdentity, identityLink } from "./auth-tables";
 import { connectionPresence, connected, lastDisconnected } from "./presence";
-import { characterAppearance, appearanceReceipt } from "./appearance-tables";
+import {
+  characterAppearance,
+  appearanceReceipt,
+  characterCreationReceipt,
+} from "./appearance-tables";
 import * as appearance from "./appearance";
+import * as characterCreation from "./character-creation";
 import { storageBinding } from "./storage-tables";
 import {
   combatAim,
@@ -279,6 +293,7 @@ import {
 } from "./inventory-tables";
 import {
   inventoryContainerScope,
+  inventoryContainerSlotPolicy,
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
@@ -289,6 +304,7 @@ import * as scopedCargo from "./scoped-inventory-authority";
 import {
   scopedCargoContainerProjection,
   scopedCargoItemProjection,
+  scopedCargoSlotPolicyProjection,
   scopedCarriedRevisionProjection,
   shipInventoryGrantProjection,
 } from "./scoped-inventory-tables";
@@ -308,6 +324,10 @@ import {
   shipAtmosphereProjection,
 } from "./compartment-pressure-tables";
 import * as compartmentPressure from "./compartment-pressure";
+import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
+import * as tractorBeam from "./tractor-beam";
+import { salvageContainer, salvageReceipt } from "./salvage-tables";
+import * as salvage from "./salvage";
 import { schema, table, t, SenderError } from "spacetimedb/server";
 import { ScheduleAt } from "spacetimedb";
 import { walk, assertRevision } from "../../sim/src/index";
@@ -470,6 +490,7 @@ const db = schema({
   identityLink,
   characterAppearance,
   appearanceReceipt,
+  characterCreationReceipt,
   storageBinding,
   combatAim,
   weaponEnergy,
@@ -503,12 +524,17 @@ const db = schema({
   inventoryHotbar,
   inventoryReceipt,
   inventoryContainerScope,
+  inventoryContainerSlotPolicy,
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
   shipInventoryGrant,
   shipCargoContainer,
   shipCargoReceipt,
+  tractorBeamLink,
+  tractorBeamReceipt,
+  salvageContainer,
+  salvageReceipt,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -537,6 +563,10 @@ const db = schema({
   combatActionPin,
   componentCatalogSnapshot,
   interactionObjectPin,
+  shipDockingLink,
+  shipDockingReceipt,
+  evaTetherLink,
+  evaTetherReceipt,
 });
 export default db;
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -560,6 +590,14 @@ export const setCharacterAppearance = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(appearance.setCharacterAppearance, true),
+);
+export const createCrewCharacter = db.reducer(
+  {
+    name: t.string(),
+    appearanceJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(characterCreation.createCrewCharacter),
 );
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
@@ -744,6 +782,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx)) {
     traversal.interruptConstructionTraversalOwner(ctx, ctx.sender);
+    tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
   }
 });
@@ -783,15 +822,30 @@ export const setIntent = db.reducer(
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
     const jetpack = !!evaBody;
+    const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
+      actor.shipId,
+    );
     const controlled =
       !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
-        canRecordConstructionPilot(ctx, actor.id));
-    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack)
-      throw new SenderError("Occupy the control station to pilot");
+      (!boundFlight || canRecordConstructionPilot(ctx, actor.id));
+    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
+      const reason =
+        !onStair &&
+        !evaBody &&
+        seat?.operational &&
+        seat.occupantId === actor.id &&
+        boundFlight
+          ? classifyPilotIntentRejection(ctx, actor.id)
+          : "occupy-station";
+      throw new SenderError(
+        reason === "stale-power"
+          ? STALE_SHIP_POWER_ERROR
+          : OCCUPY_CONTROL_STATION_ERROR,
+      );
+    }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
@@ -989,8 +1043,9 @@ export const stepWorld = db.reducer(
         );
       },
     });
-    // Ship logic timers (airlock stages, door close retries), then EVA after the ships moved:
-    // ride-along, jetpack flight, hull contact and doorway hand-offs (eva.ts).
+    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then EVA:
+    // ride-along, jetpack flight, hull contact, tethers and doorway hand-offs (eva.ts).
+    evaDocking.stepDockedShips(ctx);
     shipLogic.stepShipLogic(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -1065,6 +1120,8 @@ export const stepWorld = db.reducer(
           (row) => ctx.db.character.id.update(row),
         );
     }
+    tractorBeam.stepTractorBeams(ctx);
+    salvage.expireSalvageContainers(ctx);
   },
 );
 
@@ -1925,6 +1982,11 @@ export const ownReachableCargoItems = db.view(
   t.array(scopedCargoItemProjection),
   auth.gameView(scopedCargo.reachableCargoItems),
 );
+export const ownReachableCargoSlotPolicies = db.view(
+  { name: "own_reachable_cargo_slot_policies", public: true },
+  t.array(scopedCargoSlotPolicyProjection),
+  auth.gameView(scopedCargo.reachableCargoSlotPolicies),
+);
 export const ownCarriedInventoryRevisions = db.view(
   { name: "own_carried_inventory_revisions", public: true },
   t.array(scopedCarriedRevisionProjection),
@@ -1945,6 +2007,17 @@ export const transferScopedCargoItem = db.reducer(
     rotated: t.bool(),
   },
   auth.gameAction(alive(scopedCargo.moveScopedCargo), true),
+);
+export const equipScopedCargoItem = db.reducer(
+  {
+    operationId: t.string(),
+    itemId: t.string(),
+    expectedItemRevision: t.u64(),
+    sourceContainerId: t.string(),
+    expectedSourceRevision: t.u64(),
+    expectedCharacterRevision: t.u64(),
+  },
+  auth.gameAction(alive(scopedCargo.equipScopedCargoItem), true),
 );
 export const setShipInventoryGrant = db.reducer(
   {
@@ -1972,8 +2045,8 @@ export const placeCargoContainer = db.reducer(
     shipId: t.string(),
     deckId: t.string(),
     sizeClass: t.string(),
-    x: t.i32(),
-    y: t.i32(),
+    x: t.f64(),
+    y: t.f64(),
     quarterTurns: t.u8(),
     label: t.string(),
     expectedRevision: t.u64(),
@@ -1985,8 +2058,8 @@ export const moveCargoContainer = db.reducer(
   {
     containerId: t.string(),
     deckId: t.string(),
-    x: t.i32(),
-    y: t.i32(),
+    x: t.f64(),
+    y: t.f64(),
     quarterTurns: t.u8(),
     expectedRevision: t.u64(),
     operationId: t.string(),
@@ -2202,6 +2275,20 @@ export const operatorStockShipCargo = db.reducer(
   },
   withComponentSnapshots(stockShipCargo),
 );
+/** Operator-only, opt-in slotted container binding and stocking (#244 Phase 1). */
+export const operatorStockSlottedShipCargo = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    characterId: t.string(),
+    shipId: t.string(),
+    socketKey: t.string(),
+    containerName: t.string(),
+    fixtureKind: t.string(),
+    definitionIdsJson: t.string(),
+  },
+  withComponentSnapshots(stockSlottedShipCargo),
+);
 /** Operator-only preserving prefab refit: retain ship/deck ids, pose, owner and inventory.
  * Furnishing carry-over binds apply to the exact clean dry-run. See ship-upgrade.ts. */
 export const operatorUpgradePrefabShip = db.reducer(
@@ -2396,4 +2483,156 @@ export const editShipFurnishing = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(editFurnishing, true),
+);
+
+export const ownShipDockingLinks = db.view(
+  { name: "own_ship_docking_links", public: true },
+  t.array(evaDocking.shipDockingLinkProjection),
+  auth.gameView(evaDocking.ownShipDockingLinks),
+);
+export const visibleShipDockingLinks = db.view(
+  { name: "visible_ship_docking_links", public: true },
+  t.array(evaDocking.shipDockingLinkProjection),
+  auth.gameView(evaDocking.visibleShipDockingLinks),
+);
+export const requestShipDock = db.reducer(
+  {
+    shipId: t.string(),
+    entryId: t.string(),
+    targetShipId: t.string(),
+    targetEntryId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.requestShipDock), true),
+);
+export const acceptShipDock = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.acceptShipDock), true),
+);
+export const undockShip = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.undockShip), true),
+);
+
+export const ownEvaTetherLinks = db.view(
+  { name: "own_eva_tether_links", public: true },
+  t.array(evaTether.evaTetherLinkProjection),
+  auth.gameView(evaTether.ownEvaTetherLinks),
+);
+export const visibleEvaTetherLinks = db.view(
+  { name: "visible_eva_tether_links", public: true },
+  t.array(evaTether.evaTetherLinkProjection),
+  auth.gameView(evaTether.visibleEvaTetherLinks),
+);
+export const attachEvaTether = db.reducer(
+  {
+    targetKind: t.string(),
+    targetId: t.string(),
+    maxLengthM: t.f64(),
+    mode: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.attachEvaTether), true),
+);
+export const setEvaTetherMode = db.reducer(
+  {
+    mode: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.setEvaTetherMode), true),
+);
+export const detachEvaTether = db.reducer(
+  {
+    linkId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.detachEvaTether), true),
+);
+export const boardTetheredRescue = db.reducer(
+  {
+    targetCharacterId: t.string(),
+    shipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaTether.boardTetheredRescue), true),
+);
+
+export const ownTractorBeamLinks = db.view(
+  { name: "own_tractor_beam_links", public: true },
+  t.array(tractorBeam.ownTractorBeamLinkProjection),
+  auth.gameView(tractorBeam.ownTractorBeamLinks),
+);
+export const visibleTractorBeamLinks = db.view(
+  { name: "visible_tractor_beam_links", public: true },
+  t.array(tractorBeam.visibleTractorBeamLinkProjection),
+  auth.gameView(tractorBeam.visibleTractorBeamLinks),
+);
+export const engageTractorBeam = db.reducer(
+  {
+    targetKind: t.string(),
+    targetId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.engageTractorBeam), true),
+);
+export const updateTractorTarget = db.reducer(
+  {
+    holdX: t.f64(),
+    holdY: t.f64(),
+    holdZ: t.f64(),
+    holdRotation: t.f64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.updateTractorTarget), true),
+);
+export const releaseTractorBeam = db.reducer(
+  {
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(tractorBeam.releaseTractorBeam, true),
+);
+export const snapTractorCargoToGrid = db.reducer(
+  {
+    containerId: t.string(),
+    gridX: t.f64(),
+    gridY: t.f64(),
+    quarterTurns: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(tractorBeam.snapTractorCargoToGrid), true),
+);
+
+export const visibleSalvageContainers = db.view(
+  { name: "visible_salvage_containers", public: true },
+  t.array(salvage.visibleSalvageContainerProjection),
+  auth.gameView(salvage.visibleSalvageContainers),
+);
+export const visibleSalvageItems = db.view(
+  { name: "visible_salvage_items", public: true },
+  t.array(salvage.visibleSalvageItemProjection),
+  auth.gameView(salvage.visibleSalvageItems),
+);
+export const lootSalvageItem = db.reducer(
+  {
+    salvageId: t.string(),
+    itemId: t.string(),
+    targetContainerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(salvage.lootSalvageItem), true),
 );

@@ -43,6 +43,20 @@ def coating():
     )
     height = 0.67 - 0.54 * groove - 0.12 * (access & (port < 0)) + 0.011 * dust
     height += 0.135 * (socket < 1.7)
+    # Reserve two clean cabin liners. The weather seals and caution bands
+    # on the outside of a hull panel should not print through to its room face.
+    liner = (cell == 11) | (cell == 15)
+    # Keep the central mounting field clear for real monitors, vents and
+    # switches. Mould a narrow recessed edge with countersunk corner fixings.
+    stud = np.hypot(abs(u - 63.5) - 40, abs(v - 63.5) - 27)
+    edge_seal = abs(octagon(63.5, 63.5, 45, 32, 6))
+    latch = (cell == 15) & (u >= 21) & (u < 26) & (abs(v - 64) < 9)
+    recess = np.maximum.reduce([
+        np.clip(1.78 - stud, 0, 1) * 0.82,
+        np.clip(1.12 - edge_seal, 0, 1) * 0.34,
+        latch.astype(float) * 0.76,
+    ])
+    height[liner] = (0.66 - recess * 0.23 + dust * 0.003)[liner]
     dy, dx = np.gradient(height)
     normals = np.stack([-dx * 3, -dy * 3, np.ones_like(dx)], axis=-1)
     normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
@@ -75,6 +89,13 @@ def coating():
     ao = 1 - groove * 0.65 - np.clip(1 - seam / 5, 0, 1) * 0.21
     roughness = 0.49 + wash * 0.047 + dust * 0.038 + groove * 0.24 - wear * 0.24
     metal = 0.18 + wear * 0.66 + groove * 0.23
+
+    ceramic = 0.82 + wash * 0.018 + dust * 0.014 - recess * 0.40
+    tint[liner] = ceramic[liner, None] * [0.96, 0.97, 1.0]
+    tint[latch & (abs(v - 64) < 5) & (u >= 23)] = [0.74, 0.66, 0.52]
+    ao[liner] = 1 - 0.52 * recess[liner]
+    roughness[liner] = 0.59 + wash[liner] * 0.025
+    metal[liner] = 0.09 + 0.42 * recess[liner]
 
     def pack(*planes):
         return (

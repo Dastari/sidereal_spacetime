@@ -137,10 +137,58 @@ test("rejects oversized transport before parsing and invalid style/build identit
 test("default SHA256 verifies payload without secure-context Web Crypto", async () => {
   const { createHash } = await import("node:crypto");
   const encoded = JSON.stringify(kit);
-  const actual = { ...descriptor, runtimeKitSha256: createHash("sha256").update(encoded).digest("hex") };
+  const actual = {
+    ...descriptor,
+    runtimeKitSha256: createHash("sha256").update(encoded).digest("hex"),
+  };
   vi.stubGlobal("crypto", undefined);
-  const registry = createReviewedWorkerRegistry({ catalog: [actual], fetch: async () => new Response(encoded) });
+  const registry = createReviewedWorkerRegistry({
+    catalog: [actual],
+    fetch: async () => new Response(encoded),
+  });
   try {
-    expect((await registry.register(actual)).assetKey).toContain(actual.runtimeKitSha256);
-  } finally { registry.dispose(); vi.unstubAllGlobals(); }
+    expect((await registry.register(actual)).assetKey).toContain(
+      actual.runtimeKitSha256,
+    );
+  } finally {
+    registry.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("release aborts in-flight asset fetch and skips digest/decode", async () => {
+  let fetchSignal: AbortSignal | undefined;
+  const digest = vi.fn(async () => descriptor.runtimeKitSha256);
+  const decode = vi.fn(() => kit);
+  const fetcher = vi.fn(
+    (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        fetchSignal = init?.signal ?? undefined;
+        fetchSignal?.addEventListener(
+          "abort",
+          () => reject(new Error("aborted")),
+          { once: true },
+        );
+      }),
+  );
+  const registry = createReviewedWorkerRegistry({
+    catalog: [descriptor],
+    fetch: fetcher as unknown as typeof fetch,
+    digest,
+    decode,
+  });
+  try {
+    const pending = registry.register(descriptor);
+    expect(fetchSignal).toBeDefined();
+    expect(fetchSignal!.aborted).toBe(false);
+    registry.release(`${descriptor.id}:${descriptor.runtimeKitSha256}`);
+    expect(fetchSignal!.aborted).toBe(true);
+    await expect(pending).rejects.toThrow("aborted");
+    expect(digest).not.toHaveBeenCalled();
+    expect(decode).not.toHaveBeenCalled();
+    expect(registry.stats().assets).toBe(0);
+    expect(registry.stats().registrations).toBe(0);
+  } finally {
+    registry.dispose();
+  }
 });

@@ -8,7 +8,7 @@
  * 3. Applies the pure deterministic mutation in `@sidereal/sim/ship-draft-ops`.
  * 4. Recompiles and re-validates full prefab construction invariants (multi-deck geometry,
  *    native floors, size-class immutability, roof-mount clearance, service pipes, furnishings,
- *    zero auto-decor fields).
+ *    and cosmetic per-room dressing choices).
  * 5. Increments draft revision and commits atomically.
  */
 import {

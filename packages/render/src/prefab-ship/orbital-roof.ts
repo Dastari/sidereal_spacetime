@@ -60,7 +60,7 @@ export function applyOrbitalRoof(
       .filter((t) => free.has(key(t.x, t.y)))
       .sort((a, b) => a.y - b.y || a.x - b.x);
     const place = (
-      kind: (typeof panels)[number],
+      kind: (typeof panels)[number] | "salvage" | "blower",
       x: number,
       y: number,
       w: number,
@@ -88,6 +88,12 @@ export function applyOrbitalRoof(
         ],
       });
     };
+    // Armoured service trunks key off the hull grid, never the order of the
+    // roster or the availability of neighbouring sockets. Engines keep clear.
+    const salvage =
+      doc.theme === "riftjack" &&
+      pieces.has("dorsal.salvage") &&
+      pieces.has("dorsal.blower");
     // Find unbroken longitudinal runs, keeping the ship centreline even
     // when the free cells are asymmetric around a fitting.
     const run = (
@@ -137,7 +143,19 @@ export function applyOrbitalRoof(
       run(y, 1, 2, (x, length) => {
         while (length > 0) {
           const span = Math.ceil(length / Math.ceil(length / 4));
-          place("rail", x, y, span, 1, y === maxY);
+          const bay = hash01(doc.id, "breakers", x, y);
+          place(
+            salvage && bay < 0.72
+              ? bay < 0.35
+                ? "salvage"
+                : "blower"
+              : "rail",
+            x,
+            y,
+            span,
+            1,
+            y === maxY,
+          );
           x += span;
           length -= span;
         }
@@ -164,7 +182,13 @@ export function applyOrbitalRoof(
           : field < (raider ? 0.48 : 0.32)
             ? "grille"
             : "armor";
-      place(finish, x, y, width, height, y >= spine);
+      const override =
+        salvage && hash01(doc.id, "refit", x, y) < 0.44
+          ? hash01(doc.id, "exposed", x, y) < 0.42
+            ? "salvage"
+            : "blower"
+          : finish;
+      place(override, x, y, width, height, y >= spine);
     }
   }
   if (additions.length)

@@ -167,7 +167,8 @@ export class SharedWorldStore {
   getTableSnapshot = <K extends SharedWorldTable>(
     table: K,
   ): SharedWorldSnapshot[K] => {
-    if (this.deferredFlush && this.depth === 0) this.flush();
+    // React reads this during render. Only the scheduled flush may publish
+    // a deferred batch and notify subscribers, never a table read.
     return this.snapshot[table];
   };
   /** Coalesce back-to-back live row mutations in the same JS turn into a single flush. */

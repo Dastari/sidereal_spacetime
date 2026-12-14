@@ -4,6 +4,8 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { EVA, prefabEvaModel, shipToWorld } from "@sidereal/sim/eva";
 import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
+  evaReserves,
+  evaStatusLabel,
   evaFacingFromAim,
   evaThrustFromKeys,
   evaBodiesForScene,
@@ -440,5 +442,36 @@ describe("door presentation does not depend on protective equipment", () => {
         aboard: logic.panels.find((p) => p.deviceId === "btn-lock-in")!.front,
       }),
     ).toMatchObject({ kind: "button", deviceId: "btn-lock-in" });
+  });
+});
+
+it("uses real suit capacities, relative speed and prioritises rescue in the compact HUD", () => {
+  const suit = { mode: "hold", helmetSealed: true, sealIntegrity: 1 };
+  expect(evaStatusLabel(body(), ship, 0n, suit)).toBe(
+    "EVA · Stabilised · 0.0 m/s",
+  );
+  expect(evaStatusLabel(body(), undefined, 0n, { ...suit, mode: "free" })).toBe(
+    "EVA · Free · 3.0 m/s",
+  );
+  expect(
+    evaStatusLabel(body(), ship, 0n, { ...suit, helmetSealed: false }),
+  ).toContain("Seal");
+  expect(evaStatusLabel(body({ stranded: true }), ship, 0n, suit)).toContain(
+    "Stranded",
+  );
+  expect(
+    evaStatusLabel(
+      body({ stranded: true, returnEndsMicros: 3100000n }),
+      ship,
+      1000000n,
+      suit,
+    ),
+  ).toBe("Rescue in 3 s");
+  expect(
+    evaReserves({ oxygenLitres: 29, powerJ: 62500, propellantKg: 0 }),
+  ).toEqual({
+    oxygenLitres: { current: 29, max: 100 },
+    batteryKJ: { current: 62.5, max: 180 },
+    propellantKg: { current: 0, max: 10 },
   });
 });

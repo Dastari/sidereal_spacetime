@@ -129,10 +129,14 @@ it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
   30000,
 );
 it("fails closed on changed manifest bytes before any native mesh request", async () => {
+  // A warm client reuses its verified manifest. Exercise a fresh client
+  // against the changed source, independent of any previous test order.
+  vi.resetModules();
+  const { createPrefabShipView: coldView } = await import("./ship-view");
   const requested = serveAssets(true),
     scene = makeScene();
   await expect(
-    createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+    coldView(scene, prefabById("fed.s.wren")!, {
       catalog: defaultPrefabComponentCatalog(),
       view: "flight",
     }),

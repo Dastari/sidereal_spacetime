@@ -26,3 +26,11 @@ test("catalog shrink and resize clamp the page while retaining valid destination
   });
   expect(destinationPagination(11, 740, 140, -1).page).toBe(0);
 });
+
+test("compact expansion uses the route space, keeping every page above the action bar", () => {
+  const page = destinationPagination(11, 246, 85, 1);
+  expect(page.compact).toBe(true);
+  expect(page.listTop).toBeLessThan(100);
+  expect(page.top + page.panelHeight).toBeLessThanOrEqual(246);
+  expect(page.start).toBe(page.rows);
+});

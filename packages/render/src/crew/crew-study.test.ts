@@ -186,6 +186,58 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
+  it("keeps the data pad mounted at its edge through LOD and palette changes", async () => {
+    const { scene, engine, crew } = await load();
+    let distance = 3;
+    const held = createVoxelHeldItem(scene, crew, {
+      instant: () => true,
+      distance: () => distance,
+      loadVisual: (s, parent, id, options) =>
+        createVoxelItemVisual(s, parent, id, {
+          ...options,
+          source: bytes(
+            CREW_STUDY.items["item.data_pad"].files[options!.lod!].file,
+          ),
+        }),
+    });
+    held.set("data-pad");
+    await vi.waitFor(() => expect(held.phase).toBe("held"));
+    const check = (emit: string) => {
+      const root = held.visual!.root;
+      expect(root.parent).toBe(crew.joints.get("prop.R"));
+      expect(root.position.length()).toBeCloseTo(1 / 32);
+      const q = root.rotationQuaternion!;
+      // The display (+Z) faces up and the far edge (-X) clears the hip.
+      expect(new Vector3(0, 0, 1).applyRotationQuaternion(q).y).toBeGreaterThan(
+        0.85,
+      );
+      expect(new Vector3(-1, 0, 0).applyRotationQuaternion(q).z).toBeLessThan(
+        -0.65,
+      );
+      const screen = root
+        .getChildMeshes()
+        .find((m) => m.material?.name === "slot:emit_a@orion")!
+        .material as PBRMaterial;
+      expect(
+        screen.emissiveColor.equalsWithEpsilon(
+          Color3.FromHexString(emit).toLinearSpace(),
+        ),
+      ).toBe(true);
+    };
+    check("#54e1ff");
+    crew.customize({ light: "#68eff3" });
+    held.step();
+    check("#68eff3");
+    distance = 25;
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    await vi.waitFor(() => expect(held.lod).toBe("lod1"));
+    check("#68eff3");
+    held.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
   it("uses every source holster frame and swaps a stowed owned item between pinned LODs without changing its pose", async () => {
     const { scene, engine, crew } = await load();
     for (const name of ["back", "belt", "hip.R", "hip.L"]) {
@@ -729,6 +781,70 @@ describe("immutable provisional crew study", () => {
     outfit.dispose();
     scene.dispose();
     engine.dispose();
+  });
+
+  it("repaints the latest facial choices, reusing one atlas and retaining action reactions", async () => {
+    const { scene, engine, crew } = await load();
+    const fetchFace = vi.fn(async (url: string) => new Response(urlBytes(url)));
+    vi.stubGlobal("fetch", fetchFace);
+    const onChange = vi.fn();
+    const compose = vi.spyOn(crew.face, "setComposer");
+    const outfit = createStudyCrewOutfit(scene, crew, { onChange });
+    try {
+      const look = {
+        hairStyle: "none",
+        bodyType: "female",
+        equippedComponents: {},
+      } as const;
+      outfit.apply(look);
+      outfit.apply({ ...look, expression: "happy", faceDetail: "scar" });
+      onChange.mockClear();
+      await settle(outfit);
+      expect(onChange).toHaveBeenCalled();
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      expect(compose).toHaveBeenCalledOnce();
+      const draw = compose.mock.calls[0][1];
+      const reaction = draw({ expression: "hurt" });
+      const resting = draw({ expression: "neutral" });
+      expect(resting).toEqual(draw({ expression: "happy" }));
+      expect(resting).not.toEqual(reaction);
+      outfit.apply({ ...look, expression: "grin", faceDetail: "scar" });
+      await settle(outfit);
+      const grin = compose.mock.calls[1][1];
+      expect(grin({ expression: "neutral" })).not.toEqual(resting);
+      expect(grin({ expression: "hurt" })).toEqual(reaction);
+      outfit.apply({ ...look, expression: "happy" });
+      await settle(outfit);
+      expect(compose.mock.calls[2][1]({ expression: "neutral" })).not.toEqual(
+        resting,
+      );
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      const attachedFace = (body: string) =>
+        crew.root
+          .getChildMeshes()
+          .find(
+            (mesh) =>
+              mesh.name.startsWith("GEO-crew-head-" + body) &&
+              mesh.material?.name.startsWith("crew.face"),
+          )!.material;
+      expect(compose.mock.calls[2][0]).toBe(attachedFace("female"));
+      outfit.apply({
+        ...look,
+        bodyType: "male",
+        faceVariant: "f_classic",
+        expression: "happy",
+      });
+      await settle(outfit);
+      expect(fetchFace).toHaveBeenCalledTimes(2);
+      expect(compose.mock.calls[3][0]).toBe(attachedFace("male"));
+      expect(compose.mock.calls[3][0]).not.toBe(compose.mock.calls[2][0]);
+    } finally {
+      vi.unstubAllGlobals();
+      compose.mockRestore();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
   });
 
   it("decodes straight-alpha source faces and preserves age/marks layer differences", async () => {

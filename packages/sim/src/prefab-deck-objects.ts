@@ -42,6 +42,7 @@ import {
   PILOT_APPROACH_OFFSET_M,
   deckApproachZones,
   deriveInterior,
+  mountOccupiedRects,
   placeMount,
   planRectsOverlap,
   prefabOrigin,
@@ -67,6 +68,11 @@ import {
 import type { DeckObstacle } from "./construction-collision";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { composedShipComponentCatalog } from "./component-catalogs";
+import {
+  readShipDraftFurnishing,
+  shipDraftFurnishingPolygonShip,
+  type ShipDraftFurnishing,
+} from "./ship-draft-ops";
 
 const TEXEL = 1 / 16;
 type Rect = [number, number, number, number];
@@ -436,25 +442,39 @@ export function prefabDeckBlockers(
     interior.station?.at ?? null,
     (x, y) => cellRoom.has(`${Math.floor(x)},${Math.floor(y)}`),
   );
+  const geoms = doc.volumes.map(volumeGeometry);
+  const mountsById = new Map(doc.mounts.map((m) => [m.id, m]));
   const out: PrefabDeckBlocker[] = [];
   for (const o of prefabShipObjects(doc, catalog)) {
     if (!o.blocks) continue;
-    let rect: Rect | null = [o.min[0], o.min[1], o.max[0], o.max[1]];
-    for (const z of zones) {
-      if (!rect) break;
-      rect = trimOutOf(rect, z.rect);
+    const mount =
+      o.kind === "component" && o.attach === "interior"
+        ? mountsById.get(o.sourceId)
+        : undefined;
+    const spec = mount ? catalog.get(mount.component) : undefined;
+    const rawRects: Rect[] =
+      mount && spec?.scuFootprint
+        ? mountOccupiedRects(placeMount(mount, spec, geoms, doc))
+        : [[o.min[0], o.min[1], o.max[0], o.max[1]]];
+    for (let i = 0; i < rawRects.length; i++) {
+      const base = rawRects[i];
+      let rect: Rect | null = [base[0], base[1], base[2], base[3]];
+      for (const z of zones) {
+        if (!rect) break;
+        rect = trimOutOf(rect, z.rect);
+      }
+      if (!rect) continue;
+      out.push({
+        objectId: rawRects.length > 1 ? `${o.id}:${i}` : o.id,
+        definitionId: o.componentId ?? o.designId ?? o.kind,
+        rect,
+        trimmed:
+          rect[0] !== base[0] ||
+          rect[1] !== base[1] ||
+          rect[2] !== base[2] ||
+          rect[3] !== base[3],
+      });
     }
-    if (!rect) continue;
-    out.push({
-      objectId: o.id,
-      definitionId: o.componentId ?? o.designId ?? o.kind,
-      rect,
-      trimmed:
-        rect[0] !== o.min[0] ||
-        rect[1] !== o.min[1] ||
-        rect[2] !== o.max[0] ||
-        rect[3] !== o.max[1],
-    });
   }
   return out;
 }
@@ -477,19 +497,49 @@ export function planRectToShip(
   ];
 }
 
+/**
+ * Exact ship-local walking obstacles for persisted `prefab.furnishings` (`ShipDraftFurnishing[]`)
+ * on a given deck. Separate from Wayfarer live `ship_furnishing_state` overrides (`FurnishingOverrides`).
+ */
+export function shipDraftFurnishingObstacles(
+  doc: ShipPrefabDocumentV1,
+  draftFurnishings: readonly ShipDraftFurnishing[] = [],
+  deck = 0,
+): DeckObstacle[] {
+  if (!draftFurnishings.length || isWayfarerGameplay(doc)) return [];
+  return draftFurnishings
+    .filter((f) => f.deckIndex === deck)
+    .sort((a, b) =>
+      a.placementId < b.placementId
+        ? -1
+        : a.placementId > b.placementId
+          ? 1
+          : 0,
+    )
+    .map((f) => ({
+      id: `prefab-furnishing:${f.placementId}`,
+      definitionId: f.objectId.slice(0, 128),
+      vertices: shipDraftFurnishingPolygonShip(doc, f),
+    }));
+}
+
 /** Ship-local walking obstacles for `compileDeckCollision` (definition = catalog/design id). */
 export function prefabDeckObstacles(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
   deck = 0,
+  draftFurnishings: readonly ShipDraftFurnishing[] = [],
 ): DeckObstacle[] {
   if (deck > 0) {
-    return prefabDeckBlockers(doc, catalog, deck).map((b) => ({
-      id: `prefab-${b.objectId}`,
-      definitionId: b.definitionId.slice(0, 128),
-      vertices: planRectToShip(doc, b.rect),
-    }));
+    return [
+      ...prefabDeckBlockers(doc, catalog, deck).map((b) => ({
+        id: `prefab-${b.objectId}`,
+        definitionId: b.definitionId.slice(0, 128),
+        vertices: planRectToShip(doc, b.rect),
+      })),
+      ...shipDraftFurnishingObstacles(doc, draftFurnishings, deck),
+    ];
   }
   if (isWayfarerGameplay(doc)) {
     const hullAccess = isWayfarerHullAccessProfile(doc);
@@ -625,14 +675,15 @@ export function prefabDeckObstacles(
         ]),
       });
     }
+  obstacles.push(...shipDraftFurnishingObstacles(doc, draftFurnishings, 0));
   return obstacles;
 }
 
 /**
  * Walking obstacles of a trusted prefab construction document (a source blueprint or a spawned,
  * UUID-remapped instance: object ids come from the embedded grammar, which remapping keeps).
- * Undefined for any non-prefab document. Launch prefabs are single-deck, so the obstacles belong
- * to the one playable deck.
+ * Undefined for any non-prefab document. Includes persisted `prefab.furnishings` exact footprints
+ * on the requested deck while keeping Wayfarer live `FurnishingOverrides` strictly separate.
  */
 export function prefabConstructionObstacles(
   document: {
@@ -643,17 +694,27 @@ export function prefabConstructionObstacles(
   deckId?: string,
 ): DeckObstacle[] | undefined {
   const binding = document.prefab as
-    { document?: unknown; catalog?: unknown } | undefined;
+    | { document?: unknown; catalog?: unknown; furnishings?: unknown }
+    | undefined;
   if (!binding || typeof binding !== "object") return undefined;
   const deckOrder =
     deckId && document.layout?.decks
       ? (document.layout.decks.find((d) => d.id === deckId)?.order ?? 0)
       : 0;
+  let draftFurnishings: ShipDraftFurnishing[] = [];
+  if (binding.furnishings !== undefined) {
+    if (!Array.isArray(binding.furnishings))
+      throw Error("Invalid prefab.furnishings array");
+    draftFurnishings = binding.furnishings.map((item, i) =>
+      readShipDraftFurnishing(item, `prefab.furnishings[${i}]`),
+    );
+  }
   return prefabDeckObstacles(
     readShipPrefab(binding.document),
     prefabComponentCatalogFor(String(binding.catalog)),
     furnishings,
     deckOrder,
+    draftFurnishings,
   );
 }
 

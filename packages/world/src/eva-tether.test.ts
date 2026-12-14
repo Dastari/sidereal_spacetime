@@ -1,0 +1,434 @@
+import { describe, expect, it, vi } from "vitest";
+import { Identity } from "spacetimedb";
+
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("./auth", () => ({
+  requireGame: () => {},
+  canConsume: () => true,
+}));
+vi.mock("./input-control", () => ({
+  consumeInputControl: () => true,
+}));
+vi.mock("./interactions", () => ({ leaveCouch: () => {} }));
+vi.mock("./construction-pilot-authority", () => ({
+  recoverConstructionPilotAuthority: () => {},
+  canConsumeConstructionPilot: () => false,
+}));
+vi.mock("./construction-doors", () => ({
+  constructionCollision: () => ({ stub: true }),
+}));
+vi.mock("./construction-standing-support", () => ({
+  createConstructionStandingSupport: () => () => 0.1875,
+}));
+vi.mock("@sidereal/sim/construction-collision", () => ({
+  canOccupyDeck: () => true,
+  withoutPenetratedObstacles: (frame: unknown) => frame,
+  sweepDeckCircle: (
+    _frame: unknown,
+    start: { position: [number, number] },
+    delta: [number, number],
+  ) => ({
+    position: [start.position[0] + delta[0], start.position[1] + delta[1]] as [
+      number,
+      number,
+    ],
+  }),
+}));
+
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { localToWorld, prefabEvaModel } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { shipPrefabBinding } from "./ship-logic";
+import {
+  attachEvaTether,
+  boardTetheredRescue,
+  detachEvaTether,
+  ownEvaTetherLinks,
+  setEvaTetherMode,
+  stepEvaTethers,
+  visibleEvaTetherLinks,
+} from "./eva-tether";
+
+function mockTable(
+  primary = "id",
+  indexes: Record<string, string | string[]> = {},
+) {
+  const rows: any[] = [];
+  const table: any = {
+    rows,
+    iter: () => rows.values(),
+    count: () => BigInt(rows.length),
+    insert: (r: any) => {
+      if (rows.some((x) => x[primary] === r[primary]))
+        throw Error(`duplicate ${primary}`);
+      rows.push(r);
+      return r;
+    },
+  };
+  table[primary] = {
+    find: (v: any) => rows.find((r) => r[primary] === v),
+    update: (r: any) => {
+      const i = rows.findIndex((x) => x[primary] === r[primary]);
+      if (i < 0) throw Error(`missing ${primary}`);
+      rows[i] = r;
+    },
+    delete: (v: any) => {
+      const i = rows.findIndex((x) => x[primary] === v);
+      if (i >= 0) rows.splice(i, 1);
+    },
+  };
+  for (const [name, col] of Object.entries(indexes)) {
+    const match = (r: any, v: any) => {
+      if (Array.isArray(col)) {
+        return col.every((c, idx) => String(r[c]) === String(v[idx]));
+      }
+      return (
+        r[col]?.isEqual?.(v) ||
+        r[col]?.toHexString?.() === v?.toHexString?.() ||
+        String(r[col]) === String(v)
+      );
+    };
+    table[name] = {
+      filter: (v: any) => rows.filter((r) => match(r, v)),
+      find: (v: any) => rows.find((r) => match(r, v)),
+    };
+  }
+  return table;
+}
+
+function makeFixture() {
+  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const catalog = defaultPrefabComponentCatalog();
+  const docJson = JSON.stringify(prefabConstructionDocument(wren, catalog));
+  const collar = prefabEvaModel(wren, catalog).entries.find((e) => e.airlock)!;
+
+  const alice = Identity.fromString("1".repeat(64));
+  const bob = Identity.fromString("2".repeat(64));
+  let serial = 0;
+
+  const db: any = {
+    character: mockTable("id", { by_owner: "owner" }),
+    characterVitals: mockTable("characterId"),
+    retiredIdentity: mockTable("source"),
+    lifecycleOutbox: mockTable("id"),
+    ship: mockTable("id", { by_owner: "owner" }),
+    input: mockTable("characterId"),
+    constructionInstance: mockTable("id", { by_owner: "owner" }),
+    constructionDeck: mockTable("id", { by_instance: "instanceId" }),
+    constructionFlightBinding: mockTable("shipId"),
+    constructionFlightDirty: mockTable("shipId"),
+    constructionLocation: mockTable("characterId", {
+      by_instance: "instanceId",
+    }),
+    constructionPassengerGrant: mockTable("id", { by_ship: "shipId" }),
+    constructionPassengerVisit: mockTable("characterId"),
+    gameShipAccess: mockTable("shipId", { by_ship: "shipId" }),
+    worldAdmission: mockTable("characterId", { by_owner: "owner" }),
+    shipWorldMotion: mockTable("shipId", { by_system: "systemId" }),
+    shipLogicState: mockTable("key", { by_ship: "shipId" }),
+    shipDockingLink: mockTable("id", {
+      collarAKey: "collarAKey",
+      collarBKey: "collarBKey",
+      by_ship_a: "shipAId",
+      by_ship_b: "shipBId",
+      by_system: "systemId",
+    }),
+    evaBody: mockTable("characterId", {
+      by_owner: "owner",
+      by_cell: ["systemId", "cellX", "cellY"],
+    }),
+    evaSuit: mockTable("characterId"),
+    evaAirlockCycle: mockTable("characterId"),
+    evaTetherLink: mockTable("id", {
+      by_owner: "sourceOwner",
+      by_target: ["targetKind", "targetId"],
+      by_system: "systemId",
+    }),
+    evaTetherReceipt: mockTable("key", { by_actor: "actorId" }),
+    objectLifecycle: mockTable("id"),
+    lifecycleEvent: mockTable("id"),
+    lifecycleCursor: mockTable("id"),
+    worldSystem: mockTable("id"),
+    authSession: mockTable("id", { by_owner: "owner" }),
+  };
+
+  db.worldSystem.insert({ id: "sys-sol" });
+  const shipPose = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+  const doorWorld = localToWorld(shipPose, {
+    x: collar.outside[0],
+    y: collar.outside[1],
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+  });
+
+  db.ship.insert({ id: "ship-a", owner: alice, name: "Wren", revision: 1n });
+  db.constructionInstance.insert({
+    id: "ship-a",
+    owner: alice,
+    workspaceId: "trusted-starter-templates",
+    blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
+    blueprintSha256: FED_WREN_PIN.blueprintSha256,
+    documentJson: docJson,
+    spawnX: 0,
+    spawnY: 0,
+    revision: 1n,
+  });
+  db.constructionDeck.insert({
+    id: "ship-a:deck-0",
+    instanceId: "ship-a",
+    sourceDeckId: "deck-0",
+  });
+  db.constructionFlightBinding.insert({
+    shipId: "ship-a",
+    owner: alice,
+    instanceId: "ship-a",
+    instanceRevision: 1n,
+    deckId: "ship-a:deck-0",
+    revision: 1n,
+  });
+  db.gameShipAccess.insert({
+    id: "access-a",
+    shipId: "ship-a",
+    instanceId: "ship-a",
+    deckId: "ship-a:deck-0",
+    characterId: "char-a",
+    owner: alice,
+    templateSha256: FED_WREN_PIN.blueprintSha256,
+    instanceRevision: 1n,
+    lifecycle: "active",
+    revoked: false,
+  });
+  db.shipWorldMotion.insert({
+    shipId: "ship-a",
+    systemId: "sys-sol",
+    cellX: 0n,
+    cellY: 0n,
+    ...shipPose,
+    serverTick: 1n,
+  });
+  const bindingA = shipPrefabBinding(db, "ship-a");
+  const doorDevA =
+    bindingA?.logic?.doors.find((d) => d.doorId === collar.id)?.deviceId ??
+    collar.id;
+  db.shipLogicState.insert({
+    key: `ship-a/${doorDevA}`,
+    shipId: "ship-a",
+    deviceId: doorDevA,
+    instanceRevision: 1n,
+    stateJson: JSON.stringify({
+      kind: "door",
+      open: true,
+      locked: false,
+      pendingClose: false,
+      pendingLock: false,
+      retryMicros: 0,
+    }),
+  });
+
+  const addEvaActor = (
+    id: string,
+    owner: Identity,
+    x: number,
+    y: number,
+    shipId: string,
+  ) => {
+    const cell = spatialCell({ x, y });
+    db.character.insert({
+      id,
+      owner,
+      name: id,
+      shipId,
+      localX: 0,
+      localY: 0,
+      connected: true,
+      sprinting: false,
+    });
+    db.authSession.insert({ id: `sess-${id}`, owner, game: true });
+    db.worldAdmission.insert({
+      characterId: id,
+      owner,
+      systemId: "sys-sol",
+      shipId,
+      revision: 1n,
+    });
+    db.evaBody.insert({
+      characterId: id,
+      owner,
+      systemId: "sys-sol",
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      phase: "free",
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      anchorShipId: "",
+      localX: 0,
+      localY: 0,
+      localHeading: 0,
+      refShipId: "",
+      refVx: 0,
+      refVy: 0,
+      forward: 0,
+      strafe: 0,
+      turn: 0,
+      walking: false,
+      exitShipId: shipId,
+      visitId: `visit-${id}`,
+      deckId: "ship-a:deck-0",
+      returnEndsMicros: 0n,
+      serverTick: 1n,
+      revision: 1n,
+    });
+    db.evaSuit.insert({
+      characterId: id,
+      owner,
+      mode: "hold",
+      facing: 0,
+      facingActive: false,
+      omega: 0,
+      massKg: 100,
+      revision: 1n,
+      oxygenLitres: 10,
+      powerJ: 50_000,
+      propellantKg: 0,
+      helmetSealed: true,
+      sealIntegrity: 1,
+      maglockRequested: true,
+      lastExposureMicros: 0n,
+    });
+    db.input.insert({
+      characterId: id,
+      throttle: 0,
+      turn: 0,
+      dx: 0,
+      dy: 0,
+      sprint: false,
+      updatedMicros: 1_000_000n,
+    });
+  };
+
+  // Alice (rescuer) floats 1.5 m outside open door; Bob (zero-propellant target) floats 6 m away.
+  addEvaActor("char-a", alice, doorWorld.x + 1.5, doorWorld.y, "ship-a");
+  addEvaActor("char-b", bob, doorWorld.x + 7.5, doorWorld.y, "ship-a");
+
+  const makeCtx = (sender: Identity, now = 1_000_000n): any => ({
+    db,
+    sender,
+    timestamp: { microsSinceUnixEpoch: now },
+    newUuidV4: () => ({ toString: () => `uuid-${++serial}` }),
+  });
+
+  return { db, alice, bob, collar, doorWorld, makeCtx };
+}
+
+describe("eva-tether authority & incapacitated crew rescue", () => {
+  it("attaches, reels in a zero-propellant spacewalker, boards them through an open airlock, and clears tethers", () => {
+    const f = makeFixture();
+    const ctxA = f.makeCtx(f.alice);
+    const ctxB = f.makeCtx(f.bob);
+
+    attachEvaTether(ctxA, {
+      targetKind: "eva_body",
+      targetId: "char-b",
+      maxLengthM: 15,
+      mode: "tow",
+      operationId: "tether-1",
+    });
+    // Replay idempotency keeps revision at 1.
+    attachEvaTether(ctxA, {
+      targetKind: "eva_body",
+      targetId: "char-b",
+      maxLengthM: 15,
+      mode: "tow",
+      operationId: "tether-1",
+    });
+    expect(ownEvaTetherLinks(ctxA)).toHaveLength(1);
+    expect(ownEvaTetherLinks(ctxB)).toHaveLength(1);
+    expect(visibleEvaTetherLinks(ctxA)).toHaveLength(1);
+
+    // Switch mode to reel_in with CAS revision 1.
+    setEvaTetherMode(ctxA, {
+      mode: "reel_in",
+      expectedRevision: 1n,
+      operationId: "tether-mode-1",
+    });
+    expect(f.db.evaTetherLink.id.find("char-a").mode).toBe("reel_in");
+
+    // Step 40 ticks so Bob is reeled within rescueBoardRangeM (6 m) of the open airlock door.
+    const startDist = Math.hypot(
+      f.db.evaBody.characterId.find("char-b").x - f.doorWorld.x,
+      f.db.evaBody.characterId.find("char-b").y - f.doorWorld.y,
+    );
+    for (let i = 0; i < 40; i++) {
+      stepEvaTethers(ctxA);
+    }
+    const endDist = Math.hypot(
+      f.db.evaBody.characterId.find("char-b").x - f.doorWorld.x,
+      f.db.evaBody.characterId.find("char-b").y - f.doorWorld.y,
+    );
+    expect(endDist).toBeLessThan(startDist);
+    expect(endDist).toBeLessThan(6);
+
+    // Pull Bob aboard ship-a via open airlock door!
+    boardTetheredRescue(ctxA, {
+      targetCharacterId: "char-b",
+      shipId: "ship-a",
+      operationId: "rescue-1",
+    });
+    expect(f.db.evaBody.characterId.find("char-b")).toBeUndefined();
+    expect(
+      f.db.constructionLocation.characterId.find("char-b")?.instanceId,
+    ).toBe("ship-a");
+    expect(
+      f.db.evaSuit.characterId.find("char-b").oxygenLitres,
+    ).toBeGreaterThanOrEqual(25);
+    expect(f.db.evaTetherLink.rows).toHaveLength(0);
+  });
+
+  it("supports ship_anchor tethering and allows either participant to detach with CAS", () => {
+    const f = makeFixture();
+    const ctxA = f.makeCtx(f.alice);
+    const ctxB = f.makeCtx(f.bob);
+
+    attachEvaTether(ctxA, {
+      targetKind: "ship_anchor",
+      targetId: "ship-a",
+      maxLengthM: 12,
+      mode: "reel_in",
+      operationId: "tether-ship-1",
+    });
+    stepEvaTethers(ctxA);
+    expect(f.db.evaTetherLink.id.find("char-a")).toBeDefined();
+
+    // Non-participant Bob cannot detach Alice's ship-anchor tether.
+    expect(() =>
+      detachEvaTether(ctxB, {
+        linkId: "char-a",
+        expectedRevision: 1n,
+        operationId: "detach-unauth",
+      }),
+    ).toThrow(/participants/);
+
+    detachEvaTether(ctxA, {
+      linkId: "char-a",
+      expectedRevision: 1n,
+      operationId: "detach-1",
+    });
+    expect(f.db.evaTetherLink.rows).toHaveLength(0);
+  });
+});

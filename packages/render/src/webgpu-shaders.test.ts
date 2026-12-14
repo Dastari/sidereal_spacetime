@@ -30,6 +30,7 @@ import {
 } from "./webgpu-shader-harness";
 import { material as environmentMaterial } from "./environment/index";
 import * as environmentShaders from "./environment/shaders";
+import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
 import { createGraphicsSettings } from "./graphics-settings";
@@ -119,6 +120,24 @@ function surface(): SurfaceGeometry {
 }
 
 describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () => {
+  it("compiles the shared animated cabin glass and printed signs", async () => {
+    const scene = sceneWithCamera();
+    const glass = new StandardMaterial("instrument", scene, true);
+    glass.disableLighting = true;
+    new InstrumentMotion(glass);
+    const mesh = CreateBox("glass", {}, scene);
+    mesh.material = glass;
+    mesh.setVerticesData(
+      "instrumentFace",
+      new Float32Array(mesh.getTotalVertices() * 4),
+      false,
+      4,
+    );
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "Orbital display batch");
+    expect(glsl).toBeGreaterThanOrEqual(2);
+    scene.dispose();
+  });
   it("detects the sampler-parameter failure that broke WebGPU (control)", async () => {
     const scene = sceneWithCamera();
     environmentMaterial(

@@ -1,21 +1,23 @@
+import { routePaint } from "./orbital-route-paint";
+import { applyOrbitalPortals } from "./orbital-portals";
+import { orbitalPrints } from "./orbital-print";
+import { attachPrints } from "./orbital-print-art";
+import { orbitalBatchRegions } from "./orbital-batch";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import {
+  PROP_BASE,
+  templateAssets,
+  templateBytes,
+} from "./authored-template-assets";
 import {
   AUTHORED_TEMPLATE_KIT_BASE,
   AUTHORED_TEMPLATE_KIT_REVISION,
-  AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256,
-  readAuthoredTemplateKit,
 } from "@sidereal/content/authored-template-kit";
-import {
-  WAYFARER_AUTHORED_STUDY_PINS,
-  readWayfarerAuthoredStudy,
-  type AuthoredStudyPiece,
-} from "@sidereal/content/wayfarer-authored-study";
+import { type AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
@@ -26,11 +28,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
-import {
-  createAuthoredAssetLighting,
-  readAuthoredAssetLighting,
-  type AuthoredAssetLighting,
-} from "../authored-asset-lighting";
+import { createAuthoredAssetLighting } from "../authored-asset-lighting";
 import {
   loadAuthoredStudy,
   authoredThemeSlot,
@@ -50,34 +48,19 @@ import {
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
 import { componentMatrix } from "./frames";
-import { orbitalExhaust } from "./orbital-exhaust";
+import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { applyOrbitalBelt } from "./orbital-belt";
 import { applyOrbitalRoof } from "./orbital-roof";
 import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
-import { orbitalServices } from "./orbital-services";
-import { orbitalDressing } from "./orbital-dressing";
-import { orbitalSurface, panelUV } from "./orbital-surface";
+import { installedFurnishings } from "./installed-furnishings";
+import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
+import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
+import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
+import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
-
-const PROP_BASE = "/assets/ship-study/wayfarer-authored-r001/";
-const LIGHT_URL =
-  "/assets/ship-study/wayfarer-object-lighting-r002/descriptor.json";
-const LIGHT_PIN =
-  "58e7ab323edbadc488dcbc707e40a431249011bebf59ecfe205df1359540a017";
-async function bytes(url: string, pin?: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw Error(`Authored template asset unavailable: ${url}`);
-  const result = new Uint8Array(await response.arrayBuffer());
-  if (pin && bytesToHex(sha256(result)) !== pin)
-    throw Error(`Changed authored template source: ${url}`);
-  return result;
-}
-async function json(url: string, pin?: string): Promise<unknown> {
-  return JSON.parse(new TextDecoder().decode(await bytes(url, pin)));
-}
 
 /** Native authored surfaces shared by live prefab ships and the editable Shipyard renderer. */
 export async function buildAuthoredTemplateView(
@@ -91,51 +74,62 @@ export async function buildAuthoredTemplateView(
     theme: ShipThemeId;
     standinComponents?: boolean;
     localTemplate?: import("./ship-view").LocalTemplate;
+    installations?: import("./ship-view").DeckInstallations;
   },
 ) {
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
   const review = options.localTemplate;
-  const rake = review?.level && !review.above ? bridgeRake(doc) : undefined;
+  const decor = resolveOrbitalDecor(doc, review);
+  const rake =
+    review && !review.above && !review.covered
+      ? bridgeRake(doc, !review.level)
+      : undefined;
   if (review) {
+    if (!review.services && !doc.authoredGameplay)
+      applyOrbitalPortals(plan, dressed, review.pieces);
     applyOrbitalBow(doc, plan, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
   }
-  const [kit, props, propLighting] = await Promise.all([
-    json(
-      AUTHORED_TEMPLATE_KIT_BASE + "manifest.json",
-      AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256,
-    ).then(readAuthoredTemplateKit),
-    Promise.all([
-      json(
-        PROP_BASE + "manifest.json",
-        WAYFARER_AUTHORED_STUDY_PINS.manifestSha256,
-      ),
-      json(
-        PROP_BASE + "layout.json",
-        WAYFARER_AUTHORED_STUDY_PINS.layoutSha256,
-      ),
-      json(PROP_BASE + "descriptor.json"),
-    ]).then((args) => readWayfarerAuthoredStudy(args[0], args[1], args[2])),
-    json(LIGHT_URL, LIGHT_PIN).then(readAuthoredAssetLighting),
-  ]);
+  const { kit, props, lighting } = await templateAssets();
   const propMap = new Map(
     props.pieces.map((p) => [
       p.id,
       { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
     ]),
   );
+  const infusion = review?.pieces.get("medical.infusion");
+  if (infusion)
+    propMap.set("medical.infusion", {
+      id: "medical.infusion",
+      file: "medical.infusion.glb",
+      frame: "piece-local",
+      boundsMin: [-0.425, 0, 0],
+      boundsMax: [0.425, 0.194, 0.451],
+      triangles: infusion.triangles,
+      sha256: infusion.sha256,
+      materials: [],
+    });
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
-    : authoredTemplatePropulsion(dressed, propMap, options.catalog);
+    : authoredTemplatePropulsion(
+        dressed,
+        propMap,
+        options.catalog,
+        review?.services ? undefined : review?.pieces,
+        options.exteriorOnly,
+      );
   let replacedReactorObjects = false;
   const objectRows =
     options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
-          ...authoredTemplateObjects(dressed, propMap),
-          ...authoredTemplateComponents(dressed, propMap, !!review),
+          ...authoredTemplateObjects(dressed, propMap, !!review),
+          ...authoredTemplateComponents(dressed, propMap, !!review).filter(
+            (row) =>
+              !propulsion.replacedMounts.has(row.object.slice("mount:".length)),
+          ),
         ];
   if (
     review &&
@@ -193,9 +187,33 @@ export async function buildAuthoredTemplateView(
       }
     }
   }
+  const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  const fittings = options.installations?.furnishings;
+  let occupied = dressed;
   if (
+    fittings?.length &&
+    !doc.authoredGameplay &&
     !review?.services &&
-    review?.decor &&
+    !options.exteriorOnly &&
+    !options.standinComponents
+  ) {
+    const { rows, reservations } = installedFurnishings(
+      doc,
+      fittings,
+      propMap,
+      level,
+    );
+    if (doc.decks.length > 1)
+      for (const { index } of doc.decks)
+        if (index !== level)
+          objectRows.push(
+            ...installedFurnishings(doc, fittings, propMap, index).rows,
+          );
+    objectRows.push(...rows);
+    occupied = { ...dressed, objects: [...dressed.objects, ...reservations] };
+  }
+  if (
+    decor &&
     !options.exteriorOnly &&
     !options.standinComponents &&
     plan.interiors[0]
@@ -203,10 +221,11 @@ export async function buildAuthoredTemplateView(
     objectRows.push(
       ...orbitalDressing(
         doc,
-        dressed,
+        occupied,
         plan.interiors[0],
         propMap,
-        review.decor,
+        decor.seed,
+        decor.placement,
       ),
     );
   }
@@ -257,27 +276,37 @@ export async function buildAuthoredTemplateView(
         row.role !== "beam" &&
         row.role !== "post",
     );
+    const routes = options.installations?.servicePipes;
     objectRows.push(
-      ...orbitalServices(
-        doc,
-        dressed,
-        plan.interiors[0],
-        review.stair?.upper ? review.stair.at : undefined,
-        review.serviceEdits,
-      ),
+      ...(routes !== undefined
+        ? orbitalServiceRoutes(doc, routes, review.pieces, level)
+        : orbitalServices(
+            doc,
+            dressed,
+            plan.interiors[0],
+            review.stair?.upper ? review.stair.at : undefined,
+            review.serviceEdits,
+          )),
     );
   }
   const source = new Map<string, AuthoredStudyPiece & { base: string }>([
     ...kit.pieces.map(
       (p) => [p.id, { ...p, base: AUTHORED_TEMPLATE_KIT_BASE }] as const,
     ),
-    ...props.pieces.map((p) => [p.id, { ...p, base: PROP_BASE }] as const),
+    ...Array.from(
+      propMap.values(),
+      (p) => [p.id, { ...p, base: PROP_BASE }] as const,
+    ),
     ...propulsion.pieces.map((p) => [p.id, p] as const),
   ]);
   // Only replace known structural sources. Keep the same frames, clipping, roles and
   // placement plan. importAuthoredSource checks the bytes against the replacement pin.
   const local = new Map<string, Uint8Array>();
-  for (const piece of [...kit.pieces, ...props.pieces]) {
+  for (const { id } of propulsion.pieces) {
+    const replacement = review?.pieces.get(id);
+    if (replacement) local.set(id, replacement.bytes);
+  }
+  for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = options.localTemplate?.pieces.get(piece.id);
     if (!replacement) continue;
     source.set(piece.id, {
@@ -307,20 +336,25 @@ export async function buildAuthoredTemplateView(
                 [0, 0, 0],
                 [1, 1, 0.16],
               ]
-            : id === "access.stair"
+            : id === "access.passage" || id === "access.seal"
               ? [
                   [0, 0, 0],
-                  [4.01, 2, 3.7],
+                  [2, 0.375, 1.5625],
                 ]
-              : id.startsWith("marking.")
+              : id === "access.stair"
                 ? [
                     [0, 0, 0],
-                    [1, 0.15, 0.004],
+                    [4.01, 2, 3.7],
                   ]
-                : [
-                    [0, -0.25, 0],
-                    [1, 0.43, 1],
-                  ];
+                : id.startsWith("marking.")
+                  ? [
+                      [0, 0, 0],
+                      [1, 0.15, 0.004],
+                    ]
+                  : [
+                      [0, -0.25, 0],
+                      [1, 0.43, 1],
+                    ];
       source.set(id, {
         id,
         file: id + ".glb",
@@ -339,21 +373,20 @@ export async function buildAuthoredTemplateView(
     : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
-  const lighting = new Map<string, AuthoredAssetLighting>(propLighting);
-  if (kit.lighting)
-    for (const [pin, asset] of readAuthoredAssetLighting(kit.lighting))
-      lighting.set(pin, asset);
   const banks: {
     tag: "deck" | "flight";
     parent: TransformNode;
     loaded: Awaited<ReturnType<typeof loadAuthoredStudy>>;
     lights: ReturnType<typeof createAuthoredAssetLighting>;
+    prints?: ReturnType<typeof attachPrints>;
     stop?: () => void;
   }[] = [];
+  let jacket: PBRMaterial | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    jacket?.dispose();
     for (const b of banks) {
       b.stop?.();
       b.lights.dispose();
@@ -394,7 +427,7 @@ export async function buildAuthoredTemplateView(
             const data = local.get(p.id);
             if (data) return Promise.resolve(data);
             const s = source.get(p.id)!;
-            return bytes(s.base + p.file, p.sha256);
+            return templateBytes(s.base + p.file);
           },
           {
             // Remote exteriors have no local-light receivers. Keeping cabin
@@ -403,22 +436,31 @@ export async function buildAuthoredTemplateView(
             // stay intact; blended surfaces keep the loader's depth sorting.
             batchRegions: options.exteriorOnly
               ? undefined
-              : new Map(
-                  instances.map((r) => [r.object, `${r.role}:${r.region}`]),
-                ),
+              : review
+                ? orbitalBatchRegions(
+                    instances,
+                    local,
+                    (id) =>
+                      !!lighting.get(source.get(id)!.sha256)?.sockets.length,
+                  )
+                : new Map(
+                    instances.map((r) => [r.object, `${r.role}:${r.region}`]),
+                  ),
             assetLighting: lighting,
             themed: true,
             reuseSources: true,
             parent,
-            transformGeometry: (row, geometry, transform) => {
+            transformGeometry: (row, geometry, transform, materialName) => {
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,
-                  // Use the plain centre of atlas cell zero for small service
-                  // fittings. A hull-sized vent stamp obscures the cable colours.
-                  uvs: /^(utility|reactor|prop)\./.test(row.piece)
-                    ? geometry.uvs.map((v) => 0.0625 + v * 0.125)
-                    : panelUV(geometry.uvs, row.matrix),
+                  uvs: coatingUV(
+                    row.piece,
+                    materialName,
+                    geometry.uvs,
+                    geometry.positions,
+                    row.matrix,
+                  ),
                 };
               }
               const modifier = byObject.get(row.object);
@@ -461,7 +503,26 @@ export async function buildAuthoredTemplateView(
               (range: { piece: string }) => local.has(range.piece),
             )
           ) {
-            finish(mesh, mesh.material);
+            finish(mesh, mesh.material, tag);
+          }
+          if (review?.services && options.installations?.servicePipes?.length) {
+            const indices = mesh.getIndices();
+            const colours =
+              indices &&
+              routePaint(
+                mesh.metadata.authoredStudy.placementRanges,
+                indices,
+                mesh.getTotalVertices(),
+              );
+            if (colours) {
+              if (!jacket) {
+                jacket = new PBRMaterial("Service insulation", scene);
+                jacket.metallic = 0.12;
+                jacket.roughness = 0.37;
+              }
+              mesh.setVerticesData("color", colours);
+              mesh.material = jacket;
+            }
           }
           mesh.isPickable = false;
           mesh.metadata.roleRanges =
@@ -581,8 +642,25 @@ export async function buildAuthoredTemplateView(
                 },
               ];
             });
+        const prints =
+          review && !review.services && !options.standinComponents
+            ? attachPrints(
+                parent,
+                orbitalPrints(
+                  doc,
+                  plan,
+                  tag,
+                  decor?.seed,
+                  objectRows,
+                  dressed.components,
+                ),
+                origin,
+                doc,
+                review,
+              )
+            : undefined;
         const lights = createAuthoredAssetLighting(scene, parent, sockets);
-        if (review && !review.services)
+        if (review && !review.services && !review.gameplay)
           orbitalExhaust(
             parent,
             doc,
@@ -591,16 +669,18 @@ export async function buildAuthoredTemplateView(
             tag,
             review.playback,
           );
-        const motion =
-          review &&
-          machineryMotion(loaded.meshes, review.playback ?? playback());
+        const controls = review?.playback ?? playback();
+        const motion = review && machineryMotion(loaded.meshes, controls);
         const observer =
-          motion &&
+          (motion || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
-            if (parent.isEnabled())
-              motion(scene.getEngine().getDeltaTime() / 1000);
+            if (!parent.isEnabled()) return;
+            const dt = scene.getEngine().getDeltaTime() / 1000;
+            motion?.(dt);
+            prints?.motion?.advance(dt, controls);
           });
         banks.push({
+          prints,
           tag,
           parent,
           loaded,
@@ -617,14 +697,47 @@ export async function buildAuthoredTemplateView(
         throw error;
       }
     }
+    let footings: ReturnType<typeof bakeOrbitalDeckLighting> = [];
+    let bakedTheme: ShipThemeId | undefined;
     const applyTheme = (theme: ShipThemeId) => {
+      if (review && !review.services && theme !== bakedTheme) {
+        const deck = banks.find((b) => b.tag === "deck");
+        if (deck) footings = bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
+        bakedTheme = theme;
+      }
+      for (const b of banks) b.prints?.paint(theme);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
           if (!(material instanceof PBRMaterial)) continue;
-          if (finish && material.name === "glass_canopy") {
+          if (
+            finish &&
+            material.name === "glass_canopy" &&
+            !material.emissiveTexture
+          ) {
             material.emissiveColor.set(0.01, 0.06, 0.18);
             material.albedoColor.set(0.018, 0.088, 0.23);
+          }
+          if (review) {
+            const dye = berthDye(
+              material.name,
+              SHIP_THEMES[theme].slots.emit_a.colour,
+            );
+            if (dye) {
+              const mapping =
+                review.paintMapping?.get(material.name) ??
+                review.paintMapping?.get("fabric_blue");
+              const colour =
+                mapping === "original"
+                  ? kit.palette[material.name].colour
+                  : mapping
+                    ? (review.colours[theme]?.[mapping] ??
+                      SHIP_THEMES[theme].slots[mapping].colour)
+                    : dye;
+              material.albedoColor = Color3.FromArray(colour);
+              material.roughness = 0.88;
+              material.metallic = 0;
+            }
           }
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {
@@ -647,13 +760,20 @@ export async function buildAuthoredTemplateView(
     applyTheme(options.theme);
     return {
       plan,
+      footings,
+      mapExhaust: mountExhaust(doc, options.catalog, propulsion),
       replacedMounts: propulsion.replacedMounts,
       replacedReactorObjects,
       nativeComponentCount:
         propulsion.replacedMounts.size +
         (options.exteriorOnly || options.standinComponents || review?.services
           ? 0
-          : authoredTemplateComponents(dressed, propMap).length),
+          : authoredTemplateComponents(dressed, propMap).filter(
+              (row) =>
+                !propulsion.replacedMounts.has(
+                  row.object.slice("mount:".length),
+                ),
+            ).length),
       revision: local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
       dispose,

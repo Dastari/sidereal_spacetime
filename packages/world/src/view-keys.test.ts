@@ -54,6 +54,14 @@ import { crewPresentationProjection } from "./crew-presentation";
 import { shipCargoContainerProjection } from "./cargo-containers-tables";
 import { shipAtmosphereProjection } from "./compartment-pressure-tables";
 import { voxelDamageProjection } from "./ship-voxel-damage";
+import {
+  ownTractorBeamLinkProjection,
+  visibleTractorBeamLinkProjection,
+} from "./tractor-beam-tables";
+import {
+  visibleSalvageContainerProjection,
+  visibleSalvageItemProjection,
+} from "./salvage-tables";
 import { shipMountSlotProjection } from "./ship-mounts-tables";
 import {
   shipServiceFeedthroughProjection,
@@ -94,6 +102,10 @@ const projections = [
   [shipCargoContainerProjection, "id"],
   [shipAtmosphereProjection, "id"],
   [voxelDamageProjection, "id"],
+  [ownTractorBeamLinkProjection, "characterId"],
+  [visibleTractorBeamLinkProjection, "characterId"],
+  [visibleSalvageContainerProjection, "id"],
+  [visibleSalvageItemProjection, "id"],
   [shipMountSlotProjection, "key"],
   [shipServiceRouteProjection, "key"],
   [shipServiceFeedthroughProjection, "key"],

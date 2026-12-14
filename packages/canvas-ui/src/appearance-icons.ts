@@ -374,6 +374,19 @@ export function drawAppearanceIcon(ui: CanvasUI, rect: Rect, kind: string) {
       // The open central gap identifies a pair of shoulder caps, not a torso.
       break;
 
+    case "back":
+      pane(-12, -18, 24, 28, armor.panel, 4);
+      pane(-7, -12, 14, 18, armor.joint);
+      pane(-4, -9, 8, 6, armor.cyan, 1);
+      pane(-4, 0, 8, 3, armor.shadow, 1);
+      mirrored(() => {
+        pane(-20, -13, 11, 26, armor.gold, 3);
+        pane(-20, -10, 11, 6, armor.glass, 1);
+        pane(-21, 9, 13, 8, armor.edge);
+        pane(-19, 14, 9, 4, armor.cyan, 1);
+      });
+      break;
+    case "uniform":
     case "chest":
     case "chestarmor":
     case "torso":

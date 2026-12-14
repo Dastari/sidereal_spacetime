@@ -1,11 +1,13 @@
 import {
   SCOPED_INVENTORY_LIMITS,
   checkScopedInventoryRootAccess,
+  planScopedCargoEquip,
   planScopedInventoryTransfer,
   type InventoryActorAccess,
   type InventoryRootScope,
   type ScopedCharacterInventory,
   type ScopedContainer,
+  type ScopedEquipRequest,
   type ScopedInventoryRejection,
   type ScopedItem,
   type ScopedTransferRequest,
@@ -348,6 +350,106 @@ export function transferScopedCargo(
   if (plan.clearCombatAim) repo.clearAim(access.actorId);
   repo.insertReceipt(plan.receipt);
   return { ok: true, replay: false, receipt: plan.receipt };
+}
+
+export type CargoEquipResult =
+  | ScopedInventoryRejection
+  | {
+      ok: true;
+      replay: boolean;
+      receipt: TransferReceipt;
+      equippedSlot: string;
+    };
+
+/**
+ * Atomic single-transaction equip/swap from a reachable ship/instance cargo container
+ * directly into the actor's equipment slot. Rejects impossible swaps with zero writes.
+ */
+export function equipScopedCargo(
+  repo: CargoRepository,
+  request: ScopedEquipRequest,
+): CargoEquipResult {
+  const access = resolveCargoAccess(repo);
+  if ("ok" in access) return access;
+  const character = repo.characterInventory(access.actorId);
+  if (!character || character.characterId !== access.actorId)
+    return reject("invalid-state", "Character inventory unavailable");
+  const sourceRoot = repo.rootForContainer(request.sourceContainerId);
+  const pocketsRoot = repo.rootForContainer(character.pocketsId);
+  if (!sourceRoot || !pocketsRoot)
+    return reject("missing-container", "Container unavailable");
+  const roots = new Set<string>([pocketsRoot, sourceRoot]);
+  const containers: ScopedContainer[] = [],
+    items: ScopedItem[] = [];
+  for (const root of roots) {
+    const cs = collect(
+      repo.containersForRoot(root),
+      SCOPED_INVENTORY_LIMITS.containers - containers.length,
+    );
+    const its = collect(
+      repo.itemsForRoot(root),
+      SCOPED_INVENTORY_LIMITS.items - items.length,
+    );
+    if (!cs || !its)
+      return reject("budget", "Complete inventory tree exceeds work budget");
+    const rootRow = cs.find((c) => c.id === root && !c.parentItemId && c.scope);
+    if (!rootRow)
+      return reject("invalid-state", "Root membership is inconsistent");
+    if (
+      rootRow.scope!.kind === "instance" &&
+      !qualifyCargoAccessPoint(
+        rootRow.scope! as Extract<InventoryRootScope, { kind: "instance" }>,
+        access.geometry!,
+      )
+    )
+      return reject(
+        "geometry-stale",
+        "Container approach point is not qualified free floor",
+      );
+    containers.push(...cs);
+    items.push(...its);
+  }
+  const receipt = repo.receipt(access.actorId, request.operationId);
+  const plan = planScopedCargoEquip(
+    { character, containers, items, receipts: receipt ? [receipt] : [] },
+    request,
+    access,
+    repo.definitions,
+    repo.liquidDensity,
+  );
+  if (!plan.ok) return plan;
+  if (plan.replay)
+    return { ok: true, replay: true, receipt: plan.receipt, equippedSlot: "" };
+  for (const row of plan.itemUpdates) repo.writeItem(row);
+  for (const row of plan.containerUpdates) repo.writeContainer(row);
+  if (plan.characterUpdate) repo.writeCharacter(plan.characterUpdate);
+  if (plan.equippedItemIds.length || plan.equippedContainerIds.length)
+    repo.writeRootMembership(
+      plan.equippedItemIds,
+      plan.equippedContainerIds,
+      pocketsRoot,
+      plan.characterRoot,
+    );
+  if (
+    plan.displacedToSourceItemIds.length ||
+    plan.displacedToSourceContainerIds.length
+  )
+    repo.writeRootMembership(
+      plan.displacedToSourceItemIds,
+      plan.displacedToSourceContainerIds,
+      sourceRoot,
+      plan.sourceRoot,
+    );
+  if (plan.clearHotbarItemIds.length)
+    repo.clearHotbar(access.actorId, plan.clearHotbarItemIds);
+  if (plan.clearCombatAim) repo.clearAim(access.actorId);
+  repo.insertReceipt(plan.receipt);
+  return {
+    ok: true,
+    replay: false,
+    receipt: plan.receipt,
+    equippedSlot: plan.equippedSlot,
+  };
 }
 
 /** Minimal keyed projections, deliberately excluding root owner/visit/grants,
