@@ -31,7 +31,20 @@ test("the shared native controls select one steering style, preserve bounds and 
   let style: SteeringStyle = "cursor";
   const change = vi.fn((next: SteeringStyle) => (style = next));
   const rect = { x: 20, y: 20, w: 240, h: 180 };
+  const textSpy = vi.spyOn(ui, "text");
+  const paragraphSpy = vi.spyOn(ui, "paragraph");
   drawSteeringControls(ui, rect, style, change);
+  expect(textSpy).toHaveBeenCalledWith(
+    "EVA steering",
+    rect.x,
+    rect.y,
+    18,
+    expect.any(String),
+    rect.w,
+  );
+  expect(paragraphSpy.mock.calls[0]?.[0]).toContain(
+    "Ship helm uses W/S thrust and A/D turn.",
+  );
   expect(ui.hits.map((h) => h.id)).toEqual([
     "steering-cursor",
     "steering-keyboard",
