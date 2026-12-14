@@ -38,7 +38,7 @@ WIPED_SHIP_TABLES = [
     'construction_interaction_binding', 'interaction_object', 'couch_seat',
     'construction_passenger_grant', 'construction_passenger_visit', 'ship_inventory_grant', 'construction_flight_review',
     'construction_review_origin', 'wayfarer_refit_attachment', 'construction_cargo_assembly',
-    'construction_cargo_grid', 'construction_cargo_placement', 'ship_cargo_container', 'instance_inventory_binding',
+    'construction_cargo_grid', 'construction_cargo_placement', 'ship_cargo_container', 'station_conveyor_lane', 'instance_inventory_binding',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).

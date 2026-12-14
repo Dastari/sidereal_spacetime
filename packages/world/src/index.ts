@@ -319,6 +319,13 @@ import {
 } from "./cargo-containers-tables";
 import * as cargoContainers from "./cargo-containers";
 import {
+  stationConveyorLane,
+  stationConveyorReceipt,
+  stationConveyorLaneProjection,
+  stationConveyorParcelProjection,
+} from "./station-conveyor-tables";
+import * as stationConveyor from "./station-conveyor";
+import {
   prefabCompartmentAtmosphere,
   compartmentVentReceipt,
   shipAtmosphereProjection,
@@ -535,6 +542,8 @@ const db = schema({
   tractorBeamReceipt,
   salvageContainer,
   salvageReceipt,
+  stationConveyorLane,
+  stationConveyorReceipt,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -2635,4 +2644,82 @@ export const lootSalvageItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(salvage.lootSalvageItem), true),
+);
+
+export const ownStationConveyorLanes = db.view(
+  { name: "own_station_conveyor_lanes", public: true },
+  t.array(stationConveyorLaneProjection),
+  auth.gameView(stationConveyor.ownStationConveyorLanes),
+);
+export const ownStationConveyorParcels = db.view(
+  { name: "own_station_conveyor_parcels", public: true },
+  t.array(stationConveyorParcelProjection),
+  auth.gameView(stationConveyor.ownStationConveyorParcels),
+);
+export const installStationConveyorLane = db.reducer(
+  {
+    operationId: t.string(),
+    instanceId: t.string(),
+    deckId: t.string(),
+    laneId: t.string(),
+    freightBays: t.u32(),
+    speedMps: t.f64(),
+    maxQueue: t.u32(),
+    autoUnload: t.bool(),
+    accessX: t.f64(),
+    accessY: t.f64(),
+    accessZ: t.f64(),
+  },
+  auth.gameAction(alive(stationConveyor.installStationConveyorLane), true),
+);
+export const enqueueStationConveyorParcel = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    parcelId: t.string(),
+    definitionId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.enqueueStationConveyorParcel), true),
+);
+export const setStationConveyorControl = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    enabled: t.bool(),
+    powered: t.bool(),
+    obstructed: t.bool(),
+    hasObstruction: t.bool(),
+    obstructionM: t.f64(),
+    downstreamFull: t.bool(),
+    segmentsJson: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.setStationConveyorControl), true),
+);
+export const stepStationConveyorTick = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    dtS: t.f64(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.stepStationConveyorTick), true),
+);
+export const unloadStationConveyorParcel = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.unloadStationConveyorParcel), true),
+);
+export const removeStationConveyorParcel = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    parcelId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.removeStationConveyorParcel), true),
 );

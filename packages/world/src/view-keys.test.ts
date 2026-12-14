@@ -67,6 +67,10 @@ import {
   shipServiceFeedthroughProjection,
   shipServiceRouteProjection,
 } from "./ship-service-routes-tables";
+import {
+  stationConveyorLaneProjection,
+  stationConveyorParcelProjection,
+} from "./station-conveyor-tables";
 
 // Use the real pinned SDK row metadata: a plain t.object erases these keys.
 // Keys here are unique within an admitted sender's projected row set.
@@ -109,6 +113,8 @@ const projections = [
   [shipMountSlotProjection, "key"],
   [shipServiceRouteProjection, "key"],
   [shipServiceFeedthroughProjection, "key"],
+  [stationConveyorLaneProjection, "id"],
+  [stationConveyorParcelProjection, "id"],
 ] as const;
 
 test("every handcrafted client view retains exactly one stable SDK row key", () => {
