@@ -11,6 +11,10 @@ import { Scene } from "@babylonjs/core/scene";
 import { machineryMotion, playback } from "../orbital-motion";
 import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { InstrumentMotion } from "./orbital-instrument-motion";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { createStaticMaterialFreeze } from "../static-material-freeze";
+import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import type { Effect } from "@babylonjs/core/Materials/effect";
 import { shipSystems, type ShipSystems } from "./orbital-systems";
 
 let engine: NullEngine;
@@ -266,4 +270,59 @@ it("normalises delivered watts against installed rating and keeps battery-backed
   expect(controls.state).toBe("running");
   apply(undefined, 2, false);
   expect(controls.load).toBeUndefined();
+});
+
+it("allows steady-state emitters and screens to freeze and unfreezes them before power transitions", () => {
+  engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("wren-freeze", scene);
+  const controls = playback();
+  const makeBox = (name: string) => {
+    const mesh = CreateBox(name, {}, scene);
+    mesh.parent = root;
+    mesh.metadata = { authoredStudy: true, role: "equipment" };
+    const material = new PBRMaterial(name, scene);
+    material.emissiveIntensity = 3;
+    mesh.material = material;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+    return { mesh, material };
+  };
+  const strip = makeBox("emit_a@low");
+  const screen = makeBox("scr_blue@mid");
+  const core = makeBox("core.0");
+  const update = shipSystems(root, controls);
+  const freeze = createStaticMaterialFreeze(scene);
+  const boxes = [strip, screen, core];
+  const tick = () => {
+    // NullEngine does not compile shaders; model completed define processing.
+    for (const box of boxes) {
+      const defines = box.mesh.subMeshes[0]._drawWrapper.defines;
+      if (defines && typeof defines !== "string") defines.markAsProcessed();
+    }
+    freeze.prepare();
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  try {
+    update(ship, 0, true);
+    tick();
+    expect(strip.material.isFrozen).toBe(true);
+    expect(screen.material.isFrozen).toBe(true);
+    // Continuously animated reactor core stays live.
+    expect(core.material.isFrozen).toBe(false);
+    // Brownout cleanly unfreezes emitters before mutating emissiveIntensity.
+    update({ ...ship, power: { ...full, brownout: true } }, 10, true);
+    expect(strip.material.isFrozen).toBe(false);
+    expect(screen.material.isFrozen).toBe(false);
+    expect(strip.material.emissiveIntensity).toBeCloseTo(3 * 0.44);
+    // Once steady again, emitters re-freeze automatically.
+    tick();
+    expect(strip.material.isFrozen).toBe(true);
+    expect(screen.material.isFrozen).toBe(true);
+  } finally {
+    freeze.dispose();
+    for (const box of boxes) box.mesh.subMeshes[0].setEffect(null);
+  }
 });

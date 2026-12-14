@@ -47,15 +47,19 @@ export function shipSystems(
       pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
     if (mesh.metadata?.driveSource) continue;
-    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name))
+    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
       emitters.set(m, {
         intensity: m.emissiveIntensity,
         screen: /^(scr_|SR_tex_bridge_scr)/.test(m.name)
           ? m.albedoColor.clone()
           : undefined,
       });
-    else if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
-    // The static batching pass may otherwise freeze an animated emitter.
+      // Discrete power/damage emitters stay freezable at steady state;
+      // shipSystems unfreezes them before mutating on actual transitions.
+      continue;
+    }
+    if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
+    // The static batching pass may otherwise freeze a continuously animated emitter.
     m.metadata = { ...m.metadata, mutableMaterial: true };
   }
   const faults = new Map<string, "damaged" | "off">();
@@ -151,6 +155,7 @@ export function shipSystems(
     for (const { light, intensity } of lamps)
       light.intensity = intensity * level;
     for (const [material, { intensity, screen }] of emitters) {
+      if (material.isFrozen) material.unfreeze();
       // Keep a little emergency visibility from room lights, but extinguish
       // the actual lenses when both generation and reserve are exhausted.
       material.emissiveIntensity = offline
