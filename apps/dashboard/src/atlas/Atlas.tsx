@@ -145,7 +145,12 @@ function useModels(
           asset.bytes,
           finish,
           asset.maps,
-          reverse(selected),
+          reverse(selected) ||
+            selected.kitId?.startsWith("module.tractor-projector"),
+          undefined,
+          undefined,
+          false,
+          asset.maps ? selected.kitId : undefined,
         );
         if (!signal.aborted) setMaterials([...new Set(names)]);
       } catch {
@@ -206,7 +211,8 @@ function useModels(
   return {
     view,
     reset: () => main.current?.reset(),
-    playback: main.current?.controls,
+    playback:
+      !loading && main.current?.animated ? main.current.controls : undefined,
     clips: loading ? [] : (main.current?.clips ?? []),
     play: (index: number) => main.current?.play(index),
     pause: (paused: boolean) => main.current?.pause(paused),
@@ -818,35 +824,35 @@ export default function Atlas() {
             {model.clips.length > 0 && (
               <ClipPlayer key={selected.id} model={model} />
             )}
-            {model.playback &&
-              model.materials.some((m) => /^(core|trace)\./.test(m)) && (
-                <div className="at-play">
-                  <select
-                    aria-label="Machinery state"
-                    defaultValue={model.playback.state}
+            {model.playback && (
+              <div className="at-play" key={selected.id}>
+                <span>Preview</span>
+                <select
+                  aria-label="Machinery state"
+                  defaultValue={model.playback.state}
+                  onChange={(e) =>
+                    model.motion(
+                      e.target.value as MachineryState,
+                      !!model.playback?.paused,
+                    )
+                  }
+                >
+                  <option value="off">Off</option>
+                  <option value="running">Running</option>
+                  <option value="overload">Overload</option>
+                </select>
+                <label className="at-original">
+                  <input
+                    type="checkbox"
+                    defaultChecked={model.playback.paused}
                     onChange={(e) =>
-                      model.motion(
-                        e.target.value as MachineryState,
-                        !!model.playback?.paused,
-                      )
+                      model.motion(model.playback!.state, e.target.checked)
                     }
-                  >
-                    <option value="off">Off</option>
-                    <option value="running">Running</option>
-                    <option value="overload">Overload</option>
-                  </select>
-                  <label className="at-original">
-                    <input
-                      type="checkbox"
-                      defaultChecked={model.playback.paused}
-                      onChange={(e) =>
-                        model.motion(model.playback!.state, e.target.checked)
-                      }
-                    />
-                    Pause
-                  </label>
-                </div>
-              )}
+                  />
+                  Pause
+                </label>
+              </div>
+            )}
             {selected.wiki && (
               <a href={wiki(selected.wiki)} target="_blank" rel="noreferrer">
                 View catalogue requirement <ArrowUpRight />

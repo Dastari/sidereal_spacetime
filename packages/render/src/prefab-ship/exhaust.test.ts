@@ -175,6 +175,37 @@ const plumeSignature = (exhaust: ReturnType<typeof createShipExhaust>) =>
     pickable: mesh.isPickable,
     alpha: mesh.hasVertexAlpha,
   }));
+it("travels through the hot shell without changing the source geometry or animating cold gas", async () => {
+  const h = exhaustScene(false);
+  try {
+    await h.ready();
+    h.frame(400);
+    const [hot, cold] = h.exhaust.meshes();
+    expect(hot.getTotalVertices()).toBe(73);
+    expect(hot.getTotalIndices() / 3).toBe(120);
+    const flow = hot.material!.pluginManager!.getPlugin("IonFlow");
+    expect(flow).toMatchObject({ phase: expect.closeTo(5.6) });
+    expect(cold.material!.pluginManager?.getPlugin("IonFlow")).toBeFalsy();
+    const initial = hot.getVerticesData("position")!;
+    const bounds = hot.getBoundingInfo().boundingBox;
+    expect(bounds.minimum.asArray()).toEqual([-1, -1, 0]);
+    expect(bounds.maximum.asArray()).toEqual([1, 1, 1]);
+    const original = hot.scaling.z;
+    h.jets[0].throttle = 0.2;
+    h.frame(500);
+    expect(flow).toMatchObject({ phase: expect.closeTo(7 - 2 * Math.PI) });
+    expect(hot.scaling.z).toBeLessThan(original);
+    expect(hot.getVerticesData("position")).toBe(initial);
+    expect(h.exhaust.meshes()).toHaveLength(2);
+    h.jets[0].throttle = 0;
+    h.frame(520);
+    expect(hot.isEnabled()).toBe(false);
+    expect(cold.isEnabled()).toBe(true);
+  } finally {
+    h.dispose();
+  }
+});
+
 it("applies the F3 experiment to current and later owners and restores clones immediately", async () => {
   const h = exhaustScene(false);
   const debug = createDebugFeatures(h.scene, []);
