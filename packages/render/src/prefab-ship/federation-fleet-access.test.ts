@@ -6,12 +6,17 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
   FEDERATION_FLEET,
+  prefabById,
   fleetAccessAuthorPoint,
   fleetAccessPhysicalGeometry,
 } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { createFederationFleetAccessDoors } from "./federation-fleet-access";
+import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
+import {
+  usesFleetAccessDoors,
+  createFederationFleetAccessDoors,
+} from "./federation-fleet-access";
 import { prefabDoorSpecs } from "./doors";
 import {
   accessDoorMatrix,
@@ -20,6 +25,85 @@ import {
 import { prefabToShipLocal } from "./frames";
 
 describe("fleet native exterior doors", () => {
+  const read = async (piece: { file: string }) =>
+    new Uint8Array(
+      readFileSync(
+        new URL(
+          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          import.meta.url,
+        ),
+      ),
+    );
+
+  it("fits the r10 starter with a moving pressure hatch and a separately powered field", async () => {
+    const doc = prefabById("fed.s.wren")!;
+    const catalog = defaultPrefabComponentCatalog();
+    expect(usesFleetAccessDoors(doc)).toBe(true);
+    expect(usesFleetAccessDoors({ ...doc, revision: 9 })).toBe(false);
+    const plan = compileAuthoredTemplatePlan(doc, {
+      catalog,
+      nativeAccess: true,
+    });
+    expect(plan.excludedLegacyInstances).toMatchObject([
+      { piece: "int.door.airlock.cut", x: 5, y: 0 },
+    ]);
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    const root = new TransformNode("courier", scene);
+    try {
+      const handle = await createFederationFleetAccessDoors(
+        scene,
+        root,
+        doc,
+        catalog,
+        read,
+      );
+      const leaf = scene.getTransformNodeByName("access-door:airlock:leaf")!;
+      const state = {
+        actors: [],
+        nowMs: 0,
+        dt: 0.35,
+        logic: new Map([["airlock", true]]),
+        fields: new Set(["airlock"]),
+      };
+      handle.setView("deck");
+      expect(handle.doors().filter((d) => d.id === "airlock")).toMatchObject([
+        { open: 0, airlock: true },
+      ]);
+      expect(
+        handle
+          .meshes()
+          .some(
+            (m) =>
+              m.isEnabled() && m.metadata?.authoredAccessDoor?.part === "frame",
+          ),
+      ).toBe(true);
+      expect(leaf.isEnabled()).toBe(true);
+      handle.update(state);
+      expect(leaf.position.x).toBeCloseTo(-0.6125);
+      expect(handle.fields()).toMatchObject([
+        { id: "airlock", open: 0.5, active: true, blocksBodies: false },
+      ]);
+      handle.setView("flight");
+      handle.update(state);
+      expect(leaf.isEnabled()).toBe(true);
+      expect(leaf.position.x).toBeCloseTo(-1.225);
+      handle.update({ ...state, fields: undefined });
+      expect(handle.fields()[0].active).toBe(false);
+      expect(leaf.position.x).toBeCloseTo(-1.225);
+      handle.update({ ...state, logic: new Map([["airlock", false]]) });
+      expect(leaf.position.x).toBeCloseTo(-0.6125);
+      handle.update({ ...state, logic: undefined });
+      expect(handle.fields()[0].active).toBe(false);
+      expect(leaf.position.x).toBeCloseTo(0);
+      handle.dispose();
+      expect(scene.getMeshByName("hull-field:airlock:membrane")).toBeNull();
+    } finally {
+      engine.dispose();
+    }
+  });
+
   it("matches shared frame and pocket polygons to the actual GLB placement basis on every ship", () => {
     const catalog = defaultPrefabComponentCatalog();
     for (const doc of FEDERATION_FLEET) {
@@ -62,15 +146,6 @@ describe("fleet native exterior doors", () => {
     rootB.position.x = 100;
     const doc = FEDERATION_FLEET.find((d) => d.name === "Wayfarer")!;
     const catalog = defaultPrefabComponentCatalog();
-    const read = async (piece: { file: string }) =>
-      new Uint8Array(
-        readFileSync(
-          new URL(
-            `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
-            import.meta.url,
-          ),
-        ),
-      );
     const handles = [];
     try {
       const a = await createFederationFleetAccessDoors(

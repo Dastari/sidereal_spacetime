@@ -186,6 +186,12 @@ describe("accepted public exterior interaction", () => {
     const presentation = exteriorLogicPresentation([description], rows).get(
       "target",
     )!;
+    expect(presentation.fields.size).toBe(0);
+    const powered = exteriorLogicPresentation(
+      [description],
+      rows.map((r) => ({ ...r, light: "field" })),
+    ).get("target")!;
+    expect([...powered.fields]).toEqual([...presentation.doors.keys()]);
     expect([...presentation.doors.keys()].sort()).toEqual(
       logic.doors
         .filter((d) => d.exterior)
@@ -398,7 +404,19 @@ describe("wall buttons (E)", () => {
         pressedMicros: 0n,
       },
     ];
-    const doors = logicDoorStates(rows, "wren", logic);
+    const { doors, fields } = logicDoorStates(rows, "wren", logic);
+    expect(fields.size).toBe(0);
+    const powered = rows.map((row) => ({ ...row, light: "field" }));
+    expect([...logicDoorStates(powered, "wren", logic).fields]).toEqual([
+      lock.id,
+    ]);
+    expect(
+      logicDoorStates(
+        powered.map((row) => ({ ...row, open: false })),
+        "wren",
+        logic,
+      ).fields.size,
+    ).toBe(0);
     expect(doors.get(lock.id)).toBe(true);
     expect(doors.get("d-hold")).toBe(false);
     expect(logicPanelLights(rows, "wren").get("btn-lock-in")).toEqual({

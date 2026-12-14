@@ -63,6 +63,7 @@ import { createPrefabShipView } from "./ship-view";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
+  usesFleetAccessDoors,
 } from "./federation-fleet-access";
 import { createLogicPanels } from "./logic-panels";
 import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
@@ -396,7 +397,10 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
-  if (isFederationFleet(resolved.doc)) {
+  if (
+    isFederationFleet(resolved.doc) ||
+    (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
+  ) {
     if (!resolver) throw Error("Fleet exterior access requires pinned bytes");
     return createFederationFleetAccessDoors(
       scene,
@@ -442,7 +446,7 @@ async function createExteriorAccess(
             : new Map([...input.logic].map(([id, open]) => [id, { open }])),
           input.dt,
         );
-        fields?.update(native.states());
+        fields?.update(native.states(), input.fields);
       },
       dispose() {
         native.dispose();
@@ -498,6 +502,7 @@ export interface RemoteShipExteriorsOptions {
     string,
     {
       doors: ReadonlyMap<string, boolean>;
+      fields?: ReadonlySet<string>;
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >;
@@ -876,6 +881,7 @@ export function createRemoteShipExteriors(
         string,
         {
           doors: ReadonlyMap<string, boolean>;
+          fields?: ReadonlySet<string>;
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >,
@@ -920,6 +926,7 @@ export function createRemoteShipExteriors(
             nowMs,
             dt: entry.accessNeedsSync ? 1 : accessDt,
             logic: logic?.doors,
+            fields: logic?.fields,
           });
           if (entry.access) entry.accessNeedsSync = false;
           entry.panels?.update(
@@ -1019,6 +1026,7 @@ export function createRemoteShipExteriors(
             // meshes; hidden animations are never replayed from stale states.
             dt: promoted || entry.accessNeedsSync ? 1 : accessDt,
             logic: logic?.doors,
+            fields: logic?.fields,
           });
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
         if (tier === 0)
@@ -1169,6 +1177,7 @@ export function createRemoteShipExteriors(
           nowMs: Date.now(),
           dt: 1,
           logic: logic?.doors,
+          fields: logic?.fields,
         });
         entry.panels?.update(
           logic

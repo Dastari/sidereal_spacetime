@@ -245,6 +245,7 @@ export type SceneState = {
   /** Ship logic of the loaded ship (`visible_ship_logic`): actuated door states and button lights. */
   shipLogic?: {
     doors: ReadonlyMap<string, boolean>;
+    fields?: ReadonlySet<string>;
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
 };
@@ -277,6 +278,7 @@ export interface WorldOptions {
         string,
         {
           doors: ReadonlyMap<string, boolean>;
+          fields?: ReadonlySet<string>;
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >;
@@ -1477,6 +1479,7 @@ async function buildWorld(
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
       logic: state.shipLogic?.doors,
+      fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);

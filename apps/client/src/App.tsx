@@ -2322,7 +2322,7 @@ export default function App({
       airlockCycle: null,
       shipLogic: deliverInterior
         ? {
-            doors: logicDoors,
+            ...logicDoors,
             panels: logicPanelLights(logicRows, logicShipId),
           }
         : undefined,

@@ -94,13 +94,20 @@ export function createDoorFields(
     return { id: p.id, root, surface, perimeter, material, open: 0 };
   });
   return {
-    update(states: readonly { id: string; open: number }[]) {
-      const byId = new Map(states.map((s) => [s.id, s.open]));
+    update(
+      states: readonly { id: string; open: number }[],
+      activeIds?: ReadonlySet<string>,
+    ) {
+      // One or two apertures per hull. A closed/unpowered ship should not
+      // allocate a lookup table or dirty material/mesh state each frame.
       for (const field of fields) {
-        const supplied = byId.get(field.id) ?? 0;
+        const supplied = activeIds?.has(field.id)
+          ? (states.find((state) => state.id === field.id)?.open ?? 0)
+          : 0;
         const open = Number.isFinite(supplied)
           ? Math.max(0, Math.min(1, supplied))
           : 0;
+        if (field.open === open) continue;
         field.open = open;
         field.root.setEnabled(open > 0.001);
         field.material.alpha = 0.14 * open;

@@ -16,6 +16,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import {
   FEDERATION_FLEET_ACCESS,
+  accessPortGeometry,
   fleetAccessPhysicalGeometry,
 } from "@sidereal/content/prefabs";
 import { readAuthoredTemplateKit } from "@sidereal/content/authored-template-kit";
@@ -221,26 +222,52 @@ function subtractConvex(poly: readonly Pt[], cut: readonly Pt[]): Pt[][] {
 const nativePieces = new Map(
   readAuthoredTemplateKit(templateSource).pieces.map((p) => [p.id, p]),
 );
+// The starter courier is a different prefab from fed.s.wren-fleet. Match
+// its native aperture explicitly so edited or historical ships keep their kit.
+function starterAccessPort(doc: ShipPrefabDocumentV1) {
+  if (doc.id !== "fed.s.wren" || doc.revision !== 10) return;
+  const openings = doc.mounts.filter((m) => m.attach === "edge");
+  const door = openings[0];
+  if (
+    openings.length === 1 &&
+    door.id === "airlock" &&
+    door.component === "airlock.exterior.md" &&
+    door.normal === "starboard" &&
+    door.at[0] === 6 &&
+    door.at[1] === 0
+  )
+    return { id: "personnel", normal: door.normal, outer: door.at } as const;
+}
+
+export function usesFleetAccessDoors(doc: ShipPrefabDocumentV1) {
+  return (
+    Object.prototype.hasOwnProperty.call(FEDERATION_FLEET_ACCESS, doc.id) ||
+    !!starterAccessPort(doc)
+  );
+}
+
 /** Closed half-space fragments of the real structural surface outside an enclosed leaf recess. */
 function subtractAccessRecesses(
   doc: ShipPrefabDocumentV1,
   rows: AuthoredTemplateInstance[],
 ) {
-  const voids = fleetAccessPhysicalGeometry(doc).map(
-    ({ structuralVoid: v }) => ({
-      id: v.id,
-      min: [
-        Math.min(...v.polygon.map((p) => p[0])),
-        Math.min(...v.polygon.map((p) => p[1])),
-        v.minZ,
-      ],
-      max: [
-        Math.max(...v.polygon.map((p) => p[0])),
-        Math.max(...v.polygon.map((p) => p[1])),
-        v.maxZ,
-      ],
-    }),
-  );
+  const starter = starterAccessPort(doc);
+  const geometry = starter
+    ? [accessPortGeometry(starter)]
+    : fleetAccessPhysicalGeometry(doc);
+  const voids = geometry.map(({ structuralVoid: v }) => ({
+    id: v.id,
+    min: [
+      Math.min(...v.polygon.map((p) => p[0])),
+      Math.min(...v.polygon.map((p) => p[1])),
+      v.minZ,
+    ],
+    max: [
+      Math.max(...v.polygon.map((p) => p[0])),
+      Math.max(...v.polygon.map((p) => p[1])),
+      v.maxZ,
+    ],
+  }));
   if (!voids.length) return rows;
   return rows.flatMap((row) => {
     const piece = nativePieces.get(row.piece)!;
@@ -457,7 +484,7 @@ function exposedBands(
 
 export function compileAuthoredTemplatePlan(
   doc: ShipPrefabDocumentV1,
-  options: { catalog: PrefabComponentCatalog },
+  options: { catalog: PrefabComponentCatalog; nativeAccess?: boolean },
 ): AuthoredTemplatePlan {
   if (doc.authoredGameplay)
     throw Error("Exact authored gameplay profiles use their own presentation");
@@ -465,6 +492,11 @@ export function compileAuthoredTemplatePlan(
   const interiors = doc.decks.map(({ index }) =>
     deriveInterior(doc, index, options.catalog),
   );
+  // The registered fleet always has native frames. Other ships can still
+  // load without a resolver, in which case retain their full legacy shell.
+  const nativeAccess =
+    Object.prototype.hasOwnProperty.call(FEDERATION_FLEET_ACCESS, doc.id) ||
+    (options.nativeAccess && usesFleetAccessDoors(doc));
   const instances: AuthoredTemplateInstance[] = [];
   const reserved = new Set<string>();
   const skylightCells = new Set<string>();
@@ -906,12 +938,7 @@ export function compileAuthoredTemplatePlan(
             pb: Pt = [a[0] + u[0] * e, a[1] + u[1] * e],
             p = mid(pa, pb);
           const accessOpening = doors.find((d) => onSegment(p, d.a, d.b));
-          const nativeFleetOpening =
-            accessOpening &&
-            Object.prototype.hasOwnProperty.call(
-              FEDERATION_FLEET_ACCESS,
-              doc.id,
-            );
+          const nativeFleetOpening = accessOpening && nativeAccess;
           if (accessOpening && !nativeFleetOpening) continue;
           const glass = glassRuns.some(([ga, gb]) => onSegment(p, ga, gb));
           if (glass) continue; // qualified historical canopy families retained below
@@ -1212,10 +1239,7 @@ export function compileAuthoredTemplatePlan(
     }
   }
   const legacy = dressShip(doc, options).kit;
-  const nativeOuterDoors = Object.prototype.hasOwnProperty.call(
-    FEDERATION_FLEET_ACCESS,
-    doc.id,
-  )
+  const nativeOuterDoors = nativeAccess
     ? interiors.flatMap((i) => i.doors.filter((d) => d.exterior))
     : [];
   const excludedLegacyInstances = legacy.filter(
@@ -1257,7 +1281,9 @@ export function compileAuthoredTemplatePlan(
     ),
   ];
   return {
-    instances: subtractAccessRecesses(doc, instances),
+    instances: nativeAccess
+      ? subtractAccessRecesses(doc, instances)
+      : instances,
     interiors,
     retainedLegacyPieces,
     excludedLegacyInstances,

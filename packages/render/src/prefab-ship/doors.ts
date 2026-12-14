@@ -234,6 +234,8 @@ export interface DoorUpdate {
    * they override every presentation rule above (wiki `Systems/Ship Logic`).
    */
   logic?: ReadonlyMap<string, boolean>;
+  /** Apertures with a server-confirmed active atmospheric barrier. */
+  fields?: ReadonlySet<string>;
 }
 
 type View = "deck" | "flight";

@@ -47,7 +47,7 @@ export interface FleetAccessPort {
  * Blender Y becomes glTF -Z; this is the same basis as accessDoorMatrix.
  */
 export function fleetAccessAuthorPoint(
-  port: FleetAccessPort,
+  port: Pick<FleetAccessPort, "normal" | "outer">,
   span: number,
   depth: number,
 ): [number, number] {
@@ -71,72 +71,76 @@ export function fleetAccessAuthorPoint(
 export function fleetAccessPhysicalGeometry(
   doc: Pick<ShipPrefabDocumentV1, "id">,
 ) {
-  return (FEDERATION_FLEET_ACCESS[doc.id] ?? []).map((port) => {
-    const variantId = port.id === "cargo" ? "cargo.4m" : "personnel";
-    const variant = WAYFARER_ACCESS_DOORS.variants.find(
-      (v) => v.id === variantId,
-    )!;
-    const polygon = (min: readonly number[], max: readonly number[]) => [
-      fleetAccessAuthorPoint(port, min[0], min[1]),
-      fleetAccessAuthorPoint(port, max[0], min[1]),
-      fleetAccessAuthorPoint(port, max[0], max[1]),
-      fleetAccessAuthorPoint(port, min[0], max[1]),
-    ];
-    const frame = WAYFARER_ACCESS_PHYSICAL.frameBlockers[variantId].map(
-      (b) => ({
-        id: `${port.id}-outer:${b.id}`,
-        polygon: polygon(b.min, b.max),
-        minZ: b.min[2] + 0.1875,
-        maxZ: b.max[2] + 0.1875,
-      }),
-    );
-    // Source JSON preserves sweep metadata beyond the common catalogue type.
-    const sweep = (
-      variant as typeof variant & {
-        sweepBounds: { min: number[]; max: number[]; clearanceM: number };
-      }
-    ).sweepBounds;
-    const half = variant.clearWidthM / 2;
-    const pocketRanges = [
-      [sweep.min[0] - sweep.clearanceM, -half],
-      [half, sweep.max[0] + sweep.clearanceM],
-    ];
-    const pockets = pocketRanges
-      .filter(([lo, hi]) => hi > lo)
-      .map(([lo, hi], i) => ({
-        id: `${port.id}-outer:pocket-${i}`,
-        polygon: polygon(
-          [lo, sweep.min[1] - sweep.clearanceM],
-          [hi, sweep.max[1] + sweep.clearanceM],
-        ),
-        minZ: sweep.min[2] + 0.1875,
-        maxZ: sweep.max[2] + 0.1875,
-      }));
-    return {
-      id: `${port.id}-outer`,
-      port,
-      revision: WAYFARER_ACCESS_DOORS.revision,
-      clearWidthM: variant.clearWidthM,
-      clearHeightM: variant.clearHeightM,
-      pieces: Object.values(variant.parts).map((id) =>
-        WAYFARER_ACCESS_DOORS.pieces.find((p) => p.id === id)!,
+  return (FEDERATION_FLEET_ACCESS[doc.id] ?? []).map(accessPortGeometry);
+}
+
+/** A native frame can also dress an existing two-metre aperture without
+ * changing the ship's published chamber, logic or physical-access registry. */
+export function accessPortGeometry<
+  T extends Pick<FleetAccessPort, "normal" | "outer" | "id">,
+>(port: T) {
+  const variantId = port.id === "cargo" ? "cargo.4m" : "personnel";
+  const variant = WAYFARER_ACCESS_DOORS.variants.find(
+    (v) => v.id === variantId,
+  )!;
+  const polygon = (min: readonly number[], max: readonly number[]) => [
+    fleetAccessAuthorPoint(port, min[0], min[1]),
+    fleetAccessAuthorPoint(port, max[0], min[1]),
+    fleetAccessAuthorPoint(port, max[0], max[1]),
+    fleetAccessAuthorPoint(port, min[0], max[1]),
+  ];
+  const frame = WAYFARER_ACCESS_PHYSICAL.frameBlockers[variantId].map((b) => ({
+    id: `${port.id}-outer:${b.id}`,
+    polygon: polygon(b.min, b.max),
+    minZ: b.min[2] + 0.1875,
+    maxZ: b.max[2] + 0.1875,
+  }));
+  // Source JSON preserves sweep metadata beyond the common catalogue type.
+  const sweep = (
+    variant as typeof variant & {
+      sweepBounds: { min: number[]; max: number[]; clearanceM: number };
+    }
+  ).sweepBounds;
+  const half = variant.clearWidthM / 2;
+  const pocketRanges = [
+    [sweep.min[0] - sweep.clearanceM, -half],
+    [half, sweep.max[0] + sweep.clearanceM],
+  ];
+  const pockets = pocketRanges
+    .filter(([lo, hi]) => hi > lo)
+    .map(([lo, hi], i) => ({
+      id: `${port.id}-outer:pocket-${i}`,
+      polygon: polygon(
+        [lo, sweep.min[1] - sweep.clearanceM],
+        [hi, sweep.max[1] + sweep.clearanceM],
       ),
-      frame,
-      pockets,
-      // The sealed native housing encloses this mechanical recess. This is a
-      // structural subtraction, shared with the native role-layer compiler,
-      // rather than a camera-only mask. Keep the supporting floor datum intact.
-      structuralVoid: {
-        id: `${port.id}-outer:leaf-recess`,
-        polygon: polygon(
-          [sweep.min[0] - sweep.clearanceM, sweep.min[1] - sweep.clearanceM],
-          [sweep.max[0] + sweep.clearanceM, sweep.max[1] + sweep.clearanceM],
-        ),
-        minZ: 0.1875,
-        maxZ: sweep.max[2] + 0.1875 + sweep.clearanceM,
-      },
-    };
-  });
+      minZ: sweep.min[2] + 0.1875,
+      maxZ: sweep.max[2] + 0.1875,
+    }));
+  return {
+    id: `${port.id}-outer`,
+    port,
+    revision: WAYFARER_ACCESS_DOORS.revision,
+    clearWidthM: variant.clearWidthM,
+    clearHeightM: variant.clearHeightM,
+    pieces: Object.values(variant.parts).map((id) =>
+      WAYFARER_ACCESS_DOORS.pieces.find((p) => p.id === id)!,
+    ),
+    frame,
+    pockets,
+    // The sealed native housing encloses this mechanical recess. This is a
+    // structural subtraction, shared with the native role-layer compiler,
+    // rather than a camera-only mask. Keep the supporting floor datum intact.
+    structuralVoid: {
+      id: `${port.id}-outer:leaf-recess`,
+      polygon: polygon(
+        [sweep.min[0] - sweep.clearanceM, sweep.min[1] - sweep.clearanceM],
+        [sweep.max[0] + sweep.clearanceM, sweep.max[1] + sweep.clearanceM],
+      ),
+      minZ: 0.1875,
+      maxZ: sweep.max[2] + 0.1875 + sweep.clearanceM,
+    },
+  };
 }
 function access(ports: readonly FleetAccessPort[]) {
   const devices: PrefabLogicDevice[] = [];

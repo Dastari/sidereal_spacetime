@@ -172,6 +172,7 @@ export function exteriorLogicPresentation(
     string,
     {
       doors: ReadonlyMap<string, boolean>;
+      fields: ReadonlySet<string>;
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >();
@@ -192,20 +193,14 @@ export function exteriorLogicPresentation(
     )?.logic;
     if (!logic) continue;
     const accepted = rowsByShip?.get(description.shipId);
-    const doors = new Map<string, boolean>();
+    const { doors, fields } = logicDoorStates(
+      accepted ?? [],
+      description.shipId,
+      logic,
+      true,
+    );
     const panels = new Map<string, { state: string; light: string }>();
     if (accepted && accepted.length > 0) {
-      for (let i = 0; i < logic.doors.length; i++) {
-        const door = logic.doors[i]!;
-        if (!door.exterior) continue;
-        for (let j = 0; j < accepted.length; j++) {
-          const r = accepted[j]!;
-          if (r.kind === "door" && r.deviceId === door.deviceId) {
-            doors.set(door.doorId, r.open);
-            break;
-          }
-        }
-      }
       for (let i = 0; i < logic.panels.length; i++) {
         const panel = logic.panels[i]!;
         if (panel.side !== "exterior") continue;
@@ -218,7 +213,7 @@ export function exteriorLogicPresentation(
         }
       }
     }
-    out.set(description.shipId, { doors, panels });
+    out.set(description.shipId, { doors, fields, panels });
   }
   return out;
 }
@@ -477,21 +472,27 @@ export function airlockNotice(
   }
 }
 
-/** Door id → open, for the loaded ship's logic-actuated doors (renderer door leaves). */
+/** Map accepted device IDs to geometry IDs. A mechanical opening alone never implies power. */
 export function logicDoorStates(
   rows: Iterable<ShipLogicRow>,
   shipId: string | undefined,
   logic: ShipLogicModel | null,
-): Map<string, boolean> {
-  const out = new Map<string, boolean>();
-  if (!shipId || !logic) return out;
+  exteriorOnly = false,
+) {
+  const doors = new Map<string, boolean>();
+  const fields = new Set<string>();
+  if (!shipId || !logic) return { doors, fields };
   const byDevice = new Map<string, ShipLogicRow>();
-  for (const r of rows) if (r.shipId === shipId) byDevice.set(r.deviceId, r);
+  for (const r of rows)
+    if (r.shipId === shipId && r.kind === "door") byDevice.set(r.deviceId, r);
   for (const d of logic.doors) {
+    if (exteriorOnly && !d.exterior) continue;
     const row = byDevice.get(d.deviceId);
-    out.set(d.doorId, !!row?.open);
+    if (exteriorOnly && !row) continue;
+    doors.set(d.doorId, !!row?.open);
+    if (d.exterior && row?.open && row.light === "field") fields.add(d.doorId);
   }
-  return out;
+  return { doors, fields };
 }
 /** Button device id → status light, for the loaded ship (renderer panels). */
 export function logicPanelLights(
