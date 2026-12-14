@@ -90,6 +90,7 @@ export interface CanvasUIPaintMetrics {
   readonly textureUploads: number;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
+const MAX_MEASURE_CACHE_ENTRIES = 1024;
 function isPlainObject(value: object): boolean {
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
@@ -453,6 +454,9 @@ export class CanvasUI {
   private observer;
   private rasterFrame = 0;
   private defaultLabel: string;
+  private lastAriaLabel?: string;
+  private measureCache?: Map<string, number>;
+  private lastMeasureFn?: CanvasRenderingContext2D["measureText"];
   draw: () => void = () => {};
   escape: () => void = () => {};
   scroll: (
@@ -542,7 +546,10 @@ export class CanvasUI {
     // re-evaluate once the move has finished propagating.
     window.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
-    document.fonts.ready.then(() => this.invalidate());
+    document.fonts.ready.then(() => {
+      this.measureCache?.clear();
+      this.invalidate();
+    });
   }
   invalidate() {
     this.dirty = true;
@@ -1199,19 +1206,21 @@ export class CanvasUI {
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
     const focused = this.hits.find((h) => h.id === this.focus);
-    if (!focused) this.canvas.setAttribute("aria-label", this.defaultLabel);
+    let nextAriaLabel = this.defaultLabel;
     if (focused) {
       const resolvedLabel = focused.a11y
         ? formatGlassAriaLabel(focused.a11y)
         : focused.label;
-      this.canvas.setAttribute(
-        "aria-label",
+      nextAriaLabel =
         this.picker || this.actionMenu
           ? `Sidereal. ${resolvedLabel}. Use arrow keys to choose. Enter confirms. Escape cancels.`
           : focused.grid
             ? `Sidereal. ${resolvedLabel}. ${focused.grid.hint}. Tab switches focus.`
-            : `Sidereal. ${resolvedLabel}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
-      );
+            : `Sidereal. ${resolvedLabel}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`;
+    }
+    if (nextAriaLabel !== this.lastAriaLabel) {
+      this.lastAriaLabel = nextAriaLabel;
+      this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
     this.texture.update(true);
@@ -1435,6 +1444,53 @@ export class CanvasUI {
     c.stroke();
     c.restore();
   }
+  private fontFor(size: number): string {
+    return `${size >= 24 ? "600" : "500"} ${size}px ${size >= 24 ? uiTheme.fonts.title : uiTheme.fonts.body}`;
+  }
+  /** Bounded LRU text width lookup so repeated text/wrapping avoids redundant measureText calls. */
+  measureWidth(font: string, text: string): number {
+    const c = this.ctx;
+    const measureFn = c.measureText;
+    let cache = this.measureCache;
+    if (!cache) {
+      cache = new Map();
+      this.measureCache = cache;
+      this.lastMeasureFn = measureFn;
+    } else if (this.lastMeasureFn !== measureFn) {
+      cache.clear();
+      this.lastMeasureFn = measureFn;
+    }
+    const key = `${font}\0${text}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached;
+    }
+    if (font && c.font !== font) c.font = font;
+    const width = c.measureText(text).width;
+    if (cache.size >= MAX_MEASURE_CACHE_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, width);
+    return width;
+  }
+  /** Wrap text into lines fitting `maxWidth`, reusing cached text metrics. */
+  wrap(text: string, maxWidth: number, size = 15): string[] {
+    const font = this.fontFor(size);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+      if (line && this.measureWidth(font, line + word) > maxWidth) {
+        lines.push(line);
+        line = "";
+      }
+      line += word + " ";
+    }
+    lines.push(line);
+    return lines;
+  }
   text(
     text: string,
     x: number,
@@ -1444,17 +1500,19 @@ export class CanvasUI {
     maxWidth?: number,
   ) {
     const c = this.ctx;
-    c.font = `${size >= 24 ? "600" : "500"} ${size}px ${size >= 24 ? uiTheme.fonts.title : uiTheme.fonts.body}`;
+    const font = this.fontFor(size);
+    if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
-    if (maxWidth !== undefined && c.measureText(text).width > maxWidth) {
-      if (maxWidth <= 0 || c.measureText("…").width > maxWidth) return;
+    if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
+      if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;
       // Binary search keeps long server labels cheap on compact controls.
       let lo = 0,
         hi = text.length;
       while (lo + 1 < hi) {
         const mid = (lo + hi) >> 1;
-        if (c.measureText(text.slice(0, mid) + "…").width <= maxWidth) lo = mid;
+        if (this.measureWidth(font, text.slice(0, mid) + "…") <= maxWidth)
+          lo = mid;
         else hi = mid;
       }
       if (lo && /[\uD800-\uDBFF]/.test(text[lo - 1])) lo--;
@@ -1463,18 +1521,11 @@ export class CanvasUI {
     c.fillText(text, x, y);
   }
   paragraph(text: string, r: Rect, size = 15, color = palette.muted) {
-    let line = "",
-      y = r.y;
-    this.ctx.font = `500 ${size}px ${uiTheme.fonts.body}`;
-    for (const word of text.split(" ")) {
-      if (this.ctx.measureText(line + word).width > r.w && line) {
-        this.text(line, r.x, y, size, color);
-        y += size + 6;
-        line = "";
-      }
-      line += word + " ";
+    let y = r.y;
+    for (const line of this.wrap(text, r.w, size)) {
+      this.text(line, r.x, y, size, color);
+      y += size + 6;
     }
-    this.text(line, r.x, y, size, color);
   }
   button(
     id: string,
@@ -1633,7 +1684,8 @@ export class CanvasUI {
       (keycap?.[2] ?? label);
     const size =
       r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
-    c.font = `500 ${size}px ${uiTheme.fonts.body}`;
+    const buttonFont = this.fontFor(size);
+    if (c.font !== buttonFont) c.font = buttonFont;
     const hasIcon = !!options.icon && !keycap;
     const centered =
       !keycap &&
@@ -1993,7 +2045,7 @@ export class CanvasUI {
       this.ctx.fillRect(
         r.x + 8,
         r.y + 5,
-        Math.min(r.w - 16, this.ctx.measureText(value).width + 3),
+        Math.min(r.w - 16, this.measureWidth(this.ctx.font ?? "", value) + 3),
         r.h - 10,
       );
     }
@@ -2023,6 +2075,7 @@ export class CanvasUI {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.measureCache?.clear();
     this.clipboardRequest++;
     this.scene?.onBeforeCameraRenderObservable.remove(this.observer ?? null);
     if (this.rasterFrame) cancelAnimationFrame(this.rasterFrame);

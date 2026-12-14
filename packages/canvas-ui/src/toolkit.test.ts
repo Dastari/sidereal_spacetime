@@ -328,4 +328,119 @@ describe("CanvasUI paintMetrics and idle invalidation avoidance", () => {
 
     f.dispose();
   });
+
+  test("guards DOM aria-label writes so unchanged focus does not call setAttribute on every repaint", () => {
+    const f = createToolkitFixture();
+    const setAttr = vi.spyOn(f.canvas, "setAttribute");
+    f.ui.draw = () => {
+      f.ui.button("btn-a", "Alpha", { x: 20, y: 20, w: 100, h: 36 }, () => {});
+      f.ui.button("btn-b", "Beta", { x: 140, y: 20, w: 100, h: 36 }, () => {});
+    };
+
+    // First paint writes the initial default aria-label once.
+    f.ui.paint();
+    expect(setAttr).toHaveBeenCalledTimes(1);
+    expect(setAttr).toHaveBeenLastCalledWith(
+      "aria-label",
+      expect.stringContaining("Sidereal game"),
+    );
+
+    // Repeated repaints while focus is unchanged skip setAttribute.
+    f.ui.invalidate();
+    f.step();
+    f.ui.invalidate();
+    f.step();
+    expect(f.ui.paintMetrics().repaints).toBe(3);
+    expect(setAttr).toHaveBeenCalledTimes(1);
+
+    // Moving focus to btn-a writes aria-label once; subsequent repaints skip it.
+    f.ui.focus = "btn-a";
+    f.ui.invalidate();
+    f.step();
+    expect(setAttr).toHaveBeenCalledTimes(2);
+    expect(setAttr).toHaveBeenLastCalledWith(
+      "aria-label",
+      expect.stringContaining("Alpha"),
+    );
+
+    f.ui.invalidate();
+    f.step();
+    expect(setAttr).toHaveBeenCalledTimes(2);
+
+    // Switching focus to btn-b updates aria-label once.
+    f.ui.focus = "btn-b";
+    f.ui.invalidate();
+    f.step();
+    expect(setAttr).toHaveBeenCalledTimes(3);
+    expect(setAttr).toHaveBeenLastCalledWith(
+      "aria-label",
+      expect.stringContaining("Beta"),
+    );
+
+    // Clearing focus restores the default label once.
+    f.ui.focus = "";
+    f.ui.invalidate();
+    f.step();
+    expect(setAttr).toHaveBeenCalledTimes(4);
+    expect(setAttr).toHaveBeenLastCalledWith(
+      "aria-label",
+      expect.stringContaining("Sidereal game"),
+    );
+
+    f.dispose();
+  });
+
+  test("caches text measurements across repeated text() and wrap() calls and invalidates if measureText changes", () => {
+    const f = createToolkitFixture();
+    const measureSpy = vi.fn((text: string) => ({ width: text.length * 7 }));
+    f.ui.ctx.measureText =
+      measureSpy as unknown as CanvasRenderingContext2D["measureText"];
+
+    // First truncated text call populates the cache via binary search.
+    f.ui.text(
+      "Frontier Carbine Mark IV with Extended Barrel",
+      10,
+      10,
+      14,
+      "#eff6ff",
+      90,
+    );
+    const firstTextCalls = measureSpy.mock.calls.length;
+    expect(firstTextCalls).toBeGreaterThan(0);
+
+    // Repeating the identical text() call performs zero additional measureText calls.
+    f.ui.text(
+      "Frontier Carbine Mark IV with Extended Barrel",
+      10,
+      40,
+      14,
+      "#eff6ff",
+      90,
+    );
+    expect(measureSpy).toHaveBeenCalledTimes(firstTextCalls);
+
+    // First wrap() populates the cache; repeated wrap() and paragraph() hit cache with 0 calls.
+    measureSpy.mockClear();
+    const copy =
+      "A versatile frontier carbine with a stabilized receiver and compact stock.";
+    const linesA = f.ui.wrap(copy, 140, 13);
+    const firstWrapCalls = measureSpy.mock.calls.length;
+    expect(linesA.length).toBeGreaterThan(1);
+    expect(firstWrapCalls).toBeGreaterThan(0);
+
+    const linesB = f.ui.wrap(copy, 140, 13);
+    expect(linesB).toEqual(linesA);
+    f.ui.paragraph(copy, { x: 10, y: 80, w: 140, h: 120 }, 13);
+    expect(measureSpy).toHaveBeenCalledTimes(firstWrapCalls);
+
+    // Swapping ctx.measureText dynamically invalidates stale cached widths.
+    const wideMeasure = vi.fn((text: string) => ({ width: text.length * 14 }));
+    f.ui.ctx.measureText =
+      wideMeasure as unknown as CanvasRenderingContext2D["measureText"];
+    const widerLines = f.ui.wrap(copy, 140, 13);
+    expect(wideMeasure).toHaveBeenCalled();
+    expect(widerLines.length).toBeGreaterThan(linesA.length);
+
+    f.dispose();
+  });
 });

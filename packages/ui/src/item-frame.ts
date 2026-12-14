@@ -90,23 +90,89 @@ function chamfer(
   c.closePath();
 }
 
-/**
- * Reference-led, clipped-corner equipment chrome. Draw before the item image.
- * The well, narrow dark gutter and second inset remain distinct at a 40 px size.
- * This function creates no hit regions and changes no inventory/game state.
- */
-export function drawItemFrame(
-  ui: ItemFrameSurface,
+const STAMP_PAD = 10;
+const MAX_ITEM_FRAME_STAMPS = 128;
+
+type ItemFrameStampSurface = OffscreenCanvas | HTMLCanvasElement;
+interface ItemFrameStamp {
+  surface: ItemFrameStampSurface;
+  drawW: number;
+  drawH: number;
+}
+
+const itemFrameStampCache = new Map<string, ItemFrameStamp>();
+
+/** Clear the offscreen item-frame stamp cache (useful in tests and teardown). */
+export function clearItemFrameStampCache() {
+  itemFrameStampCache.clear();
+}
+
+function resolveCanvasScale(c: CanvasRenderingContext2D): number {
+  const t = typeof c.getTransform === "function" ? c.getTransform() : undefined;
+  const raw =
+    t && typeof t.a === "number" && Number.isFinite(t.a)
+      ? typeof t.b === "number" && Number.isFinite(t.b)
+        ? Math.hypot(t.a, t.b)
+        : Math.abs(t.a)
+      : 1;
+  return Math.min(3, Math.max(1, Math.round(raw * 4) / 4));
+}
+
+function isUsableStampContext(ctx: unknown): ctx is CanvasRenderingContext2D {
+  if (!ctx || typeof ctx !== "object") return false;
+  const candidate = ctx as Partial<CanvasRenderingContext2D>;
+  return (
+    typeof candidate.save === "function" &&
+    typeof candidate.restore === "function" &&
+    typeof candidate.beginPath === "function" &&
+    typeof candidate.rect === "function" &&
+    typeof candidate.clip === "function" &&
+    typeof candidate.createLinearGradient === "function" &&
+    typeof candidate.fill === "function" &&
+    typeof candidate.stroke === "function" &&
+    typeof candidate.fillRect === "function" &&
+    typeof candidate.moveTo === "function" &&
+    typeof candidate.lineTo === "function" &&
+    typeof candidate.closePath === "function" &&
+    typeof candidate.setLineDash === "function"
+  );
+}
+
+function createStampSurface(
+  width: number,
+  height: number,
+): { surface: ItemFrameStampSurface; ctx: CanvasRenderingContext2D } | null {
+  try {
+    if (typeof OffscreenCanvas === "function") {
+      const surface = new OffscreenCanvas(width, height);
+      const ctx = surface.getContext("2d");
+      if (isUsableStampContext(ctx)) return { surface, ctx };
+    }
+  } catch {
+    // Fall through to HTMLCanvasElement or direct drawing.
+  }
+  try {
+    if (
+      typeof document !== "undefined" &&
+      typeof document.createElement === "function"
+    ) {
+      const surface = document.createElement("canvas");
+      surface.width = width;
+      surface.height = height;
+      const ctx = surface.getContext("2d");
+      if (isUsableStampContext(ctx)) return { surface, ctx };
+    }
+  } catch {
+    // Fall through to direct drawing.
+  }
+  return null;
+}
+
+function drawItemFrameDirect(
+  c: CanvasRenderingContext2D,
   rect: Rect,
   options: ItemFrameOptions,
 ) {
-  if (
-    !Number.isFinite(rect.x + rect.y + rect.w + rect.h) ||
-    rect.w < 10 ||
-    rect.h < 10
-  )
-    return;
-  const c = ui.ctx;
   const p = ITEM_RARITY_PALETTES[options.rarity];
   const unit = Math.min(1.35, Math.max(0.8, Math.min(rect.w, rect.h) / 50));
   const cut = Math.min(9, Math.max(4, Math.min(rect.w, rect.h) * 0.11));
@@ -237,6 +303,92 @@ export function drawItemFrame(
     c.stroke();
   }
   c.restore();
+}
+
+/**
+ * Reference-led, clipped-corner equipment chrome. Draw before the item image.
+ * The well, narrow dark gutter and second inset remain distinct at a 40 px size.
+ * This function creates no hit regions and changes no inventory/game state.
+ */
+export function drawItemFrame(
+  ui: ItemFrameSurface,
+  rect: Rect,
+  options: ItemFrameOptions,
+) {
+  if (
+    !Number.isFinite(rect.x + rect.y + rect.w + rect.h) ||
+    rect.w < 10 ||
+    rect.h < 10
+  )
+    return;
+  const c = ui.ctx;
+  const rarity: ItemRarity =
+    options.rarity in ITEM_RARITY_PALETTES ? options.rarity : "common";
+  const animated =
+    !!options.selected && !options.disabled && options.time !== undefined;
+
+  if (!animated && typeof c.drawImage === "function") {
+    const rw = Math.round(rect.w * 2) / 2;
+    const rh = Math.round(rect.h * 2) / 2;
+    const cut = Math.min(9, Math.max(4, Math.min(rw, rh) * 0.11));
+    const cutKey = Math.round(cut * 100) / 100;
+    const dpr = resolveCanvasScale(c);
+    const empty = !!options.empty;
+    const selected = !!options.selected;
+    const hovered = !!options.hovered;
+    const focused = !!options.focused;
+    const disabled = !!options.disabled;
+    const key = `${rw}|${rh}|${rarity}|${empty ? 1 : 0}|${selected ? 1 : 0}|${hovered ? 1 : 0}|${focused ? 1 : 0}|${disabled ? 1 : 0}|${cutKey}|${dpr}`;
+
+    let stamp = itemFrameStampCache.get(key);
+    if (stamp) {
+      itemFrameStampCache.delete(key);
+      itemFrameStampCache.set(key, stamp);
+    } else {
+      const stampLogicalW = rw + STAMP_PAD * 2;
+      const stampLogicalH = rh + STAMP_PAD * 2;
+      const physW = Math.max(1, Math.ceil(stampLogicalW * dpr));
+      const physH = Math.max(1, Math.ceil(stampLogicalH * dpr));
+      const created = createStampSurface(physW, physH);
+      if (created) {
+        const { surface, ctx: stampCtx } = created;
+        stampCtx.globalAlpha = 1;
+        if (typeof stampCtx.setTransform === "function") {
+          stampCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } else if (dpr !== 1 && typeof stampCtx.scale === "function") {
+          stampCtx.scale(dpr, dpr);
+        }
+        drawItemFrameDirect(
+          stampCtx,
+          { x: STAMP_PAD, y: STAMP_PAD, w: rw, h: rh },
+          { rarity, empty, selected, hovered, focused, disabled },
+        );
+        stamp = {
+          surface,
+          drawW: physW / dpr,
+          drawH: physH / dpr,
+        };
+        if (itemFrameStampCache.size >= MAX_ITEM_FRAME_STAMPS) {
+          const oldest = itemFrameStampCache.keys().next().value;
+          if (oldest !== undefined) itemFrameStampCache.delete(oldest);
+        }
+        itemFrameStampCache.set(key, stamp);
+      }
+    }
+
+    if (stamp) {
+      c.drawImage(
+        stamp.surface as CanvasImageSource,
+        rect.x - STAMP_PAD,
+        rect.y - STAMP_PAD,
+        stamp.drawW,
+        stamp.drawH,
+      );
+      return;
+    }
+  }
+
+  drawItemFrameDirect(c, rect, { ...options, rarity });
 }
 
 /** Stable appearance examples, not a server-owned rarity or loot valuation. */

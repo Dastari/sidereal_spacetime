@@ -4,11 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI } from "./toolkit";
 import { dismissGroundLootMenu, drawGroundLoot } from "./ground-loot";
 import {
+  clearScaledIconCache,
   createInventoryUI,
   drawInventoryIcon,
   inventoryIconUrl,
   type InventoryState,
 } from "./inventory";
+import { drawItemTooltip } from "./item-details";
 import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
@@ -19,7 +21,10 @@ import { crewStudyEquipment } from "@sidereal/content/crew-study";
 import gearIcons from "./crew-inventory-icons.json";
 import iconCrops from "./inventory-icon-bounds.json";
 import { drawAppearanceControls } from "./appearance-controls";
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  clearScaledIconCache();
+  vi.unstubAllGlobals();
+});
 test("a dense ground pile keeps pickup labels separate and inside a compact viewport", () => {
   const { ui } = fixture();
   ui.width = 390;
@@ -1581,3 +1586,216 @@ test.each([
     expect(ui.hits.some((h) => h.id === "inventory-dismiss-error")).toBe(false);
   },
 );
+
+test("off-screen scrolled grid cells and icon rows are culled while partially-visible edge cells remain drawn and interactive", () => {
+  const { board, ui, state, hit, draw, actions } = fixture();
+  state.containers[2].width = 6;
+  state.containers[2].height = 24;
+  state.items.push(
+    {
+      id: "top-medkit",
+      definitionId: "medkit",
+      containerId: "crate",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+    },
+    {
+      id: "mid-medkit",
+      definitionId: "medkit",
+      containerId: "crate",
+      equipmentSlot: "",
+      x: 2,
+      y: 8,
+      rotated: false,
+    },
+    {
+      id: "bot-medkit",
+      definitionId: "medkit",
+      containerId: "crate",
+      equipmentSlot: "",
+      x: 0,
+      y: 22,
+      rotated: false,
+    },
+  );
+  board.open("crate");
+  draw();
+  const crateSurface = hit("crate-surface").rect;
+  const viewTop = crateSurface.y + 58;
+  const viewBottom = viewTop + crateSurface.h - 76;
+
+  // Scroll into the middle of the 24-row grid with a partial-row offset so an edge row is partially visible.
+  const firstRowY = hit("slot-crate-0-0").rect.y;
+  const scrollToMid = firstRowY - viewTop + 8 * 48 - 20;
+  board.scroll(scrollToMid);
+
+  const drawnSlots = new Set<string>();
+  const origFill = ui.ctx.fill;
+  let strokeCalls = 0;
+  ui.ctx.stroke = () => {
+    strokeCalls++;
+  };
+  draw();
+  ui.ctx.fill = origFill;
+
+  for (const h of ui.hits) {
+    if (h.id.startsWith("slot-crate-")) drawnSlots.add(h.id);
+  }
+  // Top rows (0..6) and bottom rows (20..23) are completely off-screen and culled.
+  expect(drawnSlots.has("slot-crate-0-0")).toBe(false);
+  expect(drawnSlots.has("slot-crate-0-5")).toBe(false);
+  expect(drawnSlots.has("slot-crate-0-23")).toBe(false);
+  expect(ui.hits.some((h) => h.id === "item-crate-top-medkit")).toBe(false);
+  expect(ui.hits.some((h) => h.id === "item-crate-bot-medkit")).toBe(false);
+
+  // Partially-visible top edge row (row 7, clipped at viewTop) and middle item (row 8) remain visible and interactive.
+  expect(drawnSlots.has("slot-crate-0-7")).toBe(true);
+  expect(hit("slot-crate-0-7").rect.y).toBe(viewTop);
+  expect(hit("slot-crate-0-7").rect.h).toBeLessThan(48);
+  expect(hit("slot-crate-0-7").rect.h).toBeGreaterThan(0);
+
+  const midHit = hit("item-crate-mid-medkit");
+  expect(midHit.rect.y + midHit.rect.h).toBeLessThanOrEqual(viewBottom);
+  midHit.action?.();
+  draw();
+  expect(ui.holding).toBe(true);
+  hit("slot-crate-0-8").action?.();
+  expect(actions.moveItem).toHaveBeenCalledWith({
+    itemId: "mid-medkit",
+    containerId: "crate",
+    x: 0,
+    y: 8,
+    rotated: false,
+  });
+  expect(strokeCalls).toBeGreaterThan(0);
+
+  // Switch back to top, then test Icons view culling with 80 items.
+  board.scroll(-10000);
+  draw();
+  for (let i = 0; i < 80; i++) {
+    state.items.push({
+      id: `bulk-${i}`,
+      definitionId: "medkit",
+      containerId: "crate",
+      equipmentSlot: "",
+      x: i % 6,
+      y: Math.floor(i / 6),
+      rotated: false,
+    });
+  }
+  hit("view-crate").action?.();
+  draw();
+  expect(ui.hits.some((h) => h.id === "item-crate-bulk-0")).toBe(true);
+  const visibleAtTop = ui.hits.filter((h) =>
+    h.id.startsWith("item-crate-bulk-"),
+  ).length;
+  expect(visibleAtTop).toBeLessThan(80);
+  board.scroll(10000);
+  draw();
+  expect(ui.hits.some((h) => h.id === "item-crate-bulk-0")).toBe(false);
+  expect(ui.hits.some((h) => h.id === "item-crate-bulk-79")).toBe(true);
+});
+
+test("pre-scaled inventory icon cache reuses offscreen bitmaps per image, crop, size, and DPR", () => {
+  const { ui } = fixture();
+  let scale = 1;
+  ui.ctx.getTransform = () =>
+    ({ a: scale, b: 0, c: 0, d: scale, e: 0, f: 0 }) as DOMMatrix;
+  const targetDrawImage = vi.fn();
+  ui.ctx.drawImage = targetDrawImage;
+
+  const offscreens: {
+    width: number;
+    height: number;
+    drawImage: ReturnType<typeof vi.fn>;
+  }[] = [];
+  class FakeOffscreenCanvas {
+    readonly drawImage = vi.fn();
+    constructor(
+      public width: number,
+      public height: number,
+    ) {
+      offscreens.push({ width, height, drawImage: this.drawImage });
+    }
+    getContext(kind: string) {
+      return kind === "2d"
+        ? {
+            imageSmoothingEnabled: false,
+            imageSmoothingQuality: "low",
+            drawImage: this.drawImage,
+          }
+        : null;
+    }
+  }
+  vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
+
+  const loaded: {
+    src: string;
+    complete: boolean;
+    naturalWidth: number;
+    naturalHeight: number;
+    onload: () => void;
+  }[] = [];
+  class FakeImage {
+    src = "";
+    complete = true;
+    naturalWidth = 256;
+    naturalHeight = 256;
+    onload = () => {};
+    constructor() {
+      loaded.push(this);
+    }
+  }
+  vi.stubGlobal("Image", FakeImage);
+
+  const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit")!;
+  const rect = { x: 0, y: 0, w: 48, h: 48 };
+  for (let i = 0; i < 4; i++) {
+    drawInventoryIcon(ui, medkit, rect);
+  }
+  expect(offscreens).toHaveLength(1);
+  expect(offscreens[0].drawImage).toHaveBeenCalledTimes(1);
+  expect(targetDrawImage).toHaveBeenCalledTimes(4);
+  expect(targetDrawImage.mock.calls[0][0]).toBeInstanceOf(FakeOffscreenCanvas);
+
+  // Different DPR allocates a separate high-res pre-scaled bitmap.
+  scale = 2;
+  drawInventoryIcon(ui, medkit, rect);
+  expect(offscreens).toHaveLength(2);
+  expect(offscreens[1].width).toBeGreaterThan(offscreens[0].width);
+  expect(offscreens[1].height).toBeGreaterThan(offscreens[0].height);
+
+  // Matching physical dimensions (96px @ 1x == 48px @ 2x) shares the cached bitmap;
+  // a genuinely distinct physical size (72px @ 1x) allocates a new entry.
+  scale = 1;
+  drawInventoryIcon(ui, medkit, { x: 0, y: 0, w: 96, h: 96 });
+  expect(offscreens).toHaveLength(2);
+  drawInventoryIcon(ui, medkit, { x: 0, y: 0, w: 72, h: 72 });
+  expect(offscreens).toHaveLength(3);
+});
+
+test("drawItemTooltip wraps title and description once without duplicate measureText passes", () => {
+  const { ui } = fixture();
+  const measureSpy = vi.fn((text: string) => ({ width: text.length * 7 }));
+  ui.ctx.measureText =
+    measureSpy as unknown as CanvasRenderingContext2D["measureText"];
+  const textSpy = vi.spyOn(ui, "text");
+  const carbine = INVENTORY_DEFINITIONS.find((d) => d.id === "carbine")!;
+
+  drawItemTooltip(ui, carbine, { x: 40, y: 40, w: 80, h: 80 }, () => {});
+  const firstCalls = measureSpy.mock.calls.length;
+  // Each unique prefix in title/description is measured once (never twice for height + render).
+  const firstMeasuredStrings = measureSpy.mock.calls.map(([s]) => String(s));
+  expect(firstCalls).toBeGreaterThan(0);
+  expect(new Set(firstMeasuredStrings).size).toBe(firstMeasuredStrings.length);
+  expect(textSpy.mock.calls.some(([t]) => String(t).includes("CARBINE"))).toBe(
+    true,
+  );
+
+  // A second repaint of the same tooltip hits CanvasUI's text-metrics cache (0 measureText calls).
+  measureSpy.mockClear();
+  drawItemTooltip(ui, carbine, { x: 40, y: 40, w: 80, h: 80 }, () => {});
+  expect(measureSpy).not.toHaveBeenCalled();
+});
