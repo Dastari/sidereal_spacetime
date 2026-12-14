@@ -97,7 +97,48 @@ import {
   type Rect,
 } from "./layout";
 export { gameplayIntent } from "./layout";
-export { isEditableTarget } from "./toolkit";
+export { isEditableTarget, type GridNavigation } from "./toolkit";
+export {
+  canvasControlState,
+  controlAction,
+  controlCornerCut,
+  isGlassControlInteractive,
+  resolveGlassInteractionState,
+  type CanvasControlState,
+  type GlassInteractionState,
+  type GlassResolvedInteraction,
+} from "./component-state";
+export {
+  drawGlassMedia,
+  drawGlassMediaFrame,
+  fitMediaRect,
+  resolveGlassMediaStatus,
+  type GlassImageLike,
+  type GlassMediaDrawContext,
+  type GlassMediaDrawHook,
+  type GlassMediaFrameOptions,
+  type GlassMediaOptions,
+  type GlassMediaSource,
+  type GlassMediaStatus,
+} from "./glass-media";
+export {
+  createGlassFocusRing,
+  drawGlassFocusRing,
+  formatGlassAriaLabel,
+  nextFocusableIndex,
+  spatialFocusTarget,
+  type GlassA11yMeta,
+  type GlassControlRole,
+  type GlassFocusGroupOptions,
+  type GlassFocusItem,
+  type GlassInputModality,
+} from "./glass-focus";
+export {
+  drawGlassCard,
+  drawGlassTabBar,
+  type GlassCardOptions,
+  type GlassTabItem,
+} from "./glass-controls";
 /** A canvas service window the system menu can open (account, ship systems…). */
 export type MenuService = { id: string; label: string };
 export const MENU_TABS = [

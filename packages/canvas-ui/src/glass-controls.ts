@@ -1,7 +1,25 @@
 import { uiTheme } from "@sidereal/ui/theme";
+import {
+  controlAction,
+  resolveGlassInteractionState,
+  type CanvasControlState,
+} from "./component-state";
+import {
+  createGlassFocusRing,
+  drawGlassFocusRing,
+  type GlassFocusItem,
+} from "./glass-focus";
+import {
+  drawGlassMedia,
+  drawGlassMediaFrame,
+  type GlassMediaSource,
+  type GlassMediaStatus,
+} from "./glass-media";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import type { Rect } from "./layout";
-import type { CanvasUI } from "./toolkit";
+import type { CanvasUI, GridNavigation } from "./toolkit";
+
+export { drawGlassMedia, drawGlassMediaFrame };
 
 const colors = uiTheme.colors;
 
@@ -486,4 +504,242 @@ export function drawServiceAction(
     disabled: options.disabled,
   });
   ui.hits.at(-1)!.label = label;
+}
+
+export interface GlassCardOptions extends CanvasControlState {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly badge?: string;
+  readonly media?: GlassMediaSource;
+  readonly description?: string;
+  readonly grid?: GridNavigation;
+  readonly reducedMotion?: boolean;
+  readonly phase?: number;
+  readonly onActivate: () => void;
+}
+
+/**
+ * Reusable interactive glass card/tile with opt-in icon or preview drawing hook,
+ * full keyboard/gamepad/pointer focus handling, disabled/pending guards, and
+ * automatic narrow-layout compaction.
+ */
+export function drawGlassCard(
+  ui: CanvasUI,
+  id: string,
+  r: Rect,
+  options: GlassCardOptions,
+): GlassMediaStatus | null {
+  if (r.w <= 0 || r.h <= 0) return null;
+  const state = resolveGlassInteractionState({
+    ...options,
+    focused: options.focused || ui.focus === id,
+    hovered: options.hovered || ui.hover === id,
+    modality: ui.inputModality,
+  });
+  const compact = r.w < 180 || r.h < 68;
+  const pad = compact ? 8 : 10;
+
+  ui.panel(r, state.selected || state.hovered);
+  const c = ui.ctx;
+  c.save();
+  if (state.selected && r.w > 18) {
+    c.fillStyle = state.disabled ? colors.textMuted : colors.primary;
+    c.fillRect(r.x + 8, r.y + r.h - 3, r.w - 16, 2);
+  }
+  c.restore();
+
+  const hasMedia = !!options.media && r.w >= 44 && r.h >= 34;
+  const stacked = hasMedia && r.w < 148 && r.h >= 88;
+  let mediaStatus: GlassMediaStatus | null = null;
+  let textX = r.x + pad;
+  let textY = r.y + pad;
+  let textW = Math.max(0, r.w - pad * 2);
+
+  if (hasMedia) {
+    if (stacked) {
+      const mediaH = Math.max(28, Math.min(r.h - 40, Math.floor(r.h * 0.52)));
+      mediaStatus = drawGlassMedia(
+        ui,
+        { x: r.x + pad, y: r.y + pad, w: r.w - pad * 2, h: mediaH },
+        options.media,
+        {
+          disabled: state.disabled || state.pending,
+          reducedMotion: options.reducedMotion,
+          phase: options.phase,
+          padding: 2,
+        },
+      );
+      textY = r.y + pad + mediaH + 6;
+    } else {
+      const mediaSize = Math.max(
+        24,
+        Math.min(r.h - pad * 2, Math.floor(r.w * (compact ? 0.28 : 0.3))),
+      );
+      mediaStatus = drawGlassMedia(
+        ui,
+        {
+          x: r.x + pad,
+          y: r.y + (r.h - mediaSize) / 2,
+          w: mediaSize,
+          h: mediaSize,
+        },
+        options.media,
+        {
+          disabled: state.disabled || state.pending,
+          reducedMotion: options.reducedMotion,
+          phase: options.phase,
+          padding: 2,
+        },
+      );
+      textX = r.x + pad + mediaSize + (compact ? 7 : 10);
+      textW = Math.max(0, r.x + r.w - pad - textX);
+    }
+  }
+
+  const badgeW =
+    options.badge && textW >= 112 && !stacked
+      ? Math.min(64, Math.floor(textW * 0.36))
+      : 0;
+  const titleSize = compact ? 13 : 15;
+  const titleText =
+    (state.pending && !options.title.endsWith("…") ? "… " : "") + options.title;
+  if (textW > 8) {
+    ui.text(
+      titleText,
+      textX,
+      textY,
+      titleSize,
+      state.disabled ? colors.textMuted : colors.text,
+      Math.max(0, textW - (badgeW ? badgeW + 6 : 0)),
+    );
+    if (badgeW > 0) {
+      c.save();
+      c.textAlign = "right";
+      ui.text(
+        options.badge!,
+        r.x + r.w - pad,
+        textY + 1,
+        11,
+        state.disabled ? colors.textMuted : colors.primary,
+        badgeW,
+      );
+      c.restore();
+    }
+    const subtitleY = textY + titleSize + 5;
+    if (options.subtitle && subtitleY + 12 <= r.y + r.h - pad) {
+      ui.text(
+        options.subtitle,
+        textX,
+        subtitleY,
+        12,
+        state.disabled ? colors.textMuted : colors.textSecondary,
+        textW,
+      );
+    }
+  }
+
+  if (state.focused) {
+    drawGlassFocusRing(ui, r, {
+      modality: state.modality,
+      tone:
+        state.style.focus !== "transparent"
+          ? state.style.focus
+          : colors.primary,
+    });
+  }
+
+  ui.hits.push({
+    id,
+    rect: r,
+    grid: options.grid,
+    label: options.description ?? options.title,
+    a11y: {
+      role: "card",
+      label: options.title,
+      description: options.description ?? options.subtitle,
+      selected: state.selected,
+      disabled: state.disabled,
+      pending: state.pending,
+      valueText:
+        mediaStatus && mediaStatus !== "ready"
+          ? `media ${mediaStatus}`
+          : undefined,
+    },
+    disabled: !state.interactive,
+    action: controlAction(options.onActivate, () => options),
+  });
+
+  return mediaStatus;
+}
+
+export interface GlassTabItem<T extends string = string> {
+  readonly id: T;
+  readonly label: string;
+  readonly compactLabel?: string;
+  readonly icon?: GlassMediaSource;
+  readonly disabled?: boolean;
+}
+
+/**
+ * Accessible horizontal glass tab bar with opt-in per-tab icon/preview hooks,
+ * keyboard/gamepad roving focus (`Left`/`Right`/`Home`/`End`), disabled tab skipping,
+ * and automatic narrow-width compaction.
+ */
+export function drawGlassTabBar<T extends string>(
+  ui: CanvasUI,
+  idPrefix: string,
+  r: Rect,
+  tabs: readonly GlassTabItem<T>[],
+  selectedId: T,
+  onSelect: (id: T) => void,
+  options: { readonly disabled?: boolean } = {},
+) {
+  if (!tabs.length || r.w <= 0 || r.h <= 0) return;
+  const gap = r.w < 240 ? 4 : 6;
+  const tabW = Math.max(0, (r.w - gap * (tabs.length - 1)) / tabs.length);
+  if (tabW < 8) return;
+  const compact = tabW < 86;
+
+  const focusItems: GlassFocusItem[] = tabs.map((tab, i) => ({
+    id: `${idPrefix}-${tab.id}`,
+    rect: { x: r.x + i * (tabW + gap), y: r.y, w: tabW, h: r.h },
+    disabled: !!options.disabled || !!tab.disabled,
+    label: tab.label,
+  }));
+
+  const nav = createGlassFocusRing(
+    ui,
+    () => focusItems,
+    () => ui.invalidate(),
+    { orientation: "horizontal", wrap: true },
+  );
+
+  tabs.forEach((tab, i) => {
+    const item = focusItems[i];
+    const selected = tab.id === selectedId;
+    const disabled = !!item.disabled;
+    ui.button(
+      item.id,
+      compact ? (tab.compactLabel ?? tab.label) : tab.label,
+      item.rect,
+      () => {
+        if (!disabled) onSelect(tab.id);
+      },
+      {
+        variant: "ghost",
+        selected,
+        disabled,
+        icon: tab.icon,
+        grid: nav,
+        description: tab.label,
+        a11y: {
+          role: "tab",
+          label: tab.label,
+          selected,
+          disabled,
+          position: { index: i, total: tabs.length },
+        },
+      },
+    );
+  });
 }

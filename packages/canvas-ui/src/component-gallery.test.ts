@@ -1,5 +1,9 @@
 import { expect, test, vi } from "vitest";
-import { createComponentGallery, galleryLayout } from "./component-gallery";
+import {
+  createComponentGallery,
+  galleryLayout,
+  galleryPages,
+} from "./component-gallery";
 import type { CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
 
@@ -58,6 +62,8 @@ function fixture() {
       lineTo() {},
       closePath() {},
       stroke() {},
+      arc() {},
+      fill() {},
     },
     scrollRegion(_rect: Rect, paint: () => void) {
       paint();
@@ -160,4 +166,48 @@ test("placement gallery exercises blocked, pending and actionable states without
   expect(controls.get("deck-cancel")?.options.disabled).toBe(true);
   expect(ui.modal).toBe(true);
   expect(ui).not.toHaveProperty("allowScenePointer", true);
+});
+
+test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
+  const { ui, gallery, controls } = fixture();
+  ui.width = 340;
+  ui.height = 560;
+  gallery.open();
+  gallery.draw();
+  const targetIndex = galleryPages.indexOf("Media & Focus");
+  expect(targetIndex).toBeGreaterThan(0);
+  for (let i = 0; i < targetIndex; i++) {
+    controls.get("gallery-next")!.action();
+  }
+  ui.hits = [];
+  gallery.draw();
+
+  // Media specimen toggles ready -> pending -> error -> empty without throwing.
+  for (const status of ["pending", "error", "empty", "ready"] as const) {
+    const btn = controls.get(`gallery-media-${status}`);
+    expect(btn).toBeDefined();
+    btn!.action();
+    ui.hits = [];
+    gallery.draw();
+    expect(controls.get(`gallery-media-${status}`)?.options.selected).toBe(
+      true,
+    );
+  }
+
+  // Tab bar keeps locked tab disabled and switches to enabled Loadout tab.
+  expect(controls.get("gallery-glass-tab-locked")?.options.disabled).toBe(true);
+  controls.get("gallery-glass-tab-loadout")!.action();
+  ui.hits = [];
+  gallery.draw();
+  expect(controls.get("gallery-glass-tab-loadout")?.options.selected).toBe(
+    true,
+  );
+
+  // Scroll down on the narrow 340x560 viewport to bring the card grid into the clipped content area.
+  expect(gallery.scroll(260)).toBe(true);
+  ui.hits = [];
+  gallery.draw();
+  const disabledCard = ui.hits.find((h) => h.id === "gallery-card-disabled");
+  expect(disabledCard).toBeDefined();
+  expect((disabledCard as { disabled?: boolean }).disabled).toBe(true);
 });

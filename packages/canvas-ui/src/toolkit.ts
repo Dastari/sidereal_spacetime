@@ -6,6 +6,12 @@ import { contains, type Rect } from "./layout";
 import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
 import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
+import {
+  formatGlassAriaLabel,
+  type GlassA11yMeta,
+  type GlassInputModality,
+} from "./glass-focus";
+import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -47,6 +53,7 @@ export interface GridNavigation {
 type Hit = {
   grid?: GridNavigation;
   skipTab?: boolean;
+  a11y?: GlassA11yMeta;
   confirmation?: Confirmation & { run: () => void };
   id: string;
   rect: Rect;
@@ -105,6 +112,7 @@ export class CanvasUI {
   focus = "";
   hover = "";
   keyboard = false;
+  inputModality: GlassInputModality = "pointer";
   private selectedText = "";
   private dialog?: { trigger: string; keyboard: boolean };
   private actionMenu?: { rect: Rect; dismiss: () => void; items: Hit[] };
@@ -182,6 +190,7 @@ export class CanvasUI {
       !!hit,
     );
     if (!code) return;
+    this.inputModality = "gamepad";
     if (code === "Tab" || hit?.grid) this.keyboard = true;
     this.key(new KeyboardEvent("keydown", { key: code, code, shiftKey }));
   }
@@ -383,6 +392,7 @@ export class CanvasUI {
   }
   private down = (e: PointerEvent) => {
     this.selectedText = "";
+    this.inputModality = "pointer";
     this.pointer = this.point(e);
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
     if (this.actionMenu) {
@@ -696,6 +706,7 @@ export class CanvasUI {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
+      this.inputModality = "keyboard";
       if (this.keyboard && this.holding)
         this.hits.find((hit) => hit.id === this.focus)?.grid?.key("Escape");
       this.keyboard = !this.keyboard;
@@ -780,6 +791,7 @@ export class CanvasUI {
       const next =
         stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
       this.keyboard = true;
+      if (this.inputModality === "pointer") this.inputModality = "keyboard";
       if (next?.grid) next.grid.enter(e.shiftKey);
       else this.focus = next?.id ?? "";
     } else if (hit?.choices && ["ArrowDown", "ArrowUp"].includes(e.key)) {
@@ -970,15 +982,19 @@ export class CanvasUI {
     if (this.dialog) this.paintDialog();
     const focused = this.hits.find((h) => h.id === this.focus);
     if (!focused) this.canvas.setAttribute("aria-label", this.defaultLabel);
-    if (focused)
+    if (focused) {
+      const resolvedLabel = focused.a11y
+        ? formatGlassAriaLabel(focused.a11y)
+        : focused.label;
       this.canvas.setAttribute(
         "aria-label",
         this.picker || this.actionMenu
-          ? `Sidereal. ${focused.label}. Use arrow keys to choose. Enter confirms. Escape cancels.`
+          ? `Sidereal. ${resolvedLabel}. Use arrow keys to choose. Enter confirms. Escape cancels.`
           : focused.grid
-            ? `Sidereal. ${focused.label}. ${focused.grid.hint}. Tab switches focus.`
-            : `Sidereal. ${focused.label}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
+            ? `Sidereal. ${resolvedLabel}. ${focused.grid.hint}. Tab switches focus.`
+            : `Sidereal. ${resolvedLabel}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
       );
+    }
     this.texture.update(true);
   }
   private closeDialog() {
@@ -1248,6 +1264,24 @@ export class CanvasUI {
     options: CanvasControlState & {
       confirmation?: Confirmation;
       description?: string;
+      /** Opt-in leading icon or preview hook (raster image or custom canvas painter). */
+      icon?:
+        | GlassMediaSource
+        | ((
+            ui: CanvasUI,
+            rect: Rect,
+            state: {
+              disabled: boolean;
+              focused: boolean;
+              hovered: boolean;
+              pressed: boolean;
+              selected: boolean;
+            },
+          ) => void);
+      /** Optional accessible role/state descriptor for canvas ARIA announcements. */
+      a11y?: Partial<GlassA11yMeta>;
+      /** Optional keyboard/gamepad focus group navigation. */
+      grid?: GridNavigation;
     } = {},
   ) {
     const c = this.ctx,
@@ -1341,6 +1375,38 @@ export class CanvasUI {
       c.strokeRect(r.x + 8.5, r.y + (r.h - 25) / 2 + 0.5, kw, 25);
       this.text(keycap[1], r.x + 13, r.y + (r.h - 17) / 2, 15, style.text);
       inset = kw + 17;
+    } else if (options.icon && r.w >= 20 && r.h >= 18) {
+      const iconOnly = !label || r.w < 64;
+      const iconSize = Math.max(
+        14,
+        Math.min(r.h - 10, iconOnly ? r.w - 10 : Math.min(24, r.w * 0.32)),
+      );
+      const iconRect: Rect = {
+        x: iconOnly ? r.x + (r.w - iconSize) / 2 : r.x + 9,
+        y: r.y + (r.h - iconSize) / 2 + (down ? 1 : 0),
+        w: iconSize,
+        h: iconSize,
+      };
+      if (typeof options.icon === "function") {
+        c.save();
+        c.beginPath();
+        c.rect(iconRect.x, iconRect.y, iconRect.w, iconRect.h);
+        c.clip();
+        options.icon(this, iconRect, {
+          disabled: !style.interactive,
+          focused: options.focused || id === this.focus,
+          hovered: !!active,
+          pressed: !!down,
+          selected: !!options.selected,
+        });
+        c.restore();
+      } else {
+        drawGlassMedia(this, iconRect, options.icon, {
+          disabled: !style.interactive,
+          tone: style.accent,
+        });
+      }
+      inset = iconOnly ? r.w : iconSize + 16;
     }
     const text =
       (options.pending && !label.endsWith("…") ? "… " : "") +
@@ -1348,23 +1414,43 @@ export class CanvasUI {
     const size =
       r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
     c.font = `500 ${size}px ${uiTheme.fonts.body}`;
+    const hasIcon = !!options.icon && !keycap;
     const centered =
       !keycap &&
+      !hasIcon &&
       (r.w < 96 ||
         prominent ||
         (options.variant !== undefined && !id.includes(":choice:")));
     if (centered) c.textAlign = "center";
-    this.text(
-      text,
-      r.x + (centered ? r.w / 2 : inset),
-      r.y + (r.h - size) / 2 + (down ? 1 : 0),
-      size,
-      style.text,
-      centered ? r.w - 6 : r.w - inset - 8,
-    );
+    if (!hasIcon || r.w - inset - 8 > 8) {
+      this.text(
+        text,
+        r.x + (centered ? r.w / 2 : inset),
+        r.y + (r.h - size) / 2 + (down ? 1 : 0),
+        size,
+        style.text,
+        centered ? r.w - 6 : r.w - inset - 8,
+      );
+    }
     c.restore();
+    const resolvedAria: GlassA11yMeta | undefined = options.a11y
+      ? {
+          label: options.a11y.label ?? options.description ?? label,
+          role: options.a11y.role ?? "button",
+          description: options.a11y.description,
+          selected: options.a11y.selected ?? options.selected,
+          checked: options.a11y.checked,
+          disabled: options.a11y.disabled ?? options.disabled,
+          pending: options.a11y.pending ?? options.pending,
+          expanded: options.a11y.expanded,
+          valueText: options.a11y.valueText,
+          position: options.a11y.position,
+        }
+      : undefined;
     this.hits.push({
       id,
+      grid: options.grid,
+      a11y: resolvedAria,
       label: options.pending
         ? `${options.description ?? label}, pending`
         : (options.description ?? label),
@@ -1515,16 +1601,32 @@ export class CanvasUI {
     r: Rect,
     action: () => void,
     selected = false,
+    options: {
+      disabled?: boolean;
+      pending?: boolean;
+      icon?: GlassMediaSource;
+      a11y?: Partial<GlassA11yMeta>;
+    } = {},
   ) {
-    this.button(id, label, r, action, { selected });
-    this.text(
-      description,
-      r.x + 12,
-      r.y + r.h - 17,
-      11,
-      palette.muted,
-      r.w - 24,
-    );
+    this.button(id, label, r, action, {
+      selected,
+      disabled: options.disabled,
+      pending: options.pending,
+      icon: options.icon,
+      a11y: options.a11y,
+    });
+    const textInset =
+      options.icon && r.w >= 64 ? Math.min(24, r.w * 0.32) + 16 : 12;
+    if (r.w - textInset - 12 > 12) {
+      this.text(
+        description,
+        r.x + textInset,
+        r.y + r.h - 17,
+        11,
+        options.disabled ? uiTheme.colors.textMuted : palette.muted,
+        r.w - textInset - 12,
+      );
+    }
   }
   toggle(
     id: string,
@@ -1532,9 +1634,25 @@ export class CanvasUI {
     value: boolean,
     r: Rect,
     change: (v: boolean) => void,
+    options: { disabled?: boolean; pending?: boolean } = {},
   ) {
-    this.button(id, "", r, () => change(!value), { variant: "ghost" });
-    this.hits.at(-1)!.label = label + (value ? ", on" : ", off");
+    const disabled = !!options.disabled || !!options.pending;
+    this.button(id, "", r, () => change(!value), {
+      variant: "ghost",
+      disabled: options.disabled,
+      pending: options.pending,
+      a11y: {
+        role: "toggle",
+        label,
+        checked: value,
+        disabled: options.disabled,
+        pending: options.pending,
+      },
+    });
+    this.hits.at(-1)!.label =
+      label +
+      (value ? ", on" : ", off") +
+      (options.disabled ? ", disabled" : options.pending ? ", pending" : "");
     const c = this.ctx;
     const x = r.x + r.w - 46,
       y = r.y + (r.h - 18) / 2;
@@ -1544,16 +1662,28 @@ export class CanvasUI {
       r.x + 11,
       r.y + (r.h - 15) / 2,
       15,
-      palette.text,
-      r.w - 62,
+      disabled ? uiTheme.colors.textMuted : palette.text,
+      Math.max(0, r.w - 62),
     );
     this.framePath({ x, y, w: 36, h: 18 }, 0.5);
-    c.fillStyle = value ? "#075eb2" : uiTheme.colors.input;
+    c.fillStyle = disabled
+      ? uiTheme.colors.input
+      : value
+        ? "#075eb2"
+        : uiTheme.colors.input;
     c.fill();
-    c.strokeStyle = value ? palette.blue : palette.line;
+    c.strokeStyle = disabled
+      ? palette.line
+      : value
+        ? palette.blue
+        : palette.line;
     c.stroke();
     this.framePath({ x: x + (value ? 20 : 4), y: y + 3, w: 12, h: 12 });
-    c.fillStyle = value ? palette.blue : palette.muted;
+    c.fillStyle = disabled
+      ? uiTheme.colors.textMuted
+      : value
+        ? palette.blue
+        : palette.muted;
     c.fill();
     c.restore();
   }
@@ -1564,24 +1694,62 @@ export class CanvasUI {
     r: Rect,
     change: (v: number) => void,
     valueText?: string,
+    options: { disabled?: boolean } = {},
   ) {
-    this.text(label, r.x, r.y, 15);
+    const disabled = !!options.disabled;
+    const displayValue = valueText ?? `${Math.round(value * 100)}%`;
     this.text(
-      valueText ?? `${Math.round(value * 100)}%`,
+      label,
+      r.x,
+      r.y,
+      15,
+      disabled ? uiTheme.colors.textMuted : palette.text,
+      Math.max(0, r.w - 48),
+    );
+    this.text(
+      displayValue,
       r.x + r.w - 42,
       r.y,
       15,
-      palette.blue,
+      disabled ? uiTheme.colors.textMuted : palette.blue,
+      42,
     );
     const track = { ...r, y: r.y + 23, h: 30 },
       c = this.ctx;
     c.fillStyle = uiTheme.colors.input;
-    c.fillRect(track.x + 12, track.y + 12, track.w - 24, 5);
-    c.fillStyle = palette.blue;
-    c.fillRect(track.x + 12, track.y + 12, (track.w - 24) * value, 5);
-    c.fillStyle = this.focus === id ? palette.text : palette.blue;
-    c.fillRect(track.x + 8 + (track.w - 24) * value, track.y + 4, 8, 21);
-    this.hits.push({ id, label, rect: track, change, value });
+    c.fillRect(track.x + 12, track.y + 12, Math.max(0, track.w - 24), 5);
+    c.fillStyle = disabled ? uiTheme.colors.textMuted : palette.blue;
+    c.fillRect(
+      track.x + 12,
+      track.y + 12,
+      Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value)),
+      5,
+    );
+    c.fillStyle = disabled
+      ? uiTheme.colors.textMuted
+      : this.focus === id
+        ? palette.text
+        : palette.blue;
+    c.fillRect(
+      track.x + 8 + Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value)),
+      track.y + 4,
+      8,
+      21,
+    );
+    this.hits.push({
+      id,
+      label: disabled ? `${label}, ${displayValue}, disabled` : label,
+      a11y: {
+        role: "slider",
+        label,
+        valueText: displayValue,
+        disabled,
+      },
+      rect: track,
+      change: disabled ? undefined : change,
+      value,
+      disabled,
+    });
   }
   input(
     id: string,
