@@ -34,6 +34,7 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AcceptDockedBoardingRequestReducer from "./accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
@@ -48,6 +49,7 @@ import BindGameSessionReducer from "./bind_game_session_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
+import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
@@ -119,6 +121,7 @@ import RemoveStationConveyorParcelReducer from "./remove_station_conveyor_parcel
 import RenameShipReducer from "./rename_ship_reducer";
 import RepairShipServiceRouteReducer from "./repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
+import RequestDockedBoardingReducer from "./request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RestockStationContainerReducer from "./restock_station_container_reducer";
@@ -199,6 +202,7 @@ import OwnConstructionStairEgressGeometryRow from "./own_construction_stair_egre
 import OwnConstructionStairWalksRow from "./own_construction_stair_walks_table";
 import OwnConstructionTraversalLinksRow from "./own_construction_traversal_links_table";
 import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
+import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
@@ -520,6 +524,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnConstructionTraversalsRow),
+  ownDockedBoardingRequests: __table({
+    name: 'own_docked_boarding_requests',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDockedBoardingRequestsRow),
   ownEditReceipts: __table({
     name: 'own_edit_receipts',
     indexes: [
@@ -972,6 +983,7 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("accept_docked_boarding_request", AcceptDockedBoardingRequestReducer),
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
@@ -986,6 +998,7 @@ const reducersSchema = __reducers(
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
+  __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
@@ -1057,6 +1070,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rename_ship", RenameShipReducer),
   __reducerSchema("repair_ship_service_route", RepairShipServiceRouteReducer),
   __reducerSchema("repair_ship_voxel", RepairShipVoxelReducer),
+  __reducerSchema("request_docked_boarding", RequestDockedBoardingReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
   __reducerSchema("restock_station_container", RestockStationContainerReducer),

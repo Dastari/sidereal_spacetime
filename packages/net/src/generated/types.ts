@@ -1210,6 +1210,19 @@ export type CurrentInteriorCrew = __Infer<typeof CurrentInteriorCrew>;
 export const CurrentPassengerInterior = __t.object("CurrentPassengerInterior", {});
 export type CurrentPassengerInterior = __Infer<typeof CurrentPassengerInterior>;
 
+export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStatus", {
+  id: __t.string(),
+  linkId: __t.string(),
+  sourceShipId: __t.string(),
+  targetShipId: __t.string(),
+  requesterCharacterId: __t.string(),
+  requesterName: __t.string(),
+  isIncoming: __t.bool(),
+  revision: __t.u64(),
+  expiresMicros: __t.u64(),
+});
+export type DockedBoardingRequestStatus = __Infer<typeof DockedBoardingRequestStatus>;
+
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),
   owner: __t.identity(),
@@ -1833,6 +1846,9 @@ export type OwnConstructionTraversalLinks = __Infer<typeof OwnConstructionTraver
 export const OwnConstructionTraversals = __t.object("OwnConstructionTraversals", {});
 export type OwnConstructionTraversals = __Infer<typeof OwnConstructionTraversals>;
 
+export const OwnDockedBoardingRequests = __t.object("OwnDockedBoardingRequests", {});
+export type OwnDockedBoardingRequests = __Infer<typeof OwnDockedBoardingRequests>;
+
 export const OwnEditReceipts = __t.object("OwnEditReceipts", {});
 export type OwnEditReceipts = __Infer<typeof OwnEditReceipts>;
 
@@ -2341,6 +2357,22 @@ export const ShipComponentDamageStatus = __t.object("ShipComponentDamageStatus",
   revision: __t.u64(),
 });
 export type ShipComponentDamageStatus = __Infer<typeof ShipComponentDamageStatus>;
+
+export const ShipDockingBoardingRequest = __t.object("ShipDockingBoardingRequest", {
+  id: __t.string(),
+  linkId: __t.string(),
+  sourceShipId: __t.string(),
+  targetShipId: __t.string(),
+  targetOwner: __t.identity(),
+  requesterCharacterId: __t.string(),
+  requesterOwner: __t.identity(),
+  requesterName: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+});
+export type ShipDockingBoardingRequest = __Infer<typeof ShipDockingBoardingRequest>;
 
 export const ShipDockingLink = __t.object("ShipDockingLink", {
   id: __t.string(),

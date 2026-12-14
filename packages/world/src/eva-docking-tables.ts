@@ -49,3 +49,46 @@ export const shipDockingReceipt = table(
     createdMicros: t.u64(),
   },
 );
+
+/**
+ * Private consent-based boarding requests between actively docked ships (#270).
+ * Clients read these only through `own_docked_boarding_requests` (scoped strictly
+ * to the willing requester and the actively docked target ship's owner).
+ */
+export const shipDockingBoardingRequest = table(
+  {
+    name: "ship_docking_boarding_request",
+    indexes: [
+      { accessor: "by_link", algorithm: "btree", columns: ["linkId"] },
+      {
+        accessor: "by_requester",
+        algorithm: "btree",
+        columns: ["requesterOwner"],
+      },
+      {
+        accessor: "by_target_owner",
+        algorithm: "btree",
+        columns: ["targetOwner"],
+      },
+      {
+        accessor: "by_target_ship",
+        algorithm: "btree",
+        columns: ["targetShipId"],
+      },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    linkId: t.string(),
+    sourceShipId: t.string(),
+    targetShipId: t.string(),
+    targetOwner: t.identity(),
+    requesterCharacterId: t.string(),
+    requesterOwner: t.identity(),
+    requesterName: t.string(),
+    revision: t.u64(),
+    createdMicros: t.u64(),
+    updatedMicros: t.u64(),
+    expiresMicros: t.u64(),
+  },
+);
