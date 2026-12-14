@@ -131,12 +131,14 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
       expect(heights[1] - heights[0]).toBeGreaterThan(0.1);
       expect(heights[2] - heights[1]).toBeGreaterThan(0.025);
       expect(Vector3.Distance(position("prop.R"), carry)).toBeGreaterThan(0.02);
+      const aimPoint = new Vector3(0, 1.08, -6);
       for (const holdPose of ["scoped", "hip", "aim"] as const) {
         crew.update({
           moving: true,
           seated: false,
           combat: true,
           holdPose,
+          aimPoint,
           travelYaw: Math.PI / 2,
         });
         let err = 0,
@@ -148,6 +150,14 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
             contact++;
           }
         }
+        const tip = held.muzzle()!;
+        expect(
+          Vector3.Dot(
+            tip.direction,
+            aimPoint.subtract(tip.position).normalize(),
+          ),
+          id + " " + holdPose,
+        ).toBeGreaterThan(0.998);
         expect(contact).toBe(24);
         expect(err, id + " " + holdPose).toBeLessThan(0.002);
         expect(crew.activeClips).toContain("strafe_left:lower");

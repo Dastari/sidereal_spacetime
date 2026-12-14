@@ -2718,8 +2718,9 @@ export default function App({
           active,
           angle,
         }),
-      fire: (itemId, expectedRevision) =>
-        connection.current!.reducers.fireWeapon({
+      fire: (itemId, expectedRevision, aimAngle) =>
+        connection.current!.reducers.fireWeaponWithAim({
+          aimAngle,
           itemId,
           expectedRevision,
           operationId: createOperationId(),

@@ -11,6 +11,8 @@ export type VoxelCrewMotion = {
   moving: boolean;
   seated: boolean;
   combat?: boolean;
+  /** Presentation-only cursor in render space. */
+  aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
   holdPose?: "hip" | "aim" | "scoped";
   /** Ship-plane travel heading minus facing, derived from presentation positions. */
   travelYaw?: number;
