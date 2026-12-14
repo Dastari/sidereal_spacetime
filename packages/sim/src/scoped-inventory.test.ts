@@ -991,4 +991,233 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
       ),
     ).toMatchObject({ ok: false, error: { code: "revision-conflict" } });
   });
+
+  it("enforces opt-in ContainerSlotPolicy across take, return, re-slot, and equip-swap", () => {
+    const base = equipFixture();
+    const cubbyPolicy = {
+      schema: "sidereal.container-slot-policy.v1" as const,
+      fixtureKind: "equipment-cubby",
+      maxItemsPerSlot: 1 as const,
+      maxQuantityPerSlot: 1 as const,
+      allowedDefinitionIds: ["compact-gun", "tiny-tool"],
+      allowNestedStorage: false,
+      allowReservoir: false,
+      slots: [
+        {
+          slotId: "slot-0",
+          x: 0,
+          y: 0,
+          width: 2,
+          height: 2,
+          sizeClass: "compact" as const,
+        },
+        {
+          slotId: "slot-1",
+          x: 2,
+          y: 0,
+          width: 2,
+          height: 2,
+          sizeClass: "compact" as const,
+        },
+      ],
+    };
+    const slotDefs = [
+      ...definitions,
+      {
+        id: "compact-gun",
+        width: 2,
+        height: 2,
+        massKg: 1.0,
+        equipSlot: "hand",
+        category: "weapon",
+      },
+      {
+        id: "tiny-tool",
+        width: 1,
+        height: 1,
+        massKg: 0.4,
+        equipSlot: "hand",
+        category: "tool",
+      },
+      {
+        id: "long-gun",
+        width: 4,
+        height: 2,
+        massKg: 4.0,
+        equipSlot: "hand",
+        category: "weapon",
+      },
+    ];
+    const slottedState: ScopedInventoryState = {
+      ...base.state,
+      containers: base.state.containers.map((c) =>
+        c.id === "cargo"
+          ? { ...c, width: 4, height: 2, slotPolicy: cubbyPolicy }
+          : c.id === "pockets"
+            ? { ...c, width: 2, height: 2 }
+            : c,
+      ),
+      items: [
+        {
+          id: "cubby-item-0",
+          definitionId: "tiny-tool",
+          containerId: "cargo",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "pockets-tool",
+          definitionId: "tiny-tool",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "pockets-helmet",
+          definitionId: "helmet",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        {
+          id: "equipped-long-gun",
+          definitionId: "long-gun",
+          containerId: "",
+          equipmentSlot: "hand",
+          equippedByCharacterId: "alice",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+      ],
+    };
+
+    // Use a clean state without overlapping pockets items for transfer tests:
+    const transferState: ScopedInventoryState = {
+      ...slottedState,
+      containers: slottedState.containers.map((c) =>
+        c.id === "pockets" ? { ...c, width: 4, height: 2 } : c,
+      ),
+      items: [
+        slottedState.items[0],
+        { ...slottedState.items[1], x: 0, y: 0 },
+        { ...slottedState.items[2], x: 1, y: 0 },
+      ],
+    };
+
+    // 1. Incompatible helmet cannot be placed into empty slot-1 of handheld cubby.
+    expect(
+      planScopedInventoryTransfer(
+        transferState,
+        {
+          operationId: "slotted-bad-def",
+          itemId: "pockets-helmet",
+          expectedItemRevision: 1n,
+          sourceContainerId: "pockets",
+          expectedSourceRevision: 1n,
+          destinationContainerId: "cargo",
+          expectedDestinationRevision: 1n,
+          expectedCharacterRevision: 1n,
+          x: 2,
+          y: 0,
+          rotated: false,
+        },
+        base.access,
+        slotDefs,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "slot-incompatible" } });
+
+    // 2. Second compatible 1x1 item cannot share occupied slot-0 (1 UUID per slot).
+    expect(
+      planScopedInventoryTransfer(
+        transferState,
+        {
+          operationId: "slotted-occupied",
+          itemId: "pockets-tool",
+          expectedItemRevision: 1n,
+          sourceContainerId: "pockets",
+          expectedSourceRevision: 1n,
+          destinationContainerId: "cargo",
+          expectedDestinationRevision: 1n,
+          expectedCharacterRevision: 1n,
+          x: 1,
+          y: 0,
+          rotated: false,
+        },
+        base.access,
+        slotDefs,
+        { fuel: 0.8 },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "slot-capacity" } });
+
+    // 3. Compatible 1x1 item succeeds cleanly into empty slot-1 (x=2, y=0).
+    const validReturn = planScopedInventoryTransfer(
+      transferState,
+      {
+        operationId: "slotted-valid-return",
+        itemId: "pockets-tool",
+        expectedItemRevision: 1n,
+        sourceContainerId: "pockets",
+        expectedSourceRevision: 1n,
+        destinationContainerId: "cargo",
+        expectedDestinationRevision: 1n,
+        expectedCharacterRevision: 1n,
+        x: 2,
+        y: 0,
+        rotated: false,
+      },
+      base.access,
+      slotDefs,
+      { fuel: 0.8 },
+    );
+    expect(validReturn.ok).toBe(true);
+
+    // 4. Equip-swap from cubby while holding incompatible long-gun with full pockets rejects cleanly.
+    const fullPocketsSwapState: ScopedInventoryState = {
+      ...slottedState,
+      items: [
+        slottedState.items[0],
+        {
+          id: "pockets-block",
+          definitionId: "compact-gun",
+          containerId: "pockets",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          revision: 1n,
+        },
+        slottedState.items[3], // equipped long-gun
+      ],
+    };
+    const swapRejected = planScopedCargoEquip(
+      fullPocketsSwapState,
+      {
+        operationId: "slotted-equip-swap-reject",
+        itemId: "cubby-item-0",
+        expectedItemRevision: 1n,
+        sourceContainerId: "cargo",
+        expectedSourceRevision: 1n,
+        expectedCharacterRevision: 1n,
+      },
+      base.access,
+      slotDefs,
+      { fuel: 0.8 },
+    );
+    expect(swapRejected).toMatchObject({
+      ok: false,
+      error: { code: "slot-incompatible" },
+    });
+  });
 });

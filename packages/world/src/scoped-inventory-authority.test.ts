@@ -20,13 +20,14 @@ import { SHIP_OPERATOR } from "./ship-operator";
 import { onboardNewCharacter } from "./ship-policy";
 import { ensureCanonicalSystem } from "./shared-world";
 import { assignPrefabShip, prefabShipSpawner } from "./ship-assign";
-import { stockShipCargo } from "./ship-cargo-operator";
+import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import {
   equipScopedCargoItem,
   legacyInventorySnapshot,
   moveScopedCargo,
   reachableCargoContainers,
   reachableCargoItems,
+  reachableCargoSlotPolicies,
 } from "./scoped-inventory-authority";
 import { equipItem } from "./inventory";
 import {
@@ -59,6 +60,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -1076,4 +1078,349 @@ it("keeps placed cargo crate revisions strictly monotonic across interleaved sco
     rotated: false,
   });
   assertUnifiedRevision(15n);
+});
+
+it("enforces opt-in container slot policies across stock, view, take, return, and equip-swap (#244 Phase 1)", async () => {
+  await import("./prefab-ship-spawners");
+  const createFreshWren = (opPrefix: string) => {
+    const f = fixture();
+    f.as(OWNER);
+    ensureCanonicalSystem(f.db as never);
+    const characterId = onboardNewCharacter(f.ctx, "Dastari");
+    f.as(SHIP_OPERATOR);
+    const wren = prefabShipSpawner("fed.s.wren")!;
+    assignPrefabShip(f.ctx, {
+      operationId: `${opPrefix}-assign`,
+      characterId,
+      prefabId: "fed.s.wren",
+      expectedCatalogRevision: wren.catalogRevision,
+      spawnPoseJson: "",
+      expectedCharacterShipId: "",
+      allowLegacy: false,
+    });
+    const shipId = f.db.character.id.find(characterId).shipId as string;
+    f.db.authSession.insert({
+      id: `${opPrefix}-session`,
+      owner: Identity.fromString(OWNER),
+      game: true,
+      expiresMicros: 10n ** 18n,
+    });
+    return {
+      f,
+      characterId,
+      shipId,
+      revision: (id: string) =>
+        f.db.inventoryContainerScope.containerId.find(id).revision as bigint,
+      itemRevision: (id: string) =>
+        f.db.inventoryItemMembership.itemId.find(id).revision as bigint,
+      characterRevision: () =>
+        f.db.inventoryState.characterId.find(characterId).revision as bigint,
+    };
+  };
+
+  const s = createFreshWren("case");
+  const { f } = s;
+  const deck = f.db.constructionDeck.rows[0];
+  const pocketsId = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.characterId === s.characterId && c.carried && !c.parentItemId,
+  ).id as string;
+
+  // Bind Wren's hold crate socket with an opt-in 3-slot handheld display-case policy
+  f.as(SHIP_OPERATOR);
+  stockSlottedShipCargo(f.ctx, {
+    operationId: "slot-case-stock-1",
+    dryRun: false,
+    characterId: s.characterId,
+    shipId: s.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Armory Display Case",
+    fixtureKind: "display-case",
+    definitionIdsJson: JSON.stringify(["rifle", "medgun"]),
+  });
+
+  const binding = f.db.instanceInventoryBinding.rows.find((b: Row) =>
+    String(b.placedObjectId).endsWith(":hold/cargo.standard.medium"),
+  );
+  expect(binding).toBeDefined();
+  const caseId = binding.containerId as string;
+  const caseContainer = f.db.inventoryContainer.id.find(caseId);
+  expect(caseContainer).toMatchObject({ width: 4, height: 6 });
+
+  const scope = f.db.inventoryContainerScope.containerId.find(caseId);
+  f.as(OWNER);
+  // Move actor to the display case's qualified approach point
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: scope.accessX,
+    localY: scope.accessY,
+  });
+
+  // 1. Server-derived slot policy view exposes the bound policy only when reachable
+  const policies = reachableCargoSlotPolicies(f.ctx);
+  expect(policies).toHaveLength(1);
+  expect(policies[0]).toMatchObject({
+    containerId: caseId,
+    fixtureKind: "display-case",
+    revision: 1n,
+  });
+  expect(JSON.parse(policies[0].policyJson).slots).toHaveLength(3);
+
+  // 2. Stocking incompatible non-handheld (e.g. suit helmet) or exceeding 3 slots rejects with zero writes
+  f.as(SHIP_OPERATOR);
+  const itemsBeforeReject = f.db.inventoryItem.rows.length;
+  expect(() =>
+    stockSlottedShipCargo(f.ctx, {
+      operationId: "slot-case-bad-armor",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      fixtureKind: "display-case",
+      definitionIdsJson: JSON.stringify(["wardrobe-suit-helmet"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  // Regular stockShipCargo also honors the container's bound slot policy (cannot bypass!)
+  expect(() =>
+    stockShipCargo(f.ctx, {
+      operationId: "slot-case-bypass-attempt",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      definitionIdsJson: JSON.stringify(["field-pack"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  // 2 more items into a 3-slot case that already holds 2 items rejects (slot-capacity)
+  expect(() =>
+    stockSlottedShipCargo(f.ctx, {
+      operationId: "slot-case-overflow",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      fixtureKind: "display-case",
+      definitionIdsJson: JSON.stringify(["grenade", "drone"]),
+    }),
+  ).toThrow(/slot-capacity/);
+  expect(f.db.inventoryItem.rows.length).toBe(itemsBeforeReject);
+
+  // 3. Take medgun from slot-1 into pockets via existing transfer_scoped_cargo_item intent, preserving exact UUID
+  f.as(OWNER);
+  const medgun = reachableCargoItems(f.ctx).find(
+    (i) => i.containerId === caseId && i.definitionId === "medgun",
+  )!;
+  expect(medgun).toBeDefined();
+  const medgunUuid = medgun.id;
+
+  // Clear pockets so we have clean room for medgun
+  for (const row of [...f.db.inventoryItem.rows].filter(
+    (i: Row) => i.containerId === pocketsId,
+  )) {
+    f.db.inventoryItem.rows.splice(f.db.inventoryItem.rows.indexOf(row), 1);
+    const m = f.db.inventoryItemMembership.itemId.find(row.id);
+    if (m)
+      f.db.inventoryItemMembership.rows.splice(
+        f.db.inventoryItemMembership.rows.indexOf(m),
+        1,
+      );
+  }
+  // Insert a non-handheld fuel canister into pockets (4x3 grid -> x=3,y=0) to test incompatible return rejection
+  const canisterId = "pockets-canister-uuid";
+  f.db.inventoryItem.insert({
+    id: canisterId,
+    characterId: s.characterId,
+    definitionId: "resource-canister",
+    containerId: pocketsId,
+    equipmentSlot: "",
+    x: 3,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  f.db.inventoryItemMembership.insert({
+    itemId: canisterId,
+    revision: 1n,
+    containerId: pocketsId,
+    rootContainerId: pocketsId,
+    rootCharacterId: s.characterId,
+  });
+
+  moveScopedCargo(f.ctx, {
+    operationId: "slot-take-medgun",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: caseId,
+    expectedSourceRevision: s.revision(caseId),
+    destinationContainerId: pocketsId,
+    expectedDestinationRevision: s.revision(pocketsId),
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    containerId: pocketsId,
+  });
+
+  // 4. Attempting to return incompatible resource-canister into empty slot-1 rejects cleanly
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "slot-return-incompatible",
+      itemId: canisterId,
+      expectedItemRevision: s.itemRevision(canisterId),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: caseId,
+      expectedDestinationRevision: s.revision(caseId),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 2,
+      rotated: false,
+    }),
+  ).toThrow(/slot-incompatible/);
+
+  // 5. Attempting to return medgun straddling slot-1/slot-2 (y=3, height=2 -> y=3..5) rejects cleanly
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "slot-return-straddle",
+      itemId: medgunUuid,
+      expectedItemRevision: s.itemRevision(medgunUuid),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: caseId,
+      expectedDestinationRevision: s.revision(caseId),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 3,
+      rotated: false,
+    }),
+  ).toThrow(/slot-capacity/);
+
+  // 6. Returning medgun into empty slot-2 (x=0, y=4) succeeds with same UUID
+  moveScopedCargo(f.ctx, {
+    operationId: "slot-return-valid",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: pocketsId,
+    expectedSourceRevision: s.revision(pocketsId),
+    destinationContainerId: caseId,
+    expectedDestinationRevision: s.revision(caseId),
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 4,
+    rotated: false,
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    containerId: caseId,
+    x: 0,
+    y: 4,
+  });
+
+  // 7. Direct equip from display slot works atomically
+  equipScopedCargoItem(f.ctx, {
+    operationId: "slot-equip-medgun",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: caseId,
+    expectedSourceRevision: s.revision(caseId),
+    expectedCharacterRevision: s.characterRevision(),
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    equipmentSlot: "hand",
+    containerId: "",
+  });
+
+  // 8. Verify equipment-locker (4 long) rejects compact stock and equipment-cubby (9 compact) rejects long stock
+  //    on fresh Wren instances, while existing suit-locker remains unslotted with zero regressions.
+  expect(deck.id).toBeTruthy();
+  const suitBinding = f.db.instanceInventoryBinding.rows.find((b: Row) =>
+    String(b.placedObjectId).includes("wall-locker"),
+  );
+  expect(suitBinding).toBeDefined();
+  expect(
+    f.db.inventoryContainerSlotPolicy.containerId.find(suitBinding.containerId),
+  ).toBeUndefined();
+
+  const lockerWren = createFreshWren("locker");
+  lockerWren.f.as(SHIP_OPERATOR);
+  stockSlottedShipCargo(lockerWren.f.ctx, {
+    operationId: "locker-stock-4-long",
+    dryRun: false,
+    characterId: lockerWren.characterId,
+    shipId: lockerWren.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Long Arms Locker",
+    fixtureKind: "equipment-locker",
+    definitionIdsJson: JSON.stringify([
+      "rifle",
+      "shotgun",
+      "beam-rifle",
+      "rail-rifle",
+    ]),
+  });
+  expect(() =>
+    stockSlottedShipCargo(lockerWren.f.ctx, {
+      operationId: "locker-reject-5th",
+      dryRun: false,
+      characterId: lockerWren.characterId,
+      shipId: lockerWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Long Arms Locker",
+      fixtureKind: "equipment-locker",
+      definitionIdsJson: JSON.stringify(["compact-carbine"]),
+    }),
+  ).toThrow(/slot-capacity/);
+
+  const cubbyWren = createFreshWren("cubby");
+  cubbyWren.f.as(SHIP_OPERATOR);
+  expect(() =>
+    stockSlottedShipCargo(cubbyWren.f.ctx, {
+      operationId: "cubby-reject-long",
+      dryRun: false,
+      characterId: cubbyWren.characterId,
+      shipId: cubbyWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Compact Cubby",
+      fixtureKind: "equipment-cubby",
+      definitionIdsJson: JSON.stringify(["rifle"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  stockSlottedShipCargo(cubbyWren.f.ctx, {
+    operationId: "cubby-stock-9-compact",
+    dryRun: false,
+    characterId: cubbyWren.characterId,
+    shipId: cubbyWren.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Compact Cubby",
+    fixtureKind: "equipment-cubby",
+    definitionIdsJson: JSON.stringify([
+      "stun-gun",
+      "medgun",
+      "medkit",
+      "repair-tool",
+      "welder",
+      "multi-tool",
+      "scanner",
+      "flashlight",
+      "grenade",
+    ]),
+  });
+  expect(() =>
+    stockSlottedShipCargo(cubbyWren.f.ctx, {
+      operationId: "cubby-reject-10th",
+      dryRun: false,
+      characterId: cubbyWren.characterId,
+      shipId: cubbyWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Compact Cubby",
+      fixtureKind: "equipment-cubby",
+      definitionIdsJson: JSON.stringify(["drone"]),
+    }),
+  ).toThrow(/slot-capacity/);
 });

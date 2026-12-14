@@ -84,6 +84,7 @@ import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definit
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
+import OperatorStockSlottedShipCargoReducer from "./operator_stock_slotted_ship_cargo_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
@@ -184,6 +185,7 @@ import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
+import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
@@ -595,6 +597,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnReachableCargoItemsRow),
+  ownReachableCargoSlotPolicies: __table({
+    name: 'own_reachable_cargo_slot_policies',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnReachableCargoSlotPoliciesRow),
   ownShipAtmosphere: __table({
     name: 'own_ship_atmosphere',
     indexes: [
@@ -845,6 +854,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
+  __reducerSchema("operator_stock_slotted_ship_cargo", OperatorStockSlottedShipCargoReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
