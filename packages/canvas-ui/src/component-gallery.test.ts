@@ -45,7 +45,23 @@ function fixture() {
     modal: false,
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
     invalidate: vi.fn(),
-    ctx: { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} },
+    ctx: {
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillRect() {},
+      translate() {},
+      scale() {},
+      moveTo() {},
+      lineTo() {},
+      closePath() {},
+      stroke() {},
+    },
+    scrollRegion(_rect: Rect, paint: () => void) {
+      paint();
+    },
     windowFrame() {},
     panel() {},
     text() {},
@@ -123,4 +139,25 @@ test("scrolling clips button hit regions to their painted viewport", () => {
     expect(hit.rect.y + hit.rect.h).toBeLessThanOrEqual(content.y + content.h);
     expect(hit.rect.h).toBeGreaterThan(0);
   }
+});
+
+test("placement gallery exercises blocked, pending and actionable states without enabling scene input", () => {
+  const { ui, gallery, controls } = fixture();
+  ui.width = 390;
+  ui.height = 620;
+  gallery.open();
+  gallery.draw();
+  controls.get("gallery-previous")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.disabled).toBe(false);
+  controls.get("gallery-placement-1")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.disabled).toBe(true);
+  expect(controls.get("deck-rotate")?.options.disabled).toBe(false);
+  controls.get("gallery-placement-2")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.pending).toBe(true);
+  expect(controls.get("deck-cancel")?.options.disabled).toBe(true);
+  expect(ui.modal).toBe(true);
+  expect(ui).not.toHaveProperty("allowScenePointer", true);
 });

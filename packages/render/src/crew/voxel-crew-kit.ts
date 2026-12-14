@@ -20,7 +20,12 @@ import {
 } from "@sidereal/content/crew-heads";
 import { crewArmedClass, crewItem } from "@sidereal/content/crew-items";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
-import { crewUsesSupportGrip, loadArmedClips } from "./voxel-held-item";
+import {
+  crewUsesSupportGrip,
+  loadArmedClips,
+  fitStudyDataPad,
+  studyItemPalette,
+} from "./voxel-held-item";
 import {
   createVoxelItemVisual,
   crewItemHandSocketRotation,
@@ -336,6 +341,10 @@ export async function equipVoxelCrewItem(
     ),
     cls ? loadArmedClips(scene, crew) : undefined,
   ]);
+  if (crew.study && item.id === "data-pad") {
+    fitStudyDataPad(visual.root);
+    visual.setPalette(studyItemPalette(crew.appearance, item));
+  }
   crew.setArmedClass(cls);
   const updateSupport = () => {
     if (crew.study)

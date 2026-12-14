@@ -95,6 +95,14 @@ export async function instantiateSharedCrewBody(
       ),
     ),
   ].filter((m): m is Material => !!m);
+  // Record ownership at clone time. Outfit changes can later bind a shared
+  // studio reflection used by every hull and crew member in this scene.
+  const shared = new Set(source.textures);
+  const clonedTextures = new Set(
+    materials
+      .flatMap((m) => m.getActiveTextures())
+      .filter((t) => !shared.has(t)),
+  );
   return {
     meshes,
     materials,
@@ -103,14 +111,6 @@ export async function instantiateSharedCrewBody(
     animationGroups: entries.animationGroups,
     skeletons: entries.skeletons,
     dispose() {
-      // Cloned materials may hold cloned texture wrappers (same GPU texture, reference counted);
-      // release those, never the shared source's own textures.
-      const shared = new Set<unknown>(source.textures);
-      const clonedTextures = new Set(
-        materials
-          .flatMap((m) => m.getActiveTextures())
-          .filter((t) => !shared.has(t)),
-      );
       entries.dispose();
       for (const material of materials) material.dispose(false, false);
       for (const texture of clonedTextures) texture.dispose();

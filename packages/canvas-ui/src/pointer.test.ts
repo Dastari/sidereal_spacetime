@@ -65,13 +65,20 @@ function setup() {
       context,
     },
   ];
-  const pointer = (name: string, x: number, button = 0, shiftKey = false) =>
+  const pointer = (
+    name: string,
+    x: number,
+    button = 0,
+    shiftKey = false,
+    pointerType = "mouse",
+  ) =>
     handlers.get(name)!({
       clientX: x,
       clientY: 20,
       button,
       shiftKey,
       pointerId: 1,
+      pointerType,
       preventDefault() {},
       stopImmediatePropagation() {},
     });
@@ -317,4 +324,54 @@ test("Escape clears a focused search before closing and subsequent typing starts
   f.key("Escape", "Escape");
   f.key("Escape", "Escape");
   expect(f.ui.escape).toHaveBeenCalledOnce();
+});
+
+test("opt-in item taps and Enter open the action menu, preserving left-click and touch drag", () => {
+  const { ui, pointer, key, action, context, drop } = setup();
+  ui.hits[0].actionsOnActivate = true;
+  pointer("pointerdown", 20);
+  pointer("pointerup", 20);
+  expect(action).toHaveBeenCalledOnce();
+  pointer("pointerdown", 20, 0, false, "touch");
+  pointer("pointerup", 20, 0, false, "touch");
+  expect(context).toHaveBeenCalledOnce();
+  pointer("pointerdown", 20, 0, false, "touch");
+  pointer("pointermove", 70, 0, false, "touch");
+  pointer("pointerup", 70, 0, false, "touch");
+  expect(drop).toHaveBeenCalledOnce();
+  ui.keyboard = true;
+  key("Enter", "Enter");
+  expect(context).toHaveBeenCalledTimes(2);
+  expect(action).toHaveBeenCalledOnce();
+});
+
+test("menu navigation stays inside, skips disabled actions and consumes outside presses", () => {
+  const { ui, pointer, key, action } = setup();
+  const rect = { x: 200, y: 0, w: 100, h: 80 };
+  const run = vi.fn();
+  const close = vi.fn(() => ui.releaseActionMenu());
+  ui.hits.push(
+    ...["A", "B", "C"].map((id) => ({
+      id,
+      label: id,
+      rect,
+      disabled: id === "B",
+      action: run,
+    })),
+  );
+  ui.keyboard = true;
+  ui.captureActionMenu(rect, 1, close);
+  expect(ui.focus).toBe("A");
+  key("ArrowDown", "ArrowDown");
+  expect(ui.focus).toBe("C");
+  key("Tab", "Tab");
+  expect(ui.focus).toBe("A");
+  key("End", "End");
+  expect(ui.focus).toBe("C");
+  key("Enter", "Enter");
+  expect(run).toHaveBeenCalledOnce();
+  pointer("pointerdown", 25);
+  pointer("pointerup", 25);
+  expect(close).toHaveBeenCalledOnce();
+  expect(action).not.toHaveBeenCalled();
 });

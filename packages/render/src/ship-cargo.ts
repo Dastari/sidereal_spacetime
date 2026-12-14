@@ -1,0 +1,428 @@
+import "@babylonjs/core/Culling/ray";
+import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  prefabOrigin,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+  type CargoContainerSizeClass,
+  type DeckCargoGridBounds,
+} from "@sidereal/sim/cargo-containers";
+import { createCargoPreview } from "./cargo-preview";
+import { assetSha256 } from "./asset-digest";
+import "./gltf2-loader";
+import { setMeshRole } from "./mesh-roles";
+import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
+import { prefabToShipLocal } from "./prefab-ship/frames";
+
+/** Only the actor-filtered ownShipCargoContainers projection is admitted.
+ * x and y identify the minimum corner of the rotated footprint in deck cells. */
+export type ShipCargoPlacement = Readonly<{
+  id: string;
+  shipId: string;
+  deckId: string;
+  sizeClass: string;
+  x: number;
+  y: number;
+  quarterTurns: number;
+  revision: bigint;
+}>;
+
+type Deck = {
+  shipId: string;
+  deckId: string;
+  floor: number;
+  doc?: ShipPrefabDocumentV1;
+};
+type Design = {
+  source: string;
+  sha256: string;
+  /** Envelope in plan X, plan Y, height before rotation. Keep gaps to walls. */
+  size: readonly [number, number, number];
+};
+
+// Pinned Wayfarer Blender props, each with a single untransformed glTF node.
+// Each source is streamed only on first use of that class on the occupied deck.
+const designs: Record<CargoContainerSizeClass, Design> = {
+  "cargo-crate-small": {
+    source: "workrooms/prop.props_workrooms.crate_yellow",
+    sha256: "19dbdd06fbb560c538413ccbc25add94f9e9511d4e6bbad82228da30520ad4df",
+    size: [0.66, 0.67, 0.75],
+  },
+  "cargo-crate-medium": {
+    source: "workrooms/prop.props_workrooms.parts_chest",
+    sha256: "284db1d784c77cb9d1c7482acd493af7322b6146f047901ffd430072a1fcdf7e",
+    size: [1.65, 0.8, 0.87],
+  },
+  "cargo-crate-large": {
+    source: "workrooms/prop.props_workrooms.crate_pale_vent",
+    sha256: "85104af79dbcee885f4e5f63da75a99638648a457c2b917ed261c586a8d04dc7",
+    size: [1.63, 1.51, 1.46],
+  },
+  "cargo-locker-wall": {
+    source: "quarters/prop.props_quarters.locker_lit",
+    sha256: "f5e7d84d772b3df4046fe8bdff4675cc7098015ab990af2112f6baeb3dde3edf",
+    size: [0.81, 0.676, 1.72],
+  },
+};
+
+/** Match world.deckCargoGridBounds, including its fallback for non-prefab decks. */
+function deckBounds({ doc, floor }: Deck): DeckCargoGridBounds {
+  if (!doc?.rooms.length) return { minX: 0, minY: 0, maxX: 16, maxY: 16 };
+  const index = Math.max(0, Math.round(floor / 3));
+  const matching = doc.rooms.filter((room) => room.deck === index);
+  const rooms = matching.length ? matching : doc.rooms;
+  return {
+    minX: Math.floor(Math.min(...rooms.map((room) => room.rect[0]))),
+    minY: Math.floor(Math.min(...rooms.map((room) => room.rect[1]))),
+    maxX: Math.ceil(Math.max(...rooms.map((room) => room.rect[2]))),
+    maxY: Math.ceil(Math.max(...rooms.map((room) => room.rect[3]))),
+  };
+}
+
+interface Entry {
+  row: ShipCargoPlacement;
+  kind: CargoContainerSizeClass;
+  pose: Matrix;
+  center: Matrix;
+  inBounds: boolean;
+}
+
+function fitting(deck: Deck) {
+  const bounds = deckBounds(deck);
+  const origin = deck.doc && prefabOrigin(deck.doc);
+  return (row: ShipCargoPlacement): Entry | undefined => {
+    const spec = cargoContainerSpec(row.sizeClass);
+    if (!spec || !Number.isSafeInteger(row.x) || !Number.isSafeInteger(row.y))
+      return;
+    const footprint = cargoFootprintForRotation(spec, row.quarterTurns);
+    if (!footprint) return;
+    const inBounds =
+      row.x >= bounds.minX &&
+      row.y >= bounds.minY &&
+      row.x + footprint.width <= bounds.maxX &&
+      row.y + footprint.height <= bounds.maxY;
+    const x = row.x + footprint.width / 2,
+      y = row.y + footprint.height / 2;
+    const [bx, by, bz] = origin
+      ? prefabToShipLocal([x, y, deck.floor], origin)
+      : [x, deck.floor, -y];
+    const rotation = ((row.quarterTurns + (origin ? 1 : 0)) * Math.PI) / 2;
+    // At turn zero the locker's back sits just inside the cell's minimum
+    // Y edge. Rotating the entire fitting carries this offset to each edge.
+    const offset =
+      spec.mountKind === "wall"
+        ? (spec.footprintCellsY - designs[spec.sizeClass].size[1]) / 2 - 0.03
+        : 0;
+    const center = Matrix.RotationY(rotation);
+    center.setTranslationFromFloats(bx, by, bz);
+    const pose = offset
+      ? Matrix.Translation(0, 0, offset).multiply(center)
+      : center;
+    return { row, kind: spec.sizeClass, pose, center, inBounds };
+  };
+}
+
+interface Batch {
+  abort: AbortController;
+  asset?: AssetContainer;
+  meshes?: Mesh[];
+  fit?: Matrix;
+}
+
+/** Share one authored primitive set per class using thin instances. Nothing
+ * here writes inventory, collision, interactions, deck selection or movement. */
+export function createShipCargo(
+  scene: Scene,
+  vessel: TransformNode,
+  deck: Deck,
+  hooks: {
+    loaded?: (meshes: Mesh[]) => void;
+    changed?: () => void;
+    previewMoved?: () => void;
+  } = {},
+) {
+  const root = new TransformNode(
+    "ship-cargo:" + deck.shipId + ":" + deck.deckId,
+    scene,
+  );
+  root.parent = vessel;
+  root.setEnabled(false);
+  const fit = fitting(deck);
+  const batches = new Map<CargoContainerSizeClass, Batch>();
+  const entries = new Map<string, Entry>();
+  let disposed = false;
+  let previous: readonly ShipCargoPlacement[] | undefined;
+  const remaining = new Set<string>();
+  const origin = deck.doc && prefabOrigin(deck.doc);
+  let preview:
+    | {
+        entry: Entry;
+        valid: boolean;
+        visual: ReturnType<typeof createCargoPreview>;
+      }
+    | undefined;
+
+  function rebuild(kind: CargoContainerSizeClass) {
+    const batch = batches.get(kind);
+    const selected = [...entries.values()].filter(
+      (e) => e.kind === kind && e.row.id !== preview?.entry.row.id,
+    );
+    const visual = preview?.entry.kind === kind ? preview.visual : undefined;
+    if (!selected.length && !visual) {
+      batches.delete(kind);
+      batch?.abort.abort();
+      batch?.asset?.dispose();
+      return;
+    }
+    if (!batch) {
+      const fresh: Batch = { abort: new AbortController() };
+      batches.set(kind, fresh);
+      void load(kind, fresh);
+      return;
+    }
+    if (!batch.meshes || !batch.fit) return;
+    visual?.bind(batch.meshes, batch.fit);
+    const ids = selected.map(({ row }) => row.id);
+    for (const mesh of batch.meshes) {
+      mesh.setEnabled(selected.length > 0);
+      mesh.metadata.shipCargoIds = ids;
+    }
+    if (!selected.length) return;
+    const transforms = new Float32Array(selected.length * 16);
+    selected.forEach(({ pose }, index) =>
+      batch.fit!.multiplyToArray(pose, transforms, index * 16),
+    );
+    for (const mesh of batch.meshes) {
+      mesh.thinInstanceSetBuffer("matrix", transforms, 16, true);
+    }
+  }
+
+  async function load(kind: CargoContainerSizeClass, batch: Batch) {
+    const design = designs[kind];
+    const signal = batch.abort.signal;
+    let asset: AssetContainer | undefined;
+    try {
+      const path =
+        "/assets/ship-study/wayfarer-authored-r001/glb/props/" +
+        design.source +
+        ".glb";
+      const response = await fetch(path, { signal });
+      if (!response.ok) throw Error("Missing cargo prop " + design.source);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if ((await assetSha256(bytes)) !== design.sha256)
+        throw Error("Changed cargo prop " + design.source);
+      if (signal.aborted || scene.isDisposed) return;
+      asset = await LoadAssetContainerAsync(bytes, scene, {
+        pluginExtension: ".glb",
+      });
+      if (signal.aborted || scene.isDisposed) {
+        asset.dispose();
+        return;
+      }
+      const meshes = asset.meshes.filter(
+        (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+      );
+      const min = new Vector3(Infinity, Infinity, Infinity),
+        max = new Vector3(-Infinity, -Infinity, -Infinity);
+      for (const mesh of meshes) {
+        const box = mesh.getBoundingInfo().boundingBox;
+        min.minimizeInPlace(box.minimum);
+        max.maximizeInPlace(box.maximum);
+        // Automatic Babylon pointer picking is disabled by the world scene.
+        // The object action uses only this nearest hit's thin-instance index.
+        mesh.isPickable = true;
+        mesh.thinInstanceEnablePicking = true;
+        mesh.receiveShadows = true;
+        setMeshRole(mesh, "cargo");
+        if (mesh.material instanceof PBRMaterial) {
+          mesh.material.emissiveIntensity = Math.min(
+            mesh.material.emissiveIntensity,
+            1,
+          );
+          setPbrLightBudget(mesh.material, GAME_PBR_LIGHT_LIMIT);
+        }
+      }
+      const size = max.subtract(min);
+      if (![size.x, size.y, size.z].every((v) => v > 0 && Number.isFinite(v)))
+        throw Error("Empty cargo bounds");
+      const [w, d, h] = design.size;
+      batch.fit = Matrix.Translation(
+        -(min.x + max.x) / 2,
+        -min.y,
+        -(min.z + max.z) / 2,
+      ).multiply(Matrix.Scaling(w / size.x, h / size.y, d / size.z));
+      batch.meshes = meshes;
+      batch.asset = asset;
+      rebuild(kind);
+      asset.addAllToScene();
+      for (const node of asset.rootNodes) node.parent = root;
+      hooks.loaded?.(meshes);
+      hooks.changed?.();
+    } catch (error) {
+      asset?.dispose();
+      if (!signal.aborted && !scene.isDisposed)
+        console.warn("Ship cargo visual unavailable", kind, error);
+    }
+  }
+
+  function clearPreview() {
+    if (!preview) return;
+    const { entry, visual } = preview;
+    preview = undefined;
+    visual.dispose();
+    rebuild(entry.kind);
+    hooks.changed?.();
+  }
+
+  return {
+    get previewActive() {
+      return !!preview;
+    },
+    clearPreview,
+    showPreview(row: ShipCargoPlacement, valid: boolean) {
+      if (disposed || scene.isDisposed) return false;
+      const placed = entries.get(row.id);
+      const entry =
+        row.shipId === deck.shipId && row.deckId === deck.deckId
+          ? fit(row)
+          : undefined;
+      if (!entry || (placed && placed.kind !== entry.kind)) {
+        clearPreview();
+        return false;
+      }
+      valid = valid && entry.inBounds;
+      const old = preview?.entry.row;
+      const same = old?.id === row.id && old.sizeClass === row.sizeClass;
+      if (
+        same &&
+        old.x === row.x &&
+        old.y === row.y &&
+        old.quarterTurns === row.quarterTurns &&
+        preview?.valid === valid
+      )
+        return true;
+      if (preview && preview.entry.kind !== entry.kind) clearPreview();
+      const visual =
+        preview?.visual ??
+        createCargoPreview(root, cargoContainerSpec(entry.kind)!);
+      preview = { entry, valid, visual };
+      visual.move(entry.center, entry.pose, valid);
+      if (!same) {
+        rebuild(entry.kind);
+        hooks.changed?.();
+      } else hooks.previewMoved?.();
+      return true;
+    },
+    /** Picking ray in the same deck grid metres as the authoritative row. */
+    ray(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
+      const rect = canvas.getBoundingClientRect();
+      if (
+        disposed ||
+        !scene.activeCamera ||
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        !Number.isFinite(clientX) ||
+        !Number.isFinite(clientY)
+      )
+        return;
+      const engine = scene.getEngine();
+      const ray = scene.createPickingRay(
+        ((clientX - rect.left) / rect.width) *
+          engine.getRenderWidth() *
+          engine.getHardwareScalingLevel(),
+        ((clientY - rect.top) / rect.height) *
+          engine.getRenderHeight() *
+          engine.getHardwareScalingLevel(),
+        vessel.computeWorldMatrix(true),
+        scene.activeCamera,
+      );
+      const p = ray.origin,
+        d = ray.direction;
+      const start: [number, number, number] = origin
+        ? [origin[0] - p.z, origin[1] - p.x, p.y]
+        : [p.x, -p.z, p.y];
+      const direction: [number, number, number] = origin
+        ? [-d.z, -d.x, d.y]
+        : [d.x, -d.z, d.y];
+      return { origin: start, direction, floor: deck.floor };
+    },
+    update(
+      rows: readonly ShipCargoPlacement[] | undefined,
+      deckId: string | undefined,
+      visible: boolean,
+    ) {
+      if (disposed) return;
+      const matches = deckId === deck.deckId;
+      root.setEnabled(matches && visible);
+      if (!matches) clearPreview();
+      const accepted = matches ? rows : undefined;
+      if (previous === accepted) return;
+      previous = accepted;
+      let dirty: Set<CargoContainerSizeClass> | undefined;
+      const mark = (kind: CargoContainerSizeClass) =>
+        (dirty ??= new Set()).add(kind);
+      const moving = preview && entries.get(preview.entry.row.id);
+      // Compare revisions in linear time. The streamed projection may be
+      // replaced with a new array even when only unrelated state changed.
+      for (const id of entries.keys()) remaining.add(id);
+      if (accepted)
+        for (const row of accepted) {
+          if (row.shipId !== deck.shipId || row.deckId !== deck.deckId)
+            continue;
+          remaining.delete(row.id);
+          const old = entries.get(row.id);
+          if (old && old.row.revision >= row.revision) continue;
+          if (old) mark(old.kind);
+          const next = fit(row);
+          if (!next?.inBounds) {
+            entries.delete(row.id);
+            continue;
+          }
+          entries.set(row.id, next);
+          mark(next.kind);
+        }
+      for (const id of remaining) {
+        mark(entries.get(id)!.kind);
+        entries.delete(id);
+      }
+      remaining.clear();
+      // Revoke a move if the installed source disappears from the projection.
+      // New placements intentionally start without an accepted source.
+      if (
+        moving &&
+        preview &&
+        entries.get(moving.row.id)?.kind !== moving.kind
+      ) {
+        preview.visual.dispose();
+        preview = undefined;
+      }
+      if (dirty) {
+        for (const kind of dirty) rebuild(kind);
+        hooks.changed?.();
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      preview?.visual.dispose();
+      preview = undefined;
+      for (const batch of batches.values()) {
+        batch.abort.abort();
+        batch.asset?.dispose();
+      }
+      batches.clear();
+      entries.clear();
+      root.dispose();
+    },
+  };
+}

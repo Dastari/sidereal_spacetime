@@ -20,6 +20,7 @@ import {
   type LegacyInventorySnapshot,
 } from "./scoped-inventory-migration";
 import {
+  equipScopedCargo,
   transferScopedCargo,
   inspectScopedCargo,
   type CargoInventoryReader,
@@ -27,9 +28,11 @@ import {
 } from "./scoped-inventory";
 import type {
   ScopedContainer,
+  ScopedEquipRequest,
   ScopedItem,
   ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
+import { requireBedEquipmentClearance } from "./construction-interactions";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -174,6 +177,15 @@ export function readCargoBase(
         }),
     };
   };
+  const effectivePlacedCargoRevision = (
+    containerId: string,
+    scopeRevision: bigint,
+  ): bigint => {
+    const cargoRev = ctx.db.shipCargoContainer?.id.find(containerId)?.revision;
+    return cargoRev !== undefined && cargoRev > scopeRevision
+      ? cargoRev
+      : scopeRevision;
+  };
   const container = (id: string): ScopedContainer | undefined => {
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -192,7 +204,7 @@ export function readCargoBase(
           };
     return {
       ...row,
-      revision: m.revision,
+      revision: effectivePlacedCargoRevision(id, m.revision),
       lifecycle: m.lifecycle === "active" ? "active" : "removed",
       scope,
     };
@@ -352,13 +364,13 @@ export function readCargo(
 ): CargoInventoryReader {
   return withCargoCarrierApproaches(ctx, readCargoBase(ctx, nowMicros));
 }
-export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
-  const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
-  const mover = ctx.db.character.by_owner
-    .filter(ctx.sender)
-    [Symbol.iterator]()
-    .next().value?.id;
-  const repo: CargoRepository = {
+function buildCargoRepo(
+  ctx: Context,
+  reader: CargoInventoryReader,
+  mover: string | undefined,
+  operationId: string,
+): CargoRepository {
+  return {
     ...reader,
     writeItem: (item: ScopedItem) => {
       const old = ctx.db.inventoryItem.id.find(item.id),
@@ -374,7 +386,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
       };
       ctx.db.inventoryItem.id.update(moved);
       recordItemMove(ctx, old, moved, {
-        causationId: `${mover ?? "cargo"}:${request.operationId}`,
+        causationId: `${mover ?? "cargo"}:${operationId}`,
         actorId: mover,
       });
       ctx.db.inventoryItemMembership.itemId.update({
@@ -386,10 +398,23 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     writeContainer: (c) => {
       const old = ctx.db.inventoryContainerScope.containerId.find(c.id);
       if (!old) fail("Inventory container changed");
+      const cargoRow = ctx.db.shipCargoContainer?.id.find(c.id);
+      const currentMax =
+        cargoRow && cargoRow.revision > old.revision
+          ? cargoRow.revision
+          : old.revision;
+      const minNext = currentMax + 1n;
+      const nextRevision = c.revision > minNext ? c.revision : minNext;
       ctx.db.inventoryContainerScope.containerId.update({
         ...old,
-        revision: c.revision,
+        revision: nextRevision,
       });
+      if (cargoRow)
+        ctx.db.shipCargoContainer.id.update({
+          ...cargoRow,
+          revision: nextRevision,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
     },
     writeCharacter: (c) => {
       const old = ctx.db.inventoryState.characterId.find(c.characterId);
@@ -439,6 +464,14 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
         id: JSON.stringify([r.actorId, r.operationId]),
       }),
   };
+}
+export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
+  const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
+  const mover = ctx.db.character.by_owner
+    .filter(ctx.sender)
+    [Symbol.iterator]()
+    .next().value?.id;
+  const repo = buildCargoRepo(ctx, reader, mover, request.operationId);
   const affectedRoots = [
     reader.rootForContainer(request.sourceContainerId),
     reader.rootForContainer(request.destinationContainerId),
@@ -447,6 +480,39 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
   if (!result.replay) {
+    assertCargoStackMass(ctx, affectedRoots);
+    for (const id of affectedRoots) {
+      const root = ctx.db.inventoryContainerScope.containerId.find(id);
+      if (root?.rootKind === "instance")
+        markShipFlightDirty(ctx, root.instanceId);
+      if (root?.rootCharacterId)
+        markCharacterFlightDirty(ctx, root.rootCharacterId);
+    }
+  }
+}
+/** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
+export function equipScopedCargoItem(
+  ctx: Context,
+  request: ScopedEquipRequest,
+) {
+  const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
+  const actor = actorFor(ctx);
+  const repo = buildCargoRepo(ctx, reader, actor?.id, request.operationId);
+  const pocketsId = actor
+    ? reader.characterInventory(actor.id)?.pocketsId
+    : undefined;
+  const affectedRoots = [
+    reader.rootForContainer(request.sourceContainerId),
+    pocketsId ? reader.rootForContainer(pocketsId) : undefined,
+  ].filter((id): id is string => !!id);
+  const result = equipScopedCargo(repo, request);
+  if (!result.ok) fail(result.error.code + ": " + result.error.message);
+  if (!result.replay) {
+    if (
+      actor &&
+      (result.equippedSlot === "back" || result.equippedSlot === "belt")
+    )
+      requireBedEquipmentClearance(ctx, actor.id);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);

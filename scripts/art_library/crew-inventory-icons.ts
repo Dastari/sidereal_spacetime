@@ -1,0 +1,213 @@
+/** Offline renderer only. Capture the actual fitted meshes without the wearer. */
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { Scene } from "@babylonjs/core/scene";
+import { Camera } from "@babylonjs/core/Cameras/camera";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { crewStudyEquipment } from "@sidereal/content/crew-study";
+import {
+  characterEquipmentFromInventory,
+  INVENTORY_DEFINITIONS,
+} from "@sidereal/content/inventory";
+import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
+import { createStudyCrewOutfit } from "../../packages/render/src/crew/crew-study-outfit";
+
+// Grip and shoulder pairs span the whole skeleton in their bind pose.
+// Remove only a transparent centre gap so both parts read in one small slot.
+function framePair(
+  ctx: CanvasRenderingContext2D,
+  tile: HTMLCanvasElement,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const alpha = ctx.getImageData(x, y, size, size).data;
+  const visible = (col: number) => {
+    for (let row = 0; row < size; row++)
+      if (alpha[(row * size + col) * 4 + 3] > 4) return true;
+    return false;
+  };
+  let l = size / 2,
+    r = l;
+  while (l > 0 && !visible(l - 1)) l--;
+  while (r < size && !visible(r)) r++;
+  const gap = r - l - 6;
+  if (gap <= 0) return;
+  const width = size - gap;
+  const u = tile.width / size;
+  ctx.clearRect(x, y, size, size);
+  for (const [source, target, w] of [
+    [0, 0, l],
+    [r, l + 6, size - r],
+  ]) {
+    ctx.drawImage(
+      tile,
+      source * u,
+      (gap * u) / 2,
+      w * u,
+      width * u,
+      x + (target * size) / width,
+      y,
+      (w * size) / width,
+      size,
+    );
+  }
+}
+
+export async function bake() {
+  const cells: Record<string, number> = {};
+  const unique = new Map<string, number>();
+  const rows = INVENTORY_DEFINITIONS.flatMap((d) => {
+    const slot = d.equipSlot;
+    if (!slot || slot === "hand") return [];
+    const id = characterEquipmentFromInventory([
+      { definitionId: d.id, equipmentSlot: slot },
+    ])[slot];
+    if (!id) return [];
+    const part = crewStudyEquipment(slot, id);
+    if (!part) return [];
+    // The pressure kit shares base pieces with other roles but paints them separately.
+    const key = d.id.startsWith("wardrobe-suit-")
+      ? d.id
+      : JSON.stringify([d.equipSlot, part]);
+    const previous = unique.get(key);
+    cells[d.id] = previous ?? unique.size;
+    if (previous !== undefined) return [];
+    unique.set(key, unique.size);
+    return [{ id, slot, part: part.id }];
+  });
+  const size = 96,
+    columns = Math.ceil(Math.sqrt(rows.length));
+  const atlas = document.createElement("canvas");
+  atlas.width = columns * size;
+  atlas.height = Math.ceil(rows.length / columns) * size;
+  const ctx = atlas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = size * 3;
+  const engine = new Engine(tile, true, {
+    preserveDrawingBuffer: true,
+    alpha: true,
+  });
+  const scene = new Scene(engine);
+  scene.clearColor = new Color4(0, 0, 0, 0);
+  const camera = new ArcRotateCamera(
+    "icon",
+    -1.05,
+    1.21,
+    5,
+    Vector3.Zero(),
+    scene,
+  );
+  camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+  camera.minZ = 0.01;
+  const key = new DirectionalLight("key", new Vector3(-0.3, -0.7, 0.75), scene);
+  key.diffuse = new Color3(0.92, 0.95, 1);
+  key.intensity = 2.8;
+  const fill = new HemisphericLight("fill", Vector3.Up(), scene);
+  fill.diffuse = new Color3(0.68, 0.8, 1);
+  fill.groundColor = new Color3(0.12, 0.18, 0.32);
+  fill.intensity = 0.64;
+  const rim = new DirectionalLight("rim", new Vector3(0.4, -0.45, -0.7), scene);
+  rim.diffuse = new Color3(0.58, 0.72, 1);
+  rim.intensity = 1.65;
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("root", scene),
+    undefined,
+    { faceAtlas: false },
+  );
+  scene.animationsEnabled = false;
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  for (const [index, { id, slot, part }] of rows.entries()) {
+    outfit.apply({
+      bodyType: "male",
+      hairStyle: "none",
+      equippedComponents: { [slot]: id },
+    });
+    while (outfit.pending)
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    if (outfit.armour[slot] !== part) throw Error("Missing garment " + id);
+    const visible = Object.values(outfit.armour);
+    const meshes = crew.root.getChildMeshes().filter((m) => {
+      if (!m.getTotalVertices()) return false;
+      m.isVisible = visible.some((name) =>
+        m.name.startsWith("GEO-" + name + "-"),
+      );
+      return m.isEnabled() && m.isVisible;
+    });
+    camera.alpha =
+      slot === "back"
+        ? 2.13
+        : part === "acc.earring_gold"
+          ? -Math.PI / 2
+          : -1.05;
+    key.direction.z = slot === "back" ? -0.75 : 0.75;
+    rim.direction.z = -key.direction.z;
+    await scene.whenReadyAsync();
+    scene.render();
+    // Fit indexed vertices only. Some garments select a subset of the full uniform.
+    const view = camera.getViewMatrix(),
+      point = Vector3.Zero();
+    let left = Infinity,
+      bottom = Infinity,
+      right = -Infinity,
+      top = -Infinity;
+    for (const mesh of meshes) {
+      const pos = mesh.getPositionData(true)!;
+      const world = mesh.computeWorldMatrix(true).multiply(view);
+      for (const i of mesh.getIndices()!) {
+        Vector3.TransformCoordinatesFromFloatsToRef(
+          pos[i * 3],
+          pos[i * 3 + 1],
+          pos[i * 3 + 2],
+          world,
+          point,
+        );
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
+        bottom = Math.min(bottom, point.y);
+        top = Math.max(top, point.y);
+      }
+    }
+    const half = Math.max(right - left, top - bottom) * 0.545;
+    if (!(half > 0)) throw Error("Empty bounds " + id);
+    camera.orthoLeft = (left + right) / 2 - half;
+    camera.orthoRight = (left + right) / 2 + half;
+    camera.orthoTop = (top + bottom) / 2 + half;
+    camera.orthoBottom = (top + bottom) / 2 - half;
+    scene.render();
+    const x = (index % columns) * size,
+      y = Math.floor(index / columns) * size;
+    ctx.drawImage(tile, x, y, size, size);
+    if (
+      slot === "gloves" ||
+      slot === "shoulders" ||
+      part === "acc.earring_gold"
+    )
+      framePair(ctx, tile, x, y, size);
+    const pixels = ctx.getImageData(x, y, size, size).data;
+    let count = 0;
+    for (let i = 0; i < size * size; i++)
+      if (pixels[i * 4 + 3] > 24) {
+        if (
+          i < size ||
+          i >= size * (size - 1) ||
+          i % size === 0 ||
+          i % size === size - 1
+        )
+          throw Error("Clipped " + id);
+        count++;
+      }
+    if (count < 30) throw Error("Empty thumbnail " + id);
+  }
+  outfit.dispose();
+  crew.dispose();
+  scene.dispose();
+  engine.dispose();
+  return { size, columns, cells, data: atlas.toDataURL("image/webp", 0.87) };
+}

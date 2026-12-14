@@ -1,3 +1,4 @@
+import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootReady } from "./mesh-readiness";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
@@ -31,6 +32,8 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
+import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
+export type { ShipCargoPlacement } from "./ship-cargo";
 import {
   loadConstructionInstance,
   createConstructionLighting,
@@ -151,6 +154,7 @@ import {
   RPG_BETA,
   easeCameraZoom,
   deckCameraActorWeight,
+  orbitalDeckFrame,
   createObservationCamera,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
@@ -163,6 +167,7 @@ export type SceneState = {
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;
   groundItems?: readonly GroundItem[];
+  shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
     active: boolean;
     angle: number;
@@ -807,7 +812,9 @@ async function buildWorld(
       (options.blocksCameraInput?.() ?? false) ||
       (options.blocksObjectSelection?.() ?? false),
     options.onObjectSelected,
-    prefabPicker ? (event) => prefabPicker?.pick(event) : undefined,
+    prefabPicker
+      ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
+      : undefined,
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
@@ -950,8 +957,13 @@ async function buildWorld(
     localY: PILOT_LAYOUT.station.y,
   };
   let initialized = false;
-  const initialDeckZoom = constructionFrame
-    ? Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
+  const reviewDeck = sessionTemplate(canvas);
+  const deckAspect = () =>
+    canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  let initialDeckZoom = constructionFrame
+    ? reviewDeck
+      ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
+      : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)
@@ -1061,6 +1073,32 @@ async function buildWorld(
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
+  // Capture the installed deck floor once. The actor can subsequently
+  // change support during stairs and EVA without moving cargo with them.
+  const mountCargo = () =>
+    options.construction
+      ? createShipCargo(
+          scene,
+          vesselRoot,
+          {
+            shipId: options.construction.instanceId,
+            deckId: options.construction.deckId,
+            floor: walkingElevation,
+            doc: prefabBinding?.doc,
+          },
+          {
+            loaded: lighting.addActor,
+            previewMoved: () => antialiasing.resetHistory(),
+            changed() {
+              invalidateStaticMaterials(scene);
+              fastSnapshot?.invalidate();
+              flightActiveSet.invalidate();
+              antialiasing.resetHistory();
+            },
+          },
+        )
+      : undefined;
+  let shipCargo = mountCargo();
   let firstFrame = true;
   const presentationFrames = createPresentationFrameGate(
     options.isPresentationSuspended,
@@ -1221,6 +1259,11 @@ async function buildWorld(
     updateConstructionDoors?.(state.constructionDoors ?? []);
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
     lighting.setCabinVisible(state.interior || cabinVisible);
+    shipCargo?.update(
+      state.shipCargoContainers,
+      state.constructionDeckId,
+      preparedCabin,
+    );
     groundItems.update(state.groundItems ?? [], cabinVisible);
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
@@ -1297,7 +1340,8 @@ async function buildWorld(
     // EVA: the top-down camera follows the body, not the ship centre.
     const actorBlend = evaCamera
       ? 1
-      : blend * deckCameraActorWeight(displayedZoom, initialDeckZoom);
+      : blend *
+        deckCameraActorWeight(displayedZoom, initialDeckZoom, !!reviewDeck);
     const targetLocalX =
       (constructionFrame?.centerX ?? 0) * (1 - actorBlend) +
       avatar.position.x * actorBlend;
@@ -1441,7 +1485,8 @@ async function buildWorld(
           !firstFrame &&
           !state.inspect &&
           !focusedBodyId &&
-          !furnishingPreview?.active,
+          !furnishingPreview?.active &&
+          !shipCargo?.previewActive,
         reducedMotion: !!state.reducedMotion,
         temporal: antialiasing.snapshot().effective.mode === "taa",
         displayRevision: 0,
@@ -1552,6 +1597,8 @@ async function buildWorld(
     ]);
   const clearVessel = () => {
     vesselPresented = false;
+    shipCargo?.dispose();
+    shipCargo = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -1668,6 +1715,17 @@ async function buildWorld(
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
+      if (reviewDeck) {
+        const framing = orbitalDeckFrame(
+          constructionFrame.halfExtent,
+          deckAspect(),
+          initialDeckZoom,
+          zoom,
+        );
+        initialDeckZoom = framing.overview;
+        zoom = framing.zoom;
+        displayedZoom = zoom;
+      }
       updateConstructionView = loaded.setView;
       updateConstructionDoors = loaded.setDoors;
       disposeConstruction = loaded.dispose;
@@ -1716,6 +1774,7 @@ async function buildWorld(
             input.construction?.furnishingsJson,
           )
         : undefined;
+      shipCargo = mountCargo();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -1764,7 +1823,9 @@ async function buildWorld(
           (options.blocksCameraInput?.() ?? false) ||
           (options.blocksObjectSelection?.() ?? false),
         options.onObjectSelected,
-        prefabPicker ? (event) => prefabPicker?.pick(event) : undefined,
+        prefabPicker
+          ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
+          : undefined,
       );
       combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
       for (const mesh of combatAim.meshes) glow.addIncludedOnlyMesh(mesh);
@@ -1865,6 +1926,25 @@ async function buildWorld(
       flightActiveSet.invalidate();
       invalidateStaticMaterials(scene);
       localLights.setLimit(limit);
+    },
+    previewCargo(row: ShipCargoPlacement, valid: boolean) {
+      if (
+        !vesselPresented ||
+        !state.interior ||
+        state.awaitingInterior ||
+        state.eva
+      )
+        return false;
+      debugFeatures.beforeGeometryChange();
+      return shipCargo?.showPreview(row, valid) ?? false;
+    },
+    clearCargoPreview() {
+      if (!shipCargo?.previewActive) return;
+      debugFeatures.beforeGeometryChange();
+      shipCargo.clearPreview();
+    },
+    cargoRay(x: number, y: number) {
+      return shipCargo?.ray(canvas, x, y);
     },
     previewFurnishing(
       sourceObjectId: string,
@@ -2011,12 +2091,12 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
-      objects.select(
-        furnishingPreview?.active ? undefined : next.selectedObject,
-      );
-      prefabPicker?.select(
-        furnishingPreview?.active ? undefined : next.selectedObject,
-      );
+      const selection =
+        furnishingPreview?.active || shipCargo?.previewActive
+          ? undefined
+          : next.selectedObject;
+      objects.select(selection);
+      prefabPicker?.select(selection);
       combatFx?.sync(next.combatActions ?? []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
@@ -2058,6 +2138,7 @@ async function buildWorld(
       if (disposed) return;
       disposed = true;
       vesselLifecycle.dispose();
+      shipCargo?.dispose();
       objects.dispose();
       combatAim.dispose();
       remoteShips?.dispose();

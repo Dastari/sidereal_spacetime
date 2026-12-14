@@ -16,6 +16,8 @@ test("cosmetic previews cannot create held weapons or a backpack without invento
     suit: "#345678",
   });
   expect(result.equippedAsset).toBeNull();
+  expect(result.crewAppearance.civilianBase).toBe(true);
+  expect(result.crewAppearance.equippedComponents).toEqual({});
   expect(result.crewAppearance.weapon).toBe("none");
   expect(result.crewAppearance.backpack).toBe(false);
   expect(result.crewAppearance.suit).toBe("#345678");
@@ -103,6 +105,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
     amountLitres: 7,
     liquidType: "fuel",
     carried: false,
+    scopedCargo: true,
   });
   expect(inventoryView(connection, true).items[0].equipmentSlot).toBe("");
   cargo.length = 0;

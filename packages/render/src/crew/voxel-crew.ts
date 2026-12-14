@@ -38,7 +38,12 @@ import {
   type FaceAtlasImage,
 } from "@sidereal/content/crew-voxel-face";
 import { createVoxelFace, loadVoxelFaceAtlas } from "./voxel-face";
-import { createFootPlanting, solveTwoBone, leanSeatSpine } from "./voxel-ik";
+import {
+  createFootPlanting,
+  solveTwoBone,
+  leanSeatSpine,
+  studyBootContact,
+} from "./voxel-ik";
 import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
@@ -49,6 +54,7 @@ import {
   crewArmorClothRegions,
 } from "./voxel-crew-regions";
 import {
+  isStudyStride,
   selectVoxelCrewLayers,
   studyTravelClip,
   studyStridePhase,
@@ -60,6 +66,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { flightlineMotion } from "./crew-flightline-motion";
 import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
@@ -226,6 +233,10 @@ export async function createVoxelCrewVisual(
     const node = bone.getTransformNode();
     if (node) joints.set(bone.name, node);
   }
+  // Shape the entire study head branch at the neck. Hair, helmet skins and
+  // face sockets inherit the fit without changing the shoulders or limbs.
+  const studyHead = study ? joints.get("head") : undefined;
+  studyHead?.scaling.set(0.86, 0.95, 0.9);
   let studyAnimationSource: AssetContainer | undefined;
   if (study) {
     visual.setEnabled(false);
@@ -269,11 +280,18 @@ export async function createVoxelCrewVisual(
         }
       : undefined;
   const legs = [legChain("L"), legChain("R")].filter((l) => !!l);
+  const bootContact = study
+    ? studyBootContact(container.skeletons[0])
+    : undefined;
   const footPlanting =
     legs.length === 2
       ? createFootPlanting(visual, parent, legs, {
           restAnkle: VOXEL_CREW_ANKLE_HEIGHT_M,
           maxDrift: 0.12 * modelScale,
+          soleHeight: bootContact
+            ? (leg, inv) =>
+                studyCovered.has("feet") ? bootContact(leg, inv) : undefined
+            : undefined,
         })
       : undefined;
   let seatContact:
@@ -282,7 +300,9 @@ export async function createVoxelCrewVisual(
   let footIk = true;
   let footSettleS = 0;
   let seatSpineOriginal: Quaternion | undefined;
+  const followThrough = study ? flightlineMotion(joints) : undefined;
   const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
+    followThrough?.restore();
     const spine = joints.get("spine");
     if (spine && seatSpineOriginal)
       spine.rotationQuaternion = seatSpineOriginal;
@@ -290,6 +310,13 @@ export async function createVoxelCrewVisual(
   });
   const ikObserver = scene.onAfterAnimationsObservable.add(() => {
     const m = lastMotion;
+    followThrough?.update(
+      m,
+      scene.getEngine().getDeltaTime() / 1000,
+      !!layers && "full" in layers && layers.full === "idle",
+      oneShot?.layer === "full",
+      tracks.get("run|full")?.weight,
+    );
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
       if (spine && seatContact.lean) {
@@ -327,7 +354,12 @@ export async function createVoxelCrewVisual(
       if (onDeck) {
         const dt = scene.getEngine().getDeltaTime() / 1000;
         footSettleS = Math.max(0, footSettleS - dt);
-        footPlanting.step(dt, footSettleS === 0);
+        if (m.reducedMotion) footPlanting.reset();
+        footPlanting.step(
+          dt,
+          !m.reducedMotion && footSettleS === 0,
+          study && !m.reducedMotion,
+        );
       } else footPlanting.reset();
     }
     gripping = false;
@@ -426,6 +458,14 @@ export async function createVoxelCrewVisual(
         target,
     );
     clone.stop();
+    // The pinned export bakes unit head scales into every pose. Drop only
+    // that constant channel from the actor's copy, before masking or blending.
+    const scale = clone.targetedAnimations.find(
+      (track) =>
+        track.target === studyHead &&
+        track.animation.targetProperty === "scaling",
+    );
+    if (scale) clone.removeTargetedAnimation(scale.animation);
     clips.set(name, clone);
     owned.push(clone);
     return clone;
@@ -456,6 +496,7 @@ export async function createVoxelCrewVisual(
   let blendDuration = 0.2;
   let lastKey = "";
   let footPoseKey = "";
+  let footClip: VoxelCrewAction | undefined;
   const setDesired = (
     wanted: {
       clip: VoxelCrewAction;
@@ -486,9 +527,14 @@ export async function createVoxelCrewVisual(
         if (study && fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
           const previous = tracks.get(footPoseKey)?.group;
           const at = previous?.animatables[0]?.masterFrame;
-          if (previous && at !== undefined && previous.to > previous.from) {
+          if (
+            footClip &&
+            previous &&
+            at !== undefined &&
+            previous.to > previous.from
+          ) {
             const phase = studyStridePhase(
-              footPoseKey.split("|")[0] as VoxelCrewAction,
+              footClip,
               w.clip,
               (at - previous.from) / (previous.to - previous.from),
             );
@@ -512,17 +558,37 @@ export async function createVoxelCrewVisual(
     const next = wanted.map((w) => w.clip).join("+");
     blendDuration =
       reducedMotion || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
-    // Ground anchors from a gait or full-body action may be unreachable in the next pose.
-    // Keep the clamp through the actual lower-body blend, then plant fresh stance contacts.
-    const nextFootPose = wanted
-      .filter((w) => w.mask !== "upper")
-      .map((w) => `${w.clip}|${w.mask}`)
-      .sort()
-      .join(",");
+    // A moving gesture swaps full and lower masks on the same phase-matched
+    // gait. That leaves the planted foot unchanged, including its deck anchor.
+    const legs = wanted.find((w) => w.mask !== "upper");
+    const nextFootPose = legs ? `${legs.clip}|${legs.mask}` : "";
     if (nextFootPose !== footPoseKey) {
+      const stride = study && footClip && isStudyStride(footClip);
+      const arriving = legs?.clip;
+      if (!stride || footClip !== arriving || reducedMotion) {
+        const forward = study && !reducedMotion;
+        const start =
+          forward &&
+          footClip === "idle" &&
+          (arriving === "walk" || arriving === "run");
+        const stop =
+          forward &&
+          arriving === "idle" &&
+          (footClip === "walk" || footClip === "run");
+        // Fade the last supported stride instead of playing one more step
+        // under a stopped body. If airborne let the clip land first.
+        if (stop && footPlanting?.inContact) {
+          const gait = tracks.get(footPoseKey)?.group;
+          if (gait) gait.speedRatio = 0;
+        }
+        footSettleS = blendDuration;
+        if (stride && arriving === "idle") footSettleS *= 0.75;
+        if (start && arriving === "walk")
+          footSettleS = Math.min(0.096, blendDuration);
+        footPlanting?.reset(start ? arriving : stop ? "stop" : undefined);
+      }
       footPoseKey = nextFootPose;
-      footSettleS = blendDuration;
-      footPlanting?.reset();
+      footClip = legs?.clip;
     }
     lastKey = signature;
     blendElapsed = 0;

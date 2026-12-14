@@ -135,6 +135,15 @@ function hud(overrides: Partial<GameUIState> = {}) {
     openService: vi.fn(),
     closeService: vi.fn(() => false),
     signOut: vi.fn(),
+    inventory: overrides.inventory
+      ? {
+          claimKit: noop,
+          moveItem: noop,
+          equipItem: noop,
+          assignHotbar: noop,
+          activateHotbar: noop,
+        }
+      : undefined,
   } satisfies GameUIActions;
   const state: GameUIState = {
     status: "ready",
@@ -238,4 +247,123 @@ test("ship services open from the Vessel tab; Escape closes an open panel first"
   ui.escape();
   // The panel closed; the menu did not reopen.
   expect(draw()).not.toContain("tab-Controls");
+});
+
+const services = [
+  { id: "ship-systems", label: "Ship systems" },
+  { id: "eva-suit", label: "EVA suit" },
+  { id: "test-ships", label: "Shipyard test ships (2)" },
+  { id: "inventory-operations", label: "Inventory operations" },
+  { id: "cargo", label: "Cargo manager" },
+  { id: "atmosphere", label: "Atmosphere" },
+];
+test.each([
+  [320, 568],
+  [390, 700],
+  [568, 320],
+  [667, 375],
+  [1280, 720],
+])("six vessel services are visible together at %i × %i", (width, height) => {
+  const { ui, draw, actions } = hud({ vesselServices: services });
+  ui.width = width;
+  ui.height = height;
+  ui.escape();
+  draw();
+  ui.hits.find((h) => h.id === "tab-Vessel")!.action!();
+  draw();
+  const visible = ui.hits.filter((h) => h.id.startsWith("service-"));
+  expect(visible.map((h) => h.label)).toEqual(services.map((s) => s.label));
+  for (const [i, hit] of visible.entries()) {
+    const box = hit.rect;
+    expect(box.x + box.w).toBeLessThanOrEqual(width);
+    expect(box.y + box.h).toBeLessThanOrEqual(height);
+    expect(box.h).toBeGreaterThanOrEqual(24);
+    expect(visible.slice(i + 1).some((h) => overlaps(h.rect, box))).toBe(false);
+  }
+  visible[3].action!();
+  expect(actions.openService).toHaveBeenCalledExactlyOnceWith(
+    "inventory-operations",
+  );
+});
+
+test("The vessel menu reflows to two columns on a short landscape phone", () => {
+  const { ui, draw } = hud({ vesselServices: services });
+  ui.width = 320;
+  ui.height = 568;
+  ui.escape();
+  draw();
+  ui.hits.find((h) => h.id === "tab-Vessel")!.action!();
+  draw();
+  ui.width = 568;
+  ui.height = 320;
+  draw();
+  const last = ui.hits.find((h) => h.id === "service-inventory-operations")!;
+  const cargo = ui.hits.find((h) => h.id === "service-cargo")!;
+  const air = ui.hits.find((h) => h.id === "service-atmosphere")!;
+  expect(last.rect.w).toBeGreaterThan(140);
+  expect(air.rect.x).toBeGreaterThan(cargo.rect.x);
+  expect(air.rect.y).toBe(cargo.rect.y);
+  expect(air.rect.y + air.rect.h).toBeLessThanOrEqual(ui.height);
+  expect(air.rect.w).toBe(last.rect.w);
+});
+test("the combat readout cannot cover the movement hints", () => {
+  const { ui, draw } = hud({
+    combat: {
+      enabled: true,
+      active: true,
+      weaponName: "Tool",
+      energy: 50,
+      capacity: 60,
+      shotCost: 1,
+    },
+  });
+  ui.width = 1280;
+  ui.height = 784;
+  const text = vi.spyOn(ui, "paragraph");
+  draw();
+  const hint = text.mock.calls.find(([s]) => s.startsWith("Mouse aim"));
+  expect(hint).toBeDefined();
+  const rect = hint![1];
+  expect(rect.x + rect.w).toBeLessThan((ui.width - 300) / 2);
+  expect(rect.y + rect.h).toBeLessThan(actionBarRect(ui.width, ui.height).y);
+});
+
+test.each([
+  [1024, 720],
+  [360, 640],
+])("keyboard help stays clear of action keys at %ix%i", (width, height) => {
+  const { ui, draw } = hud();
+  ui.width = width;
+  ui.height = height;
+  ui.keyboard = true;
+  const text = vi.spyOn(ui, "text");
+  draw();
+  const hint = text.mock.calls.find(([s]) => s.includes("Tab next"))!;
+  expect(hint[2] + hint[3]!).toBeLessThan(actionBarRect(width, height).y);
+  expect(hint[1] + hint[5]!).toBeLessThanOrEqual(width);
+});
+
+test("floating inventory owns keyboard help even when focus leaves the item grid", () => {
+  const { ui, draw } = hud({
+    inventory: {
+      revision: "1",
+      items: [],
+      containers: [],
+      hotbar: [],
+      carriedMassKg: 0,
+      carryLimitKg: 32,
+    },
+  });
+  ui.width = 1024;
+  ui.height = 720;
+  ui.keyboard = true;
+  const text = vi.spyOn(ui, "text");
+  const hasHint = () => text.mock.calls.some(([s]) => s.includes("Tab next"));
+  expect(ui.shortcut("KeyI")).toBe(true);
+  draw();
+  expect(ui.gridHint()).toBeFalsy();
+  expect(hasHint()).toBe(false);
+  expect(ui.shortcut("KeyI")).toBe(true);
+  draw();
+  expect(hasHint()).toBe(true);
 });

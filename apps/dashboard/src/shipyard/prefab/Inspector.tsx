@@ -1,4 +1,6 @@
 /** Right panel: properties of the selected element. */
+import { RoomDressing } from "./RoomDressing";
+import { setRoomDressing } from "./room-dressing";
 import {
   EDGE_TYPE_IDS,
   FACE_NORMALS,
@@ -49,6 +51,7 @@ import { TilePreview } from "./ToolPanel";
 type Doc = ShipPrefabDocumentV1;
 
 interface Props {
+  previewSeed?: number;
   doc: Doc;
   catalog: PrefabComponentCatalog;
   selection: PrefabSelection | null;
@@ -76,6 +79,7 @@ function IssuesFor({ issues }: { issues: PrefabIssue[] }) {
 }
 
 export function Inspector({
+  previewSeed,
   doc,
   catalog,
   selection,
@@ -259,6 +263,15 @@ export function Inspector({
               commit("Change room type", updateRoom(doc, r.id, { type }))
             }
           />
+          {!doc.authoredGameplay && (
+            <RoomDressing
+              room={r}
+              previewSeed={previewSeed}
+              change={(choice) =>
+                commit("Change room décor", setRoomDressing(doc, r.id, choice))
+              }
+            />
+          )}
           <div className="pf-grid2">
             <NumberField
               label="From X"

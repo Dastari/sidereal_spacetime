@@ -572,6 +572,18 @@ export interface MoveCargoContainerArgs {
   operationId: string;
 }
 
+function effectiveCargoRevision(
+  ctx: Pick<ReadContext, "db">,
+  containerId: string,
+  cargoRevision: bigint,
+): bigint {
+  const scopeRev =
+    ctx.db.inventoryContainerScope?.containerId.find(containerId)?.revision;
+  return scopeRev !== undefined && scopeRev > cargoRevision
+    ? scopeRev
+    : cargoRevision;
+}
+
 /** Relocate or rotate an existing cargo container, preserving its UUID and contents. */
 export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   const actor = connectedActor(ctx);
@@ -592,7 +604,12 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   if (!existing) fail("Cargo container not found");
   if (!canAccessShipCargo(ctx, existing.shipId, actor, now))
     fail("Ship cargo access denied");
-  if (existing.revision !== args.expectedRevision)
+  const currentRevision = effectiveCargoRevision(
+    ctx,
+    existing.id,
+    existing.revision,
+  );
+  if (currentRevision !== args.expectedRevision)
     fail("Cargo container revision conflict");
   validateDeckForShip(ctx, existing.shipId, args.deckId);
 
@@ -623,7 +640,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
     quarterTurns: args.quarterTurns,
   });
 
-  const nextRevision = existing.revision + 1n;
+  const nextRevision = currentRevision + 1n;
   ctx.db.shipCargoContainer.id.update({
     ...existing,
     deckId: args.deckId,
@@ -649,7 +666,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
       accessX: projected.accessPointM[0],
       accessY: projected.accessPointM[1],
       accessZ: projected.accessPointM[2],
-      revision: scope.revision + 1n,
+      revision: nextRevision,
     });
   maybeMarkShipFlightDirty(ctx, existing.shipId);
   writeCargoReceipt(
@@ -714,7 +731,7 @@ function resolveContainerAccess(
       shipId: cargoRow.shipId,
       ownerCharacterId: "",
       carried: false,
-      revision: cargoRow.revision,
+      revision: effectiveCargoRevision(ctx, cargoRow.id, cargoRow.revision),
       cargoRow,
       slotCount: spec?.slotCount,
     };
@@ -892,15 +909,20 @@ function bumpContainerRevision(
   bumpedCharacterStates: Set<string>,
 ): bigint {
   if (access.kind === "cargo" && access.cargoRow) {
-    const nextRev = access.cargoRow.revision + 1n;
+    const scope = ctx.db.inventoryContainerScope?.containerId.find(
+      access.container.id,
+    );
+    const nextRev =
+      effectiveCargoRevision(
+        ctx,
+        access.container.id,
+        access.cargoRow.revision,
+      ) + 1n;
     ctx.db.shipCargoContainer.id.update({
       ...access.cargoRow,
       revision: nextRev,
       updatedMicros: nowMicros,
     });
-    const scope = ctx.db.inventoryContainerScope?.containerId.find(
-      access.container.id,
-    );
     if (scope)
       ctx.db.inventoryContainerScope.containerId.update({
         ...scope,
@@ -1140,6 +1162,14 @@ export function transferBetweenContainers(
       ...sourceItem,
       quantity: plan.remainingSourceQuantity,
     });
+    const sourceMem = ctx.db.inventoryItemMembership?.itemId.find(
+      sourceItem.id,
+    );
+    if (sourceMem)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...sourceMem,
+        revision: sourceMem.revision + 1n,
+      });
     const newItemId = ctx.newUuidV4().toString();
     if (ctx.db.inventoryItemPin) {
       const sourcePin = defs.pin(sourceItem);
@@ -1199,6 +1229,14 @@ export function transferBetweenContainers(
       ...sourceItem,
       quantity: plan.remainingSourceQuantity,
     });
+    const sourceMem = ctx.db.inventoryItemMembership?.itemId.find(
+      sourceItem.id,
+    );
+    if (sourceMem)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...sourceMem,
+        revision: sourceMem.revision + 1n,
+      });
     ctx.db.inventoryItem.id.update({
       ...target,
       quantity: plan.destinationQuantity,
@@ -1212,8 +1250,16 @@ export function transferBetweenContainers(
   }
 
   const bumpedStates = new Set<string>();
-  bumpContainerRevision(ctx, sourceAccess, now, bumpedStates);
-  const destNextRev = bumpContainerRevision(ctx, destAccess, now, bumpedStates);
+  const sourceNextRev = bumpContainerRevision(
+    ctx,
+    sourceAccess,
+    now,
+    bumpedStates,
+  );
+  const destNextRev =
+    destAccess.container.id === sourceAccess.container.id
+      ? sourceNextRev
+      : bumpContainerRevision(ctx, destAccess, now, bumpedStates);
 
   if (sourceAccess.shipId) maybeMarkShipFlightDirty(ctx, sourceAccess.shipId);
   if (destAccess.shipId && destAccess.shipId !== sourceAccess.shipId)
@@ -1299,7 +1345,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         gridHeight: spec.gridHeight,
         slotCount: spec.slotCount,
         maxMassKg: spec.maxMassKg,
-        revision: c.revision,
+        revision: effectiveCargoRevision(ctx, c.id, c.revision),
         updatedMicros: c.updatedMicros,
       });
     }

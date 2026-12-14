@@ -1,5 +1,5 @@
 import type { ReviewedWeatherKit } from "./reviewed-weather-validation";
-import type { PlanetRecipe } from "../../../../content/src/environment";
+import type { PlanetRecipe } from "@sidereal/content/environment";
 import type { ReviewedComposerInput as NativePlanetKit } from "./reviewed-composer-input";
 import type { ModernNativePlanetKit } from "../modern-native-planet-schema";
 import { composeCrystalMoonReference as crystalParts } from "./crystal_moon_reference_composition_r008";
@@ -18,7 +18,10 @@ import { composeOceanReference as ocean } from "./ocean_reference_composition_r0
 import { composeRockyReference as rocky } from "./rocky_reference_composition_r010";
 import { composeDesertReference as desert } from "./planet_reference_composition";
 import { composeIceReference as ice } from "./ice_reference_composition_r025";
-import { composeNativeClouds } from "./native_cloud_composition_r002";
+import {
+  cloudColours,
+  composeNativeClouds,
+} from "./native_cloud_composition_r002";
 import { composeClearedToxicReferenceWeather } from "./toxic_fog_reference_clearance";
 import { buildReferenceVolcanicSmoke } from "./reference_volcanic_smoke_build";
 import { referenceShadowRadius } from "./reference_shadow_radius";
@@ -114,7 +117,13 @@ export function composeReviewedPlanet(
     !toxicFog &&
     cloudNative &&
     recipe.cloudCoverage > 0
-      ? composeNativeClouds(cloudNative, seed, recipe.cloudCoverage)[0]
+      ? composeNativeClouds(
+          cloudNative,
+          seed,
+          recipe.cloudCoverage,
+          0,
+          recipe.style === "ocean" ? "ocean" : "temperate",
+        )[0]
       : undefined;
   const weather = toxicFog
     ? composeClearedToxicReferenceWeather(
@@ -132,7 +141,7 @@ export function composeReviewedPlanet(
           indices: clouds.indices.some((index) => index >= 65535)
             ? clouds.indices
             : new Uint16Array(clouds.indices),
-          colors: new Float32Array((clouds.positions.length / 3) * 4).fill(1),
+          colors: cloudColours(clouds.positions, clouds.normals),
           faces: clouds.indices.length / 3,
           ranges: clouds.ranges,
         }

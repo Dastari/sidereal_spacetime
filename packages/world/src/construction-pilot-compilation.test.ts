@@ -1,13 +1,22 @@
 import { expect, test, vi } from "vitest";
-const state = vi.hoisted(() => ({ dirty: true, compiles: 0, power: true }));
+const state = vi.hoisted(() => ({
+  dirty: true,
+  compiles: 0,
+  power: true,
+  powerStatus: "ready" as "ready" | "stale-power" | "unpowered",
+}));
 vi.mock("spacetimedb/server", () => ({
+  SenderError: class extends Error {},
   t: {
     row: () => ({}),
     string: () => ({ primaryKey: () => ({}) }),
     u64: () => ({}),
   },
 }));
-vi.mock("./ship-power", () => ({ prefabPowerReady: () => state.power }));
+vi.mock("./ship-power", () => ({
+  prefabPowerReady: () => state.power,
+  prefabPowerStatus: () => state.powerStatus,
+}));
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./combat", () => ({ clearAim: () => {} }));
@@ -71,6 +80,7 @@ test("explicit entry resolves pending walking mass; consumption readers never ex
 
 test("command consumption fails closed on stale power before any pending flight compile", () => {
   state.power = false;
+  state.powerStatus = "stale-power";
   state.dirty = true;
   state.compiles = 0;
   const owner = Identity.fromString("1".repeat(64));
@@ -79,11 +89,15 @@ test("command consumption fails closed on stale power before any pending flight 
     databaseIdentity: Identity.fromString("2".repeat(64)),
     db: { character: { id: { find: () => ({ owner }) } } },
   };
-  expect(
-    constructionPilotRepository(ctx, "actor", true).hasOperationalFlight(
-      "ship",
-    ),
-  ).toBe(false);
+  const repo = constructionPilotRepository(ctx, "actor", true);
+  expect(repo.hasOperationalFlight("ship")).toBe(false);
+  expect(repo.operationalFlightFailure?.("ship")).toBe("stale-power");
   expect(state.compiles).toBe(0);
+
+  state.powerStatus = "unpowered";
+  expect(repo.operationalFlightFailure?.("ship")).toBe("unpowered");
+  expect(state.compiles).toBe(0);
+
   state.power = true;
+  state.powerStatus = "ready";
 });

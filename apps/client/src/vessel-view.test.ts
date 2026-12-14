@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
 } from "./vessel-view";
@@ -44,4 +45,43 @@ test("revoked pending entry cannot restore a later exterior assembly", () => {
   expect(restore("entry")).toBe(true);
   expect(restore(undefined)).toBe(false);
   expect(restore(undefined)).toBe(false);
+});
+
+test("bridges late assignment to installed deck once, without reappearing on EVA return", () => {
+  const actor = { id: "crew-a", shipId: "" };
+  const waiting = assignmentPresentation(undefined, actor, false, false);
+  expect(waiting.notice).toBeUndefined();
+  const aboard = { ...actor, shipId: "wren" };
+  const loading = assignmentPresentation(
+    waiting.waitingFor,
+    aboard,
+    true,
+    false,
+  );
+  expect(loading.notice?.title).toBe("Boarding ship");
+  expect(
+    assignmentPresentation(loading.waitingFor, aboard, true, true).notice
+      ?.title,
+  ).toBe("Deck unavailable");
+  expect(
+    assignmentPresentation(
+      loading.waitingFor,
+      { ...aboard, id: "crew-b" },
+      true,
+      false,
+    ),
+  ).toEqual({});
+  expect(
+    assignmentPresentation(loading.waitingFor, undefined, false, false),
+  ).toEqual({});
+  const ready = assignmentPresentation(
+    loading.waitingFor,
+    aboard,
+    false,
+    false,
+  );
+  expect(ready).toEqual({});
+  expect(assignmentPresentation(ready.waitingFor, aboard, true, false)).toEqual(
+    {},
+  );
 });

@@ -40,11 +40,17 @@ describe("seeded celestial presentation geometry", () => {
         expect(terrain.faces).toBeLessThan(16000);
         expect(weather.faces).toBeLessThan(6000);
         expect(weather.occupied).toBeGreaterThan(0);
-        for (let i = 0; i < weather.positions.length; i += 3) {
-          expect(
-            Math.hypot(...weather.positions.slice(i, i + 3)),
-          ).toBeGreaterThan(0.98);
-        }
+        // Check the innermost vertex across the entire shell, avoiding
+        // a new subarray and assertion object for every weather vertex.
+        const v = weather.positions;
+        expect(v.length).toBeGreaterThan(0);
+        let minimumRadius = Infinity;
+        for (let i = 0; i < v.length; i += 3)
+          minimumRadius = Math.min(
+            minimumRadius,
+            Math.hypot(v[i], v[i + 1], v[i + 2]),
+          );
+        expect(minimumRadius).toBeGreaterThan(0.98);
       }
   });
   it("rejects unbounded resolution requests", () => {

@@ -40,6 +40,7 @@ export function inventoryView(
               (container) => ({
                 ...container,
                 placementId: container.placedObjectId,
+                scopedCargo: true,
                 carried: false,
               }),
             ),
@@ -80,6 +81,7 @@ export function equipmentAppearance(
   return {
     crewAppearance: {
       ...cosmetics,
+      civilianBase: true,
       equippedComponents,
       weapon: definition?.pose ?? "none",
       backpack,

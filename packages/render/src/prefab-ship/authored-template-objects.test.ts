@@ -1,10 +1,20 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  authoredTemplateObjectPiece,
+  authoredTemplateObjects,
   fittedObjectMatrix,
   TEMPLATE_OBJECT_PIECES,
   authoredInteriorComponentPiece,
 } from "./authored-template-objects";
-import { DECK_OBJECT_DESIGNS } from "@sidereal/content/ship-furniture";
+import {
+  DECK_OBJECT_DESIGNS,
+  deckObjectVisualUrl,
+} from "@sidereal/content/ship-furniture";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { dressShip } from "@sidereal/sim/ship-dresser";
 const piece = {
   boundsMin: [-0.3, -0.2, 0] as const,
   boundsMax: [0.4, 0.3, 0.7] as const,
@@ -12,6 +22,68 @@ const piece = {
 const point = (m: number[][], p: number[]) =>
   m.slice(0, 3).map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
 describe("template furnishing socket fit", () => {
+  const sofa = "shipyard.equipment.lounge-sofa";
+  it("verifies the native straight sofa GLB and its reserved envelope", () => {
+    const url = deckObjectVisualUrl(sofa)!;
+    const source = new URL(
+      "../../../../assets/runtime/" + url.slice("/assets/".length),
+      import.meta.url,
+    );
+    const manifest = JSON.parse(
+      readFileSync(new URL("manifest.json", source), "utf8"),
+    );
+    const asset = manifest.objects.find(
+      (o: { designId: string }) => o.designId === sofa,
+    );
+    expect(
+      createHash("sha256").update(readFileSync(source)).digest("hex"),
+    ).toBe(asset.sha256);
+    expect(asset.boundsM).toEqual([
+      [-1.25, -0.4375, 0],
+      [1.25, 0.4375, 0.875],
+    ]);
+  });
+  it("assigns only generated shallow sockets to the straight sofa at every facing", () => {
+    const catalog = defaultPrefabComponentCatalog();
+    const dressed = dressShip(prefabById("fed.m.crest")!, { catalog });
+    const generated = dressed.objects.find((o) => o.designId === sofa)!;
+    expect(generated.size).toEqual([2.5, 0.875]);
+    for (const facing of ["fore", "port", "aft", "starboard"] as const) {
+      const size: [number, number] =
+        facing === "port" || facing === "starboard"
+          ? [2.5, 0.875]
+          : [0.875, 2.5];
+      const socket = { ...generated, facing, size };
+      expect(authoredTemplateObjectPiece(socket)).toBe(
+        TEMPLATE_OBJECT_PIECES[sofa],
+      );
+      expect(authoredTemplateObjectPiece(socket, true)).toBeUndefined();
+      expect(
+        authoredTemplateObjects(
+          { ...dressed, objects: [socket] },
+          new Map(),
+          true,
+        ),
+      ).toEqual([]);
+      expect(
+        authoredTemplateObjectPiece({ ...socket, heightTexels: 13 }, true),
+      ).toBe(TEMPLATE_OBJECT_PIECES[sofa]);
+      expect(
+        authoredTemplateObjectPiece({ ...socket, fixture: "manual" }, true),
+      ).toBe(TEMPLATE_OBJECT_PIECES[sofa]);
+    }
+  });
+  it("keeps the full corner sofa for Wayfarer’s deep fixtures", () => {
+    const catalog = defaultPrefabComponentCatalog();
+    const fixtures = dressShip(prefabById("fed.m.wayfarer-fleet")!, {
+      catalog,
+    }).objects.filter((o) => o.designId === sofa);
+    expect(fixtures).toHaveLength(2);
+    for (const fixture of fixtures)
+      expect(authoredTemplateObjectPiece(fixture, true)).toBe(
+        "prop.props_lounge.sofa_l",
+      );
+  });
   it("maps all room furniture, with dedicated reactor machinery retained", () => {
     expect(
       DECK_OBJECT_DESIGNS.filter((id) => !TEMPLATE_OBJECT_PIECES[id]),

@@ -36,6 +36,8 @@ export function createCharacterPreview(
   options: {
     width?: number;
     height?: number;
+    /** Fill the equipment sheet while leaving room for helmets and the foot disc. */
+    loadout?: boolean;
     /** Wake an otherwise static/reduced-motion HUD after asynchronous work. */
     onInvalidate?: () => void;
   } = {},
@@ -77,6 +79,14 @@ function buildCharacterPreview(
     scene.skipPointerDownPicking =
     scene.skipPointerUpPicking =
       true;
+  // Babylon retains the source cube until its async prefilter completes.
+  // Closing the portrait can precede this callback even after crew.ready.
+  let environmentPending = true;
+  function settleEnvironment() {
+    environmentPending = false;
+    if (disposed) release();
+    else invalidate();
+  }
   const environment = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
     scene,
@@ -85,15 +95,15 @@ function buildCharacterPreview(
     true,
     false,
     true,
-    invalidate,
+    settleEnvironment,
     (message) => {
-      if (disposed) return;
+      if (disposed) return settleEnvironment();
       // The key/fill lights remain a usable portrait if environment loading
       // fails. Remove the failed texture so readiness can settle normally.
       scene.environmentTexture = null;
       environment.dispose();
       error = `Portrait environment unavailable: ${message ?? "texture load failed"}`;
-      invalidate();
+      settleEnvironment();
     },
   );
   scene.environmentTexture = environment;
@@ -144,7 +154,7 @@ function buildCharacterPreview(
     framingDirty = true;
 
   function release() {
-    if (!disposed || released || pending) return;
+    if (!disposed || released || pending || environmentPending) return;
     released = true;
     gear?.dispose();
     outfit?.dispose();
@@ -238,7 +248,7 @@ function buildCharacterPreview(
     framedWidth = w;
     framedHeight = h;
     aspect = w / h;
-    baseHalfHeight = Math.max(1.4, 0.68 / aspect);
+    baseHalfHeight = Math.max(options.loadout ? 1.21 : 1.4, 0.68 / aspect);
     frameEquipment();
     framingDirty = false;
   }

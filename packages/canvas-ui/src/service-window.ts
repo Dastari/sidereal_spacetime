@@ -1,7 +1,12 @@
+import { drawStepper } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
-import { contains, type Rect } from "./layout";
+import { contains } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
+export {
+  createDeckPlacementToolbar,
+  type DeckPlacementToolbarState,
+} from "./deck-placement";
 export type ServiceRow =
   | {
       kind: "text";
@@ -16,6 +21,7 @@ export type ServiceRow =
       disabled?: boolean;
       pending?: boolean;
       danger?: boolean;
+      primary?: boolean;
     }
   | {
       kind: "input";
@@ -23,14 +29,27 @@ export type ServiceRow =
       label: string;
       value: string;
       change: (value: string) => void;
+      /** Maximum text length. */
       max?: number;
+      /** Optional whole-item range from 1 to the supplied inclusive upper bound. */
+      maxQuantity?: number;
     };
+function rowHeight(row: ServiceRow, width: number) {
+  if (row.kind === "button") return 46;
+  if (row.kind === "input") return 70;
+  const size = row.tone === "normal" ? 17 : 14;
+  const lines = Math.max(
+    1,
+    Math.ceil(row.text.length / Math.max(12, width / (size * 0.48))),
+  );
+  return lines * (size + 6) + 12;
+}
 export function createServiceWindow(
   read: () => { title: string; rows: readonly ServiceRow[]; pending?: boolean },
   close: () => void,
 ): CanvasServiceView & { close: () => boolean } {
   const stack = new WindowStack();
-  let content: Rect | undefined;
+
   return {
     close() {
       if (!read().pending) close();
@@ -55,9 +74,31 @@ export function createServiceWindow(
           w: 460,
           h: Math.min(650, ui.height - 100),
         });
+      const window = stack.windows[0];
+      const width = Math.min(460, ui.width - 16) - 28;
+      const height = state.rows.reduce(
+        (sum, row) => sum + rowHeight(row, width),
+        0,
+      );
+      window.preferredSize = {
+        w: 460,
+        h: Math.min(650, Math.max(162, height + 70)),
+      };
       stack.clamp(ui.width, ui.height);
-      const window = stack.windows[0],
-        r = window.rect;
+      const r = window.rect;
+      const overflow = height > r.h - 70;
+      const content = {
+        x: r.x + 14,
+        y: r.y + 56,
+        w: r.w - (overflow ? 54 : 28),
+        h: r.h - 70,
+      };
+      const limit = overflow
+        ? state.rows.reduce((sum, row) => sum + rowHeight(row, content.w), 0) -
+          content.h
+        : 0;
+      window.limit = Math.max(0, limit);
+      window.scroll = Math.min(window.scroll, window.limit);
       ui.windowFrame(
         "service",
         state.title,
@@ -68,46 +109,72 @@ export function createServiceWindow(
           if (!state.pending) close();
         },
       );
-      content = { x: r.x + 14, y: r.y + 56, w: r.w - 28, h: r.h - 70 };
       let y = content.y - window.scroll;
       ui.scrollRegion(content, () => {
         for (const row of state.rows) {
+          const height = rowHeight(row, content.w);
+          if (y >= content.y + content.h) break;
+          if (y + height <= content.y) {
+            y += height;
+            continue;
+          }
           if (row.kind === "button") {
             ui.button(
               row.id,
               row.text,
-              { x: content!.x, y, w: content!.w, h: 36 },
+              { x: content.x, y, w: content.w, h: 36 },
               row.run,
               {
                 disabled: row.disabled,
                 pending: row.pending,
-                variant: row.danger ? "danger" : undefined,
+                variant: row.danger
+                  ? "danger"
+                  : row.primary
+                    ? "primary"
+                    : undefined,
               },
             );
             y += 46;
           } else if (row.kind === "input") {
-            ui.text(row.label, content!.x, y, 14, palette.muted, content!.w);
+            ui.text(row.label, content.x, y, 14, palette.muted, content.w);
             y += 22;
-            ui.input(
-              row.id,
-              row.label,
-              row.value,
-              { x: content!.x, y, w: content!.w, h: 36 },
-              row.change,
-              row.max ?? 40,
-            );
+            const field = { x: content.x, y, w: content.w, h: 36 };
+            if (row.maxQuantity !== undefined) {
+              drawStepper(
+                ui,
+                row.id,
+                field,
+                Number(row.value),
+                1,
+                row.maxQuantity,
+                (n) => row.change(String(n)),
+                {
+                  label: row.label,
+                  disabled: state.pending,
+                  input: {
+                    value: row.value,
+                    change: row.change,
+                    maxLength: row.max ?? 40,
+                  },
+                },
+              );
+            } else {
+              ui.input(
+                row.id,
+                row.label,
+                row.value,
+                field,
+                row.change,
+                row.max ?? 40,
+                { disabled: state.pending },
+              );
+            }
             y += 48;
           } else {
             const size = row.tone === "normal" ? 17 : 14;
-            const lines = Math.max(
-              1,
-              Math.ceil(
-                row.text.length / Math.max(12, content!.w / (size * 0.48)),
-              ),
-            );
             ui.paragraph(
               row.text,
-              { x: content!.x, y, w: content!.w, h: lines * (size + 6) },
+              { x: content.x, y, w: content.w, h: height - 12 },
               size,
               row.tone === "error"
                 ? palette.red
@@ -117,12 +184,37 @@ export function createServiceWindow(
                     ? palette.text
                     : palette.muted,
             );
-            y += lines * (size + 6) + 12;
+            y += height;
           }
         }
       });
-      window.limit = Math.max(0, y + window.scroll - content.y - content.h);
-      window.scroll = Math.min(window.scroll, window.limit);
+      if (window.limit) {
+        const delta = Math.max(40, content.h - 46);
+        for (const direction of [-1, 1]) {
+          const up = direction < 0;
+          ui.button(
+            up ? "service-up" : "service-down",
+            up ? "↑" : "↓",
+            {
+              x: r.x + r.w - 33,
+              y: up ? content.y : content.y + content.h - 29,
+              w: 25,
+              h: 29,
+            },
+            () => {
+              window.scroll = Math.max(
+                0,
+                Math.min(window.limit, window.scroll + delta * direction),
+              );
+              ui.invalidate();
+            },
+            {
+              disabled: up ? window.scroll <= 0 : window.scroll >= window.limit,
+              description: up ? "Scroll up" : "Scroll down",
+            },
+          );
+        }
+      }
     },
   };
 }

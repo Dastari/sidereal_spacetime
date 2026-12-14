@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { itemDetails } from "./item-details";
+import { gearPurpose, itemDetails } from "./item-details";
 import { iconAngle } from "./inventory";
 
 describe("item details from definition data", () => {
@@ -26,6 +26,17 @@ describe("item details from definition data", () => {
     expect(itemDetails(inventoryDefinition("field-pack")).category).toBe(
       "Storage",
     );
+  });
+
+  it.each([
+    ["medkit", "Up to +50 health", "Use on yourself"],
+    ["power-cell", "Up to +60 energy", "Use on compatible equipment"],
+  ])("shows the registered use and target for %s", (id, value, target) => {
+    const d = inventoryDefinition(id);
+    const info = itemDetails(d);
+    expect(info.usable).toBe(true);
+    expect(info.stats[0]).toMatchObject({ label: "Use", value });
+    expect(gearPurpose(d)).toBe(target);
   });
 
   it("shows provisional server stats for weapons and 'not yet usable' for tools", () => {
@@ -57,4 +68,18 @@ describe("item details from definition data", () => {
       iconAngle({ pose: "rifle" }, { w: 80, h: 200 }, 256, 256),
     ).toBeCloseTo(-1.35);
   });
+});
+
+it("reports actual EVA gear properties and omits seeded combat and economic values", () => {
+  const helmet = itemDetails(inventoryDefinition("wardrobe-suit-helmet"));
+  expect(helmet.description).toContain("seal it");
+  expect(helmet.stats.map(({ label, value }) => [label, value])).toEqual([
+    ["Equipment slot", "helmet"],
+    ["Footprint", "2 × 2"],
+  ]);
+  expect(helmet).not.toHaveProperty("price");
+  const pack = itemDetails(inventoryDefinition("wardrobe-suit-pack"));
+  expect(pack.stats).toContainEqual(
+    expect.objectContaining({ label: "Payload", value: "24 kg" }),
+  );
 });

@@ -26,3 +26,25 @@ export function awaitingDeckPresentation(input: {
     input.connected && !!input.shipId && !input.hasEva && !input.interiorReady
   );
 }
+
+/** Only a character observed without a ship is waiting for its first deck.
+ * Returning from EVA or updating an installed vessel is already in-world. */
+export function assignmentPresentation(
+  waitingFor: string | undefined,
+  actor: { id: string; shipId: string } | undefined,
+  awaitingInterior: boolean,
+  failed: boolean,
+) {
+  if (!actor) return {};
+  if (!actor.shipId) return { waitingFor: actor.id };
+  if (waitingFor !== actor.id || !awaitingInterior) return {};
+  return {
+    waitingFor,
+    notice: failed
+      ? { title: "Deck unavailable", lines: ["Reconnect to reload the ship."] }
+      : {
+          title: "Boarding ship",
+          lines: ["Loading the deck and its fittings…"],
+        },
+  };
+}

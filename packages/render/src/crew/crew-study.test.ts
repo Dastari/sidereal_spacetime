@@ -186,6 +186,58 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
+  it("keeps the data pad mounted at its edge through LOD and palette changes", async () => {
+    const { scene, engine, crew } = await load();
+    let distance = 3;
+    const held = createVoxelHeldItem(scene, crew, {
+      instant: () => true,
+      distance: () => distance,
+      loadVisual: (s, parent, id, options) =>
+        createVoxelItemVisual(s, parent, id, {
+          ...options,
+          source: bytes(
+            CREW_STUDY.items["item.data_pad"].files[options!.lod!].file,
+          ),
+        }),
+    });
+    held.set("data-pad");
+    await vi.waitFor(() => expect(held.phase).toBe("held"));
+    const check = (emit: string) => {
+      const root = held.visual!.root;
+      expect(root.parent).toBe(crew.joints.get("prop.R"));
+      expect(root.position.length()).toBeCloseTo(1 / 32);
+      const q = root.rotationQuaternion!;
+      // The display (+Z) faces up and the far edge (-X) clears the hip.
+      expect(new Vector3(0, 0, 1).applyRotationQuaternion(q).y).toBeGreaterThan(
+        0.85,
+      );
+      expect(new Vector3(-1, 0, 0).applyRotationQuaternion(q).z).toBeLessThan(
+        -0.65,
+      );
+      const screen = root
+        .getChildMeshes()
+        .find((m) => m.material?.name === "slot:emit_a@orion")!
+        .material as PBRMaterial;
+      expect(
+        screen.emissiveColor.equalsWithEpsilon(
+          Color3.FromHexString(emit).toLinearSpace(),
+        ),
+      ).toBe(true);
+    };
+    check("#54e1ff");
+    crew.customize({ light: "#68eff3" });
+    held.step();
+    check("#68eff3");
+    distance = 25;
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    await vi.waitFor(() => expect(held.lod).toBe("lod1"));
+    check("#68eff3");
+    held.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
   it("uses every source holster frame and swaps a stowed owned item between pinned LODs without changing its pose", async () => {
     const { scene, engine, crew } = await load();
     for (const name of ["back", "belt", "hip.R", "hip.L"]) {
