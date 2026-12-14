@@ -1,7 +1,7 @@
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { expect, test } from "vitest";
 import { inventoryAppearance, inventoryView } from "./inventory";
-import type { InventoryState } from "../../../packages/canvas-ui/src";
+import type { InventoryState } from "@sidereal/canvas-ui";
 const empty: InventoryState = {
   revision: "1",
   items: [],

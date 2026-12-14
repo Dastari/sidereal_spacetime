@@ -1,12 +1,12 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
-import type { InventoryState } from "../../../packages/canvas-ui/src";
+import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   characterEquipmentFromInventory,
-} from "../../../packages/content/src/inventory";
-import type { CrewAppearance } from "../../../packages/render/src/crew/appearance";
+} from "@sidereal/content/inventory";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import {
   EQUIPMENT_ASSETS,
   type EquipmentAsset,
