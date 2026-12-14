@@ -735,9 +735,21 @@ describe("immutable provisional crew study", () => {
           boots: "wardrobe-suit-boots",
         },
       };
+      // Hidden while staged on join, or until a remote character's deck becomes visible.
+      crew.root.setEnabled(false);
       crew.customize(look);
       outfit.apply(look);
       await settle(outfit);
+      crew.root.setEnabled(true);
+      for (const id of ["uniform.pilot", "armor.back.t3"]) {
+        const part = crew.root
+          .getChildMeshes()
+          .filter((m) => m.name.includes("GEO-" + id));
+        expect(
+          part.some((m) => m.isEnabled() && m.getTotalIndices() > 0),
+          id + " " + bodyType,
+        ).toBe(true);
+      }
       expect(outfit.armour.uniform).toBe("uniform.pilot");
       expect(outfit.armour.gloves).toBe("gloves.flight");
       expect(
