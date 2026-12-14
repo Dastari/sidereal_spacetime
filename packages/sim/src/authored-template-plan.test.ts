@@ -895,3 +895,28 @@ describe("authored template presentation", () => {
         ).toBe(true);
   });
 });
+
+it("limits a swept side module to the near jamb without shortening the opposite wing", () => {
+  const plan = compileAuthoredTemplatePlan(prefabById("fed.s.wren")!, {
+    catalog,
+  });
+  const exit = plan.interiors[0].doors.find((d) => d.exterior)!;
+  const jamb = Math.min(exit.a[0], exit.b[0]);
+  const returns = plan.instances.filter(
+    (r) =>
+      r.role === "hull" &&
+      r.region === "wing-s" &&
+      r.matrix[0][3] < jamb &&
+      r.matrix[0][3] + r.matrix[0][0] > jamb,
+  );
+  expect(returns.length).toBeGreaterThan(0);
+  for (const panel of returns)
+    expect(panel.clipPlanes).toContainEqual([-1, 0, 0, jamb]);
+  expect(
+    plan.instances.some(
+      (r) =>
+        r.region === "wing-p" &&
+        r.clipPlanes?.some(([a, b, , d]) => a === -1 && b === 0 && d === jamb),
+    ),
+  ).toBe(false);
+});

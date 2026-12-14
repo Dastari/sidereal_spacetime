@@ -82,14 +82,27 @@ export async function buildAuthoredTemplateView(
   const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
   const review = options.localTemplate;
   const decor = resolveOrbitalDecor(doc, review);
+  const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  const equipment =
+    review ??
+    (options.standinComponents
+      ? undefined
+      : await fleetComponents(
+          dressed,
+          options.exteriorOnly,
+          doc.edges.some((e) => e.type === "canopy"),
+        ));
   const rake =
-    review && !review.above && !review.covered
-      ? bridgeRake(doc, !review.level)
+    equipment &&
+    !review?.above &&
+    !review?.covered &&
+    (review || doc.decks.length === 1)
+      ? bridgeRake(doc, !level)
       : undefined;
+  if (equipment) applyOrbitalBow(doc, plan, equipment.pieces);
   if (review) {
     if (!review.services && !doc.authoredGameplay)
       applyOrbitalPortals(plan, dressed, review.pieces);
-    applyOrbitalBow(doc, plan, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
@@ -113,12 +126,6 @@ export async function buildAuthoredTemplateView(
       sha256: infusion.sha256,
       materials: [],
     });
-  // A full local kit also replaces the hull. Ordinary ships stream only fitted models.
-  const equipment =
-    review ??
-    (options.standinComponents
-      ? undefined
-      : await fleetComponents(dressed, options.exteriorOnly));
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
     : authoredTemplatePropulsion(
@@ -169,7 +176,6 @@ export async function buildAuthoredTemplateView(
       }
     }
   }
-  const level = options.installations?.deckIndex ?? review?.level ?? 0;
   const fittings = options.installations?.furnishings;
   let occupied = dressed;
   if (
@@ -417,16 +423,12 @@ export async function buildAuthoredTemplateView(
             // stay intact; blended surfaces keep the loader's depth sorting.
             batchRegions: options.exteriorOnly
               ? undefined
-              : review
-                ? orbitalBatchRegions(
-                    instances,
-                    local,
-                    (id) =>
-                      !!lighting.get(source.get(id)!.sha256)?.sockets.length,
-                  )
-                : new Map(
-                    instances.map((r) => [r.object, `${r.role}:${r.region}`]),
-                  ),
+              : orbitalBatchRegions(
+                  instances,
+                  local,
+                  (id) =>
+                    !!lighting.get(source.get(id)!.sha256)?.sockets.length,
+                ),
             assetLighting: lighting,
             themed: true,
             reuseSources: true,

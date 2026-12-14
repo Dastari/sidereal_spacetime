@@ -944,6 +944,29 @@ export function compileAuthoredTemplatePlan(
             const [nx, ny, , d] = outside;
             if (nx * p[0] + ny * p[1] + d > EPS) clips.push(outside);
           }
+          // A swept side pod can touch the jamb while its outer miter extends
+          // past it into the door. Stop the return at the jamb normal as well
+          // as at the cabin face. Apply the same rule on either side of a hatch.
+          if (cabin)
+            for (const door of doors) {
+              for (const [jamb, opposite] of [
+                [door.a, door.b],
+                [door.b, door.a],
+              ]) {
+                if (
+                  ![pa, pb].some(
+                    (q) => Math.hypot(q[0] - jamb[0], q[1] - jamb[1]) < EPS,
+                  )
+                )
+                  continue;
+                const back = unit(opposite, jamb);
+                if (
+                  (p[0] - jamb[0]) * back[0] + (p[1] - jamb[1]) * back[1] >
+                  EPS
+                )
+                  clips.push(plane(back, jamb));
+              }
+            }
           const sample: Pt = [p[0] + u[1] * 0.02, p[1] - u[0] * 0.02];
           const extension = (other: Pt) => {
             const dot = Math.max(
