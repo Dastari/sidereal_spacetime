@@ -55,6 +55,7 @@ export default function StationStudio({
   const [ceiling, setCeiling] = useState(false);
   const [light, setLight] = useState<StationLight>("terminal");
   const [view, setView] = useState<StationCamera>("Concourse");
+  const [room, setRoom] = useState("operations");
   const [stage, setStage] = useState<Preview>();
   const [mode, setMode] = useState<TerminalMode>("normal");
   const [boarding, setBoarding] = useState(true);
@@ -106,8 +107,34 @@ export default function StationStudio({
     stage?.paint(finish, light);
   }, [stage, finish, light]);
   useEffect(() => {
-    if (stage) setStats(stage.focus(view, rack, ceiling));
-  }, [stage, view, rack, ceiling]);
+    if (stage) setStats(stage.focus(view, rack, ceiling, room));
+  }, [stage, view, rack, ceiling, room]);
+  useEffect(() => {
+    if (view !== "Visit" || !stage) return;
+    function key(event: KeyboardEvent) {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.matches("select,input,textarea"))
+      )
+        return;
+      const steps: Record<string, [number, number]> = {
+        KeyW: [0, 1],
+        KeyA: [-1, 0],
+        KeyS: [0, -1],
+        KeyD: [1, 0],
+        KeyE: [0, 0],
+      };
+      const step = steps[event.code];
+      if (!step || (event.code === "KeyE" && event.repeat)) return;
+      event.preventDefault();
+      stage?.walk(...step);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [stage, view]);
   const save = () => {
     const url = URL.createObjectURL(
       new Blob(
@@ -325,7 +352,7 @@ export default function StationStudio({
                   setRack(undefined);
                   setView(name);
                   if (name === view && stage)
-                    setStats(stage.focus(name, undefined, ceiling));
+                    setStats(stage.focus(name, undefined, ceiling, room));
                 }}
               >
                 {name}
@@ -334,6 +361,52 @@ export default function StationStudio({
           </div>
           <div className="station-viewport">
             <canvas ref={canvas} aria-label="Station model" />
+            {view === "Visit" && stage && (
+              <div className="station-walk">
+                <select
+                  aria-label="Start outside office"
+                  value={room}
+                  onChange={(e) => {
+                    setRoom(e.target.value);
+                    e.currentTarget.blur();
+                  }}
+                >
+                  {plan.rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => stage.walk(0, 0)}
+                  disabled={mode === "outage"}
+                >
+                  Door · E
+                </button>
+                <button
+                  aria-label="Walk west"
+                  onClick={() => stage.walk(-1, 0)}
+                >
+                  ←
+                </button>
+                <button
+                  aria-label="Walk north"
+                  onClick={() => stage.walk(0, 1)}
+                >
+                  ↑
+                </button>
+                <button
+                  aria-label="Walk south"
+                  onClick={() => stage.walk(0, -1)}
+                >
+                  ↓
+                </button>
+                <button aria-label="Walk east" onClick={() => stage.walk(1, 0)}>
+                  →
+                </button>
+                <output>{report}</output>
+              </div>
+            )}
             {view === "Outfitter" && stage && (
               <>
                 <div className="station-fixtures">
@@ -375,9 +448,11 @@ export default function StationStudio({
             )}
           </div>
           <footer>
-            {view === "Outfitter"
-              ? "Studio inventory · Select a fixture to move sample stock"
-              : "Drag to orbit · Right drag to pan · Scroll to zoom"}
+            {view === "Visit"
+              ? "Visitor preview · WASD to walk · E near a door · Choose an office to relocate"
+              : view === "Outfitter"
+                ? "Studio inventory · Select a fixture to move sample stock"
+                : "Drag to orbit · Right drag to pan · Scroll to zoom"}
           </footer>
         </section>
       </div>

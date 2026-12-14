@@ -197,3 +197,42 @@
     max-height: 39vh;
   }
 }
+.station-walk {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+.station-walk > * {
+  pointer-events: auto;
+}
+.station-walk output {
+  background: #081526ed;
+  color: #8ce7ff;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.station-walk button {
+  min-width: 36px;
+  min-height: 36px;
+}
+.atlas .station-body .station-walk select {
+  width: auto;
+  max-width: 100%;
+}
+.atlas .station-body .station-walk button {
+  background: #0a1729ed;
+  border: 1px solid #34506a;
+  color: #e3f3ff;
+  justify-content: center;
+}
+.atlas .station-body .station-walk button:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}

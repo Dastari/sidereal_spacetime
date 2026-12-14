@@ -104,7 +104,7 @@ function plates(ctx: Paint, plan: StationLayout, layer: StationLayer) {
 }
 
 function routes(ctx: Paint, plan: StationLayout, layer: StationLayer) {
-  const { freightWidth: split, width: w, landing, depth: h, stairs } = plan;
+  const { freightWidth: split, coreWidth: w, landing, depth: h, stairs } = plan;
   if (layer === "roof") {
     for (const y of [6, h - 6]) {
       path(ctx, ink, 3.7, 8, y, w - 8, y);
@@ -160,21 +160,28 @@ function routes(ctx: Paint, plan: StationLayout, layer: StationLayer) {
     gold,
     stairs[0] + 2,
     branch,
-    w - 7,
+    w - 11,
     branch,
-    w - 6,
+    w - 10,
     branch + 1,
-    w - 6,
+    w - 10,
     gate - 1,
-    w - 5,
+    w - 9,
     gate,
-    w,
+    plan.width,
     gate,
   );
-  lane(ctx, cyan, entry, 0, entry, landing + 5);
+  if (plan.wing.width) {
+    for (let x = w - 2; x < plan.width - 3; x += 4)
+      chevron(ctx, x, gate, -Math.PI / 2, gold);
+    if (plan.wing.width >= 12) {
+      stencil(ctx, "GATE 01", w + plan.wing.width / 2, gate - 2.37, 5.22, 0.92);
+    }
+  }
+  lane(ctx, cyan, entry, plan.forecourt.depth, entry, landing + 5);
   for (let y = 2; y < landing + 5; y += 5)
     if (Math.abs(y - branch) > 1.5) chevron(ctx, entry, y, 0, "#d5fbff");
-  for (let x = entry + 4; x < w - 7; x += 5)
+  for (let x = entry + 4; x < w - 11; x += 5)
     if (stairs.every((a) => Math.abs(a + 2 - x) > 1.5))
       chevron(ctx, x, branch, -Math.PI / 2, gold);
   for (const x of stairs) chevron(ctx, x + 2, branch, 0, "#fff5bd");
@@ -187,8 +194,20 @@ function routes(ctx: Paint, plan: StationLayout, layer: StationLayer) {
   }
   // Both through lanes meet a clear loop around the projection and benches.
   ring(ctx, plan.atrium.x, branch, 5);
-  lane(ctx, gold, split - 2, 9, split - 2, h - 5);
-  for (let y = 16; y < h - 5; y += 6) chevron(ctx, split - 2, y, 0, gold);
+  const dispatch = plan.rooms.find((room) => room.id === "dispatch")!;
+  lane(ctx, gold, split - 2, 9, split - 2, dispatch.y - 1);
+  if (dispatch.door.x < split - 2)
+    path(
+      ctx,
+      gold,
+      0.16,
+      split - 2,
+      dispatch.y - 1,
+      dispatch.door.x,
+      dispatch.y - 1,
+    );
+  for (let y = 16; y < dispatch.y - 2; y += 6)
+    chevron(ctx, split - 2, y, 0, gold);
   for (const y of new Set(
     plan.pieces.filter((p) => p.part === "rack").map((p) => p.y),
   )) {
@@ -226,7 +245,7 @@ function gallerySide(plan: StationLayout) {
       p.y < plan.landing &&
       p.x === plan.freightWidth,
   );
-  return west ? plan.freightWidth + 4 : plan.width - 4;
+  return west ? plan.freightWidth + 4 : plan.coreWidth - 4;
 }
 
 // The infeed occupies the west end of the belt bank. Its east stop feeds
@@ -261,7 +280,7 @@ function signals(
   lighting: boolean,
 ) {
   if (layer === "roof") return;
-  const { landing, width, atrium } = plan;
+  const { landing, coreWidth: width, atrium } = plan;
   if (layer === "gallery") {
     const side = gallerySide(plan);
     for (let y = 20; y < landing - 1; y += 4)
@@ -300,6 +319,31 @@ function signals(
       );
     }
     return;
+  }
+  for (const room of plan.rooms) {
+    const { door } = room;
+    const colour =
+      room.id === "dispatch"
+        ? floorLights.dispatch
+        : room.id === "operations"
+          ? floorLights.gallery
+          : floorLights.passage;
+    ctx.save();
+    ctx.translate(door.x, door.y);
+    ctx.rotate((door.turn * Math.PI) / 2);
+    threshold(ctx, lighting, 2.85, colour);
+    if (!lighting) {
+      path(ctx, ink, 1.35, -1.48, 1.59, 1.48, 1.59);
+      stencil(ctx, room.label, 0, 1.59, 2.67, 0.55);
+    }
+    insetBar(ctx, lighting, colour, 0, 2.52, 2.4);
+    ctx.restore();
+  }
+  if (plan.wing.width) {
+    const gate = plan.portals.find((p) => p.name === "GATE 01")!;
+    for (let x = width + 1; x < plan.width - 2; x += 3)
+      for (const offset of [-1.48, 1.48])
+        insetBar(ctx, lighting, floorLights.dispatch, x, gate.y + offset, 1.7);
   }
   const zones = freightZones(plan);
   // Additional long conveyors have room for individual pallet reserves.
@@ -372,7 +416,23 @@ function signals(
   }
   for (const p of plan.pieces) {
     if (p.layer !== "ground") continue;
-    if (p.part === "rack") {
+    if (p.part === "bench") {
+      const d = p.turn === 2 ? -1 : 1;
+      insetBar(
+        ctx,
+        lighting,
+        floorLights.passage,
+        p.x + d * 2,
+        p.y - d * 0.19,
+        3.48,
+      );
+    } else if (p.part === "console") {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate((p.turn * Math.PI) / 2);
+      insetBar(ctx, lighting, floorLights.gallery, 0, -0.79, 1.61);
+      ctx.restore();
+    } else if (p.part === "rack") {
       if (!lighting) perimeter(ctx, p.x + 0.08, p.y - 0.55, 3.84, 3.1, gold);
       insetBar(ctx, lighting, floorLights.dispatch, p.x + 2, p.y + 2.46, 1.54);
     } else if (p.part === "check") {
@@ -445,6 +505,7 @@ function fixture(
         ctx.lineWidth = 0.29;
         ctx.stroke();
         break;
+      case "door":
       case "store":
       case "shop":
         halo(ctx, 2, -0.16, 2.72, 3.25, warm);
@@ -514,6 +575,7 @@ function fixture(
       path(ctx, "#090d1ac4", 1.18, -0.04, 0.46, 2.04, 0.46);
       apron(ctx, -0.39, -0.49, 2.78, 1.88);
       break;
+    case "door":
     case "store":
     case "shop":
       path(ctx, ink, 0.37, 0, -0.46, 4, -0.46);

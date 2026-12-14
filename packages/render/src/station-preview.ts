@@ -5,6 +5,8 @@ import {
   type FlightState,
 } from "./station-systems";
 export type { TerminalMode } from "./station-systems";
+import { stationMask, visitorPlan } from "./station-visibility";
+import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { stationStock } from "./station-stock";
 import {
   displayStock,
@@ -40,6 +42,7 @@ import { createDistantStarfield } from "./environment/starfield";
 
 export const stationCameras = [
   "Concourse",
+  "Visit",
   "Atrium",
   "Customs",
   "Departures",
@@ -81,6 +84,8 @@ const dx = [1, 0, -1, 0],
   dy = [0, 1, 0, -1];
 
 const shared = new Map<string, string>([
+  ["door", "station.store"],
+  ["doorLeaf", "station.shutter"],
   ["planter", "prop.props_workrooms.planter_row"],
   ["plant", "prop.props_lounge.plant_tall"],
   ["parcel", "prop.props_workrooms.crate_yellow"],
@@ -125,15 +130,16 @@ export function stationInstance(p: StationPlacement, index: number) {
       ? serviceBay(p.label)
       : (shared.get(p.part) ?? "station." + p.part);
   const cap = piece.startsWith("dorsal.");
-  const length = cap ? 4 : 1;
-  const width = p.part === "railCap" ? 1 : length;
+  const frame = p.part === "door" || p.part === "doorLeaf";
+  const length = cap ? 4 : frame ? 0.9 : 1;
+  const width = p.part === "railCap" || frame ? 1 : length;
   return {
     object: "bay-" + index,
     piece,
     role: "structure",
     matrix: [
-      [c * length, -s * width, 0, p.x],
-      [s * length, c * width, 0, p.y],
+      [c * length, -s * width, 0, p.x + (frame ? 0.2 * c : 0)],
+      [s * length, c * width, 0, p.y + (frame ? 0.2 * s : 0)],
       [0, 0, height, p.z],
       [0, 0, 0, 1],
     ],
@@ -146,6 +152,7 @@ function region(p: StationPlacement, plan: StationLayout, index: number) {
   if (["facade", "intake", "plating", "bumper"].includes(p.part))
     return "gallery-shell";
   if (p.part === "globe") return "ground-projection";
+  if (p.part === "doorLeaf") return "ground-leaf-" + index;
   if (p.part === "shutter") return "ground-door-" + p.z;
   if (p.part === "parcel") return "ground-box-" + index;
   if (p.part === "belt") return "ground-belt-" + p.y;
@@ -154,11 +161,29 @@ function region(p: StationPlacement, plan: StationLayout, index: number) {
   if (p.part === "soffit") return "roof-inside";
   if (p.layer === "roof") return "roof";
   if (p.part === "array") return "solar";
+  // Classify the actual perimeter, including the inset dock and pier returns.
+  // A post at the end of a span belongs to either edge, regardless of its turn.
+  const { wing, forecourt } = plan;
+  const post = p.part === "post";
+  const x = p.x + (post ? 0 : 2 * dx[p.turn]),
+    y = p.y + (post ? 0 : 2 * dy[p.turn]);
+  const perimeter =
+    ((post || p.turn % 2 === 1) &&
+      (x === 0 ||
+        x === plan.width ||
+        x === plan.coreWidth ||
+        (y <= forecourt.depth &&
+          (x === forecourt.x || x === forecourt.x + forecourt.width)))) ||
+    ((post || p.turn % 2 === 0) &&
+      (y === 0 ||
+        y === plan.depth ||
+        (x >= wing.x && (y === wing.y || y === wing.y + wing.depth)) ||
+        (y === forecourt.depth &&
+          x >= forecourt.x &&
+          x <= forecourt.x + forecourt.width)));
   const exterior =
     p.part === "arc" ||
-    p.part === "window" ||
-    (["wall", "post", "conduit"].includes(p.part) &&
-      (p.x === 0 || p.x === plan.width || p.y === 0 || p.y === plan.depth));
+    (perimeter && ["wall", "window", "post", "conduit"].includes(p.part));
   return p.layer + (exterior ? "-shell" : "-inside");
 }
 
@@ -237,7 +262,8 @@ function signs(scene: Scene, plan: StationLayout, upper: boolean) {
         0.43,
       );
     }
-    if (!p.label || (p.layer === "gallery") !== upper) continue;
+    if (p.part === "doorLeaf" || !p.label || (p.layer === "gallery") !== upper)
+      continue;
     const t = p.turn,
       gate = p.part === "check",
       front = gate ? 1.36 : -0.012;
@@ -523,6 +549,60 @@ export async function stationPreview(
       2.6,
       plan.width / 2 - plan.atrium.x,
     );
+    const visitor = visitorPlan(plan);
+    let mask: ReturnType<typeof stationMask> | undefined;
+    let visiting = false;
+    const pin = CreateTorus(
+      "visitor",
+      { diameter: 0.88, thickness: 0.11, tessellation: 32 },
+      scene,
+    );
+    const beacon = new StandardMaterial("visitor-marker", scene);
+    beacon.disableLighting = true;
+    beacon.emissiveColor.set(0.06, 0.95, 1);
+    pin.material = beacon;
+    pin.isPickable = false;
+    pin.renderingGroupId = 2;
+    // A recessed, unlabelled plan silhouette distinguishes obscured deck
+    // from open space. No hidden materials, props or emissions are copied.
+    const shadow = new Mesh("unseen-floor", scene);
+    const shadowData = new VertexData(),
+      positions: number[] = [],
+      indices: number[] = [];
+    for (const row of plan.pieces) {
+      if (row.layer !== "ground" || row.part !== "floor") continue;
+      const i = positions.length / 3;
+      for (const [u, v] of [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ])
+        positions.push(
+          plan.depth / 2 - row.y - v,
+          -0.09,
+          plan.width / 2 - row.x - u,
+        );
+      indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+    shadowData.positions = positions;
+    shadowData.indices = indices;
+    shadowData.applyToMesh(shadow);
+    const shade = new StandardMaterial("fog", scene);
+    shade.disableLighting = true;
+    shade.backFaceCulling = false;
+    shade.emissiveColor.set(0.043, 0.073, 0.115);
+    shadow.material = shade;
+    shadow.isPickable = false;
+    shadow.setEnabled(false);
+    pin.setEnabled(false);
+    const showVisitor = () => {
+      const p = visitor.observer;
+      pin.position.set(plan.depth / 2 - p.y, 0.11, plan.width / 2 - p.x);
+      camera.setTarget(pin.position.clone());
+      mask ??= stationMask(plan, body.meshes);
+      mask(visitor.visible);
+    };
     const projection = body.meshes.filter(
       (m) => m.metadata.authoredStudy.receiverRegion === "ground-projection",
     );
@@ -531,6 +611,14 @@ export async function stationPreview(
       .map((mesh) => {
         const area: string = mesh.metadata.authoredStudy.receiverRegion;
         const id = Number(area.split("-").at(-1));
+        if (area.startsWith("ground-leaf-")) {
+          const row = plan.pieces[id];
+          return () => {
+            mesh.position.y =
+              (2.655 - row.z) *
+              (visiting ? (visitor.lifts.get(row.label!) ?? 0) : 0);
+          };
+        }
         if (area.startsWith("ground-door-"))
           return (lift: number) => {
             mesh.position.y = (2.655 - id) * lift;
@@ -615,6 +703,8 @@ export async function stationPreview(
     engine.runRenderLoop(() => {
       const dt = Math.min(0.25, engine.getDeltaTime() / 1000);
       elapsed += dt;
+      if (visiting && visitor.tick(reduced.matches ? 1 : dt, mode !== "outage"))
+        showVisitor();
       const gate = sim.tick(mode, boarding, dt);
       audio?.update(gate.status);
       for (const mesh of projection) {
@@ -628,7 +718,18 @@ export async function stationPreview(
       const freight =
         lane.status.replaceAll("-", " ") + " · " + count + " delivered";
       lowerSigns.setState(gate.status, freight);
-      const message = gate.status + " · " + freight;
+      const near = visitor.nearby();
+      const message = visiting
+        ? visitor.location() +
+          " · " +
+          (near
+            ? mode === "outage"
+              ? "Unpowered"
+              : (visitor.lifts.get(near.id) ?? 0) >= 0.95
+                ? "Door open"
+                : "Door closed"
+            : "Walking")
+        : gate.status + " · " + freight;
       if (message !== report) {
         report = message;
         onReport?.(report);
@@ -636,6 +737,14 @@ export async function stationPreview(
       scene.render();
     });
     return {
+      walk(x: number, y: number) {
+        if (!visiting) return;
+        if (!x && !y) {
+          visitor.toggle(mode !== "outage");
+          return;
+        }
+        if (visitor.move(x, y)) showVisitor();
+      },
       sound(enabled: boolean) {
         audio?.dispose();
         audio = enabled ? terminalAudio() : undefined;
@@ -672,10 +781,23 @@ export async function stationPreview(
           if (mat.bumpTexture) mat.roughness = gloss;
         }
       },
-      focus(view: StationCamera, fixture?: Fixture, ceiling = false) {
+      focus(
+        view: StationCamera,
+        fixture?: Fixture,
+        ceiling = false,
+        room?: string,
+      ) {
+        if (visiting) mask?.();
+        visiting = view === "Visit";
+        pin.setEnabled(visiting);
+        shadow.setEnabled(visiting);
         const { depth: d, width: w, freightWidth: f, landing: l } = plan;
         const exterior = view === "Exterior",
-          ground = view === "Plan" || view === "Customs" || view === "Freight";
+          ground =
+            visiting ||
+            view === "Plan" ||
+            view === "Customs" ||
+            view === "Freight";
         const navigate = (
           x: number,
           y: number,
@@ -691,6 +813,10 @@ export async function stationPreview(
         };
         const mid = plan.portals[0].x;
         switch (view) {
+          case "Visit":
+            visitor.start(room);
+            navigate(visitor.observer.x, visitor.observer.y, 0.11, 0, 0.2, 18);
+            break;
           case "Outfitter":
           case "Diner": {
             const shop = plan.boutiques.find(
@@ -720,7 +846,7 @@ export async function stationPreview(
             navigate(f + 12, d - 7, 5.15, 0.29, 1.42, 12);
             break;
           case "Mezzanine":
-            navigate(w - 9, d - 7, 5.3, 0.82, 1.28, 12);
+            navigate(plan.coreWidth - 9, d - 7, 5.3, 0.82, 1.28, 12);
             break;
           case "Freight":
             navigate(
@@ -775,7 +901,7 @@ export async function stationPreview(
         stock.update(contents, showStock);
         shell?.setEnabled(exterior);
         upperSigns.mesh.setEnabled(!ground && !exterior);
-        lowerSigns.mesh.setEnabled(!exterior);
+        lowerSigns.mesh.setEnabled(!exterior && !visiting);
         for (const mesh of body.meshes) {
           const area = mesh.metadata.authoredStudy.receiverRegion;
           mesh.setEnabled(
@@ -789,6 +915,7 @@ export async function stationPreview(
                   (!ground || area.startsWith("ground")),
           );
         }
+        if (visiting) showVisitor();
         const active = scene.meshes.filter(
           (m) => m.isEnabled() && m.isVisible && m.getTotalIndices() > 0,
         );
