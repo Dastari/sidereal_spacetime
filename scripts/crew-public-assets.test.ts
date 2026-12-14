@@ -99,27 +99,43 @@ it("resolves prepared public assets safely and blocks traversal, symlinks and te
     writeFileSync(png, "PNG");
     writeFileSync(temp, "TMP");
 
-    expect(await publicPreparedAsset(publicDir, "/assets/voxels/asteroid.glb?v=2")).toEqual({
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/voxels/asteroid.glb?v=2"),
+    ).toEqual({
       file: glb,
       contentType: "model/gltf-binary",
     });
-    expect(await publicPreparedAsset(publicDir, "/assets/crew/packs/helmet.pack")).toEqual({
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/crew/packs/helmet.pack"),
+    ).toEqual({
       file: pack,
       contentType: "application/octet-stream",
     });
-    expect(await publicPreparedAsset(publicDir, "/assets/ui/icons.png")).toEqual({
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/ui/icons.png"),
+    ).toEqual({
       file: png,
       contentType: "image/png",
     });
-    expect(await publicPreparedAsset(publicDir, "/assets/voxels/.prepare-tmp-12345")).toBeUndefined();
-    expect(await publicPreparedAsset(publicDir, "/assets/voxels/missing.glb")).toBeUndefined();
-    expect(await publicPreparedAsset(publicDir, "/assets/../secret.txt")).toBeUndefined();
-    expect(await publicPreparedAsset(publicDir, "/assets/%2e%2e/secret.txt")).toBeUndefined();
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/voxels/.prepare-tmp-12345"),
+    ).toBeUndefined();
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/voxels/missing.glb"),
+    ).toBeUndefined();
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/../secret.txt"),
+    ).toBeUndefined();
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/%2e%2e/secret.txt"),
+    ).toBeUndefined();
 
     const outside = join(dir, "outside.glb");
     writeFileSync(outside, "glTF");
     symlinkSync(outside, join(publicDir, "assets/voxels/escape.glb"));
-    expect(await publicPreparedAsset(publicDir, "/assets/voxels/escape.glb")).toBeUndefined();
+    expect(
+      await publicPreparedAsset(publicDir, "/assets/voxels/escape.glb"),
+    ).toBeUndefined();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -132,10 +148,18 @@ it("keeps serving existing, updated and newly staged assets after repeat prepare
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
   try {
     seedFixtureRuntime(dir);
-    const glbV1 = Buffer.concat([Buffer.from("glTF\x02\x00\x00\x00"), Buffer.alloc(64, 0x11)]);
-    const glbV2 = Buffer.concat([Buffer.from("glTF\x02\x00\x00\x00"), Buffer.alloc(80, 0x22)]);
+    const glbV1 = Buffer.concat([
+      Buffer.from("glTF\x02\x00\x00\x00"),
+      Buffer.alloc(64, 0x11),
+    ]);
+    const glbV2 = Buffer.concat([
+      Buffer.from("glTF\x02\x00\x00\x00"),
+      Buffer.alloc(80, 0x22),
+    ]);
     const packBytes = Buffer.from("SIDEREAL-HELMET-PACK-R002");
-    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
+    ]);
 
     mkdirSync(join(dir, "assets/runtime/voxels"), { recursive: true });
     writeFileSync(join(dir, "assets/runtime/voxels/asteroid.glb"), glbV1);
@@ -176,7 +200,10 @@ it("keeps serving existing, updated and newly staged assets after repeat prepare
     writeFileSync(join(dir, "assets/runtime/voxels/asteroid.glb"), glbV2);
     unlinkSync(join(dir, "assets/runtime/voxels/withdrawn.glb"));
     mkdirSync(join(dir, "assets/runtime/crew/packs"), { recursive: true });
-    writeFileSync(join(dir, "assets/runtime/crew/packs/helmet-new.pack"), packBytes);
+    writeFileSync(
+      join(dir, "assets/runtime/crew/packs/helmet-new.pack"),
+      packBytes,
+    );
     mkdirSync(join(dir, "assets/runtime/ui"), { recursive: true });
     writeFileSync(join(dir, "assets/runtime/ui/icons-new.png"), pngBytes);
 
@@ -190,7 +217,9 @@ it("keeps serving existing, updated and newly staged assets after repeat prepare
 
     const packRes = await fetch(`${baseUrl}/assets/crew/packs/helmet-new.pack`);
     expect(packRes.status).toBe(200);
-    expect(packRes.headers.get("content-type")).toBe("application/octet-stream");
+    expect(packRes.headers.get("content-type")).toBe(
+      "application/octet-stream",
+    );
     expect(Buffer.from(await packRes.arrayBuffer())).toEqual(packBytes);
 
     const pngRes = await fetch(`${baseUrl}/assets/ui/icons-new.png`);
@@ -221,7 +250,8 @@ it("keeps serving dashboard manifests and help after repeat prepare against a ru
     seedFixtureRuntime(dir);
     mkdirSync(join(dir, "docs/public"), { recursive: true });
     writeFileSync(join(dir, "docs/public/shipyard.md"), "# Shipyard Help v1\n");
-    const manifestRel = "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json";
+    const manifestRel =
+      "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json";
     mkdirSync(join(dir, manifestRel, ".."), { recursive: true });
     const manifestV1 = JSON.stringify({
       revision: "r001",

@@ -28,7 +28,9 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 function assetContentType(filePath: string): string {
-  return CONTENT_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream";
+  return (
+    CONTENT_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream"
+  );
 }
 
 function isManagedPublicAssetUrl(url: string): boolean {
