@@ -1,3 +1,4 @@
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Playback } from "../orbital-motion";
@@ -30,12 +31,15 @@ export function shipSystems(root: TransformNode, controls: Playback) {
       (l) => l.isDescendantOf(root) && /:room-light:|:LT_pool_/.test(l.name),
     )
     .map((light) => ({ light, intensity: light.intensity }));
+  const pools = new Map<StandardMaterial, number>();
   const emitters = new Map<
     PBRMaterial,
     { intensity: number; screen?: PBRMaterial["albedoColor"] }
   >();
   for (const mesh of root.getChildMeshes()) {
     const m = mesh.material;
+    if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
+      pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
     if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name))
       emitters.set(m, {
@@ -119,10 +123,15 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     controls.state = offline ? "off" : "running";
     controls.display = display;
     controls.supply = level;
+    for (const [pool, alpha] of pools) pool.alpha = offline ? 0 : alpha * level;
     for (const { light, intensity } of lamps)
       light.intensity = intensity * level;
     for (const [material, { intensity, screen }] of emitters) {
-      material.emissiveIntensity = intensity * (screen ? display : level);
+      // Keep a little emergency visibility from room lights, but extinguish
+      // the actual lenses when both generation and reserve are exhausted.
+      material.emissiveIntensity = offline
+        ? 0
+        : intensity * (screen ? display : level);
       // Screen glass also carries coloured pigment under the luminous ink.
       screen?.scaleToRef(Math.max(0.045, display), material.albedoColor);
     }

@@ -134,7 +134,16 @@ export function applyOrbitalBelt(
     const piece =
       (level ? "upper." : "belt.") +
       rhythm[((position % rhythm.length) + rhythm.length) % rhythm.length];
-    if (pieces.has(piece)) row.piece = piece;
+    // A third mitre clips the equipment face where a shallow wing returns
+    // into another volume. Keep the shared rail but omit cut-off latches.
+    if (
+      (piece === "belt.cassette" || piece === "belt.breaker") &&
+      row.matrix[2][2] < 1.5 &&
+      (row.clipPlanes?.length ?? 0) > 2 &&
+      pieces.has("belt.navy")
+    )
+      row.piece = "belt.navy";
+    else if (pieces.has(piece)) row.piece = piece;
   }
 
   if (!doc.authoredGameplay) {

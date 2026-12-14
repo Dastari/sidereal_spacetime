@@ -1,6 +1,6 @@
 {
-  "bytes": 11586882,
-  "sha256": "3babc389bdaf1ffc71b069a8bee35f4ebd4db5dae5dd23ce2f8cf7e0a67e081a",
+  "bytes": 11632649,
+  "sha256": "d56523543ffeb5461033a36b9f48218bd486e4ea3d390443abc5d54abf2d973c",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1036,63 +1036,63 @@
     },
     {
       "id": "dorsal.sump",
-      "sha256": "6ee612bf41017da3ff24ad874a4cf3ef5b8d50b3ec79e477b08f3c54f25238b6",
-      "triangles": 324,
-      "bytes": 27280
+      "sha256": "2ca0fbb400a7a243bc2e7a837a4dfc9edc304c35eef8d6693535fa2a54c88464",
+      "triangles": 348,
+      "bytes": 28704
     },
     {
       "id": "belt.keel",
-      "sha256": "bb63ae6db7d3708512a21b3b23c1c84173536ae62f625cf9fb585a6999ca00c1",
-      "triangles": 996,
-      "bytes": 72712
+      "sha256": "4ec4d8c300df0008ad26d78d153cd7736aec7ca7ebbb1757fd1eeac2571c6191",
+      "triangles": 1068,
+      "bytes": 78340
     },
     {
       "id": "belt.rib",
-      "sha256": "939ad88420a57f839da433f820d0e4a6956117f097731d506f65ff605dd5bd88",
-      "triangles": 1112,
-      "bytes": 79372
+      "sha256": "496f3f6812d13ea6fe84cc2cb28c575c5dad318f482c33219a8d8f0ad3a706b3",
+      "triangles": 1072,
+      "bytes": 80600
     },
     {
       "id": "belt.exchanger",
-      "sha256": "7d017b428e5352b65eb69977078e8f716f07042c63ca420d28c4db48f77d117f",
-      "triangles": 1068,
-      "bytes": 77484
+      "sha256": "1bfa1b6a8329423852f3621a3d96873319c98d045ca1356f5a845af8296b3c09",
+      "triangles": 840,
+      "bytes": 65828
     },
     {
       "id": "belt.porcelain",
-      "sha256": "e55d96382a66208c371a9a60f1f891e0f0a9471192fe870d81f7ad8ca881a5a7",
-      "triangles": 816,
-      "bytes": 60072
+      "sha256": "6e63a4c3bcf2cbdfc30c086dbf2cb2ce72339dc8f16ca7268ab815e824f7b1cb",
+      "triangles": 812,
+      "bytes": 59960
     },
     {
       "id": "belt.navy",
-      "sha256": "736cf874b480ea556e5ee4e38ac9abb3199154f668e3fc3727e1a42ae9ea2dda",
-      "triangles": 816,
-      "bytes": 58472
+      "sha256": "b6e3d98f9142d19cb1268312bbafd685c6f49f3953269caf1f1a3d6f9f8ca671",
+      "triangles": 812,
+      "bytes": 59556
     },
     {
       "id": "belt.signal",
-      "sha256": "803da372beee2eb9cd06a85e88dad839b95b28da3f879ba5d5a2ce2a28297a1b",
-      "triangles": 1080,
-      "bytes": 77864
+      "sha256": "0b572d4dc1583ee318f494d0388b52611aae9d39df42333746257dcba8ace57a",
+      "triangles": 996,
+      "bytes": 74784
     },
     {
       "id": "belt.cassette",
-      "sha256": "28038971d602446b8d9d3ea640ad32f3d9e60297a1e120abdc1d6670cea19908",
-      "triangles": 1204,
-      "bytes": 87512
+      "sha256": "db2fe0c4fd0893838503680509010e781afcd62bd65f955ad13cbf996116a7ce",
+      "triangles": 1256,
+      "bytes": 94140
     },
     {
       "id": "belt.breaker",
-      "sha256": "57cb57855d5d0aca83cbc2db350612c39a1ea144350e4c4c43571d52ebbcc181",
-      "triangles": 1270,
-      "bytes": 91608
+      "sha256": "4357def1934f9e2863059dad5928cd2523d120f05a2e622bd28f95722546b427",
+      "triangles": 1266,
+      "bytes": 91504
     },
     {
       "id": "belt.bypass",
-      "sha256": "3e446a13dd04c4230c064f8377e7a8148805d5f111bff81ed5966ae10b413000",
-      "triangles": 1192,
-      "bytes": 85908
+      "sha256": "884a29752855ffbe23bdc4ec2e2d7cde54ad0bed1839f6ae59b625c04a315eaf",
+      "triangles": 1188,
+      "bytes": 87520
     },
     {
       "id": "dorsal.salvage",
@@ -1136,16 +1136,16 @@
     },
     {
       "id": "drive.ion-drive.md",
-      "sha256": "87991c20dddb36159968fca8a55ba99ec9bffc9209dce93cd11490c3b2c17e1a",
-      "triangles": 2056,
-      "bytes": 145024,
+      "sha256": "c86d2d2e1f2f657989899f9a7389331e260cd82dc537083be2279d0ee06b2255",
+      "triangles": 2380,
+      "bytes": 166164,
       "exits": [[0, -4.625, 0, 0.935]]
     },
     {
       "id": "drive.ion-drive.lg",
-      "sha256": "d33392a67c48b795b16dbdf303529101e7f297f2d910901d234ebd34c23cd1cc",
-      "triangles": 3304,
-      "bytes": 221648,
+      "sha256": "3bed46a9c6243adc937325888e52883de928589aa04c63dbc2278cc6dfbd91d9",
+      "triangles": 3628,
+      "bytes": 242792,
       "exits": [
         [-0.669, -5.75, 0.654, 0.6555],
         [0.669, -5.75, 0.654, 0.6555],
@@ -1154,9 +1154,9 @@
     },
     {
       "id": "drive.ion-drive.xl",
-      "sha256": "5225786806b8ecd450f0eedbbe8831815bf054a4be85047a0fa27aaec4a3a972",
-      "triangles": 4148,
-      "bytes": 274080,
+      "sha256": "89d3553336f61bb8bffa48e9d868ed5c229fa970414e7c5414bb712c3dc56907",
+      "triangles": 4472,
+      "bytes": 295220,
       "exits": [
         [-0.96, -8.25, -0.96, 0.944],
         [-0.96, -8.25, 0.96, 0.944],
@@ -1215,9 +1215,9 @@
     },
     {
       "id": "drive.ion-drive.salvaged.md",
-      "sha256": "27e76bc0a8f70ce209d73c14ef27d76a337fdbf8332a788d11e827d618fb0be8",
-      "triangles": 3456,
-      "bytes": 233772,
+      "sha256": "579831275f7ebc6f53b8971a5004c39d1f5c53451703110c251193c9f0dc90ee",
+      "triangles": 3780,
+      "bytes": 254908,
       "exits": [
         [-0.354, -4.625, 0.0, 0.601],
         [0.51, -4.625, 0.357, 0.31],
@@ -1226,9 +1226,9 @@
     },
     {
       "id": "drive.ion-drive.salvaged.lg",
-      "sha256": "e0d8e4d583ee177b8139e7f05c5e12fa39f486b7a2e03bbc8f0158036ef2b07f",
-      "triangles": 3228,
-      "bytes": 220860,
+      "sha256": "6002d008333d17b2f4e218ebe34f323bdf20c80252544caba70d7a1307ad82ec",
+      "triangles": 3552,
+      "bytes": 242004,
       "exits": [
         [-0.5145000000000001, -5.75, 0.0, 0.9690000000000001],
         [0.7695000000000001, -5.75, 0.0, 0.5655]
@@ -1236,9 +1236,9 @@
     },
     {
       "id": "drive.ion-drive.salvaged.xl",
-      "sha256": "46d5a33c346e6ce436ac19adbb023108851eef0aa1fbd114600dbef2abd615b4",
-      "triangles": 3984,
-      "bytes": 267644,
+      "sha256": "5f6d80562da0d9d2644486dcfcd37b63099cda559d7b883a082c8544f8786a56",
+      "triangles": 4308,
+      "bytes": 288780,
       "exits": [
         [-0.73, -8.25, 0.0, 1.26],
         [1.04, -8.25, 0.936, 0.834],

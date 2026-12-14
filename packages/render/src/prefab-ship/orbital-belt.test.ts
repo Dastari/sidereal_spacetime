@@ -42,3 +42,27 @@ it.each(["fed.s.wren", "fed.m.crest", "rj.m.marauder"])(
     }
   },
 );
+
+it("uses plain returns on both clipped wing roots without stripping the adjacent main hull", () => {
+  const doc = prefabById("fed.s.wren")!;
+  const plan = compileAuthoredTemplatePlan(doc, { catalog });
+  const pieces = new Map([
+    ["belt.navy", true],
+    ["belt.cassette", true],
+  ]);
+  applyOrbitalBelt(doc, plan, pieces);
+  for (const region of ["wing-s", "wing-p"]) {
+    const root = plan.instances.find(
+      (r) =>
+        r.region === region &&
+        r.object.includes(":edge1:") &&
+        r.clipPlanes?.length === 3,
+    );
+    expect(root?.piece).toBe("belt.navy");
+  }
+  expect(
+    plan.instances.some(
+      (r) => r.region === "hull" && r.piece === "belt.cassette",
+    ),
+  ).toBe(true);
+});

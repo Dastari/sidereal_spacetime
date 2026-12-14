@@ -1,3 +1,6 @@
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { playback } from "../orbital-motion";
+import { type CabinBounce, tintCabinBounce } from "./orbital-bounce";
 import { it, expect } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -222,3 +225,90 @@ it("shades lower covers independently across batched bunks and leaves unrelated 
     engine.dispose();
   }
 });
+
+it.each([-1, 1])(
+  "lights the cabin face only on a mirrored belt (outboard %s)",
+  (sign) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    try {
+      const make = fixtures(scene);
+      const piece = "belt.rib";
+      // Both sides were batched into one amber slot. The exterior lamp is
+      // brighter and lower, but must contribute nothing to the neighbouring tile.
+      const lamp = make(piece, "hull", "emit_b", [
+        sign * 0.24,
+        1.7,
+        -0.3,
+        sign * 0.24,
+        1.7,
+        0.3,
+        sign * 0.24,
+        1.8,
+        0,
+        -sign * 0.42,
+        0.1,
+        -0.1,
+        -sign * 0.42,
+        0.1,
+        0.1,
+        -sign * 0.42,
+        0.2,
+        0,
+      ]);
+      lamp.setIndices([0, 1, 2, 3, 4, 5]);
+      lamp.metadata.authoredStudy.placementRanges[0].indexCount = 6;
+      const floor = make("floor.square.plate", "floor", "deck", [
+        sign * 0.55,
+        0.1875,
+        0,
+        -sign * 0.35,
+        0.1875,
+        0,
+        sign * 3,
+        0.1875,
+        0,
+      ]);
+      const mat = new PBRMaterial("deck", scene);
+      floor.material = mat;
+      const controls = playback();
+      bakeOrbitalDeckLighting([lamp, floor], "federation", {
+        plan: {
+          instances: [
+            {
+              piece,
+              object: piece,
+              role: "hull",
+              view: "deck",
+              region: "main",
+              matrix: [
+                [1, 0, 0, 3],
+                [0, sign, 0, 8],
+                [0, 0, 2, 0],
+                [0, 0, 0, 1],
+              ],
+            },
+          ],
+        },
+        origin: [3, 8],
+        controls,
+      });
+      const weights = floor.getVerticesData("color")!;
+      expect(weights[1]).toBeGreaterThan(0.3);
+      expect(weights[5]).toBe(0);
+      expect(weights[9]).toBe(0);
+      expect(weights[0]).toBe(0);
+      expect(floor.hasVertexAlpha).toBe(false);
+      expect(lamp.isVerticesDataPresent("color")).toBe(false);
+      const plugin = mat.pluginManager?.getPlugin("CabinBounce") as CabinBounce;
+      expect(plugin.controls).toBe(controls);
+      tintCabinBounce(mat, [1, 0.1, 0.2], [0.9, 0.5, 0]);
+      expect(plugin.warm).toEqual([1, 0.1, 0.2]);
+      expect(floor.getVerticesData("color")).toBe(weights);
+      expect(scene.lights.length).toBe(0);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);

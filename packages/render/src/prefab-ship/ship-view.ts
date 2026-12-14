@@ -1599,6 +1599,9 @@ async function createPrefabShipViewImpl(
     const lounges = new Set(
       orbital?.rooms.filter((r) => r.type === "lounge").map((r) => r.id),
     );
+    const aisles = new Set(
+      orbital?.rooms.filter((r) => r.type === "corridor").map((r) => r.id),
+    );
     const lights = out.dressed.lights;
     if (!lights.length) return;
     const tex = new DynamicTexture(
@@ -1623,6 +1626,12 @@ async function createPrefabShipViewImpl(
     mat.emissiveTexture = tex;
     mat.opacityTexture = tex;
     mat.alphaMode = Constants.ALPHA_ADD;
+    // Leave room for the fitted bulkhead lamps and the metal between pools.
+    // This secondary bounce follows the same power envelope in the client.
+    if (orbital) {
+      mat.alpha = 0.26;
+      mat.metadata = { orbitalPool: true, mutableMaterial: true };
+    }
     mat.disableDepthWrite = true;
     out.textures.push(tex);
     out.materials.push(mat);
@@ -1644,8 +1653,9 @@ async function createPrefabShipViewImpl(
     for (const l of lights) {
       const g = per[l.view];
       const warm = lounges.has(l.room);
-      const spill = warm ? [1, 0.56, 0.24] : l.colour;
-      const r = (1.2 + l.intensity * 1.6) * (warm ? 0.72 : 1);
+      const aisle = aisles.has(l.room);
+      const spill = aisle ? [0.74, 0.83, 1] : warm ? [1, 0.56, 0.24] : l.colour;
+      const r = (1.2 + l.intensity * 1.6) * (orbital && !aisle ? 0.64 : 1);
       const quad = (x0: number, y0: number, x1: number, y1: number) => {
         if (x1 <= x0 || y1 <= y0) return;
         const base = g.positions.length / 3;
@@ -1730,10 +1740,13 @@ async function createPrefabShipViewImpl(
             (c) => 0.35 + 0.65 * c,
           ) as [number, number, number]),
         );
-        light.specular = Color3.Black();
+        light.specular = orbital ? light.diffuse.scale(0.16) : Color3.Black();
         light.falloffType = Light.FALLOFF_STANDARD;
         light.intensity = 1.0 + l.intensity * 0.8;
-        light.range = 4.5 + l.intensity * 3;
+        light.range =
+          orbital && !aisles.has(l.room)
+            ? 3.1 + l.intensity * 1.6
+            : 4.5 + l.intensity * 3;
         light.shadowEnabled = false; // This room fixture owns no shadow generator.
         out.lights.push({
           light,

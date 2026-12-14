@@ -57,6 +57,7 @@ import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
+import { tintCabinBounce } from "./orbital-bounce";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
@@ -697,14 +698,17 @@ export async function buildAuthoredTemplateView(
         throw error;
       }
     }
-    let footings: ReturnType<typeof bakeOrbitalDeckLighting> = [];
-    let bakedTheme: ShipThemeId | undefined;
-    const applyTheme = (theme: ShipThemeId) => {
-      if (review && !review.services && theme !== bakedTheme) {
-        const deck = banks.find((b) => b.tag === "deck");
-        if (deck) footings = bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
-        bakedTheme = theme;
-      }
+    const deck = banks.find((b) => b.tag === "deck");
+    const footings =
+      review && !review.services && deck
+        ? bakeOrbitalDeckLighting(deck.loaded.meshes, options.theme, {
+            plan,
+            origin,
+            controls: review.playback ?? playback(),
+          })
+        : [];
+    const applyTheme = (theme: ShipThemeId, initial = false) => {
+      const { emit_a, emit_b } = SHIP_THEMES[theme].slots;
       for (const b of banks) b.prints?.paint(theme);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
@@ -719,6 +723,8 @@ export async function buildAuthoredTemplateView(
             material.albedoColor.set(0.018, 0.088, 0.23);
           }
           if (review) {
+            if (b === deck)
+              tintCabinBounce(material, emit_b.colour, emit_a.colour);
             const dye = berthDye(
               material.name,
               SHIP_THEMES[theme].slots.emit_a.colour,
@@ -749,7 +755,8 @@ export async function buildAuthoredTemplateView(
             );
           }
           if (slot === "emit_a" || slot === "emit_b") {
-            if (finish && !material.name.includes("@low"))
+            // Once bound, shipSystems owns intensity through damage and outages.
+            if (initial && finish && !material.name.includes("@low"))
               material.emissiveIntensity = slot === "emit_a" ? 4.5 : 5.5;
             material.emissiveColor = Color3.FromArray(
               SHIP_THEMES[theme].slots[slot].colour,
@@ -757,7 +764,7 @@ export async function buildAuthoredTemplateView(
           }
         }
     };
-    applyTheme(options.theme);
+    applyTheme(options.theme, true);
     return {
       plan,
       footings,

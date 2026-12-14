@@ -9,6 +9,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { machineryMotion, playback } from "../orbital-motion";
+import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { InstrumentMotion } from "./orbital-instrument-motion";
 import { shipSystems, type ShipSystems } from "./orbital-systems";
 
@@ -58,11 +59,20 @@ function setup() {
     strip = fixture("emit_a@low"),
     screen = fixture("scr_blue@mid"),
     core = fixture("core.0");
+  const pool = new StandardMaterial("floor spill", scene);
+  pool.metadata = { orbitalPool: true };
+  pool.alpha = 0.26;
+  for (const name of ["front", "aft"]) {
+    const tile = new Mesh(name, scene);
+    tile.parent = root;
+    tile.material = pool;
+  }
   const motion = machineryMotion(root.getChildMeshes(), controls)!;
   const update = shipSystems(root, controls);
   return {
     scene,
     controls,
+    pool,
     lamp,
     remote,
     shared,
@@ -114,6 +124,7 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   const {
     update,
     controls,
+    pool,
     lamp,
     remote,
     shared,
@@ -131,6 +142,7 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   expect(core.emissiveIntensity).toBeCloseTo(nominal * 0.44);
   expect(strip.emissiveIntensity).toBeCloseTo(3 * 0.44);
   expect(lamp.intensity).toBeCloseTo(2 * 0.44);
+  expect(pool.alpha).toBeCloseTo(0.26 * 0.44);
   expect(update({ ...ship, power: undefined }, 900, true)).toBe(false);
   update({ ...ship, power: { ...full, corePowered: false } }, 1000, true);
   expect(screen.emissiveIntensity).toBe(0);
@@ -146,6 +158,8 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   motion(0.1);
   expect(core.emissiveIntensity).toBe(0);
   expect(controls.state).toBe("off");
+  expect(pool.alpha).toBe(0);
+  expect(strip.emissiveIntensity).toBe(0);
   expect(lamp.intensity).toBeGreaterThan(0);
   expect(lamp.intensity).toBeLessThan(0.2);
   expect(shared.emissiveIntensity).toBe(3);
@@ -157,6 +171,8 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   motion(0.1);
   expect(screen.emissiveIntensity).toBe(3);
   expect(screen.albedoColor.r).toBe(1);
+  expect(pool.alpha).toBe(0.26);
+  expect(strip.emissiveIntensity).toBe(3);
   expect(lamp.intensity).toBe(2);
   expect(core.emissiveIntensity).toBeCloseTo(nominal);
 });
@@ -181,5 +197,36 @@ it("passes brownout and recovery to the animated instrument uniform without adva
   expect(draw()).toEqual([start, 0]);
   update(ship, 800, false);
   expect(draw()[0]).toBeGreaterThan(start);
+  buffer.dispose();
+});
+
+it("separates lamp and display power in the shared cabin shader", () => {
+  const { scene, controls, update } = setup();
+  const mat = new PBRMaterial("wall", scene);
+  const mesh = new Mesh("panel", scene);
+  bindCabinBounce(mesh, mat, controls, [1, 0.5, 0], [0, 0.5, 1]);
+  const plugin = mat.pluginManager!.getPlugin("CabinBounce") as CabinBounce;
+  const buffer = new UniformBuffer(engine);
+  const tint = vi.spyOn(buffer, "updateFloat3").mockImplementation(() => {});
+  const display = vi.spyOn(buffer, "updateFloat").mockImplementation(() => {});
+  update(ship, 0, false);
+  update({ ...ship, power: { ...full, corePowered: false } }, 100, false);
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenCalledWith("cabinWarm", 0.44, 0.22, 0);
+  expect(display).toHaveBeenLastCalledWith("cabinDisplay", 0);
+  update(
+    {
+      ...ship,
+      power: { ...full, corePowered: false, energyJ: 0, generationW: 0 },
+    },
+    120,
+    false,
+  );
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenLastCalledWith("cabinCool", 0, 0, 0);
+  update(ship, 800, false);
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenLastCalledWith("cabinCool", 0, 0.5, 1);
+  expect(display).toHaveBeenLastCalledWith("cabinDisplay", 1);
   buffer.dispose();
 });
