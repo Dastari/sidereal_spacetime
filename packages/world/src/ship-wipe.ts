@@ -86,6 +86,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionCargoGrid",
   "constructionCargoPlacement",
   "shipCargoContainer",
+  "stationConveyorLane",
   "instanceInventoryBinding",
   // Character presence aboard a ship (character rows themselves are preserved)
   "constructionLocation",
@@ -101,9 +102,8 @@ const ROW_BUDGET = 200_000;
 
 function iterRows(db: Db, table: keyof Db): Row[] {
   const rows: Row[] = [];
-  for (const row of (
-    db[table] as unknown as { iter(): Iterable<Row> }
-  ).iter()) {
+  const handle = db[table] as unknown as { iter?(): Iterable<Row> } | undefined;
+  for (const row of handle?.iter?.() ?? []) {
     if (rows.length >= ROW_BUDGET)
       throw new SenderError("Ship wipe row budget exceeded");
     rows.push(row);

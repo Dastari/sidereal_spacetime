@@ -133,12 +133,10 @@ export const PRESERVED_MAP_TABLES = [
 
 export function countRows(db: unknown, table: string) {
   let count = 0;
-  for (const _ of (
-    (db as Record<string, { iter(): Iterable<unknown> }>)[table] as {
-      iter(): Iterable<unknown>;
-    }
-  ).iter())
-    count++;
+  const handle = (
+    db as Record<string, { iter?(): Iterable<unknown> } | undefined>
+  )[table];
+  for (const _ of handle?.iter?.() ?? []) count++;
   return count;
 }
 
