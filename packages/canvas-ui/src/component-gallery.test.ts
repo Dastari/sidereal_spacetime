@@ -1,5 +1,9 @@
-import { expect, test, vi } from "vitest";
-import { createComponentGallery, galleryLayout } from "./component-gallery";
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  createComponentGallery,
+  galleryLayout,
+  galleryPages,
+} from "./component-gallery";
 import type { CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
 
@@ -45,7 +49,26 @@ function fixture() {
     modal: false,
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
     invalidate: vi.fn(),
-    ctx: { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} },
+    ctx: {
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillRect() {},
+      strokeRect() {},
+      translate() {},
+      scale() {},
+      moveTo() {},
+      lineTo() {},
+      closePath() {},
+      stroke() {},
+      arc() {},
+      fill() {},
+    },
+    scrollRegion(_rect: Rect, paint: () => void) {
+      paint();
+    },
     windowFrame() {},
     panel() {},
     text() {},
@@ -123,4 +146,115 @@ test("scrolling clips button hit regions to their painted viewport", () => {
     expect(hit.rect.y + hit.rect.h).toBeLessThanOrEqual(content.y + content.h);
     expect(hit.rect.h).toBeGreaterThan(0);
   }
+});
+
+test("placement gallery exercises blocked, pending and actionable states without enabling scene input", () => {
+  const { ui, gallery, controls } = fixture();
+  ui.width = 390;
+  ui.height = 620;
+  gallery.open();
+  gallery.draw();
+  controls.get("gallery-previous")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.disabled).toBe(false);
+  controls.get("gallery-placement-1")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.disabled).toBe(true);
+  expect(controls.get("deck-rotate")?.options.disabled).toBe(false);
+  controls.get("gallery-placement-2")!.action();
+  gallery.draw();
+  expect(controls.get("deck-confirm")?.options.pending).toBe(true);
+  expect(controls.get("deck-cancel")?.options.disabled).toBe(true);
+  expect(ui.modal).toBe(true);
+  expect(ui).not.toHaveProperty("allowScenePointer", true);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
+  const { ui, gallery, controls } = fixture();
+  const urls = new Set<string>();
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 128;
+      naturalHeight = 128;
+      set src(url: string) {
+        urls.add(url);
+      }
+    },
+  );
+  const labels = vi.spyOn(ui, "text");
+  ui.width = 340;
+  ui.height = 560;
+  gallery.open();
+  gallery.draw();
+  const targetIndex = galleryPages.indexOf("Media & Focus");
+  expect(targetIndex).toBeGreaterThan(0);
+  for (let i = 0; i < targetIndex; i++) {
+    controls.get("gallery-next")!.action();
+  }
+  gallery.draw();
+  expect(
+    urls.has("/assets/ship-objects/freight-r001/cargo-crate-half.mask.png"),
+  ).toBe(true);
+  controls.get("gallery-service-choice")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-media-pending")!.options.selected).toBe(true);
+  controls.get("gallery-service-choice")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-media-ready")!.options.selected).toBe(true);
+  controls.get("gallery-create-tab-hair")!.action();
+  gallery.draw();
+  controls.get("gallery-create-hair-31")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-create-hair-31")?.options.selected).toBe(true);
+  controls.get("gallery-paint-scheme")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-paint-factory")?.options.disabled).toBe(false);
+  controls.get("gallery-paint-factory")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-paint-factory")?.options.disabled).toBe(true);
+  ui.hits = [];
+  gallery.draw();
+
+  // Media specimen toggles ready -> pending -> error -> empty without throwing.
+  for (const status of ["pending", "error", "empty", "ready"] as const) {
+    const btn = controls.get(`gallery-media-${status}`);
+    expect(btn).toBeDefined();
+    btn!.action();
+    ui.hits = [];
+    gallery.draw();
+    if (status === "pending" || status === "error")
+      expect(
+        labels.mock.calls.some(
+          (c) =>
+            (c as unknown[])[0] ===
+            (status === "pending"
+              ? "Loading character…"
+              : "Character preview unavailable"),
+        ),
+      ).toBe(true);
+    expect(controls.get(`gallery-media-${status}`)?.options.selected).toBe(
+      true,
+    );
+  }
+
+  // Tab bar keeps locked tab disabled and switches to enabled Loadout tab.
+  expect(controls.get("gallery-glass-tab-locked")?.options.disabled).toBe(true);
+  controls.get("gallery-glass-tab-loadout")!.action();
+  ui.hits = [];
+  gallery.draw();
+  expect(controls.get("gallery-glass-tab-loadout")?.options.selected).toBe(
+    true,
+  );
+
+  // Scroll down on the narrow 340x560 viewport to bring the card grid into the clipped content area.
+  expect(gallery.scroll(260)).toBe(true);
+  ui.hits = [];
+  gallery.draw();
+  const disabledCard = ui.hits.find((h) => h.id === "gallery-card-disabled");
+  expect(disabledCard).toBeDefined();
+  expect((disabledCard as { disabled?: boolean }).disabled).toBe(true);
 });

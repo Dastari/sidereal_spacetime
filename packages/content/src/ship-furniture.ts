@@ -65,3 +65,97 @@ export function deckObjectVisualUrl(designId: string): string | null {
     ? `/assets/ship-objects/${SHIP_OBJECT_ART_REVISION}/${designId}.glb`
     : null;
 }
+
+/** Draft furnishing designs. Local X/Y envelopes are metres before yaw. These
+ * are interior props, independent of installed storage and functional stations. */
+export const ROOM_PROPS: readonly {
+  id: string;
+  name: string;
+  size: readonly [number, number];
+  source: string;
+}[] = [
+  {
+    id: "pale-studless.table.standard",
+    name: "Lounge table",
+    size: [1.5, 1],
+    source: "lounge.coffee_table",
+  },
+  {
+    id: "shipyard.equipment.lounge-sofa",
+    name: "Corner sofa",
+    size: [2.5, 1.75],
+    source: "lounge.sofa_l",
+  },
+  {
+    id: "decor.floor-plant",
+    name: "Tall plant",
+    size: [0.625, 0.625],
+    source: "lounge.plant_tall",
+  },
+  {
+    id: "decor.planter",
+    name: "Planter row",
+    size: [1.75, 0.625],
+    source: "workrooms.planter_row",
+  },
+  {
+    id: "decor.side-table",
+    name: "Bedside table",
+    size: [0.75, 0.625],
+    source: "quarters.side_table_plant",
+  },
+  {
+    id: "decor.desk",
+    name: "Writing desk",
+    size: [1.5, 0.875],
+    source: "quarters.desk_set",
+  },
+  {
+    id: "shipyard.equipment.crew-bunk",
+    name: "Double bunk",
+    size: [2.125, 1.125],
+    source: "quarters.bunk_bed",
+  },
+  {
+    id: "shipyard.equipment.medical-bed",
+    name: "Medical bed",
+    size: [2.125, 1.125],
+    source: "quarters.bed_single",
+  },
+  {
+    id: "decor.cold-cabinet",
+    name: "Drinks cabinet",
+    size: [0.625, 0.625],
+    source: "lounge.fridge_cabinet",
+  },
+  {
+    id: "decor.workbench",
+    name: "Workbench",
+    size: [1.75, 0.75],
+    source: "workrooms.workbench",
+  },
+  {
+    id: "decor.tool-case",
+    name: "Tool case",
+    size: [0.5, 0.5],
+    source: "workrooms.bench_case",
+  },
+  {
+    id: "decor.fabricator",
+    name: "Fabricator shell",
+    size: [0.875, 0.625],
+    source: "workrooms.fabricator",
+  },
+  {
+    id: "pale-studless.console.standard",
+    name: "Utility terminal",
+    size: [1, 0.625],
+    source: "workrooms.utility_console",
+  },
+  {
+    id: "decor.grow-tray",
+    name: "Grow tray",
+    size: [1.375, 0.625],
+    source: "workrooms.grow_hood",
+  },
+];

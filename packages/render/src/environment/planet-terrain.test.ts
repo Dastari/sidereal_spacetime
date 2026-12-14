@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import {
   buildLayeredTerrain,
+  surfaceSample,
   terrainNeighborDirection,
   MAX_TERRAIN_FACES,
   type Vec,
@@ -52,6 +53,42 @@ describe("layered cube-sphere terrain", () => {
             ),
           ).toBe(true);
         }
+  });
+  it("separates water, low beaches and elevated inland terraces on both oceanic recipes", () => {
+    for (const style of ["temperate", "ocean"] as const) {
+      const recipe = planetRecipe(style, 348112);
+      const samples = Array.from({ length: 2048 }, (_, i) => {
+        const y = 1 - (i + 0.5) / 1024,
+          r = Math.sqrt(1 - y * y),
+          a = i * 2.39996323;
+        return surfaceSample([r * Math.cos(a), y, r * Math.sin(a)], recipe);
+      });
+      const sea = samples.filter((s) => !s.land);
+      const coast = samples.filter((s) => s.land && s.color === 4);
+      const inland = samples.filter((s) => s.land && s.color === 6);
+      expect(sea.length).toBeGreaterThan(100);
+      expect(coast.length).toBeGreaterThan(10);
+      expect(Math.max(...sea.map((s) => s.height))).toBeLessThan(
+        Math.min(...coast.map((s) => s.height)),
+      );
+      expect(coast.filter((s) => s.height < 0.98).length).toBeGreaterThan(
+        coast.length * 0.7,
+      );
+      expect(inland.some((s) => s.height > 1.03)).toBe(true);
+    }
+  });
+  it("gives tall desert mesas distinct sunlit caps", () => {
+    const recipe = planetRecipe("desert", 348112);
+    const samples = Array.from({ length: 1024 }, (_, i) =>
+      surfaceSample(
+        normal([Math.cos(i), Math.sin(i * 1.17), Math.cos(i * 1.31)]),
+        recipe,
+      ),
+    );
+    const caps = samples.filter((s) => s.color === 8);
+    expect(caps.length).toBeGreaterThan(5);
+    expect(caps.every((s) => s.height > 1.092)).toBe(true);
+    expect(samples.some((s) => s.height <= 1.035 && s.color !== 8)).toBe(true);
   });
   it("produces finer finite terraces and independent real forest placements", () => {
     const recipe = planetRecipe("temperate", 348112),

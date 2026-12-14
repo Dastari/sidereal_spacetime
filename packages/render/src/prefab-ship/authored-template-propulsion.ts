@@ -131,8 +131,12 @@ export interface TemplatePropulsionInstance extends AuthoredInstanceInput {
   view: DressView;
   region: string;
 }
+type MountedPiece = AuthoredStudyPiece & {
+  base: string;
+  exits?: readonly (readonly number[])[];
+};
 export interface TemplatePropulsionPlan {
-  pieces: (AuthoredStudyPiece & { base: string })[];
+  pieces: MountedPiece[];
   instances: TemplatePropulsionInstance[];
   replacedMounts: Set<string>;
 }
@@ -141,6 +145,8 @@ export function authoredTemplatePropulsion(
   dressed: DressedShip,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   catalog: PrefabComponentCatalog,
+  kit?: import("./ship-view").LocalTemplate["pieces"],
+  exteriorOnly = false,
 ): TemplatePropulsionPlan {
   const result: TemplatePropulsionPlan = {
       pieces: [],
@@ -149,16 +155,54 @@ export function authoredTemplatePropulsion(
     },
     defs = definitions(catalog);
   if (!defs) return result;
-  const used = new Map<string, AuthoredStudyPiece & { base: string }>();
+  const used = new Map<string, MountedPiece>();
   for (const component of dressed.components) {
     const definition = defs.get(component.component);
+    if (!definition || !catalog.get(component.component)) continue;
+    const p = component.placement;
+    // Edge leaves are separate animated nodes. A static model would seal open doors.
     if (
-      !definition ||
-      (!MAIN_KINDS.has(definition.kind) && definition.kind !== "rcs")
+      p.mount.attach === "edge" ||
+      (exteriorOnly && p.mount.attach === "interior")
     )
       continue;
-    // Respect the supplied prefab catalog: removed/replaced entries are not silently reconstructed.
-    if (!catalog.get(component.component)) continue;
+    const drive = definition.family === "propulsion";
+    const id = (drive ? "drive." : "module.") + definition.id;
+    const local = kit?.get(id);
+    if (local) {
+      const [lo, hi] = definition.mount.envelopeM;
+      used.set(id, {
+        id,
+        base: "",
+        file: id + ".glb",
+        frame: "piece-local",
+        boundsMin: [...lo],
+        boundsMax: [...hi],
+        materials: [],
+        sha256: local.sha256,
+        triangles: local.triangles,
+        exits: local.exits,
+      });
+      // These meshes are already authored in their exact socket frame. Preserve
+      // the mounting plane, outlet positions and proportions on every rotation.
+      const placed = multiply(
+        mountRotation(definition.mount.frame, socketOf(component)),
+        componentMatrix(p.anchor, p.anchorZ / 16, p.quarterTurns),
+      );
+      result.instances.push({
+        object: (drive ? "propulsion:" : "mount:") + component.mount,
+        piece: id,
+        role: "equipment",
+        view: component.view,
+        region: p.host ?? definition.family,
+        matrix: Array.from({ length: 4 }, (_, r) =>
+          Array.from({ length: 4 }, (_, c) => placed[c * 4 + r]),
+        ),
+      });
+      result.replacedMounts.add(component.mount);
+      continue;
+    }
+    if (!MAIN_KINDS.has(definition.kind) && definition.kind !== "rcs") continue;
     const piece =
       definition.kind === "rcs"
         ? TEMPLATE_RCS_PIECE

@@ -1,3 +1,4 @@
+import { sessionTemplate } from "../orbital-session";
 import {
   resolveSpaceBackground,
   type SpaceRegion,
@@ -76,6 +77,7 @@ import {
   surfaceVertex,
   skyVertex,
   skyFragment,
+  orbitalSkyFragment,
   planetFragment,
   ringFragment,
   coronaFragment,
@@ -160,7 +162,21 @@ export function createSpaceEnvironment(
   sky.parent = root;
   sky.isPickable = false;
   sky.alwaysSelectAsActiveMesh = true;
-  const skyMat = material(scene, "directional-galaxy-material", skyFragment);
+  // The local art review uses the same world-locked projection as the Atlas.
+  // Keep the original star field, world bodies and depth pass on this scene.
+  const workshop = !!sessionTemplate(scene.getEngine().getRenderingCanvas());
+  const skyMat = workshop
+    ? new ShaderMaterial(
+        "orbital-review-sky",
+        scene,
+        { vertexSource: skyVertex, fragmentSource: orbitalSkyFragment },
+        {
+          attributes: ["position"],
+          uniforms: ["world", "viewProjection"],
+          samplers: ["orion"],
+        },
+      )
+    : material(scene, "directional-galaxy-material", skyFragment);
   skyMat.disableDepthWrite = true;
   sky.material = skyMat;
   const starfield = createDistantStarfield(scene, root);
@@ -199,6 +215,7 @@ export function createSpaceEnvironment(
     t.wrapU = Texture.CLAMP_ADDRESSMODE;
     t.wrapV = Texture.CLAMP_ADDRESSMODE;
   }
+  if (workshop) skyMat.setTexture("orion", violet);
   const dustField = createDustField(scene, root);
   let asteroidInstances: ReturnType<typeof createStaticAsteroidInstances>;
   let prefab: TransformNode | undefined,
@@ -708,12 +725,14 @@ export function createSpaceEnvironment(
             t[i] += v.nebulaTint[i] * v.nebulaStrength * w.weight;
           if (v.id !== "deep-space") gas += w.weight;
         }
-        skyMat.setTexture("nebula", nebula);
-        skyMat.setTexture("nebula2", violet);
-        skyMat.setVector3("tint", Vector3.FromArray(tint));
-        skyMat.setVector3("tint2", Vector3.FromArray(tint2));
-        skyMat.setFloat("gasStrength", gas);
-        skyMat.setFloat("seed", 17);
+        if (!workshop) {
+          skyMat.setTexture("nebula", nebula);
+          skyMat.setTexture("nebula2", violet);
+          skyMat.setVector3("tint", Vector3.FromArray(tint));
+          skyMat.setVector3("tint2", Vector3.FromArray(tint2));
+          skyMat.setFloat("gasStrength", gas);
+          skyMat.setFloat("seed", 17);
+        }
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();

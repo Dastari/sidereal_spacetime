@@ -7,6 +7,7 @@
  * Same-plane model: a spacewalker in the loaded ship's frame (`local`) is drawn on the deck plane
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
+import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import {
   EVA,
   pointVelocity,
@@ -499,29 +500,54 @@ export const worldAimAngle = (localAngle: number, shipHeading: number) =>
 export const localAimAngle = (worldAngle: number, shipHeading: number) =>
   wrapAngle(worldAngle + shipHeading);
 
-/** HUD line for the own EVA state (suit mode and spin when known). */
+/** Capacities come from the same suit rules used by the service panel. */
+export function evaReserves(suit: {
+  oxygenLitres: number;
+  powerJ: number;
+  propellantKg: number;
+}) {
+  return {
+    oxygenLitres: {
+      current: suit.oxygenLitres,
+      max: EVA_SUIT_RESOURCES.maxOxygenLitres,
+    },
+    batteryKJ: {
+      current: suit.powerJ / 1000,
+      max: EVA_SUIT_RESOURCES.maxPowerJ / 1000,
+    },
+    propellantKg: {
+      current: suit.propellantKg,
+      max: EVA_SUIT_RESOURCES.maxPropellantKg,
+    },
+  };
+}
+
+/** Keep the critical state first in the compact HUD, even without a ship pose. */
 export function evaStatusLabel(
   body: EvaBodyRow,
   ship: ShipPose | undefined,
   nowMicros: bigint,
-  suit?: { mode: string; omega: number; massKg: number },
+  suit?: { mode: string; helmetSealed: boolean; sealIntegrity: number },
 ) {
   if (body.returnEndsMicros > 0n) {
     const left = Number(body.returnEndsMicros - nowMicros) / 1e6;
-    return `Rescue beacon · return in ${Math.max(0, Math.ceil(left))} s`;
+    return `Rescue in ${Math.max(0, Math.ceil(left))} s`;
   }
-  const rel = ship
-    ? (() => {
-        const v = pointVelocity(ship, [body.x, body.y]);
-        return Math.hypot(body.vx - v[0], body.vy - v[1]);
-      })()
-    : Math.hypot(body.vx, body.vy);
-  const distance = ship ? Math.hypot(body.x - ship.x, body.y - ship.y) : 0;
-  const frame = body.phase === "local" ? "riding along" : "free";
-  const mode = suit
-    ? ` · ${suit.mode === "free" ? "FREE" : "STABILISED"} · ${((suit.omega * 180) / Math.PI).toFixed(0)}°/s · ${suit.massKg.toFixed(0)} kg`
-    : "";
-  return `EVA · ${frame}${mode} · ${rel.toFixed(1)} m/s · ship ${distance.toFixed(0)} m${body.stranded ? " · STRANDED" : ""}`;
+  if (body.stranded) return "EVA · Stranded";
+  if (
+    suit &&
+    (!suit.helmetSealed ||
+      suit.sealIntegrity < EVA_SUIT_RESOURCES.minSealIntegrity)
+  )
+    return "EVA · Seal compromised";
+  const mode = !suit
+    ? "EVA"
+    : suit.mode === "free"
+      ? "EVA · Free"
+      : "EVA · Stabilised";
+  const [vx, vy] = ship ? pointVelocity(ship, [body.x, body.y]) : [0, 0];
+  const speed = Math.hypot(body.vx - vx, body.vy - vy);
+  return `${mode} · ${speed.toFixed(1)} m/s`;
 }
 
 export const EVA_HELP =

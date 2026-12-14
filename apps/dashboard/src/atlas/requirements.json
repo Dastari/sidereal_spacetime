@@ -1265,63 +1265,6 @@
     "wiki": "Ships/Catalogue/Room Layouts"
   },
   {
-    "id": "grid.half-crate",
-    "name": "Half crate · 0.5 × 0.5 × 0.5 m",
-    "group": "Interiors",
-    "category": "Grid cargo",
-    "path": null,
-    "triangles": 0,
-    "materials": [],
-    "status": "planned",
-    "wiki": "Ships/Catalogue/Cargo",
-    "grid": {
-      "width": 0.5,
-      "depth": 0.5,
-      "height": 0.5,
-      "mount": "cargo",
-      "fits": false,
-      "reason": "No model to measure"
-    }
-  },
-  {
-    "id": "grid.standard-crate",
-    "name": "Standard crate · 1 × 1 × 1 m",
-    "group": "Interiors",
-    "category": "Grid cargo",
-    "path": null,
-    "triangles": 0,
-    "materials": [],
-    "status": "planned",
-    "wiki": "Ships/Catalogue/Cargo",
-    "grid": {
-      "width": 1.0,
-      "depth": 1.0,
-      "height": 1.0,
-      "mount": "cargo",
-      "fits": false,
-      "reason": "No model to measure"
-    }
-  },
-  {
-    "id": "grid.double-crate",
-    "name": "Double crate · 2 × 1 × 1 m",
-    "group": "Interiors",
-    "category": "Grid cargo",
-    "path": null,
-    "triangles": 0,
-    "materials": [],
-    "status": "planned",
-    "wiki": "Ships/Catalogue/Cargo",
-    "grid": {
-      "width": 2.0,
-      "depth": 1.0,
-      "height": 1.0,
-      "mount": "cargo",
-      "fits": false,
-      "reason": "No model to measure"
-    }
-  },
-  {
     "id": "grid.pallet",
     "name": "Pallet · 2 × 2 × 1 m",
     "group": "Interiors",
@@ -1354,25 +1297,6 @@
       "width": 2.0,
       "depth": 2.0,
       "height": 2.0,
-      "mount": "cargo",
-      "fits": false,
-      "reason": "No model to measure"
-    }
-  },
-  {
-    "id": "grid.fluid-crate",
-    "name": "Fluid crate · 1 × 1 × 1 m",
-    "group": "Interiors",
-    "category": "Grid cargo",
-    "path": null,
-    "triangles": 0,
-    "materials": [],
-    "status": "planned",
-    "wiki": "Ships/Catalogue/Cargo",
-    "grid": {
-      "width": 1.0,
-      "depth": 1.0,
-      "height": 1.0,
       "mount": "cargo",
       "fits": false,
       "reason": "No model to measure"

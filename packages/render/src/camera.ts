@@ -69,6 +69,8 @@ export function createPlayerCameraFrame() {
 export function deckCameraActorWeight(
   displayedHalfExtentM: number,
   overviewHalfExtentM = 12,
+  centreOverview = false,
+  aspect = 1,
 ) {
   const overview = Math.max(3, overviewHalfExtentM);
   const t = Math.max(
@@ -76,7 +78,11 @@ export function deckCameraActorWeight(
     Math.min(1, (displayedHalfExtentM - 2) / (overview - 2)),
   );
   // Smoothstep gives zero slope at both ends without another stateful camera lag.
-  return 1 - 0.4 * t * t * (3 - 2 * t);
+  // Portrait screens crop the sides of an overview. Fade the hull offset
+  // out as horizontal room shrinks. Preserve the landscape overview.
+  const room = Math.min(1, Math.max(0, (aspect - 0.5) * 2));
+  const offset = (centreOverview ? 0.82 : 0.4) * room * room * (3 - 2 * room);
+  return 1 - offset * t * t * (3 - 2 * t);
 }
 
 /** Convert screen intent into the authoritative deck frame using the displayed camera.
@@ -130,4 +136,24 @@ export function createObservationCamera() {
       return { alpha, beta, radius: Math.max(8, radius * displayedRatio) };
     },
   };
+}
+
+/** The client may start the renderer before the vessel finishes streaming.
+ * Frame the actual deck at installation, preserving a player's relative zoom
+ * across revisions and leaving the EVA handoff to the existing camera. */
+export function orbitalDeckFrame(
+  halfExtent: number,
+  aspect: number,
+  previousOverview = 12,
+  previousZoom = previousOverview,
+) {
+  const overview = Math.max(
+    6.5,
+    Math.min(12, halfExtent * Math.max(0.95, 1.8 / Math.max(0.5, aspect))),
+  );
+  const zoom = Math.max(
+    2,
+    Math.min(18, overview * (previousZoom / previousOverview)),
+  );
+  return { overview, zoom };
 }

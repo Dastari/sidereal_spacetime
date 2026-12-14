@@ -1,3 +1,4 @@
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
@@ -279,4 +280,65 @@ test("flight inventory unit mass remains bound to physical v1 when unrelated inv
   } finally {
     f.definition.massKg = original;
   }
+});
+
+test("placed cargo tiers add tare and scoped payload once at the current ship-local centre", () => {
+  const f = fixture(),
+    empty = f.compile();
+  const stack = [
+    "cargo-crate-half",
+    "cargo-tank-half",
+    "cargo-crate-quarter",
+  ].map((sizeClass, index) => ({
+    id: "tier-" + index,
+    shipId: "ship",
+    deckId: "deck",
+    sizeClass,
+    baseZM: [0, 0.5, 1.5][index],
+  }));
+  f.tables.shipCargoContainer = stack;
+  f.tables.constructionDeck = [{ id: "deck", instanceId: "ship" }];
+  f.tables.inventoryContainer = stack.map(({ id }) =>
+    f.container(id, "", false),
+  );
+  f.tables.inventoryContainerScope = stack.map(({ id, sizeClass }) => ({
+    containerId: id,
+    rootContainerId: id,
+    instanceId: "ship",
+    deckId: "deck",
+    placedObjectId: "cargo:" + id,
+    definitionRevision: "cargo-container:" + sizeClass,
+    lifecycle: "active",
+    rootKind: "instance",
+  }));
+  const top = stack[2].id;
+  f.tables.inventoryItem = [f.item("payload", "", top)];
+  f.tables.inventoryItemMembership = [
+    { itemId: "payload", containerId: top, rootContainerId: top },
+  ];
+  const loaded = f.compile();
+  const tare = stack.reduce(
+    (sum, tier) => sum + cargoContainerSpec(tier.sizeClass)!.tareMassKg,
+    0,
+  );
+  expect(loaded.mass.massKg - empty.mass.massKg).toBeCloseTo(
+    tare + f.definition.massKg,
+    8,
+  );
+  expect(loaded.contributions.filter((c) => c.source === "cargo")).toHaveLength(
+    3,
+  );
+  f.tables.inventoryContainer[2].localX = -2;
+  const moved = f.compile();
+  expect(moved.mass.massKg).toBe(loaded.mass.massKg);
+  expect(moved.contributions.find((c) => c.sourceId === top)).toMatchObject({
+    x: -2,
+    y: 3,
+    massKg:
+      cargoContainerSpec(stack[2].sizeClass)!.tareMassKg + f.definition.massKg,
+  });
+  f.tables.inventoryContainerScope[2].deckId = "other";
+  expect(f.compile).toThrow("invalid-flight-deck-cargo");
+  f.tables.shipCargoContainer.pop();
+  expect(f.compile).toThrow("unbound-flight-cargo-root");
 });

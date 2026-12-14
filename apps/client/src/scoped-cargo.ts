@@ -21,6 +21,28 @@ export interface CargoRead {
   items: Revision[];
   carried: (Revision & { kind: string })[];
 }
+/** Only translate known scoped inventory rejections. Never retry a stale
+ * move automatically or discard how many transfers already succeeded. */
+export function cargoFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = /^(?:SenderError: )?([a-z-]+): /.exec(message)?.[1];
+  switch (code) {
+    case "revision-conflict":
+    case "missing-item":
+      return "Inventory changed. Check the current items before trying again.";
+    case "grant-denied":
+    case "wrong-deck":
+    case "removed-container":
+    case "missing-container":
+      return "Storage is no longer available. Reopen the container to continue.";
+    case "out-of-reach":
+    case "line-of-sight":
+      return "Move closer to the container and keep it in view.";
+    default:
+      return message;
+  }
+}
+
 export function readCargo(c: DbConnection): CargoRead {
   return {
     inventory: inventoryView(c, true),
@@ -30,14 +52,44 @@ export function readCargo(c: DbConnection): CargoRead {
     carried: [...c.db.ownCarriedInventoryRevisions.iter()],
   };
 }
+/** The server chooses the slot and the displaced item's destination together.
+ * The client supplies only the instance and revisions of the visible source. */
+export function planCargoEquip(s: CargoRead, itemId: string) {
+  const item = s.items.find((i) => i.id === itemId);
+  if (!item) return;
+  const projected = s.inventory.items.find((i) => i.id === itemId);
+  const source = s.containers.find((c) => c.id === projected?.containerId);
+  if (!source || !projected || projected.equipmentSlot || !s.pocketsId)
+    throw Error("Storage changed. Reopen the locker to equip this item.");
+  return {
+    itemId,
+    expectedItemRevision: item.revision,
+    sourceContainerId: source.id,
+    expectedSourceRevision: source.revision,
+    expectedCharacterRevision: BigInt(s.inventory.revision),
+  };
+}
+export function usesScopedContainers(s: CargoRead, ...ids: string[]) {
+  for (const id of ids) {
+    if (id && !s.inventory.containers.some((c) => c.id === id))
+      throw Error(
+        "Storage access changed. Reopen the container and try again.",
+      );
+  }
+  return s.containers.some((c) => ids.includes(c.id));
+}
 export function usesScopedCargo(
   s: CargoRead,
   itemId: string,
   destinationId: string,
 ) {
+  // The last rendered grid may be older than the actor's current access.
+  // A vanished destination must not be mistaken for personal storage.
+  if (!s.inventory.items.some((i) => i.id === itemId))
+    throw Error("Storage access changed. Reopen the container and try again.");
   return (
-    s.items.some((i) => i.id === itemId) ||
-    s.containers.some((c) => c.id === destinationId)
+    usesScopedContainers(s, destinationId) ||
+    s.items.some((i) => i.id === itemId)
   );
 }
 /** Coordinates are a placement proposal only. The reducer independently checks
@@ -133,8 +185,23 @@ export async function moveScopedCargo(
   itemId: string,
   destinationId: string,
   exact?: Move,
+  batchSourceId?: string,
 ) {
-  const plan = planCargoMove(readCargo(c), itemId, destinationId, exact);
+  const before = readCargo(c);
+  // Do not follow a batch item into a different container if another
+  // player moved it while the previous transfer was being acknowledged.
+  if (
+    batchSourceId &&
+    before.inventory.items.find((i) => i.id === itemId)?.containerId !==
+      batchSourceId
+  )
+    throw Error(
+      "Item left the selected container. Reopen storage and try again.",
+    );
+  const plan = planCargoMove(before, itemId, destinationId, exact);
+  const stowing = before.containers.some(
+    (row) => row.id === plan.destinationContainerId,
+  );
   await c.reducers.transferScopedCargoItem({
     ...plan,
     operationId: createOperationId(),
@@ -152,6 +219,14 @@ export async function moveScopedCargo(
         state.items.find((r) => r.id === itemId) ??
         state.carried.find((r) => r.kind === "item" && r.id === itemId);
     if (row && row.revision > plan.expectedItemRevision) return;
+    // The reducer already acknowledged this move. A locker which has since
+    // left the filtered view cannot expose the new item revision. Any next
+    // batch step must plan afresh and re-check access to both containers.
+    if (
+      stowing &&
+      !state.containers.some((row) => row.id === plan.destinationContainerId)
+    )
+      return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw Error(
@@ -169,12 +244,12 @@ export async function moveCargoBatch(
   let completed = 0;
   try {
     for (const id of ids) {
-      await moveScopedCargo(c, id, destinationId);
+      await moveScopedCargo(c, id, destinationId, undefined, sourceId);
       completed++;
     }
   } catch (error) {
     throw Error(
-      `${completed} of ${ids.length} items transferred. ${error instanceof Error ? error.message : String(error)}`,
+      `${completed} of ${ids.length} items transferred. ${cargoFailure(error)}`,
     );
   }
 }

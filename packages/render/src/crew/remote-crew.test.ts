@@ -5,10 +5,14 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { createVoxelCrewVisual } from "./voxel-crew";
-import { sharedCrewContainer } from "./crew-asset-cache";
+import {
+  instantiateSharedCrewBody,
+  sharedCrewContainer,
+} from "./crew-asset-cache";
 import { createRemoteCrew, type RemoteCrewState } from "./remote-crew";
 
 // The shared cache is keyed by URL; a data URL stands in for the served GLB.
@@ -41,6 +45,19 @@ const geometryOf = (meshes: readonly { name: string }[], name: string) =>
   (meshes.find((m) => m.name === name) as Mesh | undefined)?.geometry;
 
 describe("shared crew body", () => {
+  it("preserves the hull reflection when a passenger leaves the visible deck", async () => {
+    const s = scene();
+    const hull = new PBRMaterial("public exterior", s);
+    const studio = new Texture(null, s);
+    const dispose = vi.spyOn(studio, "dispose");
+    hull.reflectionTexture = studio;
+    const crew = await instantiateSharedCrewBody(s, bodyUrl);
+    const coat = crew.materials.find((m) => m instanceof PBRMaterial)!;
+    coat.reflectionTexture = studio;
+    crew.dispose();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(s.textures).toContain(hull.reflectionTexture);
+  });
   it("clones every body from one parsed GLB: shared geometry, own materials and skeleton", async () => {
     const s = scene();
     const parent = new TransformNode("ship", s);

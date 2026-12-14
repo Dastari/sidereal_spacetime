@@ -568,6 +568,40 @@ describe("every grammar construct is reachable from the tools", () => {
     });
   });
 
+  it("places non-rectangular groups atomically and leaves the gaps free", () => {
+    const doc = removeSelection(deckDoc(), { kind: "room", id: "bridge" });
+    const room = roomDrag(
+      doc,
+      tools(doc, { tool: "room", roomType: "cargo" }),
+      [8.5, 0.5],
+      [19.5, 7.5],
+    ).doc;
+    const single = tools(room, {
+      tool: "storage",
+      fixtureDesign: "cargo.standard.medium",
+      fixtureLayout: "Single",
+    });
+    for (const layout of ["L", "H"] as const) {
+      const group = { ...single, fixtureLayout: layout };
+      const stamped = storagePlace(room, catalog, group, [14, 4]);
+      expect(stamped.error).toBeUndefined();
+      expect(stamped.doc.fixtures).toHaveLength(layout === "L" ? 3 : 7);
+      const last = stamped.doc.fixtures!.at(-1)!;
+      const obstacle = { ...room, fixtures: [last] };
+      const rejected = storagePlace(obstacle, catalog, group, [14, 4]);
+      expect(rejected.error).toMatch(/overlaps fixture/);
+      expect(rejected.doc).toBe(obstacle);
+      const first = stamped.doc.fixtures![0];
+      const [w, d] = fixtureSize(first);
+      const gap: Pt = [
+        first.at[0] + ((layout === "L" ? 1.5 : 0.5) * Math.ceil(2 * w)) / 2,
+        first.at[1] + (1.5 * Math.ceil(2 * d)) / 2,
+      ];
+      const inserted = storagePlace(stamped.doc, catalog, single, gap);
+      expect(inserted.error).toBeUndefined();
+    }
+  });
+
   it("places every supported fixture design facing every way, and refuses an overlapping one", () => {
     let doc = deckDoc();
     doc = removeSelection(doc, { kind: "room", id: "bridge" });

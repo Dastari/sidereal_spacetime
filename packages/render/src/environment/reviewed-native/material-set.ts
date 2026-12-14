@@ -7,6 +7,7 @@ import {
   type ReferenceMaterialRole,
 } from "./planet_reference_materials";
 import { acquireReferenceTransmission } from "./planet_reference_transmission";
+import { applyNativeGeology } from "./native-geology";
 
 export interface ReviewedMaterialHeader {
   readonly layout: string;
@@ -159,12 +160,14 @@ export async function createReviewedMaterialSet(
   }
   try {
     check();
-    // Stronger daylight preserves the authored PBR channels and needs no
-    // extra light, pass or per-frame work. Keep emissive and ice kits untouched.
+    // Daylight controls direct light. Native geology grades the shaded colour
+    // separately, leaving the authored PBR maps and factors intact.
     const daylight = daylightGain(options.header.layout);
     for (const role of options.header.materials) {
       const material = referenceMaterial(scene, role);
-      material.directIntensity = daylight;
+      applyNativeGeology(material, options.header.layout, role.name);
+      material.directIntensity =
+        daylight === 1 ? 1 : daylight * surfaceGain(role.name);
       materials.push(material);
     }
     await Promise.all(
@@ -192,6 +195,11 @@ export async function createReviewedMaterialSet(
       weather.albedoColor = Color3.FromArray(role.linearColor);
       weather.metallic = 0;
       weather.directIntensity = 2.4;
+      if (options.weatherHeader.layout === "cloud-banks") {
+        // The pale skylight keeps distant silhouettes visible on the dark limb.
+        weather.emissiveColor.set(0.15, 0.14, 0.31);
+        weather.directIntensity = 2.8;
+      }
       weather.subSurface.isTranslucencyEnabled = true;
       weather.subSurface.translucencyIntensity = 0.35;
       weather.subSurface.maximumThickness = 0.08;
@@ -210,10 +218,46 @@ function daylightGain(layout: string) {
     case "temperate-native-continents":
     case "ocean-island-geology":
       return 1.95;
-    case "desert-geology":
+    case "single-glacial-cut-diagnostic":
       return 1.6;
+    case "rocky-crater-geology":
+      return 1.75;
+    case "connected-toxic-crust":
+      return 1.95;
+    case "crystal-geology":
+      return 2.1;
+    case "volcanic-regional-geology":
+      return 1.65;
+    case "desert-geology":
+      return 1.7;
     case "gas-bands-and-rings":
-      return 1.55;
+      return 1.84;
+    default:
+      return 1;
+  }
+}
+
+// Recover detail in the darkest facets and accent seams under the shared
+// distant key light. This gain applies only to direct illumination.
+function surfaceGain(role: string) {
+  switch (role) {
+    case "deep-cobalt":
+      return 1.51;
+    case "crystal-violet":
+    case "crystal-magenta":
+    case "crystal-bright-edge":
+      return 4.2;
+    case "crystal-dark-facet":
+      return 2.3;
+    case "warm-mineral":
+      return 3.5;
+    case "chemical-crust":
+    case "chemical-liquid":
+    case "chemical-shallow":
+      return 1.75;
+    case "cobalt-ice":
+    case "cyan-ice-face":
+      return 1.3;
     default:
       return 1;
   }

@@ -1,5 +1,10 @@
 import { acceptedPassengerAccess } from "./construction-passenger-access";
-import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
 import type world from "./index";
 import type { constructionPassengerVisit } from "./construction-passenger-tables";
 import { requireGame } from "./auth";
@@ -15,12 +20,26 @@ import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Visit = Infer<typeof constructionPassengerVisit.rowType>;
-const standingSupport = createConstructionStandingSupport();
+const rawStandingSupport = createConstructionStandingSupport();
+function standingSupport(
+  scope: Parameters<typeof rawStandingSupport>[0],
+): number {
+  try {
+    return rawStandingSupport(scope);
+  } catch (error) {
+    if (error instanceof SenderError) throw error;
+    throw new SenderError(
+      error instanceof Error
+        ? error.message
+        : "Supported deck standing surface required",
+    );
+  }
+}
 const encode = (x: unknown) =>
   JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v));
 function operation(ctx: Context, operationId: string, payload: unknown) {
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(operationId))
-    throw Error("Bounded passenger operation identity required");
+    throw new SenderError("Bounded passenger operation identity required");
   const id = JSON.stringify([ctx.sender.toHexString(), operationId]),
     requestJson = encode(payload);
   const old = ctx.db.constructionPassengerReceipt.id.find(id);
@@ -28,7 +47,7 @@ function operation(ctx: Context, operationId: string, payload: unknown) {
     old &&
     (!old.owner.isEqual(ctx.sender) || old.requestJson !== requestJson)
   )
-    throw Error("Passenger operation payload conflict");
+    throw new SenderError("Passenger operation payload conflict");
   return { id, requestJson, old };
 }
 function receipt(
@@ -49,11 +68,11 @@ function actor(ctx: Context) {
   requireGame(ctx);
   let found;
   for (const a of ctx.db.character.by_owner.filter(ctx.sender)) {
-    if (found) throw Error("Single current character required");
+    if (found) throw new SenderError("Single current character required");
     found = a;
   }
   if (!found?.connected || !found.owner.isEqual(ctx.sender))
-    throw Error("Connected owned character required");
+    throw new SenderError("Connected owned character required");
   return found;
 }
 function requireStanding(ctx: Context, characterId: string, shipId: string) {
@@ -66,7 +85,7 @@ function requireStanding(ctx: Context, characterId: string, shipId: string) {
     ctx.db.constructionReviewOrigin.characterId.find(characterId) ||
     ctx.db.station.shipId.find(shipId)?.occupantId === characterId
   )
-    throw Error(
+    throw new SenderError(
       "Stand on the admitted deck and end other visits before passenger transit",
     );
 }
@@ -138,7 +157,7 @@ export function grantShipPassenger(
     !s.owner.isEqual(ctx.sender) ||
     g.owner.isEqual(ctx.sender)
   )
-    throw Error("Owned ship and distinct passenger required");
+    throw new SenderError("Owned ship and distinct passenger required");
   if (
     i.revision !== args.expectedInstanceRevision ||
     b.revision !== args.expectedFlightRevision ||
@@ -149,22 +168,25 @@ export function grantShipPassenger(
     !shipFeatureQualified("passengers", i.blueprintSha256) ||
     b.deckId !== i.spawnDeckId
   )
-    throw Error("Current active qualified flight revision required");
+    throw new SenderError("Current active qualified flight revision required");
   if (
     !Number.isInteger(args.durationSeconds) ||
     args.durationSeconds < 1 ||
     args.durationSeconds > 3600
   )
-    throw Error("Passenger admission duration must be 1–3600 seconds");
+    throw new SenderError(
+      "Passenger admission duration must be 1–3600 seconds",
+    );
   if (ctx.db.constructionPassengerGrant.count() >= 256n)
-    throw Error("Passenger admission capacity reached");
+    throw new SenderError("Passenger admission capacity reached");
   let count = 0;
   for (const old of ctx.db.constructionPassengerGrant.by_ship.filter(
     args.shipId,
   )) {
-    if (++count >= 8) throw Error("Ship passenger admission capacity reached");
+    if (++count >= 8)
+      throw new SenderError("Ship passenger admission capacity reached");
     if (old.granteeId === g.id)
-      throw Error("Revoke the existing passenger admission first");
+      throw new SenderError("Revoke the existing passenger admission first");
   }
   const id = ctx.newUuidV4().toString();
   ctx.db.constructionPassengerGrant.insert({
@@ -206,7 +228,7 @@ export function boardShipPassenger(
     g.revision !== args.expectedGrantRevision ||
     g.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch
   )
-    throw Error("Current explicit passenger admission required");
+    throw new SenderError("Current explicit passenger admission required");
   if (
     !source ||
     !m ||
@@ -216,7 +238,7 @@ export function boardShipPassenger(
     source.returnShipId ||
     ctx.db.constructionPassengerVisit.characterId.find(a.id)
   )
-    throw Error("Current original visit and admission required");
+    throw new SenderError("Current original visit and admission required");
   if (
     !ownedGameShipAccess(
       ctx,
@@ -225,7 +247,7 @@ export function boardShipPassenger(
       ctx.timestamp.microsSinceUnixEpoch,
     ).walkDeck
   )
-    throw Error("Original owned deck admission required");
+    throw new SenderError("Original owned deck admission required");
   requireStanding(ctx, a.id, a.shipId);
   const origin = ctx.db.constructionInstance.id.find(a.shipId)!,
     i = ctx.db.constructionInstance.id.find(g.shipId),
@@ -252,7 +274,7 @@ export function boardShipPassenger(
     b.lifecycle !== "active" ||
     !shipFeatureQualified("passengers", i.blueprintSha256)
   )
-    throw Error("Passenger destination changed");
+    throw new SenderError("Passenger destination changed");
   // Bounded explicit local boarding, not arbitrary inter-system teleportation.
   if (
     !sm ||
@@ -277,7 +299,9 @@ export function boardShipPassenger(
     Math.abs(tm.omega) > 0.001 ||
     Math.hypot(sm.x - tm.x, sm.y - tm.y) > 50
   )
-    throw Error("Boarding requires nearby stationary ships in the same system");
+    throw new SenderError(
+      "Boarding requires nearby stationary ships in the same system",
+    );
   const sourceFrame = constructionCollision(ctx, origin, source.deckId);
   if (
     !canOccupyDeck(
@@ -290,7 +314,7 @@ export function boardShipPassenger(
       0.3,
     )
   )
-    throw Error("Supported original boarding position required");
+    throw new SenderError("Supported original boarding position required");
   const frame = constructionCollision(ctx, i, g.deckId);
   let point: [number, number] | undefined;
   // Fixed deterministic entry search around the authored spawn, with current
@@ -317,12 +341,12 @@ export function boardShipPassenger(
       point = [x, y];
       break;
     }
-  if (!point) throw Error("Passenger entry is blocked");
+  if (!point) throw new SenderError("Passenger entry is blocked");
   if (ctx.db.constructionPassengerVisit.count() >= 128n)
-    throw Error("Passenger visit capacity reached");
+    throw new SenderError("Passenger visit capacity reached");
   compileShipFlight(ctx.db, i.id, (id) => readConstructionFlightInput(ctx, id));
   if (ctx.db.constructionFlightCompiled.shipId.find(i.id)?.status !== "ready")
-    throw Error("Passenger destination flight definition is invalid");
+    throw new SenderError("Passenger destination flight definition is invalid");
   const visitId = ctx.newUuidV4().toString();
   ctx.db.constructionPassengerVisit.insert({
     characterId: a.id,
@@ -404,7 +428,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     i.blueprintSha256 !== v.sourceSha256 ||
     motion.systemId !== v.sourceSystemId
   )
-    throw Error("Original passenger return relation changed");
+    throw new SenderError("Original passenger return relation changed");
   requireStanding(ctx, a.id, a.shipId);
   const location = {
     ...l,
@@ -444,7 +468,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
       motion,
     }).walkDeck
   )
-    throw Error("Original passenger return access changed");
+    throw new SenderError("Original passenger return access changed");
   const frame = constructionCollision(ctx, i, d.id);
   if (
     !canOccupyDeck(
@@ -454,7 +478,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     ) ||
     !availablePoint(ctx, i.id, d.id, a.id, v.sourceX, v.sourceY)
   )
-    throw Error("Original passenger return position is obstructed");
+    throw new SenderError("Original passenger return position is obstructed");
   standingSupport({ actor: candidate, location, instance: i, deck: d });
   return () => {
     ctx.db.constructionLocation.characterId.update(location);
@@ -487,7 +511,7 @@ export function returnShipPassenger(
     v.visitId !== args.expectedVisitId ||
     v.revision !== args.expectedRevision
   )
-    throw Error("Current passenger visit revision required");
+    throw new SenderError("Current passenger visit revision required");
   preparePassengerReturn(ctx, v)();
   receipt(ctx, op, v.visitId, v.revision + 1n);
 }
@@ -529,7 +553,9 @@ export function revokeShipPassenger(
     !g.owner.isEqual(ctx.sender) ||
     g.revision !== args.expectedRevision
   )
-    throw Error("Current owned passenger admission revision required");
+    throw new SenderError(
+      "Current owned passenger admission revision required",
+    );
   ctx.db.constructionPassengerGrant.id.delete(g.id);
   const v = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
   if (v?.grantId === g.id) recover(ctx, v);
@@ -539,7 +565,7 @@ export function revokeShipPassenger(
  * per tick. Revocation denies access immediately even when recovery is blocked. */
 export function expireShipPassengers(ctx: Context) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity))
-    throw Error("Server passenger expiry only");
+    throw new SenderError("Server passenger expiry only");
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const g of [...ctx.db.constructionPassengerGrant.iter()])
     if (g.expiresMicros <= now)

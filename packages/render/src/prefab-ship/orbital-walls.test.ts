@@ -186,3 +186,54 @@ it("bounds costs across editable prefabs", () => {
     expect(new Set(rows.map((r) => r.object)).size).toBe(rows.length);
   }
 });
+
+it("fits a treatment rail above the long side of a bed, never on a blank, obstructed or opted-out wall", () => {
+  const ship = EDITABLE_PREFAB_SHIPS.find((s) => s.id === "fed.m.crest")!;
+  const scene = dressShip(ship, { catalog });
+  const kit = new Map(pieces);
+  const id = "medical.infusion";
+  kit.set(id, {
+    id,
+    file: id + ".glb",
+    frame: "piece-local",
+    materials: [],
+    sha256: "",
+    triangles: 800,
+    boundsMin: [-0.425, 0, 0],
+    boundsMax: [0.425, 0.194, 0.451],
+  });
+  const rails = (
+    d = scene,
+    seed: number | ((room: string) => number | null) = 1,
+  ) => orbitalWalls(ship, d, kit, seed).filter((r) => r.piece === id);
+  const first = rails();
+  expect(first).toHaveLength(1);
+  expect(first[0].object).toBe("wall:med:5.5,0:1");
+  const [a, b, c] = first[0].matrix;
+  expect(a[3]).toBe(5.5);
+  expect(b[3]).toBeCloseTo(0.25);
+  expect(c[3]).toBeGreaterThan((3 + 14) / 16);
+  expect(c[3] + 0.451 * c[2]).toBeLessThan(1.565);
+  expect(rails(scene, (room) => (room === "med" ? null : 1))).toEqual([]);
+  const bed = scene.objects.find(
+    (o) => o.designId === "shipyard.equipment.medical-bed",
+  )!;
+  expect(
+    rails({ ...scene, objects: scene.objects.filter((o) => o !== bed) }),
+  ).toEqual([]);
+  expect(
+    rails({
+      ...scene,
+      objects: [
+        ...scene.objects,
+        {
+          ...bed,
+          designId: "shipyard.equipment.wall-locker",
+          heightTexels: 24,
+        },
+      ],
+    }),
+  ).toEqual([]);
+  for (const r of orbitalWalls(ship, scene, kit, 1))
+    expect(r.object).not.toMatch(/^wall:q[12]:(5|9)\.5,10:3$/);
+});

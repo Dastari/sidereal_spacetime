@@ -23,6 +23,43 @@ import { CREW_STUDY } from "@sidereal/content/crew-study";
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 export type HeldItemVisual = Awaited<ReturnType<typeof createVoxelItemVisual>>;
 
+/** The shared tool motion was captured with a repair tool. The slate extends
+ * across the palm instead. Seat its narrow edge one study unit forward in the
+ * glove and turn the screen up, clear of the thigh through the stride. */
+export function fitStudyDataPad(root: TransformNode) {
+  root.position.set(0, 0, -1 / 32);
+  root.rotationQuaternion = Quaternion.RotationYawPitchRoll(
+    -1.43,
+    -1.155,
+    -0.94,
+  );
+}
+
+/** Keep the display legible at deck scale. Personal colours still take
+ * precedence, including a custom light colour on the original screen marks. */
+export function studyItemPalette(
+  appearance: VoxelCrew["appearance"],
+  item: CrewItemDefinition,
+) {
+  const palette = sourceItem(item)?.palette;
+  return studyCrewPalette(
+    appearance,
+    item.id === "data-pad"
+      ? {
+          ...palette,
+          suit_primary: "#40527b",
+          suit_secondary: "#6087af",
+          emit: "#54e1ff",
+        }
+      : palette,
+  );
+}
+
+const sourceItem = (item: CrewItemDefinition) =>
+  CREW_STUDY.items[
+    `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
+  ];
+
 /** Clip frame rate of the baked armed actions (crew-items-r001-armed.json). */
 const ARMED_FPS = CREW_ITEM_CATALOG.animationFps;
 
@@ -184,16 +221,10 @@ export function createVoxelHeldItem(
         ]),
       )
     : undefined;
-  const sourceItem = (item: CrewItemDefinition) =>
-    CREW_STUDY.items[
-      `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
-    ];
   const syncPalette = () => {
     if (!held || !crew.study || paintedAppearance === crew.appearance) return;
     paintedAppearance = crew.appearance;
-    held.visual.setPalette(
-      studyCrewPalette(crew.appearance, sourceItem(held.item)?.palette),
-    );
+    held.visual.setPalette(studyItemPalette(crew.appearance, held.item));
   };
   const reduced = () => !!options.reducedMotion?.();
   const now = options.now ?? (() => performance.now());
@@ -201,6 +232,8 @@ export function createVoxelHeldItem(
     crew.study ? crew.joints.get("prop.R")! : crew.socketNodes["socket.hand.R"];
   const toHand = (visual: HeldItemVisual) => {
     visual.root.parent = hand();
+    if (crew.study && visual.item.id === "data-pad")
+      return fitStudyDataPad(visual.root);
     visual.root.rotationQuaternion = crew.study
       ? Quaternion.Identity()
       : crewItemHandSocketRotation();
@@ -354,9 +387,7 @@ export function createVoxelHeldItem(
         visual.root.rotationQuaternion =
           current.visual.root.rotationQuaternion?.clone() ??
           Quaternion.Identity();
-        visual.setPalette(
-          studyCrewPalette(crew.appearance, sourceItem(current.item)?.palette),
-        );
+        visual.setPalette(studyItemPalette(crew.appearance, current.item));
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;

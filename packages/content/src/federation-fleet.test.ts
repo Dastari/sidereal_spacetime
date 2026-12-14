@@ -25,7 +25,7 @@ describe("six additive Federation fleet designs", () => {
       "Albatross",
     ]);
     expect(new Set(FEDERATION_FLEET.map((d) => d.id)).size).toBe(6);
-    expect(prefabById("fed.s.wren")!.revision).toBe(9);
+    expect(prefabById("fed.s.wren")!.revision).toBe(10);
     expect(prefabById("fed.m.wayfarer")!.authoredGameplay).toBeDefined();
     for (const d of FEDERATION_FLEET) expect(prefabById(d.id)).toBe(d);
   });

@@ -441,7 +441,7 @@ function PlanCanvas({
         return out({
           check,
           paths: rects.map(rectPath),
-          label: `${spec.label} on ${where} at ${cand.at.join(", ")}`,
+          label: `${spec.label} · ${spec.cells[0] * spec.cells[1]} SCU on ${where} at ${cand.at.join(", ")}`,
         });
       }
       case "tile": {
@@ -495,26 +495,27 @@ function PlanCanvas({
         });
       }
       case "storage": {
-        const { candidate: c, check } = storagePreview(
-          shown,
-          catalog,
-          tools,
-          hover,
-        );
+        const {
+          candidate: c,
+          check,
+          stamp,
+        } = storagePreview(shown, catalog, tools, hover);
         const [w, h] = fixtureSize(c);
         const n = NORMAL_VECTOR[c.facing];
         const [cx, cy] = [c.at[0] + w / 2, c.at[1] + h / 2];
         const reach = (n[0] ? w : h) / 2 + 0.45;
         return out({
           check,
-          paths: [rectPath([c.at[0], c.at[1], c.at[0] + w, c.at[1] + h])],
+          paths: stamp
+            ? stamp.rects.map(rectPath)
+            : [rectPath([c.at[0], c.at[1], c.at[0] + w, c.at[1] + h])],
           lines: [
             [
               [cx, cy],
               [cx + n[0] * reach, cy + n[1] * reach],
             ],
           ],
-          label: `${FIXTURE_DESIGN_LABELS[c.design]} at ${c.at.join(", ")}, opens ${c.facing}`,
+          label: `${FIXTURE_DESIGN_LABELS[c.design]}${stamp ? " · " + stamp.area + " SCU" : ""} at ${c.at.join(", ")}, opens ${c.facing}`,
         });
       }
       case "button": {

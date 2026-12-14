@@ -23,6 +23,7 @@ TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
 OBJECTS = "ship-objects/r001"
+FREIGHT = "ship-objects/freight-r001"
 GRAMMAR = json.loads(
     (ROOT / "packages/content/src/construction-grammar.v1.json").read_text()
 )
@@ -47,23 +48,25 @@ def published():
     return files
 
 
-def geometry(path, pin=None):
+def geometry(path, pin=None, *, freight_hash=None):
     with path.open("rb") as stream:
         magic, version, size, length, chunk = struct.unpack("<4sIII4s", stream.read(20))
         if (magic, version, size, chunk) != (b"glTF", 2, path.stat().st_size, b"JSON"):
             raise ValueError(f"Invalid GLB header: {path}")
         doc = json.loads(stream.read(length))
-        if pin:
-            if hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]:
+        if pin or freight_hash:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != (
+                freight_hash or pin["sha256"]
+            ):
                 raise ValueError(f"Asset pin mismatch: {path}")
             length, chunk = struct.unpack("<I4s", stream.read(8))
             if chunk != b"BIN\0":
                 raise ValueError(f"No geometry buffer: {path}")
             measured, contact = measure(
-                doc, stream.read(length), pin.get("frame") == "face"
+                doc, stream.read(length), bool(pin and pin.get("frame") == "face")
             )
             # Runtime manifests round bounds to four decimal places.
-            if any(
+            if pin and any(
                 abs(round(a, 4) - b) > EPS
                 for actual, expected in zip(measured, pin["boundsM"])
                 for a, b in zip(actual, expected)
@@ -89,8 +92,8 @@ def geometry(path, pin=None):
             }
         ),
     )
-    if pin:
-        if triangles != pin["triangles"]:
+    if pin or freight_hash:
+        if pin and triangles != pin["triangles"]:
             raise ValueError(f"Triangle count differs from pin: {path}")
         stats["bounds"] = measured
         stats["contact"] = contact
@@ -422,6 +425,8 @@ def include(path):
 
 
 def icon_path(path, crew):
+    if path.parent.as_posix() == FREIGHT:
+        return path.with_suffix(".png").as_posix()
     if path.parts[0] == "equipment":
         return f"equipment/icons/{path.stem}.png"
     if path.parent.as_posix() == CREW + "/items":
@@ -434,6 +439,23 @@ def icon_path(path, crew):
 
 def build():
     public = published()
+    # Read the same authored dimensions as the game. GLB bounds are audited
+    # independently so an oversized export cannot enlarge its own socket.
+    freight = json.loads(
+        subprocess.check_output(
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                "import { CARGO_CONTAINER_SPECS } from './packages/content/src/cargo-containers.ts';"
+                "console.log(JSON.stringify(CARGO_CONTAINER_SPECS))",
+            ],
+            cwd=ROOT,
+        )
+    )
+    hashes = json.loads((ROOT / "packages/render/src/freight-hashes.json").read_text())
+    assert {k for k, v in freight.items() if v["stackable"]} == set(hashes)
+    assert all(f"{FREIGHT}/{k}.glb" in public for k in hashes)
     crew = json.loads((RUNTIME / CREW / "crew-manifest.json").read_text())
     pieces = json.loads((RUNTIME / TEMPLATE / "manifest.json").read_text())["pieces"]
     kit = {f"{TEMPLATE}/{piece['file']}": piece["id"] for piece in pieces}
@@ -452,8 +474,20 @@ def build():
     for relative in sorted(filter(include, public)):
         path = Path(relative)
         pin = objects[path.stem] if relative.startswith(OBJECTS + "/") else None
-        stats = geometry(RUNTIME / path, pin)
-        if pin:
+        cargo = freight[path.stem] if path.parent.as_posix() == FREIGHT else None
+        stats = geometry(
+            RUNTIME / path, pin, freight_hash=hashes[path.stem] if cargo else None
+        )
+        if cargo:
+            w, d, h = (
+                cargo["footprintCellsX"],
+                cargo["footprintCellsY"],
+                cargo["heightM"],
+            )
+            envelope = [[-w / 2, -d / 2, 0], [w / 2, d / 2, h]]
+            stats["grid"] = grid("interior", [w, d], envelope, stats)
+            stats["grid"]["mount"] = "floor"
+        elif pin:
             size = sockets[path.stem]
             if size != pin["sizeTexels"]:
                 raise ValueError(f"Room socket mismatch: {path.stem}")
@@ -462,7 +496,16 @@ def build():
             stats["grid"] = grid("interior", [w, d], envelope, stats)
         if not stats["triangles"]:
             continue
-        group, category, name = classify(path, crew)
+        if cargo:
+            group = "Interiors"
+            category = (
+                "Sealed tanks"
+                if cargo["freightKind"] == "sealed-fluid"
+                else "Dry freight"
+            )
+            name = cargo["displayName"]
+        else:
+            group, category, name = classify(path, crew)
         row = dict(
             id=kit.get(relative, relative[:-4]),
             name=name,
@@ -520,9 +563,18 @@ def read_catalogue(page):
 
 def existing_ids(rows):
     pins = json.loads(
-        (OUT.parent.parent / "shipyard/prefab/orbital-kit.json").read_text()
+        (ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text()
     )
-    return {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+    ids = {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+    # The proposal calls a 0.5 m cube a half crate. The game calls it a
+    # quarter crate by floor area. Keep taller pallet designs as proposals.
+    aliases = {
+        "cargo-crate-quarter": "grid.half-crate",
+        "cargo-crate-small": "grid.standard-crate",
+        "cargo-crate-medium": "grid.double-crate",
+        "cargo-tank-small": "grid.fluid-crate",
+    }
+    return ids | {alias for key, alias in aliases.items() if f"{FREIGHT}/{key}" in ids}
 
 
 def requirements(rows):

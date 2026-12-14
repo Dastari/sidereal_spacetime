@@ -1,3 +1,5 @@
+import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
+import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -5,17 +7,29 @@ import type { InventoryState } from "./inventory";
 import {
   type InventoryDefinition,
   characterEquipmentFromInventory,
-} from "../../content/src/inventory";
+} from "@sidereal/content/inventory";
+import { drawResourceMeter } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
 
-import { CHARACTER_PREVIEW, STAT_GROUPS, itemRarity } from "./character-data";
+import { itemRarity } from "./character-data";
 import {
   drawItemFrame,
   ITEM_RARITY_PALETTES,
   type ItemRarity,
 } from "./item-frame";
-import { drawHudIcon, type HudIconKind } from "./hud-icons";
+import { drawHudIcon } from "./hud-icons";
+import { drawAppearanceIcon } from "./appearance-icons";
+import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
+import { drawCountTabs } from "./inventory-controls";
+import { evaMeters, type EvaReserves } from "./eva-reserves";
+import {
+  evaSuitCheck,
+  EVA_SUIT_REQUIRED,
+  EVA_SUIT_NAMES,
+  isMaglockBoots,
+} from "@sidereal/content/crew-wardrobe";
+import { evaExposureKind } from "@sidereal/sim/eva-suit";
 import type { createCharacterPreview } from "@sidereal/render/character-preview";
 
 export type CharacterCosmetics = {
@@ -28,78 +42,40 @@ export type CharacterCosmetics = {
   change?: (patch: CrewAppearance) => void;
   onRegisterRelease?: (release: () => void) => void;
 };
-/** Live authoritative health (own_character_vitals); other rows stay visual-study preview. */
 export type LiveHealth = { health: number; maxHealth: number };
-export function drawVitalBars(
-  ui: CanvasUI,
-  r: Rect,
-  compact = false,
-  live?: LiveHealth,
-) {
-  const rows = vitalRows(live),
-    row = compact ? 25 : 40;
-  rows.forEach((v, i) => {
-    const y = r.y + i * row;
-    // Rows without an authoritative source are drawn dimmed so a placeholder
-    // number never reads as a live value.
-    ui.ctx.save();
-    if (!v.live) ui.ctx.globalAlpha *= 0.42;
-    drawHudIcon(
-      ui,
-      { x: r.x, y, w: compact ? 19 : 23, h: compact ? 19 : 23 },
-      v.icon,
-      { color: v.color, glow: true },
-    );
-    ui.text(v.label, r.x + 29, y, compact ? 10 : 12, palette.muted);
-    ui.text(
-      `${v.current} / ${v.max}`,
-      r.x + r.w - 69,
-      y,
-      compact ? 10 : 12,
-      palette.text,
-      69,
-    );
-    const b = {
-      x: r.x + 29,
-      y: y + (compact ? 15 : 22),
-      w: r.w - 31,
-      h: compact ? 5 : 9,
-    };
-    const c = ui.ctx;
-    c.save();
-    c.fillStyle = "#030b19";
-    c.fillRect(b.x, b.y, b.w, b.h);
-    c.strokeStyle = "#346487";
-    c.lineWidth = 1;
-    c.strokeRect(b.x - 0.5, b.y - 0.5, b.w + 1, b.h + 1);
-    c.shadowColor = v.color;
-    c.shadowBlur = 8;
-    c.fillStyle = v.color;
-    c.fillRect(
-      b.x + 1,
-      b.y + 1,
-      ((b.w - 2) * v.current) / v.max,
-      Math.max(2, b.h - 2),
-    );
-    c.fillStyle = "#ffffff66";
-    c.fillRect(b.x + 1, b.y + 1, ((b.w - 2) * v.current) / v.max, 1);
-    c.restore();
-    ui.ctx.restore();
-  });
+export type CrewStatus = {
+  connected: boolean;
+  health?: LiveHealth;
+  location: string;
+  suit?: {
+    reserves: EvaReserves;
+    helmetSealed: boolean;
+    sealIntegrity: number;
+    maglockActive: boolean;
+    maglockRequested: boolean;
+  };
+  openSuit?: () => void;
+};
+
+export function protectionReport(state: InventoryState, status?: CrewStatus) {
+  const worn = state.items
+    .filter((i) => i.equipmentSlot)
+    .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
+  const check = evaSuitCheck(worn);
+  const boots = worn.some((i) => i.slot === "boots" && isMaglockBoots(i.id));
+  const suit = status?.connected ? status.suit : undefined;
+  const exposure =
+    suit &&
+    evaExposureKind({
+      suitReady: check.ready,
+      helmetSealed: suit.helmetSealed,
+      sealIntegrity: suit.sealIntegrity,
+      oxygenLitres: suit.reserves.oxygenLitres.current,
+      powerJ: suit.reserves.batteryKJ.current * 1000,
+    });
+  return { ...check, suit, boots, exposure };
 }
-/** The vitals rows with their source: only health is authoritative today. */
-export function vitalRows(live?: LiveHealth) {
-  return CHARACTER_PREVIEW.vitals.map((v) =>
-    live && v.label === "Health"
-      ? {
-          ...v,
-          current: Math.max(0, Math.ceil(live.health)),
-          max: live.maxHealth,
-          live: true,
-        }
-      : { ...v, live: false },
-  );
-}
+
 function section(ui: CanvasUI, r: Rect, title: string) {
   const panelCount = ui.panels.length;
   ui.panel(r);
@@ -133,35 +109,33 @@ export function previewNeedsReload(reason: unknown) {
     String((reason as Error)?.message ?? reason),
   );
 }
+const gearTypes = [
+  { label: "All", glyph: "grid" },
+  { label: "Hand", glyph: "gear" },
+  { label: "Outfit", glyph: "shield" },
+  { label: "Packs", glyph: "cargo" },
+] as const;
+type GearType = (typeof gearTypes)[number]["label"];
+function gearType(slot: EquipmentSlot | undefined): GearType {
+  return slot === "hand" ? "Hand" : slot === "back" ? "Packs" : "Outfit";
+}
+
 export function createCharacterSheet(
   ui: CanvasUI,
   options: {
     cosmetics?: CharacterCosmetics;
-    icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
+    icon: (
+      ui: CanvasUI,
+      d: InventoryDefinition,
+      r: Rect,
+      paint?: CrewAppearance,
+    ) => void;
     equipment: (slot: EquipmentSlot) => void;
+    equip?: (id: string, revision: string) => void;
+    onPageChange?: () => void;
     equipmentHit?: (slot: EquipmentSlot, box: Rect) => void;
   },
 ) {
-  // An outfit proof PNG cannot represent this actor's body, cosmetics or gear.
-  const placeholder = (r: Rect, failed = false) => {
-    ui.text(
-      failed ? "Character preview unavailable" : "Loading character…",
-      r.x + 8,
-      r.y + r.h / 2,
-      12,
-      palette.muted,
-      r.w - 16,
-    );
-    if (failed && staleClient)
-      ui.text(
-        "The game was updated. Reload to restore it.",
-        r.x + 8,
-        r.y + r.h / 2 + 18,
-        11,
-        palette.gold,
-        r.w - 16,
-      );
-  };
   let preview: ReturnType<typeof createCharacterPreview> | undefined;
   let loading = false,
     disposed = false,
@@ -170,9 +144,16 @@ export function createCharacterSheet(
     retryAt = 0,
     reportedError = "",
     rotation = -0.3,
-    statsTab = "Overview",
+    filter: EquipmentSlot | undefined,
+    category: GearType = "All",
+    gearPage = 0,
     page = "Equipment",
     previewGeneration = 0;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const cancelDeadline = () => {
+    clearTimeout(deadline);
+    deadline = undefined;
+  };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let viewport: Rect | undefined;
   const cancelIdleInvalidation = () => {
@@ -194,6 +175,7 @@ export function createCharacterSheet(
     );
   };
   const releasePreview = () => {
+    cancelDeadline();
     cancelIdleInvalidation();
     if (!preview && !loading) return;
     previewGeneration++;
@@ -202,6 +184,13 @@ export function createCharacterSheet(
     const current = preview;
     preview = undefined;
     current?.dispose();
+  };
+  const failPreview = (reason: unknown) => {
+    releasePreview();
+    previewFailed = true;
+    staleClient = previewNeedsReload(reason);
+    retryAt = performance.now() + 5000;
+    ui.invalidate();
   };
   options.cosmetics?.onRegisterRelease?.(releasePreview);
   if (typeof document !== "undefined")
@@ -218,6 +207,7 @@ export function createCharacterSheet(
         const created = createCharacterPreview({
           width: 360,
           height: 540,
+          loadout: true,
           onInvalidate: () => {
             if (!disposed && generation === previewGeneration) ui.invalidate();
           },
@@ -243,65 +233,179 @@ export function createCharacterSheet(
       .catch((reason: unknown) => {
         if (disposed || generation !== previewGeneration) return;
         console.warn("Character preview could not load:", reason);
-        loading = false;
-        previewFailed = true;
-        staleClient = previewNeedsReload(reason);
-        retryAt = performance.now() + 5000;
-        ui.invalidate();
+        failPreview(reason);
       });
   };
-  function identity(r: Rect, name: string, state: InventoryState) {
-    section(ui, { ...r, h: 142 }, "CREW MEMBER");
-    ui.text(name, r.x + 12, r.y + 39, 25, palette.text, r.w - 24);
+  function navigate(
+    next: string,
+    slot?: EquipmentSlot,
+    type: GearType = "All",
+  ) {
+    category = type;
+    gearPage = 0;
+    page = next;
+    filter = slot;
+    options.onPageChange?.();
+    ui.invalidate();
+  }
+  function vitals(
+    r: Rect,
+    name: string,
+    state: InventoryState,
+    status?: CrewStatus,
+  ) {
+    const { suit, boots, missing, exposure } = protectionReport(state, status);
+    const live = status?.connected;
+    const title =
+      exposure === "none"
+        ? "Vacuum protection active"
+        : exposure === "hypoxia"
+          ? "Life support offline"
+          : !suit
+            ? "Suit readings unavailable"
+            : "No vacuum protection";
+    const color =
+      exposure === "none"
+        ? palette.green
+        : exposure === "hypoxia"
+          ? palette.red
+          : palette.gold;
+    const { x, y, w } = r;
+    section(ui, { ...r, h: 143 }, name);
     ui.text(
-      "Explorer · Human Federation",
-      r.x + 12,
-      r.y + 72,
-      11,
+      live ? status.location : "Disconnected",
+      x + 12,
+      y + 37,
+      14,
       palette.blue,
-      r.w - 24,
+      w - 24,
     );
-    ui.text("LEVEL 12", r.x + 12, r.y + 94, 13, palette.blue);
-    ui.text("3,450 / 6,000 XP", r.x + r.w - 105, r.y + 96, 10, palette.muted);
-    ui.bar(
-      { x: r.x + 12, y: r.y + 116, w: r.w - 24, h: 9 },
-      3450 / 6000,
-      "#9f64ff",
+    const [health, ...resources] = evaMeters(
+      suit?.reserves,
+      live ? status.health : undefined,
     );
-    const v = { x: r.x, y: r.y + 152, w: r.w, h: 199 };
-    section(ui, v, "CORE STATS");
-    drawVitalBars(ui, { x: v.x + 10, y: v.y + 38, w: v.w - 20, h: 160 });
-    const a = { x: r.x, y: r.y + 361, w: r.w, h: 167 };
-    section(ui, a, "ATTRIBUTES");
-    CHARACTER_PREVIEW.attributes.forEach(([label, value], i) => {
-      const y = a.y + 38 + i * 24;
-      drawHudIcon(
-        ui,
-        { x: a.x + 10, y, w: 17, h: 17 },
-        (["cargo", "stamina", "scan", "heart", "gear"] as HudIconKind[])[i],
-        { color: palette.blue },
+    drawResourceMeter(ui, { x: x + 12, y: y + 61, w: w - 24, h: 36 }, health);
+    drawResourceMeter(
+      ui,
+      { x: x + 12, y: y + 101, w: w - 24, h: 36 },
+      {
+        label: "Carried · kg",
+        icon: "cargo",
+        color: palette.blue,
+        current: live ? Number(state.carriedMassKg.toFixed(1)) : undefined,
+        max: live ? state.carryLimitKg : undefined,
+      },
+    );
+    section(ui, { ...r, y: y + 152, h: 336 }, "EVA SUIT");
+    drawHudIcon(ui, { x: x + 11, y: y + 190, w: 22, h: 22 }, "shield", {
+      color,
+      glow: true,
+    });
+    ui.text(title, x + 42, y + 192, 16, color, w - 52);
+    const cw = (w - 32) / 3;
+    EVA_SUIT_REQUIRED.forEach((part, i) => {
+      const ok = live && !missing.includes(part);
+      const left = x + 12 + i * (cw + 4);
+      ui.ctx.fillStyle = ok ? "#114438" : "#182e4a";
+      ui.ctx.fillRect(left, y + 222, cw, 44);
+      ui.text(
+        EVA_SUIT_NAMES[part].toUpperCase(),
+        left + 6,
+        y + 228,
+        w > 360 ? 12 : 10,
+        palette.text,
+        cw - 12,
       );
-      ui.text(label, a.x + 35, y + 1, 12, palette.muted);
-      ui.text(String(value), a.x + a.w - 32, y + 1, 13, palette.text);
+      ui.text(
+        !live ? "Unknown" : ok ? "Equipped" : "Missing",
+        left + 6,
+        y + 245,
+        12,
+        ok ? palette.green : palette.gold,
+        cw - 12,
+      );
     });
     ui.text(
-      `${state.carriedMassKg.toFixed(1)} / ${state.carryLimitKg} kg carried`,
-      r.x + 8,
-      r.y + 530,
+      !suit
+        ? "Helmet seal unknown"
+        : missing.includes("helmet")
+          ? "No helmet"
+          : (suit.helmetSealed ? "Sealed" : "Open") +
+            " · " +
+            Math.round(100 * suit.sealIntegrity) +
+            "% integrity",
+      x + 12,
+      y + 277,
+      12,
+      palette.text,
+      w - 24,
+    );
+    ui.text(
+      !suit
+        ? "Mag boots unknown"
+        : !boots
+          ? "Mag boots optional"
+          : suit.maglockActive
+            ? "Mag boots engaged"
+            : suit.maglockRequested
+              ? "Mag boots armed"
+              : "Mag boots off",
+      x + 12,
+      y + 295,
       12,
       palette.muted,
-      r.w - 16,
+      w - 24,
     );
+    ui.text(
+      missing.length ? "Stored reserves · suit incomplete" : "Suit reserves",
+      x + 12,
+      y + 315,
+      12,
+      palette.blue,
+      w - 24,
+    );
+    resources.forEach((v, i) =>
+      drawResourceMeter(
+        ui,
+        { x: x + 12, y: y + 339 + i * 35, w: w - 24, h: 35 },
+        v,
+      ),
+    );
+    const bw = (w - 32) / 2;
+    ui.button(
+      "character-find-gear",
+      "Find gear",
+      { x: x + 12, y: y + 448, w: bw, h: 31 },
+      () => navigate("Gear"),
+    );
+    ui.button(
+      "character-suit",
+      "Suit controls",
+      { x: x + 20 + bw, y: y + 448, w: bw, h: 31 },
+      () => status?.openSuit?.(),
+      { disabled: !live || !status.openSuit, variant: "primary" },
+    );
+    return 496;
   }
-  function equipment(r: Rect, state: InventoryState, pending: boolean) {
-    section(ui, { ...r, h: 490 }, "EQUIPMENT");
+  const drawPaint = createGearPaintControls("character-paint");
+  function equipment(
+    r: Rect,
+    state: InventoryState,
+    pending: boolean,
+    name: string,
+  ) {
+    const painting = page === "Paint";
+    const body = { x: r.x + 10, y: r.y + 36, w: r.w - 20, h: 444 };
+    section(ui, { ...r, h: 490 }, painting ? "Suit paint" : name);
     const cardW = Math.min(59, Math.max(40, Math.floor(r.w * 0.245)));
-    const view = {
-      x: r.x + cardW + 4,
-      y: r.y + 36,
-      w: r.w - 2 * cardW - 8,
-      h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
-    };
+    const view = painting
+      ? paintViewport(body)
+      : {
+          x: r.x + cardW + 12,
+          y: r.y + 36,
+          w: r.w - 2 * cardW - 24,
+          h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
+        };
     const visible =
       !viewport ||
       (view.y + view.h > viewport.y && view.y < viewport.y + viewport.h);
@@ -309,62 +413,122 @@ export function createCharacterSheet(
     const preset = options.cosmetics?.selected() ?? "crew";
     const held = state.items.find((i) => i.equipmentSlot === "hand");
     const heldDef = itemDefinitionOf(held);
+    const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
     if (preview && visible) {
-      const now = performance.now() / 1000;
-      const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
-      preview.resize(Math.round(view.w * 1.5), Math.round(view.h * 1.5));
-      preview.setAppearance(preset, {
-        ...options.cosmetics?.appearance?.(),
-        equippedComponents: characterEquipmentFromInventory(state.items),
-        weapon: heldDef?.pose ?? "none",
-        backpack: state.items.some((i) => i.equipmentSlot === "back"),
-        backpackStyle: "utility",
-        equipmentAsset: heldDef?.assetId,
-        equipmentItem: heldDef?.crewItemId,
-      });
-      if (preview.render(now, reducedMotion)) cancelIdleInvalidation();
-      if (preview.presentationStatus === "ready")
-        ui.ctx.drawImage(preview.canvas, view.x, view.y, view.w, view.h);
-      else placeholder(view, preview.presentationStatus === "error");
-      if (
-        preview.presentationStatus === "error" &&
-        preview.error &&
-        preview.error !== reportedError
-      ) {
-        reportedError = preview.error;
-        console.warn("Character preview failed:", preview.error);
-      }
-      if (preview.presentationStatus === "error") {
-        cancelIdleInvalidation();
-      } else if (preview.needsRender) {
-        cancelIdleInvalidation();
-        ui.invalidate();
-      } else if (!reducedMotion && preview.presentationStatus === "ready") {
-        scheduleIdleInvalidation(
-          preview.nextRenderDelayMs?.(now) ?? Math.ceil(1000 / 30),
+      try {
+        const now = performance.now() / 1000;
+        const surface = crewViewport(view);
+        preview.resize(
+          Math.round(surface.w * 1.5),
+          Math.round(surface.h * 1.5),
         );
-      } else {
-        cancelIdleInvalidation();
+        preview.setAppearance(preset, {
+          ...options.cosmetics?.appearance?.(),
+          civilianBase: true,
+          equippedComponents: characterEquipmentFromInventory(state.items),
+          weapon: heldDef?.pose ?? "none",
+          backpack: state.items.some((i) => i.equipmentSlot === "back"),
+          backpackStyle: "utility",
+          equipmentAsset: heldDef?.assetId,
+          equipmentItem: heldDef?.crewItemId,
+        });
+        if (preview.render(now, reducedMotion)) cancelIdleInvalidation();
+        if (
+          preview.presentationStatus === "error" &&
+          preview.error &&
+          preview.error !== reportedError
+        ) {
+          reportedError = preview.error;
+          console.warn("Character preview failed:", preview.error);
+        }
+        if (preview.presentationStatus === "error") {
+          cancelIdleInvalidation();
+        } else if (preview.needsRender) {
+          cancelIdleInvalidation();
+          ui.invalidate();
+        } else if (!reducedMotion && preview.presentationStatus === "ready") {
+          scheduleIdleInvalidation(
+            preview.nextRenderDelayMs?.(now) ?? Math.ceil(1000 / 30),
+          );
+        } else {
+          cancelIdleInvalidation();
+        }
+      } catch (reason) {
+        failPreview(reason);
       }
     } else {
       cancelIdleInvalidation();
-      placeholder(view, previewFailed);
     }
-    ui.drag("character-rotate", "Rotate character preview", view, (dx) => {
-      cancelIdleInvalidation();
-      rotation += dx * 0.015;
-      preview?.setRotation(rotation);
-      ui.invalidate();
-    });
+    const status = visible
+      ? drawCrewPreview(
+          ui,
+          view,
+          crewSource(
+            preview?.canvas,
+            preview?.presentationStatus,
+            previewFailed,
+          ),
+          reducedMotion,
+        )
+      : "empty";
+    if (status !== "pending") cancelDeadline();
+    else if (deadline === undefined && (loading || preview)) {
+      const generation = previewGeneration;
+      deadline = setTimeout(() => {
+        deadline = undefined;
+        if (
+          !disposed &&
+          generation === previewGeneration &&
+          preview?.presentationStatus !== "ready"
+        )
+          failPreview(new Error("Character preview timed out"));
+      }, 30000);
+    }
+    if (status === "error") {
+      const w = Math.min(140, view.w - 6);
+      if (staleClient)
+        ui.text(
+          "Reload to restore preview",
+          view.x + 4,
+          view.y + view.h - 30,
+          11,
+          palette.gold,
+          view.w - 8,
+        );
+      else
+        ui.button(
+          "character-retry",
+          "Retry preview",
+          { x: view.x + (view.w - w) / 2, y: view.y + view.h - 38, w, h: 32 },
+          () => {
+            releasePreview();
+            previewFailed = false;
+            ensurePreview();
+            ui.invalidate();
+          },
+        );
+    }
+    if (status === "ready")
+      ui.drag(
+        "character-rotate",
+        "Rotate character preview",
+        crewViewport(view),
+        (dx) => {
+          cancelIdleInvalidation();
+          rotation += dx * 0.015;
+          preview?.setRotation(rotation);
+          ui.invalidate();
+        },
+      );
     const slots: [string, ItemRarity, EquipmentSlot][] = [
       ["Helmet", "epic", "helmet"],
       ["Shoulders", "rare", "shoulders"],
-      ["Primary weapon", "legendary", "hand"],
+      ["Hand", "legendary", "hand"],
       ["Gloves", "rare", "gloves"],
       ["Legs", "rare", "legs"],
       ["Uniform", "uncommon", "uniform"],
       ["Visor", "rare", "visor"],
-      ["Chest armor", "uncommon", "chest"],
+      ["Chest", "uncommon", "chest"],
       ["Backpack", "rare", "back"],
       ["Belt", "common", "belt"],
       ["Boots", "uncommon", "boots"],
@@ -372,64 +536,93 @@ export function createCharacterSheet(
     // Two columns of cards in the same 395 px band (six rows since the uniform slot).
     const rows = Math.ceil(slots.length / 2),
       step = Math.min(79, Math.floor(395 / rows));
-    slots.forEach(([label, rarity, slot], i) => {
-      const col = i < rows ? 0 : 1,
-        row = i % rows;
-      const box = {
-        x: col ? r.x + r.w - cardW - 8 : r.x + 8,
-        y: r.y + 36 + row * step,
-        w: cardW,
-        h: cardW,
-      };
-      const item = slot
-        ? state.items.find((it) => it.equipmentSlot === slot)
-        : undefined;
-      const d = itemDefinitionOf(item);
-      const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
-      drawItemFrame(ui, box, {
-        rarity: d ? itemRarity(d.id) : rarity,
-        hovered: ui.hover === id,
-        focused: ui.focus === id,
-        empty: !!slot && !item,
+    if (painting && options.cosmetics?.change)
+      drawPaint(
+        ui,
+        body,
+        options.cosmetics.appearance?.() ?? {},
+        options.cosmetics.change,
+        pending,
+      );
+    else
+      slots.forEach(([label, rarity, slot], i) => {
+        const col = i < rows ? 0 : 1,
+          row = i % rows;
+        const box = {
+          x: col ? r.x + r.w - cardW - 8 : r.x + 8,
+          y: r.y + 36 + row * step,
+          w: cardW,
+          h: cardW,
+        };
+        const item = slot
+          ? state.items.find((it) => it.equipmentSlot === slot)
+          : undefined;
+        const d = itemDefinitionOf(item);
+        const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
+        drawItemFrame(ui, box, {
+          rarity: d ? itemRarity(d.id) : rarity,
+          hovered: ui.hover === id,
+          focused: ui.focus === id,
+          empty: !!slot && !item,
+        });
+        if (slot)
+          ui.hits.push({
+            id,
+            rect: box,
+            label: `${slot}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
+            disabled: pending,
+            action: () =>
+              item ? options.equipment(slot) : navigate("Gear", slot),
+          });
+        options.equipmentHit?.(slot, box);
+        const showLabel = box.w >= 50;
+        const glyph = {
+          x: box.x + 4,
+          y: box.y + 3,
+          w: box.w - 8,
+          h: box.h - (showLabel ? 19 : 6),
+        };
+        if (d) {
+          ui.ctx.save();
+          ui.ctx.fillStyle = palette.blue;
+          ui.ctx.globalAlpha *= 0.1;
+          ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
+          ui.ctx.restore();
+          options.icon(ui, d, glyph, options.cosmetics?.appearance?.());
+        } else {
+          ui.ctx.save();
+          ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;
+          if (slot === "hand") drawHudIcon(ui, glyph, "gear");
+          else drawAppearanceIcon(ui, glyph, slot);
+          ui.ctx.restore();
+        }
+        if (showLabel)
+          ui.text(
+            label,
+            box.x + 4,
+            box.y + box.h - 15,
+            10,
+            d ? palette.blue : palette.muted,
+            box.w - 8,
+          );
       });
-      if (slot)
-        ui.hits.push({
-          id,
-          rect: box,
-          label: `${slot}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
-          disabled: pending,
-          action: () => options.equipment(slot),
-        });
-      options.equipmentHit?.(slot, box);
-      if (d)
-        options.icon(ui, d, {
-          x: box.x + 7,
-          y: box.y + 7,
-          w: box.w - 14,
-          h: box.h - 14,
-        });
-      else
-        ui.text(
-          label,
-          box.x + 7,
-          box.y + box.h - 19,
-          10,
-          palette.muted,
-          box.w - 14,
-        );
-    });
-    ui.text(
-      "Drag to rotate",
-      r.x + cardW + 3,
-      view.y + view.h + 9,
-      10,
-      palette.blue,
-      r.w - 2 * cardW,
-    );
+    if (status !== "ready") return;
     const compactPreview = view.h < 383;
-    const controlsY = compactPreview ? view.y + view.h + 26 : r.y + 450;
+    const controlsY = painting
+      ? view.y + view.h + 5
+      : compactPreview
+        ? view.y + view.h + 26
+        : r.y + 450;
     const controlsX = compactPreview ? view.x + 8 : r.x + 12;
     const controlsWidth = compactPreview ? view.w - 16 : r.w - 24;
+    ui.text(
+      "Drag to rotate",
+      controlsX + 38,
+      controlsY + 7,
+      12,
+      palette.blue,
+      controlsWidth - 76,
+    );
     ui.button(
       "character-turn-left",
       "‹",
@@ -453,138 +646,120 @@ export function createCharacterSheet(
       },
     );
   }
-  function statistics(r: Rect) {
-    section(ui, { ...r, h: 528 }, "STATS & DETAILS");
-    const tabs = ["Overview", "Combat", "Explore", "Crafting", "Resists"];
-    const tw = (r.w - 22) / 5;
-    tabs.forEach((tab, i) => {
-      const b = { x: r.x + 10 + i * tw, y: r.y + 37, w: tw - 3, h: 25 };
-      ui.button(
-        "character-stat-" + tab,
-        "",
-        b,
-        () => {
-          statsTab = tab;
-          ui.invalidate();
-        },
-        { selected: statsTab === tab },
-      );
-      ui.hits[ui.hits.length - 1].label = "Character statistics: " + tab;
-      ui.text(
-        tab,
-        b.x + 5,
-        b.y + 6,
-        10,
-        statsTab === tab ? palette.text : palette.muted,
-        b.w - 10,
-      );
-    });
-    const top = r.y + 74;
-    const groups =
-      statsTab === "Overview"
-        ? STAT_GROUPS
-        : statsTab === "Combat"
-          ? [STAT_GROUPS[1], STAT_GROUPS[0]]
-          : statsTab === "Explore"
-            ? [STAT_GROUPS[2]]
-            : statsTab === "Crafting"
-              ? [
-                  {
-                    name: "Workshop",
-                    rows: [
-                      ["Fabrication speed", "+20%", "gear"],
-                      ["Material efficiency", "+12%", "cargo"],
-                      ["Repair speed", "+40%", "repair"],
-                      ["Salvage recovery", "+18%", "scan"],
-                      ["Research speed", "+15%", "emp"],
-                      ["Blueprint quality", "Rare", "gear"],
-                      ["Tech affinity", "14", "bolt"],
-                    ],
-                  },
-                ]
-              : [];
-    const gw =
-      (r.w - 20 - 6 * (groups.length - 1)) / Math.max(1, groups.length);
-    groups.forEach((group, col) => {
-      const box = { x: r.x + 10 + col * (gw + 6), y: top, w: gw, h: 251 };
-      section(ui, box, group.name.toUpperCase());
-      group.rows.forEach(([label, value, kind], i) => {
-        const y = box.y + 37 + i * 30;
-        const clr =
-          kind === "heart"
-            ? "#ff5279"
-            : kind === "bolt"
-              ? "#ffe56b"
-              : kind === "emp"
-                ? "#c67aff"
-                : palette.blue;
-        drawHudIcon(
-          ui,
-          { x: box.x + 6, y, w: 18, h: 18 },
-          kind as HudIconKind,
-          { color: clr },
-        );
-        if (gw >= 155) {
-          ui.ctx.font = "500 11px Barlow, sans-serif";
-          const valueWidth = ui.ctx.measureText(value).width;
-          ui.text(
-            label,
-            box.x + 29,
-            y + 2,
-            10,
-            palette.muted,
-            gw - 38 - Math.max(40, valueWidth),
+  function choices(r: Rect, state: InventoryState, disabled: boolean) {
+    const candidates = availableGear(state, filter);
+    const rows =
+      category === "All"
+        ? candidates
+        : candidates.filter(
+            (row) => gearType(row.definition.equipSlot) === category,
           );
-          ui.text(value, box.x + gw - 9 - valueWidth, y + 2, 11, palette.text);
-        } else {
-          ui.text(
-            label === "Armor penetration" ? "Armor pen." : label,
-            box.x + 29,
-            y + 1,
-            10,
-            palette.muted,
-            gw - 35,
-          );
-          ui.text(value, box.x + 29, y + 14, 10, palette.text, gw - 35);
-        }
-        ui.ctx.fillStyle = "#2676a833";
-        ui.ctx.fillRect(box.x + 6, y + 26, gw - 12, 1);
-      });
-    });
-    const ry = groups.length ? top + 264 : top;
-    ui.text("RESISTANCES", r.x + 12, ry, 14, palette.blue);
-    const cols = r.w > 450 ? 6 : 3,
-      cw = (r.w - 24 - 5 * (cols - 1)) / cols;
-    CHARACTER_PREVIEW.resistances.forEach((v, i) => {
-      const b = {
-        x: r.x + 12 + (i % cols) * (cw + 5),
-        y: ry + 24 + Math.floor(i / cols) * 69,
-        w: cw,
-        h: 63,
+    const revision = state.revision;
+    const h = viewport?.h ?? r.h - 40;
+    const titleH = filter ? 84 : 93;
+    // Render whole rows only. The floating window clips offscreen controls
+    // from keyboard traversal, so keep page navigation above the list.
+    const stride = gearRowHeight(r.w - 18) + 3;
+    const perPage = Math.max(1, Math.floor((h - titleH - 5) / stride));
+    const pages = Math.max(1, Math.ceil(rows.length / perPage));
+    gearPage = Math.min(gearPage, pages - 1);
+    const start = gearPage * perPage;
+    const shown = rows.slice(start, start + perPage);
+    // An equip acknowledgement or lost locker access can remove the active
+    // row. Keep the next Enter on navigation, never another equip action.
+    if (
+      ui.keyboard &&
+      !ui.modal &&
+      !disabled &&
+      ((ui.focus.startsWith("gear-equip-") &&
+        !shown.some((row) => "gear-equip-" + row.id === ui.focus)) ||
+        (ui.focus === "gear-clear" && !filter) ||
+        (filter && ui.focus.startsWith("equip-slot-")) ||
+        (ui.focus === "gear-next" && gearPage === pages - 1) ||
+        (ui.focus === "gear-prev" && gearPage === 0))
+    )
+      ui.focus = filter ? "gear-clear" : "gear-type-" + category;
+    const height = titleH + (shown.length ? shown.length * stride : 78);
+    const header = filter
+      ? filter.toUpperCase()
+      : r.w < 310
+        ? "GEAR"
+        : "AVAILABLE GEAR";
+    section(ui, { ...r, h: height }, header + " · " + rows.length);
+    if (pages > 1) {
+      const turn = (delta: number) => {
+        gearPage = Math.max(0, Math.min(pages - 1, gearPage + delta));
+        if (ui.keyboard && !disabled && options.equip)
+          ui.focus = "gear-equip-" + rows[gearPage * perPage].id;
+        ui.invalidate();
       };
-      drawItemFrame(ui, b, { rarity: "common" });
-      drawHudIcon(ui, { x: b.x + 8, y: b.y + 8, w: 21, h: 21 }, v.icon, {
-        color: v.color,
-        glow: true,
-      });
-      ui.text(v.label, b.x + 5, b.y + 35, 9, v.color, b.w - 10);
-      ui.text(v.value + "%", b.x + b.w - 31, b.y + 12, 12, palette.text);
-    });
-    if (statsTab === "Resists")
+      const x = r.x + r.w - 127;
+      ui.button(
+        "gear-prev",
+        "‹",
+        { x, y: r.y + 1, w: 29, h: 28 },
+        () => turn(-1),
+        { disabled: gearPage === 0, description: "Previous gear page" },
+      );
+      ui.text(
+        gearPage + 1 + " / " + pages,
+        x + 38,
+        r.y + 7,
+        14,
+        palette.text,
+        47,
+      );
+      ui.button(
+        "gear-next",
+        "›",
+        { x: x + 92, y: r.y + 1, w: 29, h: 28 },
+        () => turn(1),
+        { disabled: gearPage === pages - 1, description: "Next gear page" },
+      );
+    }
+    if (filter) {
+      ui.button(
+        "gear-clear",
+        "Show all gear",
+        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 35 },
+        () => navigate("Gear"),
+      );
+    } else {
+      const counts = { All: candidates.length, Hand: 0, Outfit: 0, Packs: 0 };
+      for (const row of candidates)
+        counts[gearType(row.definition.equipSlot)]++;
+      drawCountTabs(
+        ui,
+        "gear-type",
+        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 49 },
+        gearTypes.map((t) => ({ ...t, count: counts[t.label] })),
+        category,
+        (type) => navigate("Gear", undefined, type),
+      );
+    }
+    if (!rows.length)
       ui.paragraph(
-        "Environmental protection\nA balanced explorer loadout with additional resistance to electromagnetic interference.",
-        { x: r.x + 16, y: ry + 180, w: r.w - 32, h: 110 },
+        "No matching gear here. Open your inventory or walk closer to a locker.",
+        { x: r.x + 12, y: r.y + titleH, w: r.w - 24, h: 78 },
         14,
         palette.muted,
       );
-    ui.text(
-      "Preview statistics · mock values",
-      r.x + 10,
-      r.y + 530,
-      11,
-      palette.gold,
-      r.w - 20,
+    shown.forEach((row, i) =>
+      drawGearRow(
+        ui,
+        {
+          x: r.x + 9,
+          y: r.y + titleH + i * stride,
+          w: r.w - 18,
+          h: stride - 3,
+        },
+        row,
+        options.icon,
+        () => options.equip?.(row.id, revision),
+        disabled || !options.equip,
+      ),
     );
+    return height + 5;
   }
   return {
     draw(
@@ -593,6 +768,7 @@ export function createCharacterSheet(
       name: string,
       pending: boolean,
       visibleViewport?: Rect,
+      status?: CrewStatus,
     ) {
       viewport = visibleViewport
         ? {
@@ -601,38 +777,38 @@ export function createCharacterSheet(
             h: visibleViewport.h - 40,
           }
         : undefined;
-      ["Equipment", "Stats & details"].forEach((label, i) =>
+      const tabs = ["Equipment", "Suit & vitals", "Gear"];
+      if (options.cosmetics?.change) tabs.push("Paint");
+      const pitch = (r.w + 6) / tabs.length;
+      tabs.forEach((label, i) =>
         ui.button(
           "character-page-" + i,
-          label,
-          { x: r.x + i * 156, y: r.y, w: 148, h: 30 },
+          pitch < 111 ? (["Worn", "Vitals"][i] ?? label) : label,
+          { x: r.x + i * pitch, y: r.y, w: pitch - 6, h: 30 },
           () => {
-            page = label;
-            ui.invalidate();
+            navigate(label);
           },
           { selected: page === label },
         ),
       );
       const body = { ...r, y: r.y + 40 };
-      if (page === "Equipment") {
-        equipment({ ...body, h: 490 }, state, pending);
+      if (page === "Equipment" || page === "Paint") {
+        equipment(
+          { ...body, h: 490 },
+          state,
+          pending || (page === "Paint" && !status?.connected),
+          name,
+        );
         return 538;
       }
       cancelIdleInvalidation();
-      if (r.w >= 570) {
-        const left = Math.max(190, r.w * 0.34);
-        identity({ ...body, w: left, h: 558 }, name, state);
-        statistics({
-          ...body,
-          x: body.x + left + 12,
-          w: r.w - left - 12,
-          h: 558,
-        });
-        return 586;
-      }
-      identity({ ...body, h: 558 }, name, state);
-      statistics({ ...body, y: body.y + 570, h: 558 });
-      return 1156;
+      cancelDeadline();
+      return (
+        40 +
+        (page === "Gear"
+          ? choices(body, state, pending || !status?.connected)
+          : vitals(body, name, state, status))
+      );
     },
     dispose() {
       disposed = true;

@@ -486,7 +486,11 @@ export function createConstructionLighting(
   const addActor = (actors: AbstractMesh[]) => {
     for (const mesh of actors) {
       if (mesh.metadata?.glowOccluder === true) continue;
-      mesh.receiveShadows = true;
+      // Tiny hair strands alias into dark bands over the pixel face. Keep the
+      // face lit and casting while leaving shadow reception to the head shell.
+      mesh.receiveShadows = !/^crew\.face(?:\.\d+)?$/.test(
+        mesh.material?.name ?? "",
+      );
       shadow.addShadowCaster(mesh);
     }
   };

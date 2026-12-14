@@ -15,7 +15,7 @@ vi.mock("./traversal-smoke", () => ({
     if (!ready()) throw Error("READINESS_NOT_OBSERVED");
   },
 }));
-import { acquireNativePilot } from "./native-starter-smoke";
+import { acquireNativePilot, walkNative } from "./native-starter-smoke";
 
 function fixture() {
   const flight = {
@@ -48,7 +48,63 @@ beforeEach(() => {
   probe.firstReady = false;
   probe.waitCalls = 0;
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function darkDeck(blocked = false, ackMs = 10) {
+  // Wren's last leg from life support to the helm. Model one unpowered
+  // 50 ms simulation tick observed per 60 ms poll plus acknowledgement.
+  const actor = { localX: 0.925, localY: -3.075 };
+  const setIntent = vi.fn(async ({ dx, dy }: { dx: number; dy: number }) => {
+    if (blocked) return;
+    actor.localX += dx * 0.625 * 0.05;
+    actor.localY += dy * 0.625 * 0.05;
+    await new Promise((resolve) => setTimeout(resolve, ackMs));
+  });
+  const connection = {
+    db: { ownCharacters: { iter: () => [actor] } },
+    reducers: { setIntent },
+  } as unknown as DbConnection;
+  return { actor, connection, setIntent };
+}
+
+test.each([10, 30])(
+  "unpowered helm walk reaches the target with %i ms acknowledgements",
+  async (ackMs) => {
+    vi.useFakeTimers();
+    const { actor, connection, setIntent } = darkDeck(false, ackMs);
+    const walk = walkNative(connection, 0, 2.625);
+    await vi.advanceTimersByTimeAsync(15000);
+    // With delayed acknowledgements, the actor must still be making progress
+    // past the stall deadline. A responsive connection may already have arrived.
+    if (ackMs === 30) {
+      const remaining = Math.hypot(actor.localX, 2.625 - actor.localY);
+      expect(remaining).toBeGreaterThan(0.07);
+      expect(remaining).toBeLessThan(Math.hypot(0.925, 2.625 + 3.075));
+    }
+    await vi.runAllTimersAsync();
+    await walk;
+    expect(Math.hypot(actor.localX, 2.625 - actor.localY)).toBeLessThan(0.07);
+    expect(setIntent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dx: 0, dy: 0 }),
+    );
+  },
+);
+
+test("a blocked walk still fails and clears input after 15 seconds", async () => {
+  vi.useFakeTimers();
+  const { connection, setIntent } = darkDeck(true);
+  const rejected = expect(walkNative(connection, 0, 2.625)).rejects.toThrow(
+    "Native walk blocked",
+  );
+  await vi.advanceTimersByTimeAsync(15000);
+  await rejected;
+  expect(setIntent).toHaveBeenLastCalledWith(
+    expect.objectContaining({ dx: 0, dy: 0 }),
+  );
+});
 
 test("new server-filtered powered tick dispatches once despite tick-floor wallclock age", async () => {
   const f = fixture();

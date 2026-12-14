@@ -3,7 +3,15 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Layer } from "@babylonjs/core/Layers/layer";
 import type { Scene } from "@babylonjs/core/scene";
 import { contains, type Rect } from "./layout";
+import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
+import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
+import {
+  formatGlassAriaLabel,
+  type GlassA11yMeta,
+  type GlassInputModality,
+} from "./glass-focus";
+import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -35,22 +43,41 @@ export type PointerAction = {
   button: number;
   shiftKey: boolean;
 };
+type Confirmation = { title: string; message: string; accept: string };
+/** A whole grid is one Tab stop. Its spatial order includes offscreen cells. */
+export interface GridNavigation {
+  enter: (backward: boolean) => void;
+  key: (code: string) => boolean;
+  hint: string;
+}
 type Hit = {
+  grid?: GridNavigation;
+  skipTab?: boolean;
+  a11y?: GlassA11yMeta;
+  confirmation?: Confirmation & { run: () => void };
   id: string;
   rect: Rect;
   label: string;
   disabled?: boolean;
   action?: (event?: PointerAction) => void;
   context?: (event: PointerAction) => void;
+  /** Drag stays available. Tap or keyboard/controller activation opens the item's actions. */
+  actionsOnActivate?: boolean;
   press?: () => void;
   change?: (value: number) => void;
   value?: number;
+  choices?: {
+    labels: readonly string[];
+    selected: number;
+    choose: (index: number) => void;
+  };
   edit?: {
     value: string;
     max: number;
     change: (text: string) => void;
     submit?: () => void;
     clearOnEscape?: boolean;
+    step?: { min: number; max: number };
   };
   drag?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
@@ -85,9 +112,96 @@ export class CanvasUI {
   focus = "";
   hover = "";
   keyboard = false;
+  inputModality: GlassInputModality = "pointer";
   private selectedText = "";
+  private dialog?: { trigger: string; keyboard: boolean };
+  private actionMenu?: { rect: Rect; dismiss: () => void; items: Hit[] };
+  /** Limit input to an overlay until the next paint rebinds its current actions. */
+  captureActionMenu(rect: Rect, start: number, dismiss: () => void) {
+    const items = this.hits.slice(start).filter((h) => !h.disabled && h.action);
+    const menu = { rect, dismiss, items };
+    this.actionMenu = menu;
+    // A second activation between paints, or a callback held across an
+    // inventory revision, must not run the previous set of actions.
+    for (const hit of items) {
+      const run = hit.action!;
+      hit.action = () => {
+        if (this.actionMenu === menu) run();
+      };
+    }
+    if (!items.some((h) => h.id === this.focus))
+      this.focus = this.keyboard ? (items[0]?.id ?? "") : "";
+  }
+  releaseActionMenu() {
+    this.actionMenu = undefined;
+    this.invalidate();
+  }
+  private controller?: ReturnType<typeof createPadInput>;
+  private firstGrid() {
+    if (this.modal || this.dialog || this.picker || this.actionMenu) return;
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const hit = this.hits[i];
+      if (hit.grid && !hit.disabled) return hit.grid;
+    }
+  }
+  gridHint() {
+    if (!this.keyboard || this.dialog || this.picker || this.actionMenu) return;
+    return this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid
+      ?.hint;
+  }
+  private padCommand(command: PadCommand) {
+    if (
+      this.active ||
+      this.canvas.closest("[inert]") ||
+      isEditableTarget(document.activeElement)
+    )
+      return;
+    const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
+    if (
+      !this.blocked() &&
+      command !== "menu" &&
+      command !== "next" &&
+      command !== "previous"
+    ) {
+      if (["up", "down", "left", "right"].includes(command)) {
+        const grid = this.firstGrid();
+        if (grid) {
+          this.keyboard = true;
+          grid.enter(false);
+          this.invalidate();
+        }
+      }
+      return;
+    }
+    // Route through this canvas only. The world never receives synthetic keys.
+    const { code, shiftKey } = padKey(
+      command,
+      this.picker || this.actionMenu
+        ? "popup"
+        : hit?.grid
+          ? "grid"
+          : hit?.choices || hit?.edit?.step
+            ? "choice"
+            : hit?.change
+              ? "slider"
+              : hit?.edit
+                ? "field"
+                : "button",
+      !!hit,
+    );
+    if (!code) return;
+    this.inputModality = "gamepad";
+    if (code === "Tab" || hit?.grid) this.keyboard = true;
+    this.key(new KeyboardEvent("keydown", { key: code, code, shiftKey }));
+  }
+  private picker?: { trigger: string; index: number; keyboard: boolean };
   private clipboardRequest = 0;
   modal = false;
+  /** World-editing tools can keep exclusive keyboard focus while leaving
+   * uncovered scene pixels available for picking and camera gestures. */
+  allowScenePointer = false;
+  /** Only these editor shortcuts may reach the canvas host during this frame. */
+  sceneKeyCodes?: ReadonlySet<string>;
   private active?: {
     hit: Hit;
     x: number;
@@ -232,6 +346,11 @@ export class CanvasUI {
       capture: true,
       passive: false,
     });
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.getGamepads === "function"
+    )
+      this.controller = createPadInput((c) => this.padCommand(c));
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.blur);
     window.addEventListener("paste", this.paste, true);
@@ -246,6 +365,9 @@ export class CanvasUI {
   }
   blocked() {
     return (
+      !!this.actionMenu ||
+      !!this.dialog ||
+      !!this.picker ||
       this.modal ||
       this.keyboard ||
       !!this.hits.find((h) => h.id === this.focus)?.edit
@@ -253,7 +375,10 @@ export class CanvasUI {
   }
   pointerBlocked() {
     return (
-      this.modal ||
+      !!this.actionMenu ||
+      !!this.dialog ||
+      !!this.picker ||
+      (this.modal && !this.allowScenePointer) ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y))
     );
@@ -267,9 +392,41 @@ export class CanvasUI {
   }
   private down = (e: PointerEvent) => {
     this.selectedText = "";
+    this.inputModality = "pointer";
     this.pointer = this.point(e);
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
-    if (this.pointerAction?.(event)) {
+    if (this.actionMenu) {
+      if (!contains(this.actionMenu.rect, event.x, event.y) || e.button !== 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.actionMenu.dismiss();
+        return;
+      }
+    } else if (this.picker) {
+      const inside = this.hits.some(
+        (h) =>
+          h.id.startsWith(this.picker!.trigger + ":choice:") &&
+          contains(h.rect, event.x, event.y),
+      );
+      if (!inside || e.button !== 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.closePicker();
+        return;
+      }
+    } else if (this.dialog) {
+      if (
+        !this.hits.some(
+          (hit) =>
+            hit.id.startsWith("dialog-") &&
+            contains(hit.rect, event.x, event.y),
+        )
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    } else if (this.pointerAction?.(event)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.invalidate();
@@ -353,8 +510,13 @@ export class CanvasUI {
       hit.cancel?.();
       // A repaint may have disabled/removed this control while the pointer was held.
       const current = this.hits.find((candidate) => candidate.id === hit.id);
-      if (current && !current.disabled && contains(current.rect, p.x, p.y))
-        current.action?.({ ...p, button: e.button, shiftKey: e.shiftKey });
+      if (current && !current.disabled && contains(current.rect, p.x, p.y)) {
+        const run =
+          e.pointerType === "touch" && current.actionsOnActivate
+            ? current.context
+            : current.action;
+        run?.({ ...p, button: e.button, shiftKey: e.shiftKey });
+      }
     }
     this.updateCursor();
     this.invalidate();
@@ -371,6 +533,9 @@ export class CanvasUI {
     this.invalidate();
   };
   private blur = () => {
+    this.actionMenu?.dismiss();
+    this.dialog = undefined;
+    this.picker = undefined;
     this.clipboardRequest++;
     this.active?.hit.cancel?.();
     this.active = undefined;
@@ -379,7 +544,18 @@ export class CanvasUI {
     this.invalidate();
   };
   private wheel = (e: WheelEvent) => {
+    if (this.dialog || this.actionMenu) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     this.pointer = this.point(e);
+    if (this.picker) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.closePicker();
+      return;
+    }
     if (this.pointerBlocked()) {
       const unit =
         (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1) /
@@ -451,7 +627,76 @@ export class CanvasUI {
     // Typing into a DOM form field (account transfer code, service panels)
     // is text entry, not a game shortcut.
     if (isEditableTarget(e.target)) return;
-    if (!this.keyboard && !e.repeat && this.shortcut(e.code)) {
+    if (this.actionMenu) {
+      const { items, dismiss } = this.actionMenu;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (["Escape", "F6", "ContextMenu"].includes(e.code)) {
+        if (!e.repeat) dismiss();
+        return;
+      }
+      const index = items.findIndex((h) => h.id === this.focus);
+      if (e.key === "Enter" || e.key === " ") {
+        if (!e.repeat) items[index]?.action?.();
+        return;
+      }
+      if (!items.length) return;
+      const backward = e.key === "ArrowUp" || (e.code === "Tab" && e.shiftKey);
+      if (
+        backward ||
+        e.key === "ArrowDown" ||
+        e.code === "Tab" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        const key =
+          e.code === "Tab" ? (backward ? "ArrowUp" : "ArrowDown") : e.key;
+        const next = choiceIndex(
+          key,
+          backward && index < 0 ? 0 : index,
+          items.length,
+        );
+        this.focus = items[next].id;
+        this.keyboard = true;
+        this.invalidate();
+      }
+      return;
+    }
+    if (this.dialog) {
+      if (e.code === "Escape" || e.code === "F6") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.closeDialog();
+        return;
+      }
+      if (
+        !this.hits.some((h) => h.id === "dialog-cancel") ||
+        (e.code !== "Tab" && (e.repeat || (e.key !== "Enter" && e.key !== " ")))
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
+    if (this.picker) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      const { trigger, index } = this.picker;
+      const item = this.hits.find(
+        (h) => h.id === trigger && !h.disabled,
+      )?.choices;
+      if (!item || ["Escape", "Tab", "F6"].includes(e.code)) this.closePicker();
+      else if (e.key === "Enter" || e.key === " ") {
+        if (!e.repeat) this.commitChoice(item, index);
+      } else {
+        this.picker.index = choiceIndex(e.key, index, item.labels.length);
+        this.focus = trigger + ":choice:" + this.picker.index;
+        this.invalidate();
+      }
+      return;
+    }
+    if (!this.dialog && !this.keyboard && !e.repeat && this.shortcut(e.code)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.invalidate();
@@ -460,11 +705,47 @@ export class CanvasUI {
     if (e.code === "F6") {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.repeat) return;
+      this.inputModality = "keyboard";
+      if (this.keyboard && this.holding)
+        this.hits.find((hit) => hit.id === this.focus)?.grid?.key("Escape");
       this.keyboard = !this.keyboard;
-      this.focus = this.keyboard
-        ? (this.hits.find((h) => !h.disabled && (!h.drag || !!h.action))?.id ??
-          "")
-        : "";
+      const grid = this.keyboard && this.firstGrid();
+      if (grid) grid.enter(false);
+      else
+        this.focus = this.keyboard
+          ? (this.hits.find(
+              (h) => !h.disabled && !h.skipTab && (!h.drag || !!h.action),
+            )?.id ?? "")
+          : "";
+      this.invalidate();
+      return;
+    }
+    const grid =
+      (this.keyboard || this.modal) &&
+      this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid;
+    // A held pickup key must never turn into a place or activate event after
+    // the next repaint. Only continuous navigation repeats inside a grid.
+    if (
+      grid &&
+      e.repeat &&
+      ["Space", "Enter", "Escape", "KeyR"].includes(e.code)
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (
+      grid &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      (!e.repeat || e.code.startsWith("Arrow")) &&
+      grid.key(e.code)
+    ) {
+      this.keyboard = true;
+      e.preventDefault();
+      e.stopImmediatePropagation();
       this.invalidate();
       return;
     }
@@ -489,6 +770,7 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
+    if (!this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.hits.filter(
@@ -497,10 +779,24 @@ export class CanvasUI {
       hit = list.find((h) => h.id === this.focus);
     if (e.code === "Tab") {
       e.preventDefault();
-      const i = list.findIndex((h) => h.id === this.focus);
-      this.focus =
-        list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length]?.id ?? "";
+      const groups = new Set<GridNavigation>();
+      const stops = list.filter((h) => {
+        if (h.skipTab || (h.grid && groups.has(h.grid))) return false;
+        if (h.grid) groups.add(h.grid);
+        return true;
+      });
+      const i = stops.findIndex((h) =>
+        hit?.grid ? h.grid === hit.grid : h.id === this.focus,
+      );
+      const next =
+        stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
       this.keyboard = true;
+      if (this.inputModality === "pointer") this.inputModality = "keyboard";
+      if (next?.grid) next.grid.enter(e.shiftKey);
+      else this.focus = next?.id ?? "";
+    } else if (hit?.choices && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      hit.action?.();
     } else if (!hit?.edit && ["PageDown", "PageUp"].includes(e.code)) {
       e.preventDefault();
       this.scroll((e.code === "PageDown" ? 1 : -1) * 160);
@@ -512,7 +808,28 @@ export class CanvasUI {
         hit.edit!.change(value);
         this.selectedText = "";
       };
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
+      if (
+        hit.edit.step &&
+        ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
+      ) {
+        e.preventDefault();
+        const { min, max } = hit.edit.step;
+        if (max >= min)
+          replace(
+            String(
+              e.key === "Home"
+                ? min
+                : e.key === "End"
+                  ? max
+                  : stepValue(
+                      Number(hit.edit.value),
+                      e.key === "ArrowUp" ? 1 : -1,
+                      min,
+                      max,
+                    ),
+            ),
+          );
+      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
         if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
           e.preventDefault();
           const request = ++this.clipboardRequest;
@@ -545,11 +862,6 @@ export class CanvasUI {
             ? ""
             : Array.from(hit.edit.value).slice(0, -1).join(""),
         );
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        this.focus = "";
-        this.keyboard = false;
-        this.selectedText = "";
       } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         replace(
@@ -586,6 +898,15 @@ export class CanvasUI {
           button: 2,
           shiftKey: false,
         });
+    } else if (hit?.actionsOnActivate && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat)
+        hit.context?.({
+          x: hit.rect.x + hit.rect.w,
+          y: hit.rect.y,
+          button: 2,
+          shiftKey: false,
+        });
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       hit?.action?.({
@@ -599,6 +920,7 @@ export class CanvasUI {
   };
   paint() {
     if (this.disposed) return;
+    this.controller?.poll();
     const frameRevision = this.frameRevision();
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
@@ -651,16 +973,181 @@ export class CanvasUI {
     );
     this.hits = [];
     this.panels = [];
+    this.allowScenePointer = false;
+    this.sceneKeyCodes = undefined;
     this.fluid = false;
+    this.actionMenu = undefined;
     this.draw();
+    if (this.picker) this.paintPicker();
+    if (this.dialog) this.paintDialog();
     const focused = this.hits.find((h) => h.id === this.focus);
     if (!focused) this.canvas.setAttribute("aria-label", this.defaultLabel);
-    if (focused)
+    if (focused) {
+      const resolvedLabel = focused.a11y
+        ? formatGlassAriaLabel(focused.a11y)
+        : focused.label;
       this.canvas.setAttribute(
         "aria-label",
-        `Sidereal. ${focused.label}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
+        this.picker || this.actionMenu
+          ? `Sidereal. ${resolvedLabel}. Use arrow keys to choose. Enter confirms. Escape cancels.`
+          : focused.grid
+            ? `Sidereal. ${resolvedLabel}. ${focused.grid.hint}. Tab switches focus.`
+            : `Sidereal. ${resolvedLabel}. ${focused.edit ? "Type to edit. Backspace deletes. " : ""}Tab moves through interface. Escape returns to game.`,
       );
+    }
     this.texture.update(true);
+  }
+  private closeDialog() {
+    if (!this.dialog) return;
+    this.focus = this.dialog.trigger;
+    this.keyboard = this.dialog.keyboard;
+    this.dialog = undefined;
+    this.hits = [];
+    this.invalidate();
+  }
+  private paintDialog() {
+    const request = this.dialog!;
+    const choice = this.hits.find(
+      (h) => h.id === request.trigger && !h.disabled,
+    )?.confirmation;
+    // Rebind each paint. A disabled or vanished trigger cancels pending consent.
+    if (!choice) {
+      this.closeDialog();
+      this.focus = "";
+      return;
+    }
+    this.hits = [];
+    this.panels = [];
+    const c = this.ctx;
+    c.save();
+    c.fillStyle = "#010615aa";
+    c.fillRect(0, 0, this.width, this.height);
+    const width = Math.min(430, this.width - 24),
+      height = Math.min(184, this.height - 18);
+    const r = {
+      x: (this.width - width) / 2,
+      y: (this.height - height) / 2,
+      w: width,
+      h: height,
+    };
+    this.panel(r, true);
+    this.text(choice.title, r.x + 17, r.y + 15, 23, palette.text, width - 34);
+    const body = { x: r.x + 17, y: r.y + 52, w: width - 34, h: height - 117 };
+    this.scrollRegion(body, () =>
+      this.paragraph(choice.message, body, 15, palette.muted),
+    );
+    const button = {
+      x: r.x + 16,
+      y: r.y + height - 54,
+      w: (width - 42) / 2,
+      h: 38,
+    };
+    this.button("dialog-cancel", "Cancel", button, () => this.closeDialog(), {
+      variant: "secondary",
+    });
+    this.button(
+      "dialog-accept",
+      choice.accept,
+      { ...button, x: button.x + button.w + 10 },
+      () => {
+        if (this.dialog !== request) return;
+        this.closeDialog();
+        choice.run();
+      },
+      { variant: "danger" },
+    );
+    this.hits[0].label = choice.title + ". " + choice.message + ". Cancel";
+    c.restore();
+  }
+  private closePicker() {
+    if (!this.picker) return;
+    this.focus = this.picker.trigger;
+    this.keyboard = this.picker.keyboard;
+    this.picker = undefined;
+    this.invalidate();
+  }
+  private commitChoice(item: NonNullable<Hit["choices"]>, index: number) {
+    if (!this.picker) return;
+    this.closePicker();
+    if (index >= 0 && index < item.labels.length && index !== item.selected)
+      item.choose(index);
+  }
+  /** Resolve the trigger again after clipping and window changes. A vanished
+   * or disabled field must not leave an active popup over another screen. */
+  private paintPicker() {
+    const picker = this.picker!;
+    const hit = this.hits.find((h) => h.id === picker.trigger && !h.disabled);
+    const item = hit?.choices;
+    if (!hit || !item) {
+      this.closePicker();
+      this.focus = "";
+      return;
+    }
+    const { row, ...box } = choiceLayout(
+      hit.rect,
+      item.labels.length,
+      this.width,
+      this.height,
+    );
+    this.panel(box, true);
+    item.labels.forEach((label, i) => {
+      const id = hit.id + ":choice:" + i;
+      const active = item.selected === i;
+      this.button(
+        id,
+        (active ? "✓  " : "    ") + label,
+        { x: box.x + 6, y: box.y + 6 + i * row, w: box.w - 12, h: row - 2 },
+        () => this.commitChoice(item, i),
+        { variant: "ghost", selected: active },
+      );
+      this.hits.at(-1)!.label = label + (active ? ", selected" : "");
+    });
+  }
+
+  /** A single choice from a short list. Paint the menu above clipped windows. */
+  select<T extends string>(
+    id: string,
+    label: string,
+    values: readonly T[],
+    value: T,
+    r: Rect,
+    change: (value: T) => void,
+    options: { disabled?: boolean; format?: (value: T) => string } = {},
+  ) {
+    const selected = values.indexOf(value);
+    const format = options.format ?? ((v: T) => v);
+    this.button(
+      id,
+      "",
+      r,
+      () => {
+        const index = Math.max(0, selected);
+        this.picker = { trigger: id, index, keyboard: this.keyboard };
+        this.focus = id + ":choice:" + index;
+        this.invalidate();
+      },
+      {
+        disabled: options.disabled || !values.length,
+        variant: "secondary",
+        selected: this.picker?.trigger === id,
+      },
+    );
+    const hit = this.hits.at(-1)!;
+    hit.label = label + ", " + format(value);
+    hit.choices = {
+      labels: values.map(format),
+      selected,
+      choose: (i) => change(values[i]),
+    };
+    const tone = hit.disabled ? uiTheme.colors.textMuted : palette.text;
+    this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
+    this.text(
+      "▾",
+      r.x + r.w - 15,
+      r.y + (r.h - 15) / 2,
+      14,
+      hit.disabled ? tone : palette.blue,
+    );
   }
   private framePath(r: Rect, inset = 0) {
     const c = this.ctx,
@@ -692,17 +1179,18 @@ export class CanvasUI {
     });
     c.closePath();
     const gradient = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+    gradient.addColorStop(0, rgba("#103566", strong ? 0.99 : this.opacity));
     gradient.addColorStop(
-      0,
-      rgba(uiTheme.colors.panel, strong ? 0.995 : this.opacity),
+      Math.min(0.58, 52 / Math.max(1, r.h)),
+      rgba(uiTheme.colors.panel, strong ? 0.97 : this.opacity),
     );
     gradient.addColorStop(
       1,
-      rgba(uiTheme.colors.background, strong ? 0.985 : this.opacity * 0.9),
+      rgba("#030d26", strong ? 0.96 : this.opacity * 0.9),
     );
     c.fillStyle = gradient;
     c.fill();
-    c.strokeStyle = palette.line;
+    c.strokeStyle = strong ? "#439ee4" : palette.line;
     c.lineWidth = uiTheme.frame.borderWidth;
     c.stroke();
     // Glow is confined to two small edge segments, never the whole window.
@@ -719,7 +1207,7 @@ export class CanvasUI {
     );
     c.stroke();
     c.shadowBlur = 0;
-    c.strokeStyle = "#759ad044";
+    c.strokeStyle = "#94cdff66";
     c.lineWidth = 1;
     c.beginPath();
     c.moveTo(r.x + 12, r.y + 3);
@@ -739,9 +1227,18 @@ export class CanvasUI {
     c.font = `${size >= 24 ? "600" : "500"} ${size}px ${size >= 24 ? uiTheme.fonts.title : uiTheme.fonts.body}`;
     c.fillStyle = color;
     c.textBaseline = "top";
-    if (maxWidth) {
-      while (text.length > 1 && c.measureText(text).width > maxWidth)
-        text = text.slice(0, -2) + "…";
+    if (maxWidth !== undefined && c.measureText(text).width > maxWidth) {
+      if (maxWidth <= 0 || c.measureText("…").width > maxWidth) return;
+      // Binary search keeps long server labels cheap on compact controls.
+      let lo = 0,
+        hi = text.length;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (c.measureText(text.slice(0, mid) + "…").width <= maxWidth) lo = mid;
+        else hi = mid;
+      }
+      if (lo && /[\uD800-\uDBFF]/.test(text[lo - 1])) lo--;
+      text = text.slice(0, lo) + "…";
     }
     c.fillText(text, x, y);
   }
@@ -764,7 +1261,28 @@ export class CanvasUI {
     label: string,
     r: Rect,
     action: () => void,
-    options: CanvasControlState = {},
+    options: CanvasControlState & {
+      confirmation?: Confirmation;
+      description?: string;
+      /** Opt-in leading icon or preview hook (raster image or custom canvas painter). */
+      icon?:
+        | GlassMediaSource
+        | ((
+            ui: CanvasUI,
+            rect: Rect,
+            state: {
+              disabled: boolean;
+              focused: boolean;
+              hovered: boolean;
+              pressed: boolean;
+              selected: boolean;
+            },
+          ) => void);
+      /** Optional accessible role/state descriptor for canvas ARIA announcements. */
+      a11y?: Partial<GlassA11yMeta>;
+      /** Optional keyboard/gamepad focus group navigation. */
+      grid?: GridNavigation;
+    } = {},
   ) {
     const c = this.ctx,
       style = canvasControlState({
@@ -774,15 +1292,64 @@ export class CanvasUI {
         pressed: options.pressed || id === this.active?.hit.id,
       });
     c.save();
+    const active = style.interactive && (id === this.hover || options.hovered);
+    const down =
+      style.interactive && (options.pressed || id === this.active?.hit.id);
+    const variant =
+      options.variant ?? (options.accent ? "warning" : "secondary");
+    const prominent = options.selected || variant === "primary";
     this.framePath(r, 0.5);
-    c.fillStyle = style.fill;
+    const background = !style.interactive
+      ? uiTheme.colors.input
+      : down
+        ? style.fill
+        : prominent
+          ? "#094dc2"
+          : variant === "danger"
+            ? "#901738"
+            : variant === "success"
+              ? "#086455"
+              : variant === "warning"
+                ? "#55351a"
+                : active
+                  ? "#12416c"
+                  : variant === "ghost"
+                    ? "#061532"
+                    : "#0b2449";
+    c.fillStyle = background;
     c.fill();
-    c.strokeStyle = style.border;
-    c.lineWidth = options.selected
-      ? uiTheme.frame.focusWidth
-      : uiTheme.frame.borderWidth;
+    const rim = !style.interactive
+      ? "#275079"
+      : active || prominent || down
+        ? style.accent
+        : variant === "secondary" || variant === "ghost"
+          ? palette.line
+          : style.border;
+    if (
+      style.interactive &&
+      (prominent || active || variant === "danger" || variant === "success")
+    ) {
+      const glaze = c.createLinearGradient?.(0, r.y, 0, r.y + r.h);
+      if (glaze) {
+        glaze.addColorStop(0, rgba(style.accent, 0.35));
+        glaze.addColorStop(0.55, rgba(style.accent, 0));
+        glaze.addColorStop(1, rgba(style.accent, 0.22));
+        c.fillStyle = glaze;
+        c.fill();
+      }
+    }
+    c.strokeStyle = rim;
+    c.lineWidth = uiTheme.frame.borderWidth;
     c.stroke();
-    if (style.focus) {
+    if (r.w > 29 && r.h > 23 && style.interactive) {
+      c.fillStyle = prominent || active ? "#d6faffaa" : "#b2daff35";
+      c.fillRect(r.x + 9, r.y + 2, r.w - 18, 1);
+      if (options.selected) {
+        c.fillStyle = palette.blue;
+        c.fillRect(r.x + 9, r.y + r.h - 3, r.w - 18, 2);
+      }
+    }
+    if (style.focus !== "transparent") {
       this.framePath(r, 3);
       c.strokeStyle = style.focus;
       c.lineWidth = uiTheme.frame.focusWidth;
@@ -808,28 +1375,100 @@ export class CanvasUI {
       c.strokeRect(r.x + 8.5, r.y + (r.h - 25) / 2 + 0.5, kw, 25);
       this.text(keycap[1], r.x + 13, r.y + (r.h - 17) / 2, 15, style.text);
       inset = kw + 17;
+    } else if (options.icon && r.w >= 20 && r.h >= 18) {
+      const iconOnly = !label || r.w < 64;
+      const iconSize = Math.max(
+        14,
+        Math.min(r.h - 10, iconOnly ? r.w - 10 : Math.min(24, r.w * 0.32)),
+      );
+      const iconRect: Rect = {
+        x: iconOnly ? r.x + (r.w - iconSize) / 2 : r.x + 9,
+        y: r.y + (r.h - iconSize) / 2 + (down ? 1 : 0),
+        w: iconSize,
+        h: iconSize,
+      };
+      if (typeof options.icon === "function") {
+        c.save();
+        c.beginPath();
+        c.rect(iconRect.x, iconRect.y, iconRect.w, iconRect.h);
+        c.clip();
+        options.icon(this, iconRect, {
+          disabled: !style.interactive,
+          focused: options.focused || id === this.focus,
+          hovered: !!active,
+          pressed: !!down,
+          selected: !!options.selected,
+        });
+        c.restore();
+      } else {
+        drawGlassMedia(this, iconRect, options.icon, {
+          disabled: !style.interactive,
+          tone: style.accent,
+        });
+      }
+      inset = iconOnly ? r.w : iconSize + 16;
     }
-    const text = (options.pending ? "… " : "") + (keycap?.[2] ?? label);
-    c.font = `500 16px ${uiTheme.fonts.body}`;
-    this.text(
-      text,
-      r.x +
-        (r.w < 45 ? Math.max(3, (r.w - c.measureText(text).width) / 2) : inset),
-      r.y +
-        (r.h - 17) / 2 +
-        (style.interactive && (options.pressed || id === this.active?.hit.id)
-          ? 1
-          : 0),
-      16,
-      style.text,
-      r.w < 45 ? r.w - 6 : r.w - inset - 8,
-    );
+    const text =
+      (options.pending && !label.endsWith("…") ? "… " : "") +
+      (keycap?.[2] ?? label);
+    const size =
+      r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
+    c.font = `500 ${size}px ${uiTheme.fonts.body}`;
+    const hasIcon = !!options.icon && !keycap;
+    const centered =
+      !keycap &&
+      !hasIcon &&
+      (r.w < 96 ||
+        prominent ||
+        (options.variant !== undefined && !id.includes(":choice:")));
+    if (centered) c.textAlign = "center";
+    if (!hasIcon || r.w - inset - 8 > 8) {
+      this.text(
+        text,
+        r.x + (centered ? r.w / 2 : inset),
+        r.y + (r.h - size) / 2 + (down ? 1 : 0),
+        size,
+        style.text,
+        centered ? r.w - 6 : r.w - inset - 8,
+      );
+    }
     c.restore();
+    const resolvedAria: GlassA11yMeta | undefined = options.a11y
+      ? {
+          label: options.a11y.label ?? options.description ?? label,
+          role: options.a11y.role ?? "button",
+          description: options.a11y.description,
+          selected: options.a11y.selected ?? options.selected,
+          checked: options.a11y.checked,
+          disabled: options.a11y.disabled ?? options.disabled,
+          pending: options.a11y.pending ?? options.pending,
+          expanded: options.a11y.expanded,
+          valueText: options.a11y.valueText,
+          position: options.a11y.position,
+        }
+      : undefined;
     this.hits.push({
       id,
-      label: options.pending ? `${label}, pending` : label,
+      grid: options.grid,
+      a11y: resolvedAria,
+      label: options.pending
+        ? `${options.description ?? label}, pending`
+        : (options.description ?? label),
       rect: r,
-      action: controlAction(action, () => options),
+      confirmation: options.confirmation
+        ? { ...options.confirmation, run: controlAction(action, () => options) }
+        : undefined,
+      action: controlAction(
+        options.confirmation
+          ? () => {
+              this.dialog = { trigger: id, keyboard: this.keyboard };
+              this.focus = "dialog-cancel";
+              this.keyboard = true;
+              this.invalidate();
+            }
+          : action,
+        () => options,
+      ),
       disabled: !style.interactive,
     });
   }
@@ -871,9 +1510,11 @@ export class CanvasUI {
     });
     const c = this.ctx;
     c.save();
-    c.strokeStyle = focused ? palette.text : palette.blue;
-    c.shadowColor = palette.blue;
-    c.shadowBlur = focused ? 5 : 0;
+    c.fillStyle = focused ? "#1c66b233" : "#00091c66";
+    c.fillRect(r.x + 4, r.y + 10, 4, 24);
+    c.fillStyle = focused ? palette.blue : palette.line;
+    c.fillRect(r.x + 6, r.y + 11, 3, 21);
+    c.strokeStyle = focused ? palette.blue : palette.line;
     c.beginPath();
     c.moveTo(r.x + 12, r.y + 43);
     c.lineTo(r.x + r.w - 12, r.y + 43);
@@ -881,10 +1522,10 @@ export class CanvasUI {
     c.restore();
     this.text(
       title,
-      r.x + 16,
+      r.x + 19,
       r.y + 11,
       25,
-      focused ? palette.text : palette.blue,
+      focused ? palette.text : palette.muted,
       r.w - 64,
     );
     this.drag(
@@ -898,7 +1539,9 @@ export class CanvasUI {
       "×",
       { x: r.x + r.w - 38, y: r.y + 8, w: 28, h: 27 },
       close,
+      { variant: this.hover === id + "-close" ? "danger" : "ghost" },
     );
+    this.hits.at(-1)!.label = "Close " + title;
   }
   /** Standard frame with a transparent GPU viewport and chrome-only hit regions. */
   viewportWindow(
@@ -958,16 +1601,32 @@ export class CanvasUI {
     r: Rect,
     action: () => void,
     selected = false,
+    options: {
+      disabled?: boolean;
+      pending?: boolean;
+      icon?: GlassMediaSource;
+      a11y?: Partial<GlassA11yMeta>;
+    } = {},
   ) {
-    this.button(id, label, r, action, { selected });
-    this.text(
-      description,
-      r.x + 12,
-      r.y + r.h - 17,
-      11,
-      palette.muted,
-      r.w - 24,
-    );
+    this.button(id, label, r, action, {
+      selected,
+      disabled: options.disabled,
+      pending: options.pending,
+      icon: options.icon,
+      a11y: options.a11y,
+    });
+    const textInset =
+      options.icon && r.w >= 64 ? Math.min(24, r.w * 0.32) + 16 : 12;
+    if (r.w - textInset - 12 > 12) {
+      this.text(
+        description,
+        r.x + textInset,
+        r.y + r.h - 17,
+        11,
+        options.disabled ? uiTheme.colors.textMuted : palette.muted,
+        r.w - textInset - 12,
+      );
+    }
   }
   toggle(
     id: string,
@@ -975,14 +1634,58 @@ export class CanvasUI {
     value: boolean,
     r: Rect,
     change: (v: boolean) => void,
+    options: { disabled?: boolean; pending?: boolean } = {},
   ) {
-    this.button(
-      id,
-      `${value ? "✓" : "○"}   ${label}`,
-      r,
-      () => change(!value),
-      { selected: value },
+    const disabled = !!options.disabled || !!options.pending;
+    this.button(id, "", r, () => change(!value), {
+      variant: "ghost",
+      disabled: options.disabled,
+      pending: options.pending,
+      a11y: {
+        role: "toggle",
+        label,
+        checked: value,
+        disabled: options.disabled,
+        pending: options.pending,
+      },
+    });
+    this.hits.at(-1)!.label =
+      label +
+      (value ? ", on" : ", off") +
+      (options.disabled ? ", disabled" : options.pending ? ", pending" : "");
+    const c = this.ctx;
+    const x = r.x + r.w - 46,
+      y = r.y + (r.h - 18) / 2;
+    c.save();
+    this.text(
+      label,
+      r.x + 11,
+      r.y + (r.h - 15) / 2,
+      15,
+      disabled ? uiTheme.colors.textMuted : palette.text,
+      Math.max(0, r.w - 62),
     );
+    this.framePath({ x, y, w: 36, h: 18 }, 0.5);
+    c.fillStyle = disabled
+      ? uiTheme.colors.input
+      : value
+        ? "#075eb2"
+        : uiTheme.colors.input;
+    c.fill();
+    c.strokeStyle = disabled
+      ? palette.line
+      : value
+        ? palette.blue
+        : palette.line;
+    c.stroke();
+    this.framePath({ x: x + (value ? 20 : 4), y: y + 3, w: 12, h: 12 });
+    c.fillStyle = disabled
+      ? uiTheme.colors.textMuted
+      : value
+        ? palette.blue
+        : palette.muted;
+    c.fill();
+    c.restore();
   }
   slider(
     id: string,
@@ -991,24 +1694,62 @@ export class CanvasUI {
     r: Rect,
     change: (v: number) => void,
     valueText?: string,
+    options: { disabled?: boolean } = {},
   ) {
-    this.text(label, r.x, r.y, 15);
+    const disabled = !!options.disabled;
+    const displayValue = valueText ?? `${Math.round(value * 100)}%`;
     this.text(
-      valueText ?? `${Math.round(value * 100)}%`,
+      label,
+      r.x,
+      r.y,
+      15,
+      disabled ? uiTheme.colors.textMuted : palette.text,
+      Math.max(0, r.w - 48),
+    );
+    this.text(
+      displayValue,
       r.x + r.w - 42,
       r.y,
       15,
-      palette.blue,
+      disabled ? uiTheme.colors.textMuted : palette.blue,
+      42,
     );
     const track = { ...r, y: r.y + 23, h: 30 },
       c = this.ctx;
     c.fillStyle = uiTheme.colors.input;
-    c.fillRect(track.x + 12, track.y + 12, track.w - 24, 5);
-    c.fillStyle = palette.blue;
-    c.fillRect(track.x + 12, track.y + 12, (track.w - 24) * value, 5);
-    c.fillStyle = this.focus === id ? palette.text : palette.blue;
-    c.fillRect(track.x + 8 + (track.w - 24) * value, track.y + 4, 8, 21);
-    this.hits.push({ id, label, rect: track, change, value });
+    c.fillRect(track.x + 12, track.y + 12, Math.max(0, track.w - 24), 5);
+    c.fillStyle = disabled ? uiTheme.colors.textMuted : palette.blue;
+    c.fillRect(
+      track.x + 12,
+      track.y + 12,
+      Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value)),
+      5,
+    );
+    c.fillStyle = disabled
+      ? uiTheme.colors.textMuted
+      : this.focus === id
+        ? palette.text
+        : palette.blue;
+    c.fillRect(
+      track.x + 8 + Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value)),
+      track.y + 4,
+      8,
+      21,
+    );
+    this.hits.push({
+      id,
+      label: disabled ? `${label}, ${displayValue}, disabled` : label,
+      a11y: {
+        role: "slider",
+        label,
+        valueText: displayValue,
+        disabled,
+      },
+      rect: track,
+      change: disabled ? undefined : change,
+      value,
+      disabled,
+    });
   }
   input(
     id: string,
@@ -1021,6 +1762,7 @@ export class CanvasUI {
       submit?: () => void;
       disabled?: boolean;
       clearOnEscape?: boolean;
+      step?: { min: number; max: number };
     } = {},
   ) {
     this.button(id, value + (this.focus === id ? "│" : ""), r, () => {}, {
@@ -1036,7 +1778,9 @@ export class CanvasUI {
       );
     }
     Object.assign(this.hits[this.hits.length - 1], {
-      label,
+      label: options.step
+        ? label + ", " + value + ". Up and Down adjust."
+        : label,
       action: undefined,
       edit: {
         value,
@@ -1044,6 +1788,7 @@ export class CanvasUI {
         change,
         submit: options.submit,
         clearOnEscape: options.clearOnEscape,
+        step: options.step,
       },
     });
   }
@@ -1067,6 +1812,7 @@ export class CanvasUI {
     this.canvas.removeEventListener("pointercancel", this.cancel, true);
     this.canvas.removeEventListener("contextmenu", this.contextMenu, true);
     this.canvas.removeEventListener("wheel", this.wheel, true);
+    this.controller?.dispose();
     window.removeEventListener("keydown", this.key, true);
     window.removeEventListener("blur", this.blur);
     window.removeEventListener("paste", this.paste, true);

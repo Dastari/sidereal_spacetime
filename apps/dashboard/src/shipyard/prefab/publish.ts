@@ -1,3 +1,4 @@
+import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 /**
  * The one seam between the prefab editor and construction authority.
  *
@@ -18,6 +19,7 @@ import {
 type Doc = ShipPrefabDocumentV1;
 
 export interface PrefabPublication {
+  edited?: ShipDraftExtensions;
   /** Construction document JSON for `saveConstructionDraft`. */
   documentJson: string;
   /** Construction draft id: the derived layout id (`prefab.<prefab id>`). */
@@ -27,7 +29,10 @@ export interface PrefabPublication {
 }
 
 export type PublicationAdapter =
-  | { available: true; build(doc: Doc): PrefabPublication }
+  | {
+      available: true;
+      build(doc: Doc, extensions?: ShipDraftExtensions): PrefabPublication;
+    }
   | { available: false; reason: string };
 
 type AdapterModule = Pick<
@@ -40,12 +45,16 @@ export function buildPublication(
   mod: AdapterModule,
   doc: Doc,
   catalog: PrefabComponentCatalog,
+  extensions?: ShipDraftExtensions,
 ): PrefabPublication {
   const construction = mod.prefabConstructionDocument(
     readShipPrefab(doc),
     catalog,
+    undefined,
+    extensions,
   );
   return {
+    ...(extensions && { edited: extensions }),
     documentJson: JSON.stringify(construction),
     draftId: construction.layout.id,
     deckId: construction.layout.playableDeckId,
@@ -72,7 +81,7 @@ export async function loadPublicationAdapter(
     };
   return {
     available: true,
-    build: (doc) => buildPublication(mod, doc, catalog),
+    build: (doc, extensions) => buildPublication(mod, doc, catalog, extensions),
   };
 }
 

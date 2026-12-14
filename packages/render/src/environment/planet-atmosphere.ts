@@ -12,19 +12,53 @@ import { planetHaloVertex, planetHaloFragment } from "./shaders";
 const colors: Record<PlanetStyle, string> = {
   temperate: "#259aff",
   ocean: "#139bff",
-  desert: "#ff773c",
-  rock: "#7c77df",
-  ice: "#37cfff",
+  desert: "#ff672b",
+  rock: "#3b43ff",
+  ice: "#197aff",
   volcanic: "#ff4c15",
-  toxic: "#a9ef17",
+  toxic: "#8eff36",
   gas: "#c848ff",
   crystal: "#df39ff",
   moon: "#8481d4",
 };
 
-/** Authored desert mesas project above the reference water-sphere radius. */
-export function nativeAirRadius(layout: string) {
-  return layout === "desert-geology" ? 1.105 : 1;
+/** Limb of the continuous crust, excluding isolated spires and weather.
+ * The rocky moon shares a crater layout with the planet, but its air must
+ * retain the thin moon profile. Style is explicit in both native viewers. */
+const nativeAir: Record<
+  PlanetStyle,
+  [radius: number, gain: number, haze: number, spread?: number]
+> = {
+  temperate: [1.014, 1.15, 0.08],
+  ocean: [1.003, 1.14, 0.04],
+  desert: [1.018, 1.24, 0.68, 0.61],
+  rock: [1.071, 7.8, 0.32, 0.64],
+  ice: [1.082, 1.51, 0.27, 0.85],
+  volcanic: [1.046, 1.32, 0.75],
+  toxic: [1.058, 1.09, 1, 1.27],
+  gas: [1, 1, 0],
+  crystal: [1.04, 1.25, 0.43],
+  moon: [1, 1, 0],
+};
+
+export function createNativePlanetAtmosphere(
+  scene: Scene,
+  name: string,
+  style: PlanetStyle,
+  strength: number,
+  lightDirection?: Vector3,
+) {
+  const [radius, gain, haze, spread] = nativeAir[style];
+  return createPlanetAtmosphere(
+    scene,
+    name,
+    radius,
+    planetAirColor(style),
+    Math.min(1, strength * gain),
+    lightDirection,
+    haze,
+    spread,
+  );
 }
 
 export function planetAirColor(style: PlanetStyle) {
@@ -40,10 +74,12 @@ export function createPlanetAtmosphere(
   color: Color3,
   strength: number,
   lightDirection = new Vector3(0.6, 1, -0.45).normalize(),
+  haze = 0,
+  spread = 0,
 ) {
   const mesh = CreatePlane(
     name + "-atmosphere-glow",
-    { size: radius * 2.54 },
+    { size: radius * (2.54 + 0.29 * spread) },
     scene,
   );
   setMeshRole(mesh, "planet");
@@ -60,6 +96,8 @@ export function createPlanetAtmosphere(
         "viewProjection",
         "primary",
         "strength",
+        "haze",
+        "spread",
         "lightDirection",
         "radius",
       ],
@@ -73,6 +111,8 @@ export function createPlanetAtmosphere(
   material.setFloat("radius", radius);
   material.setColor3("primary", color);
   material.setFloat("strength", strength);
+  material.setFloat("haze", haze);
+  material.setFloat("spread", spread);
   mesh.material = material;
   return { mesh, material };
 }

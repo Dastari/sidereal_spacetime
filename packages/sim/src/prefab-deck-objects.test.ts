@@ -71,12 +71,13 @@ describe("prefab deck objects", () => {
     expect(byId.get("mount:main-s")!.blocks).toBe(false);
     expect(byId.get("door:d-bridge")!.blocks).toBe(false);
     // Room furniture from the grammar sockets (locker in the bunk room, a crate in the hold, the
-    // bridge bank moved clear of the bridge door and the helm), plus r8's hand-placed EVA suit
-    // locker in the airlock chamber.
+    // bridge bank moved clear of the bridge door and the helm, plus r10's forward command console
+    // inside the wraparound bow canopy), plus r8's hand-placed EVA suit locker in the airlock chamber.
     const furniture = objects.filter((o) => o.kind === "furniture");
     expect(furniture.map((o) => o.designId).sort()).toEqual([
       "cargo.standard.medium",
       "shipyard.equipment.bridge-bank",
+      "shipyard.equipment.command-console",
       "shipyard.equipment.wall-locker",
       "shipyard.equipment.wall-locker",
     ]);
@@ -334,8 +335,8 @@ describe("Wren revision 4+ layout (unchanged in r5-r7; r8 adds the suit locker)"
     ]);
   });
 
-  it("r8: the EVA suit locker stands in the airlock chamber, pressable-button distance from its front", () => {
-    expect(wren.revision).toBe(9);
+  it("r8+: the EVA suit locker stands in the airlock chamber, pressable-button distance from its front", () => {
+    expect(wren.revision).toBe(10);
     expect(validatePrefabFixtures(wren, catalog)).toEqual([]);
     const interior = deriveInterior(wren, 0, catalog);
     const locker = interior.sockets.find((s) => s.fixture === "suit-locker")!;
@@ -376,6 +377,47 @@ describe("Wren revision 4+ layout (unchanged in r5-r7; r8 adds the suit locker)"
         ).map((i) => i.code),
         at.join(),
       ).not.toEqual([]);
+  });
+
+  it("r10 (#242): flat walkable bridge adds eight full bow cells, forward command console, and single matched helm station", () => {
+    const interior = deriveInterior(wren, 0, catalog);
+    const fullBridge = interior.floors.filter(
+      (f) => f.room === "bridge" && !f.partial,
+    );
+    expect(fullBridge).toHaveLength(22);
+    expect(
+      wren.edges.some((e) => e.id === "canopy-bow" && e.type === "canopy"),
+    ).toBe(true);
+    expect(wren.volumes[0]!.tiles.some((t) => t.bow !== undefined)).toBe(false);
+    // Authoritative station is [10, 3.5] from helm at [9.5, 3]; no duplicate pilot-seat socket.
+    expect(interior.station).toEqual({ at: [10, 3.5], room: "bridge" });
+    const bridgeSockets = interior.sockets.filter((s) => s.room === "bridge");
+    expect(bridgeSockets.map((s) => s.designId).sort()).toEqual([
+      "shipyard.equipment.bridge-bank",
+      "shipyard.equipment.command-console",
+    ]);
+    // Forward bow cells beside the helm and console are walkable on the compiled collision frame.
+    const frame = prefabWalkFrame(wren, catalog);
+    const toShip = prefabToShipMetres(wren);
+    for (const plan of [
+      [9.5, 1.5],
+      [9.5, 5.5],
+      [10.5, 2.0],
+      [10.5, 5.0],
+    ] as const) {
+      expect(
+        canOccupyDeck(
+          frame,
+          {
+            shipId: frame.shipId,
+            deckId: frame.deckId,
+            position: toShip(plan),
+          },
+          0.3,
+        ),
+        `walkable bow cell ${plan}`,
+      ).toBe(true);
+    }
   });
 
   it("walks from spawn to both sides of every door, every storage socket and the helm", () => {
