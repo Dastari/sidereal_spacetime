@@ -149,14 +149,21 @@ void main() {
   float along = dot(plane, dir);
   float across = abs(dot(plane, vec2(-dir.y, dir.x)));
   float radius2 = dot(plane, plane);
-  float bloom = exp(-3.8 * radius2) + .075 * exp(-1.6 * radius2);
-  float arc = along + .86 * across * across;
-  float lip = (1. - smoothstep(.16, .66, arc)) *
-              (1. - smoothstep(.43, .62, across)) * smoothstep(-.36, -.12, along);
-  float band = (1. - smoothstep(.025, .095, abs(arc - .13))) * lip;
-  vec3 rim = plume * plume;
-  vec3 corona = rim * rim * bloom * .93;
-  vec3 core = (rim * lip * 1.35 + plume * band * .68) * smoothstep(.45, .93, side);
+  // Aft, leave the emitter rings visible. In profile, project the
+  // collar and its two cooling bands along the nozzle axis.
+  float profile = smoothstep(.22, .95, side);
+  float arc = along + .38 * across * across;
+  float waist = mix(.81, .39, smoothstep(.15, 1.42, arc));
+  float collar = smoothstep(-.26, -.02, along) *
+                 (1. - smoothstep(.58, .95, arc)) *
+                 (1. - smoothstep(waist - .12, waist, across));
+  float band = 1. - smoothstep(.025, .095, min(abs(arc - .17), abs(arc - .49)));
+  vec2 offset = plane - direction.xy * .47;
+  float flare = exp(-1.8 * dot(offset, offset)) + .32 * exp(-.82 * radius2);
+  vec3 ion = plume * plume;
+  vec3 corona = ion * ion * flare * 1.56;
+  vec3 core = profile * collar * (ion * 1.85 + plume * (.35 + band * 1.1));
+  core += plume * .68 * exp(-6. * radius2);
   gl_FragColor = vec4(corona + core, 1.);
 }`;
 
@@ -178,6 +185,7 @@ export function orbitalExhaust(
     indices: number[] = [];
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  const haloRadius = 2.5;
   for (const { center, outward, up, radius, offset } of nozzles) {
     // The study emitter is centred 5.2% of a half-height below the casing
     // midpoint. Seat the billboard just beyond the last ring to avoid z-fighting.
@@ -194,11 +202,11 @@ export function orbitalExhaust(
     ]) {
       positions.push(anchor.x, anchor.y, anchor.z);
       axes.push(axis.x, axis.y, axis.z);
-      uvs.push(1.8 * x, 1.8 * y);
+      uvs.push(haloRadius * x, haloRadius * y);
     }
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     // Vertex positions expand in the shader. Include the halo in frustum tests.
-    const span = Vector3.One().scaleInPlace(1.8 * radius);
+    const span = Vector3.One().scaleInPlace(haloRadius * radius);
     min.minimizeInPlace(anchor.subtract(span));
     max.maximizeInPlace(anchor.add(span));
   }

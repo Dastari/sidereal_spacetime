@@ -10,10 +10,16 @@ import { applyOrbitalRoof } from "./orbital-roof";
 
 const catalog = defaultPrefabComponentCatalog();
 const pieces = new Map(
-  ["ridge", "ramp", "clamp", "rail", "armor", "grille", "hatch"].map((name) => [
-    "dorsal." + name,
-    true,
-  ]),
+  [
+    "ridge",
+    "ramp",
+    "clamp",
+    "rail",
+    "armor",
+    "grille",
+    "hatch",
+    "radiator",
+  ].map((name) => ["dorsal." + name, true]),
 );
 const dorsal = (row: AuthoredTemplateInstance) =>
   row.piece.startsWith("dorsal.");
@@ -66,8 +72,8 @@ describe("Orbital dorsal panels", () => {
         const volume = match && doc.volumes.find((v) => v.id === match[1]);
         if (
           match &&
-          volume?.kind === "hull" &&
-          volume.height === "deck" &&
+          ((volume?.kind === "hull" && volume.height === "deck") ||
+            (volume?.kind === "plate" && volume.height === "wing")) &&
           !volume.tiles[Number(match[2])].bow &&
           row.piece.startsWith("roof.square.")
         ) {

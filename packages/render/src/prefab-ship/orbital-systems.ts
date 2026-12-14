@@ -1,0 +1,131 @@
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Playback } from "../orbital-motion";
+
+/** Only accepted projections for the current visit. Component damage rows
+ * exist on first HP loss and are private to the ship owner. */
+export interface ShipSystems {
+  shipId: string;
+  revision: bigint;
+  power?: {
+    corePowered: boolean;
+    brownout: boolean;
+    generationW: number;
+    energyJ: number;
+  };
+  damage?: readonly {
+    id: string;
+    hp: number;
+    maxHp: number;
+    revision: bigint;
+  }[];
+}
+
+/** One view owns its playback and authored materials. Never touch the
+ * scene-wide prefab slot pool, remote ships, access indicators or exhaust. */
+export function shipSystems(root: TransformNode, controls: Playback) {
+  const lamps = root
+    .getScene()
+    .lights.filter(
+      (l) => l.isDescendantOf(root) && /:room-light:|:LT_pool_/.test(l.name),
+    )
+    .map((light) => ({ light, intensity: light.intensity }));
+  const emitters = new Map<
+    PBRMaterial,
+    { intensity: number; screen?: PBRMaterial["albedoColor"] }
+  >();
+  for (const mesh of root.getChildMeshes()) {
+    const m = mesh.material;
+    if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
+    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name))
+      emitters.set(m, {
+        intensity: m.emissiveIntensity,
+        screen: /^(scr_|SR_tex_bridge_scr)/.test(m.name)
+          ? m.albedoColor.clone()
+          : undefined,
+      });
+    else if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
+    // The static batching pass may otherwise freeze an animated emitter.
+    m.metadata = { ...m.metadata, mutableMaterial: true };
+  }
+  let previous: ShipSystems | undefined;
+  let lastPower: ShipSystems["power"];
+  let hitAt = -Infinity,
+    recoveryAt = -Infinity,
+    screenAt = -Infinity,
+    machineryAt = -Infinity,
+    previousLevel = 1;
+  const health = new Map<string, { hp: number; revision: bigint }>();
+  return (state: ShipSystems | undefined, now: number, reduced: boolean) => {
+    if (previous !== state) {
+      const changed =
+        previous?.shipId !== state?.shipId ||
+        previous?.revision !== state?.revision;
+      if (changed) {
+        hitAt = recoveryAt = screenAt = machineryAt = -Infinity;
+        lastPower = undefined;
+      }
+      // Short gaps in own_ship_power during a delayed solver tick do not
+      // imply a power cut. Reset the latch on a new visit or revision.
+      if (state?.power) lastPower = state.power;
+      if (
+        !changed &&
+        previous?.damage &&
+        state?.damage &&
+        !reduced &&
+        now - hitAt >= 1200
+      ) {
+        for (const row of state.damage) {
+          const before = health.get(row.id);
+          if (
+            row.revision > (before?.revision ?? 0n) &&
+            row.hp < (before?.hp ?? row.maxHp)
+          ) {
+            hitAt = now;
+            break;
+          }
+        }
+      }
+      health.clear();
+      for (const row of state?.damage ?? []) health.set(row.id, row);
+      previous = state;
+    }
+    if (reduced) hitAt = -Infinity;
+    const power = lastPower;
+    // Computer loss blanks its displays. Keep machinery alive if generation
+    // or storage remains, even with an inoperative flight computer.
+    // Hold through rapid solver changes so marginal supply cannot strobe.
+    if (power && !power.corePowered) {
+      screenAt = now + 450;
+      if (power.generationW <= 0 && power.energyJ <= 0) machineryAt = now + 450;
+    }
+    if (power?.brownout) recoveryAt = now + 450;
+    const offline = now < machineryAt;
+    const dark = now < screenAt;
+    const limited = dark || now < recoveryAt;
+    // One shallow dip, then a smooth half-second recovery. Repeated damage
+    // in the same burst cannot restart the envelope.
+    const fade = Math.max(0, 1 - (now - hitAt) / 540);
+    const dip = 1 - 0.32 * fade * fade;
+    const level = (offline ? 0.075 : limited ? 0.44 : 1) * dip;
+    const display = dark ? 0 : level;
+    const changed =
+      previousLevel !== level ||
+      controls.display !== display ||
+      controls.paused !== reduced;
+    if (!changed) return false;
+    previousLevel = level;
+    controls.paused = reduced;
+    controls.state = offline ? "off" : "running";
+    controls.display = display;
+    controls.supply = level;
+    for (const { light, intensity } of lamps)
+      light.intensity = intensity * level;
+    for (const [material, { intensity, screen }] of emitters) {
+      material.emissiveIntensity = intensity * (screen ? display : level);
+      // Screen glass also carries coloured pigment under the luminous ink.
+      screen?.scaleToRef(Math.max(0.045, display), material.albedoColor);
+    }
+    return true;
+  };
+}

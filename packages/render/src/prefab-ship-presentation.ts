@@ -1,3 +1,6 @@
+import { playback } from "./orbital-motion";
+import { sessionTemplate } from "./orbital-session";
+import { shipSystems } from "./prefab-ship/orbital-systems";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -30,6 +33,7 @@ import {
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
   setInterior(interior: boolean): void;
+  updateSystems: ReturnType<typeof shipSystems>;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -111,7 +115,11 @@ export async function loadPrefabShipPresentation(
     for (const cleanup of cleanups.reverse()) cleanup();
   };
   try {
+    const controls = playback();
+    const local =
+      !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     const view = await createPrefabShipView(scene, doc, {
+      localTemplate: local ? { ...local, playback: controls } : undefined,
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
       installations: {
@@ -262,6 +270,7 @@ export async function loadPrefabShipPresentation(
     };
     logMetrics();
     const handle: PrefabShipViewHandle = {
+      updateSystems: shipSystems(view.root, controls),
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;

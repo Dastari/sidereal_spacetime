@@ -40,7 +40,11 @@ export function applyOrbitalRoof(
   const additions: AuthoredTemplateInstance[] = [];
   const replaced = new Set<AuthoredTemplateInstance>();
   for (const volume of doc.volumes) {
-    if (volume.kind !== "hull" || volume.height !== "deck") continue;
+    const wing =
+      volume.kind === "plate" &&
+      volume.height === "wing" &&
+      pieces.has("dorsal.radiator");
+    if (!wing && (volume.kind !== "hull" || volume.height !== "deck")) continue;
     const free = new Map<string, AuthoredTemplateInstance>();
     volume.tiles.forEach((t, i) => {
       if (t.bow || t.shape !== "square") return;
@@ -60,7 +64,7 @@ export function applyOrbitalRoof(
       .filter((t) => free.has(key(t.x, t.y)))
       .sort((a, b) => a.y - b.y || a.x - b.x);
     const place = (
-      kind: (typeof panels)[number] | "salvage" | "blower",
+      kind: (typeof panels)[number] | "radiator" | "salvage" | "blower",
       x: number,
       y: number,
       w: number,
@@ -115,6 +119,40 @@ export function applyOrbitalRoof(
       }
     };
     const beam = maxY - minY + 1;
+    if (wing) {
+      // Each independent row ends at the first clipped tile, roof mount or
+      // skylight. Face paired wings the same way along the swept leading edge.
+      const middle = (minY + maxY) / 2;
+      for (const y of new Set(cells.map((c) => c.y))) {
+        run(y, 1, 1, (x, length) => {
+          const outer = y === minY || y === maxY;
+          if (length >= 3) {
+            place("ramp", x + length - 1, y, 1, 1, true);
+            length--;
+          }
+          while (length) {
+            const span = Math.min(3, length);
+            place(
+              span === 1
+                ? "armor"
+                : salvage
+                  ? "blower"
+                  : outer
+                    ? "radiator"
+                    : "ridge",
+              x,
+              y,
+              span,
+              1,
+              y > middle,
+            );
+            x += span;
+            length -= span;
+          }
+        });
+      }
+      continue;
+    }
     const depth = beam % 2 ? (beam >= 9 ? 3 : 1) : 2;
     const spine = minY + (beam - depth) / 2;
     if (beam >= 3)

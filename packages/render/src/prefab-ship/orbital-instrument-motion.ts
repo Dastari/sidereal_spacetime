@@ -47,13 +47,18 @@ export class InstrumentMotion extends MaterialPluginBase {
   constructor(material: StandardMaterial) {
     super(material, "OrbitalInstruments", 185, {}, true, true);
     this.doNotSerialize = true;
+    material.metadata = { ...material.metadata, mutableMaterial: true };
   }
   override getClassName() {
     return "OrbitalInstruments";
   }
   advance(delta: number, controls: Playback) {
     this.power =
-      controls.state === "off" ? 0 : controls.state === "overload" ? 2 : 1;
+      controls.state === "off"
+        ? 0
+        : controls.state === "overload"
+          ? 2
+          : (controls.display ?? 1);
     if (!controls.paused && this.power)
       this.cycles =
         (this.cycles +
@@ -89,7 +94,7 @@ export class InstrumentMotion extends MaterialPluginBase {
         float wide = vInstrumentFace.w;
         float id = floor(vInstrumentFace.z);
         float phase = fract(instrumentClock.x + vInstrumentFace.z);
-        if (instrumentClock.y < 0.5) {
+        if (instrumentClock.y <= 0.0) {
           color.rgb = vec3(0.024,0.046,0.098) + 0.034 * (1.0-xy.y/128.0);
         } else {
           // Invert the transform of the compact dial above its diagnostics.
@@ -129,6 +134,12 @@ export class InstrumentMotion extends MaterialPluginBase {
           }
           vec3 phosphor = instrumentClock.y > 1.5 ? vec3(1.0,0.66,0.19) : mix(vec3(0.42,0.91,1.0),color.rgb,0.28);
           color.rgb += phosphor * (trace + cursor*strength*0.86);
+          color.rgb *= min(1.0, instrumentClock.y);
+          // Low supply retains a readable dial with a steady amber warning rail.
+          if (instrumentClock.y < 0.5 && xy.y < 14.0) {
+            float hatch = step(0.42, fract((xy.x-xy.y)/16.0));
+            color.rgb = mix(vec3(0.10,0.05,0.01),vec3(0.98,0.46,0.04),hatch);
+          }
         }
       }`,
     };
