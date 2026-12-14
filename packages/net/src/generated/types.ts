@@ -1857,6 +1857,12 @@ export type OwnShips = __Infer<typeof OwnShips>;
 export const OwnSpaceBodies = __t.object("OwnSpaceBodies", {});
 export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
 
+export const OwnStationConveyorLanes = __t.object("OwnStationConveyorLanes", {});
+export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
+
+export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
+export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
+
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
@@ -2587,6 +2593,87 @@ export const Station = __t.object("Station", {
   operational: __t.bool(),
 });
 export type Station = __Infer<typeof Station>;
+
+export const StationConveyorLane = __t.object("StationConveyorLane", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  laneId: __t.string(),
+  freightBays: __t.u32(),
+  segmentCount: __t.u32(),
+  lengthM: __t.f64(),
+  speedMps: __t.f64(),
+  maxQueue: __t.u32(),
+  autoUnload: __t.bool(),
+  accessX: __t.f64(),
+  accessY: __t.f64(),
+  accessZ: __t.f64(),
+  enabled: __t.bool(),
+  powered: __t.bool(),
+  obstructed: __t.bool(),
+  hasObstruction: __t.bool(),
+  obstructionM: __t.f64(),
+  downstreamFull: __t.bool(),
+  segmentsJson: __t.string(),
+  stateJson: __t.string(),
+  status: __t.string(),
+  indicator: __t.string(),
+  beltPhaseM: __t.f64(),
+  revision: __t.u64(),
+  lastTickMicros: __t.u64(),
+});
+export type StationConveyorLane = __Infer<typeof StationConveyorLane>;
+
+export const StationConveyorLaneStatus = __t.object("StationConveyorLaneStatus", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  laneId: __t.string(),
+  freightBays: __t.u32(),
+  segmentCount: __t.u32(),
+  lengthM: __t.f64(),
+  speedMps: __t.f64(),
+  autoUnload: __t.bool(),
+  enabled: __t.bool(),
+  powered: __t.bool(),
+  obstructed: __t.bool(),
+  hasObstruction: __t.bool(),
+  obstructionM: __t.f64(),
+  downstreamFull: __t.bool(),
+  status: __t.string(),
+  indicator: __t.string(),
+  beltPhaseM: __t.f64(),
+  segmentStatusesJson: __t.string(),
+  parcelCount: __t.u32(),
+  queueCount: __t.u32(),
+  revision: __t.u64(),
+});
+export type StationConveyorLaneStatus = __Infer<typeof StationConveyorLaneStatus>;
+
+export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStatus", {
+  id: __t.string(),
+  laneKey: __t.string(),
+  laneId: __t.string(),
+  parcelId: __t.string(),
+  definitionId: __t.string(),
+  centerM: __t.f64(),
+  moving: __t.bool(),
+  queued: __t.bool(),
+  queueIndex: __t.i32(),
+  revision: __t.u64(),
+});
+export type StationConveyorParcelStatus = __Infer<typeof StationConveyorParcelStatus>;
+
+export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
+  id: __t.string(),
+  actorId: __t.string(),
+  operationId: __t.string(),
+  request: __t.string(),
+  laneKey: __t.string(),
+  resultingRevision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
 
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),
