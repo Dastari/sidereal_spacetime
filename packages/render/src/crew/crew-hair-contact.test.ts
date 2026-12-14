@@ -142,11 +142,43 @@ it.each([
       const positions = () =>
         Float32Array.from(hair.getVerticesData("position")!);
       const normals = () => Float32Array.from(hair.getVerticesData("normal")!);
+      const weights = () =>
+        Float32Array.from(hair.getVerticesData("matricesWeights")!);
+      const indices = () =>
+        Float32Array.from(hair.getVerticesData("matricesIndices")!);
+      const originalWeights = weights(),
+        originalIndices = indices();
       const loose = positions(),
         light = normals();
       await wear({ back });
       const fitted = positions();
       expect(fitted).not.toEqual(loose);
+      if (hairStyle === "hair.braids") {
+        // An arc that clears the pack can still pull the roots through a cap.
+        // Preserve the binding and require a hanging section below the rim.
+        let rootDrift = 0,
+          bottom = Infinity,
+          backEdge = -Infinity;
+        for (let i = 0; i < fitted.length; i += 3) {
+          if (loose[i + 1] >= 46 / 32) {
+            for (let j = 0; j < 3; j++)
+              rootDrift = Math.max(
+                rootDrift,
+                Math.abs(loose[i + j] - fitted[i + j]),
+              );
+          }
+          if (loose[i + 1] < 32 / 32 && loose[i + 2] > 9 / 32) {
+            bottom = Math.min(bottom, fitted[i + 1]);
+            backEdge = Math.max(backEdge, fitted[i + 2]);
+          }
+        }
+        expect(rootDrift).toBe(0);
+        expect(bottom).toBeLessThan((back === "engineer-back" ? 38 : 30) / 32);
+        expect(backEdge).toBeLessThan(
+          (back === "engineer-back" ? 25 : 21) / 32,
+        );
+        expect(weights()).not.toEqual(originalWeights);
+      }
       const pack = crew.root
         .getChildMeshes()
         .filter((m) => m.name.includes("GEO-back.") && m.isEnabled());
@@ -216,6 +248,8 @@ it.each([
       await wear({});
       expect(positions()).toEqual(loose);
       expect(normals()).toEqual(light);
+      expect(weights()).toEqual(originalWeights);
+      expect(indices()).toEqual(originalIndices);
     } finally {
       dispose();
     }

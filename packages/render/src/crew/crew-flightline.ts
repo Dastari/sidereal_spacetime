@@ -130,19 +130,17 @@ function drapePonytail(
   hair: string,
 ) {
   const high = hair.endsWith(".high_ponytail");
-  const braid = hair === "hair.braids";
-  const edge = braid ? 3.75 : 5;
-  const reach = braid ? 19.5 : 13.9;
+
   const pivot = high ? 9 : 8;
   const sweep = high ? 1.01 : 1.11;
   for (let i = 0; i < points.length; i += 3) {
     const belowTie = 51.5 - points[i + 1] * 32;
     const rear = points[i + 2] * 32;
-    if (belowTie <= 0 || rear <= edge) continue;
+    if (belowTie <= 0 || rear <= 5) continue;
     // Blend out at the knot and behind the ears. Limit the sweep at the
     // tips so they hang down the back instead of sticking out horizontally.
     const angle =
-      sweep * Math.min(1, belowTie / 4, (rear - edge) / 1.2, reach / belowTie);
+      sweep * Math.min(1, belowTie / 4, (rear - 5) / 1.2, 13.9 / belowTie);
     const c = Math.cos(angle),
       s = Math.sin(angle);
     points[i + 1] = (51.5 - c * belowTie + s * (rear - pivot)) / 32;
@@ -182,6 +180,72 @@ function drapeSculptedPonytail(
   }
 }
 
+/** Back attachment dimensions on the same 32-unit grid as the scalp. */
+export type PackFit = { depth: number; top: number };
+type BraidSkin = { ids: FloatArray; weights: FloatArray; chest: number };
+
+/** Bring the plaits out from below the tie, across the pack, then down its back.
+ * Blend some chest weight into the supported length so it follows the pack
+ * through a stride. Keep both animated joints on the ends and leave roots fixed. */
+function drapeBraids(
+  mesh: Mesh,
+  points: Float32Array,
+  normals: Float32Array | undefined,
+  skin: BraidSkin,
+  pack: PackFit,
+) {
+  const high = pack.top > 44;
+  const ids = Float32Array.from(skin.ids);
+  const weights = Float32Array.from(skin.weights);
+  for (let i = 0, j = 0; i < points.length; i += 3, j += 4) {
+    const y = points[i + 1] * 32,
+      z = points[i + 2] * 32;
+    if (y >= 46 || z < 3.5 || (high && y > 39 && z < 9)) continue;
+    // The tall field pack reaches the binding. Let the braid crest the
+    // upper edge before turning down. Compact packs start below the neck.
+    const drop = 46 - y;
+    const t = Math.min(1, drop / (high ? 8 : 9.5));
+    const blend = t * t * (3 - 2 * t);
+    const arch = 4 * t * (1 - t);
+    const width = Math.max(-1.25, (z - 11) * 0.8);
+    const target = pack.depth + Math.max(1.2, 2 + (z - 11) * 0.65);
+    points[i + 2] += ((target - z) * blend) / 32;
+    const rise = high ? Math.min(drop * 2.4, drop + 3.45, 11) : blend;
+    points[i + 1] +=
+      (rise + (high ? Math.max(-0.95, z - 12) : width * 0.7) * arch) / 32;
+    // Only head, hair.1 and hair.2 are used on the original skin.
+    const w = blend * 0.9;
+    for (let k = 0; k < 3; k++) weights[j + k] *= 1 - w;
+    ids[j + 3] = skin.chest;
+    weights[j + 3] = w;
+    if (normals) {
+      const angle = arch * (high ? 1.5 : 0.85);
+      const c = Math.cos(angle),
+        s = Math.sin(angle);
+      const ny = normals[i + 1],
+        nz = normals[i + 2];
+      normals[i + 1] = ny * c + nz * s;
+      normals[i + 2] = nz * c - ny * s;
+    }
+  }
+  mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, ids);
+  mesh.setVerticesData(VertexBuffer.MatricesWeightsKind, weights);
+}
+
+type HairBuffers = {
+  positions: FloatArray;
+  normals: FloatArray | null;
+  skin?: BraidSkin;
+};
+function restoreHair(mesh: Mesh, source: HairBuffers) {
+  if (source.normals)
+    mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
+  if (source.skin) {
+    mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, source.skin.ids);
+    mesh.setVerticesData(VertexBuffer.MatricesWeightsKind, source.skin.weights);
+  }
+}
+
 /** Always start from the original rest buffers when either fitting changes. */
 export function fitStudyHair(
   meshes: readonly AbstractMesh[],
@@ -194,16 +258,17 @@ export function fitStudyHair(
     hair === "hair.long_ponytail" ||
     hair === "hair.high_ponytail" ||
     hair === "hair.braids";
-  const originals = new Map<
-    Mesh,
-    { positions: FloatArray; normals: FloatArray | null }
-  >();
+  const originals = new Map<Mesh, HairBuffers>();
+  let draped: PackFit | undefined;
   let tucked = false,
-    draped = false,
     earCups = false;
-  return (gear: string | undefined, pack: boolean, helmet?: string) => {
+  return (
+    gear: string | undefined,
+    pack: PackFit | undefined,
+    helmet?: string,
+  ) => {
     const worn = !!gear && !!goggleFits[gear];
-    const bend = tail && pack;
+    const bend = tail ? pack : undefined;
     const hardhat = mode === "cap" && helmet === "headwear.hardhat_lamp";
     if (worn === tucked && bend === draped && hardhat === earCups) return;
     earCups = hardhat;
@@ -212,8 +277,7 @@ export function fitStudyHair(
     if (!worn && !bend && !hardhat) {
       for (const [mesh, source] of originals) {
         mesh.setVerticesData(VertexBuffer.PositionKind, source.positions);
-        if (source.normals)
-          mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
+        restoreHair(mesh, source);
       }
       originals.clear();
       return;
@@ -229,6 +293,17 @@ export function fitStudyHair(
           positions,
           normals: tail ? mesh.getVerticesData(VertexBuffer.NormalKind) : null,
         };
+        if (hair === "hair.braids") {
+          const chest = mesh.skeleton?.bones
+            .find((b) => b.name === "chest")
+            ?.getIndex();
+          const ids = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
+          const weights = mesh.getVerticesData(
+            VertexBuffer.MatricesWeightsKind,
+          );
+          if (chest !== undefined && ids && weights)
+            source.skin = { ids, weights, chest };
+        }
         originals.set(mesh, source);
       }
       const points = Float32Array.from(source.positions);
@@ -236,18 +311,18 @@ export function fitStudyHair(
         const normals = source.normals
           ? Float32Array.from(source.normals)
           : undefined;
-        if (sculpted) drapeSculptedPonytail(points, normals);
+        if (source.skin) drapeBraids(mesh, points, normals, source.skin, bend);
+        else if (sculpted) drapeSculptedPonytail(points, normals);
         else drapePonytail(points, normals, hair);
         if (normals) mesh.setVerticesData(VertexBuffer.NormalKind, normals);
-      } else if (source.normals)
-        mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
+      } else restoreHair(mesh, source);
       // The engineer's ear cups and neck guard reach down to y=40.
       // Fold the cap cut inside their shell, fading out below the rim.
       if (hardhat)
         for (let i = 0; i < points.length; i += 3) {
           const tuck =
             Math.min(1, Math.max(0, (source.positions[i + 1] * 32 - 36) / 5)) *
-            (bend
+            (bend && source.positions[i + 1] < 46 / 32
               ? Math.max(0, Math.min(1, (16 - points[i + 2] * 32) / 5))
               : 1);
           points[i] *= 1 - 0.36 * tuck;

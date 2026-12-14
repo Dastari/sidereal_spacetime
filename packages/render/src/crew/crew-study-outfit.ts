@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   fitStudyGoggles,
   fitStudyHair,
+  type PackFit,
   flightlinePaint,
   loadFlightlinePart,
 } from "./crew-flightline";
@@ -37,6 +38,7 @@ type Attachment = {
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
+  pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
@@ -98,7 +100,7 @@ export function createStudyCrewOutfit(
     const packed = active.has("back") && !seated && hairState === "stand";
     hair?.fitHair?.(
       integrated ? helmet : (visor?.id ?? helmet),
-      packed,
+      packed ? active.get("back")?.pack : undefined,
       helmet,
     );
     crew.setHairMotion(
@@ -294,6 +296,23 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
+          pack:
+            slot === "back"
+              ? {
+                  depth:
+                    Math.max(
+                      ...meshes.map(
+                        (mesh) => mesh.getBoundingInfo().boundingBox.maximum.z,
+                      ),
+                    ) * 32,
+                  top:
+                    Math.max(
+                      ...meshes.map(
+                        (mesh) => mesh.getBoundingInfo().boundingBox.maximum.y,
+                      ),
+                    ) * 32,
+                }
+              : undefined,
           fitHair:
             slot === "hair" &&
             (request.mode === "full" || request.mode === "cap")
