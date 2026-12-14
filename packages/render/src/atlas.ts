@@ -13,7 +13,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
 import { orbitalSurface } from "./prefab-ship/orbital-surface";
-import { channelFor, type Finish } from "./atlas-paint";
+import { finishColour, type Finish } from "./atlas-paint";
 export * from "./atlas-paint";
 import {
   finishFreight,
@@ -184,11 +184,11 @@ export function createAtlasStage(
             finishFreight(mesh, freightFinishKey(finish));
           } else {
             surface?.(mesh, m);
-            const slot = finish.mapping[m.name] ?? channelFor(m.name);
-            if (!finish.original && slot && slot !== "original") {
+            const colour = finishColour(finish, m.name);
+            if (colour) {
               // Multiplication in linear space preserves the baked texture, AO, relief and emissive mask.
               m.albedoColor.copyFrom(
-                Color3.FromHexString(finish.dye[slot]).toLinearSpace(),
+                Color3.FromHexString(colour).toLinearSpace(),
               );
             }
           }

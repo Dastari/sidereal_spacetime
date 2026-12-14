@@ -1,6 +1,6 @@
 {
-  "bytes": 11243341,
-  "sha256": "96fbedefa3bd12ba16b44bfd477740e394d1396c406b769d62ecabb00bfcaa94",
+  "bytes": 11586882,
+  "sha256": "3babc389bdaf1ffc71b069a8bee35f4ebd4db5dae5dd23ce2f8cf7e0a67e081a",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1029,22 +1029,34 @@
       "bytes": 15040
     },
     {
+      "id": "dorsal.radiator",
+      "sha256": "b20dd5c4d2b08e137476e6f178acc0220425ec8a1c0dbfc8de8e7f91e5312dbc",
+      "triangles": 468,
+      "bytes": 38000
+    },
+    {
+      "id": "dorsal.sump",
+      "sha256": "6ee612bf41017da3ff24ad874a4cf3ef5b8d50b3ec79e477b08f3c54f25238b6",
+      "triangles": 324,
+      "bytes": 27280
+    },
+    {
       "id": "belt.keel",
-      "sha256": "472f68557fa0c3b1e582043da8a74bcf1a1344451a99aaee07e79156ae3d5574",
-      "triangles": 940,
-      "bytes": 68672
+      "sha256": "bb63ae6db7d3708512a21b3b23c1c84173536ae62f625cf9fb585a6999ca00c1",
+      "triangles": 996,
+      "bytes": 72712
     },
     {
       "id": "belt.rib",
-      "sha256": "d463d65aa7e73724606d9611ae79be60584a8eb1aeb5020b340432e7aecf23ed",
-      "triangles": 892,
-      "bytes": 64936
+      "sha256": "939ad88420a57f839da433f820d0e4a6956117f097731d506f65ff605dd5bd88",
+      "triangles": 1112,
+      "bytes": 79372
     },
     {
       "id": "belt.exchanger",
-      "sha256": "61c403aa38e01d102d285a9d17409a9901506b2f7623f0f725fa4cb2bd1bdf8b",
-      "triangles": 848,
-      "bytes": 62092
+      "sha256": "7d017b428e5352b65eb69977078e8f716f07042c63ca420d28c4db48f77d117f",
+      "triangles": 1068,
+      "bytes": 77484
     },
     {
       "id": "belt.porcelain",
@@ -1060,15 +1072,15 @@
     },
     {
       "id": "belt.signal",
-      "sha256": "1a25c5c619499af3913243c897dedc6326133541147fc47ca7aad02ae4552e8a",
-      "triangles": 1024,
-      "bytes": 74192
+      "sha256": "803da372beee2eb9cd06a85e88dad839b95b28da3f879ba5d5a2ce2a28297a1b",
+      "triangles": 1080,
+      "bytes": 77864
     },
     {
       "id": "belt.cassette",
-      "sha256": "47e0db7432edb2e071815b185a7855bbc7aad778759c030b323ff6d855cb07f9",
-      "triangles": 984,
-      "bytes": 72804
+      "sha256": "28038971d602446b8d9d3ea640ad32f3d9e60297a1e120abdc1d6670cea19908",
+      "triangles": 1204,
+      "bytes": 87512
     },
     {
       "id": "belt.breaker",
@@ -1951,6 +1963,252 @@
       "sha256": "a4af40bdf518675bdc12cf48289bd1a10a810573107599fe3ae6a6655f2caf12",
       "triangles": 2668,
       "bytes": 185336
+    },
+    {
+      "id": "station.floor",
+      "sha256": "f952a472c4562124c51fd380e34532f02b3a55cf05dac91977e1228db4b5ea7c",
+      "triangles": 56,
+      "bytes": 6396
+    },
+    {
+      "id": "station.quadrant",
+      "sha256": "f1b218a1080095387330443f397bf3bded87243cb749237a62a52e0b494083e7",
+      "triangles": 68,
+      "bytes": 8420
+    },
+    {
+      "id": "station.wall",
+      "sha256": "764433f2d93fdd396335f51b0d2a2cb0abefa8fe5e6a8b924ec61edb3d3aa4c3",
+      "triangles": 190,
+      "bytes": 21912
+    },
+    {
+      "id": "station.window",
+      "sha256": "9d809ca2344736919500890d04aaddf02a83d93394f1706da5d1bd98d57994e9",
+      "triangles": 156,
+      "bytes": 17680
+    },
+    {
+      "id": "station.arc",
+      "sha256": "13f84d54d19290428dc1f5c6e7f16cc4b888e104c9ccd175c41d376d57dbf9d0",
+      "triangles": 588,
+      "bytes": 48788
+    },
+    {
+      "id": "station.rail",
+      "sha256": "f4855253d73b393817400a5a22857dd64a6ffe48e450157308e4c34fff9a0ed1",
+      "triangles": 50,
+      "bytes": 9276
+    },
+    {
+      "id": "station.post",
+      "sha256": "a199be417623ef5fa83099ae0aca63324bafcf947524ad7e76fd1394f4eebdf4",
+      "triangles": 36,
+      "bytes": 6112
+    },
+    {
+      "id": "station.newel",
+      "sha256": "1bc0324278225320a76bdf42cd4cdd825063cfa48667ee96ed16e56f2cb4e73e",
+      "triangles": 36,
+      "bytes": 6132
+    },
+    {
+      "id": "station.shop",
+      "sha256": "8dfeed9da1bfed81367c1fe8b7edf2fb13579610c9df4331aa962bf3f02183b6",
+      "triangles": 606,
+      "bytes": 51064
+    },
+    {
+      "id": "station.check",
+      "sha256": "fbb94ec97a3725068a94c5ca3b5df41debc62f9d028e66af4aa6d055c2edff9c",
+      "triangles": 538,
+      "bytes": 44872
+    },
+    {
+      "id": "station.belt",
+      "sha256": "51c86caca634f676cbc973ca244c5896d9e5ac0ab2e7fc0e08447021da88fc8a",
+      "triangles": 328,
+      "bytes": 29344
+    },
+    {
+      "id": "station.rack",
+      "sha256": "56d38d9b5a4a0dd597bca2207236563f78c5a55f4cd2b5bcabea4d37f8275791",
+      "triangles": 440,
+      "bytes": 40264
+    },
+    {
+      "id": "station.array",
+      "sha256": "3cefc9f48beab59026962bb6336421d1f17a2ca2e219c71bac0e86499f251066",
+      "triangles": 408,
+      "bytes": 33940
+    },
+    {
+      "id": "station.stair",
+      "sha256": "0f3812bc83a0fdad8ed5c871bc6c171a90425f4e6d3f430f9c06ae66a3ea7ea9",
+      "triangles": 534,
+      "bytes": 43732
+    },
+    {
+      "id": "station.conduit",
+      "sha256": "4934bd37d211e8b2123e5331df846d90ab8d96f51499a99bee9bca8b30990834",
+      "triangles": 332,
+      "bytes": 32028
+    },
+    {
+      "id": "station.bench",
+      "sha256": "f7009944506008a6b389ae44fb4ce302b4dc6565ff2138b188dc2d9cb05b5ff1",
+      "triangles": 364,
+      "bytes": 30640
+    },
+    {
+      "id": "station.store",
+      "sha256": "c144ee7a0fd6b9df5bc917917c10fc80e595dc7b1813fa6dd5f3ba2c5fc5c2b0",
+      "triangles": 366,
+      "bytes": 33876
+    },
+    {
+      "id": "station.case",
+      "sha256": "1ea677a966a633b4fdfe3a57108dde55023acf0c27595685060d7b2c0765e8c8",
+      "triangles": 468,
+      "bytes": 41908
+    },
+    {
+      "id": "station.locker",
+      "sha256": "9717c48ce5e75577d460bb1278af3af4c761d580ea3bd143d3ddc4438cdd8a13",
+      "triangles": 522,
+      "bytes": 45688
+    },
+    {
+      "id": "station.cubby",
+      "sha256": "8ec4e58b159af0c74e61d1e3f9deac47aab729030e830b3972d82825265e9d5c",
+      "triangles": 588,
+      "bytes": 50320
+    },
+    {
+      "id": "station.island",
+      "sha256": "dd7882166744c6590352d40c099a935f86c287c85d036cd3e19031957b796c31",
+      "triangles": 466,
+      "bytes": 39436
+    },
+    {
+      "id": "station.diner",
+      "sha256": "16ab2a4fb655e74296b8f578f0c21f19aa8fa3941fed7cc24e720f125490a70d",
+      "triangles": 1202,
+      "bytes": 90760
+    },
+    {
+      "id": "station.lantern",
+      "sha256": "ab58828af2168b6d8594393d3f991986b33141effc76ac906e5d74971edea898",
+      "triangles": 840,
+      "bytes": 61180
+    },
+    {
+      "id": "station.facade",
+      "sha256": "d8965500e9a5dad2affeda8b47194a8cb25061d19bbe87b348f71e7e0cd0f8c6",
+      "triangles": 1372,
+      "bytes": 100224
+    },
+    {
+      "id": "station.jetway",
+      "sha256": "7a9e47b1cb32daa96452c363a0ed0293a3ea28e74688b8414e79fa871de6ba50",
+      "triangles": 772,
+      "bytes": 63756
+    },
+    {
+      "id": "station.shutter",
+      "sha256": "61137522beca2b4ea40907ea195469d389cf0e6cb0d99983c65f0b711f6c0dc0",
+      "triangles": 396,
+      "bytes": 33492
+    },
+    {
+      "id": "station.beacon",
+      "sha256": "068c19797349a650c23ade4ad1d71ee402dafb42ff8fed66e06067a95c081ed9",
+      "triangles": 1260,
+      "bytes": 92476
+    },
+    {
+      "id": "station.vault",
+      "sha256": "533d43af64442bd1d51dd917ee2dcf131c14fc7a5f9ced260ac8841edece7ca7",
+      "triangles": 308,
+      "bytes": 27796
+    },
+    {
+      "id": "station.vaultEnd",
+      "sha256": "19441a547e6be24ef7c456c47fb9d3835ae2382164bed091c6b87559b86e8ee9",
+      "triangles": 232,
+      "bytes": 23572
+    },
+    {
+      "id": "station.board",
+      "sha256": "b91eac3309d07f2a52cbfedec81b4dba2410ca54fb3f804e67eecafb1427fb46",
+      "triangles": 280,
+      "bytes": 25496
+    },
+    {
+      "id": "station.stanchion",
+      "sha256": "b9101a1c24a23db72d76d20e321882dfedea3a2d39e3abb4c8601c71c476486a",
+      "triangles": 328,
+      "bytes": 31140
+    },
+    {
+      "id": "station.orbit",
+      "sha256": "e1059c09757d4cb99cfa1ab528e5339b2e158286a54bfeb8b3784fafd28fbc39",
+      "triangles": 762,
+      "bytes": 62672
+    },
+    {
+      "id": "station.dais",
+      "sha256": "3cfe303f1da25de7623896c72933a2d148cda2466b76fc2bf48fe3eb9055de81",
+      "triangles": 960,
+      "bytes": 78872
+    },
+    {
+      "id": "station.globe",
+      "sha256": "d7edd9927ee88b663e45a53a82beedb6e60ccbf1d9671a5d9b7fa5ecaa0ffbf9",
+      "triangles": 1188,
+      "bytes": 92280
+    },
+    {
+      "id": "station.crown",
+      "sha256": "e9abc3368d17bc30a0502567fb919cb8ba29e7a50b3f8bc01d07d0ddd66ab051",
+      "triangles": 922,
+      "bytes": 70304
+    },
+    {
+      "id": "station.plating",
+      "sha256": "e49f857c41722c7c6fdbbc0c0c333858550e6a84b6d26d377f824bb89d7c3c60",
+      "triangles": 740,
+      "bytes": 56216
+    },
+    {
+      "id": "station.intake",
+      "sha256": "34ca7558e7b445303f79502d7622231abd4808f8571afc720fbe325cb5b84363",
+      "triangles": 860,
+      "bytes": 64048
+    },
+    {
+      "id": "station.bumper",
+      "sha256": "ec266fcfbe0017d63a6dd63162069beea89ce10e9a301b730abff7d8ad7b0b24",
+      "triangles": 1212,
+      "bytes": 89244
+    },
+    {
+      "id": "station.desk",
+      "sha256": "fcd3e5351049846882bf03ad4216590cbb2c83191cfa8d9f7889de74007c4e66",
+      "triangles": 578,
+      "bytes": 46628
+    },
+    {
+      "id": "station.canteen",
+      "sha256": "28b1b0e1cb57ea63626c83cd7f6ff67289cd8eb326867de722a80f98a199b1c8",
+      "triangles": 672,
+      "bytes": 54160
+    },
+    {
+      "id": "station.soffit",
+      "sha256": "945850e6b7aeb31bb180b6c5556c3aaadf3eeddb87de3e1e3e13e1ef3bd0a60b",
+      "triangles": 488,
+      "bytes": 42552
     }
   ]
 }

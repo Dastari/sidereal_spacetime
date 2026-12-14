@@ -5,10 +5,8 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 
-it("bakes local lamp colour and static foot contacts without new lights, meshes, or cumulative tint", () => {
-  const engine = new NullEngine(),
-    scene = new Scene(engine);
-  const source = (
+function fixtures(scene: Scene) {
+  return (
     piece: string,
     role: string,
     material: string,
@@ -28,6 +26,12 @@ it("bakes local lamp colour and static foot contacts without new lights, meshes,
     };
     return m;
   };
+}
+
+it("bakes local lamp colour and static foot contacts without new lights, meshes, or cumulative tint", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const source = fixtures(scene);
   const floor = source(
     "floor.square.plate",
     "floor",
@@ -71,6 +75,91 @@ it("bakes local lamp colour and static foot contacts without new lights, meshes,
   engine.dispose();
 });
 
+it("shades opposite contacts up to the cabinet top and preserves the exposed bevels", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const source = fixtures(scene);
+    const wall = source(
+      "wall.straight.a",
+      "wall",
+      "primary",
+      [0, 0.1875, 0, 0, 1, 0, 0, 2, 0],
+    );
+    const locker = source(
+      "prop.props_quarters.locker_lit",
+      "room-content",
+      "secondary",
+      [0.05, 0.1875, 0, 0.05, 1, 0, 0.8, 1, 0],
+    );
+    const trim = source(
+      "prop.props_quarters.locker_lit",
+      "room-content",
+      "trim",
+      [0.8, 1, 0, 0.8, 1, 0, 0.8, 1, 0],
+    );
+    trim.setVerticesData("normal", [0, 1, 0, 1, 0, 0, 0, -1, 0]);
+    const supports = bakeOrbitalDeckLighting(
+      [wall, locker, trim],
+      "federation",
+    );
+    expect(supports).toHaveLength(1);
+    for (const mesh of [wall, locker]) {
+      const colors = mesh.getVerticesData("color")!;
+      expect(colors[0]).toBeLessThan(colors[4]);
+      expect(colors[4]).toBeLessThan(0.6);
+      expect(colors[8]).toBe(1);
+    }
+    const colors = trim.getVerticesData("color")!;
+    expect(colors[0]).toBe(1);
+    expect(colors[4]).toBeLessThan(colors[0]);
+    expect(colors[8]).toBeLessThan(colors[4]);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it.each(["prop.props_bridge.wall_console", "module.console.navigation.sm"])(
+  "keeps monitor bounce local to %s and ignores small crate indicators",
+  (piece) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    try {
+      const source = fixtures(scene);
+      const glass = source(
+        piece,
+        "equipment",
+        "scr_blue@low",
+        [-0.2, 1, 0, 0.2, 1, 0, 0, 1.1, 0],
+      );
+      const console = source(
+        piece,
+        "equipment",
+        "metal",
+        [0, 1, 0, 0, 1, 0.5, 0, 1, 1.5],
+      );
+      const status = source(
+        "prop.props_workrooms.crate_small_white",
+        "equipment",
+        "emit_b@low",
+        [0, 1, 1.4, 0, 1, 1.5, 0, 1, 1.6],
+      );
+      bakeOrbitalDeckLighting([glass, console, status], "riftjack");
+      const colors = console.getVerticesData("color")!;
+      expect(colors[2]).toBeGreaterThan(colors[1]);
+      expect(colors[1]).toBeGreaterThan(colors[0]);
+      expect(colors[2]).toBeGreaterThan(colors[6]);
+      expect(colors[6]).toBeGreaterThan(1);
+      expect(Array.from(colors.slice(-4))).toEqual([1, 1, 1, 1]);
+      expect(glass.isVerticesDataPresent("color")).toBe(false);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);
+
 it("dyes only the crew cover and keeps binding lighter without tinting medical markings", () => {
   const cold = [0.05, 0.48, 1];
   const warm = [1, 0.28, 0.04];
@@ -105,7 +194,9 @@ it("shades lower covers independently across batched bunks and leaves unrelated 
       role: "equipment",
       authoredStudy: {
         placementRanges: [0, 3].map((indexStart) => ({
-          piece: "prop.props_quarters.bunk_bed",
+          piece: indexStart
+            ? "module.crew-bunk.sm"
+            : "prop.props_quarters.bunk_bed",
           object: "bunk" + indexStart,
           role: "equipment",
           indexStart,

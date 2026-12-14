@@ -45,3 +45,9 @@ export function channelFor(name: string): Channel | undefined {
   if (/(^|[.\-_])(dark|rubber|grip|recess|elastomer)(-service)?$/.test(key))
     return "dark";
 }
+
+/** Use the same material policy on a loose part and in a completed assembly. */
+export function finishColour(finish: Finish, material: string) {
+  const slot = finish.mapping[material] ?? channelFor(material);
+  if (!finish.original && slot && slot !== "original") return finish.dye[slot];
+}

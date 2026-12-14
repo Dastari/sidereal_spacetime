@@ -9,17 +9,24 @@ type Surface = {
   z0: number;
   x1: number;
   z1: number;
+  top: number;
   wall: boolean;
 };
 type Lamp = {
   x: number;
   y: number;
   z: number;
-  channel: "emit_a" | "emit_b";
+  channel: "emit_a" | "emit_b" | "screen";
   power: number;
 };
 const floor = G.deck.floorTopTexels * TEXEL;
 const ours = new WeakSet<Mesh>();
+// The glass in the authored kit is blue across paint schemes.
+const glass = [0.02, 0.56, 1];
+// Both the freestanding and fitted variants have fixed frames. Animated
+// instrument traces and machinery retain their own materials and timing.
+const bunk = (piece: string) =>
+  piece === "prop.props_quarters.bunk_bed" || piece === "module.crew-bunk.sm";
 
 // Crews use the faction signal hue as a dye, never as an emissive finish.
 // Keep the medical cross, linen and safety markings at their authored colours.
@@ -46,7 +53,7 @@ export function bakeOrbitalDeckLighting(
 ) {
   const surfaces = new Map<string, Surface>();
   const lamps: Lamp[] = [];
-  const targets: Mesh[] = [];
+  const targets: { mesh: Mesh; deck: boolean; wall: boolean }[] = [];
   const sheltered = new Map<Mesh, Uint8Array>();
   for (const mesh of meshes) {
     const ranges = mesh.metadata.authoredStudy
@@ -55,14 +62,22 @@ export function bakeOrbitalDeckLighting(
     const deck = ranges.every(
       (r) => r.role === "floor" && r.piece.startsWith("floor."),
     );
-    const prop = ranges.every((r) => r.piece.startsWith("prop.props_"));
+    const prop = ranges.every(
+      (r) =>
+        r.piece.startsWith("prop.props_") ||
+        r.piece === "medical.infusion" ||
+        r.piece.startsWith("module.console.") ||
+        r.piece === "module.crew-bunk.sm",
+    );
     if (!wall && !deck && !prop) continue;
     const name = mesh.material?.name ?? "";
     const channel = name.startsWith("emit_a")
       ? "emit_a"
       : name.startsWith("emit_b")
         ? "emit_b"
-        : undefined;
+        : /^(scr_blue|SR_tex_bridge_scr_small_blue)/.test(name)
+          ? "screen"
+          : undefined;
     if (
       !channel &&
       !/^(scr_|SR_tex|trace\.)/.test(name) &&
@@ -71,7 +86,7 @@ export function bakeOrbitalDeckLighting(
         linen.has(name) ||
         ["primary", "secondary", "metal", "trim"].includes(name))
     )
-      targets.push(mesh);
+      targets.push({ mesh, deck, wall });
     if (deck) continue;
     const pos = mesh.getVerticesData("position")!,
       idx = mesh.getIndices()!;
@@ -94,7 +109,7 @@ export function bakeOrbitalDeckLighting(
       }
       // Each fitted bunk contributes both tiers to one material range.
       // Mark the lower tier in that range, independent of scale and deck.
-      if (linen.has(name) && r.piece === "prop.props_quarters.bunk_bed") {
+      if (linen.has(name) && bunk(r.piece)) {
         let mask = sheltered.get(mesh);
         if (!mask) {
           mask = new Uint8Array(mesh.getTotalVertices());
@@ -106,13 +121,22 @@ export function bakeOrbitalDeckLighting(
           if (pos[v * 3 + 1] < mid) mask[v] = 1;
         }
       }
-      if (channel && (wall || !name.includes("@low"))) {
+      // Low-power indicators on crates and switches do not light the room.
+      // Keep the compact glass and reading lamps local to the fitting.
+      const local = channel === "screen" || (!wall && name.includes("@low"));
+      if (
+        channel &&
+        (!local ||
+          channel === "screen" ||
+          bunk(r.piece) ||
+          r.piece === "prop.props_quarters.bed_single")
+      ) {
         lamps.push({
           x: (x0 + x1) / 2,
           y: (y0 + y1) / 2,
           z: (z0 + z1) / 2,
           channel,
-          power: wall ? 1 : 0.65,
+          power: local ? (channel === "screen" ? 1 : 0.4) : wall ? 1 : 0.65,
         });
       }
       if (y0 > floor + 0.19) continue;
@@ -122,7 +146,8 @@ export function bakeOrbitalDeckLighting(
         old.x1 = Math.max(old.x1, x1);
         old.z0 = Math.min(old.z0, z0);
         old.z1 = Math.max(old.z1, z1);
-      } else surfaces.set(r.object, { x0, x1, z0, z1, wall });
+        old.top = Math.max(old.top, y1);
+      } else surfaces.set(r.object, { x0, x1, z0, z1, top: y1, wall });
     }
   }
   const bins = new Map<number, { lights: Lamp[]; solids: Surface[] }>();
@@ -149,53 +174,70 @@ export function bakeOrbitalDeckLighting(
   for (const l of lamps)
     nearby(l.x - 1.75, l.z - 1.75, l.x + 1.75, l.z + 1.75, l);
   const slots = SHIP_THEMES[theme].slots;
-  for (const mesh of targets) {
+  for (const { mesh, wall, deck } of targets) {
     if (mesh.isVerticesDataPresent("color") && !ours.has(mesh)) continue;
     const pos = mesh.getVerticesData("position")!;
     const colours = new Float32Array(mesh.getTotalVertices() * 4);
-    const deck = mesh.metadata.role === "floor";
     const cloth = linen.has(mesh.material?.name ?? "");
     const mask = sheltered.get(mesh);
-    const normals = cloth ? mesh.getVerticesData("normal") : undefined;
-    const scale = cloth ? 0.28 : mesh.metadata.role === "equipment" ? 0.63 : 1;
+    const normals = mesh.getVerticesData("normal");
+    const scale = cloth ? 0.28 : wall || deck ? 1 : 0.63;
     for (let i = 0, j = 0; i < pos.length; i += 3, j += 4) {
       const x = pos[i],
         y = pos[i + 1],
         z = pos[i + 2];
       const bin = bins.get(key(x, z));
       let occlusion = 0,
+        screen = 0,
         cool = 0,
         warm = 0;
       if (bin) {
-        if (deck)
-          for (const s of bin.solids) {
-            const dx = Math.max(s.x0 - x, 0, x - s.x1),
-              dz = Math.max(s.z0 - z, 0, z - s.z1);
-            const falloff = 1 / (1 + 19 * (dx * dx + dz * dz));
-            occlusion = Math.max(occlusion, (s.wall ? 0.59 : 0.74) * falloff);
-          }
+        for (const s of bin.solids) {
+          // Reciprocal contacts at furniture/wall junctions only. A batch can
+          // contain several fittings, each inside its own support bounds.
+          if (!deck && wall === s.wall) continue;
+          const dx = Math.max(s.x0 - x, 0, x - s.x1),
+            dz = Math.max(s.z0 - z, 0, z - s.z1),
+            dy = Math.max(0, y - s.top);
+          const d2 = dx * dx + dz * dz + dy * dy;
+          const fade = Math.max(0, 1 - d2 / 0.36);
+          const weight = deck ? (s.wall ? 0.72 : 0.85) : 0.6;
+          occlusion = Math.max(occlusion, (weight * fade) / (1 + 17 * d2));
+        }
         for (const l of bin.lights) {
           const dx = x - l.x,
             dz = z - l.z,
             dy = y - l.y;
-          const r2 = dx * dx + dz * dz + dy * dy * (deck ? 0.19 : 1);
-          const fade = Math.max(0, 1 - r2 / 3);
+          const monitor = l.channel === "screen";
+          const r2 =
+            dx * dx + dz * dz + dy * dy * (deck && !monitor ? 0.19 : 1);
+          const fade = Math.max(0, 1 - r2 / (monitor ? 1.44 : 3));
           const bounce = (l.power * fade * fade) / (1 + 0.9 * r2);
-          if (l.channel === "emit_b") warm = Math.max(warm, bounce);
+          if (monitor) screen = Math.max(screen, bounce);
+          else if (l.channel === "emit_b") warm = Math.max(warm, bounce);
           else cool = Math.max(cool, bounce);
         }
       }
-      if (!deck) occlusion = 0.51 * Math.max(0, 1 - (y - floor) * 2.6);
-      // The skirts and compressed seams receive less overhead light.
-      const up = normals ? Math.max(0, normals[i + 1]) : 1;
-      const weave = cloth ? (0.53 + 0.47 * up) * (mask?.[i / 3] ? 0.49 : 1) : 1;
-      const base = (1 - occlusion) * weave;
+      // The kick plates, undersides and compressed seams receive less
+      // overhead light. Retain the bright upper bevels as silhouette cues.
+      const ny = normals?.[i + 1] ?? 1;
+      const up = Math.max(0, ny);
+      const exposure = cloth
+        ? (0.53 + 0.47 * up) * (mask?.[i / 3] ? 0.49 : 1)
+        : deck
+          ? 1
+          : 0.63 + 0.37 * ny;
+      const foot = deck
+        ? 1
+        : 0.34 + 0.66 * Math.min(1, Math.max(0, y - floor) * 2.5);
+      const base = (1 - occlusion) * exposure * foot;
       for (let c = 0; c < 3; c++)
         colours[j + c] =
           base *
           (1 +
             scale *
-              (cool * 1.38 * slots.emit_a.colour[c] +
+              (screen * 3.8 * glass[c] +
+                cool * 1.38 * slots.emit_a.colour[c] +
                 warm * 4.55 * slots.emit_b.colour[c]));
       colours[j + 3] = 1;
     }

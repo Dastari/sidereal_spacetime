@@ -85,9 +85,9 @@ export function nativeGroves(kit: ReviewedComposerInput) {
     const groups: Grove[] = [];
     if (!faces.length) return groups;
     // Reserve the densest groves for distinct high terraces where possible.
-    const levels = forest
-      ? [...new Set(faces.map((f) => f.z))].slice(0, 3)
-      : [];
+    const archipelago = island === "archipelago";
+    const levels =
+      forest || archipelago ? [...new Set(faces.map((f) => f.z))] : [];
     const top = (x: number, y: number) => {
       for (const f of faces) {
         const dx = x - f.x,
@@ -100,13 +100,19 @@ export function nativeGroves(kit: ReviewedComposerInput) {
     };
     for (let i = 0; i < count; i++) {
       const name = forest && i % 7 === 0 ? "tree-grove" : "small-grove";
-      const scale =
-        (forest ? 0.235 : 0.228) + random() * (forest ? 0.108 : 0.119);
-      const height = (forest ? 0.306 : 0.295) + random() * 0.19;
+      // Broad low crowns fill the cliff edge. Give narrow terraces a second
+      // chance with smaller rooted groups, never by relaxing the trunk test.
+      const spread = (forest ? 0.39 : 0.345) + random() * 0.171;
+      const height = (forest ? 0.325 : 0.268) + random() * 0.189;
       const spin = random() * Math.PI * 2;
-      const c = Math.cos(spin) * scale,
-        s = Math.sin(spin) * scale;
-      const preferred = name === "tree-grove" ? levels[i / 7] : undefined;
+      const c = Math.cos(spin),
+        s = Math.sin(spin);
+      // Each island of the authored archipelago has a different elevation.
+      const preferred = archipelago
+        ? levels[i]
+        : name === "tree-grove"
+          ? levels[i / 7]
+          : undefined;
       const first =
         preferred === undefined ? 0 : faces.findIndex((f) => f.z === preferred);
       let last = first;
@@ -114,8 +120,9 @@ export function nativeGroves(kit: ReviewedComposerInput) {
         while (last + 1 < faces.length && faces[last + 1].z === preferred)
           last++;
       for (let attempt = 0; attempt < 24; attempt++) {
+        const scale = spread * (attempt < 12 ? 1 : attempt < 20 ? 0.7 : 0.48);
         const target =
-          preferred !== undefined && attempt < 12
+          preferred !== undefined && (archipelago || attempt < 12)
             ? (faces[first - 1]?.end ?? 0) +
               random() * (faces[last].end - (faces[first - 1]?.end ?? 0))
             : random() * faces[faces.length - 1].end;
@@ -127,12 +134,6 @@ export function nativeGroves(kit: ReviewedComposerInput) {
           else hi = mid;
         }
         const face = faces[lo];
-        if (
-          island === "archipelago" &&
-          attempt < 14 &&
-          groups.some((g) => g.centre[2] === face.z)
-        )
-          continue;
         const u = Math.sqrt(random()),
           v = random() * u;
         const x = face.x + face.u * (u - v) + face.r * v,
@@ -141,13 +142,15 @@ export function nativeGroves(kit: ReviewedComposerInput) {
           groups.some(
             (g) =>
               (g.centre[0] - x) ** 2 + (g.centre[1] - y) ** 2 <
-              ((scale + g.scale) * 0.43) ** 2,
+              ((scale + g.scale) * 0.36) ** 2,
           )
         )
           continue;
         if (
           !roots[name].every(
-            ([a, b]) => top(x + a * c - b * s, y + a * s + b * c) === face.z,
+            ([a, b]) =>
+              top(x + (a * c - b * s) * scale, y + (a * s + b * c) * scale) ===
+              face.z,
           )
         )
           continue;

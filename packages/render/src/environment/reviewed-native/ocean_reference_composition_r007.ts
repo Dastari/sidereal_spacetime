@@ -26,23 +26,23 @@ export function composeOceanReference(
   const groves = nativeGroves(kit);
   const layouts = [
     { name: "steep-island", scale: 0.25, count: 3 },
-    { name: "archipelago", scale: 0.25, count: 4 },
+    { name: "archipelago", scale: 0.25, count: 5 },
     { name: "long-island", scale: 0.27, count: 2 },
-    { name: "archipelago", scale: 0.23, count: 4 },
-    { name: "steep-island", scale: 0.24, count: 3 },
+    { name: "archipelago", scale: 0.23, count: 5 },
+    { name: "steep-island", scale: 0.24, count: 2 },
     { name: "lagoon-atoll", scale: 0.18, count: 0 },
     { name: "steep-island", scale: 0.27, count: 3 },
     { name: "long-island", scale: 0.22, count: 2 },
-    { name: "archipelago", scale: 0.25, count: 4 },
+    { name: "archipelago", scale: 0.25, count: 5 },
     { name: "steep-island", scale: 0.25, count: 3 },
-    { name: "steep-island", scale: 0.25, count: 3 },
+    { name: "steep-island", scale: 0.25, count: 2 },
     { name: "long-island", scale: 0.25, count: 2 },
-    { name: "steep-island", scale: 0.21, count: 3 },
+    { name: "steep-island", scale: 0.21, count: 2 },
     { name: "long-island", scale: 0.16, count: 2 },
-    { name: "steep-island", scale: 0.24, count: 3 },
+    { name: "steep-island", scale: 0.24, count: 2 },
     { name: "long-island", scale: 0.22, count: 2 },
-    { name: "steep-island", scale: 0.18, count: 3 },
-    { name: "steep-island", scale: 0.22, count: 3 },
+    { name: "steep-island", scale: 0.18, count: 2 },
+    { name: "steep-island", scale: 0.22, count: 2 },
   ];
 
   for (let i = 0; i < layouts.length; i++) {
@@ -84,11 +84,27 @@ export function composeOceanReference(
         a[2] + (random() - 0.5) * 0.95,
       ]);
     const scale = 0.12 + random() * 0.085;
-    emit("tiny-islet", "islet-" + i, {
-      frame: reliefFrame(n, random() * Math.PI * 2),
-      scale: scale * 1.38,
-      height: scale,
-    });
+    const frame = reliefFrame(n, random() * Math.PI * 2);
+    const width = scale * 1.38;
+    emit("tiny-islet", "islet-" + i, { frame, scale: width, height: scale });
+    // Reassign some of the dense steep-island canopy to outlying shores.
+    // Up to 46 mainland groups and five island groups fit the near budget.
+    const [plant] = groves(
+      "tiny-islet",
+      seeded(seed ^ Math.imul(i + 1, 0x45d9f3b)),
+      1,
+      false,
+    );
+    if (plant) {
+      const [x, y, z] = plant.centre;
+      emit(plant.name, "grove-islet-" + i, {
+        frame,
+        scale: plant.scale * width,
+        height: plant.height * width,
+        spin: plant.spin,
+        offset: [x * width, y * width, z * scale],
+      });
+    }
   }
   return finish();
 }

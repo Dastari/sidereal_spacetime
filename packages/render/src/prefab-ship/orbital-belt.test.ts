@@ -1,0 +1,44 @@
+import { it, expect } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
+import { applyOrbitalBelt } from "./orbital-belt";
+
+const catalog = defaultPrefabComponentCatalog();
+const kit = new Map([["dorsal.sump", true]]);
+it.each(["fed.s.wren", "fed.m.crest", "rj.m.marauder"])(
+  "keeps each undertray inside existing shell bays on %s",
+  (id) => {
+    const doc = prefabById(id)!;
+    const plan = compileAuthoredTemplatePlan(doc, { catalog });
+    const panels = () =>
+      plan.instances.filter((r) => r.piece === "dorsal.sump");
+    applyOrbitalBelt(doc, plan, kit, 1);
+    expect(panels()).toHaveLength(0);
+    applyOrbitalBelt(doc, plan, kit);
+    expect(panels().length).toBeGreaterThan(0);
+    const seen = new Set<string>();
+    for (const panel of panels()) {
+      const [x, y, z] = panel.matrix;
+      expect(x[0] * y[1] * z[2]).toBeGreaterThan(0);
+      const volume = doc.volumes.find((v) =>
+        panel.object.startsWith(v.id + ":sump:"),
+      )!;
+      const b = y[3] + Math.min(0, y[1]);
+      for (
+        let a = x[3] + Math.min(0, x[0]);
+        a < x[3] + Math.max(0, x[0]);
+        a++
+      ) {
+        const i = volume.tiles.findIndex(
+          (t) => t.x === a && t.y === b && t.shape === "square" && !t.bow,
+        );
+        const match = volume.id + ":tile" + i + ":" + a + "," + b + ":base";
+        const base = plan.instances.find((r) => r.object === match)!;
+        expect(base.matrix[2][3]).toBeCloseTo(z[3] + 0.063);
+        expect(seen.has(match)).toBe(false);
+        seen.add(match);
+      }
+    }
+  },
+);

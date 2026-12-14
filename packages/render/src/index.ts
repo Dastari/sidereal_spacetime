@@ -165,6 +165,7 @@ import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
+  shipSystems?: import("./prefab-ship/orbital-systems").ShipSystems;
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;
   groundItems?: readonly GroundItem[];
@@ -1416,6 +1417,14 @@ async function buildWorld(
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
     prefabView?.setInterior(state.interior);
+    if (
+      prefabView?.updateSystems(
+        state.shipSystems,
+        frameStarted,
+        !!state.reducedMotion,
+      )
+    )
+      fastSnapshot?.invalidate();
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(state.flightActuators ?? [], performance.now());
     // Door leaves (presentation only): the airlock outer door follows the EVA cycle; interior

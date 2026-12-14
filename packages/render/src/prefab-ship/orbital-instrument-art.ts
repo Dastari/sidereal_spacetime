@@ -5,10 +5,10 @@ import type { Instrument } from "./orbital-instruments";
 const phosphor: Record<Instrument, [string, string]> = {
   chart: ["#4c76f5", "#90ecff"],
   adapter: ["#666382", "#aaa8b8"],
-  course: ["#3cadff", "#aeffff"],
-  scanner: ["#497fff", "#83ffff"],
+  course: ["#439aff", "#c1faff"],
+  scanner: ["#16bdcf", "#84fff1"],
   patient: ["#3285ee", "#8dfffe"],
-  pulse: ["#1dd8dd", "#6ffff2"],
+  pulse: ["#ee4873", "#ffb8bb"],
   garden: ["#18d69f", "#90ff95"],
   manifest: ["#e0942e", "#fff28d"],
   capacitor: ["#ef684e", "#ffc744"],
@@ -89,7 +89,10 @@ export function drawInstrument(
   ctx.fillRect(2, 2, width - 4, 124);
   const glow = ctx.createRadialGradient(61, 58, 4, 61, 58, 118);
   glow.addColorStop(0, mid);
-  glow.addColorStop(0.63, dark);
+  // Carry the instrument's own phosphor out to the dial. At deck zoom it
+  // still separates the two bridge stations after the thin traces mip away.
+  glow.addColorStop(0.32, mid);
+  glow.addColorStop(0.75, dark);
   glow.addColorStop(1, "#090f37");
   ctx.fillStyle = glow;
   ctx.fillRect(5, 5, width - 10, 118);
@@ -152,13 +155,13 @@ export function drawInstrument(
       ctx.stroke();
       break;
     case "scanner":
-      ring(40, lit, 4);
-      ring(24, lit, 2);
+      ring(40, lit, 6);
+      ring(24, lit, 3);
       line(lit, 2, 16, 64, 112, 64);
       line(lit, 2, 64, 16, 64, 104);
       fill(white, 60, 60, 8, 8);
-      fill("#ffb742", 38, 67, 11, 11);
-      fill(white, 77, 48, 10, 10);
+      fill("#ffb742", 36, 67, 13, 13);
+      fill(white, 77, 46, 12, 12);
       fill(lit, 69, 85, 7, 7);
       break;
     case "course":
@@ -166,7 +169,14 @@ export function drawInstrument(
       ring(35, lit, 5, Math.PI + 0.39, 2 * Math.PI - 0.39);
       line(lit, 5, 10, 64, 36, 64);
       line(lit, 5, 92, 64, 118, 64);
-      line(white, 9, 42, 78, 64, 41, 86, 78, 64, 68, 42, 78);
+      ctx.beginPath();
+      ctx.moveTo(64, 35);
+      ctx.lineTo(90, 80);
+      ctx.lineTo(64, 71);
+      ctx.lineTo(38, 80);
+      ctx.closePath();
+      ctx.fillStyle = white;
+      ctx.fill();
       fill("#ffc04b", 60, 83, 9, 8);
       break;
     case "patient":
@@ -194,8 +204,8 @@ export function drawInstrument(
       fill("#114383", 54, 61, 20, 5);
       break;
     case "pulse":
-      fill(white, 51, 23, 25, 52);
-      fill(white, 38, 36, 51, 25);
+      fill(white, 51, 17, 26, 60);
+      fill(white, 34, 34, 60, 26);
       line(lit, 5, 10, 95, 42, 95, 51, 86, 63, 103, 76, 77, 85, 95, 118, 95);
       break;
     case "capacitor":
