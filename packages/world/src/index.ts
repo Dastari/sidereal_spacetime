@@ -326,6 +326,19 @@ import {
 } from "./station-conveyor-tables";
 import * as stationConveyor from "./station-conveyor";
 import {
+  stationInstance,
+  stationRoomPolicy,
+  stationVisitorAdmission,
+  stationContainerPolicy,
+  stationCommerceReceipt,
+  characterWallet,
+  visibleStationInstanceProjection,
+  ownStationAdmissionProjection,
+  reachableStationContainerPolicyProjection,
+  ownCharacterWalletProjection,
+} from "./station-hosting-tables";
+import * as stationHosting from "./station-hosting";
+import {
   prefabCompartmentAtmosphere,
   compartmentVentReceipt,
   shipAtmosphereProjection,
@@ -576,6 +589,12 @@ const db = schema({
   shipDockingReceipt,
   evaTetherLink,
   evaTetherReceipt,
+  stationInstance,
+  stationRoomPolicy,
+  stationVisitorAdmission,
+  stationContainerPolicy,
+  stationCommerceReceipt,
+  characterWallet,
 });
 export default db;
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -2722,4 +2741,121 @@ export const removeStationConveyorParcel = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(alive(stationConveyor.removeStationConveyorParcel), true),
+);
+
+export const visibleStationInstances = db.view(
+  { name: "visible_station_instances", public: true },
+  t.array(visibleStationInstanceProjection),
+  auth.gameView(stationHosting.visibleStationInstances),
+);
+export const ownStationAdmission = db.view(
+  { name: "own_station_admission", public: true },
+  t.array(ownStationAdmissionProjection),
+  auth.gameView(stationHosting.ownStationAdmission),
+);
+export const reachableStationContainerPolicies = db.view(
+  { name: "reachable_station_container_policies", public: true },
+  t.array(reachableStationContainerPolicyProjection),
+  auth.gameView(stationHosting.reachableStationContainerPolicies),
+);
+export const ownCharacterWallet = db.view(
+  { name: "own_character_wallet", public: true },
+  t.array(ownCharacterWalletProjection),
+  auth.gameView(stationHosting.ownCharacterWallet),
+);
+
+export const hostStationInstance = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    constructionInstanceId: t.string(),
+    systemId: t.string(),
+    templateId: t.string(),
+    templateRevision: t.string(),
+    name: t.string(),
+    factionId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    dockingRadiusM: t.f64(),
+    maxRootsPerQuery: t.u32(),
+    starterRespawn: t.bool(),
+  },
+  stationHosting.hostStationInstance,
+);
+export const admitStationVisitor = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    admittedVia: t.string(),
+  },
+  auth.gameAction(alive(stationHosting.admitStationVisitor), true),
+);
+export const leaveStationVisitor = db.reducer(
+  {
+    operationId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationHosting.leaveStationVisitor), true),
+);
+export const configureStationRoomPolicy = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    roomId: t.string(),
+    accessPolicy: t.string(),
+    lesseeCharacterId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  stationHosting.configureStationRoomPolicy,
+);
+export const configureStationContainerPolicy = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    containerId: t.string(),
+    roomId: t.string(),
+    transferPolicy: t.string(),
+    unitPriceCredits: t.u64(),
+    lesseeCharacterId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  stationHosting.configureStationContainerPolicy,
+);
+export const grantStationCredits = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    amountCredits: t.u64(),
+    expectedRevision: t.u64(),
+  },
+  stationHosting.grantStationCredits,
+);
+export const purchaseStationItem = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    sourceContainerId: t.string(),
+    itemId: t.string(),
+    destinationContainerId: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+    rotated: t.bool(),
+    expectedItemRevision: t.u64(),
+    expectedSourceRevision: t.u64(),
+    expectedDestinationRevision: t.u64(),
+    expectedCharacterRevision: t.u64(),
+    expectedPolicyRevision: t.u64(),
+    expectedWalletRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationHosting.purchaseStationItem), true),
+);
+export const restockStationContainer = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    containerId: t.string(),
+    definitionIdsJson: t.string(),
+    expectedContainerRevision: t.u64(),
+  },
+  stationHosting.restockStationContainer,
 );

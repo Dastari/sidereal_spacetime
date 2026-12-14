@@ -17,6 +17,10 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
+import type {
+  StationActorRole,
+  StationAdmissionSource,
+} from "@sidereal/sim/station-hosting";
 
 type Point3 = readonly [number, number, number];
 /** Read only from the authenticated actor and current accepted construction row. */
@@ -53,6 +57,15 @@ export interface AcceptedCrewVisit {
   expiresMicros: bigint;
   revoked: boolean;
 }
+/** Server-derived station visitor admission for a hosted static non-flight station (#246). */
+export interface AcceptedStationVisit {
+  stationId: string;
+  constructionInstanceId: string;
+  visitId: string;
+  characterId: string;
+  role: StationActorRole;
+  admittedVia: StationAdmissionSource;
+}
 export interface CargoGrant {
   principal: string;
   resourceId: string;
@@ -77,6 +90,21 @@ export interface CargoAccessReader {
   grants(principal: string): Iterable<CargoGrant>;
   /** Derived from durable gameplay binding and the accepted owner/deck/admission. */
   ownedGameVisit?(visit: CargoVisit): boolean;
+  /** Derived from server-side station visitor admission for a hosted static non-flight station (#246). */
+  acceptedStationVisit?(visit: CargoVisit): AcceptedStationVisit | undefined;
+  /** Optional station container transfer policy check (blocks free take/place on read_only/purchase/lessee_only/staff_only). */
+  stationContainerTransferCheck?(params: {
+    containerId: string;
+    intent: "take" | "place";
+    actorId: string;
+    visit: CargoVisit;
+  }): ScopedInventoryRejection | { ok: true };
+  /** Optional station container inspection visibility check (enforces room and locker/staff visibility). */
+  stationContainerInspectCheck?(params: {
+    containerId: string;
+    actorId: string;
+    visit: CargoVisit;
+  }): boolean;
   acceptedCrewVisit(visitId: string): AcceptedCrewVisit | undefined;
   geometry(instanceId: string, deckId: string): CargoGeometry | undefined;
 }
@@ -115,8 +143,16 @@ export function resolveCargoAccess(
   const instance = reader.instance(visit.instanceId);
   if (!instance) return reject("wrong-instance", "Instance unavailable");
   const gameOwned = reader.ownedGameVisit?.(visit) === true;
+  const rawStationVisit = reader.acceptedStationVisit?.(visit);
+  const stationVisit =
+    rawStationVisit &&
+    rawStationVisit.visitId === visit.visitId &&
+    rawStationVisit.characterId === actor.id &&
+    rawStationVisit.constructionInstanceId === instance.id
+      ? rawStationVisit
+      : undefined;
   const grants = collect(
-    gameOwned ? [] : reader.grants(reader.principal),
+    gameOwned || stationVisit ? [] : reader.grants(reader.principal),
     SCOPED_INVENTORY_LIMITS.grants,
   );
   if (!grants) return reject("budget", "Relevant grant budget exceeded");
@@ -147,7 +183,7 @@ export function resolveCargoAccess(
         g.resourceId === instance.id && g.capability === "inventory.transfer",
     );
   const grant = ownerGrant || crewGrant;
-  if (!grant && !gameOwned)
+  if (!grant && !gameOwned && !stationVisit)
     return reject(
       "grant-denied",
       "Current review or accepted crew access required",
@@ -209,7 +245,17 @@ export function resolveCargoAccess(
             revoked: false,
           },
         ]
-      : [],
+      : stationVisit
+        ? [
+            {
+              actorId: actor.id,
+              instanceId: instance.id,
+              capability: "inventory.transfer",
+              expiresMicros: reader.nowMicros + 1_000_000n,
+              revoked: false,
+            },
+          ]
+        : [],
     geometry,
   };
 }
@@ -277,24 +323,29 @@ export type CargoTransferResult =
 export function transferScopedCargo(
   repo: CargoRepository,
   request: ScopedTransferRequest,
+  options?: { bypassStationSourcePolicy?: boolean },
 ): CargoTransferResult {
   const access = resolveCargoAccess(repo);
   if ("ok" in access) return access;
+  const visit = repo.visit(access.actorId);
   const character = repo.characterInventory(access.actorId);
   if (!character || character.characterId !== access.actorId)
     return reject("invalid-state", "Character inventory unavailable");
-  const roots = new Set<string>();
-  for (const id of [
-    character.pocketsId,
-    request.sourceContainerId,
+  const sourceRootId = repo.rootForContainer(request.sourceContainerId);
+  const destinationRootId = repo.rootForContainer(
     request.destinationContainerId,
-  ]) {
-    const root = repo.rootForContainer(id);
-    if (!root) return reject("missing-container", "Container unavailable");
-    roots.add(root);
-  }
+  );
+  const pocketsRootId = repo.rootForContainer(character.pocketsId);
+  if (!pocketsRootId || !sourceRootId || !destinationRootId)
+    return reject("missing-container", "Container unavailable");
+  const roots = new Set<string>([
+    pocketsRootId,
+    sourceRootId,
+    destinationRootId,
+  ]);
   const containers: ScopedContainer[] = [],
     items: ScopedItem[] = [];
+  const rootRows = new Map<string, ScopedContainer>();
   for (const root of roots) {
     const cs = collect(
       repo.containersForRoot(root),
@@ -320,8 +371,34 @@ export function transferScopedCargo(
         "geometry-stale",
         "Container approach point is not qualified free floor",
       );
+    rootRows.set(root, rootRow);
     containers.push(...cs);
     items.push(...its);
+  }
+  if (repo.stationContainerTransferCheck && visit) {
+    const sourceRoot = rootRows.get(sourceRootId);
+    if (
+      sourceRoot?.scope?.kind === "instance" &&
+      !options?.bypassStationSourcePolicy
+    ) {
+      const check = repo.stationContainerTransferCheck({
+        containerId: sourceRootId,
+        intent: "take",
+        actorId: access.actorId,
+        visit,
+      });
+      if (!check.ok) return check;
+    }
+    const destinationRoot = rootRows.get(destinationRootId);
+    if (destinationRoot?.scope?.kind === "instance") {
+      const check = repo.stationContainerTransferCheck({
+        containerId: destinationRootId,
+        intent: "place",
+        actorId: access.actorId,
+        visit,
+      });
+      if (!check.ok) return check;
+    }
   }
   const receipt = repo.receipt(access.actorId, request.operationId);
   const plan = planScopedInventoryTransfer(
@@ -333,9 +410,6 @@ export function transferScopedCargo(
   );
   if (!plan.ok) return plan;
   if (plan.replay) return { ok: true, replay: true, receipt: plan.receipt };
-  const destinationRootId = repo.rootForContainer(
-    request.destinationContainerId,
-  )!;
   for (const row of plan.itemUpdates) repo.writeItem(row);
   for (const row of plan.containerUpdates) repo.writeContainer(row);
   if (plan.characterUpdate) repo.writeCharacter(plan.characterUpdate);
@@ -371,6 +445,7 @@ export function equipScopedCargo(
 ): CargoEquipResult {
   const access = resolveCargoAccess(repo);
   if ("ok" in access) return access;
+  const visit = repo.visit(access.actorId);
   const character = repo.characterInventory(access.actorId);
   if (!character || character.characterId !== access.actorId)
     return reject("invalid-state", "Character inventory unavailable");
@@ -381,6 +456,7 @@ export function equipScopedCargo(
   const roots = new Set<string>([pocketsRoot, sourceRoot]);
   const containers: ScopedContainer[] = [],
     items: ScopedItem[] = [];
+  let sourceRootRow: ScopedContainer | undefined;
   for (const root of roots) {
     const cs = collect(
       repo.containersForRoot(root),
@@ -406,8 +482,22 @@ export function equipScopedCargo(
         "geometry-stale",
         "Container approach point is not qualified free floor",
       );
+    if (root === sourceRoot) sourceRootRow = rootRow;
     containers.push(...cs);
     items.push(...its);
+  }
+  if (
+    repo.stationContainerTransferCheck &&
+    visit &&
+    sourceRootRow?.scope?.kind === "instance"
+  ) {
+    const check = repo.stationContainerTransferCheck({
+      containerId: sourceRoot,
+      intent: "take",
+      actorId: access.actorId,
+      visit,
+    });
+    if (!check.ok) return check;
   }
   const receipt = repo.receipt(access.actorId, request.operationId);
   const plan = planScopedCargoEquip(
@@ -468,6 +558,17 @@ export function inspectScopedCargo(
   if (
     "ok" in access ||
     repo.rootForContainer(rootContainerId) !== rootContainerId
+  )
+    return empty;
+  const visit = repo.visit(access.actorId);
+  if (
+    visit &&
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: access.actorId,
+      visit,
+    })
   )
     return empty;
   const containers = collect(
