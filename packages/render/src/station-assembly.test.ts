@@ -1,3 +1,4 @@
+import { stationCutawayGeometry } from "./station-cutaway";
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -111,4 +112,40 @@ test("repainting and changing power leave geometry intact, with complete release
     scene.dispose();
     engine.dispose();
   }
+});
+
+test.each(stationAssemblyFamilies)(
+  "fits %s districts and terminals into the same orbital envelope",
+  (family) => {
+    const assembly = stationAssembly(family, 713, 16);
+    for (const geometry of [stationAssemblyGeometry, stationCutawayGeometry]) {
+      const { bounds, batches } = geometry(assembly);
+      for (const key of ["minX", "maxX", "minY", "maxY"] as const)
+        expect(Math.abs(bounds[key] - assembly.bounds[key])).toBeLessThan(32);
+      expect(batches.size).toBeLessThanOrEqual(11);
+      let triangles = 0;
+      for (const { indices, positions, normals } of batches.values()) {
+        expect(positions.every(Number.isFinite)).toBe(true);
+        expect(normals.every(Number.isFinite)).toBe(true);
+        expect(indices.every((i) => i >= 0 && i < positions.length / 3)).toBe(
+          true,
+        );
+        triangles += indices.length / 3;
+      }
+      expect(triangles).toBeLessThan(150000);
+    }
+  },
+);
+
+test("dense freight districts keep cutaway signage in existing 16-bit batches", () => {
+  const station = stationAssembly("spine", 2415085369, 16);
+  expect(station.terminals.length).toBeGreaterThanOrEqual(70);
+  const { batches } = stationCutawayGeometry(station);
+  expect(batches.size).toBeLessThanOrEqual(11);
+  let triangles = 0;
+  for (const { positions, indices } of batches.values()) {
+    expect(positions.length / 3).toBeLessThan(65536);
+    triangles += indices.length / 3;
+  }
+  expect(triangles).toBeLessThan(150000);
 });

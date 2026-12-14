@@ -274,3 +274,23 @@
   height: 100%;
   padding: 3%;
 }
+.station-address {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 9px 5px;
+  align-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.station-address span {
+  text-align: right;
+  color: var(--secondary);
+}
+.station-address strong {
+  text-transform: capitalize;
+}
+.atlas .station-address button {
+  font-size: 13px;
+  padding: 8px 5px;
+  justify-content: center;
+}

@@ -63,6 +63,48 @@ function plates(ctx: Paint, plan: StationLayout, layer: StationLayer) {
         ctx.fillStyle = index < 2 ? "#74757a" : "#83858a";
       else ctx.fillStyle = index < 2 ? "#989da4" : "#a4a8b0";
       ctx.fillRect(x + 0.021, y + 0.021, span - 0.042, span - 0.042);
+      if (!roof) {
+        // Alternate rolling direction on adjacent bays. A single sampled
+        // highlight and darker return pick out the stamped metal at a distance.
+        const along = ((x + y) / span) % 2 === 0;
+        const roll = ctx.createLinearGradient(
+          x,
+          y,
+          x + (along ? span : 0),
+          y + (along ? 0 : span),
+        );
+        roll.addColorStop(0, "#07173540");
+        roll.addColorStop(0.08, "#09173100");
+        roll.addColorStop(0.5, freight ? "#ffd68f11" : "#daeaff21");
+        roll.addColorStop(0.9, "#111f3408");
+        roll.addColorStop(1, "#0a172f55");
+        ctx.fillStyle = roll;
+        ctx.fillRect(x + 0.03, y + 0.03, span - 0.06, span - 0.06);
+        path(
+          ctx,
+          "#0d1d389a",
+          0.045,
+          x + 0.08,
+          y + 0.08,
+          x + span - 0.07,
+          y + 0.08,
+          x + span - 0.07,
+          y + span - 0.08,
+        );
+        if (index === 1 || index === 6) {
+          path(ctx, "#101b347c", 0.045, x + 0.07, y + 0.48, x + 0.49, y + 0.07);
+          path(ctx, "#edf2ff77", 0.036, x + 0.09, y + 0.54, x + 0.55, y + 0.08);
+          path(
+            ctx,
+            "#101b347c",
+            0.045,
+            x + span - 0.48,
+            y + span - 0.07,
+            x + span - 0.07,
+            y + span - 0.48,
+          );
+        }
+      }
       // The cutouts and bright rolled lip stay continuous across mesh seams.
       path(
         ctx,
@@ -482,10 +524,35 @@ function fixture(
     const cool = "#78bfed40",
       warm = "#ffbb6539";
     switch (part) {
+      case "rack":
+        // Amber work strips and a short pool on the picking face.
+        halo(ctx, 2, -0.32, 2.3, 1.82, "#ffa12d59");
+        for (const u of [0.35, 3.65]) halo(ctx, u, -0.47, 0.18, 1, "#ffbc6a87");
+        break;
+      case "stair":
+        halo(ctx, 2, -0.15, 2.8, 2.7, "#a2dbff50");
+        for (const u of [0.22, 3.78])
+          halo(ctx, u, -0.2, 0.44, 1.85, "#67cdff7c");
+        break;
+      case "console":
+        halo(ctx, 0, -0.4, 1.42, 1.86, "#348cff72");
+        break;
+      case "dais":
+        halo(ctx, 0, 0, 4.36, 4.36, "#379dff9c");
+        break;
       case "window":
       case "rail":
       case "wall":
         halo(ctx, 2, -0.38, 2.6, 2.85, part === "wall" ? warm : cool);
+        if (part !== "rail")
+          halo(
+            ctx,
+            2,
+            -0.39,
+            1.69,
+            0.44,
+            part === "wall" ? "#ffd4868c" : "#71cfff73",
+          );
         break;
       case "diner":
         halo(ctx, 2, 0, 4, 3, "#ff8c3775");
@@ -509,6 +576,9 @@ function fixture(
       case "store":
       case "shop":
         halo(ctx, 2, -0.16, 2.72, 3.25, warm);
+        for (const u of [0.28, 3.72])
+          halo(ctx, u, -0.24, 0.26, 1.82, "#ffb44680");
+        halo(ctx, 2, -0.38, 1.96, 0.56, "#ffe7ab78");
         break;
       case "check":
         for (const u of [0.68, 3.32]) halo(ctx, u, 1.6, 1.2, 3.8, cool);

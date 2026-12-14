@@ -1,3 +1,9 @@
+import {
+  stationEnvelope,
+  stationLayout,
+  type StationProgram,
+} from "./station-layout";
+
 /** Station massing in the authoring plane, metres, +Y north. All angles
  * are counterclockwise radians from +X. The seed never chooses a finish. */
 export const stationAssemblyFamilies = [
@@ -41,10 +47,21 @@ export interface StationAssemblyModule extends Pose, Size {
   arc?: StationAssemblyArc;
   ports: StationAssemblyPort[];
   walkable: boolean;
-  /** Clear central floor aligned with the module, allowing a 1m furnishing strip. */
+  /** Clear rectangle inside the wall and chamfered corner returns. */
   room?: Size;
 }
+/** Centre and orientation of a human-scale terminal inside a district. */
+export interface StationTerminal extends Pose {
+  id: string;
+  district: string;
+  program: StationProgram;
+  seed: number;
+  width: number;
+  depth: number;
+}
 export interface StationAssembly {
+  scale: 1 | 12 | 16;
+  terminals: StationTerminal[];
   family: StationAssemblyFamily;
   seed: number;
   modules: StationAssemblyModule[];
@@ -128,6 +145,7 @@ export function stationAssemblyOutline(m: StationAssemblyModule): Point[] {
 export function stationAssembly(
   family: StationAssemblyFamily,
   seed: number,
+  scale: StationAssembly["scale"] = 1,
 ): StationAssembly {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw Error("Expected a 32-bit station seed");
@@ -409,11 +427,77 @@ export function stationAssembly(
       break;
     }
   }
+  // The topology recipe uses small integer spans. Expand socket poses, arcs
+  // and floor outlines together before packing. Each terminal retains its
+  // authored four-metre bays, deck height, doorway and furniture dimensions.
+  const terminals: StationTerminal[] = [];
+  if (scale !== 1) {
+    if (scale !== 12 && scale !== 16) throw Error("Unknown station scale");
+    for (const m of modules) {
+      m.x *= scale;
+      m.y *= scale;
+      m.length *= scale;
+      m.width *= scale;
+      if (m.arc) {
+        m.arc.x *= scale;
+        m.arc.y *= scale;
+        m.arc.radius *= scale;
+      }
+      for (const p of m.ports) {
+        p.x *= scale;
+        p.y *= scale;
+        p.width *= scale;
+      }
+      if (!m.room) continue;
+      // Inset by half of the 13.3% corner cut on both axes. Allow 8m
+      // jetways and a 4m through aisle between neighbouring terminals.
+      const rim = Math.ceil((Math.min(m.length, m.width) * 0.133) / 2);
+      const l = (m.room.length = m.length - 2 * rim);
+      const w = (m.room.width = m.width - 2 * rim);
+      const nx = Math.floor(l / 124),
+        ny = Math.floor(w / 76);
+      const program =
+        m.kind === "freight"
+          ? "cargo"
+          : m.kind === "habitat"
+            ? "resort"
+            : m.kind === "operations"
+              ? "research"
+              : "gateway";
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < ny; j++) {
+          const id = "T" + String(terminals.length + 1).padStart(2, "0");
+          const variant =
+            (seed + Math.imul(terminals.length, 0x9e3779b9)) >>> 0;
+          const plan = stationEnvelope(program, variant);
+          if (plan.width + 20 > l / nx || plan.depth + 20 > w / ny)
+            throw Error("Terminal exceeds district clearance");
+          const mid = along(m, m.angle, ((i + 0.5) / nx - 0.5) * l);
+          const center = along(
+            mid,
+            m.angle + quarter,
+            ((j + 0.5) / ny - 0.5) * w,
+          );
+          terminals.push({
+            ...center,
+            angle: m.angle,
+            id,
+            district: m.id,
+            seed: variant,
+            program,
+            width: plan.width,
+            depth: plan.depth,
+          });
+        }
+    }
+  }
   const points = modules.flatMap(stationAssemblyOutline);
   const xs = points.map((p) => p.x),
     ys = points.map((p) => p.y);
   return {
     family,
+    scale,
+    terminals,
     seed,
     modules,
     bounds: {
@@ -423,4 +507,29 @@ export function stationAssembly(
       maxY: Math.max(...ys),
     },
   };
+}
+
+// Only expand the terminal being inspected. Service arrays attach to the
+// outside of the installation, never inside a passenger or freight aisle.
+export function stationTerminalLayout(terminal: StationTerminal) {
+  const plan = stationLayout(terminal.program, terminal.seed);
+  return { ...plan, pieces: plan.pieces.filter((p) => p.part !== "array") };
+}
+
+// Pick on the installation deck, independent of which LOD meshes are resident.
+export function stationTerminalAt(
+  assembly: StationAssembly,
+  x: number,
+  y: number,
+) {
+  return assembly.terminals.find((t) => {
+    const dx = x - t.x,
+      dy = y - t.y,
+      c = Math.cos(t.angle),
+      s = Math.sin(t.angle);
+    return (
+      Math.abs(dx * c + dy * s) <= t.width / 2 &&
+      Math.abs(dy * c - dx * s) <= t.depth / 2
+    );
+  });
 }

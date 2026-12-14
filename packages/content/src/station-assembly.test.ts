@@ -4,6 +4,8 @@ import {
   stationAssemblyFamilies,
   stationAssemblyOutline,
   stationAssemblySocket,
+  stationTerminalLayout,
+  stationTerminalAt,
   type StationAssembly,
   type StationAssemblyModule,
   type StationAssemblyPort,
@@ -59,7 +61,7 @@ function onWall(p: StationAssemblyPort, poly: Point[]) {
   });
 }
 
-function inspect({ modules, bounds }: StationAssembly) {
+function inspect({ modules, bounds, scale }: StationAssembly) {
   const byId = new Map(modules.map((m) => [m.id, m]));
   const found = new Set<string>();
   const rooms = new Set<string>();
@@ -94,9 +96,9 @@ function inspect({ modules, bounds }: StationAssembly) {
     if (m.kind === "corridor") {
       if (
         !m.walkable ||
-        m.width !== 4 ||
+        m.width !== scale * 4 ||
         m.ports.length !== 2 ||
-        m.ports.some((p) => p.width !== 4)
+        m.ports.some((p) => p.width !== scale * 4)
       )
         problems.push("broken passage " + m.id);
     } else if (m.walkable) {
@@ -118,7 +120,7 @@ function inspect({ modules, bounds }: StationAssembly) {
         Math.hypot(q.x - p.x, q.y - p.y) > eps ||
         Math.cos(p.angle - q.angle) > -1 + eps ||
         q.width !== p.width ||
-        p.width !== (m.walkable && other.walkable ? 4 : 2) ||
+        p.width !== scale * (m.walkable && other.walkable ? 4 : 2) ||
         !onWall(p, poly)
       )
         problems.push("bad join " + m.id + " to " + p.peerId);
@@ -200,3 +202,72 @@ it("refuses unknown layouts and invalid seeds", () => {
     expect(() => stationAssembly("ladder", seed)).toThrow(/seed/);
   expect(() => stationAssembly("other" as "spine", 0)).toThrow(/family/);
 });
+
+it.each(stationAssemblyFamilies)(
+  "fits complete human-scale terminals and service aisles in %s",
+  (family) => {
+    for (const seed of [0, 713, 0xffffffff])
+      for (const scale of [12, 16] as const) {
+        const a = stationAssembly(family, seed, scale);
+        expect(inspect(a)).toEqual([]);
+        expect(a.terminals.length).toBeGreaterThan(0);
+        expect(new Set(a.terminals.map((t) => t.id)).size).toBe(
+          a.terminals.length,
+        );
+        for (const m of a.modules) {
+          if (!m.room) continue;
+          const floors = a.terminals
+            .filter((t) => t.district === m.id)
+            .map((t) => {
+              const dx = t.x - m.x,
+                dy = t.y - m.y;
+              const x = dx * Math.cos(m.angle) + dy * Math.sin(m.angle),
+                y = dy * Math.cos(m.angle) - dx * Math.sin(m.angle);
+              expect(t.angle).toBe(m.angle);
+              const axis = t.width / 2 - 0.1;
+              expect(
+                stationTerminalAt(
+                  a,
+                  t.x + axis * Math.cos(t.angle),
+                  t.y + axis * Math.sin(t.angle),
+                )?.id,
+              ).toBe(t.id);
+              expect(
+                stationTerminalAt(
+                  a,
+                  t.x + (axis + 1) * Math.cos(t.angle),
+                  t.y + (axis + 1) * Math.sin(t.angle),
+                ),
+              ).toBeUndefined();
+              const w = t.width / 2 + 10,
+                h = t.depth / 2 + 10;
+              expect(Math.abs(x) + w).toBeLessThanOrEqual(
+                m.room!.length / 2 + eps,
+              );
+              expect(Math.abs(y) + h).toBeLessThanOrEqual(
+                m.room!.width / 2 + eps,
+              );
+              return { x, y, w, h };
+            });
+          expect(floors.length).toBeGreaterThan(0);
+          for (const [i, f] of floors.entries())
+            for (const g of floors.slice(i + 1)) {
+              expect(
+                Math.abs(f.x - g.x) + eps >= f.w + g.w ||
+                  Math.abs(f.y - g.y) + eps >= f.h + g.h,
+              ).toBe(true);
+            }
+        }
+        const t = a.terminals.at(-1)!;
+        const p = stationTerminalLayout(t);
+        expect([p.width, p.depth, p.program, p.seed]).toEqual([
+          t.width,
+          t.depth,
+          t.program,
+          t.seed,
+        ]);
+        expect(p.pieces.some((m) => m.part === "array")).toBe(false);
+        expect(p.pieces.some((m) => m.layer === "gallery")).toBe(true);
+      }
+  },
+);

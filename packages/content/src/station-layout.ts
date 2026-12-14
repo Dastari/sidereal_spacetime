@@ -125,7 +125,7 @@ export interface StationRoom {
   door: StationDoor;
 }
 export const BAY = 4;
-export function stationLayout(program: StationProgram, seed: number) {
+export function stationEnvelope(program: StationProgram, seed: number) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw Error("Expected a 32-bit station seed");
   let state = seed;
@@ -138,8 +138,6 @@ export function stationLayout(program: StationProgram, seed: number) {
     h = 11 + pick(4),
     split = spec.freight + pick(2);
 
-  const pieces: StationPlacement[] = [];
-  const rooms: StationRoom[] = [];
   // The receiving jetway docks into the hull. The two flanking piers can
   // project asymmetrically, leaving a narrow or broad arrivals court.
   const pattern =
@@ -152,6 +150,28 @@ export function stationLayout(program: StationProgram, seed: number) {
       ((pattern >>> 4) & 1),
   );
   const w = outer - pier;
+  // This cheap first pass lets the orbital planner pack many terminals
+  // without allocating thousands of interior pieces or advancing their RNG.
+  return {
+    spec,
+    outer,
+    h,
+    split,
+    w,
+    pier,
+    pattern,
+    pick,
+    width: outer * BAY,
+    depth: h * BAY,
+  };
+}
+export function stationLayout(program: StationProgram, seed: number) {
+  const { spec, outer, h, split, w, pier, pattern, pick } = stationEnvelope(
+    program,
+    seed,
+  );
+  const pieces: StationPlacement[] = [];
+  const rooms: StationRoom[] = [];
   const mid = split + Math.floor((w - split) / 2);
   const gate = h - 4;
   const pierY = Math.max(4, gate - 1 - ((pattern >>> 2) % 3));
