@@ -63,8 +63,8 @@ import {
   createGraphicsSettings,
   type GraphicsSettings,
 } from "./graphics-settings";
-import { createCombatAim } from "./combat-aim";
-import { createCrewLocomotion } from "./crew/crew-locomotion";
+import { createCombatAim, crewCursorYaw } from "./combat-aim";
+import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
 import {
@@ -174,6 +174,8 @@ export type SceneState = {
   groundItems?: readonly GroundItem[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
+    /** Keep equipment drawn while an aim sample expires or the pointer enters UI. */
+    drawn?: boolean;
     presentation?: "hip" | "aim" | "scoped";
     active: boolean;
     angle: number;
@@ -619,7 +621,9 @@ async function buildWorld(
         // The first item of a session is already in hand; later changes draw and holster.
         instant: () => firstFrame,
         now: presentationNow,
-        resting: () => !!state.seated || (!state.combat?.active && !state.eva),
+        resting: () =>
+          !!state.seated ||
+          (!(state.combat?.drawn ?? state.combat?.active) && !state.eva),
       });
       avatar.dispose();
       avatar = crew.root;
@@ -903,6 +907,7 @@ async function buildWorld(
   });
   let temporalStateAt = performance.now();
   let temporalAppearance = "";
+  let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
   let combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
   /** Last pointer position (client pixels) for the EVA facing. */
@@ -1012,6 +1017,7 @@ async function buildWorld(
     );
   }
   const locomotion = createCrewLocomotion();
+  const advanceDeckMotion = createDeckMotion();
   let initialized = false;
   const reviewDeck = sessionTemplate(canvas);
   const deckAspect = () =>
@@ -1200,18 +1206,19 @@ async function buildWorld(
     displayed.heading += angleDelta(displayed.heading, state.heading) * motion;
     const beforeX = displayed.localX,
       beforeY = displayed.localY;
-    // A server relocation (respawn) is a jump, not a walk: snap instead of gliding through walls.
-    if (
-      Math.hypot(
-        state.localX - displayed.localX,
-        state.localY - displayed.localY,
-      ) > 2
-    ) {
-      displayed.localX = state.localX;
-      displayed.localY = state.localY;
-    }
-    for (const key of ["x", "y", "localX", "localY"] as const)
-      displayed[key] += (state[key] - displayed[key]) * motion;
+    advanceDeckMotion(
+      displayed,
+      state,
+      dt,
+      state.interior &&
+        !state.eva &&
+        !state.awaitingInterior &&
+        !state.seated &&
+        !state.dead &&
+        !state.constructionTraversal,
+    );
+    displayed.x += (state.x - displayed.x) * motion;
+    displayed.y += (state.y - displayed.y) * motion;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     displayedZoom = state.reducedMotion
       ? zoom
@@ -1308,20 +1315,33 @@ async function buildWorld(
       active: !!state.combat?.active,
       sprinting: state.sprinting,
     });
-    if (!eva)
+    const aiming = state.combat?.active && !state.seated;
+    const cursor = aiming ? pointerTarget() : undefined;
+    // Travel and cursor must never compete for the same root in one frame.
+    // Only the visual body eases. Input still uses the current pointer ray.
+    if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
+    else if (aiming) {
+      const heading = cursor
+        ? cursor.distance >= 0.1
+          ? -cursor.angle
+          : undefined
+        : !pointerClient && state.combat
+          ? -state.combat.angle
+          : undefined;
+      avatar.rotation.y = crewCursorYaw(
+        avatar.rotation.y,
+        heading,
+        dt,
+        state.reducedMotion,
+      );
+    } else if (eva) {
+      avatar.rotation.y +=
+        angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
+    } else {
       avatar.rotation.y +=
         angleDelta(avatar.rotation.y, desiredYaw) *
         (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
-    const cursor =
-      state.combat?.active && !state.seated ? pointerTarget() : undefined;
-    if (state.combat?.active && !state.seated)
-      avatar.rotation.y = -(cursor?.angle ?? state.combat.angle);
-    if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
-    // EVA: the accepted body heading turns the body unless it aims (then it faces the aim). The
-    // server heading changes continuously at 20 Hz (rigid-body spin); ease between ticks.
-    if (eva && !state.combat?.active)
-      avatar.rotation.y +=
-        angleDelta(avatar.rotation.y, eva.localHeading) * Math.min(1, dt * 18);
+    }
     let cabinVisible = cabinIsVisible(cameraInterior, blend, !!focusedBodyId);
     const preparedCabin = cabinIsVisible(
       state.interior && (vesselPresented || stageVessel),
@@ -1618,13 +1638,13 @@ async function buildWorld(
   function customizeCrew(next: CrewAppearance) {
     if (disposed || !crew) return;
     const appearanceKey = JSON.stringify(next);
-    if (appearanceKey !== temporalAppearance) {
-      temporalAppearance = appearanceKey;
+    if (customizedCrew !== crew || appearanceKey !== temporalAppearance) {
       antialiasing.resetHistory();
+      crew.customize(next);
+      crewOutfit?.apply(next);
+      customizedCrew = crew;
+      temporalAppearance = appearanceKey;
     }
-    crew.customize(next);
-    // Voxel crew: head kit from the persisted look, armour/uniform from equipped inventory.
-    crewOutfit?.apply(next);
     // r001 item in hand (the inventory definition's crewItemId), drawn and holstered.
     heldItem?.set(
       state.heldItem !== undefined

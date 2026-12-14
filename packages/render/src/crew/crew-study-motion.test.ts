@@ -182,7 +182,7 @@ describe("study rig movement", () => {
     }
   });
 
-  it("plays layered lateral travel and keeps the support hand on the moving item's authored socket only during contact windows", async () => {
+  async function loadArmedStudy() {
     const engine = new NullEngine();
     engine.getDeltaTime = () => 16;
     const scene = new Scene(engine);
@@ -205,6 +205,95 @@ describe("study rig movement", () => {
     const frames = (n: number) => {
       for (let i = 0; i < n; i++) scene.render();
     };
+    return { engine, scene, crew, held, frames };
+  }
+
+  it("keeps a planted combat pose continuous as a close cursor sweeps past the turning body", async () => {
+    const { engine, scene, crew, held, frames } = await loadArmedStudy();
+    try {
+      held.set("rifle");
+      await vi.waitFor(() => expect(held.phase).toBe("held"));
+
+      const target = new Vector3(0, 1.08, -2);
+      const rest = {
+        moving: false,
+        seated: false,
+        combat: true,
+        aimPoint: target,
+      };
+      crew.update(rest);
+      frames(32);
+      const previous = held.muzzle()!.direction.clone();
+      let worstStep = 0;
+      let minHeight = Infinity,
+        maxHeight = -Infinity;
+      for (let i = 1; i <= 200; i++) {
+        const angle = (Math.PI * i) / 100;
+        crew.root.rotation.y = angle;
+        // One complete turn with a changing angular lead and a tight pass
+        // over the character as the cursor crosses the centre of the deck.
+        const cursor = angle + 1.12 * Math.sin(angle);
+        const radius = 1.25 + 0.75 * Math.cos(angle);
+        target.set(
+          -Math.sin(cursor) * radius,
+          1.08,
+          -Math.cos(cursor) * radius,
+        );
+        crew.update(rest);
+        frames(1);
+        const direction = held.muzzle()!.direction;
+        worstStep = Math.max(worstStep, Vector3.Distance(previous, direction));
+        previous.copyFrom(direction);
+        const height = crew.joints
+          .get("head")!
+          .computeWorldMatrix(true)
+          .getTranslation().y;
+        minHeight = Math.min(minHeight, height);
+        maxHeight = Math.max(maxHeight, height);
+        expect(crew.activeClips).toEqual(["rifle.aim"]);
+      }
+      expect(maxHeight - minHeight).toBeLessThan(0.025);
+      expect(worstStep).toBeLessThan(0.14);
+    } finally {
+      held.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  }, 30000);
+
+  it("resumes paused clips and consumes gestures arriving during a seat transition", async () => {
+    const { engine, scene, crew, held, frames } = await loadArmedStudy();
+    try {
+      held.set("rifle");
+      await vi.waitFor(() => expect(held.phase).toBe("held"));
+      const rest = { moving: false, seated: false, combat: true };
+      crew.update(rest);
+      frames(3);
+      // Releasing a static preview should resume the same pose, without
+      // waiting for an unrelated movement to start a different clip.
+      const track = scene.animationGroups.find(
+        (g) => g.name === "rifle.aim" && g.isPlaying,
+      )!;
+      crew.update({ ...rest, reducedMotion: true });
+      expect(track.isPlaying).toBe(false);
+      crew.update(rest);
+      expect(track.isPlaying).toBe(true);
+      const action = { name: "wave", sequence: 1 } as const;
+      crew.update({ ...rest, seated: true, action });
+      expect(crew.activeClips).toEqual(["sit_idle"]);
+      crew.update({ ...rest, action });
+      expect(crew.activeClips).toEqual(["rifle.aim"]);
+    } finally {
+      held.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  }, 30000);
+
+  it("plays layered lateral travel and keeps the support hand on the moving item's authored socket only during contact windows", async () => {
+    const { engine, scene, crew, held, frames } = await loadArmedStudy();
     try {
       held.set("rifle");
       await vi.waitFor(() => expect(held.phase).toBe("held"));

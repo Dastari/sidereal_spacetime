@@ -237,3 +237,55 @@ test("atomic fire uses the current cursor after a turn during an outstanding ref
   await Promise.resolve();
   expect(fire).toHaveBeenCalledExactlyOnceWith("held", 7n, -2.7);
 });
+
+test("local stance survives a stalled heartbeat, a full turn, centre crossing and passive HUD hover", async () => {
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+  };
+  let angle: number | undefined = 0;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const presentStance = vi.fn();
+  const sendAim = vi.fn(() => wait);
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => angle,
+    presentStance,
+    sendAim,
+    fire: vi.fn(),
+    error: vi.fn(),
+  });
+  const first = input.tick();
+  for (let i = 0; i <= 60; i++) {
+    angle = Math.atan2(
+      Math.sin((i / 60) * Math.PI * 2),
+      Math.cos((i / 60) * Math.PI * 2),
+    );
+    await input.tick();
+  }
+  expect(sendAim).toHaveBeenCalledTimes(1);
+  release();
+  await first;
+  angle = undefined;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(false, 0);
+  angle = 1;
+  await input.tick();
+  state.pointerBlocked = true;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(false, 1);
+  expect(presentStance.mock.calls).toEqual([[true]]);
+  state.blocked = true;
+  await input.tick();
+  state.blocked = false;
+  state.pointerBlocked = false;
+  await input.tick();
+  state.allowed = false;
+  await input.tick();
+  input.dispose();
+  expect(presentStance.mock.calls).toEqual([[true], [false], [true], [false]]);
+});
