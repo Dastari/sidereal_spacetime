@@ -66,6 +66,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { createHairMotion } from "./crew-hair-motion";
 import { flightlineMotion } from "./crew-flightline-motion";
 import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
@@ -300,9 +301,11 @@ export async function createVoxelCrewVisual(
   let footIk = true;
   let footSettleS = 0;
   let seatSpineOriginal: Quaternion | undefined;
+  const hairMotion = study ? createHairMotion(joints, root) : undefined;
   const followThrough = study ? flightlineMotion(joints) : undefined;
   const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
     followThrough?.restore();
+    hairMotion?.restore();
     const spine = joints.get("spine");
     if (spine && seatSpineOriginal)
       spine.rotationQuaternion = seatSpineOriginal;
@@ -310,6 +313,7 @@ export async function createVoxelCrewVisual(
   });
   const ikObserver = scene.onAfterAnimationsObservable.add(() => {
     const m = lastMotion;
+    hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
       m,
       scene.getEngine().getDeltaTime() / 1000,
@@ -1044,6 +1048,9 @@ export async function createVoxelCrewVisual(
       seatContact = contact;
       // Source pelvis rests within the authored chair pan. The accepted actor root stays put.
       if (study) visual.position.z = -(contact?.forward ?? 0);
+    },
+    setHairMotion(style: string | undefined, packed: boolean) {
+      hairMotion?.fit(style, packed);
     },
     /** Foot planting on the deck (default on; review harnesses compare with it off). */
     setFootIk(enabled: boolean) {

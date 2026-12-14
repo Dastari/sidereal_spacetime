@@ -7,7 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { crewStudyUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
-export const FLIGHTLINE_REVISION = "flightline-r003";
+export const FLIGHTLINE_REVISION = "flightline-r004";
 
 /** Same study identity and rest rig. Keep special seated/lying hair fits and
  * facial accessories on their original, immutable exports. */
@@ -122,23 +122,27 @@ export function fitStudyGoggles(id: string, meshes: readonly AbstractMesh[]) {
   }
 }
 
-/** Sweep the two study ponytails over the pack in the 32-unit bind grid.
+/** Sweep hanging tails over the pack in the 32-unit bind grid.
  * Both animated hair joints still drive the swing. No per-frame fit. */
 function drapePonytail(
   points: Float32Array,
   normals: Float32Array | undefined,
-  high: boolean,
+  hair: string,
 ) {
+  const high = hair.endsWith(".high_ponytail");
+  const braid = hair === "hair.braids";
+  const edge = braid ? 3.75 : 5;
+  const reach = braid ? 19.5 : 13.9;
   const pivot = high ? 9 : 8;
   const sweep = high ? 1.01 : 1.11;
   for (let i = 0; i < points.length; i += 3) {
     const belowTie = 51.5 - points[i + 1] * 32;
     const rear = points[i + 2] * 32;
-    if (belowTie <= 0 || rear <= 5) continue;
+    if (belowTie <= 0 || rear <= edge) continue;
     // Blend out at the knot and behind the ears. Limit the sweep at the
     // tips so they hang down the back instead of sticking out horizontally.
     const angle =
-      sweep * Math.min(1, belowTie / 4, (rear - 5) / 1.2, 13.9 / belowTie);
+      sweep * Math.min(1, belowTie / 4, (rear - edge) / 1.2, reach / belowTie);
     const c = Math.cos(angle),
       s = Math.sin(angle);
     points[i + 1] = (51.5 - c * belowTie + s * (rear - pivot)) / 32;
@@ -185,21 +189,27 @@ export function fitStudyHair(
   mode: "full" | "cap" = "full",
 ) {
   const sculpted = hair === "groom.high_ponytail" && mode === "full";
-  const ponytail =
-    sculpted || hair === "hair.long_ponytail" || hair === "hair.high_ponytail";
+  const tail =
+    hair === "groom.high_ponytail" ||
+    hair === "hair.long_ponytail" ||
+    hair === "hair.high_ponytail" ||
+    hair === "hair.braids";
   const originals = new Map<
     Mesh,
     { positions: FloatArray; normals: FloatArray | null }
   >();
   let tucked = false,
-    draped = false;
-  return (gear: string | undefined, pack: boolean) => {
+    draped = false,
+    earCups = false;
+  return (gear: string | undefined, pack: boolean, helmet?: string) => {
     const worn = !!gear && !!goggleFits[gear];
-    const bend = ponytail && pack;
-    if (worn === tucked && bend === draped) return;
+    const bend = tail && pack;
+    const hardhat = mode === "cap" && helmet === "headwear.hardhat_lamp";
+    if (worn === tucked && bend === draped && hardhat === earCups) return;
+    earCups = hardhat;
     tucked = worn;
     draped = bend;
-    if (!worn && !bend) {
+    if (!worn && !bend && !hardhat) {
       for (const [mesh, source] of originals) {
         mesh.setVerticesData(VertexBuffer.PositionKind, source.positions);
         if (source.normals)
@@ -217,9 +227,7 @@ export function fitStudyHair(
         if (!positions) continue;
         source = {
           positions,
-          normals: ponytail
-            ? mesh.getVerticesData(VertexBuffer.NormalKind)
-            : null,
+          normals: tail ? mesh.getVerticesData(VertexBuffer.NormalKind) : null,
         };
         originals.set(mesh, source);
       }
@@ -229,10 +237,22 @@ export function fitStudyHair(
           ? Float32Array.from(source.normals)
           : undefined;
         if (sculpted) drapeSculptedPonytail(points, normals);
-        else drapePonytail(points, normals, hair === "hair.high_ponytail");
+        else drapePonytail(points, normals, hair);
         if (normals) mesh.setVerticesData(VertexBuffer.NormalKind, normals);
       } else if (source.normals)
         mesh.setVerticesData(VertexBuffer.NormalKind, source.normals);
+      // The engineer's ear cups and neck guard reach down to y=40.
+      // Fold the cap cut inside their shell, fading out below the rim.
+      if (hardhat)
+        for (let i = 0; i < points.length; i += 3) {
+          const tuck =
+            Math.min(1, Math.max(0, (source.positions[i + 1] * 32 - 36) / 5)) *
+            (bend
+              ? Math.max(0, Math.min(1, (16 - points[i + 2] * 32) / 5))
+              : 1);
+          points[i] *= 1 - 0.36 * tuck;
+          if (points[i + 2] > 0) points[i + 2] *= 1 - 0.49 * tuck;
+        }
       // Keep the scalp intact. Compress only the outer volume at the
       // temples and fringe in front of the ears, clear of the lens inserts.
       const edge = 9 / 32;

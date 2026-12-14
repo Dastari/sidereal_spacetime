@@ -1,5 +1,5 @@
 {
-  "revision": "flightline-r003",
+  "revision": "flightline-r004",
   "files": {
     "parts/hair/hair.swept@all#full.glb": {
       "source": "a75b0f7d51b5378149f9ac1ae852ccd313e6fb6d2e7b1428b20cb6f01aa16560",
@@ -93,13 +93,13 @@
     },
     "parts/hair/hair.long_curls@all#full.glb": {
       "source": "ccef1d6c0068810b06da9a076451ba270825f59d75c61998bca1370bd5a2ee6d",
-      "sha256": "a210d685d25224e00bd3903745481e80cb06a5a8209463c48508c978db38494f",
-      "bytes": 81201
+      "sha256": "b304d2403e7b04dac321d38e3a6f91d0305daddcdb36b2c423567fe39a0e42cc",
+      "bytes": 90543
     },
     "parts/hair/hair.long_curls@all#cap.glb": {
       "source": "96d561ae59fce969cb8957ff31062280f2561b14b8e48d0f8df6866ce0629efb",
-      "sha256": "c1d7c336fc59caab69f8337308eedf2bc103f737d2633d0a66be697ae16e72db",
-      "bytes": 54876
+      "sha256": "8a01556cf84256f286ca19bd27a2eee061a641c0203494b4e02702bec925230c",
+      "bytes": 61962
     },
     "parts/hair/hair.long_curls@all#fringe.glb": {
       "source": "7be7c431960e218f469cd55c517ba4e82e686b0f5f6868ad0da91092c57fa89a",
@@ -138,13 +138,13 @@
     },
     "parts/hair/hair.high_ponytail@all#full.glb": {
       "source": "592af298df003e5cc3b4417d914866e1385cc18616a828dae7087547f0634e76",
-      "sha256": "36417cc5ea047983ee4d26e253b421e64d5c78aaeb9848af152ff1eca9227aef",
-      "bytes": 69983
+      "sha256": "28e4fbeebf813a201be9fd5bf149f2550f293a22bf215da4961da924e33eadea",
+      "bytes": 71705
     },
     "parts/hair/hair.high_ponytail@all#cap.glb": {
       "source": "c2771dbff4364e6e57e2acff7f34f44289670a7633cd8a04b045be912a868c2d",
-      "sha256": "fa2d2612a427bbdd576cd0ca83a734bfd79c6c5c581c9e6b7d941701d339cbef",
-      "bytes": 29473
+      "sha256": "9201d9b76b2ffdf0f69fd8f73324305ee6394d0a0690f1f4b52a908c8e77fb48",
+      "bytes": 30788
     },
     "parts/hair/hair.high_ponytail@all#fringe.glb": {
       "source": "3e8e7cab3733f77e0af5cae43eea376bdf3136730ba3d5586e30f9972bf208e2",
@@ -153,13 +153,13 @@
     },
     "parts/hair/hair.long_ponytail@all#full.glb": {
       "source": "b8e7b0871b21b0129477c8bc22a4e6aa3610293adf34a0ad2ba8f03652382e08",
-      "sha256": "c8c8ab4f560713d12c01c271920c5da79ab75da767d61e76faab81b3a5dc8d7d",
-      "bytes": 51071
+      "sha256": "3f97aa7ddcdb2cfdc4cc32895808eb88c3ab92b23a0a6946be49c8789895ab43",
+      "bytes": 53247
     },
     "parts/hair/hair.long_ponytail@all#cap.glb": {
       "source": "dec7f6b2c8c1ac9fc533d7547b4c908d61e5e37660d283d398aa25f64495da73",
-      "sha256": "e16b129dbbec0a50419a488009b300dcd4939d69d5883ae5248df65d00ff4fc2",
-      "bytes": 32715
+      "sha256": "12a748dc276c175e8cf2a7002aa354a203ab06c038b2545546f01e5bd65942e0",
+      "bytes": 35413
     },
     "parts/hair/hair.long_ponytail@all#fringe.glb": {
       "source": "d947347320db6b3628128afb301bc264ef07fde5510087d905d913bd76749a0d",
@@ -168,13 +168,13 @@
     },
     "parts/hair/hair.braids@all#full.glb": {
       "source": "57b671314aec57b4b05d541f2a2e346d6a26787970ea2793ca799db6b5924f2f",
-      "sha256": "0a61f8244845ea9ed98d17f19c38c514d9f507e22ce608b28405ce7d59e5f28e",
-      "bytes": 59383
+      "sha256": "a13f5b5488d05c2ca17b1414ce96fbe010083cb596cbe141db3e36acc4bd9b60",
+      "bytes": 83411
     },
     "parts/hair/hair.braids@all#cap.glb": {
       "source": "615f2e3e6b3bff7b70358406e6bd4ccf79c37368d16640ce7b010852d5860a90",
-      "sha256": "e111911e37cd3aee524c31e0ecf22bff48851a1448680092fd59e57ae9cc729b",
-      "bytes": 20745
+      "sha256": "53cf1876c42957cb9806988ef6472157992e194428c077524a791888d5b1fd4f",
+      "bytes": 38085
     },
     "parts/hair/hair.braids@all#fringe.glb": {
       "source": "81ab168b17a50e6b025fccd380487fcdb04a997908748a480c8d4b50c8bbf5a8",
@@ -183,13 +183,13 @@
     },
     "parts/hair/hair.long_wavy@all#full.glb": {
       "source": "3d98234e0f7d4d0e6126120eb424989c5b386936d551f618a4766279e1d5246a",
-      "sha256": "828b13f58a5ab66fd88efaaf8651902474d94540a27515f83f5e72217643a447",
-      "bytes": 77821
+      "sha256": "58eb1825c83d91e643ac6540679ce930be339ef9ed44c5e623f453df1edfde41",
+      "bytes": 80342
     },
     "parts/hair/hair.long_wavy@all#cap.glb": {
       "source": "1ac48247015a9b8b61779ce47d7830e65525ffa1de63e9e74dae50647ebc18e4",
-      "sha256": "09a3d4d34dc1c0e27b5c7db7350443036e434c703636d389b1806a253475dbff",
-      "bytes": 33537
+      "sha256": "12bec4296ec59ff6a5ebb6a16b04068cc681f486e566a21ec3a5e342f7cdf19a",
+      "bytes": 35571
     },
     "parts/hair/hair.long_wavy@all#fringe.glb": {
       "source": "dce6362be1397227c7b5da85deda9ea816601675851d1a3eca543d01b102dbf0",
@@ -318,13 +318,13 @@
     },
     "parts/hair/hair.twin_tails@all#full.glb": {
       "source": "d3aac8372ab9d7a5cd683b3df9a7259d39709df3764d365da53884b102accb38",
-      "sha256": "ab5450829c271f0255d14b8e7b0d0e3b2fe6e36a58fa82b2d0f2e90364f5c65d",
-      "bytes": 63339
+      "sha256": "2dbca858a85f16e07c7df88311e6ee16018eca7a02a3805b3dd66931840b488a",
+      "bytes": 68601
     },
     "parts/hair/hair.twin_tails@all#cap.glb": {
       "source": "c2e5aa87ef77cee7eafeb3efdb65b30ab263e7ecfeae03872b574557bd4a5b32",
-      "sha256": "2117da95ef7e4db0cfdc91aa3d3668d194203e79f51733c1530f8422fdfdbca3",
-      "bytes": 41429
+      "sha256": "b85d1be227224e7a0e91deee351b97eb94528a0cafad32e76d7429680c478a57",
+      "bytes": 48920
     },
     "parts/hair/hair.twin_tails@all#fringe.glb": {
       "source": "efc9667f7e6ef4b1dad7243aec092775be5907b5efb737879db6d0b8acee6066",
@@ -333,13 +333,13 @@
     },
     "parts/hair/hair.long_straight@all#full.glb": {
       "source": "df08d79a3ffdc03b1d2c0f2f89f2eb9d0e8b16d3a7c5ba38d9f447f5a22825e4",
-      "sha256": "c4b6fec856d6430a6c965394f76bdf8d9c5cee3e8728275e2fcf100c9a8552ef",
-      "bytes": 66421
+      "sha256": "2a73ed58b1b562645be6f31bba860ee91bcd0672c98ad4c86d7021b3f6a3cb74",
+      "bytes": 73188
     },
     "parts/hair/hair.long_straight@all#cap.glb": {
       "source": "e5df4ab1043f5342caabcf70ec139b6418f0f82228da5879f325d7bf8d0acc28",
-      "sha256": "3c036c0c452ec1e921bc9f7ca03f5b7284c745a35b6cb9d4374621cea72d9426",
-      "bytes": 41082
+      "sha256": "6b44b1b9a7b74dbffe115a62276bbf89b3db32d55686fba2c1b2665d653d1225",
+      "bytes": 47273
     },
     "parts/hair/hair.long_straight@all#fringe.glb": {
       "source": "30c7eb71b9721f83ddbebd9063fce59edbcab79d12163dbd4071a82adb00812c",
@@ -408,13 +408,13 @@
     },
     "parts/groom/groom.high_ponytail@all#full.glb": {
       "source": "364ee0a30ec62b5dfb9e0f815deb56a763496c3ecf8f95210b0fc4abf39e25f0",
-      "sha256": "3430dd36ae319fb40fd6deb3242e06b3ab982fa81871145225bd12dd810eeff2",
-      "bytes": 61862
+      "sha256": "ecdb9c8ebc6fdc973fb67e018834f2f9bf8eba07944cae8a5bd49a63f9b85d25",
+      "bytes": 62799
     },
     "parts/groom/groom.high_ponytail@all#cap.glb": {
       "source": "eb07c511365df33cbe78a67a21f26c237cf381ee547502baaf2ecc8885dd3429",
-      "sha256": "964b023acf9819ae6a19ead2dbded61adbd6a47613719485cdb752faed9d2675",
-      "bytes": 29489
+      "sha256": "047095711af9806c9ef217668f09b315ae1277645c5778bd85c9f009e18a5091",
+      "bytes": 30795
     },
     "parts/groom/groom.high_ponytail@all#fringe.glb": {
       "source": "95ae4046ce40932bcd0ddd817e7dee16f6b588267c90d4d51ac95e409e972b3d",
@@ -423,13 +423,13 @@
     },
     "parts/groom/groom.twin_tails@all#full.glb": {
       "source": "6f7415be6cb6c34ab955f6a513221860a22ca1392134a10ad0be8ef6e25c4dd3",
-      "sha256": "1a58f0da82ee8a7e5468b8a2b17b0316d23ab1e90edeadc4c9980e3eb5fba6f1",
-      "bytes": 74031
+      "sha256": "75c9316d273fe6a32dc60ab351feff1ab894e02f7a082ec43f62c0ca0d37c36a",
+      "bytes": 75429
     },
     "parts/groom/groom.twin_tails@all#cap.glb": {
       "source": "7767bbc44492a0c3cde0349f1c1abb0db119e53c1830b0acc49f226ac70d47ac",
-      "sha256": "4a10916f1d806d070d54ee50822b5049632fc8cb3308ffae5e746f0ad45b460a",
-      "bytes": 33552
+      "sha256": "a80e638683b40b08c7120d94cd8dd1d698f6684d867da6e6a7aa1abaa5b64422",
+      "bytes": 35589
     },
     "parts/groom/groom.twin_tails@all#fringe.glb": {
       "source": "91514a6eb3c6bd99d8ea0120cd8b37bf3cfd62f69920bab4e952374e009115fd",

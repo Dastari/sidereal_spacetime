@@ -17,6 +17,7 @@ import {
   crewStudyUrl,
   type StudyPartRequest,
 } from "@sidereal/content/crew-study";
+import { flowingHair } from "./crew-hair-motion";
 import type { CrewAppearance } from "./appearance";
 import { resolveCrewAppearance } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
@@ -93,12 +94,19 @@ export function createStudyCrewOutfit(
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
-    active
-      .get("hair")
-      ?.fitHair?.(
-        integrated ? helmet : (visor?.id ?? helmet),
-        active.has("back") && !seated && hairState === "stand",
-      );
+    const hair = active.get("hair");
+    const packed = active.has("back") && !seated && hairState === "stand";
+    hair?.fitHair?.(
+      integrated ? helmet : (visor?.id ?? helmet),
+      packed,
+      helmet,
+    );
+    crew.setHairMotion(
+      hair?.fitHair && flowingHair(hair.id) && hairState === "stand"
+        ? hair.id
+        : undefined,
+      packed,
+    );
   };
   const changed = () => {
     if (disposed) return;
@@ -425,6 +433,15 @@ export function createStudyCrewOutfit(
             : undefined
         : undefined;
     const hair = crewStudyHair(look.hairStyle, female, defaultRole);
+    // The lamp hardhat covers the crown and ears but leaves the nape open.
+    // Its fringe-only export has no tail. Tuck the cap cut under the ear cups.
+    if (
+      hair &&
+      flowingHair(hair) &&
+      mode === "fringe" &&
+      requests.get("helmet")?.id === "headwear.hardhat_lamp"
+    )
+      mode = "cap";
     if (hair && mode !== "hidden")
       requests.set("hair", { id: hair, mode, state: hairState });
     const facial = look.facialHair;
@@ -617,6 +634,7 @@ export function createStudyCrewOutfit(
       scene.onAfterAnimationsObservable.remove(hairObserver);
       for (const part of active.values()) part.dispose();
       active.clear();
+      crew.setHairMotion(undefined, false);
       crew.setStudyCoverage([]);
       crew.setHiddenRegions([]);
     },
