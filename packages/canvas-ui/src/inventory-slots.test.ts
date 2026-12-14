@@ -270,3 +270,83 @@ test("re-slot a non-origin UUID by controller with no mutation if the revision c
     rotated: false,
   });
 });
+
+test("a wide display row shares the whole width between its item and details", () => {
+  const { draw, item, ui, hit, click, moveItem } = fixture(
+    "display-case",
+    "scanner",
+  );
+  item.containerId = "rack";
+  const text = vi.spyOn(ui, "text");
+  draw();
+  const stock = hit("item-rack-instance");
+  const bay = hit("slot-rack-0-0");
+  expect(stock.rect).toEqual(bay.rect);
+  expect(stock.rect.w).toBeGreaterThan(480);
+  const labels = text.mock.calls.map(([label]) => label);
+  expect(labels).toContain("Survey scanner");
+  expect(labels).toContain("Empty bay");
+  expect(
+    labels.some((l) => l.includes("1 × 2 cells") && l.includes("0.5 kg")),
+  ).toBe(true);
+  expect(hit("slot-rack-0-2").label).toMatch(/Empty.*4 × 2/);
+  stock.action?.();
+  draw();
+  click("slot-rack-0-2");
+  expect(moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: item.id,
+    containerId: "rack",
+    x: 0,
+    y: 2,
+    rotated: false,
+  });
+});
+
+test("the far edge of the third cubby column and header map to the same logical bay", () => {
+  const { draw, item, ui, hit, click, moveItem } = fixture(
+    "equipment-cubby",
+    "scanner",
+  );
+  draw();
+  hit("item-inventory-instance").action?.();
+  draw();
+  expect(hit("slot-rack-4-0").rect.w).toBeGreaterThan(180);
+  click("slot-rack-4-0");
+  expect(moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: item.id,
+    containerId: "rack",
+    x: 4,
+    y: 0,
+    rotated: false,
+  });
+  item.containerId = "rack";
+  item.x = 5;
+  ui.keyboard = true;
+  ui.focus = "item-rack-instance";
+  draw();
+  hit(ui.focus).grid!.key("Space");
+  draw();
+  expect(ui.focus).toBe("slot-rack-4-0");
+});
+
+test("two locker bays fit a compact window without hiding a column or moving the drop anchor", () => {
+  const { draw, ui, hit, click, moveItem } = fixture("equipment-locker");
+  ui.width = 380;
+  draw();
+  const left = hit("slot-rack-0-0");
+  const right = hit("slot-rack-4-0");
+  expect(left.rect.w).toBe(right.rect.w);
+  expect(left.rect.x + left.rect.w).toBe(right.rect.x);
+  expect(right.rect.x + right.rect.w).toBeLessThan(ui.width);
+  expect(ui.hits.some((h) => h.id === "grid-pan-rack")).toBe(false);
+  hit("item-inventory-instance").action?.();
+  draw();
+  click("slot-rack-4-0");
+  expect(moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: "instance",
+    containerId: "rack",
+    x: 4,
+    y: 0,
+    rotated: true,
+  });
+});

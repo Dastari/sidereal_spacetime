@@ -444,6 +444,7 @@ export function createInventoryUI(
     container: InventoryContainer;
     rect: Rect;
     cell: number;
+    column: number;
     limitX: number;
     visible?: Rect;
   }[] = [];
@@ -856,7 +857,7 @@ export function createInventoryUI(
       if (policy) {
         const slot = compartmentAt(
           policy,
-          Math.floor((px - grid.rect.x) / grid.cell),
+          Math.floor((px - grid.rect.x) / grid.column),
           Math.floor((py - grid.rect.y) / grid.cell),
         );
         if (!slot) return { valid: false, reason: "Choose a compartment" };
@@ -872,9 +873,9 @@ export function createInventoryUI(
         return {
           clip: grid.visible,
           rect: compartmentInterior({
-            x: grid.rect.x + slot.x * grid.cell,
+            x: grid.rect.x + slot.x * grid.column,
             y: grid.rect.y + slot.y * grid.cell,
-            w: slot.width * grid.cell,
+            w: slot.width * grid.column,
             h: slot.height * grid.cell,
           }),
           valid: !reason,
@@ -1235,17 +1236,29 @@ export function createInventoryUI(
     const f = filterFor(container.id);
     const window = pane.id;
     const cell = INVENTORY_CELL_SIZE;
-    const limitX = Math.max(0, container.width * cell - r.w);
+    // A compartment is one target regardless of its stock footprint.
+    // Keep two wide bays together on a phone when each still has room
+    // for a thumbnail and stats. Larger grids still scroll.
+    const policy = container.slotPolicy;
+    const fitWidth = r.w / container.width;
+    const compact =
+      policy &&
+      fitWidth < cell &&
+      policy.slots.every((slot) => slot.width * fitWidth >= 160);
+    const column = policy && (fitWidth >= cell || compact) ? fitWidth : cell;
+    const limitX = Math.max(
+      0,
+      column === cell ? container.width * cell - r.w : 0,
+    );
     const scrollHeight = limitX ? 34 : 0;
     const offsetY = r.y - viewport.y + pane.scroll;
     const slotPrefix = "slot-" + container.id + "-";
     const itemPrefix = "item-" + window + "-";
-    const policy = container.slotPolicy;
     const compartments = policy?.slots.map((slot) => ({
       id: slotPrefix + slot.x + "-" + slot.y,
-      x: slot.x * cell,
+      x: slot.x * column,
       y: slot.y * cell,
-      w: slot.width * cell - 4,
+      w: slot.width * column - 4,
       h: slot.height * cell - 4,
     }));
     const revision = state.revision;
@@ -1314,7 +1327,7 @@ export function createInventoryUI(
       restoreSource = () => reveal(source);
       reveal({
         ...source,
-        id: slotPrefix + source.x / cell + "-" + source.y / cell,
+        id: slotPrefix + Math.round(source.x / column) + "-" + source.y / cell,
       });
     };
     // Keep one keyboard entry even if every matching item is offscreen. The
@@ -1461,10 +1474,11 @@ export function createInventoryUI(
       rect: {
         x: origin.x,
         y: origin.y,
-        w: cell * container.width,
+        w: column * container.width,
         h: cell * container.height,
       },
       cell,
+      column,
       limitX,
     };
     targets.push(target);
@@ -1602,11 +1616,15 @@ export function createInventoryUI(
             ? "Held"
             : "Occupied"
           : !held
-            ? "Open"
+            ? "Empty"
             : reason
               ? "Incompatible"
               : "Fits";
-        const label = drawCompartment(ui, box, i, slot.sizeClass, status);
+        const label = drawCompartment(ui, box, i, slot.sizeClass, status, {
+          slot,
+          stock,
+          dim: !!stock && !matches.has(stock.id),
+        });
         const body = compartmentInterior(box);
         ui.hits.push({
           id: entry.id,
