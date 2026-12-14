@@ -113,7 +113,9 @@
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
     "./station-conveyor": "./src/station-conveyor.ts",
     "./tractor-beam": "./src/tractor-beam.ts",
-    "./salvage": "./src/salvage.ts"
+    "./salvage": "./src/salvage.ts",
+    "./ship-mounts": "./src/ship-mounts.ts",
+    "./ship-service-routes": "./src/ship-service-routes.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

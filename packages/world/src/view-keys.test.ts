@@ -62,6 +62,11 @@ import {
   visibleSalvageContainerProjection,
   visibleSalvageItemProjection,
 } from "./salvage-tables";
+import { shipMountSlotProjection } from "./ship-mounts-tables";
+import {
+  shipServiceFeedthroughProjection,
+  shipServiceRouteProjection,
+} from "./ship-service-routes-tables";
 
 // Use the real pinned SDK row metadata: a plain t.object erases these keys.
 // Keys here are unique within an admitted sender's projected row set.
@@ -101,6 +106,9 @@ const projections = [
   [visibleTractorBeamLinkProjection, "characterId"],
   [visibleSalvageContainerProjection, "id"],
   [visibleSalvageItemProjection, "id"],
+  [shipMountSlotProjection, "key"],
+  [shipServiceRouteProjection, "key"],
+  [shipServiceFeedthroughProjection, "key"],
 ] as const;
 
 test("every handcrafted client view retains exactly one stable SDK row key", () => {

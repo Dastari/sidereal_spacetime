@@ -16,6 +16,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { requireAlive } from "./combat-damage";
+import { severRoutesAtWorldCell } from "./ship-service-routes";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
@@ -159,6 +160,26 @@ export function applyShipVoxelDamage(
     }
     affectedCount++;
     if (isVoxelBreached(nextIntegrity)) breachedCount++;
+  }
+
+  if (affectedCount > 0) {
+    let deckId = `deck-${impact.deckIndex}`;
+    if (ctx.db.constructionDeck?.by_instance) {
+      for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
+        if (deck.sourceDeckId === deckId) {
+          deckId = deck.id;
+          break;
+        }
+      }
+    }
+    severRoutesAtWorldCell(
+      ctx,
+      shipId,
+      deckId,
+      impact.x,
+      impact.y,
+      impact.radiusM,
+    );
   }
 
   return { shipId, affectedCount, breachedCount, cells };

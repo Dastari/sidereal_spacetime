@@ -1895,6 +1895,9 @@ export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
 export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
 
+export const OwnShipMountSlots = __t.object("OwnShipMountSlots", {});
+export type OwnShipMountSlots = __Infer<typeof OwnShipMountSlots>;
+
 export const OwnShipNetworks = __t.object("OwnShipNetworks", {});
 export type OwnShipNetworks = __Infer<typeof OwnShipNetworks>;
 
@@ -1903,6 +1906,12 @@ export type OwnShipPower = __Infer<typeof OwnShipPower>;
 
 export const OwnShipPowerDevices = __t.object("OwnShipPowerDevices", {});
 export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
+
+export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
+export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
+
+export const OwnShipServiceRoutes = __t.object("OwnShipServiceRoutes", {});
+export type OwnShipServiceRoutes = __Infer<typeof OwnShipServiceRoutes>;
 
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
@@ -2426,6 +2435,40 @@ export const ShipLogicTimer = __t.object("ShipLogicTimer", {
 });
 export type ShipLogicTimer = __Infer<typeof ShipLogicTimer>;
 
+export const ShipMountReceipt = __t.object("ShipMountReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipMountReceipt = __Infer<typeof ShipMountReceipt>;
+
+export const ShipMountSlot = __t.object("ShipMountSlot", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  deckId: __t.string(),
+  frameKind: __t.string(),
+  socketedItemId: __t.string(),
+  componentDefinitionId: __t.string(),
+  installedMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type ShipMountSlot = __Infer<typeof ShipMountSlot>;
+
+export const ShipMountSlotStatus = __t.object("ShipMountSlotStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  deckId: __t.string(),
+  frameKind: __t.string(),
+  socketedItemId: __t.string(),
+  componentDefinitionId: __t.string(),
+  installedMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type ShipMountSlotStatus = __Infer<typeof ShipMountSlotStatus>;
+
 export const ShipNetworkSummary = __t.object("ShipNetworkSummary", {
   shipId: __t.string(),
   access: __t.string(),
@@ -2551,6 +2594,72 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   networksJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
+
+export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
+  key: __t.string(),
+  shipId: __t.string(),
+  feedthroughId: __t.string(),
+  fromDeckId: __t.string(),
+  toDeckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  networkKind: __t.string(),
+  severed: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipServiceFeedthrough = __Infer<typeof ShipServiceFeedthrough>;
+
+export const ShipServiceFeedthroughStatus = __t.object("ShipServiceFeedthroughStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  feedthroughId: __t.string(),
+  fromDeckId: __t.string(),
+  toDeckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  networkKind: __t.string(),
+  severed: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipServiceFeedthroughStatus = __Infer<typeof ShipServiceFeedthroughStatus>;
+
+export const ShipServiceRoute = __t.object("ShipServiceRoute", {
+  key: __t.string(),
+  shipId: __t.string(),
+  routeId: __t.string(),
+  deckId: __t.string(),
+  networkKind: __t.string(),
+  fromNodeId: __t.string(),
+  toNodeId: __t.string(),
+  waypointsJson: __t.string(),
+  severed: __t.bool(),
+  severedByCellJson: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipServiceRoute = __Infer<typeof ShipServiceRoute>;
+
+export const ShipServiceRouteReceipt = __t.object("ShipServiceRouteReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipServiceRouteReceipt = __Infer<typeof ShipServiceRouteReceipt>;
+
+export const ShipServiceRouteStatus = __t.object("ShipServiceRouteStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  routeId: __t.string(),
+  deckId: __t.string(),
+  networkKind: __t.string(),
+  fromNodeId: __t.string(),
+  toNodeId: __t.string(),
+  waypointsJson: __t.string(),
+  severed: __t.bool(),
+  severedByCellJson: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipServiceRouteStatus = __Infer<typeof ShipServiceRouteStatus>;
 
 export const ShipSystemEffects = __t.object("ShipSystemEffects", {
   shipId: __t.string(),
