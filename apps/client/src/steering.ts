@@ -1,18 +1,14 @@
 import type { SteeringStyle } from "@sidereal/canvas-ui/control-settings";
 import { evaThrustFromKeys } from "./eva";
-const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+/** Ship helm turning is keyboard-only (`A`/`D`); passive cursor steering is disabled. */
 export function cursorShipTurn(
-  direction: readonly number[] | undefined,
-  omega: number,
+  _direction: readonly number[] | undefined,
+  _omega: number,
   manual: number,
   blocked: boolean,
 ) {
   if (blocked) return 0;
-  if (manual || !direction) return manual;
-  const error = Math.atan2(-direction[0], direction[1]);
-  return Number.isFinite(error) && Number.isFinite(omega)
-    ? clamp(error * 1.5 - omega * 0.8)
-    : 0;
+  return Number.isFinite(manual) ? Math.max(-1, Math.min(1, manual)) : 0;
 }
 /** Keyboard heading is a suit facing request, not a client-authored transform. */
 export function evaSteering(
