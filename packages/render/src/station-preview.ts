@@ -1,3 +1,5 @@
+import type { StationAssembly } from "@sidereal/content/station-assembly";
+import { createStationAssembly } from "./station-assembly";
 import {
   terminalAudio,
   terminalSimulation,
@@ -927,6 +929,116 @@ export async function stationPreview(
     };
   } catch (error) {
     stop();
+    throw error;
+  }
+}
+
+/** Whole installation view. Avoid building the terminal interior or running
+ * its local systems while inspecting distant modules. */
+export function stationOrbitPreview(
+  canvas: HTMLCanvasElement,
+  assembly: StationAssembly,
+  maps?: Uint8Array,
+) {
+  const engine = new Engine(canvas, true, {
+    stencil: true,
+    preserveDrawingBuffer: true,
+  });
+  const scene = new Scene(engine);
+  try {
+    scene.useRightHandedSystem = true;
+    scene.clearColor = new Color4(0.002, 0.004, 0.016, 1);
+    const model = createStationAssembly(scene, assembly, undefined, maps);
+    const camera = new ArcRotateCamera(
+      "station-orbit",
+      Math.PI / 2,
+      0.001,
+      200,
+      model.center.clone(),
+      scene,
+    );
+    camera.minZ = 0.1;
+    camera.maxZ = 3000;
+    camera.lowerRadiusLimit = 6;
+    camera.upperRadiusLimit = 1200;
+    camera.lowerBetaLimit = 0.001;
+    camera.upperBetaLimit = Math.PI - 0.01;
+    camera.wheelDeltaPercentage = 0.085;
+    camera.attachControl(canvas, true);
+    const sky = new HemisphericLight("sky", Vector3.Up(), scene);
+    sky.groundColor.set(0.24, 0.2, 0.4);
+    const sun = new DirectionalLight(
+      "sun",
+      new Vector3(0.45, -0.72, 0.52),
+      scene,
+    );
+    const rim = new DirectionalLight(
+      "rim",
+      new Vector3(-1, -0.15, -0.6),
+      scene,
+    );
+    rim.diffuse.set(0.32, 0.51, 1);
+    rim.intensity = 1.5;
+    const glow = new GlowLayer("beacons", scene, {
+      mainTextureRatio: 0.35,
+      blurKernelSize: 20,
+    });
+    glow.intensity = 0.32;
+    createDistantStarfield(scene);
+    let powered = true,
+      elapsed = 0,
+      overhead = true;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    function frame(top: boolean) {
+      overhead = top;
+      const { minX, minY, maxX, maxY } = assembly.bounds;
+      const ratio = engine.getAspectRatio(camera);
+      camera.setTarget(model.center.clone());
+      camera.alpha = top ? Math.PI / 2 : 1.16;
+      camera.beta = top ? 0.001 : 0.97;
+      const r = Math.max((maxX - minX) / ratio, maxY - minY) / 2;
+      camera.radius = top
+        ? (1.11 * r) / Math.tan(camera.fov / 2) + 8
+        : (0.89 * model.radius) / Math.sin(camera.fov / 2) / Math.min(1, ratio);
+    }
+    const observer = new ResizeObserver(() => {
+      engine.resize();
+      frame(overhead);
+    });
+    observer.observe(canvas);
+    const meshes = model.root.getChildMeshes();
+    engine.runRenderLoop(() => {
+      if (!reduce.matches)
+        elapsed += Math.min(0.1, engine.getDeltaTime() / 1000);
+      model.tick(elapsed, powered);
+      scene.render();
+    });
+    return {
+      frame,
+      stats: {
+        batches: meshes.length,
+        triangles: meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0),
+      },
+      paint(finish: Finish, light: StationLight, power: boolean) {
+        powered = power;
+        const profile = stationLights[light];
+        sky.diffuse = Color3.FromHexString(profile.sky);
+        sky.intensity = 0.74 * profile.level;
+        sun.diffuse = Color3.FromHexString(profile.sun);
+        sun.intensity = 2 * profile.level;
+        model.paint(finish);
+      },
+      dispose() {
+        observer.disconnect();
+        engine.stopRenderLoop();
+        model.dispose();
+        scene.dispose();
+        engine.dispose();
+      },
+    };
+  } catch (error) {
+    scene.dispose();
+    engine.dispose();
     throw error;
   }
 }

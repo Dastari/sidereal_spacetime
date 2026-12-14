@@ -9,6 +9,7 @@
     "./station-space": "./src/station-space.ts",
     "./station-display": "./src/station-display.ts",
     "./station-layout": "./src/station-layout.ts",
+    "./station-assembly": "./src/station-assembly.ts",
     "./construction": "./src/construction.ts",
     "./construction-boundary": "./src/construction-boundary.ts",
     "./construction-roof": "./src/construction-roof.ts",
