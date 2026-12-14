@@ -697,6 +697,7 @@ def main():
     packed = gzip.compress(payload, compresslevel=6, mtime=0)
     (out / "orbital.kit.gz").write_bytes(packed)
     manifest = dict(
+        surfaceSha256=hashlib.sha256(payload[:512 * 512 * 4 * 3]).hexdigest(),
         bytes=len(packed), sha256=hashlib.sha256(packed).hexdigest(), pieces=pins
     )
     # Format the generated nozzle arrays identically in scratch and repository exports.

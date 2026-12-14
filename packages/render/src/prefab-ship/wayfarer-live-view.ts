@@ -1,3 +1,10 @@
+import { dressShip } from "@sidereal/sim/ship-dresser";
+import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
+import { fleetComponents, fleetFixtures } from "./fleet-components";
+import { authoredTemplatePropulsion } from "./authored-template-propulsion";
+import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
+import { fittedObjectMatrix } from "./authored-template-objects";
+import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { machineryMotion, playback } from "../orbital-motion";
 import {
   isWayfarerHullAccessProfile,
@@ -38,18 +45,10 @@ import {
   applyWayfarerAuthoredPlacementEdits,
   assertWayfarerPrefabContract,
 } from "@sidereal/content/wayfarer-authored-gameplay";
-import {
-  placeMount,
-  volumeGeometry,
-  type ShipPrefabDocumentV1,
-} from "@sidereal/content/ship-prefab";
+import { type ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { moldedLightRig } from "../molded-plastic";
 import { registerLocalPbrLight } from "../pbr-light-budget";
-import {
-  componentMatrix,
-  prefabFrameMatrix,
-  prefabToShipLocal,
-} from "./frames";
+import { prefabFrameMatrix, prefabToShipLocal } from "./frames";
 import { loadAuthoredStudy } from "./wayfarer-authored-study";
 import {
   applyFurnishingMatrix,
@@ -68,13 +67,6 @@ const OBJECT_LIGHTING_URL =
 const OBJECT_LIGHTING_PIN =
   "58e7ab323edbadc488dcbc707e40a431249011bebf59ecfe205df1359540a017";
 const DETAILS_BASE = "/assets/ship-study/wayfarer-details-r001/";
-const RCS = {
-  id: "engine.rcs.md.wayfarer-r001",
-  file: "rcs.md.glb",
-  sha256: "9e7f2d54f90e3d5f0cd0e1900b6d76f9534e33c9552abe21ce6dd7e7b50eda51",
-  triangles: 2570,
-  frame: "piece-local" as const,
-};
 const OMITTED = new Set(["Hall_crew_chibi", "Hall_selection_ring"]);
 const EXTERIOR = new Set([
   "canopy",
@@ -217,31 +209,100 @@ export async function createWayfarerLiveView(
     );
     if (!options.exteriorOnly)
       instances.push(...wayfarerNearWallPlacements(study.pieces));
-    const geometries = doc.volumes.map(volumeGeometry);
-    for (const mount of doc.mounts.filter((mount) =>
-      mount.component.startsWith("rcs."),
-    )) {
-      const spec = options.catalog.get(mount.component);
-      const placement = placeMount(mount, spec, geometries, doc);
-      const matrix = componentMatrix(
-        placement.anchor,
-        placement.anchorZ / 16 - 0.1875,
-        placement.quarterTurns,
-      );
-      instances.push({
-        object: `RCS_${mount.id}`,
-        piece: RCS.id,
-        role: "engine-pod",
-        room: null,
-        matrix: Array.from({ length: 4 }, (_, r) =>
-          Array.from({ length: 4 }, (_, c) => matrix[c * 4 + r]),
-        ),
-        originalMatrix: [],
-        frame: "piece-local",
-        trueScale: true,
-        mirrored: false,
-      });
+    // Only the drives and two installed deck fixtures have visible legacy
+    // meshes. The remaining systems live in the buried service space and are
+    // inspected in Systems Design. Never draw those through the cabin floor.
+    const deckFixtures = new Map([
+      ["helm", "Cockpit_pilot_chair"],
+      ["life", "Utility_utility_twin"],
+    ]);
+    const dressed = dressShip(doc, { catalog: options.catalog });
+    const visible = {
+      ...dressed,
+      objects: [],
+      components: dressed.components.filter(
+        ({ mount, placement }) =>
+          (placement.mount.attach === "face" && placement.anchorZ >= 0) ||
+          (!options.exteriorOnly && deckFixtures.has(mount)),
+      ),
+    };
+    const equipment = options.localTemplate ?? (await fleetComponents(visible));
+    if (!equipment) throw Error("Missing Wayfarer equipment");
+    const mounted = authoredTemplatePropulsion(
+      visible,
+      new Map(),
+      options.catalog,
+      equipment.pieces,
+    );
+    const pods: AuthoredStudyInstance[] = [];
+    for (const row of mounted.instances) {
+      const fixture = deckFixtures.get(row.object.slice("mount:".length));
+      if (fixture) {
+        const body = WAYFARER_GAMEPLAY_OBJECTS.find(
+          (o) => o.object === fixture,
+        )!;
+        const piece = mounted.pieces.find((p) => p.id === row.piece)!;
+        // Preserve removals and transforms of the original collision fixture.
+        const fit = fittedObjectMatrix(
+          piece,
+          [(body.max[0] + body.min[0]) / 2, (body.max[1] + body.min[1]) / 2],
+          [body.max[0] - body.min[0], body.max[1] - body.min[1]],
+          body.max[2] - body.min[2],
+          fixture === "Utility_utility_twin" ? 1 : 0,
+          body.min[2] - root.position.y,
+        );
+        const moved = applyFurnishingMatrix(fixture, fit, options.furnishings);
+        if (!moved) continue;
+        const matrix = accessProfile
+          ? wayfarerAccessFurnitureMatrix(fixture, moved)
+          : moved;
+        instances = instances.map((old) =>
+          old.object !== fixture
+            ? old
+            : { ...old, piece: row.piece, frame: "piece-local", matrix },
+        );
+      } else {
+        // Local study origin is above the ship origin. Exhaust stays ship-local.
+        const matrix = row.matrix.map((r) => [...r]);
+        matrix[2][3] -= root.position.y;
+        pods.push({
+          ...row,
+          role: "engine-pod",
+          room: null,
+          matrix,
+          originalMatrix: [],
+          frame: "piece-local",
+          trueScale: true,
+          mirrored: false,
+        });
+      }
     }
+    const retain = (r: { piece: string }) => !r.piece.startsWith("engine.pod.");
+    instances = [...instances.filter(retain), ...pods];
+    const replacements =
+      options.localTemplate?.pieces ?? (await fleetFixtures(instances));
+    const coated = (id: string) =>
+      equipment.pieces.has(id) || replacements.has(id);
+    const finish = orbitalSurface(scene, equipment.maps);
+    const surface: NonNullable<
+      Parameters<typeof loadAuthoredStudy>[6]
+    >["transformGeometry"] = (row, geometry, transform, name) => ({
+      geometry:
+        geometry.uvs && coated(row.piece)
+          ? {
+              ...geometry,
+              uvs: coatingUV(
+                row.piece,
+                name,
+                geometry.uvs,
+                geometry.positions,
+                row.matrix,
+                geometry.normals,
+              ),
+            }
+          : geometry,
+      transform,
+    });
     const identity = [
       [1, 0, 0, 0],
       [0, 1, 0, 0],
@@ -273,11 +334,11 @@ export async function createWayfarerLiveView(
     const resolveAccess = (id: string) => accessResolver(accessPiece(id));
     // A room prop is exported into the exact local bounds of its source. Reuse
     // every object id and accepted placement, including moves and deletions.
-    const replacements = options.localTemplate?.pieces;
+
     const deckPieces = study.pieces.map((piece) => {
       const original = WAYFARER_POST_APERTURES[piece.id] ?? piece;
       const local =
-        piece.id.startsWith("prop.props_") && replacements?.get(piece.id);
+        piece.id.startsWith("prop.props_") && replacements.get(piece.id);
       return local
         ? { ...original, sha256: local.sha256, triangles: local.triangles }
         : original;
@@ -294,7 +355,7 @@ export async function createWayfarerLiveView(
         scene,
         [
           ...deckPieces.filter((piece) => used.has(piece.id)),
-          ...(used.has(RCS.id) ? [RCS] : []),
+          ...mounted.pieces.filter((p) => used.has(p.id)),
           ...(accessProfile ? [accessPiece("native.deck")] : []),
         ],
         instances,
@@ -303,34 +364,38 @@ export async function createWayfarerLiveView(
         (piece) =>
           piece.id === "native.deck"
             ? resolveAccess(piece.id)
-            : piece.id.startsWith("prop.props_") && replacements?.has(piece.id)
-              ? Promise.resolve(replacements.get(piece.id)!.bytes)
-              : bytes(
-                  `${WAYFARER_POST_APERTURES[piece.id] ? DETAILS_BASE : BASE}${piece.file}`,
-                ),
+            : equipment.pieces.has(piece.id) &&
+                /^(drive|module)\./.test(piece.id)
+              ? Promise.resolve(equipment.pieces.get(piece.id)!.bytes)
+              : piece.id.startsWith("prop.props_") && replacements.has(piece.id)
+                ? Promise.resolve(replacements.get(piece.id)!.bytes)
+                : bytes(
+                    `${WAYFARER_POST_APERTURES[piece.id] ? DETAILS_BASE : BASE}${piece.file}`,
+                  ),
         {
           parent: root,
           batchRegions: regions,
           assetLighting,
           reuseSources: true,
+          transformGeometry: surface,
         },
       );
     const flightInstances = [
       ...flight.instances.filter(
         (row) =>
-          !accessProfile || !accessPhysical.omitted.flight.includes(row.object),
+          retain(row) &&
+          (!accessProfile ||
+            !accessPhysical.omitted.flight.includes(row.object)),
       ),
-      ...instances.filter((row) => row.object.startsWith("RCS_")),
+      ...pods,
       ...(accessProfile ? [accessInstance("native.flight")] : []),
     ];
     const flightUsed = new Set(flightInstances.map((row) => row.piece));
     flightCandidate = await loadAuthoredStudy(
       scene,
       [
-        ...flight.pieces.filter(
-          (piece) => !accessProfile || flightUsed.has(piece.id),
-        ),
-        ...(used.has(RCS.id) ? [RCS] : []),
+        ...flight.pieces.filter((piece) => flightUsed.has(piece.id)),
+        ...mounted.pieces.filter((p) => flightUsed.has(p.id)),
         ...(accessProfile ? [accessPiece("native.flight")] : []),
       ],
       flightInstances,
@@ -339,11 +404,14 @@ export async function createWayfarerLiveView(
       (piece) =>
         piece.id === "native.flight"
           ? resolveAccess(piece.id)
-          : bytes(`${piece.id === RCS.id ? BASE : FLIGHT_BASE}${piece.file}`),
+          : equipment.pieces.has(piece.id) && piece.id.startsWith("drive.")
+            ? Promise.resolve(equipment.pieces.get(piece.id)!.bytes)
+            : bytes(`${FLIGHT_BASE}${piece.file}`),
       {
         parent: root,
         assetLighting,
         reuseSources: true,
+        transformGeometry: surface,
         batchRegions: new Map(
           flightInstances.map((row) => [row.object, "exterior/flight"]),
         ),
@@ -351,7 +419,20 @@ export async function createWayfarerLiveView(
     );
     if (scene.isDisposed || root.isDisposed())
       throw Error("Wayfarer view load cancelled");
-    for (const mesh of allMeshes()) mesh.parent = root;
+    for (const mesh of allMeshes()) {
+      mesh.parent = root;
+      if (
+        mesh.material instanceof PBRMaterial &&
+        mesh.metadata.authoredStudy.placementRanges.every(
+          (r: { piece: string }) => coated(r.piece),
+        )
+      )
+        finish(
+          mesh,
+          mesh.material,
+          flightCandidate.meshes.includes(mesh) ? "flight" : "deck",
+        );
+    }
     moldedLightRig(scene).include(allMeshes());
     const attachLighting = (
       rows: typeof instances,
@@ -381,7 +462,7 @@ export async function createWayfarerLiveView(
         }),
       );
     const deckRig = candidate
-      ? attachLighting(instances, candidate.meshes, study.pieces, "deck")
+      ? attachLighting(instances, candidate.meshes, deckPieces, "deck")
       : undefined;
     const flightRig = attachLighting(
       flightInstances,
@@ -481,24 +562,42 @@ export async function createWayfarerLiveView(
       deckRig?.setEnabled(view === "deck");
       flightRig.setEnabled(view === "flight");
     };
-    if (candidate && options.localTemplate) {
-      const motion = machineryMotion(
-        candidate.meshes,
-        options.localTemplate.playback ?? playback(),
+    const controls =
+      options.localTemplate?.playback ?? options.playback ?? playback();
+    // Both cohorts share the same drive sockets. In live play the server
+    // controls exhaust through mapExhaust instead of the Atlas slider.
+    const preview = options.localTemplate;
+    if (
+      preview &&
+      !preview.gameplay &&
+      !preview.services &&
+      options.staticPlumes !== false
+    ) {
+      const plume = orbitalExhaust(
+        root,
+        doc,
+        options.catalog,
+        mounted,
+        "flight",
+        controls,
       );
-      if (motion) {
-        const observer = scene.onBeforeRenderObservable.add(() => {
-          if (view === "deck" && root.isEnabled())
-            motion(scene.getEngine().getDeltaTime() / 1000);
-        });
-        root.onDisposeObservable.addOnce(() =>
-          scene.onBeforeRenderObservable.remove(observer),
-        );
-      }
+      if (plume) plume.position.y = -root.position.y;
     }
+    const deckMotion = candidate && machineryMotion(candidate.meshes, controls);
+    const flightMotion = machineryMotion(flightCandidate.meshes, controls);
+    const observer = scene.onBeforeRenderObservable.add(() => {
+      if (root.isEnabled())
+        (view === "deck" ? deckMotion : flightMotion)?.(
+          scene.getEngine().getDeltaTime() / 1000,
+        );
+    });
+    root.onDisposeObservable.addOnce(() =>
+      scene.onBeforeRenderObservable.remove(observer),
+    );
     setView(options.view);
     return {
       root,
+      mapExhaust: mountExhaust(doc, options.catalog, mounted),
       // Authored geometry is already dressed. No procedural dressing is admitted to this view.
       dressed: {
         id: doc.id,
@@ -555,7 +654,7 @@ export async function createWayfarerLiveView(
         );
         return {
           visualRevision:
-            replacements && view === "deck"
+            options.localTemplate && view === "deck"
               ? "local-review"
               : accessProfile
                 ? `${accessPhysical.revision}-${view}-proposal`

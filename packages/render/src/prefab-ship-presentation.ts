@@ -106,8 +106,7 @@ export async function loadPrefabShipPresentation(
   ]);
   let interior = initialInteriorVisibility;
   let hierarchyEnabled = shipRoot.isEnabled();
-  // Published component (ship-components/r002) and interior object (ship-objects/r001) GLBs;
-  // anything unpublished falls back to stand-ins inside the view. One ceiling light per room.
+  // Share achieved output with the fitted machinery in either presentation.
   const cleanups: (() => void)[] = [];
   let disposed = false;
   const dispose = () => {
@@ -122,6 +121,7 @@ export async function loadPrefabShipPresentation(
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     const view = await createPrefabShipView(scene, doc, {
+      playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
@@ -315,16 +315,14 @@ export async function loadPrefabShipPresentation(
               const raw = prefabExhaustJets(doc, catalog, actuators);
               return view.mapExhaust?.(raw) ?? raw;
             })();
-        if (local) {
-          thrustByMount.clear();
-          for (const jet of jets) {
-            if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
-              continue;
-            const index = jet.id.indexOf("#");
-            const mount = index < 0 ? jet.id : jet.id.slice(0, index);
-            if (jet.throttle > (thrustByMount.get(mount) ?? 0))
-              thrustByMount.set(mount, jet.throttle);
-          }
+        thrustByMount.clear();
+        for (const jet of jets) {
+          if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
+            continue;
+          const index = jet.id.indexOf("#");
+          const mount = index < 0 ? jet.id : jet.id.slice(0, index);
+          if (jet.throttle > (thrustByMount.get(mount) ?? 0))
+            thrustByMount.set(mount, jet.throttle);
         }
         exhaust.update(jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).

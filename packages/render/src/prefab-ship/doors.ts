@@ -173,6 +173,17 @@ const AIRLOCK_LEAF_BOX = {
  */
 export function withoutAirlockLeaves(geom: GlbGeometry): GlbGeometry {
   if (!/airlock\.exterior/.test(geom.url)) return geom;
+  // The current release has explicit leaf joints, including trim and lights.
+  // Keep geometric stripping only for historical untagged studies.
+  const frames = geom.primitives.filter(
+    (p) => !/~door[LR](?:\.|$)/.test(p.material),
+  );
+  if (frames.length !== geom.primitives.length)
+    return {
+      ...geom,
+      primitives: frames,
+      triangles: frames.reduce((total, p) => total + p.triangles, 0),
+    };
   const box = AIRLOCK_LEAF_BOX;
   const primitives = geom.primitives.map((p) => {
     if (!/secondary|glass|metal/.test(p.material)) return p;
@@ -236,15 +247,21 @@ interface Part {
   t: number;
 }
 
+// The current flight frame is wider than the interior pressure doorway.
+function leafWidth(spec: PrefabDoorSpec, height: number) {
+  return spec.airlock
+    ? height === AIRLOCK_FLIGHT_HEIGHT_M
+      ? 0.79
+      : AIRLOCK_LEAF_M
+    : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+}
 function leafParts(
   spec: PrefabDoorSpec,
   height: number,
   referenceStyle = false,
 ): Part[] {
   if (referenceStyle) {
-    const w = spec.airlock
-      ? AIRLOCK_LEAF_M
-      : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+    const w = leafWidth(spec, height);
     return [
       { slot: "dark", u: 0, v: height / 2, w, h: height, t: LEAF_T },
       {
@@ -287,7 +304,7 @@ function leafParts(
         slot: "secondary",
         u: 0,
         v: height / 2,
-        w: AIRLOCK_LEAF_M,
+        w: leafWidth(spec, height),
         h: height,
         t: LEAF_T,
       },
@@ -295,7 +312,7 @@ function leafParts(
         slot: "glass",
         u: 0,
         v: height * 0.72,
-        w: AIRLOCK_LEAF_M * 0.55,
+        w: leafWidth(spec, height) * 0.55,
         h: height * 0.16,
         t: LEAF_T + 0.02,
       },
@@ -303,7 +320,7 @@ function leafParts(
         slot: "metal",
         u: 0,
         v: Math.min(0.78, height * 0.4),
-        w: AIRLOCK_LEAF_M * 0.8,
+        w: leafWidth(spec, height) * 0.8,
         h: 0.06,
         t: LEAF_T + 0.03,
       },
@@ -402,9 +419,7 @@ export function createPrefabDoors(
       const cz = -(spec.center[1] + spec.normal[1] * offset);
       for (const side of [-1, 1]) {
         for (const p of leafParts(spec, height, referenceStyle)) {
-          const leafW = spec.airlock
-            ? AIRLOCK_LEAF_M
-            : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+          const leafW = leafWidth(spec, height);
           // Closed: the leaves meet at the centre; open: each slides its own width into the jamb.
           const u = side * (leafW / 2 + 0.005 + d.open * leafW * 0.95) + p.u;
           const x = cx + X[0] * u;

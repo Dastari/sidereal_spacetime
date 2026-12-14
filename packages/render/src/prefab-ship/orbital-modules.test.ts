@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { EDITABLE_PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import content from "@sidereal/content/ship-components.v1.json";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "@sidereal/sim/ship-dresser";
@@ -78,7 +78,7 @@ it("uses rigid placements across the fleet and never bakes closed leaves over do
   const models = new Map(
     manifest.pieces.map((pin) => [pin.id, { ...pin, bytes: new Uint8Array() }]),
   );
-  for (const doc of EDITABLE_PREFAB_SHIPS) {
+  for (const doc of PREFAB_SHIPS) {
     const dressed = dressShip(doc, { catalog });
     const plan = authoredTemplatePropulsion(
       dressed,
@@ -87,15 +87,14 @@ it("uses rigid placements across the fleet and never bakes closed leaves over do
       models,
     );
     for (const row of plan.instances) {
-      expect(row.piece).toMatch(/^(module|drive)\./);
+      expect(row.piece).toMatch(/^(module|drive|reactor)\./);
       for (const axis of row.matrix.slice(0, 3))
         expect(Math.hypot(...axis.slice(0, 3))).toBeCloseTo(1);
     }
     for (const c of dressed.components) {
       if (c.placement.mount.attach === "edge")
         expect(plan.replacedMounts.has(c.mount)).toBe(false);
-      else if (!c.component.startsWith("reactor."))
-        expect(plan.replacedMounts.has(c.mount), c.component).toBe(true);
+      else expect(plan.replacedMounts.has(c.mount), c.component).toBe(true);
     }
   }
 });

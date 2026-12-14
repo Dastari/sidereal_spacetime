@@ -1,3 +1,4 @@
+import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,8 @@ function serveAssets(changed = false) {
       const name = String(url);
       requests.push(name);
       if (!name.startsWith("/assets/")) return { ok: false };
+      if (name.startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(name);
       const path = join(runtime, name.slice(8));
       if (!existsSync(path)) return { ok: false };
       const b = readFileSync(path);
@@ -78,6 +81,20 @@ it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
     });
     expect(v.metrics().visualRevision).toBe("template-authored-r001");
     expect(v.metrics().generatedTriangles).toBe(0);
+    expect(
+      requested.filter((u) => u.includes("ship-components/r004/")),
+    ).toEqual([]);
+    const pieces = v.root
+      .getChildMeshes()
+      .flatMap(
+        (m) =>
+          m.metadata?.authoredStudy?.placementRanges?.map(
+            (r: { piece: string }) => r.piece,
+          ) ?? [],
+      );
+    expect(pieces.some((p) => p.startsWith("reactor."))).toBe(true);
+    expect(pieces.some((p) => p.startsWith("drive."))).toBe(true);
+    expect(pieces.some((p) => p.startsWith("engine.pod."))).toBe(false);
     expect(requested.some((u) => u.includes("/ship-objects/"))).toBe(false);
     const native = v.root
       .getChildMeshes()
@@ -201,7 +218,14 @@ it("coalesces remote opaque receivers without changing native placement coverage
     return [...totals].sort(([a], [b]) => a.localeCompare(b));
   };
   expect(coverage(remote)).toEqual(coverage(own));
-  expect(native(remote).length).toBeLessThan(native(own).length / 2);
+  // Each illuminated nozzle must retain its own achieved output, including on
+  // a remote hull. Only the remaining static receivers can share draws.
+  const staticCount = (view: typeof own) =>
+    native(view).filter((m) => !m.metadata.driveSource).length;
+  expect(staticCount(remote)).toBeLessThan(staticCount(own) / 2);
+  expect(native(remote).filter((m) => m.metadata.driveSource).length).toEqual(
+    native(own).filter((m) => m.metadata.driveSource).length,
+  );
   const bounds = (view: typeof own) => {
     const min = new Vector3(Infinity, Infinity, Infinity);
     const max = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -220,4 +244,39 @@ it("coalesces remote opaque receivers without changing native placement coverage
   own.dispose();
   remote.dispose();
   expect(scene.transformNodes).toHaveLength(0);
+}, 30000);
+
+it("replaces both original Wayfarer pod banks and visible machines without baking over access", async () => {
+  const requested = serveAssets(),
+    scene = makeScene();
+  const view = await createPrefabShipView(
+    scene,
+    prefabById("fed.m.wayfarer")!,
+    { catalog: defaultPrefabComponentCatalog(), view: "deck" },
+  );
+  for (const mode of ["deck", "flight"] as const) {
+    view.setView(mode);
+    const pieces = new Map<string, string>();
+    for (const mesh of view.root.getChildMeshes()) {
+      if (!mesh.isEnabled()) continue;
+      for (const row of mesh.metadata?.authoredStudy?.placementRanges ?? [])
+        pieces.set(row.object, row.piece);
+    }
+    const ids = [...pieces.values()];
+    expect(ids.filter((p) => p === "drive.ion-drive.lg")).toHaveLength(3);
+    expect(ids.filter((p) => p === "drive.rcs.md")).toHaveLength(4);
+    expect(ids.some((p) => p.startsWith("engine."))).toBe(false);
+    if (mode === "deck") {
+      expect(pieces.get("Cockpit_command_station")).toBe(
+        "prop.props_bridge.command_station",
+      );
+      expect(pieces.get("Cockpit_pilot_chair")).toBe(
+        "module.console.navigation.sm",
+      );
+      expect(pieces.get("Utility_utility_twin")).toBe("module.life-support.md");
+    } else expect(ids.some((p) => p.startsWith("module."))).toBe(false);
+  }
+  expect(view.mapExhaust).toBeDefined();
+  expect(requested.some((u) => u.endsWith("/rcs.md.glb"))).toBe(false);
+  view.dispose();
 }, 30000);

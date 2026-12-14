@@ -1,3 +1,7 @@
+import {
+  composedShipComponentCatalog,
+  catalogBaseRevision,
+} from "@sidereal/sim/component-catalogs";
 /** Presentation-only propulsion art: original fitted envelopes and actuator definitions stay intact. */
 import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
@@ -51,8 +55,11 @@ const catalogs = new Map<
 function definitions(
   catalog: PrefabComponentCatalog,
 ): ReadonlyMap<string, ShipComponentDefinition> | null {
-  const revision = SHIP_COMPONENT_CATALOG_REVISIONS.find(
-    (r) => catalog.revision === `${SHIP_COMPONENT_CATALOG_ID}@${r}`,
+  const composed = composedShipComponentCatalog(catalog.revision);
+  const revision = SHIP_COMPONENT_CATALOG_REVISIONS.find((r) =>
+    composed
+      ? r === catalogBaseRevision(catalog.revision)
+      : catalog.revision === `${SHIP_COMPONENT_CATALOG_ID}@${r}`,
   );
   // A composed/custom definition must supply its own compatible art. Never infer its envelope from current stats.
   if (revision === undefined) return null;
@@ -63,7 +70,24 @@ function definitions(
     );
     catalogs.set(revision, result);
   }
-  return result;
+  if (!composed) return result;
+  // Registry tuning alone does not orphan every unchanged socket on a ship.
+  // Custom frames or dimensions still require their own compatible art.
+  const compatible = new Map<string, ShipComponentDefinition>();
+  for (const entry of composed.components) {
+    const base = result.get(entry.id);
+    if (
+      base &&
+      base.family === entry.family &&
+      base.kind === entry.kind &&
+      base.mount.frame === entry.mount.frame &&
+      JSON.stringify(base.mount.cells) === JSON.stringify(entry.mount.cells) &&
+      JSON.stringify(base.mount.envelopeM) ===
+        JSON.stringify(entry.mount.envelopeM)
+    )
+      compatible.set(entry.id, entry);
+  }
+  return compatible;
 }
 function socketOf(c: ComponentPlacement): MountSocket {
   const mount = c.placement.mount;
@@ -167,7 +191,10 @@ export function authoredTemplatePropulsion(
     )
       continue;
     const drive = definition.family === "propulsion";
-    const id = (drive ? "drive." : "module.") + definition.id;
+    const reactor = definition.kind === "reactor";
+    const id = reactor
+      ? definition.id
+      : (drive ? "drive." : "module.") + definition.id;
     const local = kit?.get(id);
     if (local) {
       const [lo, hi] = definition.mount.envelopeM;
@@ -187,14 +214,23 @@ export function authoredTemplatePropulsion(
       // the mounting plane, outlet positions and proportions on every rotation.
       const placed = multiply(
         mountRotation(definition.mount.frame, socketOf(component)),
-        componentMatrix(p.anchor, p.anchorZ / 16, p.quarterTurns),
+        // The reactor drum runs longitudinally along the machinery bay.
+        componentMatrix(
+          p.anchor,
+          p.anchorZ / 16,
+          reactor ? (p.quarterTurns + 1) % 4 : p.quarterTurns,
+        ),
       );
       result.instances.push({
-        object: (drive ? "propulsion:" : "mount:") + component.mount,
+        object:
+          (drive ? "propulsion:" : reactor ? "core:" : "mount:") +
+          component.mount,
         piece: id,
         role: "equipment",
         view: component.view,
-        region: p.host ?? definition.family,
+        region: reactor
+          ? "core:" + component.mount
+          : (p.host ?? definition.family),
         matrix: Array.from({ length: 4 }, (_, r) =>
           Array.from({ length: 4 }, (_, c) => placed[c * 4 + r]),
         ),

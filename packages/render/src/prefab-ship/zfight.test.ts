@@ -1,3 +1,4 @@
+import { fleetAsset } from "./fleet-test-assets";
 /**
  * Z-fighting and orientation regressions for the prefab ship the game draws (owner feedback on the
  * first Wren release, 2026-09-28). Builds the real ship view with the published runtime GLBs
@@ -67,6 +68,8 @@ function stubAssets() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
+      if (String(url).startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(String(url));
       const path = join(runtime, String(url).replace(/^\/assets\//, ""));
       if (!String(url).startsWith("/assets/") || !existsSync(path))
         return { ok: false };
