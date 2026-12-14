@@ -11,6 +11,7 @@ import {
 import {
   Ship,
   Users,
+  Footprints,
   ChevronDown,
   Map as MapIcon,
   ScrollText,
@@ -409,8 +410,13 @@ export default function Atlas({
   );
   const [initial] = useState(() => new URLSearchParams(location.hash.slice(1)));
   const studio = initial.get("studio");
-  const [draft, setDraft] = useState<"crew" | "npcs" | "quests" | undefined>(
-    studio === "crew" || studio === "npcs" || studio === "quests"
+  const [draft, setDraft] = useState<
+    "crew" | "arena" | "npcs" | "quests" | undefined
+  >(
+    studio === "crew" ||
+      studio === "arena" ||
+      studio === "npcs" ||
+      studio === "quests"
       ? studio
       : undefined,
   );
@@ -706,7 +712,12 @@ export default function Atlas({
             </div>
           }
         >
-          <DraftStudio mode={draft} close={() => setDraft(undefined)} />
+          <DraftStudio
+            mode={draft === "arena" ? "crew" : draft}
+            arena={draft === "arena"}
+            setArena={(on) => setDraft(on ? "arena" : "crew")}
+            close={() => setDraft(undefined)}
+          />
         </Suspense>
       )}
       <header className="at-workbar">
@@ -738,6 +749,11 @@ export default function Atlas({
                 label: "Crew wardrobe",
                 icon: Shirt,
                 run: () => setDraft("crew"),
+              },
+              {
+                label: "Motion arena",
+                icon: Footprints,
+                run: () => setDraft("arena"),
               },
               {
                 label: "NPC editor",
