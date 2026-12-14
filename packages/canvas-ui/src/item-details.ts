@@ -1,3 +1,9 @@
+import {
+  ammoRefillSpec,
+  WEAPON_CALIBRES,
+  weaponCalibre,
+  weaponMaxWholeShots,
+} from "@sidereal/content/weapon-ammunition";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
@@ -62,10 +68,12 @@ const HANDHELD_LABELS: Record<
 };
 /** Provisional server stats of a weapon (content/weapons.ts; the balance table is on the wiki). */
 function weaponStats(
+  id: string,
   w: WeaponDefinition | undefined,
-): [string, string, number][] | undefined {
+): [string, string, number?][] | undefined {
   if (!w) return undefined;
   const mode = weaponMode(w);
+  const calibre = weaponCalibre(id);
   const perShot =
     mode === "pellets" ? `${w.pellets} × ${w.damage}` : `${w.damage}`;
   const rate = 1000 / Math.max(1, w.cooldownMs);
@@ -85,7 +93,23 @@ function weaponStats(
       `${w.rangeMeters} m`,
       Math.min(1, w.rangeMeters / 90),
     ],
-    ["Energy cost", `${w.shotCost} / ${w.capacity}`, w.shotCost / w.capacity],
+    ...(calibre && calibre.supplyKind !== "charge"
+      ? [
+          ["Supply", calibre.shortLabel] as [string, string],
+          [
+            "Armour bypass",
+            Math.round(calibre.characterArmorPenetration * 100) + "%",
+            calibre.characterArmorPenetration,
+          ] as [string, string, number],
+        ]
+      : []),
+    calibre?.supplyKind === "magazine"
+      ? ["Magazine", weaponMaxWholeShots(w.capacity, w.shotCost) + " rounds"]
+      : [
+          calibre?.supplyKind === "battery" ? "Battery cost" : "Energy cost",
+          `${w.shotCost} / ${w.capacity}`,
+          w.shotCost / w.capacity,
+        ],
     ...(w.reloadMs
       ? [
           [
@@ -127,8 +151,10 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
 }
 
 export function supplyEffect(id: string) {
-  return Object.hasOwn(CONSUMABLE_EFFECTS, id)
-    ? CONSUMABLE_EFFECTS[id]
+  if (Object.hasOwn(CONSUMABLE_EFFECTS, id)) return CONSUMABLE_EFFECTS[id];
+  const refill = ammoRefillSpec(id);
+  return refill?.supplyKind === "magazine"
+    ? { kind: "reload_magazine" as const, calibreId: refill.calibreIds[0] }
     : undefined;
 }
 
@@ -163,6 +189,13 @@ export function gearPurpose(d: InventoryDefinition) {
 }
 
 export function itemDescription(d: InventoryDefinition) {
+  const supply = supplyEffect(d.id);
+  if (supply?.kind === "reload_magazine")
+    return (
+      "A sealed refill for " +
+      WEAPON_CALIBRES[supply.calibreId].label +
+      " equipment. One pack refills one magazine."
+    );
   const part = crewWardrobeItem(d.id)?.eva;
   if (part === "suit")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -218,7 +251,9 @@ export function itemDetails(
           "Use",
           effect.kind === "heal_self"
             ? `Up to +${effect.healAmount} health`
-            : `Up to +${effect.energyAmount} energy`,
+            : effect.kind === "reload_magazine"
+              ? WEAPON_CALIBRES[effect.calibreId].shortLabel
+              : `Up to +${effect.energyAmount} energy`,
         ],
       ]
     : d.reservoir
@@ -226,7 +261,7 @@ export function itemDetails(
           ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
           ["Contents", d.reservoir.liquidType],
         ]
-      : (weaponStats(weapon) ??
+      : (weaponStats(d.id, weapon) ??
         (d.category
           ? [
               ["Use", "Not yet usable"],

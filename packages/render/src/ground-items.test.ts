@@ -5,6 +5,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import {
   createGroundItems,
@@ -36,6 +37,8 @@ describe("ground item meshes", () => {
     expect(byId("flashlight")).toBe(
       "/assets/crew/items/r001/flashlight.lod1.glb",
     );
+    for (const id of AMMO_ITEM_IDS)
+      expect(byId(id)).toBe("/assets/equipment/supply-crate.glb");
     expect(byId("power-cell")).toBe("/assets/equipment/power-cell.glb");
   });
 

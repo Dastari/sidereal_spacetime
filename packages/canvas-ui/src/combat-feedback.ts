@@ -4,6 +4,11 @@
  * screen with its respawn countdown (`own_character_vitals`). Nothing here predicts or decides
  * damage, death or respawn: the server respawns the character automatically.
  */
+import {
+  compatibleAmmoItemIds,
+  weaponSupplySummary,
+} from "@sidereal/content/weapon-ammunition";
+import type { InventoryState } from "./inventory";
 import { drawImpact } from "./glass-controls";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
@@ -199,5 +204,61 @@ export function createCombatFeedback(
       animating = true;
     }
     if (animating) requestAnimationFrame(redraw);
+  };
+}
+
+/** Server projections include reachable freight alongside carried inventory. */
+export function carriedRefills(
+  definitionId?: string,
+  inventory?: InventoryState,
+) {
+  const ids = compatibleAmmoItemIds(definitionId ?? "");
+  if (!inventory || !ids.length) return undefined;
+  return inventory.items.reduce((n, item) => {
+    if (!ids.includes(item.definitionId) || item.equipmentSlot) return n;
+    return inventory.containers.some(
+      (c) => c.id === item.containerId && c.carried,
+    )
+      ? n + (item.quantity ?? 1)
+      : n;
+  }, 0);
+}
+
+export function combatSupplyLine(
+  weapon: {
+    definitionId?: string;
+    spares?: number;
+    energy: number;
+    capacity: number;
+    shotCost: number;
+    note?: string;
+  },
+  inventory?: InventoryState,
+) {
+  const supply = weaponSupplySummary(
+    weapon.definitionId ?? "",
+    weapon.energy,
+    weapon.capacity,
+    weapon.shotCost,
+  );
+  const magazine = supply.supplyKind === "magazine";
+  const finite = supply.supplyKind !== "charge";
+  const remaining =
+    weapon.spares ?? carriedRefills(weapon.definitionId, inventory);
+  const count = magazine
+    ? supply.current + " / " + supply.max + " rounds"
+    : (finite ? "Battery " : "Charge ") + supply.current + " / " + supply.max;
+  const status = weapon.note?.startsWith("Reloading")
+    ? weapon.note
+    : finite && remaining !== undefined
+      ? remaining
+        ? remaining + " spare · R reload"
+        : "No spares"
+      : weapon.note;
+  return {
+    text: count + (status ? " · " + status : ""),
+    ratio: supply.current / Math.max(1, supply.max),
+    empty: weapon.energy < weapon.shotCost,
+    suffix: finite ? supply.calibreShortLabel : "",
   };
 }

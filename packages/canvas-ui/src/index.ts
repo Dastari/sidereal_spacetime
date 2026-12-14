@@ -76,10 +76,12 @@ import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import type { CrewStatus } from "./character-sheet";
 import { drawHudIcon } from "./hud-icons";
 import {
+  combatSupplyLine,
   createCombatFeedback,
   type CombatHitFeedback,
   type VitalsFeedback,
 } from "./combat-feedback";
+export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import {
@@ -175,6 +177,8 @@ export type GameUIState = {
     enabled: boolean;
     active: boolean;
     weaponName: string;
+    definitionId?: string;
+    spares?: number;
     energy: number;
     capacity: number;
     shotCost: number;
@@ -759,9 +763,11 @@ export function createGameUI(
     }
     if (showCombat && state.combat) {
       const r = weapon;
+      const reading = combatSupplyLine(state.combat, state.inventory);
       ui.panel(r, true);
       ui.text(
-        state.combat.weaponName || "Equip a weapon",
+        (state.combat.weaponName || "Equip a weapon") +
+          (reading.suffix ? " · " + reading.suffix : ""),
         r.x + 12,
         r.y + 8,
         16,
@@ -770,13 +776,12 @@ export function createGameUI(
       );
       ui.text(
         state.combat.capacity
-          ? `Energy ${Math.floor(state.combat.energy)} / ${state.combat.capacity} · ${state.combat.shotCost} / shot` +
-              (state.combat.note ? ` · ${state.combat.note}` : "")
+          ? reading.text
           : (state.combat.note ?? "Nothing to fire"),
         r.x + 12,
         r.y + 32,
         12,
-        state.combat.note?.startsWith("Reloading")
+        reading.empty || state.combat.note?.startsWith("Reloading")
           ? palette.gold
           : palette.muted,
         r.w - 24,
@@ -787,14 +792,7 @@ export function createGameUI(
       ui.ctx.fillRect(
         r.x + 12,
         r.y + 51,
-        (r.w - 24) *
-          Math.max(
-            0,
-            Math.min(
-              1,
-              state.combat.energy / Math.max(1, state.combat.capacity),
-            ),
-          ),
+        (r.w - 24) * Math.max(0, Math.min(1, reading.ratio)),
         5,
       );
     }

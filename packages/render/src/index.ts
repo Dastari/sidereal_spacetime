@@ -173,6 +173,8 @@ export type SceneState = {
   groundItems?: readonly GroundItem[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
+    /** Keep equipment drawn while an aim sample expires or the pointer enters UI. */
+    drawn?: boolean;
     presentation?: "hip" | "aim" | "scoped";
     active: boolean;
     angle: number;
@@ -616,7 +618,9 @@ async function buildWorld(
         // The first item of a session is already in hand; later changes draw and holster.
         instant: () => firstFrame,
         now: presentationNow,
-        resting: () => !!state.seated || (!state.combat?.active && !state.eva),
+        resting: () =>
+          !!state.seated ||
+          (!(state.combat?.drawn ?? state.combat?.active) && !state.eva),
       });
       avatar.dispose();
       avatar = crew.root;

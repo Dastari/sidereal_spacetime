@@ -1,3 +1,4 @@
+import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -24,6 +25,8 @@ export type GroundItem = {
 export type GroundItemLabel = GroundItem & { x: number; y: number };
 /** Runtime GLB drawn for a dropped item, or undefined for a label-only item. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
+  // Sealed refills share the authored supply case. Their labels carry the exact inventory identity.
+  if (AMMO_ITEM_IDS.includes(d.id)) return "/assets/equipment/supply-crate.glb";
   // Wardrobe armour shows its armour-v1 part; a folded uniform has no ground mesh (label only).
   if (d.wardrobeId) {
     const part = crewArmorPart(crewWardrobeItem(d.wardrobeId)?.part ?? "");
@@ -115,7 +118,9 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
               scene,
             );
             for (const node of asset.rootNodes) node.parent = placement;
-            // Recenter the authored standalone component without changing its size.
+            // Fit the sealed case to the one- or two-cell inventory pack before grounding it.
+            if (AMMO_ITEM_IDS.includes(d.id))
+              placement.scaling.setAll(d.height > 1 ? 0.4 : 0.28);
             if (d.pose) placement.rotation.x = Math.PI / 2;
             for (const mesh of placement.getChildMeshes())
               mesh.computeWorldMatrix(true);
