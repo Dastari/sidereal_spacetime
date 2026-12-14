@@ -38,14 +38,27 @@ export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
   if (handheld) return CREW_ITEM_CATALOG.assetBase + handheld.files.lod1;
   return "/assets/equipment/" + d.assetId + ".glb";
 }
+const LABEL_OFFSET = new Vector3(0, 0.75, 0);
+
 /** Presentation only. Ground positions and item discovery are supplied by authority. */
 export function createGroundItems(scene: Scene, ship: TransformNode) {
   const entries = new Map<
     string,
-    { row: GroundItem; root: TransformNode; asset?: AssetContainer }
+    {
+      row: GroundItem;
+      root: TransformNode;
+      asset?: AssetContainer;
+      x: number;
+      y: number;
+      z: number;
+      enabled: boolean;
+      seenStamp: number;
+    }
   >();
+  const labelWorld = new Vector3();
   let disposed = false,
-    visible = false;
+    visible = false,
+    updateStamp = 0;
   const remove = (id: string) => {
     const entry = entries.get(id);
     if (entry) {
@@ -56,16 +69,26 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
   };
   function update(rows: readonly GroundItem[], shown: boolean) {
     visible = shown;
-    for (const id of entries.keys())
-      if (!rows.some((row) => row.id === id)) remove(id);
-    for (const row of rows) {
+    const stamp = ++updateStamp;
+    const previousSize = entries.size;
+    let matchedExisting = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
       let entry = entries.get(row.id);
       if (!entry) {
         const d = itemDefinitionOf(row);
         if (!d) continue;
         const root = new TransformNode("ground-item:" + row.id, scene);
         root.parent = ship;
-        entry = { row, root };
+        entry = {
+          row,
+          root,
+          x: Number.NaN,
+          y: Number.NaN,
+          z: Number.NaN,
+          enabled: !shown,
+          seenStamp: stamp,
+        };
         entries.set(row.id, entry);
         const url = groundItemMeshUrl(d);
         const owned = entry;
@@ -111,10 +134,29 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
               };
           })
           .catch(() => {});
+      } else if (entry.seenStamp !== stamp) {
+        entry.seenStamp = stamp;
+        matchedExisting++;
       }
       entry.row = row;
-      entry.root.position.set(row.localX, row.elevationM ?? 0.16, -row.localY);
-      entry.root.setEnabled(shown);
+      const x = row.localX;
+      const y = row.elevationM ?? 0.16;
+      const z = -row.localY;
+      if (entry.x !== x || entry.y !== y || entry.z !== z) {
+        entry.x = x;
+        entry.y = y;
+        entry.z = z;
+        entry.root.position.set(x, y, z);
+      }
+      if (entry.enabled !== shown) {
+        entry.enabled = shown;
+        entry.root.setEnabled(shown);
+      }
+    }
+    if (matchedExisting < previousSize) {
+      for (const [id, entry] of entries) {
+        if (entry.seenStamp !== stamp) remove(id);
+      }
     }
   }
   return {
@@ -127,22 +169,25 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
         canvas.clientWidth,
         canvas.clientHeight,
       );
-      return [...entries.values()].flatMap(({ row, root }) => {
+      const transform = scene.getTransformMatrix();
+      const out: GroundItemLabel[] = [];
+      for (const { row, root } of entries.values()) {
         root.computeWorldMatrix(true);
-        const at = Vector3.TransformCoordinates(
-          new Vector3(0, 0.75, 0),
+        Vector3.TransformCoordinatesToRef(
+          LABEL_OFFSET,
           root.getWorldMatrix(),
+          labelWorld,
         );
         const point = Vector3.Project(
-          at,
+          labelWorld,
           Matrix.IdentityReadOnly,
-          scene.getTransformMatrix(),
+          transform,
           viewport,
         );
-        return point.z >= 0 && point.z <= 1
-          ? [{ ...row, x: point.x, y: point.y }]
-          : [];
-      });
+        if (point.z >= 0 && point.z <= 1)
+          out.push({ ...row, x: point.x, y: point.y });
+      }
+      return out;
     },
     dispose() {
       disposed = true;

@@ -63,14 +63,14 @@ export function isGlb(bytes: Uint8Array): boolean {
 }
 
 async function fetchGlb(url: string): Promise<Uint8Array | null> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return isGlb(bytes) ? bytes : null;
-  } catch {
+  const response = await fetch(url);
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 429)
+      throw new Error(`HTTP ${response.status} fetching ${url}`);
     return null;
   }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return isGlb(bytes) ? bytes : null;
 }
 
 export function extractGlbPrimitive(mesh: Mesh): GlbPrimitive | null {
@@ -146,9 +146,20 @@ async function load(
   node?: string,
 ): Promise<GlbGeometry | null> {
   let c = files.get(scene);
-  if (!c) files.set(scene, (c = new Map()));
+  if (!c) {
+    c = new Map();
+    files.set(scene, c);
+    scene.onDisposeObservable.addOnce(() => files.delete(scene));
+  }
   let pending = c.get(url);
-  if (!pending) c.set(url, (pending = fetchGlb(url)));
+  if (!pending) {
+    const next = fetchGlb(url);
+    c.set(url, next);
+    next.catch(() => {
+      if (c!.get(url) === next) c!.delete(url);
+    });
+    pending = next;
+  }
   const bytes = await pending;
   if (!bytes) return null;
   return extractBytes(scene, url, bytes, node);
@@ -214,8 +225,12 @@ function loadVerifiedOwnedGlbGeometryCached(
   ]);
   let pending = c.get(key);
   if (!pending) {
-    pending = extractBytes(scene, url, owned, node);
-    c.set(key, pending);
+    const next = extractBytes(scene, url, owned, node);
+    c.set(key, next);
+    next.catch(() => {
+      if (c.get(key) === next) c.delete(key);
+    });
+    pending = next;
   }
   return pending.then((value) => {
     if (!value) throw Error(`Candidate GLB unavailable: ${url}`);
@@ -279,11 +294,13 @@ export function loadGlbGeometry(
   const key = JSON.stringify(["surface-attributes-v1", url, node ?? null]);
   let p = c.get(key);
   if (!p) {
-    p = load(scene, url, node).catch((e) => {
+    const next = load(scene, url, node).catch((e) => {
+      if (c.get(key) === next) c.delete(key);
       console.warn(`prefab-ship: failed to load ${url}`, e);
       return null;
     });
-    c.set(key, p);
+    c.set(key, next);
+    p = next;
   }
   return p;
 }
@@ -293,13 +310,26 @@ const manifests = new WeakMap<Scene, Map<string, Promise<unknown>>>();
 /** Fetch a JSON document once per scene (kit manifest). Resolves null when unavailable. */
 export function loadJsonOnce<T>(scene: Scene, url: string): Promise<T | null> {
   let c = manifests.get(scene);
-  if (!c) manifests.set(scene, (c = new Map()));
+  if (!c) {
+    c = new Map();
+    manifests.set(scene, c);
+    scene.onDisposeObservable.addOnce(() => manifests.delete(scene));
+  }
   let p = c.get(url);
   if (!p) {
-    p = fetch(url)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    c.set(url, p);
+    const next = fetch(url)
+      .then((r) => {
+        if (r.ok) return r.json();
+        if (r.status >= 500 || r.status === 429)
+          throw new Error(`HTTP ${r.status} fetching ${url}`);
+        return null;
+      })
+      .catch(() => {
+        if (c!.get(url) === next) c!.delete(url);
+        return null;
+      });
+    c.set(url, next);
+    p = next;
   }
   return p as Promise<T | null>;
 }
