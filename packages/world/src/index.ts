@@ -189,9 +189,11 @@ import * as shipMounts from "./ship-mounts";
 import {
   shipServiceRoute,
   shipServiceFeedthrough,
+  shipServiceGraphState,
   shipServiceRouteReceipt,
   shipServiceRouteProjection,
   shipServiceFeedthroughProjection,
+  shipServiceGraphStateProjection,
 } from "./ship-service-routes-tables";
 import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
@@ -561,6 +563,7 @@ const db = schema({
   shipMountReceipt,
   shipServiceRoute,
   shipServiceFeedthrough,
+  shipServiceGraphState,
   shipServiceRouteReceipt,
   shipSystemsState,
   shipSystemsDirty,
@@ -1699,6 +1702,21 @@ export const ownShipServiceFeedthroughs = db.view(
   { name: "own_ship_service_feedthroughs", public: true },
   t.array(shipServiceFeedthroughProjection),
   auth.gameView(shipServiceRoutes.ownShipServiceFeedthroughs),
+);
+export const ownShipServiceGraphState = db.view(
+  { name: "own_ship_service_graph_state", public: true },
+  t.array(shipServiceGraphStateProjection),
+  auth.gameView(shipServiceRoutes.ownShipServiceGraphState),
+);
+export const commitShipServiceGraph = db.reducer(
+  {
+    shipId: t.string(),
+    routesJson: t.string(),
+    feedthroughsJson: t.string(),
+    expectedGraphRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipServiceRoutes.commitShipServiceGraph), true),
 );
 export const editShipServiceRoute = db.reducer(
   {

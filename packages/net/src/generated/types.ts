@@ -1929,6 +1929,9 @@ export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
 export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
 
+export const OwnShipServiceGraphState = __t.object("OwnShipServiceGraphState", {});
+export type OwnShipServiceGraphState = __Infer<typeof OwnShipServiceGraphState>;
+
 export const OwnShipServiceRoutes = __t.object("OwnShipServiceRoutes", {});
 export type OwnShipServiceRoutes = __Infer<typeof OwnShipServiceRoutes>;
 
@@ -2665,6 +2668,20 @@ export const ShipServiceFeedthroughStatus = __t.object("ShipServiceFeedthroughSt
   revision: __t.u64(),
 });
 export type ShipServiceFeedthroughStatus = __Infer<typeof ShipServiceFeedthroughStatus>;
+
+export const ShipServiceGraphState = __t.object("ShipServiceGraphState", {
+  shipId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipServiceGraphState = __Infer<typeof ShipServiceGraphState>;
+
+export const ShipServiceGraphStateStatus = __t.object("ShipServiceGraphStateStatus", {
+  shipId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipServiceGraphStateStatus = __Infer<typeof ShipServiceGraphStateStatus>;
 
 export const ShipServiceRoute = __t.object("ShipServiceRoute", {
   key: __t.string(),

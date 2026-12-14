@@ -51,6 +51,21 @@ export const shipServiceFeedthrough = table(
 );
 
 /**
+ * Private: monotonic ship-level service-graph revision for atomic CAS commits (issue #279).
+ * Projected ONLY to owned/admitted ships via `own_ship_service_graph_state`.
+ */
+export const shipServiceGraphState = table(
+  {
+    name: "ship_service_graph_state",
+  },
+  {
+    shipId: t.string().primaryKey(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
+  },
+);
+
+/**
  * Private bounded idempotency ledger for service route and feedthrough mutations.
  * Keyed by `${actorId}:${operationId}`.
  */
@@ -67,6 +82,15 @@ export const shipServiceRouteReceipt = table(
     actorId: t.string(),
     requestJson: t.string(),
     revision: t.u64(),
+  },
+);
+
+export const shipServiceGraphStateProjection = t.row(
+  "ShipServiceGraphStateStatus",
+  {
+    shipId: t.string().primaryKey(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
   },
 );
 
