@@ -66,7 +66,12 @@ import {
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import type { Scene } from "@babylonjs/core/scene";
-import { CanvasUI, palette } from "./toolkit";
+import {
+  CanvasUI,
+  palette,
+  visualStateEqual,
+  type CanvasUIPaintMetrics,
+} from "./toolkit";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import type { CrewStatus } from "./character-sheet";
 import { drawHudIcon } from "./hud-icons";
@@ -93,7 +98,12 @@ import {
   type Rect,
 } from "./layout";
 export { gameplayIntent } from "./layout";
-export { isEditableTarget, type GridNavigation } from "./toolkit";
+export {
+  isEditableTarget,
+  visualStateEqual,
+  type CanvasUIPaintMetrics,
+  type GridNavigation,
+} from "./toolkit";
 export {
   canvasControlState,
   controlAction,
@@ -276,48 +286,103 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["F3 · F6", "Diagnostics · interface focus"],
 ];
 const CONTROLS_TAB_HEIGHT = 198 + CONTROL_KEYS.length * 26 + 56;
+/**
+ * Stable action proxy that dispatches every invocation through the latest
+ * action object while preserving optional-method presence checks.
+ * This ensures skipped unchanged repaints never leave stale closures in hits.
+ */
+function createLiveActionProxy<T extends object>(read: () => T | undefined): T {
+  const wrappers = new Map<PropertyKey, (...args: unknown[]) => unknown>();
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      const target = read();
+      if (!target) return undefined;
+      const value = Reflect.get(target, prop);
+      if (typeof value !== "function") return value;
+      let wrapper = wrappers.get(prop);
+      if (!wrapper) {
+        wrapper = (...args: unknown[]) => {
+          const latest = read();
+          const fn = latest ? Reflect.get(latest, prop) : undefined;
+          return typeof fn === "function"
+            ? Reflect.apply(fn, latest, args)
+            : undefined;
+        };
+        wrappers.set(prop, wrapper);
+      }
+      return wrapper;
+    },
+    has(_target, prop) {
+      const target = read();
+      return !!target && prop in target;
+    },
+    ownKeys() {
+      const target = read();
+      return target ? Reflect.ownKeys(target) : [];
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const target = read();
+      if (!target) return undefined;
+      const desc = Reflect.getOwnPropertyDescriptor(target, prop);
+      return desc ? { ...desc, configurable: true } : undefined;
+    },
+  });
+}
 export function createGameUI(
   canvas: HTMLCanvasElement,
   scene: Scene,
   initial: GameUIState,
-  actions: GameUIActions,
+  initialActions: GameUIActions,
   vistas: readonly { id: string; name: string }[],
 ) {
+  let currentActions = initialActions;
+  const actions = createLiveActionProxy(() => currentActions);
+  const liveInventoryActions = createLiveActionProxy(
+    () => currentActions.inventory,
+  );
+  const liveObjectDetailsActions = createLiveActionProxy(
+    () => currentActions.objectDetails,
+  );
+  const liveSharedEntryActions = createLiveActionProxy(
+    () => currentActions.sharedEntry,
+  );
   const ui = new CanvasUI(canvas, scene);
   const diagnostics = createDiagnosticsUI(
     ui,
-    actions.diagnostics,
+    (enabled) => currentActions.diagnostics?.(enabled),
     actions.diagnosticsToggle || actions.diagnosticsReset
       ? {
           toggle: actions.diagnosticsToggle,
           reset: actions.diagnosticsReset,
           quality: actions.diagnosticsQuality,
           backend: () => {
-            const state = actions.readRenderBackend?.();
-            return state && actions.renderBackend && actions.applyRenderBackend
+            const backendState = currentActions.readRenderBackend?.();
+            return backendState &&
+              currentActions.renderBackend &&
+              currentActions.applyRenderBackend
               ? {
-                  state,
+                  state: backendState,
                   set: (value: RenderBackendChoice) => {
-                    actions.renderBackend!(value);
+                    currentActions.renderBackend?.(value);
                     ui.invalidate();
                   },
-                  apply: actions.applyRenderBackend,
+                  apply: () => currentActions.applyRenderBackend?.(),
                 }
               : undefined;
           },
         }
       : undefined,
   );
-  const objectDetails = actions.objectDetails
-    ? createObjectDetailsUI(ui, actions.objectDetails)
+  const objectDetails = initialActions.objectDetails
+    ? createObjectDetailsUI(ui, liveObjectDetailsActions)
     : undefined;
   const componentGallery = createComponentGallery(ui, () => {
     menu = true;
   });
   let navVisible = false;
   let releaseCharacterPreview: (() => void) | undefined;
-  const inventory = actions.inventory
-    ? createInventoryUI(ui, actions.inventory, {
+  const inventory = initialActions.inventory
+    ? createInventoryUI(ui, liveInventoryActions, {
         presets: Object.keys(CREW_OUTFITS),
         appearance: () => appearance,
         change: (patch) => {
@@ -469,6 +534,11 @@ export function createGameUI(
     !actions.readService?.()
       ? groundLootRevision(actions.groundItems?.() ?? [])
       : "";
+  let lastService: CanvasServiceView | undefined =
+    currentActions.readService?.();
+  let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
+  let lastGraphicsBackend: RenderBackendSnapshot | undefined;
+  let skippedUnchanged = 0;
   ui.draw = () => {
     if (
       inventory &&
@@ -482,7 +552,8 @@ export function createGameUI(
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
     );
     if (componentGallery.draw()) return;
-    const service = actions.readService?.();
+    const service = currentActions.readService?.();
+    lastService = service;
     if (service) {
       ui.modal = true;
       service.draw(ui);
@@ -525,10 +596,12 @@ export function createGameUI(
       drawGroundLoot(
         ui,
         actions.groundItems?.() ?? [],
-        (id) => actions.inventory?.transferItem?.(id, ""),
+        (id) => currentActions.inventory?.transferItem?.(id, ""),
         state.pending,
         {
-          equip: actions.inventory?.equipItem,
+          equip: currentActions.inventory?.equipItem
+            ? liveInventoryActions.equipItem
+            : undefined,
           backpackEquipped: state.inventory?.items.some(
             (i) => i.equipmentSlot === "back",
           ),
@@ -629,7 +702,7 @@ export function createGameUI(
               ? "E   Leave seat"
               : "E   Control seat",
           interaction,
-          actions.interact ?? actions.station,
+          () => (currentActions.interact ?? currentActions.station)(),
           { accent: true, disabled: !state.connected },
         );
       if (state.eva && state.vitals?.state !== "dead") {
@@ -750,7 +823,7 @@ export function createGameUI(
       state.connected &&
       navVisible &&
       state.sharedEntry &&
-      actions.sharedEntry &&
+      currentActions.sharedEntry &&
       h > 360
     ) {
       navigationTop += drawSharedEntry(
@@ -761,7 +834,7 @@ export function createGameUI(
           w: navWidth,
         },
         state.sharedEntry,
-        actions.sharedEntry,
+        liveSharedEntryActions,
       );
     }
     if (
@@ -855,8 +928,11 @@ export function createGameUI(
           { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 },
           () => {
             inspectingDestination = !inspectingDestination;
-            actions.focusDestination(
-              inspectingDestination ? destination.id : undefined,
+            const currentDestination =
+              state.destinations.find((d) => d.id === selectedDestination) ??
+              state.destinations[0];
+            currentActions.focusDestination(
+              inspectingDestination ? currentDestination?.id : undefined,
             );
             change();
           },
@@ -1095,8 +1171,10 @@ export function createGameUI(
       ui.ctx.clip();
       if (tab === "Graphics") {
         const antialiasingState =
-          actions.readAntialiasing?.() ?? state.antialiasing;
-        const backendState = actions.readRenderBackend?.();
+          currentActions.readAntialiasing?.() ?? state.antialiasing;
+        const backendState = currentActions.readRenderBackend?.();
+        lastGraphicsAntialiasing = antialiasingState;
+        lastGraphicsBackend = backendState;
         drawGraphicsMenu(
           ui,
           inner,
@@ -1609,13 +1687,63 @@ export function createGameUI(
   };
   return {
     invalidate: () => ui.invalidate(),
-    update(next: GameUIState) {
-      const serialized = JSON.stringify(next.characterAppearance ?? {});
-      if (serialized !== appearanceServerJson) {
-        appearance = { ...next.characterAppearance };
-        appearanceServerJson = serialized;
-      }
+    paintMetrics(): CanvasUIPaintMetrics {
+      const metrics = ui.paintMetrics?.();
+      return metrics
+        ? {
+            repaints: metrics.repaints,
+            skippedUnchanged: Math.max(
+              metrics.skippedUnchanged,
+              skippedUnchanged,
+            ),
+            textureUploads: metrics.textureUploads,
+          }
+        : {
+            repaints: 0,
+            skippedUnchanged,
+            textureUploads: 0,
+          };
+    },
+    update(next: GameUIState, nextActions?: GameUIActions) {
+      const prev = state;
+      const prevActions = currentActions;
+      const activeActions = nextActions ?? currentActions;
+      const stateEqual = visualStateEqual(prev, next);
+      const actionsEqual =
+        nextActions === undefined || visualStateEqual(prevActions, nextActions);
+      const serviceChanged = activeActions.readService?.() !== lastService;
+      const graphicsExternalChanged =
+        menu &&
+        tab === "Graphics" &&
+        (!visualStateEqual(
+          lastGraphicsAntialiasing,
+          activeActions.readAntialiasing?.() ?? next.antialiasing,
+        ) ||
+          !visualStateEqual(
+            lastGraphicsBackend,
+            activeActions.readRenderBackend?.(),
+          ));
       state = next;
+      if (nextActions !== undefined) currentActions = nextActions;
+      if (
+        stateEqual &&
+        actionsEqual &&
+        !serviceChanged &&
+        !graphicsExternalChanged
+      ) {
+        skippedUnchanged++;
+        ui.recordSkippedUnchanged?.();
+        return;
+      }
+      if (
+        !visualStateEqual(prev.characterAppearance, next.characterAppearance)
+      ) {
+        const serialized = JSON.stringify(next.characterAppearance ?? {});
+        if (serialized !== appearanceServerJson) {
+          appearance = { ...next.characterAppearance };
+          appearanceServerJson = serialized;
+        }
+      }
       if (state.shipName !== draftSource) {
         draftSource = state.shipName;
         shipDraft = draftSource;
