@@ -80,7 +80,8 @@ function contacts(db: DbConnection["db"]) {
   const shipName = (id: string) => {
     const name = nameOf(id);
     if (!shared.has(name)) return name;
-    return name + (id === actor.shipId ? " (you)" : " · " + shortId(id));
+    if (id !== actor.shipId) return name + " · " + shortId(id);
+    return name + (owned.has(id) ? " (you)" : " (aboard)");
   };
   const crewName = (id: string) => crew.get(id)?.name || "Crew " + shortId(id);
   const model = (id: string) => {
@@ -153,6 +154,146 @@ const note = (text: string, tone: Notice["tone"] = "muted"): Notice => ({
   text,
   tone,
 });
+
+// The docking link is visible to bystanders. A private request is the only
+// source of the other ship's visitor identity before they come aboard.
+function boardingRows(c: DbConnection, state: Contacts): Row[] {
+  const { actor, body, ships, owned, docks, shipName } = state;
+  const shipId = actor.shipId;
+  if (body || !owned.has(shipId) || !docks.size) return [];
+  const ship = ships.get(shipId);
+  const location = [...c.db.ownConstructionLocation.iter()].find(
+    (l) => l.instanceId === shipId && l.characterId === actor.id,
+  );
+  if (!ship || !location) return [];
+  const now = ship.serverTick * 50_000n;
+  const grants = [...c.db.ownPassengerGrants.iter()].filter(
+    (g) => g.expiresMicros > now,
+  );
+  const requests = [...c.db.ownDockedBoardingRequests.iter()].filter(
+    (r) => r.expiresMicros > now,
+  );
+  const flight = [...c.db.ownAuthoredFlights.iter()].find(
+    (f) => f.shipId === shipId && f.active,
+  );
+  const instance = [...c.db.ownConstructionInstances.iter()].find(
+    (i) => i.id === shipId,
+  );
+  const rows: Row[] = [];
+  for (const link of docks.values()) {
+    if (link.state !== "docked") continue;
+    const partner =
+      link.shipAId === shipId
+        ? link.shipBId
+        : link.shipBId === shipId
+          ? link.shipAId
+          : undefined;
+    if (!partner || !ships.has(partner) || owned.has(partner)) continue;
+    const linkId = link.id,
+      contact = shipName(partner);
+    const linked = requests.filter((r) => r.linkId === linkId);
+    const cancel = (
+      requestId: string,
+      expectedRevision: bigint,
+      text: string,
+    ): Action => ({
+      kind: "action",
+      id: `cancel-board:${requestId}:${expectedRevision}`,
+      text,
+      danger: true,
+      send: (operationId) =>
+        c.reducers.cancelDockedBoardingRequest({
+          requestId,
+          expectedRevision,
+          operationId,
+        }),
+    });
+    for (const incoming of linked) {
+      const {
+        requesterCharacterId: granteeId,
+        requesterName,
+        revision: expectedRevision,
+        id: requestId,
+      } = incoming;
+      if (
+        !incoming.isIncoming ||
+        incoming.sourceShipId !== partner ||
+        incoming.targetShipId !== shipId ||
+        granteeId === actor.id ||
+        grants.some(
+          (g) =>
+            g.issuedByYou && g.shipId === shipId && g.granteeId === granteeId,
+        )
+      )
+        continue;
+      rows.push(
+        note(
+          `${requesterName} · ${shortId(granteeId)} from ${contact} requests boarding.`,
+          "normal",
+        ),
+      );
+      if (flight && instance) {
+        const expectedInstanceRevision = instance.revision,
+          expectedFlightRevision = flight.revision;
+        rows.push({
+          kind: "action",
+          id: `admit:${requestId}:${expectedRevision}:${expectedInstanceRevision}:${expectedFlightRevision}`,
+          text: `Grant 10 min pass · ${requesterName}`,
+          primary: true,
+          send: (operationId) =>
+            c.reducers.acceptDockedBoardingRequest({
+              requestId,
+              expectedRevision,
+              expectedInstanceRevision,
+              expectedFlightRevision,
+              durationSeconds: 600,
+              operationId,
+            }),
+        });
+      } else rows.push(note("Waiting for active flight data."));
+      rows.push(
+        cancel(requestId, expectedRevision, `Decline · ${requesterName}`),
+      );
+    }
+    if (
+      grants.some(
+        (g) =>
+          !g.issuedByYou && g.shipId === partner && g.granteeId === actor.id,
+      )
+    )
+      continue;
+    const sent = linked.find(
+      (r) =>
+        !r.isIncoming &&
+        r.requesterCharacterId === actor.id &&
+        r.sourceShipId === shipId &&
+        r.targetShipId === partner,
+    );
+    if (sent)
+      rows.push(
+        note(`Waiting for ${contact} to approve boarding.`),
+        cancel(sent.id, sent.revision, `Withdraw request · ${contact}`),
+      );
+    else
+      rows.push(
+        note(
+          "A request shares your character name and ID with the ship owner for up to 5 min.",
+        ),
+        {
+          kind: "action",
+          id: `board:${linkId}:${link.revision}:${partner}:${location.visitId}`,
+          text: `Request boarding · ${contact}`,
+          send: (operationId) =>
+            c.reducers.requestDockedBoarding({
+              linkId,
+              targetShipId: partner,
+              operationId,
+            }),
+        },
+      );
+  }
+  return rows;
+}
 
 function passengerRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, body, crew, ships, owned, shipName } = state;
@@ -605,7 +746,7 @@ function readLinks(c: DbConnection) {
   const tether = tetherRows(c, state),
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
-  rows.push(...passengerRows(c, state));
+  rows.push(...boardingRows(c, state), ...passengerRows(c, state));
   if (otherTethers) rows.push(note(`Other tethers in view · ${otherTethers}`));
   return {
     rows,

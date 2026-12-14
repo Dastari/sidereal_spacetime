@@ -23,6 +23,7 @@ function setup() {
   )!.deviceId;
   const ship = {
     shipId: "a",
+    serverTick: 20n,
     systemId: "sol",
     x: 345678.5,
     y: -333444.25,
@@ -32,6 +33,7 @@ function setup() {
     omega: 0,
   };
   const partner = {
+    serverTick: 20n,
     shipId: "b",
     systemId: "sol",
     ...computeDockedPoseB(ship, entry, entry),
@@ -87,6 +89,22 @@ function setup() {
     issuedByYou: false,
   };
   const data = {
+    ownConstructionLocation: [] as {
+      characterId: string;
+      instanceId: string;
+      visitId: string;
+    }[],
+    ownDockedBoardingRequests: [] as {
+      id: string;
+      linkId: string;
+      isIncoming: boolean;
+      requesterCharacterId: string;
+      requesterName: string;
+      sourceShipId: string;
+      targetShipId: string;
+      expiresMicros: bigint;
+      revision: bigint;
+    }[],
     ownPassengerVisit: [] as {
       characterId: string;
       shipId: string;
@@ -128,6 +146,9 @@ function setup() {
     visibleShipDockingLinks: [] as (typeof dock)[],
   };
   const reducers = {
+    requestDockedBoarding: vi.fn(),
+    acceptDockedBoardingRequest: vi.fn(),
+    cancelDockedBoardingRequest: vi.fn(),
     grantShipPassenger: vi.fn(),
     revokeShipPassenger: vi.fn(),
     returnShipPassenger: vi.fn(),
@@ -539,4 +560,132 @@ it("limits pass controls to nearby suits and binds return to the current passeng
     expectedRevision: 42n,
     operationId: expect.any(String),
   });
+});
+
+function pairedShips() {
+  const s = setup();
+  const { data, dock } = s;
+  data.ownConstructionLocation.push({
+    characterId: "me",
+    instanceId: "a",
+    visitId: "home",
+  });
+  data.ownAuthoredFlights.push({
+    shipId: "a",
+    active: true,
+    revision: 5n,
+    flightAdmitted: true,
+    seatState: "none",
+  });
+  data.visibleEvaBodies.length = 0;
+  data.ownShipDockingLinks.push({ ...dock, state: "docked" });
+  const request = {
+    id: "q",
+    linkId: dock.id,
+    requesterCharacterId: "bea",
+    requesterName: "Bea",
+    sourceShipId: "b",
+    targetShipId: "a",
+    isIncoming: true,
+    revision: 4n,
+    expiresMicros: 3_000_000n,
+  };
+  return { ...s, request };
+}
+
+it("only asks from the current deck and withdraws a private request without granting access", async () => {
+  const { paint, reducers, data, request, body, grant } = pairedShips();
+  expect(paint().text).toContain("character name and ID");
+  const stale = paint().get("Request boarding");
+  data.ownConstructionLocation[0].visitId = "new";
+  await stale();
+  expect(reducers.requestDockedBoarding).not.toHaveBeenCalled();
+  await paint().get("Request boarding")();
+  expect(reducers.requestDockedBoarding).toHaveBeenCalledWith({
+    linkId: "coupling",
+    targetShipId: "b",
+    operationId: expect.any(String),
+  });
+  data.ownDockedBoardingRequests.push({
+    ...request,
+    isIncoming: false,
+    sourceShipId: "a",
+    targetShipId: "b",
+    requesterCharacterId: "me",
+  });
+  expect(paint().get("Request boarding")).toBeUndefined();
+  await paint().get("Withdraw")();
+  expect(reducers.cancelDockedBoardingRequest).toHaveBeenCalledWith({
+    requestId: "q",
+    expectedRevision: 4n,
+    operationId: expect.any(String),
+  });
+  data.ownPassengerGrants.push(grant);
+  expect(paint().get("Withdraw")).toBeUndefined();
+  data.ownPassengerGrants.length = 0;
+  data.ownDockedBoardingRequests.length = 0;
+  data.ownEvaBody.push(body);
+  expect(paint().get("Request boarding")).toBeUndefined();
+});
+
+it("shows only active requests to the destination owner and drops stale actions after undocking", async () => {
+  const { paint, reducers, data, request } = pairedShips();
+  data.ownDockedBoardingRequests.push(request);
+  expect(paint().text).toContain("Bea");
+  await paint().get("Decline · Bea")();
+  expect(reducers.cancelDockedBoardingRequest).toHaveBeenCalledWith({
+    requestId: "q",
+    expectedRevision: 4n,
+    operationId: expect.any(String),
+  });
+  const accept = paint().get("Grant 10");
+  request.revision++;
+  await accept();
+  expect(reducers.acceptDockedBoardingRequest).not.toHaveBeenCalled();
+  const later = paint().get("Grant 10");
+  data.ownShipDockingLinks[0].state = "requested";
+  await later();
+  expect(reducers.acceptDockedBoardingRequest).not.toHaveBeenCalled();
+  data.ownShipDockingLinks[0].state = "docked";
+  request.expiresMicros = 1_000_000n;
+  expect(paint().get("Grant 10")).toBeUndefined();
+  request.expiresMicros = 2_000_000n;
+  request.sourceShipId = "another";
+  expect(paint().text).not.toContain("Bea");
+  request.sourceShipId = "b";
+  data.ownShips.length = 0;
+  expect(paint().get("Grant 10")).toBeUndefined();
+});
+
+it("disambiguates a passenger's host ship from the one they own", () => {
+  const { data, paint } = pairedShips();
+  data.ownShips[0].id = "b";
+  data.ownShips[0].name = "Alpha";
+  expect(paint().text).toContain("Alpha (aboard)");
+});
+
+it("accepts only a fresh private request using the current ship and flight revisions", async () => {
+  const { data, request, paint, reducers, grant } = pairedShips();
+  data.ownDockedBoardingRequests.push(request);
+  const stale = paint().get("Grant 10");
+  data.ownConstructionInstances[0].revision++;
+  await stale();
+  expect(reducers.acceptDockedBoardingRequest).not.toHaveBeenCalled();
+  await paint().get("Grant 10")();
+  expect(reducers.acceptDockedBoardingRequest).toHaveBeenCalledWith({
+    requestId: "q",
+    expectedRevision: 4n,
+    expectedInstanceRevision: 7n,
+    expectedFlightRevision: 5n,
+    durationSeconds: 600,
+    operationId: expect.any(String),
+  });
+  expect(reducers.grantShipPassenger).not.toHaveBeenCalled();
+  data.ownPassengerGrants.push({
+    ...grant,
+    shipId: "a",
+    granteeId: "bea",
+    issuedByYou: true,
+  });
+  expect(paint().get("Grant 10")).toBeUndefined();
 });

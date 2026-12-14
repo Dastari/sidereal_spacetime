@@ -139,6 +139,7 @@ export function connect(
     connection.db.visibleShipLogic,
     connection.db.ownEvaSuit,
     connection.db.ownShipDockingLinks,
+    connection.db.ownDockedBoardingRequests,
     connection.db.visibleShipDockingLinks,
     connection.db.ownEvaTetherLinks,
     connection.db.visibleEvaTetherLinks,
