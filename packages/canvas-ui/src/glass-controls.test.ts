@@ -144,6 +144,8 @@ it("unknown progress and unavailable telemetry never imply known percentages", (
     restore() {},
     beginPath() {},
     stroke() {},
+    moveTo() {},
+    lineTo() {},
     arc: vi.fn(),
     fillRect: vi.fn(),
   };

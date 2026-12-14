@@ -14,13 +14,17 @@ import {
 import type world from "./index";
 import {
   CARGO_STANDING_OFFSET_M,
+  DEFAULT_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
+  pointToPolygonDistance,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
   validateCargoTransfer,
+  verticallyDisjointCargoObstacleIds,
   type CargoTransferContainerState,
   type CargoTransferItemState,
   type DeckCargoGridBounds,
@@ -216,6 +220,21 @@ function validateDeckForShip(
     fail("Deck does not belong to target ship");
 }
 
+function deckClearHeightM(
+  ctx: Pick<ReadContext, "db">,
+  deckId: string,
+): number {
+  const deck = ctx.db.constructionDeck?.id.find(deckId);
+  if (
+    deck &&
+    Number.isFinite(deck.ceiling) &&
+    deck.ceiling > CARGO_STANDING_OFFSET_M + 1e-6
+  ) {
+    return deck.ceiling - CARGO_STANDING_OFFSET_M;
+  }
+  return DEFAULT_DECK_CLEAR_HEIGHT_M;
+}
+
 function resolveShipLocalCargoPlacement(
   ctx: Pick<ReadContext, "db">,
   args: {
@@ -226,7 +245,14 @@ function resolveShipLocalCargoPlacement(
     y: number;
     width: number;
     height: number;
+    baseZM: number;
+    heightM: number;
     quarterTurns: number;
+    existingOnDeck: readonly {
+      id: string;
+      sizeClass: string;
+      baseZM?: number;
+    }[];
   },
 ): {
   centreM: readonly [number, number];
@@ -265,8 +291,16 @@ function resolveShipLocalCargoPlacement(
         }
       }
     }
+    const ignoreObstacleIds = verticallyDisjointCargoObstacleIds({
+      containerId: args.containerId,
+      deckId: args.deckId,
+      baseZM: args.baseZM,
+      heightM: args.heightM,
+      existing: args.existingOnDeck,
+    });
     const deckValidation = validateCargoDeckPlacement({
       containerId: args.containerId,
+      ignoreObstacleIds,
       cellPolygonM: projected.cellPolygonM,
       polygonM: projected.polygonM,
       approachesM: projected.approachesM,
@@ -350,8 +384,15 @@ function assertPhysicalContainerReachable(
 
   // Evaluate all clear standing approaches for placed multi-size crates (or stored
   // access point for built-in storage sockets) so players can reach any open side
-  // while still enforcing reachM and unobstructed deck line-of-sight.
+  // while enforcing direct footprint reachM and unobstructed deck/bulkhead sightlines.
   const candidates: (readonly [number, number, number])[] = [];
+  let projectedForCargo:
+    | {
+        readonly centreM: readonly [number, number];
+        readonly polygonM: readonly (readonly [number, number])[];
+        readonly disjointIds: readonly string[];
+      }
+    | undefined;
   if (access.cargoRow) {
     const spec = cargoContainerSpec(access.cargoRow.sizeClass);
     const size =
@@ -366,11 +407,33 @@ function assertPhysicalContainerReachable(
         quarterTurns: access.cargoRow.quarterTurns,
         prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
       });
+      const existingOnDeck = [
+        ...ctx.db.shipCargoContainer.by_ship.filter(access.shipId),
+      ].filter((c) => c.deckId === access.cargoRow!.deckId);
+      const disjointIds = verticallyDisjointCargoObstacleIds({
+        containerId: access.cargoRow.id,
+        deckId: access.cargoRow.deckId,
+        baseZM: access.cargoRow.baseZM ?? 0,
+        heightM: spec.heightM,
+        existing: existingOnDeck,
+      });
+      projectedForCargo = {
+        centreM: projected.centreM,
+        polygonM: projected.polygonM,
+        disjointIds,
+      };
       for (const [ax, ay] of projected.approachesM)
         candidates.push([ax, ay, supportHeightM]);
     }
   }
   candidates.push([scope.accessX, scope.accessY, scope.accessZ]);
+
+  const footprintDistanceM = projectedForCargo
+    ? pointToPolygonDistance(
+        [actor.localX, actor.localY],
+        projectedForCargo.polygonM,
+      )
+    : 0;
 
   let hasQualified = false;
   let reachable = false;
@@ -387,7 +450,18 @@ function assertPhysicalContainerReachable(
       geometry,
     );
     if (!okPoint) continue;
+    if (
+      projectedForCargo &&
+      !hasClearCargoApproachToFootprint(
+        frame,
+        [point[0], point[1]],
+        projectedForCargo.centreM,
+        projectedForCargo.disjointIds,
+      )
+    )
+      continue;
     hasQualified = true;
+    if (footprintDistanceM > SCOPED_INVENTORY_LIMITS.reachM + 1e-6) continue;
     const dist = Math.hypot(
       actor.localX - point[0],
       actor.localY - point[1],
@@ -485,17 +559,21 @@ export function placeCargoContainer(
     quarterTurns: args.quarterTurns,
     bounds,
     existing: existingOnShip,
+    deckClearHeightM: deckClearHeightM(ctx, args.deckId),
   });
   if (!validation.ok) fail(validation.message);
 
   const projected = resolveShipLocalCargoPlacement(ctx, {
     shipId: args.shipId,
     deckId: args.deckId,
-    x: args.x,
-    y: args.y,
+    x: validation.footprint.x,
+    y: validation.footprint.y,
     width: validation.footprint.width,
     height: validation.footprint.height,
+    baseZM: validation.baseZM,
+    heightM: validation.spec.heightM,
     quarterTurns: args.quarterTurns,
+    existingOnDeck: existingOnShip.filter((c) => c.deckId === args.deckId),
   });
 
   const containerId = ctx.newUuidV4().toString();
@@ -507,8 +585,9 @@ export function placeCargoContainer(
     shipId: args.shipId,
     deckId: args.deckId,
     sizeClass: validation.spec.sizeClass,
-    x: args.x,
-    y: args.y,
+    x: validation.footprint.x,
+    y: validation.footprint.y,
+    baseZM: validation.baseZM,
     quarterTurns: args.quarterTurns,
     label: displayLabel,
     revision: 1n,
@@ -626,6 +705,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
     quarterTurns: args.quarterTurns,
     bounds,
     existing: existingOnShip,
+    deckClearHeightM: deckClearHeightM(ctx, args.deckId),
   });
   if (!validation.ok) fail(validation.message);
 
@@ -633,19 +713,23 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
     containerId: existing.id,
     shipId: existing.shipId,
     deckId: args.deckId,
-    x: args.x,
-    y: args.y,
+    x: validation.footprint.x,
+    y: validation.footprint.y,
     width: validation.footprint.width,
     height: validation.footprint.height,
+    baseZM: validation.baseZM,
+    heightM: validation.spec.heightM,
     quarterTurns: args.quarterTurns,
+    existingOnDeck: existingOnShip.filter((c) => c.deckId === args.deckId),
   });
 
   const nextRevision = currentRevision + 1n;
   ctx.db.shipCargoContainer.id.update({
     ...existing,
     deckId: args.deckId,
-    x: args.x,
-    y: args.y,
+    x: validation.footprint.x,
+    y: validation.footprint.y,
+    baseZM: validation.baseZM,
     quarterTurns: args.quarterTurns,
     revision: nextRevision,
     updatedMicros: now,
@@ -1317,6 +1401,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     sizeClass: string;
     x: number;
     y: number;
+    baseZM: number;
     quarterTurns: number;
     label: string;
     gridWidth: number;
@@ -1339,6 +1424,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         sizeClass: c.sizeClass,
         x: c.x,
         y: c.y,
+        baseZM: c.baseZM ?? 0,
         quarterTurns: c.quarterTurns,
         label: c.label,
         gridWidth: spec.gridWidth,

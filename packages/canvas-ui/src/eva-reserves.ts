@@ -63,15 +63,14 @@ export function hasNearbyEvaGear(state?: InventoryState) {
 }
 
 export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
-  ui.text("EVA gear in reach", r.x + 12, r.y + 76, 14, palette.blue, r.w - 24);
   ui.button(
     "nearby-eva-gear",
-    "C   Character · Gear tab",
+    r.w >= 266 ? "C   EVA gear in reach · Gear tab" : "C   EVA gear in reach",
     {
       x: r.x + 12,
-      y: r.y + 99,
+      y: r.y + r.h - 43,
       w: r.w - 24,
-      h: 38,
+      h: 34,
     },
     open,
     {
@@ -130,6 +129,8 @@ export function drawEvaReserves(
 ) {
   const h = rect.h / 4;
   evaMeters(reserves, health).forEach((meter, i) =>
-    drawResourceMeter(ui, { ...rect, y: rect.y + i * h, h }, meter),
+    drawResourceMeter(ui, { ...rect, y: rect.y + i * h, h }, meter, {
+      inlineLabelWidth: 80,
+    }),
   );
 }

@@ -15,6 +15,7 @@ const hold = {
   deckId: "deck",
   shipId: "ship",
   label: "Cold storage",
+  baseZm: 0,
   revision: 8n,
   quarterTurns: 0,
   sizeClass: "cargo-crate-medium",
@@ -175,14 +176,20 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
 }
 
 it("offers every size and places only a valid rotated footprint using the ship revision", () => {
-  const { press, change, paint, reducers, data } = setup();
+  const { press, change, paint, reducers, data, display } = setup();
   press("place");
+  const first = paint().buttons;
+  display.scroll(Infinity);
+  const last = paint().buttons;
   expect(
-    [...paint().buttons.keys()].filter((k) => k.startsWith("cargo-")),
-  ).toHaveLength(4);
+    [...new Set([...first.keys(), ...last.keys()])].filter((k) =>
+      k.startsWith("cargo-"),
+    ),
+  ).toHaveLength(13);
+  display.scroll(-Infinity);
   press("cargo-crate-medium");
   change("label", "  Rations ");
-  change("x", "2");
+  change("x", "2.5");
   change("y", "1");
   expect(paint().buttons.get("submit")?.disabled).toBe(true);
   change("x", "15");
@@ -362,8 +369,10 @@ it("transfers between two visible holds using their manifest revisions", () => {
 });
 
 it("finds an unoccupied proposal when rotation or editing causes an overlap", () => {
-  const { press, paint, change, reducers } = setup();
+  const { press, paint, change, reducers, display } = setup();
   press("place");
+  paint();
+  display.scroll(Infinity);
   press("cargo-crate-large");
   change("x", "2");
   change("y", "1");
@@ -493,7 +502,7 @@ it("projects even and odd footprints onto the current floor and rejects missed r
     floor: 2,
   };
   expect(snapCargoRay(ray, 1, 2)).toEqual({ x: -2, y: 3 });
-  expect(snapCargoRay({ ...ray, floor: 4 }, 2, 1)).toEqual({ x: -4, y: 2 });
+  expect(snapCargoRay({ ...ray, floor: 4 }, 2, 1)).toEqual({ x: -4.5, y: 1.5 });
   for (const dz of [0, 1, Number.NaN])
     expect(
       snapCargoRay({ ...ray, direction: [0, 0, dz] }, 1, 1),
@@ -510,10 +519,10 @@ it("snaps a drag to the rendered footprint and writes once after confirmation", 
   pointer("pointerdown", 1, 3);
   expect(canvas.setPointerCapture).not.toHaveBeenCalled();
   host.blocked = () => false;
-  pointer("pointerdown", 3, 1.5);
+  pointer("pointerdown", 3.5, 1.5);
   expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
   expect(view.previewCargo).toHaveBeenLastCalledWith(
-    expect.objectContaining({ x: 2, y: 1 }),
+    expect.objectContaining({ x: 2.5, y: 1 }),
     false,
   );
   pointer("pointermove", 7, 3.5);
@@ -529,7 +538,7 @@ it("snaps a drag to the rendered footprint and writes once after confirmation", 
   press("deck-confirm");
   expect(reducers.placeCargoContainer).toHaveBeenCalledWith(
     expect.objectContaining({
-      x: 7,
+      x: 6.5,
       y: 3,
       quarterTurns: 1,
       expectedRevision: 42n,
@@ -640,4 +649,72 @@ it("opens a disclosed root, excluding nested cargo and revoked access even betwe
   expect(openStorage).toHaveBeenCalledWith("hold");
   expect(close).toHaveBeenCalledOnce();
   dispose();
+});
+
+it("targets the highest lid under an oblique ray and ignores the moving case", () => {
+  const ray = {
+    origin: [0.25, 1.25, 4] as [number, number, number],
+    direction: [1, 0, -1] as [number, number, number],
+    floor: 0,
+  };
+  const tier = { ...hold, id: "tier", baseZM: 1 };
+  expect(snapCargoRay(ray, 0.5, 0.5, [tier, hold])).toEqual({ x: 2, y: 1 });
+  expect(snapCargoRay(ray, 0.5, 0.5, [hold, tier], "tier")).toEqual({
+    x: 3,
+    y: 1,
+  });
+  expect(snapCargoRay(ray, 0.5, 0.5, [])).toEqual({ x: 4, y: 1 });
+});
+
+it("previews a half case stacked across deck subcells, refuses stale support and sends XY only", () => {
+  const { press, change, paint, view, data, reducers } = onDeck();
+  press("place");
+  press("cargo-crate-half");
+  change("x", "2.25");
+  expect(paint().buttons.get("submit")?.disabled).toBe(true);
+  change("x", "2.5");
+  change("y", "1.5");
+  press("on-deck");
+  const action = paint().buttons.get("deck-confirm")!;
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 2.5, y: 1.5, baseZM: 1 }),
+    true,
+  );
+  data.ownShipCargoContainers.length = 0;
+  action.run();
+  expect(reducers.placeCargoContainer).not.toHaveBeenCalled();
+  press("deck-confirm");
+  expect(reducers.placeCargoContainer).toHaveBeenCalledWith(
+    expect.objectContaining({ x: 2.5, y: 1.5 }),
+  );
+  expect(reducers.placeCargoContainer.mock.calls[0][0]).not.toHaveProperty(
+    "baseZM",
+  );
+});
+
+it("locks a base with a load above", () => {
+  const { press, paint, data } = setup();
+  data.ownShipCargoContainers.push({
+    ...hold,
+    id: "upper",
+    sizeClass: "cargo-crate-flat",
+    baseZm: 1,
+  });
+  press("move-hold");
+  expect(paint().buttons.get("submit")?.disabled).toBe(true);
+  for (const id of ["on-deck", "rotate", "suggest"])
+    expect(paint().buttons.has(id)).toBe(false);
+});
+
+it("rejects even a fully supported case under a low ceiling and suggests a clear alternative", () => {
+  const { press, change, paint, data } = setup();
+  Object.assign(data.ownConstructionDecks[0], { ceiling: 1.5 });
+  press("place");
+  press("cargo-crate-half");
+  change("x", "2");
+  change("y", "1");
+  expect(paint().messages.join(" ")).toContain("ceiling");
+  expect(paint().buttons.get("submit")?.disabled).toBe(true);
+  press("suggest");
+  expect(paint().buttons.get("submit")?.disabled).toBe(false);
 });

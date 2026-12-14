@@ -185,6 +185,12 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
     controls.get("gallery-next")!.action();
   }
   gallery.draw();
+  controls.get("gallery-service-choice")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-media-pending")!.options.selected).toBe(true);
+  controls.get("gallery-service-choice")!.action();
+  gallery.draw();
+  expect(controls.get("gallery-media-ready")!.options.selected).toBe(true);
   controls.get("gallery-create-tab-hair")!.action();
   gallery.draw();
   controls.get("gallery-create-hair-31")!.action();

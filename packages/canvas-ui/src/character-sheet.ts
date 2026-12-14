@@ -57,19 +57,6 @@ export type CrewStatus = {
   openSuit?: () => void;
 };
 
-export function drawVitalBars(
-  ui: CanvasUI,
-  r: Rect,
-  compact = false,
-  live?: LiveHealth,
-) {
-  drawResourceMeter(
-    ui,
-    { ...r, h: compact ? 25 : 40 },
-    evaMeters(undefined, live)[0],
-  );
-}
-
 export function protectionReport(state: InventoryState, status?: CrewStatus) {
   const worn = state.items
     .filter((i) => i.equipmentSlot)

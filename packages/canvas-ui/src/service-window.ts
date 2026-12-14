@@ -1,13 +1,74 @@
 import { drawStepper } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
-import { contains } from "./layout";
+import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
+import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 export {
   createDeckPlacementToolbar,
   type DeckPlacementToolbarState,
 } from "./deck-placement";
+export interface ServiceChoice {
+  id: string;
+  text: string;
+  detail: string;
+  badge: string;
+  media?: GlassMediaSource;
+  disabled?: boolean;
+  run: () => void;
+}
+
+/** The entire card shares one hit region, including the thumbnail and metadata. */
+export function drawServiceChoice(
+  ui: CanvasUI,
+  r: Rect,
+  choice: ServiceChoice,
+) {
+  const { text, detail, badge, media, run, disabled } = choice;
+  ui.button(choice.id, "", r, run, {
+    disabled,
+    description: [text, badge, detail].join(". "),
+  });
+  const showMedia = !!media && r.w >= 258;
+  const thumb = Math.min(56, r.h - 6);
+  const x = r.x + 10 + (showMedia ? thumb + 8 : 0),
+    w = r.x + r.w - x - 10;
+  if (showMedia)
+    drawGlassMedia(
+      ui,
+      { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb },
+      media,
+      { disabled },
+    );
+  const compact = w < 258;
+  ui.text(
+    text,
+    x,
+    r.y + (compact ? 4 : 9),
+    16,
+    disabled ? palette.muted : palette.text,
+    compact ? w : w - 78,
+  );
+  ui.text(
+    badge,
+    compact ? x : x + w - 72,
+    r.y + (compact ? 23 : 10),
+    14,
+    disabled ? palette.muted : palette.blue,
+    compact ? w : 72,
+  );
+  ui.text(
+    detail,
+    x,
+    r.y + (compact ? 42 : 34),
+    compact ? 12 : 14,
+    palette.muted,
+    w,
+  );
+}
+
 export type ServiceRow =
+  | (ServiceChoice & { kind: "choice"; thumbnail?: string })
   | {
       kind: "text";
       text: string;
@@ -35,6 +96,7 @@ export type ServiceRow =
       maxQuantity?: number;
     };
 function rowHeight(row: ServiceRow, width: number) {
+  if (row.kind === "choice") return 72;
   if (row.kind === "button") return 46;
   if (row.kind === "input") return 70;
   const size = row.tone === "normal" ? 17 : 14;
@@ -49,6 +111,18 @@ export function createServiceWindow(
   close: () => void,
 ): CanvasServiceView & { close: () => boolean } {
   const stack = new WindowStack();
+  const images = new Map<string, HTMLImageElement>();
+  function thumbnail(ui: CanvasUI, url?: string): GlassMediaSource | undefined {
+    if (!url || typeof Image === "undefined") return;
+    let image = images.get(url);
+    if (!image) {
+      image = new Image();
+      image.onload = image.onerror = () => ui.invalidate();
+      image.src = url;
+      images.set(url, image);
+    }
+    return { image, fit: "contain", fallback: "◇" };
+  }
 
   return {
     close() {
@@ -118,7 +192,14 @@ export function createServiceWindow(
             y += height;
             continue;
           }
-          if (row.kind === "button") {
+          if (row.kind === "choice") {
+            drawServiceChoice(
+              ui,
+              { x: content.x, y, w: content.w, h: height - 8 },
+              { ...row, media: row.media ?? thumbnail(ui, row.thumbnail) },
+            );
+            y += height;
+          } else if (row.kind === "button") {
             ui.button(
               row.id,
               row.text,

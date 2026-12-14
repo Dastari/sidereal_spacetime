@@ -1,0 +1,14 @@
+{
+  "cargo-crate-flat": "fd4bab8ad7302eee010a7850d5982b4388b1407518dfbe9426858d6815c85229",
+  "cargo-crate-half": "4f8bc14fe92d0b03881bf34bb052c9465e33ba0c1eeac6dd0aa5c1ce9411e352",
+  "cargo-crate-large": "082f750bb1d4dbc4dd2bf622fdefac2eee5712cb5fff2d962b70625cea97ba0a",
+  "cargo-crate-long": "9ce7dc49314fdf79e1323a01402a1f4a10162bce1cdbf01276b271101d66d05b",
+  "cargo-crate-medium": "238edb2790c138f4a11b9fda25e491829154cd71e01fd037dca7828ea57aad52",
+  "cargo-crate-quarter": "e65d8ccfc84e545339b1735a820e5e309276dff0562ad3e7d656362a68558713",
+  "cargo-crate-small": "66b5c6ef5c24004aaaae12fb6c5142d03bb84a8601b63311ce11c141601c2a81",
+  "cargo-crate-tall": "77e3933e64b55d95bf7e88e93cdc5c21be983193e0d89f5b75badd43a0a98d8c",
+  "cargo-tank-half": "3fdcc0b7ca556b51ac44aee2c1c729b6dcf8cedf40fe5284bc8074a6a11de1a4",
+  "cargo-tank-large": "5a4d44bea3d6876e88abe4bd11752cbd85cb23c00562dd40ae2bd9edf648ad5d",
+  "cargo-tank-medium": "62cadacbde72e1362bb9a8209a37c190caecaedf24c393fa9956a60c6eb3063a",
+  "cargo-tank-small": "f8afb9631ddf26c92697904f9ef2c70cdc4a7658f82c5c18cb8cc68e4f11f319"
+}

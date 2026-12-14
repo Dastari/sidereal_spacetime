@@ -12,6 +12,8 @@ export interface DeckPlacementToolbarState {
   /** Current footprint in metres, after rotation. */
   width: number;
   height: number;
+  /** Support plane above the walking surface, in metres. */
+  baseZM?: number;
   quarterTurns: number;
   pending: boolean;
   problem?: string;
@@ -71,7 +73,8 @@ export function drawDeckPlacement(
     compact,
   } = deckPlacementLayout(view);
   const angle = state.quarterTurns * 90;
-  const cell = `X ${state.x}   Y ${state.y}   /   ${state.width} × ${state.height} m   /   ${angle}°`;
+  const level = state.baseZM ? `  ↑ ${state.baseZM} m` : "";
+  const cell = `X ${state.x}  Y ${state.y}${level}  /  ${state.width} × ${state.height} m  /  ${angle}°`;
   const hint = !ui.sceneKeyCodes
     ? "Ready to apply"
     : r.w > 340
@@ -149,6 +152,7 @@ export function drawDeckPlacement(
         !latest.problem &&
         latest.title === state.title &&
         latest.x === state.x &&
+        latest.baseZM === state.baseZM &&
         latest.y === state.y &&
         latest.quarterTurns === state.quarterTurns &&
         latest.width === state.width &&

@@ -9,6 +9,7 @@ import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { grid, type Rect } from "./layout";
 import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
+import { drawServiceChoice } from "./service-window";
 import { type CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -36,8 +37,7 @@ import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
 import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
-import { drawEvaReserves } from "./eva-reserves";
-import { drawShipStatus } from "./ship-hud";
+import { drawHudStatus } from "./ship-hud";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -331,6 +331,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             ui,
             () => ({
               title: "Medium cargo crate",
+              baseZM: 0.5,
               x: placement.x,
               y: placement.y,
               width,
@@ -665,25 +666,57 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Ship HUD") {
-        add(168, (r) => {
-          ui.panel(r);
-          ui.text("Wayfarer", r.x + 15, r.y + 12, 24);
-          drawShipStatus(
-            ui,
-            { x: r.x + 15, y: r.y + 53, w: r.w - 30, h: 90 },
-            {
-              integrity: {
-                hp: Math.round(960 * amount),
-                maxHp: 960,
-                damaged: amount < 1 ? 2 : 0,
-                count: 18,
-              },
-              flight: "Cruise available",
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Wayfarer",
+            mode: "Helm",
+            speed: telemetry ? 22.4 : undefined,
+            heading: telemetry ? heading : undefined,
+            mass: telemetry ? 85000 : undefined,
+            ship: {
+              integrity: telemetry
+                ? {
+                    hp: Math.round(960 * amount),
+                    maxHp: 960,
+                    damaged: amount < 1 ? 2 : 0,
+                    count: 18,
+                  }
+                : undefined,
+              flight: telemetry
+                ? "Core powered"
+                : "Flight telemetry unavailable",
               cruiseAvailable: true,
               cruiseActive: false,
             },
-            85000,
-          );
+          });
+        });
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Ada Vale",
+            mode: "On foot",
+            speed: telemetry ? 7.7 : undefined,
+            heading: telemetry ? heading : undefined,
+            health: telemetry
+              ? { health: Math.round(amount * 100), maxHealth: 100 }
+              : undefined,
+          });
+        });
+        add(150, (r) => {
+          drawHudStatus(ui, r, {
+            name: "Ada Vale",
+            mode: "EVA",
+            eva: {
+              label: "Stabilised · 0.0 m/s",
+              reserves: telemetry
+                ? {
+                    oxygenLitres: { current: 81.1, max: 100 },
+                    batteryKJ: { current: 104, max: 180 },
+                    propellantKg: { current: 1.6, max: 10 },
+                  }
+                : undefined,
+            },
+            health: telemetry ? { health: 96, maxHealth: 100 } : undefined,
+          });
         });
         add(168, (r) => {
           ui.panel(r);
@@ -742,22 +775,6 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
               { x: r.x + 15, y: r.y + 46 + 34 * i, w: r.w - 30, h: 34 },
               { ...v, current: telemetry ? v.current : undefined },
             ),
-          );
-        });
-        add(181, (r) => {
-          ui.panel(r);
-          ui.text("EVA reserves", r.x + 15, r.y + 12, 20);
-          drawEvaReserves(
-            ui,
-            { x: r.x + 15, y: r.y + 44, w: r.w - 30, h: 132 },
-            telemetry
-              ? {
-                  oxygenLitres: { current: 81.1, max: 100 },
-                  batteryKJ: { current: 104, max: 180 },
-                  propellantKg: { current: 1.6, max: 10 },
-                }
-              : undefined,
-            telemetry ? { health: 96, maxHealth: 100 } : undefined,
           );
         });
         add(181, (r) => {
@@ -1392,6 +1409,28 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             });
           });
         });
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-service-choice",
+              text: "Freight case",
+              detail: "1 × 0.5 × 0.5 m  ·  4 slots",
+              badge: "0.5 SCU",
+              media: {
+                ...previewHook,
+                alt: "Freight case preview",
+                draw: (u, box, c) =>
+                  drawHudIcon(u, box, "cargo", { color: c.tone }),
+              },
+              run: () => {
+                mediaSample = mediaSample === "ready" ? "pending" : "ready";
+                change();
+              },
+            },
+          ),
+        );
         add(434, (r) => {
           const view = paintViewport(r);
           const size = Math.min(view.w, view.h);

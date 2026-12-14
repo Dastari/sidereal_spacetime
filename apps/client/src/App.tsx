@@ -68,7 +68,7 @@ import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
-import { openCargoService } from "./cargo-service";
+import { openCargoService, shipCargoRows } from "./cargo-service";
 import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
@@ -504,11 +504,13 @@ export default function App({
   const zoneNames = useMemo<string[]>(
     () =>
       shipZones?.activeJson
-        ? JSON.parse(shipZones.activeJson).map(
-            (id: string) =>
-              activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
-              (id === sharedAdmission?.systemId ? "System" : id),
-          )
+        ? JSON.parse(shipZones.activeJson)
+            .map(
+              (id: string) =>
+                activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
+                (id === sharedAdmission?.systemId ? "" : id),
+            )
+            .filter(Boolean)
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
   );
@@ -2171,10 +2173,10 @@ export default function App({
       selectedObject: deliverInterior ? selectedObject : undefined,
       shipCargoContainers:
         deliverInterior && ready && c && constructionVisit
-          ? [...c.db.ownShipCargoContainers.iter()].filter(
-              (row) =>
-                row.shipId === constructionVisit.instanceId &&
-                row.deckId === constructionVisit.deckId,
+          ? shipCargoRows(
+              c,
+              constructionVisit.instanceId,
+              constructionVisit.deckId,
             )
           : [],
       groundItems:

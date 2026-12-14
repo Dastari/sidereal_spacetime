@@ -1338,10 +1338,16 @@ async function buildWorld(
     const c = Math.cos(displayed.heading),
       s = Math.sin(displayed.heading);
     // EVA: the top-down camera follows the body, not the ship centre.
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const actorBlend = evaCamera
       ? 1
       : blend *
-        deckCameraActorWeight(displayedZoom, initialDeckZoom, !!reviewDeck);
+        deckCameraActorWeight(
+          displayedZoom,
+          initialDeckZoom,
+          !!reviewDeck,
+          aspect,
+        );
     const targetLocalX =
       (constructionFrame?.centerX ?? 0) * (1 - actorBlend) +
       avatar.position.x * actorBlend;
@@ -1368,8 +1374,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion,
     });
     camera.target.set(...framing.target);
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight),
-      half = framing.halfExtent;
+    const half = framing.halfExtent;
     camera.radius = half / Math.tan(camera.fov / 2);
     const bodies = visibleBodies(frameStarted);
     const focus = bodies.find((body) => body.id === focusedBodyId);

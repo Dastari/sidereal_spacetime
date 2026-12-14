@@ -420,3 +420,10 @@ test("streamed decks frame on first install, preserve wheel zoom and fit narrow 
   expect(orbitalDeckFrame(7, 0.55).overview).toBe(12);
   expect(orbitalDeckFrame(2, 2, 10, 2).zoom).toBe(2);
 });
+
+test("keeps the player centred in portrait for native and streamed decks", () => {
+  expect(deckCameraActorWeight(12, 12, false, 390 / 844)).toBe(1);
+  expect(deckCameraActorWeight(12, 12, false, 0.75)).toBeCloseTo(0.8);
+  expect(deckCameraActorWeight(12, 12, false, 16 / 9)).toBe(0.6);
+  expect(deckCameraActorWeight(12, 12, true, 390 / 844)).toBe(1);
+});

@@ -17,6 +17,7 @@ import {
   type CargoContainerSizeClass,
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
+import freightHashes from "./freight-hashes.json";
 import { createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import "./gltf2-loader";
@@ -33,6 +34,7 @@ export type ShipCargoPlacement = Readonly<{
   sizeClass: string;
   x: number;
   y: number;
+  baseZM?: number;
   quarterTurns: number;
   revision: bigint;
 }>;
@@ -50,30 +52,28 @@ type Design = {
   size: readonly [number, number, number];
 };
 
-// Pinned Wayfarer Blender props, each with a single untransformed glTF node.
-// Each source is streamed only on first use of that class on the occupied deck.
-const designs: Record<CargoContainerSizeClass, Design> = {
-  "cargo-crate-small": {
-    source: "workrooms/prop.props_workrooms.crate_yellow",
-    sha256: "19dbdd06fbb560c538413ccbc25add94f9e9511d4e6bbad82228da30520ad4df",
-    size: [0.66, 0.67, 0.75],
-  },
-  "cargo-crate-medium": {
-    source: "workrooms/prop.props_workrooms.parts_chest",
-    sha256: "284db1d784c77cb9d1c7482acd493af7322b6146f047901ffd430072a1fcdf7e",
-    size: [1.65, 0.8, 0.87],
-  },
-  "cargo-crate-large": {
-    source: "workrooms/prop.props_workrooms.crate_pale_vent",
-    sha256: "85104af79dbcee885f4e5f63da75a99638648a457c2b917ed261c586a8d04dc7",
-    size: [1.63, 1.51, 1.46],
-  },
-  "cargo-locker-wall": {
-    source: "quarters/prop.props_quarters.locker_lit",
-    sha256: "f5e7d84d772b3df4046fe8bdff4675cc7098015ab990af2112f6baeb3dde3edf",
-    size: [0.81, 0.676, 1.72],
-  },
-};
+// One digest per authored model. The simulation owns all stacking dimensions.
+// Leave a narrow panel gap on each side, never between vertical stack planes.
+function designFor(kind: CargoContainerSizeClass): Design {
+  if (kind === "cargo-locker-wall")
+    return {
+      source:
+        "/assets/ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.locker_lit.glb",
+      sha256:
+        "f5e7d84d772b3df4046fe8bdff4675cc7098015ab990af2112f6baeb3dde3edf",
+      size: [0.81, 0.676, 1.72],
+    };
+  const spec = cargoContainerSpec(kind)!;
+  return {
+    source: `/assets/ship-objects/freight-r001/${kind}.glb`,
+    sha256: freightHashes[kind],
+    size: [
+      spec.footprintCellsX - 0.02,
+      spec.footprintCellsY - 0.02,
+      spec.heightM,
+    ],
+  };
+}
 
 /** Match world.deckCargoGridBounds, including its fallback for non-prefab decks. */
 function deckBounds({ doc, floor }: Deck): DeckCargoGridBounds {
@@ -102,7 +102,15 @@ function fitting(deck: Deck) {
   const origin = deck.doc && prefabOrigin(deck.doc);
   return (row: ShipCargoPlacement): Entry | undefined => {
     const spec = cargoContainerSpec(row.sizeClass);
-    if (!spec || !Number.isSafeInteger(row.x) || !Number.isSafeInteger(row.y))
+    const base = row.baseZM ?? 0;
+    if (
+      !spec ||
+      !Number.isSafeInteger(row.x * 2) ||
+      !Number.isSafeInteger(row.y * 2) ||
+      !Number.isSafeInteger(base * 2) ||
+      base < 0 ||
+      (spec.mountKind === "wall" && base !== 0)
+    )
       return;
     const footprint = cargoFootprintForRotation(spec, row.quarterTurns);
     if (!footprint) return;
@@ -121,10 +129,10 @@ function fitting(deck: Deck) {
     // Y edge. Rotating the entire fitting carries this offset to each edge.
     const offset =
       spec.mountKind === "wall"
-        ? (spec.footprintCellsY - designs[spec.sizeClass].size[1]) / 2 - 0.03
+        ? (spec.footprintCellsY - designFor(spec.sizeClass).size[1]) / 2 - 0.03
         : 0;
     const center = Matrix.RotationY(rotation);
-    center.setTranslationFromFloats(bx, by, bz);
+    center.setTranslationFromFloats(bx, by + base, bz);
     const pose = offset
       ? Matrix.Translation(0, 0, offset).multiply(center)
       : center;
@@ -208,15 +216,11 @@ export function createShipCargo(
   }
 
   async function load(kind: CargoContainerSizeClass, batch: Batch) {
-    const design = designs[kind];
+    const design = designFor(kind);
     const signal = batch.abort.signal;
     let asset: AssetContainer | undefined;
     try {
-      const path =
-        "/assets/ship-study/wayfarer-authored-r001/glb/props/" +
-        design.source +
-        ".glb";
-      const response = await fetch(path, { signal });
+      const response = await fetch(design.source, { signal });
       if (!response.ok) throw Error("Missing cargo prop " + design.source);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if ((await assetSha256(bytes)) !== design.sha256)
@@ -307,6 +311,7 @@ export function createShipCargo(
         same &&
         old.x === row.x &&
         old.y === row.y &&
+        old.baseZM === row.baseZM &&
         old.quarterTurns === row.quarterTurns &&
         preview?.valid === valid
       )
