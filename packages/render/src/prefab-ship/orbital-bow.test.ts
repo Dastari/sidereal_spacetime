@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withBow } from "@sidereal/content/bow-profiles";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -73,8 +74,17 @@ describe("Orbital bow tiles", () => {
       expect(pane?.matrix).toEqual(f.matrix);
     }
   });
-  it("preserves the keel, pitch and clipping of Wren's forward plates", () => {
-    const { doc, plan } = study("fed.s.wren");
+  it("preserves the keel, pitch and clipping of legacy Wren r9's forward plates", () => {
+    const doc = structuredClone(prefabById("fed.s.wren")!);
+    doc.revision = 9;
+    doc.volumes[0]!.tiles = doc.volumes[0]!.tiles.map((t) =>
+      t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,
+    );
+    doc.edges = doc.edges.filter((e) => e.id !== "canopy-bow");
+    doc.mounts = doc.mounts.map((m) =>
+      m.id === "helm" ? { ...m, at: [9, 3] as [number, number] } : m,
+    );
+    const plan = compileAuthoredTemplatePlan(doc, { catalog });
     const pitched = plan.instances.filter(
       (r) => r.verticalProfile && r.piece.startsWith("hull.straight."),
     );
