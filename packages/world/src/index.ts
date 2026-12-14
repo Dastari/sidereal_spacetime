@@ -1,3 +1,8 @@
+import {
+  classifyPilotIntentRejection,
+  OCCUPY_CONTROL_STATION_ERROR,
+  STALE_SHIP_POWER_ERROR,
+} from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
@@ -781,15 +786,30 @@ export const setIntent = db.reducer(
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
     const jetpack = !!evaBody;
+    const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
+      actor.shipId,
+    );
     const controlled =
       !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
-        canRecordConstructionPilot(ctx, actor.id));
-    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack)
-      throw new SenderError("Occupy the control station to pilot");
+      (!boundFlight || canRecordConstructionPilot(ctx, actor.id));
+    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
+      const reason =
+        !onStair &&
+        !evaBody &&
+        seat?.operational &&
+        seat.occupantId === actor.id &&
+        boundFlight
+          ? classifyPilotIntentRejection(ctx, actor.id)
+          : "occupy-station";
+      throw new SenderError(
+        reason === "stale-power"
+          ? STALE_SHIP_POWER_ERROR
+          : OCCUPY_CONTROL_STATION_ERROR,
+      );
+    }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
