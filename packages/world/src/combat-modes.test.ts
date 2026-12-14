@@ -886,7 +886,8 @@ test("#312: ballistic magazines and battery weapons are strictly finite, never a
       operationId: "beam-reload-no-cell",
     }),
   ).toThrow("No power cell in carried inventory");
-  // Add a carried power-cell -> reload consumes it and refills beam-rifle to capacity
+  // Add carried power-cells -> R reload consumes 1 cell and adds the exact same +60 energyAmount
+  // as useInventoryItem (clamped to capacity), never jumping straight to full on a 150-cap weapon.
   beam.db.inventoryItem.insert({
     id: "cell-1",
     characterId: "shooter",
@@ -896,18 +897,36 @@ test("#312: ballistic magazines and battery weapons are strictly finite, never a
     x: 2,
     y: 0,
     rotated: false,
-    quantity: 1,
+    quantity: 3,
   });
   reload(beam.ctx, {
     itemId: "item-shooter",
     expectedRevision: 1n,
-    operationId: "beam-reload-ok",
+    operationId: "beam-reload-ok-1",
+  });
+  expect(beam.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(66);
+  expect(beam.db.inventoryItem.id.find("cell-1").quantity).toBe(2);
+  expect(beam.db.inventoryItem.id.find("wrong-ballistic-mag")).toBeDefined();
+  // Second cell after reloadMs finishes -> +60 again (66 -> 126)
+  beam.at(72_000_000n);
+  reload(beam.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 2n,
+    operationId: "beam-reload-ok-2",
+  });
+  expect(beam.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(126);
+  expect(beam.db.inventoryItem.id.find("cell-1").quantity).toBe(1);
+  // Third cell clamps cleanly at capacity (126 + 60 -> 150) and consumes the last cell
+  beam.at(74_000_000n);
+  reload(beam.ctx, {
+    itemId: "item-shooter",
+    expectedRevision: 3n,
+    operationId: "beam-reload-ok-3",
   });
   expect(beam.db.weaponEnergy.itemId.find("item-shooter").energy).toBe(
     LAB_WEAPONS["beam-rifle"].capacity,
   );
   expect(beam.db.inventoryItem.id.find("cell-1")).toBeUndefined();
-  expect(beam.db.inventoryItem.id.find("wrong-ballistic-mag")).toBeDefined();
 });
 
 test("#312: distinct fictional calibres apply distinct armour penetration against armoured targets", () => {

@@ -1472,4 +1472,62 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
       ),
     ).toHaveLength(0);
   });
+
+  it("matches exact +60 power-cell refill amount between R reloadWeapon and useInventoryItem on battery weapons (#312)", async () => {
+    const s = await setupWrenWithOwnerAndCrew();
+    const { f, ownerId } = s;
+    f.as(OWNER);
+    const pockets = s.charPockets(ownerId);
+    const beamId = "beam-parity-weapon";
+    f.db.inventoryItem.insert({
+      id: beamId,
+      characterId: ownerId,
+      definitionId: "beam-rifle",
+      containerId: "",
+      equipmentSlot: "hand",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    const cell = s.charItem(ownerId, "power-cell");
+    f.db.inventoryItem.id.update({
+      ...cell,
+      containerId: pockets.id,
+      x: 0,
+      y: 0,
+      quantity: 3,
+    });
+    f.db.weaponEnergy.insert({
+      itemId: beamId,
+      energy: 10,
+      checkpointMicros: f.raw.timestamp.microsSinceUnixEpoch,
+      lastShotMicros: f.raw.timestamp.microsSinceUnixEpoch,
+      revision: 1n,
+      shotSequence: 1n,
+      lastShotAngle: 0,
+    });
+
+    // 1. R reloadWeapon consumes 1 power-cell and adds +60 (10 -> 70)
+    reloadWeapon(f.ctx, {
+      itemId: beamId,
+      expectedRevision: 1n,
+      operationId: "parity-reload-1",
+    });
+    expect(f.db.weaponEnergy.itemId.find(beamId).energy).toBe(70);
+    expect(f.db.inventoryItem.id.find(cell.id).quantity).toBe(2);
+
+    // 2. Advance past reloadMs; useInventoryItem consumes 1 power-cell and adds the exact same +60 (70 -> 130)
+    f.raw.timestamp = {
+      microsSinceUnixEpoch: f.raw.timestamp.microsSinceUnixEpoch + 3_000_000n,
+    };
+    useInventoryItem(f.ctx, {
+      itemId: cell.id,
+      targetItemId: beamId,
+      expectedRevision: s.rev(ownerId),
+      operationId: "parity-use-2",
+    });
+    expect(f.db.weaponEnergy.itemId.find(beamId).energy).toBe(130);
+    expect(f.db.inventoryItem.id.find(cell.id).quantity).toBe(1);
+  });
 });

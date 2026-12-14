@@ -53,7 +53,11 @@ describe("game-only weapon ammunition, finite batteries, and fictional calibres 
       expect(AMMO_REFILL_SPECS[ammo.id]?.supplyKind, ammo.id).toBe("magazine");
       expect(OPERATOR_ITEM_KITS.ammunition).toContain(ammo.id);
     }
-    expect(CONSUMABLE_EFFECTS["power-cell"]?.kind).toBe("recharge_weapon");
+    const cellEffect = CONSUMABLE_EFFECTS["power-cell"];
+    expect(cellEffect?.kind).toBe("recharge_weapon");
+    expect(AMMO_REFILL_SPECS["power-cell"]?.energyAmount).toBe(
+      cellEffect?.kind === "recharge_weapon" ? cellEffect.energyAmount : -1,
+    );
     expect(OPERATOR_ITEM_KITS.ammunition).toContain("power-cell");
     expect(AMMO_ITEM_IDS).toHaveLength(AMMO_ITEM_DEFINITIONS.length);
   });

@@ -126,8 +126,8 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
   item("medkit", backpack, 5, 0);
   item("power-cell", backpack, 7, 0);
   const canister = item("resource-canister", backpack, 0, 2);
-  item("ammo-mag-sidearm", backpack, 4, 2, "", 2);
-  item("ammo-mag-carbine", backpack, 5, 2, "", 2);
+  item("ammo-mag-sidearm", backpack, 0, 4, "", 2);
+  item("ammo-mag-carbine", backpack, 1, 2, "", 2);
   const reservoir = defs.item({
     id: canister,
     definitionId: "resource-canister",

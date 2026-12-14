@@ -12,6 +12,7 @@ import {
   type WeaponDefinition,
 } from "../../content/src/weapons";
 import {
+  ammoRefillSpec,
   compatibleAmmoItemIds,
   weaponCalibre,
   weaponSupplyKind,
@@ -562,9 +563,9 @@ function consumeCompatibleReloadItem(
   actor: Actor,
   weaponDefinitionId: string,
   causationId: string,
-) {
+): string | undefined {
   const compatibleIds = compatibleAmmoItemIds(weaponDefinitionId);
-  if (!compatibleIds.length) return;
+  if (!compatibleIds.length) return undefined;
   const calibre = weaponCalibre(weaponDefinitionId);
   const supplyKind = weaponSupplyKind(weaponDefinitionId);
   const hasContainers = !!ctx.db.inventoryContainer?.by_character;
@@ -671,11 +672,12 @@ function consumeCompatibleReloadItem(
   if (actor.shipId && ctx.db.constructionFlightDirty) {
     markShipFlightDirty(ctx, actor.shipId);
   }
+  return refill.definitionId;
 }
 
-/** Manual reload: consumes a compatible carried magazine or battery cell and refills the equipped
- * weapon to capacity after its reload time; firing is refused meanwhile. Weapons without `reloadMs`
- * cannot reload. */
+/** Manual reload: consumes a compatible carried magazine (refilling to capacity) or battery cell
+ * (adding the cell's energyAmount, clamped to capacity, matching `useInventoryItem`) after the
+ * weapon's reload time; firing is refused meanwhile. Weapons without `reloadMs` cannot reload. */
 export function reload(ctx: Context, args: WeaponArgs) {
   const intent = weaponIntent(ctx, args, "reload");
   if (!intent) return;
@@ -693,11 +695,23 @@ export function reload(ctx: Context, args: WeaponArgs) {
   // Existing live starter players onboarded before #312 receive their one-time starter magazines
   // cleanly on first reload/aim so reloads work immediately without destructive migration.
   ensureStarterAmmo(ctx, actor.id);
-  consumeCompatibleReloadItem(ctx, actor, item.definitionId, id);
+  const consumedDefinitionId = consumeCompatibleReloadItem(
+    ctx,
+    actor,
+    item.definitionId,
+    id,
+  );
+  const refillSpec = consumedDefinitionId
+    ? ammoRefillSpec(consumedDefinitionId)
+    : undefined;
+  const nextEnergy =
+    refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
+      ? Math.min(definition.capacity, energy + refillSpec.energyAmount)
+      : definition.capacity;
   const until = reloadUntil(now, definition.reloadMs);
   const row = {
     itemId: item.id,
-    energy: definition.capacity,
+    energy: nextEnergy,
     checkpointMicros: until,
     lastShotMicros: old?.lastShotMicros ?? 0n,
     revision: (old?.revision ?? 0n) + 1n,
