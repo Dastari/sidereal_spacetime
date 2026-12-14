@@ -56,6 +56,7 @@ import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_defini
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
+import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
@@ -149,6 +150,7 @@ export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncI
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
+export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;

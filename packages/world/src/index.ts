@@ -18,7 +18,7 @@ import {
 import { wipePlayerShips } from "./ship-wipe";
 import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
-import { stockShipCargo } from "./ship-cargo-operator";
+import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import { upgradePrefabShip } from "./ship-upgrade";
 import { replacePrefabShip } from "./ship-replace";
 import {
@@ -270,6 +270,7 @@ import {
 } from "./inventory-tables";
 import {
   inventoryContainerScope,
+  inventoryContainerSlotPolicy,
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
@@ -280,6 +281,7 @@ import * as scopedCargo from "./scoped-inventory-authority";
 import {
   scopedCargoContainerProjection,
   scopedCargoItemProjection,
+  scopedCargoSlotPolicyProjection,
   scopedCarriedRevisionProjection,
   shipInventoryGrantProjection,
 } from "./scoped-inventory-tables";
@@ -490,6 +492,7 @@ const db = schema({
   inventoryHotbar,
   inventoryReceipt,
   inventoryContainerScope,
+  inventoryContainerSlotPolicy,
   inventoryItemMembership,
   instanceInventoryBinding,
   scopedInventoryReceipt,
@@ -1835,6 +1838,11 @@ export const ownReachableCargoItems = db.view(
   t.array(scopedCargoItemProjection),
   auth.gameView(scopedCargo.reachableCargoItems),
 );
+export const ownReachableCargoSlotPolicies = db.view(
+  { name: "own_reachable_cargo_slot_policies", public: true },
+  t.array(scopedCargoSlotPolicyProjection),
+  auth.gameView(scopedCargo.reachableCargoSlotPolicies),
+);
 export const ownCarriedInventoryRevisions = db.view(
   { name: "own_carried_inventory_revisions", public: true },
   t.array(scopedCarriedRevisionProjection),
@@ -2122,6 +2130,20 @@ export const operatorStockShipCargo = db.reducer(
     definitionIdsJson: t.string(),
   },
   withComponentSnapshots(stockShipCargo),
+);
+/** Operator-only, opt-in slotted container binding and stocking (#244 Phase 1). */
+export const operatorStockSlottedShipCargo = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    characterId: t.string(),
+    shipId: t.string(),
+    socketKey: t.string(),
+    containerName: t.string(),
+    fixtureKind: t.string(),
+    definitionIdsJson: t.string(),
+  },
+  withComponentSnapshots(stockSlottedShipCargo),
 );
 /** Operator-only preserving prefab refit: retain ship/deck ids, pose, owner and inventory.
  * Furnishing carry-over binds apply to the exact clean dry-run. See ship-upgrade.ts. */

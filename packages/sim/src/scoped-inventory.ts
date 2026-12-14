@@ -7,6 +7,12 @@ import {
   type GridDefinitions,
   type GridItem,
 } from "./inventory";
+import {
+  checkDefinitionCompatibleWithSlot,
+  fitDefinitionInSlot,
+  validateContainerAgainstSlotPolicy,
+  type ContainerSlotPolicy,
+} from "./inventory-slot-policy";
 import { planBackpackEquip } from "./backpack-swap";
 import {
   deckLineOfSight,
@@ -43,6 +49,8 @@ export interface ScopedContainer extends GridContainer {
   /** Root-only ownership. Nested contents follow the actual containment tree. */
   scope?: InventoryRootScope;
   lifecycle: "active" | "removed";
+  /** Optional server-authoritative slot compatibility and capacity policy (#244 Phase 1). */
+  slotPolicy?: ContainerSlotPolicy;
 }
 export interface ScopedItem extends GridItem {
   revision: bigint;
@@ -134,7 +142,9 @@ export type ScopedInventoryErrorCode =
   | "liquid-container"
   | "revision-conflict"
   | "replay-conflict"
-  | "inventory-invalid";
+  | "inventory-invalid"
+  | "slot-incompatible"
+  | "slot-capacity";
 export interface ScopedInventoryRejection {
   ok: false;
   error: { code: ScopedInventoryErrorCode; message: string };
@@ -605,10 +615,13 @@ export function planScopedInventoryTransfer(
       rotated: request.rotated,
       revision: item.revision + 1n,
     };
+    const nextSnapshotItems = state.items.map((i) =>
+      i.id === item.id ? nextItem : i,
+    );
     try {
       validateInventory(
         {
-          items: state.items.map((i) => (i.id === item.id ? nextItem : i)),
+          items: nextSnapshotItems,
           containers: state.containers,
         },
         definitions,
@@ -621,6 +634,26 @@ export function planScopedInventoryTransfer(
         "inventory-invalid",
         "Transfer violates placement, nesting, payload or carry limits",
       );
+    }
+    const resolveDef = definitionResolver(definitions);
+    const parentItemIds = new Set(
+      state.containers.filter((c) => c.parentItemId).map((c) => c.parentItemId),
+    );
+    for (const target of new Set([source, destination])) {
+      if (!target.slotPolicy) continue;
+      const check = validateContainerAgainstSlotPolicy(
+        target,
+        target.slotPolicy,
+        nextSnapshotItems.filter((i) => i.containerId === target.id),
+        resolveDef,
+        parentItemIds,
+      );
+      if (!check.ok) {
+        throw new Reject(
+          check.code === "slot-policy-invalid" ? "invalid-state" : check.code,
+          check.message,
+        );
+      }
     }
     const changedContainers = new Map(
       [
@@ -910,6 +943,22 @@ export function planScopedCargoEquip(
 
     let plannedItems: GridItem[];
     let previousContainerId = "";
+    const parentItemIds = new Set(
+      state.containers.filter((c) => c.parentItemId).map((c) => c.parentItemId),
+    );
+    const checkPolicyForContainer = (
+      target: ScopedContainer,
+      candidateItems: readonly GridItem[],
+    ) => {
+      if (!target.slotPolicy) return { ok: true as const };
+      return validateContainerAgainstSlotPolicy(
+        target,
+        target.slotPolicy,
+        candidateItems.filter((i) => i.containerId === target.id),
+        resolveDef,
+        parentItemIds,
+      );
+    };
 
     if (slot === "back") {
       try {
@@ -928,6 +977,15 @@ export function planScopedCargoEquip(
           error instanceof Error
             ? error.message
             : "Backpack swap cannot be completed safely",
+        );
+      }
+      const policyCheck = checkPolicyForContainer(source, plannedItems);
+      if (!policyCheck.ok) {
+        throw new Reject(
+          policyCheck.code === "slot-policy-invalid"
+            ? "invalid-state"
+            : policyCheck.code,
+          policyCheck.message,
         );
       }
       if (previous) previousContainerId = source.id;
@@ -958,6 +1016,15 @@ export function planScopedCargoEquip(
           error instanceof Error
             ? error.message
             : "Equip violates carry mass or nesting limits",
+        );
+      }
+      const policyCheck = checkPolicyForContainer(source, plannedItems);
+      if (!policyCheck.ok) {
+        throw new Reject(
+          policyCheck.code === "slot-policy-invalid"
+            ? "invalid-state"
+            : policyCheck.code,
+          policyCheck.message,
         );
       }
     } else {
@@ -1005,7 +1072,126 @@ export function planScopedCargoEquip(
       );
 
       let chosen: GridItem[] | undefined;
+      let policyFailure:
+        | { readonly code: ScopedInventoryErrorCode; readonly message: string }
+        | undefined;
+      const previousDef = resolveDef(previous);
+
       for (const candidateId of candidates) {
+        const candidateContainer = containers.get(candidateId);
+        if (!candidateContainer) continue;
+
+        if (candidateContainer.slotPolicy) {
+          if (!previousDef) continue;
+          const previousHasNested = parentItemIds.has(previous.id);
+          let anySlotCompatible = false;
+          let firstCompatFailure:
+            | {
+                readonly code: ScopedInventoryErrorCode;
+                readonly message: string;
+              }
+            | undefined;
+          for (const spec of candidateContainer.slotPolicy.slots) {
+            const compat = checkDefinitionCompatibleWithSlot(
+              candidateContainer.slotPolicy,
+              spec,
+              previousDef,
+              previousHasNested,
+            );
+            if (!compat.ok) {
+              firstCompatFailure ??= {
+                code:
+                  compat.code === "slot-policy-invalid"
+                    ? "invalid-state"
+                    : compat.code,
+                message: compat.message,
+              };
+              continue;
+            }
+            if (!fitDefinitionInSlot(spec, previousDef)) {
+              firstCompatFailure ??= {
+                code: "slot-incompatible",
+                message: `Item ${previousDef.id} does not fit slot ${spec.slotId}`,
+              };
+              continue;
+            }
+            anySlotCompatible = true;
+          }
+          if (!anySlotCompatible) {
+            policyFailure ??= firstCompatFailure ?? {
+              code: "slot-incompatible",
+              message: `Item ${previousDef.id} is incompatible with ${candidateContainer.slotPolicy.fixtureKind}`,
+            };
+            continue;
+          }
+          // Try the vacated slot first if swapping back into source, then remaining policy slots.
+          const candidateLocations: {
+            x: number;
+            y: number;
+            rotated: boolean;
+          }[] = [];
+          if (candidateId === source.id) {
+            candidateLocations.push({
+              x: incoming.x,
+              y: incoming.y,
+              rotated: incoming.rotated,
+            });
+          }
+          for (const spec of candidateContainer.slotPolicy.slots) {
+            const fit = fitDefinitionInSlot(spec, previousDef);
+            if (!fit) continue;
+            candidateLocations.push({
+              x: spec.x,
+              y: spec.y,
+              rotated: fit.rotated,
+            });
+          }
+          for (const loc of candidateLocations) {
+            const attempt = withIncomingEquipped.map((i) =>
+              i.id === previous.id
+                ? {
+                    ...i,
+                    containerId: candidateId,
+                    equipmentSlot: "",
+                    x: loc.x,
+                    y: loc.y,
+                    rotated: loc.rotated,
+                  }
+                : i,
+            );
+            const policyCheck = checkPolicyForContainer(
+              candidateContainer,
+              attempt,
+            );
+            if (!policyCheck.ok) {
+              policyFailure ??= {
+                code:
+                  policyCheck.code === "slot-policy-invalid"
+                    ? "invalid-state"
+                    : policyCheck.code,
+                message: policyCheck.message,
+              };
+              continue;
+            }
+            try {
+              validateInventory(
+                { items: attempt, containers: state.containers },
+                definitions,
+                liquidDensity,
+                state.character.pocketsId,
+                state.character.carryLimitKg,
+              );
+              chosen = attempt;
+              previousContainerId = candidateId;
+              break;
+            } catch {
+              // Continue searching compatible slots.
+            }
+          }
+          if (chosen) break;
+          continue;
+        }
+
         // When swapping back into the exact source container, try the vacated slot first.
         if (candidateId === source.id) {
           const directAttempt = withIncomingEquipped.map((i) =>
@@ -1052,11 +1238,15 @@ export function planScopedCargoEquip(
           break;
         }
       }
-      demand(
-        chosen,
-        "inventory-invalid",
-        "No room or capacity to stow the currently equipped item",
-      );
+      if (!chosen) {
+        if (policyFailure) {
+          throw new Reject(policyFailure.code, policyFailure.message);
+        }
+        throw new Reject(
+          "inventory-invalid",
+          "No room or capacity to stow the currently equipped item",
+        );
+      }
       plannedItems = chosen;
     }
 
