@@ -1,4 +1,5 @@
 import {
+  assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
 } from "./vessel-view";
@@ -30,7 +31,10 @@ import {
 } from "./construction-flight-presentation";
 import {
   readCargo,
+  cargoFailure,
+  planCargoEquip,
   usesScopedCargo,
+  usesScopedContainers,
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
@@ -63,6 +67,10 @@ import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
+import { openInventoryOperations } from "./inventory-operations";
+import { openCargoService, shipCargoRows } from "./cargo-service";
+import { openAtmosphereService } from "./atmosphere-service";
+import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
 import React, {
@@ -119,6 +127,7 @@ import {
   exteriorButtonAction,
   exteriorLogicPresentation,
   evaScene,
+  evaReserves,
   evaStatusLabel,
   localAimAngle,
   logicButtonAction,
@@ -149,7 +158,7 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   enter: () => void;
-  create: (name: string) => Promise<void>;
+  create: (name: string, draft: CrewAppearance) => Promise<void>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
 };
@@ -201,22 +210,28 @@ export default function App({
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [cruise] = useState(createCruiseControl);
-  /** The DOM service panel opened from the system menu ("" when none). */
+  /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
   const servicePanelOpen = useRef("");
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
     : servicePanel;
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
-  const closeServicePanel = useCallback(() => setServicePanel(""), []);
+  const supplyRequest = useRef<string | undefined>(undefined);
+  const closeServicePanel = useCallback(() => {
+    supplyRequest.current = undefined;
+    setServicePanel("");
+  }, []);
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
-  const openServicePanel = useCallback((name: string) => {
+  const openServicePanel = useCallback((name: string, supplyId?: string) => {
+    supplyRequest.current = supplyId;
     furnishingCancel.current?.();
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
+    if (name === "cargo") setInterior(true);
     setServicePanel(name);
   }, []);
   const onSignOutRef = useRef(onSignOut);
@@ -401,20 +416,56 @@ export default function App({
       error: setError,
       canvas: () => canvas.current,
     };
-    const service =
-      servicePanel === "ship-systems"
-        ? openShipSystemsService(c, options)
-        : servicePanel === "account"
-          ? openAccountService(c, {
-              name: accountName,
-              oidc: !!auth,
-              close: closeServicePanel,
-              signOut: () => onSignOutRef.current(),
-              invalidate,
-            })
-          : servicePanel === "test-ships"
-            ? openShipReviewService(c, closeServicePanel, invalidate, setError)
-            : undefined;
+    function openService(connection: NonNullable<typeof c>) {
+      switch (servicePanel) {
+        case "inventory-operations":
+          return openInventoryOperations(
+            connection,
+            closeServicePanel,
+            invalidate,
+            supplyRequest.current,
+          );
+        case "cargo":
+          return openCargoService(connection, closeServicePanel, invalidate, {
+            canvas: canvas.current,
+            renderer: () =>
+              live.current.canDeck &&
+              live.current.uiState.interior &&
+              !entryBlocked.current &&
+              !loadingRef.current
+                ? (view.current ?? undefined)
+                : undefined,
+            blocked: () => gui.current?.pointerBlocked() ?? true,
+            openStorage: (id) => gui.current?.openContainer(id) ?? false,
+          });
+        case "atmosphere":
+          return openAtmosphereService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
+        case "eva-suit":
+          return openEvaSuitService(connection, closeServicePanel, invalidate);
+        case "ship-systems":
+          return openShipSystemsService(connection, options);
+        case "account":
+          return openAccountService(connection, {
+            name: accountName,
+            oidc: !!auth,
+            close: closeServicePanel,
+            signOut: () => onSignOutRef.current(),
+            invalidate,
+          });
+        case "test-ships":
+          return openShipReviewService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            setError,
+          );
+      }
+    }
+    const service = openService(c);
     if (!service) return;
     serviceDisplay.current = service.display;
     invalidate();
@@ -453,11 +504,13 @@ export default function App({
   const zoneNames = useMemo<string[]>(
     () =>
       shipZones?.activeJson
-        ? JSON.parse(shipZones.activeJson).map(
-            (id: string) =>
-              activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
-              (id === sharedAdmission?.systemId ? "System" : id),
-          )
+        ? JSON.parse(shipZones.activeJson)
+            .map(
+              (id: string) =>
+                activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
+                (id === sharedAdmission?.systemId ? "" : id),
+            )
+            .filter(Boolean)
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
   );
@@ -606,6 +659,16 @@ export default function App({
     hasEva: !!evaBody,
     interiorReady: acceptedInterior && installedSceneKey.current === sceneKey,
   });
+  const waitingForShip = useRef<string | undefined>(undefined);
+  const assignment = assignmentPresentation(
+    waitingForShip.current,
+    actor,
+    awaitingInterior,
+    !!loadFailure,
+  );
+  useLayoutEffect(() => {
+    waitingForShip.current = assignment.waitingFor;
+  }, [assignment.waitingFor]);
   const authoredFlight = authoredFlightPresentation(
     actor,
     constructionVisit,
@@ -695,6 +758,7 @@ export default function App({
   const evaNowMicros = BigInt(Math.round(Date.now() * 1000));
   const evaHud = evaBody
     ? {
+        reserves: evaSuitRow && evaReserves(evaSuitRow),
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
         help: steeringHelp(steeringStyle),
         maglock: false,
@@ -720,6 +784,7 @@ export default function App({
       selectedObject: undefined,
       crewmates: [],
       groundItems: [],
+      shipCargoContainers: [],
       shipLogic: undefined,
       constructionDoors: [],
       objectLights: [],
@@ -1093,6 +1158,21 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
+        ...(actor
+          ? [{ id: "inventory-operations", label: "Inventory operations" }]
+          : []),
+        ...(acceptedInterior &&
+        c &&
+        (ownsCurrentShip ||
+          [...c.db.ownShipCargoContainers.iter()].some(
+            (row) => row.shipId === actor?.shipId,
+          ))
+          ? [{ id: "cargo", label: "Cargo manager" }]
+          : []),
+        ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
+          ? [{ id: "atmosphere", label: "Atmosphere" }]
+          : []),
+        ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
@@ -1100,30 +1180,32 @@ export default function App({
   const uiState: GameUIState = {
     steeringStyle,
     zones: zoneNames,
-    contextNotice: awaitingShip
-      ? {
-          title: "No ship assigned",
-          lines: [
-            "Your character and personal kit are safe.",
-            "A new ship will be assigned to your account.",
-          ],
-        }
-      : passengerInterior
+    contextNotice:
+      assignment.notice ??
+      (awaitingShip
         ? {
-            title: `${passengerInterior.name} · Passenger`,
+            title: "No ship assigned",
             lines: [
-              ...(passengerInterior.flightStatus !== "ready"
-                ? [`Flight unavailable: ${passengerInterior.flightReason}`]
-                : []),
-              c
-                ? [...c.db.currentInteriorCrew.iter()]
-                    .filter((p) => p.shipId === passengerInterior.shipId)
-                    .map((p) => p.name)
-                    .join(", ")
-                : "",
+              "Your character and personal kit are safe.",
+              "A new ship will be assigned to your account.",
             ],
           }
-        : undefined,
+        : passengerInterior
+          ? {
+              title: `${passengerInterior.name} · Passenger`,
+              lines: [
+                ...(passengerInterior.flightStatus !== "ready"
+                  ? [`Flight unavailable: ${passengerInterior.flightReason}`]
+                  : []),
+                c
+                  ? [...c.db.currentInteriorCrew.iter()]
+                      .filter((p) => p.shipId === passengerInterior.shipId)
+                      .map((p) => p.name)
+                      .join(", ")
+                  : "",
+              ],
+            }
+          : undefined),
     accountKind: auth?.kind === "oidc" ? "oidc" : "development",
     account: {
       name: accountName,
@@ -1161,6 +1243,13 @@ export default function App({
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
       lastHit,
+    },
+    suit: evaSuitRow && {
+      reserves: evaReserves(evaSuitRow),
+      helmetSealed: evaSuitRow.helmetSealed,
+      sealIntegrity: evaSuitRow.sealIntegrity,
+      maglockActive: evaSuitRow.maglockActive,
+      maglockRequested: evaSuitRow.maglockRequested,
     },
     // The server respawns the dead aboard their own ship (owned access), else in place.
     vitals: ownVitals && {
@@ -1209,7 +1298,7 @@ export default function App({
             ? [...c.db.ownAuthoredFlightFittings.iter()]
             : [],
         ),
-    interactionPrompt,
+    interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     eva: evaHud,
     inventory,
     status,
@@ -1225,7 +1314,7 @@ export default function App({
           ? "Stairway / safe exit"
           : (ship?.name ?? ""))),
     seated,
-    nearStation,
+    nearStation: !assignment.notice && nearStation,
     interior,
     speed: staticConstruction
       ? 0
@@ -1360,7 +1449,7 @@ export default function App({
     try {
       await action();
     } catch (e) {
-      setError(String(e));
+      setError(cargoFailure(e));
     } finally {
       actionPending.current = false;
       setPending(false);
@@ -1480,9 +1569,11 @@ export default function App({
             furnishingsJson: live.current.constructionInstance.furnishingsJson,
           },
       );
-      if (selected.containerId) {
+      if (
+        selected.containerId &&
+        gui.current?.openContainer(selected.containerId)
+      ) {
         setSelectedObject(undefined);
-        gui.current?.openContainer(selected.containerId);
       } else
         setError(
           "Move closer to this storage. Its inventory must be available to open it.",
@@ -1748,6 +1839,8 @@ export default function App({
                   },
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   inventory: {
+                    openSupply: (id) =>
+                      openServicePanel("inventory-operations", id),
                     claimKit: () =>
                       void perform(() =>
                         connection.current!.reducers.claimStarterKit({}),
@@ -1796,8 +1889,10 @@ export default function App({
                       ),
                     storeAll: (containerId, destinationId) =>
                       void perform(() =>
-                        readCargo(connection.current!).containers.some(
-                          (c) => c.id === containerId || c.id === destinationId,
+                        usesScopedContainers(
+                          readCargo(connection.current!),
+                          containerId,
+                          destinationId,
                         )
                           ? moveCargoBatch(
                               connection.current!,
@@ -1814,8 +1909,9 @@ export default function App({
                       ),
                     takeAll: (containerId) =>
                       void perform(() =>
-                        readCargo(connection.current!).containers.some(
-                          (c) => c.id === containerId,
+                        usesScopedContainers(
+                          readCargo(connection.current!),
+                          containerId,
                         )
                           ? moveCargoBatch(connection.current!, containerId, "")
                           : connection.current!.reducers.takeAllInventoryItems({
@@ -1833,25 +1929,29 @@ export default function App({
                     equipItem: (itemId) =>
                       void perform(async () => {
                         const current = connection.current!;
-                        // Equip straight from ship cargo: two separately validated intents,
-                        // a scoped transfer into carried storage, then the normal equip.
-                        if (
-                          readCargo(current).items.some((i) => i.id === itemId)
-                        ) {
-                          await moveScopedCargo(current, itemId, "");
+                        const cargo = planCargoEquip(
+                          readCargo(current),
+                          itemId,
+                        );
+                        const command = inventoryCommand();
+                        if (cargo) {
+                          if (
+                            cargo.expectedCharacterRevision !==
+                            command.expectedRevision
+                          )
+                            throw Error(
+                              "Inventory changed. Choose your gear again.",
+                            );
+                          await current.reducers.equipScopedCargoItem({
+                            ...cargo,
+                            operationId: command.operationId,
+                          });
+                        } else {
                           await current.reducers.equipInventoryItem({
                             itemId,
-                            ...inventoryCommand(),
-                            expectedRevision:
-                              [...current.db.ownInventoryState.iter()][0]
-                                ?.revision ?? 0n,
+                            ...command,
                           });
-                          return;
                         }
-                        await current.reducers.equipInventoryItem({
-                          itemId,
-                          ...inventoryCommand(),
-                        });
                       }),
                     assignHotbar: (slot, itemId) =>
                       void perform(() =>
@@ -1892,6 +1992,12 @@ export default function App({
               !!servicePanelOpen.current,
             onObjectSelected: (id) => {
               if (lifecycle.disposed) return;
+              if (id?.startsWith("cargo:")) {
+                // A render hit is only a request. Resolve the placement against
+                // the current actor's reachable roots, never a manifest row.
+                objectCommand("open-storage", id);
+                return;
+              }
               if (id?.startsWith("ground:")) {
                 void perform(() =>
                   connection.current!.reducers.transferInventoryItem({
@@ -2065,10 +2171,18 @@ export default function App({
             }
           : undefined,
       selectedObject: deliverInterior ? selectedObject : undefined,
+      shipCargoContainers:
+        deliverInterior && ready && c && constructionVisit
+          ? shipCargoRows(
+              c,
+              constructionVisit.instanceId,
+              constructionVisit.deckId,
+            )
+          : [],
       groundItems:
         deliverInterior && ready && c
           ? groundItemsForScene(
-              [...c.db.ownGroundItems.iter()],
+              [...c.db.visibleGroundItems.iter()],
               constructionScene,
             )
           : [],
@@ -2723,10 +2837,14 @@ export default function App({
                   },
                   health: ownVitals?.health,
                   maxHealth: ownVitals?.maxHealth,
-                  equipment: equipped.map((item) => ({
-                    name: itemDefinitionOf(item)?.name ?? "Equipment",
-                    slot: item.equipmentSlot,
-                  })),
+                  equipment: equipped.map((item) => {
+                    const definition = itemDefinitionOf(item);
+                    return {
+                      name: definition?.name ?? "Equipment",
+                      slot: item.equipmentSlot,
+                      definition,
+                    };
+                  }),
                 }
               : undefined,
           }
@@ -2748,7 +2866,7 @@ export default function App({
         setEnteredWorld(true);
         requestAnimationFrame(() => canvas.current?.focus());
       },
-      create: async (name) => {
+      create: async (name, draft) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready || actionPending.current)
           return;
@@ -2756,7 +2874,11 @@ export default function App({
         setPending(true);
         setError("");
         try {
-          await current.reducers.enterLab({ name });
+          await current.reducers.createCrewCharacter({
+            name,
+            appearanceJson: JSON.stringify(draft),
+            operationId: createOperationId(),
+          });
         } catch (error) {
           setError(String(error));
         } finally {

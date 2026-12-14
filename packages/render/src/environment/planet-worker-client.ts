@@ -132,38 +132,79 @@ export function createPlanetWorkerClient() {
     nextFrame: scheduler.next,
     registerReviewed(
       descriptor: ReviewedAssetDescriptor,
+      signal?: AbortSignal,
     ): Promise<ReviewedRegistration> {
       if (disposed) return Promise.reject(new Error("Planet worker disposed"));
-      const key = JSON.stringify(descriptor),
-        existing = registrations.get(key);
-      if (existing) {
-        existing.refs++;
-        return existing.promise;
+      if (signal?.aborted)
+        return Promise.reject(new Error("Planet creation cancelled"));
+      const key = JSON.stringify(descriptor);
+      const pendingAssetKey = `${descriptor.id}:${descriptor.runtimeKitSha256}`;
+      let entry = registrations.get(key);
+      if (entry) {
+        entry.refs++;
+      } else {
+        const created: {
+          refs: number;
+          promise: Promise<ReviewedRegistration>;
+          value?: ReviewedRegistration;
+        } = { refs: 1, promise: Promise.resolve(undefined as never) };
+        created.promise = (
+          send({
+            type: "reviewed-register",
+            descriptor,
+          }) as Promise<ReviewedRegistration>
+        ).then(
+          (value) => {
+            if (registrations.get(key) !== created)
+              throw new Error("Reviewed registration invalidated");
+            created.value = value;
+            return value;
+          },
+          (error) => {
+            if (registrations.get(key) === created) registrations.delete(key);
+            throw error;
+          },
+        );
+        // Prevent unhandled rejections if every caller aborts before settlement.
+        created.promise.catch(() => {});
+        registrations.set(key, created);
+        entry = created;
       }
-      const entry: {
-        refs: number;
-        promise: Promise<ReviewedRegistration>;
-        value?: ReviewedRegistration;
-      } = { refs: 1, promise: Promise.resolve(undefined as never) };
-      entry.promise = (
-        send({
-          type: "reviewed-register",
-          descriptor,
-        }) as Promise<ReviewedRegistration>
-      ).then(
-        (value) => {
-          if (registrations.get(key) !== entry)
-            throw new Error("Reviewed registration invalidated");
-          entry.value = value;
-          return value;
-        },
-        (error) => {
-          if (registrations.get(key) === entry) registrations.delete(key);
-          throw error;
-        },
-      );
-      registrations.set(key, entry);
-      return entry.promise;
+      if (!signal) return entry.promise;
+      const activeEntry = entry;
+      return new Promise<ReviewedRegistration>((resolve, reject) => {
+        let settled = false;
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          if (registrations.get(key) === activeEntry) {
+            if (--activeEntry.refs <= 0) {
+              registrations.delete(key);
+              const assetKey = activeEntry.value?.assetKey ?? pendingAssetKey;
+              if (!disposed)
+                void send({ type: "reviewed-release", assetKey }).catch(
+                  () => {},
+                );
+            }
+          }
+          reject(new Error("Planet creation cancelled"));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        activeEntry.promise.then(
+          (value) => {
+            if (settled) return;
+            settled = true;
+            signal.removeEventListener("abort", onAbort);
+            resolve(value);
+          },
+          (error) => {
+            if (settled) return;
+            settled = true;
+            signal.removeEventListener("abort", onAbort);
+            reject(error);
+          },
+        );
+      });
     },
     buildReviewed(
       assetKey: string,

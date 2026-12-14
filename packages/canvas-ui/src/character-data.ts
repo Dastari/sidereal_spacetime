@@ -1,11 +1,5 @@
-import type { ItemRarity } from "./item-frame";
-
-/** Owner-requested visual-study data. Never passed to reducers or simulation. */
+/** Example readings for the component gallery only. */
 export const CHARACTER_PREVIEW = {
-  level: 12,
-  xp: 3450,
-  nextLevelXp: 6000,
-  gearPower: 1280,
   vitals: [
     {
       label: "Health",
@@ -30,59 +24,5 @@ export const CHARACTER_PREVIEW = {
       icon: "stamina",
     },
   ] as const,
-  attributes: [
-    ["Strength", 8],
-    ["Agility", 12],
-    ["Intellect", 10],
-    ["Endurance", 12],
-    ["Tech", 14],
-  ] as const,
-  resistances: [
-    { label: "Kinetic", value: 30, color: "#65ddff", icon: "kinetic" },
-    { label: "Thermal", value: 25, color: "#ff547d", icon: "flame" },
-    { label: "Energy", value: 20, color: "#35beff", icon: "bolt" },
-    { label: "Radiation", value: 15, color: "#f8db68", icon: "radiation" },
-    { label: "EMP", value: 35, color: "#c16dff", icon: "emp" },
-    { label: "Corrosion", value: 20, color: "#5fea96", icon: "corrosion" },
-  ] as const,
 };
-export const STAT_GROUPS = [
-  {
-    name: "Survival",
-    rows: [
-      ["Health", "480", "heart"],
-      ["Shield", "320", "shield"],
-      ["Energy", "150", "bolt"],
-      ["Stamina", "120", "stamina"],
-      ["Health regen", "12 /s", "heart"],
-      ["Shield regen", "18 /s", "shield"],
-      ["Energy regen", "10 /s", "bolt"],
-    ],
-  },
-  {
-    name: "Offense",
-    rows: [
-      ["Weapon damage", "128", "crosshair"],
-      ["Critical chance", "18%", "crosshair"],
-      ["Critical damage", "180%", "crosshair"],
-      ["Ability power", "96", "emp"],
-      ["Fire rate", "+12%", "gear"],
-      ["Weapon range", "+25%", "scan"],
-      ["Armor penetration", "15", "kinetic"],
-    ],
-  },
-  {
-    name: "Utilities",
-    rows: [
-      ["Mining yield", "+35%", "repair"],
-      ["Repair speed", "+40%", "repair"],
-      ["Hacking speed", "+25%", "gear"],
-      ["Move speed", "6.2 m/s", "dash"],
-      ["Boost speed", "12.8 m/s", "dash"],
-      ["Cargo capacity", "120", "cargo"],
-      ["Scan range", "+50%", "scan"],
-    ],
-  },
-] as const;
-
 export { ITEM_PRESENTATION, itemRarity } from "@sidereal/ui/item-frame";

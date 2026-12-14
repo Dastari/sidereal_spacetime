@@ -51,7 +51,10 @@ import {
   sweepDeckCircle,
   type DeckCollisionFrame,
 } from "./construction-collision";
-import { prefabDeckObstacles } from "./prefab-deck-objects";
+import {
+  prefabConstructionSpawnPreference,
+  prefabDeckObstacles,
+} from "./prefab-deck-objects";
 import { stableStringify } from "./layout-geometry";
 import {
   validateShipDraftFurnishings,
@@ -478,6 +481,103 @@ export function prefabConstructionDocument(
     throw Error(
       `Prefab floors without a native interface: ${bound.unmatched.join(", ")}`,
     );
+  // Spawn & approach safety guard for playable-deck draft furnishings: never admit a draft
+  // whose deck-0 furnishings block the preferred pilot-approach spawn or leave no safe 0.3 m stand.
+  if (furnishings?.some((f) => f.deckIndex === 0)) {
+    const baseFrame = resolveDeckCollision(
+      compileDeckCollision(layout, PREFAB_DECK_ID, {
+        shipId: `prefab.${prefab.id}`,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        obstacles: prefabDeckObstacles(prefab, catalog, {}, 0),
+      }),
+      [],
+    );
+    const furnishedFrame = resolveDeckCollision(
+      compileDeckCollision(layout, PREFAB_DECK_ID, {
+        shipId: `prefab.${prefab.id}`,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        obstacles: prefabDeckObstacles(prefab, catalog, {}, 0, furnishings),
+      }),
+      [],
+    );
+    const preferred = prefabConstructionSpawnPreference(
+      {
+        prefab: { document: prefab, catalog: catalog.revision },
+        layout,
+      },
+      PREFAB_DECK_ID,
+    );
+    for (const point of preferred) {
+      const loc = {
+        shipId: furnishedFrame.shipId,
+        deckId: furnishedFrame.deckId,
+        position: point,
+      };
+      if (
+        canOccupyDeck(baseFrame, loc, 0.3) &&
+        !canOccupyDeck(furnishedFrame, loc, 0.3)
+      )
+        throw Error(
+          "Draft furnishings block the playable deck preferred spawn clearance",
+        );
+    }
+    const hasStandingSpot =
+      preferred.some((point) =>
+        canOccupyDeck(
+          furnishedFrame,
+          {
+            shipId: furnishedFrame.shipId,
+            deckId: furnishedFrame.deckId,
+            position: point,
+          },
+          0.3,
+        ),
+      ) ||
+      furnishedFrame.floors.some((polygon) => {
+        const cx = polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length;
+        const cy = polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length;
+        if (
+          canOccupyDeck(
+            furnishedFrame,
+            {
+              shipId: furnishedFrame.shipId,
+              deckId: furnishedFrame.deckId,
+              position: [cx, cy],
+            },
+            0.3,
+          )
+        )
+          return true;
+        const minX = Math.min(...polygon.map((p) => p[0]));
+        const maxX = Math.max(...polygon.map((p) => p[0]));
+        const minY = Math.min(...polygon.map((p) => p[1]));
+        const maxY = Math.max(...polygon.map((p) => p[1]));
+        for (const fx of [0.25, 0.5, 0.75])
+          for (const fy of [0.25, 0.5, 0.75])
+            if (
+              canOccupyDeck(
+                furnishedFrame,
+                {
+                  shipId: furnishedFrame.shipId,
+                  deckId: furnishedFrame.deckId,
+                  position: [
+                    minX + (maxX - minX) * fx,
+                    minY + (maxY - minY) * fy,
+                  ],
+                },
+                0.3,
+              )
+            )
+              return true;
+        return false;
+      });
+    if (!hasStandingSpot)
+      throw Error(
+        "Draft furnishings leave no safe standing spawn on the playable deck",
+      );
+  }
   return {
     ...bound.document,
     schema: CONSTRUCTION_SCHEMA,
@@ -651,18 +751,27 @@ export function restorePrefabSourceIdentities(
   return restored;
 }
 
-/** Walking frame of a prefab's playable deck with its furniture/module obstacles (ship-local metres). */
+/** Walking frame of a prefab deck with its furniture/module and persisted draft furnishing obstacles (ship-local metres). */
 export function prefabWalkFrame(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
+  draftFurnishings: readonly ShipDraftFurnishing[] = [],
+  deck = 0,
 ): DeckCollisionFrame {
+  const deckId = deck === 0 ? PREFAB_DECK_ID : `deck-${deck}`;
   return resolveDeckCollision(
-    compileDeckCollision(prefabLayout(doc, catalog), PREFAB_DECK_ID, {
+    compileDeckCollision(prefabLayout(doc, catalog), deckId, {
       shipId: `prefab.${doc.id}`,
       perimeterHalfWidthM: 0,
       partitionHalfWidthM: 0,
-      obstacles: prefabDeckObstacles(doc, catalog, furnishings),
+      obstacles: prefabDeckObstacles(
+        doc,
+        catalog,
+        furnishings,
+        deck,
+        draftFurnishings,
+      ),
     }),
     [],
   );
@@ -681,8 +790,16 @@ export function prefabWalkRoute(
   to: readonly [number, number],
   radiusM = 0.3,
   furnishings: FurnishingOverrides = {},
+  draftFurnishings: readonly ShipDraftFurnishing[] = [],
+  deck = 0,
 ): [number, number][] {
-  const frame = prefabWalkFrame(doc, catalog, furnishings);
+  const frame = prefabWalkFrame(
+    doc,
+    catalog,
+    furnishings,
+    draftFurnishings,
+    deck,
+  );
   const pad = radiusM + 0.002;
   const step = 0.025;
   const loc = (p: readonly [number, number]) => ({

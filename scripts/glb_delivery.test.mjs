@@ -60,6 +60,36 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
       req.end();
     });
   try {
+    await t.test(
+      "only revisioned crew parts serve raw, cacheable pack bytes",
+      async () => {
+        const dir = "assets/crew/flightline-r001/parts/hair";
+        const file = dir + "/hair.crop-all-full.glb.pack";
+        const payload = gzipSync(bytes);
+        await mkdir(join(folder, dir), { recursive: true });
+        await writeFile(join(folder, file), payload);
+        const packed = await get({ "accept-encoding": "gzip, br" }, "/" + file);
+        assert.equal(packed.status, 200);
+        assert.equal(
+          packed.headers["content-type"],
+          "application/octet-stream",
+        );
+        assert.equal(packed.headers["content-encoding"], undefined);
+        assert.equal(packed.headers["cache-control"], IMMUTABLE);
+        assert.deepEqual(packed.bytes, payload);
+        for (const path of [
+          "/assets/private.pack",
+          "/assets/hair.crop-all-full.glb.pack",
+          "/" + dir + "/private.pack",
+          "/" + file + ".gz",
+        ]) {
+          assert.equal(
+            (await get({}, path)).bytes.toString(),
+            "ordinary asset",
+          );
+        }
+      },
+    );
     const raw = await get();
     const compressed = await get({ "Accept-Encoding": "br, gzip" });
     await t.test(

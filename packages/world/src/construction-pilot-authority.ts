@@ -1,4 +1,4 @@
-import { prefabPowerReady } from "./ship-power";
+import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
@@ -11,7 +11,7 @@ import {
   prefabPilotPose,
 } from "@sidereal/sim/construction-pilot";
 import { PREFAB_FLIGHT_DEFINITION } from "@sidereal/sim/prefab-flight";
-import type { Infer } from "spacetimedb/server";
+import { SenderError, type Infer } from "spacetimedb/server";
 import type { constructionPilotSeat } from "./construction-pilot-tables";
 import type { constructionFlightBinding } from "./construction-flight-tables";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
@@ -211,6 +211,16 @@ export function constructionPilotRepository(
         d.computer.powered
       );
     },
+    operationalFlightFailure: (id) => {
+      const powerStatus = prefabPowerStatus(ctx, id);
+      if (powerStatus === "stale-power") return "stale-power";
+      if (powerStatus === "unpowered") return "unpowered";
+      const d = flight(id);
+      if (d.status !== "ready" || d.kind !== "construction")
+        return "flight-not-ready";
+      if (!d.computer.installed || !d.computer.powered) return "unpowered";
+      return undefined;
+    },
     geometry: (s) => {
       const a = actorRow(),
         location = ctx.db.constructionLocation.characterId.find(characterId),
@@ -333,7 +343,7 @@ export function enterConstructionPilotAuthority(
   args: PilotAction,
 ) {
   const a = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
-  if (!a) throw Error("Active character required");
+  if (!a) throw new SenderError("Active character required");
   return enterConstructionPilot(
     constructionPilotRepository(ctx, a.id, true),
     args,

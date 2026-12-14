@@ -1,7 +1,8 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { PlanetLOD } from "./layered-planet";
 /** Ready-only publication. Completion never changes the visible LOD: update commits
- * both enabled states together, and retains previous nodes until body disposal. */
+ * both enabled states together, retains tiny LOD 2 as instant fallback, and evicts
+ * superseded heavy LODs (0/1) to reclaim GPU geometry VRAM. */
 export function createPlanetLODCache<T extends { root: TransformNode }>(
   build: (lod: PlanetLOD) => Promise<T>,
   release: (value: T) => void,
@@ -10,35 +11,60 @@ export function createPlanetLODCache<T extends { root: TransformNode }>(
     pending = new Set<PlanetLOD>(),
     failed = new Set<PlanetLOD>();
   let active: PlanetLOD | undefined,
+    desiredLOD: PlanetLOD | undefined,
+    wantPrefetch1 = false,
+    wantPrefetch0 = false,
     disposed = false,
     error: string | undefined;
+  function keep(lod: PlanetLOD) {
+    return (
+      lod === 2 ||
+      lod === active ||
+      lod === desiredLOD ||
+      (lod === 1 && wantPrefetch1) ||
+      (lod === 0 && wantPrefetch0)
+    );
+  }
+  function evictSuperseded() {
+    for (const [lod, value] of [...levels]) {
+      if (!keep(lod)) {
+        levels.delete(lod);
+        release(value);
+      }
+    }
+  }
   function request(lod: PlanetLOD) {
     if (disposed || levels.has(lod) || pending.has(lod) || failed.has(lod))
       return;
     pending.add(lod);
-    void build(lod)
-      .then((value) => {
-        if (disposed) {
+    void build(lod).then(
+      (value) => {
+        pending.delete(lod);
+        if (disposed || (active !== undefined && !keep(lod))) {
           release(value);
           return;
         }
         value.root.setEnabled(false);
         levels.set(lod, value);
-      })
-      .catch((e) => {
+      },
+      (e) => {
+        pending.delete(lod);
         if (!disposed) {
           error = String(e);
           failed.add(lod);
         }
-      })
-      .finally(() => pending.delete(lod));
+      },
+    );
   }
   return {
     request,
     update(desired: PlanetLOD, projected: number) {
+      desiredLOD = desired;
+      wantPrefetch1 = projected > 38 && desired === 2;
+      wantPrefetch0 = projected > 140 && desired !== 0;
       request(desired);
-      if (projected > 38 && desired === 2) request(1);
-      if (projected > 140 && desired !== 0) request(0);
+      if (wantPrefetch1) request(1);
+      if (wantPrefetch0) request(0);
       const next = levels.get(desired);
       if (next && active !== desired) {
         // No render may interleave this synchronous commit.
@@ -46,6 +72,7 @@ export function createPlanetLODCache<T extends { root: TransformNode }>(
         if (active !== undefined) levels.get(active)?.root.setEnabled(false);
         active = desired;
       }
+      if (active !== undefined) evictSuperseded();
       return active === undefined ? undefined : levels.get(active);
     },
     snapshot: () => ({

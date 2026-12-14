@@ -311,7 +311,7 @@
 }
 .at-stage canvas {
   width: 100%;
-  height: 100%;
+  height: calc(100% - 36px);
   touch-action: none;
   cursor: grab;
   filter: drop-shadow(0 20px 20px #050a1888);
@@ -565,4 +565,126 @@
 .at-item p[role="status"] {
   font-size: 14px;
   color: #efbe78;
+}
+
+.at-compare {
+  display: grid;
+  gap: 12px;
+}
+.at-compare .at-row select {
+  flex: none;
+  font-size: 14px;
+  padding-block: 6px;
+}
+.atlas .at-kit {
+  width: fit-content;
+  padding: 5px 0;
+  color: var(--blue);
+  font-size: 14px;
+  text-align: left;
+}
+.atlas .at-sizes {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  min-height: 0;
+  padding: 2px;
+}
+.atlas .at-sizes button {
+  flex: none;
+}
+.at-sizes .at-photo {
+  flex: none;
+  aspect-ratio: 360/224;
+  background:
+    linear-gradient(#6dafe80a 1px, transparent 1px),
+    linear-gradient(90deg, #6dafe80a 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 58%, #334b66, #101d30 84%);
+  background-size:
+    auto calc(var(--at-metre) * 360 / 224),
+    var(--at-metre) auto,
+    auto;
+  background-position: center;
+}
+.at-sizes .at-photo img {
+  margin: auto;
+}
+.at-sizes .at-metre {
+  display: block;
+  inset: auto auto 9px 12px;
+  width: var(--at-metre);
+  font-size: 12px;
+  color: var(--ink);
+  text-shadow: 0 1px 3px #000;
+  line-height: 1;
+  white-space: nowrap;
+}
+.at-sizes .at-metre::after {
+  width: 100%;
+  box-sizing: border-box;
+  display: block;
+  content: "";
+  border: solid #94cdec;
+  border-width: 0 1px 1px;
+  height: 5px;
+}
+.at-sizes .at-label {
+  gap: 6px;
+}
+.at-sizes .at-label strong {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  white-space: normal;
+}
+.at-sizes .at-label b {
+  color: var(--blue);
+  font:
+    600 18px "Barlow Condensed",
+    sans-serif;
+}
+.at-sizes .at-label small {
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  text-wrap: balance;
+}
+@media (max-width: 780px) {
+  .atlas .at-sizes {
+    overflow: visible;
+  }
+  .at-sizes .at-label small {
+    font-size: 12px;
+  }
+  .at-sizes .at-metre {
+    bottom: 3px;
+    background: #091524b3;
+  }
+  .at-sizes .at-label strong {
+    font-size: 13px;
+  }
+  .at-compare .at-toolbar select {
+    max-width: 57%;
+  }
+}
+.atlas .at-socket {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: #6fe6ff16;
+  stroke: #8bf5ff;
+  stroke-dasharray: 5 3;
+  stroke-width: 1.35;
+  filter: drop-shadow(0 1px 2px #001628);
+  pointer-events: none;
+}
+.at-socket path {
+  stroke-dasharray: none;
+  stroke-width: 0.85;
+  opacity: 0.56;
+  fill: none;
+}
+.at-sizes .at-area {
+  color: #89e2f4;
 }

@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   sceneRender: vi.fn(),
   sceneDispose: vi.fn(),
   sceneIsReady: true,
+  holdEnvironment: false,
+  hdr: undefined as undefined | { load: () => void; fail: () => void },
   cameraGetViewMatrix: vi.fn(() => ({})),
   cameraOrthoSets: 0,
   crewCustomize: vi.fn(),
@@ -130,6 +132,11 @@ vi.mock("@babylonjs/core/Lights/hemisphericLight", () => ({
 
 vi.mock("@babylonjs/core/Materials/Textures/hdrCubeTexture", () => ({
   HDRCubeTexture: class MockHDRCubeTexture {
+    constructor(...args: unknown[]) {
+      const load = args[7] as () => void;
+      mocks.hdr = { load, fail: args[8] as () => void };
+      if (!mocks.holdEnvironment) queueMicrotask(load);
+    }
     dispose() {}
   },
 }));
@@ -206,6 +213,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   mocks.sceneIsReady = true;
+  mocks.holdEnvironment = false;
+  mocks.hdr = undefined;
   mocks.cameraOrthoSets = 0;
   mocks.outfitOnChange = undefined;
   mocks.equipPending = undefined;
@@ -282,6 +291,27 @@ describe("character preview lifecycle, resize skip, and 30 Hz gating", () => {
 
     preview.dispose();
   });
+
+  it.each(["load", "fail"] as const)(
+    "waits for portrait HDR %s after the user enters the world",
+    async (outcome) => {
+      stubCanvasDocument();
+      mocks.holdEnvironment = true;
+      const onInvalidate = vi.fn();
+      const preview = createCharacterPreview({ onInvalidate });
+      await preview.ready;
+      preview.dispose();
+      expect(preview.status).toBe("disposed");
+      expect(mocks.sceneDispose).not.toHaveBeenCalled();
+      expect(mocks.engineDispose).not.toHaveBeenCalled();
+      onInvalidate.mockClear();
+      mocks.hdr![outcome]();
+      preview.dispose();
+      expect(mocks.sceneDispose).toHaveBeenCalledTimes(1);
+      expect(mocks.engineDispose).toHaveBeenCalledTimes(1);
+      expect(onInvalidate).not.toHaveBeenCalled();
+    },
+  );
 
   it("disposes outfit immediately and cleans up late equipment loads when closed in-flight", async () => {
     stubCanvasDocument();

@@ -1,3 +1,5 @@
+import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
@@ -16,7 +18,7 @@ export const ITEM_CATEGORIES = [
   "Storage",
 ] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
-type Stat = { label: string; value: string; fraction: number };
+type Stat = { label: string; value: string; fraction?: number };
 const descriptions: Record<string, string> = {
   "compact-pistol":
     "A compact sidearm built for close quarters aboard crowded ships. A dependable companion on an uncertain deck.",
@@ -124,7 +126,58 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
         : "Supplies";
 }
 
+export function supplyEffect(id: string) {
+  return Object.hasOwn(CONSUMABLE_EFFECTS, id)
+    ? CONSUMABLE_EFFECTS[id]
+    : undefined;
+}
+
+/** Inventory protection comes from the same registered equipment used by EVA. */
+export function gearPurpose(d: InventoryDefinition) {
+  const effect = supplyEffect(d.id);
+  if (effect)
+    return effect.kind === "heal_self"
+      ? "Use on yourself"
+      : "Use on compatible equipment";
+  const item = crewWardrobeItem(d.id);
+  switch (item?.eva) {
+    case "suit":
+      return "Uniform  ·  EVA pressure layer";
+    case "helmet":
+      return "Helmet  ·  Seal before entering vacuum";
+    case "pack":
+      return "Back  ·  EVA jetpack and storage";
+    case "boots":
+      return "Boots  ·  Magnetic grip aboard ship";
+  }
+  if (d.storage)
+    return (
+      d.storage.width +
+      " × " +
+      d.storage.height +
+      " storage  ·  " +
+      d.storage.maxMassKg +
+      " kg payload"
+    );
+  return d.equipSlot ? "Fits " + d.equipSlot + " slot" : undefined;
+}
+
 export function itemDescription(d: InventoryDefinition) {
+  const part = crewWardrobeItem(d.id)?.eva;
+  if (part === "suit")
+    return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
+  if (part === "helmet")
+    return "Equip this helmet and seal it in Vessel → EVA suit. A pressure layer and EVA jetpack complete the suit.";
+  if (part === "pack")
+    return "Wear on your back for EVA life support and propulsion. Check oxygen, battery and propellant in Vessel → EVA suit.";
+  if (
+    part === "boots" &&
+    crewWardrobeItem(d.id)?.pressureCoverage?.includes("feet")
+  )
+    return "Protects feet as part of a full pressure set. Magnetic grip operates aboard ship.";
+  if (part === "boots")
+    return "Optional boots for zero-gravity decks. Enable magnetic grip in Vessel → EVA suit while aboard.";
+
   const archetype = d.characterComponentId?.split("-")[0] ?? "crew";
   return (
     descriptions[d.id] ??
@@ -156,60 +209,44 @@ export function itemDetails(
   const label = d.category
     ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
     : category;
-  const usable = !d.category || !!weapon;
-  const seed = [...d.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const effect = supplyEffect(d.id);
+  const usable = !d.category || !!weapon || !!effect;
   const description = itemDescription(d);
-  const values = d.reservoir
+  const values: [string, string, number?][] = effect
     ? [
-        ["Reservoir capacity", `${d.reservoir.capacityLitres} L`, 1],
-        ["Contents", d.reservoir.liquidType, 1],
-        ["Seal condition", "Intact", 1],
+        [
+          "Use",
+          effect.kind === "heal_self"
+            ? `Up to +${effect.healAmount} health`
+            : `Up to +${effect.energyAmount} energy`,
+        ],
       ]
-    : weaponStats(weapon)
-      ? weaponStats(weapon)!
-      : d.category
-        ? [
-            ["Use", "Not yet usable", 0],
-            ["Hold", d.twoHanded ? "Two hands" : "One hand", 1],
-            ["Grid", `${d.width} × ${d.height}`, 1],
-          ]
-        : category === "Armor"
+    : d.reservoir
+      ? [
+          ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
+          ["Contents", d.reservoir.liquidType],
+        ]
+      : (weaponStats(weapon) ??
+        (d.category
           ? [
-              ["Protection", `${12 + (seed % 65)}`, 0.6],
-              ["Thermal resistance", `${5 + (seed % 30)}%`, 0.4],
-              ["Durability", "100 / 100", 1],
+              ["Use", "Not yet usable"],
+              ["Hold", d.twoHanded ? "Two hands" : "One hand"],
             ]
-          : category === "Storage"
+          : d.storage
             ? [
-                [
-                  "Grid capacity",
-                  `${d.storage!.width} × ${d.storage!.height}`,
-                  1,
-                ],
-                ["Payload", `${d.storage!.maxMassKg} kg`, 0.75],
-                ["Durability", "100 / 100", 1],
+                ["Grid capacity", d.storage.width + " × " + d.storage.height],
+                ["Payload", d.storage.maxMassKg + " kg"],
               ]
-            : category === "Tools"
-              ? [
-                  ["Efficiency", `${80 + (seed % 40)}%`, 0.8],
-                  ["Operating range", `${2 + (seed % 12)} m`, 0.45],
-                  ["Energy cost", `${3 + (seed % 9)}`, 0.3],
-                ]
-              : [
-                  [
-                    d.id === "medkit" ? "Restoration" : "Stored energy",
-                    `${40 + (seed % 110)}`,
-                    0.72,
-                  ],
-                  ["Quality", `${75 + (seed % 25)}%`, 0.85],
-                  ["Condition", "Pristine", 1],
-                ];
+            : []));
+  if (!weapon) {
+    if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
+    values.push(["Footprint", d.width + " × " + d.height]);
+  }
   return {
     category,
     label,
     usable,
     description,
-    price: 100 + (seed % 490) * 10,
     stats: values.map(
       ([label, value, fraction]) => ({ label, value, fraction }) as Stat,
     ),
@@ -226,6 +263,7 @@ export function drawItemTooltip(
   weapon: WeaponDefinition | undefined = weaponDefinitionOf({
     definitionId: d.id,
   }),
+  hasActions = false,
 ) {
   const data = itemDetails(d, weapon),
     color = ITEM_RARITY_PALETTES[data.rarity],
@@ -314,27 +352,40 @@ export function drawItemTooltip(
   data.stats.forEach((stat, i) => {
     const y = top + i * 27;
     ui.text(stat.label, r.x + 16, y, 12, palette.muted, 108);
-    ui.bar({ x: r.x + 125, y: y + 2, w: w - 205, h: 8 }, stat.fraction);
-    ui.text(stat.value, r.x + w - 72, y, 12, palette.text, 62);
+    if (stat.fraction !== undefined)
+      ui.bar({ x: r.x + 125, y: y + 2, w: w - 205, h: 8 }, stat.fraction);
+    const valueWidth =
+      stat.fraction === undefined ? Math.min(136, w - 145) : 62;
+    ui.text(
+      stat.value,
+      r.x + w - valueWidth - 12,
+      y,
+      12,
+      palette.text,
+      valueWidth,
+    );
   });
   const y = top + data.stats.length * 27;
   c.fillStyle = "#2676a877";
   c.fillRect(r.x + 16, y + 4, w - 32, 1);
   ui.text(`${d.massKg} kg`, r.x + 17, y + 15, 13, palette.muted);
   ui.text(
-    `◉  ${data.price.toLocaleString()} cr`,
-    r.x + 100,
-    y + 15,
-    13,
+    gearPurpose(d) ?? data.category,
+    r.x + 91,
+    y + 16,
+    12,
     color.edge,
+    w - 108,
   );
   ui.text(
-    weapon
-      ? "Provisional server stats · preview price"
-      : "Includes preview stats & price",
+    hasActions
+      ? "Right-click or press Enter for item actions"
+      : weapon
+        ? "Provisional server stats"
+        : "Item specifications",
     r.x + 17,
     y + 37,
-    10,
+    12,
     palette.muted,
     w - 34,
   );

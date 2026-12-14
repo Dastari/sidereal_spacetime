@@ -1,5 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { blendProgress } from "./animation";
 
 /**
  * Analytic two-bone IK for the voxel crew, solved in the rig-root space (free of the glTF
@@ -128,6 +130,54 @@ export function solveTwoBone(
 }
 
 /**
+ * The six study boot styles share the same sole and cuff shape. Project
+ * their bind-pose corners once into ankle, toe and shin space. Only joint
+ * transforms are needed at runtime, never the animated vertex buffers.
+ */
+export function studyBootContact(skeleton: Skeleton) {
+  const scratch = Matrix.Identity();
+  const pads = (side: "L" | "R") =>
+    ["foot", "toe", "shin"].map((name) => {
+      const bone = skeleton.bones.find((b) => b.name === name + "." + side)!;
+      const joint = bone.getTransformNode()!;
+      // Wide fit dimensions in Blender's 32-unit grid enclose the narrow
+      // soles as well (0.1 grid unit difference at the outer corners).
+      const xs = name === "toe" ? [1.35, 5.35] : [1.05, 5.65];
+      const zs =
+        name === "foot"
+          ? [-2.75, 2.75]
+          : name === "shin"
+            ? [-3.2, 3.2]
+            : [-4.85, -3.3];
+      const corners = xs.flatMap((x) =>
+        zs.map((z) =>
+          Vector3.TransformCoordinates(
+            new Vector3(
+              (side === "R" ? x : -x) / 32,
+              name === "shin" ? 1.16 / 32 : 0,
+              z / 32,
+            ),
+            bone.getAbsoluteInverseBindMatrix(),
+          ),
+        ),
+      );
+      return { joint, corners };
+    });
+  const left = pads("L"),
+    right = pads("R");
+  return (leg: TwoBoneChain, modelInv: Matrix) => {
+    let min = Infinity;
+    for (const pad of leg.end === left[0].joint ? left : right) {
+      pad.joint.computeWorldMatrix(true).multiplyToRef(modelInv, scratch);
+      const m = scratch.m;
+      for (const p of pad.corners)
+        min = Math.min(min, p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13]);
+    }
+    return min;
+  };
+}
+
+/**
  * Presentation-only foot planting on a flat deck (the body model's y = 0 plane), run after the
  * animations every frame:
  * - ground clamp: an ankle never drops below its rest height, so soles never sink into the deck;
@@ -139,12 +189,36 @@ export function solveTwoBone(
  */
 export type FootPlantingOptions = {
   restAnkle: number;
+  soleHeight?: (leg: TwoBoneChain, modelInverse: Matrix) => number | undefined;
   stanceBand?: number;
   maxDrift?: number;
   releaseSeconds?: number;
 };
 
-type FootState = { lock?: Vector3; weight: number; from?: Vector3 };
+type FootState = {
+  lock?: Vector3;
+  weight: number;
+  from?: Vector3;
+  contact?: Vector3;
+  origin?: Vector3;
+};
+type DeckTransfer = "walk" | "run" | "stop";
+// The two authored forward clips begin on opposite support legs. Hold each
+// planted boot, then ease into its swing over a short toe-off arc (seconds, m).
+const toeOff = {
+  walk: [
+    { hold: 0.072, end: 0.13, lift: 0.04 },
+    { hold: 0, end: 0.087, lift: 0.04 },
+  ],
+  run: [
+    { hold: 0, end: 0.109, lift: 0.056 },
+    { hold: 0.033, end: 0.156, lift: 0.056 },
+  ],
+  stop: [
+    { hold: 0.028, end: 0.109, lift: 0.034 },
+    { hold: 0.092, end: 0.179, lift: 0.034 },
+  ],
+};
 
 export function createFootPlanting(
   model: TransformNode,
@@ -157,22 +231,36 @@ export function createFootPlanting(
   const release = options.releaseSeconds ?? 0.08;
   const feet: FootState[] = legs.map(() => ({ weight: 0 }));
   let maxSlip = 0;
-  const reset = () => {
+  let transfer: DeckTransfer | undefined,
+    elapsed = 0;
+  let support = 0;
+  const reset = (next?: DeckTransfer) => {
     maxSlip = 0;
+    transfer = next;
+    support = next === "stop" ? feet.findIndex((f) => !!f.contact) : -1;
+    elapsed = 0;
     for (const f of feet) {
+      f.origin = next ? f.contact : undefined;
+      f.contact = undefined;
       f.lock = undefined;
       f.from = undefined;
       f.weight = 0;
     }
   };
   return {
+    get inContact() {
+      return feet.some((foot) => foot.contact !== undefined);
+    },
     /** Largest remaining planted-foot error (m) in the last frame (diagnostics). */
     get error() {
       return maxSlip;
     },
     reset,
-    step(dt: number, plant = true) {
-      if (!plant) reset();
+    step(dt: number, plant = true, trackContact = false) {
+      if (transfer) {
+        elapsed += dt;
+        if (elapsed >= 0.2) transfer = undefined;
+      }
       maxSlip = 0;
       // animated locals are fresh, cached world matrices may not be: recompute top-down
       for (const leg of legs) {
@@ -208,11 +296,58 @@ export function createFootPlanting(
         // ground clamp target (model frame) -> world
         const clamped = animatedModel.clone();
         clamped.y = Math.max(clamped.y, options.restAnkle);
+        const sole =
+          animatedModel.y < options.restAnkle + 0.1
+            ? options.soleHeight?.(leg, modelInv)
+            : undefined;
+        if (sole !== undefined) {
+          clamped.y = Math.max(clamped.y, animatedModel.y - sole);
+        }
         let target = Vector3.TransformCoordinates(
           clamped,
           model.getWorldMatrix(),
         );
         const here = Vector3.TransformCoordinates(target, frameInv);
+        // A stop can begin in mid-air. Catch the first touchdown rather than
+        // dragging a stale anchor from the previous stride across the deck.
+        if (
+          transfer === "stop" &&
+          !state.origin &&
+          elapsed < 0.105 &&
+          clamped.y < options.restAnkle + 0.023
+        ) {
+          state.origin = here.clone();
+          if (support < 0) support = i;
+        }
+        if (transfer && state.origin) {
+          const stop = transfer === "stop";
+          const schedule = stop ? (i === support ? 1 : 0) : i;
+          const { hold, end, lift } = toeOff[transfer][schedule];
+          const phase = Math.min(
+            1,
+            Math.max(0, (elapsed - hold) / (end - hold)),
+          );
+          const distance = Vector3.Distance(state.origin, here);
+          // Reject relocations even during the short release. A swinging
+          // foot may move faster than the body relative to the deck.
+          if (phase >= 1 || distance > (stop ? 0.4 : elapsed * 8 + 0.24))
+            state.origin = undefined;
+          else {
+            const release = blendProgress(phase, 1);
+            const height = stop ? lift * Math.min(1, distance / 0.09) : lift;
+            clamped.y += height * Math.sin(Math.PI * phase);
+            const at = Vector3.TransformCoordinates(state.origin, frameWorld);
+            const pinned = Vector3.TransformCoordinates(at, modelInv);
+            pinned.y = clamped.y;
+            Vector3.LerpToRef(pinned, clamped, release, clamped);
+            Vector3.TransformCoordinatesToRef(
+              clamped,
+              model.getWorldMatrix(),
+              target,
+            );
+            Vector3.TransformCoordinatesToRef(target, frameInv, here);
+          }
+        }
         const previousPin = state.lock ?? state.from;
         // A warp or excessive animated drift invalidates even an airborne pin that is still
         // blending out. Otherwise the release can pull the leg toward a pre-relocation anchor.
@@ -241,10 +376,40 @@ export function createFootPlanting(
           );
           target = Vector3.Lerp(target, pinWorld, state.weight);
         }
-        if (Vector3.Distance(target, animated) < 1e-4) return;
+        if (Vector3.Distance(target, animated) < 1e-4) {
+          state.contact =
+            trackContact && clamped.y < options.restAnkle + 0.043
+              ? here
+              : undefined;
+          return;
+        }
         const goal = endWorld.clone();
         goal.setTranslation(target);
-        maxSlip = Math.max(maxSlip, solveTwoBone(leg, goal));
+        let error = solveTwoBone(leg, goal);
+        // A deeply bent knee can roll the rigid front of the boot cuff below
+        // the sole. Only that contact needs one bounded correction.
+        if (options.soleHeight && sole !== undefined) {
+          const residual = options.soleHeight(leg, modelInv);
+          if (residual !== undefined && residual < -0.001) {
+            const final = Vector3.TransformCoordinates(target, modelInv);
+            final.y -= residual;
+            goal.setTranslation(
+              Vector3.TransformCoordinates(final, model.getWorldMatrix()),
+            );
+            error = solveTwoBone(leg, goal);
+          }
+        }
+        if (trackContact) {
+          // Transfer the actual contact, including the boot-cuff correction,
+          // never an unreachable request from the preceding frame.
+          leg.end.getWorldMatrix().getTranslationToRef(target);
+          Vector3.TransformCoordinatesToRef(target, modelInv, clamped);
+          Vector3.TransformCoordinatesToRef(target, frameInv, here);
+          state.contact =
+            clamped.y < options.restAnkle + 0.043 ? here : undefined;
+          if (state.origin && error > 0.003) state.origin = state.contact;
+        }
+        maxSlip = Math.max(maxSlip, error);
       });
     },
   };

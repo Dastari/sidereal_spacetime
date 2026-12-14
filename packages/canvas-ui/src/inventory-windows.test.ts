@@ -1,13 +1,22 @@
+import { paintChannels } from "./gear-paint";
 import { uiTheme } from "@sidereal/ui/theme";
 import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI } from "./toolkit";
 import { dismissGroundLootMenu, drawGroundLoot } from "./ground-loot";
 import {
   createInventoryUI,
+  drawInventoryIcon,
   inventoryIconUrl,
   type InventoryState,
 } from "./inventory";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  characterEquipmentFromInventory,
+  INVENTORY_DEFINITIONS,
+} from "@sidereal/content/inventory";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { crewStudyEquipment } from "@sidereal/content/crew-study";
+import gearIcons from "./crew-inventory-icons.json";
 import iconCrops from "./inventory-icon-bounds.json";
 import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => vi.unstubAllGlobals());
@@ -153,6 +162,7 @@ function fixture() {
     takeAll: vi.fn(),
     storeAll: vi.fn(),
     dropItem: vi.fn(),
+    openSupply: vi.fn(),
     assignHotbar: vi.fn(),
     activateHotbar: vi.fn(),
   };
@@ -745,6 +755,86 @@ test("range loss closes storage and removes stale targets", () => {
   expect(board.isOpen("crate")).toBe(false);
   expect(ui.hits.some((h) => h.id.startsWith("item-crate-"))).toBe(false);
 });
+test.each([
+  ["medkit", 0, "Use medkit…"],
+  ["power-cell", 1, "Recharge equipment…"],
+] as const)(
+  "opens %s from item actions and quick slots without consuming it",
+  (definitionId, slot, label) => {
+    const { board, draw, hit, actions, state } = fixture();
+    state.items[1] = {
+      ...state.items[1],
+      id: "supply",
+      definitionId,
+      quantity: 3,
+    };
+    state.items.unshift({
+      ...state.items[1],
+      id: "stored",
+      containerId: "crate",
+    });
+    const before = JSON.stringify(state);
+    board.quickSlot(slot, state, false, true);
+    expect(actions.openSupply).not.toHaveBeenCalled();
+    board.quickSlot(slot, state);
+    expect(actions.openSupply).toHaveBeenCalledWith("supply");
+    board.open("inventory");
+    draw();
+    expect(hit("quick-slot-" + slot).label).toContain("review supply");
+    hit("quick-slot-" + slot).action?.();
+    hit("item-inventory-supply").context?.({
+      x: 0,
+      y: 0,
+      button: 2,
+      shiftKey: false,
+    });
+    draw();
+    expect(hit("use-supply").label).toBe(label);
+    hit("use-supply").action?.();
+    expect(actions.openSupply.mock.calls).toEqual([
+      ["supply"],
+      ["supply"],
+      ["supply"],
+    ]);
+    expect(actions.equipItem).not.toHaveBeenCalled();
+    expect(JSON.stringify(state)).toBe(before);
+  },
+);
+test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
+  const { board, draw, hit, actions, state, ui } = fixture();
+  const item = (state.items[1] = {
+    ...state.items[1],
+    id: "supply",
+    definitionId: "medkit",
+  });
+  board.open("inventory");
+  draw();
+  hit("item-inventory-supply").action?.();
+  board.quickSlot(1, state, true);
+  board.quickSlot(1, state);
+  expect(actions.openSupply).toHaveBeenCalledWith("supply");
+  actions.openSupply.mockClear();
+  item.containerId = "crate";
+  board.quickSlot(1, state);
+  board.open("crate");
+  draw();
+  expect(hit("quick-slot-0").label).toContain("empty quick slot");
+  expect(hit("quick-slot-1").label).toContain("empty quick slot");
+  hit("item-crate-supply").action?.();
+  board.quickSlot(1, state, true);
+  draw();
+  expect(hit("quick-slot-1").label).toContain("empty quick slot");
+  hit("inventory-dismiss-error").action?.();
+  hit("item-crate-supply").context?.({
+    x: 0,
+    y: 0,
+    button: 2,
+    shiftKey: false,
+  });
+  draw();
+  expect(ui.hits.some((h) => h.id === "use-supply")).toBe(false);
+  expect(actions.openSupply).not.toHaveBeenCalled();
+});
 test("hotbar quick slots bind locally without mutating inventory", () => {
   const { board, draw, hit, actions, state } = fixture();
   board.open("inventory");
@@ -809,6 +899,159 @@ test("each shipped revision has its own non-empty image crop, including legacy a
   expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(
     "/assets/equipment/icons/medkit.png",
   );
+});
+
+test("older wardrobe pins reconstruct published URLs without replacing explicit icon revisions", () => {
+  for (const part of INVENTORY_DEFINITIONS.filter(
+    (d) => d.wardrobeId || d.characterComponentId,
+  )) {
+    expect(inventoryIconUrl({ ...part, iconUrl: undefined })).toBe(
+      part.iconUrl,
+    );
+    if (part.wardrobeId)
+      expect(
+        inventoryIconUrl({
+          ...part,
+          iconUrl: undefined,
+          wardrobeId: undefined,
+        }),
+      ).toBe(part.iconUrl);
+    const override = "/assets/crew/custom.png?revision=7";
+    expect(inventoryIconUrl({ ...part, iconUrl: override })).toBe(override);
+  }
+});
+
+test("the wearable sheet covers every mapped fitting and ships its matching WebP", () => {
+  const ids = INVENTORY_DEFINITIONS.filter((d) => {
+    const slot = d.equipSlot;
+    if (!slot || slot === "hand") return false;
+    const id = characterEquipmentFromInventory([
+      { definitionId: d.id, equipmentSlot: slot },
+    ])[slot];
+    return !!id && !!crewStudyEquipment(slot, id);
+  }).map((d) => d.id);
+  expect(gearIcons.cells["field-pack"]).toBe(
+    gearIcons.cells["crew-engineer-back"],
+  );
+  expect(Object.keys(gearIcons.cells).sort()).toEqual(ids.sort());
+  const bytes = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + gearIcons.url.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  expect(gearIcons.url).toContain(digest);
+  expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8X");
+  const width = bytes.readUIntLE(24, 3) + 1,
+    height = bytes.readUIntLE(27, 3) + 1;
+  const mask = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + gearIcons.maskUrl.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  expect(gearIcons.maskUrl).toContain(
+    createHash("sha256").update(mask).digest("hex").slice(0, 16),
+  );
+  expect(gearIcons.channels).toEqual(paintChannels);
+  expect(mask.toString("ascii", 8, 16)).toBe("WEBPVP8L");
+  const dimensions = mask.readUInt32LE(21);
+  expect((dimensions & 16383) + 1).toBe(width);
+  expect(((dimensions >>> 14) & 16383) + 1).toBe(height);
+  const indices = new Set(Object.values(gearIcons.cells));
+  expect(width).toBe(gearIcons.columns * gearIcons.size);
+  expect(height).toBe(
+    Math.ceil(indices.size / gearIcons.columns) * gearIcons.size,
+  );
+  expect([...indices].sort((a, b) => a - b)).toEqual(
+    Array.from({ length: indices.size }, (_, i) => i),
+  );
+});
+
+test("one wearable sheet per HUD keeps EVA slots distinct through loading and remount", () => {
+  const { ui } = fixture();
+  const second = fixture().ui;
+  const requested: Icon[] = [];
+  class Icon {
+    src = "";
+    complete = false;
+    naturalWidth = 0;
+    naturalHeight = 0;
+    onload = () => {};
+    constructor() {
+      requested.push(this);
+    }
+  }
+  vi.stubGlobal("Image", Icon);
+  const invalidate = vi.spyOn(ui, "invalidate");
+  const remount = vi.spyOn(second, "invalidate");
+  const draw = vi.fn(),
+    move = vi.fn();
+  ui.ctx.drawImage = draw;
+  ui.ctx.moveTo = move;
+  const pieces = ["pack", "body", "helmet", "boots"].map((part) =>
+    INVENTORY_DEFINITIONS.find((d) => d.id === "wardrobe-suit-" + part)!,
+  );
+  const r = { x: 0, y: 0, w: 68, h: 68 };
+  const silhouettes = pieces.map((part) => {
+    move.mockClear();
+    drawInventoryIcon(ui, part, r);
+    expect(move).toHaveBeenCalled();
+    return JSON.stringify(move.mock.calls);
+  });
+  expect(new Set(silhouettes).size).toBe(4);
+  expect(draw).not.toHaveBeenCalled();
+  expect(requested).toHaveLength(1);
+  drawInventoryIcon(second, pieces[0], r);
+  const other = requested.pop()!;
+  other.onload();
+  expect(remount).toHaveBeenCalledOnce();
+  expect(invalidate).not.toHaveBeenCalled();
+  const atlas = requested[0];
+  expect(atlas.src).toBe(gearIcons.url);
+  atlas.complete = true;
+  atlas.naturalWidth = gearIcons.columns * gearIcons.size;
+  atlas.naturalHeight =
+    gearIcons.size *
+    Math.ceil(new Set(Object.values(gearIcons.cells)).size / gearIcons.columns);
+  atlas.onload();
+  expect(invalidate).toHaveBeenCalledOnce();
+  for (const d of pieces) drawInventoryIcon(ui, d, r);
+  expect(requested).toHaveLength(1);
+  expect(draw).toHaveBeenCalledTimes(4);
+  const crops = draw.mock.calls.map(([image, x, y, w, h]) => {
+    expect(image).toBe(atlas);
+    expect(w).toBe(gearIcons.size);
+    expect(h).toBe(gearIcons.size);
+    return (y * gearIcons.columns + x) / gearIcons.size;
+  });
+  expect(new Set(crops).size).toBe(4);
+  expect(crops).toEqual(
+    pieces.map((d) => gearIcons.cells[d.id as keyof typeof gearIcons.cells]),
+  );
+  const custom = "/assets/crew/custom.png?revision=7";
+  drawInventoryIcon(ui, { ...pieces[2], iconUrl: custom }, r, {
+    trim: "#e5cd46",
+  });
+  expect(requested).toHaveLength(2);
+  for (const piece of pieces)
+    drawInventoryIcon(ui, piece, r, { trim: "#e5cd46" });
+  expect(requested).toHaveLength(3);
+  expect(requested.pop()?.src).toBe(gearIcons.maskUrl);
+  expect(draw.mock.calls.at(-1)?.[0]).toBe(atlas);
+  expect(requested.at(-1)?.src).toBe(custom);
+  const legacy = INVENTORY_DEFINITIONS.find(
+    (d) => d.id === "crew-legacy-helmet-standard-helmet",
+  )!;
+  drawInventoryIcon(ui, legacy, r);
+  expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
+  atlas.naturalWidth = 0;
+  draw.mockClear();
+  move.mockClear();
+  drawInventoryIcon(ui, pieces[2], r);
+  expect(draw).not.toHaveBeenCalled();
+  expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {
@@ -876,3 +1119,465 @@ test("shrinking an open inventory keeps the last visible row clear of the action
   const down = hit("inventory-down").rect;
   expect(down.y + down.h).toBeLessThan(hit("tool-0").rect.y);
 });
+
+test("inventory stack badges follow replicated quantities in both views and operations are opt-in", () => {
+  const { ui, board, draw, state, hit } = fixture();
+  const open = vi.fn();
+  const labels = vi.spyOn(ui, "text");
+  const rect = { x: 0, y: 0, w: 1280, h: 800 };
+  const paint = (pending = false) => {
+    ui.hits = [];
+    ui.panels = [];
+    labels.mockClear();
+    board.draw(
+      state,
+      rect,
+      "Review",
+      () => {},
+      pending,
+      "",
+      () => {},
+      open,
+    );
+  };
+  board.open("inventory");
+  draw();
+  expect(ui.hits.some((h) => h.id === "inventory-operations")).toBe(false);
+  expect(hit("item-inventory-gun").label).not.toContain("×");
+  state.items[1].quantity = 37;
+  for (const view of ["slots", "icons"]) {
+    if (view === "icons") hit("view-inventory").action?.();
+    paint();
+    expect(hit("item-inventory-gun").label).toContain("× 37");
+    expect(labels.mock.calls.some(([text]) => text === "37")).toBe(true);
+  }
+  paint(true);
+  hit("inventory-operations").action?.();
+  expect(open).not.toHaveBeenCalled();
+  paint();
+  expect(
+    hit("inventory-operations").rect.x + hit("inventory-operations").rect.w,
+  ).toBeLessThan(hit("inventory-close").rect.x);
+  hit("inventory-operations").action?.();
+  expect(open).toHaveBeenCalledOnce();
+  expect(board.isOpen("inventory")).toBe(true);
+  expect(state.items[1].quantity).toBe(37);
+});
+
+test("item actions restore keyboard focus, cancel stale revisions and cannot submit twice", () => {
+  const { board, ui, state, actions, hit, draw } = fixture();
+  board.open("inventory");
+  draw();
+  const trigger = "item-inventory-gun";
+  const inspect = () => {
+    ui.keyboard = true;
+    ui.focus = trigger;
+    hit(trigger).context!({ x: 500, y: 220, button: 2, shiftKey: false });
+    draw();
+  };
+  inspect();
+  expect(ui.focus).toBe("equip-item");
+  hit("item-actions-close").action!();
+  expect(ui.focus).toBe(trigger);
+  expect(ui.keyboard).toBe(true);
+  draw();
+  inspect();
+  const stale = hit("equip-item").action!;
+  state.revision = "2";
+  draw();
+  expect(ui.hits.some((h) => h.id === "equip-item")).toBe(false);
+  stale();
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  inspect();
+  const submit = hit("equip-item").action!;
+  submit();
+  submit();
+  expect(actions.equipItem).toHaveBeenCalledOnce();
+});
+
+test("empty slots filter gear and a locker change invalidates the equip request", () => {
+  const { board, state, actions, ui, hit } = fixture();
+  state.items.push({
+    ...state.items[1],
+    id: "helmet",
+    definitionId: "wardrobe-suit-helmet",
+    containerId: "crate",
+  });
+  state.containers[2].placementId = "locker";
+  const paint = (connected = true, pending = false) => {
+    ui.hits = [];
+    ui.panels = [];
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1280, h: 800 },
+      "Andrea",
+      () => {},
+      pending,
+      "",
+      undefined,
+      undefined,
+      { connected, location: "On deck" },
+    );
+  };
+  board.open("character");
+  paint();
+  hit("equip-slot-helmet").action?.();
+  paint();
+  expect(ui.hits.some((h) => h.id === "gear-equip-gun")).toBe(false);
+  const confirm = hit("gear-equip-helmet").confirmation;
+  expect(confirm?.message).toContain("Storage crate");
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  paint(false);
+  expect(hit("gear-equip-helmet").disabled).toBe(true);
+  paint(true, true);
+  expect(hit("gear-equip-helmet").disabled).toBe(true);
+  state.revision = "2";
+  paint();
+  confirm?.run();
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  hit("gear-equip-helmet").confirmation?.run();
+  expect(actions.equipItem).toHaveBeenCalledWith("helmet");
+  hit("gear-clear").action?.();
+  paint();
+  hit("gear-equip-gun").action?.();
+  expect(actions.equipItem).toHaveBeenCalledWith("gun");
+  state.containers[2].placementId = "ground:item";
+  paint();
+  expect(ui.hits.some((h) => h.id === "gear-equip-helmet")).toBe(false);
+});
+
+test("live vitals use the actor reading and never render study XP", () => {
+  const { board, ui, hit, state, draw } = fixture();
+  const text = vi.spyOn(ui, "text"),
+    openSuit = vi.fn();
+  board.open("character");
+  draw();
+  hit("character-page-1").action?.();
+  ui.hits = [];
+  board.draw(
+    state,
+    { x: 0, y: 0, w: 1280, h: 800 },
+    "Andrea",
+    () => {},
+    false,
+    "",
+    undefined,
+    undefined,
+    {
+      connected: true,
+      health: { health: 73, maxHealth: 125 },
+      location: "On deck",
+      openSuit,
+    },
+  );
+  const labels = text.mock.calls.map((call) => call[0]);
+  expect(labels).toContain("73 / 125");
+  expect(labels).toContain("Suit readings unavailable");
+  expect(labels.join(" ")).not.toMatch(/LEVEL 12|XP|386|480|RESISTANCES/);
+  hit("character-suit").action?.();
+  expect(openSuit).toHaveBeenCalledOnce();
+});
+
+test("idle backpack skips empty focus stops until placing an item", () => {
+  const { board, draw, hit } = fixture();
+  board.open("inventory");
+  draw();
+  expect(hit("slot-bag-4-1").disabled).toBe(true);
+  hit("item-inventory-gun").action?.();
+  draw();
+  expect(hit("slot-bag-4-1").disabled).toBe(false);
+});
+
+test("a sparse locker can be entered even when all matches are offscreen, scrolled and filtered", () => {
+  const { ui, board, draw, state, hit } = fixture();
+  ui.width = 360;
+  ui.height = 640;
+  ui.keyboard = true;
+  state.containers[2].width = 18;
+  state.containers[2].height = 22;
+  const kit = {
+    ...state.items[1],
+    id: "a",
+    definitionId: "medkit",
+    containerId: "crate",
+    x: 11,
+    y: 9,
+  };
+  state.items.push(
+    { ...kit, id: "b", x: 16, y: 9 },
+    { ...kit, id: "c", x: 16, y: 19 },
+    kit,
+  );
+  board.open("crate");
+  draw();
+  expect(ui.hits.some((h) => h.id.startsWith("item-crate-"))).toBe(false);
+  hit("grid-entry-crate").grid!.enter(false);
+  draw();
+  expect(ui.focus).toBe("item-crate-a");
+  hit(ui.focus).grid!.key("ArrowRight");
+  draw();
+  expect(ui.focus).toBe("item-crate-b");
+  hit(ui.focus).grid!.key("ArrowDown");
+  draw();
+  expect(ui.focus).toBe("item-crate-c");
+  expect(hit(ui.focus).rect).toMatchObject({ w: 92, h: 92 });
+  hit(ui.focus).grid!.key("Home");
+  draw();
+  expect(ui.focus).toBe("item-crate-a");
+  board.scroll(-Infinity);
+  draw();
+  hit("filter-crate-Armor").action?.();
+  draw();
+  expect(ui.hits.some((h) => h.grid)).toBe(false);
+});
+
+test("a held item uses real grid positions across panes, rotates, refuses overlap and cancels to source", () => {
+  const { ui, board, draw, state, hit, actions } = fixture();
+  ui.keyboard = true;
+  state.items.push({
+    ...state.items[1],
+    id: "other",
+    containerId: "crate",
+    definitionId: "medkit",
+  });
+  board.open("inventory");
+  board.open("crate");
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  draw();
+  const intent = (code: string) => {
+    expect(hit(ui.focus).grid!.key(code)).toBe(true);
+    draw();
+  };
+  intent("Space");
+  expect(ui.focus).toBe("slot-bag-0-0");
+  intent("Tab");
+  expect(ui.focus).toBe("slot-crate-0-0");
+  hit(ui.focus).action?.();
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  intent("Escape");
+  expect(ui.focus).toBe("item-inventory-gun");
+  expect(ui.holding).toBe(false);
+  intent("Space");
+  intent("Tab");
+  intent("KeyR");
+  intent("ArrowRight");
+  intent("ArrowRight");
+  expect(ui.focus).toBe("slot-crate-2-0");
+  hit(ui.focus).action?.();
+  expect(actions.moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: "gun",
+    containerId: "crate",
+    x: 2,
+    y: 0,
+    rotated: true,
+  });
+});
+
+test("carrying from icons uses physical coordinates and ignores a removed locker", () => {
+  const { ui, board, draw, state, hit, actions } = fixture();
+  ui.keyboard = true;
+  state.items[1].x = 2;
+  state.items[1].y = 1;
+  board.open("inventory");
+  board.open("crate");
+  draw();
+  hit("view-inventory").action?.();
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  hit(ui.focus).grid!.key("Space");
+  draw();
+  expect(ui.focus).toBe("slot-bag-2-1");
+  hit(ui.focus).grid!.key("Tab");
+  draw();
+  const old = hit(ui.focus);
+  state.containers = state.containers.filter((c) => c.id !== "crate");
+  draw();
+  old.action?.();
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  expect(board.isOpen("crate")).toBe(false);
+});
+
+test("keyboard details yield to the second grid without hiding the active item hint", () => {
+  const { ui, board, draw } = fixture();
+  ui.keyboard = true;
+  board.open("inventory");
+  draw();
+  ui.focus = "item-inventory-gun";
+  const text = vi.spyOn(ui, "text");
+  const hasDetails = () =>
+    text.mock.calls.some(([s]) => String(s).includes("FRONTIER"));
+  draw();
+  expect(hasDetails()).toBe(true);
+  board.open("crate");
+  text.mockClear();
+  draw();
+  expect(hasDetails()).toBe(false);
+  expect(text.mock.calls.some(([s]) => String(s).includes("Arrows move"))).toBe(
+    true,
+  );
+});
+
+test("a held item can cycle through all three open grids in stacking order", () => {
+  const { board, ui, state, draw, hit } = fixture();
+  state.containers.push({ ...state.containers[2], id: "second" });
+  ui.keyboard = true;
+  for (const id of ["inventory", "crate", "second"]) board.open(id);
+  draw();
+  hit("grid-entry-inventory").grid!.enter(false);
+  draw();
+  hit(ui.focus).grid!.key("Space");
+  draw();
+  for (const id of ["crate", "second", "bag", "crate"]) {
+    hit(ui.focus).grid!.key("Tab");
+    draw();
+    expect(ui.focus).toBe("slot-" + id + "-0-0");
+  }
+});
+
+test.each([false, true])(
+  "a lost keyboard transfer restores a real focus target in the front pane (empty %s)",
+  (empty) => {
+    const { ui, state, board, hit, actions, draw } = fixture();
+    ui.keyboard = true;
+    ui.width = 1024;
+    ui.height = 720;
+    if (!empty)
+      state.items.push({
+        ...state.items[1],
+        id: "kit",
+        definitionId: "medkit",
+        x: 4,
+        containerId: "crate",
+      });
+    board.open("crate");
+    board.open("inventory");
+    draw();
+    hit("grid-entry-inventory").grid!.enter(false);
+    draw();
+    hit(ui.focus).grid!.key("Space");
+    draw();
+    hit(ui.focus).grid!.key("Tab");
+    draw();
+    hit(ui.focus).action?.();
+    expect(ui.focus).toBe("item-crate-gun");
+    // The response can arrive after the replica already removed the lost item.
+    state.items = state.items.filter((i) => i.id !== "gun");
+    state.revision = "2";
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1024, h: 720 },
+      "Review",
+      () => {},
+      true,
+    );
+    expect(ui.focus).toBe("item-crate-gun");
+    ui.modal = true;
+    draw();
+    expect(ui.focus).toBe("item-crate-gun");
+    ui.modal = false;
+    draw();
+    expect(ui.focus).toBe(empty ? "filter-crate-All" : "item-crate-kit");
+    expect(hit(ui.focus).disabled).toBeFalsy();
+    expect(hit(ui.focus).rect.w).toBeGreaterThan(0);
+    expect(actions.moveItem).toHaveBeenCalledTimes(1);
+  },
+);
+
+test("storage and backpack share smaller desktops in either order and still accept manual placement", () => {
+  for (const order of [
+    ["inventory", "crate"],
+    ["crate", "inventory"],
+  ]) {
+    const { ui, board, hit, draw } = fixture();
+    ui.width = 1024;
+    order.forEach((id) => board.open(id));
+    for (const width of [1024, 390, 948, 830, 1280, 1024]) {
+      ui.width = width;
+      draw();
+      const a = hit("crate-surface").rect;
+      const b = hit("inventory-surface").rect;
+      if (width === 390) {
+        expect(a.w).toBe(374);
+        expect(b.w).toBe(374);
+      } else {
+        expect(a.x).toBeGreaterThanOrEqual(8);
+        expect(a.x + a.w + 14).toBe(b.x);
+        expect(b.x + b.w).toBeLessThanOrEqual(width - 8);
+        expect(Math.min(a.w, b.w)).toBeGreaterThanOrEqual(400);
+      }
+    }
+    const before = hit("crate-surface").rect.x;
+    hit("crate-title").drag?.(35, 0);
+    draw();
+    expect(hit("crate-surface").rect.x).toBe(before + 35);
+    board.toggle("inventory");
+    draw();
+    expect(hit("crate-surface").rect.w).toBe(620);
+  }
+});
+
+test.each([
+  [360, 640],
+  [390, 640],
+  [1024, 720],
+])(
+  "locker equip conflicts leave character tabs and gear actions clear at %i × %i",
+  (width, height) => {
+    const { board, ui, state, hit, actions } = fixture();
+    ui.width = width;
+    ui.height = height;
+    state.containers[2].scopedCargo = true;
+    for (const part of ["body", "boots"])
+      state.items.push({
+        ...state.items[1],
+        id: part,
+        definitionId: "wardrobe-suit-" + part,
+        containerId: "crate",
+        equipmentSlot: "",
+      });
+    const dismiss = vi.fn(),
+      panel = vi.spyOn(ui, "panel");
+    const draw = (error = "") => {
+      ui.hits = [];
+      ui.panels = [];
+      panel.mockClear();
+      board.draw(
+        state,
+        { x: 0, y: 0, w: width, h: height },
+        "Kai",
+        () => {},
+        false,
+        error,
+        dismiss,
+        undefined,
+        { connected: true, location: "Aboard" },
+      );
+    };
+    board.open("character");
+    draw();
+    hit("character-page-2").action?.();
+    draw();
+    hit("gear-type-Outfit").action?.();
+    draw();
+    const first = hit("gear-equip-body").rect;
+    draw("Inventory changed. Check the current items before trying again.");
+    const close = hit("inventory-dismiss-error");
+    const notice = panel.mock.calls.find(
+      ([r]) => r.y + 9 === close.rect.y && r.x + r.w - 37 === close.rect.x,
+    )?.[0];
+    expect(notice).toBeDefined();
+    expect(notice!.y + notice!.h).toBeLessThanOrEqual(height);
+    expect(hit("gear-equip-body").rect).toEqual(first);
+    expect(hit("gear-equip-boots").confirmation).toBeDefined();
+    for (const h of ui.hits.filter(
+      (h) => h.id.startsWith("character-page-") || h.id.startsWith("gear-"),
+    ))
+      expect(h.rect.y + h.rect.h).toBeLessThanOrEqual(notice!.y);
+    close.action?.();
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(actions.equipItem).not.toHaveBeenCalled();
+    draw();
+    expect(ui.hits.some((h) => h.id === "inventory-dismiss-error")).toBe(false);
+  },
+);

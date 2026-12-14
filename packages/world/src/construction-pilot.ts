@@ -1,3 +1,4 @@
+import { SenderError } from "spacetimedb/server";
 import {
   qualifyPilotGeometry,
   PilotGeometryError,
@@ -6,6 +7,8 @@ import {
   type PilotGeometry,
   type PilotPose,
 } from "@sidereal/sim/construction-pilot";
+export type OperationalFlightFailure =
+  "stale-power" | "unpowered" | "flight-not-ready";
 export interface PilotActor {
   id: string;
   ownerId: string;
@@ -61,6 +64,10 @@ export interface PilotRepository {
   hasInputLease(characterId: string): boolean;
   /** Exact active bound definition and powered installed flight computer. */
   hasOperationalFlight(shipId: string): boolean;
+  /** Optional read-only classifier explaining why hasOperationalFlight returned false. */
+  operationalFlightFailure?(
+    shipId: string,
+  ): OperationalFlightFailure | undefined;
   geometry(station: PilotStation): PilotGeometry;
   nearbyActors(
     station: PilotStation,
@@ -86,7 +93,7 @@ const inScope = (a: PilotActor, s: PilotStation) =>
 export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
   db.requireLiveGame();
   if (!args.operationId || args.operationId.length > 160)
-    throw Error("Pilot operation identity required");
+    throw new SenderError("Pilot operation identity required");
   const a = db.actor(),
     s = db.station(args.stationId);
   if (
@@ -96,13 +103,20 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
     !inScope(a, s) ||
     !db.hasCurrentAccess(a, s)
   )
-    throw Error("Current pilot instance/deck permission required");
-  if (
-    !s.operational ||
-    !db.hasOperationalFlight(s.shipId) ||
-    !db.hasInputLease(a.id)
-  )
-    throw Error("Operational flight and current input lease required");
+    throw new SenderError("Current pilot instance/deck permission required");
+  if (!s.operational) throw new SenderError("Pilot station is not operational");
+  if (!db.hasInputLease(a.id))
+    throw new SenderError("Current input lease required");
+  if (!db.hasOperationalFlight(s.shipId)) {
+    const failure = db.operationalFlightFailure?.(s.shipId);
+    if (failure === "stale-power")
+      throw new SenderError(
+        "Ship power state is stale; wait for the next server power tick",
+      );
+    if (failure === "unpowered")
+      throw new SenderError("Ship flight computer is unpowered");
+    throw new SenderError("Operational flight definition required");
+  }
   const seat = db.seat(a.id),
     key = JSON.stringify([db.principalId, args.operationId]),
     requestJson = JSON.stringify({
@@ -113,22 +127,31 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
   const old = db.receipt(key);
   if (old) {
     if (old.requestJson !== requestJson)
-      throw Error("Pilot operation payload conflict");
+      throw new SenderError("Pilot operation payload conflict");
     return old;
   }
   if (s.revision !== args.expectedStationRevision)
-    throw Error("Pilot station revision conflict");
+    throw new SenderError("Pilot station revision conflict");
   if (seat || s.occupantId || !a.standing)
-    throw Error("Unoccupied station and standing actor required");
-  const geometry = db.geometry(s),
+    throw new SenderError("Unoccupied station and standing actor required");
+  let q: ReturnType<typeof qualifyPilotGeometry>;
+  let geometry: PilotGeometry;
+  try {
+    geometry = db.geometry(s);
     q = qualifyPilotGeometry(geometry);
+  } catch (error) {
+    if (error instanceof PilotGeometryError)
+      throw new SenderError(error.message);
+    throw error;
+  }
   if (
     !canApproachPilot(q.frame, a.x, a.y, geometry.pose) ||
     Math.abs(a.height - q.approachHeight) > 0.05
   )
-    throw Error("Move to supported pilot approach");
+    throw new SenderError("Move to supported pilot approach");
   const nearby = db.nearbyActors(s);
-  if (nearby.length > 128) throw Error("Pilot occupancy budget exceeded");
+  if (nearby.length > 128)
+    throw new SenderError("Pilot occupancy budget exceeded");
   if (
     nearby.some(
       (other) =>
@@ -136,7 +159,7 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
         Math.hypot(other.x - seatOf(s)[0], other.y - seatOf(s)[1]) < 0.6,
     )
   )
-    throw Error("Pilot seat space occupied");
+    throw new SenderError("Pilot seat space occupied");
   const revision = s.revision + 1n;
   db.insertSeat({
     characterId: a.id,

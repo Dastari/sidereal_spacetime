@@ -1,3 +1,4 @@
+import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 /**
  * "Publish blueprint" dialog: validation gate, revision bump and, separated below, the
  * signed-in workspace actions (save draft, publish immutable blueprint, spawn a review
@@ -22,6 +23,7 @@ type Doc = ShipPrefabDocumentV1;
 
 export function PublishDialog({
   doc,
+  extensions,
   catalog,
   commit,
   onClose,
@@ -29,6 +31,7 @@ export function PublishDialog({
   onExport,
 }: {
   doc: Doc;
+  extensions?: ShipDraftExtensions;
   catalog: PrefabComponentCatalog;
   commit: (label: string, doc: Doc) => void;
   onClose: () => void;
@@ -55,11 +58,11 @@ export function PublishDialog({
   const build = useMemo(() => {
     if (!adapter?.available || !gate.ok) return null;
     try {
-      return { value: adapter.build(doc), error: "" };
+      return { value: adapter.build(doc, extensions), error: "" };
     } catch (e) {
       return { value: null, error: String(e instanceof Error ? e.message : e) };
     }
-  }, [adapter, doc, gate.ok]);
+  }, [adapter, doc, extensions, gate.ok]);
 
   return (
     <dialog

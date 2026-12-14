@@ -27,6 +27,8 @@
     "./debug-features": "./src/debug-features.ts",
     "./reviewed-native-preview": "./src/environment/reviewed-native-preview.ts",
     "./prefab-ship": "./src/prefab-ship/ship-view.ts",
+    "./orbital-session": "./src/orbital-session.ts",
+    "./orbital-kit": "./src/prefab-ship/orbital-kit.ts",
     "./prefab-ship/orbital-lighting": "./src/prefab-ship/orbital-lighting.ts",
     "./crew/armor-attach": "./src/crew/armor-attach.ts",
     "./prefab-ship/blueprint-svg": "./src/prefab-ship/blueprint-svg.ts",

@@ -2,6 +2,9 @@ import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 export type HudIcon =
+  | "ship"
+  | "heading"
+  | "oxygen"
   | "heart"
   | "shield"
   | "bolt"
@@ -63,6 +66,40 @@ export function drawHudIcon(
     fill ? c.fill() : c.stroke();
   };
   switch (kind) {
+    case "ship":
+      line(
+        [
+          [-10, 8],
+          [-5, 0],
+          [-3, 0],
+          [0, -10],
+          [3, 0],
+          [5, 0],
+          [10, 8],
+          [3, 6],
+          [0, 9],
+          [-3, 6],
+        ],
+        true,
+      );
+      line([
+        [0, -2],
+        [0, 4],
+      ]);
+      break;
+    case "heading":
+      circle(0, 0, 10);
+      line(
+        [
+          [-5, 5],
+          [0, -7],
+          [5, 5],
+          [0, 2],
+        ],
+        true,
+        true,
+      );
+      break;
     case "search":
       circle(-2, -2, 7);
       line([
@@ -73,6 +110,37 @@ export function drawHudIcon(
     case "grid":
       for (const x of [-9, 2])
         for (const y of [-9, 2]) c.strokeRect(x, y, 7, 7);
+      break;
+    case "oxygen":
+      line([
+        [-3, -10],
+        [3, -10],
+      ]);
+      line([
+        [0, -10],
+        [0, -7],
+      ]);
+      line(
+        [
+          [-5, -4],
+          [-2, -7],
+          [2, -7],
+          [5, -4],
+          [5, 8],
+          [3, 10],
+          [-3, 10],
+          [-5, 8],
+        ],
+        true,
+      );
+      line([
+        [-5, 0],
+        [5, 0],
+      ]);
+      line([
+        [-5, 6],
+        [5, 6],
+      ]);
       break;
     case "heart":
       c.beginPath();

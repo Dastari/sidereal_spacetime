@@ -1,12 +1,31 @@
+import { paintedIcon, paintKey, type GearPaint } from "./gear-paint";
+import { drawGlassMedia } from "./glass-media";
+import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
+  drawStackBadge,
+  drawSlotWell,
+  drawOccupiedSlot,
+  drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
+import gearIcons from "./crew-inventory-icons.json";
 import iconCrops from "./inventory-icon-bounds.json";
-import type { EquipmentSlot } from "@sidereal/content/character-components";
 import {
+  characterComponentImageUrl,
+  type EquipmentSlot,
+} from "@sidereal/content/character-components";
+import {
+  crewWardrobeIconUrl,
+  crewWardrobeItem,
+  WARDROBE_DEFINITION_PREFIX,
+} from "@sidereal/content/crew-wardrobe";
+import { drawItemActions, type ItemAction } from "./item-actions";
+import { drawAppearanceIcon } from "./appearance-icons";
+import {
+  INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
@@ -15,19 +34,28 @@ import {
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
 import { inventoryMass } from "@sidereal/sim/inventory";
-import { CanvasUI, palette } from "./toolkit";
+import { CanvasUI, palette, type GridNavigation } from "./toolkit";
+import {
+  drawGridFocus,
+  gridStep,
+  itemNavigation,
+  revealOffset,
+  type FocusCell,
+} from "./inventory-focus";
 import { contains, type Rect } from "./layout";
 import { WindowStack, type FloatingWindow } from "./windows";
 import {
   createCharacterSheet,
   type CharacterCosmetics,
+  type CrewStatus,
 } from "./character-sheet";
-import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
+import { ITEM_RARITY_PALETTES } from "./item-frame";
 import { itemRarity } from "./character-data";
 import {
   drawItemTooltip,
   itemCategory,
   itemDescription,
+  supplyEffect,
   ITEM_CATEGORIES,
   type ItemCategory,
 } from "./item-details";
@@ -35,6 +63,7 @@ import { actionBarRect, drawActionBar } from "./action-bar";
 export interface InventoryItem {
   id: string;
   definitionId: string;
+  quantity?: number;
   containerId: string;
   equipmentSlot: EquipmentSlot | "";
   x: number;
@@ -42,6 +71,8 @@ export interface InventoryItem {
   rotated: boolean;
 }
 export interface InventoryContainer {
+  /** Includes nested cargo grids whose own placement ID is empty. */
+  scopedCargo?: boolean;
   placementId?: string;
   id: string;
   parentItemId: string;
@@ -64,6 +95,7 @@ export interface InventoryState {
   carryLimitKg: number;
 }
 export interface InventoryActions {
+  openSupply?(itemId: string): void;
   claimKit(): void;
   claimArmory?(): void;
   moveItem(input: {
@@ -83,11 +115,17 @@ export interface InventoryActions {
 }
 /** The instance's pinned definition (X-2): two copies of one item may differ by revision. */
 const definition = (item: InventoryItem) => itemDefinitionOf(item);
+function isCarried(state: InventoryState, item: InventoryItem) {
+  return (
+    !!item.equipmentSlot ||
+    state.containers.some((c) => c.id === item.containerId && c.carried)
+  );
+}
+const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
 export const INVENTORY_CELL_SIZE = 48;
 /** Release glide into the landing spot (or back to the origin). */
 const SETTLE_MS = 100;
-const DROP_INVALID = "#ff5a7a";
 export function inventoryPlacement(
   state: InventoryState,
   item: InventoryItem,
@@ -156,63 +194,121 @@ export function iconAngle(
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
 // ratios may share an asset ID, so both caches use the exact image URL.
 const iconBounds: Readonly<Record<string, readonly number[]>> = iconCrops;
-const inventoryIcons = new Map<string, HTMLImageElement>();
+// Image completion belongs to the canvas that requested it. A remounted HUD
+// must not wait for a callback attached to the previous (disposed) canvas.
+const inventoryIcons = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
 export function inventoryIconUrl(d: InventoryDefinition) {
-  return (
-    d.iconUrl ??
-    "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png"
-  );
+  if (d.iconUrl) return d.iconUrl;
+  const wardrobe =
+    d.wardrobeId ||
+    (d.id.startsWith(WARDROBE_DEFINITION_PREFIX) ? d.id : undefined);
+  const part = wardrobe && crewWardrobeItem(wardrobe);
+  if (part) return crewWardrobeIconUrl(part.id);
+  if (d.characterComponentId)
+    return characterComponentImageUrl(d.characterComponentId);
+  return "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png";
 }
-/** Published transparent renders of the actual equipment source; vector fallback while loading. */
-function icon(ui: CanvasUI, d: InventoryDefinition, r: Rect) {
-  if (r.w <= 0 || r.h <= 0) return;
-  const key = inventoryIconUrl(d);
-  let bitmap = inventoryIcons.get(key);
+function requestIcon(ui: CanvasUI, key: string) {
+  let cache = inventoryIcons.get(ui);
+  if (!cache) {
+    cache = new Map();
+    inventoryIcons.set(ui, cache);
+  }
+  let bitmap = cache.get(key);
   if (!bitmap) {
     bitmap = new Image();
     bitmap.decoding = "async";
-    bitmap.onload = () => ui.invalidate();
+    bitmap.onload = bitmap.onerror = () => ui.invalidate();
     bitmap.src = key;
-    inventoryIcons.set(key, bitmap);
+    cache.set(key, bitmap);
+  }
+  return bitmap;
+}
+
+// Different garments can share a legacy icon. Match by definition and
+// preserve any explicitly pinned override from the item presentation source.
+const gearCells: Readonly<Record<string, number>> = gearIcons.cells;
+const garments = new Map<
+  string,
+  { source?: string; bounds: readonly number[] }
+>();
+for (const d of INVENTORY_DEFINITIONS) {
+  if (!Object.hasOwn(gearCells, d.id)) continue;
+  const cell = gearCells[d.id],
+    { columns, size } = gearIcons;
+  const x = (cell % columns) * size,
+    y = Math.floor(cell / columns) * size;
+  garments.set(d.id, { source: d.iconUrl, bounds: [x, y, x + size, y + size] });
+}
+
+/** The shared atlas is baked from the worn meshes. No scene or rig is loaded by the HUD. */
+function icon(
+  ui: CanvasUI,
+  d: InventoryDefinition,
+  r: Rect,
+  paint?: GearPaint,
+) {
+  if (r.w <= 0 || r.h <= 0) return;
+  const garment = garments.get(d.id);
+  const crop =
+    garment && (!d.iconUrl || d.iconUrl === garment.source)
+      ? garment.bounds
+      : undefined;
+  const key = crop ? gearIcons.url : inventoryIconUrl(d);
+  const bitmap = requestIcon(ui, key);
+  if (
+    d.equipSlot &&
+    d.equipSlot !== "hand" &&
+    (!bitmap.complete || !bitmap.naturalWidth)
+  ) {
+    drawAppearanceIcon(ui, r, d.equipSlot);
+    return;
   }
   if (bitmap.complete && bitmap.naturalWidth) {
-    const [sx, sy, ex, ey] = iconBounds[key] ?? [
-      0,
-      0,
-      bitmap.naturalWidth,
-      bitmap.naturalHeight,
-    ];
+    const [sx, sy, ex, ey] = crop ??
+      iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
+    const tint = crop && paintKey(paint);
+    const painted =
+      tint &&
+      paintedIcon(
+        ui,
+        bitmap,
+        requestIcon(ui, gearIcons.maskUrl),
+        sx,
+        sy,
+        gearIcons.size,
+        tint,
+      );
     const sw = ex - sx,
       sh = ey - sy;
     const angle = iconAngle(d, r, sw, sh);
     const cosine = Math.abs(Math.cos(angle)),
       sine = Math.abs(Math.sin(angle));
     const scale =
-      0.88 *
+      (crop ? 0.96 : 0.88) *
       Math.min(
         r.w / (cosine * sw + sine * sh),
         r.h / (sine * sw + cosine * sh),
       );
-    ui.ctx.save();
-    ui.ctx.beginPath();
-    ui.ctx.rect(r.x, r.y, r.w, r.h);
-    ui.ctx.clip();
-    ui.ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-    if (angle) ui.ctx.rotate(angle);
-    ui.ctx.imageSmoothingEnabled = true;
-    ui.ctx.imageSmoothingQuality = "high";
-    ui.ctx.drawImage(
-      bitmap,
-      sx,
-      sy,
-      sw,
-      sh,
-      (-sw * scale) / 2,
-      (-sh * scale) / 2,
-      sw * scale,
-      sh * scale,
+    // Keep rotated legacy icons on the same crop and clipping path as the gear sheet.
+    const w = sw * scale,
+      h = sh * scale;
+    const ctx = ui.ctx;
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+    if (angle) ctx.rotate(angle);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    drawGlassMedia(
+      ui,
+      { x: -w / 2, y: -h / 2, w, h },
+      {
+        image: painted || bitmap,
+        crop: painted ? undefined : { x: sx, y: sy, w: sw, h: sh },
+        alt: d.name,
+      },
     );
-    ui.ctx.restore();
+    ctx.restore();
     return;
   }
   const c = ui.ctx;
@@ -315,8 +411,12 @@ export function createInventoryUI(
   // Hover tooltips stay hidden after a drop until the pointer moves away from where it was
   // released, so the item just placed under the pointer does not pop its details over the grid.
   let tooltipQuiet: { x: number; y: number } | undefined;
-  let context: { itemId: string; x: number; y: number } | undefined;
-  let current: { state: InventoryState; pending: boolean } | undefined;
+  let context:
+    | { itemId: string; trigger: string; keyboard: boolean; revision: string }
+    | undefined;
+  let current:
+    | { state: InventoryState; pending: boolean; status?: CrewStatus }
+    | undefined;
   let targets: {
     window: string;
     container: InventoryContainer;
@@ -332,9 +432,12 @@ export function createInventoryUI(
     { item: InventoryItem; rect: Rect; window: string }
   >();
   let quickBindings: (string | undefined)[] = [];
+  let keyboardDrop: { box: Rect; viewport: Rect; reason?: string } | undefined;
+  let restoreSource: (() => void) | undefined;
   const invalidate = () => ui.invalidate();
   const cancelHeld = () => {
     selected = "";
+    restoreSource = undefined;
     dragging = undefined;
     ui.holding = false;
     invalidate();
@@ -451,6 +554,23 @@ export function createInventoryUI(
   const characterSheet = createCharacterSheet(ui, {
     cosmetics,
     icon,
+    onPageChange: () => {
+      const sheet = stack.windows.find((w) => w.id === "character");
+      if (sheet) sheet.scroll = 0;
+      cancelHeld();
+    },
+    equip: (id, revision) => {
+      if (!current || current.pending || !current.status?.connected) return;
+      if (
+        current.state.revision !== revision ||
+        !current.state.items.some((i) => i.id === id && !i.equipmentSlot)
+      ) {
+        message = "Gear changed. Choose again.";
+        invalidate();
+        return;
+      }
+      actions.equipItem(id);
+    },
     equipment: (slot) => {
       if (!current || current.pending) return;
       const item = current.state.items.find((i) => i.equipmentSlot === slot);
@@ -461,8 +581,37 @@ export function createInventoryUI(
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
     },
   });
+  const paneWidth = (id: string) => (id === "inventory" ? 500 : 620);
+  const moved = new WeakSet<FloatingWindow>();
+  function arrangeStorage() {
+    const windows = stack.windows;
+    const bag = windows.find((w) => w.id === "inventory");
+    const locker = windows.find(
+      (w) => w.id !== "inventory" && w.id !== "character",
+    );
+    // Keep the physical cells at full size. Narrower panes scroll their grid.
+    // A phone retains the floating stack, where only one pane fits.
+    const available = ui.width - 2 * 8 - 14;
+    const paired = windows.length === 2 && bag && locker && available >= 800;
+    const bagWidth = Math.min(
+      paneWidth("inventory"),
+      Math.floor(available / 2),
+    );
+    for (const w of windows) {
+      if (!w.preferredSize) continue;
+      const full = paneWidth(w.id);
+      w.preferredSize.w = paired
+        ? Math.min(full, w === bag ? bagWidth : available - bagWidth)
+        : full;
+    }
+    stack.clamp(ui.width, windowHeight());
+    if (paired && !moved.has(bag) && !moved.has(locker)) {
+      bag.rect.x = ui.width - 8 - bag.rect.w;
+      locker.rect.x = bag.rect.x - 14 - locker.rect.w;
+    }
+  }
   function open(id: string) {
-    const width = id === "inventory" ? 500 : 620;
+    const width = paneWidth(id);
     const existing = stack.windows;
     const first = existing[0]?.rect;
     const right = first ? first.x + first.w + 14 : 18;
@@ -487,7 +636,7 @@ export function createInventoryUI(
         ),
       ),
     });
-    stack.clamp(ui.width, windowHeight());
+    arrangeStorage();
     invalidate();
   }
   function closeWindow(id: string) {
@@ -554,16 +703,22 @@ export function createInventoryUI(
       .reverse()
       .find((h) => contains(h.rect, px, py));
     const d = definition(item);
-    if (overlay?.id.startsWith("quick-slot-"))
+    if (overlay?.id.startsWith("quick-slot-")) {
+      if (!isCarried(state, item))
+        return {
+          rect: overlay.rect,
+          valid: false,
+          reason: QUICK_REQUIRES_CARRY,
+        };
       return {
         rect: overlay.rect,
         valid: true,
         bind: true,
         commit: () => {
-          quickBindings[Number(overlay.id.slice(11))] = item.id;
-          cancelHeld();
+          bindQuick(Number(overlay.id.slice(11)), item);
         },
       };
+    }
     if (overlay?.id.startsWith("tool-")) {
       const n = Number(overlay.id.slice(5));
       return n < 5
@@ -759,17 +914,6 @@ export function createInventoryUI(
   }
   ui.pointerAction = (event) => {
     if (ui.modal || !stack.windows.length) return false;
-    if (
-      context &&
-      !ui.hits.some(
-        (h) =>
-          h.id === "item-menu-surface" && contains(h.rect, event.x, event.y),
-      )
-    ) {
-      context = undefined;
-      invalidate();
-      return true;
-    }
     if (event.button === 2 && selected) {
       cancelHeld();
       return true;
@@ -808,9 +952,16 @@ export function createInventoryUI(
       if (event?.shiftKey) quickTransfer(item);
       else select(item, box, event?.x, event?.y);
     };
-    hit.context = (event) => {
+    hit.actionsOnActivate = true;
+    hit.context = () => {
+      if (!current || current.pending) return;
       cancelHeld();
-      context = { itemId: item.id, x: event.x, y: event.y };
+      context = {
+        itemId: item.id,
+        trigger: hit.id,
+        keyboard: ui.keyboard,
+        revision: current.state.revision,
+      };
       invalidate();
     };
     hit.cancel = () => {
@@ -832,6 +983,7 @@ export function createInventoryUI(
     window: string,
     pending: boolean,
     dim = false,
+    navigation?: GridNavigation,
   ) {
     const d = definition(item);
     if (!d) return;
@@ -841,17 +993,31 @@ export function createInventoryUI(
     // The held (or just released, awaiting the server) item leaves a ghost at its origin.
     else if (item.id === selected || item.id === inFlight?.itemId)
       ui.ctx.globalAlpha = 0.34;
-    drawItemFrame(ui, box, {
+    drawOccupiedSlot(ui, box, {
       rarity: itemRarity(d.id),
       hovered: ui.hover === id,
-      focused: ui.focus === id,
+      focused: ui.focus === id && !ui.keyboard,
       selected: item.id === selected,
     });
-    icon(ui, d, { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 });
+    icon(
+      ui,
+      d,
+      { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 },
+      item.equipmentSlot ? cosmetics?.appearance?.() : undefined,
+    );
+    drawStackBadge(ui, box, item.quantity);
     ui.ctx.restore();
+    if (!dim && ui.keyboard && ui.focus === id && !selected)
+      drawGridFocus(ui, box);
     ui.hits.push({
       id,
-      label: d.name + " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label,
+      grid: !dim && !selected ? navigation : undefined,
+      skipTab: !!selected,
+      label:
+        d.name +
+        (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
+        " · " +
+        ITEM_RARITY_PALETTES[itemRarity(d.id)].label,
       rect: box,
       disabled: pending || dim,
     });
@@ -860,39 +1026,9 @@ export function createInventoryUI(
   function drawHeld(d: InventoryDefinition, box: Rect, alpha: number) {
     ui.ctx.save();
     ui.ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
-    drawItemFrame(ui, box, { rarity: itemRarity(d.id), selected: true });
+    drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id), selected: true });
     icon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
     ui.ctx.restore();
-  }
-  /** Drop-target outline: the footprint (or slot) a release would land in. */
-  function drawLandingOutline(r: Rect, valid: boolean) {
-    const c = ui.ctx,
-      color = valid ? palette.blue : DROP_INVALID;
-    c.save();
-    c.fillStyle = valid ? "rgba(71,223,255,0.13)" : "rgba(255,90,122,0.15)";
-    c.fillRect(r.x, r.y, r.w, r.h);
-    // Corner brackets read as "lands here" even under the held item.
-    c.strokeStyle = valid ? "#e9fdff" : "#ffd3dc";
-    c.lineWidth = 2;
-    const t = Math.min(12, r.w / 3, r.h / 3);
-    c.beginPath();
-    for (const [x, y, sx, sy] of [
-      [r.x, r.y, 1, 1],
-      [r.x + r.w, r.y, -1, 1],
-      [r.x + r.w, r.y + r.h, -1, -1],
-      [r.x, r.y + r.h, 1, -1],
-    ]) {
-      c.moveTo(x + sx * t, y);
-      c.lineTo(x, y);
-      c.lineTo(x, y + sy * t);
-    }
-    c.stroke();
-    c.shadowColor = color;
-    c.shadowBlur = 10;
-    c.strokeStyle = color;
-    c.lineWidth = 2;
-    c.strokeRect(r.x, r.y, r.w, r.h);
-    c.restore();
   }
   function toolbar(
     container: InventoryContainer,
@@ -948,32 +1084,39 @@ export function createInventoryUI(
     const right = compact ? r.x : search.x + search.w + 7;
     const controlY = search.y + (compact ? 35 : 0),
       controlW = compact ? (r.w - 12) / 3 : 0;
-    ui.button(
+    ui.select(
       "rarity-" + window.id,
-      f.rarity === "All"
-        ? "Any rarity"
-        : ITEM_RARITY_PALETTES[f.rarity as keyof typeof ITEM_RARITY_PALETTES]
-            .label,
+      "Rarity",
+      ["All", ...Object.keys(ITEM_RARITY_PALETTES)],
+      f.rarity,
       { x: right, y: controlY, w: compact ? controlW : 92, h: 29 },
-      () => {
-        const grades = ["All", ...Object.keys(ITEM_RARITY_PALETTES)];
-        f.rarity = grades[(grades.indexOf(f.rarity) + 1) % grades.length];
+      (rarity) => {
+        f.rarity = rarity;
         window.scroll = 0;
         invalidate();
       },
+      {
+        format: (rarity) =>
+          rarity === "All"
+            ? "Any rarity"
+            : ITEM_RARITY_PALETTES[rarity as keyof typeof ITEM_RARITY_PALETTES]
+                .label,
+      },
     );
-    ui.button(
+    ui.select(
       "sort-" + window.id,
-      f.sort + " ▾",
+      "Sort by",
+      ["Name", "Rarity", "Type"] as const,
+      f.sort,
       {
         x: right + (compact ? controlW + 6 : 98),
         y: controlY,
         w: compact ? controlW : 82,
         h: 29,
       },
-      () => {
-        const sorts = ["Name", "Rarity", "Type"] as const;
-        f.sort = sorts[(sorts.indexOf(f.sort) + 1) % sorts.length];
+      (sort) => {
+        f.sort = sort;
+        window.scroll = 0;
         invalidate();
       },
       { disabled: f.view === "grid" },
@@ -999,15 +1142,92 @@ export function createInventoryUI(
     state: InventoryState,
     container: InventoryContainer,
     r: Rect,
-    window: string,
+    pane: FloatingWindow,
     pending: boolean,
     viewport: Rect,
     items: InventoryItem[],
     matches: ReadonlySet<string>,
   ) {
     const f = filterFor(container.id);
+    const window = pane.id;
+    const cell = INVENTORY_CELL_SIZE;
+    const limitX = Math.max(0, container.width * cell - r.w);
+    const scrollHeight = limitX ? 34 : 0;
+    const offsetY = r.y - viewport.y + pane.scroll;
+    const slotPrefix = "slot-" + container.id + "-";
+    const itemPrefix = "item-" + window + "-";
+    const revision = state.revision;
+    const held = selected && state.items.find((item) => item.id === selected);
+    const reveal = (box: FocusCell, icons = false) => {
+      if (!stack.windows.includes(pane) || current?.pending) return;
+      stack.focus(window);
+      ui.focus = box.id;
+      if (!icons)
+        f.scrollX = revealOffset(
+          box.x,
+          box.w + 4,
+          viewport.w,
+          f.scrollX,
+          limitX,
+        );
+      pane.scroll = revealOffset(
+        offsetY + (icons ? 0 : scrollHeight) + box.y,
+        box.h + (icons ? 0 : 4),
+        viewport.h,
+        pane.scroll,
+        // An icon-view pickup can jump directly into a much taller physical
+        // grid. Its old scroll limit would strand the anchor out of view.
+        icons
+          ? pane.limit
+          : Math.max(
+              0,
+              offsetY +
+                scrollHeight +
+                container.height * cell +
+                16 -
+                viewport.h,
+            ),
+      );
+      invalidate();
+    };
+    function physical(item: InventoryItem): FocusCell {
+      const d = definition(item)!;
+      return {
+        id: itemPrefix + item.id,
+        x: item.x * cell,
+        y: item.y * cell,
+        ...footprint(d, item.rotated, cell),
+      };
+    }
+    const pickUp = (target: FocusCell) => {
+      const item = items.find((i) => itemPrefix + i.id === target.id);
+      if (
+        !item ||
+        current?.pending ||
+        !matches.has(item.id) ||
+        current?.state.revision !== revision ||
+        !stack.windows.includes(pane)
+      )
+        return;
+      select(item);
+      f.view = "grid";
+      const source = physical(item);
+      restoreSource = () => reveal(source);
+      reveal({ ...source, id: slotPrefix + item.x + "-" + item.y });
+    };
+    // Keep one keyboard entry even if every matching item is offscreen. The
+    // sentinel is never in the pointer surface and is never itself focused.
+    function register(navigation: GridNavigation) {
+      if (pending || (!held && !matches.size)) return;
+      ui.hits.push({
+        id: "grid-entry-" + window,
+        grid: navigation,
+        rect: { x: -1, y: -1, w: 0, h: 0 },
+        label: container.name,
+      });
+    }
     const visibleBottom = viewport.y + viewport.h;
-    if (f.view === "icons") {
+    if (f.view === "icons" && (!held || !ui.keyboard)) {
       const cols = Math.max(2, Math.floor(r.w / 77)),
         cell = (r.w - (cols - 1) * 7) / cols;
       const rank = Object.keys(ITEM_RARITY_PALETTES);
@@ -1025,6 +1245,20 @@ export function createInventoryUI(
                 : 0) || da.name.localeCompare(db.name)
           );
         });
+      const navigation = itemNavigation(
+        ui,
+        () =>
+          visible.map((item, i) => ({
+            id: itemPrefix + item.id,
+            x: (i % cols) * (cell + 7),
+            y: Math.floor(i / cols) * (cell + 7),
+            w: cell,
+            h: cell,
+          })),
+        (target) => reveal(target, true),
+        pickUp,
+      );
+      register(navigation);
       visible.forEach((item, i) => {
         const y = r.y + Math.floor(i / cols) * (cell + 7);
         if (y + cell <= viewport.y || y >= visibleBottom) return;
@@ -1039,6 +1273,8 @@ export function createInventoryUI(
           },
           window,
           pending,
+          false,
+          navigation,
         );
       });
       if (!visible.length) {
@@ -1075,10 +1311,7 @@ export function createInventoryUI(
       return Math.max(cell, Math.ceil(visible.length / cols) * (cell + 7));
     }
     // Keep the physical layout visible, including filtered-out occupied cells.
-    const cell = INVENTORY_CELL_SIZE;
-    const limitX = Math.max(0, container.width * cell - r.w);
     f.scrollX = Math.max(0, Math.min(limitX, f.scrollX));
-    const scrollHeight = limitX ? 34 : 0;
     if (limitX) {
       const pan = (delta: number) => {
         f.scrollX = Math.max(0, Math.min(limitX, f.scrollX + delta));
@@ -1133,6 +1366,87 @@ export function createInventoryUI(
       limitX,
     };
     targets.push(target);
+    const cursor = (x: number, y: number) => {
+      const d = held && definition(held);
+      if (!d) return;
+      message = "";
+      const size = footprint(d, rotated, cell);
+      x = Math.min(x, Math.max(0, container.width - Math.ceil(size.w / cell)));
+      y = Math.min(y, Math.max(0, container.height - Math.ceil(size.h / cell)));
+      reveal({
+        id: slotPrefix + x + "-" + y,
+        x: x * cell,
+        y: y * cell,
+        ...size,
+      });
+    };
+    const navigation: GridNavigation = held
+      ? {
+          hint: "Move ↔↕   ·   Enter/A place   ·   R/X turn   ·   Esc/B cancel",
+          enter: () =>
+            held.containerId === container.id
+              ? cursor(held.x, held.y)
+              : cursor(0, 0),
+          key: (code) => {
+            if (
+              !ui.focus.startsWith(slotPrefix) ||
+              selected !== held.id ||
+              current?.pending
+            )
+              return false;
+            const [x, y] = ui.focus
+              .slice(slotPrefix.length)
+              .split("-")
+              .map(Number);
+            if (code === "Digit9" || code === "Digit0") {
+              const restore = restoreSource;
+              quickSlot(code === "Digit9" ? 0 : 1, state, true);
+              restore?.();
+              return true;
+            }
+            if (code === "Tab") {
+              const other = ui.hits.find(
+                (hit) => hit.grid && hit.grid !== navigation && !hit.disabled,
+              );
+              if (!other?.grid) return false;
+              other.grid.enter(false);
+              return true;
+            }
+            if (code === "Escape") {
+              const restore = restoreSource;
+              cancelHeld();
+              message = "";
+              if (restore) restore();
+              else ui.focus = itemPrefix + held.id;
+              return true;
+            }
+            if (code === "KeyR" || code === "Space") {
+              rotateSelected();
+              cursor(x, y);
+              return true;
+            }
+            if (!code.startsWith("Arrow") && code !== "Home" && code !== "End")
+              return false;
+            const next = gridStep(
+              x,
+              y,
+              container.width,
+              container.height,
+              code,
+            );
+            cursor(next.x, next.y);
+            return true;
+          },
+        }
+      : itemNavigation(
+          ui,
+          () => items.filter((item) => matches.has(item.id)).map(physical),
+          reveal,
+          pickUp,
+        );
+    register(navigation);
+    if (held && ui.keyboard && ui.focus === itemPrefix + held.id)
+      cursor(held.x, held.y);
     // Include partially visible cells on either edge. Keep drop coordinates
     // relative to the entire physical grid when the viewport is scrolled.
     const left = Math.max(0, Math.floor((viewport.x - origin.x) / cell));
@@ -1153,20 +1467,46 @@ export function createInventoryUI(
           w: cell,
           h: cell,
         };
-        drawItemFrame(
+        drawSlotWell(
           ui,
           { x: box.x + 2, y: box.y + 2, w: cell - 4, h: cell - 4 },
-          { rarity: "common", empty: true, disabled: true },
+          !!selected && !pending,
         );
         ui.hits.push({
           id: `slot-${container.id}-${x}-${y}`,
+          grid: held ? navigation : undefined,
+          // Keep pointer geometry for drag targets. Empty cells become
+          // keyboard/controller stops only while placing a held item.
+          disabled: pending || !selected,
           label: `${container.name} column ${x + 1} row ${y + 1}`,
           rect: box,
           action: () => {
             const item = state.items.find((i) => i.id === selected);
-            if (item) place(item, target, x, y);
+            if (
+              item &&
+              item === held &&
+              current?.state === state &&
+              state.revision === revision &&
+              stack.windows.includes(pane)
+            ) {
+              place(item, target, x, y);
+              if (!selected && ui.keyboard) ui.focus = itemPrefix + item.id;
+            }
           },
         });
+        if (held && ui.keyboard && ui.focus === slotPrefix + x + "-" + y) {
+          const d = definition(held);
+          if (d)
+            keyboardDrop = {
+              box: {
+                x: box.x + 2,
+                y: box.y + 2,
+                ...footprint(d, rotated, cell),
+              },
+              viewport,
+              reason: inventoryPlacement(state, held, container, x, y, rotated),
+            };
+        }
       }
     for (const item of items) {
       const d = definition(item);
@@ -1186,6 +1526,7 @@ export function createInventoryUI(
         window,
         pending,
         !matches.has(item.id),
+        navigation,
       );
     }
     return target.rect.h + scrollHeight;
@@ -1369,13 +1710,31 @@ export function createInventoryUI(
         state,
         container,
         { ...r, y },
-        window.id,
+        window,
         pending,
         viewport,
         items,
         matches,
       ) + 8;
     return y - r.y + 8;
+  }
+  function bindQuick(index: number, item: InventoryItem) {
+    const other = 1 - index;
+    if (quickBindings[other] === item.id)
+      quickBindings[other] = quickBindings[index];
+    quickBindings[index] = item.id;
+    cancelHeld();
+  }
+  function quickItem(index: number, state: InventoryState) {
+    const id = quickBindings[index];
+    if (id) return state.items.find((i) => i.id === id && isCarried(state, i));
+    const fallback = index ? "power-cell" : "medkit";
+    return state.items.find(
+      (item) =>
+        item.definitionId === fallback &&
+        item.id !== quickBindings[1 - index] &&
+        isCarried(state, item),
+    );
   }
   function quickSlot(
     index: number,
@@ -1385,13 +1744,29 @@ export function createInventoryUI(
   ) {
     if (pending) return;
     if (assign && selected) {
-      quickBindings[index] = selected;
-      cancelHeld();
+      const item = state.items.find((i) => i.id === selected);
+      if (item && isCarried(state, item)) bindQuick(index, item);
+      else {
+        message = QUICK_REQUIRES_CARRY;
+        cancelHeld();
+      }
+      return;
+    }
+    const item = quickItem(index, state);
+    if (item && actions.openSupply && supplyEffect(item.definitionId)) {
+      actions.openSupply(item.id);
+      return;
+    }
+    if (item?.equipmentSlot) {
+      open("character");
+      ui.focus = "equip-slot-" + item.equipmentSlot;
       return;
     }
     open("inventory");
-    if (quickBindings[index])
-      ui.focus = "item-inventory-" + quickBindings[index];
+    if (item) {
+      activeContainer = item.containerId;
+      ui.focus = "item-inventory-" + item.id;
+    }
   }
   function hotbar(
     state: InventoryState,
@@ -1399,20 +1774,27 @@ export function createInventoryUI(
     assign = false,
     pending = false,
   ) {
-    current = { state, pending };
+    current = { state, pending, status: current?.status };
     const entry = (id: string | undefined) => {
       const item = state.items.find((i) => i.id === id),
         d = item && definition(item);
       return item && d
-        ? { id: item.id, definition: d, equipped: !!item.equipmentSlot }
+        ? {
+            id: item.id,
+            definition: d,
+            equipped: !!item.equipmentSlot,
+            quantity: item.quantity,
+            supply: !!actions.openSupply && !!supplyEffect(item.definitionId),
+          }
         : undefined;
     };
-    ["medkit", "power-cell"].forEach((id, i) => {
-      if (!state.items.some((item) => item.id === quickBindings[i]))
-        quickBindings[i] = state.items.find(
-          (item) => item.definitionId === id,
-        )?.id;
-    });
+    // Refresh defaults only when painting. A stale shortcut must not silently
+    // activate a replacement stack before the player sees its new binding.
+    for (let i = 0; i < 2; i++) {
+      if (quickBindings[i] && !quickItem(i, state))
+        quickBindings[i] = undefined;
+      quickBindings[i] ??= quickItem(i, state)?.id;
+    }
     drawActionBar(ui, r, {
       entries: Array.from({ length: 8 }, (_, n) =>
         entry(state.hotbar.find((h) => h.slot === n)?.itemId),
@@ -1420,6 +1802,7 @@ export function createInventoryUI(
       quick: quickBindings.map(entry),
       pending,
       assign,
+      binding: assign && !!selected,
       icon,
       activate: (n) => {
         if (assign && selected) {
@@ -1454,19 +1837,25 @@ export function createInventoryUI(
   }
   function drawContext(state: InventoryState, pending: boolean) {
     if (!context) return;
-    const item = state.items.find((i) => i.id === context!.itemId),
+    const opened = context;
+    const item = state.items.find((i) => i.id === opened.itemId),
       d = item && definition(item);
-    if (!item || !d) {
+    const trigger = ui.hits.find((h) => h.id === opened.trigger);
+    if (!item || !d || !trigger || opened.revision !== state.revision) {
       context = undefined;
+      ui.releaseActionMenu();
       return;
     }
     const child = state.containers.find((c) => c.parentItemId === item.id);
-    const entries: {
-      id: string;
-      label: string;
-      action: () => void;
-      disabled?: boolean;
-    }[] = [];
+    const entries: ItemAction[] = [];
+    const effect = supplyEffect(item.definitionId);
+    if (effect && actions.openSupply && isCarried(state, item) && !child)
+      entries.push({
+        id: "use-supply",
+        label:
+          effect.kind === "heal_self" ? "Use medkit…" : "Recharge equipment…",
+        action: () => actions.openSupply?.(item.id),
+      });
     if (d.equipSlot)
       entries.push(
         item.equipmentSlot
@@ -1511,47 +1900,30 @@ export function createInventoryUI(
       entries.push({
         id: "drop-item",
         label: "Drop on ground",
+        danger: true,
         action: () => {
           actions.dropItem!(item.id);
           cancelHeld();
         },
       });
-    const r = {
-      x: Math.max(8, Math.min(context.x, ui.width - 226)),
-      y: Math.max(8, Math.min(context.y, ui.height - entries.length * 34 - 48)),
-      w: 218,
-      h: entries.length * 34 + 36,
-    };
-    ui.panel(r, true);
-    ui.hits.push({
-      id: "item-menu-surface",
-      label: "Item actions",
-      rect: r,
-      disabled: true,
+    drawItemActions(ui, {
+      anchor: trigger.rect,
+      item: d,
+      icon,
+      entries,
+      pending,
+      quantity: item.quantity,
+      rotated: item.rotated,
+      equipped: !!item.equipmentSlot,
+      source:
+        state.containers.find((c) => c.id === item.containerId)?.name ??
+        "Inventory",
+      close: () => {
+        context = undefined;
+        ui.focus = opened.trigger;
+        ui.keyboard = opened.keyboard;
+      },
     });
-    ui.text(
-      d.name,
-      r.x + 10,
-      r.y + 9,
-      13,
-      ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
-      r.w - 20,
-    );
-    entries.forEach((entry, i) =>
-      ui.button(
-        entry.id,
-        entry.label,
-        { x: r.x + 7, y: r.y + 29 + i * 34, w: r.w - 14, h: 29 },
-        () => {
-          context = undefined;
-          entry.action();
-          invalidate();
-        },
-        { disabled: pending || entry.disabled },
-      ),
-    );
-    // Mark the actual menu bounds, while retaining stable action IDs for keyboard/review.
-    for (const hit of ui.hits.slice(-entries.length)) hit.context = () => {};
   }
   function draw(
     state: InventoryState,
@@ -1561,8 +1933,11 @@ export function createInventoryUI(
     pending = false,
     error = "",
     dismissError: () => void = () => {},
+    openOperations?: () => void,
+    status?: CrewStatus,
   ) {
-    current = { state, pending };
+    current = { state, pending, status };
+    keyboardDrop = undefined;
     targets = [];
     panes = [];
     itemHits = new Map();
@@ -1583,7 +1958,8 @@ export function createInventoryUI(
         !state.containers.some((c) => c.id === window.id)
       )
         closeWindow(window.id);
-    stack.clamp(ui.width, windowHeight());
+    arrangeStorage();
+    let sheetNotice: Rect | undefined;
     for (const window of [...stack.windows]) {
       const r = window.rect,
         firstHit = ui.hits.length;
@@ -1599,13 +1975,42 @@ export function createInventoryUI(
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
+          moved.add(window);
           stack.move(window.id, dx, dy, ui.width, windowHeight());
           invalidate();
         },
         () => closeWindow(window.id),
       );
+      if (window.id === "inventory" && openOperations) {
+        const width = r.w >= 300 ? 111 : 88;
+        drawServiceAction(
+          ui,
+          "inventory-operations",
+          "Inventory operations",
+          { x: r.x + r.w - width - 46, y: r.y + 8, w: width, h: 27 },
+          () => {
+            cancelHeld();
+            openOperations();
+          },
+          {
+            compactLabel: r.w >= 280 ? "Operations" : "Manage",
+            disabled: pending,
+          },
+        );
+      }
       const viewport = { x: r.x + 16, y: r.y + 58, w: r.w - 40, h: r.h - 76 },
         start = ui.hits.length;
+      // Dock the alert below the active sheet. Reserving its height before
+      // pagination keeps the tabs and visible Take & equip targets in place.
+      if (
+        (message || error) &&
+        window.id === "character" &&
+        stack.windows.at(-1) === window
+      ) {
+        const h = 76;
+        viewport.h -= h + 8;
+        sheetNotice = { ...viewport, y: viewport.y + viewport.h + 8, h };
+      }
       ui.ctx.save();
       ui.ctx.beginPath();
       ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
@@ -1613,19 +2018,48 @@ export function createInventoryUI(
       const content = { ...viewport, y: viewport.y - window.scroll };
       const height =
         window.id === "character"
-          ? characterSheet.draw(state, content, name, pending, viewport)
+          ? characterSheet.draw(state, content, name, pending, viewport, status)
           : storage(state, window, content, pending, viewport);
       window.limit = Math.max(0, height - viewport.h);
       window.scroll = Math.min(window.scroll, window.limit);
       ui.ctx.restore();
       ui.hits = ui.hits.flatMap((hit, i) => {
-        if (i < start) return [hit];
+        if (i < start || (hit.grid && hit.rect.w === 0)) return [hit];
         const x = Math.max(hit.rect.x, viewport.x),
           y = Math.max(hit.rect.y, viewport.y),
           w = Math.min(hit.rect.x + hit.rect.w, viewport.x + viewport.w) - x,
           h = Math.min(hit.rect.y + hit.rect.h, viewport.y + viewport.h) - y;
         return w > 0 && h > 0 ? [{ ...hit, rect: { x, y, w, h } }] : [];
       });
+      // A keyboard drop targets the eventual item in the destination. A
+      // competing transfer can remove it from our view altogether. Leave
+      // pending moves, held items, background panes and modal focus alone.
+      const prefix = "item-" + window.id + "-";
+      if (
+        ui.keyboard &&
+        !pending &&
+        !selected &&
+        !context &&
+        !ui.modal &&
+        stack.windows.at(-1) === window &&
+        window.id !== "character" &&
+        ui.focus.startsWith(prefix) &&
+        !state.items.some((item) => prefix + item.id === ui.focus)
+      ) {
+        const visible = ui.hits.slice(start).filter((hit) => !hit.disabled);
+        const item = visible.find((hit) => hit.grid && hit.rect.w > 0);
+        const grid = visible.find((hit) => hit.grid)?.grid;
+        if (item) ui.focus = item.id;
+        else if (grid)
+          grid.enter(false); // Reveal the first offscreen item.
+        else {
+          // Empty or entirely filtered. Return to a safe, non-mutating
+          // control in this pane, even when its toolbar was scrolled away.
+          window.scroll = 0;
+          ui.focus = "filter-" + window.id + "-All";
+        }
+        invalidate();
+      }
       for (const target of targets.filter((t) => t.window === window.id))
         target.visible = {
           ...target.rect,
@@ -1705,7 +2139,9 @@ export function createInventoryUI(
       invalidate();
       ui.fluid = true;
     }
-    if (selected) {
+    if (selected && ui.keyboard && !dragging) {
+      drawKeyboardPlacement(state);
+    } else if (selected) {
       const item = state.items.find((i) => i.id === selected),
         d = item && definition(item),
         p = ui.pointerPosition();
@@ -1714,8 +2150,8 @@ export function createInventoryUI(
         // outline shows where a release would put it (cyan valid, red refused).
         const box = heldBox(d, p.x, p.y),
           target = landing(item, p.x, p.y);
-        if (target.rect) drawLandingOutline(target.rect, target.valid);
         drawHeld(d, box, 0.9);
+        if (target.rect) drawPlacementTarget(ui, target.rect, target.valid);
         const note = target.valid
           ? target.label
           : target.rect
@@ -1737,45 +2173,98 @@ export function createInventoryUI(
         ),
         entry = hit && itemHits.get(hit.id),
         d = entry && definition(entry.item);
-      if (d && entry && hit)
-        drawItemTooltip(ui, d, hit.rect, icon, weaponDefinitionOf(entry.item));
+      if (d && entry && hit) {
+        const active =
+          ui.keyboard &&
+          hit.grid &&
+          stack.windows.find((w) => w.id === entry.window);
+        if (active && hit.grid) drawFocusHint(hit.label, hit.grid.hint);
+        // The space beside a locker may be the player's destination grid.
+        // Keep both panes visible and leave full details to the item menu.
+        if (
+          !active ||
+          (stack.windows.length === 1 &&
+            (active.rect.x >= 384 ||
+              ui.width - active.rect.x - active.rect.w >= 384))
+        )
+          drawItemTooltip(
+            ui,
+            d,
+            active
+              ? { ...hit.rect, x: active.rect.x, w: active.rect.w }
+              : hit.rect,
+            icon,
+            weaponDefinitionOf(entry.item),
+            !!hit.actionsOnActivate,
+          );
+      }
     }
     drawContext(state, pending);
-    if (message || error) {
-      const r = {
-        x: Math.max(12, (ui.width - 490) / 2),
-        y: 66,
-        w: Math.min(490, ui.width - 24),
-        h: 58,
-      };
-      ui.panel(r, true);
-      ui.text(
-        error ? "Action could not complete" : "Item placement",
-        r.x + 12,
-        r.y + 7,
-        16,
-        palette.red,
-        r.w - 55,
-      );
-      ui.text(
-        error || message,
-        r.x + 12,
-        r.y + 31,
-        12,
-        palette.muted,
-        r.w - 55,
-      );
-      ui.button(
+    if (message || error)
+      drawNotice(
+        ui,
         "inventory-dismiss-error",
-        "×",
-        { x: r.x + r.w - 36, y: r.y + 9, w: 26, h: 26 },
+        sheetNotice ?? {
+          x: Math.max(12, (ui.width - 490) / 2),
+          y: 66,
+          w: Math.min(490, ui.width - 24),
+          h: 76,
+        },
+        error ? "Action could not complete" : "Item placement",
+        error || message,
+        error ? "danger" : "warning",
         () => {
           message = "";
           dismissError();
           invalidate();
         },
       );
-    }
+  }
+  function drawFocusHint(title: string, hint: string, problem?: string) {
+    const w = Math.min(432, ui.width - 16);
+    const x = (ui.width - w) / 2;
+    ui.panel({ x, y: 6, w, h: 50 }, true);
+    ui.text(
+      problem || title,
+      x + 14,
+      13,
+      15,
+      problem ? palette.red : palette.text,
+      w - 28,
+    );
+    // Leave room for the cancel shortcut at phone widths.
+    const compact = w < 340;
+    ui.text(
+      compact ? hint.replaceAll("   ·   ", "  ") : hint,
+      x + 14,
+      33,
+      compact ? 12 : w >= 360 ? 14 : 13,
+      palette.blue,
+      w - 28,
+    );
+  }
+  function drawKeyboardPlacement(state: InventoryState) {
+    const item = state.items.find((i) => i.id === selected);
+    const d = item && definition(item);
+    if (!d || !keyboardDrop) return;
+    const { box, viewport, reason } = keyboardDrop;
+    const c = ui.ctx;
+    c.save();
+    c.beginPath();
+    c.rect(viewport.x, viewport.y, viewport.w, viewport.h);
+    c.clip();
+    drawHeld(d, box, reason ? 0.56 : 0.92);
+    drawPlacementTarget(ui, box, !reason);
+    c.restore();
+    const size = rotated
+      ? d.height + " × " + d.width
+      : d.width + " × " + d.height;
+    const switchHint = targets.length > 1 ? "   ·   Tab / LB switch" : "";
+    drawFocusHint(
+      d.name + "   ·   " + size + switchHint,
+      ui.gridHint() ?? "",
+      reason,
+    );
   }
   return {
     draw,
@@ -1797,6 +2286,7 @@ export function createInventoryUI(
       id ? stack.windows.some((w) => w.id === id) : stack.windows.length > 0,
     close: () => {
       if (context) {
+        ui.releaseActionMenu();
         context = undefined;
         invalidate();
         return;

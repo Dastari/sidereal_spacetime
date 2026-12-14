@@ -20,14 +20,19 @@ import { SHIP_OPERATOR } from "./ship-operator";
 import { onboardNewCharacter } from "./ship-policy";
 import { ensureCanonicalSystem } from "./shared-world";
 import { assignPrefabShip, prefabShipSpawner } from "./ship-assign";
-import { stockShipCargo } from "./ship-cargo-operator";
+import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import {
+  equipScopedCargoItem,
   legacyInventorySnapshot,
   moveScopedCargo,
   reachableCargoContainers,
   reachableCargoItems,
+  reachableCargoSlotPolicies,
 } from "./scoped-inventory-authority";
+import { equipItem } from "./inventory";
 import {
+  moveCargoContainer,
+  ownShipCargoContainers,
   placeCargoContainer,
   transferBetweenContainers,
 } from "./cargo-containers";
@@ -55,6 +60,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -584,4 +590,837 @@ it("projects placed cargo containers into ship-local coordinates with prefabOrig
       operationId: "transfer-out-of-reach",
     }),
   ).toThrow(/reach|deck|access/i);
+});
+
+it("atomically equips all four EVA items from Wren's locker (including backpack swap with contents & liquid reservoir) without ground spills, preserves idempotency, rejects impossible swaps, and keeps personal equip intact", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  // Wren r8/r9 ships with an EVA suit locker stocked at its wall-locker socket.
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const locker = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.shipId === shipId && c.name === "EVA suit locker",
+  );
+  expect(locker).toBeDefined();
+  const lockerScope = f.db.inventoryContainerScope.containerId.find(locker.id);
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: lockerScope.accessX,
+    localY: lockerScope.accessY,
+  });
+
+  // Record starter field-pack, its contents, and its nested fuel reservoir before swapping.
+  const oldPack = s.item("field-pack");
+  const oldPackGrid = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === oldPack.id,
+  );
+  const starterContentIds = f.db.inventoryItem.rows
+    .filter((i: Row) => i.containerId === oldPackGrid.id)
+    .map((i: Row) => i.id as string)
+    .sort();
+  expect(starterContentIds.length).toBeGreaterThanOrEqual(6);
+  const canister = s.item("resource-canister");
+  const reservoir = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === canister.id,
+  );
+  expect(reservoir.amountLitres).toBe(2);
+
+  const lockerItems = reachableCargoItems(f.ctx).filter(
+    (i) => i.containerId === locker.id,
+  );
+  const evaPack = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-pack",
+  )!;
+  const evaBody = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-body",
+  )!;
+  const evaHelmet = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-helmet",
+  )!;
+  const evaBoots = lockerItems.find(
+    (i) => i.definitionId === "wardrobe-suit-boots",
+  )!;
+  expect([evaPack, evaBody, evaHelmet, evaBoots].every(Boolean)).toBe(true);
+
+  const evaPackGrid = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.parentItemId === evaPack.id,
+  );
+  expect(evaPackGrid).toBeDefined();
+
+  // 1. Atomic backpack swap: equip wardrobe-suit-pack directly from locker.
+  // Must transfer all starter contents + fuel reservoir into evaPackGrid, place emptied oldPack + oldPackGrid
+  // cleanly into the locker, and create ZERO ground drops!
+  const packEquipReq = {
+    operationId: "equip-eva-pack-atomic",
+    itemId: evaPack.id,
+    expectedItemRevision: s.itemRevision(evaPack.id),
+    sourceContainerId: locker.id,
+    expectedSourceRevision: s.revision(locker.id),
+    expectedCharacterRevision: s.characterRevision(),
+  };
+  equipScopedCargoItem(f.ctx, packEquipReq);
+
+  expect(
+    f.db.storageBinding.rows.filter((b: Row) =>
+      b.placementId.startsWith("ground:"),
+    ),
+  ).toHaveLength(0);
+  expect(f.db.inventoryItem.id.find(evaPack.id)).toMatchObject({
+    id: evaPack.id,
+    characterId: s.characterId,
+    containerId: "",
+    equipmentSlot: "back",
+  });
+  expect(f.db.inventoryContainer.id.find(evaPackGrid.id)).toMatchObject({
+    id: evaPackGrid.id,
+    characterId: s.characterId,
+    parentItemId: evaPack.id,
+  });
+  expect(
+    f.db.inventoryItem.rows
+      .filter((i: Row) => i.containerId === evaPackGrid.id)
+      .map((i: Row) => i.id as string)
+      .sort(),
+  ).toEqual(starterContentIds);
+  expect(f.db.inventoryContainer.id.find(reservoir.id)).toMatchObject({
+    id: reservoir.id,
+    characterId: s.characterId,
+    amountLitres: 2,
+    capacityLitres: 5,
+  });
+  // Old field-pack + its emptied grid moved cleanly into the locker (visible in reachable cargo, absent from personal inventory).
+  expect(f.db.inventoryItem.id.find(oldPack.id)).toMatchObject({
+    id: oldPack.id,
+    characterId: "",
+    containerId: locker.id,
+    equipmentSlot: "",
+  });
+  expect(
+    f.db.inventoryItem.rows.filter(
+      (i: Row) => i.containerId === oldPackGrid.id,
+    ),
+  ).toHaveLength(0);
+  expect(reachableCargoItems(f.ctx).map((i) => i.id)).toContain(oldPack.id);
+  expect(
+    legacyInventorySnapshot(f.ctx, s.characterId).items.map((i) => i.id),
+  ).not.toContain(oldPack.id);
+
+  // 2. Idempotent exact replay writes nothing; changed payload rejects replay-conflict.
+  const revAfterPack = s.characterRevision();
+  equipScopedCargoItem(f.ctx, packEquipReq);
+  expect(s.characterRevision()).toBe(revAfterPack);
+  expect(() =>
+    equipScopedCargoItem(f.ctx, { ...packEquipReq, itemId: evaHelmet.id }),
+  ).toThrow("replay-conflict");
+
+  // 3. Equip remaining 3 EVA wearables (body, helmet, boots) directly from locker.
+  for (const [opId, item, slot] of [
+    ["equip-eva-body", evaBody, "uniform"],
+    ["equip-eva-helmet", evaHelmet, "helmet"],
+    ["equip-eva-boots", evaBoots, "boots"],
+  ] as const) {
+    equipScopedCargoItem(f.ctx, {
+      operationId: opId,
+      itemId: item.id,
+      expectedItemRevision: s.itemRevision(item.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: s.revision(locker.id),
+      expectedCharacterRevision: s.characterRevision(),
+    });
+    expect(f.db.inventoryItem.id.find(item.id)).toMatchObject({
+      characterId: s.characterId,
+      containerId: "",
+      equipmentSlot: slot,
+    });
+  }
+
+  // 4. Impossible swap (shrink oldPackGrid to 1x1 so carried items cannot fit back) rejects atomically
+  // with ZERO state changes, ZERO ground drops, and unchanged revisions.
+  f.db.inventoryContainer.id.update({
+    ...f.db.inventoryContainer.id.find(oldPackGrid.id),
+    width: 1,
+    height: 1,
+  });
+  const charRevBeforeFail = s.characterRevision();
+  const lockerRevBeforeFail = s.revision(locker.id);
+  expect(() =>
+    equipScopedCargoItem(f.ctx, {
+      operationId: "equip-impossible-back-swap",
+      itemId: oldPack.id,
+      expectedItemRevision: s.itemRevision(oldPack.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: lockerRevBeforeFail,
+      expectedCharacterRevision: charRevBeforeFail,
+    }),
+  ).toThrow("inventory-invalid");
+  expect(s.characterRevision()).toBe(charRevBeforeFail);
+  expect(s.revision(locker.id)).toBe(lockerRevBeforeFail);
+  expect(f.db.inventoryItem.id.find(evaPack.id).equipmentSlot).toBe("back");
+  expect(f.db.inventoryItem.id.find(oldPack.id).containerId).toBe(locker.id);
+  expect(
+    f.db.storageBinding.rows.filter((b: Row) =>
+      b.placementId.startsWith("ground:"),
+    ),
+  ).toHaveLength(0);
+
+  // 5. Out-of-reach rejects atomically.
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: 0,
+    localY: -5,
+  });
+  expect(() =>
+    equipScopedCargoItem(f.ctx, {
+      operationId: "equip-out-of-reach",
+      itemId: oldPack.id,
+      expectedItemRevision: s.itemRevision(oldPack.id),
+      sourceContainerId: locker.id,
+      expectedSourceRevision: s.revision(locker.id),
+      expectedCharacterRevision: s.characterRevision(),
+    }),
+  ).toThrow(/out-of-reach|unsupported-pose|line-of-sight/);
+
+  // 6. Existing personal equipInventoryItem continues working cleanly on carried items inside the new evaPackGrid.
+  const pistol = s.item("compact-pistol");
+  expect(pistol.containerId).toBe(evaPackGrid.id);
+  equipItem(f.ctx, {
+    itemId: pistol.id,
+    expectedRevision: s.characterRevision(),
+    operationId: "personal-equip-pistol-after-swap",
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    characterId: s.characterId,
+    containerId: "",
+    equipmentSlot: "hand",
+  });
+});
+
+it("keeps placed cargo crate revisions strictly monotonic across interleaved scoped and Cargo Manager mutations and heals pre-existing drift without regression", async () => {
+  const s = await ownerAtCrate(),
+    { f } = s;
+  const shipId = f.db.character.id.find(s.characterId).shipId as string;
+  const deck = f.db.constructionDeck.rows.find(
+    (d: Row) => d.instanceId === shipId,
+  );
+  const binding = shipPrefabBinding(f.db as never, shipId)!;
+  const hold =
+    binding.doc.rooms.find((r) => r.id === "hold") ?? binding.doc.rooms[0]!;
+
+  // Place a small crate on deck-0 so both shipCargoContainer and inventoryContainerScope exist.
+  let placedId = "";
+  let placedCell: [number, number] | undefined;
+  for (
+    let gx = Math.floor(hold.rect[0]);
+    gx < Math.ceil(hold.rect[2]) && !placedId;
+    gx++
+  ) {
+    for (
+      let gy = Math.floor(hold.rect[1]);
+      gy < Math.ceil(hold.rect[3]) && !placedId;
+      gy++
+    ) {
+      const ship = f.db.ship.id.find(shipId);
+      try {
+        placeCargoContainer(f.ctx, {
+          shipId,
+          deckId: deck.id,
+          sizeClass: "cargo-crate-small",
+          x: gx,
+          y: gy,
+          quarterTurns: 0,
+          label: "Sync Crate",
+          expectedRevision: ship.revision,
+          operationId: `place-sync-${gx}-${gy}`,
+        });
+        placedId = f.db.shipCargoContainer.rows[0].id;
+        placedCell = [gx, gy];
+      } catch {
+        // try next cell
+      }
+    }
+  }
+  expect(placedId).toBeTruthy();
+  const [gx, gy] = placedCell!;
+
+  const moveActorToCrate = () => {
+    const scopeNow = f.db.inventoryContainerScope.containerId.find(placedId);
+    f.db.character.id.update({
+      ...f.db.character.id.find(s.characterId),
+      localX: scopeNow.accessX,
+      localY: scopeNow.accessY,
+    });
+  };
+  moveActorToCrate();
+
+  const assertUnifiedRevision = (expected: bigint) => {
+    expect(f.db.shipCargoContainer.id.find(placedId).revision).toBe(expected);
+    expect(
+      f.db.inventoryContainerScope.containerId.find(placedId).revision,
+    ).toBe(expected);
+    expect(
+      ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+    ).toBe(expected);
+    expect(
+      reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+    ).toBe(expected);
+  };
+  assertUnifiedRevision(1n);
+
+  // 1. Interleaved scoped move (rotated 2x1 compact-pistol -> 1x2) advances BOTH rows 1n -> 2n.
+  const pistol = s.item("compact-pistol");
+  moveScopedCargo(f.ctx, {
+    operationId: "interleave-scoped-store-rotated",
+    itemId: pistol.id,
+    expectedItemRevision: s.itemRevision(pistol.id),
+    sourceContainerId: pistol.containerId,
+    expectedSourceRevision: s.revision(pistol.containerId),
+    destinationContainerId: placedId,
+    expectedDestinationRevision: 1n,
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: true,
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    containerId: placedId,
+    x: 0,
+    y: 0,
+    rotated: true,
+  });
+  assertUnifiedRevision(2n);
+
+  // 2. Stale Cargo Manager operations using pre-scoped revision 1n are REFUSED with zero writes.
+  const medkit = s.item("medkit");
+  expect(() =>
+    transferBetweenContainers(f.ctx, {
+      itemId: medkit.id,
+      sourceContainerId: medkit.containerId,
+      destinationContainerId: placedId,
+      quantity: 1,
+      x: 2,
+      y: 0,
+      rotated: false,
+      expectedSourceRevision: s.revision(medkit.containerId),
+      expectedDestinationRevision: 1n,
+      operationId: "stale-cargo-transfer-1",
+    }),
+  ).toThrow("Destination container revision conflict");
+  expect(() =>
+    moveCargoContainer(f.ctx, {
+      containerId: placedId,
+      deckId: deck.id,
+      x: gx,
+      y: gy,
+      quarterTurns: 1,
+      expectedRevision: 1n,
+      operationId: "stale-cargo-move-1",
+    }),
+  ).toThrow("Cargo container revision conflict");
+  assertUnifiedRevision(2n);
+
+  // 3. Valid Cargo Manager transfer at 2n advances BOTH rows 2n -> 3n.
+  transferBetweenContainers(f.ctx, {
+    itemId: medkit.id,
+    sourceContainerId: medkit.containerId,
+    destinationContainerId: placedId,
+    quantity: 1,
+    x: 2,
+    y: 0,
+    rotated: false,
+    expectedSourceRevision: s.revision(medkit.containerId),
+    expectedDestinationRevision: 2n,
+    operationId: "interleave-cargo-transfer-2",
+  });
+  assertUnifiedRevision(3n);
+
+  // 4. Stale scoped transfer using revision 2n is REFUSED; valid equipScopedCargoItem at 3n advances BOTH 3n -> 4n.
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "stale-scoped-retrieve-2",
+      itemId: pistol.id,
+      expectedItemRevision: s.itemRevision(pistol.id),
+      sourceContainerId: placedId,
+      expectedSourceRevision: 2n,
+      destinationContainerId: s.item("medkit")
+        ? f.db.inventoryContainer.by_character.filter(s.characterId)[0].id
+        : placedId,
+      expectedDestinationRevision: s.revision(
+        f.db.inventoryContainer.by_character.filter(s.characterId)[0].id,
+      ),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 0,
+      rotated: false,
+    }),
+  ).toThrow("revision-conflict");
+  equipScopedCargoItem(f.ctx, {
+    operationId: "interleave-scoped-equip-3",
+    itemId: pistol.id,
+    expectedItemRevision: s.itemRevision(pistol.id),
+    sourceContainerId: placedId,
+    expectedSourceRevision: 3n,
+    expectedCharacterRevision: s.characterRevision(),
+  });
+  expect(f.db.inventoryItem.id.find(pistol.id)).toMatchObject({
+    equipmentSlot: "hand",
+    characterId: s.characterId,
+  });
+  assertUnifiedRevision(4n);
+
+  // 5. Valid moveCargoContainer rotating crate in-place at 4n advances BOTH rows 4n -> 5n.
+  moveCargoContainer(f.ctx, {
+    containerId: placedId,
+    deckId: deck.id,
+    x: gx,
+    y: gy,
+    quarterTurns: 1,
+    expectedRevision: 4n,
+    operationId: "interleave-cargo-rotate-4",
+  });
+  moveActorToCrate();
+  assertUnifiedRevision(5n);
+
+  // 6. Pre-existing drift direction A (scope 9n > cargo 5n): views unify to 9n, stale 5n refused,
+  //    and Cargo Manager transfer heals BOTH to 10n (never regressing scope to 6n!).
+  f.db.inventoryContainerScope.containerId.update({
+    ...f.db.inventoryContainerScope.containerId.find(placedId),
+    revision: 9n,
+  });
+  expect(
+    ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(9n);
+  expect(
+    reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(9n);
+  expect(() =>
+    transferBetweenContainers(f.ctx, {
+      itemId: medkit.id,
+      sourceContainerId: placedId,
+      destinationContainerId: f.db.inventoryContainer.by_character.filter(
+        s.characterId,
+      )[0].id,
+      quantity: 1,
+      x: -1,
+      y: -1,
+      rotated: false,
+      expectedSourceRevision: 5n,
+      expectedDestinationRevision: s.revision(
+        f.db.inventoryContainer.by_character.filter(s.characterId)[0].id,
+      ),
+      operationId: "drift-a-stale-cargo-5",
+    }),
+  ).toThrow("Source container revision conflict");
+  expect(() =>
+    moveCargoContainer(f.ctx, {
+      containerId: placedId,
+      deckId: deck.id,
+      x: gx,
+      y: gy,
+      quarterTurns: 2,
+      expectedRevision: 5n,
+      operationId: "drift-a-stale-move-5",
+    }),
+  ).toThrow("Cargo container revision conflict");
+  const pocketsId = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.characterId === s.characterId && c.carried && !c.parentItemId,
+  ).id as string;
+  transferBetweenContainers(f.ctx, {
+    itemId: medkit.id,
+    sourceContainerId: placedId,
+    destinationContainerId: pocketsId,
+    quantity: 1,
+    x: -1,
+    y: -1,
+    rotated: false,
+    expectedSourceRevision: 9n,
+    expectedDestinationRevision: s.revision(pocketsId),
+    operationId: "drift-a-heal-cargo-9",
+  });
+  assertUnifiedRevision(10n);
+
+  // 7. Pre-existing drift direction B (cargo 14n > scope 10n): views unify to 14n, stale 10n refused,
+  //    and moveScopedCargo heals BOTH to 15n (never regressing cargo to 11n!).
+  f.db.shipCargoContainer.id.update({
+    ...f.db.shipCargoContainer.id.find(placedId),
+    revision: 14n,
+  });
+  expect(
+    ownShipCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(14n);
+  expect(
+    reachableCargoContainers(f.ctx).find((c) => c.id === placedId)?.revision,
+  ).toBe(14n);
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "drift-b-stale-scoped-10",
+      itemId: medkit.id,
+      expectedItemRevision: s.itemRevision(medkit.id),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: placedId,
+      expectedDestinationRevision: 10n,
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 0,
+      rotated: false,
+    }),
+  ).toThrow("revision-conflict");
+  moveScopedCargo(f.ctx, {
+    operationId: "drift-b-heal-scoped-14",
+    itemId: medkit.id,
+    expectedItemRevision: s.itemRevision(medkit.id),
+    sourceContainerId: pocketsId,
+    expectedSourceRevision: s.revision(pocketsId),
+    destinationContainerId: placedId,
+    expectedDestinationRevision: 14n,
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  assertUnifiedRevision(15n);
+});
+
+it("enforces opt-in container slot policies across stock, view, take, return, and equip-swap (#244 Phase 1)", async () => {
+  await import("./prefab-ship-spawners");
+  const createFreshWren = (opPrefix: string) => {
+    const f = fixture();
+    f.as(OWNER);
+    ensureCanonicalSystem(f.db as never);
+    const characterId = onboardNewCharacter(f.ctx, "Dastari");
+    f.as(SHIP_OPERATOR);
+    const wren = prefabShipSpawner("fed.s.wren")!;
+    assignPrefabShip(f.ctx, {
+      operationId: `${opPrefix}-assign`,
+      characterId,
+      prefabId: "fed.s.wren",
+      expectedCatalogRevision: wren.catalogRevision,
+      spawnPoseJson: "",
+      expectedCharacterShipId: "",
+      allowLegacy: false,
+    });
+    const shipId = f.db.character.id.find(characterId).shipId as string;
+    f.db.authSession.insert({
+      id: `${opPrefix}-session`,
+      owner: Identity.fromString(OWNER),
+      game: true,
+      expiresMicros: 10n ** 18n,
+    });
+    return {
+      f,
+      characterId,
+      shipId,
+      revision: (id: string) =>
+        f.db.inventoryContainerScope.containerId.find(id).revision as bigint,
+      itemRevision: (id: string) =>
+        f.db.inventoryItemMembership.itemId.find(id).revision as bigint,
+      characterRevision: () =>
+        f.db.inventoryState.characterId.find(characterId).revision as bigint,
+    };
+  };
+
+  const s = createFreshWren("case");
+  const { f } = s;
+  const deck = f.db.constructionDeck.rows[0];
+  const pocketsId = f.db.inventoryContainer.rows.find(
+    (c: Row) => c.characterId === s.characterId && c.carried && !c.parentItemId,
+  ).id as string;
+
+  // Bind Wren's hold crate socket with an opt-in 3-slot handheld display-case policy
+  f.as(SHIP_OPERATOR);
+  stockSlottedShipCargo(f.ctx, {
+    operationId: "slot-case-stock-1",
+    dryRun: false,
+    characterId: s.characterId,
+    shipId: s.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Armory Display Case",
+    fixtureKind: "display-case",
+    definitionIdsJson: JSON.stringify(["rifle", "medgun"]),
+  });
+
+  const binding = f.db.instanceInventoryBinding.rows.find((b: Row) =>
+    String(b.placedObjectId).endsWith(":hold/cargo.standard.medium"),
+  );
+  expect(binding).toBeDefined();
+  const caseId = binding.containerId as string;
+  const caseContainer = f.db.inventoryContainer.id.find(caseId);
+  expect(caseContainer).toMatchObject({ width: 4, height: 6 });
+
+  const scope = f.db.inventoryContainerScope.containerId.find(caseId);
+  f.as(OWNER);
+  // Move actor to the display case's qualified approach point
+  f.db.character.id.update({
+    ...f.db.character.id.find(s.characterId),
+    localX: scope.accessX,
+    localY: scope.accessY,
+  });
+
+  // 1. Server-derived slot policy view exposes the bound policy only when reachable
+  const policies = reachableCargoSlotPolicies(f.ctx);
+  expect(policies).toHaveLength(1);
+  expect(policies[0]).toMatchObject({
+    containerId: caseId,
+    fixtureKind: "display-case",
+    revision: 1n,
+  });
+  expect(JSON.parse(policies[0].policyJson).slots).toHaveLength(3);
+
+  // 2. Stocking incompatible non-handheld (e.g. suit helmet) or exceeding 3 slots rejects with zero writes
+  f.as(SHIP_OPERATOR);
+  const itemsBeforeReject = f.db.inventoryItem.rows.length;
+  expect(() =>
+    stockSlottedShipCargo(f.ctx, {
+      operationId: "slot-case-bad-armor",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      fixtureKind: "display-case",
+      definitionIdsJson: JSON.stringify(["wardrobe-suit-helmet"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  // Regular stockShipCargo also honors the container's bound slot policy (cannot bypass!)
+  expect(() =>
+    stockShipCargo(f.ctx, {
+      operationId: "slot-case-bypass-attempt",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      definitionIdsJson: JSON.stringify(["field-pack"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  // 2 more items into a 3-slot case that already holds 2 items rejects (slot-capacity)
+  expect(() =>
+    stockSlottedShipCargo(f.ctx, {
+      operationId: "slot-case-overflow",
+      dryRun: false,
+      characterId: s.characterId,
+      shipId: s.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Armory Display Case",
+      fixtureKind: "display-case",
+      definitionIdsJson: JSON.stringify(["grenade", "drone"]),
+    }),
+  ).toThrow(/slot-capacity/);
+  expect(f.db.inventoryItem.rows.length).toBe(itemsBeforeReject);
+
+  // 3. Take medgun from slot-1 into pockets via existing transfer_scoped_cargo_item intent, preserving exact UUID
+  f.as(OWNER);
+  const medgun = reachableCargoItems(f.ctx).find(
+    (i) => i.containerId === caseId && i.definitionId === "medgun",
+  )!;
+  expect(medgun).toBeDefined();
+  const medgunUuid = medgun.id;
+
+  // Clear pockets so we have clean room for medgun
+  for (const row of [...f.db.inventoryItem.rows].filter(
+    (i: Row) => i.containerId === pocketsId,
+  )) {
+    f.db.inventoryItem.rows.splice(f.db.inventoryItem.rows.indexOf(row), 1);
+    const m = f.db.inventoryItemMembership.itemId.find(row.id);
+    if (m)
+      f.db.inventoryItemMembership.rows.splice(
+        f.db.inventoryItemMembership.rows.indexOf(m),
+        1,
+      );
+  }
+  // Insert a non-handheld fuel canister into pockets (4x3 grid -> x=3,y=0) to test incompatible return rejection
+  const canisterId = "pockets-canister-uuid";
+  f.db.inventoryItem.insert({
+    id: canisterId,
+    characterId: s.characterId,
+    definitionId: "resource-canister",
+    containerId: pocketsId,
+    equipmentSlot: "",
+    x: 3,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  f.db.inventoryItemMembership.insert({
+    itemId: canisterId,
+    revision: 1n,
+    containerId: pocketsId,
+    rootContainerId: pocketsId,
+    rootCharacterId: s.characterId,
+  });
+
+  moveScopedCargo(f.ctx, {
+    operationId: "slot-take-medgun",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: caseId,
+    expectedSourceRevision: s.revision(caseId),
+    destinationContainerId: pocketsId,
+    expectedDestinationRevision: s.revision(pocketsId),
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    containerId: pocketsId,
+  });
+
+  // 4. Attempting to return incompatible resource-canister into empty slot-1 rejects cleanly
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "slot-return-incompatible",
+      itemId: canisterId,
+      expectedItemRevision: s.itemRevision(canisterId),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: caseId,
+      expectedDestinationRevision: s.revision(caseId),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 2,
+      rotated: false,
+    }),
+  ).toThrow(/slot-incompatible/);
+
+  // 5. Attempting to return medgun straddling slot-1/slot-2 (y=3, height=2 -> y=3..5) rejects cleanly
+  expect(() =>
+    moveScopedCargo(f.ctx, {
+      operationId: "slot-return-straddle",
+      itemId: medgunUuid,
+      expectedItemRevision: s.itemRevision(medgunUuid),
+      sourceContainerId: pocketsId,
+      expectedSourceRevision: s.revision(pocketsId),
+      destinationContainerId: caseId,
+      expectedDestinationRevision: s.revision(caseId),
+      expectedCharacterRevision: s.characterRevision(),
+      x: 0,
+      y: 3,
+      rotated: false,
+    }),
+  ).toThrow(/slot-capacity/);
+
+  // 6. Returning medgun into empty slot-2 (x=0, y=4) succeeds with same UUID
+  moveScopedCargo(f.ctx, {
+    operationId: "slot-return-valid",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: pocketsId,
+    expectedSourceRevision: s.revision(pocketsId),
+    destinationContainerId: caseId,
+    expectedDestinationRevision: s.revision(caseId),
+    expectedCharacterRevision: s.characterRevision(),
+    x: 0,
+    y: 4,
+    rotated: false,
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    containerId: caseId,
+    x: 0,
+    y: 4,
+  });
+
+  // 7. Direct equip from display slot works atomically
+  equipScopedCargoItem(f.ctx, {
+    operationId: "slot-equip-medgun",
+    itemId: medgunUuid,
+    expectedItemRevision: s.itemRevision(medgunUuid),
+    sourceContainerId: caseId,
+    expectedSourceRevision: s.revision(caseId),
+    expectedCharacterRevision: s.characterRevision(),
+  });
+  expect(f.db.inventoryItem.id.find(medgunUuid)).toMatchObject({
+    id: medgunUuid,
+    equipmentSlot: "hand",
+    containerId: "",
+  });
+
+  // 8. Verify equipment-locker (4 long) rejects compact stock and equipment-cubby (9 compact) rejects long stock
+  //    on fresh Wren instances, while existing suit-locker remains unslotted with zero regressions.
+  expect(deck.id).toBeTruthy();
+  const suitBinding = f.db.instanceInventoryBinding.rows.find((b: Row) =>
+    String(b.placedObjectId).includes("wall-locker"),
+  );
+  expect(suitBinding).toBeDefined();
+  expect(
+    f.db.inventoryContainerSlotPolicy.containerId.find(suitBinding.containerId),
+  ).toBeUndefined();
+
+  const lockerWren = createFreshWren("locker");
+  lockerWren.f.as(SHIP_OPERATOR);
+  stockSlottedShipCargo(lockerWren.f.ctx, {
+    operationId: "locker-stock-4-long",
+    dryRun: false,
+    characterId: lockerWren.characterId,
+    shipId: lockerWren.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Long Arms Locker",
+    fixtureKind: "equipment-locker",
+    definitionIdsJson: JSON.stringify([
+      "rifle",
+      "shotgun",
+      "beam-rifle",
+      "rail-rifle",
+    ]),
+  });
+  expect(() =>
+    stockSlottedShipCargo(lockerWren.f.ctx, {
+      operationId: "locker-reject-5th",
+      dryRun: false,
+      characterId: lockerWren.characterId,
+      shipId: lockerWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Long Arms Locker",
+      fixtureKind: "equipment-locker",
+      definitionIdsJson: JSON.stringify(["compact-carbine"]),
+    }),
+  ).toThrow(/slot-capacity/);
+
+  const cubbyWren = createFreshWren("cubby");
+  cubbyWren.f.as(SHIP_OPERATOR);
+  expect(() =>
+    stockSlottedShipCargo(cubbyWren.f.ctx, {
+      operationId: "cubby-reject-long",
+      dryRun: false,
+      characterId: cubbyWren.characterId,
+      shipId: cubbyWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Compact Cubby",
+      fixtureKind: "equipment-cubby",
+      definitionIdsJson: JSON.stringify(["rifle"]),
+    }),
+  ).toThrow(/slot-incompatible/);
+  stockSlottedShipCargo(cubbyWren.f.ctx, {
+    operationId: "cubby-stock-9-compact",
+    dryRun: false,
+    characterId: cubbyWren.characterId,
+    shipId: cubbyWren.shipId,
+    socketKey: "hold/cargo.standard.medium",
+    containerName: "Compact Cubby",
+    fixtureKind: "equipment-cubby",
+    definitionIdsJson: JSON.stringify([
+      "stun-gun",
+      "medgun",
+      "medkit",
+      "repair-tool",
+      "welder",
+      "multi-tool",
+      "scanner",
+      "flashlight",
+      "grenade",
+    ]),
+  });
+  expect(() =>
+    stockSlottedShipCargo(cubbyWren.f.ctx, {
+      operationId: "cubby-reject-10th",
+      dryRun: false,
+      characterId: cubbyWren.characterId,
+      shipId: cubbyWren.shipId,
+      socketKey: "hold/cargo.standard.medium",
+      containerName: "Compact Cubby",
+      fixtureKind: "equipment-cubby",
+      definitionIdsJson: JSON.stringify(["drone"]),
+    }),
+  ).toThrow(/slot-capacity/);
 });

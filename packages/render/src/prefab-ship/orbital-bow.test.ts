@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withBow } from "@sidereal/content/bow-profiles";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -54,8 +55,36 @@ describe("Orbital bow tiles", () => {
       expect(y).toBeCloseTo(10);
     }
   });
-  it("preserves the keel, pitch and clipping of Wren's forward plates", () => {
-    const { doc, plan } = study("fed.s.wren");
+  it("keys each inboard fitting to its own raked pane and omits them in flight", () => {
+    const { doc, plan } = study("fed.m.crest");
+    const lining = ["bow.repeater", "bow.demister", "bow.access"];
+    const all = new Map(pieces);
+    for (const id of lining) all.set(id, true);
+    applyOrbitalBow(doc, plan, all);
+    const fittings = plan.instances.filter((row) => lining.includes(row.piece));
+    expect(fittings).toHaveLength(14);
+    expect(new Set(fittings.map((r) => r.piece))).toEqual(new Set(lining));
+    expect(new Set(fittings.map((r) => r.object)).size).toBe(fittings.length);
+    for (const f of fittings) {
+      expect(f.view).toBe("deck");
+      const pane = plan.instances.find(
+        (r) => r.object + ":lining" === f.object,
+      );
+      expect(pane?.piece).toBe("bow.glass");
+      expect(pane?.matrix).toEqual(f.matrix);
+    }
+  });
+  it("preserves the keel, pitch and clipping of legacy Wren r9's forward plates", () => {
+    const doc = structuredClone(prefabById("fed.s.wren")!);
+    doc.revision = 9;
+    doc.volumes[0]!.tiles = doc.volumes[0]!.tiles.map((t) =>
+      t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,
+    );
+    doc.edges = doc.edges.filter((e) => e.id !== "canopy-bow");
+    doc.mounts = doc.mounts.map((m) =>
+      m.id === "helm" ? { ...m, at: [9, 3] as [number, number] } : m,
+    );
+    const plan = compileAuthoredTemplatePlan(doc, { catalog });
     const pitched = plan.instances.filter(
       (r) => r.verticalProfile && r.piece.startsWith("hull.straight."),
     );
@@ -88,6 +117,9 @@ it("sweeps upper panes and their roof edge together without moving the sill", ()
   const { doc } = study("fed.m.crest");
   const profile = bridgeRake(doc)!;
   expect(profile.start).toBe(20);
+  const single = bridgeRake(doc, true)!;
+  expect(single.start).toBe(profile.start);
+  expect(single.fraction * (24 - single.start)).toBeCloseTo(0.9);
   const { height } = profile;
   const g = rakeBridgeGeometry(
     {

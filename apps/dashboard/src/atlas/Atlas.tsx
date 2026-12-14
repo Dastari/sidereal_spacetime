@@ -19,12 +19,15 @@ import {
   PackageOpen,
   SlidersHorizontal,
   Download,
+  Ruler,
 } from "lucide-react";
 import {
   createAtlasStage,
+  materialAssignments,
   channels,
   channelFor,
   type Finish,
+  type AtlasView,
   type MachineryState,
   type Channel,
 } from "@sidereal/render/atlas";
@@ -38,6 +41,18 @@ import {
   type Source,
 } from "./library";
 import { readPalette, colourStrip, saveColourStrip } from "./finishes";
+import {
+  comparisons,
+  sections,
+  comparisonWidth,
+  dimensions,
+  sizeOf,
+  type Still,
+  projectedSocket,
+  projectedGrid,
+  footprintLabel,
+  socketOutline,
+} from "./component-families";
 import "./atlas.css";
 const wiki = (page: string) =>
   "https://wiki.sidereal.dastari.net/" +
@@ -54,7 +69,12 @@ const symbols: Record<string, typeof Box> = {
 };
 function matchesRevision(r: Entry, s: string, source: Source) {
   if (s === "Orbital") return Boolean(r.kitId);
-  if (s === "Fit review") return !!r.grid?.measured && !r.grid.fits;
+  if (s === "Fit review")
+    return (
+      !!r.grid?.measured &&
+      !r.grid.fits &&
+      !(r.kitId && source.kit?.pieces.has(r.kitId))
+    );
   if (s === "Sockets") return !!r.grid;
   return !s || available(r, source) === s;
 }
@@ -62,6 +82,9 @@ const number = (v: number) => v.toLocaleString("en-US");
 const perPage = 9;
 const reverse = (row: Entry) =>
   row.group === "Crew" ||
+  (row.category === "Weapon" && row.grid?.mount !== "face") ||
+  row.category === "Sensor" ||
+  (row.category === "Interior" && !row.id.startsWith("console.")) ||
   row.category === "Quarters" ||
   row.id.startsWith("reactor.") ||
   !!row.kitId?.startsWith("prop.");
@@ -74,6 +97,7 @@ function useModels(
   selected: Entry | undefined,
   source: Source,
   finish: Finish,
+  compare?: AtlasView,
 ) {
   const view = useRef<HTMLCanvasElement>(null),
     main = useRef<Stage | null>(null);
@@ -81,7 +105,7 @@ function useModels(
     null,
   );
   const [error, setError] = useState("");
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [thumbs, setThumbs] = useState<Record<string, Still>>({});
   const [materials, setMaterials] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -138,6 +162,7 @@ function useModels(
     setThumbs({});
     if (!surface) return;
     const timer = setTimeout(async () => {
+      const sheet: Record<string, Still> = {};
       for (const row of rows) {
         if (signal.aborted) break;
         let url = "";
@@ -149,21 +174,34 @@ function useModels(
             finish,
             asset.maps,
             reverse(row),
+            compare,
+            compare && row.grid ? socketOutline(row.grid) : undefined,
+            row.grid?.mount === "floor",
           );
           if (!signal.aborted)
             url = surface.canvas.toDataURL("image/webp", 0.92);
         } catch {
           url = "failed";
         }
-        if (!signal.aborted) setThumbs((old) => ({ ...old, [row.id]: url }));
+        if (signal.aborted) return;
+        const still = {
+          url,
+          measure: url === "failed" ? undefined : surface.stage.measure,
+        };
+        if (compare) sheet[row.id] = still;
+        else setThumbs((old) => ({ ...old, [row.id]: still }));
       }
-      if (!signal.aborted) surface.stage.clear();
+      if (!signal.aborted) {
+        // Reveal the sheet together so rendered pieces never jump in scale.
+        if (compare) setThumbs(sheet);
+        surface.stage.clear();
+      }
     }, 140);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [rows, source, finish]);
+  }, [rows, source, finish, compare]);
   return {
     view,
     reset: () => main.current?.reset(),
@@ -226,6 +264,9 @@ export default function Atlas() {
     [category, setCategory] = useState(""),
     [query, setQuery] = useState(""),
     [status, setStatus] = useState("");
+  const [family, setFamily] = useState<(typeof comparisons)[number]>();
+  const [angle, setAngle] = useState<AtlasView>("quarter");
+  const [overlay, setOverlay] = useState(true);
   const [page, setPage] = useState(0),
     [id, setId] = useState("");
   const [source, setSource] = useState<Source>(empty),
@@ -270,17 +311,38 @@ export default function Atlas() {
     );
   }, [category, group, query, source, status]);
   const rows = useMemo(
-    () => filtered.slice(page * perPage, (page + 1) * perPage),
-    [filtered, page],
+    () =>
+      family?.models ?? filtered.slice(page * perPage, (page + 1) * perPage),
+    [family, filtered, page],
   );
   const selected = rows.find((r) => r.id === id) ?? rows[0];
-  const model = useModels(rows, selected, source, finish);
+  const model = useModels(
+    rows,
+    selected,
+    source,
+    finish,
+    family ? angle : undefined,
+  );
+  const frame = comparisonWidth(model.thumbs);
+  const metre = 100 / frame + "%";
+  const chosenFamily = comparisons.find((f) => f.models.includes(selected));
+  const local = selected?.kitId && source.kit?.pieces.has(selected.kitId);
+  const measurement = model.thumbs[selected?.id]?.measure;
   const state = selected && available(selected, source);
   const visible = state === "Loaded" || state === "Published";
   const pages = Math.ceil(filtered.length / perPage);
   const change = () => {
     setPage(0);
     setId("");
+    setFamily(undefined);
+  };
+  const compareFamily = (next: typeof family) => {
+    setQuery("");
+    setStatus("");
+    setCategory("");
+    setFamily(next);
+    setId(next?.models.includes(selected) ? selected.id : "");
+    setPage(0);
   };
   const choose = (s: typeof style) => {
     setStyle(s);
@@ -307,7 +369,7 @@ export default function Atlas() {
         });
       } else {
         setSource(await loadFiles(files, source));
-        change();
+        if (!family) change();
       }
       setNotice("");
     } catch (e) {
@@ -359,12 +421,20 @@ export default function Atlas() {
       </header>
       <nav aria-label="Asset library">
         <h3>Collections</h3>
+        <button
+          aria-pressed={!!family}
+          onClick={() =>
+            compareFamily(family ? undefined : (chosenFamily ?? comparisons[0]))
+          }
+        >
+          <Ruler /> Compare sizes
+        </button>
         {groups.map((g) => {
           const Icon = symbols[g] ?? Box;
           return (
             <button
               key={g}
-              aria-pressed={g === group}
+              aria-pressed={!family && g === group}
               onClick={() => {
                 setGroup(g);
                 setCategory("");
@@ -390,7 +460,7 @@ export default function Atlas() {
         ].map((s) => (
           <button
             key={s}
-            aria-pressed={s === status}
+            aria-pressed={!family && s === status}
             onClick={() => {
               setStatus(s);
               change();
@@ -426,35 +496,102 @@ export default function Atlas() {
             className="at-local"
             onClick={() => {
               setSource(empty());
-              change();
+              if (!family) change();
             }}
           >
             Unload {number((source.kit?.pieces.size ?? 0) + source.files.size)}{" "}
             local models <RotateCcw />
           </button>
         )}
-        <div className="at-toolbar">
-          <h2>
-            {group} <small>{number(filtered.length)}</small>
-          </h2>
-          <select
-            aria-label="Category"
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value);
-              change();
-            }}
-          >
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </div>
-        <div className="at-grid">
+        {family ? (
+          <div className="at-compare">
+            <div className="at-toolbar">
+              <h2>Compare sizes</h2>
+              <select
+                aria-label="Component family"
+                value={family.id}
+                onChange={(e) =>
+                  compareFamily(
+                    comparisons.find((f) => f.id === e.target.value),
+                  )
+                }
+              >
+                {sections.map((section) => (
+                  <optgroup key={section.category} label={section.category}>
+                    {section.families.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} ({f.models.length})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+            <div className="at-row">
+              <label className="at-original">
+                <input
+                  type="checkbox"
+                  checked={overlay}
+                  onChange={(e) => setOverlay(e.target.checked)}
+                />
+                {selected?.grid?.mount === "floor"
+                  ? "Floor outlines"
+                  : "Socket outlines"}
+              </label>
+              <select
+                aria-label="Comparison view"
+                value={angle}
+                onChange={(e) => setAngle(e.target.value as AtlasView)}
+              >
+                <option value="quarter">Three-quarter</option>
+                <option value="side">Side</option>
+                <option value="aft">Aft</option>
+                <option value="top">Top</option>
+              </select>
+            </div>
+            <small>
+              1 SCU = 1 × 1 m · ¼ SCU = 0.5 × 0.5 m · Model width × depth ×
+              height includes overhangs.
+            </small>
+            {!source.kit && (
+              <button className="at-kit" onClick={() => input.current?.click()}>
+                <Upload /> Load orbital.kit.gz to compare private builds
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="at-toolbar">
+            <h2>
+              {group} <small>{number(filtered.length)}</small>
+            </h2>
+            <select
+              aria-label="Category"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                change();
+              }}
+            >
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div
+          className={"at-grid" + (family ? " at-sizes" : "")}
+          style={
+            family
+              ? ({ "--at-metre": metre } as React.CSSProperties)
+              : undefined
+          }
+        >
           {rows.map((r) => {
             const item = available(r, source),
-              url = model.thumbs[r.id];
+              still = model.thumbs[r.id],
+              measure = still?.measure,
+              url = still?.url;
             return (
               <button
                 key={r.id}
@@ -465,7 +602,43 @@ export default function Atlas() {
                 <div className="at-photo">
                   <i data-kind={item} title={item} />
                   {url && url !== "failed" ? (
-                    <img src={url} alt="" />
+                    <>
+                      <img
+                        src={url}
+                        alt=""
+                        style={
+                          family && measure
+                            ? {
+                                width: (measure.frameWidth / frame) * 100 + "%",
+                              }
+                            : undefined
+                        }
+                      />
+                      {family && measure && overlay && (
+                        <svg
+                          className="at-socket"
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="none"
+                          aria-hidden="true"
+                        >
+                          <polygon
+                            points={projectedSocket(measure, frame)}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                          {r.grid && (
+                            <path
+                              d={projectedGrid(measure, frame, r.grid)}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          )}
+                        </svg>
+                      )}
+                      {family && measure && (
+                        <span className="at-metre" aria-hidden="true">
+                          1 m
+                        </span>
+                      )}
+                    </>
                   ) : (
                     <span>
                       <PackageOpen />
@@ -478,8 +651,22 @@ export default function Atlas() {
                   )}
                 </div>
                 <div className="at-label">
-                  <strong>{display(r)}</strong>
-                  <small>{r.category}</small>
+                  <strong>
+                    {family && r.grid?.mount !== "floor" && <b>{sizeOf(r)}</b>}
+                    {family
+                      ? display(r).replace(/ (SM|MD|LG|XL)$/, "")
+                      : display(r)}
+                  </strong>
+                  {family && r.grid && (
+                    <small className="at-area">{footprintLabel(r.grid)}</small>
+                  )}
+                  <small>
+                    {family
+                      ? measure
+                        ? "Model " + dimensions(measure)
+                        : item
+                      : r.category}
+                  </small>
                 </div>
               </button>
             );
@@ -499,7 +686,7 @@ export default function Atlas() {
             </button>
           )}
         </div>
-        {pages > 0 && (
+        {!family && pages > 0 && (
           <footer>
             <span>
               {number(page * perPage + 1)}–
@@ -546,9 +733,11 @@ export default function Atlas() {
               {!selected
                 ? "Select a model"
                 : !visible
-                  ? state === "Planned"
-                    ? "Design entry · No linked model"
-                    : (selected.file ?? "Load orbital.kit.gz")
+                  ? selected.kitId
+                    ? "Load orbital.kit.gz"
+                    : state === "Planned"
+                      ? "Design entry · No linked model"
+                      : (selected.file ?? "Load orbital.kit.gz")
                   : model.error || "Rendering…"}
             </span>
           )}
@@ -557,7 +746,7 @@ export default function Atlas() {
           <div className="at-item">
             <div>
               <i data-kind={state} />
-              {state} · {selected.category}
+              {local ? "Orbital kit" : state} · {selected.category}
             </div>
             <h2>{display(selected)}</h2>
             <code>{selected.id}</code>
@@ -573,19 +762,35 @@ export default function Atlas() {
             )}
             {selected.grid && (
               <small>
-                {selected.grid.width} × {selected.grid.depth} m ·{" "}
-                {selected.grid.mount} · {selected.grid.height} m envelope
+                {footprintLabel(selected.grid)}
+                {selected.grid.height !== undefined && (
+                  <>
+                    {" "}
+                    · {selected.grid.mount} · {selected.grid.height} m envelope
+                  </>
+                )}
               </small>
             )}
-            {state === "Loaded" && selected.id.startsWith("reactor.") ? (
+            {!family && chosenFamily && (
+              <button
+                className="at-kit"
+                aria-label={"Compare sizes for " + chosenFamily.name}
+                onClick={() => compareFamily(chosenFamily)}
+              >
+                <Ruler /> Compare sizes
+              </button>
+            )}
+            {local && selected.id.startsWith("reactor.") ? (
               <small>Single deck · Verified below 2.3125 m</small>
+            ) : local ? (
+              measurement && <small>Model {dimensions(measurement)}</small>
             ) : (
               selected.grid && (
                 <>
                   {selected.grid.measured && (
                     <small>Model {selected.grid.measured.join(" × ")} m</small>
                   )}
-                  {!selected.grid.fits && (
+                  {selected.grid.fits === false && (
                     <p role="status">{selected.grid.reason ?? "Check fit"}</p>
                   )}
                 </>
@@ -737,7 +942,7 @@ export default function Atlas() {
               <summary>
                 <SlidersHorizontal /> Material assignments
               </summary>
-              {model.materials.map((m) => (
+              {model.materials.flatMap(materialAssignments).map((m) => (
                 <label key={m}>
                   <span>{m}</span>
                   <select

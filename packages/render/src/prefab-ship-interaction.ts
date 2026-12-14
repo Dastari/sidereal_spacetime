@@ -515,7 +515,11 @@ export function createPrefabObjectPicker(
   const hovered = outline("prefab-object-hover", "hover");
   let hoverId: string | undefined;
   let selectedId: string | undefined;
-  function pickAt(clientX: number, clientY: number): string | undefined {
+  function pickAt(
+    clientX: number,
+    clientY: number,
+    maxDistance = Infinity,
+  ): string | undefined {
     const camera = scene.activeCamera;
     if (!camera) return;
     const rect = canvas.getBoundingClientRect();
@@ -533,14 +537,14 @@ export function createPrefabObjectPicker(
     Vector3.TransformNormalToRef(pickRay.direction, inverse, localDir);
     localDir.normalize();
     const deck = isDeckView() || isWayfarerGameplay(binding.doc);
-    let bestT = Infinity;
+    let bestT = maxDistance;
     let bestIndex = -1;
     for (let i = 0; i < objects.length; i++) {
       const entry = objects[i];
       if (!inView(entry.object, deck)) continue;
       const t = rayBox(localOrigin, localDir, entry.box);
       // Doors are thin slabs; prefer any object whose box the ray actually enters first.
-      if (t !== undefined && (bestIndex < 0 || t < bestT)) {
+      if (t !== undefined && t < bestT) {
         bestT = t;
         bestIndex = i;
       }
@@ -564,8 +568,8 @@ export function createPrefabObjectPicker(
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointercancel", leave);
   return {
-    pick: (event: { clientX: number; clientY: number }) =>
-      pickAt(event.clientX, event.clientY),
+    pick: (event: { clientX: number; clientY: number }, maxDistance?: number) =>
+      pickAt(event.clientX, event.clientY, maxDistance),
     select(id: string | undefined) {
       if (id === selectedId) return;
       selectedId = id?.startsWith(PREFAB_OBJECT_PREFIX) ? id : undefined;

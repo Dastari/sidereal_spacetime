@@ -6,7 +6,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
-import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
+import { SPRINT_SPEED_MPS } from "@sidereal/sim";
+import {
+  VOXEL_CREW_ANKLE_HEIGHT_M,
+  type VoxelCrewAction,
+} from "@sidereal/content/crew-voxel-bundle";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelHeldItem } from "./voxel-held-item";
@@ -107,6 +111,75 @@ describe("study rig movement", () => {
       checked++;
     }
     expect(checked).toBe(12);
+  });
+
+  it("brakes onto the deck during the final stride blend and carries contact through an upper-body gesture", async () => {
+    const engine = new NullEngine();
+    engine.getDeltaTime = () => 16;
+    const scene = new Scene(engine);
+    scene.useConstantAnimationDeltaTime = true;
+    scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+    const ship = new TransformNode("ship", scene);
+    const crew = await createVoxelCrewVisual(
+      scene,
+      ship,
+      bytes(CREW_STUDY.body.file),
+      {
+        faceAtlas: false,
+        studyAnimation: bytes(CREW_STUDY.animation.file),
+      },
+    );
+    const rest = { moving: false, seated: false };
+    const run = { moving: true, sprinting: true, seated: false };
+    const frame = (running: boolean) => {
+      if (running) crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
+      ship.rotation.y += 0.004;
+      ship.position.x += 0.045;
+      scene.render();
+      const inv = ship.computeWorldMatrix(true).clone().invert();
+      return ["foot.L", "foot.R"].map((id) =>
+        Vector3.TransformCoordinates(
+          crew.joints.get(id)!.computeWorldMatrix(true).getTranslation(),
+          inv,
+        ),
+      );
+    };
+    try {
+      crew.update({ ...rest, reducedMotion: true });
+      frame(false);
+      crew.update(run);
+      for (let i = 0; i < 26; i++) frame(true);
+      crew.update(rest);
+      const landing = Array.from({ length: 75 }, () => frame(false));
+      const ground = VOXEL_CREW_ANKLE_HEIGHT_M * crew.modelScale;
+      const planted = landing[9][1];
+      expect(planted.y).toBeCloseTo(ground, 3);
+      for (const [, right] of landing.slice(9, 16)) {
+        expect(Vector3.Distance(right, planted)).toBeLessThan(0.001);
+      }
+      expect(crew.root.position.z).toBeCloseTo(
+        -26 * SPRINT_SPEED_MPS * 0.016,
+        5,
+      );
+      expect(crew.footError).toBeLessThan(0.005);
+      for (const feet of landing)
+        for (const ankle of feet)
+          expect(ankle.y).toBeGreaterThan(ground - 0.001);
+      crew.update(run);
+      for (let i = 0; i < 19; i++) frame(true);
+      const [before] = frame(true);
+      crew.play("wave");
+      const [during] = frame(true);
+      expect(crew.activeClips).toContain("wave:upper");
+      expect(before.y).toBeCloseTo(ground, 2);
+      expect(Math.hypot(before.x - during.x, before.z - during.z)).toBeLessThan(
+        0.001,
+      );
+    } finally {
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
   });
 
   it("plays layered lateral travel and keeps the support hand on the moving item's authored socket only during contact windows", async () => {

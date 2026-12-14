@@ -206,6 +206,14 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
+  characterId: __t.string(),
+  operationId: __t.string(),
+  name: __t.string(),
+  appearanceJson: __t.string(),
+});
+export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
+
 export const CharacterUniformIssue = __t.object("CharacterUniformIssue", {
   characterId: __t.string(),
   version: __t.u32(),
@@ -1532,6 +1540,15 @@ export const InventoryContainerScope = __t.object("InventoryContainerScope", {
 });
 export type InventoryContainerScope = __Infer<typeof InventoryContainerScope>;
 
+export const InventoryContainerSlotPolicy = __t.object("InventoryContainerSlotPolicy", {
+  containerId: __t.string(),
+  instanceId: __t.string(),
+  fixtureKind: __t.string(),
+  policyJson: __t.string(),
+  revision: __t.u64(),
+});
+export type InventoryContainerSlotPolicy = __Infer<typeof InventoryContainerSlotPolicy>;
+
 export const InventoryHotbar = __t.object("InventoryHotbar", {
   id: __t.string(),
   characterId: __t.string(),
@@ -1857,6 +1874,9 @@ export type OwnReachableCargoContainers = __Infer<typeof OwnReachableCargoContai
 export const OwnReachableCargoItems = __t.object("OwnReachableCargoItems", {});
 export type OwnReachableCargoItems = __Infer<typeof OwnReachableCargoItems>;
 
+export const OwnReachableCargoSlotPolicies = __t.object("OwnReachableCargoSlotPolicies", {});
+export type OwnReachableCargoSlotPolicies = __Infer<typeof OwnReachableCargoSlotPolicies>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -2040,6 +2060,14 @@ export const ScopedCargoItemStatus = __t.object("ScopedCargoItemStatus", {
 });
 export type ScopedCargoItemStatus = __Infer<typeof ScopedCargoItemStatus>;
 
+export const ScopedCargoSlotPolicyStatus = __t.object("ScopedCargoSlotPolicyStatus", {
+  containerId: __t.string(),
+  fixtureKind: __t.string(),
+  policyJson: __t.string(),
+  revision: __t.u64(),
+});
+export type ScopedCargoSlotPolicyStatus = __Infer<typeof ScopedCargoSlotPolicyStatus>;
+
 export const ScopedCarriedInventoryRevision = __t.object("ScopedCarriedInventoryRevision", {
   id: __t.string(),
   kind: __t.string(),
@@ -2160,8 +2188,9 @@ export const ShipCargoContainer = __t.object("ShipCargoContainer", {
   shipId: __t.string(),
   deckId: __t.string(),
   sizeClass: __t.string(),
-  x: __t.i32(),
-  y: __t.i32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  baseZm: __t.f64(),
   quarterTurns: __t.u8(),
   label: __t.string(),
   revision: __t.u64(),
@@ -2174,8 +2203,9 @@ export const ShipCargoContainerStatus = __t.object("ShipCargoContainerStatus", {
   shipId: __t.string(),
   deckId: __t.string(),
   sizeClass: __t.string(),
-  x: __t.i32(),
-  y: __t.i32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  baseZm: __t.f64(),
   quarterTurns: __t.u8(),
   label: __t.string(),
   gridWidth: __t.u32(),

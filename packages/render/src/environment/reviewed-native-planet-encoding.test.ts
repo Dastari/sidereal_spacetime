@@ -25,15 +25,41 @@ function minimal(value: number) {
   b.writeDoubleLE(value, start);
   return b;
 }
-it("decodes explicit little endian binary64 including signed zero and rejects corrupt bounds/nonfinite values", () => {
-  expect(
-    (decodeReviewedNativePayload(minimal(-0), "native-packed-v1") as any)
-      .variants[0].positions[0],
-  ).toBe(-0);
+it("decodes explicit little endian binary64/uint32 into detached typed arrays including signed zero and rejects corrupt bounds/nonfinite values", () => {
+  const negZeroBuf = minimal(-0);
+  const negZero = decodeReviewedNativePayload(
+    negZeroBuf,
+    "native-packed-v1",
+  ) as any;
+  expect(negZero.variants[0].positions).toBeInstanceOf(Float64Array);
+  expect(negZero.variants[0].positions.buffer).not.toBe(negZeroBuf.buffer);
+  expect(negZero.variants[0].positions[0]).toBe(-0);
   expect(
     (decodeReviewedNativePayload(minimal(1.125), "native-packed-v1") as any)
       .variants[0].positions[0],
   ).toBe(1.125);
+  const u32Header = Buffer.from(
+    JSON.stringify({
+      kit: { variants: [{ indices: { $nativeBuffer: 0 } }] },
+      buffers: [{ type: "u32", offset: 0, length: 3 }],
+    }),
+  );
+  const u32Start = Math.ceil((16 + u32Header.length) / 8) * 8;
+  const u32Buf = Buffer.alloc(u32Start + 12);
+  u32Buf.write("SDNPK001");
+  u32Buf.writeUInt32LE(u32Header.length, 8);
+  u32Buf.writeUInt32LE(12, 12);
+  u32Header.copy(u32Buf, 16);
+  u32Buf.writeUInt32LE(0, u32Start);
+  u32Buf.writeUInt32LE(1, u32Start + 4);
+  u32Buf.writeUInt32LE(2, u32Start + 8);
+  const u32Decoded = decodeReviewedNativePayload(
+    u32Buf,
+    "native-packed-v1",
+  ) as any;
+  expect(u32Decoded.variants[0].indices).toBeInstanceOf(Uint32Array);
+  expect(u32Decoded.variants[0].indices.buffer).not.toBe(u32Buf.buffer);
+  expect([...u32Decoded.variants[0].indices]).toEqual([0, 1, 2]);
   expect(() =>
     decodeReviewedNativePayload(minimal(NaN), "native-packed-v1"),
   ).toThrow("nonfinite");
@@ -96,7 +122,19 @@ for (const revision of ["desert-r014", "toxic-r007"])
       const decoded = decodeReviewedNativePayload(
         readFileSync(runtime(descriptor.kitURL)),
         descriptor.encoding,
-      );
+      ) as any;
+      for (const variant of decoded.variants ?? []) {
+        for (const key of [
+          "positions",
+          "normals",
+          "uvs",
+          "indices",
+          "triangleMaterials",
+        ]) {
+          if (ArrayBuffer.isView(variant[key]))
+            variant[key] = Array.from(variant[key] as Float64Array);
+        }
+      }
       deepStrictEqual(decoded, JSON.parse(sourceBytes.toString("utf8")));
     },
     30000,

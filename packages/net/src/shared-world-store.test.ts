@@ -32,6 +32,19 @@ describe("keyed shared-world cache", () => {
     expect(store.getSnapshot().shipMotion).toHaveLength(1);
     expect(store.getSnapshot().shipMotion[0].x).toBe(1);
   });
+  it("does not notify subscribers from a render-time table read", async () => {
+    const store = new SharedWorldStore(() => 1000);
+    const before = store.getTableSnapshot("shipMotion");
+    const notify = vi.fn();
+    store.subscribeTable("shipMotion", notify);
+    store.defer(() => store.upsert("shipMotion", motion("a")));
+    store.defer(() => store.upsert("shipMotion", motion("b")));
+    expect(store.getTableSnapshot("shipMotion")).toBe(before);
+    expect(notify).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(store.getTableSnapshot("shipMotion")).toHaveLength(2);
+  });
   it("notifies only the changed table and batches one coherent snapshot", () => {
     const store = new SharedWorldStore(() => 1000),
       all = vi.fn(),

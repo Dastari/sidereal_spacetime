@@ -33,6 +33,7 @@ import {
   FED_WREN_R6_PIN,
   FED_WREN_R7_PIN,
   FED_WREN_R8_PIN,
+  FED_WREN_R9_PIN,
 } from "./prefab-ship-pins";
 import { readFileSync } from "node:fs";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
@@ -222,7 +223,7 @@ test(
     expect(FED_WREN_PIN.blueprintSha256).not.toBe(
       FED_WREN_R3_PIN.blueprintSha256,
     );
-    expect(prefabById("fed.s.wren")!.revision).toBe(9);
+    expect(prefabById("fed.s.wren")!.revision).toBe(10);
     expect(prefabShipSpawner("fed.s.wren")?.blueprintSha256).toBe(
       FED_WREN_PIN.blueprintSha256,
     );
@@ -257,7 +258,7 @@ test(
     expect(FED_WREN_PIN.blueprintSha256).not.toBe(
       FED_WREN_R4_PIN.blueprintSha256,
     );
-    expect(prefabById("fed.s.wren")!.revision).toBe(9);
+    expect(prefabById("fed.s.wren")!.revision).toBe(10);
     expect(prefabShipSpawner("fed.s.wren")?.blueprintSha256).toBe(
       FED_WREN_PIN.blueprintSha256,
     );
@@ -325,7 +326,7 @@ test(
     expect(FED_WREN_PIN.blueprintSha256).not.toBe(
       FED_WREN_R6_PIN.blueprintSha256,
     );
-    expect(prefabById("fed.s.wren")!.revision).toBe(9);
+    expect(prefabById("fed.s.wren")!.revision).toBe(10);
   },
 );
 
@@ -363,7 +364,15 @@ test(
       FED_WREN_R7_PIN.blueprintSha256,
     );
     // r7 is r9 without the suit locker or black-start battery.
-    const { fixtures, ...rest } = prefabById("fed.s.wren")!;
+    const r9 = readShipPrefab(
+      JSON.parse(
+        readFileSync(
+          new URL("./fixtures/fed-s-wren-r9.prefab.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    const { fixtures, ...rest } = r9;
     expect(fixtures?.map((f) => f.id)).toEqual(["suit-locker"]);
     expect({
       ...rest,
@@ -374,7 +383,7 @@ test(
 );
 
 test(
-  "live Wren r8 retains its frozen pins and can upgrade to r9",
+  "live Wren r8 retains its frozen pins and can upgrade to r10",
   HEAVY,
   () => {
     const legacy = readShipPrefab(
@@ -394,12 +403,50 @@ test(
     expect(
       flightDefinitionCatalogHash(prefabFlightModel(legacy, catalog).catalog),
     ).toBe(FED_WREN_R8_PIN.flightDefinitionSha256);
-    const current = prefabById("fed.s.wren")!;
+    const r9 = readShipPrefab(
+      JSON.parse(
+        readFileSync(
+          new URL("./fixtures/fed-s-wren-r9.prefab.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
     expect({
-      ...current,
+      ...r9,
       revision: 8,
-      mounts: current.mounts.filter((m) => m.id !== "battery"),
+      mounts: r9.mounts.filter((m) => m.id !== "battery"),
     }).toEqual(legacy);
+  },
+);
+
+test(
+  "live Wren r9 retains its frozen sloped-bow pins and can upgrade to r10",
+  HEAVY,
+  () => {
+    const legacy = readShipPrefab(
+      JSON.parse(
+        readFileSync(
+          new URL("./fixtures/fed-s-wren-r9.prefab.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    expect(legacy.revision).toBe(9);
+    const catalog = prefabComponentCatalogFor(FED_WREN_R9_PIN.catalogRevision);
+    expect(
+      compileConstruction(
+        JSON.stringify(prefabConstructionDocument(legacy, catalog)),
+      ).sha256,
+    ).toBe(FED_WREN_R9_PIN.blueprintSha256);
+    expect(
+      flightDefinitionCatalogHash(prefabFlightModel(legacy, catalog).catalog),
+    ).toBe(FED_WREN_R9_PIN.flightDefinitionSha256);
+    expect(FED_WREN_PIN.blueprintSha256).not.toBe(
+      FED_WREN_R9_PIN.blueprintSha256,
+    );
+    expect(FED_WREN_PIN.flightDefinitionSha256).not.toBe(
+      FED_WREN_R9_PIN.flightDefinitionSha256,
+    );
   },
 );
 

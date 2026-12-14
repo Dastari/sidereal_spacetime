@@ -33,6 +33,8 @@ import {
   canvasControlState,
   controlAction,
   controlCornerCut,
+  isGlassControlInteractive,
+  resolveGlassInteractionState,
 } from "./component-state";
 afterEach(() => vi.unstubAllGlobals());
 
@@ -187,4 +189,46 @@ test("action labels remain readable in composed enabled and pending states", () 
         (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
       ).toBeGreaterThanOrEqual(4.5);
     }
+});
+
+test("resolveGlassInteractionState distinguishes pointer vs keyboard/gamepad focus-visible and suppresses disabled hover/press", () => {
+  const ptr = resolveGlassInteractionState({
+    focused: true,
+    hovered: true,
+    pressed: true,
+    modality: "pointer",
+  });
+  expect(ptr.interactive).toBe(true);
+  expect(ptr.focused).toBe(true);
+  expect(ptr.focusVisible).toBe(false);
+  expect(ptr.hovered).toBe(true);
+  expect(ptr.pressed).toBe(true);
+
+  const kb = resolveGlassInteractionState({
+    focused: true,
+    modality: "keyboard",
+  });
+  expect(kb.focusVisible).toBe(true);
+
+  const pad = resolveGlassInteractionState({
+    focused: true,
+    modality: "gamepad",
+  });
+  expect(pad.focusVisible).toBe(true);
+
+  const off = resolveGlassInteractionState({
+    disabled: true,
+    focused: true,
+    hovered: true,
+    pressed: true,
+    modality: "keyboard",
+  });
+  expect(off.interactive).toBe(false);
+  expect(off.focused).toBe(false);
+  expect(off.focusVisible).toBe(false);
+  expect(off.hovered).toBe(false);
+  expect(off.pressed).toBe(false);
+  expect(isGlassControlInteractive({ disabled: true })).toBe(false);
+  expect(isGlassControlInteractive({ pending: true })).toBe(false);
+  expect(isGlassControlInteractive({})).toBe(true);
 });

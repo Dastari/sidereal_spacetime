@@ -192,6 +192,24 @@ export function registerOwnedShadowCasterBank(
   return { invalidate, dispose: release };
 }
 
+function isCasterVisible(mesh: AbstractMesh): boolean {
+  return (
+    !mesh.isDisposed() &&
+    mesh.isEnabled() &&
+    mesh.isVisible &&
+    mesh.visibility > 0
+  );
+}
+
+function isDeformingCaster(mesh: AbstractMesh): boolean {
+  return Boolean(
+    mesh.skeleton ||
+    mesh.morphTargetManager ||
+    mesh.bakedVertexAnimationManager ||
+    (mesh instanceof Mesh && mesh.hasThinInstances),
+  );
+}
+
 /** One shadow owner. Root matrix comparison is per producer-owned bank, never
  * a full per-leaf fingerprint. Unowned actors keep forced preparation. Unknown
  * callback paths restore the original ordered phase and discard bank history. */
@@ -207,8 +225,81 @@ export function createShadowCasterTransformCache() {
   >();
   const prepared = new WeakMap<AbstractMesh, object>();
   const determinants = new WeakMap<Node, number>();
+  let hasSnapshot = false;
+  let lastIds: number[] = [];
+  let lastVisible: boolean[] = [];
+  let lastBankSnapshots = new WeakMap<
+    OwnedBank,
+    { revision: number; values: Float64Array }
+  >();
+  let lastUnownedMatrices = new WeakMap<AbstractMesh, Float64Array>();
+  function recordDirty(
+    casters: readonly AbstractMesh[],
+    banks: ReadonlySet<OwnedBank>,
+    forceDirty = false,
+  ): { dirty: boolean } {
+    let dirty = forceDirty || !hasSnapshot;
+    hasSnapshot = true;
+    const count = casters.length;
+    if (lastIds.length !== count) {
+      dirty = true;
+      lastIds.length = count;
+      lastVisible.length = count;
+    }
+    for (let i = 0; i < count; i++) {
+      const mesh = casters[i];
+      if (lastIds[i] !== mesh.uniqueId) {
+        dirty = true;
+        lastIds[i] = mesh.uniqueId;
+      }
+      const visible = isCasterVisible(mesh);
+      if (lastVisible[i] !== visible) {
+        dirty = true;
+        lastVisible[i] = visible;
+      }
+      if (visible && isDeformingCaster(mesh)) dirty = true;
+      const bank = ownedBanks.get(mesh);
+      if ((!bank || bank.disposed) && !mesh.isDisposed()) {
+        const matrix = mesh.worldMatrixFromCache.m;
+        let prev = lastUnownedMatrices.get(mesh);
+        if (!prev) {
+          dirty = true;
+          prev = Float64Array.from(matrix);
+          lastUnownedMatrices.set(mesh, prev);
+        } else {
+          for (let j = 0; j < 16; j++) {
+            if (!Object.is(matrix[j], prev[j])) {
+              dirty = true;
+              prev[j] = matrix[j];
+            }
+          }
+        }
+      }
+    }
+    for (const bank of banks) {
+      const matrix = bank.root.worldMatrixFromCache.m;
+      let prev = lastBankSnapshots.get(bank);
+      if (!prev) {
+        dirty = true;
+        prev = { revision: bank.revision, values: Float64Array.from(matrix) };
+        lastBankSnapshots.set(bank, prev);
+      } else {
+        if (prev.revision !== bank.revision) {
+          dirty = true;
+          prev.revision = bank.revision;
+        }
+        for (let j = 0; j < 16; j++) {
+          if (!Object.is(matrix[j], prev.values[j])) {
+            dirty = true;
+            prev.values[j] = matrix[j];
+          }
+        }
+      }
+    }
+    return { dirty };
+  }
   return {
-    update(casters: readonly AbstractMesh[]) {
+    update(casters: readonly AbstractMesh[]): { dirty: boolean } {
       const banks = new Set<OwnedBank>();
       for (const mesh of casters) {
         const bank = ownedBanks.get(mesh);
@@ -216,7 +307,7 @@ export function createShadowCasterTransformCache() {
       }
       if (!banks.size) {
         refreshShadowCasterTransforms(casters);
-        return;
+        return recordDirty(casters, banks);
       }
       // Moving/content-changing banks use the original phase immediately.
       // Inspect only a few owned roots here; avoid leaf qualification overhead
@@ -227,7 +318,7 @@ export function createShadowCasterTransformCache() {
           if (!supported(node, true)) {
             history = new WeakMap();
             refreshShadowCasterTransforms(casters);
-            return;
+            return recordDirty(casters, banks, true);
           }
           const raw = node as unknown as {
             _isDirty: boolean;
@@ -270,7 +361,7 @@ export function createShadowCasterTransformCache() {
           )
             determinants.set(node, node.scalingDeterminant);
         }
-        return;
+        return recordDirty(casters, banks);
       }
       // Check the existing stock callback boundary, including live crew, before
       // skipping any cohort. No new getter/fingerprint traversal is introduced.
@@ -295,7 +386,7 @@ export function createShadowCasterTransformCache() {
           ) {
             history = new WeakMap();
             refreshShadowCasterTransforms(casters);
-            return;
+            return recordDirty(casters, banks, true);
           }
           seen.add(node);
         }
@@ -348,7 +439,7 @@ export function createShadowCasterTransformCache() {
           const token = bank && history.get(bank)?.token;
           if (token) prepared.set(mesh, token);
         }
-        return;
+        return recordDirty(casters, banks);
       }
       for (const mesh of casters) {
         const bank = ownedBanks.get(mesh);
@@ -363,9 +454,15 @@ export function createShadowCasterTransformCache() {
           if (token) prepared.set(mesh, token);
         }
       }
+      return recordDirty(casters, banks);
     },
     dispose() {
       history = new WeakMap();
+      hasSnapshot = false;
+      lastIds = [];
+      lastVisible = [];
+      lastBankSnapshots = new WeakMap();
+      lastUnownedMatrices = new WeakMap();
     },
   };
 }

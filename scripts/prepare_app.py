@@ -29,6 +29,7 @@ PUBLISHED_RUNTIME = (
     "ship-components/r004",
     "ship-kit/r002",
     "ship-objects/r001",
+    "ship-objects/freight-r001",
     "ship-logic/r001",
     "ship-access/r002",
     "wayfarer-access/r002",
@@ -1386,8 +1387,10 @@ PUBLISHED_RUNTIME = (
 # Review renders that sit beside published assets but are never fetched.
 # Patterns match paths relative to `assets/runtime`.
 UNPUBLISHED_PATTERNS = (
+    "crew/study-v2-r001",
     "crew/browser-*.png",
     "crew/looks/views",
+    "equipment/equipment-review.glb",
     "equipment/browser-review.png",
     "equipment/contact-sheet.png",
 )

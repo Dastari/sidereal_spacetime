@@ -24,6 +24,7 @@ import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reduce
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "../discard_definition_draft_reducer";
@@ -33,6 +34,7 @@ import EnterAuthoredPilotReducer from "../enter_authored_pilot_reducer";
 import EnterConstructionReviewReducer from "../enter_construction_review_reducer";
 import EnterLabReducer from "../enter_lab_reducer";
 import EquipInventoryItemReducer from "../equip_inventory_item_reducer";
+import EquipScopedCargoItemReducer from "../equip_scoped_cargo_item_reducer";
 import EvaCycleAirlockReducer from "../eva_cycle_airlock_reducer";
 import EvaEmergencyReturnReducer from "../eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "../eva_service_suit_reducer";
@@ -58,6 +60,7 @@ import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_defini
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
+import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
@@ -122,6 +125,7 @@ export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFitti
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
 export type DiscardDefinitionDraftParams = __Infer<typeof DiscardDefinitionDraftReducer>;
@@ -131,6 +135,7 @@ export type EnterAuthoredPilotParams = __Infer<typeof EnterAuthoredPilotReducer>
 export type EnterConstructionReviewParams = __Infer<typeof EnterConstructionReviewReducer>;
 export type EnterLabParams = __Infer<typeof EnterLabReducer>;
 export type EquipInventoryItemParams = __Infer<typeof EquipInventoryItemReducer>;
+export type EquipScopedCargoItemParams = __Infer<typeof EquipScopedCargoItemReducer>;
 export type EvaCycleAirlockParams = __Infer<typeof EvaCycleAirlockReducer>;
 export type EvaEmergencyReturnParams = __Infer<typeof EvaEmergencyReturnReducer>;
 export type EvaServiceSuitParams = __Infer<typeof EvaServiceSuitReducer>;
@@ -156,6 +161,7 @@ export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncI
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
+export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;

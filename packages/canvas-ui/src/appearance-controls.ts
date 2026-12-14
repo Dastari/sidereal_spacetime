@@ -233,3 +233,209 @@ function hairLabel(value: string) {
   const name = value.replace(/^(hair|groom)\./, "");
   return choiceLabel(name) + (value.startsWith("groom.") ? " (sculpted)" : "");
 }
+
+const sections = [
+  [
+    "Body",
+    "skin",
+    "Skin tone",
+    SKIN_TONES,
+    [
+      ["bodyType", "Build", ["male", "female"]],
+      ["faceVariant", "Face shape", CHARACTER_FACE_VARIANTS],
+      ["faceAge", "Age", CHARACTER_FACE_AGES],
+    ],
+  ],
+  [
+    "Face",
+    "eyes",
+    "Eye color",
+    EYE_COLORS,
+    [
+      ["expression", "Expression", CHARACTER_EXPRESSIONS],
+      ["faceDetail", "Detail", CHARACTER_FACE_DETAILS],
+      ["facialHair", "Facial hair", CHARACTER_FACIAL_HAIR],
+    ],
+  ],
+  [
+    "Hair",
+    "hair",
+    "Hair color",
+    HAIR_COLORS,
+    [["hairStyle", "Style", CHARACTER_HAIR_STYLES]],
+  ],
+] as const;
+
+/** A short form of the appearance editor for use beside a live portrait.
+ * The host owns the draft. Only user edits are emitted, never preset gear. */
+export function createAppearancePicker(prefix: string) {
+  let page = 0;
+  return {
+    get closeUp() {
+      return page !== 0;
+    },
+    reset() {
+      page = 0;
+    },
+    draw(
+      ui: CanvasUI,
+      r: Rect,
+      appearance: CrewAppearance,
+      change: (patch: CrewAppearance) => void,
+      disabled = false,
+    ) {
+      const look = resolveCrewAppearance(appearance);
+      const [, role, title, colors, fields] = sections[page];
+      const dense = r.h < 244;
+      const gap = dense ? 3 : 7;
+      const rows = Math.ceil(colors.length / 8);
+      const count = 2 + fields.length + rows;
+      const height = Math.min(43, (r.h - (count - 1) * gap) / count);
+      const step = (r.h - height) / (count - 1);
+      let y = r.y;
+      const width = (r.w - 2 * gap) / 3;
+      sections.forEach(([name, key], i) => {
+        ui.button(
+          prefix + "-tab-" + key,
+          name,
+          { x: r.x + i * (width + gap), y, w: width, h: height },
+          () => {
+            page = i;
+            ui.invalidate();
+          },
+          { selected: i === page, disabled, variant: "secondary" },
+        );
+      });
+      for (const [field, label, choices] of fields) {
+        y += step;
+        const values: readonly string[] = choices;
+        const index = values.indexOf(look[field]);
+        const current =
+          field === "hairStyle"
+            ? hairLabel(look[field])
+            : choiceLabel(look[field]);
+        const arrow = Math.min(42, Math.max(28, height));
+        const labelWidth =
+          field === "hairStyle" ? 0 : Math.min(r.w * 0.32, 110);
+        if (labelWidth)
+          ui.text(
+            label,
+            r.x,
+            y + (height - 16) / 2,
+            r.w < 320 ? 13 : 15,
+            palette.muted,
+            labelWidth - 3,
+          );
+        const x = r.x + labelWidth;
+        const end = r.x + r.w - arrow;
+        const shift = (delta: number) =>
+          change({
+            [field]: values[(index + delta + values.length) % values.length],
+          });
+        const describe =
+          label + ", " + current + ", " + (index + 1) + " of " + values.length;
+        ui.button(
+          prefix + "-" + field + "-prev",
+          "‹",
+          { x, y, w: arrow, h: height },
+          () => shift(-1),
+          { disabled },
+        );
+        ui.hits.at(-1)!.label = "Previous " + describe;
+        const middle = x + arrow + gap;
+        const available = end - gap - middle;
+        ui.ctx.save();
+        ui.ctx.textAlign = "center";
+        ui.text(
+          current,
+          middle + available / 2,
+          y + (height - 16) / 2,
+          available < 140 ? 13 : 16,
+          palette.text,
+          available - 8,
+        );
+        ui.ctx.restore();
+        ui.button(
+          prefix + "-" + field + "-next",
+          "›",
+          { x: end, y, w: arrow, h: height },
+          () => shift(1),
+          { disabled },
+        );
+        ui.hits.at(-1)!.label = "Next " + describe;
+      }
+      y += step;
+      const selected = look[role].toLowerCase();
+      const current = colors.find(([, color]) => color === selected);
+      const name = current?.[0] ?? (appearance[role] ? selected : "Default");
+      ui.text(
+        title + " · " + name,
+        r.x,
+        y + (height - 16) / 2,
+        15,
+        palette.blue,
+        r.w - 84,
+      );
+      ui.button(
+        prefix + "-" + role + "-reset",
+        "Reset",
+        { x: r.x + r.w - 76, y, w: 76, h: height },
+        () => change({ [role]: undefined }),
+        {
+          variant: "ghost",
+          disabled: disabled || !appearance[role],
+          a11y: { label: "Reset " + title },
+        },
+      );
+      const size = (r.w - 7 * gap) / 8;
+      colors.forEach(([name, color], i) => {
+        const box = {
+          x: r.x + (i % 8) * (size + gap),
+          y: y + step * (1 + Math.floor(i / 8)),
+          w: size,
+          h: height,
+        };
+        const active = selected === color;
+        ui.button(
+          prefix + "-" + role + "-" + i,
+          "",
+          box,
+          () => change({ [role]: color }),
+          { disabled, selected: active },
+        );
+        ui.hits.at(-1)!.label = title + ": " + name;
+        const inset = Math.min(5, height / 5);
+        ui.ctx.fillStyle = color;
+        ui.ctx.fillRect(
+          box.x + inset,
+          box.y + inset,
+          size - inset * 2,
+          height - inset * 2,
+        );
+        if (active) {
+          ui.ctx.save();
+          ui.ctx.strokeStyle = palette.text;
+          ui.ctx.strokeRect(
+            box.x + inset,
+            box.y + inset,
+            size - inset * 2,
+            height - inset * 2,
+          );
+          const cx = box.x + size / 2,
+            cy = box.y + height / 2;
+          ui.ctx.beginPath();
+          ui.ctx.moveTo(cx - 5, cy);
+          ui.ctx.lineTo(cx - 1, cy + 4);
+          ui.ctx.lineTo(cx + 6, cy - 4);
+          ui.ctx.strokeStyle = "#05172e";
+          ui.ctx.lineWidth = 4;
+          ui.ctx.stroke();
+          ui.ctx.strokeStyle = palette.text;
+          ui.ctx.lineWidth = 2;
+          ui.ctx.stroke();
+          ui.ctx.restore();
+        }
+      });
+    },
+  };
+}

@@ -23,6 +23,27 @@ export const TEMPLATE_OBJECT_PIECES: Readonly<Record<string, string>> = {
   "shipyard.equipment.wall-locker": "prop.props_quarters.locker_lit",
 };
 const FACING = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;
+
+/** In the opt-in Orbital study, a generated three-seat socket matches the straight Blender deck object.
+ * Squeezing the deeper L-shaped study piece into it halves the seat height.
+ * Leave these sockets to buildObjects and retain the study piece for fixtures. */
+export function authoredTemplateObjectPiece(
+  o: DressedShip["objects"][number],
+  orbital = false,
+): string | undefined {
+  if (
+    orbital &&
+    o.designId === "shipyard.equipment.lounge-sofa" &&
+    !o.fixture
+  ) {
+    const [width, depth] =
+      FACING[o.facing] % 2 ? o.size : [o.size[1], o.size[0]];
+    if (width === 40 * TEXEL && depth === 14 * TEXEL && o.heightTexels === 14)
+      return undefined;
+  }
+  return TEMPLATE_OBJECT_PIECES[o.designId];
+}
+
 export interface TemplateObjectInstance extends AuthoredInstanceInput {
   view: "deck";
   region: string;
@@ -65,9 +86,10 @@ export function fittedObjectMatrix(
 export function authoredTemplateObjects(
   dressed: DressedShip,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
+  orbital = false,
 ): TemplateObjectInstance[] {
   return dressed.objects.flatMap((o, index) => {
-    const id = TEMPLATE_OBJECT_PIECES[o.designId];
+    const id = authoredTemplateObjectPiece(o, orbital);
     if (!id) return [];
     const piece = pieces.get(id);
     if (!piece) throw Error(`Missing authored furnishing source: ${id}`);

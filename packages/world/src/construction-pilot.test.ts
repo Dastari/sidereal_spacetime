@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+import { SenderError } from "spacetimedb/server";
 import { planConstructionInstance } from "@sidereal/sim/construction-instance";
 import { compileConstruction } from "@sidereal/sim/construction-transactions";
 import {
@@ -373,6 +374,19 @@ test("pilot consumption uses the actual input-control lease validator and clears
   expect(constructionPilotCanControl(f.db, "actor")).toBe(false);
   expect(lease).toBeUndefined();
   expect(input.throttle).toBe(0);
+
+  // Re-entering with an expired/missing lease rejects with distinct SenderError and zero writes.
+  const g = fixture();
+  g.db.hasInputLease = () => consumeInputControl(ctx, "actor");
+  let leaseErr: unknown;
+  try {
+    enterConstructionPilot(g.db, g.args);
+  } catch (error) {
+    leaseErr = error;
+  }
+  expect(leaseErr).toBeInstanceOf(SenderError);
+  expect((leaseErr as Error).message).toBe("Current input lease required");
+  expect(g.writes()).toBe(0);
 });
 
 test("a changed actor location is never teleported by a stale pilot recovery", () => {
@@ -384,4 +398,85 @@ test("a changed actor location is never teleported by a stale pilot recovery", (
   expect(f.state.actor.y).toBe(99);
   expect(f.state.actor.shipId).toBe("another-ship");
   expect(f.state.seat?.recoveryReason).toBe("detached-location");
+});
+
+test("entry rejections throw distinct SenderErrors for station, lease loss, stale power, unpowered computer, and unready flight without writes", () => {
+  const assertSenderError = (fn: () => unknown, pattern: RegExp) => {
+    let caught: unknown;
+    try {
+      fn();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(SenderError);
+    expect((caught as Error).message).toMatch(pattern);
+  };
+
+  // 1. Station non-operational rejects cleanly as SenderError.
+  {
+    const f = fixture();
+    f.state.station.operational = false;
+    assertSenderError(
+      () => enterConstructionPilot(f.db, f.args),
+      /Pilot station is not operational/,
+    );
+    expect(f.writes()).toBe(0);
+  }
+
+  // 2. Missing/lost input lease rejects as SenderError BEFORE checking operational flight.
+  {
+    const f = fixture();
+    f.setLease(false);
+    const flightSpy = vi.spyOn(f.db, "hasOperationalFlight");
+    assertSenderError(
+      () => enterConstructionPilot(f.db, f.args),
+      /Current input lease required/,
+    );
+    expect(flightSpy).not.toHaveBeenCalled();
+    expect(f.writes()).toBe(0);
+  }
+
+  // 3. Induced stale power distinguishes itself cleanly from lease loss and unpowered state.
+  {
+    const f = fixture();
+    f.setPower(false);
+    f.db.operationalFlightFailure = () => "stale-power";
+    assertSenderError(
+      () => enterConstructionPilot(f.db, f.args),
+      /Ship power state is stale; wait for the next server power tick/,
+    );
+    expect(f.writes()).toBe(0);
+  }
+
+  // 4. Unpowered flight computer distinguishes itself cleanly.
+  {
+    const f = fixture();
+    f.setPower(false);
+    f.db.operationalFlightFailure = () => "unpowered";
+    assertSenderError(
+      () => enterConstructionPilot(f.db, f.args),
+      /Ship flight computer is unpowered/,
+    );
+    expect(f.writes()).toBe(0);
+  }
+
+  // 5. Unready flight definition distinguishes itself cleanly.
+  {
+    const f = fixture();
+    f.setPower(false);
+    f.db.operationalFlightFailure = () => "flight-not-ready";
+    assertSenderError(
+      () => enterConstructionPilot(f.db, f.args),
+      /Operational flight definition required/,
+    );
+    expect(f.writes()).toBe(0);
+  }
+
+  // 6. Invalid pilot geometry surfaces as SenderError rather than an unhandled runtime error.
+  {
+    const f = fixture();
+    f.geometry.supportHeightAt = () => undefined;
+    assertSenderError(() => enterConstructionPilot(f.db, f.args), /./);
+    expect(f.writes()).toBe(0);
+  }
 });
