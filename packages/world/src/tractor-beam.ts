@@ -19,6 +19,7 @@ import {
   evaluateTractorEngage,
   isTractorTargetKind,
   snapPositionToHalfMeterGrid,
+  stepTractorPull,
   type TractorTargetKind,
   type TractorVec3Exact,
 } from "@sidereal/sim/tractor-beam";
@@ -30,9 +31,16 @@ import {
   validateCargoDeckPlacement,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
+import {
+  canOccupyDeck,
+  deckLineOfSight,
+  sweepDeckCircle,
+  withoutPenetratedObstacles,
+  type DeckCollisionFrame,
+} from "@sidereal/sim/construction-collision";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { readGroundPlacement } from "@sidereal/sim/ground-placement";
-import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canConsume, canReadGame } from "./auth";
@@ -61,7 +69,13 @@ type TractorLinkRow = NonNullable<
 const MAX_RECEIPTS_PER_CHARACTER = 128;
 const MAX_TICK_LINKS = 512;
 const MAX_VISIBLE_SCAN = 512;
-const MAX_MASS_SCAN = 16_384;
+const MAX_CONTAINER_MASS_ITEMS = 4096;
+const MAX_CONTAINER_MASS_CONTAINERS = 256;
+const MAX_CONTAINER_MASS_DEPTH = 6;
+const MAX_SPACE_OBSTACLE_SCAN = 256;
+const TRACTOR_CRATE_RADIUS_M = 0.35;
+const TRACTOR_SALVAGE_RADIUS_M = 0.3;
+const TRACTOR_GROUND_ITEM_RADIUS_M = 0.2;
 const CORPSE_TARE_MASS_KG = 80;
 const WRECK_TARE_MASS_KG = 450;
 
@@ -186,38 +200,135 @@ function isActorFreeToOperate(
   return true;
 }
 
+type MassCalculationResult =
+  | { readonly ok: true; readonly massKg: number }
+  | { readonly ok: false; readonly reason: string };
+
 function containerContentsMassKg(
   ctx: Pick<ReadContext, "db">,
-  containerId: string,
-): number {
-  const container = ctx.db.inventoryContainer?.id.find(containerId);
-  if (!container) return 0;
-  if (container.kind === "liquid")
-    return (
-      container.amountLitres *
-      (LIQUID_DENSITY_KG_PER_LITRE[container.liquidType] ?? 0)
-    );
+  rootContainerId: string,
+  initialDepth = 0,
+): MassCalculationResult {
+  if (!rootContainerId) return { ok: true, massKg: 0 };
+  if (!ctx.db.inventoryItem?.by_container)
+    return { ok: false, reason: "Container inventory index unavailable" };
+
   const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
+  const visitedContainers = new Set<string>();
+  const queue: { containerId: string; depth: number }[] = [
+    { containerId: rootContainerId, depth: initialDepth },
+  ];
   let total = 0;
-  let scanned = 0;
-  for (const item of ctx.db.inventoryItem.iter()) {
-    if (++scanned > MAX_MASS_SCAN) break;
-    if (item.containerId !== containerId || item.equipmentSlot) continue;
-    const def = defs?.find(item);
-    total += (def?.massKg ?? 1) * (item.quantity ?? 1);
+  let scannedItems = 0;
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current.depth > MAX_CONTAINER_MASS_DEPTH)
+      return {
+        ok: false,
+        reason: "Target container nesting depth limit exceeded",
+      };
+    if (visitedContainers.has(current.containerId))
+      return { ok: false, reason: "Target container nesting cycle detected" };
+    visitedContainers.add(current.containerId);
+    if (visitedContainers.size > MAX_CONTAINER_MASS_CONTAINERS)
+      return {
+        ok: false,
+        reason: "Target nested container count limit exceeded",
+      };
+
+    const container = ctx.db.inventoryContainer?.id.find(current.containerId);
+    if (!container) {
+      if (current.containerId === rootContainerId)
+        return { ok: true, massKg: 0 };
+      continue;
+    }
+    if (container.kind === "liquid") {
+      const liquidMass =
+        container.amountLitres *
+        (LIQUID_DENSITY_KG_PER_LITRE[container.liquidType] ?? 0);
+      if (!Number.isFinite(liquidMass) || liquidMass < 0)
+        return { ok: false, reason: "Target liquid container mass is invalid" };
+      total += liquidMass;
+      continue;
+    }
+
+    for (const item of ctx.db.inventoryItem.by_container.filter(
+      current.containerId,
+    )) {
+      if (++scannedItems > MAX_CONTAINER_MASS_ITEMS)
+        return {
+          ok: false,
+          reason: "Target container item scan limit exceeded",
+        };
+      if (item.equipmentSlot) continue;
+      const def = defs?.find(item);
+      const itemMass = (def?.massKg ?? 1) * (item.quantity ?? 1);
+      if (!Number.isFinite(itemMass) || itemMass < 0)
+        return { ok: false, reason: "Target item mass is invalid" };
+      total += itemMass;
+
+      if (ctx.db.inventoryContainer?.by_parent_item) {
+        for (const child of ctx.db.inventoryContainer.by_parent_item.filter(
+          item.id,
+        )) {
+          if (
+            child.id === current.containerId ||
+            visitedContainers.has(child.id)
+          )
+            return {
+              ok: false,
+              reason: "Target container nesting cycle detected",
+            };
+          queue.push({ containerId: child.id, depth: current.depth + 1 });
+        }
+      }
+    }
   }
-  return total;
+
+  if (!Number.isFinite(total) || total < 0)
+    return { ok: false, reason: "Target container mass is invalid" };
+  return { ok: true, massKg: total };
+}
+
+function itemNestedContentsMassKg(
+  ctx: Pick<ReadContext, "db">,
+  itemId: string,
+): MassCalculationResult {
+  if (!ctx.db.inventoryContainer?.by_parent_item)
+    return { ok: true, massKg: 0 };
+  let total = 0;
+  let children = 0;
+  for (const child of ctx.db.inventoryContainer.by_parent_item.filter(itemId)) {
+    if (++children > MAX_CONTAINER_MASS_CONTAINERS)
+      return {
+        ok: false,
+        reason: "Target nested container count limit exceeded",
+      };
+    const nested = containerContentsMassKg(ctx, child.id, 1);
+    if (!nested.ok) return nested;
+    total += nested.massKg;
+  }
+  if (!Number.isFinite(total) || total < 0)
+    return { ok: false, reason: "Target nested mass is invalid" };
+  return { ok: true, massKg: total };
 }
 
 interface ResolvedTractorTarget {
   readonly kind: TractorTargetKind;
   readonly id: string;
+  readonly containerId: string;
   readonly systemId: string;
   readonly shipId: string;
   readonly deckId: string;
   readonly pos: TractorVec3Exact;
   readonly massKg: number;
 }
+
+type ResolveTargetResult =
+  | { readonly status: "ok"; readonly target: ResolvedTractorTarget }
+  | { readonly status: "missing" }
+  | { readonly status: "invalid"; readonly reason: string };
 
 function resolveTractorTarget(
   ctx: ReadContext,
@@ -227,19 +338,19 @@ function resolveTractorTarget(
   targetId: string,
   nowMicros: bigint,
   checkAcl: boolean,
-): ResolvedTractorTarget | undefined {
-  if (!targetId) return undefined;
+): ResolveTargetResult {
+  if (!targetId) return { status: "missing" };
 
   if (targetKind === "cargo_crate") {
-    if (pose.mode !== "aboard" || !pose.shipId) return undefined;
+    if (pose.mode !== "aboard" || !pose.shipId) return { status: "missing" };
     const crate = ctx.db.shipCargoContainer?.id.find(targetId);
-    if (!crate || crate.shipId !== pose.shipId) return undefined;
+    if (!crate || crate.shipId !== pose.shipId) return { status: "missing" };
     if (pose.deckId && crate.deckId && crate.deckId !== pose.deckId)
-      return undefined;
+      return { status: "missing" };
     if (checkAcl && !canAccessShipCargo(ctx, crate.shipId, actor, nowMicros))
       fail("Ship cargo access denied");
     const spec = cargoContainerSpec(crate.sizeClass);
-    if (!spec) return undefined;
+    if (!spec) return { status: "missing" };
     const backing = ctx.db.inventoryContainer?.id.find(crate.id);
     const deck = ctx.db.constructionDeck?.id.find(crate.deckId);
     let x = backing?.localX;
@@ -260,28 +371,34 @@ function resolveTractorTarget(
       x = projected.centreM[0];
       y = projected.centreM[1];
     }
-    const massKg = spec.tareMassKg + containerContentsMassKg(ctx, crate.id);
+    const contents = containerContentsMassKg(ctx, crate.id);
+    if (!contents.ok) return { status: "invalid", reason: contents.reason };
+    const massKg = spec.tareMassKg + contents.massKg;
     return {
-      kind: "cargo_crate",
-      id: crate.id,
-      systemId: pose.systemId,
-      shipId: crate.shipId,
-      deckId: crate.deckId,
-      pos: { x, y, z: deck?.elevation ?? pose.pos.z },
-      massKg,
+      status: "ok",
+      target: {
+        kind: "cargo_crate",
+        id: crate.id,
+        containerId: crate.id,
+        systemId: pose.systemId,
+        shipId: crate.shipId,
+        deckId: crate.deckId,
+        pos: { x, y, z: deck?.elevation ?? pose.pos.z },
+        massKg,
+      },
     };
   }
 
   if (targetKind === "ground_item") {
-    if (pose.mode !== "aboard" || !pose.shipId) return undefined;
+    if (pose.mode !== "aboard" || !pose.shipId) return { status: "missing" };
     const item = ctx.db.inventoryItem?.id.find(targetId);
-    if (!item || item.equipmentSlot) return undefined;
+    if (!item || item.equipmentSlot) return { status: "missing" };
     const container = ctx.db.inventoryContainer?.id.find(item.containerId);
     if (!container || container.carried || container.shipId !== pose.shipId)
-      return undefined;
+      return { status: "missing" };
     const binding = ctx.db.storageBinding?.containerId.find(container.id);
     if (!binding || !binding.placementId.startsWith("ground:"))
-      return undefined;
+      return { status: "missing" };
     const placement = readGroundPlacement(binding.placementId);
     if (
       placement &&
@@ -289,7 +406,7 @@ function resolveTractorTarget(
       pose.deckId &&
       placement.deckId !== pose.deckId
     )
-      return undefined;
+      return { status: "missing" };
     if (
       checkAcl &&
       item.characterId !== actor.id &&
@@ -298,43 +415,287 @@ function resolveTractorTarget(
       fail("Ground item access denied");
     const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
     const def = defs?.find(item);
-    const massKg = (def?.massKg ?? 1) * (item.quantity ?? 1);
+    const baseMass = (def?.massKg ?? 1) * (item.quantity ?? 1);
+    const nested = itemNestedContentsMassKg(ctx, item.id);
+    if (!nested.ok) return { status: "invalid", reason: nested.reason };
+    const massKg = baseMass + nested.massKg;
     return {
-      kind: "ground_item",
-      id: item.id,
-      systemId: pose.systemId,
-      shipId: container.shipId,
-      deckId:
-        placement && placement.version === 2 ? placement.deckId : pose.deckId,
-      pos: { x: container.localX, y: container.localY, z: pose.pos.z },
-      massKg,
+      status: "ok",
+      target: {
+        kind: "ground_item",
+        id: item.id,
+        containerId: container.id,
+        systemId: pose.systemId,
+        shipId: container.shipId,
+        deckId:
+          placement && placement.version === 2 ? placement.deckId : pose.deckId,
+        pos: { x: container.localX, y: container.localY, z: pose.pos.z },
+        massKg,
+      },
     };
   }
 
   // targetKind === "salvage_container"
   const salvage = ctx.db.salvageContainer?.id.find(targetId);
-  if (!salvage || salvage.expiresMicros <= nowMicros) return undefined;
+  if (!salvage || salvage.expiresMicros <= nowMicros)
+    return { status: "missing" };
   if (salvage.shipId) {
     if (pose.mode !== "aboard" || pose.shipId !== salvage.shipId)
-      return undefined;
+      return { status: "missing" };
     if (pose.deckId && salvage.deckId && pose.deckId !== salvage.deckId)
-      return undefined;
+      return { status: "missing" };
   } else {
     if (pose.mode !== "eva" || pose.systemId !== salvage.systemId)
-      return undefined;
+      return { status: "missing" };
   }
   const tare =
     salvage.kind === "ship_wreck" ? WRECK_TARE_MASS_KG : CORPSE_TARE_MASS_KG;
-  const massKg = tare + containerContentsMassKg(ctx, salvage.containerId);
+  const contents = containerContentsMassKg(ctx, salvage.containerId);
+  if (!contents.ok) return { status: "invalid", reason: contents.reason };
+  const massKg = tare + contents.massKg;
   return {
-    kind: "salvage_container",
-    id: salvage.id,
-    systemId: salvage.systemId || pose.systemId,
-    shipId: salvage.shipId,
-    deckId: salvage.deckId,
-    pos: { x: salvage.x, y: salvage.y, z: pose.pos.z },
-    massKg,
+    status: "ok",
+    target: {
+      kind: "salvage_container",
+      id: salvage.id,
+      containerId: salvage.containerId,
+      systemId: salvage.systemId || pose.systemId,
+      shipId: salvage.shipId,
+      deckId: salvage.deckId,
+      pos: { x: salvage.x, y: salvage.y, z: pose.pos.z },
+      massKg,
+    },
   };
+}
+
+function clearTractorMotion(ctx: Pick<Context, "db">, characterId: string) {
+  if (ctx.db.tractorBeamMotion?.characterId.find(characterId))
+    ctx.db.tractorBeamMotion.characterId.delete(characterId);
+}
+
+function writeTractorMotion(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+  vel: TractorVec3Exact,
+  lastStepMicros: bigint,
+) {
+  if (!ctx.db.tractorBeamMotion?.characterId) return;
+  const row = {
+    characterId,
+    vx: vel.x,
+    vy: vel.y,
+    vz: vel.z,
+    lastStepMicros,
+  };
+  if (ctx.db.tractorBeamMotion.characterId.find(characterId))
+    ctx.db.tractorBeamMotion.characterId.update(row);
+  else ctx.db.tractorBeamMotion.insert(row);
+}
+
+function actorSuitRow(ctx: Pick<ReadContext, "db">, characterId: string) {
+  return ctx.db.evaSuit?.characterId.find(characterId);
+}
+
+function hasSuitPower(suit: ReturnType<typeof actorSuitRow>): boolean {
+  if (!suit) return true;
+  return Number.isFinite(suit.powerJ) && suit.powerJ > 0;
+}
+
+function deckCollisionWithoutSelf(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  deckId: string,
+  target: ResolvedTractorTarget,
+): DeckCollisionFrame | undefined {
+  if (!shipId || !deckId) return undefined;
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  const deck = ctx.db.constructionDeck?.id.find(deckId);
+  if (!instance || !deck) return undefined;
+  const raw = constructionCollision(ctx, instance, deckId);
+  if (target.kind !== "cargo_crate") return raw;
+  const selfObstacleId = `ship-cargo:${target.id}`;
+  const selfSegmentPrefix = `${selfObstacleId}:`;
+  return {
+    ...raw,
+    obstacles: raw.obstacles.filter((o) => o.id !== selfObstacleId),
+    segments: raw.segments.filter((s) => !s.id.startsWith(selfSegmentPrefix)),
+  };
+}
+
+function targetCollisionRadiusM(target: ResolvedTractorTarget): number {
+  if (target.kind === "cargo_crate") return TRACTOR_CRATE_RADIUS_M;
+  if (target.kind === "salvage_container") return TRACTOR_SALVAGE_RADIUS_M;
+  return TRACTOR_GROUND_ITEM_RADIUS_M;
+}
+
+function hasDeckLosToTarget(
+  frame: DeckCollisionFrame | undefined,
+  pose: ActorPose,
+  targetPos: TractorVec3Exact,
+): boolean {
+  if (!frame) return true;
+  return deckLineOfSight(
+    frame,
+    {
+      shipId: frame.shipId,
+      deckId: frame.deckId,
+      position: [pose.pos.x, pose.pos.y],
+    },
+    {
+      shipId: frame.shipId,
+      deckId: frame.deckId,
+      position: [targetPos.x, targetPos.y],
+    },
+  );
+}
+
+function cargoCrateCollidesOtherCrate(
+  ctx: Pick<ReadContext, "db">,
+  target: ResolvedTractorTarget,
+  nextX: number,
+  nextY: number,
+): boolean {
+  if (target.kind !== "cargo_crate" || !ctx.db.shipCargoContainer?.by_ship)
+    return false;
+  const crate = ctx.db.shipCargoContainer.id.find(target.id);
+  const spec = crate ? cargoContainerSpec(crate.sizeClass) : undefined;
+  const rotated =
+    crate && spec
+      ? cargoFootprintForRotation(spec, crate.quarterTurns)
+      : undefined;
+  const hw = (rotated?.width ?? 1) * 0.5;
+  const hh = (rotated?.height ?? 1) * 0.5;
+  const binding = ctx.db.constructionInstance
+    ? shipPrefabBinding(ctx.db, target.shipId)
+    : null;
+  const prefabOriginM = binding ? prefabOrigin(binding.doc) : undefined;
+
+  for (const other of ctx.db.shipCargoContainer.by_ship.filter(target.shipId)) {
+    if (other.id === target.id) continue;
+    if (target.deckId && other.deckId && other.deckId !== target.deckId)
+      continue;
+    const oSpec = cargoContainerSpec(other.sizeClass);
+    const oRot = oSpec && cargoFootprintForRotation(oSpec, other.quarterTurns);
+    const ohw = (oRot?.width ?? 1) * 0.5;
+    const ohh = (oRot?.height ?? 1) * 0.5;
+    const oBacking = ctx.db.inventoryContainer?.id.find(other.id);
+    let ox = oBacking?.localX;
+    let oy = oBacking?.localY;
+    if (ox === undefined || oy === undefined) {
+      const projected = projectCargoFootprintToShipLocal({
+        x: other.x,
+        y: other.y,
+        width: oRot?.width ?? 1,
+        height: oRot?.height ?? 1,
+        quarterTurns: other.quarterTurns,
+        prefabOriginM,
+      });
+      ox = projected.centreM[0];
+      oy = projected.centreM[1];
+    }
+    if (
+      Math.abs(nextX - ox) < hw + ohw - 1e-6 &&
+      Math.abs(nextY - oy) < hh + ohh - 1e-6
+    )
+      return true;
+  }
+  return false;
+}
+
+function hitsSpaceBody(
+  ctx: Pick<ReadContext, "db">,
+  systemId: string,
+  x: number,
+  y: number,
+): boolean {
+  if (!systemId || !ctx.db.bodyWorldMotion?.by_system || !ctx.db.systemBody)
+    return false;
+  let scanned = 0;
+  for (const bm of ctx.db.bodyWorldMotion.by_system.filter(systemId)) {
+    if (++scanned > MAX_SPACE_OBSTACLE_SCAN) break;
+    const body = ctx.db.systemBody.id.find(bm.bodyId);
+    const radius = body?.radius ?? 0;
+    if (!(radius > 0)) continue;
+    if (Math.hypot(x - bm.x, y - bm.y) < radius + 1) return true;
+  }
+  return false;
+}
+
+function commitTargetPosition(
+  ctx: Context,
+  target: ResolvedTractorTarget,
+  nextPos: TractorVec3Exact,
+): boolean {
+  const moved =
+    Math.hypot(nextPos.x - target.pos.x, nextPos.y - target.pos.y) > 1e-9;
+  if (!moved) return true;
+
+  if (target.kind === "cargo_crate") {
+    const backing = ctx.db.inventoryContainer?.id.find(target.containerId);
+    if (!backing) return false;
+    ctx.db.inventoryContainer.id.update({
+      ...backing,
+      localX: nextPos.x,
+      localY: nextPos.y,
+    });
+    const scope = ctx.db.inventoryContainerScope?.containerId.find(
+      target.containerId,
+    );
+    if (scope) {
+      ctx.db.inventoryContainerScope.containerId.update({
+        ...scope,
+        accessX: nextPos.x,
+        accessY: nextPos.y,
+        revision: scope.revision + 1n,
+      });
+    }
+    if (ctx.db.constructionFlightBinding)
+      markShipFlightDirty(ctx, target.shipId);
+    return true;
+  }
+
+  if (target.kind === "ground_item") {
+    const container = ctx.db.inventoryContainer?.id.find(target.containerId);
+    if (!container) return false;
+    ctx.db.inventoryContainer.id.update({
+      ...container,
+      localX: nextPos.x,
+      localY: nextPos.y,
+    });
+    return true;
+  }
+
+  // salvage_container
+  const salvage = ctx.db.salvageContainer?.id.find(target.id);
+  if (!salvage) return false;
+  let cellX = salvage.cellX;
+  let cellY = salvage.cellY;
+  if (!salvage.shipId) {
+    try {
+      const cell = spatialCell({ x: nextPos.x, y: nextPos.y });
+      cellX = BigInt(cell.cellX);
+      cellY = BigInt(cell.cellY);
+    } catch {
+      return false;
+    }
+  }
+  ctx.db.salvageContainer.id.update({
+    ...salvage,
+    x: nextPos.x,
+    y: nextPos.y,
+    cellX,
+    cellY,
+    revision: salvage.revision + 1n,
+  });
+  const backing = ctx.db.inventoryContainer?.id.find(salvage.containerId);
+  if (backing) {
+    ctx.db.inventoryContainer.id.update({
+      ...backing,
+      localX: nextPos.x,
+      localY: nextPos.y,
+    });
+  }
+  return true;
 }
 
 function projectLink(link: TractorLinkRow) {
@@ -397,9 +758,12 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
       fail("Target is already held by another tractor beam");
   }
 
+  if (!hasSuitPower(actorSuitRow(ctx, actor.id)))
+    fail("Insufficient power to engage tractor beam");
+
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const pose = resolveActorPose(ctx, actor);
-  const target = resolveTractorTarget(
+  const resolved = resolveTractorTarget(
     ctx,
     actor,
     pose,
@@ -408,7 +772,21 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
     now,
     true,
   );
-  if (!target) fail("Tractor beam target not found or unavailable");
+  if (resolved.status === "missing")
+    fail("Tractor beam target not found or unavailable");
+  if (resolved.status === "invalid") fail(resolved.reason);
+  const target = resolved.target;
+
+  if (pose.mode === "aboard") {
+    const frame = deckCollisionWithoutSelf(
+      ctx,
+      target.shipId,
+      target.deckId || pose.deckId,
+      target,
+    );
+    if (!hasDeckLosToTarget(frame, pose, target.pos))
+      fail("No clear line of sight to tractor beam target");
+  }
 
   const check = evaluateTractorEngage(pose.pos, target.pos, target.massKg);
   if (!check.ok) {
@@ -442,6 +820,7 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
   };
   if (existing) ctx.db.tractorBeamLink.characterId.update(row);
   else ctx.db.tractorBeamLink.insert(row);
+  writeTractorMotion(ctx, actor.id, { x: 0, y: 0, z: 0 }, now);
   writeReceipt(ctx, receipt.key, actor.id, requestJson, nextRevision);
 }
 
@@ -486,19 +865,20 @@ export function updateTractorTarget(
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const pose = resolveActorPose(ctx, actor);
-  if (
-    !isTractorTargetKind(link.targetKind) ||
-    !resolveTractorTarget(
-      ctx,
-      actor,
-      pose,
-      link.targetKind,
-      link.targetId,
-      now,
-      false,
-    )
-  )
+  if (!isTractorTargetKind(link.targetKind))
     fail("Held tractor beam target is no longer available");
+  const resolved = resolveTractorTarget(
+    ctx,
+    actor,
+    pose,
+    link.targetKind,
+    link.targetId,
+    now,
+    false,
+  );
+  if (resolved.status === "missing")
+    fail("Held tractor beam target is no longer available");
+  if (resolved.status === "invalid") fail(resolved.reason);
 
   const rangeCheck = evaluateTractorEngage(
     pose.pos,
@@ -545,6 +925,7 @@ export function releaseTractorBeam(ctx: Context, args: ReleaseTractorBeamArgs) {
 
   const nextRevision = link.revision + 1n;
   ctx.db.tractorBeamLink.characterId.delete(actor.id);
+  clearTractorMotion(ctx, actor.id);
   writeReceipt(ctx, receipt.key, actor.id, requestJson, nextRevision);
 }
 
@@ -760,6 +1141,7 @@ export function snapTractorCargoToGrid(
 
   if (ctx.db.constructionFlightBinding) markShipFlightDirty(ctx, crate.shipId);
   ctx.db.tractorBeamLink.characterId.delete(actor.id);
+  clearTractorMotion(ctx, actor.id);
   writeReceipt(ctx, receipt.key, actor.id, requestJson, nextRevision);
 }
 
@@ -768,8 +1150,9 @@ export function releaseTractorBeamForCharacter(
   ctx: Pick<Context, "db">,
   characterId: string,
 ) {
-  if (!ctx.db.tractorBeamLink?.characterId.find(characterId)) return;
-  ctx.db.tractorBeamLink.characterId.delete(characterId);
+  if (ctx.db.tractorBeamLink?.characterId.find(characterId))
+    ctx.db.tractorBeamLink.characterId.delete(characterId);
+  clearTractorMotion(ctx, characterId);
 }
 
 /** Immediate release helper for owner disconnect hooks. */
@@ -781,12 +1164,16 @@ export function releaseTractorBeamForOwner(
   const ids: string[] = [];
   for (const row of ctx.db.tractorBeamLink.by_owner.filter(owner))
     ids.push(row.characterId);
-  for (const id of ids) ctx.db.tractorBeamLink.characterId.delete(id);
+  for (const id of ids) {
+    ctx.db.tractorBeamLink.characterId.delete(id);
+    clearTractorMotion(ctx, id);
+  }
 }
 
 /**
- * Scheduled tick step: auto-releases tractor beam links when the actor disconnects,
- * dies, loses auth, seats/traverses, moves out of range, or the target disappears.
+ * Scheduled tick step: validates active tractor links, drains suit power when present,
+ * advances deterministic spring-damped pull motion (`stepTractorPull`) with authoritative
+ * collision/obstacle/bounds/LOS resolution, and auto-releases invalid or blocked links.
  */
 export function stepTractorBeams(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -812,6 +1199,11 @@ export function stepTractorBeams(ctx: Context) {
       toRelease.push(link.characterId);
       continue;
     }
+    const suit = actorSuitRow(ctx, actor.id);
+    if (!hasSuitPower(suit)) {
+      toRelease.push(link.characterId);
+      continue;
+    }
     const pose = resolveActorPose(ctx, actor);
     if (
       link.shipId
@@ -827,7 +1219,7 @@ export function stepTractorBeams(ctx: Context) {
       toRelease.push(link.characterId);
       continue;
     }
-    const target = resolveTractorTarget(
+    const resolved = resolveTractorTarget(
       { sender: link.owner, db: ctx.db },
       actor,
       pose,
@@ -836,27 +1228,196 @@ export function stepTractorBeams(ctx: Context) {
       now,
       false,
     );
-    if (!target) {
+    if (resolved.status !== "ok") {
       toRelease.push(link.characterId);
       continue;
     }
+    const target = resolved.target;
+    const holdPos: TractorVec3Exact = {
+      x: link.holdX,
+      y: link.holdY,
+      z: pose.mode === "eva" ? 0 : link.holdZ,
+    };
     const targetRange = evaluateTractorEngage(
       pose.pos,
       target.pos,
       target.massKg,
     );
-    const holdRange = evaluateTractorEngage(
-      pose.pos,
-      { x: link.holdX, y: link.holdY, z: link.holdZ },
-      0,
-    );
+    const holdRange = evaluateTractorEngage(pose.pos, holdPos, 0);
     if (!targetRange.ok || !holdRange.ok) {
       toRelease.push(link.characterId);
+      continue;
     }
+
+    const deckFrame =
+      pose.mode === "aboard"
+        ? deckCollisionWithoutSelf(
+            ctx,
+            target.shipId,
+            target.deckId || pose.deckId,
+            target,
+          )
+        : undefined;
+    if (deckFrame && !hasDeckLosToTarget(deckFrame, pose, target.pos)) {
+      toRelease.push(link.characterId);
+      continue;
+    }
+
+    const motion = ctx.db.tractorBeamMotion?.characterId.find(link.characterId);
+    const lastMicros = motion ? motion.lastStepMicros : link.updatedMicros;
+    const dtSec =
+      now > lastMicros
+        ? Math.min(Number(now - lastMicros) / 1e6, TRACTOR_BEAM_LIMITS.maxDtSec)
+        : 0;
+    if (dtSec <= 0) continue;
+
+    if (suit) {
+      const drainJ = TRACTOR_BEAM_LIMITS.energyDrainPerSec * dtSec;
+      const nextPowerJ = Math.max(0, suit.powerJ - drainJ);
+      ctx.db.evaSuit.characterId.update({
+        ...suit,
+        powerJ: nextPowerJ,
+        revision: (suit.revision ?? 0n) + 1n,
+      });
+      if (nextPowerJ <= 0) {
+        toRelease.push(link.characterId);
+        continue;
+      }
+    }
+
+    const currentVel: TractorVec3Exact = motion
+      ? { x: motion.vx, y: motion.vy, z: motion.vz }
+      : { x: 0, y: 0, z: 0 };
+    const massFactor =
+      1 /
+      (1 + Math.max(0, target.massKg) / TRACTOR_BEAM_LIMITS.maxTargetMassKg);
+    const effectiveDt = dtSec * massFactor;
+
+    let pulled: ReturnType<typeof stepTractorPull>;
+    try {
+      pulled = stepTractorPull(target.pos, currentVel, holdPos, effectiveDt);
+    } catch {
+      toRelease.push(link.characterId);
+      continue;
+    }
+
+    let nextPos: TractorVec3Exact = {
+      x: pulled.pos.x,
+      y: pulled.pos.y,
+      z: pose.mode === "eva" ? 0 : pulled.pos.z,
+    };
+    let nextVel: TractorVec3Exact = {
+      x: pulled.vel.x,
+      y: pulled.vel.y,
+      z: pose.mode === "eva" ? 0 : pulled.vel.z,
+    };
+
+    const desiredDx = nextPos.x - target.pos.x;
+    const desiredDy = nextPos.y - target.pos.y;
+    const desiredStepM = Math.hypot(desiredDx, desiredDy);
+
+    if (pose.mode === "aboard") {
+      if (deckFrame && desiredStepM > 1e-9) {
+        const radiusM = targetCollisionRadiusM(target);
+        const startLoc = {
+          shipId: deckFrame.shipId,
+          deckId: deckFrame.deckId,
+          position: [target.pos.x, target.pos.y] as [number, number],
+        };
+        const sweepFrame = withoutPenetratedObstacles(
+          deckFrame,
+          startLoc.position,
+          radiusM,
+        );
+        if (!canOccupyDeck(sweepFrame, startLoc, radiusM)) {
+          writeTractorMotion(ctx, link.characterId, { x: 0, y: 0, z: 0 }, now);
+          toRelease.push(link.characterId);
+          continue;
+        }
+        const swept = sweepDeckCircle(
+          sweepFrame,
+          startLoc,
+          [desiredDx, desiredDy],
+          radiusM,
+        );
+        const actualDx = swept.position[0] - target.pos.x;
+        const actualDy = swept.position[1] - target.pos.y;
+        const actualStepM = Math.hypot(actualDx, actualDy);
+        nextPos = { x: swept.position[0], y: swept.position[1], z: nextPos.z };
+        if (
+          swept.exhausted ||
+          (swept.contacts.length > 0 && actualStepM < 1e-4)
+        ) {
+          commitTargetPosition(ctx, target, nextPos);
+          writeTractorMotion(ctx, link.characterId, { x: 0, y: 0, z: 0 }, now);
+          toRelease.push(link.characterId);
+          continue;
+        }
+        if (swept.contacts.length > 0) {
+          nextVel = {
+            x: actualDx / effectiveDt,
+            y: actualDy / effectiveDt,
+            z: nextVel.z,
+          };
+        }
+        if (!hasDeckLosToTarget(deckFrame, pose, nextPos)) {
+          toRelease.push(link.characterId);
+          continue;
+        }
+      } else if (
+        !deckFrame &&
+        target.kind === "cargo_crate" &&
+        desiredStepM > 1e-9
+      ) {
+        const bounds = deckCargoGridBounds(ctx, target.shipId, target.deckId);
+        const outOfBounds =
+          nextPos.x < bounds.minX ||
+          nextPos.y < bounds.minY ||
+          nextPos.x > bounds.maxX ||
+          nextPos.y > bounds.maxY;
+        if (
+          outOfBounds ||
+          cargoCrateCollidesOtherCrate(ctx, target, nextPos.x, nextPos.y)
+        ) {
+          writeTractorMotion(ctx, link.characterId, { x: 0, y: 0, z: 0 }, now);
+          toRelease.push(link.characterId);
+          continue;
+        }
+      }
+    } else if (desiredStepM > 1e-9) {
+      let inSystemBounds = true;
+      try {
+        spatialCell({ x: nextPos.x, y: nextPos.y });
+      } catch {
+        inSystemBounds = false;
+      }
+      if (
+        !inSystemBounds ||
+        hitsSpaceBody(ctx, target.systemId, nextPos.x, nextPos.y)
+      ) {
+        writeTractorMotion(ctx, link.characterId, { x: 0, y: 0, z: 0 }, now);
+        toRelease.push(link.characterId);
+        continue;
+      }
+    }
+
+    const postRange = evaluateTractorEngage(pose.pos, nextPos, target.massKg);
+    if (!postRange.ok) {
+      toRelease.push(link.characterId);
+      continue;
+    }
+
+    if (!commitTargetPosition(ctx, target, nextPos)) {
+      toRelease.push(link.characterId);
+      continue;
+    }
+    writeTractorMotion(ctx, link.characterId, nextVel, now);
   }
 
-  for (const characterId of toRelease)
+  for (const characterId of toRelease) {
     ctx.db.tractorBeamLink.characterId.delete(characterId);
+    clearTractorMotion(ctx, characterId);
+  }
 }
 
 /** Public filtered view: active personal tractor beam link owned by the requesting actor. */

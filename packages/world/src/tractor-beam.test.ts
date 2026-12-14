@@ -3,9 +3,20 @@ import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
+  class MockRange<T> {
+    from: { tag: string; value?: T };
+    to: { tag: string; value?: T };
+    constructor(
+      from?: { tag: string; value?: T } | null,
+      to?: { tag: string; value?: T } | null,
+    ) {
+      this.from = from ?? { tag: "unbounded" };
+      this.to = to ?? { tag: "unbounded" };
+    }
+  }
   return {
     SenderError: class SenderError extends Error {},
-    Range: class {},
+    Range: MockRange,
     table: () => ({}),
     t: new Proxy({}, { get: () => () => chain }),
   };
@@ -35,11 +46,14 @@ type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   tractorBeamLink: "characterId",
   tractorBeamReceipt: "key",
+  tractorBeamMotion: "characterId",
   characterVitals: "characterId",
   evaBody: "characterId",
+  evaSuit: "characterId",
   constructionLocation: "characterId",
   worldAdmission: "characterId",
   shipWorldMotion: "shipId",
+  bodyWorldMotion: "bodyId",
   inventoryContainerScope: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
@@ -68,6 +82,8 @@ const FIELD: Record<string, string> = {
   by_ship: "shipId",
   by_system: "systemId",
   by_character: "characterId",
+  by_container: "containerId",
+  by_parent_item: "parentItemId",
   by_instance: "instanceId",
 };
 
@@ -265,7 +281,11 @@ function makeFixture() {
     sender,
     live,
     db,
-    timestamp: { microsSinceUnixEpoch: now },
+    timestamp: {
+      get microsSinceUnixEpoch() {
+        return now;
+      },
+    },
   });
 
   return {
@@ -667,5 +687,512 @@ describe("tractor-beam world authority", () => {
     });
     stepTractorBeams(ctx);
     expect(db.tractorBeamLink.characterId.find("char-owner")).toBeUndefined();
+  });
+
+  it("computes tractor target mass via container index even with >16,384 unrelated items and nested containers", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+
+    // Populate 17,000 unrelated inventory rows in other containers before target items.
+    for (let i = 0; i < 17_000; i++) {
+      db.inventoryItem.rows.push({
+        id: `noise-item-${i}`,
+        characterId: "char-noise",
+        definitionId: "medkit",
+        containerId: `other-container-${i % 32}`,
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 1,
+      });
+    }
+
+    // Add 1,500 kg of cargo directly inside crate-1 (tare + 1500 > 1500 kg cap).
+    db.inventoryItem.insert({
+      id: "heavy-crate-item",
+      characterId: "",
+      definitionId: "ore-block",
+      containerId: "crate-1",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1500,
+    });
+
+    // Must NOT undercount mass due to the 17,000 unrelated rows.
+    expect(() =>
+      engageTractorBeam(ctx, {
+        targetKind: "cargo_crate",
+        targetId: "crate-1",
+        expectedRevision: 0n,
+        operationId: "op-heavy-indexed",
+      }),
+    ).toThrow(/mass cap/);
+
+    // Reduce direct item to 500 kg, then put a nested container holding 1,100 kg inside it.
+    db.inventoryItem.id.update({
+      ...db.inventoryItem.id.find("heavy-crate-item"),
+      quantity: 500,
+    });
+    db.inventoryContainer.insert({
+      id: "nested-pack-1",
+      characterId: "",
+      parentItemId: "heavy-crate-item",
+      kind: "grid",
+      name: "Nested Pack",
+      width: 4,
+      height: 4,
+      maxMassKg: 2000,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 4.5,
+      localY: 2.5,
+      carried: false,
+    });
+    db.inventoryItem.insert({
+      id: "nested-heavy-item",
+      characterId: "",
+      definitionId: "ore-block",
+      containerId: "nested-pack-1",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1100,
+    });
+
+    // Combined tare + 500 + 1100 > 1500 kg -> rejected accurately via by_parent_item.
+    expect(() =>
+      engageTractorBeam(ctx, {
+        targetKind: "cargo_crate",
+        targetId: "crate-1",
+        expectedRevision: 0n,
+        operationId: "op-nested-heavy",
+      }),
+    ).toThrow(/mass cap/);
+
+    // Lower nested contents under cap -> engages cleanly.
+    db.inventoryItem.id.update({
+      ...db.inventoryItem.id.find("nested-heavy-item"),
+      quantity: 200,
+    });
+    engageTractorBeam(ctx, {
+      targetKind: "cargo_crate",
+      targetId: "crate-1",
+      expectedRevision: 0n,
+      operationId: "op-nested-ok",
+    });
+    expect(db.tractorBeamLink.characterId.find("char-owner")?.active).toBe(
+      true,
+    );
+  });
+
+  it("fails closed when target container mass calculation overflows safety caps or cycles", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+
+    // Exceed MAX_CONTAINER_MASS_ITEMS (4096) in a single target container.
+    for (let i = 0; i < 4097; i++) {
+      db.inventoryItem.rows.push({
+        id: `overflow-item-${i}`,
+        characterId: "",
+        definitionId: "bolt",
+        containerId: "crate-1",
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 0,
+      });
+    }
+    expect(() =>
+      engageTractorBeam(ctx, {
+        targetKind: "cargo_crate",
+        targetId: "crate-1",
+        expectedRevision: 0n,
+        operationId: "op-mass-overflow",
+      }),
+    ).toThrow(/item scan limit exceeded/);
+
+    // Replace with a container nesting cycle (crate-1 -> item-cyc -> cyc-c -> item-cyc-2 -> crate-1).
+    db.inventoryItem.rows.length = 0;
+    db.inventoryItem.insert({
+      id: "item-cyc-1",
+      characterId: "",
+      definitionId: "pack",
+      containerId: "crate-1",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    db.inventoryContainer.insert({
+      id: "cyc-container",
+      characterId: "",
+      parentItemId: "item-cyc-1",
+      kind: "grid",
+      name: "Cycle",
+      width: 2,
+      height: 2,
+      maxMassKg: 10,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 4.5,
+      localY: 2.5,
+      carried: false,
+    });
+    db.inventoryItem.insert({
+      id: "item-cyc-2",
+      characterId: "",
+      definitionId: "pack",
+      containerId: "cyc-container",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    db.inventoryContainer.id.update({
+      ...db.inventoryContainer.id.find("crate-1"),
+      parentItemId: "item-cyc-2",
+    });
+
+    expect(() =>
+      engageTractorBeam(ctx, {
+        targetKind: "cargo_crate",
+        targetId: "crate-1",
+        expectedRevision: 0n,
+        operationId: "op-mass-cycle",
+      }),
+    ).toThrow(/cycle detected/);
+  });
+
+  it("advances held targets authoritatively with stepTractorPull, scales by mass, and is idempotent per tick", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+    const ctx = ctxFor(OWNER);
+
+    engageTractorBeam(ctx, {
+      targetKind: "cargo_crate",
+      targetId: "crate-1",
+      expectedRevision: 0n,
+      operationId: "op-pull-engage",
+    });
+    updateTractorTarget(ctx, {
+      holdX: 8.5,
+      holdY: 2.5,
+      holdZ: 0,
+      holdRotation: 0,
+      expectedRevision: 1n,
+      operationId: "op-pull-target",
+    });
+
+    const initialX = db.inventoryContainer.id.find("crate-1").localX;
+    expect(initialX).toBeCloseTo(4.5, 6);
+
+    // Same-timestamp tick does not move (idempotent).
+    stepTractorBeams(ctx);
+    expect(db.inventoryContainer.id.find("crate-1").localX).toBeCloseTo(4.5, 6);
+
+    // Advance one 50 ms tick -> crate moves toward 8.5, scope syncs, shipCargoContainer revision stays 1n.
+    setNow(2_050_000n);
+    stepTractorBeams(ctx);
+    const afterOneTick = db.inventoryContainer.id.find("crate-1").localX;
+    expect(afterOneTick).toBeGreaterThan(4.5);
+    expect(afterOneTick).toBeLessThan(8.5);
+    expect(
+      db.inventoryContainerScope.containerId.find("crate-1").accessX,
+    ).toBeCloseTo(afterOneTick, 6);
+    expect(db.shipCargoContainer.id.find("crate-1").revision).toBe(1n);
+
+    // Calling stepTractorBeams again at the same timestamp is idempotent.
+    stepTractorBeams(ctx);
+    expect(db.inventoryContainer.id.find("crate-1").localX).toBeCloseTo(
+      afterOneTick,
+      6,
+    );
+
+    // Advance 60 more 50 ms ticks (3 s total) -> converges cleanly onto holdX = 8.5.
+    for (let i = 2; i <= 62; i++) {
+      setNow(2_000_000n + BigInt(i) * 50_000n);
+      stepTractorBeams(ctx);
+    }
+    expect(db.inventoryContainer.id.find("crate-1").localX).toBeCloseTo(8.5, 2);
+    expect(db.tractorBeamLink.characterId.find("char-owner")?.active).toBe(
+      true,
+    );
+
+    // Compare mass scaling: a heavy crate moves less in the first 50 ms than a light crate.
+    const lightDelta = afterOneTick - 4.5;
+    db.shipCargoContainer.insert({
+      id: "crate-heavy",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      x: 4,
+      y: 6,
+      quarterTurns: 0,
+      label: "Heavy Crate",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "crate-heavy",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Heavy Crate",
+      width: 4,
+      height: 2,
+      maxMassKg: 2000,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 4.5,
+      localY: 6.5,
+      carried: false,
+    });
+    db.inventoryItem.insert({
+      id: "heavy-load",
+      characterId: "",
+      definitionId: "ore",
+      containerId: "crate-heavy",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1400,
+    });
+    setNow(5_000_000n);
+    engageTractorBeam(ctxFor(CREW), {
+      targetKind: "cargo_crate",
+      targetId: "crate-heavy",
+      expectedRevision: 0n,
+      operationId: "op-heavy-engage",
+    });
+    updateTractorTarget(ctxFor(CREW), {
+      holdX: 8.5,
+      holdY: 6.5,
+      holdZ: 0,
+      holdRotation: 0,
+      expectedRevision: 1n,
+      operationId: "op-heavy-target",
+    });
+    setNow(5_050_000n);
+    stepTractorBeams(ctxFor(CREW));
+    const heavyDelta =
+      db.inventoryContainer.id.find("crate-heavy").localX - 4.5;
+    expect(heavyDelta).toBeGreaterThan(0);
+    expect(heavyDelta).toBeLessThan(lightDelta);
+  });
+
+  it("pulls EVA salvage containers updating spatial cells, and stops/releases on obstacle collision or power drop", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+
+    // Put char-owner in EVA with suit power and a space wreck nearby.
+    db.evaBody.insert({
+      characterId: "char-owner",
+      systemId: "sys-1",
+      x: 100,
+      y: 100,
+    });
+    db.evaSuit.insert({
+      characterId: "char-owner",
+      owner: OWNER,
+      powerJ: 10,
+      revision: 1n,
+    });
+    db.salvageContainer.insert({
+      id: "wreck-eva-1",
+      kind: "ship_wreck",
+      sourceId: "ship-dead",
+      sourceName: "Dead Ship Wreck",
+      systemId: "sys-1",
+      shipId: "",
+      deckId: "",
+      x: 106,
+      y: 100,
+      cellX: 0n,
+      cellY: 0n,
+      containerId: "wreck-c1",
+      expiresMicros: 99_000_000_000n,
+      revision: 1n,
+    });
+    db.inventoryContainer.insert({
+      id: "wreck-c1",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Dead Ship Wreck",
+      width: 8,
+      height: 8,
+      maxMassKg: 2000,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "",
+      localX: 106,
+      localY: 100,
+      carried: false,
+    });
+
+    const ctx = ctxFor(OWNER);
+    engageTractorBeam(ctx, {
+      targetKind: "salvage_container",
+      targetId: "wreck-eva-1",
+      expectedRevision: 0n,
+      operationId: "op-eva-engage",
+    });
+    updateTractorTarget(ctx, {
+      holdX: 102,
+      holdY: 100,
+      holdZ: 0,
+      holdRotation: 0,
+      expectedRevision: 1n,
+      operationId: "op-eva-pull",
+    });
+
+    // Step 250 ms: wreck moves toward x = 102, revision bumps, suit power drains by 4 * 0.25 = 1 J.
+    setNow(2_250_000n);
+    stepTractorBeams(ctx);
+    const wreckAfter = db.salvageContainer.id.find("wreck-eva-1");
+    expect(wreckAfter.x).toBeLessThan(106);
+    expect(wreckAfter.x).toBeGreaterThan(102);
+    expect(wreckAfter.revision).toBe(2n);
+    expect(db.inventoryContainer.id.find("wreck-c1").localX).toBeCloseTo(
+      wreckAfter.x,
+      6,
+    );
+    expect(db.evaSuit.characterId.find("char-owner").powerJ).toBeCloseTo(9, 6);
+
+    // Place a celestial body ahead of the wreck (at x = 102, radius = 1 -> 2 m clearance zone [100, 104])
+    // -> stops before entering clearance zone and releases link.
+    db.systemBody.insert({
+      id: "asteroid-1",
+      systemId: "sys-1",
+      radius: 1.0,
+    });
+    db.bodyWorldMotion.insert({
+      bodyId: "asteroid-1",
+      systemId: "sys-1",
+      x: 102.0,
+      y: 100,
+    });
+    const xBeforeBlock = wreckAfter.x;
+    expect(Math.hypot(xBeforeBlock - 102.0, 0)).toBeGreaterThan(2.0);
+    for (let i = 1; i <= 20; i++) {
+      setNow(2_250_000n + BigInt(i) * 50_000n);
+      stepTractorBeams(ctx);
+      if (!db.tractorBeamLink.characterId.find("char-owner")) break;
+    }
+    expect(db.tractorBeamLink.characterId.find("char-owner")).toBeUndefined();
+    expect(db.tractorBeamMotion.characterId.find("char-owner")).toBeUndefined();
+    // Never entered the body radius + 1 m clearance zone.
+    const wreckStopped = db.salvageContainer.id.find("wreck-eva-1");
+    expect(wreckStopped.x).toBeLessThanOrEqual(xBeforeBlock);
+    expect(
+      Math.hypot(wreckStopped.x - 102.0, wreckStopped.y - 100),
+    ).toBeGreaterThanOrEqual(2.0 - 1e-6);
+
+    // Drain suit power to 0 -> engaging fails closed with SenderError.
+    db.bodyWorldMotion.bodyId.delete("asteroid-1");
+    db.evaSuit.characterId.update({
+      ...db.evaSuit.characterId.find("char-owner"),
+      powerJ: 0,
+    });
+    expect(() =>
+      engageTractorBeam(ctx, {
+        targetKind: "salvage_container",
+        targetId: "wreck-eva-1",
+        expectedRevision: 0n,
+        operationId: "op-no-power",
+      }),
+    ).toThrow(/Insufficient power/);
+
+    // Small power (0.5 J) allows engage, then drains to 0 during pull and auto-releases.
+    db.evaSuit.characterId.update({
+      ...db.evaSuit.characterId.find("char-owner"),
+      powerJ: 0.5,
+    });
+    setNow(5_000_000n);
+    engageTractorBeam(ctx, {
+      targetKind: "salvage_container",
+      targetId: "wreck-eva-1",
+      expectedRevision: 0n,
+      operationId: "op-low-power",
+    });
+    setNow(5_250_000n); // 0.25 s * 4 J/s = 1.0 J drain > 0.5 J remaining
+    stepTractorBeams(ctx);
+    expect(db.evaSuit.characterId.find("char-owner").powerJ).toBe(0);
+    expect(db.tractorBeamLink.characterId.find("char-owner")).toBeUndefined();
+  });
+
+  it("stops and releases cargo crate pull on collision with another crate on deck", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+    const ctx = ctxFor(OWNER);
+
+    // Blocking crate right next to crate-1 at x = 6.5, y = 2.5.
+    db.shipCargoContainer.insert({
+      id: "crate-blocker",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      x: 6,
+      y: 2,
+      quarterTurns: 0,
+      label: "Blocker",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "crate-blocker",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Blocker",
+      width: 4,
+      height: 2,
+      maxMassKg: 250,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 6.5,
+      localY: 2.5,
+      carried: false,
+    });
+
+    engageTractorBeam(ctx, {
+      targetKind: "cargo_crate",
+      targetId: "crate-1",
+      expectedRevision: 0n,
+      operationId: "op-col-engage",
+    });
+    updateTractorTarget(ctx, {
+      holdX: 7.5,
+      holdY: 2.5,
+      holdZ: 0,
+      holdRotation: 0,
+      expectedRevision: 1n,
+      operationId: "op-col-target",
+    });
+
+    for (let i = 1; i <= 20; i++) {
+      setNow(2_000_000n + BigInt(i) * 50_000n);
+      stepTractorBeams(ctx);
+      if (!db.tractorBeamLink.characterId.find("char-owner")) break;
+    }
+
+    // Stopped before overlapping blocker and released cleanly.
+    expect(db.tractorBeamLink.characterId.find("char-owner")).toBeUndefined();
+    const finalX = db.inventoryContainer.id.find("crate-1").localX;
+    expect(finalX).toBeLessThanOrEqual(5.5 + 1e-6);
   });
 });

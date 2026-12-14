@@ -2110,6 +2110,18 @@ export const SalvageContainer = __t.object("SalvageContainer", {
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
+export const SalvageExpiryCursor = __t.object("SalvageExpiryCursor", {
+  id: __t.u32(),
+  skipCount: __t.u64(),
+});
+export type SalvageExpiryCursor = __Infer<typeof SalvageExpiryCursor>;
+
+export const SalvageExpirySchedule = __t.object("SalvageExpirySchedule", {
+  salvageId: __t.string(),
+  expiresMicros: __t.u64(),
+});
+export type SalvageExpirySchedule = __Infer<typeof SalvageExpirySchedule>;
+
 export const SalvageReceipt = __t.object("SalvageReceipt", {
   key: __t.string(),
   characterId: __t.string(),
@@ -3160,6 +3172,15 @@ export const TractorBeamLink = __t.object("TractorBeamLink", {
   updatedMicros: __t.u64(),
 });
 export type TractorBeamLink = __Infer<typeof TractorBeamLink>;
+
+export const TractorBeamMotion = __t.object("TractorBeamMotion", {
+  characterId: __t.string(),
+  vx: __t.f64(),
+  vy: __t.f64(),
+  vz: __t.f64(),
+  lastStepMicros: __t.u64(),
+});
+export type TractorBeamMotion = __Infer<typeof TractorBeamMotion>;
 
 export const TractorBeamReceipt = __t.object("TractorBeamReceipt", {
   key: __t.string(),

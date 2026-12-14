@@ -437,6 +437,39 @@ const movementTimer = table(
   { name: "movement_timer" },
   { scheduledId: t.u64().primaryKey().autoInc(), scheduledAt: t.scheduleAt() },
 );
+const tractorBeamMotion = table(
+  { name: "tractor_beam_motion" },
+  {
+    characterId: t.string().primaryKey(),
+    vx: t.f64(),
+    vy: t.f64(),
+    vz: t.f64(),
+    lastStepMicros: t.u64(),
+  },
+);
+const salvageExpirySchedule = table(
+  {
+    name: "salvage_expiry_schedule",
+    indexes: [
+      {
+        accessor: "by_expires",
+        algorithm: "btree",
+        columns: ["expiresMicros"],
+      },
+    ],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    expiresMicros: t.u64(),
+  },
+);
+const salvageExpiryCursor = table(
+  { name: "salvage_expiry_cursor" },
+  {
+    id: t.u32().primaryKey(),
+    skipCount: t.u64(),
+  },
+);
 const db = schema({
   evaBody,
   evaAirlockCycle,
@@ -553,8 +586,11 @@ const db = schema({
   shipCargoReceipt,
   tractorBeamLink,
   tractorBeamReceipt,
+  tractorBeamMotion,
   salvageContainer,
   salvageReceipt,
+  salvageExpirySchedule,
+  salvageExpiryCursor,
   stationConveyorLane,
   stationConveyorReceipt,
   constructionReviewOrigin,
