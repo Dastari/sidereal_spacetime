@@ -20,6 +20,19 @@ export function inventoryView(
     ready && connection
       ? [...connection.db.ownInventoryState.iter()][0]
       : undefined;
+  const cargo =
+    ready && connection
+      ? [...connection.db.ownReachableCargoContainers.iter()]
+      : [];
+  // Only enrich already reachable roots. A placement alone never grants access.
+  const locations = new Map<string, string>();
+  if (connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")) {
+    for (const h of connection.db.ownShipCargoContainers.iter()) {
+      if (h.sizeClass === "cargo-locker-wall") continue;
+      const level = h.baseZm ? "+" + h.baseZm + "m" : "Floor";
+      locations.set(h.id, level + " · " + h.x + ", " + h.y);
+    }
+  }
   return {
     revision: status?.revision.toString() ?? "0",
     items:
@@ -36,14 +49,16 @@ export function inventoryView(
       ready && connection
         ? ([
             ...connection.db.ownInventoryContainers.iter(),
-            ...[...connection.db.ownReachableCargoContainers.iter()].map(
-              (container) => ({
-                ...container,
-                placementId: container.placedObjectId,
-                scopedCargo: true,
-                carried: false,
-              }),
-            ),
+            ...cargo.map((container) => ({
+              ...container,
+              name:
+                !container.parentItemId && locations.has(container.id)
+                  ? locations.get(container.id) + " · " + container.name
+                  : container.name,
+              placementId: container.placedObjectId,
+              scopedCargo: true,
+              carried: false,
+            })),
           ] as InventoryState["containers"])
         : [],
     hotbar:

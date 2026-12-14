@@ -173,7 +173,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
   const { ui, gallery, controls } = fixture();
-  vi.stubGlobal("Image", class {});
+  const urls = new Set<string>();
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 128;
+      naturalHeight = 128;
+      set src(url: string) {
+        urls.add(url);
+      }
+    },
+  );
   const labels = vi.spyOn(ui, "text");
   ui.width = 340;
   ui.height = 560;
@@ -185,6 +196,9 @@ test("Media & Focus gallery page exercises pending/ready/error media, tabs, disa
     controls.get("gallery-next")!.action();
   }
   gallery.draw();
+  expect(
+    urls.has("/assets/ship-objects/freight-r001/cargo-crate-half.mask.png"),
+  ).toBe(true);
   controls.get("gallery-service-choice")!.action();
   gallery.draw();
   expect(controls.get("gallery-media-pending")!.options.selected).toBe(true);

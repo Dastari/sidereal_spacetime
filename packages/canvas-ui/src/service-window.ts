@@ -2,6 +2,7 @@ import { drawStepper } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
+import { paintedCellLimit, paintedIcon } from "./gear-paint";
 import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 export {
@@ -14,8 +15,64 @@ export interface ServiceChoice {
   detail: string;
   badge: string;
   media?: GlassMediaSource;
+  thumbnail?: string;
+  thumbnailPaint?: {
+    mask: string;
+    key: string;
+    weights?: readonly number[];
+  };
   disabled?: boolean;
   run: () => void;
+}
+
+// Two sources per painted tile. Retain only a working set for this canvas,
+// including failed requests so a missing mask does not retry on every frame.
+const images = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
+function requestImage(ui: CanvasUI, url: string) {
+  let cache = images.get(ui);
+  if (!cache) {
+    cache = new Map();
+    images.set(ui, cache);
+  }
+  let image = cache.get(url);
+  if (image) cache.delete(url);
+  else {
+    if (cache.size >= paintedCellLimit * 2) {
+      const oldest = cache.keys().next().value!;
+      const stale = cache.get(oldest)!;
+      stale.onload = stale.onerror = null;
+      cache.delete(oldest);
+    }
+    image = new Image();
+    image.onload = image.onerror = () => ui.invalidate();
+    image.src = url;
+  }
+  cache.set(url, image);
+  return image;
+}
+
+function thumbnail(
+  ui: CanvasUI,
+  choice: ServiceChoice,
+): GlassMediaSource | undefined {
+  if (!choice.thumbnail || typeof Image === "undefined") return;
+  const base = requestImage(ui, choice.thumbnail);
+  const paint = choice.thumbnailPaint;
+  const size = base.naturalWidth;
+  const tinted =
+    paint?.key && base.complete && size > 0 && size === base.naturalHeight
+      ? paintedIcon(
+          ui,
+          base,
+          requestImage(ui, paint.mask),
+          0,
+          0,
+          size,
+          paint.key,
+          paint.weights,
+        )
+      : undefined;
+  return { image: tinted ?? base, fit: "contain", fallback: "◇" };
 }
 
 /** The entire card shares one hit region, including the thumbnail and metadata. */
@@ -24,22 +81,30 @@ export function drawServiceChoice(
   r: Rect,
   choice: ServiceChoice,
 ) {
-  const { text, detail, badge, media, run, disabled } = choice;
+  const { text, detail, badge, run, disabled } = choice;
   ui.button(choice.id, "", r, run, {
     disabled,
     description: [text, badge, detail].join(". "),
   });
-  const showMedia = !!media && r.w >= 258;
+  const media =
+    r.w >= 258 ? (choice.media ?? thumbnail(ui, choice)) : undefined;
   const thumb = Math.min(56, r.h - 6);
-  const x = r.x + 10 + (showMedia ? thumb + 8 : 0),
+  const x = r.x + 10 + (media ? thumb + 8 : 0),
     w = r.x + r.w - x - 10;
-  if (showMedia)
+  if (media) {
+    // A painted tile is a canvas rather than a decoded PNG. Use the same
+    // high quality minification for both so fine rails and lettering survive.
+    ui.ctx.save();
+    ui.ctx.imageSmoothingEnabled = true;
+    ui.ctx.imageSmoothingQuality = "high";
     drawGlassMedia(
       ui,
       { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb },
       media,
       { disabled },
     );
+    ui.ctx.restore();
+  }
   const compact = w < 258;
   ui.text(
     text,
@@ -68,7 +133,7 @@ export function drawServiceChoice(
 }
 
 export type ServiceRow =
-  | (ServiceChoice & { kind: "choice"; thumbnail?: string })
+  | (ServiceChoice & { kind: "choice" })
   | {
       kind: "text";
       text: string;
@@ -111,18 +176,6 @@ export function createServiceWindow(
   close: () => void,
 ): CanvasServiceView & { close: () => boolean } {
   const stack = new WindowStack();
-  const images = new Map<string, HTMLImageElement>();
-  function thumbnail(ui: CanvasUI, url?: string): GlassMediaSource | undefined {
-    if (!url || typeof Image === "undefined") return;
-    let image = images.get(url);
-    if (!image) {
-      image = new Image();
-      image.onload = image.onerror = () => ui.invalidate();
-      image.src = url;
-      images.set(url, image);
-    }
-    return { image, fit: "contain", fallback: "◇" };
-  }
 
   return {
     close() {
@@ -196,7 +249,7 @@ export function createServiceWindow(
             drawServiceChoice(
               ui,
               { x: content.x, y, w: content.w, h: height - 8 },
-              { ...row, media: row.media ?? thumbnail(ui, row.thumbnail) },
+              row,
             );
             y += height;
           } else if (row.kind === "button") {

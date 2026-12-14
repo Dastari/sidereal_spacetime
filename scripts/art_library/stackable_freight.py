@@ -1,20 +1,39 @@
 """Rebuild with Blender 4.3.2 from the repository root.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/art_library/stackable_freight.py
-Append -- --thumbnails to also render the selector icons from the exported GLBs.
+Append -- --masks for selector paint maps, -- --thumbnails for factory icons, or both flags.
 """
 
 import sys
+import zlib
 from math import cos, pi, sin, tau
 from pathlib import Path
+from struct import pack
+from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 DEST = Path(__file__).resolve().parents[2] / "assets/runtime/ship-objects/freight-r001"
-INK, RUBBER, GRAPHITE, ALLOY, SILVER = "11182b", "202a41", "44526c", "7789a4", "b8cee0"
-WHITE, GOLD, ICE, RED = "ebf3ff", "ffb02b", "51efff", "f4434b"
+
+# The role belongs to the part, independent of its RGB (e.g. medium case vs warning paint).
+PROTECTED, PRIMARY, SECONDARY, ACCENT, TRIM, METAL, DARK, STRIPE = range(8)
+
+
+class Finish(NamedTuple):
+    rgb: str
+    channel: int = PROTECTED
+
+
+INK = Finish("11182b", DARK)
+RUBBER = Finish("202a41", SECONDARY)
+GRAPHITE = Finish("44526c", PRIMARY)
+ALLOY = Finish("7789a4", TRIM)
+SILVER = Finish("b8cee0", METAL)
+WHITE, GOLD, ICE, RED = map(Finish, ("ebf3ff", "ffb02b", "51efff", "f4434b"))
+
 # Width, depth and height in metres. The last entry is the enamel colour.
 DESIGNS = {
     "crate-quarter": (0.5, 0.5, 0.5, "ea3652"),
@@ -23,7 +42,7 @@ DESIGNS = {
     "crate-long": (2, 0.5, 0.5, "fb7035"),
     "crate-small": (1, 1, 1, "3079e8"),
     "crate-tall": (1, 1, 1.5, "d9e2eb"),
-    "crate-medium": (2, 1, 1, GOLD),
+    "crate-medium": (2, 1, 1, GOLD.rgb),
     "crate-large": (2, 2, 1.5, "ef6a21"),
     "tank-half": (1, 0.5, 1, "83d853"),
     "tank-small": (1, 1, 1, "20bbaa"),
@@ -141,9 +160,11 @@ class Fabrication:
             a = i * pi * (3 - 5**0.5)
             rays.append(Vector((r * cos(a), r * sin(a), (1 - r * r) ** 0.5)))
         palette = {
-            code: Vector(tuple(n / 255 for n in bytes.fromhex(code)))
+            code: Vector(tuple(n / 255 for n in bytes.fromhex(code.rgb)))
             for code in set(self.paint) | {WHITE}
         }
+        # glTF writes TEXCOORD_0 as (channel + scuff fraction, 1 - occlusion shade).
+        dye = mesh.uv_layers.new(name="Freight finish")
         reach = 0.123
         for face, code in zip(mesh.polygons, self.paint, strict=True):
             n = face.normal
@@ -161,9 +182,11 @@ class Fabrication:
                         shadow += 1 - distance / reach
                 shade = max(0.36, 1 - 1.37 * (shadow / len(rays)) ** 0.77)
                 pigment = palette[code]
-                if bevel and code not in (INK, RUBBER):
+                wear = 0.0
+                if bevel and code.rgb not in (INK.rgb, RUBBER.rgb):
                     wear = 0.12 + 0.065 * sin(position.dot(Vector((43, 77, 31))))
                     pigment = pigment.lerp(palette[WHITE], wear)
+                dye.data[corner].uv = (code.channel + wear, shade)
                 colors.data[corner].color_srgb = (*(pigment * shade), 1)
 
     def export(self, name, finish, dimensions):
@@ -199,9 +222,9 @@ def cradle(m, w, d, h, paint):
             p(paint, (x, y, h / 2), (0.103, 0.103, h - 0.235), 0.024, 0.009)
             for z in (0.058, h - 0.069):
                 p(GRAPHITE, (x, y, z), (0.132, 0.132, 0.116), 0.024, 0.009)
-                p(INK, (x, y, z), (0.13, 0.13, 0.046), 0.012)
-            p(SILVER, (x, y, h - 0.014), (0.093, 0.093, 0.021), 0.018, 0.004)
-            p(INK, (x, y, h - 0.009), (0.049, 0.049, 0.018), 0.012)
+                p(Finish(INK.rgb, TRIM), (x, y, z), (0.13, 0.13, 0.046), 0.012)
+            p(Finish(SILVER.rgb), (x, y, h - 0.014), (0.093, 0.093, 0.021), 0.018, 0.004)
+            p(Finish(INK.rgb), (x, y, h - 0.009), (0.049, 0.049, 0.018), 0.012)
     # Repeated landing rails support the feet of smaller cases anywhere on the 0.5 m pitch.
     for i in range(1, round(w * 2)):
         for side in (-1, 1):
@@ -214,7 +237,13 @@ def cradle(m, w, d, h, paint):
         for z in (0.062, h - 0.062):
             p(GRAPHITE, (0, y + 0.061, z), (span - 0.157, 0.074, 0.082), 0.01, 0.008)
             p(INK, (0, y + 0.024, z), (span - 0.25, 0.012, 0.026))
-        p(ALLOY, (0, y + 0.052, h - 0.024), (span - 0.246, 0.072, 0.048), 0.012, 0.006)
+        p(
+            Finish(ALLOY.rgb, STRIPE),
+            (0, y + 0.052, h - 0.024),
+            (span - 0.246, 0.072, 0.048),
+            0.012,
+            0.006,
+        )
         for j in range(round(span * 2)):
             x = (j + 0.5) * 0.5 - span / 2
             p(GOLD, (x, y + 0.016, h - 0.064), (0.102, 0.017, 0.035))
@@ -227,7 +256,7 @@ def bulkhead(m, x, y, z, sign, end):
     """Two full-height doors with inboard dogging rods and outboard hinge blocks."""
     p = m.plate
     p(GRAPHITE, (x, y + 0.035, z), (0.719, 1.137, 0.035), 0.085, 0.008, FRONT)
-    p("cb4916", (x, y + 0.023, z), (0.661, 1.071, 0.026), 0.065, 0.005, FRONT)
+    p(Finish("cb4916", ACCENT), (x, y + 0.023, z), (0.661, 1.071, 0.026), 0.065, 0.005, FRONT)
     if end:
         # The closed ends get a pair of angled steel stays in place of doors.
         for s in (-1, 1):
@@ -264,7 +293,7 @@ def bulkhead(m, x, y, z, sign, end):
     p(ICE, (x + sign * 0.061, y + 0.006, z + 0.103), (0.109, 0.007, 0.033))
     for n in range(4):
         p(
-            INK,
+            Finish(INK.rgb),
             (x + sign * (n * 0.08 - 0.026), y + 0.009, z - 0.371),
             (0.051, 0.008, 0.181),
             axis=Matrix.Rotation(sign * 0.49, 3, "Y"),
@@ -283,7 +312,7 @@ def locker(m, y, z, end):
             p(GOLD, (0, y + 0.013, z + s * 0.423), (0.557, 0.021, 0.053), 0.008)
         return
     p(RUBBER, (0.121, y + 0.029, z), (0.408, 1.163, 0.037), 0.055, 0.007, FRONT)
-    p(ALLOY, (0.121, y + 0.016, z), (0.348, 1.079, 0.018), 0.038, 0.004, FRONT)
+    p(Finish(ALLOY.rgb, SECONDARY), (0.121, y + 0.016, z), (0.348, 1.079, 0.018), 0.038, 0.004, FRONT)
     p(INK, (0.099, y + 0.009, z), (0.192, 0.653, 0.011), 0.046, 0, FRONT)
     p(GOLD, (0.099, y + 0.006, z), (0.054, 0.009, 0.454))
     for i in range(4):
@@ -347,7 +376,13 @@ def cases(m, style, w, d, h, paint):
             a, b = w / nx - 0.194, d / ny - 0.21
             p(paint, (x, y, h - 0.071), (a, b, 0.061), 0.056, 0.012)
             p(INK, (x, y, h - 0.04), (a * 0.66, b * 0.53, 0.019), 0.035, 0.004)
-            p(GRAPHITE, (x, y, h - 0.03), (a * 0.57, b * 0.43, 0.016), 0.028, 0.004)
+            p(
+                Finish(GRAPHITE.rgb, SECONDARY),
+                (x, y, h - 0.03),
+                (a * 0.57, b * 0.43, 0.016),
+                0.028,
+                0.004,
+            )
             if style == "crate-large":
                 for side in (-1, 1):
                     for n in range(-1, 2):
@@ -364,7 +399,11 @@ def cases(m, style, w, d, h, paint):
                     p(ALLOY, (x + side * 0.308, y, h - 0.041), (0.085, 0.557, 0.017), 0.032, 0.004)
                 continue
             for k in (-1, 0, 1):
-                p(ICE if k == 0 else SILVER, (x + a * 0.211 * k, y, h - 0.021), (0.026, b * 0.25, 0.008))
+                p(
+                    ICE if k == 0 else Finish(SILVER.rgb),
+                    (x + a * 0.211 * k, y, h - 0.021),
+                    (0.026, b * 0.25, 0.008),
+                )
             if a > 0.5 and b > 0.5:
                 for side in (-1, 1):
                     p(WHITE, (x, y + side * 0.372 * b, h - 0.041), (a * 0.47, 0.038, 0.007))
@@ -390,7 +429,14 @@ def cases(m, style, w, d, h, paint):
                 drawers(m, y, z, i % 2)
                 continue
             p(GRAPHITE, (x, y + 0.03, z), (a * 0.76, b * 0.61, 0.022), 0.046, 0.005, FRONT)
-            p(INK, (x, y + 0.019, z), (a * 0.66, b * 0.51, 0.012), 0.03, 0.003, FRONT)
+            p(
+                Finish(INK.rgb, SECONDARY),
+                (x, y + 0.019, z),
+                (a * 0.66, b * 0.51, 0.012),
+                0.03,
+                0.003,
+                FRONT,
+            )
             if i % 2 or style == "crate-long":
                 for n in (-1, 0, 1):
                     p(
@@ -402,14 +448,21 @@ def cases(m, style, w, d, h, paint):
                         FRONT,
                     )
             else:
-                p(ALLOY, (x, y + 0.014, z + b * 0.116), (a * 0.45, 0.029, 0.02), 0.006, 0.004, FRONT)
+                p(
+                    Finish(ALLOY.rgb, METAL),
+                    (x, y + 0.014, z + b * 0.116),
+                    (a * 0.45, 0.029, 0.02),
+                    0.006,
+                    0.004,
+                    FRONT,
+                )
                 p(ICE, (x - a * 0.085, y + 0.012, z - b * 0.12), (a * 0.21, 0.022, 0.009))
                 p(WHITE, (x + a * 0.16, y + 0.012, z - b * 0.12), (a * 0.072, 0.022, 0.009))
             if span >= 1 and i % 2 == 0 and h >= 1:
                 # Recessed, striped pull tab beneath the handhold.
                 for n in range(-2, 3):
                     p(
-                        GOLD if n % 2 == 0 else ALLOY,
+                        GOLD if n % 2 == 0 else Finish(ALLOY.rgb),
                         (x + 0.056 * n, y + 0.011, z),
                         (0.036, 0.008, 0.069),
                         axis=Matrix.Rotation(0.54, 3, "Y"),
@@ -514,19 +567,99 @@ def tanks(m, style, w, d, h, paint):
             continue
         for j in range(round(span)):
             x = j + 0.5 - span / 2 + 0.178
-            p(INK, (x, y + 0.049, h / 2), (0.131, h * 0.61, 0.061), 0.024, 0.009, FRONT)
-            p(ALLOY, (x, y + 0.021, h / 2), (0.089, h * 0.52, 0.024), 0.016, 0.005, FRONT)
-            p(RUBBER, (x, y + 0.011, h * 0.462), (0.058, 0.009, h * 0.321))
+            p(Finish(INK.rgb), (x, y + 0.049, h / 2), (0.131, h * 0.61, 0.061), 0.024, 0.009, FRONT)
+            p(Finish(ALLOY.rgb), (x, y + 0.021, h / 2), (0.089, h * 0.52, 0.024), 0.016, 0.005, FRONT)
+            p(Finish(RUBBER.rgb), (x, y + 0.011, h * 0.462), (0.058, 0.009, h * 0.321))
             for k in range(6):
-                color = RED if k == 5 else ICE if k < 4 else GRAPHITE
+                color = RED if k == 5 else ICE if k < 4 else Finish(GRAPHITE.rgb)
                 p(color, (x, y + 0.007, h * (0.342 + 0.047 * k)), (0.044, 0.008, h * 0.031))
             m.lathe(
                 (x, y + 0.034, h * 0.663),
-                [(0.044, -0.011, INK), (0.044, 0.023, INK), (0.035, 0.031, GOLD)],
+                [
+                    (0.044, -0.011, Finish(INK.rgb)),
+                    (0.044, 0.023, Finish(INK.rgb)),
+                    (0.035, 0.031, GOLD),
+                ],
                 FRONT,
                 12,
             )
     m.turn = UP
+
+
+def paint_mask(scene, obj, path):
+    """Bake gear-paint.ts response bytes using the same projection and lights as the factory icon."""
+    mesh = obj.data
+    uv = mesh.uv_layers.active.data
+    pigment = mesh.color_attributes.active_color
+    assert pigment.domain == "CORNER"
+    # Trace the visible surface. An integer channel cannot survive colour management
+    # or interpolation at a boundary between parts, so keep it out of the render.
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], [f.vertices[:] for f in mesh.polygons])
+    camera = scene.camera
+    view = camera.rotation_euler.to_matrix()
+    size = scene.render.resolution_x
+    pitch = camera.data.ortho_scale / size
+    direction = view @ Vector((0, 0, -1))
+
+    def channel(x, y):
+        offset = view @ Vector(((x - size / 2) * pitch, (size / 2 - y) * pitch, 0))
+        face = tree.ray_cast(camera.location - obj.location + offset, direction)[2]
+        if face is None:
+            return None
+        return int(uv[mesh.polygons[face].loop_start].uv.x)
+
+    def sample(x, y):
+        # Protect narrow labels even when they cover only part of a pixel.
+        hits = [
+            channel(x + u, y + v)
+            for u, v in ((0.5, 0.5), (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75))
+        ]
+        if PROTECTED in hits:
+            return PROTECTED
+        return next((hit for hit in hits if hit is not None), PROTECTED)
+
+    def response(white, temporary):
+        for i, corner in enumerate(uv):
+            u, shade = corner.uv
+            if int(u) == PROTECTED:
+                continue
+            wear = u - int(u)
+            pigment.data[i].color_srgb = (
+                *(shade * (white * (1 - wear) + wear * n / 255) for n in bytes.fromhex(WHITE.rgb)),
+                1,
+            )
+        mesh.update()
+        scene.render.filepath = str(temporary)
+        bpy.ops.render.render(write_still=True)
+        image = bpy.data.images.load(str(temporary), check_existing=False)
+        image.colorspace_settings.name = "Non-Color"
+        pixels = image.pixels[:]
+        bpy.data.images.remove(image)
+        return [
+            round(255 * (0.2126 * r + 0.7152 * g + 0.0722 * b))
+            for r, g, b in zip(pixels[::4], pixels[1::4], pixels[2::4], strict=True)
+        ]
+
+    with TemporaryDirectory() as directory:
+        black, white = (response(level, Path(directory) / "light.png") for level in (0, 1))
+    # Write raw opaque RGBA, without a transfer function or premultiplication.
+    raw = bytearray()
+    for y in range(size):
+        raw.append(0)
+        for x in range(size):
+            i = (size - 1 - y) * size + x
+            role = sample(x, y)
+            raw.extend((role, black[i], max(0, white[i] - black[i]), 255) if role else (0, 0, 0, 255))
+
+    def chunk(tag, data):
+        return pack(">I", len(data)) + tag + data + pack(">I", zlib.crc32(tag + data))
+
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 def thumbnails():
@@ -568,20 +701,23 @@ def thumbnails():
         obj.location.z = -height / 2
         corners = [project @ (Vector(p) + obj.location) for p in obj.bound_box]
         camera.data.ortho_scale = 2.07 * max(max(abs(p.x), abs(p.y)) for p in corners)
-        scene.render.filepath = str(source.with_suffix(".png"))
-        bpy.ops.render.render(write_still=True)
+        if "--thumbnails" in sys.argv:
+            scene.render.filepath = str(source.with_suffix(".png"))
+            bpy.ops.render.render(write_still=True)
+            # Omit EXIF and wall-clock render timings for reproducible runtime assets.
+            output = source.with_suffix(".png")
+            data = output.read_bytes()
+            offset = 8
+            clean = bytearray(data[:offset])
+            while offset < len(data):
+                end = offset + 12 + int.from_bytes(data[offset : offset + 4], "big")
+                if data[offset + 4 : offset + 8] not in (b"eXIf", b"tEXt"):
+                    clean.extend(data[offset:end])
+                offset = end
+            output.write_bytes(clean)
+        if "--masks" in sys.argv:
+            paint_mask(scene, obj, source.with_suffix(".mask.png"))
         bpy.data.objects.remove(obj, do_unlink=True)
-        # Omit EXIF and wall-clock render timings for reproducible runtime assets.
-        output = source.with_suffix(".png")
-        data = output.read_bytes()
-        offset = 8
-        clean = bytearray(data[:offset])
-        while offset < len(data):
-            end = offset + 12 + int.from_bytes(data[offset : offset + 4], "big")
-            if data[offset + 4 : offset + 8] not in (b"eXIf", b"tEXt"):
-                clean.extend(data[offset:end])
-            offset = end
-        output.write_bytes(clean)
 
 
 def main():
@@ -599,13 +735,13 @@ def main():
     tree.links.new(pigment.outputs["Color"], shader.inputs["Base Color"])
     for style, (w, d, h, paint) in DESIGNS.items():
         m = Fabrication()
-        cradle(m, w, d, h, paint)
+        cradle(m, w, d, h, Finish(paint, PRIMARY))
         build = tanks if style.startswith("tank-") else cases
-        build(m, style, w, d, h, paint)
+        build(m, style, w, d, h, Finish(paint, ACCENT))
         m.export("cargo-" + style, finish, (w, d, h))
 
 
 if __name__ == "__main__":
     main()
-    if "--thumbnails" in sys.argv:
+    if "--thumbnails" in sys.argv or "--masks" in sys.argv:
         thumbnails()

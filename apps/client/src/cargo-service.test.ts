@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabConstructionDocument,
@@ -111,9 +112,11 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
   );
   function paint() {
     const buttons = new Map<string, { run: () => void; disabled: boolean }>();
+    const descriptions = new Map<string, string>();
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
     display.draw({
+      ctx: new Proxy({}, { get: () => () => {} }),
       width: host ? 320 : 980,
       panel() {},
       height: 780,
@@ -130,8 +133,9 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
         _label: string,
         _rect: unknown,
         run: () => void,
-        options: { disabled: boolean },
+        options: { disabled: boolean; description?: string },
       ) {
+        descriptions.set(id, options.description ?? _label);
         buttons.set(id.replace(/^cargo-/, ""), {
           run,
           disabled: options.disabled,
@@ -147,7 +151,7 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
         fields.set(id.replace(/^cargo-/, ""), change);
       },
     } as unknown as Parameters<typeof display.draw>[0]);
-    return { buttons, fields, messages };
+    return { buttons, fields, messages, descriptions };
   }
   function press(id: string) {
     const button = paint().buttons.get(id);
@@ -174,6 +178,45 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
     invalidate,
   };
 }
+
+it("uses only the validated ship theme for all twelve freight images and never requests a wall mask", () => {
+  const { data, press, paint, display } = setup();
+  const urls = new Set<string>();
+  vi.stubGlobal(
+    "Image",
+    class {
+      naturalWidth = 128;
+      naturalHeight = 128;
+      complete = true;
+      set src(url: string) {
+        urls.add(url);
+      }
+    },
+  );
+  data.ownShips[0].name = "federation";
+  press("place");
+  paint();
+  expect(urls.size).toBeGreaterThan(0);
+  expect([...urls].some((url) => url.endsWith(".mask.png"))).toBe(false);
+  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const documentJson = JSON.stringify(
+    prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
+  );
+  expect(cargoLayout(documentJson).paintKey).toBe(freightPaintKey(wren.theme));
+  expect(cargoLayout('{"theme":"federation"}').paintKey).toBe("");
+  Object.assign(data.ownConstructionInstances, [{ id: "ship", documentJson }]);
+  urls.clear();
+  paint();
+  display.scroll(Infinity);
+  paint();
+  const bases = [...urls].filter((url) => !url.endsWith(".mask.png"));
+  expect(bases).toHaveLength(12);
+  expect(urls.size).toBe(24);
+  for (const base of bases) {
+    expect(base).toMatch(/\/cargo-(crate|tank)-[a-z]+\.png$/);
+    expect(urls.has(base.replace(/\.png$/, ".mask.png"))).toBe(true);
+  }
+});
 
 it("offers every size and places only a valid rotated footprint using the ship revision", () => {
   const { press, change, paint, reducers, data, display } = setup();
@@ -631,6 +674,29 @@ it("shares occupied floor feedback between room coordinates and the drag preview
   dispose();
 });
 
+it("distinguishes identical accessible cases by grid and height without guessing hidden placements", () => {
+  const { data, paint, openStorage, press, dispose } = onDeck();
+  data.ownShipCargoContainers.push({ ...hold, id: "upper", baseZm: 1 });
+  data.ownReachableCargoContainers.push({
+    ...data.ownReachableCargoContainers[0],
+    id: "upper",
+  });
+  const rows = paint().descriptions;
+  expect(rows.get("cargo-open-hold")).toContain(
+    "Cold storage. Floor. Open  ·  Grid 2, 1",
+  );
+  expect(rows.get("cargo-open-upper")).toContain(
+    "Cold storage. +1 m. Open  ·  Grid 2, 1",
+  );
+  data.ownShipCargoContainers.pop();
+  expect(paint().descriptions.get("cargo-open-upper")).toBe(
+    "Open  ·  Cold storage",
+  );
+  press("open-upper");
+  expect(openStorage).toHaveBeenCalledWith("upper");
+  dispose();
+});
+
 it("opens a disclosed root, excluding nested cargo and revoked access even between paints", () => {
   const { data, paint, close, openStorage, press, dispose } = onDeck();
   data.ownReachableCargoContainers.push({
@@ -717,4 +783,24 @@ it("rejects even a fully supported case under a low ceiling and suggests a clear
   expect(paint().buttons.get("submit")?.disabled).toBe(true);
   press("suggest");
   expect(paint().buttons.get("submit")?.disabled).toBe(false);
+});
+
+it("keeps a rejected fifth case on the top lid with confirmation disabled", () => {
+  const { press, change, paint, data, view, dispose } = onDeck();
+  data.ownShipCargoContainers.push(
+    { ...hold, id: "second", sizeClass: "cargo-crate-half", baseZm: 1 },
+    { ...hold, id: "third", sizeClass: "cargo-crate-quarter", baseZm: 1.5 },
+    { ...hold, id: "fourth", sizeClass: "cargo-crate-quarter", baseZm: 2 },
+  );
+  press("place");
+  press("cargo-crate-quarter");
+  change("x", "2");
+  change("y", "1");
+  press("on-deck");
+  expect(paint().buttons.get("deck-confirm")?.disabled).toBe(true);
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 2, y: 1, baseZM: 2.5 }),
+    false,
+  );
+  dispose();
 });

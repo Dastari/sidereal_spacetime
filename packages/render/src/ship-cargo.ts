@@ -18,6 +18,8 @@ import {
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
 import freightHashes from "./freight-hashes.json";
+import { freightPaintKey } from "@sidereal/content/freight-paint";
+import { finishFreight } from "./freight-paint";
 import { createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import "./gltf2-loader";
@@ -166,6 +168,7 @@ export function createShipCargo(
   root.parent = vessel;
   root.setEnabled(false);
   const fit = fitting(deck);
+  const paint = freightPaintKey(deck.doc?.theme);
   const batches = new Map<CargoContainerSizeClass, Batch>();
   const entries = new Map<string, Entry>();
   let disposed = false;
@@ -239,6 +242,7 @@ export function createShipCargo(
       const min = new Vector3(Infinity, Infinity, Infinity),
         max = new Vector3(-Infinity, -Infinity, -Infinity);
       for (const mesh of meshes) {
+        finishFreight(mesh, paint);
         const box = mesh.getBoundingInfo().boundingBox;
         min.minimizeInPlace(box.minimum);
         max.maximizeInPlace(box.maximum);
