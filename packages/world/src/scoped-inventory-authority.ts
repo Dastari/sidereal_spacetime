@@ -33,6 +33,20 @@ import type {
   ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import {
+  STATION_HOSTING_LIMITS,
+  canAccessStationRoom,
+  evaluateStationContainerTransfer,
+  isStationActorRole,
+  isStationAdmissionSource,
+  isStationContainerTransferPolicy,
+  isStationRoomAccessPolicy,
+  selectBoundedStationRoots,
+  type StationActorRole,
+  type StationAdmissionSource,
+  type StationContainerTransferPolicy,
+  type StationRoomAccessPolicy,
+} from "@sidereal/sim/station-hosting";
 import { requireBedEquipmentClearance } from "./construction-interactions";
 import {
   CHARACTER_CARRY_LIMIT_KG,
@@ -260,6 +274,168 @@ export function readCargoBase(
         visit.deckId,
         nowMicros || undefined,
       ).useObjects,
+    acceptedStationVisit: (visit) => {
+      const a = actorFor(ctx);
+      if (!a) return undefined;
+      const admission = ctx.db.stationVisitorAdmission?.characterId?.find(a.id);
+      if (
+        !admission ||
+        !admission.owner.isEqual(ctx.sender) ||
+        admission.visitId !== visit.visitId ||
+        admission.constructionInstanceId !== visit.instanceId
+      )
+        return undefined;
+      const station = ctx.db.stationInstance?.stationId?.find(
+        admission.stationId,
+      );
+      if (
+        !station ||
+        station.lifecycle !== "active" ||
+        station.constructionInstanceId !== visit.instanceId
+      )
+        return undefined;
+      // Hosted stations are strictly static non-flight instances; never admit a flight-bound ship.
+      if (ctx.db.constructionFlightBinding?.shipId?.find(visit.instanceId))
+        return undefined;
+      if (
+        !isStationActorRole(admission.role) ||
+        !isStationAdmissionSource(admission.admittedVia)
+      )
+        return undefined;
+      return {
+        stationId: station.stationId,
+        constructionInstanceId: station.constructionInstanceId,
+        visitId: admission.visitId,
+        characterId: admission.characterId,
+        role: admission.role as StationActorRole,
+        admittedVia: admission.admittedVia as StationAdmissionSource,
+      };
+    },
+    stationContainerTransferCheck: ({
+      containerId,
+      intent,
+      actorId,
+      visit,
+    }) => {
+      const station = ctx.db.stationInstance?.constructionInstanceId?.find(
+        visit.instanceId,
+      );
+      if (!station) return { ok: true };
+      if (station.lifecycle !== "active") {
+        return {
+          ok: false,
+          error: {
+            code: "grant-denied",
+            message: "Station is offline",
+          },
+        };
+      }
+      const admission =
+        ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
+      if (
+        !admission ||
+        !admission.owner.isEqual(ctx.sender) ||
+        admission.stationId !== station.stationId ||
+        admission.visitId !== visit.visitId ||
+        !isStationActorRole(admission.role) ||
+        !isStationAdmissionSource(admission.admittedVia)
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: "not-admitted",
+            message: "Active station visitor admission required",
+          },
+        };
+      }
+      const policy =
+        ctx.db.stationContainerPolicy?.containerId?.find(containerId);
+      // Fail closed: an unconfigured container on a hosted station defaults to read_only.
+      const transferPolicy: StationContainerTransferPolicy =
+        policy &&
+        policy.stationId === station.stationId &&
+        isStationContainerTransferPolicy(policy.transferPolicy)
+          ? policy.transferPolicy
+          : "read_only";
+      const roomId = policy?.roomId ?? "";
+      const roomRow = roomId
+        ? ctx.db.stationRoomPolicy?.id?.find(`${station.stationId}:${roomId}`)
+        : undefined;
+      const roomAccessPolicy: StationRoomAccessPolicy =
+        roomRow && isStationRoomAccessPolicy(roomRow.accessPolicy)
+          ? roomRow.accessPolicy
+          : "public";
+      const decision = evaluateStationContainerTransfer({
+        transferPolicy,
+        roomAccessPolicy,
+        roomLesseeCharacterId: roomRow?.lesseeCharacterId || undefined,
+        containerLesseeCharacterId: policy?.lesseeCharacterId || undefined,
+        actorCharacterId: actorId,
+        actorRole: admission.role,
+        admittedVia: admission.admittedVia,
+        intent,
+        unitPriceCredits: policy?.unitPriceCredits ?? 0n,
+      });
+      if (!decision.ok) {
+        return {
+          ok: false,
+          error: {
+            code: "grant-denied",
+            message: `${decision.code}: ${decision.message}`,
+          },
+        };
+      }
+      return { ok: true };
+    },
+    stationContainerInspectCheck: ({ containerId, actorId, visit }) => {
+      const station = ctx.db.stationInstance?.constructionInstanceId?.find(
+        visit.instanceId,
+      );
+      if (!station) return true;
+      if (station.lifecycle !== "active") return false;
+      const admission =
+        ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
+      if (
+        !admission ||
+        !admission.owner.isEqual(ctx.sender) ||
+        admission.stationId !== station.stationId ||
+        admission.visitId !== visit.visitId ||
+        !isStationActorRole(admission.role) ||
+        !isStationAdmissionSource(admission.admittedVia)
+      )
+        return false;
+      const policy =
+        ctx.db.stationContainerPolicy?.containerId?.find(containerId);
+      if (!policy || policy.stationId !== station.stationId) return true;
+      const roomRow = policy.roomId
+        ? ctx.db.stationRoomPolicy?.id?.find(
+            `${station.stationId}:${policy.roomId}`,
+          )
+        : undefined;
+      const roomAccessPolicy: StationRoomAccessPolicy =
+        roomRow && isStationRoomAccessPolicy(roomRow.accessPolicy)
+          ? roomRow.accessPolicy
+          : "public";
+      const room = canAccessStationRoom(
+        roomAccessPolicy,
+        admission.role,
+        roomRow?.lesseeCharacterId || undefined,
+        actorId,
+        admission.admittedVia,
+      );
+      if (!room.allowed) return false;
+      if (policy.transferPolicy === "staff_only" && admission.role !== "staff")
+        return false;
+      if (
+        policy.transferPolicy === "lessee_only" &&
+        admission.role !== "staff"
+      ) {
+        const effectiveLessee =
+          policy.lesseeCharacterId || roomRow?.lesseeCharacterId || "";
+        if (!effectiveLessee || effectiveLessee !== actorId) return false;
+      }
+      return true;
+    },
     grants: () => {
       const a = actorFor(ctx);
       const constructionGrants = [
@@ -472,6 +648,22 @@ function buildCargoRepo(
   };
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
+  executeScopedCargoTransfer(ctx, request);
+}
+/** Internal helper shared by `moveScopedCargo` and atomic `purchaseStationItem` (#246). */
+export function executeAuthorizedStationPurchaseTransfer(
+  ctx: Context,
+  request: ScopedTransferRequest,
+) {
+  return executeScopedCargoTransfer(ctx, request, {
+    bypassStationSourcePolicy: true,
+  });
+}
+function executeScopedCargoTransfer(
+  ctx: Context,
+  request: ScopedTransferRequest,
+  options?: { bypassStationSourcePolicy?: boolean },
+) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
   const mover = ctx.db.character.by_owner
     .filter(ctx.sender)
@@ -482,7 +674,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     reader.rootForContainer(request.sourceContainerId),
     reader.rootForContainer(request.destinationContainerId),
   ].filter((id): id is string => !!id);
-  const result = transferScopedCargo(repo, request);
+  const result = transferScopedCargo(repo, request, options);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
   if (!result.replay) {
@@ -495,6 +687,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
         markCharacterFlightDirty(ctx, root.rootCharacterId);
     }
   }
+  return result;
 }
 /** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
 export function equipScopedCargoItem(
@@ -533,7 +726,7 @@ export function equipScopedCargoItem(
 function reachableCargo(ctx: ReadContext) {
   const actor = actorFor(ctx),
     visit = actor && ctx.db.constructionLocation.characterId.find(actor.id);
-  if (!visit) return { containers: [], items: [] };
+  if (!actor || !visit) return { containers: [], items: [] };
   const roots = [
     ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
       visit.instanceId,
@@ -542,9 +735,24 @@ function reachableCargo(ctx: ReadContext) {
   ].filter(
     (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
   );
-  if (roots.length > 96) return { containers: [], items: [] };
+  const station = ctx.db.stationInstance?.constructionInstanceId?.find(
+    visit.instanceId,
+  );
+  let candidateRoots = roots;
+  if (station && station.lifecycle === "active") {
+    candidateRoots = selectBoundedStationRoots(roots, {
+      actorX: actor.localX,
+      actorY: actor.localY,
+      maxRadiusM: STATION_HOSTING_LIMITS.defaultQueryRadiusM,
+      maxRoots: station.maxRootsPerQuery,
+    });
+  } else if (roots.length > 96) {
+    return { containers: [], items: [] };
+  }
   const reader = readCargo(ctx),
-    results = roots.map((r) => inspectScopedCargo(reader, r.containerId));
+    results = candidateRoots.map((r) =>
+      inspectScopedCargo(reader, r.containerId),
+    );
   return {
     containers: results.flatMap((r) => r.containers),
     items: results.flatMap((r) => r.items),
