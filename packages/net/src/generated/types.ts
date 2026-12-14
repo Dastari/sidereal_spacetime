@@ -244,6 +244,22 @@ export const CharacterVitalsStatus = __t.object("CharacterVitalsStatus", {
 });
 export type CharacterVitalsStatus = __Infer<typeof CharacterVitalsStatus>;
 
+export const CharacterWallet = __t.object("CharacterWallet", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  credits: __t.u64(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type CharacterWallet = __Infer<typeof CharacterWallet>;
+
+export const CharacterWalletStatus = __t.object("CharacterWalletStatus", {
+  characterId: __t.string(),
+  credits: __t.u64(),
+  revision: __t.u64(),
+});
+export type CharacterWalletStatus = __Infer<typeof CharacterWalletStatus>;
+
 export const CombatAction = __t.object("CombatAction", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -1754,6 +1770,9 @@ export type OwnCarriedInventoryRevisions = __Infer<typeof OwnCarriedInventoryRev
 export const OwnCharacterVitals = __t.object("OwnCharacterVitals", {});
 export type OwnCharacterVitals = __Infer<typeof OwnCharacterVitals>;
 
+export const OwnCharacterWallet = __t.object("OwnCharacterWallet", {});
+export type OwnCharacterWallet = __Infer<typeof OwnCharacterWallet>;
+
 export const OwnCharacters = __t.object("OwnCharacters", {});
 export type OwnCharacters = __Infer<typeof OwnCharacters>;
 
@@ -1928,6 +1947,9 @@ export type OwnShips = __Infer<typeof OwnShips>;
 export const OwnSpaceBodies = __t.object("OwnSpaceBodies", {});
 export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
 
+export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
+export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;
+
 export const OwnStationConveyorLanes = __t.object("OwnStationConveyorLanes", {});
 export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 
@@ -2058,6 +2080,9 @@ export type PublishedItemDefinition = __Infer<typeof PublishedItemDefinition>;
 
 export const PublishedItemDefinitions = __t.object("PublishedItemDefinitions", {});
 export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
+
+export const ReachableStationContainerPolicies = __t.object("ReachableStationContainerPolicies", {});
+export type ReachableStationContainerPolicies = __Infer<typeof ReachableStationContainerPolicies>;
 
 export const RetiredIdentity = __t.object("RetiredIdentity", {
   source: __t.identity(),
@@ -2862,6 +2887,56 @@ export const Station = __t.object("Station", {
 });
 export type Station = __Infer<typeof Station>;
 
+export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  constructionInstanceId: __t.string(),
+  visitId: __t.string(),
+  role: __t.string(),
+  admittedVia: __t.string(),
+  admittedAtMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
+
+export const StationCommerceReceipt = __t.object("StationCommerceReceipt", {
+  id: __t.string(),
+  actorId: __t.string(),
+  stationId: __t.string(),
+  operationId: __t.string(),
+  kind: __t.string(),
+  request: __t.string(),
+  targetId: __t.string(),
+  creditsDelta: __t.i64(),
+  resultingRevision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type StationCommerceReceipt = __Infer<typeof StationCommerceReceipt>;
+
+export const StationContainerPolicy = __t.object("StationContainerPolicy", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  roomId: __t.string(),
+  transferPolicy: __t.string(),
+  unitPriceCredits: __t.u64(),
+  lesseeCharacterId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationContainerPolicy = __Infer<typeof StationContainerPolicy>;
+
+export const StationContainerPolicyStatus = __t.object("StationContainerPolicyStatus", {
+  containerId: __t.string(),
+  stationId: __t.string(),
+  roomId: __t.string(),
+  roomAccessPolicy: __t.string(),
+  transferPolicy: __t.string(),
+  unitPriceCredits: __t.u64(),
+  isLessee: __t.bool(),
+  revision: __t.u64(),
+});
+export type StationContainerPolicyStatus = __Infer<typeof StationContainerPolicyStatus>;
+
 export const StationConveyorLane = __t.object("StationConveyorLane", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -2942,6 +3017,67 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
   createdMicros: __t.u64(),
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
+
+export const StationInstance = __t.object("StationInstance", {
+  stationId: __t.string(),
+  constructionInstanceId: __t.string(),
+  systemId: __t.string(),
+  templateId: __t.string(),
+  templateRevision: __t.string(),
+  name: __t.string(),
+  factionId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  dockingRadiusM: __t.f64(),
+  maxRootsPerQuery: __t.u32(),
+  starterRespawn: __t.bool(),
+  lifecycle: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationInstance = __Infer<typeof StationInstance>;
+
+export const StationInstanceStatus = __t.object("StationInstanceStatus", {
+  stationId: __t.string(),
+  constructionInstanceId: __t.string(),
+  systemId: __t.string(),
+  templateId: __t.string(),
+  templateRevision: __t.string(),
+  name: __t.string(),
+  factionId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  dockingRadiusM: __t.f64(),
+  maxRootsPerQuery: __t.u32(),
+  starterRespawn: __t.bool(),
+  revision: __t.u64(),
+});
+export type StationInstanceStatus = __Infer<typeof StationInstanceStatus>;
+
+export const StationRoomPolicy = __t.object("StationRoomPolicy", {
+  id: __t.string(),
+  stationId: __t.string(),
+  roomId: __t.string(),
+  accessPolicy: __t.string(),
+  lesseeCharacterId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
+
+export const StationVisitorAdmission = __t.object("StationVisitorAdmission", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  constructionInstanceId: __t.string(),
+  visitId: __t.string(),
+  role: __t.string(),
+  admittedVia: __t.string(),
+  admittedAtMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationVisitorAdmission = __Infer<typeof StationVisitorAdmission>;
 
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),
@@ -3243,6 +3379,9 @@ export type VisibleShipMotion = __Infer<typeof VisibleShipMotion>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
+export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleTractorBeamLinkStatus = __t.object("VisibleTractorBeamLinkStatus", {
   characterId: __t.string(),
