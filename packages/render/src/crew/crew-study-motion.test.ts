@@ -266,14 +266,19 @@ describe("study rig movement", () => {
       ] as const) {
         crew.update({ ...move, eva: { ...eva, strafe, forward } });
         frames(20);
-        expect(crew.activeClips).toEqual([clip]);
-        expect(crew.supportActive).toBe(false);
+        expect(crew.activeClips).toEqual(
+          ["rifle.aim:upper", clip + ":lower"].sort(),
+        );
+        expect(crew.supportActive).toBe(true);
       }
       crew.update({
         ...move,
         eva: { ...eva, phase: "maglocked", walking: true },
       });
-      expect(crew.activeClips).toEqual(["Maglock_Walk"]);
+      expect(crew.activeClips).toEqual([
+        "Maglock_Walk:lower",
+        "rifle.aim:upper",
+      ]);
       crew.update({ ...move, seated: true });
       expect(crew.activeClips).toEqual(["sit_idle"]);
     } finally {
