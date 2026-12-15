@@ -190,7 +190,9 @@ export function createLocalLightBudget(storage?: Storage) {
     }
     managed = incoming;
     // Copy the focus so caller-owned mutable vectors cannot change a setting replay.
-    lastFrame = { ...frame, focus: { ...frame.focus } };
+    // Babylon Vector3 exposes coordinates through prototype getters.
+    const { x, y, z } = frame.focus;
+    lastFrame = { ...frame, focus: { x, y, z } };
     previous = next.selectedIds;
     selection = next;
     return selection;

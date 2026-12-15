@@ -18,12 +18,16 @@ import {
   type CrewItemFxDefinition,
 } from "@sidereal/content/crew-items";
 import { setMeshRole } from "../mesh-roles";
+import { handheldStyle } from "./handheld-style";
+import { createHandheldFeedback } from "./handheld-impact";
 
 /** One ray end of an accepted shot, in the FX parent's frame. */
 export interface FxRay {
   end: Vector3;
   /** The ray stopped at something (spawns the impact effect there). */
   struck: boolean;
+  /** Support elevation in this frame, for short-lived deck marks only. */
+  deckY?: number;
 }
 
 /** Colour of an item's emissive slot, for FX authored with `tint: emit_a | emit_b`. */
@@ -62,6 +66,7 @@ interface Bundle {
   baseAlpha: number[];
   baseIntensity: number[];
   baseEmissive: Color3[];
+  baseAlbedo: Color3[];
 }
 interface Live extends Bundle {
   fx: CrewItemFxDefinition;
@@ -84,6 +89,8 @@ export interface FxSpawnOptions {
   /** Beams stretch to this length (m). */
   lengthM?: number;
   tint?: Color3;
+  /** Preserve a white-hot core and soften the tail on family-coloured effects. */
+  glow?: Color3;
   scale?: number;
   /** Projectiles travel here at their authored speed. */
   travelTo?: Vector3;
@@ -114,7 +121,8 @@ export function createVoxelFxPlayer(
 ) {
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
   const onMesh = options.onMesh;
-  const maxLive = options.maxLive ?? 96;
+  const maxLive = Math.max(0, Math.floor(options.maxLive ?? 96));
+  const feedback = createHandheldFeedback(scene, parent);
   const containers = new Map<string, Promise<AssetContainer>>();
   const live: Live[] = [];
   const idle: Bundle[] = [];
@@ -162,6 +170,7 @@ export function createVoxelFxPlayer(
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt =
       Math.min(scene.getEngine().getDeltaTime() / 1000, 0.1) * timeScale;
+    feedback.tick(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const fx = live[i];
       if (!fx) continue;
@@ -185,15 +194,27 @@ export function createVoxelFxPlayer(
         fx.fx,
         fx.travel ? Math.min(fx.t, fx.fx.durationS * 0.5) : fx.t,
       );
-      // Authored +Y (Blender forward) is glTF -Z: beams stretch along it to the measured length.
+      // Collapse the beam across its width, keeping both endpoints fixed.
+      // The plasma envelope swells as the authored bolt moves.
+      const beam =
+        fx.fx.id === "beam-lance" && fx.holdS
+          ? Math.max(0, 1 - fx.t / fx.holdS)
+          : undefined;
+      const width =
+        beam !== undefined
+          ? 0.2 + beam
+          : fx.fx.id === "plasma-bolt"
+            ? 1 + 0.14 * Math.sin(fx.t * 34)
+            : 1;
+      // Authored +Y (Blender forward) is glTF -Z.
       fx.root.scaling.set(
-        s.scale[0] * fx.size,
-        s.scale[2] * fx.size,
+        s.scale[0] * fx.size * width,
+        s.scale[2] * fx.size * width,
         s.scale[1] * fx.lengthScale * fx.size,
       );
       fx.materials.forEach((m, j) => {
         m.alpha = fx.baseAlpha[j] * s.opacity;
-        m.emissiveIntensity = fx.baseIntensity[j] * s.emissive;
+        m.emissiveIntensity = fx.baseIntensity[j] * s.emissive * (beam ?? 1);
       });
       if (!fx.travel)
         finished = fx.fx.loop
@@ -247,6 +268,7 @@ export function createVoxelFxPlayer(
         baseAlpha: materials.map((m) => m.alpha),
         baseIntensity: materials.map((m) => m.emissiveIntensity),
         baseEmissive: materials.map((m) => m.emissiveColor.clone()),
+        baseAlbedo: materials.map((m) => m.albedoColor.clone()),
       };
     }
     try {
@@ -279,11 +301,21 @@ export function createVoxelFxPlayer(
       material.alpha = bundle.baseAlpha[i];
       material.emissiveIntensity = bundle.baseIntensity[i];
       material.emissiveColor.copyFrom(bundle.baseEmissive[i]);
+      material.albedoColor.copyFrom(bundle.baseAlbedo[i]);
     });
     if (spawn.tint && fx.tint !== "fixed")
       for (const m of materials)
         if (m.emissiveColor.toLuminance() > 0)
           m.emissiveColor = spawn.tint.clone();
+    if (spawn.glow)
+      for (const m of materials) {
+        if (m.emissiveColor.toLuminance() <= 0) continue;
+        const hot = m.name.includes("fx:core@");
+        m.emissiveColor = hot
+          ? Color3.Lerp(spawn.glow, Color3.White(), 0.65)
+          : spawn.glow.clone();
+        m.albedoColor.copyFrom(m.emissiveColor);
+      }
     const entry: Live = {
       ...bundle,
       fx,
@@ -307,13 +339,21 @@ export function createVoxelFxPlayer(
     while (live.length > maxLive) end(0);
     return entry;
   };
+  // Bound deferred work too. A burst while assets are still loading must
+  // not produce hundreds of late clones in a single frame.
+  let pending = 0;
   const fire = (fxId: string | undefined, spawn: FxSpawnOptions) => {
-    if (fxId && !disposed) void instance(fxId, spawn).catch(() => undefined);
+    if (!fxId || disposed || pending >= maxLive * 2) return;
+    pending++;
+    void instance(fxId, spawn)
+      .catch(() => undefined)
+      .finally(() => pending--);
   };
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    feedback.dispose();
     scene.onBeforeRenderObservable.remove(observer);
     scene.onDisposeObservable.remove(sceneDisposal);
     parent.onDisposeObservable.remove(parentDisposal);
@@ -357,23 +397,52 @@ export function createVoxelFxPlayer(
       muzzle: { position: Vector3; direction: Vector3 },
       rays: readonly FxRay[],
     ) {
-      if (disposed) return;
+      if (disposed || !maxLive || parent.isDisposed() || scene.isDisposed)
+        return;
+      const style = handheldStyle(item);
+      const glow = style && Color3.FromHexString(style.light).toLinearSpace();
+      const scatter = style?.family === "scatter";
+      const plasma = style?.family === "plasma";
+      const laser = style?.family === "laser";
+      if (glow)
+        feedback.launch(
+          muzzle.position,
+          glow,
+          plasma ? 2.6 : scatter ? 2.1 : 1.55,
+        );
       const tintOf = (id: string | undefined) =>
         id ? crewItemFxTint(item, crewItemFx(id)) : undefined;
       fire(item.fx.fire, {
         at: muzzle.position,
         direction: muzzle.direction,
         tint: tintOf(item.fx.fire),
+        glow,
+        scale: plasma ? 1.25 : scatter ? 1.1 : laser ? 0.7 : 0.9,
       });
       const projectile = item.fx.projectile;
       for (const ray of rays) {
         const impact = () => {
-          if (ray.struck)
-            fire(item.fx.impact, {
-              at: ray.end,
-              direction: muzzle.direction.scale(-1),
-              tint: tintOf(item.fx.impact),
-            });
+          if (
+            disposed ||
+            !ray.struck ||
+            parent.isDisposed() ||
+            scene.isDisposed
+          )
+            return;
+          if (glow)
+            feedback.impact(
+              ray.end,
+              ray.deckY ?? 0,
+              glow,
+              plasma ? 0.24 : scatter ? 0.085 : 0.145,
+            );
+          fire(item.fx.impact, {
+            at: ray.end,
+            direction: muzzle.direction.scale(-1),
+            tint: tintOf(item.fx.impact),
+            glow,
+            scale: plasma ? 1.55 : scatter ? 0.52 : 1,
+          });
         };
         const length = Vector3.Distance(muzzle.position, ray.end);
         if (!projectile || length < 0.05) {
@@ -386,6 +455,8 @@ export function createVoxelFxPlayer(
             at: muzzle.position,
             travelTo: ray.end,
             tint: tintOf(projectile),
+            glow,
+            scale: scatter ? 0.56 : plasma ? 1.35 : 0.92,
             onEnd: impact,
           });
         else {
@@ -394,6 +465,7 @@ export function createVoxelFxPlayer(
             direction: ray.end.subtract(muzzle.position),
             lengthM: length,
             tint: tintOf(projectile),
+            glow,
             holdS: fx.loop ? fx.durationS * 0.8 : undefined,
           });
           impact();
@@ -434,6 +506,7 @@ export function createVoxelFxPlayer(
         lengthM: 0.9,
       });
     },
+    getLocalLightSources: feedback.getLocalLightSources,
     get count() {
       return live.length;
     },
