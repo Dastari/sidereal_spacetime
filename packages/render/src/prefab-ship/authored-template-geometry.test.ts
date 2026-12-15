@@ -17,7 +17,8 @@ describe("native template clipping", () => {
     const result = clipAuthoredGeometry(triangle, Matrix.Identity(), [
       [1, 0, 0, 0],
     ]);
-    expect(result.indices.length).toBe(6);
+    expect(result.indices).toEqual([0, 1, 2, 0, 2, 3]);
+    expect(result.positions).toHaveLength(4 * 3);
     for (let i = 0; i < result.positions.length / 3; i++) {
       const x = result.positions[i * 3];
       expect(x).toBeGreaterThanOrEqual(0);
@@ -28,6 +29,21 @@ describe("native template clipping", () => {
       );
       expect(result.tangents![i * 4 + 3]).toBe(1);
     }
+  });
+  it("retains shared indices across faces without welding UV or normal seams", () => {
+    const mesh = {
+      positions: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0],
+      normals: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0],
+      indices: [0, 1, 2, 0, 2, 3, 4, 3, 1],
+      uvs: [0, 0, 1, 0, 1, 1, 0, 1, 0.5, 0.5],
+    };
+    const result = clipAuthoredGeometry(mesh, Matrix.Identity(), [
+      [1, 0, 0, 0],
+    ]);
+    expect(result.indices).toEqual(mesh.indices);
+    expect(result.positions).toEqual(mesh.positions);
+    expect(result.uvs).toEqual(mesh.uvs);
+    expect(result.normals).toEqual(mesh.normals);
   });
   it("keeps mirrored front faces and tangent handedness consistent", () => {
     const result = clipAuthoredGeometry(triangle, Matrix.Scaling(-1, 1, 1), []);

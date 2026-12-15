@@ -58,6 +58,7 @@ import {
 } from "./render-backend";
 import { invalidatesTemporalHistory } from "./antialiasing-history";
 import type { AntialiasingSettings } from "./antialiasing-settings";
+import { configureShipGlass } from "./prefab-ship/ship-glass";
 import { maintainSceneTransmission } from "./transmission-lifecycle";
 import {
   createGraphicsSettings,
@@ -412,6 +413,7 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
+  configureShipGlass(scene, pageUrl?.searchParams);
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
   );

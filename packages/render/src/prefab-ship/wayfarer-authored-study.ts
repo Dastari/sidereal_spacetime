@@ -24,6 +24,7 @@ import {
   type SurfaceFamily,
 } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
+import { prepareShipGlass } from "./ship-glass";
 import { setMeshRole } from "../mesh-roles";
 
 /** Geometry diagnostics use the authored role, including fixed furniture. */
@@ -644,9 +645,11 @@ export async function loadAuthoredStudy(
           pooled = options.reuseSources
             ? original.clone(original.name)
             : original;
-          if (options.reuseSources)
+          if (options.reuseSources) {
+            prepareShipGlass(pooled);
             for (const texture of pooled.getActiveTextures())
               clonedTextures.add(texture);
+          }
           materials.set(key, pooled);
           applySurfaceFinish(pooled, family);
           pooled.emissiveIntensity = gameStrength;
