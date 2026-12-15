@@ -835,12 +835,9 @@ export function emergencyReturn(ctx: Context) {
   });
 }
 
-/**
- * Stranded: the own ship is missing, in another system, more than `EVA.strandedM` away, or has no
- * door a spacewalker can come back in through.
- */
+/** Shared by the owner's beacon prompt and the server's return eligibility check. */
 export function evaStranded(
-  db: {
+  db: Pick<ReadContext["db"], "evaSuit"> & {
     shipWorldMotion: {
       shipId: {
         find(
@@ -849,9 +846,13 @@ export function evaStranded(
       };
     };
   } & Parameters<typeof shipPrefabBinding>[0],
-  actor: { shipId: string },
+  actor: { id: string; shipId: string },
   body: Pick<EvaRow, "x" | "y" | "systemId">,
 ) {
+  // Temporary rescue rule (#309): even a nearby ship can be unreachable without thrust.
+  // Legacy suits without a recorded balance still default to a full tank.
+  const suit = db.evaSuit.characterId.find(actor.id);
+  if (suit?.propellantKg === 0) return true;
   const own = actor.shipId
     ? db.shipWorldMotion.shipId.find(actor.shipId)
     : undefined;
