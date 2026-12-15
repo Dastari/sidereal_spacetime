@@ -1,0 +1,177 @@
+div.at-shell {
+  grid-column: 1/-1;
+  min-width: 0;
+  background: #0b1421;
+  color: #dce8f6;
+  font:
+    500 15px Barlow,
+    sans-serif;
+  color-scheme: dark;
+  position: relative;
+  z-index: 5;
+}
+.at-shell :is(.as-primary, .as-secondary, .as-sections, .as-actions, .as-pages),
+div.at-shell :is(a, button, label, summary) {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  white-space: nowrap;
+}
+.at-shell :is(.as-primary, .as-secondary) {
+  padding: 0 18px;
+  gap: 20px;
+  border-bottom: 1px solid #29394d;
+}
+.at-shell .as-primary {
+  height: 49px;
+}
+.at-shell .as-secondary {
+  background: #111f30;
+  min-height: 44px;
+  justify-content: space-between;
+}
+.at-shell :is(.as-sections, .as-pages, .as-actions) {
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #395771 transparent;
+}
+.at-shell :is(.as-sections, .as-pages) {
+  align-self: stretch;
+  gap: 3px;
+}
+.at-shell .as-actions {
+  padding: 5px 0;
+  gap: 10px;
+  color: #a7bad1;
+  font-size: 14px;
+}
+.at-shell .as-actions > * {
+  flex-shrink: 0;
+}
+div.at-shell :is(a, summary) {
+  font:
+    600 15px Barlow,
+    sans-serif;
+  color: #a9bad1;
+  text-decoration: none;
+  background: none;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  height: 100%;
+  padding: 0 12px;
+}
+div.at-shell svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+div.at-shell .as-brand a {
+  font:
+    600 23px "Barlow Condensed",
+    sans-serif;
+  color: #edf6ff;
+  gap: 5px;
+  padding: 0;
+}
+.at-shell .as-brand :is(svg, strong) {
+  color: #67dafa;
+}
+.at-shell .as-brand svg {
+  width: 25px;
+  height: 25px;
+  margin-right: 4px;
+}
+div.at-shell :is(a:hover, summary:hover) {
+  background: #172a41;
+  color: #fff;
+}
+div.at-shell a[aria-current="location"] {
+  color: #eaf7ff;
+  box-shadow: inset 0 -2px #68dbff;
+  background: #112537;
+}
+div.at-shell a[aria-current="location"] svg {
+  color: #67dcff;
+}
+div.at-shell .as-pages a {
+  height: 30px;
+  font-size: 14px;
+  border-radius: 5px;
+}
+div.at-shell a[aria-current="page"] {
+  background: #1c4057;
+  color: #92e7ff;
+}
+div.at-shell :is(button, select, .as-actions a) {
+  font:
+    600 14px Barlow,
+    sans-serif;
+  min-width: 0;
+  width: auto;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #354b64;
+  border-radius: 5px;
+  color: #e0ecfa;
+  background: #152639;
+  cursor: pointer;
+}
+div.at-shell
+  :is(button:hover, button[aria-pressed="true"], .wb-save:not(:disabled)) {
+  border-color: #458fae;
+  background: #19415b;
+  color: #abedff;
+}
+div.at-shell button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+div.at-shell :focus-visible {
+  outline: 2px solid #71ddff;
+  outline-offset: -2px;
+}
+.at-shell .as-tools {
+  margin: 0 0 0 auto;
+  position: relative;
+}
+.at-shell .as-tools > div {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  background: #101e31;
+  border: 1px solid #324760;
+  padding: 6px;
+  z-index: 2;
+}
+.at-shell .as-tools a {
+  justify-content: space-between;
+  padding: 9px;
+}
+@media (max-width: 1050px) {
+  .at-shell :is(.as-primary, .as-secondary) {
+    gap: 8px;
+    padding: 0 8px;
+  }
+  div.at-shell a {
+    padding: 0 9px;
+  }
+  .at-shell .as-secondary {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .at-shell .as-pages {
+    min-height: 39px;
+  }
+  div.at-shell .as-brand a {
+    font-size: 0;
+    gap: 0;
+  }
+  .at-shell .as-actions:empty {
+    display: none;
+  }
+}

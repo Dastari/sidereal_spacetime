@@ -1,5 +1,6 @@
+import { AtlasBar } from "./AtlasShell";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download } from "lucide-react";
+import { Download } from "lucide-react";
 const channels = [
   "Pigment",
   "Occlusion",
@@ -34,9 +35,13 @@ export function textureChannel(bytes: Uint8Array, index: number) {
 
 export default function Textures({
   maps,
+  load,
+  status,
   close,
 }: {
-  maps: Uint8Array;
+  maps?: Uint8Array;
+  load: () => void;
+  status: string;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -48,49 +53,58 @@ export default function Textures({
     return () => node.close();
   }, []);
   useEffect(() => {
+    if (!maps) return;
     const pixels = textureChannel(maps, index);
     canvas
       .current!.getContext("2d")!
       .putImageData(new ImageData(pixels, 512), 0, 0);
   }, [maps, index]);
   return (
-    <dialog className="at-textures" ref={dialog} onCancel={close}>
-      <div className="at-row">
-        <button onClick={close}>
-          <ArrowLeft /> Atlas
-        </button>
-        <h2>Orbital surfaces</h2>
-      </div>
-      <canvas
-        width={512}
-        height={512}
-        ref={canvas}
-        aria-label={channels[index] + " texture"}
-      />
-      <div className="at-row">
-        <select
-          value={index}
-          aria-label="Texture channel"
-          onChange={(e) => setIndex(+e.target.value)}
-        >
-          {channels.map((c, i) => (
-            <option key={c} value={i}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <small>512 × 512</small>
-        <button
-          onClick={() => {
-            const a = document.createElement("a");
-            a.download = "orbital-" + channels[index] + ".png";
-            a.href = canvas.current!.toDataURL();
-            a.click();
-          }}
-        >
-          <Download /> PNG
-        </button>
-      </div>
+    <dialog
+      aria-label="Orbital surfaces"
+      className="at-textures"
+      ref={dialog}
+      onCancel={close}
+    >
+      <AtlasBar>
+        <button onClick={load}>Load kit</button>
+        {maps && (
+          <>
+            <select
+              value={index}
+              aria-label="Texture channel"
+              onChange={(e) => setIndex(+e.target.value)}
+            >
+              {channels.map((c, i) => (
+                <option key={c} value={i}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <small>512 × 512</small>
+            <button
+              onClick={() => {
+                const a = document.createElement("a");
+                a.download = "orbital-" + channels[index] + ".png";
+                a.href = canvas.current!.toDataURL();
+                a.click();
+              }}
+            >
+              <Download /> PNG
+            </button>
+          </>
+        )}
+      </AtlasBar>
+      {maps ? (
+        <canvas
+          width={512}
+          height={512}
+          ref={canvas}
+          aria-label={channels[index] + " texture"}
+        />
+      ) : (
+        <p role="status">{status}</p>
+      )}
     </dialog>
   );
 }
