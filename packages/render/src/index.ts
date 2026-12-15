@@ -303,7 +303,7 @@ export interface WorldOptions {
     updateCpuMs: number;
   }) => void;
   /** Opt-in review pose, applied before camera-dependent controllers and passes.
-   * Absent in the client: normal camera behaviour remains owned by this world. */
+   * Only the offline test and review harness override the gameplay camera. */
   onFrameCamera?: (camera: ArcRotateCamera) => void;
   /** Private harness A/B control; normal clients skip undrawn mesh work. */
   undrawnMeshWorkEnabled?: () => boolean;
@@ -1608,10 +1608,18 @@ async function buildWorld(
         !focusedBodyId &&
         blend < 0.001,
     );
-    const renderStarted = options.onFrameDiagnostics ? performance.now() : 0;
+    const renderStarted =
+      options.onFrameDiagnostics || diagnostics.capturing
+        ? performance.now()
+        : 0;
     scene.render();
     const frameCpuMs = performance.now() - frameStarted;
-    diagnostics.recordFrameCpu(frameCpuMs, updateCpuMs);
+    diagnostics.recordFrameCpu(
+      frameCpuMs,
+      updateCpuMs,
+      frameStarted,
+      frameStarted + frameCpuMs - renderStarted,
+    );
     options.onFrameDiagnostics?.({
       renderCpuMs: frameStarted + frameCpuMs - renderStarted,
       frameCpuMs,
@@ -1632,6 +1640,25 @@ async function buildWorld(
   await remoteShips?.warmLocal();
   engine.runRenderLoop(presentationFrames.wrap(renderWorldFrame));
   resize();
+  const withSettings = (snapshot: ReturnType<typeof diagnostics.read>) => {
+    return snapshot
+      ? {
+          ...snapshot,
+          renderQuality: { ...renderQuality },
+          sceneKind: options.onFrameCamera
+            ? ("world-preview" as const)
+            : ("world" as const),
+          antialiasing: antialiasing.snapshot(),
+          ...fastSnapshot?.activeStats(),
+          renderBackend: createdEngine.active,
+          snapshotRendering: fastSnapshot?.snapshot(),
+          debugFeatures: debugFeatures.snapshot(),
+          debugOverlays: debugFeatures.overlaySnapshot(),
+          localLightBudget: localLights.snapshot(),
+          planetBuild: environment.planetBuildSnapshot(),
+        }
+      : undefined;
+  };
   let disposed = false;
   function customizeCrew(next: CrewAppearance) {
     if (disposed || !crew) return;
@@ -2168,21 +2195,11 @@ async function buildWorld(
       return pointerTarget()?.angle;
     },
     getDiagnostics(enabled: boolean) {
-      const snapshot = diagnostics.read(enabled);
-      return snapshot
-        ? {
-            ...snapshot,
-            renderQuality: { ...renderQuality },
-            ...fastSnapshot?.activeStats(),
-            renderBackend: createdEngine.active,
-            snapshotRendering: fastSnapshot?.snapshot(),
-            debugFeatures: debugFeatures.snapshot(),
-            debugOverlays: debugFeatures.overlaySnapshot(),
-            localLightBudget: localLights.snapshot(),
-            planetBuild: environment.planetBuildSnapshot(),
-          }
-        : undefined;
+      return withSettings(diagnostics.read(enabled));
     },
+    frameCapture: diagnostics.controls(() =>
+      withSettings(diagnostics.latest()),
+    ),
     toggleDebugFeature(key: DebugFeature) {
       transmissionLifecycle.invalidate();
       fastSnapshot?.invalidate();

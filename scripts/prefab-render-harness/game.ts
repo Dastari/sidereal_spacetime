@@ -442,6 +442,7 @@ async function main() {
       ui,
       (enabled) => world.getDiagnostics(enabled),
       {
+        capture: world.frameCapture,
         toggle: (key) => world.toggleDebugFeature(key),
         reset: () => world.resetDebugFeatures(),
         quality: (patch) => world.setRenderQuality(patch),

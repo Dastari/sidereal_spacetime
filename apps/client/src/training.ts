@@ -153,6 +153,7 @@ export function startPractice(parent: HTMLElement) {
     },
     choose,
     () => stage?.blur(),
+    () => stage,
   );
   try {
     stage = createTrainingStation(canvas, appearance, {
@@ -198,7 +199,9 @@ export function startPractice(parent: HTMLElement) {
   hud.canvas.addEventListener(
     "wheel",
     (e) => {
-      if (!ui.pointerBlocked()) stage?.zoom(e);
+      if (ui.diagnostics.scroll(e.deltaY, e.clientX, e.clientY))
+        e.preventDefault();
+      else if (!ui.pointerBlocked()) stage?.zoom(e);
     },
     { passive: false, signal },
   );
@@ -207,6 +210,11 @@ export function startPractice(parent: HTMLElement) {
     (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ui.blocked())
         return;
+      if (e.code === "F3") {
+        e.preventDefault();
+        ui.diagnostics.toggle();
+        return;
+      }
       const bindings: Record<string, TrainingAction> = {
         KeyC: "crouch",
         KeyV: "combat",
@@ -228,6 +236,7 @@ export function startPractice(parent: HTMLElement) {
   return {
     dispose() {
       events.abort();
+      ui.diagnostics.dispose();
       ui.dispose();
       stage?.dispose();
       hud.dispose();

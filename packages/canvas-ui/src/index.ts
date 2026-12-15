@@ -251,6 +251,7 @@ export type GameUIActions = {
   objectDetails?: ObjectDetailsActions;
   interact?: () => void;
   diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
+  frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
   diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
   diagnosticsReset?: () => void;
   diagnosticsQuality?: (
@@ -349,6 +350,7 @@ export function createGameUI(
     (enabled) => currentActions.diagnostics?.(enabled),
     actions.diagnosticsToggle || actions.diagnosticsReset
       ? {
+          capture: actions.frameCapture,
           toggle: actions.diagnosticsToggle,
           reset: actions.diagnosticsReset,
           quality: actions.diagnosticsQuality,
