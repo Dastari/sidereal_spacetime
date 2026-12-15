@@ -5,330 +5,22 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
-import { Engine } from "@babylonjs/core/Engines/engine";
-import { Scene } from "@babylonjs/core/scene";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Camera } from "@babylonjs/core/Cameras/camera";
-import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
-import { createArenaCrew } from "@sidereal/render/crew-arena";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
 import {
-  barriers,
-  stores,
-  cursorOffset,
-  EDGE,
+  arenaOutfitGroups,
+  arenaOutfits,
+  createTrainingStation,
+  canCarryFlashlight,
   LANES,
-  ramp,
-  spawn,
-  stepArena,
+  practiceItems,
+  stores,
+  storeItems,
   type Lane,
-} from "./crew-arena";
-import { practiceItems } from "./arena-practice";
-import { createRange, storeItems, type Reading } from "./arena-range";
+  type Reading,
+  type TrainingStation,
+} from "@sidereal/render/training-station";
 import "./crew-arena.css";
-
-function course(scene: Scene) {
-  function matte(name: string, color: string) {
-    const m = new StandardMaterial(name, scene);
-    m.diffuseColor = Color3.FromHexString(color);
-    m.specularColor = Color3.Black();
-    return m;
-  }
-  const floor = matte("floor", "#3a4654");
-  const seam = matte("seam", "#303b48");
-  const wall = matte("block", "#657281");
-  const cap = matte("edge", "#8290a0");
-  function box(
-    x: number,
-    y: number,
-    h: number,
-    width: number,
-    depth: number,
-    height: number,
-    material: StandardMaterial,
-  ) {
-    const mesh = CreateBox(material.name, { width, depth, height }, scene);
-    mesh.position.set(x, h, -y);
-    mesh.material = material;
-    return mesh;
-  }
-  const span = 2 * EDGE;
-  box(0, 0, -0.1, span, span, 0.2, floor);
-  for (let i = -EDGE + 1; i < EDGE; i++) {
-    box(i, 0, 0.001, 0.012, span, 0.002, seam);
-    box(0, i, 0.001, span, 0.012, 0.002, seam);
-  }
-  for (const side of [-1, 1]) {
-    box(side * EDGE, 0, 0.07, 0.08, span, 0.14, cap);
-    box(0, side * EDGE, 0.07, span, 0.08, 0.14, cap);
-  }
-  for (const { x, y, width, depth, height } of barriers) {
-    box(x, y, (height - 0.06) / 2, width, depth, height - 0.06, wall);
-    box(x, y, height - 0.03, width, depth, 0.06, cap);
-    box(x, y, -0.006, width + 0.09, depth + 0.09, 0.035, seam);
-  }
-  const { x, width, rise, run, landing } = ramp;
-  box(x, 0, rise / 2, width, 2 * landing, rise, wall);
-  for (const sign of [-1, 1]) {
-    // Anchor the upper surface to the same slope used by the feet.
-    const angle = -sign * Math.atan2(rise, run);
-    const half = 0.05;
-    box(
-      x,
-      sign * (landing + run / 2) + half * Math.sin(angle),
-      rise / 2 - half * Math.cos(angle),
-      width,
-      Math.hypot(run, rise),
-      half * 2,
-      wall,
-    ).rotation.x = angle;
-  }
-  const shadow = CreateDisc("foot contact", { radius: 0.37 }, scene);
-  const shade = matte("contact", "#121a24");
-  shade.alpha = 0.5;
-  shade.backFaceCulling = false;
-  shadow.material = shade;
-  return shadow;
-}
-
-type Pose = "hip" | "aim" | "scoped";
-type Settings = {
-  selected: string;
-  combat: boolean;
-  crouching: boolean;
-  pose: Pose;
-  pitch: number;
-  lane: Lane;
-  revision: number;
-};
-function createStage(
-  canvas: HTMLCanvasElement,
-  appearance: CharacterPreviewAppearance,
-  report: (message: string) => void,
-  readout: HTMLElement,
-  reportRange: (reading: Reading) => void,
-) {
-  const engine = new Engine(canvas, true, { useHighPrecisionMatrix: true });
-  const scene = new Scene(engine);
-  scene.useRightHandedSystem = true;
-  scene.clearColor = new Color4(0.035, 0.06, 0.1, 1);
-  scene.skipPointerMovePicking =
-    scene.skipPointerDownPicking =
-    scene.skipPointerUpPicking =
-      true;
-  const target = new Vector3(0, 1.08, 0);
-  const camera = new ArcRotateCamera(
-    "follow",
-    Math.PI / 2,
-    0.75,
-    24,
-    target,
-    scene,
-  );
-  camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
-  const key = new DirectionalLight("key", new Vector3(0.5, -1, -0.65), scene);
-  key.intensity = 1.15;
-  const sky = new HemisphericLight("fill", Vector3.Up(), scene);
-  sky.intensity = 0.6;
-  sky.groundColor = new Color3(0.32, 0.35, 0.44);
-  const shadow = course(scene);
-  const range = createRange(scene, appearance, reportRange);
-  let firing = false,
-    click = false;
-  let pending = true,
-    closed = false;
-  let crew: Awaited<ReturnType<typeof createArenaCrew>> | undefined;
-  const release = () => {
-    range.dispose();
-    crew?.dispose();
-    scene.dispose();
-    engine.dispose();
-  };
-  let look = appearance;
-  let controls: Settings;
-  const keys = new Set<string>();
-  let point: { x: number; y: number } | undefined;
-  const defaultHalfHeight = 3.55;
-  let halfHeight = defaultHalfHeight;
-  let position = spawn("Corridor"),
-    yaw = Math.PI,
-    travelYaw = yaw;
-  let last = 0,
-    sampled = 0;
-  const render = () => {
-    const time = performance.now() / 1000;
-    const dt = last ? Math.min(0.1, time - last) : 0;
-    last = time;
-    const { pitch, crouching, combat, pose } = controls;
-    const sprinting =
-      !crouching && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
-    const next = stepArena(
-      position,
-      Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
-      Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
-      sprinting,
-      crouching,
-      dt,
-    );
-    position = next;
-    const { x, y, height, speed } = next;
-    travelYaw = next.travelYaw ?? travelYaw;
-    const offset =
-      combat && point
-        ? cursorOffset(point.x * halfHeight, point.y * halfHeight, pitch)
-        : undefined;
-    yaw = (combat ? offset?.yaw : next.travelYaw) ?? yaw;
-    crew?.update({
-      x,
-      y: height,
-      z: -y,
-      dt,
-      time,
-      speed,
-      yaw,
-      travelYaw,
-      sprinting,
-      crouching,
-      combat,
-      holdPose: combat ? pose : undefined,
-      aimPoint: offset
-        ? { x: x + offset.x, y: height + 1.08, z: -y + offset.z }
-        : undefined,
-    });
-    if (combat && (click || firing) && offset?.yaw !== undefined)
-      range.fire(
-        crew,
-        position,
-        controls.selected,
-        { x: offset.x, y: -offset.z },
-        height,
-      );
-    click = false;
-    range.update(position, controls.selected, time * 1000);
-    shadow.position.set(x, height + 0.01, -y);
-    const slope =
-      height > 0 && height < ramp.rise
-        ? -Math.sign(y) * Math.atan2(ramp.rise, ramp.run)
-        : 0;
-    shadow.rotation.x = Math.PI / 2 + slope;
-    camera.beta = Math.PI / 2 - pitch;
-    target.set(x, height + 1.08, -y);
-    camera.orthoLeft = -(camera.orthoRight =
-      halfHeight * engine.getAspectRatio(camera));
-    camera.orthoBottom = -(camera.orthoTop = halfHeight);
-    scene.render();
-    if (time - sampled > 0.08) {
-      sampled = time;
-      const pace =
-        speed < 0.01
-          ? "Idle"
-          : crouching
-            ? "Crouch walk"
-            : sprinting
-              ? "Sprint"
-              : "Walk";
-      readout.textContent =
-        pace +
-        "   ·   " +
-        speed.toFixed(2) +
-        " m/s   ·   " +
-        height.toFixed(2) +
-        " m elevation";
-    }
-  };
-  const observer = new ResizeObserver(() => engine.resize());
-  observer.observe(canvas);
-  const zoom = (event: WheelEvent) => {
-    event.preventDefault();
-    halfHeight = Math.max(
-      1.6,
-      Math.min(14, halfHeight * Math.exp(0.001 * event.deltaY)),
-    );
-  };
-  canvas.addEventListener("wheel", zoom, { passive: false });
-  const blur = () => {
-    keys.clear();
-    firing = click = false;
-  };
-  window.addEventListener("blur", blur);
-  void createArenaCrew(scene, appearance)
-    .then((result) => {
-      crew = result;
-      if (closed) return;
-      if (look !== appearance) crew.setAppearance(range.layer(look));
-      report("");
-      engine.runRenderLoop(render);
-    })
-    .catch(() => {
-      if (!closed)
-        report("The crew model could not load. Reopen the arena to retry.");
-    })
-    .finally(async () => {
-      if (!(await range.ready) && !closed && crew)
-        report("A display asset could not load. Reopen to retry.");
-      pending = false;
-      if (closed) release();
-    });
-  return {
-    keys,
-    blur,
-    trigger(on: boolean) {
-      firing = on;
-      if (on) click = true;
-    },
-    use(choose: (id: string) => void, choice?: string, supply = false) {
-      range.use(
-        crew,
-        position,
-        controls.selected,
-        look,
-        supply ? "supply" : "use",
-        choose,
-        choice,
-      );
-    },
-    reset: range.reset,
-    reload() {
-      range.reload(crew, controls.selected);
-    },
-    pointer(x: number, y: number) {
-      const r = canvas.getBoundingClientRect();
-      point = {
-        x: (2 * (x - r.left - r.width / 2)) / r.height,
-        y: (2 * (y - r.top)) / r.height - 1,
-      };
-    },
-    configure(next: Settings, nextLook: CharacterPreviewAppearance) {
-      if (!controls || controls.revision !== next.revision) {
-        position = spawn(next.lane);
-        yaw = travelYaw = next.lane === "Range" ? 0 : Math.PI;
-        point = undefined;
-        halfHeight = next.lane === "Range" ? 4.85 : defaultHalfHeight;
-        blur();
-      }
-      controls = next;
-      if (nextLook !== look) {
-        look = nextLook;
-        crew?.setAppearance(range.layer(look));
-      }
-    },
-    dispose() {
-      closed = true;
-      window.removeEventListener("blur", blur);
-      canvas.removeEventListener("wheel", zoom);
-      observer.disconnect();
-      engine.stopRenderLoop();
-      if (!pending) release();
-    },
-  };
-}
 
 export default function CrewArena({
   appearance,
@@ -341,21 +33,25 @@ export default function CrewArena({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const readout = useRef<HTMLSpanElement>(null);
-  const stage = useRef<ReturnType<typeof createStage> | null>(null);
+  const stage = useRef<TrainingStation | null>(null);
   const [message, report] = useState("Loading crew…");
   const [combat, setCombat] = useState(false);
   const [crouching, setCrouch] = useState(false);
-  const [pose, setPose] = useState<Pose>("aim");
+  const [secondaryHandOccupied, setFlashlight] = useState(false);
   const [pitch, setPitch] = useState(0.82);
   const [{ lane, revision }, jump] = useState<{ lane: Lane; revision: number }>(
     { lane: "Corridor", revision: 0 },
   );
   const [reading, reportRange] = useState<Reading>();
+  const [paused, setPaused] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const [rate, setRate] = useState(1);
+  const targetRate = paused ? 0 : rate;
   const store = stores[reading?.near ?? -1];
   function choose(id: string) {
     changeItem(id);
     setCombat(true);
-    setPose("aim");
     canvas.current?.focus();
   }
   const item =
@@ -373,13 +69,14 @@ export default function CrewArena({
   useEffect(() => {
     const node = canvas.current!;
     try {
-      stage.current = createStage(
-        node,
-        initial.current,
+      stage.current = createTrainingStation(node, initial.current, {
+        variant: "studio",
         report,
-        readout.current!,
         reportRange,
-      );
+        readout(text) {
+          if (readout.current) readout.current.textContent = text;
+        },
+      });
     } catch {
       report("WebGL is unavailable.");
       return;
@@ -392,17 +89,36 @@ export default function CrewArena({
   }, []);
   useEffect(() => {
     stage.current?.configure(
-      { selected, combat, crouching, pose, pitch, lane, revision },
+      {
+        selected,
+        combat,
+        crouching,
+        pitch,
+        lane,
+        revision,
+        targetRate,
+        secondaryHandOccupied,
+      },
       appearance,
     );
-  }, [selected, combat, crouching, pose, pitch, lane, revision, appearance]);
+  }, [
+    selected,
+    combat,
+    crouching,
+    pitch,
+    lane,
+    revision,
+    targetRate,
+    secondaryHandOccupied,
+    appearance,
+  ]);
   return (
     <>
       <div className="arena-stage">
         <canvas
           ref={canvas}
           tabIndex={0}
-          aria-label="Motion arena. WASD to move, Shift to sprint, V to switch combat stance."
+          aria-label="Motion arena. WASD to move, Shift to sprint, V to toggle scoped combat."
           onPointerDown={(e) => {
             e.currentTarget.focus();
             stage.current?.pointer(e.clientX, e.clientY);
@@ -411,9 +127,7 @@ export default function CrewArena({
               stage.current?.trigger(true);
             }
           }}
-          onPointerUp={() => stage.current?.trigger(false)}
           onLostPointerCapture={() => stage.current?.trigger(false)}
-          onPointerCancel={() => stage.current?.blur()}
           onPointerMove={(e) => stage.current?.pointer(e.clientX, e.clientY)}
           onKeyDown={(e) => {
             if (
@@ -449,7 +163,6 @@ export default function CrewArena({
               else reset(lane);
             } else stage.current?.keys.add(e.code);
           }}
-          onKeyUp={(e) => stage.current?.keys.delete(e.code)}
           onBlur={() => stage.current?.blur()}
         />
         {message && <p role="status">{message}</p>}
@@ -540,6 +253,28 @@ export default function CrewArena({
             </span>
           ))}
         </div>
+        <div className="wb-row arena-motion">
+          <button onClick={() => setPaused(!paused)}>
+            {paused ? "Resume targets" : "Pause targets"}
+          </button>
+          <label>
+            Speed
+            <select
+              aria-label="Target speed"
+              value={rate}
+              onChange={(e) => {
+                setRate(Number(e.target.value));
+                canvas.current?.focus();
+              }}
+            >
+              {[0.5, 1, 1.5, 2].map((value) => (
+                <option value={value} key={value}>
+                  {value}×
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="wb-row">
           <button onClick={() => stage.current?.reset(false)}>
             Reset targets
@@ -552,15 +287,37 @@ export default function CrewArena({
         </small>
         <h3>
           <SlidersHorizontal />
-          Pose preview
+          Loadout &amp; stance
         </h3>
+        <label>
+          Armour &amp; clothing
+          <select
+            value={reading?.worn ?? "original"}
+            disabled={!reading}
+            onChange={(e) => {
+              stage.current?.wear(e.target.value);
+              canvas.current?.focus();
+            }}
+          >
+            {arenaOutfitGroups.map((group) => (
+              <optgroup label={group} key={group}>
+                {arenaOutfits
+                  .filter((o) => o.group === group)
+                  .map(({ id, label }) => (
+                    <option value={id} key={id}>
+                      {label}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <label>
           Held item
           <select
             value={selected}
             onChange={(e) => {
               changeItem(e.target.value);
-              setPose("aim");
               canvas.current?.focus();
             }}
           >
@@ -577,6 +334,18 @@ export default function CrewArena({
             ))}
           </select>
         </label>
+        {canCarryFlashlight(selected) && (
+          <button
+            aria-pressed={secondaryHandOccupied}
+            onClick={() => {
+              setFlashlight((v) => !v);
+              setCombat(true);
+              canvas.current?.focus();
+            }}
+          >
+            Off-hand flashlight
+          </button>
+        )}
         <div className="wb-row">
           <button aria-pressed={combat} onClick={() => setCombat(!combat)}>
             Combat
@@ -588,24 +357,6 @@ export default function CrewArena({
             Crouch
           </button>
         </div>
-        {item?.pose && (
-          <div className="wb-row">
-            {(["hip", "aim", "scoped"] as const)
-              .filter((p) => p !== "scoped" || item.pose === "rifle")
-              .map((p) => (
-                <button
-                  key={p}
-                  aria-pressed={combat && pose === p}
-                  onClick={() => {
-                    setCombat(true);
-                    setPose(p);
-                  }}
-                >
-                  {p[0].toUpperCase() + p.slice(1)}
-                </button>
-              ))}
-          </div>
-        )}
         <label>
           Camera angle · {Math.round((pitch * 180) / Math.PI)}°
           <input
@@ -624,7 +375,7 @@ export default function CrewArena({
             ["WASD", "Move"],
             ["Shift", "Sprint"],
             ["C", "Toggle crouch"],
-            ["V", "Toggle combat"],
+            ["V", "Toggle scoped combat"],
             ["Cursor", "Turn in combat"],
             ["Wheel", "Zoom"],
             ["Click", "Fire in combat"],

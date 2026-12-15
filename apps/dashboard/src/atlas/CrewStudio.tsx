@@ -22,7 +22,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { createCharacterPreview } from "@sidereal/render/character-preview";
 
-import { practiceItems } from "./arena-practice";
+import { practiceItems } from "@sidereal/render/training-station";
 import CrewArena from "./CrewArena";
 
 const motions = {

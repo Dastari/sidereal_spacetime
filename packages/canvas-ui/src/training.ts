@@ -1,0 +1,261 @@
+import { CanvasUI, palette } from "./toolkit";
+import type { Rect } from "./layout";
+
+export type TrainingChoice = { label: string; id: string };
+type Group = { label: string; items: readonly TrainingChoice[] };
+export function trainingGroups(
+  items: readonly (TrainingChoice & { group: string })[],
+) {
+  const groups: Group[] = [];
+  for (const key of new Set(items.map((o) => o.group))) {
+    const row = items.filter((o) => o.group === key);
+    for (let i = 0; i < row.length; i += 8)
+      groups.push({
+        label: key + (row.length > 8 ? " · " + (1 + i / 8) : ""),
+        items: row.slice(i, i + 8),
+      });
+  }
+  return groups;
+}
+export type TrainingState = {
+  kit: readonly TrainingChoice[];
+  groups: readonly Group[];
+  lanes: readonly string[];
+  lane: string;
+  rate: number;
+  selected: string;
+  worn: string;
+  combat: boolean;
+  crouch: boolean;
+  flashlight?: boolean;
+  feedback: string;
+  status: string;
+  nearby: string;
+  targets: readonly number[];
+};
+export type TrainingAction =
+  | "lane"
+  | "gear"
+  | "wear"
+  | "speed"
+  | "reset"
+  | "restock"
+  | "combat"
+  | "crouch"
+  | "flashlight"
+  | "exit"
+  | "use"
+  | "reload";
+type Choose = (action: TrainingAction, value?: string) => void;
+
+export function drawTrainingSelectors(
+  ui: CanvasUI,
+  r: Rect,
+  state: TrainingState,
+  choose: Choose,
+) {
+  const gap = Math.min(38, (r.h + 4) / 7);
+  const row = (i: number) => ({ x: r.x, y: r.y + i * gap, w: r.w, h: gap - 5 });
+  ui.select(
+    "practice-lane",
+    "Start point",
+    state.lanes,
+    state.lane,
+    row(0),
+    (v) => choose("lane", v),
+    { format: (v) => "Start · " + v },
+  );
+  ui.select(
+    "practice-kit",
+    "Held item",
+    state.kit.map((i) => i.id),
+    state.selected,
+    row(1),
+    (v) => choose("gear", v),
+    { format: (v) => state.kit.find((i) => i.id === v)?.label ?? v },
+  );
+  const group =
+    state.groups.find((g) => g.items.some((o) => o.id === state.worn)) ??
+    state.groups[0];
+  ui.select(
+    "practice-category",
+    "Outfit group",
+    state.groups.map((g) => g.label),
+    group.label,
+    row(2),
+    (v) => choose("wear", state.groups.find((g) => g.label === v)!.items[0].id),
+    { format: (v) => "Outfits · " + v },
+  );
+  ui.select(
+    "practice-outfit",
+    "Outfit",
+    group.items.map((o) => o.id),
+    state.worn,
+    row(3),
+    (v) => choose("wear", v),
+    { format: (v) => group.items.find((o) => o.id === v)?.label ?? v },
+  );
+  ui.select(
+    "practice-speed",
+    "Target speed",
+    ["0", "0.5", "1", "1.5", "2"],
+    String(state.rate),
+    row(4),
+    (v) => choose("speed", v),
+    { format: (v) => (v === "0" ? "Targets paused" : "Targets · " + v + "×") },
+  );
+  const half = (r.w - 6) / 2;
+  for (const [i, action, label, selected] of [
+    [0, "reset", "Reset targets", false],
+    [1, "restock", "Restock", false],
+    [2, "combat", "V · Combat", state.combat],
+    [3, "crouch", "C · Crouch", state.crouch],
+  ] as const)
+    ui.button(
+      "practice-" + action,
+      label,
+      { ...row(5 + Math.floor(i / 2)), x: r.x + (i % 2) * (half + 6), w: half },
+      () => choose(action),
+      { selected },
+    );
+}
+export function createTrainingHud(
+  canvas: HTMLCanvasElement,
+  read: () => TrainingState,
+  choose: Choose,
+  stop: () => void,
+) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label:
+      "Training station. Escape opens practice settings. WASD moves. Shift sprints. E uses a display. F6 focuses controls.",
+  });
+  let open = false;
+  const toggle = () => {
+    open = !open;
+    stop();
+    ui.invalidate();
+  };
+  ui.escape = toggle;
+  ui.draw = () => {
+    const state = read();
+    const w = ui.width,
+      h = ui.height;
+    const compact = w < 860;
+    const pad = 10;
+    const right = w - pad;
+    const titleWidth = Math.max(10, Math.min(328, w - 158));
+    ui.modal = open;
+    ui.panel({ x: pad, y: pad, w: titleWidth, h: 60 });
+    ui.text(
+      "Training station",
+      pad + 12,
+      pad + 8,
+      19,
+      palette.text,
+      titleWidth - 24,
+    );
+    ui.text(
+      "Local practice · Unsaved",
+      pad + 12,
+      pad + 33,
+      14,
+      palette.blue,
+      titleWidth - 24,
+    );
+    ui.button(
+      "practice-menu",
+      open ? "Resume" : "Esc · Settings",
+      { x: right - 128, y: pad, w: 128, h: 38 },
+      toggle,
+      { selected: open },
+    );
+    if (open) {
+      const width = Math.min(303, w - 2 * pad);
+      const box = {
+        x: right - width,
+        y: compact ? 76 : 56,
+        w: width,
+        h: Math.min(356, h - (compact ? 86 : 66)),
+      };
+      ui.panel(box, true);
+      const inner = {
+        x: box.x + 11,
+        y: box.y + 11,
+        w: box.w - 22,
+        h: box.h - 22,
+      };
+      const bottom = inner.y + inner.h - 32;
+      const controlsHeight = inner.h - 72;
+      drawTrainingSelectors(ui, { ...inner, h: controlsHeight }, state, choose);
+      if (state.flashlight !== undefined) {
+        ui.button(
+          "practice-light",
+          "Off-hand flashlight",
+          { x: inner.x, y: bottom - 37, w: inner.w, h: 31 },
+          () => choose("flashlight"),
+          { selected: state.flashlight },
+        );
+      } else {
+        ui.text(
+          "Shift sprint   ·   Wheel zoom   ·   E interact",
+          inner.x,
+          bottom - 26,
+          13,
+          palette.muted,
+          inner.w,
+        );
+      }
+      ui.button(
+        "practice-exit",
+        "Leave training",
+        { x: inner.x, y: inner.y + inner.h - 32, w: inner.w, h: 32 },
+        () => choose("exit"),
+      );
+      return;
+    }
+    if (!compact && state.targets.length) {
+      const x = w / 2 - 89;
+      ui.panel({ x, y: pad, w: 178, h: 56 });
+      state.targets.forEach((hp, i) => {
+        const left = x + 11 + i * 54;
+        ui.text(
+          "T" + (i + 1) + "  " + hp,
+          left,
+          pad + 10,
+          13,
+          palette.text,
+          50,
+        );
+        ui.bar(
+          { x: left, y: pad + 33, w: 46, h: 7 },
+          hp / 100,
+          hp ? palette.blue : palette.red,
+        );
+      });
+    }
+    const footer = Math.min(540, w - 2 * pad);
+    const x = (w - footer) / 2,
+      y = h - 80;
+    ui.panel({ x, y, w: footer, h: 70 });
+    ui.text(state.status, x + 13, y + 10, 16, palette.text, footer - 26);
+    ui.text(
+      state.feedback ||
+        state.nearby ||
+        "WASD move · Shift sprint · C crouch · V combat · R reload · E use",
+      x + 13,
+      y + 37,
+      14,
+      palette.blue,
+      footer - 26,
+    );
+    if (state.nearby)
+      ui.button(
+        "practice-use",
+        state.nearby,
+        { x, y: y - 44, w: footer, h: 36 },
+        () => choose("use"),
+      );
+  };
+  ui.paint();
+  return ui;
+}

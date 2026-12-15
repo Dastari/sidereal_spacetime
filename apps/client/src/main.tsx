@@ -6,5 +6,17 @@ import "@fontsource/barlow-condensed/600.css";
 import { startCanvasClient } from "./canvas-entry";
 document.body.style.margin = "0";
 installCursorTheme();
-const client = startCanvasClient(document.getElementById("root")!);
-if (import.meta.hot) import.meta.hot.dispose(() => client.dispose());
+const root = document.getElementById("root")!;
+let client: { dispose(): void } | undefined;
+let disposed = false;
+if (new URLSearchParams(location.search).get("training") === "station") {
+  // Practice has no SDK connection, account session or writable inventory.
+  void import("./training").then(({ startPractice }) => {
+    if (!disposed) client = startPractice(root);
+  });
+} else client = startCanvasClient(root);
+if (import.meta.hot)
+  import.meta.hot.dispose(() => {
+    disposed = true;
+    client?.dispose();
+  });

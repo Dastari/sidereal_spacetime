@@ -1,0 +1,229 @@
+import {
+  createTrainingStation,
+  canCarryFlashlight,
+  arenaOutfits,
+  practiceItems,
+  LANES,
+  stores,
+  type Lane,
+  type Settings,
+  type Reading,
+  type TrainingStation,
+} from "@sidereal/render/training-station";
+import {
+  createTrainingHud,
+  trainingGroups,
+  type TrainingAction,
+} from "@sidereal/canvas-ui/training";
+import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+
+const groups = trainingGroups(arenaOutfits);
+const kit = Array.from(practiceItems, ([id, item]) => ({
+  id,
+  label: item.name,
+}));
+const lanes = Object.keys(LANES) as Lane[];
+export function startPractice(parent: HTMLElement) {
+  document.title = "Training station · Sidereal";
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText =
+    "position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none";
+  parent.appendChild(canvas);
+  const hud = mountCanvasOverlay("Training station");
+  const events = new AbortController();
+  const { signal } = events;
+  let settings: Settings = {
+    lane: "Range",
+    revision: 0,
+    selected: "compact-carbine",
+    combat: true,
+    crouching: false,
+    pitch: 0.82,
+    targetRate: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1,
+  };
+  let reading: Reading | undefined;
+  let message = "Loading training station…";
+  let stage: TrainingStation | undefined;
+  const near = () => stores[reading?.near ?? -1];
+  const uniform = arenaOutfits.find((o) => o.id === "t1")!.gear;
+  const look = () => ({
+    ...uniform,
+    equipmentItem: practiceItems.get(settings.selected)?.crewItemId,
+  });
+  let appearance = look();
+  function change(next: Partial<Settings>) {
+    settings = { ...settings, ...next };
+    if (next.selected) appearance = look();
+    stage?.configure(settings, appearance);
+    ui.invalidate();
+  }
+  function equip(id: string) {
+    change({ selected: id, combat: true });
+  }
+  function choose(action: TrainingAction, value = "") {
+    switch (action) {
+      case "lane": {
+        const lane = lanes.find((l) => l === value);
+        if (lane) change({ lane, revision: settings.revision + 1 });
+        break;
+      }
+      case "combat":
+        change({ combat: !settings.combat });
+        break;
+      case "crouch":
+        change({ crouching: !settings.crouching });
+        break;
+      case "flashlight":
+        if (canCarryFlashlight(settings.selected))
+          change({
+            secondaryHandOccupied: !settings.secondaryHandOccupied,
+            combat: true,
+          });
+        break;
+      case "speed":
+        change({ targetRate: Number(value) });
+        break;
+      case "reset":
+        stage?.reset(false);
+        break;
+      case "restock":
+        stage?.reset(true);
+        break;
+      case "use":
+        stage?.use(equip, undefined, near()?.model === "supply-crate");
+        break;
+      case "reload":
+        stage?.reload();
+        break;
+      case "wear":
+        stage?.wear(value);
+        break;
+      case "gear":
+        equip(value);
+        break;
+      case "exit":
+        if (new URLSearchParams(location.search).get("from") === "game")
+          window.close();
+        else location.assign(location.pathname);
+        break;
+    }
+  }
+  const ui = createTrainingHud(
+    hud.canvas,
+    () => {
+      const store = near();
+      const item = practiceItems.get(settings.selected)!;
+      const supply = reading?.supply;
+      const status = settings.combat
+        ? item.name +
+          (supply
+            ? "  ·  " +
+              (supply.reloading
+                ? "Reloading"
+                : supply.loaded +
+                  "/" +
+                  supply.capacity +
+                  "  ·  " +
+                  supply.reserve +
+                  " spare")
+            : "")
+        : "Exploration  ·  " + (settings.crouching ? "Crouched" : "Standing");
+      return {
+        kit,
+        groups,
+        lanes,
+        ...settings,
+        crouch: settings.crouching,
+        flashlight: canCarryFlashlight(settings.selected)
+          ? !!settings.secondaryHandOccupied
+          : undefined,
+        worn: reading?.worn ?? "original",
+        rate: settings.targetRate,
+        targets: reading?.hp ?? [],
+        status,
+        feedback: message || reading?.notice || "",
+        nearby: !store
+          ? ""
+          : store.model === "supply-crate"
+            ? "E · Collect spare (" + reading?.count + ")"
+            : store.model === "gear-rack"
+              ? "E · Cycle rack gear"
+              : "E · Swap with " + reading?.outfit,
+      };
+    },
+    choose,
+    () => stage?.blur(),
+  );
+  try {
+    stage = createTrainingStation(canvas, appearance, {
+      report: (text) => {
+        message = text;
+        ui.invalidate();
+      },
+      reportRange: (next) => {
+        reading = next;
+        ui.invalidate();
+      },
+    });
+    stage.configure(settings, appearance);
+  } catch {
+    message = "Could not start WebGL. Reload to retry.";
+    ui.invalidate();
+  }
+  const move = (e: PointerEvent) => {
+    if (ui.pointerBlocked() || ui.blocked()) {
+      stage?.trigger(false);
+      return;
+    }
+    stage?.pointer(e.clientX, e.clientY);
+  };
+  hud.canvas.addEventListener("pointermove", move, { signal });
+  hud.canvas.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0 || ui.blocked() || ui.pointerBlocked()) return;
+      move(e);
+      if (settings.combat) stage?.trigger(true);
+    },
+    { signal },
+  );
+  hud.canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (!ui.pointerBlocked()) stage?.zoom(e);
+    },
+    { passive: false, signal },
+  );
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ui.blocked())
+        return;
+      const bindings: Record<string, TrainingAction> = {
+        KeyC: "crouch",
+        KeyV: "combat",
+        KeyE: "use",
+        KeyR: "reload",
+      };
+      if (bindings[e.code]) choose(bindings[e.code]);
+      else if (
+        ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(
+          e.code,
+        )
+      )
+        stage?.keys.add(e.code);
+      else return;
+      e.preventDefault();
+    },
+    { signal },
+  );
+  return {
+    dispose() {
+      events.abort();
+      ui.dispose();
+      stage?.dispose();
+      hud.dispose();
+      canvas.remove();
+    },
+  };
+}
