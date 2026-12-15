@@ -11869,6 +11869,37 @@
           "bytes": 32167
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-displays-r001-lfs.tar.xz",
+      "sha256": "c212c51053a65b09f6de05daa06499dc25db60ce4073470a7bb36fc380d11e69",
+      "bytes": 63332,
+      "objects": [
+        {
+          "sha256": "12d30f62dec246ed2c42065db2114672fab8281eaf16bd16d233ed25e55f5dac",
+          "bytes": 153584
+        },
+        {
+          "sha256": "24c35ea4469058523be3d8006ee726e376e9562eae328ee48b33e7e10854e60b",
+          "bytes": 101628
+        },
+        {
+          "sha256": "89fe1a26b5637dd9a2f6b82816ac8237aaa659d32a8bafe83cdb1e6a46d65544",
+          "bytes": 21712
+        },
+        {
+          "sha256": "99afaffd6da4bfcda604d5663ae135ad3a26756d73a641b88618a8f697f9760f",
+          "bytes": 105368
+        },
+        {
+          "sha256": "c7de73497bf6c9cd4ab7fc212b4a18381a3577cd8a97057238fcf92f5ee71967",
+          "bytes": 149284
+        },
+        {
+          "sha256": "c90b3f45f84e4b8f4061539844513ca31041fe77378babb0297631fb7e4b3c8f",
+          "bytes": 129224
+        }
+      ]
     }
   ]
 }
