@@ -67,10 +67,14 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
       !Number.isSafeInteger(range.indexStart) ||
       range.indexStart !== cursor ||
       !Number.isSafeInteger(range.indexCount) ||
-      range.indexCount <= 0 ||
+      range.indexCount < 0 ||
       range.indexCount % 3 !== 0
     )
       return;
+    // A placement fully clipped away by a mitre or hatch recess owns
+    // no triangles. Its cursor must still be exact. Don't send the rest
+    // of a large, otherwise valid hull batch through the lit mesh path.
+    if (!range.indexCount) continue;
     ranges.push({
       start: cursor / 3,
       count: range.indexCount / 3,
@@ -226,14 +230,17 @@ export function createShipGlowOccluders(
     return renderList;
   };
   layer.mainTexture.getCustomRenderList = customRenderList;
-  function eligible(mesh: AbstractMesh): mesh is Mesh {
+  function eligible(
+    mesh: AbstractMesh,
+    placements = placementRanges(mesh),
+  ): mesh is Mesh {
     if (
       !(mesh instanceof Mesh) ||
       // Procedural joints have no Babylon animation tracks. Their original
       // meshes must follow the joint in the glow pass, never the static batch.
       mesh.metadata?.orbitalJoint ||
       mesh.material?.name === "rotor" ||
-      !placementRanges(mesh) ||
+      !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||
       mesh.skeleton ||
       mesh.morphTargetManager ||
@@ -434,9 +441,10 @@ export function createShipGlowOccluders(
     for (const source of sources) {
       const enabled =
         !source.isDisposed() && source.isEnabled() && source.isVisible;
-      const canMerge = enabled && eligible(source);
+      const ranges = enabled ? placementRanges(source) : undefined;
+      const canMerge = !!ranges && eligible(source, ranges);
       const geometry = source instanceof Mesh ? source.geometry : null;
-      const placements = canMerge ? placementRanges(source) : undefined;
+      const placements = canMerge ? ranges : undefined;
       const previous = states.get(source),
         indices = source.isDisposed() ? 0 : source.getTotalIndices();
       if (

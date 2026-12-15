@@ -59,6 +59,7 @@ import {
 import { invalidatesTemporalHistory } from "./antialiasing-history";
 import type { AntialiasingSettings } from "./antialiasing-settings";
 import { configureShipGlass } from "./prefab-ship/ship-glass";
+import { configureStructuralDetail } from "./prefab-ship/structural-detail";
 import { maintainSceneTransmission } from "./transmission-lifecycle";
 import {
   createGraphicsSettings,
@@ -414,6 +415,7 @@ async function buildWorld(
   const backendPreference = backend;
   const scene = new Scene(engine);
   configureShipGlass(scene, pageUrl?.searchParams);
+  configureStructuralDetail(scene, pageUrl?.searchParams);
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
   );
@@ -852,6 +854,7 @@ async function buildWorld(
   const groundItems = createGroundItems(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
   const antialiasing = createAntialiasing(scene, camera, {
+    initialMode: pageUrl?.searchParams.get("aa"),
     temporalResetIntegrated: true,
   });
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).

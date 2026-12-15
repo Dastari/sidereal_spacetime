@@ -71,6 +71,19 @@ describe("fleet native exterior doors", () => {
       const finish = scene.getTransformNodeByName(
         "access-door:airlock:leaf:inboard",
       )!;
+      const frame = scene.getTransformNodeByName(
+        "access-door:airlock:frame:inboard",
+      )!;
+      const casing = frame
+        .getChildMeshes()
+        .filter((m) => m.material?.name === "access.navy");
+      expect(casing.length).toBeGreaterThan(0);
+      expect(casing.every((m) => !m.isEnabled())).toBe(true);
+      expect(
+        frame
+          .getChildMeshes()
+          .some((m) => m.isEnabled() && m.material?.name === "access.white"),
+      ).toBe(true);
       expect(finish.parent).toBe(leaf);
       expect(finish.isEnabled()).toBe(true);
       const toLeaf = leaf.computeWorldMatrix(true).clone().invert();

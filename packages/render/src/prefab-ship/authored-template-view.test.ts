@@ -1,3 +1,4 @@
+import { configureStructuralDetail } from "./structural-detail";
 import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
@@ -289,3 +290,47 @@ it("replaces both original Wayfarer pod banks and visible machines without bakin
   expect(requested.some((u) => u.endsWith("/rcs.md.glb"))).toBe(false);
   view.dispose();
 }, 30000);
+
+it("reduces repeated Wren structure in gameplay and keeps exact placement coverage", async () => {
+  serveAssets();
+  async function measure(full: boolean) {
+    const scene = makeScene();
+    configureStructuralDetail(
+      scene,
+      new URLSearchParams(full ? "shipDetail=full" : ""),
+    );
+    const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+      catalog: defaultPrefabComponentCatalog(),
+      view: "deck",
+      parent: new TransformNode("test", scene),
+    });
+    const result = {
+      structure: 0,
+      equipment: 0,
+      placements: new Set<string>(),
+    };
+    try {
+      for (const mesh of view.root.getChildMeshes()) {
+        if (!mesh.isEnabled() || !mesh.metadata?.authoredStudy) continue;
+        let start = 0;
+        for (const r of mesh.metadata.authoredStudy.placementRanges) {
+          expect(r.indexStart).toBe(start);
+          start += r.indexCount;
+          result.placements.add(r.object);
+          if (r.role === "equipment") result.equipment += r.indexCount;
+          else result.structure += r.indexCount;
+        }
+        expect(start).toBe(mesh.getTotalIndices());
+      }
+      return result;
+    } finally {
+      view.dispose();
+    }
+  }
+  const full = await measure(true),
+    reduced = await measure(false);
+  expect(reduced.placements).toEqual(full.placements);
+  expect(reduced.equipment).toBe(full.equipment);
+  expect(reduced.structure).toBeGreaterThan(0);
+  expect(reduced.structure).toBeLessThan(full.structure * 0.8);
+}, 20000);

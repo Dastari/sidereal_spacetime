@@ -2,7 +2,7 @@ import { it, expect } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
-import { applyOrbitalBelt } from "./orbital-belt";
+import { applyOrbitalBelt, lineCabins } from "./orbital-belt";
 
 const catalog = defaultPrefabComponentCatalog();
 const kit = new Map([["dorsal.sump", true]]);
@@ -65,4 +65,34 @@ it("uses plain returns on both clipped wing roots without stripping the adjacent
       (r) => r.region === "hull" && r.piece === "belt.cassette",
     ),
   ).toBe(true);
+});
+
+it("seals both low Wren wing roots in the cabin without closing the hatch or changing the exterior", () => {
+  const plan = compileAuthoredTemplatePlan(prefabById("fed.s.wren")!, {
+    catalog,
+    nativeAccess: true,
+  });
+  const exterior = () => plan.instances.filter((r) => r.view !== "deck");
+  const flight = structuredClone(exterior());
+  const panels = () =>
+    plan.instances.filter(
+      (r) =>
+        r.region === "hull" &&
+        r.view === "deck" &&
+        r.piece.startsWith("hull.straight.") &&
+        r.matrix[0][0] !== 0,
+    );
+  expect(panels().some((r) => r.matrix[2][3] === 1.75)).toBe(true);
+  lineCabins(plan);
+  expect(exterior()).toEqual(flight);
+  for (const y of [0, 7]) {
+    const side = panels().filter((r) => r.matrix[1][3] === y);
+    expect(new Set(side.map((r) => r.matrix[0][3])).size).toBe(
+      y === 0 ? 8 : 10,
+    );
+    for (const r of side) {
+      expect(r.matrix[2]).toEqual([0, 0, 2, 0]);
+      if (!y) expect([5, 6]).not.toContain(r.matrix[0][3]);
+    }
+  }
 });

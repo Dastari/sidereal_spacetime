@@ -373,3 +373,39 @@ test("procedural equipment rotates without rebuilding the entire ship and disabl
     engine.dispose();
   }
 });
+
+test("a clipped-out panel does not disqualify its hull batch or steal the adjacent triangle", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const mesh = CreateBox("hull", {}, scene);
+  mesh.parent = root;
+  mesh.material = new PBRMaterial("opaque", scene);
+  const placementRanges = ["left", "clipped", "right"].map((object, i) => ({
+    object,
+    piece: "hull.straight.a",
+    role: "hull",
+    material: "trim",
+    indexStart: i === 0 ? 0 : 18,
+    indexCount: i === 1 ? 0 : 18,
+  }));
+  mesh.metadata = {
+    role: "hull",
+    authoredStudy: { materialKey: "panel", placementRanges },
+  };
+  const batch = createShipGlowOccluders(scene, root, layer);
+  try {
+    batch.set([mesh]);
+    expect(batch.retained).toHaveLength(0);
+    expect(batch.proxies).toHaveLength(1);
+    expect(glowPlacementAtTriangle(batch.proxies[0], 5)).toBe("left");
+    expect(glowPlacementAtTriangle(batch.proxies[0], 6)).toBe("right");
+    placementRanges[1].indexStart = 15;
+    batch.update();
+    expect(batch.retained).toEqual([mesh]);
+  } finally {
+    batch.dispose();
+    engine.dispose();
+  }
+});
