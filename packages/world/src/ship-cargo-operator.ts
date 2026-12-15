@@ -37,6 +37,8 @@ import { packArmorIssue } from "@sidereal/sim/armor-issue";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
   buildHandheldDisplayPolicy,
+  buildSuitLockerPolicy,
+  isSuitLockerKind,
   parseContainerSlotPolicy,
   planSlotPolicyStock,
   validateContainerSlotPolicy,
@@ -87,15 +89,12 @@ const VALID_HANDHELD_FIXTURE_KINDS = new Set<HandheldDisplayFixtureKind>([
   "equipment-cubby",
 ]);
 
-function resolveHandheldDisplayPreset(fixtureKind: string) {
+function resolveDisplayPreset(fixtureKind: string) {
+  if (isSuitLockerKind(fixtureKind)) return buildSuitLockerPolicy(fixtureKind);
   if (
     !VALID_HANDHELD_FIXTURE_KINDS.has(fixtureKind as HandheldDisplayFixtureKind)
   ) {
-    fail(
-      "Unknown display fixture kind: " +
-        fixtureKind +
-        " (expected display-case, equipment-locker, or equipment-cubby)",
-    );
+    fail("Unknown display fixture kind: " + fixtureKind);
   }
   return buildHandheldDisplayPolicy(
     fixtureKind as HandheldDisplayFixtureKind,
@@ -218,11 +217,17 @@ function planSocketStock(
   if (slottedTarget) {
     validateContainerSlotPolicy(slottedTarget.policy, slottedTarget);
     if (root) {
-      if (!existingPolicy)
+      if (
+        !existingPolicy &&
+        !isSuitLockerKind(slottedTarget.policy.fixtureKind)
+      )
         fail(
           "Existing storage container has no slot policy; cannot attach a display policy retroactively",
         );
-      if (existingPolicy.fixtureKind !== slottedTarget.policy.fixtureKind)
+      if (
+        existingPolicy &&
+        existingPolicy.fixtureKind !== slottedTarget.policy.fixtureKind
+      )
         fail(
           `Existing container slot policy (${existingPolicy.fixtureKind}) does not match ${slottedTarget.policy.fixtureKind}`,
         );
@@ -272,6 +277,16 @@ function planSocketStock(
   const nestedContainers = root
     ? [...ctx.db.inventoryContainerScope.by_root.filter(root.id)].length
     : 1;
+  if (root && slottedTarget && !existingPolicy) {
+    if (
+      root.kind !== "grid" ||
+      root.parentItemId ||
+      members.length ||
+      nestedContainers !== 1
+    )
+      fail("A suit display requires an empty storage socket");
+    validateContainerSlotPolicy(slottedTarget.policy, root);
+  }
   const newDefinitions = definitionIds.map((id) => defs.preview(id));
   const newStorage = newDefinitions.filter((d) => d.storage).length;
   if (existing.length + definitionIds.length > SCOPED_INVENTORY_LIMITS.items)
@@ -362,7 +377,7 @@ function planSocketStock(
     maxMassKg,
     massKg,
     items,
-    newSlotPolicy: !root ? slottedTarget?.policy : undefined,
+    newSlotPolicy: !existingPolicy ? slottedTarget?.policy : undefined,
   };
 }
 
@@ -426,20 +441,20 @@ function commitSocketStock(
       deckId: deck.id,
       definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
     });
-    if (plan.newSlotPolicy) {
-      ctx.db.inventoryContainerSlotPolicy.insert({
-        containerId: id,
-        instanceId: instance.id,
-        fixtureKind: plan.newSlotPolicy.fixtureKind,
-        policyJson: JSON.stringify(plan.newSlotPolicy),
-        revision: 1n,
-      });
-    }
   } else
     ctx.db.inventoryContainerScope.containerId.update({
       ...rootScope!,
       revision: rootScope!.revision + 1n,
     });
+  if (plan.newSlotPolicy) {
+    ctx.db.inventoryContainerSlotPolicy.insert({
+      containerId: root.id,
+      instanceId: instance.id,
+      fixtureKind: plan.newSlotPolicy.fixtureKind,
+      policyJson: JSON.stringify(plan.newSlotPolicy),
+      revision: 1n,
+    });
+  }
   const container = root;
   for (const item of plan.items) {
     const id = ctx.newUuidV4().toString();
@@ -641,7 +656,7 @@ export function issueSlottedSocketStock(
 ) {
   const name = containerName.trim();
   if (!name || name.length > 40) fail("Container name must be 1-40 characters");
-  const preset = resolveHandheldDisplayPreset(fixtureKind);
+  const preset = resolveDisplayPreset(fixtureKind);
   const defs = itemDefinitions(ctx);
   const definitionIds = parseDefinitionIds(definitionIdsJson, defs, true);
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -662,8 +677,8 @@ export function issueSlottedSocketStock(
 
 /**
  * Operator-only, opt-in slotted container binding & stocking (#244 Phase 1).
- * Uses server-authored handheld display presets (`display-case`, `equipment-locker`,
- * `equipment-cubby`) — never client-supplied policies or grants.
+ * Uses server-authored handheld and suit display presets. An empty bound socket
+ * can opt into a suit display without changing the container or its identity.
  */
 export function stockSlottedShipCargo(
   ctx: Context,
@@ -685,7 +700,7 @@ export function stockSlottedShipCargo(
     return;
   const name = args.containerName.trim();
   if (!name || name.length > 40) fail("Container name must be 1-40 characters");
-  const preset = resolveHandheldDisplayPreset(args.fixtureKind);
+  const preset = resolveDisplayPreset(args.fixtureKind);
   const defs = itemDefinitions(ctx);
   const definitionIds = parseDefinitionIds(args.definitionIdsJson, defs, true);
 

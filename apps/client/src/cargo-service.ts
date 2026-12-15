@@ -19,6 +19,7 @@ import {
   cargoFootprintForRotation,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
+import { isSuitLockerKind } from "@sidereal/sim/inventory-slot-policy";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
   cargoLayout,
@@ -55,7 +56,13 @@ function freightImage(spec: CargoContainerSpec, key: string) {
 }
 
 type Page =
-  "home" | "sizes" | "placement" | "items" | "destination" | "transfer";
+  | "home"
+  | "sizes"
+  | "placement"
+  | "items"
+  | "destination"
+  | "transfer"
+  | "locker";
 type Command = {
   stamp: string;
   run: (id: string) => Promise<unknown>;
@@ -325,7 +332,80 @@ export function openCargoService(
       }
       return layout;
     };
+    const lockers = new Map(
+      [...db.ownReachableCargoSlotPolicies.iter()].flatMap((row) => {
+        if (!isSuitLockerKind(row.fixtureKind)) return [];
+        const root = reachable.find(
+          (c) => c.id === row.containerId && !c.parentItemId,
+        );
+        if (!root) return [];
+        const style = {
+          "suit-locker-glass": "Glass locker",
+          "suit-locker-open": "Open rack",
+          "suit-mannequin": "Mannequin",
+        }[row.fixtureKind];
+        return [
+          [root.id, { style, root, policyRevision: row.revision }] as const,
+        ];
+      }),
+    );
+    if (page === "locker") {
+      view.title = "Exchange outfit";
+      const locker = lockers.get(sourceId);
+      const inventory = [...db.ownInventoryState.iter()][0];
+      if (!locker || !inventory) {
+        text("Locker unavailable. Move closer and check access.", "warning");
+        return view;
+      }
+      const incoming = [...db.ownReachableCargoItems.iter()].filter(
+        (item) => item.containerId === sourceId,
+      );
+      const outgoing = [...db.ownInventoryItems.iter()].filter(
+        (item) => item.equipmentSlot && item.equipmentSlot !== "hand",
+      );
+      text(locker.style + "  ·  " + locker.root.name, "normal");
+      text(
+        "Swap the entire outfit, including the backpack and its contents. Empty slots remove worn pieces.",
+        "warning",
+      );
+      const args = {
+        sourceContainerId: sourceId,
+        expectedSourceRevision: locker.root.revision,
+        expectedCharacterRevision: inventory.revision,
+      };
+      commit(
+        incoming.length
+          ? outgoing.length
+            ? "Swap outfits"
+            : "Wear stored outfit"
+          : "Store worn outfit",
+        { ...args, policyRevision: locker.policyRevision },
+        "Outfit exchanged.",
+        (operationId) => reducers.exchangeSuitLocker({ ...args, operationId }),
+        !incoming.length && !outgoing.length,
+      );
+      for (const [title, list] of [
+        ["Put on", incoming],
+        ["Leave here", outgoing],
+      ] as const) {
+        text(title + "  ·  " + list.length, "normal");
+        for (const i of list) text(itemDefinitionOf(i)?.name ?? i.definitionId);
+      }
+      return view;
+    }
     if (page === "home") {
+      for (const [id, { style, root }] of lockers) {
+        button(
+          "locker-" + id,
+          style + "  ·  " + root.name,
+          () => {
+            sourceId = id;
+            navigate("locker");
+          },
+          false,
+          true,
+        );
+      }
       text(
         (ship?.name ?? "Current ship") +
           "  ·  " +

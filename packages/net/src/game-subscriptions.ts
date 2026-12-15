@@ -56,6 +56,7 @@ export const GAME_VIEW_KEYS = [
   "ownInventoryHotbar",
   "ownReachableCargoContainers",
   "ownReachableCargoItems",
+  "ownReachableCargoSlotPolicies",
   "ownCarriedInventoryRevisions",
   "publishedItemDefinitions",
   "ownItemDefinitionPins",

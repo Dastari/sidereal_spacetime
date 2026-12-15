@@ -7,7 +7,7 @@ import {
   type InventoryRootScope,
   type ScopedCharacterInventory,
   type ScopedContainer,
-  type ScopedEquipRequest,
+  type ScopedEquipIntent,
   type ScopedInventoryRejection,
   type ScopedItem,
   type ScopedTransferRequest,
@@ -441,7 +441,7 @@ export type CargoEquipResult =
  */
 export function equipScopedCargo(
   repo: CargoRepository,
-  request: ScopedEquipRequest,
+  request: ScopedEquipIntent,
 ): CargoEquipResult {
   const access = resolveCargoAccess(repo);
   if ("ok" in access) return access;
@@ -482,6 +482,13 @@ export function equipScopedCargo(
         "geometry-stale",
         "Container approach point is not qualified free floor",
       );
+    if (
+      "exchangeSuit" in request &&
+      root === sourceRoot &&
+      root !== pocketsRoot &&
+      !validInspectedTree(root, cs, its)
+    )
+      return reject("invalid-state", "Display membership is inconsistent");
     if (root === sourceRoot) sourceRootRow = rootRow;
     containers.push(...cs);
     items.push(...its);
@@ -491,13 +498,19 @@ export function equipScopedCargo(
     visit &&
     sourceRootRow?.scope?.kind === "instance"
   ) {
-    const check = repo.stationContainerTransferCheck({
-      containerId: sourceRoot,
-      intent: "take",
-      actorId: access.actorId,
-      visit,
-    });
-    if (!check.ok) return check;
+    const intents =
+      "exchangeSuit" in request
+        ? (["take", "place"] as const)
+        : (["take"] as const);
+    for (const intent of intents) {
+      const check = repo.stationContainerTransferCheck({
+        containerId: sourceRoot,
+        intent,
+        actorId: access.actorId,
+        visit,
+      });
+      if (!check.ok) return check;
+    }
   }
   const receipt = repo.receipt(access.actorId, request.operationId);
   const plan = planScopedCargoEquip(
