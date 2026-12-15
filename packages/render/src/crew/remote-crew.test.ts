@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -154,6 +155,56 @@ const mate = (over: Partial<RemoteCrewState> = {}): RemoteCrewState => ({
 });
 
 describe("remote crew", () => {
+  it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const asset = (url: string) =>
+      new Uint8Array(
+        readFileSync(
+          new URL(
+            url.replace("/assets/", "../../../../assets/runtime/"),
+            import.meta.url,
+          ),
+        ),
+      );
+    const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+    vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+      (root, file, ...args) =>
+        load(root, typeof file === "string" ? asset(file) : file, ...args),
+    );
+    vi.stubGlobal("fetch", async (url: string) => new Response(asset(url)));
+    const remote = createRemoteCrew(s, new TransformNode("ship", s));
+    const sync = (aimActive: boolean, secondaryHandOccupied = false) =>
+      remote.sync(
+        [mate({ heldItem: "pistol", aimActive, secondaryHandOccupied })],
+        { x: 0, y: 0 },
+      );
+    try {
+      sync(false);
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("stowed"),
+        { timeout: 5000 },
+      );
+      for (const [aim, occupied, clip] of [
+        [true, false, "pistol.aim"],
+        [true, true, "pistol1h.aim"],
+        [false, false, "idle"],
+        [true, false, "pistol.aim"],
+      ] as const) {
+        sync(aim, occupied);
+        remote.frame(true);
+        s.render();
+        expect(remote.diagnostics()[0]).toMatchObject({
+          itemPhase: aim ? "held" : "stowed",
+          clips: [clip],
+        });
+      }
+    } finally {
+      remote.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("draws, poses, clips the beam at and removes other bodies", async () => {
     // Head kit and armour fetch from the served asset tree; not reachable in this test.
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

@@ -322,7 +322,8 @@ test("the combat readout cannot cover the movement hints", () => {
   const text = vi.spyOn(ui, "paragraph");
   draw();
   const hint = text.mock.calls.find(([s]) => s.startsWith("Mouse aim"));
-  expect(hint).toBeDefined();
+  expect(hint?.[0]).toContain("V leave combat");
+  expect(hint?.[0]).not.toContain("G pose");
   const rect = hint![1];
   expect(rect.x + rect.w).toBeLessThan((ui.width - 300) / 2);
   expect(rect.y + rect.h).toBeLessThan(actionBarRect(ui.width, ui.height).y);

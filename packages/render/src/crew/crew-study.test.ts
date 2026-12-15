@@ -190,7 +190,6 @@ describe("immutable provisional crew study", () => {
     const { scene, engine, crew } = await load();
     let distance = 3;
     const held = createVoxelHeldItem(scene, crew, {
-      instant: () => true,
       distance: () => distance,
       loadVisual: (s, parent, id, options) =>
         createVoxelItemVisual(s, parent, id, {
@@ -249,7 +248,6 @@ describe("immutable provisional crew study", () => {
     let distance = 4;
     const loads: string[] = [];
     const held = createVoxelHeldItem(scene, crew, {
-      instant: () => true,
       resting: () => true,
       distance: () => distance,
       loadVisual: (s, parent, id, options) => {

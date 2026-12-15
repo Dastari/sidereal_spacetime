@@ -176,7 +176,8 @@ export type SceneState = {
   combat?: {
     /** Keep equipment drawn while an aim sample expires or the pointer enters UI. */
     drawn?: boolean;
-    presentation?: "hip" | "aim" | "scoped";
+    presentation?: "scoped";
+    secondaryHandOccupied?: boolean;
     active: boolean;
     angle: number;
     range: number;
@@ -414,12 +415,11 @@ async function buildWorld(
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
   );
-  // Review aid: `?slowmo=0.25` plays crew clips, draw/holster and weapon effects at that fraction
+  // Review aid: `?slowmo=0.25` plays crew clips and effects at that fraction
   // of real time (presentation only; the server clock is unaffected).
   const slowmo = Number(pageUrl?.searchParams.get("slowmo"));
   const presentationScale = slowmo > 0.02 && slowmo < 1 ? slowmo : 1;
   scene.animationTimeScale = presentationScale;
-  const presentationNow = () => performance.now() * presentationScale;
   const transmissionLifecycle = maintainSceneTransmission(
     scene,
     () => debugFeatures.snapshot(),
@@ -617,10 +617,6 @@ async function buildWorld(
           antialiasing.resetHistory();
           refreshCrewPresentation();
         },
-        reducedMotion: () => !!state.reducedMotion,
-        // The first item of a session is already in hand; later changes draw and holster.
-        instant: () => firstFrame,
-        now: presentationNow,
         resting: () =>
           !!state.seated ||
           (!(state.combat?.drawn ?? state.combat?.active) && !state.eva),
@@ -1371,6 +1367,7 @@ async function buildWorld(
         eva,
         moving: walking,
         holdPose: state.combat?.presentation,
+        secondaryHandOccupied: state.combat?.secondaryHandOccupied,
         aimPoint: cursor?.target,
         speed: eva || stairMoving ? undefined : gait.speed,
         travelYaw:
@@ -1549,6 +1546,7 @@ async function buildWorld(
     const lightingAllowed = scene.lightsEnabled;
     localLights.update(
       [
+        ...(fxPlayer?.getLocalLightSources(lightingAllowed) ?? []),
         ...lighting.getLocalLightSources(lightingAllowed),
         ...getAuthoredAssetLightSources(scene, lightingAllowed),
         ...shipEquipment.flatMap((placement) =>

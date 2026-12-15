@@ -1,9 +1,4 @@
 import {
-  type CrewStance,
-  nextCrewStance,
-  resolveCrewStance,
-} from "./crew-stance";
-import {
   assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
@@ -222,7 +217,6 @@ export default function App({
     undefined,
   );
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
-  const [combatPose, setCombatPose] = useState<CrewStance>("aim");
   const [localStanceActive, setLocalStanceActive] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [cruise] = useState(createCruiseControl);
@@ -243,6 +237,14 @@ export default function App({
     setPlacementState(undefined);
   }, []);
   const openServicePanel = useCallback((name: string, supplyId?: string) => {
+    if (name === "training") {
+      window.open(
+        location.pathname + "?training=station&from=game",
+        "_blank",
+        "noopener,noreferrer",
+      );
+      return;
+    }
     supplyRequest.current = supplyId;
     furnishingCancel.current?.();
     setFurnishingEdit(undefined);
@@ -1115,7 +1117,6 @@ export default function App({
   const heldHandheld = itemDefinitionOf(
     inventory.items.find((item) => item.equipmentSlot === "hand"),
   );
-  const stance = resolveCrewStance(combatPose, heldHandheld?.pose);
   const ownCombatAction =
     c && ready && actor?.connected
       ? [...c.db.visibleCombatActions.iter()].find(
@@ -1250,7 +1251,10 @@ export default function App({
       name: accountName,
       ...accountSummary(c, actor?.id, !!auth),
     },
-    vesselServices,
+    vesselServices: [
+      ...vesselServices,
+      { id: "training", label: "Training station ↗" },
+    ],
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
     graphics: view.current?.getGraphicsSettings(),
@@ -1258,7 +1262,6 @@ export default function App({
     localLightLimit: view.current?.getLocalLightBudget().limit,
     combat: {
       enabled: combatEnabled,
-      presentation: heldHandheld?.pose ? stance : undefined,
       active: !!combat?.aimActive,
       weaponName:
         itemDefinitionOf(
@@ -1387,7 +1390,6 @@ export default function App({
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
-    heldPose: heldHandheld?.pose,
     constructionInstance,
     storageId: reachableStorage?.id,
     evaAction,
@@ -1409,7 +1411,6 @@ export default function App({
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
-    heldPose: heldHandheld?.pose,
     constructionInstance,
     storageId: reachableStorage?.id,
     evaAction,
@@ -2241,7 +2242,7 @@ export default function App({
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
-        presentation: stance,
+        presentation: "scoped",
         angle:
           evaView && evaShipPose
             ? localAimAngle(combat?.aimAngle ?? 0, evaShipPose.heading)
@@ -2422,7 +2423,6 @@ export default function App({
     equipmentCatalog,
     combatEnabled,
     localStanceActive,
-    stance,
     auth?.kind,
     accountName,
     sharedEntry.state.admitted,
@@ -2758,7 +2758,7 @@ export default function App({
     // R reloads the equipped weapon while in combat (the inventory keeps R for rotation).
     const key = (event: KeyboardEvent) => {
       if (
-        (event.code === "KeyR" || event.code === "KeyG") &&
+        event.code === "KeyR" &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&
@@ -2770,10 +2770,7 @@ export default function App({
         !isEditableTarget(event.target) &&
         !gui.current?.blocked()
       ) {
-        if (event.code === "KeyG") {
-          const pose = live.current.heldPose;
-          if (pose) setCombatPose((previous) => nextCrewStance(previous, pose));
-        } else void input.reload();
+        void input.reload();
       }
     };
     window.addEventListener("keydown", key);

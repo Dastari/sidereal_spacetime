@@ -13,7 +13,10 @@ export type VoxelCrewMotion = {
   combat?: boolean;
   /** Presentation-only cursor in render space. */
   aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
+  /** Optional preview override. Combat defaults to scoped. */
   holdPose?: "hip" | "aim" | "scoped";
+  /** A separate carried prop already owns the other hand. */
+  secondaryHandOccupied?: boolean;
   /** Ship-plane travel heading minus facing, derived from presentation positions. */
   travelYaw?: number;
   sprinting?: boolean;
@@ -240,7 +243,7 @@ export function voxelCrewActionLayer(
   if (action.startsWith("shoot")) return "upper";
   // CHAR-WEAPONS armed clips `<class>.<clip>`: shots over any gait; reload/draw/holster keep the
   // legs walking while moving.
-  const armed = /^[a-z]+\.(shoot|reload|draw|holster)$/.exec(action)?.[1];
+  const armed = /^[a-z0-9]+\.(shoot|reload|draw|holster)$/.exec(action)?.[1];
   if (armed === "shoot") return "upper";
   if (armed) return moving ? "upper" : "full";
   return moving && UPPER_BODY_ACTIONS.has(action) ? "upper" : "full";
