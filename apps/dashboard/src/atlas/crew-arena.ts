@@ -1,8 +1,17 @@
+import { CHARACTER_PERSONAL_APPEARANCE_KEYS } from "@sidereal/content/appearance";
+import { resolveCrewAppearance } from "@sidereal/render/crew/appearance";
+import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
 import { DT, walk } from "@sidereal/sim";
 
 // In deck metres. The rendering boundary converts north (+Y) to Babylon -Z.
-export const EDGE = 10;
-export const LANES = { Corridor: 0, Ramps: -6, Slalom: 6 };
+export const EDGE = 14;
+export const LANES = {
+  Corridor: 0,
+  Ramps: -6,
+  Slalom: 6,
+  Range: 0,
+  Lockers: -3,
+};
 export type Lane = keyof typeof LANES;
 export const ramp = {
   x: LANES.Ramps,
@@ -18,7 +27,7 @@ const block = (
   depth: number,
   height: number,
 ) => ({ x, y, width, depth, height });
-export const blocks = [
+export const barriers = [
   // A 1.4 m passage with opposing exits, plus a corner beyond the far end.
   block(-0.9, 1, 0.4, 6, 1.55),
   block(0.9, 0, 0.4, 4, 1.55),
@@ -44,9 +53,64 @@ export const blocks = [
     ),
   ),
 ];
+export const dummies = [-3, 0, 3].map((x) => block(x, 12.5, 0.8, 0.7, 1.88));
+export const displays = [
+  {
+    ...block(-5, -8, 1.25, 1, 2.25),
+    model: "suit-locker",
+    label: "Glass locker",
+  },
+  { ...block(-3, -8, 1.2, 0.9, 2.2), model: "suit-rack", label: "Open rack" },
+  {
+    ...block(-1, -8, 0.9, 0.8, 1.8),
+    model: "mannequin-plinth",
+    label: "Mannequin",
+  },
+] as const;
+export const stores = [
+  ...displays,
+  ...[-1, 1].flatMap((sign, index) => [
+    {
+      ...block(4.75 * sign, 10.5, 1.6, 0.75, 1.75),
+      model: "gear-rack" as const,
+      label: index ? "Energy rack" : "Kinetic rack",
+      index,
+    },
+    {
+      ...block(4.75 * sign, 8.25, 1.1, 0.8, 0.7),
+      model: "supply-crate" as const,
+      label: index ? "Cell crate" : "Ammo crate",
+      index,
+    },
+  ]),
+];
+export function nearestStore(x: number, y: number) {
+  let best = -1,
+    distance = 1.86;
+  stores.forEach((s, i) => {
+    const d = Math.hypot(x - s.x, y - s.y);
+    if (
+      d < distance &&
+      (s.model === "supply-crate" || y <= s.y + s.depth / 2)
+    ) {
+      distance = d;
+      best = i;
+    }
+  });
+  return best;
+}
+export const cover = [...barriers, ...stores];
+export const blocks = [...cover, ...dummies];
 export const spawn = (lane: Lane) => ({
   x: LANES[lane],
-  y: lane === "Corridor" ? -4 : -6,
+  y:
+    lane === "Range"
+      ? 9
+      : lane === "Lockers"
+        ? -9.5
+        : lane === "Corridor"
+          ? -4
+          : -6,
 });
 export function elevation(x: number, y: number) {
   if (Math.abs(x - ramp.x) > ramp.width / 2) return 0;
@@ -98,4 +162,19 @@ export function stepArena(
 export function cursorOffset(x: number, y: number, pitch: number) {
   const z = y / Math.sin(pitch);
   return { x, z, yaw: Math.hypot(x, z) < 0.1 ? undefined : -Math.atan2(x, -z) };
+}
+
+// Keep the person's resolved features, including defaults from the original preset.
+export function fitPracticeOutfit(
+  person: CharacterPreviewAppearance,
+  gear: CharacterPreviewAppearance,
+) {
+  const identity = resolveCrewAppearance(person);
+  return {
+    ...gear,
+    ...Object.fromEntries(
+      CHARACTER_PERSONAL_APPEARANCE_KEYS.map((key) => [key, identity[key]]),
+    ),
+    equipmentItem: person.equipmentItem,
+  };
 }

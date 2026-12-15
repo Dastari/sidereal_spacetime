@@ -69,15 +69,16 @@ export async function createArenaCrew(
   appearance: CharacterPreviewAppearance,
 ) {
   const parent = new TransformNode("arena placement", scene);
-  const crew = await createVoxelCrewVisual(scene, parent).catch(
-    (err: unknown) => {
-      parent.dispose();
-      throw err;
-    },
-  );
+  const crew = await createVoxelCrewVisual(scene, parent, undefined, {
+    shared: true,
+  }).catch((err: unknown) => {
+    parent.dispose();
+    throw err;
+  });
   let combat = false,
     timeMs = 0,
     disposed = false;
+  let shotSequence = 0;
   const advance = createArenaMotion();
   const outfit = createVoxelCrewOutfit(scene, crew);
   const held = createVoxelHeldItem(scene, crew, {
@@ -94,6 +95,12 @@ export async function createArenaCrew(
   setAppearance(appearance);
   return {
     setAppearance,
+    fire() {
+      shotSequence++;
+      held.playItem("fire");
+      return held.muzzle()?.position;
+    },
+    reload: held.reload,
     update(frame: ArenaFrame) {
       if (disposed) return;
       timeMs = frame.time * 1000;
@@ -101,7 +108,7 @@ export async function createArenaCrew(
       const { facing, motion } = advance(frame);
       crew.root.position.set(frame.x, frame.y, frame.z);
       crew.root.rotation.y = facing;
-      crew.update(motion);
+      crew.update({ ...motion, shotSequence });
     },
     dispose() {
       if (disposed) return;

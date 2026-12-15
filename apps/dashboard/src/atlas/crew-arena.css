@@ -93,3 +93,78 @@
     flex: none;
   }
 }
+.arena-settings .wb-row,
+.arena-store {
+  flex-wrap: wrap;
+}
+.arena-hp,
+.arena-store,
+.arena-actions {
+  display: flex;
+  gap: 6px;
+}
+.arena-hp span {
+  flex: 1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.arena-hp meter {
+  display: block;
+  width: 100%;
+  accent-color: #74e5bd;
+}
+.arena-actions {
+  position: absolute;
+  bottom: 18px;
+  left: 5%;
+  width: 90%;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.arena-actions > *,
+.arena-store {
+  padding: 9px 12px;
+  border: 1px solid #475b73;
+  background: #08111fee;
+  color: #e5edf8;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.arena-actions strong {
+  color: #96efff;
+}
+.arena-store {
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.arena-store b {
+  margin: 0 6px;
+  color: #9bf1ff;
+}
+.arena-stage canvas:focus ~ .arena-focus,
+.arena-stage canvas:not(:focus) ~ .arena-actions > span {
+  display: none;
+}
+.wb-arena .arena-lanes button {
+  flex: 1 0 28%;
+  white-space: nowrap;
+}
+.wb-arena .arena-settings small {
+  line-height: 1.45;
+  color: #b0c3d9;
+}
+.arena-store button {
+  background: #172639;
+  color: #dbebfa;
+  padding: 7px 10px;
+  border: 1px solid #416382;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.arena-store button:hover,
+.arena-store button[aria-pressed="true"] {
+  border-color: #8de4ff;
+  background: #093852;
+}

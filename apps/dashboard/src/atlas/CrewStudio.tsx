@@ -22,6 +22,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { createCharacterPreview } from "@sidereal/render/character-preview";
 
+import { practiceItems } from "./arena-practice";
 import CrewArena from "./CrewArena";
 
 const motions = {
@@ -82,7 +83,9 @@ export default function CrewStudio({
   const selected = arena
     ? (arenaItem ?? (equipment || "compact-carbine"))
     : equipment;
-  const item = HANDHELD_DEFINITIONS.find((d) => d.id === selected);
+  const item =
+    practiceItems.get(selected) ??
+    HANDHELD_DEFINITIONS.find((d) => d.id === selected);
   const appearance = useMemo(
     () => ({
       ...look,
