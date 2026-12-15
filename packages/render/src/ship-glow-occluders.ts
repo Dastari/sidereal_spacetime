@@ -184,6 +184,10 @@ export function createShipGlowOccluders(
   function eligible(mesh: AbstractMesh): mesh is Mesh {
     if (
       !(mesh instanceof Mesh) ||
+      // Procedural joints have no Babylon animation tracks. Their original
+      // meshes must follow the joint in the glow pass, never the static batch.
+      mesh.metadata?.orbitalJoint ||
+      mesh.material?.name === "rotor" ||
       !placementRanges(mesh) ||
       !mergeRoles.has(mesh.metadata?.role) ||
       mesh.skeleton ||
@@ -242,7 +246,7 @@ export function createShipGlowOccluders(
   function rememberTransforms() {
     transforms.clear();
     for (const source of sources)
-      if (!source.isDisposed() && eligible(source))
+      if (batched.has(source) && !source.isDisposed())
         for (
           let node: TransformNode | null = source;
           node && node !== root;
@@ -378,7 +382,9 @@ export function createShipGlowOccluders(
     dirty = false;
   }
   function update() {
-    if (disposed) return;
+    // The mask is consumed only by this layer. Keep dirty state until it
+    // wakes, including geometry updates that arrive while bloom is off.
+    if (disposed || !layer.isEnabled) return;
     for (const source of sources) {
       const enabled =
         !source.isDisposed() && source.isEnabled() && source.isVisible;
@@ -441,7 +447,7 @@ export function createShipGlowOccluders(
       sources = [...new Set(meshes)];
       for (const source of sources) layer.addIncludedOnlyMesh(source as Mesh);
       states.clear();
-      rememberTransforms();
+      transforms.clear();
       dirty = true;
       update();
     },
