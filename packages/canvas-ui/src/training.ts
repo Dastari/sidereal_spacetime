@@ -119,6 +119,38 @@ export function drawTrainingSelectors(
       { selected },
     );
 }
+export function createTrainingRetry(
+  canvas: HTMLCanvasElement,
+  retry: () => void,
+) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label: "Training station failed to load. Retry loading.",
+  });
+  ui.draw = () => {
+    const w = Math.min(380, ui.width - 24);
+    const x = (ui.width - w) / 2;
+    const y = (ui.height - 116) / 2;
+    ui.panel({ x, y, w, h: 116 }, true);
+    ui.text(
+      "Couldn’t load the training station",
+      x + 16,
+      y + 18,
+      18,
+      palette.text,
+      w - 32,
+    );
+    ui.button(
+      "practice-retry",
+      "Retry loading",
+      { x: x + 16, y: y + 58, w: w - 32, h: 40 },
+      retry,
+      { variant: "primary" },
+    );
+  };
+  ui.paint();
+  return ui;
+}
+
 export function createTrainingHud(
   canvas: HTMLCanvasElement,
   read: () => TrainingState,

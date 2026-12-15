@@ -183,8 +183,16 @@ export function startPractice(parent: HTMLElement) {
     (e) => {
       if (e.button !== 0 || ui.blocked() || ui.pointerBlocked()) return;
       move(e);
-      if (settings.combat) stage?.trigger(true);
+      if (settings.combat && stage) {
+        hud.canvas.setPointerCapture(e.pointerId);
+        stage.trigger(true);
+      }
     },
+    { signal },
+  );
+  hud.canvas.addEventListener(
+    "lostpointercapture",
+    () => stage?.trigger(false),
     { signal },
   );
   hud.canvas.addEventListener(

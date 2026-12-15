@@ -3,6 +3,8 @@ import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
 import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/600.css";
+import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import { createTrainingRetry } from "@sidereal/canvas-ui/training";
 import { startCanvasClient } from "./canvas-entry";
 document.body.style.margin = "0";
 installCursorTheme();
@@ -11,9 +13,24 @@ let client: { dispose(): void } | undefined;
 let disposed = false;
 if (new URLSearchParams(location.search).get("training") === "station") {
   // Practice has no SDK connection, account session or writable inventory.
-  void import("./training").then(({ startPractice }) => {
-    if (!disposed) client = startPractice(root);
-  });
+  void import("./training").then(
+    ({ startPractice }) => {
+      if (!disposed) client = startPractice(root);
+    },
+    () => {
+      if (disposed) return;
+      const overlay = mountCanvasOverlay("Training station unavailable");
+      const retry = createTrainingRetry(overlay.canvas, () =>
+        location.reload(),
+      );
+      client = {
+        dispose() {
+          retry.dispose();
+          overlay.dispose();
+        },
+      };
+    },
+  );
 } else client = startCanvasClient(root);
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
