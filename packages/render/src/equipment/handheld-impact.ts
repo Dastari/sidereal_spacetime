@@ -119,6 +119,7 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
   light.shadowEnabled = false;
   light.setEnabled(false);
   registerLocalPbrLight(light, id);
+  let follow: (() => Vector3 | undefined) | undefined;
   let age = Infinity,
     peak = 0,
     lifetime = 0;
@@ -128,7 +129,14 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
     if (next !== light.isEnabled(false)) light.setEnabled(next);
   };
   return {
-    play(at: Vector3, tint: Color3, strength: number, duration: number) {
+    play(
+      at: Vector3,
+      tint: Color3,
+      strength: number,
+      duration: number,
+      position?: () => Vector3 | undefined,
+    ) {
+      follow = position;
       light.position.copyFrom(at);
       light.diffuse.copyFrom(tint);
       light.specular.copyFrom(tint);
@@ -141,7 +149,15 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
       if (age >= lifetime) return;
       age += dt;
       light.intensity = peak * Math.max(0, 1 - age / lifetime) ** 2;
-      if (age >= lifetime) light.setEnabled(false);
+      if (follow) {
+        const point = follow();
+        if (point) light.position.copyFrom(point);
+        else age = lifetime;
+      }
+      if (age >= lifetime) {
+        follow = undefined;
+        light.setEnabled(false);
+      }
     },
     source(allowed: boolean): ManagedLocalLight | undefined {
       if (age >= lifetime || light.isDisposed()) return;
@@ -169,9 +185,14 @@ export function createHandheldFeedback(scene: Scene, parent: TransformNode) {
   let start: ReturnType<typeof createFlash> | undefined;
   let end: ReturnType<typeof createFlash> | undefined;
   return {
-    launch(at: Vector3, tint: Color3, intensity: number) {
+    launch(
+      at: Vector3,
+      tint: Color3,
+      intensity: number,
+      position?: () => Vector3 | undefined,
+    ) {
       start ??= createFlash(scene, parent, "launch");
-      start.play(at, tint, intensity, 0.135);
+      start.play(at, tint, intensity, 0.135, position);
     },
     impact(at: Vector3, deck: number, tint: Color3, size: number) {
       marks ??= createMarks(scene, parent);
