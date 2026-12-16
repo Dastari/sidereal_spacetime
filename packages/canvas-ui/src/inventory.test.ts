@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   inventoryPlacement,
+  inventoryPayloadKg,
   type InventoryState,
   type InventoryItem,
   type InventoryContainer,
@@ -70,4 +71,38 @@ it("keeps liquid capacity distinct from cells and prevents nested storage cycles
       false,
     ),
   ).toContain("itself");
+});
+
+it("keeps painting through airlock cargo and definition churn, including nested grids", () => {
+  const missing = {
+    ...item,
+    id: "pending",
+    definitionId: "pending-pin",
+    containerId: "external",
+  };
+  const weight = inventoryPayloadKg(state, container)!;
+  expect(weight).toBeGreaterThan(0);
+  const snapshot = { ...state, items: [item, missing] };
+  expect(inventoryPayloadKg(snapshot, container)).toBe(weight);
+  const root = { ...container, id: "external", parentItemId: "" };
+  expect(inventoryPayloadKg(snapshot, root)).toBeUndefined();
+  const pack = { ...missing, id: "pack", definitionId: "field-pack" };
+  const nested = {
+    ...snapshot,
+    items: [pack, item],
+    containers: [container, root],
+  };
+  expect(inventoryPayloadKg(nested, root)).toBeGreaterThan(weight);
+  expect(
+    inventoryPayloadKg(
+      { ...nested, items: [pack, { ...item, definitionId: "pending-pin" }] },
+      root,
+    ),
+  ).toBeUndefined();
+  expect(
+    inventoryPayloadKg(
+      { ...state, items: [{ ...pack, containerId: "bag" }] },
+      container,
+    ),
+  ).toBeUndefined();
 });
