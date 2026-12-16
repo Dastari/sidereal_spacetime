@@ -119,6 +119,7 @@ import SetConstructionGrantReducer from "../set_construction_grant_reducer";
 import SetEvaTetherModeReducer from "../set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "../set_exploration_focus_reducer";
 import SetIntentReducer from "../set_intent_reducer";
+import SetShipDefenseReducer from "../set_ship_defense_reducer";
 import SetShipGravityReducer from "../set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "../set_ship_inventory_grant_reducer";
 import SetStationConveyorControlReducer from "../set_station_conveyor_control_reducer";
@@ -256,6 +257,7 @@ export type SetConstructionGrantParams = __Infer<typeof SetConstructionGrantRedu
 export type SetEvaTetherModeParams = __Infer<typeof SetEvaTetherModeReducer>;
 export type SetExplorationFocusParams = __Infer<typeof SetExplorationFocusReducer>;
 export type SetIntentParams = __Infer<typeof SetIntentReducer>;
+export type SetShipDefenseParams = __Infer<typeof SetShipDefenseReducer>;
 export type SetShipGravityParams = __Infer<typeof SetShipGravityReducer>;
 export type SetShipInventoryGrantParams = __Infer<typeof SetShipInventoryGrantReducer>;
 export type SetStationConveyorControlParams = __Infer<typeof SetStationConveyorControlReducer>;

@@ -1964,6 +1964,9 @@ export type OwnShipCargoContainers = __Infer<typeof OwnShipCargoContainers>;
 export const OwnShipComponentDamage = __t.object("OwnShipComponentDamage", {});
 export type OwnShipComponentDamage = __Infer<typeof OwnShipComponentDamage>;
 
+export const OwnShipDefense = __t.object("OwnShipDefense", {});
+export type OwnShipDefense = __Infer<typeof OwnShipDefense>;
+
 export const OwnShipDockingLinks = __t.object("OwnShipDockingLinks", {});
 export type OwnShipDockingLinks = __Infer<typeof OwnShipDockingLinks>;
 
@@ -2413,6 +2416,30 @@ export const ShipComponentDamageStatus = __t.object("ShipComponentDamageStatus",
 });
 export type ShipComponentDamageStatus = __Infer<typeof ShipComponentDamageStatus>;
 
+export const ShipDefense = __t.object("ShipDefense", {
+  shipId: __t.string(),
+  pilotId: __t.string(),
+  connection: __t.string(),
+  dueMicros: __t.u64(),
+  attacker: __t.string(),
+  untilMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+  heading: __t.f64(),
+  status: __t.string(),
+  lastDamage: __t.u32(),
+  shotsLeft: __t.i32(),
+});
+export type ShipDefense = __Infer<typeof ShipDefense>;
+
+export const ShipDefenseStatus = __t.object("ShipDefenseStatus", {
+  shipId: __t.string(),
+  enabled: __t.bool(),
+  status: __t.string(),
+  lastDamage: __t.u32(),
+  shotsLeft: __t.i32(),
+});
+export type ShipDefenseStatus = __Infer<typeof ShipDefenseStatus>;
+
 export const ShipDockingLink = __t.object("ShipDockingLink", {
   id: __t.string(),
   collarAKey: __t.string(),
@@ -2590,6 +2617,30 @@ export const ShipMountSlotStatus = __t.object("ShipMountSlotStatus", {
 });
 export type ShipMountSlotStatus = __Infer<typeof ShipMountSlotStatus>;
 
+export const ShipMountTrace = __t.object("ShipMountTrace", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localHeading: __t.f64(),
+  distanceM: __t.f64(),
+  hit: __t.bool(),
+});
+export type ShipMountTrace = __Infer<typeof ShipMountTrace>;
+
+export const ShipMountTraceStatus = __t.object("ShipMountTraceStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localHeading: __t.f64(),
+  distanceM: __t.f64(),
+  hit: __t.bool(),
+});
+export type ShipMountTraceStatus = __Infer<typeof ShipMountTraceStatus>;
+
 export const ShipNetworkSummary = __t.object("ShipNetworkSummary", {
   shipId: __t.string(),
   access: __t.string(),
@@ -2715,6 +2766,12 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   networksJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
+
+export const ShipReserve = __t.object("ShipReserve", {
+  key: __t.string(),
+  spentGrams: __t.u64(),
+});
+export type ShipReserve = __Infer<typeof ShipReserve>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -3597,6 +3654,9 @@ export type VisibleShipMotion = __Infer<typeof VisibleShipMotion>;
 
 export const VisibleShipMountActivations = __t.object("VisibleShipMountActivations", {});
 export type VisibleShipMountActivations = __Infer<typeof VisibleShipMountActivations>;
+
+export const VisibleShipMountTraces = __t.object("VisibleShipMountTraces", {});
+export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;

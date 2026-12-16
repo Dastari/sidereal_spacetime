@@ -264,6 +264,23 @@ describe("pilot-intent-guard (#230)", () => {
     );
   });
 
+  it("distinguishes a fresh damage rebuild only while the pilot still holds authority", () => {
+    const f = makeFixture(1_050_000n);
+    const row = { shipId: f.shipId, revision: 1000000n, reason: "damage" };
+    f.tables.shipSystemsDirty.rows.push(row);
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe("damage-update");
+    row.revision = 500000n;
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+      "occupy-station",
+    );
+    row.revision = 1000000n;
+    f.tables.inputControl.rows.length = 0;
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+      "occupy-station",
+    );
+    expect(f.totalWrites()).toBe(0);
+  });
+
   it("returns occupy-station when corePowered is false or shipSystemsDirty is present", () => {
     const unpowered = makeFixture(1_200_000n);
     unpowered.tables.shipPowerState.rows[0]!.corePowered = false;

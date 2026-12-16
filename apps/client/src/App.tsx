@@ -1274,6 +1274,7 @@ export default function App({
     ship && sharedAdmission && actor
       ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
       : undefined;
+  const helmMounts = useMemo(() => helmMountIds(prefabShip), [prefabShip]);
   const uiState: GameUIState = {
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -1373,6 +1374,15 @@ export default function App({
     },
     shipHud: actor?.shipId
       ? {
+          defense:
+            seated && c && ready && prefabShip && helmMounts.length
+              ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
+                  enabled: false,
+                  status: "Manual",
+                  shotsLeft: -1,
+                  lastDamage: 0,
+                })
+              : undefined,
           integrity: shipComponentIntegrity(
             actor.shipId,
             !!gameShipAccess,
@@ -1471,7 +1481,7 @@ export default function App({
     reducedMotion,
     destinations: bodyDestinations(navigationBodies),
   };
-  const helmMounts = useMemo(() => helmMountIds(prefabShip), [prefabShip]);
+
   const live = useRef({
     canDeck: false,
     actor,
@@ -1546,6 +1556,18 @@ export default function App({
     if (!live.current.canDeck || loadingRef.current || entryBlocked.current)
       return;
     setInterior((v) => !v);
+  };
+  const toggleDefense = () => {
+    const { ship, uiState } = live.current;
+    const conn = connection.current;
+    const defense = uiState.shipHud?.defense;
+    if (!conn?.isActive || !ship || !defense || !uiState.seated) return;
+    void perform(() =>
+      conn.reducers.setShipDefense({
+        shipId: ship.id,
+        enabled: !defense.enabled,
+      }),
+    );
   };
   const toggleCruise = () => {
     const current = live.current;
@@ -1920,6 +1942,7 @@ export default function App({
                   },
                   interact,
                   combat: () => setCombatEnabled((v) => !v),
+                  defense: () => toggleDefense(),
                   cruise: () => toggleCruise(),
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
@@ -2496,8 +2519,7 @@ export default function App({
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
-      mountEvents:
-        ready && c ? [...c.db.visibleShipMountActivations.iter()] : [],
+      mountEvents: ready && c ? [...c.db.visibleShipMountTraces.iter()] : [],
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -2810,6 +2832,11 @@ export default function App({
           : gui.current?.blocked())
       )
         return;
+      if (e.code === "KeyT" && seated) {
+        e.preventDefault();
+        if (!e.repeat) toggleDefense();
+        return;
+      }
       if (e.code === "Space" && seated) {
         e.preventDefault();
         const { ship, helmMounts } = live.current;
@@ -2838,7 +2865,7 @@ export default function App({
               failed +
                 " of " +
                 results.length +
-                " mounts unavailable. Check helm control and power.",
+                " mounts unavailable. Check power, cooldown and magazine.",
             );
         });
         return;

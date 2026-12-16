@@ -1669,7 +1669,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    prefabView?.activeMounts?.(mountEffects.active);
+    prefabView?.activeMounts?.(mountEffects.active, mountEffects.headings);
     const updateCpuMs = performance.now() - frameStarted;
     staticMaterials.prepare();
     const snapshotCandidate =

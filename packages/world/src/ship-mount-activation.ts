@@ -1,29 +1,264 @@
 import {
+  Range,
   SenderError,
   type InferSchema,
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
 import {
-  prefabMountObjectId,
-  shipComponentCatalogFor,
-} from "@sidereal/sim/prefab-ship-systems";
+  prefabMountArcs,
+  type PrefabMountArc,
+} from "@sidereal/content/ship-prefab";
+import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { mountReceiptKey, mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  traceMount,
+  scanBearing,
+  turnMount,
+  impactedMount,
+  type Contact,
+} from "@sidereal/sim/ship-defense";
 import type world from "./index";
-import { prefabBindingOf } from "./combat-damage";
-import { canRecordConstructionPilot } from "./construction-pilot-authority";
-import { visibleShipMotion } from "./shared-world-views";
+import { damageComponent, isDead, isShipDestroyed } from "./combat-damage";
+import {
+  canConsumeConstructionPilot,
+  canRecordConstructionPilot,
+} from "./construction-pilot-authority";
+import { visibleShipMotion, visibleBodyMotion } from "./shared-world-views";
 import { currentShipPower } from "./ship-power";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
+import { shipPrefabBinding } from "./ship-logic";
+import { isShipLockedInTransit } from "./transit-gate";
+import { shipsActivelyDocked } from "./eva-docking";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-
-// A visual event throttle only. Catalogue balance, targeting and damage are
-// deliberately outside this command. No transforms are supplied by the client.
 export const MOUNT_ACTIVATION_INTERVAL_MICROS = 400_000n;
-const RECENT_REQUESTS = 16;
+const NEVER = 0xffffffffffffffffn;
+const PERIOD = 200_000n;
+const MAX_DUE = 24;
+function readState(ctx: Context, shipId: string) {
+  return (
+    ctx.db.shipDefense.shipId.find(shipId) ?? {
+      shipId,
+      pilotId: "",
+      connection: "",
+      dueMicros: NEVER,
+      attacker: "",
+      untilMicros: 0n,
+      updatedMicros: 0n,
+      heading: 0,
+      status: "Manual",
+      lastDamage: 0,
+      shotsLeft: -1,
+    }
+  );
+}
+type State = ReturnType<typeof readState>;
+function save(ctx: Context, row: State) {
+  const table = ctx.db.shipDefense;
+  if (table.shipId.find(row.shipId)) table.shipId.update(row);
+  else table.insert(row);
+}
+function pilot(ctx: Context, shipId: string) {
+  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
+  const actor = actors[0],
+    seat = ctx.db.station.shipId.find(shipId);
+  if (
+    actors.length !== 1 ||
+    !actor?.connected ||
+    actor.shipId !== shipId ||
+    !seat?.operational ||
+    seat.occupantId !== actor.id ||
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.stationVisitorAdmission.characterId.find(actor.id) ||
+    !ctx.db.constructionFlightBinding.shipId.find(shipId) ||
+    isShipLockedInTransit(ctx.db, shipId)
+  )
+    throw new SenderError("Active pilot required");
+  if (!canRecordConstructionPilot(ctx, actor.id))
+    throw new SenderError("Current pilot control required");
+  return actor;
+}
 
+function loadRig(ctx: Context, shipId: string) {
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  const power = currentShipPower(ctx, shipId);
+  const availability = shipSystemsAvailabilityOf(ctx, shipId, "combat");
+  if (!binding || !power?.corePowered || !availability) return;
+  const supply = JSON.parse(power.supplyJson);
+  const { doc, catalog } = binding;
+  const definitions = shipComponentCatalogFor(catalog.revision);
+  function installed(id: string) {
+    const slot = ctx.db.shipMountSlot.key.find(mountSlotKey(shipId, id));
+    const component = slot
+      ? slot.socketedItemId && slot.componentDefinitionId
+      : doc.mounts.find((m) => m.id === id)?.component;
+    return definitions.components.find((c) => c.id === component);
+  }
+  function ready(id: string) {
+    const key = "mount:" + id,
+      a = availability![key];
+    return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
+  }
+  const arcs = prefabMountArcs(doc, catalog);
+  return { shipId, doc, definitions, arcs, installed, ready };
+}
+type Rig = NonNullable<ReturnType<typeof loadRig>>;
+// Persist spent mass by magazine socket, shared by linked mounts. Toggling
+// automation, changing seats and reconnecting cannot refill a magazine.
+function reserve(ctx: Context, rig: Rig, id: string) {
+  const weapon = rig.installed(id)?.weapon;
+  if (!weapon) return;
+  if (!weapon.ammoType) return { shotsLeft: -1, commit: () => {} };
+  const ammo = rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
+  if (!ammo) return;
+  const grams = BigInt(
+    Math.ceil(1000 * ammo.massKgPerRound * weapon.roundsPerShot),
+  );
+  if (grams <= 0n) return;
+  for (const m of rig.doc.mounts) {
+    const mag = rig.installed(m.id)?.magazine;
+    if (!mag?.ammoTypes.includes(ammo.id) || !rig.ready(m.id)) continue;
+    const key = mountSlotKey(rig.shipId, m.id);
+    const prev = ctx.db.shipReserve.key.find(key);
+    const spentGrams = (prev?.spentGrams ?? 0n) + grams;
+    const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spentGrams;
+    if (available < 0n) continue;
+    return {
+      shotsLeft: Number(available / grams),
+      commit() {
+        const next = { key, spentGrams };
+        if (prev) ctx.db.shipReserve.key.update(next);
+        else ctx.db.shipReserve.insert(next);
+      },
+    };
+  }
+}
+function contactsFor(ctx: Context, rig: Rig, actorId: string) {
+  const actor = ctx.db.character.id.find(actorId);
+  if (!actor) return;
+  const observer = { db: ctx.db, sender: actor.owner };
+  const ships = visibleShipMotion(observer);
+  const source = ships.find((s) => s.shipId === rig.shipId);
+  if (!source) return;
+  const contacts: Contact[] = [];
+  for (const s of ships) {
+    if (s.shipId === rig.shipId || s.systemId !== source.systemId) continue;
+    const other = shipPrefabBinding(ctx.db, s.shipId);
+    if (other) contacts.push({ ...s, hull: other.eva });
+  }
+  const scenery = visibleBodyMotion(observer).flatMap((b) => {
+    const body = ctx.db.systemBody.id.find(b.bodyId);
+    return body ? [{ ...b, id: b.bodyId, radius: body.radius }] : [];
+  });
+  return { source, contacts, scenery };
+}
+type Field = ReturnType<typeof contactsFor>;
+
+function resolve(
+  ctx: Context,
+  rig: Rig,
+  state: State,
+  arc: PrefabMountArc,
+  field: Field,
+  heading: number,
+  request: string,
+  target?: string,
+) {
+  const { shipId } = rig,
+    mountId = arc.mount;
+  const weapon = rig.installed(mountId)?.weapon;
+  if (!weapon) return "Incompatible mount";
+  if (!rig.ready(mountId)) return "Mount unavailable";
+  const key = mountSlotKey(shipId, mountId);
+  const events = ctx.db.shipMountActivation;
+  const prior = events.key.find(key);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const interval = BigInt(
+    Math.ceil(60000000 / Math.max(1, weapon.shotsPerMinute)),
+  );
+  if (
+    prior &&
+    (now - prior.activatedMicros < MOUNT_ACTIVATION_INTERVAL_MICROS ||
+      now - prior.activatedMicros < interval)
+  )
+    return "Mount cooling down";
+  const ammo = reserve(ctx, rig, mountId);
+  if (!ammo) return "Magazine unavailable";
+  const trace = field
+    ? traceMount(
+        field.source,
+        rig.doc,
+        { ...arc, rangeM: Math.min(arc.rangeM, weapon.rangeM) },
+        heading,
+        field.contacts,
+        field.scenery,
+      )
+    : undefined;
+  const hit = trace?.hit;
+  if (target && hit?.shipId !== target) return "Blocked";
+  const sequence = (prior?.sequence ?? 0n) + 1n;
+  let damage = 0;
+  if (hit) {
+    const other = shipPrefabBinding(ctx.db, hit.shipId);
+    if (
+      !other ||
+      shipsActivelyDocked(ctx.db, shipId, hit.shipId) ||
+      isShipLockedInTransit(ctx.db, hit.shipId)
+    )
+      return "Blocked";
+    const destroyed = new Set(
+      [...ctx.db.shipComponentDamage.by_ship.filter(hit.shipId)]
+        .filter((d) => d.hp <= 0)
+        .map((d) => d.objectId),
+    );
+    const objectId = impactedMount(
+      other.doc,
+      prefabShipObjects(other.doc, other.catalog),
+      hit.local,
+      destroyed,
+    );
+    if (!objectId || isShipDestroyed(ctx, hit.shipId))
+      return "Disabled contact";
+    damage = damageComponent(
+      ctx,
+      hit.shipId,
+      objectId,
+      weapon.damagePerShot * weapon.projectilesPerShot,
+      false,
+      { causationId: "helm:" + key + ":" + sequence },
+    ).damage;
+    if (damage > 0) {
+      const victim = readState(ctx, hit.shipId);
+      victim.attacker = shipId;
+      victim.untilMicros = now + 30000000n;
+      save(ctx, victim);
+    }
+  }
+  ammo.commit();
+  state.shotsLeft = ammo.shotsLeft;
+  state.lastDamage = Math.round(damage);
+  const event = { key, shipId, mountId, sequence, activatedMicros: now };
+  const row = {
+    ...event,
+    recentRequests: request
+      ? [...(prior?.recentRequests ?? []).slice(-15), request]
+      : (prior?.recentRequests ?? []),
+  };
+  if (prior) events.key.update(row);
+  else events.insert(row);
+  const visible = {
+    ...event,
+    localHeading: heading,
+    distanceM: trace?.distanceM ?? 0,
+    hit: !!hit || !!trace?.blocked,
+  };
+  const traces = ctx.db.shipMountTrace;
+  if (traces.key.find(key)) traces.key.update(visible);
+  else traces.insert(visible);
+}
 export function activateShipMount(
   ctx: Context,
   {
@@ -32,26 +267,7 @@ export function activateShipMount(
     operationId,
   }: { shipId: string; mountId: string; operationId: string },
 ) {
-  const { db } = ctx;
-  const actors = [...db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (actors.length !== 1 || !actor?.connected || actor.shipId !== shipId)
-    throw new SenderError("Active pilot required");
-  const seat = db.station.shipId.find(shipId);
-  // Recording a helm command may need to compile one pending flight change
-  // after seating moved the character. Recheck the same grant, live power,
-  // computer and connection lease as piloting input.
-  if (
-    !seat?.operational ||
-    seat.occupantId !== actor.id ||
-    db.evaBody.characterId.find(actor.id) ||
-    db.stationVisitorAdmission.characterId.find(actor.id) ||
-    !db.constructionFlightBinding.shipId.find(shipId)
-  )
-    throw new SenderError("Active pilot required");
-  if (!canRecordConstructionPilot(ctx, actor.id))
-    throw new SenderError("Current pilot control required");
-
+  const actor = pilot(ctx, shipId);
   let key: string, request: string;
   try {
     key = mountSlotKey(shipId, mountId);
@@ -59,67 +275,189 @@ export function activateShipMount(
   } catch {
     throw new SenderError("Invalid mount or operation ID");
   }
-  const events = db.shipMountActivation;
-  const prior = events.key.find(key);
-  if (prior?.recentRequests.includes(request)) return;
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  if (prior && now - prior.activatedMicros < MOUNT_ACTIVATION_INTERVAL_MICROS)
-    throw new SenderError("Mount cooling down");
-
-  const instance = db.constructionInstance.id.find(shipId);
-  const binding = instance && prefabBindingOf(instance);
-  const mount = binding?.doc.mounts.find(
-    (m) => m.id === mountId && m.attach === "top",
-  );
-  if (!binding || !mount) throw new SenderError("Unknown roof mount");
-  // A persisted socket supersedes its prefab component, even when emptied.
-  const slot = db.shipMountSlot.key.find(key);
-  const componentId = slot
-    ? slot.socketedItemId && slot.componentDefinitionId
-    : mount.component;
-  const component = shipComponentCatalogFor(binding.catalog).components.find(
-    (c) => c.id === componentId,
-  );
-  if (component?.family !== "weapon")
-    throw new SenderError("Incompatible mount");
-
-  const id = prefabMountObjectId(mountId);
-  const power = currentShipPower(ctx, shipId);
-  const status = shipSystemsAvailabilityOf(ctx, shipId, "combat")?.[id];
   if (
-    !power?.corePowered ||
-    !(JSON.parse(power.supplyJson)[id] >= 1) ||
-    !status ||
-    !(status.power >= 1 && status.performance > 0 && status.fuel > 0)
+    ctx.db.shipMountActivation.key.find(key)?.recentRequests.includes(request)
   )
-    throw new SenderError("Mount unavailable");
-
-  const row = {
-    key,
-    shipId,
-    mountId,
-    sequence: (prior?.sequence ?? 0n) + 1n,
-    activatedMicros: now,
-    recentRequests: [
-      ...(prior?.recentRequests ?? []).slice(1 - RECENT_REQUESTS),
-      request,
-    ],
-  };
-  if (prior) events.key.update(row);
-  else events.insert(row);
+    return;
+  if (ctx.db.input.characterId.find(actor.id)?.sprint)
+    throw new SenderError("Leave cruise before firing");
+  const rig = loadRig(ctx, shipId);
+  if (!rig) throw new SenderError("Mount unavailable");
+  const arc = rig.arcs.find((a) => a.mount === mountId);
+  if (!arc) throw new SenderError("Unknown roof mount");
+  const state = readState(ctx, shipId);
+  const heading =
+    arc.kind === "turret" && state.pilotId ? state.heading : arc.boresightRad;
+  const error = resolve(
+    ctx,
+    rig,
+    state,
+    arc,
+    contactsFor(ctx, rig, actor.id),
+    heading,
+    request,
+  );
+  if (error) throw new SenderError(error);
+  save(ctx, state);
 }
 
-/** The shared-world discovery scope, plus the caller's own occupied lab helm. */
-export function visibleShipMountActivations(ctx: ReadContext) {
-  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+function disarm(state: State) {
+  state.pilotId = "";
+  state.connection = "";
+  state.dueMicros = NEVER;
+  state.status = "Manual";
+  state.heading = 0;
+}
+export function setShipDefense(
+  ctx: Context,
+  { shipId, enabled }: { shipId: string; enabled: boolean },
+) {
+  const actor = pilot(ctx, shipId);
+  const state = readState(ctx, shipId);
+  if (enabled) {
+    const rig = loadRig(ctx, shipId);
+    const mount = rig && turret(rig);
+    if (!rig || !mount || !ctx.connectionId)
+      throw new SenderError("Powered turret required");
+    if (!sensors(rig).length) throw new SenderError("Powered scanner required");
+    if (!reserve(ctx, rig, mount.mount))
+      throw new SenderError("Magazine unavailable");
+    if (
+      state.pilotId === actor.id &&
+      state.connection === ctx.connectionId.toHexString()
+    )
+      return;
+    state.pilotId = actor.id;
+    state.connection = ctx.connectionId.toHexString();
+    state.heading = mount.boresightRad;
+    state.updatedMicros = state.dueMicros = ctx.timestamp.microsSinceUnixEpoch;
+    state.status = "Scanning";
+  } else disarm(state);
+  save(ctx, state);
+}
+function turret(rig: Rig) {
+  return rig.arcs.find(
+    (a) =>
+      a.kind === "turret" &&
+      rig.installed(a.mount)?.weapon &&
+      rig.ready(a.mount),
+  );
+}
+function sensors(rig: Rig) {
+  return rig.arcs.filter(
+    (a) => rig.installed(a.mount)?.sensor && rig.ready(a.mount),
+  );
+}
+function track(ctx: Context, state: State, now: bigint) {
+  const { db } = ctx,
+    { pilotId, shipId } = state;
+  const actor = db.character.id.find(pilotId);
+  if (
+    !actor?.connected ||
+    actor.shipId !== shipId ||
+    db.station.shipId.find(shipId)?.occupantId !== pilotId ||
+    db.inputControl.characterId.find(pilotId)?.connectionId !==
+      state.connection ||
+    isDead(ctx, pilotId) ||
+    isShipLockedInTransit(db, shipId) ||
+    !canConsumeConstructionPilot(ctx, pilotId)
+  ) {
+    disarm(state);
+    return "Manual";
+  }
+  const input = db.input.characterId.find(pilotId);
+  if (!input || now - input.updatedMicros > 300000n || input.sprint)
+    return "Standby";
+  const rig = loadRig(ctx, shipId);
+  if (!rig) return "Power offline";
+  const arc = turret(rig),
+    scan = sensors(rig);
+  if (!arc || !scan.length) return "Systems offline";
+  if (!state.attacker || now >= state.untilMicros) return "Scanning";
+  const field = contactsFor(ctx, rig, pilotId);
+  const contact = field?.contacts.find((c) => c.shipId === state.attacker);
+  if (
+    !field ||
+    !contact ||
+    shipsActivelyDocked(db, shipId, state.attacker) ||
+    !scan.some(
+      (s) => scanBearing(field.source, rig.doc, s, contact) !== undefined,
+    )
+  )
+    return "Scanning";
+  const bearing = scanBearing(field.source, rig.doc, arc, contact);
+  if (bearing === undefined) return "Outside arc";
+  state.heading = turnMount(
+    arc,
+    state.heading,
+    bearing,
+    Number(now - state.updatedMicros) / 1e6,
+  );
+  if (state.heading !== bearing) return "Tracking";
+  const result = resolve(
+    ctx,
+    rig,
+    state,
+    arc,
+    field,
+    bearing,
+    "",
+    contact.shipId,
+  );
+  return result === "Mount cooling down"
+    ? "Tracking"
+    : (result ?? "Returning fire");
+}
+// One indexed queue for opted-in helms. An idle fleet does no contact work.
+export function stepShipDefense(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const due: State[] = [];
+  for (const row of ctx.db.shipDefense.by_due.filter(
+    new Range(null, { tag: "included", value: now }),
+  )) {
+    due.push(row);
+    if (due.length >= MAX_DUE) break;
+  }
+  for (const row of due) {
+    const state = readState(ctx, row.shipId);
+    state.dueMicros = now + PERIOD;
+    state.status = track(ctx, state, now);
+    state.updatedMicros = now;
+    save(ctx, state);
+  }
+}
+export function ownShipDefense(ctx: ReadContext) {
+  const out = [];
   for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+    if (
+      !actor.connected ||
+      ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id
+    )
+      continue;
+    const row = ctx.db.shipDefense.shipId.find(actor.shipId);
+    if (row)
+      out.push({
+        shipId: actor.shipId,
+        enabled: row.pilotId === actor.id,
+        status: row.status,
+        lastDamage: row.lastDamage,
+        shotsLeft: row.shotsLeft,
+      });
+  }
+  return out;
+}
+function visibleIds(ctx: ReadContext) {
+  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+  for (const actor of ctx.db.character.by_owner.filter(ctx.sender))
     if (
       actor.connected &&
       ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
     )
       ids.add(actor.shipId);
-  }
-  return [...ids].flatMap((id) =>
+  return [...ids];
+}
+export function visibleShipMountActivations(ctx: ReadContext) {
+  return visibleIds(ctx).flatMap((id) =>
     [...ctx.db.shipMountActivation.by_ship.filter(id)].map(
       ({ key, shipId, mountId, sequence, activatedMicros }) => ({
         key,
@@ -130,4 +468,9 @@ export function visibleShipMountActivations(ctx: ReadContext) {
       }),
     ),
   );
+}
+export function visibleShipMountTraces(ctx: ReadContext) {
+  return visibleIds(ctx).flatMap((id) => [
+    ...ctx.db.shipMountTrace.by_ship.filter(id),
+  ]);
 }

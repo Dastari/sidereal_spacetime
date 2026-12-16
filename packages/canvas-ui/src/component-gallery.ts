@@ -50,7 +50,7 @@ import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
 import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
-import { drawHudStatus } from "./ship-hud";
+import { drawHudStatus, drawShipActions } from "./ship-hud";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -931,6 +931,29 @@ export function createComponentGallery(
             },
           });
         });
+        add(87, (r) =>
+          drawShipActions(
+            ui,
+            r,
+            {
+              flight: "Core powered",
+              cruiseAvailable: true,
+              cruiseActive: false,
+              defense: {
+                enabled: telemetry,
+                status: "Scanning",
+                shotsLeft: 250,
+                lastDamage: 0,
+              },
+            },
+            {
+              navigation: () => {},
+              defense: () => {
+                telemetry = !telemetry;
+              },
+            },
+          ),
+        );
         add(150, (r) => {
           drawHudStatus(ui, r, {
             name: "Ada Vale",

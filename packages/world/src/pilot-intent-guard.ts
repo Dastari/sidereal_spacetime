@@ -13,7 +13,9 @@ export const STALE_SHIP_POWER_ERROR =
 export const OCCUPY_CONTROL_STATION_ERROR =
   "Occupy the control station to pilot";
 
-export type PilotIntentRejectionReason = "stale-power" | "occupy-station";
+export const DAMAGE_UPDATE_ERROR = "Ship systems recalculating after damage";
+export type PilotIntentRejectionReason =
+  "stale-power" | "damage-update" | "occupy-station";
 
 /**
  * Pure read-only check: returns true ONLY when a prefab ship has a clean,
@@ -95,6 +97,16 @@ export function classifyPilotIntentRejection(
   ) {
     return "occupy-station";
   }
+  // A hit invalidates the previous solve before the scheduled compiler runs.
+  // Report this distinct transient only after every seat and grant check above.
+  const dirty = ctx.db.shipSystemsDirty.shipId.find(station.shipId);
+  if (
+    dirty?.reason === "damage" &&
+    dirty.revision <= ctx.timestamp.microsSinceUnixEpoch &&
+    ctx.timestamp.microsSinceUnixEpoch - dirty.revision < 400000n &&
+    ctx.db.shipPowerState.shipId.find(station.shipId)?.corePowered
+  )
+    return "damage-update";
   return isPrefabPowerStale(ctx, station.shipId)
     ? "stale-power"
     : "occupy-station";

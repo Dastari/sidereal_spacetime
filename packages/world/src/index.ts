@@ -8,6 +8,7 @@ import {
 import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
+  DAMAGE_UPDATE_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -196,6 +197,11 @@ import {
 import * as shipMounts from "./ship-mounts";
 import {
   shipMountActivation,
+  shipMountTrace,
+  mountTraceProjection,
+  shipReserve,
+  shipDefense,
+  shipDefenseProjection,
   shipMountActivationProjection,
 } from "./ship-mount-activation-tables";
 import * as shipMountActivations from "./ship-mount-activation";
@@ -584,6 +590,9 @@ const db = schema({
   shipMountSlot,
   shipMountReceipt,
   shipMountActivation,
+  shipMountTrace,
+  shipReserve,
+  shipDefense,
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceRouteReceipt,
@@ -954,7 +963,9 @@ export const setIntent = db.reducer(
       throw new SenderError(
         reason === "stale-power"
           ? STALE_SHIP_POWER_ERROR
-          : OCCUPY_CONTROL_STATION_ERROR,
+          : reason === "damage-update"
+            ? DAMAGE_UPDATE_ERROR
+            : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -1169,6 +1180,7 @@ export const stepWorld = db.reducer(
     evaDocking.stepDockedShips(ctx);
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
+    shipMountActivations.stepShipDefense(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -1721,6 +1733,20 @@ export const visibleShipMountActivations = db.view(
   { name: "visible_ship_mount_activations", public: true },
   t.array(shipMountActivationProjection),
   auth.gameView(shipMountActivations.visibleShipMountActivations),
+);
+export const visibleShipMountTraces = db.view(
+  { name: "visible_ship_mount_traces", public: true },
+  t.array(mountTraceProjection),
+  auth.gameView(shipMountActivations.visibleShipMountTraces),
+);
+export const ownShipDefense = db.view(
+  { name: "own_ship_defense", public: true },
+  t.array(shipDefenseProjection),
+  auth.gameView(shipMountActivations.ownShipDefense),
+);
+export const setShipDefense = db.reducer(
+  { shipId: t.string(), enabled: t.bool() },
+  auth.gameAction(alive(shipMountActivations.setShipDefense), true),
 );
 export const activateShipMount = db.reducer(
   { shipId: t.string(), mountId: t.string(), operationId: t.string() },

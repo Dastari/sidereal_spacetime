@@ -101,3 +101,40 @@ test.each(["modal", "editor"])(
     expect(ui.focus).toBe("edit-field");
   },
 );
+test("compact helm displays confirmed return-fire status and toggles without stealing focus", () => {
+  let text = "",
+    toggle: (() => void) | undefined,
+    clicks = 0;
+  const ui = {
+    panel() {},
+    keyboard: true,
+    focus: "ship-defense",
+    hits: [],
+    text(label: string) {
+      text = label;
+    },
+    button(id: string, _label: string, _r: unknown, action: () => void) {
+      if (id === "ship-defense") toggle = action;
+    },
+  } as unknown as CanvasUI;
+  drawShipActions(
+    ui,
+    { x: 0, y: 0, w: 370, h: 87 },
+    {
+      flight: "Powered",
+      cruiseAvailable: true,
+      cruiseActive: false,
+      defense: {
+        enabled: true,
+        status: "Tracking",
+        shotsLeft: 34,
+        lastDamage: 42,
+      },
+    },
+    { navigation: () => {}, defense: () => clicks++ },
+  );
+  expect(text).toContain("Tracking · 34 shots · 42 damage");
+  toggle!();
+  expect(clicks).toBe(1);
+  expect(ui.keyboard).toBe(false);
+});

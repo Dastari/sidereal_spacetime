@@ -70,6 +70,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     active: boolean,
     damage: boolean,
     off: boolean,
+    heading?: number,
   ) => {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
@@ -143,9 +144,21 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         roll.scaleToRef((sideMount ? -1 : 1) * kick * travel, offset);
       }
     }
-    if (!sideMount && (recoil || tag === "yaw") && !active && !off) {
-      // Rotate the sub-pivots with the bearing. Centre for the action pass.
-      Quaternion.RotationAxisToRef(yaw, Math.sin(time * 0.92) * 0.22, bearing);
+    if (
+      !sideMount &&
+      (recoil || tag === "yaw") &&
+      !off &&
+      (!active || heading !== undefined)
+    ) {
+      // Rotate the displacement as well as the sub-pivot. Keep the last
+      // accepted angle between pulses. Atlas previews retain their idle sweep.
+      Quaternion.RotationAxisToRef(
+        yaw,
+        heading ?? Math.sin(time * 0.92) * 0.22,
+        bearing,
+      );
+      if (recoil && active)
+        offset.applyRotationQuaternionToRef(bearing, offset);
       arm.applyRotationQuaternionToRef(bearing, translated);
       offset.addInPlace(translated).subtractInPlace(arm);
       bearing.multiplyToRef(rotation, rotation);
@@ -231,8 +244,9 @@ export function articulateParts(
       else if (!damage || Math.sin(bank.fault * 9) > -0.25)
         bank.time += dt * (damage ? 0.23 : 1);
       bank.cycle = active ? bank.cycle + dt : 0;
+      const heading = controls.mountHeadings?.get(bank.id);
       for (const update of bank.updates)
-        update(bank.time, bank.cycle, active, damage, off);
+        update(bank.time, bank.cycle, active, damage, off, heading);
     }
   };
 }
