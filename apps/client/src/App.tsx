@@ -1,3 +1,4 @@
+import { helmMountIds } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import { flightInput, createAutopilot, cruiseSpeed } from "./autopilot";
 import { openExploration } from "./exploration";
@@ -138,6 +139,7 @@ import {
   exteriorButtonAction,
   exteriorHatches,
   doorReadings,
+  doorPanelAction,
   exteriorLogicPresentation,
   evaScene,
   evaReserves,
@@ -211,6 +213,9 @@ export default function App({
   )[0];
   const localShipId = useRef<string | undefined>(undefined);
   const [selectedObject, setSelectedObject] = useState<string>();
+  const [objectMenuAt, setObjectMenuAt] =
+    useState<GameUIState["objectMenuAt"]>();
+
   const [furnishingEdit, setFurnishingEdit] = useState<{
     placementId: string;
     name: string;
@@ -1068,6 +1073,36 @@ export default function App({
     c,
     interior,
   ]);
+  useEffect(() => {
+    setObjectMenuAt(undefined);
+    setSelectedObject(undefined);
+  }, [sceneKey, actor?.id, interior]);
+  if (
+    prefabDetails &&
+    selectedObject?.startsWith(PREFAB_OBJECT_PREFIX + "door:") &&
+    aboardPoint &&
+    !seated &&
+    !couch
+  ) {
+    const panel = doorPanelAction(
+      logicModel,
+      evaAction,
+      selectedObject.slice((PREFAB_OBJECT_PREFIX + "door:").length),
+    );
+    if (panel)
+      prefabDetails.actions = [
+        { id: "panel:" + panel.deviceId, label: panel.label, enabled: true },
+      ];
+  }
+  if (prefabDetails && selectedObject === PREFAB_OBJECT_PREFIX + "mount:helm") {
+    prefabDetails.actions = [
+      {
+        id: "use-station",
+        label: seated ? "Leave control seat" : "Use control seat",
+        enabled: seated || (nearStation && !station?.occupantId && !couch),
+      },
+    ];
+  }
   const inspectedSeat = interactions.find(
     (row) => row.placementId === selectedObject && row.kind === "seat",
   );
@@ -1364,24 +1399,41 @@ export default function App({
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
-    objectDetails: selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
-      ? prefabDetails && {
-          ...prefabDetails,
-          placement:
-            furnishingEdit?.mode === "move" ? placementState : undefined,
-        }
-      : objectDetails(
-          selectedObject,
-          equipmentCatalog,
-          interactions,
-          actor,
-          { seated, near: nearStation, occupied: !!station?.occupantId },
-          ready ? displayedOutputs : [],
-          inventory.containers,
-          c && constructionScene.active
-            ? [...c.db.ownAuthoredFlightFittings.iter()]
-            : [],
-        ),
+    objectMenuAt,
+    objectDetails:
+      selectedObject?.startsWith("ground:") ||
+      selectedObject?.startsWith("cargo:")
+        ? {
+            placementId: selectedObject,
+            name: selectedObject.startsWith("ground:")
+              ? "Ground item"
+              : "Cargo",
+            category: "Storage",
+            stats: [],
+            actions: [
+              selectedObject.startsWith("ground:")
+                ? { id: "pickup", label: "Pick up", enabled: true }
+                : { id: "open-storage", label: "Open storage", enabled: true },
+            ],
+          }
+        : selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
+          ? prefabDetails && {
+              ...prefabDetails,
+              placement:
+                furnishingEdit?.mode === "move" ? placementState : undefined,
+            }
+          : objectDetails(
+              selectedObject,
+              equipmentCatalog,
+              interactions,
+              actor,
+              { seated, near: nearStation, occupied: !!station?.occupantId },
+              ready ? displayedOutputs : [],
+              inventory.containers,
+              c && constructionScene.active
+                ? [...c.db.ownAuthoredFlightFittings.iter()]
+                : [],
+            ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     eva: evaHud,
     inventory,
@@ -1419,6 +1471,7 @@ export default function App({
     reducedMotion,
     destinations: bodyDestinations(navigationBodies),
   };
+  const helmMounts = useMemo(() => helmMountIds(prefabShip), [prefabShip]);
   const live = useRef({
     canDeck: false,
     actor,
@@ -1426,6 +1479,7 @@ export default function App({
     ready,
     pending,
     uiState,
+    helmMounts,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1449,6 +1503,7 @@ export default function App({
     ready,
     pending,
     uiState,
+    helmMounts,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1617,6 +1672,41 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action.startsWith("panel:")) {
+      const { evaAction: panel, uiState } = live.current;
+      const details = uiState.objectDetails;
+      if (
+        !connectionNow?.isActive ||
+        !panel ||
+        action !== "panel:" + panel.deviceId ||
+        !details ||
+        details.placementId !== placementId ||
+        !details.actions.some((row) => row.id === action && row.enabled)
+      )
+        return;
+      void perform(() =>
+        connectionNow.reducers.pressShipButton({
+          shipId: panel.shipId,
+          deviceId: panel.deviceId,
+        }),
+      );
+      return;
+    }
+    if (
+      action === "pickup" &&
+      placementId?.startsWith("ground:") &&
+      connectionNow?.isActive
+    ) {
+      void perform(() =>
+        connectionNow.reducers.transferInventoryItem({
+          itemId: placementId.slice(7),
+          containerId: "",
+          ...inventoryCommand(),
+        }),
+      );
+      setSelectedObject(undefined);
+      return;
+    }
     if (
       ["furnishing-move", "furnishing-delete", "furnishing-snap"].includes(
         action,
@@ -1863,12 +1953,16 @@ export default function App({
                   },
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
-                    action: (action) =>
+                    inspect: () => setObjectMenuAt(undefined),
+                    action: (action) => {
+                      setObjectMenuAt(undefined);
                       objectCommand(
                         action,
                         live.current.uiState.objectDetails?.placementId,
-                      ),
+                      );
+                    },
                     close: () => {
+                      setObjectMenuAt(undefined);
                       if (
                         servicePanelOpen.current === "furnishing-editor" &&
                         furnishingCancel.current
@@ -2103,8 +2197,13 @@ export default function App({
               loadingRef.current ||
               live.current.combatEnabled ||
               !!servicePanelOpen.current,
-            onObjectSelected: (id) => {
+            onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
+              setObjectMenuAt(menu);
+              if (menu) {
+                setSelectedObject(id);
+                return;
+              }
               if (id?.startsWith("cargo:")) {
                 // A render hit is only a request. Resolve the placement against
                 // the current actor's reachable roots, never a manifest row.
@@ -2112,13 +2211,7 @@ export default function App({
                 return;
               }
               if (id?.startsWith("ground:")) {
-                void perform(() =>
-                  connection.current!.reducers.transferInventoryItem({
-                    itemId: id.slice(7),
-                    containerId: "",
-                    ...inventoryCommand(),
-                  }),
-                );
+                objectCommand("pickup", id);
                 return;
               }
               setSelectedObject(id);
@@ -2402,6 +2495,9 @@ export default function App({
           : undefined,
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
+      mountShipId: ship?.id,
+      mountEvents:
+        ready && c ? [...c.db.visibleShipMountActivations.iter()] : [],
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -2423,7 +2519,7 @@ export default function App({
         actor?.connected &&
         evaShipPose &&
         !awaitingInterior &&
-        (evaBody || (!interior && deliverInterior))
+        evaBody
           ? exteriorHatches({
               reference: evaShipPose,
               body: evaBody,
@@ -2594,7 +2690,8 @@ export default function App({
       const windowOpen =
         !!servicePanelOpen.current ||
         isEditableTarget(document.activeElement) ||
-        (gui.current?.blocked() ?? true);
+        (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) !==
+          false;
       const { blocked, intent, interrupt } = flightInput(
         keys,
         seated,
@@ -2679,8 +2776,17 @@ export default function App({
           : undefined,
       );
     };
+    let nextMountAt = 0;
     const down = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target) || !actor?.connected || !ready) return;
+      const movement = [
+        "KeyW",
+        "KeyA",
+        "KeyS",
+        "KeyD",
+        "ShiftLeft",
+        "ShiftRight",
+      ].includes(e.code);
       // Tab remains owned by the game throughout the accepted entry handoff.
       // Visual preparation can block a view change without releasing focus to
       // browser chrome. Kit/service dialogs retain their own focus handling.
@@ -2699,9 +2805,44 @@ export default function App({
         servicePanelOpen.current ||
         entryBlocked.current ||
         loadingRef.current ||
-        gui.current?.blocked()
+        (movement && !seated
+          ? gui.current?.movementBlocked()
+          : gui.current?.blocked())
       )
         return;
+      if (e.code === "Space" && seated) {
+        e.preventDefault();
+        const { ship, helmMounts } = live.current;
+        const conn = connection.current;
+        if (e.repeat || !conn || !ship || performance.now() < nextMountAt)
+          return;
+        if (cruise.active || autopilot.active)
+          return setError(
+            "Leave cruise and autopilot before using helm mounts.",
+          );
+        if (!helmMounts.length) return setError("No roof weapons installed.");
+        nextMountAt = performance.now() + 450;
+        void Promise.allSettled(
+          helmMounts.map((mountId) =>
+            conn.reducers.activateShipMount({
+              shipId: ship.id,
+              mountId,
+              operationId: createOperationId(),
+            }),
+          ),
+        ).then((results) => {
+          if (connection.current !== conn) return;
+          const failed = results.filter((r) => r.status === "rejected").length;
+          if (failed)
+            setError(
+              failed +
+                " of " +
+                results.length +
+                " mounts unavailable. Check helm control and power.",
+            );
+        });
+        return;
+      }
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {
         // Suit stabiliser: hold (kill rotation and relative drift) or free (pure momentum).
         e.preventDefault();
@@ -2735,11 +2876,7 @@ export default function App({
         interact();
         return;
       }
-      if (
-        ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight"].includes(
-          e.code,
-        )
-      ) {
+      if (movement) {
         e.preventDefault();
         if (!e.repeat && ["KeyW", "KeyS", "KeyA", "KeyD"].includes(e.code)) {
           const active = cruise.active || autopilot.active;

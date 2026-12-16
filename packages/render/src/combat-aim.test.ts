@@ -170,6 +170,24 @@ describe("physical combat target intent", () => {
     expect(aim.meshes.every((mesh) => mesh.isDisposed())).toBe(true);
   });
 
+  it("tracks live deck clipping and never leaves a contact floating beyond the hull", () => {
+    const f = fixture(800, 600, 1);
+    const aim = createCombatAim(f.scene, f.canvas, f.ship, []);
+    const socket = {
+      position: new Vector3(1, 1, 0),
+      direction: new Vector3(0, 0, -1),
+    };
+    let stop: number | undefined = 1.2;
+    aim.setClip(() => stop);
+    aim.update(true, socket, 0, 0, 1 / 60, 20);
+    expect(aim.meshes[1].position.z).toBeCloseTo(-1.2);
+    expect(aim.meshes[0].scaling.z).toBeCloseTo(1.2);
+    stop = undefined;
+    aim.update(true, socket, 0, 0, 1 / 60, 20);
+    expect(aim.meshes[1].isEnabled()).toBe(false);
+    aim.dispose();
+  });
+
   it("projects a correctly pitched physical beam impact onto the same cursor pixel", () => {
     const f = fixture(800, 600, 2);
     const floor = CreateBox(

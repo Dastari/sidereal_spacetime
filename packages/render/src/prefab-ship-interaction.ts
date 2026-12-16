@@ -1,3 +1,4 @@
+import { prefabDoorSpecs } from "./prefab-ship/doors";
 import {
   readFurnishingOverrides,
   type FurnishingOverrides,
@@ -95,7 +96,15 @@ export function createPrefabBeamClip(
   const inverse = new Matrix();
   const o = Vector3.Zero();
   const d = Vector3.Zero();
-  return (origin: Vector3, direction: Vector3, range: number) => {
+  const inner = prefabDoorSpecs(binding.doc, binding.catalog).filter(
+    (d) => !d.exterior,
+  );
+  return (
+    origin: Vector3,
+    direction: Vector3,
+    range: number,
+    travel?: readonly { id: string; open: number }[],
+  ) => {
     shipRoot.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(origin, inverse, o);
     Vector3.TransformNormalToRef(direction, inverse, d);
@@ -112,7 +121,31 @@ export function createPrefabBeamClip(
       );
       if (hit.kind !== "none") best = hit.distanceM / horizontal;
     }
-    if (d.y < -1e-6) best = Math.min(best, (o.y - FLOOR_TOP) / -d.y);
+    // The planar model treats interior doors as passages. Clip the visual
+    // cue to their moving leaves, keeping the central aperture clear.
+    if (travel)
+      for (const door of inner) {
+        const opening = travel.find((t) => t.id === door.id)?.open;
+        if (opening === undefined) continue;
+        const [nx, ny] = door.normal;
+        const rate = d.x * nx - d.z * ny;
+        if (Math.abs(rate) < 1e-6) continue;
+        const x = o.x - door.center[0],
+          y = -o.z - door.center[1];
+        const t = -(x * nx + y * ny) / rate;
+        if (t < 0 || t > range || t >= best) continue;
+        const along = Math.abs(
+          (x + t * d.x) * door.along[0] + (y - t * d.z) * door.along[1],
+        );
+        if (
+          along > door.span / 2 ||
+          along < opening * Math.max(0.3, door.span / 2 - 0.375)
+        )
+          continue;
+        best = Math.max(0, t - 0.035 / Math.abs(rate));
+      }
+    if (d.y < -1e-6 && o.y >= FLOOR_TOP)
+      best = Math.min(best, (o.y - FLOOR_TOP) / -d.y);
     return best <= range ? best : undefined;
   };
 }
@@ -446,9 +479,8 @@ export function objectProxyMesh(
 }
 
 /**
- * Click/hover picking of a prefab ship's placed objects in the current view (deck cut-away:
- * modules, furniture, doors, hull-side parts; flight: exterior parts). Draws a thin outline
- * around the hovered and the selected object.
+ * Object picking of a prefab ship's placed objects in the current view (deck cut-away:
+ * modules, furniture, doors, hull-side parts; flight: exterior parts). Only the selected object gets an outline.
  */
 export function createPrefabObjectPicker(
   scene: Scene,
@@ -472,15 +504,14 @@ export function createPrefabObjectPicker(
   const pickRay = Ray.Zero();
   const localOrigin = Vector3.Zero();
   const localDir = Vector3.Zero();
-  // Silhouette outline (object-outline.ts): a thin edge on hover, a strong one on selection,
-  // around the picked object's own geometry only (cut out of the batched ship meshes).
+  // Build a proxy only for the selected object, never on pointer movement.
   const silhouette = createObjectOutline(scene);
   const viewRootName = `prefab-ship:${binding.doc.id}`;
-  const outline = (name: string, kind: "selected" | "hover") => {
+  const selected = (() => {
     let mesh: Mesh | undefined;
     return {
       show(id: string | undefined) {
-        silhouette.set(kind, undefined);
+        silhouette.set("selected", undefined);
         mesh?.dispose();
         mesh = undefined;
         const hit = objects.find((o) => o.prefixedId === id);
@@ -494,7 +525,7 @@ export function createPrefabObjectPicker(
           shipRoot,
           viewRoot,
           hit.box,
-          name,
+          "prefab-object-selected",
           hit.object.id.startsWith("door:") ? DOOR_ROLES : PART_ROLES,
           outlineExclusions(
             objects
@@ -503,16 +534,14 @@ export function createPrefabObjectPicker(
             hit.object.id,
           ),
         );
-        silhouette.set(kind, mesh);
+        silhouette.set("selected", mesh);
       },
       dispose() {
-        silhouette.set(kind, undefined);
+        silhouette.set("selected", undefined);
         mesh?.dispose();
       },
     };
-  };
-  const selected = outline("prefab-object-selected", "selected");
-  const hovered = outline("prefab-object-hover", "hover");
+  })();
   let hoverId: string | undefined;
   let selectedId: string | undefined;
   function pickAt(
@@ -551,12 +580,9 @@ export function createPrefabObjectPicker(
     }
     return bestIndex >= 0 ? objects[bestIndex].prefixedId : undefined;
   }
-  // Exactly one hovered object: each move replaces the previous one, and leaving the canvas
-  // (or losing the pointer) clears it rather than leaving a stale outline behind.
   const hover = (id: string | undefined) => {
     if (id === hoverId) return;
     hoverId = id;
-    hovered.show(id && id !== selectedId ? id : undefined);
     // Hovered object id for assistive tooling and browser reviews (presentation only). The
     // HUD owns the canvas cursor and shows its themed "interact" pointer while this is set.
     if (canvas.dataset) canvas.dataset.prefabObject = id ?? "";
@@ -574,7 +600,6 @@ export function createPrefabObjectPicker(
       if (id === selectedId) return;
       selectedId = id?.startsWith(PREFAB_OBJECT_PREFIX) ? id : undefined;
       selected.show(selectedId);
-      if (hoverId === selectedId) hovered.show(undefined);
     },
     /** For review harnesses: screen-independent selection by plan object id. */
     objectIds: () => objects.map((o) => o.prefixedId),
@@ -583,7 +608,6 @@ export function createPrefabObjectPicker(
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
       selected.dispose();
-      hovered.dispose();
       silhouette.dispose();
     },
   };

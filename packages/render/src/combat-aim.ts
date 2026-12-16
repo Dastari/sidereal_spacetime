@@ -5,6 +5,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Ray } from "@babylonjs/core/Culling/ray";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -86,14 +87,24 @@ export function createCombatAim(
     | undefined;
   const beam = CreateBox("rifle-laser-beam", { size: 1 }, scene);
   setMeshRole(beam, "effect");
-  const dot = CreateBox("rifle-laser-target", { size: 0.08 }, scene);
+  const dot = CreateSphere(
+    "rifle-laser-target",
+    { diameter: 0.085, segments: 6 },
+    scene,
+  );
   setMeshRole(dot, "effect");
   const material = new StandardMaterial("rifle-laser-light", scene);
   material.disableLighting = true;
   material.emissiveColor = new Color3(0.15, 1, 0.35);
   material.diffuseColor = Color3.Black();
+  const spot = new StandardMaterial("aim-contact", scene);
+  spot.disableLighting = true;
+  spot.emissiveColor = new Color3(0.52, 1.7, 0.72);
+  spot.diffuseColor = Color3.Black();
+  material.alpha = 0.36;
+  beam.material = material;
+  dot.material = spot;
   for (const mesh of [beam, dot]) {
-    mesh.material = material;
     mesh.isPickable = false;
     mesh.setEnabled(false);
   }
@@ -183,25 +194,32 @@ export function createCombatAim(
         active && muzzle
           ? tracePhysicalBeam(scene, muzzle, range, blockers)
           : undefined;
-      beam.setEnabled(!!ray);
-      dot.setEnabled(!!ray);
-      if (!ray || !muzzle) return;
+      if (!ray) {
+        beam.setEnabled(false);
+        dot.setEnabled(false);
+        return;
+      }
       const limit = clip?.(ray.origin, ray.direction, range);
-      if (limit !== undefined && limit < Vector3.Distance(ray.origin, ray.end))
-        ray.end = ray.origin.add(ray.direction.scale(limit));
-      beam.position.copyFrom(muzzle.position.add(ray.end).scale(0.5));
-      beam.scaling.set(
-        0.012,
-        0.012,
-        Vector3.Distance(muzzle.position, ray.end),
+      const length = Math.min(
+        range,
+        limit ?? range,
+        Vector3.Distance(ray.origin, ray.end),
       );
-      beam.lookAt(ray.end);
-      dot.position.copyFrom(ray.end);
+      beam.setEnabled(length > 0.001);
+      // A bright contact only belongs on a surface, never suspended in space.
+      dot.setEnabled(length > 0.001 && length < range - 0.0001);
+      if (!beam.isEnabled()) return;
+      ray.direction.scaleToRef(length, dot.position);
+      ray.origin.addToRef(dot.position, dot.position);
+      Vector3.CenterToRef(ray.origin, dot.position, beam.position);
+      beam.scaling.set(0.014, 0.014, length);
+      beam.lookAt(dot.position);
     },
     dispose() {
       beam.dispose();
       dot.dispose();
       material.dispose();
+      spot.dispose();
     },
   };
 }

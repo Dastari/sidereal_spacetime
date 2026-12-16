@@ -4,6 +4,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -11,6 +12,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { createHandheldFeedback } from "./handheld-impact";
 import { createVoxelFxPlayer } from "./voxel-item-fx";
 const engines: NullEngine[] = [];
 afterEach(() => {
@@ -242,11 +244,68 @@ const origin = {
   direction: new Vector3(0, 0, -1),
 };
 
+test("flashes affect a bounded group of nearby receivers and never spill to the whole scene", () => {
+  const f = setup();
+  f.player.dispose();
+  const feedback = createHandheldFeedback(f.scene, f.parent);
+  const slots = [...f.scene.lights];
+  expect(slots).toHaveLength(2);
+  expect(slots.every((light) => !light.isEnabled())).toBe(true);
+  const budget = createLocalLightBudget();
+  const frame = { focus: Vector3.Zero() };
+  f.parent.position.x = 30;
+  const box = (x: number) => {
+    const mesh = CreateBox("wall", { size: 0.2 }, f.scene);
+    mesh.position.x = x;
+    mesh.computeWorldMatrix(true);
+    return mesh;
+  };
+  const far = box(0),
+    near = box(30);
+  const hidden = box(30);
+  hidden.setEnabled(false);
+  const effect = box(30);
+  effect.metadata = { role: "effect" };
+  for (let i = 0; i < 35; i++) box(30.2 + i * 0.02);
+  const launch = (x: number) => {
+    feedback.launch(new Vector3(x, 0, 0), Color3.White(), 1);
+    budget.update(feedback.getLocalLightSources(), frame);
+  };
+  launch(0);
+  const light = slots[0];
+  expect(light).toBe(f.scene.lights[0]);
+  const initial = light.includedOnlyMeshes;
+  expect(initial).toHaveLength(12);
+  expect(initial).toContain(near);
+  for (const m of [hidden, effect, far])
+    expect(m.lightSources).not.toContain(light);
+  launch(0);
+  expect(light.includedOnlyMeshes).toBe(initial);
+  launch(-30);
+  expect(far.lightSources).toContain(light);
+  expect(near.lightSources).not.toContain(light);
+  launch(100);
+  expect(light.isEnabled()).toBe(false);
+  expect(f.scene.meshes.some((m) => m.lightSources.includes(light))).toBe(
+    false,
+  );
+  budget.dispose();
+  feedback.dispose();
+});
+
 test("accepted contacts share one bounded mark batch and two light slots subject to the scene budget", async () => {
   const f = setup();
   const budget = createLocalLightBudget();
   const focus = Vector3.Zero();
   f.parent.position.x = 7;
+  const floor = CreateBox(
+    "deck",
+    { width: 50, height: 0.2, depth: 14 },
+    f.scene,
+  );
+  floor.parent = f.parent;
+  floor.position.x = 13;
+  floor.computeWorldMatrix(true);
   const beam = crewItem("beam-rifle");
   f.player.shot(beam, origin, [
     { end: new Vector3(0, 1.3, -3), struck: false },

@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { palette, type CanvasUI } from "./toolkit";
 
 export interface HatchCue {
@@ -38,9 +39,21 @@ export function hatchRevision(rows: readonly HatchCue[]) {
     .join("|");
 }
 
+/** One travelling highlight, from the outer chevron (2) to the hatch (-1). */
+export function hatchHighlight(index: number, nowMs: number) {
+  const distance = Math.abs((nowMs % 1200) - (210 + (2 - index) * 220));
+  return distance < 210 ? 0.5 + 0.5 * Math.cos((Math.PI * distance) / 210) : 0;
+}
+
 /** Passive navigation cue, never a boarding action or grant. */
-export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
+export function drawHatchGuidance(
+  ui: CanvasUI,
+  rows: readonly HatchCue[],
+  reducedMotion = false,
+) {
   const c = ui.ctx;
+  const now = performance.now();
+  let animating = false;
   const occupied: { x: number; y: number }[] = [];
   for (const row of rows) {
     const layout = hatchLayout(row, ui.scale, ui.width, ui.height);
@@ -48,10 +61,10 @@ export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
     const { x, y, dx, dy, gap } = layout;
     const colour =
       row.status === "Locked" || row.status === "Blocked"
-        ? palette.red
+        ? uiTheme.colors.signalRed
         : row.status.startsWith("Open")
-          ? palette.green
-          : palette.gold;
+          ? uiTheme.colors.signalGreen
+          : uiTheme.colors.signalYellow;
     c.save();
     c.translate(x, y);
     c.rotate(Math.atan2(dy, dx));
@@ -60,7 +73,8 @@ export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
     c.lineWidth = 2.5;
     c.lineJoin = "round";
     c.shadowColor = colour;
-    c.shadowBlur = 5;
+    if (!reducedMotion) animating = true;
+    c.shadowBlur = reducedMotion ? 5 : 4 + 8 * hatchHighlight(-1, now);
     c.beginPath();
     c.moveTo(-5, 0);
     c.lineTo(0, -5);
@@ -71,6 +85,11 @@ export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
     c.fill();
     for (let i = 0; i < 3; i++) {
       const a = gap + 9 * i;
+      if (!reducedMotion) {
+        const pulse = hatchHighlight(i, now);
+        c.globalAlpha = 0.42 + 0.58 * pulse;
+        c.shadowBlur = 2 + 6 * pulse;
+      }
       c.beginPath();
       c.moveTo(a, 0);
       c.lineTo(a + 7, -10);
@@ -83,7 +102,7 @@ export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
       c.fill();
     }
     c.restore();
-    const label = row.status === "Closed · Unlocked" ? "Unlocked" : row.status;
+    const label = row.status === "Closed · Unlocked" ? "Closed" : row.status;
     const w = label.length > 10 ? 132 : 86;
     const left = Math.round(x + dx * (gap + 49) - w / 2 + (dx * w) / 2),
       top = Math.round(y + dy * (gap + 49) - 12);
@@ -101,4 +120,6 @@ export function drawHatchGuidance(ui: CanvasUI, rows: readonly HatchCue[]) {
     ui.panel({ x: left, y: top, w, h: 24 });
     ui.text(label, left + 10, top + 4, 14, colour, w - 16);
   }
+  // Use the normal HUD cadence, without forcing projection changes every frame.
+  if (animating) ui.invalidate();
 }

@@ -221,7 +221,10 @@ export function articulateParts(
       if (off && bank.settledOff) continue;
       bank.settledOff = off;
       const damage = controls.state === "damaged" || condition === "damaged";
-      const active = !off && !damage && actionActive(controls);
+      const active =
+        !off &&
+        !damage &&
+        (actionActive(controls) || !!controls.activeMounts?.has(bank.id));
       // A damaged bearing intermittently catches, then creeps forward.
       bank.fault = damage ? bank.fault + dt : 0;
       if (off) bank.time = 0;

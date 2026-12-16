@@ -557,3 +557,90 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     f.dispose();
   });
 });
+
+test("only EVA draws approach cues and only visible motion keeps the HUD repainting", () => {
+  const eva = {
+    label: "EVA",
+    help: "",
+    maglock: false,
+    stranded: false,
+    beacon: false,
+  };
+  const hatchGuidance = vi.fn(() => [
+    { x: 360, y: 300, dx: 0, dy: 34, status: "Locked" },
+  ]);
+  const actions = makeActions({ hatchGuidance });
+  const outside = makeState({ interior: false, eva });
+  const f = createGameUIFixture(makeState({ interior: false }), actions);
+  try {
+    f.renderFrame();
+    expect(hatchGuidance).not.toHaveBeenCalled();
+    f.game.update(outside, actions);
+    f.renderFrame();
+    expect(hatchGuidance).toHaveBeenCalled();
+    const repaints = () => f.game.paintMetrics().repaints;
+    const active = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(active + 1);
+    f.game.update({ ...outside, reducedMotion: true }, actions);
+    f.renderFrame();
+    const steady = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(steady);
+    hatchGuidance.mockClear();
+    for (const state of [
+      { ...outside, seated: true },
+      { ...outside, interior: true },
+      makeState(),
+    ]) {
+      f.game.update(state, actions);
+      f.renderFrame();
+      expect(hatchGuidance).not.toHaveBeenCalled();
+    }
+    const aboard = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(aboard);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("inventory and character sheet permit walking but retain action capture and keyboard focus", () => {
+  const f = createGameUIFixture();
+  try {
+    f.renderFrame();
+    for (const code of ["KeyI", "KeyC"]) {
+      f.emitKey(code.slice(-1), code);
+      f.renderFrame();
+      expect(f.game.blocked()).toBe(true);
+      expect(f.game.movementBlocked()).toBe(false);
+    }
+    f.emitKey("F6", "F6");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("right-click actions only invoke a still-available action on the same object", () => {
+  const actions = makeActions();
+  const state = makeState({ objectMenuAt: { x: 450, y: 200 }, pending: false });
+  const f = createGameUIFixture(state, actions);
+  const click = () => {
+    f.emitPointer("pointerdown", 500, 258);
+    f.emitPointer("pointerup", 500, 258);
+  };
+  try {
+    f.renderFrame();
+    f.game.update({ ...state, pending: true }, actions);
+    click();
+    expect(actions.objectDetails!.action).not.toHaveBeenCalled();
+    f.game.update(state, actions);
+    f.renderFrame(40);
+    click();
+    expect(actions.objectDetails!.action).toHaveBeenCalledWith("cycle");
+  } finally {
+    f.dispose();
+  }
+});

@@ -3,6 +3,7 @@ import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -112,6 +113,35 @@ function createMarks(scene: Scene, parent: TransformNode) {
   };
 }
 
+// Range attenuates a point light in the shader, but does not keep Babylon
+// from changing the shader layout on every visible and hidden mesh. Limit
+// each flash to nearby visible geometry. A merged deck can span a whole
+// vessel, so use distance to the box, not to its centre.
+const MAX_FLASH_RECEIVERS = 12;
+function flashReceivers(scene: Scene, position: Vector3, range: number) {
+  const nearby: { mesh: AbstractMesh; distance: number }[] = [];
+  const closest = Vector3.Zero();
+  for (const mesh of scene.meshes) {
+    if (
+      !mesh.isEnabled() ||
+      !mesh.isVisible ||
+      mesh.visibility <= 0 ||
+      !mesh.getTotalVertices() ||
+      mesh.metadata?.role === "effect" ||
+      mesh.metadata?.role === "proxy" ||
+      mesh.metadata?.role === "environment" ||
+      mesh.metadata?.role === "planet"
+    )
+      continue;
+    const box = mesh.getBoundingInfo().boundingBox;
+    Vector3.ClampToRef(position, box.minimumWorld, box.maximumWorld, closest);
+    const distance = Vector3.DistanceSquared(position, closest);
+    if (distance <= range * range) nearby.push({ mesh, distance });
+  }
+  nearby.sort((a, b) => a.distance - b.distance);
+  return nearby.slice(0, MAX_FLASH_RECEIVERS).map(({ mesh }) => mesh);
+}
+
 function createFlash(scene: Scene, parent: TransformNode, slot: string) {
   const id = `crew-fx:${parent.uniqueId}:${slot}`;
   const light = new PointLight(id, Vector3.Zero(), scene);
@@ -123,9 +153,14 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
   let age = Infinity,
     peak = 0,
     lifetime = 0;
+  let refresh = true;
   const apply: ManagedLocalLight["apply"] = ({ enabled }) => {
     if (light.isDisposed()) return;
-    const next = enabled && age < lifetime && parent.isEnabled();
+    const next =
+      enabled &&
+      age < lifetime &&
+      parent.isEnabled() &&
+      light.includedOnlyMeshes.length > 0;
     if (next !== light.isEnabled(false)) light.setEnabled(next);
   };
   return {
@@ -137,6 +172,7 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
       position?: () => Vector3 | undefined,
     ) {
       follow = position;
+      refresh = true;
       light.position.copyFrom(at);
       light.diffuse.copyFrom(tint);
       light.specular.copyFrom(tint);
@@ -161,14 +197,32 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
     },
     source(allowed: boolean): ManagedLocalLight | undefined {
       if (age >= lifetime || light.isDisposed()) return;
+      const position = Vector3.TransformCoordinates(
+        light.position,
+        parent.computeWorldMatrix(true),
+      );
+      // Resolve once per burst, after all simultaneous pellet contacts.
+      if (refresh && allowed && parent.isEnabled()) {
+        refresh = false;
+        const receivers = flashReceivers(scene, position, light.range);
+        const old = light.includedOnlyMeshes;
+        if (!receivers.length) {
+          // In Babylon an empty inclusion list means every mesh.
+          if (light.isEnabled(false)) light.setEnabled(false);
+          if (old.length) light.includedOnlyMeshes = [];
+        } else if (
+          receivers.length !== old.length ||
+          receivers.some((mesh) => !old.includes(mesh))
+        ) {
+          light.includedOnlyMeshes = receivers;
+        }
+      }
       return {
         id,
-        position: Vector3.TransformCoordinates(
-          light.position,
-          parent.computeWorldMatrix(true),
-        ),
+        position,
         range: light.range,
-        eligible: allowed && parent.isEnabled(),
+        eligible:
+          allowed && parent.isEnabled() && light.includedOnlyMeshes.length > 0,
         requiresShadow: false,
         shadowEligible: false,
         apply,
@@ -178,12 +232,13 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
   };
 }
 
-/** Two reusable, unshadowed lights, both subject to the caller's local
- * light budget. No GPU resources are allocated until a visible event. */
+/** Allocate both disabled lights during scene setup. Babylon adding even
+ * one new light during a shot resynchronises the entire scene. Only the
+ * mark geometry and material wait for the first visible contact. */
 export function createHandheldFeedback(scene: Scene, parent: TransformNode) {
   let marks: ReturnType<typeof createMarks> | undefined;
-  let start: ReturnType<typeof createFlash> | undefined;
-  let end: ReturnType<typeof createFlash> | undefined;
+  const start = createFlash(scene, parent, "launch");
+  const end = createFlash(scene, parent, "impact");
   return {
     launch(
       at: Vector3,
@@ -191,31 +246,29 @@ export function createHandheldFeedback(scene: Scene, parent: TransformNode) {
       intensity: number,
       position?: () => Vector3 | undefined,
     ) {
-      start ??= createFlash(scene, parent, "launch");
       start.play(at, tint, intensity, 0.135, position);
     },
     impact(at: Vector3, deck: number, tint: Color3, size: number) {
       marks ??= createMarks(scene, parent);
       marks.add(at, deck, tint, size);
-      end ??= createFlash(scene, parent, "impact");
       end.play(at, tint, size * 8, 0.18);
     },
     tick(dt: number) {
-      start?.tick(dt);
-      end?.tick(dt);
+      start.tick(dt);
+      end.tick(dt);
       marks?.tick(dt);
     },
     getLocalLightSources(allowed = true) {
       const sources: ManagedLocalLight[] = [];
-      const a = start?.source(allowed),
-        b = end?.source(allowed);
+      const a = start.source(allowed),
+        b = end.source(allowed);
       if (a) sources.push(a);
       if (b) sources.push(b);
       return sources;
     },
     dispose() {
-      start?.dispose();
-      end?.dispose();
+      start.dispose();
+      end.dispose();
       marks?.dispose();
     },
   };

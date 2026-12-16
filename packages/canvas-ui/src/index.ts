@@ -54,6 +54,8 @@ import type {
 } from "@sidereal/render/render-backend";
 import {
   createObjectDetailsUI,
+  drawObjectActions,
+  objectActionEnabled,
   type ObjectDetailsState,
   type ObjectDetailsActions,
 } from "./object-details";
@@ -198,6 +200,7 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
+  objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -397,9 +400,13 @@ export function createGameUI(
   const objectDetails = initialActions.objectDetails
     ? createObjectDetailsUI(ui, liveObjectDetailsActions)
     : undefined;
-  const componentGallery = createComponentGallery(ui, () => {
-    menu = true;
-  });
+  const componentGallery = createComponentGallery(
+    ui,
+    () => {
+      menu = true;
+    },
+    () => state.reducedMotion,
+  );
   let navVisible = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
@@ -583,6 +590,8 @@ export function createGameUI(
           maximumFractionDigits: precision,
         });
   const showHatches = () =>
+    !!state.eva &&
+    !state.seated &&
     state.hasActor &&
     state.connected &&
     !state.interior &&
@@ -644,7 +653,12 @@ export function createGameUI(
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
-    if (showHatches()) drawHatchGuidance(ui, actions.hatchGuidance?.() ?? []);
+    if (showHatches())
+      drawHatchGuidance(
+        ui,
+        actions.hatchGuidance?.() ?? [],
+        state.reducedMotion,
+      );
     if (state.contextNotice) {
       const r = {
         x: Math.max(12, (w - 430) / 2),
@@ -821,7 +835,7 @@ export function createGameUI(
                 : state.seated
                   ? state.shipHud?.cruiseActive
                     ? "WASD overrides cruise · M map · X cancels"
-                    : "W / S thrust · A / D turn · X cruise · M map · Release to brake"
+                    : "W / S thrust · A / D turn · Space fire · X cruise · M map · Release to brake"
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · M map · V combat · Esc menu",
@@ -1721,9 +1735,33 @@ export function createGameUI(
           },
         );
     }
+    const context =
+      !menu &&
+      state.hasActor &&
+      state.status === "ready" &&
+      state.connected &&
+      state.objectMenuAt &&
+      state.objectDetails;
     if (!menu && state.hasActor && state.status === "ready")
-      objectDetails?.draw(state.objectDetails, state.pending);
+      objectDetails?.draw(
+        context ? undefined : state.objectDetails,
+        state.pending,
+      );
     diagnostics.draw();
+    if (context && state.objectMenuAt && actions.objectDetails)
+      drawObjectActions(ui, context, state.objectMenuAt, state.pending, {
+        close: () => liveObjectDetailsActions.close(),
+        inspect: () => liveObjectDetailsActions.inspect?.(),
+        action(id) {
+          const latest = state.objectDetails;
+          if (
+            state.objectMenuAt &&
+            latest?.placementId === context.placementId &&
+            objectActionEnabled(latest, id, state.pending)
+          )
+            liveObjectDetailsActions.action(id);
+        },
+      });
     const disabledVisuals = diagnostics.disabled();
     if (disabledVisuals.length)
       ui.text(
@@ -1835,6 +1873,12 @@ export function createGameUI(
       }
       return opened;
     },
+    movementBlocked: () =>
+      !!actions.readService?.() ||
+      componentGallery.isOpen() ||
+      menu ||
+      tactical.open ||
+      ui.blocked(),
     blocked: () =>
       !!actions.readService?.() ||
       componentGallery.isOpen() ||
