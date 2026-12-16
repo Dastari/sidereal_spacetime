@@ -1,3 +1,5 @@
+import { createAutopilot, cruiseSpeed } from "./autopilot";
+import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
   awaitingDeckPresentation,
@@ -221,6 +223,7 @@ export default function App({
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [localStanceActive, setLocalStanceActive] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
+  const [autopilot] = useState(createAutopilot);
   const [cruise] = useState(createCruiseControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
@@ -1224,7 +1227,34 @@ export default function App({
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
       ];
+  const brake = useMemo(() => {
+    try {
+      const n = JSON.parse(compiledPhysics?.envelopeJson ?? "{}").reverse;
+      return Number.isFinite(n) ? Number(n) : 0;
+    } catch {
+      return 0;
+    }
+  }, [compiledPhysics?.envelopeJson]);
+  const routeScope =
+    ship && sharedAdmission && actor
+      ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
+      : undefined;
   const uiState: GameUIState = {
+    tactical:
+      routeScope && actor && sharedAdmission && !evaBody
+        ? {
+            scope: routeScope,
+            characterId: actor.id,
+            systemId: sharedAdmission.systemId,
+            waypoint:
+              autopilot.waypoint?.scope === routeScope
+                ? autopilot.waypoint
+                : undefined,
+            active: autopilot.active,
+            stage: autopilot.stage,
+            canPilot: !!cruiseRelation && brake > 0,
+          }
+        : undefined,
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
@@ -1323,10 +1353,14 @@ export default function App({
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
           cruiseAvailable: !!cruiseRelation,
-          cruiseActive: cruise.active && !!cruiseRelation,
+          cruiseActive:
+            (cruise.active || autopilot.stage === "Cruising") &&
+            !!cruiseRelation,
           cruiseSpeed: cruise.active
-            ? cruise.throttle * SHIP_FLIGHT_SPEED.forward
-            : undefined,
+            ? cruiseSpeed
+            : autopilot.stage === "Cruising"
+              ? autopilot.requestedSpeed
+              : undefined,
         }
       : undefined,
     resting: !!couch || !!constructionSeat,
@@ -1393,6 +1427,8 @@ export default function App({
     pending,
     uiState,
     cruiseRelation,
+    brake,
+    evaShipPose,
     contextObject,
     couch: couch ?? constructionSeat,
     combat,
@@ -1414,6 +1450,8 @@ export default function App({
     pending,
     uiState,
     cruiseRelation,
+    brake,
+    evaShipPose,
     contextObject,
     couch: couch ?? constructionSeat,
     combat,
@@ -1467,16 +1505,13 @@ export default function App({
       !servicePanelOpen.current &&
       !isEditableTarget(document.activeElement) &&
       !gui.current?.blocked();
-    const motion = current.ship;
-    const forwardSpeed = motion
-      ? -Math.sin(motion.heading) * motion.vx +
-        Math.cos(motion.heading) * motion.vy
-      : 0;
-    cruise.toggle(
-      eligible ? current.cruiseRelation : undefined,
-      forwardSpeed,
-      SHIP_FLIGHT_SPEED.forward,
-    );
+    if (autopilot.active) autopilot.cancel();
+    else
+      cruise.toggle(
+        eligible ? current.cruiseRelation : undefined,
+        0,
+        SHIP_FLIGHT_SPEED.forward,
+      );
     refresh((v) => v + 1);
   };
   const perform = async (
@@ -1779,6 +1814,26 @@ export default function App({
                   interact,
                   combat: () => setCombatEnabled((v) => !v),
                   cruise: () => toggleCruise(),
+                  waypoint: (point) => {
+                    const nav = live.current.uiState.tactical;
+                    if (!nav) return;
+                    autopilot.set(nav.scope, point);
+                    refresh((v) => v + 1);
+                  },
+                  chart: (characterId, systemId, invalidate) => {
+                    const conn = connection.current;
+                    return conn?.isActive
+                      ? openExploration(conn, characterId, systemId, invalidate)
+                      : undefined;
+                  },
+                  autopilot: () => {
+                    const current = live.current,
+                      nav = current.uiState.tactical;
+                    if (!nav?.canPilot) return;
+                    cruise.cancel();
+                    autopilot.toggle(nav.scope, current.cruiseRelation);
+                    refresh((v) => v + 1);
+                  },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
                   closeService: () => {
@@ -2479,8 +2534,12 @@ export default function App({
             // A delayed rejection can belong to an earlier heartbeat. The
             // transmitter ignores obsolete ACKs, but a rejected current-socket
             // pilot command must still cancel this local latch and show refusal.
-            if (connection.current === c && cruise.active) {
+            if (
+              connection.current === c &&
+              (cruise.active || autopilot.active)
+            ) {
               cruise.cancel();
+              autopilot.cancel();
               refresh((v) => v + 1);
               setError(String(error));
             }
@@ -2489,11 +2548,13 @@ export default function App({
       },
       onError: (e) => {
         cruise.cancel();
+        autopilot.cancel();
         refresh((v) => v + 1);
         setError(String(e));
       },
       onStalled: (c) => {
         cruise.cancel();
+        autopilot.cancel();
         c.disconnect();
       },
     });
@@ -2508,8 +2569,9 @@ export default function App({
         !document.hidden;
       control?.activate(active ? c : null);
       if (!active || !c || !control?.canSend(c)) {
-        if (cruise.active) {
+        if (cruise.active || autopilot.active) {
           cruise.cancel();
+          autopilot.cancel();
           refresh((v) => v + 1);
         }
         return;
@@ -2525,6 +2587,8 @@ export default function App({
       if (blocked) keys.clear();
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
+        cruise.cancel();
+        autopilot.cancel();
         const mode = suitMode.current ?? live.current.evaSuitMode;
         const steering = evaSteering(
           keys,
@@ -2566,12 +2630,20 @@ export default function App({
       suitMode.current = undefined;
       const intent = gameplayIntent(keys, seated, interior, blocked);
       const wasCruising = cruise.active;
-      const throttle = cruise.demand(
-        intent.throttle,
+      const previous = autopilot.stage;
+      const auto = autopilot.step(
+        live.current.uiState.tactical?.scope ?? "",
         live.current.cruiseRelation,
-        blocked,
+        live.current.evaShipPose,
+        live.current.brake,
+        blocked || !!intent.turn || !!intent.throttle,
       );
-      if (wasCruising !== cruise.active) refresh((v) => v + 1);
+      if (intent.turn) cruise.cancel();
+      const throttle =
+        auto?.throttle ??
+        cruise.demand(intent.throttle, live.current.cruiseRelation, blocked);
+      if (previous !== autopilot.stage || wasCruising !== cruise.active)
+        refresh((v) => v + 1);
       const walk = view.current?.screenToDeck(
         intent.horizontal,
         intent.vertical,
@@ -2580,10 +2652,10 @@ export default function App({
         c,
         {
           throttle,
-          turn: intent.turn,
+          turn: auto?.turn ?? intent.turn,
           dx: walk.dx,
           dy: walk.dy,
-          sprint: intent.sprint,
+          sprint: seated ? (auto?.sprint ?? cruise.active) : intent.sprint,
         },
         seated,
       );
@@ -2650,9 +2722,10 @@ export default function App({
         )
       ) {
         e.preventDefault();
-        if (!e.repeat && (e.code === "KeyW" || e.code === "KeyS")) {
-          const active = cruise.active;
+        if (!e.repeat && ["KeyW", "KeyS", "KeyA", "KeyD"].includes(e.code)) {
+          const active = cruise.active || autopilot.active;
           cruise.cancel();
+          autopilot.cancel();
           if (active) refresh((v) => v + 1);
         }
         keys.add(e.code);
@@ -2665,15 +2738,17 @@ export default function App({
     };
     const blur = () => {
       keys.clear();
-      const active = cruise.active;
+      const active = cruise.active || autopilot.active;
       cruise.cancel();
+      autopilot.cancel();
       if (active) refresh((v) => v + 1);
       movementControl.current?.activate(null);
     };
     const visibility = () => {
       keys.clear();
-      const active = cruise.active;
+      const active = cruise.active || autopilot.active;
       cruise.cancel();
+      autopilot.cancel();
       if (active) refresh((v) => v + 1);
       send();
     };

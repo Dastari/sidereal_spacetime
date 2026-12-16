@@ -16,7 +16,11 @@ import {
   toCenterOfMassMotion,
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
-import type { MassProperties } from "@sidereal/sim/ifcs";
+import {
+  CRUISE_SPEED_FACTOR,
+  straightCruise,
+  type MassProperties,
+} from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
 import type {
   SharedWorldDatabase,
@@ -220,7 +224,9 @@ export function stepSharedWorld(
         actuators: definition.actuators,
         profile: definition.profile,
         envelope: definition.envelope,
-        maxForwardSpeed: definition.speed.forward,
+        maxForwardSpeed:
+          definition.speed.forward *
+          (enabled && straightCruise(ship, input!) ? CRUISE_SPEED_FACTOR : 1),
         maxReverseSpeed: definition.speed.reverse,
       });
   }

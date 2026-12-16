@@ -1391,6 +1391,62 @@ export const EvaTetherReceipt = __t.object("EvaTetherReceipt", {
 });
 export type EvaTetherReceipt = __Infer<typeof EvaTetherReceipt>;
 
+export const ExplorationAnchor = __t.object("ExplorationAnchor", {
+  characterId: __t.string(),
+  systemId: __t.string(),
+  pageX: __t.i32(),
+  pageY: __t.i32(),
+});
+export type ExplorationAnchor = __Infer<typeof ExplorationAnchor>;
+
+export const ExplorationChunk = __t.object("ExplorationChunk", {
+  key: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  level: __t.u8(),
+  chunkX: __t.i32(),
+  chunkY: __t.i32(),
+  encoding: __t.string(),
+  payload: __t.byteArray(),
+  exploredCount: __t.u16(),
+  page: __t.string(),
+});
+export type ExplorationChunk = __Infer<typeof ExplorationChunk>;
+
+export const ExplorationChunkStatus = __t.object("ExplorationChunkStatus", {
+  key: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  level: __t.u8(),
+  chunkX: __t.i32(),
+  chunkY: __t.i32(),
+  encoding: __t.string(),
+  payload: __t.byteArray(),
+  exploredCount: __t.u16(),
+});
+export type ExplorationChunkStatus = __Infer<typeof ExplorationChunkStatus>;
+
+export const ExplorationCursor = __t.object("ExplorationCursor", {
+  characterId: __t.string(),
+  systemId: __t.string(),
+  shipId: __t.string(),
+  eva: __t.bool(),
+  revision: __t.u64(),
+  x: __t.f64(),
+  y: __t.f64(),
+  micros: __t.u64(),
+});
+export type ExplorationCursor = __Infer<typeof ExplorationCursor>;
+
+export const ExplorationFocus = __t.object("ExplorationFocus", {
+  connectionId: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  pageX: __t.i32(),
+  pageY: __t.i32(),
+});
+export type ExplorationFocus = __Infer<typeof ExplorationFocus>;
+
 export const FieldAsteroid = __t.object("FieldAsteroid", {
   id: __t.string(),
   systemId: __t.string(),
@@ -1847,6 +1903,9 @@ export type OwnEvaSuit = __Infer<typeof OwnEvaSuit>;
 
 export const OwnEvaTetherLinks = __t.object("OwnEvaTetherLinks", {});
 export type OwnEvaTetherLinks = __Infer<typeof OwnEvaTetherLinks>;
+
+export const OwnExplorationChunks = __t.object("OwnExplorationChunks", {});
+export type OwnExplorationChunks = __Infer<typeof OwnExplorationChunks>;
 
 export const OwnGameShipAccess = __t.object("OwnGameShipAccess", {});
 export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;

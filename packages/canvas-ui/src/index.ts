@@ -1,4 +1,10 @@
 import {
+  createTacticalMap,
+  routeLabel,
+  type Navigation,
+  type Survey,
+} from "./tactical-map";
+import {
   drawHatchGuidance,
   hatchRevision,
   type HatchCue,
@@ -161,6 +167,7 @@ export const MENU_TABS = [
 ] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 export type GameUIState = {
+  tactical?: Navigation;
   zones?: readonly string[];
   contextNotice?: { title: string; lines: readonly string[] };
   accountKind?: "oidc" | "development";
@@ -234,6 +241,13 @@ export type GameUIState = {
   }[];
 };
 export type GameUIActions = {
+  waypoint?(point?: { x: number; y: number }): void;
+  autopilot?(): void;
+  chart?(
+    characterId: string,
+    systemId: string,
+    invalidate: () => void,
+  ): Survey | undefined;
   sharedEntry?: SharedEntryActions;
   groundItems?: () => readonly GroundItemLabel[];
   hatchGuidance?: () => readonly HatchCue[];
@@ -280,7 +294,9 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["WASD", "Walk (camera relative) · Shift sprint"],
   ["E", "Use · control seat · leave seat"],
   ["W S · A D", "Helm: thrust · turn"],
-  ["X", "Helm: cruise toggle · W/S overrides"],
+  ["M", "Tactical map · right-click for waypoint"],
+  ["P", "Helm autopilot · WASD overrides"],
+  ["X", "Helm cruise · WASD overrides"],
   ["Mouse", "Aim · left click fire · R reload"],
   ["1–5 · 9 0", "Action bar · quick slots"],
   ["Right-drag", "Orbit · wheel zooms"],
@@ -420,9 +436,41 @@ export function createGameUI(
     scrollY = 0,
     maxScroll = 0;
   let showGroundLabels = true;
+  const tactical = createTacticalMap(ui, actions);
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
     if (componentGallery.isOpen()) return false;
+    if (tactical.open) {
+      if (code === "KeyM") tactical.close();
+      else if (
+        code === "KeyP" &&
+        state.tactical?.canPilot &&
+        state.tactical.waypoint
+      )
+        tactical.togglePilot();
+      else return code !== "Escape";
+      return true;
+    }
+    if (
+      !menu &&
+      !inventory?.isOpen() &&
+      state.tactical &&
+      state.connected &&
+      state.status === "ready"
+    ) {
+      if (code === "KeyM") {
+        tactical.show(state);
+        return true;
+      }
+      if (
+        code === "KeyP" &&
+        state.tactical.canPilot &&
+        state.tactical.waypoint
+      ) {
+        tactical.togglePilot();
+        return true;
+      }
+    }
     if (code === "KeyZ" && state.hasActor && !menu) {
       showGroundLabels = !showGroundLabels;
       ui.invalidate();
@@ -471,6 +519,8 @@ export function createGameUI(
     return false;
   };
   ui.scroll = (delta, x, y, horizontalDelta) => {
+    if (tactical.open)
+      return tactical.scroll(delta, x ?? ui.width / 2, y ?? ui.height / 2);
     if (actions.readService?.()?.scroll(delta, x, y)) return ui.invalidate();
     if (componentGallery.scroll(delta)) return;
     if (diagnostics.scroll(delta, x, y)) return;
@@ -498,6 +548,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
     if (componentGallery.isOpen()) {
       componentGallery.close();
@@ -539,15 +590,17 @@ export function createGameUI(
     !componentGallery.isOpen() &&
     !actions.readService?.();
   ui.frameRevision = () =>
-    showHatches()
-      ? hatchRevision(actions.hatchGuidance?.() ?? [])
-      : showGroundLabels &&
-          !menu &&
-          state.interior &&
-          !componentGallery.isOpen() &&
-          !actions.readService?.()
-        ? groundLootRevision(actions.groundItems?.() ?? [])
-        : "";
+    tactical.open
+      ? tactical.revision()
+      : showHatches()
+        ? hatchRevision(actions.hatchGuidance?.() ?? [])
+        : showGroundLabels &&
+            !menu &&
+            state.interior &&
+            !componentGallery.isOpen() &&
+            !actions.readService?.()
+          ? groundLootRevision(actions.groundItems?.() ?? [])
+          : "";
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -569,9 +622,24 @@ export function createGameUI(
     const service = currentActions.readService?.();
     lastService = service;
     if (service) {
+      tactical.close();
       ui.modal = true;
       service.draw(ui);
       return;
+    }
+    if (tactical.draw(state)) return;
+    if (
+      !menu &&
+      state.tactical?.waypoint &&
+      state.x !== undefined &&
+      state.y !== undefined &&
+      ui.width > 640
+    ) {
+      const label = routeLabel(state.tactical, { x: state.x, y: state.y });
+      const width = Math.min(405, ui.width - 330),
+        x = (ui.width - width) / 2;
+      ui.panel({ x, y: 12, w: width, h: 34 });
+      ui.text(label, x + 12, 20, 15, palette.gold, width - 24);
     }
     const w = ui.width,
       h = ui.height,
@@ -752,11 +820,11 @@ export function createGameUI(
                 ? "Stand up to walk · C character · I inventory"
                 : state.seated
                   ? state.shipHud?.cruiseActive
-                    ? "A / D turn · W / S overrides cruise · X cancels"
-                    : "W / S thrust · A / D turn · X cruise · Release to brake"
+                    ? "WASD overrides cruise · M map · X cancels"
+                    : "W / S thrust · A / D turn · X cruise · M map · Release to brake"
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
-                    : "WASD walk · Shift sprint · E use · C character · I inventory · N map · V combat · Esc menu",
+                    : "WASD walk · Shift sprint · E use · C character · I inventory · M map · V combat · Esc menu",
           combatPanel = showCombat ? weapon : undefined;
         if (combatPanel) {
           const area = {
@@ -1777,6 +1845,7 @@ export function createGameUI(
       componentGallery.isOpen() || menu || ui.pointerBlocked(),
     dispose: () => {
       releaseCharacterPreview?.();
+      tactical.close();
       inventory?.dispose();
       objectDetails?.dispose();
       diagnostics.dispose();
