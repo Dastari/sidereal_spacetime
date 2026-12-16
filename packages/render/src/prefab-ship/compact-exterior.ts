@@ -1,3 +1,9 @@
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import {
+  projectedPaint,
+  type BakedHull,
+  type HullSurface,
+} from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { moldedLightRig } from "../molded-plastic";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -114,7 +120,132 @@ export function compactExterior(meshes: readonly Mesh[]) {
   finish.metallic = 0.24;
   finish.roughness = 0.62;
   mesh.material = finish;
-  return { mesh, replaced: new Set(batches) };
+  return {
+    mesh,
+    replaced: new Set(batches),
+    surface: { positions, colors, indices: triangles },
+  };
+}
+
+// Only one exterior bake in flight. Avoid copying every hull in a newly
+// discovered fleet at once. Cancellation releases the job and its worker.
+const pending = new Set<() => void>();
+let baking = false;
+function scheduleBake(
+  surface: HullSurface,
+  receive: (data?: BakedHull) => void,
+) {
+  if (typeof Worker === "undefined" || surface.indices.length < 60000) return;
+  let worker: Worker | undefined;
+  const finish = () => {
+    if (!pending.delete(start)) return;
+    if (worker) {
+      worker.terminate();
+      worker = undefined;
+      baking = false;
+      queueMicrotask(pump);
+    }
+  };
+  function pump() {
+    if (!baking) pending.values().next().value?.();
+  }
+  function start() {
+    try {
+      worker = new Worker(
+        new URL("./distant-hull-worker.ts", import.meta.url),
+        { type: "module" },
+      );
+      baking = true;
+      worker.onmessage = ({ data }: MessageEvent<BakedHull | undefined>) => {
+        if (!worker) return;
+        finish();
+        receive(data);
+      };
+      worker.onerror = worker.onmessageerror = () => {
+        if (!worker) return;
+        finish();
+        receive();
+      };
+      // Structured clone leaves the original geometry usable while the worker runs.
+      worker.postMessage(surface);
+    } catch {
+      finish();
+      receive();
+      queueMicrotask(pump);
+    }
+  }
+  pending.add(start);
+  queueMicrotask(pump);
+  return finish;
+}
+
+function reliefMesh(root: TransformNode, data: BakedHull) {
+  const scene = root.getScene(),
+    mesh = new Mesh(root.name + ":relief", scene);
+  mesh.parent = root;
+  const vd = new VertexData();
+  vd.positions = data.positions;
+  vd.normals = data.normals;
+  vd.indices = data.indices;
+  vd.uvs = data.uvs;
+  vd.applyToMesh(mesh);
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+  mesh.isVisible = false;
+  mesh.isPickable = false;
+  mesh.hasVertexAlpha = false;
+  mesh.metadata = { role: "remote" };
+  const finish = new PBRMaterial("formation-relief", scene);
+  finish.metallic = 0.24;
+  finish.roughness = 0.62;
+  finish.directIntensity = 0.6;
+  finish.allowShaderHotSwapping = false;
+  const texture = RawTexture.CreateRGBATexture(
+    data.pixels,
+    data.width,
+    data.height,
+    scene,
+    true,
+    false,
+  );
+  texture.gammaSpace = true;
+  texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+  finish.albedoTexture = texture;
+  mesh.material = finish;
+  return { mesh, texture };
+}
+
+function paintProxy(mesh: Mesh, texture: RawTexture, data: BakedHull) {
+  const paint = mesh.material;
+  const p = mesh.getVerticesData("position"),
+    n = mesh.getVerticesData("normal");
+  if (!(paint instanceof PBRMaterial) || !p || !n || mesh.isDisposed())
+    return false;
+  const world = mesh.computeWorldMatrix(true);
+  const point = Vector3.Zero(),
+    normal = Vector3.Zero();
+  const uv = new Float32Array((2 * p.length) / 3);
+  for (let i = 0; i < p.length; i += 3) {
+    Vector3.TransformCoordinatesFromFloatsToRef(
+      p[i],
+      p[i + 1],
+      p[i + 2],
+      world,
+      point,
+    );
+    Vector3.TransformNormalFromFloatsToRef(
+      n[i],
+      n[i + 1],
+      n[i + 2],
+      world,
+      normal,
+    );
+    projectedPaint(data, point.asArray(), normal.asArray(), uv, (2 * i) / 3);
+  }
+  paint.unfreeze();
+  mesh.setVerticesData("uv", uv);
+  mesh.removeVerticesData("color");
+  paint.albedoTexture = texture;
+  return true;
 }
 
 /** All consumers of one exterior share one merged source. Door nodes live
@@ -124,15 +255,31 @@ export function formationBank<T extends { mesh: Mesh }>(
   read: () => T[] | undefined,
   part: (mesh: Mesh) => T,
   instantiate: (parts: T[], parent: TransformNode, id: string) => void,
+  proxy?: Mesh,
 ) {
   const scene = root.getScene(),
     sources: Mesh[] = [];
   let formation: T[] | undefined;
+  let relief: T | undefined;
+  let painted = false;
+  let cancel: (() => void) | undefined;
+  let inFlight = false;
   const compactParts = (parts: T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
     result.mesh.parent = root;
+    inFlight = true;
+    cancel = scheduleBake(result.surface, (data) => {
+      inFlight = false;
+      if (!data || root.isDisposed() || scene.isDisposed) return;
+      const { mesh, texture } = reliefMesh(root, data);
+      if (proxy) painted = paintProxy(proxy, texture, data);
+      sources.push(mesh);
+      relief = part(mesh);
+      moldedLightRig(scene).include([mesh]);
+    });
+    if (!cancel) inFlight = false;
     sources.push(result.mesh);
     formation = [
       part(result.mesh),
@@ -143,38 +290,72 @@ export function formationBank<T extends { mesh: Mesh }>(
   };
   return {
     sources,
+    prepareProxy() {
+      if (!proxy || typeof Worker === "undefined") return false;
+      const parts = read();
+      if (!parts) return false;
+      compactParts(parts);
+      return inFlight || painted;
+    },
     instance(full: TransformNode, shipId: string) {
       let close: TransformNode | undefined, distant: TransformNode | undefined;
       let compact = false;
+      let detail: TransformNode | undefined, reduced: TransformNode | undefined;
+      let simplified = false;
       return {
         prepareFull(px = Infinity) {
           const parts = read();
           if (!parts || full.isDisposed()) return;
           const next = px < (compact ? 230 : 195);
-          if (next === compact && (next ? distant : close)) return;
+          const simplify = next && !!relief && px < (simplified ? 176 : 152);
+          if (
+            next === compact &&
+            (next ? distant : close) &&
+            simplify === simplified
+          )
+            return;
           compact = next;
           if (next && !distant) {
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
-            instantiate(compactParts(parts), distant, shipId);
+            const merged = compactParts(parts);
+            if (cancel) {
+              // Keep transparent surfaces, lamps and effects identical at both sizes.
+              instantiate(merged.slice(1), distant, shipId);
+              detail = new TransformNode(full.name + ":paint", scene);
+              detail.parent = distant;
+              instantiate([merged[0]], detail, shipId);
+            } else instantiate(merged, distant, shipId);
           }
           if (!next && !close) {
             close = new TransformNode(full.name + ":close", scene);
             close.parent = full;
             instantiate(parts, close, shipId);
           }
+          if (simplify && relief && distant && !reduced) {
+            reduced = new TransformNode(full.name + ":relief", scene);
+            reduced.parent = distant;
+            instantiate([relief], reduced, shipId);
+          }
+          simplified = simplify;
+          reduced?.setEnabled(simplify);
+          detail?.setEnabled(!simplify);
           distant?.setEnabled(next);
           close?.setEnabled(!next);
         },
         releaseFull() {
           close?.dispose();
           distant?.dispose();
-          close = distant = undefined;
+          close = distant = detail = reduced = undefined;
+          simplified = false;
           compact = false;
         },
       };
     },
     dispose() {
+      cancel?.();
+      relief = undefined;
+      inFlight = painted = false;
       for (const source of sources) source.dispose(false, true);
       sources.length = 0;
       formation = undefined;

@@ -212,6 +212,7 @@ export async function loadDeferredExterior(
     () => fullParts,
     (mesh) => parts([mesh])[0],
     instanceParts,
+    proxy[0],
   );
   let nozzles: ReturnType<typeof prefabNozzleLayout> = [];
   try {
@@ -245,6 +246,7 @@ export async function loadDeferredExterior(
     },
     ensureFull,
     fullReady: () => !!fullParts,
+    prepareProxy: bank.prepareProxy,
     settleFull: () => pending ?? Promise.resolve(),
     instantiate(parent, shipId) {
       if (disposed) throw Error("Remote exterior prototype disposed");
