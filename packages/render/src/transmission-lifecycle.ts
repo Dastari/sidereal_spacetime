@@ -32,7 +32,22 @@ function transmissionCandidates(scene: Scene): Iterable<AbstractMesh> | null {
   const transparent = helper._transparentMeshesCache;
   const mixed = helper._translucentMaterialIndices;
   return (function* () {
-    yield* transparent;
+    // Babylon 9.25 classifies both transmission and diffuse subsurface
+    // scattering as translucent. Native clouds use the latter, so the helper
+    // assigns them an opaque target their shader never samples. Recheck each
+    // frame in case the same material switches to refraction. Keep unknown
+    // adapters and mixed submeshes on the conservative path.
+    for (const mesh of transparent) {
+      const material = mesh.material;
+      if (
+        material instanceof PBRMaterial &&
+        material.constructor === PBRMaterial &&
+        material.subSurface.isTranslucencyEnabled &&
+        !material.subSurface.isRefractionEnabled
+      )
+        continue;
+      yield mesh;
+    }
     yield* mixed.keys();
   })();
 }
