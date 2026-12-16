@@ -848,3 +848,51 @@ test("stationary fleet roots reuse transforms but follow even small origin shift
   expect(updates).toHaveBeenCalledTimes(1);
   remote.dispose();
 });
+
+test("two ships coasting together stay in formation despite uneven arrivals on the remote feed", () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "wing", x: 20, y: 0, exterior: "unknown" }]);
+  let received = 0,
+    tick = 0;
+  const remote = createRemoteShipExteriors(
+    scene,
+    {
+      ...store,
+      sampleShip: (_id, now = 0, delay = 100) => ({
+        serverTick: BigInt(tick),
+        systemId: "system",
+        vx: 90,
+        vy: 0,
+        heading: 0,
+        y: 0,
+        x:
+          20 +
+          Math.max(0, 4.5 * tick + 0.09 * Math.min(0, now - received - delay)),
+      }),
+    },
+    { localShipId: () => undefined },
+  );
+  const root = scene.getTransformNodeByName("remote-ship-wing")!;
+  const jitter = [0, 12, 2, 22, 4, 6, 28, 1];
+  let previous = 0,
+    maxDrift = 0,
+    maxStep = 0;
+  for (let frame = 0; frame < 59 * 8; frame++) {
+    const now = (frame * 1000) / 59;
+    while (now >= (tick + 1) * 50 + jitter[(tick + 1) % jitter.length]) {
+      tick++;
+      received = now;
+    }
+    const origin = { x: Math.max(0, now - 100) * 0.09, y: 0 };
+    remote.update(origin, now, null, 800);
+    const x = root.position.x;
+    if (frame > 59) {
+      maxStep = Math.max(maxStep, Math.abs(x - previous));
+      maxDrift = Math.max(maxDrift, Math.abs(x - 20));
+    }
+    previous = x;
+  }
+  remote.dispose();
+  expect(maxStep).toBeLessThan(0.13);
+  expect(maxDrift).toBeLessThan(3);
+});

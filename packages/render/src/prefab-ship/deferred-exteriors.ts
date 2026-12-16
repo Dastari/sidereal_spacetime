@@ -1,3 +1,4 @@
+import { formationBank } from "./compact-exterior";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -206,6 +207,12 @@ export async function loadDeferredExterior(
       };
     }
   };
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    (mesh) => parts([mesh])[0],
+    instanceParts,
+  );
   let nozzles: ReturnType<typeof prefabNozzleLayout> = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
@@ -222,7 +229,11 @@ export async function loadDeferredExterior(
       return radius;
     },
     get sources() {
-      return [...proxy, ...(fullParts?.map((part) => part.mesh) ?? [])];
+      return [
+        ...proxy,
+        ...bank.sources,
+        ...(fullParts?.map((part) => part.mesh) ?? []),
+      ];
     },
     get metrics() {
       return {
@@ -241,25 +252,12 @@ export async function loadDeferredExterior(
         coarse = new TransformNode(`remote-ship-${shipId}:proxy`, scene);
       full.parent = coarse.parent = parent;
       instanceParts(proxyParts, coarse, shipId);
-      let prepared = false;
-      return {
-        full,
-        proxy: coarse,
-        prepareFull() {
-          if (!disposed && !prepared && fullParts && !full.isDisposed()) {
-            instanceParts(fullParts, full, shipId);
-            prepared = true;
-          }
-        },
-        releaseFull() {
-          for (const mesh of full.getChildMeshes()) mesh.dispose();
-          prepared = false;
-        },
-      };
+      return { full, proxy: coarse, ...bank.instance(full, shipId) };
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      bank.dispose();
       view?.dispose();
       fullParts = undefined;
       root.dispose();
