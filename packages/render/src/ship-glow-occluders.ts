@@ -2,7 +2,7 @@ import { glowPalette } from "./ship-glow-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -43,15 +43,26 @@ function placementRanges(
   prior?: readonly GlowPlacementRange[],
 ): readonly GlowPlacementRange[] | undefined {
   const sourceMeshId = mesh.uniqueId;
-  if (typeof mesh.metadata?.partId === "string" && mesh.metadata.partId)
+  const placementId =
+    mesh.metadata?.partId ?? mesh.metadata?.authoredAccessDoor?.id;
+  if (typeof placementId === "string" && placementId) {
+    const count = mesh.getTotalIndices() / 3;
+    if (
+      prior?.length === 1 &&
+      prior[0].placementId === placementId &&
+      prior[0].sourceMeshId === sourceMeshId &&
+      prior[0].count === count
+    )
+      return prior;
     return [
       {
         start: 0,
-        count: mesh.getTotalIndices() / 3,
-        placementId: mesh.metadata.partId,
+        count,
+        placementId,
         sourceMeshId,
       },
     ];
+  }
   const authored = mesh.metadata?.authoredStudy;
   if (
     typeof authored?.materialKey !== "string" ||
@@ -258,6 +269,14 @@ export function createShipGlowOccluders(
     return renderList;
   };
   layer.mainTexture.getCustomRenderList = customRenderList;
+  // Native pressure doors consist of rigid GLB primitives. Bind their black
+  // masks to the immediate moving parent so cycling never rebakes the hull.
+  function maskParent(mesh: AbstractMesh) {
+    return mesh.metadata?.authoredAccessDoor &&
+      mesh.parent instanceof TransformNode
+      ? mesh.parent
+      : root;
+  }
   function eligible(
     mesh: AbstractMesh,
     placements = placementRanges(mesh),
@@ -266,6 +285,10 @@ export function createShipGlowOccluders(
       !(mesh instanceof Mesh) ||
       // Procedural joints have no Babylon animation tracks. Their original
       // meshes must follow the joint in the glow pass, never the static batch.
+      (mesh.metadata?.authoredAccessDoor &&
+        (!batchMask ||
+          mesh.material?.clipPlane ||
+          maskParent(mesh) === root)) ||
       mesh.metadata?.orbitalJoint ||
       mesh.material?.name === "rotor" ||
       !placements?.length ||
@@ -341,7 +364,7 @@ export function createShipGlowOccluders(
       if (batched.has(source) && !source.isDisposed())
         for (
           let node: TransformNode | null = source;
-          node && node !== root;
+          node && node !== maskParent(source);
           node = node.parent as TransformNode | null
         ) {
           if (transforms.has(node)) break;
@@ -388,6 +411,7 @@ export function createShipGlowOccluders(
       if (!source.isEnabled() || !source.isVisible) continue;
       const mat = source.material!;
       const key = JSON.stringify([
+        maskParent(source).uniqueId,
         source.metadata.role,
         source.metadata.deckId ?? null,
         // Mask shading has no local light receivers. Main pass links are unchanged.
@@ -422,9 +446,9 @@ export function createShipGlowOccluders(
         geometry.onGeometryUpdated = callback;
         geometryCallbacks.set(geometry, { previous, callback });
       }
-    root.computeWorldMatrix(true);
-    const inverse = Matrix.Invert(root.getWorldMatrix());
     for (const [key, group] of groups) {
+      const parent = maskParent(group[0]);
+      const inverse = Matrix.Invert(parent.computeWorldMatrix(true));
       const data = new VertexData();
       data.positions = [];
       data.indices = [];
@@ -479,7 +503,7 @@ export function createShipGlowOccluders(
         data.uvs = uv;
       } else compactMask(data);
       data.applyToMesh(proxy);
-      proxy.parent = root;
+      proxy.parent = parent;
       proxy.material = black;
       proxy.layerMask = 0;
       proxy.isPickable = false;

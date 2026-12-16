@@ -1,3 +1,4 @@
+import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { vi, expect, test } from "vitest";
@@ -501,6 +502,45 @@ test("stationary ship halo reuses its blurred texture and responds immediately t
     clock.mockRestore();
     batch.dispose();
     scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("rigid hatch masks follow their moving leaf without rebuilding or merging clipped trim", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("ship", scene),
+      leaf = new TransformNode("leaf", scene);
+    leaf.parent = root;
+    const panels = [0, 1].map((i) => {
+      const mesh = CreateBox("trim" + i, {}, scene);
+      mesh.parent = leaf;
+      mesh.position.x = i;
+      mesh.material = new PBRMaterial("trim", scene);
+      mesh.metadata = {
+        role: "equipment",
+        authoredAccessDoor: { id: "hatch", part: "leaf" },
+      };
+      return mesh;
+    });
+    const layer = new GlowLayer("glow", scene);
+    const batch = createShipGlowOccluders(scene, root, layer, true);
+    batch.set(panels);
+    expect(batch.proxies).toHaveLength(1);
+    const mask = batch.proxies[0];
+    expect(mask.parent).toBe(leaf);
+    expect(mask.getTotalIndices()).toBe(72);
+    leaf.position.x = 1.2;
+    batch.update();
+    expect(batch.proxies[0]).toBe(mask);
+    expect(mask.computeWorldMatrix(true).m[12]).toBeCloseTo(1.2);
+    panels[0].material!.clipPlane = new Plane(0, 1, 0, 0);
+    batch.update();
+    expect(batch.retained).toContain(panels[0]);
+    expect(batch.proxies[0].getTotalIndices()).toBe(36);
+    batch.dispose();
+  } finally {
     engine.dispose();
   }
 });
