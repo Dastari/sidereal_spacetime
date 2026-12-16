@@ -20,11 +20,12 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).parent))
 from refit_crew_joints import Glb, ROOT, sha
 from crew_flightline_parts import dress, ROUNDED
+from crew_flightline_hair import comb, flowing
 
 STUDY = ROOT / "assets/runtime/crew/study-v2-r002"
 REFIT = ROOT / "assets/runtime/crew/refit-r001"
 CATALOG = json.loads((ROOT / "packages/content/src/crew-study.catalog.json").read_text())
-REVISION = "flightline-r003"
+REVISION = "flightline-r004"
 # Ten deterministic hemisphere directions, in the tangent frame.
 RAYS = []
 for i in range(10):
@@ -141,12 +142,15 @@ class Garment:
                 if loop not in index:
                     index[loop]=len(self.vertices)
                     p=data.vertices[data.loops[loop].vertex_index].co.copy()
-                    self.vertices.append((p,tri.normal.copy(),(self.joints.index(bone),0,0,0),(1,0,0,0),(shade,)*3))
+                    skin = bone(self, p) if callable(bone) else ((self.joints.index(bone),0,0,0),(1,0,0,0))
+                    self.vertices.append((p,tri.normal.copy(),*skin,(shade,)*3))
                 ids.append(index[loop])
             self.triangle(slot,ids)
         bpy.data.meshes.remove(data)
 
     def bake(self):
+        if flowing(self):
+            comb(self)
         self.build()
         tree=self.tree()
         for i,(p,n,j,w,color) in enumerate(self.vertices):
@@ -176,7 +180,8 @@ class Garment:
         doc["bufferViews"]=[]
         doc["materials"]=[]
         # Preserve byte identity for previously baked parts outside this refit.
-        doc["asset"]["generator"]="Sidereal Blender "+(REVISION if self.name in ROUNDED else "flightline-r002")
+        revision = "flightline-r003" if self.name in ROUNDED else "flightline-r002"
+        doc["asset"]["generator"]="Sidereal Blender "+(REVISION if flowing(self) else revision)
         data=bytearray()
         def write(rows,kind,component,fmt,**kwargs):
             data.extend(b'\0'*(-len(data)%4))

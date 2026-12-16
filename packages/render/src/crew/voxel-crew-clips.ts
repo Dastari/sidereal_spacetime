@@ -98,15 +98,9 @@ export function studyTravelClip(
   motion: VoxelCrewMotion,
   previous?: VoxelCrewAction,
 ): VoxelCrewAction {
-  if (motion.dead) return clip;
-  const eva = motion.eva;
-  if (eva && eva.phase === "free" && !eva.cycling) {
-    const lateral = Math.abs(eva.strafe);
-    if (lateral > 0.1 && lateral > Math.abs(eva.forward))
-      return eva.strafe > 0 ? "ZeroG_Thrust_Left" : "ZeroG_Thrust_Right";
-    if (eva.forward < -0.1) return "ZeroG_Thrust_Back";
-    return clip;
-  }
+  // The directional thrust clips are upright. Keep the prone EVA loop during
+  // braking and strafing, with the direction expressed by the suit nozzles.
+  if (motion.dead || motion.eva) return clip;
   if (
     !motion.combat ||
     !motion.moving ||

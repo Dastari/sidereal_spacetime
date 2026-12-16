@@ -6,13 +6,17 @@
  *   (the authored clips bake the prone pose in, so the model stays upright once they land).
  * - Phase changes play `ZeroG_Enter` (upright → prone) or `ZeroG_Exit` (prone → upright) when
  *   the bundle has them; otherwise the pitch blends over `PITCH_BLEND_S`.
- * - The exhaust is two blue additive stepped plumes at `socket.jetpack.exhaust.L/.R` (−Y is the
- *   thrust direction) or, until those sockets exist, behind the model's back; length follows thrust.
+ * - Flightline's pack follows socket.back. The old exhaust socket's -Y axis points through
+ *   this torso. Use the pack's own ports with signed suit output instead.
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { setMeshRole } from "../mesh-roles";
+import ports from "./eva-ports.json";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -65,17 +69,21 @@ export function evaHipLiftCorrection(
     : 0;
 }
 
-/** Pure: jetpack plume strength 0..1 from the applied input (free flight only). */
-export function evaThrustLevel(eva: VoxelCrewEva | undefined) {
+/** The replicated wrench gives net force and torque, not individual valve
+ * openings. Positive yaw uses opposite lateral jets at the two ends. */
+export function evaJetLevel(
+  eva: VoxelCrewEva | undefined,
+  bank: string,
+  side: number,
+) {
   if (!eva || eva.phase !== "free" || eva.cycling) return 0;
-  return Math.min(
-    1,
-    Math.max(
-      Math.abs(eva.forward),
-      Math.abs(eva.strafe),
-      Math.abs(eva.turn) * 0.4,
-    ),
-  );
+  const signed =
+    bank === "forward"
+      ? eva.forward
+      : bank === "brake"
+        ? -eva.forward
+        : side * ((bank === "fore-side" ? eva.turn : -eva.turn) - eva.strafe);
+  return Math.min(1, Math.max(0, signed));
 }
 
 /** Pure: the transition one-shot for a phase change, if any. */
@@ -106,36 +114,113 @@ function exhaustMaterial(scene: Scene) {
   return m;
 }
 
+// One colour-baked mesh for both Blender-authored shoulder pods. Distances
+// and nozzle directions are exported together by crew_eva_ports.py.
+const RIG_UNIT = 1 / 32;
+function reversePorts(scene: Scene, parent: TransformNode) {
+  const mesh = new Mesh("eva-reverse-ports", scene);
+  const material = new StandardMaterial("eva-port-shell", scene);
+  material.maxSimultaneousLights = 2;
+  material.specularColor.setAll(0.12);
+  const palette = ports.colors.map((c) => Color3.FromHexString(c));
+  const data = new VertexData(),
+    positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [],
+    normals: number[] = [];
+  for (const [a, b, c, index] of ports.faces) {
+    const color = palette[index];
+    // Blender exports counter-clockwise triangles. The gameplay mesh uses
+    // Babylon's clockwise front faces, including in right-handed scenes.
+    for (const point of [a, c, b]) {
+      for (const value of ports.points[point]) positions.push(value * RIG_UNIT);
+      colors.push(color.r, color.g, color.b, 1);
+      indices.push(indices.length);
+    }
+  }
+  VertexData.ComputeNormals(positions, indices, normals);
+  Object.assign(data, { positions, indices, normals, colors });
+  data.applyToMesh(mesh);
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.parent = parent;
+  setMeshRole(mesh, "crew");
+  mesh.onDisposeObservable.addOnce(() => material.dispose());
+}
+
+/** A single draw with three narrowing, progressively fainter exhaust steps. */
+function plumeData() {
+  const data = new VertexData(),
+    positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [],
+    normals: number[] = [];
+  const unit = CreateBoxVertexData({ size: 1 });
+  let y = 0;
+  for (const [width, length, alpha] of [
+    [1, 0.24, 1],
+    [0.72, 0.32, 0.63],
+    [0.43, 0.44, 0.32],
+  ]) {
+    const base = positions.length / 3;
+    for (let i = 0; i < unit.positions!.length; i += 3) {
+      positions.push(
+        unit.positions![i] * width,
+        y + (unit.positions![i + 1] + 0.5) * length,
+        unit.positions![i + 2] * width,
+      );
+      colors.push(1, 1, 1, alpha);
+    }
+    for (const n of unit.normals!) normals.push(n);
+    for (const i of unit.indices!) indices.push(base + i);
+    y += length;
+  }
+  Object.assign(data, { positions, indices, normals, colors });
+  return data;
+}
+
 export function createEvaBodyPresentation(
   scene: Scene,
   crew: EvaCrewHandle,
   options: { onMeshes?: (meshes: Mesh[]) => void } = {},
 ) {
-  const exhaust: { root: TransformNode; steps: Mesh[] }[] = [];
-  const socket = (side: "L" | "R") =>
-    crew.socketNodes[`socket.jetpack.exhaust.${side}`];
-  for (const side of ["L", "R"] as const) {
-    const root = new TransformNode(`eva-exhaust-${side}`, scene);
-    const authored = socket(side);
-    if (authored) root.parent = authored;
-    else {
-      // Fallback: behind the back at shoulder-blade height, thrust toward the feet (−Y).
-      root.parent = crew.model;
-      root.position.set(side === "L" ? -0.1 : 0.1, 1.12, 0.2);
+  const mount = new TransformNode("eva-pack", scene);
+  const back = crew.socketNodes["socket.back"];
+  mount.parent = back ?? crew.model;
+  if (!back) mount.position.set(0, 1, 0.16);
+  mount.setEnabled(false);
+  reversePorts(scene, mount);
+  let template: Mesh | undefined;
+  const exhaust = ports.jets.map(({ bank, side, origin, axis }) => {
+    const name = `eva-exhaust-${bank}-${side}`;
+    const mesh: Mesh = template
+      ? template.clone(name, mount)
+      : new Mesh(name, scene);
+    if (!template) {
+      template = mesh;
+      plumeData().applyToMesh(mesh);
+      mesh.material = exhaustMaterial(scene);
+      mesh.hasVertexAlpha = true;
+      mesh.isPickable = false;
+      mesh.parent = mount;
     }
-    // Stepped voxel plume: three boxes narrowing along −Y.
-    const steps = [0.1, 0.075, 0.05].map((w, i) => {
-      const box = CreateBox(`eva-exhaust-${side}-${i}`, { size: 1 }, scene);
-      box.material = exhaustMaterial(scene);
-      box.parent = root;
-      box.isPickable = false;
-      box.scaling.set(w, 0.12, w);
-      box.metadata = { evaExhaust: true, step: i };
-      return box;
-    });
-    exhaust.push({ root, steps });
-  }
-  options.onMeshes?.(exhaust.flatMap((e) => e.steps));
+    mesh.position.copyFromFloats(
+      origin[0] * RIG_UNIT,
+      origin[1] * RIG_UNIT,
+      origin[2] * RIG_UNIT,
+    );
+    mesh.rotationQuaternion = Quaternion.Identity();
+    Quaternion.FromUnitVectorsToRef(
+      Vector3.Up(),
+      Vector3.FromArray(axis).normalize(),
+      mesh.rotationQuaternion,
+    );
+    mesh.metadata = { evaExhaust: true, bank, side };
+    setMeshRole(mesh, "effect");
+    return { mesh, bank, side };
+  });
+  const meshes = exhaust.map((e) => e.mesh);
+  options.onMeshes?.(meshes);
   let pitch = 0;
   let phase: VoxelCrewEva["phase"] | undefined;
   let time = 0;
@@ -172,30 +257,34 @@ export function createEvaBodyPresentation(
       crew.model.position.y = BODY_CENTRE_M * pitch * 0.35 + bob;
       crew.model.position.z =
         -Math.sign(EVA_PRONE_PITCH) * BODY_CENTRE_M * pitch;
-      const thrust = options.dead ? 0 : evaThrustLevel(eva);
-      for (const { root, steps } of exhaust) {
-        root.setEnabled(thrust > 0.02);
-        if (thrust <= 0.02) continue;
-        const flicker = options.reducedMotion
-          ? 1
-          : 0.85 + 0.15 * Math.sin(time * 41 + steps.length);
-        let y = 0;
-        steps.forEach((box, i) => {
-          const length = (0.08 + 0.32 * thrust) * (1 + i * 0.35) * flicker;
-          box.scaling.y = length;
-          box.position.y = -(y + length / 2);
-          y += length;
-        });
+      const active =
+        !!eva && eva.phase === "free" && !eva.cycling && !options.dead;
+      mount.setEnabled(active);
+      if (!active) return;
+      const flicker = options.reducedMotion
+        ? 1
+        : 0.92 + 0.08 * Math.sin(time * 41);
+      for (const { mesh, bank, side } of exhaust) {
+        const level = evaJetLevel(eva, bank, side);
+        mesh.setEnabled(level > 0.02);
+        if (level <= 0.02) continue;
+        const lateral = bank === "fore-side" || bank === "aft-side";
+        const width = (lateral ? 0.06 : 0.085) * (0.65 + level * 0.35);
+        mesh.scaling.set(
+          width,
+          (0.09 + level * (lateral ? 0.39 : 0.98)) * flicker,
+          width,
+        );
       }
     },
     get pitch() {
       return pitch;
     },
     meshes(): Mesh[] {
-      return exhaust.flatMap((e) => e.steps);
+      return meshes;
     },
     dispose() {
-      for (const e of exhaust) e.root.dispose();
+      mount.dispose();
       crew.model.rotation.x = 0;
       crew.model.position.y = 0;
       crew.model.position.z = 0;
