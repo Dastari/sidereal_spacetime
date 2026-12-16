@@ -159,6 +159,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     componentCatalogSnapshots: "appearance",
     // Combat & vitals
     visibleCombatActions: "combat",
+    visibleShipMountActivations: "combat",
     ownCombat: "combat",
     ownCombatImpact: "combat",
     ownCharacterVitals: "combat",

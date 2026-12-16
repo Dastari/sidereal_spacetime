@@ -37,6 +37,7 @@ import {
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
+import ActivateShipMountReducer from "./activate_ship_mount_reducer";
 import AdmitStationVisitorReducer from "./admit_station_visitor_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -271,6 +272,7 @@ import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
+import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
@@ -966,6 +968,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipMotionRow),
+  visibleShipMountActivations: __table({
+    name: 'visible_ship_mount_activations',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipMountActivationsRow),
   visibleShipSystemEffects: __table({
     name: 'visible_ship_system_effects',
     indexes: [
@@ -1001,6 +1010,7 @@ const reducersSchema = __reducers(
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
+  __reducerSchema("activate_ship_mount", ActivateShipMountReducer),
   __reducerSchema("admit_station_visitor", AdmitStationVisitorReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),

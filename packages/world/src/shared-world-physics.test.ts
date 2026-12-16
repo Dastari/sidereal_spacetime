@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabEvaModel } from "@sidereal/sim/eva";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
 import { joinSharedSystem, ensureCanonicalSystem } from "./shared-world";
@@ -566,4 +569,30 @@ it("permits a straight cruise target only for fresh authorized and aligned pilot
   } finally {
     solve.mockRestore();
   }
+});
+
+it("integrates the admitted top-down outline in the shared ship contact island", () => {
+  const f = setup();
+  const hull = prefabEvaModel(
+    prefabById("fed.s.wren")!,
+    defaultPrefabComponentCatalog(),
+  );
+  for (const id of ["ship1", "ship2"]) {
+    const row = f.db.shipWorldMotion.shipId.find(id);
+    f.db.shipWorldMotion.shipId.update({
+      ...row,
+      x: 15000,
+      y: id === "ship1" ? 0 : 12.15,
+      vx: 0,
+      vy: id === "ship1" ? 0 : -2,
+      heading: 0,
+      omega: 0,
+    });
+  }
+  const result = stepSharedWorld(f.physics(), undefined, {
+    hullForShip: () => hull,
+  });
+  expect(result.status).toBe("stepped");
+  expect(result.impacts).toBe(1);
+  expect(f.db.shipWorldMotion.shipId.find("ship1").vy).toBeLessThan(0);
 });

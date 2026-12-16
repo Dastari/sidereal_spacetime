@@ -2537,6 +2537,25 @@ export const ShipLogicTimer = __t.object("ShipLogicTimer", {
 });
 export type ShipLogicTimer = __Infer<typeof ShipLogicTimer>;
 
+export const ShipMountActivation = __t.object("ShipMountActivation", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipMountActivation = __Infer<typeof ShipMountActivation>;
+
+export const ShipMountActivationStatus = __t.object("ShipMountActivationStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+});
+export type ShipMountActivationStatus = __Infer<typeof ShipMountActivationStatus>;
+
 export const ShipMountReceipt = __t.object("ShipMountReceipt", {
   key: __t.string(),
   actorId: __t.string(),
@@ -3575,6 +3594,9 @@ export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
 
 export const VisibleShipMotion = __t.object("VisibleShipMotion", {});
 export type VisibleShipMotion = __Infer<typeof VisibleShipMotion>;
+
+export const VisibleShipMountActivations = __t.object("VisibleShipMountActivations", {});
+export type VisibleShipMountActivations = __Infer<typeof VisibleShipMountActivations>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;

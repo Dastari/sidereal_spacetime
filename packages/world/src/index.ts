@@ -195,6 +195,11 @@ import {
 } from "./ship-mounts-tables";
 import * as shipMounts from "./ship-mounts";
 import {
+  shipMountActivation,
+  shipMountActivationProjection,
+} from "./ship-mount-activation-tables";
+import * as shipMountActivations from "./ship-mount-activation";
+import {
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceRouteReceipt,
@@ -578,6 +583,7 @@ const db = schema({
   shipVoxelRepairReceipt,
   shipMountSlot,
   shipMountReceipt,
+  shipMountActivation,
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceRouteReceipt,
@@ -1104,6 +1110,7 @@ export const stepWorld = db.reducer(
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     stepSharedWorld(ctx, undefined, {
+      hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       compileDirty: () => {
         let count = 0;
         for (const ship of ctx.db.shipWorldMotion.by_system.filter(
@@ -1709,6 +1716,15 @@ export const repairShipVoxel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+);
+export const visibleShipMountActivations = db.view(
+  { name: "visible_ship_mount_activations", public: true },
+  t.array(shipMountActivationProjection),
+  auth.gameView(shipMountActivations.visibleShipMountActivations),
+);
+export const activateShipMount = db.reducer(
+  { shipId: t.string(), mountId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipMountActivations.activateShipMount), true),
 );
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },
