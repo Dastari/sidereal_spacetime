@@ -1,3 +1,4 @@
+import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import { structuralDetail } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
 import {
@@ -447,6 +448,7 @@ export async function buildAuthoredTemplateView(
                 ),
             assetLighting: lighting,
             themed: true,
+            paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
@@ -760,6 +762,13 @@ export async function buildAuthoredTemplateView(
               material.metallic = 0;
             }
           }
+          if (
+            tintShipPaint(mesh, (name) => {
+              const slot = authoredThemeSlot(name, kit.palette);
+              return slot ? SHIP_THEMES[theme].slots[slot].colour : undefined;
+            })
+          )
+            continue;
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {
             const paint =

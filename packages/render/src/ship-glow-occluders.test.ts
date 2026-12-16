@@ -409,3 +409,58 @@ test("a clipped-out panel does not disqualify its hull batch or steal the adjace
     engine.dispose();
   }
 });
+
+test("gameplay mask batches differently lit emission, keeps moving parts separate and reuses a parked deck", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("deck", scene),
+    layer = new GlowLayer("halo", scene);
+  Object.assign(engine.getCaps(), { textureFloat: true, maxTextureSize: 2048 });
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const lights = [0, 1, 2].map((i) => {
+    const mesh = CreateBox("strip" + i, {}, scene);
+    const mat = new PBRMaterial("emit", scene);
+    mat.emissiveColor = new Color3(i, 0, 1);
+    mesh.material = mat;
+    mesh.parent = root;
+    mesh.metadata = {
+      role: "hull",
+      partId: String(i),
+      authoredStudy: { receiverRegion: String(i) },
+      orbitalJoint: i === 2 ? "fan" : undefined,
+    };
+    return mesh;
+  });
+  layer.customEmissiveColorSelector = (_mesh, _sub, material, result) => {
+    const c = (material as PBRMaterial).emissiveColor;
+    result.set(c.r, c.g, c.b, 1);
+  };
+  try {
+    batch.set([], lights);
+    expect(batch.proxies).toHaveLength(1);
+    expect(batch.retained.map((m) => m.name)).toEqual(["strip2"]);
+    const proxy = batch.proxies[0];
+    expect(proxy.metadata.glowPalette).toBe(true);
+    const uvs = proxy.getVerticesData("uv")!;
+    expect(uvs[0]).toBe(0.25);
+    expect(uvs[uvs.length - 2]).toBe(0.75);
+    expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
+    root.setEnabled(false);
+    batch.update();
+    root.setEnabled(true);
+    batch.set([], lights);
+    expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
+    (lights[1].material as PBRMaterial).emissiveColor.r = 3;
+    layer.mainTexture.onBeforeRenderObservable.notifyObservers(0);
+    batch.update();
+    expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
+    lights[0].setEnabled(false);
+    batch.update();
+    expect(proxy.isDisposed()).toBe(true);
+    expect(glowPlacementAtTriangle(batch.proxies[0], 0)).toBe("1");
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

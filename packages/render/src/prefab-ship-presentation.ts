@@ -1,3 +1,4 @@
+import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
@@ -223,7 +224,12 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
-    const glowBatches = createShipGlowOccluders(scene, view.root, glow);
+    const glowBatches = createShipGlowOccluders(
+      scene,
+      view.root,
+      glow,
+      shipBatchesEnabled(scene),
+    );
     cleanups.push(() => glowBatches.dispose());
     // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
     const rig = moldedLightRig(scene);
@@ -264,7 +270,7 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
       occluders.set(opaque);
-      glowBatches.set(opaque);
+      glowBatches.set(opaque, [...emissive]);
       // A previously hidden cohort can have been owned by the black-mask set.
       // Re-admit its emitters after those owners release their old memberships.
       for (const mesh of emissive) includeGlowMesh(mesh);

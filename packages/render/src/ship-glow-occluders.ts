@@ -1,3 +1,4 @@
+import { glowPalette } from "./ship-glow-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -155,7 +156,11 @@ export function createShipGlowOccluders(
   scene: Scene,
   root: TransformNode,
   layer: GlowLayer,
+  batchMask = false,
 ) {
+  const caps = scene.getEngine().getCaps();
+  let emitters = new Set<AbstractMesh>();
+  const palettes: ReturnType<typeof glowPalette>[] = [];
   let sources: AbstractMesh[] = [],
     proxies: Mesh[] = [],
     retained: AbstractMesh[] = [];
@@ -266,10 +271,18 @@ export function createShipGlowOccluders(
     )
       return false;
     const emission = mat as typeof mat & {
+      emissiveTexture?: unknown;
       emissiveColor?: Color3;
       emissiveIntensity?: number;
     };
-    if (
+    if (emitters.has(mesh)) {
+      if (
+        !mesh.metadata?.authoredStudy ||
+        emission.emissiveTexture ||
+        mesh.subMeshes.length !== 1
+      )
+        return false;
+    } else if (
       (emission.emissiveIntensity ?? 1) !== 0 &&
       emission.emissiveColor &&
       (emission.emissiveColor.r !== 0 ||
@@ -288,8 +301,12 @@ export function createShipGlowOccluders(
     geometryCallbacks.clear();
   }
   function clear() {
+    for (const palette of palettes) palette.dispose();
+    palettes.length = 0;
     for (const proxy of proxies) {
       layer.removeIncludedOnlyMesh(proxy);
+      if (proxy.metadata.glowPalette)
+        (proxy.material as StandardMaterial).emissiveTexture = null;
       proxy.dispose(false, false);
     }
     proxies = [];
@@ -350,7 +367,11 @@ export function createShipGlowOccluders(
       const key = JSON.stringify([
         source.metadata.role,
         source.metadata.deckId ?? null,
-        source.metadata.authoredStudy?.receiverRegion ?? null,
+        // Mask shading has no local light receivers. Main pass links are unchanged.
+        batchMask
+          ? null
+          : (source.metadata.authoredStudy?.receiverRegion ?? null),
+        emitters.has(source),
         source.renderingGroupId,
         source.sideOrientation,
         mat.backFaceCulling,
@@ -385,7 +406,14 @@ export function createShipGlowOccluders(
       data.positions = [];
       data.indices = [];
       const ranges: GlowPlacementRange[] = [];
+      const luminous = emitters.has(group[0]);
+      const uv: number[] = [];
+      let slot = 0;
       for (const source of group) {
+        if (luminous) {
+          const u = (slot++ + 0.5) / group.length;
+          for (let v = 0; v < source.getTotalVertices(); v++) uv.push(u, 0.5);
+        }
         const part = new VertexData();
         part.positions = Array.from(source.getVerticesData("position")!);
         part.indices = Array.from(source.getIndices()!);
@@ -419,7 +447,14 @@ export function createShipGlowOccluders(
         deckId: source.metadata.deckId,
         trianglePlacements: ranges,
       };
-      compactMask(data);
+      if (luminous) {
+        const palette = glowPalette(layer, group);
+        palettes.push(palette);
+        proxy.metadata.glowPalette = true;
+        black.emissiveTexture = palette.texture;
+        black.emissiveColor.set(1, 1, 1);
+        data.uvs = uv;
+      } else compactMask(data);
       data.applyToMesh(proxy);
       proxy.parent = root;
       proxy.material = black;
@@ -437,7 +472,8 @@ export function createShipGlowOccluders(
   function update() {
     // The mask is consumed only by this layer. Keep dirty state until it
     // wakes, including geometry updates that arrive while bloom is off.
-    if (disposed || !layer.isEnabled) return;
+    if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled()))
+      return;
     for (const source of sources) {
       const enabled =
         !source.isDisposed() && source.isEnabled() && source.isVisible;
@@ -494,11 +530,30 @@ export function createShipGlowOccluders(
   }
   const observer = scene.onBeforeRenderObservable.add(update);
   return {
-    set(meshes: readonly AbstractMesh[]) {
+    set(meshes: readonly AbstractMesh[], lights: readonly AbstractMesh[] = []) {
+      const nextLights = new Set(
+        batchMask && caps.textureFloat && lights.length <= caps.maxTextureSize
+          ? lights
+          : [],
+      );
+      const next = [...new Set([...meshes, ...nextLights])];
+      // A parked deck can become visible again without changing any source.
+      // Keep its buffers and observers while the root is temporarily hidden.
+      if (
+        batchMask &&
+        next.length === sources.length &&
+        next.every(
+          (m, i) => m === sources[i] && nextLights.has(m) === emitters.has(m),
+        )
+      ) {
+        update();
+        return;
+      }
+      emitters = nextLights;
       releaseGeometryCallbacks();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);
-      sources = [...new Set(meshes)];
+      sources = next;
       for (const source of sources) layer.addIncludedOnlyMesh(source as Mesh);
       states.clear();
       transforms.clear();
