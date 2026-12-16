@@ -709,8 +709,20 @@ export async function loadAuthoredStudy(
           const joint = /^(module|drive)\./.test(piece.id)
             ? original.name.split("~")[1]
             : undefined;
-          // The one-sided convex bow is a single window. Preserve independent
-          // sorting for two-sided glass, refraction and all other decals.
+          // The one-sided convex bow is a single window. The tiny inset lenses
+          // on straight plates are separated along a single opaque wall. Keep
+          // sorting independent across edges, loops, visibility and light groups.
+          const lens =
+            options.paintKit &&
+            piece.id === "hull.straight.c" &&
+            original.name === "glass_dark" &&
+            data.indices.length === 36 &&
+            !pooled.subSurface.isRefractionEnabled
+              ? /^(.*:edge\d+):\d+:[^:]+((?::loop\d+)?(?::(?:deck|flight))?)$/.exec(
+                  row.object,
+                )
+              : null;
+          const sortGroup = lens ? lens[1] + lens[2] : row.object;
           const bow =
             options.paintKit &&
             piece.id === "bow.glass" &&
@@ -720,7 +732,7 @@ export async function loadAuthoredStudy(
           const batchKey = joint
             ? canonical([compatibleKey, row.object, joint])
             : definition.alphaMode === "BLEND" && !bow
-              ? `${compatibleKey}:${row.object}:${part.sourceId}:${part.indexStart}`
+              ? `${compatibleKey}:${sortGroup}:${part.sourceId}:${part.indexStart}`
               : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {

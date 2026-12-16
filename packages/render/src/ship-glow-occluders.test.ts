@@ -11,7 +11,7 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { createGlowOccluders, setGlowOccludingActors } from "./glow-occluders";
 import {
@@ -541,6 +541,87 @@ test("rigid hatch masks follow their moving leaf without rebuilding or merging c
     expect(batch.proxies[0].getTotalIndices()).toBe(36);
     batch.dispose();
   } finally {
+    engine.dispose();
+  }
+});
+
+test("moving joint finishes share a live mask per mount without rebaking static hull geometry", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene),
+    batch = createShipGlowOccluders(scene, root, layer, true);
+  try {
+    const hull = CreateBox("deck", {}, scene);
+    hull.metadata = { role: "hull", partId: "deck" };
+    hull.parent = root;
+    hull.material = new PBRMaterial("deck", scene);
+    const joints = ["port", "starboard"].flatMap((object) =>
+      ["metal", "blue", "trim"].map((material) => {
+        const mesh = CreateBox(object + material, {}, scene);
+        mesh.parent = root;
+        mesh.material = new PBRMaterial(material, scene);
+        mesh.rotationQuaternion = Quaternion.Identity();
+        mesh.setPivotPoint(new Vector3(3, 2, -1));
+        mesh.metadata = {
+          role: "equipment",
+          orbitalJoint: "fan",
+          authoredStudy: {
+            materialKey: material,
+            placementRanges: [
+              {
+                object,
+                piece: "module.test",
+                role: "module",
+                material,
+                indexStart: 0,
+                indexCount: 36,
+              },
+            ],
+          },
+        };
+        return mesh;
+      }),
+    );
+    batch.set([hull, ...joints]);
+    const [deck, port, starboard] = batch.proxies;
+    expect(batch.proxies).toHaveLength(3);
+    expect(port.getTotalIndices()).toBe(108);
+    expect(glowPlacementAtTriangle(port, 25)).toBe("port");
+    for (let frame = 0; frame < 20; frame++) {
+      for (let i = 0; i < joints.length; i++) {
+        const part = joints[i];
+        part.position.z = frame * 0.02;
+        Quaternion.RotationAxisToRef(
+          Vector3.Up(),
+          frame * (i < 3 ? 0.04 : -0.03),
+          part.rotationQuaternion!,
+        );
+      }
+      batch.update();
+      expect(batch.proxies[0]).toBe(deck);
+      expect(batch.proxies[1]).toBe(port);
+      expect(batch.proxies[2]).toBe(starboard);
+      expect(
+        port
+          .computeWorldMatrix(true)
+          .equals(joints[2].computeWorldMatrix(true)),
+      ).toBe(true);
+      expect(
+        starboard
+          .computeWorldMatrix(true)
+          .equals(joints[5].computeWorldMatrix(true)),
+      ).toBe(true);
+    }
+    joints[1].position.y += 1;
+    batch.update();
+    expect(batch.retained).toEqual(joints.slice(0, 3));
+    expect(batch.proxies).toHaveLength(2);
+    batch.dispose();
+    expect(joints.every((m) => !m.isDisposed())).toBe(true);
+  } finally {
+    batch.dispose();
+    scene.dispose();
     engine.dispose();
   }
 });

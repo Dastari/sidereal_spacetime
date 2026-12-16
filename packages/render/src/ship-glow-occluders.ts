@@ -185,6 +185,28 @@ function compactMask(data: VertexData) {
   data.positions = positions.slice(0, used * 3);
 }
 
+// orbital-parts drives every finish of a mounted joint with the same pivot,
+// displacement and quaternion. Keep each mount independent and fall back to
+// the original surfaces if any finish ever moves independently.
+function sameJointPose(group: readonly Mesh[]) {
+  const first = group[0];
+  for (let i = 1; i < group.length; i++) {
+    const m = group[i];
+    if (
+      m.parent !== first.parent ||
+      !m.position.equals(first.position) ||
+      !m.scaling.equals(first.scaling) ||
+      !m.rotation.equals(first.rotation) ||
+      !m.getPivotMatrix().equals(first.getPivotMatrix()) ||
+      (m.rotationQuaternion !== first.rotationQuaternion &&
+        (!first.rotationQuaternion ||
+          !m.rotationQuaternion?.equals(first.rotationQuaternion)))
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Offscreen-only copies. Original surfaces, materials and picking stay untouched. */
 export function createShipGlowOccluders(
   scene: Scene,
@@ -201,6 +223,7 @@ export function createShipGlowOccluders(
   let dirty = true,
     disposed = false;
   const retainedSet = new Set<AbstractMesh>();
+  const rigidGroups: Mesh[][] = [];
   const geometryCallbacks = new Map<
     import("@babylonjs/core/Meshes/geometry").Geometry,
     {
@@ -212,6 +235,7 @@ export function createShipGlowOccluders(
     AbstractMesh,
     {
       enabled: boolean;
+      joint: unknown;
       eligible: boolean;
       material: unknown;
       geometry: unknown;
@@ -283,13 +307,15 @@ export function createShipGlowOccluders(
   ): mesh is Mesh {
     if (
       !(mesh instanceof Mesh) ||
-      // Procedural joints have no Babylon animation tracks. Their original
-      // meshes must follow the joint in the glow pass, never the static batch.
+      // Only a single authored placement can share a moving mask.
       (mesh.metadata?.authoredAccessDoor &&
         (!batchMask ||
           mesh.material?.clipPlane ||
           maskParent(mesh) === root)) ||
-      mesh.metadata?.orbitalJoint ||
+      (mesh.metadata?.orbitalJoint &&
+        (!batchMask ||
+          mesh.metadata?.authoredStudy?.placementRanges?.length !== 1 ||
+          mesh.material?.clipPlane)) ||
       mesh.material?.name === "rotor" ||
       !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||
@@ -357,11 +383,16 @@ export function createShipGlowOccluders(
     }
     proxies = [];
     batched.clear();
+    rigidGroups.length = 0;
   }
   function rememberTransforms() {
     transforms.clear();
     for (const source of sources)
-      if (batched.has(source) && !source.isDisposed())
+      if (
+        batched.has(source) &&
+        !source.isDisposed() &&
+        !source.metadata?.orbitalJoint
+      )
         for (
           let node: TransformNode | null = source;
           node && node !== maskParent(source);
@@ -394,6 +425,7 @@ export function createShipGlowOccluders(
       changed = changedValue(state.values, index, q?.w) || changed;
     }
     if (reparented) rememberTransforms();
+    for (const group of rigidGroups) if (!sameJointPose(group)) return true;
     return changed;
   }
   function rebuild() {
@@ -410,8 +442,15 @@ export function createShipGlowOccluders(
       }
       if (!source.isEnabled() || !source.isVisible) continue;
       const mat = source.material!;
+      const joint = source.metadata.orbitalJoint;
       const key = JSON.stringify([
-        maskParent(source).uniqueId,
+        joint
+          ? [
+              source.parent?.uniqueId,
+              source.metadata.authoredStudy.placementRanges[0].object,
+              joint,
+            ]
+          : maskParent(source).uniqueId,
         source.metadata.role,
         source.metadata.deckId ?? null,
         // Mask shading has no local light receivers. Main pass links are unchanged.
@@ -447,8 +486,24 @@ export function createShipGlowOccluders(
         geometryCallbacks.set(geometry, { previous, callback });
       }
     for (const [key, group] of groups) {
-      const parent = maskParent(group[0]);
-      const inverse = Matrix.Invert(parent.computeWorldMatrix(true));
+      const joint = group[0].metadata.orbitalJoint;
+      if (joint) {
+        if (group.length < 2 || !sameJointPose(group)) {
+          for (const source of group) {
+            retained.push(source);
+            retainedSet.add(source);
+            batched.delete(source);
+          }
+          continue;
+        }
+        rigidGroups.push(group);
+      }
+      // Sibling finishes already share joint-local space. Inherit the live
+      // transform from one finish, avoiding inverse drift and per-frame uploads.
+      const parent = joint ? group[0] : maskParent(group[0]);
+      const inverse = joint
+        ? undefined
+        : Matrix.Invert(parent.computeWorldMatrix(true));
       const data = new VertexData();
       data.positions = [];
       data.indices = [];
@@ -464,7 +519,8 @@ export function createShipGlowOccluders(
         const part = new VertexData();
         part.positions = Array.from(source.getVerticesData("position")!);
         part.indices = Array.from(source.getIndices()!);
-        part.transform(source.computeWorldMatrix(true).multiply(inverse));
+        if (inverse)
+          part.transform(source.computeWorldMatrix(true).multiply(inverse));
         const offset = data.positions.length / 3;
         const start = data.indices.length / 3;
         for (const range of placementRanges(source)!)
@@ -568,7 +624,8 @@ export function createShipGlowOccluders(
         !previous ||
         previous.eligible !== canMerge ||
         ((canMerge || previous.eligible) &&
-          (previous.material !== source.material ||
+          (previous.joint !== source.metadata?.orbitalJoint ||
+            previous.material !== source.material ||
             previous.geometry !== geometry ||
             previous.indices !== indices ||
             previous.role !== source.metadata?.role ||
@@ -589,6 +646,7 @@ export function createShipGlowOccluders(
         states.set(source, {
           enabled,
           eligible: canMerge,
+          joint: source.metadata?.orbitalJoint,
           material: source.material,
           geometry,
           indices,
