@@ -9,6 +9,8 @@ import {
   evaThrustFromKeys,
   evaBodiesForScene,
   exteriorButtonAction,
+  doorReadings,
+  exteriorHatches,
   exteriorLogicPresentation,
   publishedExteriorModels,
   evaHomeVisit,
@@ -546,4 +548,60 @@ it("uses real suit capacities, relative speed and prioritises rescue in the comp
     batteryKJ: { current: 62.5, max: 180 },
     propellantKg: { current: 0, max: 10 },
   });
+});
+
+it("labels only a visible exterior hatch in the player's reference frame, including foreign rotating ships", () => {
+  const target = { ...ship, shipId: "target", x: 109, heading: -1.1 };
+  const [x, y] = shipToWorld(target, lock.outside);
+  const descriptions = [
+    {
+      shipId: "target",
+      publishedExteriorAssetId: "prefab:" + wren.id,
+      appearanceRevision: BigInt(wren.revision),
+    },
+  ];
+  const row: ShipLogicRow = {
+    shipId: "target",
+    kind: "door",
+    deviceId: "door-outer",
+    open: false,
+    state: "locked",
+    light: "off",
+    pressedMicros: 0n,
+    endsMicros: 0n,
+  };
+  const input = {
+    body: body({ x, y }),
+    reference: ship,
+    motions: [target],
+    descriptions,
+    rows: [row],
+  };
+  const markers = exteriorHatches(input);
+  expect(markers).toHaveLength(1);
+  const marker = markers[0];
+  expect(marker.status).toBe("Locked");
+  const projected = shipToWorld(ship, [marker.x, marker.y]);
+  const world = shipToWorld(target, lock.hatch);
+  expect(projected[0]).toBeCloseTo(world[0]);
+  expect(projected[1]).toBeCloseTo(world[1]);
+  expect(Math.hypot(marker.nx, marker.ny)).toBeCloseTo(1);
+  expect(exteriorHatches({ ...input, body: undefined })).toEqual([]);
+  expect(exteriorHatches({ ...input, rows: [] })).toEqual([]);
+  expect(
+    exteriorHatches({ ...input, rows: [{ ...row, deviceId: "door-inner" }] }),
+  ).toEqual([]);
+  expect(exteriorHatches({ ...input, body: body({ x: x + 200, y }) })).toEqual(
+    [],
+  );
+  expect(
+    doorReadings([{ ...row, state: "closed" }], "target", logic).get(lock.id),
+  ).toBe("Closed · Unlocked");
+  expect(
+    doorReadings(
+      [{ ...row, open: true, state: "open", light: "field" }],
+      "target",
+      logic,
+    ).get(lock.id),
+  ).toBe("Open · Field active");
 });

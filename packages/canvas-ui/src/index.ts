@@ -1,4 +1,9 @@
 import {
+  drawHatchGuidance,
+  hatchRevision,
+  type HatchCue,
+} from "./hatch-guidance";
+import {
   drawReadout,
   drawServiceAction,
   drawNotice,
@@ -231,6 +236,7 @@ export type GameUIState = {
 export type GameUIActions = {
   sharedEntry?: SharedEntryActions;
   groundItems?: () => readonly GroundItemLabel[];
+  hatchGuidance?: () => readonly HatchCue[];
   graphics?: (patch: Partial<GraphicsSettings>) => void;
   graphicsReset?: () => void;
   antialiasing?: (patch: Partial<AntialiasingSettings>) => void;
@@ -525,14 +531,23 @@ export function createGameUI(
           minimumFractionDigits: precision,
           maximumFractionDigits: precision,
         });
-  ui.frameRevision = () =>
-    showGroundLabels &&
+  const showHatches = () =>
+    state.hasActor &&
+    state.connected &&
+    !state.interior &&
     !menu &&
-    state.interior &&
     !componentGallery.isOpen() &&
-    !actions.readService?.()
-      ? groundLootRevision(actions.groundItems?.() ?? [])
-      : "";
+    !actions.readService?.();
+  ui.frameRevision = () =>
+    showHatches()
+      ? hatchRevision(actions.hatchGuidance?.() ?? [])
+      : showGroundLabels &&
+          !menu &&
+          state.interior &&
+          !componentGallery.isOpen() &&
+          !actions.readService?.()
+        ? groundLootRevision(actions.groundItems?.() ?? [])
+        : "";
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -561,6 +576,7 @@ export function createGameUI(
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
+    if (showHatches()) drawHatchGuidance(ui, actions.hatchGuidance?.() ?? []);
     if (state.contextNotice) {
       const r = {
         x: Math.max(12, (w - 430) / 2),

@@ -1,3 +1,4 @@
+import { drawHatchGuidance } from "./hatch-guidance";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -814,6 +815,19 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Ship HUD") {
+        add(108, (r) => {
+          ui.panel(r);
+          drawHatchGuidance(
+            ui,
+            ["Locked", "Closed · Unlocked", "Open"].map((status, i) => ({
+              x: (r.x + ((i + 0.5) * r.w) / 3) * ui.scale,
+              y: (r.y + 14) * ui.scale,
+              dx: 0,
+              dy: 22,
+              status,
+            })),
+          );
+        });
         add(150, (r) => {
           drawHudStatus(ui, r, {
             name: "Wayfarer",

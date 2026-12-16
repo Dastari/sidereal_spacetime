@@ -11,6 +11,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import {
   EVA,
   pointVelocity,
+  shipToWorld,
   prefabEvaModel,
   rotate,
   worldToShip,
@@ -470,6 +471,104 @@ export function airlockNotice(
         ],
       };
   }
+}
+
+/** Readouts only. A door's lock does not decide a character's admission. */
+export function doorReadings(
+  rows: readonly ShipLogicRow[],
+  shipId: string | undefined,
+  model: ShipLogicModel | null,
+) {
+  const result = new Map<string, string>();
+  if (!shipId || !model) return result;
+  const devices = new Map(
+    rows.filter((r) => r.shipId === shipId).map((r) => [r.deviceId, r]),
+  );
+  for (const door of model.doors) {
+    const r = devices.get(door.deviceId);
+    const reading =
+      r?.kind !== "door"
+        ? "Unknown"
+        : r.open
+          ? r.light === "field"
+            ? "Open · Field active"
+            : "Open"
+          : r.state === "locked"
+            ? "Locked"
+            : r.state === "closed"
+              ? "Closed · Unlocked"
+              : "Unknown";
+    result.set(door.doorId, reading);
+  }
+  for (const chamber of model.chambers) {
+    const r = devices.get(chamber.controllerId);
+    if (
+      r?.kind !== "airlock-controller" ||
+      !["pressurising", "depressurising"].includes(r.state)
+    )
+      continue;
+    for (const side of ["inner", "outer"]) {
+      for (const wire of model.graph.wires.get(
+        chamber.controllerId + "." + side,
+      ) ?? []) {
+        const door = model.doors.find((d) => d.deviceId === wire.device);
+        if (door && devices.get(wire.device)?.kind === "door")
+          result.set(door.doorId, r.endsMicros ? "Cycling" : "Blocked");
+      }
+    }
+  }
+  return result;
+}
+
+/** Public hull anchors only. An EVA body may be in a different ship frame
+ * from its home. Never read an unoccupied ship's private deck document. */
+export function exteriorHatches(input: {
+  reference: ShipPose & { id: string };
+  body?: EvaBodyRow;
+  descriptions: Iterable<{
+    shipId: string;
+    publishedExteriorAssetId: string;
+    appearanceRevision: bigint;
+  }>;
+  motions: Iterable<ShipPose & { shipId: string }>;
+  rows: readonly ShipLogicRow[];
+}) {
+  const { body, reference, rows } = input;
+  const out: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    status: string;
+  }[] = [];
+  const visible = new Set(
+    rows.filter((r) => r.kind === "door").map((r) => r.shipId),
+  );
+  const motions = new Map(Array.from(input.motions, (m) => [m.shipId, m]));
+  for (const desc of input.descriptions) {
+    const id = desc.shipId;
+    if (!visible.has(id) || (!body && id !== reference.id)) continue;
+    const pose = id === reference.id ? reference : motions.get(id);
+    if (!pose) continue;
+    const model = publishedExteriorModels(
+      desc.publishedExteriorAssetId,
+      desc.appearanceRevision,
+    );
+    if (!model?.logic) continue;
+    const states = doorReadings(rows, id, model.logic);
+    for (const entry of model.eva.entries) {
+      if (!entry.airlock) continue;
+      const status = states.get(entry.id);
+      if (!status || status === "Unknown") continue;
+      const world = shipToWorld(pose, entry.hatch);
+      if (body && Math.hypot(world[0] - body.x, world[1] - body.y) > 45)
+        continue;
+      const [x, y] = worldToShip(reference, world);
+      const [nx, ny] = rotate(entry.normal, pose.heading - reference.heading);
+      out.push({ x, y, nx, ny, status });
+    }
+  }
+  return out;
 }
 
 /** Map accepted device IDs to geometry IDs. A mechanical opening alone never implies power. */

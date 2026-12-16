@@ -62,6 +62,8 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 export interface PrefabLiveState {
+  doorReadings?: ReadonlyMap<string, string>;
+  travel?: readonly { id: string; open: number }[];
   /** own_authored_flight_power_fittings rows of the actor's ship. */
   powerFittings?: readonly { sourceDeviceId: string; powered: boolean }[];
   /** Actuator throttles of the actor's ship by placed object id (`<shipId>:mount-<id>`). */
@@ -155,12 +157,25 @@ export function prefabObjectDetails(
     const edge = doc.edges.find((e) => e.id === object.sourceId);
     const mount = doc.mounts.find((m) => m.id === object.sourceId);
     const type = edge?.type ?? (mount ? "door.airlock" : "door.standard");
-    const sealed = !!mount || type === "door.airlock";
+    const exterior = !!mount;
+    const reading = live.doorReadings?.get(object.sourceId);
+    const travel = live.travel?.find((d) => d.id === object.sourceId)?.open;
+    const state =
+      reading ??
+      (exterior
+        ? "Unknown"
+        : travel === undefined
+          ? "Automatic"
+          : travel >= 1
+            ? "Open"
+            : travel <= 0
+              ? "Closed · Automatic"
+              : "Moving");
     return {
       placementId: selectedId,
       schematic: schematic(object),
       name: DOOR_NAMES[type] ?? "Door",
-      category: sealed ? "Exterior hatch" : "Interior door",
+      category: exterior ? "Exterior hatch" : "Interior door",
       stats: [
         { label: "Opening", value: "1.50 m clear" },
         ...(room(object.room)
@@ -168,13 +183,20 @@ export function prefabObjectDetails(
           : []),
         {
           label: "State",
-          value: sealed ? "Sealed" : "Open passage",
+          value: state,
         },
       ],
       distance,
-      status: sealed
-        ? "Hatch operation is not available on prefab ships yet"
-        : "Walk through",
+      status:
+        state === "Unknown"
+          ? "Awaiting door state"
+          : state === "Blocked"
+            ? "Clear the doorway"
+            : state === "Cycling"
+              ? "Wait for the airlock cycle"
+              : reading || exterior
+                ? "Controlled by ship logic"
+                : "Opens on approach",
       actions: [],
     };
   }

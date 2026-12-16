@@ -111,14 +111,30 @@ describe("prefab object details", () => {
       "owner",
     )!;
     expect(door.name).toBe("Sliding door");
-    expect(stat(door, "State")).toBe("Open passage");
+    expect(stat(door, "State")).toBe("Automatic");
     const hatch = prefabObjectDetails(
       PREFAB_OBJECT_PREFIX + "door:airlock",
       FED_WREN,
       catalog,
       "owner",
     )!;
-    expect(stat(hatch, "State")).toBe("Sealed");
+    expect(stat(hatch, "State")).toBe("Unknown");
+    for (const state of [
+      "Locked",
+      "Closed · Unlocked",
+      "Open · Field active",
+      "Cycling",
+      "Blocked",
+    ]) {
+      const detail = prefabObjectDetails(
+        PREFAB_OBJECT_PREFIX + "door:airlock",
+        FED_WREN,
+        catalog,
+        "passenger",
+        { doorReadings: new Map([["airlock", state]]) },
+      );
+      expect(stat(detail, "State")).toBe(state);
+    }
   });
 
   it("gives a passenger only what is visibly installed, and nothing without access", () => {

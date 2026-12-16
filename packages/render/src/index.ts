@@ -59,6 +59,7 @@ import {
 import { invalidatesTemporalHistory } from "./antialiasing-history";
 import type { AntialiasingSettings } from "./antialiasing-settings";
 import { configureShipGlass } from "./prefab-ship/ship-glass";
+import { configureShipBatches } from "./prefab-ship/ship-palette";
 import { configureStructuralDetail } from "./prefab-ship/structural-detail";
 import { maintainSceneTransmission } from "./transmission-lifecycle";
 import {
@@ -154,6 +155,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import {
   cameraAlpha,
+  dragOrbit,
   angleDelta,
   screenToDeck,
   RPG_BETA,
@@ -174,6 +176,13 @@ export type SceneState = {
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;
   groundItems?: readonly GroundItem[];
+  hatchAnchors?: readonly {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    status: string;
+  }[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
   combat?: {
     /** Keep equipment drawn while an aim sample expires or the pointer enters UI. */
@@ -415,6 +424,7 @@ async function buildWorld(
   const backendPreference = backend;
   const scene = new Scene(engine);
   configureShipGlass(scene, pageUrl?.searchParams);
+  configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   const pbrLights = createPbrLightBudget(scene, () =>
     drawMeshCandidates.receivers(),
@@ -1067,7 +1077,7 @@ async function buildWorld(
   const move = (e: PointerEvent) => {
     if (!drag || drag.id !== e.pointerId) return;
     if (focusedBodyId) observation.drag(e.clientX - drag.x, e.clientY - drag.y);
-    else orbit -= (e.clientX - drag.x) * 0.007;
+    else orbit = dragOrbit(orbit, e.clientX - drag.x);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const up = () => {
@@ -1436,15 +1446,18 @@ async function buildWorld(
       s = Math.sin(displayed.heading);
     // EVA: the top-down camera follows the body, not the ship centre.
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    // Ease the final camera offset only once. Multiplying by the cutaway
+    // blend pulls the view back to the ship centre during boarding.
     const actorBlend = evaCamera
       ? 1
-      : blend *
-        deckCameraActorWeight(
-          displayedZoom,
-          initialDeckZoom,
-          !!reviewDeck,
-          aspect,
-        );
+      : cameraInterior
+        ? deckCameraActorWeight(
+            displayedZoom,
+            initialDeckZoom,
+            !!reviewDeck,
+            aspect,
+          )
+        : 0;
     const targetLocalX =
       (constructionFrame?.centerX ?? 0) * (1 - actorBlend) +
       avatar.position.x * actorBlend;
@@ -2242,6 +2255,36 @@ async function buildWorld(
       remoteCrew: remoteCrew?.tiers(),
       evaCrew: evaCrew?.tiers(),
     }),
+    doorTravel: () => (vesselPresented ? prefabView?.doors() : undefined),
+    hatchGuidance() {
+      if (
+        !state.hatchAnchors?.length ||
+        focusedBodyId ||
+        state.dead ||
+        state.awaitingInterior ||
+        state.interior
+      )
+        return [];
+      const viewport = camera.viewport.toGlobal(
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
+      const matrix = Matrix.RotationY(displayed.heading);
+      const project = (x: number, y: number) =>
+        Vector3.Project(
+          new Vector3(x, 1.25, -y),
+          matrix,
+          scene.getTransformMatrix(),
+          viewport,
+        );
+      return state.hatchAnchors.flatMap(({ x, y, nx, ny, status }) => {
+        const p = project(x, y),
+          q = project(x + nx, y + ny);
+        if (p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y + q.x + q.y))
+          return [];
+        return [{ x: p.x, y: p.y, dx: q.x - p.x, dy: q.y - p.y, status }];
+      });
+    },
     groundItemLabels: () => groundItems.labels(),
     update(next: SceneState) {
       if (next.furnishings) updateFurnishings(next.furnishings);
