@@ -138,6 +138,7 @@ export function componentDirectory(
     result.push({
       id,
       group: "Mounts",
+      definition: m.component,
       name: d?.name || m.component || "Empty socket",
       status:
         live.join(" · ") || (m.component ? "No live reading" : "Unoccupied"),
@@ -162,6 +163,7 @@ export function componentDirectory(
     result.push({
       id: "logic:" + dev.id,
       group: "Logic",
+      buttonId: dev.kind === "button" ? dev.id : undefined,
       name: spec.name,
       status: row?.kind === dev.kind ? row.state : "No live reading",
       details: [
