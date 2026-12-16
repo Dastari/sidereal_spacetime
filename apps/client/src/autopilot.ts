@@ -1,3 +1,4 @@
+import { gameplayIntent } from "@sidereal/canvas-ui";
 import { CRUISE_SPEED_FACTOR, straightCruise } from "@sidereal/sim/ifcs";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 
@@ -121,5 +122,24 @@ export function createAutopilot() {
       if (stage === "Arrived") lease = undefined;
       return result;
     },
+  };
+}
+
+// Windows own the keyboard while open. Only leaving active gameplay or
+// taking over the controls interrupts an already engaged route.
+export function flightInput(
+  keys: Set<string>,
+  seated: boolean,
+  interior: boolean,
+  suspended: boolean,
+  windowOpen: boolean,
+) {
+  const blocked = suspended || windowOpen;
+  if (blocked) keys.clear();
+  const intent = gameplayIntent(keys, seated, interior, blocked);
+  return {
+    blocked,
+    intent,
+    interrupt: suspended || !!intent.turn || !!intent.throttle,
   };
 }

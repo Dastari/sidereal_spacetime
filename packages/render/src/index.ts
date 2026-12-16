@@ -1,3 +1,4 @@
+import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
@@ -172,6 +173,7 @@ import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
+  flightStamp?: FlightStamp;
   shipSystems?: import("./prefab-ship/orbital-systems").ShipSystems;
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;
@@ -995,6 +997,7 @@ async function buildWorld(
     inspect: false,
     grid: false,
   };
+  const flightMotion = createFlightMotion();
   const displayed: Pick<
     SceneState,
     "heading" | "x" | "y" | "localX" | "localY"
@@ -1214,7 +1217,12 @@ async function buildWorld(
       initialized = true;
     }
     // All ship, actor and camera transforms share this render-only time line.
-    displayed.heading += angleDelta(displayed.heading, state.heading) * motion;
+    if (!flightMotion.sample(displayed, performance.now())) {
+      displayed.heading +=
+        angleDelta(displayed.heading, state.heading) * motion;
+      displayed.x += (state.x - displayed.x) * motion;
+      displayed.y += (state.y - displayed.y) * motion;
+    }
     const beforeX = displayed.localX,
       beforeY = displayed.localY;
     advanceDeckMotion(
@@ -1228,8 +1236,6 @@ async function buildWorld(
         !state.dead &&
         !state.constructionTraversal,
     );
-    displayed.x += (state.x - displayed.x) * motion;
-    displayed.y += (state.y - displayed.y) * motion;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     displayedZoom = state.reducedMotion
       ? zoom
@@ -1551,7 +1557,7 @@ async function buildWorld(
       vx: state.vx ?? 0,
       vy: state.vy ?? 0,
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
-      dustParallax: !state.interior && !focusedBodyId,
+      dustParallax: !focusedBodyId && (!state.interior || !!state.flightStamp),
       aspect,
       dt,
       enabled: !state.grid,
@@ -2311,6 +2317,7 @@ async function buildWorld(
         camera.beta = next.interior ? RPG_BETA : next.inspect ? 0.6 : 0.015;
         options.onLoadStage?.("finishing");
       }
+      flightMotion.receive(next.flightStamp, next, temporalNow);
       state = next;
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,

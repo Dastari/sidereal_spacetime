@@ -12,7 +12,12 @@ import {
   solveFlight,
   straightCruise,
 } from "@sidereal/sim/ifcs";
-import { createAutopilot, cruiseSpeed, guidance } from "./autopilot";
+import {
+  flightInput,
+  createAutopilot,
+  cruiseSpeed,
+  guidance,
+} from "./autopilot";
 
 const ship = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
 it("wraps headings, finishes at rest and requests no boost in a drift", () => {
@@ -109,4 +114,23 @@ it("eases down through cruise without dropping the speed modifier at every braki
     expect(a.requestedSpeed).toBeGreaterThan(30);
     expect(a.requestedSpeed).toBeLessThan(44);
   }
+});
+it("keeps guidance through modal windows, clears held keys and yields on fresh manual input or suspension", () => {
+  const pilot = createAutopilot();
+  pilot.set("wren", { x: 0, y: 10000 });
+  pilot.toggle("wren", "helm");
+  const keys = new Set(["KeyD"]);
+  function step(open: boolean, suspended = false) {
+    const { interrupt } = flightInput(keys, true, false, suspended, open);
+    return pilot.step("wren", "helm", ship, 5, interrupt);
+  }
+  expect(step(true)?.throttle).toBeGreaterThan(0);
+  expect(keys.size).toBe(0);
+  expect(step(false)?.throttle).toBeGreaterThan(0);
+  keys.add("KeyA");
+  expect(step(false)).toBeUndefined();
+  expect(pilot.active).toBe(false);
+  pilot.toggle("wren", "helm");
+  expect(step(true, true)).toBeUndefined();
+  expect(pilot.active).toBe(false);
 });

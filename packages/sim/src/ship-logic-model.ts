@@ -201,7 +201,7 @@ export function inDoorway(
  * nearest first. `side` restricts to panels pressed from aboard (interior) or from space.
  */
 export function reachablePanel(
-  model: Pick<ShipLogicModel, "panels">,
+  model: Pick<ShipLogicModel, "panels"> & Partial<ShipLogicModel>,
   p: readonly [number, number],
   side: "interior" | "exterior",
 ): LogicPanel | undefined {
@@ -215,5 +215,43 @@ export function reachablePanel(
     const d = Math.hypot(p[0] - panel.front[0], p[1] - panel.front[1]);
     if (d <= LOGIC_PANEL_REACH_M && (!best || d < best.d)) best = { d, panel };
   }
-  return best?.panel;
+  if (
+    best ||
+    side !== "interior" ||
+    !model.graph ||
+    !model.chambers ||
+    !model.doors
+  )
+    return best?.panel;
+  // The inside hatch control duplicates the adjacent cycle panel. Limit
+  // it to the actual chamber and aperture of the very same controller.
+  for (const chamber of model.chambers) {
+    if (!inChamber(chamber, p)) continue;
+    const id = model.graph.wires.get(chamber.controllerId + ".outer")?.[0]
+      ?.device;
+    const hatch = model.doors.find((d) => d.exterior && d.deviceId === id);
+    if (!hatch || !inDoorway(hatch, p)) continue;
+    const depth =
+      (hatch.center[0] - p[0]) * hatch.normal[0] +
+      (hatch.center[1] - p[1]) * hatch.normal[1];
+    if (depth <= 0) continue;
+    for (const panel of model.panels) {
+      if (
+        panel.side !== "interior" ||
+        panel.room !== chamber.room ||
+        panel.wall !== "hull"
+      )
+        continue;
+      const targets = model.graph.wires.get(panel.deviceId + ".pressed");
+      if (
+        targets?.length !== 1 ||
+        targets[0].device !== chamber.controllerId ||
+        targets[0].port !== "cycle"
+      )
+        continue;
+      if (Math.hypot(panel.front[0] - p[0], panel.front[1] - p[1]) <= 2.4)
+        return panel;
+    }
+  }
+  return undefined;
 }

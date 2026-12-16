@@ -35,7 +35,24 @@ export async function createFederationFleetAccessDoors(
     throw Error("Unregistered fleet access document");
   const specs = prefabDoorSpecs(doc, catalog);
   const airlocks = new Set(specs.filter((s) => s.airlock).map((s) => s.id));
-  const placements = accessDoorPlacements(specs);
+  // The native personnel leaf extends 0.395 m inboard from its
+  // authored origin. Seat that face on the simulated hull boundary,
+  // keeping its jamb, membrane and outside view on the same transform.
+  const placements = accessDoorPlacements(specs).map((p) => {
+    if (
+      isFederationFleet(doc) ||
+      p.variant !== "personnel" ||
+      !airlocks.has(p.id)
+    )
+      return p;
+    return {
+      ...p,
+      center: [
+        p.center[0] + p.normal[0] * 0.395,
+        p.center[1] + p.normal[1] * 0.395,
+      ] as const,
+    };
+  });
   const inboardFinish = !options.exteriorOnly && !isFederationFleet(doc);
   const authored = await loadAuthoredAccessDoors(scene, root, placements, {
     pack: WAYFARER_ACCESS_DOORS,

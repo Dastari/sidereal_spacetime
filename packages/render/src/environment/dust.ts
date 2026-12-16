@@ -79,12 +79,12 @@ export function dustDepthLayers(
     z: right.x * forward.y,
   };
   const level = Math.max(8, 2 ** Math.floor(Math.log2(-delta.y)));
-  const heightStep = level / 4;
-  const nearHeight =
-    Math.floor((camera.y - level * 0.18) / heightStep) * heightStep;
+  // Keep the volumes fixed to the ship plane as the camera orbits. Each
+  // cell picks a depth inside its volume, independently of the other two.
+  const thickness = [0.36, 1.24, 3.15];
   const tangent = Math.tan(fov / 2);
-  return [0, 0.6, 1.8].map((depth, index) => {
-    const height = nearHeight - depth * level;
+  return [0.64, -1.1, -4.1].map((depth, index) => {
+    const height = depth * level;
     const depthDistance = (height - camera.y) / forward.y;
     const center = {
       x: camera.x + forward.x * depthDistance,
@@ -109,7 +109,7 @@ export function dustDepthLayers(
       depthDistance,
       halfX: halfX * 1.1,
       halfZ: halfZ * 1.1,
-      thickness: level * 0.035,
+      thickness: level * thickness[index],
       // Nearby flight strata magnify grains; keep them small in top-down view.
       // The separate angled/deck background field retains its existing size.
       sizeScale: [1.35, 1, 0.75][index] * 0.42,
@@ -135,6 +135,7 @@ export function dustCell(
   spacing: number,
   columns = DUST_SIDE,
   rows = DUST_SIDE,
+  volume = 0,
 ) {
   const offsetX = (index % columns) - Math.floor(columns / 2);
   const offsetY = Math.floor(index / columns) - Math.floor(rows / 2);
@@ -144,13 +145,15 @@ export function dustCell(
     cellY = centerY + offsetY;
   return {
     x:
-      (offsetX + cellHash(cellX, cellY, 1)) * spacing -
+      (offsetX + cellHash(cellX, cellY, 1 + volume * 7)) * spacing -
       (originX - centerX * spacing),
     y:
-      (offsetY + cellHash(cellX, cellY, 2)) * spacing -
+      (offsetY + cellHash(cellX, cellY, 2 + volume * 7)) * spacing -
       (originY - centerY * spacing),
-    height: -12 - cellHash(cellX, cellY, 3) * 42,
-    size: ((0.07 + cellHash(cellX, cellY, 4) * 0.08) * spacing * 2.4) / 8,
-    lengthVariation: 0.75 + cellHash(cellX, cellY, 5) * 0.4,
+    height: -12 - cellHash(cellX, cellY, 3 + volume * 7) * 42,
+    size:
+      ((0.07 + cellHash(cellX, cellY, 4 + volume * 7) * 0.08) * spacing * 2.4) /
+      8,
+    lengthVariation: 0.75 + cellHash(cellX, cellY, 5 + volume * 7) * 0.4,
   };
 }
