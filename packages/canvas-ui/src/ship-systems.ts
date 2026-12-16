@@ -6,7 +6,19 @@ export type CanvasServiceView = {
   draw: (ui: CanvasUI) => void;
   scroll: (delta: number, x?: number, y?: number) => boolean;
 };
+export type ComponentDirectory = readonly {
+  id: string;
+  group: "Mounts" | "Logic" | "Cargo";
+  name: string;
+  status: string;
+  details: readonly string[];
+  links: readonly string[];
+  ports: readonly string[];
+}[];
 export type ShipSystemsState = {
+  directory?: ComponentDirectory;
+  directoryKey?: string;
+  power?: string;
   ready: boolean;
   name: string;
   status: string;
@@ -33,6 +45,10 @@ export function createShipSystemsWindow(
 ): CanvasServiceView {
   const stack = new WindowStack();
   let content: Rect | undefined;
+  let group: ComponentDirectory[number]["group"] | undefined;
+  let selected = "";
+  let key: string | undefined;
+  const pageSize = 5;
   return {
     scroll(delta, x, y) {
       const window = stack.windows[0];
@@ -65,10 +81,128 @@ export function createShipSystemsWindow(
         actions.close,
       );
       content = { x: r.x + 12, y: r.y + 55, w: r.w - 24, h: r.h - 66 };
+      if (key !== state.directoryKey || !state.ready) {
+        group = undefined;
+        key = state.directoryKey;
+        selected = "";
+        window.scroll = 0;
+      }
       let y = content.y - window.scroll;
       ui.scrollRegion(content, () => {
         ui.text(state.name, content!.x, y, 17, palette.text, content!.w);
         y += 28;
+        const { x, w } = content!;
+        const directory = state.directory;
+        if (directory?.length && state.ready) {
+          const tabs = ["Overview", "Mounts", "Logic", "Cargo"] as const;
+          const width = (w - 15) / 4;
+          tabs.forEach((tab, i) => {
+            const target = tab === "Overview" ? undefined : tab;
+            ui.button(
+              "systems-tab-" + tab,
+              tab,
+              { x: x + i * (width + 5), y, w: width, h: 34 },
+              () => {
+                group = target;
+                selected = "";
+                window.scroll = 0;
+              },
+              { selected: group === target },
+            );
+          });
+          y += 48;
+          if (group) {
+            const rows = directory.filter((d) => d.group === group);
+            const index = Math.max(
+              0,
+              rows.findIndex((d) => d.id === selected),
+            );
+            const start = Math.floor(index / pageSize) * pageSize;
+            const end = Math.min(rows.length, start + pageSize);
+            function line(label: string, color = palette.text, size = 14) {
+              ui.text(label, x, y, size, color, w);
+              y += size + 8;
+            }
+            line(state.power ?? "Grid reading unavailable", palette.muted);
+            if (!rows.length) {
+              line(
+                "No " + group.toLowerCase() + " entries reported.",
+                palette.muted,
+              );
+              return;
+            }
+            const current = rows[index];
+            selected = current.id;
+            const choose = (i: number) => {
+              selected = rows[i].id;
+              window.scroll = 0;
+            };
+            ui.button(
+              "systems-prev",
+              "Prev",
+              { x, y, w: 72, h: 30 },
+              () => choose(start - pageSize),
+              { disabled: start === 0 },
+            );
+            ui.text(
+              start + 1 + "–" + end + " of " + rows.length,
+              x + 86,
+              y + 7,
+              14,
+              palette.muted,
+              w - 172,
+            );
+            ui.button(
+              "systems-next",
+              "Next",
+              { x: x + w - 72, y, w: 72, h: 30 },
+              () => choose(end),
+              { disabled: end === rows.length },
+            );
+            y += 38;
+            rows.slice(start, end).forEach((row, i) => {
+              ui.button(
+                "systems-entry-" + row.id,
+                start +
+                  i +
+                  1 +
+                  "   " +
+                  row.name +
+                  (row.group === "Cargo"
+                    ? ""
+                    : "  ·  " + row.id.slice(row.id.indexOf(":") + 1)),
+                { x, y, w, h: 32 },
+                () => choose(start + i),
+                { selected: row.id === selected },
+              );
+              y += 37;
+            });
+            y += 7;
+            line(current.name, palette.text, 17);
+            line(current.id, palette.muted, 13);
+            line(current.status, palette.gold);
+            for (const detail of current.details) line(detail);
+            if (group !== "Cargo") {
+              y += 6;
+              line("Connections · " + current.links.length, palette.blue);
+              if (!current.links.length)
+                line("No explicit links reported", palette.muted);
+              for (const link of current.links)
+                line(
+                  link,
+                  link.startsWith("Severed") ? palette.red : palette.text,
+                  13,
+                );
+              if (current.ports.length) {
+                y += 6;
+                line("Declared ports", palette.blue);
+                for (const port of current.ports) line(port, palette.muted, 13);
+              }
+            }
+            line("Inspection only", palette.muted, 13);
+            return;
+          }
+        }
         ui.button(
           "systems-design-open",
           "Open planning deck",
