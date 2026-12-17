@@ -1,3 +1,4 @@
+import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { drawChartGrid } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { drawObjectActions } from "./object-details";
@@ -178,6 +179,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
+  let unlimited = false;
   let telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
@@ -932,6 +934,33 @@ export function createComponentGallery(
             },
           });
         });
+        add(rearmHeight(cellWidth), (r) =>
+          drawShipRearm(
+            ui,
+            r,
+            {
+              shipId: "sample",
+              bank: weaponGroup,
+              left: weaponGroup === "guns" ? 250 : 4,
+              spares: weaponGroup === "guns" ? 120 : 2,
+              stationId: "depot",
+              stationName: "Range depot",
+              credits: 800n,
+              price: 240,
+              canTest: true,
+              unlimited,
+            },
+            (intent) => {
+              if (intent.source === "test") unlimited = intent.enabled;
+              else
+                message =
+                  intent.source === "cargo"
+                    ? "Sample reload from storage."
+                    : "Sample purchase for 240 cr.";
+              change();
+            },
+          ),
+        );
         add(87, (r) =>
           drawShipActions(
             ui,

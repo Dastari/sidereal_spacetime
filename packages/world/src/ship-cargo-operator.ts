@@ -45,7 +45,11 @@ import {
   type ContainerSlotPolicy,
   type HandheldDisplayFixtureKind,
 } from "@sidereal/sim/inventory-slot-policy";
-import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  HANDHELD_DEFINITIONS,
+  type InventoryDefinition,
+} from "@sidereal/content/inventory";
+import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import {
   archiveJson,
   priorOperation,
@@ -61,6 +65,10 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 /** Grid of an operator-bound socket container (same bounds as the lab supply crates). */
 export const STOCKED_CARGO_GRID = { width: 14, height: 14, maxMassKg: 500 };
 export const STOCKED_CARGO_DEFINITION_REVISION = "prefab-socket-cargo-v1";
+// A new medium hold can be fitted for four missile crates (1,440 kg) or two heavy
+// torpedoes. Existing bindings, wall lockers and ordinary stock keep their own limits.
+const SHIP_AMMO_HOLD_KG = 1500;
+const SHIP_AMMO_IDS = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
 const MAX_STOCK_ITEMS = 64;
 /** Prefab walking datum: native floor top above the deck elevation (see prefab-ship-authority). */
 const PREFAB_STANDING_OFFSET_M = 6 / 32;
@@ -260,12 +268,16 @@ function planSocketStock(
     if (!found) fail("Storage socket has no qualified standing approach");
     accessPoint = [found[0], found[1], z];
   }
+  const ammoHold =
+    socket.designId === "cargo.standard.medium" &&
+    definitionIds.length > 0 &&
+    definitionIds.every((id) => SHIP_AMMO_IDS.has(id));
   const width = root?.width ?? slottedTarget?.width ?? STOCKED_CARGO_GRID.width,
     height = root?.height ?? slottedTarget?.height ?? STOCKED_CARGO_GRID.height,
     maxMassKg =
       root?.maxMassKg ??
       slottedTarget?.maxMassKg ??
-      STOCKED_CARGO_GRID.maxMassKg;
+      (ammoHold ? SHIP_AMMO_HOLD_KG : STOCKED_CARGO_GRID.maxMassKg);
 
   // Existing contents: footprints of top-level items, totals for budgets and mass.
   const members = root
@@ -287,9 +299,21 @@ function planSocketStock(
       fail("A suit display requires an empty storage socket");
     validateContainerSlotPolicy(slottedTarget.policy, root);
   }
-  const newDefinitions = definitionIds.map((id) => defs.preview(id));
+  // Each requested ID is one unit. Pack new rounds by type, without changing
+  // existing stacks, and charge one footprint and one UUID per resulting crate.
+  const newDefinitions: (InventoryDefinition & { quantity: number })[] = [];
+  for (const id of definitionIds) {
+    const stack =
+      !activePolicy && SHIP_AMMO_IDS.has(id)
+        ? newDefinitions.find(
+            (d) => d.id === id && d.quantity < (d.maxStack ?? 1),
+          )
+        : undefined;
+    if (stack) stack.quantity++;
+    else newDefinitions.push({ ...defs.preview(id), quantity: 1 });
+  }
   const newStorage = newDefinitions.filter((d) => d.storage).length;
-  if (existing.length + definitionIds.length > SCOPED_INVENTORY_LIMITS.items)
+  if (existing.length + newDefinitions.length > SCOPED_INVENTORY_LIMITS.items)
     fail("Container item budget exceeded");
   if (nestedContainers + newStorage > SCOPED_INVENTORY_LIMITS.containers)
     fail("Container budget exceeded");
@@ -297,7 +321,7 @@ function planSocketStock(
     existing.reduce(
       (sum, i) => sum + defs.item(i).massKg * (i.quantity ?? 1),
       0,
-    ) + newDefinitions.reduce((sum, d) => sum + d.massKg, 0);
+    ) + newDefinitions.reduce((sum, d) => sum + d.massKg * d.quantity, 0);
   if (massKg > maxMassKg + 1e-8) fail("Container mass limit exceeded");
 
   let items: {
@@ -305,6 +329,7 @@ function planSocketStock(
     x: number;
     y: number;
     rotated: boolean;
+    quantity: number;
     slotId?: string;
     id?: string;
   }[];
@@ -326,6 +351,7 @@ function planSocketStock(
       x: p.x,
       y: p.y,
       rotated: p.rotated,
+      quantity: 1,
       slotId: p.slotId,
     }));
   } else {
@@ -361,6 +387,7 @@ function planSocketStock(
     }
     items = ordered.map((d, i) => ({
       definitionId: d.id,
+      quantity: d.quantity,
       x: placements[i].x,
       y: placements[i].y,
       rotated: false,
@@ -474,7 +501,7 @@ function commitSocketStock(
       x: item.x,
       y: item.y,
       rotated: item.rotated,
-      quantity: 1,
+      quantity: item.quantity,
     });
     commitPin(ctx, defs, id);
     ctx.db.inventoryItemMembership.insert({
@@ -610,6 +637,7 @@ export function stockShipCargo(ctx: Context, args: StockShipCargoArgs) {
     createdContainer: !plan.root,
     accessPointM: plan.accessPoint,
     massKg: plan.massKg,
+    maxMassKg: plan.maxMassKg,
     items: plan.items,
   };
   if (args.dryRun) {

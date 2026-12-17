@@ -253,13 +253,13 @@ function createGameUIFixture(
       stopImmediatePropagation() {},
     });
 
-  const emitKey = (key: string, code: string) =>
+  const emitKey = (key: string, code: string, ctrlKey = false) =>
     windowHandlers.get("keydown")?.({
       key,
       code,
       repeat: false,
       shiftKey: false,
-      ctrlKey: false,
+      ctrlKey,
       metaKey: false,
       altKey: false,
       target: canvas,
@@ -715,6 +715,93 @@ test("live helm aim changes repaint immediately without redrawing for every turr
     aim = "Out of arc";
     f.renderFrame(10);
     expect(f.textureUpdateSpy).toHaveBeenCalledTimes(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("helm reload and station purchase respect focus, the displayed quote and seat changes", () => {
+  const rearmShip = vi.fn();
+  const actions = makeActions({ rearmShip });
+  const offer = {
+    shipId: "wren",
+    bank: "missiles" as const,
+    left: 0,
+    spares: 3,
+    price: 400,
+    stationId: "depot",
+    stationName: "Berth depot",
+    credits: 500n,
+    unlimited: false,
+    canTest: true,
+  };
+  const shipHud: NonNullable<GameUIState["shipHud"]> = {
+    flight: "Powered",
+    cruiseAvailable: true,
+    cruiseActive: false,
+    weapons: {
+      selected: "missiles",
+      guns: { count: 2 },
+      missiles: { count: 1 },
+    },
+    rearm: offer,
+  };
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud,
+  });
+  const f = createGameUIFixture(state, actions);
+  // Buy button in the 1280 × 720 canvas, next to Reload.
+  const buy = (event: string) => f.emitPointer(event, 830, 587);
+  try {
+    f.renderFrame();
+    f.emitKey("r", "KeyR", true);
+    expect(rearmShip).not.toHaveBeenCalled();
+    f.emitKey("r", "KeyR");
+    expect(rearmShip).toHaveBeenCalledExactlyOnceWith({
+      source: "cargo",
+      shipId: "wren",
+      bank: "missiles",
+      stationId: "",
+      expectedPrice: 0,
+    });
+    buy("pointerdown");
+    expect(f.game.pointerBlocked()).toBe(true);
+    f.game.update({
+      ...state,
+      shipHud: { ...shipHud, rearm: { ...offer, price: 450 } },
+    });
+    f.renderFrame();
+    buy("pointerup");
+    expect(rearmShip).toHaveBeenCalledTimes(1);
+    buy("pointerdown");
+    buy("pointerup");
+    expect(rearmShip).toHaveBeenLastCalledWith({
+      source: "station",
+      shipId: "wren",
+      bank: "missiles",
+      stationId: "depot",
+      expectedPrice: 450,
+    });
+    f.emitPointer("pointerdown", 960, 587);
+    f.emitPointer("pointerup", 960, 587);
+    expect(rearmShip).toHaveBeenLastCalledWith({
+      source: "test",
+      shipId: "wren",
+      enabled: true,
+    });
+    f.emitKey("i", "KeyI");
+    f.renderFrame();
+    f.emitKey("r", "KeyR");
+    f.emitKey("i", "KeyI");
+    f.renderFrame();
+    buy("pointerdown");
+    f.game.update({ ...state, seated: false });
+    buy("pointerup");
+    f.emitKey("r", "KeyR");
+    expect(rearmShip).toHaveBeenCalledTimes(3);
   } finally {
     f.dispose();
   }

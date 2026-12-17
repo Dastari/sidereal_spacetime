@@ -205,6 +205,17 @@ import {
   shipDefenseProjection,
   shipMountActivationProjection,
 } from "./ship-mount-activation-tables";
+import {
+  shipAmmoSpent,
+  shipAmmoTest,
+  rearmProjection,
+  rearmStationProjection,
+} from "./ship-rearm-tables";
+import * as rearm from "./ship-rearm";
+import {
+  ownShipManifest as readShipManifest,
+  shipManifestProjection,
+} from "./ship-manifest";
 import * as shipMountActivations from "./ship-mount-activation";
 import {
   shipServiceRoute,
@@ -592,6 +603,8 @@ const db = schema({
   shipMountReceipt,
   shipMountActivation,
   shipMountTrace,
+  shipAmmoSpent,
+  shipAmmoTest,
   shipReserve,
   shipDefense,
   shipServiceRoute,
@@ -1744,6 +1757,49 @@ export const ownShipDefense = db.view(
   { name: "own_ship_defense", public: true },
   t.array(shipDefenseProjection),
   auth.gameView(shipMountActivations.ownShipDefense),
+);
+export const ownShipManifest = db.view(
+  { name: "own_ship_manifest", public: true },
+  t.array(shipManifestProjection),
+  auth.gameView(readShipManifest),
+);
+export const ownShipRearm = db.view(
+  { name: "own_ship_rearm", public: true },
+  t.array(rearmProjection),
+  auth.gameView(rearm.ownShipRearm),
+);
+export const ownRearmStation = db.view(
+  { name: "own_rearm_station", public: true },
+  t.array(rearmStationProjection),
+  auth.gameView(rearm.ownRearmStation),
+);
+export const rearmShip = db.reducer(
+  {
+    shipId: t.string(),
+    bank: t.string(),
+    source: t.string(),
+    stationId: t.string(),
+    expectedPrice: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(rearm.rearmShip), true),
+);
+export const setShipAmmoTest = db.reducer(
+  {
+    shipId: t.string(),
+    enabled: t.bool(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(rearm.setShipAmmoTest), true),
+);
+export const operatorSetShipAmmoTestAccess = db.reducer(
+  {
+    characterId: t.string(),
+    shipId: t.string(),
+    allowed: t.bool(),
+    operationId: t.string(),
+  },
+  rearm.setShipAmmoTestAccess,
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },

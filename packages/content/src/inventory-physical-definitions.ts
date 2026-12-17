@@ -4,6 +4,22 @@ import type { FlightPhysicalDefinition } from "@sidereal/sim/flight-definition";
  * retune installed flight mass. Roots supply quantities and actual positions. */
 export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[] =
   [
+    ...Object.entries({
+      "ship-ammo-pd-20mm": 0.12,
+      "ship-ammo-ac-30mm": 0.4,
+      "ship-ammo-flak-40mm": 1.2,
+      "ship-ammo-cannon-60mm": 2.5,
+      "ship-ammo-rail-slug": 6,
+      "ship-ammo-missile-std": 45,
+      "ship-ammo-torpedo-hvy": 600,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
     {
       id: "inventory:compact-pistol",
       revision: 1,

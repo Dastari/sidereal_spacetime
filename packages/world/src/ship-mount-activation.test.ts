@@ -1,3 +1,9 @@
+import {
+  ownShipRearm,
+  ownRearmStation,
+  rearmShip,
+  setShipAmmoTest,
+} from "./ship-rearm";
 import { expect, test, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -114,6 +120,8 @@ function fixture(
     db: {
       shipDefense: rows("shipId"),
       shipReserve: rows("key"),
+      shipAmmoTest: rows("shipId"),
+      shipAmmoSpent: rows("key"),
       shipMountTrace: rows("key"),
       inputControl: {
         characterId: { find: () => ({ connectionId: "socket" }) },
@@ -539,3 +547,165 @@ test.each([
     expect(ctx.db.shipReserve.key.find("wren/mag").spentGrams).toBe(spentGrams);
   },
 );
+
+function serviceFixture() {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  const db = f.ctx.db;
+  const owner = { isEqual: (id: unknown) => id === f.actor.owner };
+  db.ship = { id: { find: () => ({ owner }) } };
+  db.shipAmmoSpent.by_slot = {
+    filter: (slot: string) =>
+      [...db.shipAmmoSpent.values.values()].filter((r: any) => r.slot === slot),
+  };
+  db.stationCommerceReceipt = rows("id");
+  db.stationCommerceReceipt.by_actor = {
+    filter: () => db.stationCommerceReceipt.values.values(),
+  };
+  db.characterWallet = rows("characterId");
+  db.characterWallet.insert({
+    characterId: f.actor.id,
+    owner,
+    revision: 1n,
+    credits: 1000n,
+  });
+  db.stores = new Map<string, number>([
+    ["ship-ammo-missile-std", 3],
+    ["ship-ammo-rail-slug", 9],
+  ]);
+  const motion = { x: 80, y: 0, vx: 0, vy: 0, systemId: "test-system" };
+  const hosted = {
+    stationId: "host",
+    name: "Market",
+    dockingRadiusM: 80,
+    x: 0,
+    y: 0,
+    lifecycle: "active",
+  };
+  db.shipWorldMotion = { shipId: { find: () => motion } };
+  db.stationInstance = { by_system: { filter: () => [hosted] } };
+  const reload = {
+    shipId,
+    source: "cargo",
+    bank: "missiles",
+    stationId: "",
+    expectedPrice: 0,
+    operationId: "reload-ship",
+  };
+  const shot = { ...cmd, mountId: "missiles", localHeading: 0.02 };
+  return { ...f, db, motion, hosted, reload, shot };
+}
+
+test("missile reload consumes only matching units up to capacity and keeps fractional salvos", () => {
+  const { ctx, db, reload, shot, advance } = serviceFixture();
+  fireShipMountAt(ctx, shot);
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilesLeft: 1,
+    missileSpares: 3,
+    missilePrice: 400,
+  });
+  rearmShip(ctx, reload);
+  rearmShip(ctx, reload);
+  expect(db.shipReserve.key.find("wren/ammo").spentGrams).toBe(225000n);
+  expect(db.stores.get("ship-ammo-rail-slug")).toBe(9);
+  expect(() => rearmShip(ctx, { ...reload, operationId: "empty" })).toThrow(
+    /compatible/,
+  );
+  db.stores.set("ship-ammo-missile-std", 12);
+  rearmShip(ctx, { ...reload, operationId: "partial" });
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilesLeft: 2,
+    missileSpares: 7,
+    missilePrice: 0,
+  });
+  expect(() => rearmShip(ctx, { ...reload, operationId: "full" })).toThrow(
+    /full/,
+  );
+  expect(() => fireShipMountAt(ctx, { ...shot, operationId: "rapid" })).toThrow(
+    /cooling/,
+  );
+  advance(12000000n);
+  fireShipMountAt(ctx, { ...shot, operationId: "fresh" });
+  expect(() => rearmShip(ctx, { ...reload, bank: "guns" })).toThrow(/reused/);
+  ctx.pilot = "other";
+  expect(() => rearmShip(ctx, { ...reload, operationId: "lost" })).toThrow(
+    /control/,
+  );
+});
+
+test("hosted station rechecks motion, active radius, quote and wallet before debit", () => {
+  const { ctx, db, reload, shot, motion, hosted } = serviceFixture();
+  fireShipMountAt(ctx, shot);
+  const buy = {
+    ...reload,
+    source: "station",
+    stationId: "host",
+    expectedPrice: 400,
+  };
+  expect(ownRearmStation(ctx)[0].stationId).toBe("host");
+  motion.x = 81;
+  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
+  motion.x = 40;
+  motion.vx = 2;
+  expect(ownRearmStation(ctx)).toEqual([]);
+  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
+  motion.vx = 0;
+  hosted.lifecycle = "closed";
+  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
+  hosted.lifecycle = "active";
+  expect(() => rearmShip(ctx, { ...buy, expectedPrice: 1 })).toThrow(/quote/);
+  const wallet = db.characterWallet.characterId.find("pilot");
+  wallet.credits = 399n;
+  expect(() => rearmShip(ctx, buy)).toThrow(/credits/);
+  wallet.credits = 400n;
+  rearmShip(ctx, buy);
+  rearmShip(ctx, buy);
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilesLeft: 2,
+    credits: 0n,
+    missilePrice: 0,
+    missileSpares: 3,
+  });
+});
+
+test("test ammunition is opt-in and scoped to the authorized pilot. Real spending survives toggles", () => {
+  const { ctx, db, shot, advance } = serviceFixture();
+  const toggle = { shipId, enabled: true, operationId: "test-fire" };
+  expect(() => setShipAmmoTest(ctx, toggle)).toThrow(/access/);
+  db.shipAmmoTest.insert({ shipId, characterId: "pilot", enabled: false });
+  fireShipMountAt(ctx, shot);
+  setShipAmmoTest(ctx, toggle);
+  advance(12000000n);
+  fireShipMountAt(ctx, { ...shot, operationId: "free-shot" });
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilesLeft: 1,
+    unlimited: true,
+  });
+  db.shipAmmoTest.insert({ shipId, characterId: "other", enabled: true });
+  advance(12000000n);
+  fireShipMountAt(ctx, { ...shot, operationId: "spent-shot" });
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilesLeft: 0,
+    canTest: false,
+    unlimited: false,
+  });
+});
+
+test("pre-upgrade spent mass can be restored with compatible stored missiles", () => {
+  const { ctx, db, reload } = serviceFixture();
+  db.shipReserve.insert({ key: "wren/ammo", spentGrams: 360000n });
+  rearmShip(ctx, reload);
+  expect(ownShipRearm(ctx)[0]).toMatchObject({
+    missilePrice: 250,
+    missileSpares: 0,
+  });
+});
+// Physical scope validation and sidecar writes are exercised in ship-manifest.test.
+vi.mock("./ship-manifest", () => ({
+  shipStores: (db: any) =>
+    [...db.stores].map(([definitionId, quantity]) => ({
+      definitionId,
+      quantity,
+    })),
+  consumeShipStores: (ctx: any, _id: string, item: string, n: number) =>
+    ctx.db.stores.set(item, ctx.db.stores.get(item) - n),
+}));
