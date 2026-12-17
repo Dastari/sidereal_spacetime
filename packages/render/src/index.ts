@@ -1258,7 +1258,13 @@ async function buildWorld(
       initialized = true;
     }
     // All ship, actor and camera transforms share this render-only time line.
-    if (!flightMotion.sample(displayed, performance.now())) {
+    if (
+      !flightMotion.sample(
+        displayed,
+        frameStarted,
+        remoteShips?.nearbyReserveMs,
+      )
+    ) {
       displayed.heading +=
         angleDelta(displayed.heading, state.heading) * motion;
       displayed.x += (state.x - displayed.x) * motion;
@@ -1665,7 +1671,7 @@ async function buildWorld(
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
     remoteShips?.update(
-      { x: displayed.x, y: displayed.y },
+      { x: displayed.x, y: displayed.y, formationMs: flightMotion.targetDelay },
       frameStarted,
       camera,
       engine.getRenderHeight(),
@@ -1725,6 +1731,7 @@ async function buildWorld(
       updateCpuMs,
       frameStarted,
       frameStarted + frameCpuMs - renderStarted,
+      diagnostics.capturing ? flightMotion.metrics(frameStarted) : undefined,
     );
     options.onFrameDiagnostics?.({
       renderCpuMs: frameStarted + frameCpuMs - renderStarted,

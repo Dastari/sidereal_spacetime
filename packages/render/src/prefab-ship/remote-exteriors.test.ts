@@ -1,3 +1,4 @@
+import { createFlightMotion } from "../flight-motion";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -896,3 +897,70 @@ test("two ships coasting together stay in formation despite uneven arrivals on t
   expect(maxStep).toBeLessThan(0.13);
   expect(maxDrift).toBeLessThan(3);
 });
+
+it.each(["helm", "wing"])(
+  "shares a temporary formation reserve when only %s updates stall",
+  (side) => {
+    const scene = headless(),
+      local = createFlightMotion();
+    let wingTick = 0,
+      helmTick = -1;
+    const pose = (n: number) => ({
+      x: n * 4.5,
+      y: 0,
+      heading: 0,
+      vx: 90,
+      vy: 0,
+    });
+    const shown = pose(0);
+    const store = fakeStore([{ id: "wing", x: 20, y: 0, exterior: "unknown" }]);
+    const remote = createRemoteShipExteriors(
+      scene,
+      {
+        ...store,
+        sampleShip: () => ({
+          ...pose(wingTick),
+          x: 20 + 4.5 * wingTick,
+          serverTick: BigInt(wingTick),
+          systemId: "s",
+        }),
+      },
+      { localShipId: () => undefined },
+    );
+    const root = scene.getTransformNodeByName("remote-ship-wing")!;
+    let maxDrift = 0,
+      maxStep = 0,
+      prev = 0;
+    for (let frame = 0; frame < 59 * 40; frame++) {
+      const now = (frame * 1000) / 59,
+        next = Math.floor(now / 50);
+      const gap = next >= 40 && next < 200 && next % 40 < 3;
+      if (side !== "wing" || !gap) wingTick = next;
+      if (next !== helmTick && (side !== "helm" || !gap)) {
+        helmTick = next;
+        local.receive(
+          { scope: "s", tick: BigInt(next) },
+          pose(next),
+          next * 50,
+        );
+      }
+      local.sample(shown, now, remote.nearbyReserveMs);
+      remote.update(
+        { ...shown, formationMs: local.targetDelay },
+        now,
+        null,
+        800,
+      );
+      const x = root.position.x;
+      if (frame > 4 * 59) {
+        maxStep = Math.max(maxStep, Math.abs(x - prev));
+        maxDrift = Math.max(maxDrift, Math.abs(x - 20));
+      }
+      prev = x;
+    }
+    remote.dispose();
+    expect(maxDrift).toBeLessThan(2);
+    expect(maxStep).toBeLessThan(0.15);
+    expect(local.targetDelay).toBe(100);
+  },
+);

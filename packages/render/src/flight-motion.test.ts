@@ -111,3 +111,62 @@ it("keeps cruise speed through skipped wall-clock buckets and coalesced packets 
   }
   expect(worst).toBeLessThan(0.09);
 });
+
+it.each([59, 120])(
+  "absorbs repeated 200 ms delivery gaps at %i Hz without predicting past the server",
+  (hz) => {
+    const motion = createFlightMotion(),
+      out = pose(0);
+    let tick = -1,
+      prev = 0,
+      min = Infinity,
+      max = 0;
+    for (let i = 0; i < 10 * hz; i++) {
+      const now = i * (1000 / hz),
+        next = Math.floor(now / 50);
+      if (next !== tick && next % 40 >= 3) {
+        tick = next;
+        motion.receive(
+          stamp(tick),
+          { x: 4.5 * tick, y: 0, heading: 0, vx: 90, vy: 0 },
+          now,
+        );
+      }
+      if (!motion.sample(out, now)) continue;
+      if (out.x > 4.5 * tick) throw new Error("extrapolated");
+      if (i >= 4 * hz) {
+        const speed = (out.x - prev) * hz;
+        min = Math.min(speed, min);
+        max = Math.max(speed, max);
+      }
+      prev = out.x;
+    }
+    expect(min).toBeGreaterThan(86);
+    expect(max).toBeLessThan(94);
+  },
+);
+it("distinguishes a render suspension from packet loss and drains the reserve", () => {
+  const motion = createFlightMotion(),
+    out = pose(0);
+  const receive = (tick: number) =>
+    motion.receive(stamp(tick), { ...pose(tick), vx: 20, vy: -20 }, 50 * tick);
+  receive(0);
+  motion.sample(out, 10);
+  receive(4);
+  expect(motion.metrics(200)?.targetMs).toBe(100);
+  motion.sample(out, 490);
+  expect(motion.metrics(490)).toMatchObject({
+    held: true,
+    ageMs: 290,
+    bufferMs: 0,
+  });
+  receive(10);
+  expect(motion.metrics(500)?.targetMs).toBe(250);
+  for (let i = 11; i <= 620; i++) {
+    motion.sample(out, i * 50 - 10);
+    receive(i);
+  }
+  expect(motion.metrics(31000)?.targetMs).toBe(100);
+  motion.receive(undefined, out, 31010);
+  expect(motion.metrics(31010)).toBeUndefined();
+});

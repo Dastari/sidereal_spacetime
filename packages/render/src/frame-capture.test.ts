@@ -43,7 +43,12 @@ test("close and reopen F3 during capture, export once, restart and dispose", () 
     d.recordFrameCpu(20, 4, 100, 14);
     d.read(false);
     vi.advanceTimersByTime(100);
-    d.recordFrameCpu(50, 3, 200, 44);
+    d.recordFrameCpu(50, 3, 200, 44, {
+      ageMs: 210,
+      bufferMs: 0,
+      targetMs: 180,
+      held: true,
+    });
     c.start();
     expect(c.remainingMs()).toBe(9800);
     vi.advanceTimersByTime(9800);
@@ -51,6 +56,13 @@ test("close and reopen F3 during capture, export once, restart and dispose", () 
     expect(d.latest()).toBeUndefined();
     const report = JSON.parse(c.json()!);
     expect(report.frames).toBe(2);
+    expect(report.metrics.flightAgeMs).toMatchObject({ samples: 1, max: 210 });
+    expect(report.timeline[0].flightHolds).toBe(1);
+    expect(report.worst[0]).toMatchObject({
+      flightHeld: 1,
+      flightBufferMs: 0,
+      flightTargetMs: 180,
+    });
     expect(report.metrics.renderMs.max).toBe(44);
     expect(report.metrics.intervalMs.mean).toBe(100);
     expect(report.metrics.betweenFramesMs.mean).toBe(80);

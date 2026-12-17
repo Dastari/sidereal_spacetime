@@ -1,6 +1,12 @@
 type Pose = { x: number; y: number; heading: number };
 type Observation = Pose & { vx?: number; vy?: number };
 type Sample = Observation & { at: number };
+export type FlightMetrics = {
+  ageMs: number;
+  bufferMs: number;
+  targetMs: number;
+  held: boolean;
+};
 export type FlightStamp = { scope: string; tick: bigint };
 
 /** serverTick is a wall-clock bucket. The simulation integrates one fixed
@@ -39,6 +45,12 @@ function interpolate(out: Pose, a: Sample, b: Sample, clock: number) {
   out.heading = a.heading + Math.atan2(Math.sin(angle), Math.cos(angle)) * t;
 }
 
+// Allow one more render interval after a late update. A single outlier
+// costs at most three extra ticks and drains at 5 ms/s on a steady stream.
+const BASE_DELAY_MS = 100;
+const MAX_DELAY_MS = 250;
+const ARRIVAL_MARGIN_MS = 20;
+
 /** Render about two simulation ticks behind the helm. Arrival jitter must not
  * reset the presentation clock on every packet. Never predict past a pose. */
 export function createFlightMotion() {
@@ -49,7 +61,8 @@ export function createFlightMotion() {
     clock = 0,
     latest = 0,
     lastFrame = 0,
-    delay = 100;
+    peerDelay = 0,
+    delay = BASE_DELAY_MS;
   return {
     receive(stamp: FlightStamp | undefined, p: Observation, now: number) {
       if (!stamp) {
@@ -77,7 +90,8 @@ export function createFlightMotion() {
       ) {
         queue.length = 0;
         latest = 0;
-        delay = 100;
+        delay = BASE_DELAY_MS;
+        peerDelay = 0;
         clock = -delay;
         lastFrame = now;
       } else if (ticks === 0) {
@@ -95,9 +109,18 @@ export function createFlightMotion() {
         }
       } else {
         latest += stepCount(prev, p, ticks) * 50;
-        // A stream with occasional late packets benefits from a half tick
-        // of reserve. Slew into it and slowly release it on stable delivery.
-        delay = now - received > 85 ? 125 : Math.max(100, delay - 0.25);
+        // Learn the actual gap. A fixed reserve repeatedly runs dry if
+        // several 50 ms samples arrive together. Don't mistake a paused
+        // render loop for network jitter, or reset the reserve on a burst.
+        const gap = now - received;
+        const needed =
+          lastFrame > received && now - lastFrame < 80
+            ? gap + ARRIVAL_MARGIN_MS
+            : BASE_DELAY_MS;
+        delay = Math.min(
+          MAX_DELAY_MS,
+          Math.max(BASE_DELAY_MS, delay - 0.25, needed),
+        );
       }
       lastTick = stamp.tick;
       scope = stamp.scope;
@@ -112,11 +135,38 @@ export function createFlightMotion() {
       });
       if (queue.length > 12) queue.shift();
     },
-    sample(out: Pose, now: number) {
+    // Advertise only this stream's own demand. Echoing the combined
+    // reserve back to peers would prevent recovery after a single hiccup.
+    movingReserve(now: number) {
+      const last = queue.at(-1);
+      return last &&
+        now - received < MAX_DELAY_MS &&
+        Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05
+        ? delay
+        : 0;
+    },
+    get targetDelay() {
+      return queue.length ? Math.max(delay, peerDelay) : 0;
+    },
+    metrics(now: number): FlightMetrics | undefined {
+      const last = queue.at(-1);
+      if (!last) return;
+      return {
+        ageMs: Math.max(0, now - received),
+        bufferMs: latest - clock,
+        targetMs: Math.max(delay, peerDelay),
+        held: clock >= latest && Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05,
+      };
+    },
+    sample(out: Pose, now: number, formationMs = 0) {
       if (!queue.length) return false;
       const dt = Math.max(0, now - lastFrame);
       lastFrame = now;
-      const target = latest + Math.max(0, now - received) - delay;
+      peerDelay = Number.isFinite(formationMs)
+        ? Math.min(formationMs, MAX_DELAY_MS)
+        : 0;
+      const target =
+        latest + Math.max(0, now - received) - Math.max(delay, peerDelay);
       // Slew towards the target at most 8% per frame. A delayed packet
       // cannot move the timeline backwards or create a one-frame jump.
       const correction = Math.max(

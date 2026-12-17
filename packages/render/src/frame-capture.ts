@@ -1,3 +1,4 @@
+import type { FlightMetrics } from "./flight-motion";
 import type { Scene } from "@babylonjs/core/scene";
 import type { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Tools } from "@babylonjs/core/Misc/tools";
@@ -43,6 +44,7 @@ export function summarizeFrames(frames: Frame[]) {
       cpuMs: mean("cpuMs"),
       gpuMs: mean("gpuMs"),
       draws: mean("draws"),
+      flightHolds: bucket.filter((f) => f.flightHeld === 1).length,
     };
   });
   const worst = frames
@@ -221,7 +223,13 @@ export function createFrameCapture(scene: Scene, finish: () => void) {
           "sidereal-performance.json",
         );
     },
-    record(start: number, cpuMs: number, updateMs: number, renderMs: number) {
+    record(
+      start: number,
+      cpuMs: number,
+      updateMs: number,
+      renderMs: number,
+      flight?: FlightMetrics,
+    ) {
       const i = instrument;
       if (!i || start < begin || start - begin >= CAPTURE_MS) return;
       const counter = gpu.getGPUFrameTimeCounter?.();
@@ -248,6 +256,10 @@ export function createFrameCapture(scene: Scene, finish: () => void) {
         draws: i.drawCallsCounter.current,
         activeMeshes: scene.getActiveMeshes().length,
         indices: scene.getActiveIndices(),
+        flightAgeMs: flight?.ageMs,
+        flightBufferMs: flight?.bufferMs,
+        flightTargetMs: flight?.targetMs,
+        flightHeld: flight && Number(flight.held),
       });
       previous = start;
       previousEnd = start + cpuMs;
