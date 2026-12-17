@@ -7,7 +7,7 @@ import {
   type Payload,
 } from "./fire-control";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
-import { drawChartGrid } from "./tactical-map";
+import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
@@ -356,7 +356,12 @@ export function createComponentGallery(
           { ...content, w: Math.min(475, content.w) },
           {
             rows: [federation],
-            sentinel: { factionId: federation.id, distanceM: 1832 },
+            sentinel: {
+              factionId: federation.id,
+              distanceM: 1832,
+              x: 1832,
+              y: 0,
+            },
           },
         );
         return true;
@@ -415,7 +420,15 @@ export function createComponentGallery(
         ui.ctx.beginPath();
         ui.ctx.rect(content.x, content.y, content.w, content.h);
         ui.ctx.clip();
-        drawChartGrid(ui, content, { x: 0, y: 0, scale: 4 });
+        const view = { x: 0, y: 0, scale: 4 };
+        drawChartGrid(ui, content, view);
+        drawStationBeacon(
+          ui,
+          content,
+          view,
+          { x: 0, y: 0, distanceM: 1832 },
+          federation,
+        );
         ui.ctx.restore();
         return true;
       }

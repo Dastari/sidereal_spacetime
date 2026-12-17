@@ -14,7 +14,7 @@ export type FactionRow = {
 };
 export type Factions = {
   rows: readonly FactionRow[];
-  sentinel?: { factionId: string; distanceM: number };
+  sentinel?: { factionId: string; distanceM: number; x: number; y: number };
 };
 export type FactionActions = {
   setStanding?: (factionId: string, standing: number) => void;

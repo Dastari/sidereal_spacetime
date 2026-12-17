@@ -10,7 +10,7 @@ const neutral: FactionRow = {
   theirWar: false,
   yourWar: false,
 };
-const sentinel = { factionId: "fed", distanceM: 175 };
+const sentinel = { factionId: "fed", distanceM: 175, x: 175, y: 0 };
 const bounds = { x: 15, y: 8, w: 690, h: 420 };
 function fixture() {
   const taps = new Map<

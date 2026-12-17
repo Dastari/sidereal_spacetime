@@ -1439,6 +1439,8 @@ export default function App({
             beacon && ship
               ? {
                   factionId: beacon.id,
+                  x: beacon.beaconX,
+                  y: beacon.beaconY,
                   distanceM: Math.hypot(
                     ship.x - beacon.beaconX,
                     ship.y - beacon.beaconY,
