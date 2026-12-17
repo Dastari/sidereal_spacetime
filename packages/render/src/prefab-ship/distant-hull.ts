@@ -7,6 +7,31 @@ export type HullSurface = {
   colors: Float32Array;
   indices: Uint32Array;
 };
+/** Flight paint already shares a ship-local frame. Concatenate on the worker
+ * so turns and camera motion never enter the bake or stall on a vertex walk. */
+export type PaintBatch = {
+  positions: ArrayLike<number>;
+  colors: ArrayLike<number>;
+  indices: ArrayLike<number>;
+};
+export function joinPaint(parts: PaintBatch[]): HullSurface {
+  const count = parts.reduce((n, p) => n + p.positions.length / 3, 0);
+  const positions = new Float32Array(count * 3),
+    colors = new Float32Array(count * 4);
+  const indices = new Uint32Array(
+    parts.reduce((n, p) => n + p.indices.length, 0),
+  );
+  let vertex = 0,
+    offset = 0;
+  for (const part of parts) {
+    positions.set(part.positions, vertex * 3);
+    colors.set(part.colors, vertex * 4);
+    for (let i = 0; i < part.indices.length; i++)
+      indices[offset++] = vertex + part.indices[i];
+    vertex += part.positions.length / 3;
+  }
+  return { positions, colors, indices };
+}
 const CELLS = 96;
 const SAMPLES = 3;
 const SIZE = CELLS * SAMPLES;

@@ -1561,6 +1561,27 @@ async function buildWorld(
     camera.maxZ = Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
+    const tactical =
+      vesselPresented &&
+      state.seated &&
+      !state.interior &&
+      !state.inspect &&
+      !state.selectedObject &&
+      !focusedBodyId &&
+      !state.eva &&
+      camera.beta < 0.22;
+    if (
+      prefabView?.setFlightScale?.(
+        tactical
+          ? engine.getRenderHeight() /
+              (2 * camera.radius * Math.tan(camera.fov / 2))
+          : Infinity,
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+      antialiasing.resetHistory();
+    }
     prefabView?.setInterior(state.interior);
     if (
       prefabView?.updateSystems(

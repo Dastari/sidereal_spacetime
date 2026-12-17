@@ -213,6 +213,7 @@ export function createShipGlowOccluders(
   root: TransformNode,
   layer: GlowLayer,
   batchMask = false,
+  detail?: { readonly active: boolean; sources: ReadonlySet<AbstractMesh> },
 ) {
   const caps = scene.getEngine().getCaps();
   let emitters = new Set<AbstractMesh>();
@@ -222,6 +223,17 @@ export function createShipGlowOccluders(
     retained: AbstractMesh[] = [];
   let dirty = true,
     disposed = false;
+  // Only the tactical tier can park and restore this whole group.
+  // Ordinary visibility changes still invalidate individual source ranges.
+  const fullHullMasks = new Set<Mesh>();
+  let parked = false;
+  function visibleForBake(m: AbstractMesh) {
+    return (
+      m.isVisible &&
+      (m.isEnabled() ||
+        (parked && detail?.sources.has(m) && m.parent?.isEnabled()))
+    );
+  }
   const retainedSet = new Set<AbstractMesh>();
   const rigidGroups: Mesh[][] = [];
   const geometryCallbacks = new Map<
@@ -289,7 +301,8 @@ export function createShipGlowOccluders(
       )
         renderList.push(mesh);
     }
-    renderList.push(...proxies);
+    for (const proxy of proxies)
+      if (!parked || !fullHullMasks.has(proxy)) renderList.push(proxy);
     return renderList;
   };
   layer.mainTexture.getCustomRenderList = customRenderList;
@@ -381,6 +394,7 @@ export function createShipGlowOccluders(
         (proxy.material as StandardMaterial).emissiveTexture = null;
       proxy.dispose(false, false);
     }
+    fullHullMasks.clear();
     proxies = [];
     batched.clear();
     rigidGroups.length = 0;
@@ -440,7 +454,7 @@ export function createShipGlowOccluders(
         retainedSet.add(source);
         continue;
       }
-      if (!source.isEnabled() || !source.isVisible) continue;
+      if (!visibleForBake(source)) continue;
       const mat = source.material!;
       const joint = source.metadata.orbitalJoint;
       const key = JSON.stringify([
@@ -458,6 +472,7 @@ export function createShipGlowOccluders(
           ? null
           : (source.metadata.authoredStudy?.receiverRegion ?? null),
         emitters.has(source),
+        detail?.sources.has(source),
         source.renderingGroupId,
         source.sideOrientation,
         mat.backFaceCulling,
@@ -565,6 +580,7 @@ export function createShipGlowOccluders(
       proxy.isPickable = false;
       proxy.sideOrientation = source.sideOrientation;
       proxy.renderingGroupId = source.renderingGroupId;
+      if (detail?.sources.has(source)) fullHullMasks.add(proxy);
       proxies.push(proxy);
       layer.addIncludedOnlyMesh(proxy);
     }
@@ -609,9 +625,12 @@ export function createShipGlowOccluders(
       lastMask = -Infinity;
       return;
     }
+    if (parked !== !!detail?.active) {
+      parked = !!detail?.active;
+      lastMask = -Infinity;
+    }
     for (const source of sources) {
-      const enabled =
-        !source.isDisposed() && source.isEnabled() && source.isVisible;
+      const enabled = !source.isDisposed() && !!visibleForBake(source);
       const previous = states.get(source);
       const ranges = enabled
         ? placementRanges(source, previous?.placements)
