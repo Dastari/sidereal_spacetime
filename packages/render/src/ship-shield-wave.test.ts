@@ -1,0 +1,102 @@
+import { expect, it, vi } from "vitest";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { hullSurfaceAt, prefabEvaModel } from "@sidereal/sim/eva";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import {
+  createCombatBatch,
+  Shape,
+  type RibbonPoint,
+} from "./ship-activation-batch";
+import {
+  createShieldWaves,
+  shieldLoops,
+  shieldTint,
+  type ShieldImpactEvent,
+} from "./ship-shield-wave";
+
+const catalog = defaultPrefabComponentCatalog();
+const wren = prefabById("fed.s.wren")!;
+it("fits the full fleet without travelling through a wing root or internal seam", () => {
+  for (const doc of PREFAB_SHIPS) {
+    const model = prefabEvaModel(doc, catalog);
+    const loops = shieldLoops(model, 0.45);
+    expect(loops.length, doc.id).toBeGreaterThan(0);
+    for (const loop of loops) {
+      expect(Number.isFinite(loop.length)).toBe(true);
+      expect(
+        loop.points.some((p) => hullSurfaceAt(model, [p.x, p.y]) !== undefined),
+        doc.id,
+      ).toBe(false);
+    }
+  }
+  const [loop] = shieldLoops(prefabEvaModel(wren, catalog), 0.45);
+  expect(Math.max(...loop.points.map((p) => p.x))).toBeCloseTo(5.95);
+  expect(Math.max(...loop.points.map((p) => p.y))).toBeCloseTo(6.45);
+});
+it("uses blue at full local charge and red after collapse", () => {
+  expect(shieldTint(0) >> 16).toBeGreaterThan(shieldTint(0) & 255);
+  expect(shieldTint(1) & 255).toBeGreaterThan(shieldTint(1) >> 16);
+  expect(shieldTint(-1)).toBe(shieldTint(0));
+  expect(shieldTint(2)).toBe(shieldTint(1));
+});
+it("travels in both directions from the contact, follows the rotating root and vanishes without replay", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("target", scene);
+    const batch = createCombatBatch(scene);
+    const wave = createShieldWaves();
+    const contact = {
+      key: "ship:0",
+      shipId: "ship",
+      sequence: 1n,
+      activatedMicros: 1000000n,
+      localX: 0,
+      localY: 6.45,
+      strength: 0.86,
+      absorbed: 25,
+      kind: "kinetic",
+      sector: 0,
+      offsetM: 0.45,
+    };
+    const points: RibbonPoint[] = [];
+    vi.spyOn(batch, "ribbon").mockImplementation((shape, _, a, b, col) => {
+      expect(shape).toBe(Shape.Shield);
+      expect(col).toBe(shieldTint(contact.strength));
+      points.push({ ...a }, { ...b });
+    });
+    const draw = (t: number, rows: ShieldImpactEvent[]) => {
+      points.length = 0;
+      wave(
+        rows,
+        () => ({ root, doc: wren, catalog }),
+        t,
+        1000 + t,
+        batch,
+        1,
+        false,
+      );
+    };
+    draw(0, []);
+    expect(points).toHaveLength(0);
+    draw(5, [contact]);
+    const front = points.reduce((a, b) => (a.energy > b.energy ? a : b));
+    expect(front.z).toBeCloseTo(-6.45);
+    expect(Math.abs(front.x)).toBeLessThan(0.25);
+    root.rotation.y = Math.PI / 2;
+    root.position.x = 10;
+    draw(190, [contact]);
+    expect(points.some((p) => p.energy > 0.6 && p.z > 2)).toBe(true);
+    expect(points.some((p) => p.energy > 0.6 && p.z < -2)).toBe(true);
+    expect(points.every((p) => p.x > 3 && p.x < 17)).toBe(true);
+    draw(960, [contact]);
+    expect(points).toHaveLength(0);
+    draw(975, [{ ...contact, sequence: 2n }]);
+    expect(points.length).toBeGreaterThan(0);
+  } finally {
+    engine.dispose();
+  }
+});

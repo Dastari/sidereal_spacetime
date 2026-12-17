@@ -1740,6 +1740,24 @@ export const MapShipProjection = __t.object("MapShipProjection", {
 });
 export type MapShipProjection = __Infer<typeof MapShipProjection>;
 
+export const MissileFlightStatus = __t.object("MissileFlightStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  component: __t.string(),
+  variant: __t.string(),
+  vx: __t.f64(),
+  vy: __t.f64(),
+  launchedMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type MissileFlightStatus = __Infer<typeof MissileFlightStatus>;
+
 export const MissileLockStatus = __t.object("MissileLockStatus", {
   shipId: __t.string(),
   targetShipId: __t.string(),
@@ -1803,6 +1821,21 @@ export const ObjectLifecycle = __t.object("ObjectLifecycle", {
   updatedMicros: __t.u64(),
 });
 export type ObjectLifecycle = __Infer<typeof ObjectLifecycle>;
+
+export const OrdnanceImpactStatus = __t.object("OrdnanceImpactStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  radiusM: __t.f64(),
+  hit: __t.bool(),
+  impactMicros: __t.u64(),
+});
+export type OrdnanceImpactStatus = __Infer<typeof OrdnanceImpactStatus>;
 
 export const OwnActuatorOutputs = __t.object("OwnActuatorOutputs", {});
 export type OwnActuatorOutputs = __Infer<typeof OwnActuatorOutputs>;
@@ -2008,6 +2041,9 @@ export type OwnShipPower = __Infer<typeof OwnShipPower>;
 export const OwnShipPowerDevices = __t.object("OwnShipPowerDevices", {});
 export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 
+export const OwnShipPropellant = __t.object("OwnShipPropellant", {});
+export type OwnShipPropellant = __Infer<typeof OwnShipPropellant>;
+
 export const OwnShipRearm = __t.object("OwnShipRearm", {});
 export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
 
@@ -2016,6 +2052,9 @@ export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroug
 
 export const OwnShipServiceRoutes = __t.object("OwnShipServiceRoutes", {});
 export type OwnShipServiceRoutes = __Infer<typeof OwnShipServiceRoutes>;
+
+export const OwnShipShields = __t.object("OwnShipShields", {});
+export type OwnShipShields = __Infer<typeof OwnShipShields>;
 
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
@@ -2337,6 +2376,50 @@ export const SharedThrusterExhaustProjection = __t.object("SharedThrusterExhaust
 });
 export type SharedThrusterExhaustProjection = __Infer<typeof SharedThrusterExhaustProjection>;
 
+export const ShieldImpact = __t.object("ShieldImpact", {
+  key: __t.string(),
+  shipId: __t.string(),
+  sector: __t.u8(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  strength: __t.f64(),
+  absorbed: __t.f64(),
+  kind: __t.string(),
+  offsetM: __t.f64(),
+});
+export type ShieldImpact = __Infer<typeof ShieldImpact>;
+
+export const ShieldImpactStatus = __t.object("ShieldImpactStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  sector: __t.u8(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  strength: __t.f64(),
+  absorbed: __t.f64(),
+  kind: __t.string(),
+  offsetM: __t.f64(),
+});
+export type ShieldImpactStatus = __Infer<typeof ShieldImpactStatus>;
+
+export const ShieldSector = __t.object("ShieldSector", {
+  key: __t.string(),
+  shipId: __t.string(),
+  sector: __t.u8(),
+  chargeHp: __t.f64(),
+  capacityHp: __t.f64(),
+  rechargePerS: __t.f64(),
+  powered: __t.bool(),
+  rechargeAtMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+  delayMicros: __t.u64(),
+});
+export type ShieldSector = __Infer<typeof ShieldSector>;
+
 export const Ship = __t.object("Ship", {
   id: __t.string(),
   owner: __t.identity(),
@@ -2491,6 +2574,14 @@ export const ShipDefenseStatus = __t.object("ShipDefenseStatus", {
 });
 export type ShipDefenseStatus = __Infer<typeof ShipDefenseStatus>;
 
+export const ShipDisruption = __t.object("ShipDisruption", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type ShipDisruption = __Infer<typeof ShipDisruption>;
+
 export const ShipDockingLink = __t.object("ShipDockingLink", {
   id: __t.string(),
   collarAKey: __t.string(),
@@ -2633,6 +2724,29 @@ export const ShipManifestItem = __t.object("ShipManifestItem", {
   rootRevision: __t.u64(),
 });
 export type ShipManifestItem = __Infer<typeof ShipManifestItem>;
+
+export const ShipMissileFlight = __t.object("ShipMissileFlight", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  component: __t.string(),
+  variant: __t.string(),
+  vx: __t.f64(),
+  vy: __t.f64(),
+  launchedMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+  targetShipId: __t.string(),
+  damage: __t.f64(),
+  radiusM: __t.f64(),
+  travelM: __t.f64(),
+  rangeM: __t.f64(),
+});
+export type ShipMissileFlight = __Infer<typeof ShipMissileFlight>;
 
 export const ShipMissileLock = __t.object("ShipMissileLock", {
   shipId: __t.string(),
@@ -2777,6 +2891,21 @@ export const ShipOperatorOperation = __t.object("ShipOperatorOperation", {
 });
 export type ShipOperatorOperation = __Infer<typeof ShipOperatorOperation>;
 
+export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  radiusM: __t.f64(),
+  hit: __t.bool(),
+  impactMicros: __t.u64(),
+});
+export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
+
 export const ShipPolicy = __t.object("ShipPolicy", {
   id: __t.string(),
   starterPrefabId: __t.string(),
@@ -2851,6 +2980,21 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   networksJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
+
+export const ShipPropellant = __t.object("ShipPropellant", {
+  id: __t.string(),
+  shipId: __t.string(),
+  capacityL: __t.f64(),
+  remainingL: __t.f64(),
+});
+export type ShipPropellant = __Infer<typeof ShipPropellant>;
+
+export const ShipPropellantStatus = __t.object("ShipPropellantStatus", {
+  shipId: __t.string(),
+  remainingL: __t.f64(),
+  capacityL: __t.f64(),
+});
+export type ShipPropellantStatus = __Infer<typeof ShipPropellantStatus>;
 
 export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),
@@ -2944,6 +3088,19 @@ export const ShipServiceRouteStatus = __t.object("ShipServiceRouteStatus", {
   revision: __t.u64(),
 });
 export type ShipServiceRouteStatus = __Infer<typeof ShipServiceRouteStatus>;
+
+export const ShipShieldStatus = __t.object("ShipShieldStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  sector: __t.u8(),
+  chargeHp: __t.f64(),
+  capacityHp: __t.f64(),
+  rechargePerS: __t.f64(),
+  powered: __t.bool(),
+  rechargeAtMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type ShipShieldStatus = __Infer<typeof ShipShieldStatus>;
 
 export const ShipSystemEffects = __t.object("ShipSystemEffects", {
   shipId: __t.string(),
@@ -3744,6 +3901,12 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
 
+export const VisibleMissiles = __t.object("VisibleMissiles", {});
+export type VisibleMissiles = __Infer<typeof VisibleMissiles>;
+
+export const VisibleOrdnanceImpacts = __t.object("VisibleOrdnanceImpacts", {});
+export type VisibleOrdnanceImpacts = __Infer<typeof VisibleOrdnanceImpacts>;
+
 export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainerStatus", {
   id: __t.string(),
   kind: __t.string(),
@@ -3791,6 +3954,9 @@ export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   elevationM: __t.f64(),
 });
 export type VisibleSharedGroundItem = __Infer<typeof VisibleSharedGroundItem>;
+
+export const VisibleShieldImpacts = __t.object("VisibleShieldImpacts", {});
+export type VisibleShieldImpacts = __Infer<typeof VisibleShieldImpacts>;
 
 export const VisibleShipBarrels = __t.object("VisibleShipBarrels", {});
 export type VisibleShipBarrels = __Infer<typeof VisibleShipBarrels>;

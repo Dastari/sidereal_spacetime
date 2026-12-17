@@ -17,6 +17,7 @@ export type FireOverlay = {
   inner: (P | undefined)[];
   contacts: (P & { name: string; distance: number; id: string })[];
 };
+export type Warhead = "he" | "emp" | "cluster";
 export type Payload = "standard" | "seeker" | "breaker";
 export type FireControl = {
   number: number;
@@ -24,6 +25,7 @@ export type FireControl = {
   active: { count: number; blocked?: string };
   missile?: {
     variant: Payload;
+    warhead?: Warhead;
     target?: string;
     ready?: boolean;
     name?: string;
@@ -31,6 +33,7 @@ export type FireControl = {
 };
 export type FireActions = {
   selectGroup?: (id: number) => void;
+  warhead?: (id: Warhead) => void;
   payload?: (variant: Payload) => void;
   lock?: (id: string) => void;
   readOverlay?: () => FireOverlay | undefined;
@@ -228,6 +231,7 @@ export function drawGroupPicker(
     );
 }
 
+export const payloadHeight = (width: number) => (width < 518 ? 78 : 43);
 export function drawPayload(
   ui: CanvasUI,
   r: Rect,
@@ -237,13 +241,38 @@ export function drawPayload(
 ) {
   ui.panel(r, true);
   const target = s.target ?? nearestContact(frame, ui.width, ui.height);
+  const narrow = r.w < 518;
   const gap = 4,
-    w = (r.w - 16 - 3 * gap) / 4;
+    headWidth = narrow ? r.w - 16 : Math.round((r.w - 28) * 0.62),
+    w = (headWidth - 3 * gap) / 4;
+  const tail = narrow ? r.w - 16 : r.w - 28 - headWidth,
+    each = (tail - 2 * gap) / 3;
+  for (const [i, id] of (["he", "emp", "cluster"] as const).entries()) {
+    ui.button(
+      "warhead-" + id,
+      ["HE", "EMP", "Cluster"][i],
+      {
+        x: r.x + 8 + (narrow ? 0 : headWidth + 12) + i * (each + gap),
+        y: r.y + (narrow ? 41 : 6),
+        w: each,
+        h: 31,
+      },
+      () => actions.warhead?.(id),
+      {
+        selected: (s.warhead ?? "he") === id,
+        description: [
+          "High explosive · concentrated blast",
+          "Electromagnetic pulse · drains shields and disrupts systems",
+          "Cluster · wide fragmentation blast",
+        ][i],
+      },
+    );
+  }
   const slot = (i: number) => ({
     x: r.x + 8 + (gap + w) * i,
     y: r.y + 6,
     w,
-    h: r.h - 12,
+    h: 31,
   });
   const short = w < 104;
   for (const [i, id] of (

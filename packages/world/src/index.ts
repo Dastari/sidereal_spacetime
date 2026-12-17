@@ -224,6 +224,21 @@ import {
   missileLockProjection,
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
+import {
+  shipMissileFlight,
+  shipOrdnanceImpact,
+  missileFlightProjection,
+  ordnanceImpactProjection,
+} from "./ordnance-tables";
+import * as missiles from "./missile-flight";
+import {
+  shieldSector,
+  shieldImpact,
+  shipDisruption,
+  ownShipShieldsProjection,
+  visibleShieldImpactsProjection,
+} from "./shield-tables";
+import * as shields from "./ship-shields";
 import * as shipMountActivations from "./ship-mount-activation";
 import {
   shipServiceRoute,
@@ -308,6 +323,7 @@ import {
 import * as shipSystems from "./ship-systems";
 import * as shipPower from "./ship-power";
 import {
+  shipPropellant,
   shipPowerDevice,
   shipPowerInstallation,
   shipPowerClock,
@@ -609,6 +625,11 @@ const db = schema({
   shipVoxelRepairReceipt,
   shipMountSlot,
   shipMountReceipt,
+  shipMissileFlight,
+  shipOrdnanceImpact,
+  shieldSector,
+  shieldImpact,
+  shipDisruption,
   shipMountActivation,
   shipMountTrace,
   shipAmmoSpent,
@@ -624,6 +645,7 @@ const db = schema({
   shipSystemsState,
   shipSystemsDirty,
   shipSystemsClock,
+  shipPropellant,
   shipPowerDevice,
   shipPowerInstallation,
   shipPowerClock,
@@ -1207,6 +1229,7 @@ export const stepWorld = db.reducer(
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
     shipMountActivations.stepMissileLocks(ctx);
+    missiles.stepMissileFlights(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -1770,6 +1793,31 @@ export const visibleShipBarrels = db.view(
   t.array(shipBarrelProjection),
   auth.gameView(shipMountActivations.visibleShipBarrels),
 );
+export const visibleMissiles = db.view(
+  { name: "visible_missiles", public: true },
+  t.array(missileFlightProjection),
+  auth.gameView(missiles.visibleMissiles),
+);
+export const visibleOrdnanceImpacts = db.view(
+  { name: "visible_ordnance_impacts", public: true },
+  t.array(ordnanceImpactProjection),
+  auth.gameView(missiles.visibleOrdnanceImpacts),
+);
+export const visibleShieldImpacts = db.view(
+  { name: "visible_shield_impacts", public: true },
+  t.array(visibleShieldImpactsProjection),
+  auth.gameView(shields.visibleShieldImpacts),
+);
+export const ownShipShields = db.view(
+  { name: "own_ship_shields", public: true },
+  t.array(ownShipShieldsProjection),
+  auth.gameView(shields.ownShipShields),
+);
+export const ownShipPropellant = db.view(
+  { name: "own_ship_propellant", public: true },
+  t.array(shipPower.propellantProjection),
+  auth.gameView(shipPower.ownShipPropellant),
+);
 export const ownMissileLock = db.view(
   { name: "own_missile_lock", public: true },
   t.array(missileLockProjection),
@@ -1853,6 +1901,18 @@ export const setMissileLock = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipMountActivations.setMissileLock), true),
+);
+export const launchShipMissile = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    payload: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.launchShipMissile), true),
 );
 export const fireLockedMissile = db.reducer(
   {

@@ -56,7 +56,7 @@ void main(){
     aura=t*exp(-4.0*width*width);
     core=smoothstep(0.85,1.0,t)*aura;
   }
-  else {
+  else if(shape<5.5){
     // Incandescent projectile with a rounded, white-hot nose and a
     // narrower incandescent spine running back through its expanding wake.
     float nose=length(vec2(u, (t-0.875)*4.3));
@@ -64,6 +64,27 @@ void main(){
     core=1.0-smoothstep(0.22,0.43,nose);
     core+=smoothstep(0.2,0.9,t)*exp(-42.0*wake*wake)*(1.0-step(0.88,t));
     aura=exp(-3.2*nose*nose)+t*exp(-4.4*wake*wake)*(1.0-smoothstep(0.86,1.0,t));
+  }
+  else if(shape<6.5) {
+    // Ionized perimeter. Arc-length coordinates keep the faint interrupted
+    // scales fixed to a rotating ship as the light races over its facets.
+    float line=exp(-155.0*u*u);
+    float cell=abs(fract(1.65*t+0.32*abs(coord.x))-0.5);
+    float tiles=1.0-smoothstep(0.025,0.075,cell);
+    core=0.32*line*(0.2+tint.a*tint.a);
+    aura=0.68*line+(0.62+0.38*tiles)*exp(-5.2*u*u);
+    aura+=0.27*exp(-260.0*(u-0.36)*(u-0.36));
+  }
+  else if(shape<7.5) {
+    // Expanding pressure front with a softer trailing compression ring.
+    vec2 p=vec2(u,2.0*t-1.0);
+    float r=length(p);
+    float d=r-0.94;
+    core=0.5*exp(-2800.0*d*d);
+    aura=exp(-300.0*d*d)+0.42*exp(-100.0*(r-0.83)*(r-0.83))+0.15*(1.0-smoothstep(0.4,0.98,r));
+  } else {
+    aura=exp(-4.5*u*u);
+    core=0.45*exp(-52.0*u*u);
   }
   gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,1.0);
 }`;
@@ -75,10 +96,21 @@ export const enum Shape {
   Missile,
   Trail,
   Shell,
+  Shield,
+  Shock,
+  Wake,
 }
 const STRIDE = 10;
-const MAX_STRIPS = 1024;
+const MAX_STRIPS = 4096;
 
+export type RibbonPoint = {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  distance: number;
+  energy: number;
+};
 export function createCombatBatch(scene: Scene) {
   const mesh = setMeshRole(new Mesh("ship-salvos", scene), "effect");
   const material = new ShaderMaterial(
@@ -151,6 +183,32 @@ export function createCombatBatch(scene: Scene) {
   }
   return {
     strip,
+    // Joined quad whose normals, brightness and distance vary along the
+    // ribbon. Shared end vertices prevent additive hot spots at corners.
+    ribbon(
+      shape: Shape.Shield | Shape.Wake,
+      y: number,
+      a: RibbonPoint,
+      b: RibbonPoint,
+      colour: number,
+    ) {
+      if (count >= MAX_STRIPS || (a.energy <= 0 && b.energy <= 0)) return;
+      let cursor = count++ * 4 * STRIDE;
+      for (let i = 0; i < 4; i++) {
+        const v = i < 2 ? a : b;
+        const side = i === 0 || i === 3 ? -1 : 1;
+        vertices[cursor++] = v.x + side * v.nx;
+        vertices[cursor++] = y;
+        vertices[cursor++] = v.z + side * v.nz;
+        vertices[cursor++] = side;
+        vertices[cursor++] = v.distance;
+        vertices[cursor++] = (colour >> 16) / 255;
+        vertices[cursor++] = ((colour >> 8) & 255) / 255;
+        vertices[cursor++] = (colour & 255) / 255;
+        vertices[cursor++] = v.energy;
+        vertices[cursor++] = shape;
+      }
+    },
     flash(
       x: number,
       y: number,

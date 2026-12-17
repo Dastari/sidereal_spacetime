@@ -5,7 +5,13 @@ import {
 } from "./fire-envelope";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { createHelmAim, type PilotMount } from "./helm-aim";
-import { createMountEffects, type MountEvent } from "./ship-activation";
+import {
+  createMountEffects,
+  type MountEvent,
+  type MissileEvent,
+  type OrdnanceImpactEvent,
+  type ShieldImpactEvent,
+} from "./ship-activation";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
@@ -230,6 +236,9 @@ export type SceneState = {
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
   mountEvents?: readonly MountEvent[];
+  missiles?: readonly MissileEvent[];
+  ordnanceImpacts?: readonly OrdnanceImpactEvent[];
+  shieldImpacts?: readonly ShieldImpactEvent[];
   flightActuators?: readonly FlightEffectActuator[];
   /** Retired r008 equipment asset in hand; ignored (the voxel crew draws `heldItem`). */
   equippedAsset?: EquipmentAsset | null;
@@ -1735,6 +1744,9 @@ async function buildWorld(
           x: displayed.x,
           y: displayed.y,
           aim: trackHelm(dt),
+          missiles: state.missiles ?? [],
+          ordnanceImpacts: state.ordnanceImpacts ?? [],
+          shieldImpacts: state.shieldImpacts ?? [],
           pixelsPerM:
             engine.getRenderHeight() /
             (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),

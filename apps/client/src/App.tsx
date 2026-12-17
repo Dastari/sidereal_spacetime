@@ -239,6 +239,7 @@ export default function App({
   const [weaponGroup, setWeaponGroup] = useState(1);
   const [bindingChange, invalidateBindings] = useState(0);
   const [variant, setVariant] = useState<MissileVariant>("standard");
+  const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [cruise] = useState(createCruiseControl);
@@ -1362,7 +1363,7 @@ export default function App({
             },
           ]
         : []),
-      ...weaponReadings(inspected, row, variant),
+      ...weaponReadings(inspected, row, variant, warhead),
       ...prefabDetails.stats.filter((r) => !exclude.includes(r.label)),
     ];
     prefabDetails.status =
@@ -1521,6 +1522,17 @@ export default function App({
     },
     shipHud: actor?.shipId
       ? {
+          shields:
+            ready && c
+              ? [...c.db.ownShipShields.iter()].filter(
+                  (row) => row.shipId === actor.shipId,
+                )
+              : undefined,
+          propellant:
+            ready && c
+              ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
+              : undefined,
+          grid: shipPower,
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -1534,6 +1546,7 @@ export default function App({
                   missile: launcher
                     ? {
                         variant,
+                        warhead,
                         target: lock?.targetShipId,
                         ready: lock?.ready,
                         name: contacts.find(
@@ -1679,6 +1692,7 @@ export default function App({
     bindingsKey,
     bindings,
     variant,
+    warhead,
     lock,
     contacts,
     envelopeMount,
@@ -1711,6 +1725,7 @@ export default function App({
     bindingsKey,
     bindings,
     variant,
+    warhead,
     lock,
     contacts,
     envelopeMount,
@@ -2156,6 +2171,10 @@ export default function App({
                   selectGroup: (n) => {
                     trigger.cancel();
                     if (validGroup(n)) setWeaponGroup(n);
+                  },
+                  warhead: (value) => {
+                    trigger.cancel();
+                    setWarhead(value);
                   },
                   payload: (mode) => {
                     trigger.cancel();
@@ -2872,6 +2891,10 @@ export default function App({
       mountShipId: ship?.id,
       pilotMounts:
         seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
+      missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
+      ordnanceImpacts:
+        ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
+      shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
       mountEvents:
         ready && c
           ? [...c.db.visibleShipMountTraces.iter()].map((event) => {
@@ -3036,6 +3059,7 @@ export default function App({
     weaponGroup,
     bindingChange,
     variant,
+    warhead,
   ]);
   useEffect(() => {
     const keys = new Set<string>();
@@ -3205,7 +3229,7 @@ export default function App({
         setError(group.blocked ?? "Leave cruise and autopilot before firing.");
         return;
       }
-      const { variant, lock } = live.current;
+      const { variant, warhead, lock } = live.current;
       const guided =
         variant !== "standard" &&
         group.enabled.some((m) => m.group === "missiles");
@@ -3240,12 +3264,14 @@ export default function App({
             : view.current?.helmBearing(ship.id, id);
         },
         (m, localHeading) =>
-          guided && m.group === "missiles" && lock?.ready
-            ? conn.reducers.fireLockedMissile({
+          m.group === "missiles"
+            ? conn.reducers.launchShipMissile({
                 shipId: ship.id,
                 mountId: m.mount,
-                targetShipId: lock.targetShipId,
+                localHeading,
+                targetShipId: guided && lock?.ready ? lock.targetShipId : "",
                 variant,
+                payload: warhead,
                 operationId: createOperationId(),
               })
             : conn.reducers.fireShipMountAt({

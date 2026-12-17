@@ -809,6 +809,7 @@ test("helm reload and station purchase respect focus, the displayed quote and se
 
 test("firing group keys select populated groups and L locks the highlighted contact", () => {
   const selectGroup = vi.fn(),
+    warhead = vi.fn(),
     lock = vi.fn();
   const state = makeState({
     interior: false,
@@ -822,6 +823,18 @@ test("firing group keys select populated groups and L locks the highlighted cont
         selected: "missiles",
         guns: { count: 0 },
         missiles: { count: 1 },
+      },
+      rearm: {
+        shipId: "marauder",
+        bank: "missiles",
+        left: 1,
+        spares: 8,
+        price: 0,
+        stationId: "",
+        stationName: "",
+        credits: 0n,
+        unlimited: false,
+        canTest: false,
       },
       fire: {
         number: 6,
@@ -840,6 +853,7 @@ test("firing group keys select populated groups and L locks the highlighted cont
     makeActions({
       selectGroup,
       lock,
+      warhead,
       readOverlay: () => ({
         origin: { x: 0.5, y: 0.5 },
         pointer: { x: 0.45, y: 0.7 },
@@ -865,6 +879,13 @@ test("firing group keys select populated groups and L locks the highlighted cont
     f.emitKey("6", "Digit6");
     f.emitKey("l", "KeyL");
     expect(selectGroup).toHaveBeenCalledExactlyOnceWith(6);
+    // Payload changes do not release an acquired guidance lock.
+    for (const x of [800, 885, 966]) {
+      f.emitPointer("pointerdown", x, 532);
+      f.emitPointer("pointerup", x, 532);
+      f.renderFrame();
+    }
+    expect(warhead.mock.calls).toEqual([["he"], ["emp"], ["cluster"]]);
     expect(lock).toHaveBeenCalledExactlyOnceWith("hit");
   } finally {
     f.dispose();

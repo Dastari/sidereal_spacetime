@@ -1,3 +1,9 @@
+import { tickShipShields } from "./ship-shields";
+import {
+  stepMissileFlights,
+  visibleMissiles,
+  visibleOrdnanceImpacts,
+} from "./missile-flight";
 import {
   ownShipRearm,
   ownRearmStation,
@@ -19,6 +25,7 @@ import {
   visibleShipBarrels,
   readShipArmament,
   fireLockedMissile,
+  launchShipMissile,
   setMissileLock,
   ownMissileLock,
   stepMissileLocks,
@@ -50,6 +57,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
 }));
 vi.mock("./shared-world-views", () => ({
+  spaceObserver: (ctx: any) => ctx.observer,
   visibleBodyMotion: (ctx: any) => ctx.db.bodies ?? [],
   visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
 }));
@@ -88,7 +96,17 @@ function rows(index: string) {
   return {
     values,
     insert,
-    [index]: { find: (key: string) => values.get(key), update: insert },
+    [index]: {
+      find: (key: string) => values.get(key),
+      update: insert,
+      delete: (key: string) => values.delete(key),
+    },
+    iter: () => values.values(),
+    count: () => BigInt(values.size),
+    by_system: {
+      filter: (id: string) =>
+        [...values.values()].filter((r) => r.systemId === id),
+    },
     by_due: {
       filter: () =>
         [...values.values()].filter((r) => r.dueMicros < 0xffffffffffffffffn),
@@ -124,13 +142,21 @@ function fixture(
     tick: 20n,
     solvedMicros: 1_000_000n,
   };
+  let uuid = 0;
   const ctx: any = {
+    newUuidV4: () => ({ toString: () => "rocket-" + ++uuid }),
     sender: "owner",
     pilot: actor.id,
     contacts: [],
     timestamp: { microsSinceUnixEpoch: 1_000_000n },
     connectionId: { toHexString: () => "socket" },
     db: {
+      contacts: [{ shipId, x: 0, y: 0, heading: 0, systemId: "home" }],
+      shipMissileFlight: rows("id"),
+      shipOrdnanceImpact: rows("id"),
+      shipDisruption: rows("key"),
+      shieldSector: rows("key"),
+      shieldImpact: rows("key"),
       shipDefense: rows("shipId"),
       shipMissileLock: rows("shipId"),
       shipWeaponCycle: rows("key"),
@@ -193,6 +219,22 @@ function fixture(
             [...events.values()].filter((e) => e.shipId === id),
         },
       },
+    },
+  };
+  ctx.db.shipWorldMotion = {
+    by_system: {
+      filter: (id: string) =>
+        ctx.db.contacts
+          .filter((c: any) => c.systemId === id)
+          .map((c: any) => ({ vx: 0, vy: 0, omega: 0, ...c })),
+    },
+  };
+  ctx.db.bodyWorldMotion = {
+    by_system: {
+      filter: (id: string) =>
+        (ctx.db.bodies ?? [])
+          .filter((c: any) => c.systemId === id)
+          .map((c: any) => ({ vx: 0, vy: 0, ...c })),
     },
   };
   function advance(micros = 400_000n) {
@@ -457,7 +499,8 @@ test("Marauder spends eight missiles per salvo and observes its twelve-second co
   ctx.db.contacts = [source, { ...source, shipId: "target", x: -10, y: 100 }];
   fireShipMountAt(ctx, salvo);
   expect(ownShipDefense(ctx)[0].shotsLeft).toBe(1);
-  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  expect(ownShipDefense(ctx)[0].lastDamage).toBe(0);
+  expect(ctx.db.shipMissileFlight.count()).toBe(8n);
   expect(ctx.db.shipReserve.key.find("wren/ammo").spentGrams).toBe(360000n);
   expect(ctx.db.shipReserve.key.find("wren/mag")).toBeUndefined();
   const next = { ...salvo, operationId: "second" };
@@ -465,7 +508,7 @@ test("Marauder spends eight missiles per salvo and observes its twelve-second co
   fireShipMountAt(ctx, salvo);
   expect(() => fireShipMountAt(ctx, next)).toThrow(/cooling/);
   advance(1n);
-  ctx.db.contacts = [];
+  ctx.db.contacts = [source];
   fireShipMountAt(ctx, next);
   expect(ownShipDefense(ctx)[0].shotsLeft).toBe(0);
   expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
@@ -815,12 +858,13 @@ test("seeker acquires over server time, follows target motion, and honours repla
   ).toThrow(/cooling/);
   expect(events.size).toBe(1);
   expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
-    hit: true,
+    hit: false,
     sequence: 1n,
   });
   expect(visibleShipMountTraces(ctx)[0].localHeading).toBeLessThan(-0.1);
   expect(ownShipDefense(ctx)[0]).toMatchObject({ shotsLeft: 1 });
-  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  expect(ownShipDefense(ctx)[0].lastDamage).toBe(0);
+  expect(ctx.db.shipMissileFlight.count()).toBe(8n);
   advance(12000000n);
   stepMissileLocks(ctx);
   expect(ownMissileLock(ctx)[0].ready).toBe(true);
@@ -1015,4 +1059,254 @@ test("with only two heavy rounds left a rejected salvo leaves both rounds availa
   setShipFireMode(ctx, { ...guns, mode: "rotating", operationId: "rotate" });
   fireShipMountAt(ctx, guns);
   expect(read().ammoLeft).toBe(1);
+});
+
+const rocket = {
+  ...guided,
+  localHeading: 0,
+  payload: "he",
+  variant: "standard",
+  targetShipId: "",
+};
+test("ballistic missile salvo moves across several server frames, impacts only once then expires privately", () => {
+  const { ctx, advance } = lockFixture();
+  ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
+  launchShipMissile(ctx, rocket);
+  launchShipMissile(ctx, rocket);
+  expect(visibleMissiles(ctx)).toHaveLength(8);
+  expect(visibleMissiles(ctx)[0]).not.toHaveProperty("targetShipId");
+  expect(visibleMissiles({ ...ctx, contacts: [] })[0]).toMatchObject({
+    shipId: "",
+    mountId: "",
+  });
+  expect(
+    visibleMissiles({ ...ctx, contacts: ctx.db.contacts })[0],
+  ).toMatchObject({ shipId, mountId: "missiles" });
+  expect(visibleMissiles({ ...ctx, observer: undefined })).toEqual([]);
+  expect(
+    visibleMissiles({
+      ...ctx,
+      observer: { ...ctx.observer, point: { x: 800, y: 0 } },
+    }),
+  ).toEqual([]);
+  const initial = visibleMissiles(ctx)[0];
+  advance(50000n);
+  stepMissileFlights(ctx);
+  stepMissileFlights(ctx);
+  expect(initial.vy).toBeCloseTo(24);
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(24 + 296 / 30);
+  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(
+    initial.y + 24 * 0.05 + ((296 / 1.5) * 0.05 ** 2) / 2,
+  );
+  expect(ctx.db.shipComponentDamage.count()).toBe(0n);
+  for (let i = 0; i < 22; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(visibleOrdnanceImpacts(ctx)).toHaveLength(8);
+  expect(visibleOrdnanceImpacts(ctx)[0].hit).toBe(true);
+  expect(visibleMissiles(ctx)).toEqual([]);
+  expect(ctx.db.shipComponentDamage.count()).toBeGreaterThan(0n);
+  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  advance(1250000n);
+  stepMissileFlights(ctx);
+  expect(visibleOrdnanceImpacts(ctx)).toEqual([]);
+});
+test("homing follows only its acquired contact, losing it permanently on departure", () => {
+  const { ctx, target, advance } = lockFixture();
+  setMissileLock(ctx, designation);
+  advance(800000n);
+  stepMissileLocks(ctx);
+  launchShipMissile(ctx, { ...guided, localHeading: 0, payload: "cluster" });
+  const first = () => [...ctx.db.shipMissileFlight.iter()][0];
+  const vx = first().vx;
+  target.x += 20;
+  advance(50000n);
+  stepMissileFlights(ctx);
+  expect(first().vx).toBeGreaterThan(vx);
+  target.systemId = "away";
+  advance(50000n);
+  stepMissileFlights(ctx);
+  const lost = first();
+  expect(lost.targetShipId).toBe("");
+  target.systemId = "home";
+  target.x -= 30;
+  advance(50000n);
+  stepMissileFlights(ctx);
+  expect(first().vx).toBe(lost.vx);
+});
+test("launcher rejects spoofed payloads, laser mounts, forged locks and over-cap batches before any debit", () => {
+  const { ctx } = lockFixture();
+  for (const change of [
+    { payload: "zero" },
+    { mountId: "guns" },
+    { targetShipId: "target" },
+    { variant: "seeker" },
+    { variant: "breaker", targetShipId: "target" },
+    { localHeading: NaN },
+  ]) {
+    expect(() => launchShipMissile(ctx, { ...rocket, ...change })).toThrow();
+  }
+  ctx.db.shipMissileFlight.count = () => 190n;
+  expect(() => launchShipMissile(ctx, rocket)).toThrow(/capacity/);
+  expect(ctx.db.shipReserve.count()).toBe(0n);
+  expect(ctx.db.shipWeaponCycle.count()).toBe(0n);
+});
+
+test.each(["emp", "cluster", "he"])(
+  "%s resolves direct and nearby hits with separate geometry and no cross-system splash",
+  (payload) => {
+    const { ctx, advance, target } = lockFixture();
+    launchShipMissile(ctx, { ...rocket, payload });
+    const first = [...ctx.db.shipMissileFlight.iter()][0];
+    const flank = { ...target, shipId: "flank", x: first.x + 15 };
+    target.x = first.x;
+    ctx.db.contacts.push(
+      flank,
+      { ...target, shipId: "distant", x: first.x + 45 },
+      { ...flank, shipId: "foreign", systemId: "away" },
+    );
+    for (let i = 0; i < 23; i++) {
+      advance(50000n);
+      stepMissileFlights(ctx);
+    }
+    const impacted = (id: string) =>
+      ctx.db.shipComponentDamage.by_ship.filter(id).length > 0;
+    const disabled = (id: string) =>
+      ctx.db.shipDisruption.by_ship.filter(id).length > 0;
+    expect(impacted("target")).toBe(payload !== "emp");
+    expect(disabled("target")).toBe(payload === "emp");
+    expect(disabled("flank")).toBe(payload === "emp");
+    expect(impacted("flank")).toBe(payload === "cluster");
+    for (const id of ["distant", "foreign", "wren"]) {
+      expect(impacted(id)).toBe(false);
+      expect(disabled(id)).toBe(false);
+    }
+  },
+);
+test("a moving hull between endpoint samples intercepts before the intended target", () => {
+  const { ctx, advance, target } = lockFixture();
+  launchShipMissile(ctx, rocket);
+  const first = [...ctx.db.shipMissileFlight.iter()][0];
+  ctx.db.contacts.push({
+    ...target,
+    shipId: "crossing",
+    x: first.x + 25,
+    y: first.y + 0.7,
+    vx: 1000,
+  });
+  advance(50000n);
+  stepMissileFlights(ctx);
+  expect(ctx.db.shipOrdnanceImpact.count()).toBe(8n);
+  expect(
+    ctx.db.shipComponentDamage.by_ship.filter("crossing").length,
+  ).toBeGreaterThan(0);
+  expect(ctx.db.shipComponentDamage.by_ship.filter("target")).toHaveLength(0);
+});
+test("missiles blocked by scenery cannot tunnel or damage a ship behind it", () => {
+  const { ctx, advance } = lockFixture();
+  launchShipMissile(ctx, rocket);
+  const first = [...ctx.db.shipMissileFlight.iter()][0];
+  ctx.db.bodies = [
+    { x: first.x + 0.56, y: first.y + 8, bodyId: "rock", systemId: "home" },
+  ];
+  ctx.db.systemBody = { id: { find: () => ({ radius: 1 }) } };
+  for (let i = 0; i < 5; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(ctx.db.shipOrdnanceImpact.count()).toBe(8n);
+  expect(ctx.db.shipComponentDamage.count()).toBe(0n);
+});
+test("a miss expires at range without applying splash, and server restart never replays stale missiles", () => {
+  const { ctx, advance } = lockFixture();
+  ctx.db.contacts.length = 1;
+  launchShipMissile(ctx, rocket);
+  ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
+  const initial = visibleMissiles(ctx)[0];
+  for (let i = 0; i < 30; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(320);
+  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(initial.y + 258);
+  for (let i = 0; i < 9; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect([...ctx.db.shipOrdnanceImpact.iter()][0].y).toBeCloseTo(
+    initial.y + 400,
+  );
+  expect(ctx.db.shipMissileFlight.count()).toBe(0n);
+  expect(ctx.db.shipOrdnanceImpact.count()).toBe(8n);
+  expect([...ctx.db.shipOrdnanceImpact.iter()].every((r) => !r.hit)).toBe(true);
+  advance(12000000n);
+  launchShipMissile(ctx, { ...rocket, operationId: "second" });
+  advance(12000000n);
+  stepMissileFlights(ctx);
+  expect(ctx.db.shipMissileFlight.count()).toBe(0n);
+  expect(ctx.db.shipOrdnanceImpact.count()).toBe(0n);
+});
+
+test("a powered sector absorbs incoming salvo and flashes at the offset surface, EMP suppresses subsequent fire", () => {
+  const { ctx, advance } = lockFixture();
+  tickShipShields(ctx, "target", 100000, 100, 2, true);
+  launchShipMissile(ctx, rocket);
+  for (let i = 0; i < 23; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(ctx.db.shieldImpact.count()).toBeGreaterThan(0n);
+  expect(ctx.db.shipComponentDamage.count()).toBe(0n);
+  expect([...ctx.db.shieldImpact.iter()][0].offsetM).toBeGreaterThan(0);
+  advance(12000000n);
+  ctx.db.shipDisruption.insert({
+    key: "wren|missiles",
+    untilMicros: ctx.timestamp.microsSinceUnixEpoch + 1000000n,
+  });
+  expect(() =>
+    launchShipMissile(ctx, { ...rocket, operationId: "denied" }),
+  ).toThrow(/unavailable/);
+});
+test("a 45 m berth intercept leaves a visible launch phase before the rocket hits", () => {
+  const { ctx, advance } = lockFixture();
+  ctx.db.contacts.length = 1;
+  launchShipMissile(ctx, rocket);
+  const first = [...ctx.db.shipMissileFlight.iter()][0];
+  ctx.db.bodies = [
+    { x: first.x + 0.56, y: first.y + 46, bodyId: "rock", systemId: "home" },
+  ];
+  ctx.db.systemBody = { id: { find: () => ({ radius: 1 }) } };
+  for (let i = 0; i < 11; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(ctx.db.shipMissileFlight.count()).toBe(8n);
+  advance(50000n);
+  stepMissileFlights(ctx);
+  expect(ctx.db.shipOrdnanceImpact.count()).toBe(8n);
+});
+test("the slower 180 m/s torpedo motor still covers full range before safety expiry", () => {
+  const { ctx, advance } = lockFixture();
+  ctx.db.contacts.length = 1;
+  launchShipMissile(ctx, rocket);
+  const first = [...ctx.db.shipMissileFlight.iter()][0];
+  for (const row of ctx.db.shipMissileFlight.iter())
+    ctx.db.shipMissileFlight.id.update({
+      ...row,
+      component: "torpedo-launcher.md",
+      vy: 180,
+    });
+  ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
+  for (let i = 0; i < 30; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(180);
+  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(first.y + 153);
+  for (let i = 0; i < 28; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect([...ctx.db.shipOrdnanceImpact.iter()][0].y).toBeCloseTo(first.y + 400);
 });

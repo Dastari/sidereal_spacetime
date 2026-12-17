@@ -64,6 +64,7 @@ export function helmLayout(binding: Binding) {
             mountArc(tile.kind, tile.size, tile.facing, spec),
             item.id,
           ),
+          damageType: item.weapon.damageType,
           rpm: item.weapon.shotsPerMinute,
           rounds: item.weapon.roundsPerShot,
           component: item.id,

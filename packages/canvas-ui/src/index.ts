@@ -1,6 +1,7 @@
 import {
   drawEnvelope,
   drawPayload,
+  payloadHeight,
   nearestContact,
   overlayRevision,
   type FireActions,
@@ -883,7 +884,8 @@ export function createGameUI(
     const serviceRect =
       rearm && rearmLayout(actionBarRect(w, h), status, interaction);
     if (serviceRect && state.shipHud?.fire?.missile) {
-      const r = { ...serviceRect, h: 43, y: serviceRect.y - 48 };
+      const height = payloadHeight(serviceRect.w);
+      const r = { ...serviceRect, h: height, y: serviceRect.y - height - 5 };
       if (r.y >= 55) {
         drawPayload(ui, r, state.shipHud.fire.missile, actions, overlay);
         if (

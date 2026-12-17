@@ -20,7 +20,9 @@ import {
   mountSlotKey,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { applyShipStrike, readState, save, type State } from "./ship-strike";
+import { mountDisabled } from "./ship-shields";
+import { spawnMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
   weaponCycle,
@@ -33,11 +35,10 @@ import {
   traceMount,
   scanBearing,
   turnMount,
-  impactedMount,
   type Contact,
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
-import { damageComponent, isDead, isShipDestroyed } from "./combat-damage";
+import { isDead, isShipDestroyed } from "./combat-damage";
 import {
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
@@ -56,29 +57,6 @@ type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const NEVER = 0xffffffffffffffffn;
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
-function readState(ctx: Context, shipId: string) {
-  return (
-    ctx.db.shipDefense.shipId.find(shipId) ?? {
-      shipId,
-      pilotId: "",
-      connection: "",
-      dueMicros: NEVER,
-      attacker: "",
-      untilMicros: 0n,
-      updatedMicros: 0n,
-      heading: 0,
-      status: "Manual",
-      lastDamage: 0,
-      shotsLeft: -1,
-    }
-  );
-}
-type State = ReturnType<typeof readState>;
-function save(ctx: Context, row: State) {
-  const table = ctx.db.shipDefense;
-  if (table.shipId.find(row.shipId)) table.shipId.update(row);
-  else table.insert(row);
-}
 export function pilot(ctx: Context, shipId: string) {
   const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
   const actor = actors[0],
@@ -288,6 +266,7 @@ function resolve(
   request: string,
   target?: string,
   variant: MissileVariant = "standard",
+  payload?: Payload,
 ) {
   const { shipId } = rig,
     mountId = arc.mount;
@@ -297,7 +276,9 @@ function resolve(
     return "Incompatible mount";
   if (!Number.isFinite(heading) || !arcAllows(arc, heading))
     return "Outside firing arc";
-  if (!rig.ready(mountId)) return "Mount unavailable";
+  if (payload && weapon.class !== "missile") return "Missile launcher required";
+  if (!rig.ready(mountId) || mountDisabled(ctx, shipId, mountId))
+    return "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
   const events = ctx.db.shipMountActivation;
   const prior = events.key.find(key);
@@ -336,56 +317,55 @@ function resolve(
   const ammo = reserve(ctx, rig, mountId, shot.roundsPerShot);
   if (!ammo) return "Magazine unavailable";
   const field = getField();
-  const trace = field
-    ? traceMount(
-        field.source,
-        rig.doc,
-        arc,
-        heading,
-        field.contacts,
-        field.scenery,
-        variant,
-      )
-    : undefined;
+  const launched = weapon.class === "missile";
+  const trace =
+    field && (!launched || target)
+      ? traceMount(
+          field.source,
+          rig.doc,
+          arc,
+          heading,
+          field.contacts,
+          field.scenery,
+          variant,
+        )
+      : undefined;
   const hit = trace?.hit;
   if (target && hit?.shipId !== target) return "Blocked";
   const sequence = (prior?.sequence ?? 0n) + 1n;
-  let damage = 0;
-  if (hit) {
-    const other = shipPrefabBinding(ctx.db, hit.shipId);
-    if (
-      !other ||
-      shipsActivelyDocked(ctx.db, shipId, hit.shipId) ||
-      isShipLockedInTransit(ctx.db, hit.shipId)
-    )
-      return "Blocked";
-    const destroyed = new Set(
-      [...ctx.db.shipComponentDamage.by_ship.filter(hit.shipId)]
-        .filter((d) => d.hp <= 0)
-        .map((d) => d.objectId),
-    );
-    const objectId = impactedMount(
-      other.doc,
-      prefabShipObjects(other.doc, other.catalog),
-      hit.local,
-      destroyed,
-    );
-    if (!objectId || isShipDestroyed(ctx, hit.shipId))
-      return "Disabled contact";
-    damage = damageComponent(
+  let damage = 0,
+    offsetM = 0;
+  if (launched) {
+    if (!field) return "Launch position unavailable";
+    const error = spawnMissiles(
       ctx,
+      field.source,
+      rig.doc,
+      arc,
+      heading,
+      sequence,
+      weapon,
+      variant,
+      target ?? "",
+      payload ?? "he",
+    );
+    if (error) return error;
+  } else if (hit) {
+    const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
+    const direction = field!.source.heading + heading - victim.heading;
+    const result = applyShipStrike(
+      ctx,
+      shipId,
       hit.shipId,
-      objectId,
+      hit.local,
       shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
-      false,
-      { causationId: "helm:" + key + ":" + sequence },
-    ).damage;
-    if (damage > 0) {
-      const victim = readState(ctx, hit.shipId);
-      victim.attacker = shipId;
-      victim.untilMicros = now + 30000000n;
-      save(ctx, victim);
-    }
+      weapon.damageType,
+      "helm:" + key + ":" + sequence,
+      [Math.sin(direction), -Math.cos(direction)],
+    );
+    if (typeof result === "string") return result;
+    damage = result.damage;
+    offsetM = result.offsetM;
   }
   ammo.commit();
   if (charge)
@@ -423,8 +403,11 @@ function resolve(
   const visible = {
     ...event,
     localHeading: heading,
-    distanceM: trace?.distanceM ?? mountTraceRange(arc, variant),
-    hit: !!hit || !!trace?.blocked,
+    distanceM:
+      !launched && trace
+        ? Math.max(0, trace.distanceM - offsetM)
+        : mountTraceRange(arc, variant),
+    hit: !launched && (!!hit || !!trace?.blocked),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
@@ -457,11 +440,35 @@ export function fireLockedMissile(
   manualFire(ctx, command, undefined, command);
 }
 
+export function launchShipMissile(
+  ctx: Context,
+  command: MountCommand &
+    MissileChoice & { localHeading: number; payload: string },
+) {
+  const { localHeading, payload, variant, targetShipId } = command;
+  if (
+    !Number.isFinite(localHeading) ||
+    (payload !== "he" && payload !== "emp" && payload !== "cluster") ||
+    (variant === "standard"
+      ? !!targetShipId
+      : !targetShipId || (variant !== "seeker" && variant !== "breaker"))
+  )
+    throw new SenderError("Invalid missile selection");
+  manualFire(
+    ctx,
+    command,
+    Math.atan2(Math.sin(localHeading), Math.cos(localHeading)),
+    variant === "standard" ? undefined : command,
+    payload,
+  );
+}
+
 function manualFire(
   ctx: Context,
   { shipId, mountId, operationId }: MountCommand,
   localHeading?: number,
   missile?: MissileChoice,
+  payload?: Payload,
 ) {
   const actor = pilot(ctx, shipId);
   let key: string, request: string;
@@ -519,6 +526,7 @@ function manualFire(
     request,
     solution?.targetShipId,
     solution?.variant,
+    payload,
   );
   if (error) throw new SenderError(error);
   if (localHeading !== undefined || solution) disarm(state);

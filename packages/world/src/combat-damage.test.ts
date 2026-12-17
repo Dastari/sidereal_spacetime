@@ -37,6 +37,8 @@ import {
   respawnCharacter,
   stepRespawns,
 } from "./character-death";
+import { applyEvaHullHit } from "./combat-impact";
+import { tickShipShields } from "./ship-shields";
 import { consumeFlightDamage } from "./construction-flight-availability";
 // Frozen Wren r2 document (catalogue @1), so later Wren layout revisions do not move these ids.
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
@@ -548,6 +550,60 @@ test("rows stored by the earlier downed rule are dead and respawn", () => {
     state: "active",
     health: 100,
   });
+});
+
+test("incoming physical EVA hits respect ship rotation, system and privacy, deck shots stay inside", () => {
+  const { ctx, db } = fixture();
+  db.shieldSector = table("key", { by_ship: "shipId" });
+  db.shieldImpact = table("key", { by_ship: "shipId" });
+  db.shipWorldMotion.shipId.update({
+    shipId: "wren",
+    systemId: "sol",
+    x: 50,
+    y: 10,
+    heading: Math.PI / 2,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  });
+  tickShipShields(ctx, "wren", 800, 40, 5, true);
+  const surface = {
+    kind: "ship" as const,
+    targetId: "wren",
+    point: [44, 10] as [number, number],
+    distanceM: 4,
+  };
+  const shooter = { systemId: "sol", x: 40, y: 10 };
+  const cause = { causationId: "eva:physical:1", actorId: "pilot" };
+  expect(
+    applyEvaHullHit(
+      ctx,
+      { ...shooter, systemId: "foreign" },
+      surface,
+      100,
+      cause,
+    ),
+  ).toBeUndefined();
+  expect(db.shieldImpact.count()).toBe(0n);
+  expect(applyEvaHullHit(ctx, shooter, surface, 100, cause)).toMatchObject({
+    targetHp: 0,
+    targetMaxHp: 0,
+    targetState: "",
+  });
+  expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(15);
+  expect(db.shieldImpact.key.find("wren|0")).toMatchObject({
+    kind: "physical",
+    absorbed: 85,
+  });
+  expect(surface.distanceM).toBeCloseTo(3.55);
+  expect(surface.point[0]).toBeCloseTo(43.55);
+  applyShotDamage(
+    ctx,
+    db.character.id.find("pilot"),
+    { kind: "object", targetId: "mount:core" },
+    15,
+  );
+  expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(15);
 });
 
 test("own-ship components take catalogue hp minus armour and report catalogue damage states", () => {

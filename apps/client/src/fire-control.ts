@@ -82,6 +82,7 @@ export function weaponReadings(
       }
     | undefined,
   variant: MissileVariant,
+  warhead: "he" | "emp" | "cluster" = "he",
 ) {
   const mode = m.group === "missiles" ? variant : "standard";
   const range = mountTraceRange(m, mode);
@@ -101,6 +102,21 @@ export function weaponReadings(
             " / " +
             telemetry.ammoCapacity +
             (m.group === "missiles" ? " missiles" : " rounds"),
+    },
+    {
+      label: "Damage type",
+      value:
+        m.group === "missiles"
+          ? {
+              he: "High explosive",
+              emp: "EMP · disruption",
+              cluster: "Cluster · area",
+            }[warhead]
+          : m.damageType === "thermal"
+            ? "Energy"
+            : m.damageType === "explosive"
+              ? "Explosive"
+              : "Ballistic",
     },
     {
       label: "Fire rate",
@@ -139,7 +155,10 @@ export function weaponReadings(
     ...(telemetry?.damagePerShot
       ? [
           {
-            label: "Damage",
+            label:
+              m.group === "missiles" && warhead === "emp"
+                ? "Disruption"
+                : "Damage",
             value:
               Number(
                 (
