@@ -1,3 +1,4 @@
+import { formationLights } from "./formation-lights";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import {
   projectedPaint,
@@ -266,6 +267,7 @@ export function formationBank<T extends { mesh: Mesh }>(
     sources: Mesh[] = [];
   let formation: T[] | undefined;
   let relief: T | undefined;
+  let lamps: Mesh | undefined;
   let painted = false;
   let cancel: (() => void) | undefined;
   let inFlight = false;
@@ -286,9 +288,14 @@ export function formationBank<T extends { mesh: Mesh }>(
     });
     if (!cancel) inFlight = false;
     sources.push(result.mesh);
+    const remaining = parts.filter((p) => !result.replaced.has(p.mesh));
+    const lights = formationLights(remaining.map((p) => p.mesh));
+    lamps = lights?.mesh;
+    if (lamps) sources.push(lamps);
     formation = [
       part(result.mesh),
-      ...parts.filter((p) => !result.replaced.has(p.mesh)),
+      ...(lamps ? [part(lamps)] : []),
+      ...remaining.filter((p) => !lights?.replaced.has(p.mesh)),
     ];
     moldedLightRig(scene).include(sources);
     return formation;
@@ -361,7 +368,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       cancel?.();
       relief = undefined;
       inFlight = painted = false;
-      for (const source of sources) source.dispose(false, true);
+      for (const source of sources) source.dispose(false, source !== lamps);
       sources.length = 0;
       formation = undefined;
     },

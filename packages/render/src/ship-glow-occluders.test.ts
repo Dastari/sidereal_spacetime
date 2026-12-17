@@ -580,13 +580,27 @@ test("moving joint finishes share a live mask per mount without rebaking static 
             ],
           },
         };
+        if (material === "trim") {
+          const ranges = mesh.metadata.authoredStudy.placementRanges;
+          ranges[0].indexCount = 18;
+          ranges.push({ ...ranges[0], indexStart: 18, material: "accent" });
+        }
         return mesh;
       }),
     );
-    batch.set([hull, ...joints]);
+    Object.assign(engine.getCaps(), {
+      textureFloat: true,
+      maxTextureSize: 2048,
+    });
+    const lights = joints.filter((_, i) => i % 3 === 1);
+    for (const light of lights)
+      (light.material as PBRMaterial).emissiveColor = Color3.White();
+    batch.set([hull, ...joints.filter((m) => !lights.includes(m))], lights);
     const [deck, port, starboard] = batch.proxies;
     expect(batch.proxies).toHaveLength(3);
     expect(port.getTotalIndices()).toBe(108);
+    expect(port.metadata.glowPalette).toBe(true);
+    expect(starboard.metadata.glowPalette).toBe(true);
     expect(glowPlacementAtTriangle(port, 25)).toBe("port");
     for (let frame = 0; frame < 20; frame++) {
       for (let i = 0; i < joints.length; i++) {
@@ -615,7 +629,7 @@ test("moving joint finishes share a live mask per mount without rebaking static 
     }
     joints[1].position.y += 1;
     batch.update();
-    expect(batch.retained).toEqual(joints.slice(0, 3));
+    expect(batch.retained).toEqual([joints[0], joints[2], joints[1]]);
     expect(batch.proxies).toHaveLength(2);
     batch.dispose();
     expect(joints.every((m) => !m.isDisposed())).toBe(true);

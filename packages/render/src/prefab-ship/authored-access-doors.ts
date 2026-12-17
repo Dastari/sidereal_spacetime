@@ -1,3 +1,5 @@
+import { batchAccessPaint } from "./access-paint";
+import { shipBatchesEnabled } from "./ship-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
@@ -126,6 +128,7 @@ async function sourcePart(
         throw Error("Authored access door load cancelled");
       }
       scene.onDisposeObservable.addOnce(() => container.dispose());
+      if (shipBatchesEnabled(scene)) batchAccessPaint(container);
       return container;
     })();
     library.set(cacheKey, pending);
