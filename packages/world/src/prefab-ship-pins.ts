@@ -268,6 +268,17 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
   description: "Bastion (Federation shielded frigate, size L)",
 };
 
+/** Dedicated range installation only. Never register as a player ship spawner. */
+export const FED_SENTINEL_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.sentinel",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "4b87642ee787050521e56ae89c291d7ca18cf58a23a5f6475d45244e442b7361",
+  flightDefinitionSha256:
+    "0acec6cb61dbc099fc0b1a012f6946943d4e4819c00842028845e76b8a158bbe",
+  description: "Sentinel (Federation uncrewed gun platform, size S)",
+};
+
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   FED_WREN_PIN,
   FED_WAYFARER_PIN,

@@ -30,6 +30,13 @@ import {
   shipWipeArchive,
 } from "./ship-operator-tables";
 import { wipePlayerShips } from "./ship-wipe";
+import {
+  defensePlatform,
+  factionStance,
+  factionProjection,
+} from "./faction-relations-tables";
+import { installSentinel, stepDefensePlatforms } from "./defense-platform";
+import * as diplomacy from "./faction-relations";
 import { issuePrefabShip } from "./ship-issue";
 import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
@@ -638,6 +645,8 @@ const db = schema({
   shipWeaponCycle,
   shipWeaponCharge,
   shipReserve,
+  defensePlatform,
+  factionStance,
   shipDefense,
   shipServiceRoute,
   shipServiceFeedthrough,
@@ -1228,6 +1237,7 @@ export const stepWorld = db.reducer(
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
+    stepDefensePlatforms(ctx);
     shipMountActivations.stepMissileLocks(ctx);
     missiles.stepMissileFlights(ctx);
     eva.stepEva(ctx);
@@ -1808,6 +1818,28 @@ export const visibleShieldImpacts = db.view(
   t.array(visibleShieldImpactsProjection),
   auth.gameView(shields.visibleShieldImpacts),
 );
+export const ownFactions = db.view(
+  { name: "own_factions", public: true },
+  t.array(factionProjection),
+  auth.gameView(diplomacy.ownFactions),
+);
+export const setFactionStanding = db.reducer(
+  { factionId: t.string(), standing: t.i16() },
+  auth.gameAction(diplomacy.setDisposition),
+);
+export const setFactionWar = db.reducer(
+  { factionId: t.string(), atWar: t.bool() },
+  auth.gameAction(diplomacy.setDisposition),
+);
+export const operatorSetFactionPolicy = db.reducer(
+  {
+    factionId: t.string(),
+    targetId: t.string(),
+    standing: t.i16(),
+    atWar: t.bool(),
+  },
+  diplomacy.setFactionPolicy,
+);
 export const ownShipShields = db.view(
   { name: "own_ship_shields", public: true },
   t.array(ownShipShieldsProjection),
@@ -2328,9 +2360,15 @@ export const visibleShipDescriptions = db.view(
   t.array(sharedViews.visibleShipDescriptionProjection),
   // Exterior only: a trusted prefab hull is named by its blueprint pin, never by instance data.
   auth.gameView((ctx) =>
-    sharedViews.visibleShipDescriptions(ctx, (shipId) =>
-      sharedViews.publishedShipExterior(ctx.db, shipId),
-    ),
+    sharedViews.visibleShipDescriptions(ctx, (shipId) => {
+      const platform = ctx.db.defensePlatform.shipId.find(shipId);
+      return platform
+        ? {
+            publishedExteriorAssetId: "prefab:fed.s.sentinel",
+            appearanceRevision: platform.revision,
+          }
+        : sharedViews.publishedShipExterior(ctx.db, shipId);
+    }),
   ),
 );
 export const visibleBodyMotion = db.view(
@@ -2601,6 +2639,10 @@ const withComponentSnapshots =
   };
 /** Operator-only ship maintenance (deployment identity). See
  * the wiki page Operations/Ship Wipe Runbook. Never invoked automatically. */
+export const operatorInstallSentinel = db.reducer(
+  { operationId: t.string(), x: t.f64(), y: t.f64() },
+  withComponentSnapshots(installSentinel),
+);
 export const operatorSetStarterPrefab = db.reducer(
   {
     operationId: t.string(),

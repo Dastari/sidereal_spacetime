@@ -5,6 +5,7 @@ import {
   readBindings,
   weaponReadings,
 } from "./fire-control";
+import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
@@ -1423,7 +1424,29 @@ export default function App({
       : undefined;
   const guns = weapons.selected === "guns";
   const left = magazine && (guns ? magazine.gunsLeft : magazine.missilesLeft);
+  const standings =
+    c && ready && actor && ship && sharedAdmission && !evaBody
+      ? [...c.db.ownFactions.iter()]
+      : [];
+  const beacon = standings.find(
+    (r) => r.beaconSystem === sharedAdmission?.systemId,
+  );
   const uiState: GameUIState = {
+    factions: standings.length
+      ? {
+          rows: standings,
+          sentinel:
+            beacon && ship
+              ? {
+                  factionId: beacon.id,
+                  distanceM: Math.hypot(
+                    ship.x - beacon.beaconX,
+                    ship.y - beacon.beaconY,
+                  ),
+                }
+              : undefined,
+        }
+      : undefined,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
         ? {
@@ -2253,6 +2276,36 @@ export default function App({
                           })
                         : conn.reducers.rearmShip({ ...intent, operationId }),
                     );
+                  },
+                  setStanding: (factionId, standing) => {
+                    const conn = connection.current;
+                    if (conn?.isActive)
+                      void perform(() =>
+                        conn.reducers.setFactionStanding({
+                          factionId,
+                          standing,
+                        }),
+                      );
+                  },
+                  setWar: (factionId, atWar) => {
+                    const conn = connection.current;
+                    if (conn?.isActive)
+                      void perform(() =>
+                        conn.reducers.setFactionWar({ factionId, atWar }),
+                      );
+                  },
+                  sentinelWaypoint: () => {
+                    const { uiState, ship } = live.current;
+                    const nav = uiState.tactical;
+                    const conn = connection.current;
+                    if (!nav || !ship || !conn?.isActive) return;
+                    const point = [...conn.db.ownFactions.iter()].find(
+                      (r) => r.beaconSystem === nav.systemId,
+                    );
+                    const goal = point && sentinelApproach(ship, point);
+                    if (!goal) return;
+                    autopilot.set(nav.scope, goal);
+                    refresh((v) => v + 1);
                   },
                   defense: () => toggleDefense(),
                   cruise: () => toggleCruise(),

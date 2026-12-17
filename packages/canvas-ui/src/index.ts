@@ -1,4 +1,9 @@
 import {
+  createFactionWindow,
+  type Factions,
+  type FactionActions,
+} from "./factions";
+import {
   drawEnvelope,
   drawPayload,
   payloadHeight,
@@ -188,6 +193,7 @@ export const MENU_TABS = [
 export type MenuTab = (typeof MENU_TABS)[number];
 export type GameUIState = {
   tactical?: Navigation;
+  factions?: Factions;
   zones?: readonly string[];
   contextNotice?: { title: string; lines: readonly string[] };
   accountKind?: "oidc" | "development";
@@ -261,64 +267,66 @@ export type GameUIState = {
     y: number;
   }[];
 };
-export type GameUIActions = FireActions & {
-  waypoint?(point?: { x: number; y: number }): void;
-  autopilot?(): void;
-  chart?(
-    characterId: string,
-    systemId: string,
-    invalidate: () => void,
-  ): Survey | undefined;
-  sharedEntry?: SharedEntryActions;
-  groundItems?: () => readonly GroundItemLabel[];
-  hatchGuidance?: () => readonly HatchCue[];
-  graphics?: (patch: Partial<GraphicsSettings>) => void;
-  graphicsReset?: () => void;
-  antialiasing?: (patch: Partial<AntialiasingSettings>) => void;
-  readAntialiasing?: () => AntialiasingSnapshot | undefined;
-  readRenderBackend?: () => RenderBackendSnapshot | undefined;
-  renderBackend?: (value: RenderBackendChoice) => void;
-  applyRenderBackend?: () => void;
-  localLightLimit?: (limit: LocalLightLimit) => void;
-  combat?: () => void;
-  readHelmAim?: () => HelmAim | undefined;
-  rearmShip?: (intent: RearmIntent) => void;
-  selectShipWeapon?: (group: ShipWeaponGroup) => void;
-  defense?: () => void;
-  cruise?: () => void;
-  /** Open a canvas service window by id ("account", "ship-systems", …). */
-  openService?: (id: string) => void;
-  readService?: () => CanvasServiceView | undefined;
-  /** Close the open canvas service window; true when one was open. */
-  closeService?: () => boolean;
-  signOut?: () => void;
-  inventory?: InventoryActions;
-  objectDetails?: ObjectDetailsActions;
-  interact?: () => void;
-  diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
-  frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
-  diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
-  diagnosticsReset?: () => void;
-  diagnosticsQuality?: (
-    patch: Partial<import("@sidereal/render/render-quality").RenderQuality>,
-  ) => void;
-  view: () => void;
-  station: () => void;
-  enter: (name: string) => void;
-  rename: (name: string) => void;
-  vista: (id: string) => void;
-  motion: (reduced: boolean) => void;
-  camera: () => void;
-  focusDestination: (id?: string) => void;
-  crew: (appearance: CrewAppearance) => void;
-  dismiss: () => void;
-  retry: () => void;
-};
+export type GameUIActions = FireActions &
+  FactionActions & {
+    waypoint?(point?: { x: number; y: number }): void;
+    autopilot?(): void;
+    chart?(
+      characterId: string,
+      systemId: string,
+      invalidate: () => void,
+    ): Survey | undefined;
+    sharedEntry?: SharedEntryActions;
+    groundItems?: () => readonly GroundItemLabel[];
+    hatchGuidance?: () => readonly HatchCue[];
+    graphics?: (patch: Partial<GraphicsSettings>) => void;
+    graphicsReset?: () => void;
+    antialiasing?: (patch: Partial<AntialiasingSettings>) => void;
+    readAntialiasing?: () => AntialiasingSnapshot | undefined;
+    readRenderBackend?: () => RenderBackendSnapshot | undefined;
+    renderBackend?: (value: RenderBackendChoice) => void;
+    applyRenderBackend?: () => void;
+    localLightLimit?: (limit: LocalLightLimit) => void;
+    combat?: () => void;
+    readHelmAim?: () => HelmAim | undefined;
+    rearmShip?: (intent: RearmIntent) => void;
+    selectShipWeapon?: (group: ShipWeaponGroup) => void;
+    defense?: () => void;
+    cruise?: () => void;
+    /** Open a canvas service window by id ("account", "ship-systems", …). */
+    openService?: (id: string) => void;
+    readService?: () => CanvasServiceView | undefined;
+    /** Close the open canvas service window; true when one was open. */
+    closeService?: () => boolean;
+    signOut?: () => void;
+    inventory?: InventoryActions;
+    objectDetails?: ObjectDetailsActions;
+    interact?: () => void;
+    diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
+    frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
+    diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
+    diagnosticsReset?: () => void;
+    diagnosticsQuality?: (
+      patch: Partial<import("@sidereal/render/render-quality").RenderQuality>,
+    ) => void;
+    view: () => void;
+    station: () => void;
+    enter: (name: string) => void;
+    rename: (name: string) => void;
+    vista: (id: string) => void;
+    motion: (reduced: boolean) => void;
+    camera: () => void;
+    focusDestination: (id?: string) => void;
+    crew: (appearance: CrewAppearance) => void;
+    dismiss: () => void;
+    retry: () => void;
+  };
 /** Key reference in the Controls tab; window/mode keys are the Open buttons. */
 export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["WASD", "Walk (camera relative) · Shift sprint"],
   ["E", "Use · control seat · leave seat"],
   ["W S · A D", "Helm: thrust · turn"],
+  ["F", "Factions · standings and war"],
   ["M", "Tactical map · right-click for waypoint"],
   ["P", "Helm autopilot · WASD overrides"],
   ["1–6", "Select helm fire group"],
@@ -471,6 +479,15 @@ export function createGameUI(
     maxScroll = 0;
   let showGroundLabels = true;
   const tactical = createTacticalMap(ui, actions);
+  const factions = createFactionWindow(ui, actions);
+  const factionState = () =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    state.factions?.rows.length
+      ? state.factions
+      : undefined;
   const atHelm = () =>
     state.seated && state.connected && state.vitals?.state !== "dead";
   const rearmState = () =>
@@ -508,6 +525,21 @@ export function createGameUI(
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
     if (componentGallery.isOpen()) return false;
+    if (factions.open) {
+      if (code !== "KeyF") return false;
+      factions.close();
+      return true;
+    }
+    if (
+      code === "KeyF" &&
+      !menu &&
+      !inventory?.isOpen() &&
+      !tactical.open &&
+      factionState()
+    ) {
+      factions.show();
+      return true;
+    }
     if (tactical.open) {
       if (code === "KeyM") tactical.close();
       else if (
@@ -630,6 +662,7 @@ export function createGameUI(
     return false;
   };
   ui.scroll = (delta, x, y, horizontalDelta) => {
+    if (factions.open) return factions.scroll(delta);
     if (tactical.open)
       return tactical.scroll(delta, x ?? ui.width / 2, y ?? ui.height / 2);
     if (actions.readService?.()?.scroll(delta, x, y)) return ui.invalidate();
@@ -659,6 +692,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (factions.open) return factions.close();
     if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
     if (componentGallery.isOpen()) {
@@ -709,6 +743,7 @@ export function createGameUI(
   ui.frameRevision = () => {
     helmAim = undefined;
     overlay = undefined;
+    if (factions.open) return "";
     if (tactical.open) return tactical.revision();
     if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
@@ -750,9 +785,15 @@ export function createGameUI(
     lastService = service;
     if (service) {
       tactical.close();
+      if (factions.open) factions.close();
       ui.modal = true;
       service.draw(ui);
       return;
+    }
+    if (factions.open) {
+      const live = factionState();
+      if (live) return factions.draw(live, state.pending, state.error);
+      factions.close();
     }
     if (tactical.draw(state)) return;
     if (overlay && !menu && !inventory?.isOpen())
@@ -1850,6 +1891,7 @@ export function createGameUI(
             )
               ? () => actions.openService?.("ship-systems")
               : undefined,
+          factions: factionState() ? factions.show : undefined,
           navigationOpen: navVisible,
           navigation: () => {
             navVisible = !navVisible;
@@ -2056,15 +2098,17 @@ export function createGameUI(
       componentGallery.isOpen() ||
       menu ||
       tactical.open ||
+      factions.open ||
       ui.blocked(),
     blocked: () =>
       !!actions.readService?.() ||
       componentGallery.isOpen() ||
       !!inventory?.isOpen() ||
+      factions.open ||
       menu ||
       ui.blocked(),
     pointerBlocked: () =>
-      componentGallery.isOpen() || menu || ui.pointerBlocked(),
+      componentGallery.isOpen() || factions.open || menu || ui.pointerBlocked(),
     dispose: () => {
       releaseCharacterPreview?.();
       tactical.close();

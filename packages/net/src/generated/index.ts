@@ -105,11 +105,13 @@ import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
+import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
+import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
@@ -152,6 +154,8 @@ import SetConstructionEnginePowerReducer from "./set_construction_engine_power_r
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
+import SetFactionStandingReducer from "./set_faction_standing_reducer";
+import SetFactionWarReducer from "./set_faction_war_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
@@ -226,6 +230,7 @@ import OwnEvaBodyRow from "./own_eva_body_table";
 import OwnEvaSuitRow from "./own_eva_suit_table";
 import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
+import OwnFactionsRow from "./own_factions_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
@@ -599,6 +604,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnExplorationChunksRow),
+  ownFactions: __table({
+    name: 'own_factions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFactionsRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -1192,11 +1204,13 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
+  __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
+  __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
@@ -1239,6 +1253,8 @@ const reducersSchema = __reducers(
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
+  __reducerSchema("set_faction_standing", SetFactionStandingReducer),
+  __reducerSchema("set_faction_war", SetFactionWarReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),

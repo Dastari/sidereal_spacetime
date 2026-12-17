@@ -1,0 +1,127 @@
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { requireShipOperator } from "./ship-operator";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+const factions = new Map([
+  ["federation", "Federation"],
+  ["riftjack", "Riftjack"],
+  ["aurelian", "Aurelian Synod"],
+  ["frontier", "Frontier Guilds"],
+  ["choir", "Vitreous Choir"],
+]);
+const faction = (id: string) => "f:" + id;
+const person = (id: string) => "p:" + id;
+const neutral = { standing: 0, atWar: false };
+function relation(db: Reader["db"], from: string, to: string) {
+  const a = db.factionStance.key.find(from + "/" + to) ?? neutral;
+  const b = db.factionStance.key.find(to + "/" + from) ?? neutral;
+  return {
+    yours: a.standing,
+    theirs: b.standing,
+    yourWar: a.atWar,
+    theirWar: b.atWar,
+    hostile: a.atWar || b.atWar || Math.min(a.standing, b.standing) <= -75,
+  };
+}
+function character(ctx: Reader) {
+  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
+  if (actors.length === 1 && actors[0].connected) return actors[0];
+}
+function write(
+  ctx: Context,
+  from: string,
+  to: string,
+  patch: { standing?: number; atWar?: boolean },
+) {
+  const key = from + "/" + to;
+  const old = ctx.db.factionStance.key.find(key);
+  const row = { key, ...(old ?? neutral), ...patch };
+  if (!Number.isInteger(row.standing) || Math.abs(row.standing) > 100)
+    throw new SenderError("Standing must be between -100 and 100");
+  if (!row.standing && !row.atWar) {
+    if (old) ctx.db.factionStance.key.delete(key);
+  } else if (old) ctx.db.factionStance.key.update(row);
+  else ctx.db.factionStance.insert(row);
+}
+export function setDisposition(
+  ctx: Context,
+  args: { factionId: string; standing?: number; atWar?: boolean },
+) {
+  const actor = character(ctx);
+  if (!actor || !factions.has(args.factionId))
+    throw new SenderError("Active character and known faction required");
+  const patch =
+    args.atWar === undefined
+      ? { standing: args.standing }
+      : { atWar: args.atWar };
+  write(ctx, person(actor.id), faction(args.factionId), patch);
+}
+export function setFactionPolicy(
+  ctx: Context,
+  args: {
+    factionId: string;
+    targetId: string;
+    standing: number;
+    atWar: boolean;
+  },
+) {
+  requireShipOperator(ctx);
+  const { factionId, targetId, standing, atWar } = args;
+  if (!factions.has(factionId) || factionId === targetId)
+    throw new SenderError("Unknown or duplicate faction");
+  const target = factions.has(targetId)
+    ? faction(targetId)
+    : ctx.db.character.id.find(targetId)
+      ? person(targetId)
+      : undefined;
+  if (!target) throw new SenderError("Unknown faction or character");
+  write(ctx, faction(factionId), target, { standing, atWar });
+}
+export function ownFactions(ctx: Reader) {
+  const actor = character(ctx);
+  if (!actor) return [];
+  // Sentinel broadcasts its location openly. Never reveal other ships or control data.
+  const station = ctx.db.defensePlatform.id.find("sentinel");
+  const beacon = station && ctx.db.shipWorldMotion.shipId.find(station.shipId);
+  return [...factions].map(([id, name]) => {
+    const point = station?.factionId === id ? beacon : undefined;
+    return {
+      id,
+      name,
+      ...relation(ctx.db, person(actor.id), faction(id)),
+      beaconSystem: point?.systemId ?? "",
+      beaconX: point?.x ?? 0,
+      beaconY: point?.y ?? 0,
+    };
+  });
+}
+export function enemyShip(ctx: Context, source: string, shipId: string) {
+  const platform = ctx.db.defensePlatform.shipId.find(shipId);
+  if (platform)
+    return (
+      source !== platform.factionId &&
+      relation(ctx.db, faction(source), faction(platform.factionId)).hostile
+    );
+  const access = ctx.db.gameShipAccess.shipId.find(shipId);
+  if (!access || access.lifecycle !== "active") return false;
+  const actor = ctx.db.character.id.find(access.characterId);
+  // Only the active, occupied hull represents a player. Parked alternate ships are neutral.
+  if (
+    !actor?.connected ||
+    actor.shipId !== shipId ||
+    !access.owner.isEqual(actor.owner) ||
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.constructionLocation.characterId.find(actor.id)?.instanceId !==
+      shipId ||
+    ctx.db.worldAdmission.characterId.find(actor.id)?.shipId !== shipId
+  )
+    return false;
+  return relation(ctx.db, faction(source), person(actor.id)).hostile;
+}

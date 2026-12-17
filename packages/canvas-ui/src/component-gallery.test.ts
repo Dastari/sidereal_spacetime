@@ -306,3 +306,19 @@ test("route planning gallery separates route selection, undo and reset", () => {
   press("reset");
   expect(reset()).toBe(true);
 });
+
+test("diplomacy specimen has local war and ceasefire actions", () => {
+  const { ui, gallery, controls } = fixture();
+  ui.width = 920;
+  ui.height = 730;
+  gallery.open();
+  gallery.draw();
+  for (let i = 0; i < 2; i++) {
+    controls.get("gallery-previous")!.action();
+    gallery.draw();
+  }
+  controls.get("declare-federation")!.action();
+  gallery.draw();
+  expect(controls.has("cease-federation")).toBe(true);
+  expect(controls.has("sentinel-waypoint")).toBe(true);
+});

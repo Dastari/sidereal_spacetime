@@ -14,6 +14,11 @@ import {
   mountArc,
   mountTileAccepts,
 } from "@sidereal/content/ship-mount-tiles";
+import {
+  SHARED_SYSTEM_MAX_SHIPS,
+  SOLAR_SYSTEM_BODY_LIMIT,
+} from "@sidereal/content/shared-system";
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
   mountReceiptKey,
@@ -57,6 +62,7 @@ type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const NEVER = 0xffffffffffffffffn;
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
+const PLATFORM_PREFAB = "fed.s.sentinel";
 export function pilot(ctx: Context, shipId: string) {
   const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
   const actor = actors[0],
@@ -67,6 +73,7 @@ export function pilot(ctx: Context, shipId: string) {
     actor.shipId !== shipId ||
     !seat?.operational ||
     seat.occupantId !== actor.id ||
+    ctx.db.defensePlatform?.shipId.find(shipId) ||
     ctx.db.evaBody.characterId.find(actor.id) ||
     ctx.db.stationVisitorAdmission.characterId.find(actor.id) ||
     !ctx.db.constructionFlightBinding.shipId.find(shipId) ||
@@ -201,7 +208,8 @@ function reserve(ctx: Context, rig: Rig, id: string, rounds: number) {
     if (
       mag?.ammoClass !== ammo.ammoClass ||
       !mag.ammoTypes.includes(ammo.id) ||
-      !rig.ready(m.id)
+      !rig.ready(m.id) ||
+      mountDisabled(ctx, rig.shipId, m.id)
     )
       continue;
     const key = mountSlotKey(rig.shipId, m.id);
@@ -210,6 +218,7 @@ function reserve(ctx: Context, rig: Rig, id: string, rounds: number) {
     const test = ctx.db.shipAmmoTest.shipId.find(rig.shipId);
     if (
       test?.enabled &&
+      test.characterId &&
       test.characterId === ctx.db.station.shipId.find(rig.shipId)?.occupantId &&
       grams <= BigInt(Math.floor(1000 * mag.capacityKg))
     )
@@ -658,6 +667,125 @@ function track(ctx: Context, state: State, now: bigint) {
     ? "Tracking"
     : (result ?? "Returning fire");
 }
+// Only the world tick can supply the platform registry's hostility policy.
+// This path has no player observer or fabricated helm lease. Sample the
+// bounded physics island once. Keep neutrals and obscuring bodies in the
+// collision field even if they cannot be selected as targets.
+export function stepPlatformDefense(
+  ctx: Context,
+  shipId: string,
+  hostile: (targetShipId: string) => boolean,
+) {
+  const { db } = ctx;
+  const source = db.shipWorldMotion.shipId.find(shipId);
+  if (
+    !source ||
+    db.station.shipId.find(shipId)?.occupantId ||
+    db.shipDefense.shipId.find(shipId)?.pilotId ||
+    isShipLockedInTransit(db, shipId)
+  )
+    return;
+  const rig = loadRig(ctx, shipId);
+  if (!rig || rig.doc.id !== PLATFORM_PREFAB || isShipDestroyed(ctx, shipId))
+    return;
+  const online = (id: string) =>
+    rig.ready(id) && !mountDisabled(ctx, shipId, id);
+  if (
+    !rig.doc.mounts.some(
+      (m) => rig.installed(m.id)?.kind === "computer-core" && online(m.id),
+    )
+  )
+    return;
+  const scanners = sensors(rig).filter(
+    (a) => !mountDisabled(ctx, shipId, a.mount),
+  );
+  if (!scanners.length) return;
+  const guns = rig.arcs.filter(
+    (a) =>
+      a.kind === "turret" &&
+      a.category === "weapon" &&
+      a.rangeM > 0 &&
+      rig.installed(a.mount)?.crew.automation === "computer" &&
+      online(a.mount),
+  );
+  if (!guns.length) return;
+  const nearby: (typeof source)[] = [];
+  const targets: { target: typeof source; distance: number }[] = [];
+  let count = 0;
+  for (const row of db.shipWorldMotion.by_system.filter(source.systemId)) {
+    if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
+    if (row.shipId === shipId || row.systemId !== source.systemId) continue;
+    nearby.push(row);
+    const distance = Math.hypot(row.x - source.x, row.y - source.y);
+    if (
+      distance <= SPACE_DISCOVERY_RADIUS_METERS &&
+      hostile(row.shipId) &&
+      !isShipLockedInTransit(db, row.shipId) &&
+      !shipsActivelyDocked(db, shipId, row.shipId) &&
+      scanners.some(
+        (sensor) => scanBearing(source, rig.doc, sensor, row) !== undefined,
+      )
+    ) {
+      targets.push({ target: row, distance });
+    }
+  }
+  // Skip collision geometry entirely when no hostile is in sensor range.
+  if (!targets.length) return;
+  const contacts: Contact[] = [];
+  for (const row of nearby) {
+    const binding = shipPrefabBinding(db, row.shipId);
+    if (!binding) {
+      // Unknown geometry could be a friendly blocking the line of fire.
+      if (
+        Math.hypot(row.x - source.x, row.y - source.y) <=
+        SPACE_DISCOVERY_RADIUS_METERS
+      )
+        return;
+      continue;
+    }
+    contacts.push({ ...row, hull: binding.eva });
+  }
+  const scenery: NonNullable<Field>["scenery"] = [];
+  count = 0;
+  for (const row of db.bodyWorldMotion.by_system.filter(source.systemId)) {
+    if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
+    const body = db.systemBody.id.find(row.bodyId);
+    if (!body) return;
+    scenery.push({ ...row, id: row.bodyId, radius: body.radius });
+  }
+  targets.sort(
+    (a, b) =>
+      a.distance - b.distance ||
+      (a.target.shipId < b.target.shipId
+        ? -1
+        : a.target.shipId > b.target.shipId
+          ? 1
+          : 0),
+  );
+  const state = readState(ctx, shipId);
+  const field = { source, contacts, scenery };
+  for (const gun of guns) {
+    const arc = { ...gun, rangeM: mountTraceRange(gun) };
+    for (const { target } of targets) {
+      const bearing = scanBearing(source, rig.doc, arc, target);
+      if (bearing === undefined) continue;
+      // resolve rechecks the first hull before spending rounds or heat.
+      // It also limits traverse from the last accepted trace per turret.
+      const error = resolve(
+        ctx,
+        rig,
+        state,
+        gun,
+        () => field,
+        bearing,
+        "",
+        target.shipId,
+      );
+      if (error !== "Blocked" && error !== "Disabled contact") break;
+    }
+  }
+}
+
 // One indexed queue for opted-in helms. An idle fleet does no contact work.
 export function stepShipDefense(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;

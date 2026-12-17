@@ -190,3 +190,29 @@ test.each(["Tracking", "In arc", "Out of arc"] as const)(
     );
   },
 );
+test.each([296, 370, 710])(
+  "Factions fits beside all six fire groups at %d pixels",
+  (w) => {
+    const factions = vi.fn();
+    const fire = {
+      number: 1,
+      active: { count: 1 },
+      groups: Array.from({ length: 6 }, (_, i) => ({
+        number: i + 1,
+        guns: 1,
+        missiles: 0,
+      })),
+    };
+    const { ui, hit } = paint(
+      { ...ship, fire },
+      { navigation: vi.fn(), factions },
+      w,
+    );
+    expect(ui.hits).toHaveLength(13);
+    expect(hit("factions").label).toBe("F · Factions");
+    const { rect } = hit("factions");
+    expect(rect.x + rect.w).toBeLessThanOrEqual(w);
+    hit("factions").action?.();
+    expect(factions).toHaveBeenCalledOnce();
+  },
+);

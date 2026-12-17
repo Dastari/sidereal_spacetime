@@ -279,6 +279,7 @@ type ShipActions = FireActions & {
   defense?: () => void;
   cruise?: () => void;
   systems?: () => void;
+  factions?: () => void;
   navigation: () => void;
   map?: () => void;
   autopilot?: () => void;
@@ -329,12 +330,13 @@ export function drawShipActions(
     ? { ...fire.active, shotsLeft: undefined }
     : weapons?.[weapons.selected];
   const tight = r.w < 515;
-  const pad = tight ? 5 : 9,
-    gap = tight ? 2 : 5,
+  const packed = fire && actions.factions;
+  const pad = tight ? 5 : packed ? 6 : 9,
+    gap = tight ? 2 : packed ? 3 : 5,
     split = tight ? 6 : 10;
   const weaponCount = fire ? 7 : 3;
-  const size =
-    (r.w - 4 * pad - (weaponCount + 3) * gap - split) / (weaponCount + 5);
+  const slotsCount = weaponCount + (actions.factions ? 6 : 5);
+  const size = (r.w - 4 * pad - (slotsCount - 2) * gap - split) / slotsCount;
   const width = weaponCount * size + (weaponCount - 1) * gap + 2 * pad;
   const weaponsRect = { ...r, w: width };
   const flightRect = { ...r, x: r.x + width + split, w: r.w - width - split };
@@ -488,6 +490,14 @@ export function drawShipActions(
       action: actions.systems,
     },
   ];
+  if (actions.factions)
+    slots.push({
+      id: "ship-factions",
+      key: "F",
+      label: "Factions",
+      icon: "flag",
+      action: actions.factions,
+    });
   for (const [i, slot] of slots.entries()) {
     const panel = i < weaponCount ? weaponsRect : flightRect;
     const box = {

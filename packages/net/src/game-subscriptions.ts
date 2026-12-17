@@ -31,6 +31,7 @@ export const GAME_VIEW_KEYS = [
   "visibleMissiles",
   "visibleOrdnanceImpacts",
   "visibleShieldImpacts",
+  "ownFactions",
   "ownShipShields",
   "ownShipPropellant",
   "ownRearmStation",

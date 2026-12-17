@@ -111,7 +111,7 @@ export interface PrefabInstallOptions {
 /** Install and board. Throws (rolling back the transaction) on any failed precondition. */
 export function installPrefabShip(
   ctx: Context,
-  actor: PrefabCharacterRow,
+  actor: PrefabCharacterRow | undefined,
   request: PrefabShipRequest,
   options: PrefabInstallOptions = {},
 ): { shipId: string; deckId: string } {
@@ -128,7 +128,14 @@ export function installPrefabShip(
   const revision = options.instanceRevision ?? 1n;
   if (revision < 1n) throw Error("Positive instance revision required");
   const seeds = [...(options.reuseIds ?? [])];
-  const owner = actor.owner;
+  // An uncrewed station belongs to the authority and has no character,
+  // player grants, admission, helm lease or personal storage.
+  if (
+    !actor &&
+    (options.boardActor !== false || request.prefabId !== "fed.s.sentinel")
+  )
+    throw Error("Invalid uncrewed platform");
+  const owner = actor?.owner ?? ctx.databaseIdentity;
   // Every writer below acts for the character's account, not the operator.
   const ownerCtx = new Proxy(ctx, {
     get(target, key) {
@@ -222,7 +229,7 @@ export function installPrefabShip(
       prefabId: request.prefabId,
       instanceRevision: Number(revision),
       decks: plan.document.layout.decks.length,
-      characterId: actor.id,
+      ...(actor ? { characterId: actor.id } : {}),
     },
   );
 
@@ -319,7 +326,7 @@ export function installPrefabShip(
     supportHeightAt: () => PREFAB_STANDING_HEIGHT,
     pose: prefabPilotPose([station.localX, station.localY]),
   });
-  ctx.db.station.id.update({ ...station, operational: true });
+  ctx.db.station.id.update({ ...station, operational: !!actor });
   ctx.db.constructionFlightBinding.shipId.update({
     ...binding,
     lifecycle: "active",
@@ -328,6 +335,7 @@ export function installPrefabShip(
 
   markShipFlightDirty(ctx, shipId);
   markShipSystemsDirty(ctx, shipId, revision > 1n ? "refit" : "install");
+  if (!actor) return { shipId, deckId: plan.spawn.deckId };
   ctx.db.gameShipAccess.insert({
     shipId,
     instanceId: shipId,

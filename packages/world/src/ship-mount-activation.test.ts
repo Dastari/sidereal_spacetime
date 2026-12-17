@@ -32,6 +32,7 @@ import {
   fireShipMountAt,
   setShipDefense,
   stepShipDefense,
+  stepPlatformDefense,
   ownShipDefense,
   visibleShipMountActivations,
   visibleShipMountTraces,
@@ -1309,4 +1310,229 @@ test("the slower 180 m/s torpedo motor still covers full range before safety exp
     stepMissileFlights(ctx);
   }
   expect([...ctx.db.shipOrdnanceImpact.iter()][0].y).toBeCloseTo(first.y + 400);
+});
+
+function platformFixture(prefab = prefabById("fed.s.sentinel")!) {
+  const f = fixture(prefab);
+  const { ctx, seat } = f;
+  seat.occupantId = "";
+  seat.operational = false;
+  ctx.pilot = "";
+  const db = ctx.db;
+  const source = {
+    shipId,
+    x: 0,
+    y: 0,
+    heading: 0,
+    systemId: "home",
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  };
+  const near = { ...source, shipId: "near", y: 100 };
+  const far = { ...source, shipId: "far", x: 53, y: 145 };
+  db.contacts = [source, far, near];
+  db.shipWorldMotion.shipId = {
+    find: (id: string) => db.contacts.find((row: any) => row.shipId === id),
+  };
+  const rig = readShipArmament(ctx, shipId)!;
+  const guns = rig.arcs.filter(
+    (a) => a.kind === "turret" && a.category === "weapon",
+  );
+  const core = rig.doc.mounts.find(
+    (m) => rig.installed(m.id)?.kind === "computer-core",
+  )!.id;
+  const scanners = rig.arcs
+    .filter((a) => a.category === "sensor")
+    .map((a) => a.mount);
+  const magazines = rig.doc.mounts
+    .filter((m) => rig.installed(m.id)?.magazine)
+    .map((m) => m.id);
+  const tick = () =>
+    stepPlatformDefense(ctx, shipId, (id) => id === "near" || id === "far");
+  return { ...f, db, source, near, far, guns, core, scanners, magazines, tick };
+}
+
+test("an uncrewed Sentinel uses each powered turret, turns its traces and pays for volleys from its real magazine", () => {
+  const { ctx, db, tick, guns, near, advance, events } = platformFixture();
+  expect(guns).toHaveLength(4);
+  tick();
+  expect(events.size).toBe(guns.length);
+  expect(db.shipComponentDamage.by_ship.filter("near").length).toBeGreaterThan(
+    0,
+  );
+  expect(db.shipComponentDamage.by_ship.filter("far")).toHaveLength(0);
+  expect(db.shipDefense.shipId.find("near").attacker).toBe(shipId);
+  expect(db.shipDefense.shipId.find(shipId)).toBeUndefined();
+  const spent = () =>
+    [...db.shipReserve.iter()].reduce(
+      (sum: number, r: any) => sum + Number(r.spentGrams),
+      0,
+    );
+  const initial = spent();
+  const layout = readShipArmament(ctx, shipId)!;
+  const round = layout.definitions.ammoTypes.find(
+    (a) => a.id === layout.installed(guns[0].mount)?.weapon?.ammoType,
+  )!;
+  expect(initial).toBe(round.massKgPerRound * 1000 * 2 * guns.length);
+  ctx.contacts = [{ shipId }];
+  const traces = visibleShipMountTraces(ctx);
+  expect(traces).toHaveLength(guns.length);
+  expect(
+    traces.every(
+      (t) => t.hit && t.sequence === 1n && Math.abs(t.localHeading) < 0.25,
+    ),
+  ).toBe(true);
+  for (const gun of guns)
+    expect(
+      db.shipWeaponCycle.key.find(shipId + "/" + gun.mount).heatJ,
+    ).toBeGreaterThan(0);
+  advance(200000n);
+  tick();
+  expect(spent()).toBe(initial);
+  near.x = -48;
+  advance(200000n);
+  tick();
+  expect(spent()).toBe(2 * initial);
+  expect(
+    visibleShipMountTraces(ctx).every(
+      (t) => t.sequence === 2n && t.localHeading > 0.25,
+    ),
+  ).toBe(true);
+});
+
+test("a friendly blocks the closest target, allowing a clear second target without friendly fire", () => {
+  const { db, near, tick, events } = platformFixture();
+  db.station.shipId.find = () => undefined;
+  db.contacts.push({ ...near, shipId: "friendly", y: 85 });
+  tick();
+  expect(events.size).toBeGreaterThan(0);
+  expect(db.shipComponentDamage.by_ship.filter("far").length).toBeGreaterThan(
+    0,
+  );
+  expect(db.shipComponentDamage.by_ship.filter("near")).toHaveLength(0);
+  expect(db.shipComponentDamage.by_ship.filter("friendly")).toHaveLength(0);
+});
+
+test("the autonomous platform does not shoot through scenery, outside local sensor space, or at neutrals", () => {
+  const { ctx, db, near, far, events, tick } = platformFixture();
+  stepPlatformDefense(ctx, shipId, () => false);
+  expect(events.size).toBe(0);
+  far.systemId = "other";
+  near.y = 425;
+  tick();
+  expect(events.size).toBe(0);
+  near.y = 100;
+  db.bodies = [{ bodyId: "rock", systemId: "home", x: 0, y: 70 }];
+  db.systemBody = { id: { find: () => ({ radius: 16 }) } };
+  tick();
+  expect(events.size).toBe(0);
+  expect(db.shipReserve.count()).toBe(0n);
+  db.bodies = [];
+  tick();
+  expect(events.size).toBeGreaterThan(0);
+});
+
+test("Sentinel firmware fails closed on manual control, stale power, disrupted systems, exhausted stores, or another prefab", () => {
+  for (const failure of [
+    "occupied",
+    "manual",
+    "stale",
+    "scanner",
+    "magazine",
+    "computer",
+    "gun",
+    "empty",
+    "ordinary",
+    "reactor",
+    "heat",
+  ]) {
+    const {
+      ctx,
+      db,
+      seat,
+      core,
+      scanners,
+      magazines,
+      guns,
+      power,
+      tick,
+      events,
+    } = platformFixture(failure === "ordinary" ? document : undefined);
+    if (failure === "occupied") seat.occupantId = "pilot";
+    if (failure === "manual")
+      db.shipDefense.insert({ shipId, pilotId: "pilot" });
+    if (failure === "stale") ctx.timestamp.microsSinceUnixEpoch += 100001n;
+    if (failure === "reactor") power.corePowered = false;
+    if (failure === "scanner") {
+      const supply = JSON.parse(power.supplyJson);
+      for (const id of scanners) supply["mount:" + id] = 0;
+      power.supplyJson = JSON.stringify(supply);
+    }
+    if (failure === "empty")
+      for (const id of magazines)
+        db.shipReserve.insert({
+          key: shipId + "/" + id,
+          spentGrams: 9999999999n,
+        });
+    if (failure === "heat")
+      for (const gun of guns)
+        db.shipWeaponCycle.insert({
+          key: shipId + "/" + gun.mount,
+          heatJ: 10000000,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    for (const id of failure === "magazine"
+      ? magazines
+      : failure === "computer"
+        ? [core]
+        : failure === "gun"
+          ? guns.map((g) => g.mount)
+          : []) {
+      db.shipDisruption.insert({
+        key: shipId + "|" + id,
+        untilMicros: 2000000n,
+      });
+    }
+    tick();
+    expect(events.size, failure).toBe(0);
+    expect(db.shipAmmoSpent.count(), failure).toBe(0n);
+  }
+});
+
+test("registered defense platforms refuse manual firing even with stale seat credentials", () => {
+  const { ctx, db, actor, seat, guns, events, tick } = platformFixture();
+  db.defensePlatform = { shipId: { find: () => ({ id: "sentinel", shipId }) } };
+  ctx.pilot = seat.occupantId = actor.id;
+  seat.operational = true;
+  expect(() =>
+    activateShipMount(ctx, { ...cmd, mountId: guns[0].mount }),
+  ).toThrow(/pilot/);
+  tick();
+  expect(events.size).toBe(0);
+});
+
+test("the remaining Sentinel turrets defend aft using the backup magazine", () => {
+  const { ctx, db, near, far, guns, tick, events, magazines } =
+    platformFixture();
+  near.y = -100;
+  far.systemId = "away";
+  db.shipReserve.insert({
+    key: shipId + "/" + magazines[0],
+    spentGrams: 999999999n,
+  });
+  db.shipDisruption.insert({
+    key: shipId + "|" + guns[0].mount,
+    untilMicros: 2000000n,
+  });
+  tick();
+  expect(events.size).toBe(3);
+  expect(events.has(shipId + "/" + guns[0].mount)).toBe(false);
+  expect(
+    db.shipReserve.key.find(shipId + "/" + magazines[1]).spentGrams,
+  ).toBeGreaterThan(0n);
+  ctx.contacts = [{ shipId }];
+  expect(
+    visibleShipMountTraces(ctx).every((t) => Math.abs(t.localHeading) > 3),
+  ).toBe(true);
 });
