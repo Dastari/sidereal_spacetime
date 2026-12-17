@@ -1,3 +1,9 @@
+import {
+  fireEnvelope,
+  projectContacts,
+  type RadarContact,
+} from "./fire-envelope";
+import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { createHelmAim, type PilotMount } from "./helm-aim";
 import { createMountEffects, type MountEvent } from "./ship-activation";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
@@ -8,6 +14,7 @@ import { renderRootReady } from "./mesh-readiness";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
+import { cabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -492,6 +499,10 @@ async function buildWorld(
   });
   const lighting = createConstructionLighting(scene, []);
   environment.setPrimaryLight(lighting.primaryLight);
+  const deckLight = cabinLighting(scene, [
+    ...lighting.globalLights,
+    ...moldedLightRig(scene).globalLights,
+  ]);
   const sharedShips = options.sharedWorld?.ships;
   let vesselPresented = !!(options.construction || options.constructionEgress);
   const remoteShips = sharedShips
@@ -676,7 +687,11 @@ async function buildWorld(
   );
   prepareCutawayMeshes(roof);
   lighting.replaceStructure(imported.meshes);
+  deckLight.structure(
+    prefabView ? vesselRoot.getChildMeshes() : imported.meshes,
+  );
   lighting.addActor(avatar.getChildMeshes());
+  deckLight.actors(avatar.getChildMeshes());
   let cabinVisibility = createCabinVisibility(
     imported.meshes,
     avatar,
@@ -807,6 +822,10 @@ async function buildWorld(
     refreshLocalGlow();
     environment.setOccluders([...imported.meshes, ...meshes]);
     lighting.addActor(meshes);
+    deckLight.actors([
+      ...crew.root.getChildMeshes(),
+      ...(remoteCrew?.meshes() ?? []),
+    ]);
     setGlowOccludingActors(scene, meshes);
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
@@ -917,6 +936,7 @@ async function buildWorld(
       setMoldedFinishEnabled(renderQuality.plastic);
       setMoldedClearCoat(renderQuality.clearCoat);
       refreshMoldedFinishes(scene);
+      deckLight.refresh();
     }
     if (debugFeatures.snapshot().glow !== renderQuality.glow) {
       debugFeatures.toggle("glow");
@@ -1435,7 +1455,7 @@ async function buildWorld(
     );
     updateConstructionDoors?.(state.constructionDoors ?? []);
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
-    lighting.setCabinVisible(state.interior || cabinVisible);
+    deckLight.update(preparedCabin && !state.eva);
     shipCargo?.update(
       state.shipCargoContainers,
       state.constructionDeckId,
@@ -1916,6 +1936,7 @@ async function buildWorld(
       dispose() {},
     };
     lighting.replaceStructure([]);
+    deckLight.structure([]);
     avatar.setEnabled(true);
     cabinVisibility = createCabinVisibility([], avatar, [], new Set());
     objects = createObjectPresentation(
@@ -2050,6 +2071,9 @@ async function buildWorld(
       );
       prepareCutawayMeshes(roof);
       lighting.replaceStructure(imported.meshes);
+      deckLight.structure(
+        prefabView ? vesselRoot.getChildMeshes() : imported.meshes,
+      );
       avatar.setEnabled(true);
       cabinVisibility = createCabinVisibility(
         imported.meshes,
@@ -2331,6 +2355,41 @@ async function buildWorld(
       const d = screenToDeck(sx / len, -sy / len, camera.alpha, state.heading);
       return [d.dx, d.dy];
     },
+    fireOverlay(
+      mount: PilotMount,
+      variant: MissileVariant,
+      contacts: readonly RadarContact[],
+    ) {
+      if (
+        !state.seated ||
+        state.interior ||
+        state.eva ||
+        focusedBodyId ||
+        !vesselPresented
+      )
+        return;
+      const vp = scene.getTransformMatrix();
+      const pose = shipRoot.computeWorldMatrix().multiply(vp);
+      const envelope = fireEnvelope(
+        mount,
+        variant,
+        pose,
+        helmAim.cursor(mount.mount),
+      );
+      if (!envelope) return;
+      return {
+        ...envelope,
+        contacts: projectContacts(contacts, displayed, vp, (id) =>
+          remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
+        ),
+      };
+    },
+    shipObjectAt(point: { clientX: number; clientY: number }) {
+      return prefabPicker?.pick(point);
+    },
+    objectPreview(id: string, refresh: () => void) {
+      return prefabPicker?.preview(id, refresh);
+    },
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
     },
@@ -2451,6 +2510,9 @@ async function buildWorld(
           ? undefined
           : next.selectedObject;
       objects.select(selection);
+      // A selection can arrive in the same update as a deck switch, before
+      // the next render switches which authored geometry bank is enabled.
+      if (selection && prefabPicker) prefabView?.setInterior(state.interior);
       prefabPicker?.select(selection);
       combatFx?.sync(
         next.combatActions ?? [],

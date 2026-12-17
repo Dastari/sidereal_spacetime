@@ -1,3 +1,4 @@
+import type { FireActions, FireControl } from "./fire-control";
 import type { ShipRearm } from "./ship-rearm";
 import { drawGauge, drawReadout, drawResourceMeter } from "./glass-controls";
 import {
@@ -18,6 +19,7 @@ export type ShipWeaponGroup = "guns" | "missiles";
 type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
   rearm?: ShipRearm;
+  fire?: FireControl;
   weapons?: {
     selected: ShipWeaponGroup;
     guns: WeaponBank;
@@ -193,7 +195,7 @@ function drawShipStatus(
   );
 }
 
-type ShipActions = {
+type ShipActions = FireActions & {
   aim?: HelmAim;
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
@@ -244,16 +246,25 @@ export function drawShipActions(
   actions: ShipActions,
 ) {
   const { weapons, defense, cruiseActive } = state;
-  const bank = weapons?.[weapons.selected];
+  const fire = state.fire;
+  const bank = fire
+    ? { ...fire.active, shotsLeft: undefined }
+    : weapons?.[weapons.selected];
   const tight = r.w < 515;
   const pad = tight ? 5 : 9,
     gap = tight ? 2 : 5,
     split = tight ? 6 : 10;
-  const size = (r.w - 4 * pad - 6 * gap - split) / 8;
-  const width = 3 * size + 2 * gap + 2 * pad;
+  const weaponCount = fire ? 7 : 3;
+  const size =
+    (r.w - 4 * pad - (weaponCount + 3) * gap - split) / (weaponCount + 5);
+  const width = weaponCount * size + (weaponCount - 1) * gap + 2 * pad;
   const weaponsRect = { ...r, w: width };
   const flightRect = { ...r, x: r.x + width + split, w: r.w - width - split };
-  const bankName = weapons?.selected === "guns" ? "Guns" : "Missiles";
+  const bankName = fire
+    ? "Group " + fire.number
+    : weapons?.selected === "guns"
+      ? "Guns"
+      : "Missiles";
   const aim = bank?.count && !bank.blocked ? actions.aim : undefined;
   let bankLabel = "Weapons";
   if (bank) {
@@ -330,8 +341,27 @@ export function drawShipActions(
     };
   };
   const slots: Slot[] = [
-    weapon("guns"),
-    weapon("missiles"),
+    ...(fire
+      ? fire.groups.map(({ number, guns, missiles }): Slot => ({
+          id: "fire-group-" + number,
+          key: String(number),
+          label:
+            guns && missiles
+              ? "Mixed"
+              : missiles
+                ? "Missiles"
+                : guns
+                  ? "Guns"
+                  : "Empty",
+          icon: missiles && !guns ? "missile" : "guns",
+          active: number === fire.number,
+          note: guns + " guns · " + missiles + " launchers",
+          action:
+            guns + missiles && actions.selectGroup
+              ? () => actions.selectGroup?.(number)
+              : undefined,
+        }))
+      : [weapon("guns"), weapon("missiles")]),
     {
       id: "ship-defense",
       key: "T",
@@ -381,9 +411,9 @@ export function drawShipActions(
     },
   ];
   for (const [i, slot] of slots.entries()) {
-    const panel = i < 3 ? weaponsRect : flightRect;
+    const panel = i < weaponCount ? weaponsRect : flightRect;
     const box = {
-      x: panel.x + pad + (i < 3 ? i : i - 3) * (size + gap),
+      x: panel.x + pad + (i < weaponCount ? i : i - weaponCount) * (size + gap),
       y: r.y + 24,
       w: size,
       h: r.h - 30,

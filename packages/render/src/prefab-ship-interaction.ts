@@ -1,4 +1,10 @@
-import { prefabDoorSpecs } from "./prefab-ship/doors";
+import {
+  createComponentPreview,
+  selectionPose,
+  type SelectedPiece,
+} from "./component-preview";
+import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
+import { doorInstancePoses, prefabDoorSpecs } from "./prefab-ship/doors";
 import {
   readFurnishingOverrides,
   type FurnishingOverrides,
@@ -364,10 +370,45 @@ export function outlineExclusions(
     .map((o) => o.box);
 }
 
+// Render batches already identify their placement. Follow those ranges even
+// when their moving barrels extend outside the original pick volume.
+function placedParts(meshes: Mesh[], id: string) {
+  const names = new Set([id]);
+  if (id.startsWith("mount:")) {
+    names.add("propulsion:" + id.slice(6));
+    names.add("core:" + id.slice(6));
+  }
+  const result: SelectedPiece[] = [];
+  for (const mesh of meshes) {
+    const access = mesh.metadata?.authoredAccessDoor;
+    const aperture =
+      access && (id === "door:" + access.id || id === "mount:" + access.id);
+    const ranges = mesh.metadata?.authoredStudy?.placementRanges as
+      { object: string; indexStart: number; indexCount: number }[] | undefined;
+    if (!aperture && !ranges?.some((r) => names.has(r.object))) continue;
+    const indices = mesh.getIndices();
+    if (!indices || !mesh.isVerticesDataPresent("position")) continue;
+    const vertices: number[] = [];
+    if (aperture) {
+      for (let i = 0; i < indices.length; i++) vertices.push(indices[i]);
+    } else {
+      for (const range of ranges!) {
+        if (!names.has(range.object)) continue;
+        const end = range.indexStart + range.indexCount;
+        for (let i = range.indexStart; i < end; i++) vertices.push(indices[i]);
+      }
+    }
+    if (vertices.length) result.push({ mesh, vertices });
+  }
+  return result;
+}
+const portraits = new WeakMap<
+  Mesh,
+  ReturnType<typeof createComponentPreview>
+>();
 /**
- * Outline proxy for one picked object: the triangles of the currently drawn (batched) ship
- * meshes whose centroid lies inside the object's box, in ship-root space; the box itself when the
- * view has no geometry there (stand-ins, tests). Never drawn in the main pass (layerMask 0).
+ * Match the exact placement first, with spatial extraction for legacy batches
+ * and a box only for geometry-free stand-ins. Never drawn in the main pass.
  */
 export function objectProxyMesh(
   scene: Scene,
@@ -379,6 +420,7 @@ export function objectProxyMesh(
   roles?: ReadonlySet<string>,
   /** Boxes owned by other objects (see outlineExclusions): their triangles are left out. */
   exclude: readonly Box[] = [],
+  placementId?: string,
 ) {
   // Batches merge every role per material, so the object is cut out by containment: every
   // vertex within the box (plus a small tolerance) and the centroid strictly inside it. Large
@@ -394,71 +436,96 @@ export function objectProxyMesh(
     p[i + 1] > box.max.y + slack ||
     p[i + 2] < box.min.z - slack ||
     p[i + 2] > box.max.z + slack;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (const mesh of viewRoot?.getChildMeshes(false) ?? []) {
-    if (
-      !(mesh instanceof Mesh) ||
-      !mesh.isEnabled() ||
-      !mesh.isVisible ||
-      mesh.layerMask === 0 ||
-      mesh.hasThinInstances
-    )
-      continue;
-    const tris = shipTriangles(mesh, shipRoot);
-    if (!tris) continue;
-    const p = tris.positions;
-    const ind = tris.indices;
-    const ranges = (
-      mesh.metadata?.roleRanges as
-        { role: string; first: number; count: number }[] | undefined
-    )
-      ?.filter((r) => !roles || roles.has(r.role))
-      .map((r) => [r.first, r.first + r.count] as const) ?? [
-      [0, ind.length] as const,
-    ];
-    for (const [from, to] of ranges)
-      for (let t = from; t < to; t += 3) {
-        const a = ind[t] * 3,
-          b = ind[t + 1] * 3,
-          c = ind[t + 2] * 3;
-        const x = (p[a] + p[b] + p[c]) / 3;
-        const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3;
-        const z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3;
-        if (
-          x < lo.x ||
-          x > hi.x ||
-          y < lo.y ||
-          y > hi.y ||
-          z < lo.z ||
-          z > hi.z
-        )
-          continue;
-        if (outer(a, p) || outer(b, p) || outer(c, p)) continue;
-        if (
-          exclude.some(
-            (e) =>
-              x > e.min.x &&
-              x < e.max.x &&
-              y > e.min.y &&
-              y < e.max.y &&
-              z > e.min.z &&
-              z < e.max.z,
+  const sources = (viewRoot?.getChildMeshes(false) ?? []).filter(
+    (mesh): mesh is Mesh =>
+      mesh instanceof Mesh &&
+      mesh.isEnabled() &&
+      mesh.isVisible &&
+      (mesh.layerMask !== 0 || inHelmBatch(mesh)) &&
+      !mesh.hasThinInstances,
+  );
+  const parts = placementId ? placedParts(sources, placementId) : [];
+  // Older batches and socket furniture have no matching placement record.
+  if (!parts.length)
+    for (const mesh of sources) {
+      const vertices: number[] = [];
+      const tris = shipTriangles(mesh, shipRoot);
+      if (!tris) continue;
+      const p = tris.positions;
+      const ind = tris.indices;
+      const ranges = (
+        mesh.metadata?.roleRanges as
+          { role: string; first: number; count: number }[] | undefined
+      )
+        ?.filter((r) => !roles || roles.has(r.role))
+        .map((r) => [r.first, r.first + r.count] as const) ?? [
+        [0, ind.length] as const,
+      ];
+      for (const [from, to] of ranges)
+        for (let t = from; t < to; t += 3) {
+          const a = ind[t] * 3,
+            b = ind[t + 1] * 3,
+            c = ind[t + 2] * 3;
+          const x = (p[a] + p[b] + p[c]) / 3;
+          const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3;
+          const z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3;
+          if (
+            x < lo.x ||
+            x > hi.x ||
+            y < lo.y ||
+            y > hi.y ||
+            z < lo.z ||
+            z > hi.z
           )
-        )
-          continue;
-        const base = positions.length / 3;
-        for (const k of [a, b, c]) positions.push(p[k], p[k + 1], p[k + 2]);
-        indices.push(base, base + 1, base + 2);
-      }
+            continue;
+          if (outer(a, p) || outer(b, p) || outer(c, p)) continue;
+          if (
+            exclude.some(
+              (e) =>
+                x > e.min.x &&
+                x < e.max.x &&
+                y > e.min.y &&
+                y < e.max.y &&
+                z > e.min.z &&
+                z < e.max.z,
+            )
+          )
+            continue;
+          vertices.push(ind[t], ind[t + 1], ind[t + 2]);
+        }
+      if (vertices.length) parts.push({ mesh, vertices });
+    }
+  if (placementId?.startsWith("door:") || placementId?.startsWith("mount:")) {
+    const id = placementId.slice(placementId.indexOf(":") + 1);
+    for (const mesh of viewRoot?.getChildMeshes(false) ?? []) {
+      if (!(mesh instanceof Mesh)) continue;
+      const poses = doorInstancePoses(mesh, id);
+      if (!poses) continue;
+      const vertices = Array.from(mesh.getIndices()!);
+      for (const instance of poses) parts.push({ mesh, vertices, instance });
+    }
   }
   let proxy: Mesh;
-  if (indices.length) {
+  if (parts.length) {
+    const pose = selectionPose(parts, shipRoot);
     proxy = new Mesh(name, scene);
     const data = new VertexData();
-    data.positions = positions;
-    data.indices = indices;
-    data.applyToMesh(proxy);
+    data.positions = pose.positions;
+    data.indices = Array.from(
+      { length: pose.positions.length / 3 },
+      (_, i) => i,
+    );
+    data.applyToMesh(proxy, true);
+    const portrait = createComponentPreview(pose);
+    portraits.set(proxy, portrait);
+    const observer = scene.onBeforeRenderObservable.add(() => {
+      if (pose.update())
+        proxy.updateVerticesData("position", pose.positions, true);
+      portrait.changed();
+    });
+    proxy.onDisposeObservable.addOnce(() =>
+      scene.onBeforeRenderObservable.remove(observer),
+    );
   } else {
     proxy = CreateBox(
       name,
@@ -533,8 +600,12 @@ export function createPrefabObjectPicker(
               .map((o) => ({ id: o.object.id, box: o.box })),
             hit.object.id,
           ),
+          hit.object.id,
         );
         silhouette.set("selected", mesh);
+      },
+      portrait(refresh: () => void) {
+        return mesh && portraits.get(mesh)?.read(refresh);
       },
       dispose() {
         silhouette.set("selected", undefined);
@@ -544,6 +615,7 @@ export function createPrefabObjectPicker(
   })();
   let hoverId: string | undefined;
   let selectedId: string | undefined;
+  let selectedDeck: boolean | undefined;
   function pickAt(
     clientX: number,
     clientY: number,
@@ -597,9 +669,13 @@ export function createPrefabObjectPicker(
     pick: (event: { clientX: number; clientY: number }, maxDistance?: number) =>
       pickAt(event.clientX, event.clientY, maxDistance),
     select(id: string | undefined) {
-      if (id === selectedId) return;
+      if (id === selectedId && (!id || isDeckView() === selectedDeck)) return;
+      selectedDeck = isDeckView();
       selectedId = id?.startsWith(PREFAB_OBJECT_PREFIX) ? id : undefined;
       selected.show(selectedId);
+    },
+    preview(id: string, refresh: () => void) {
+      return id === selectedId ? selected.portrait(refresh) : undefined;
     },
     /** For review harnesses: screen-independent selection by plan object id. */
     objectIds: () => objects.map((o) => o.prefixedId),

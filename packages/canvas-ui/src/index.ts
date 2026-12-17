@@ -1,4 +1,12 @@
 import {
+  drawEnvelope,
+  drawPayload,
+  nearestContact,
+  overlayRevision,
+  type FireActions,
+  type FireOverlay,
+} from "./fire-control";
+import {
   createTacticalMap,
   routeLabel,
   type Navigation,
@@ -252,7 +260,7 @@ export type GameUIState = {
     y: number;
   }[];
 };
-export type GameUIActions = {
+export type GameUIActions = FireActions & {
   waypoint?(point?: { x: number; y: number }): void;
   autopilot?(): void;
   chart?(
@@ -312,7 +320,8 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["W S · A D", "Helm: thrust · turn"],
   ["M", "Tactical map · right-click for waypoint"],
   ["P", "Helm autopilot · WASD overrides"],
-  ["1 · 2", "Helm guns · missiles"],
+  ["1–6", "Select helm fire group"],
+  ["L", "Acquire or release missile lock"],
   ["R", "Reload selected bank from ship storage"],
   ["LMB · Space", "Helm fire · aim with cursor"],
   ["T", "Return fire · recent attackers in scanner view"],
@@ -538,7 +547,7 @@ export function createGameUI(
       }
     }
     if (
-      (code === "Digit1" || code === "Digit2") &&
+      (/^(Digit|Numpad)[1-6]$/.test(code) || code === "KeyL") &&
       !menu &&
       !inventory?.isOpen() &&
       state.hasActor &&
@@ -547,6 +556,23 @@ export function createGameUI(
       state.shipHud &&
       shipHudContext(state.interior, state.eva, true)
     ) {
+      const fire = state.shipHud.fire;
+      if (fire) {
+        if (code === "KeyL") {
+          if (fire.missile && fire.missile.variant !== "standard") {
+            const id = fire.missile.target
+              ? ""
+              : nearestContact(actions.readOverlay?.(), ui.width, ui.height);
+            if (id !== undefined) actions.lock?.(id);
+          }
+          return true;
+        }
+        const n = Number(code.slice(-1));
+        if (fire.groups.some((g) => g.number === n && g.guns + g.missiles))
+          actions.selectGroup?.(n);
+        return true;
+      }
+      if (code !== "Digit1" && code !== "Digit2") return false;
       selectShipWeapon(
         ui,
         state.shipHud,
@@ -677,9 +703,11 @@ export function createGameUI(
     !actions.readService?.();
   // Tracking changes between network updates. Repaint on a label change,
   // never for each cursor sample or intermediate turret angle.
+  let overlay: FireOverlay | undefined;
   let helmAim: HelmAim | undefined;
   ui.frameRevision = () => {
     helmAim = undefined;
+    overlay = undefined;
     if (tactical.open) return tactical.revision();
     if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
@@ -693,10 +721,11 @@ export function createGameUI(
       !state.eva &&
       !inventory?.isOpen()
     ) {
-      const bank = banks[banks.selected];
+      const bank = state.shipHud?.fire?.active ?? banks[banks.selected];
+      overlay = currentActions.readOverlay?.();
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
-    return helmAim ?? "";
+    return (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height);
   };
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
@@ -725,6 +754,8 @@ export function createGameUI(
       return;
     }
     if (tactical.draw(state)) return;
+    if (overlay && !menu && !inventory?.isOpen())
+      drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
     if (
       !menu &&
       state.tactical?.waypoint &&
@@ -851,6 +882,17 @@ export function createGameUI(
     const rearm = !(navVisible && h < 680 && w < 1320) && rearmState();
     const serviceRect =
       rearm && rearmLayout(actionBarRect(w, h), status, interaction);
+    if (serviceRect && state.shipHud?.fire?.missile) {
+      const r = { ...serviceRect, h: 43, y: serviceRect.y - 48 };
+      if (r.y >= 55) {
+        drawPayload(ui, r, state.shipHud.fire.missile, actions, overlay);
+        if (
+          interaction.x < r.x + r.w &&
+          interaction.y + interaction.h + 5 > r.y
+        )
+          interaction.y = r.y - 5 - interaction.h;
+      }
+    }
     if (rearm && serviceRect)
       drawShipRearm(
         ui,
@@ -860,7 +902,10 @@ export function createGameUI(
       );
     if (showStatus) {
       const r = status;
-      const hintX = r.x + r.w + 20;
+      const hintX = Math.max(
+        r.x + r.w + 20,
+        state.objectDetails && state.shipHud?.fire?.missile ? 345 : 0,
+      );
       const locker =
         inventory &&
         state.interior &&
@@ -934,7 +979,7 @@ export function createGameUI(
                 : state.seated
                   ? state.shipHud?.cruiseActive
                     ? "WASD overrides cruise · M map · X cancels"
-                    : "W/S thrust · A/D turn · 1 guns · 2 missiles · Cursor aim · LMB / Space fire · X cruise · M map"
+                    : "W/S thrust · A/D turn · 1–6 groups · L lock · Cursor aim · LMB / Space fire · X cruise · M map"
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · M map · V combat · Esc menu",
@@ -953,7 +998,9 @@ export function createGameUI(
           ui.text(
             hint,
             hintX,
-            serviceRect ? serviceRect.y - 18 : h - 116,
+            serviceRect
+              ? serviceRect.y - (state.shipHud?.fire?.missile ? 66 : 18)
+              : h - 116,
             12,
             palette.muted,
             w - hintX - 30,
@@ -1778,6 +1825,7 @@ export function createGameUI(
       if (shipContext && state.shipHud)
         drawShipActions(ui, actionBarRect(w, h), state.shipHud, {
           aim: helmAim,
+          selectGroup: atHelm() ? actions.selectGroup : undefined,
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           cruise: atHelm() ? actions.cruise : undefined,

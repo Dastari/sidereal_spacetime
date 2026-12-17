@@ -1,6 +1,6 @@
 import { prefabMountArcs } from "@sidereal/content/ship-prefab";
 import { mountArc, mountTileAccepts } from "@sidereal/content/ship-mount-tiles";
-import { mountOrigin } from "@sidereal/sim/ship-defense";
+import { fireControlArc, mountOrigin } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import type { prefabShipOf } from "./prefab-objects";
@@ -58,7 +58,14 @@ export function helmLayout(binding: Binding) {
       return [
         {
           ...arc,
-          ...mountArc(tile.kind, tile.size, tile.facing, spec),
+          ...fireControlArc(
+            doc.id,
+            arc.mount,
+            mountArc(tile.kind, tile.size, tile.facing, spec),
+            item.id,
+          ),
+          rpm: item.weapon.shotsPerMinute,
+          rounds: item.weapon.roundsPerShot,
           component: item.id,
           category: spec.category,
           rangeM: spec.rangeM ?? 0,
@@ -159,7 +166,11 @@ export function helmTrigger() {
         void fire(m, heading)
           .catch((err) => {
             if (scope !== id) return;
-            if (/cooling down|travers/i.test(String(err))) {
+            if (
+              /cooling down|travers|laser charging|weapon overheated/i.test(
+                String(err),
+              )
+            ) {
               due.set(token, now + 400);
               return;
             }

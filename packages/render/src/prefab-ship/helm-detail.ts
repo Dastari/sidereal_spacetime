@@ -18,7 +18,7 @@ function rigidPaint(mesh: Mesh): PaintBatch | undefined {
     !meta.paintSpans?.length ||
     meta.orbitalJoint ||
     !meta.authoredStudy?.placementRanges?.every((p: { piece: string }) =>
-      /^(hull|post|floor|roof)\./.test(p.piece),
+      /^(hull|post|floor|roof|dorsal)\./.test(p.piece),
     ) ||
     !mesh.isEnabled(false) ||
     !mesh.isVisible ||
@@ -32,7 +32,13 @@ function rigidPaint(mesh: Mesh): PaintBatch | undefined {
     mesh.isUsingPivotMatrix() ||
     !(m instanceof PBRMaterial) ||
     m.alpha !== 1 ||
-    m.albedoTexture ||
+    // Dorsal paint shares a neutral surface grain map. Bake the underlying
+    // faction colour as in compactExterior, never arbitrary textured art.
+    (m.albedoTexture &&
+      (m.albedoTexture.name !== "Orbital/pigment" ||
+        !meta.authoredStudy.placementRanges.every((p: { piece: string }) =>
+          p.piece.startsWith("dorsal."),
+        ))) ||
     m.emissiveTexture ||
     !m.albedoColor.equalsFloats(1, 1, 1) ||
     !m.emissiveColor.equalsFloats(0, 0, 0) ||

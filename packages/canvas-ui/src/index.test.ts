@@ -806,3 +806,67 @@ test("helm reload and station purchase respect focus, the displayed quote and se
     f.dispose();
   }
 });
+
+test("firing group keys select populated groups and L locks the highlighted contact", () => {
+  const selectGroup = vi.fn(),
+    lock = vi.fn();
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud: {
+      flight: "Powered",
+      cruiseAvailable: true,
+      cruiseActive: false,
+      weapons: {
+        selected: "missiles",
+        guns: { count: 0 },
+        missiles: { count: 1 },
+      },
+      fire: {
+        number: 6,
+        groups: Array.from({ length: 6 }, (_, i) => ({
+          number: i + 1,
+          guns: 0,
+          missiles: i === 5 ? 1 : 0,
+        })),
+        active: { count: 1 },
+        missile: { variant: "seeker" },
+      },
+    },
+  });
+  const f = createGameUIFixture(
+    state,
+    makeActions({
+      selectGroup,
+      lock,
+      readOverlay: () => ({
+        origin: { x: 0.5, y: 0.5 },
+        pointer: { x: 0.45, y: 0.7 },
+        distance: 8,
+        range: 400,
+        effective: 360,
+        arc: 30,
+        inside: true,
+        damage: 1,
+        inner: [],
+        outer: [],
+        edges: [],
+        contacts: [
+          { x: 0.7, y: 0.3, id: "far", name: "Scout", distance: 12 },
+          { x: 0.45, y: 0.68, id: "hit", name: "Wren", distance: 50 },
+        ],
+      }),
+    }),
+  );
+  try {
+    f.renderFrame();
+    f.emitKey("3", "Digit3");
+    f.emitKey("6", "Digit6");
+    f.emitKey("l", "KeyL");
+    expect(selectGroup).toHaveBeenCalledExactlyOnceWith(6);
+    expect(lock).toHaveBeenCalledExactlyOnceWith("hit");
+  } finally {
+    f.dispose();
+  }
+});
