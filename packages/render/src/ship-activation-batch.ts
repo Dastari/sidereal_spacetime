@@ -1,0 +1,178 @@
+import { Buffer } from "@babylonjs/core/Buffers/buffer";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Scene } from "@babylonjs/core/scene";
+import { setMeshRole } from "./mesh-roles";
+
+// One indexed draw for all active ships, without dynamic lights, textures,
+// or glow-layer passes. UV runs across the strip and from tail to head.
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 color;
+attribute float profile;
+uniform mat4 worldViewProjection;
+varying vec2 coord;
+varying vec4 tint;
+varying float shape;
+void main(){
+  coord=uv;
+  tint=color;
+  shape=profile;
+  gl_Position=worldViewProjection*vec4(position,1.0);
+}`;
+const fragmentSource = `
+precision highp float;
+varying vec2 coord;
+varying vec4 tint;
+varying float shape;
+void main(){
+  float u=abs(coord.x);
+  float t=coord.y;
+  float core=0.0;
+  float aura=0.0;
+  if (shape<0.5) {
+    // Hot leading tip with a long, tinted tail.
+    float width=u/(0.35+0.65*t);
+    core=smoothstep(0.25,0.95,t)*exp(-48.0*width*width);
+    aura=t*exp(-6.0*width*width);
+  } else if(shape<1.5) {
+    vec2 p=vec2(u,2.0*t-1.0);
+    float r=dot(p,p);
+    core=exp(-55.0*r);
+    aura=exp(-6.0*r)+0.38*exp(-50.0*abs(p.x*p.y)-3.0*r);
+  } else if(shape<2.5) {
+    core=exp(-95.0*u*u);
+    aura=exp(-6.5*u*u);
+  } else if(shape<3.5){
+    // A tapered nose, painted collar and paired fins.
+    float span=max(0.32*(1.0-smoothstep(0.68,1.0,t)),(1.0-smoothstep(0.02,0.29,t))*0.86);
+    aura=1.0-smoothstep(span-0.04,span+0.04,u);
+    core=aura*(1.0-smoothstep(0.08,0.36,u))*(1.0-step(0.53,t)*step(t,0.68));
+  } else {
+    float width=u/(1.0-0.85*t);
+    aura=t*exp(-4.0*width*width);
+    core=smoothstep(0.85,1.0,t)*aura;
+  }
+  gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,1.0);
+}`;
+
+export const enum Shape {
+  Tracer,
+  Flash,
+  Beam,
+  Missile,
+  Trail,
+}
+const STRIDE = 10;
+const MAX_STRIPS = 1024;
+
+export function createCombatBatch(scene: Scene) {
+  const mesh = setMeshRole(new Mesh("ship-salvos", scene), "effect");
+  const material = new ShaderMaterial(
+    "ship-salvos",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position", "uv", "color", "profile"],
+      uniforms: ["worldViewProjection"],
+      needAlphaBlending: true,
+    },
+  );
+  material.disableDepthWrite = true;
+  material.backFaceCulling = false;
+  material.alphaMode = Constants.ALPHA_ADD;
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.setEnabled(false);
+  const vertices = new Float32Array(MAX_STRIPS * 4 * STRIDE);
+  const buffer = new Buffer(scene.getEngine(), vertices, true, STRIDE);
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("position", 0, 3));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("uv", 3, 2));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("color", 5, 4));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("profile", 9, 1));
+  mesh.onDisposeObservable.addOnce(() => buffer.dispose());
+  const indices = new Uint16Array(MAX_STRIPS * 6);
+  for (let i = 0; i < MAX_STRIPS; i++) {
+    const a = i * 4;
+    indices.set([a, a + 1, a + 2, a, a + 2, a + 3], i * 6);
+  }
+  mesh.setIndices(indices);
+  // A partial index range is no longer Babylon's global submesh. The
+  // transparent sorter still requires bounds when frustum clipping is off.
+  mesh.subMeshes[0].setBoundingInfo(mesh.getBoundingInfo());
+  // Queue compilation during helm acquisition, before the first burst.
+  material.isReady(mesh);
+  let count = 0;
+  function strip(
+    shape: Shape,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dz: number,
+    length: number,
+    radius: number,
+    colour: number,
+    intensity = 1,
+  ) {
+    if (count >= MAX_STRIPS || intensity <= 0 || length <= 0) return;
+    let cursor = count++ * 4 * STRIDE;
+    const r = (colour >> 16) / 255,
+      g = ((colour >> 8) & 255) / 255,
+      b = (colour & 255) / 255;
+    for (let i = 0; i < 4; i++) {
+      const side = i === 0 || i === 3 ? -1 : 1,
+        end = i < 2 ? 0 : 1;
+      vertices[cursor++] = x + dx * length * end - dz * radius * side;
+      vertices[cursor++] = y;
+      vertices[cursor++] = z + dz * length * end + dx * radius * side;
+      vertices[cursor++] = side;
+      vertices[cursor++] = end;
+      vertices[cursor++] = r;
+      vertices[cursor++] = g;
+      vertices[cursor++] = b;
+      vertices[cursor++] = intensity;
+      vertices[cursor++] = shape;
+    }
+  }
+  return {
+    strip,
+    flash(
+      x: number,
+      y: number,
+      z: number,
+      radius: number,
+      colour: number,
+      intensity: number,
+    ) {
+      strip(
+        Shape.Flash,
+        x - radius,
+        y,
+        z,
+        1,
+        0,
+        radius * 2,
+        radius,
+        colour,
+        intensity,
+      );
+    },
+    flush() {
+      const enabled = count > 0;
+      const changed = enabled !== mesh.isEnabled();
+      if (changed) mesh.setEnabled(enabled);
+      if (enabled) {
+        buffer.updateDirectly(vertices, 0, count * 4);
+        mesh.subMeshes[0].indexCount = count * 6;
+      }
+      count = 0;
+      return changed;
+    },
+  };
+}
+export type CombatBatch = ReturnType<typeof createCombatBatch>;

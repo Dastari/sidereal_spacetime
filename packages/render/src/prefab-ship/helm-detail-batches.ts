@@ -1,0 +1,421 @@
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { moldedLightRig } from "../molded-plastic";
+import { shipBatchesEnabled } from "./ship-palette";
+
+// Glow's explicit render list can still need the original surface when a
+// material has no compatible glow proxy (for example an access indicator).
+const hidden = new WeakSet<AbstractMesh>();
+export const inHelmBatch = (mesh: AbstractMesh) => hidden.has(mesh);
+
+// The authored vertices already live in the flight bank. Apply the current
+// joint-local matrix (including its pivot), never the moving world origin.
+export function jointVertices(
+  mesh: Mesh,
+  sources: readonly Mesh[],
+  normals: boolean,
+) {
+  const positions = Float32Array.from(mesh.getVerticesData("position")!);
+  const directions = normals
+    ? Float32Array.from(mesh.getVerticesData("normal")!)
+    : undefined;
+  mesh.setVerticesData("position", positions, true);
+  if (directions) mesh.setVerticesData("normal", directions, true);
+  let start = 0;
+  const parts = sources
+    .map((source) => {
+      const offset = start;
+      start += source.getTotalVertices() * 3;
+      return {
+        source,
+        offset,
+        pose: Matrix.Zero(),
+        p: source.getVerticesData("position")!,
+        n: normals ? source.getVerticesData("normal") : null,
+      };
+    })
+    .filter((part) => part.source.metadata.orbitalJoint);
+  return () => {
+    let changed = false;
+    for (const { source, offset, pose, p, n } of parts) {
+      source.computeWorldMatrix(true);
+      const local = source._localMatrix;
+      if (pose.equals(local)) continue;
+      pose.copyFrom(local);
+      changed = true;
+      const m = pose.m;
+      for (let i = 0; i < p.length; i += 3) {
+        const j = offset + i;
+        for (let axis = 0; axis < 3; axis++) {
+          positions[j + axis] =
+            p[i] * m[axis] +
+            p[i + 1] * m[axis + 4] +
+            p[i + 2] * m[axis + 8] +
+            m[axis + 12];
+          if (directions && n)
+            directions[j + axis] =
+              n[i] * m[axis] + n[i + 1] * m[axis + 4] + n[i + 2] * m[axis + 8];
+        }
+      }
+    }
+    if (!changed) return;
+    mesh.updateVerticesData("position", positions, true);
+    if (directions) mesh.updateVerticesData("normal", directions);
+  };
+}
+
+function rigid(m: Mesh) {
+  return (
+    m.scaling.equalsToFloats(1, 1, 1) &&
+    (m.metadata.orbitalJoint ||
+      (m.position.equalsToFloats(0, 0, 0) &&
+        !m.rotationQuaternion &&
+        m.rotation.equalsToFloats(0, 0, 0) &&
+        !m.isUsingPivotMatrix()))
+  );
+}
+
+// Keep the same light receivers, culling and PBR response. Orbital paint can
+// share the actual material and its authored UVs. Plain finishes instead use
+// linear vertex colour plus one roughness/metalness and HDR texel per source.
+function compatible(mesh: Mesh, bank: TransformNode) {
+  const meta = mesh.metadata,
+    m = mesh.material;
+  if (
+    !meta ||
+    meta.driveSource ||
+    !(
+      (meta.authoredStudy && mesh.parent === bank) ||
+      meta.shipSurfaceCharts ||
+      meta.authoredAccessDoor
+    ) ||
+    !mesh.parent ||
+    !mesh.isEnabled() ||
+    !mesh.isVisible ||
+    !mesh.layerMask ||
+    !rigid(mesh) ||
+    mesh.visibility !== 1 ||
+    mesh.hasVertexAlpha ||
+    mesh.hasThinInstances ||
+    mesh.instances?.length ||
+    mesh.skeleton ||
+    mesh.morphTargetManager ||
+    mesh.animations.length ||
+    mesh.billboardMode !== 0 ||
+    mesh.bakedVertexAnimationManager ||
+    mesh.renderOutline ||
+    mesh.renderOverlay ||
+    mesh.subMeshes?.length !== 1 ||
+    !mesh.isVerticesDataPresent("normal") ||
+    mesh.isVerticesDataPresent("tangent") ||
+    (mesh.isVerticesDataPresent("color") &&
+      mesh.getVertexBuffer("color")?.getSize() !== 4) ||
+    !(m instanceof PBRMaterial) ||
+    m.alpha !== 1 ||
+    m.clipPlane ||
+    m.subSurface.isRefractionEnabled ||
+    m.needAlphaBlendingForMesh(mesh) ||
+    m.needAlphaTestingForMesh(mesh) ||
+    m.disableDepthWrite ||
+    m.stencil.enabled ||
+    m.fillMode !== 0 ||
+    m.zOffset ||
+    m.zOffsetUnits ||
+    m.emissiveTexture ||
+    m.metallic === null ||
+    m.roughness === null
+  )
+    return;
+  const mapped = !!m.albedoTexture;
+  if (
+    m
+      .getActiveTextures()
+      .some(
+        (t) =>
+          t !== m.reflectionTexture &&
+          t !== mesh.getScene().environmentTexture &&
+          !(
+            mapped &&
+            (t === m.albedoTexture ||
+              t === m.bumpTexture ||
+              t === m.metallicTexture)
+          ),
+      )
+  )
+    return;
+  if (
+    mapped &&
+    (!mesh.isVerticesDataPresent("uv") ||
+      !meta.paintSpans ||
+      !m.albedoColor.equalsFloats(1, 1, 1))
+  )
+    return;
+  return JSON.stringify([
+    mesh.parent.uniqueId,
+    mesh.layerMask,
+    mesh.renderingGroupId,
+    mesh.sideOrientation,
+    mesh.receiveShadows,
+    mesh.lightSources.map((l) => l.uniqueId),
+    m.backFaceCulling,
+    m.cullBackFaces,
+    m.twoSidedLighting,
+    m.transparencyMode,
+    m.depthFunction,
+    m.unlit,
+    m.maxSimultaneousLights,
+    m.directIntensity,
+    m.environmentIntensity,
+    m.specularIntensity,
+    m.indexOfRefraction,
+    m.clearCoat.isEnabled,
+    m.clearCoat.intensity,
+    m.clearCoat.roughness,
+    m.reflectionTexture?.getInternalTexture()?.uniqueId ??
+      m.reflectionTexture?.uniqueId,
+    mapped && [
+      m.albedoTexture?.uniqueId,
+      m.bumpTexture?.uniqueId,
+      m.metallicTexture?.uniqueId,
+      m.roughness,
+      m.metallic,
+    ],
+  ]);
+}
+
+function batch(sources: Mesh[]) {
+  const first = sources[0],
+    scene = first.getScene(),
+    parent = first.parent,
+    mask = first.layerMask;
+  const materials = sources.map((m) => m.material as PBRMaterial);
+  const base = materials[0],
+    mapped = !!base.albedoTexture;
+  const mesh = new Mesh("helm-finishes", scene);
+  mesh.parent = parent;
+  // The light budget can reorder directional and hemispheric receivers
+  // between staging and the first visible draw. Do not freeze that layout.
+  mesh.metadata = {
+    role: first.metadata.role,
+    helmBatch: true,
+    mutableMaterial: true,
+  };
+  mesh.isPickable = false;
+  mesh.layerMask = 0;
+  mesh.sideOrientation = first.sideOrientation;
+  mesh.receiveShadows = first.receiveShadows;
+  mesh.renderingGroupId = first.renderingGroupId;
+  const originals = sources.map((source, i) => ({
+    geometry: source.geometry,
+    position: source.getVertexBuffer("position"),
+    color: source.getVertexBuffer("color"),
+    indices: source.getTotalIndices(),
+    joint: source.metadata.orbitalJoint,
+    metallic: materials[i].metallic,
+    roughness: materials[i].roughness,
+  }));
+  const colors = materials.map((m) => m.albedoColor.clone());
+  // VertexData.merge can extend the first index array in place. Leave every
+  // original buffer intact for shadows, selection and returning to close view.
+  const parts = sources.map((source, i) => {
+    const data = new VertexData();
+    data.positions = source.getVerticesData("position", true, true)!;
+    data.normals = source.getVerticesData("normal", true, true)!;
+    data.indices = source.getIndices(true, true)!;
+    const count = source.getTotalVertices();
+    const color = source.getVerticesData("color");
+    const tint = colors[i];
+    const values = new Float32Array(count * 4);
+    const uv = new Float32Array(count * 2);
+    for (let j = 0; j < count; j++) {
+      values[j * 4] = tint.r * (color?.[j * 4] ?? 1);
+      values[j * 4 + 1] = tint.g * (color?.[j * 4 + 1] ?? 1);
+      values[j * 4 + 2] = tint.b * (color?.[j * 4 + 2] ?? 1);
+      values[j * 4 + 3] = 1;
+      uv[j * 2] = (i + 0.5) / sources.length;
+      uv[j * 2 + 1] = 0.5;
+    }
+    data.colors = values;
+    data.uvs = mapped ? source.getVerticesData("uv", true, true)! : uv;
+    return data;
+  });
+  parts[0].merge(parts.slice(1), true).applyToMesh(mesh);
+  mesh.hasVertexAlpha = false;
+  const move = sources.some((m) => m.metadata.orbitalJoint)
+    ? jointVertices(mesh, sources, true)
+    : undefined;
+  const finish = mapped ? base : base.clone("helm-finish");
+  mesh.material = finish;
+  const textures: RawTexture[] = [];
+  function texture(data: Float32Array) {
+    const t = RawTexture.CreateRGBATexture(
+      data,
+      sources.length,
+      1,
+      scene,
+      false,
+      false,
+      Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+      Constants.TEXTURETYPE_FLOAT,
+    );
+    t.gammaSpace = false;
+    textures.push(t);
+    return t;
+  }
+  const emission = new Float32Array(sources.length * 4);
+  // shipSystems still drives the original materials during a brownout or hit.
+  function sample() {
+    let dirty = false;
+    for (let i = 0; i < materials.length; i++) {
+      const m = materials[i],
+        c = m.emissiveColor,
+        j = i * 4;
+      const r = Math.fround(c.r * m.emissiveIntensity),
+        g = Math.fround(c.g * m.emissiveIntensity),
+        b = Math.fround(c.b * m.emissiveIntensity);
+      if (emission[j] === r && emission[j + 1] === g && emission[j + 2] === b)
+        continue;
+      dirty = true;
+      emission[j] = r;
+      emission[j + 1] = g;
+      emission[j + 2] = b;
+      emission[j + 3] = 1;
+    }
+    return dirty;
+  }
+  if (!mapped) {
+    // Babylon clones restore hot swapping. A previous light layout can have
+    // different uniform sizes and shadow samplers after a camera change.
+    finish.allowShaderHotSwapping = false;
+    finish.unfreeze();
+    if (finish.reflectionTexture !== base.reflectionTexture)
+      finish.reflectionTexture?.dispose();
+    finish.reflectionTexture = base.reflectionTexture;
+    finish.albedoColor.set(1, 1, 1);
+    if (
+      materials.some(
+        (m) => m.metallic !== base.metallic || m.roughness !== base.roughness,
+      )
+    ) {
+      finish.metallicTexture = texture(
+        Float32Array.from(
+          materials.flatMap((m) => [1, m.roughness!, m.metallic!, 1]),
+        ),
+      );
+      finish.useRoughnessFromMetallicTextureAlpha = false;
+      finish.useRoughnessFromMetallicTextureGreen = true;
+      finish.useMetallnessFromMetallicTextureBlue = true;
+      finish.metallic = finish.roughness = 1;
+    }
+    if (sample()) {
+      finish.emissiveTexture = texture(emission);
+      finish.emissiveIntensity = 1;
+      finish.emissiveColor.set(1, 1, 1);
+    }
+  }
+  moldedLightRig(scene).include([mesh]);
+  const local = first.lightSources.filter(
+    (l) =>
+      l.includedOnlyMeshes.includes(first) &&
+      !l.includedOnlyMeshes.includes(mesh),
+  );
+  for (const l of local) l.includedOnlyMeshes.push(mesh);
+  let active = false;
+  function swap(next: boolean) {
+    if (active === next) return;
+    active = next;
+    for (const m of sources) {
+      if (active) hidden.add(m);
+      else hidden.delete(m);
+      if (!m.isDisposed()) m.layerMask = active ? 0 : mask;
+    }
+    mesh.layerMask = active ? mask : 0;
+  }
+  return {
+    update(enabled: boolean) {
+      if (!enabled) return swap(false);
+      const lights = mesh.lightSources;
+      for (let i = 0; i < sources.length; i++) {
+        const s = sources[i],
+          m = materials[i];
+        if (
+          s.isDisposed() ||
+          !s.isEnabled() ||
+          !s.isVisible ||
+          s.visibility !== 1 ||
+          s.material !== m ||
+          s.geometry !== originals[i].geometry ||
+          s.getVertexBuffer("position") !== originals[i].position ||
+          s.getVertexBuffer("color") !== originals[i].color ||
+          s.getTotalIndices() !== originals[i].indices ||
+          s.metadata?.orbitalJoint !== originals[i].joint ||
+          m.metallic !== originals[i].metallic ||
+          m.roughness !== originals[i].roughness ||
+          m.clipPlane ||
+          s.parent !== parent ||
+          !rigid(s) ||
+          m.alpha !== 1 ||
+          !m.albedoColor.equals(colors[i]) ||
+          s.lightSources.length !== lights.length ||
+          (!finish.emissiveTexture && !m.emissiveColor.equalsFloats(0, 0, 0))
+        )
+          return swap(false);
+        for (let j = 0; j < lights.length; j++)
+          if (lights[j] !== s.lightSources[j]) return swap(false);
+      }
+      if (finish.emissiveTexture && sample())
+        (finish.emissiveTexture as RawTexture).update(emission);
+      move?.();
+      return swap(active || mesh.isReady(true));
+    },
+    dispose() {
+      swap(false);
+      for (const l of local) {
+        const i = l.includedOnlyMeshes.indexOf(mesh);
+        if (i >= 0) l.includedOnlyMeshes.splice(i, 1);
+      }
+      mesh.dispose();
+      if (!mapped) finish.dispose();
+      for (const t of textures) t.dispose();
+    },
+  };
+}
+
+/** Camera-only replacements. Original meshes retain their pick/lighting
+ * identity. Disable a whole group when any source no longer matches. */
+export function helmBatches(root: TransformNode, bank: TransformNode) {
+  const scene = root.getScene(),
+    caps = scene.getEngine().getCaps();
+  if (!shipBatchesEnabled(scene) || !caps.textureFloat) return;
+  const groups = new Map<string, Mesh[]>();
+  for (const mesh of root.getChildMeshes()) {
+    if (!(mesh instanceof Mesh)) continue;
+    const key = compatible(mesh, bank);
+    if (!key) continue;
+    const group = groups.get(key) ?? [];
+    group.push(mesh);
+    groups.set(key, group);
+  }
+  const batches = [...groups.values()]
+    .filter(
+      (group) =>
+        group.length > 1 &&
+        group.length <= caps.maxTextureSize &&
+        group.reduce((n, m) => n + m.getTotalVertices(), 0) < 60000,
+    )
+    .map(batch);
+  return {
+    update(enabled: boolean) {
+      for (const b of batches) b.update(enabled);
+    },
+    dispose() {
+      for (const b of batches) b.dispose();
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import {
@@ -18,19 +19,21 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 /** Preserve the native silhouette and painted surfaces in formation view.
  * Only static opaque paint is baked. Retain glass, lamps, masks and overlays
  * as individual sources. Never sample a private deck or an instance pose. */
-export function compactExterior(meshes: readonly Mesh[]) {
+export function compactExterior(meshes: readonly Mesh[], joint = false) {
   const batches: Mesh[] = [];
   let vertices = 0,
     indices = 0;
   for (const mesh of meshes) {
     const m = mesh.material;
     if (
+      (!joint && mesh.metadata?.orbitalJoint) ||
       !(m instanceof PBRMaterial) ||
       m.alpha < 1 ||
       m.needAlphaBlendingForMesh(mesh) ||
       m.needAlphaTesting() ||
       m.emissiveTexture ||
-      m.emissiveColor.r + m.emissiveColor.g + m.emissiveColor.b > 0.001 ||
+      (!joint &&
+        m.emissiveColor.r + m.emissiveColor.g + m.emissiveColor.b > 0.001) ||
       mesh.hasVertexAlpha ||
       mesh.subMeshes.length !== 1 ||
       !mesh.getTotalIndices() ||
@@ -42,7 +45,24 @@ export function compactExterior(meshes: readonly Mesh[]) {
     vertices += mesh.getTotalVertices();
     indices += mesh.getTotalIndices();
   }
-  if (batches.length < 8 || vertices > 580000) return;
+  if (
+    (joint
+      ? !batches.length || batches.length !== meshes.length
+      : batches.length < 8) ||
+    vertices > 580000
+  )
+    return;
+  const luminous =
+    joint &&
+    batches.some(
+      (m) => !(m.material as PBRMaterial).emissiveColor.equalsToFloats(0, 0, 0),
+    );
+  const caps = batches[0].getScene().getEngine().getCaps();
+  if (luminous && (!caps.textureFloat || batches.length > caps.maxTextureSize))
+    return;
+  const emission = luminous ? new Float32Array(batches.length * 4) : undefined;
+  const uvs = luminous ? new Float32Array(vertices * 2) : undefined;
+  let slot = 0;
   const positions = new Float32Array(vertices * 3),
     normals = new Float32Array(vertices * 3),
     colors = new Float32Array(vertices * 4),
@@ -65,6 +85,17 @@ export function compactExterior(meshes: readonly Mesh[]) {
       (paint && paint.length !== mesh.getTotalVertices() * 4)
     )
       return;
+    if (uvs && emission) {
+      mat.emissiveColor
+        .scale(mat.emissiveIntensity)
+        .toArray(emission, slot * 4);
+      emission[slot * 4 + 3] = 1;
+      for (let i = base; i < base + mesh.getTotalVertices(); i++) {
+        uvs[2 * i] = (slot + 0.5) / batches.length;
+        uvs[2 * i + 1] = 0.5;
+      }
+      slot++;
+    }
     const world = mesh.computeWorldMatrix(true);
     world.toNormalMatrix(normal);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
@@ -110,17 +141,38 @@ export function compactExterior(meshes: readonly Mesh[]) {
   data.positions = positions;
   data.normals = normals;
   data.colors = colors;
+  if (uvs) data.uvs = uvs;
   data.indices = triangles;
   data.applyToMesh(mesh);
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
   mesh.isPickable = false;
   mesh.hasVertexAlpha = false;
-  mesh.metadata = { role: "remote" };
+  mesh.metadata = joint
+    ? { ...batches[0].metadata, role: "remote" }
+    : { role: "remote" };
   const finish = new PBRMaterial("formation-paint", scene);
   finish.albedoColor = Color3.White();
+  // Match the public hull's key-light share across both paint and joint swaps.
+  finish.directIntensity = (batches[0].material as PBRMaterial).directIntensity;
+  finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
+  if (emission) {
+    const texture = RawTexture.CreateRGBATexture(
+      emission,
+      batches.length,
+      1,
+      scene,
+      false,
+      false,
+      Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+      Constants.TEXTURETYPE_FLOAT,
+    );
+    texture.gammaSpace = false;
+    finish.emissiveColor.set(1, 1, 1);
+    finish.emissiveTexture = texture;
+  }
   mesh.material = finish;
   return {
     mesh,
@@ -270,15 +322,23 @@ export function formationBank<T extends { mesh: Mesh }>(
   let lamps: Mesh | undefined;
   let painted = false;
   let cancel: (() => void) | undefined;
-  let inFlight = false;
+  let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
+  const partition = (parts: T[]) =>
+    (split ??= splitRemoteJoints(parts, (meshes) => {
+      const joint = compactExterior(meshes, true)?.mesh;
+      if (!joint) return;
+      joint.parent = root;
+      joint.receiveShadows = true;
+      sources.push(joint);
+      moldedLightRig(scene).include([joint]);
+      return joint;
+    }));
   const compactParts = (parts: T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
     result.mesh.parent = root;
-    inFlight = true;
     cancel = scheduleBake(result.surface, (data) => {
-      inFlight = false;
       if (!data || root.isDisposed() || scene.isDisposed) return;
       const { mesh, texture } = reliefMesh(root, data);
       if (proxy) painted = paintProxy(proxy, texture, data);
@@ -286,7 +346,6 @@ export function formationBank<T extends { mesh: Mesh }>(
       relief = part(mesh);
       moldedLightRig(scene).include([mesh]);
     });
-    if (!cancel) inFlight = false;
     sources.push(result.mesh);
     const remaining = parts.filter((p) => !result.replaced.has(p.mesh));
     const lights = formationLights(remaining.map((p) => p.mesh));
@@ -302,23 +361,56 @@ export function formationBank<T extends { mesh: Mesh }>(
   };
   return {
     sources,
+    hasShell: () => !!relief && painted,
     prepareProxy() {
       if (!proxy || typeof Worker === "undefined") return false;
       const parts = read();
       if (!parts) return false;
-      compactParts(parts);
-      return inFlight || painted;
+      compactParts(partition(parts).stationary);
+      // A scheduled bake is not an available replacement. Keep the loaded
+      // formation geometry until both the relief and proxy paint exist.
+      return painted;
     },
-    instance(full: TransformNode, shipId: string) {
+    instance(full: TransformNode, shipId: string, coarse?: TransformNode) {
+      const motion = remoteJointMotion(full, shipId, instantiate);
+      let shell: TransformNode | undefined;
+      let shellVisible = false;
+      const original = coarse?.getChildren().slice();
       let close: TransformNode | undefined, distant: TransformNode | undefined;
       let compact = false;
       let detail: TransformNode | undefined, reduced: TransformNode | undefined;
       let simplified = false;
       return {
+        activeMounts: motion.activeMounts,
+        updateMotion(
+          dt: number,
+          px: number,
+          level: "full" | "proxy" | "hidden",
+        ) {
+          // Preserve the baked silhouette below the access/door tier as well.
+          // Past the readable range the single painted instance takes over.
+          const visible = level === "proxy" && !!coarse && !!relief && px > 0;
+          if (visible !== shellVisible) {
+            shellVisible = visible;
+            if (visible && !shell && coarse && relief) {
+              shell = new TransformNode(full.name + ":shell", scene);
+              shell.parent = coarse;
+              instantiate([relief], shell, shipId);
+            }
+            for (const child of original ?? []) child.setEnabled(!visible);
+            shell?.setEnabled(visible);
+          }
+          if (visible && split && coarse) motion.show(split, coarse, false);
+          else if (level !== "full") motion.hide();
+          if (visible || level === "full") motion.update(dt);
+        },
         prepareFull(px = Infinity) {
-          const parts = read();
-          if (!parts || full.isDisposed()) return;
+          const all = read();
+          if (!all || full.isDisposed()) return;
+          const bank = partition(all);
+          const parts = bank.stationary;
           const next = px < (compact ? 230 : 195);
+          motion.show(bank, full, !next);
           const simplify = next && !!relief && px < (simplified ? 176 : 152);
           if (
             next === compact &&
@@ -356,6 +448,8 @@ export function formationBank<T extends { mesh: Mesh }>(
           close?.setEnabled(!next);
         },
         releaseFull() {
+          if (shellVisible) motion.releaseDetail();
+          else motion.dispose();
           close?.dispose();
           distant?.dispose();
           close = distant = detail = reduced = undefined;
@@ -367,7 +461,7 @@ export function formationBank<T extends { mesh: Mesh }>(
     dispose() {
       cancel?.();
       relief = undefined;
-      inFlight = painted = false;
+      painted = false;
       for (const source of sources) source.dispose(false, source !== lamps);
       sources.length = 0;
       formation = undefined;

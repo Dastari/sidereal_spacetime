@@ -964,3 +964,54 @@ it.each(["helm", "wing"])(
     expect(local.targetDelay).toBe(100);
   },
 );
+
+test("zoom keeps painted articulated shells in spare slots and never requests distant native banks", async () => {
+  const scene = headless();
+  const store = fakeStore(
+    Array.from({ length: 10 }, (_, i) => ({ id: "fleet-" + i, x: 0, y: 0 })),
+  );
+  const levels = new Map<string, string>();
+  const ensureFull = vi.fn(async () => true);
+  let ready = false;
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    fullDetailBudget: 3,
+    load: async (s, r) => {
+      const original = await loadRemoteExteriorPrototype(s, r, {
+        standinComponents: true,
+      });
+      return {
+        ...original,
+        radius: 10,
+        ensureFull,
+        fullReady: () => false,
+        hasShell: () => ready,
+        instantiate(parent, id) {
+          return {
+            ...original.instantiate(parent, id),
+            updateMotion(_dt, _px, level) {
+              levels.set(id, level);
+            },
+          };
+        },
+      };
+    },
+  });
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 100, 0), scene);
+  camera.getViewMatrix(true);
+  const zoom = (px: number) => {
+    const height = (2 * px * 100 * Math.tan(camera.fov / 2)) / 10;
+    remote.update({ x: 0, y: 0 }, 100, camera, height);
+    return [...levels.values()].filter((level) => level === "proxy").length;
+  };
+  expect(zoom(40)).toBe(0);
+  ready = true;
+  expect(zoom(40)).toBe(3);
+  expect(zoom(26)).toBe(3);
+  expect(zoom(22)).toBe(0);
+  expect(zoom(28)).toBe(0);
+  expect(zoom(35)).toBe(3);
+  expect(ensureFull).not.toHaveBeenCalled();
+  remote.dispose();
+});

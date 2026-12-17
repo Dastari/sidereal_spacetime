@@ -644,3 +644,78 @@ test("right-click actions only invoke a still-available action on the same objec
     f.dispose();
   }
 });
+test("helm number keys select installed weapon groups without activating inventory slots", () => {
+  const selectShipWeapon = vi.fn();
+  const actions = makeActions({ selectShipWeapon });
+  const shipHud: NonNullable<GameUIState["shipHud"]> = {
+    flight: "Powered",
+    cruiseAvailable: true,
+    cruiseActive: false,
+    weapons: { selected: "guns", guns: { count: 1 }, missiles: { count: 1 } },
+  };
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud,
+  });
+  const f = createGameUIFixture(state, actions);
+  try {
+    f.renderFrame();
+    f.emitKey("1", "Digit1");
+    f.emitKey("2", "Digit2");
+    expect(selectShipWeapon.mock.calls).toEqual([["guns"], ["missiles"]]);
+    expect(actions.inventory!.activateHotbar).not.toHaveBeenCalled();
+    f.game.update(
+      {
+        ...state,
+        shipHud: {
+          ...shipHud,
+          weapons: { ...shipHud.weapons!, missiles: { count: 0 } },
+        },
+      },
+      actions,
+    );
+    f.renderFrame(40);
+    f.emitKey("2", "Digit2");
+    f.emitKey("i", "KeyI");
+    f.renderFrame(40);
+    f.emitKey("1", "Digit1");
+    f.emitKey("i", "KeyI");
+    f.game.update({ ...state, seated: false }, actions);
+    f.renderFrame(40);
+    f.emitKey("1", "Digit1");
+    expect(selectShipWeapon).toHaveBeenCalledTimes(2);
+  } finally {
+    f.dispose();
+  }
+});
+test("live helm aim changes repaint immediately without redrawing for every turret sample", () => {
+  let aim: ReturnType<NonNullable<GameUIActions["readHelmAim"]>> = "Tracking";
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud: {
+      flight: "Powered",
+      cruiseAvailable: true,
+      cruiseActive: false,
+      weapons: { selected: "guns", guns: { count: 1 }, missiles: { count: 0 } },
+    },
+  });
+  const f = createGameUIFixture(state, makeActions({ readHelmAim: () => aim }));
+  try {
+    f.renderFrame();
+    f.renderFrame();
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+    aim = "In arc";
+    f.renderFrame(10);
+    f.renderFrame(10);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(2);
+    aim = "Out of arc";
+    f.renderFrame(10);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(3);
+  } finally {
+    f.dispose();
+  }
+});

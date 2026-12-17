@@ -1,4 +1,9 @@
-import { helmMountIds } from "./helm-mounts";
+import {
+  batteries,
+  helmLayout,
+  helmTrigger,
+  type Battery,
+} from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import { flightInput, createAutopilot, cruiseSpeed } from "./autopilot";
 import { openExploration } from "./exploration";
@@ -228,6 +233,8 @@ export default function App({
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [localStanceActive, setLocalStanceActive] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
+  const [weaponGroup, setWeaponGroup] = useState<Battery>("guns");
+  const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [cruise] = useState(createCruiseControl);
   /** The canvas service panel opened from the system menu ("" when none). */
@@ -1274,7 +1281,26 @@ export default function App({
     ship && sharedAdmission && actor
       ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
       : undefined;
-  const helmMounts = useMemo(() => helmMountIds(prefabShip), [prefabShip]);
+  const layout = useMemo(
+    () => (seated ? helmLayout(prefabShip) : undefined),
+    [prefabShip, seated],
+  );
+  const helmMounts =
+    layout?.(
+      c && ship && ready
+        ? [...c.db.ownShipMountSlots.iter()].filter((m) => m.shipId === ship.id)
+        : [],
+    ) ?? [];
+  const weapons = batteries(
+    helmMounts,
+    weaponGroup,
+    currentShipDamage ?? [],
+    cruise.active || autopilot.active
+      ? "Leave cruise and autopilot"
+      : shipPower && !shipPower.corePowered
+        ? "Core offline"
+        : undefined,
+  );
   const uiState: GameUIState = {
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -1374,6 +1400,7 @@ export default function App({
     },
     shipHud: actor?.shipId
       ? {
+          weapons: seated && ready && prefabShip ? weapons : undefined,
           defense:
             seated && c && ready && prefabShip && helmMounts.length
               ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
@@ -1489,7 +1516,7 @@ export default function App({
     ready,
     pending,
     uiState,
-    helmMounts,
+    weapons,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1513,7 +1540,7 @@ export default function App({
     ready,
     pending,
     uiState,
-    helmMounts,
+    weapons,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1942,6 +1969,27 @@ export default function App({
                   },
                   interact,
                   combat: () => setCombatEnabled((v) => !v),
+                  readHelmAim: () => {
+                    const { ship, weapons } = live.current;
+                    const group = weapons[weapons.selected];
+                    if (!ship || group.blocked || !group.count || !view.current)
+                      return;
+                    let turning = false;
+                    for (const m of group.enabled) {
+                      const bearing = view.current.helmBearing(
+                        ship.id,
+                        m.mount,
+                      );
+                      if (typeof bearing === "number") return "In arc";
+                      if (bearing === "turning") turning = true;
+                    }
+                    return turning ? "Tracking" : "Out of arc";
+                  },
+                  selectShipWeapon: (group) => {
+                    trigger.cancel();
+                    if (live.current.weapons[group].count)
+                      setWeaponGroup(group);
+                  },
                   defense: () => toggleDefense(),
                   cruise: () => toggleCruise(),
                   waypoint: (point) => {
@@ -2519,7 +2567,23 @@ export default function App({
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
-      mountEvents: ready && c ? [...c.db.visibleShipMountTraces.iter()] : [],
+      pilotMounts:
+        seated && !weapons[weapons.selected].blocked
+          ? weapons[weapons.selected].enabled
+          : undefined,
+      mountEvents:
+        ready && c
+          ? [...c.db.visibleShipMountTraces.iter()].map((event) =>
+              event.shipId === ship?.id
+                ? {
+                    ...event,
+                    componentId: helmMounts.find(
+                      (m) => m.mount === event.mountId,
+                    )?.component,
+                  }
+                : event,
+            )
+          : [],
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -2661,6 +2725,7 @@ export default function App({
     sharedEntry.state.contactCount,
     sharedEntry.state.message,
     sharedEntry.state.reviewRequired,
+    weaponGroup,
   ]);
   useEffect(() => {
     const keys = new Set<string>();
@@ -2798,7 +2863,80 @@ export default function App({
           : undefined,
       );
     };
-    let nextMountAt = 0;
+    const fireHelm = () => {
+      if (!trigger.held) return;
+      const { ship, weapons, ready, actor, uiState } = live.current;
+      const conn = connection.current;
+      if (
+        !ready ||
+        !seated ||
+        interior ||
+        !actor?.connected ||
+        !ship ||
+        !conn?.isActive ||
+        !movementControl.current?.canSend(conn) ||
+        !uiState.seated ||
+        document.hidden ||
+        !document.hasFocus() ||
+        entryBlocked.current ||
+        loadingRef.current ||
+        servicePanelOpen.current ||
+        isEditableTarget(document.activeElement) ||
+        gui.current?.blocked() !== false ||
+        gui.current.movementBlocked() ||
+        gui.current.pointerBlocked()
+      ) {
+        trigger.cancel();
+        return;
+      }
+      const group = weapons[weapons.selected];
+      if (group.blocked || cruise.active || autopilot.active) {
+        trigger.cancel();
+        setError(group.blocked ?? "Leave cruise and autopilot before firing.");
+        return;
+      }
+      trigger.offer(
+        ship.id,
+        performance.now(),
+        group.enabled,
+        (id) => view.current?.helmBearing(ship.id, id),
+        (m, localHeading) =>
+          conn.reducers.fireShipMountAt({
+            shipId: ship.id,
+            mountId: m.mount,
+            localHeading,
+            operationId: createOperationId(),
+          }),
+        (err) => {
+          if (connection.current === conn && live.current.ship?.id === ship.id)
+            setError(String(err));
+        },
+      );
+    };
+    const press = (source: "mouse" | "key") => {
+      view.current?.refreshHelmAim();
+      trigger.hold(source, true);
+      fireHelm();
+    };
+    const element = canvas.current!;
+    const pointerDown = (event: PointerEvent) => {
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        !seated ||
+        interior ||
+        !live.current.weapons[live.current.weapons.selected].count ||
+        gui.current?.pointerBlocked()
+      )
+        return;
+      view.current?.setAimPointer(event.clientX, event.clientY);
+      press("mouse");
+    };
+    const pointerUp = (event: PointerEvent) => {
+      if (event.button === 0 || event.type === "pointercancel")
+        trigger.hold("mouse", false);
+    };
+    const stop = () => trigger.cancel();
     const down = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target) || !actor?.connected || !ready) return;
       const movement = [
@@ -2839,35 +2977,7 @@ export default function App({
       }
       if (e.code === "Space" && seated) {
         e.preventDefault();
-        const { ship, helmMounts } = live.current;
-        const conn = connection.current;
-        if (e.repeat || !conn || !ship || performance.now() < nextMountAt)
-          return;
-        if (cruise.active || autopilot.active)
-          return setError(
-            "Leave cruise and autopilot before using helm mounts.",
-          );
-        if (!helmMounts.length) return setError("No roof weapons installed.");
-        nextMountAt = performance.now() + 450;
-        void Promise.allSettled(
-          helmMounts.map((mountId) =>
-            conn.reducers.activateShipMount({
-              shipId: ship.id,
-              mountId,
-              operationId: createOperationId(),
-            }),
-          ),
-        ).then((results) => {
-          if (connection.current !== conn) return;
-          const failed = results.filter((r) => r.status === "rejected").length;
-          if (failed)
-            setError(
-              failed +
-                " of " +
-                results.length +
-                " mounts unavailable. Check power, cooldown and magazine.",
-            );
-        });
+        if (!e.repeat && !interior) press("key");
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {
@@ -2916,6 +3026,7 @@ export default function App({
       }
     };
     const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") trigger.hold("key", false);
       keys.delete(e.code);
       send();
     };
@@ -2940,8 +3051,24 @@ export default function App({
     window.addEventListener("focus", send);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);
-    const interval = setInterval(send, 50);
+    element.addEventListener("pointerdown", pointerDown);
+    element.addEventListener("pointerleave", stop);
+    window.addEventListener("pointerup", pointerUp);
+    window.addEventListener("pointercancel", pointerUp);
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", stop);
+    const interval = setInterval(() => {
+      send();
+      fireHelm();
+    }, 50);
     return () => {
+      trigger.cancel();
+      element.removeEventListener("pointerdown", pointerDown);
+      element.removeEventListener("pointerleave", stop);
+      window.removeEventListener("pointerup", pointerUp);
+      window.removeEventListener("pointercancel", pointerUp);
+      window.removeEventListener("blur", stop);
+      document.removeEventListener("visibilitychange", stop);
       clearInterval(interval);
       keys.clear();
       send();
