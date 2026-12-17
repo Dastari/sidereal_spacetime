@@ -8,18 +8,21 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownReachableCargoSlotPolicies");
   expect(GAME_VIEW_KEYS).not.toContain("ownGroundItems");
   expect(GAME_VIEW_KEYS).toContain("visibleShipMountTraces");
+  expect(GAME_VIEW_KEYS).toContain("visibleShipBarrels");
   expect(GAME_VIEW_KEYS).toContain("ownShipDefense");
   expect(GAME_VIEW_KEYS).toContain("ownShipRearm");
   expect(GAME_VIEW_KEYS).toContain("ownRearmStation");
+  expect(GAME_VIEW_KEYS).toContain("ownShipWeapons");
+  expect(GAME_VIEW_KEYS).toContain("ownMissileLock");
   expect(tables.ownShipManifest).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownShipManifest");
   expect(GAME_VIEW_KEYS).toContain("ownShipMountSlots");
-  expect(GAME_VIEW_KEYS.length).toBe(65);
-  expect(new Set(GAME_VIEW_KEYS).size).toBe(65);
+  expect(GAME_VIEW_KEYS.length).toBe(68);
+  expect(new Set(GAME_VIEW_KEYS).size).toBe(68);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
-  expect(review.length).toBe(66);
+  expect(review.length).toBe(69);
   expect(review.filter((k) => k !== "ownConstructionGrants")).toEqual(
     gameViewKeys(),
   );

@@ -216,6 +216,14 @@ import {
   ownShipManifest as readShipManifest,
   shipManifestProjection,
 } from "./ship-manifest";
+import {
+  shipMissileLock,
+  shipWeaponCycle,
+  shipWeaponCharge,
+  shipBarrelProjection,
+  missileLockProjection,
+  shipWeaponProjection,
+} from "./ship-fire-control-tables";
 import * as shipMountActivations from "./ship-mount-activation";
 import {
   shipServiceRoute,
@@ -605,6 +613,9 @@ const db = schema({
   shipMountTrace,
   shipAmmoSpent,
   shipAmmoTest,
+  shipMissileLock,
+  shipWeaponCycle,
+  shipWeaponCharge,
   shipReserve,
   shipDefense,
   shipServiceRoute,
@@ -1195,6 +1206,7 @@ export const stepWorld = db.reducer(
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
+    shipMountActivations.stepMissileLocks(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -1753,6 +1765,21 @@ export const visibleShipMountTraces = db.view(
   t.array(mountTraceProjection),
   auth.gameView(shipMountActivations.visibleShipMountTraces),
 );
+export const visibleShipBarrels = db.view(
+  { name: "visible_ship_barrels", public: true },
+  t.array(shipBarrelProjection),
+  auth.gameView(shipMountActivations.visibleShipBarrels),
+);
+export const ownMissileLock = db.view(
+  { name: "own_missile_lock", public: true },
+  t.array(missileLockProjection),
+  auth.gameView(shipMountActivations.ownMissileLock),
+);
+export const ownShipWeapons = db.view(
+  { name: "own_ship_weapons", public: true },
+  t.array(shipWeaponProjection),
+  auth.gameView(shipMountActivations.ownShipWeapons),
+);
 export const ownShipDefense = db.view(
   { name: "own_ship_defense", public: true },
   t.array(shipDefenseProjection),
@@ -1808,6 +1835,34 @@ export const setShipDefense = db.reducer(
 export const activateShipMount = db.reducer(
   { shipId: t.string(), mountId: t.string(), operationId: t.string() },
   auth.gameAction(alive(shipMountActivations.activateShipMount), true),
+);
+export const setShipFireMode = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    operationId: t.string(),
+    mode: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.setShipFireMode), true),
+);
+export const setMissileLock = db.reducer(
+  {
+    shipId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.setMissileLock), true),
+);
+export const fireLockedMissile = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.fireLockedMissile), true),
 );
 export const fireShipMountAt = db.reducer(
   {
