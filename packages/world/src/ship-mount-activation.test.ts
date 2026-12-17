@@ -1,14 +1,19 @@
 import { expect, test, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
+import {
+  compilePrefabShipSystems,
+  type PersistedMountSlotInput,
+} from "@sidereal/sim/prefab-ship-systems";
 import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
   activateShipMount,
+  fireShipMountAt,
   setShipDefense,
   stepShipDefense,
   ownShipDefense,
   visibleShipMountActivations,
+  visibleShipMountTraces,
 } from "./ship-mount-activation";
 
 vi.mock("spacetimedb/server", () => {
@@ -26,7 +31,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
 }));
 vi.mock("./shared-world-views", () => ({
-  visibleBodyMotion: () => [],
+  visibleBodyMotion: (ctx: any) => ctx.db.bodies ?? [],
   visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
 }));
 
@@ -34,18 +39,29 @@ const shipId = "wren";
 const cmd = { shipId, mountId: "turret", operationId: "test-1" };
 const document = prefabById("fed.s.wren")!;
 const catalog = defaultPrefabComponentCatalog().revision;
-const compiled = compilePrefabShipSystems(document, catalog);
-const devices = powerDevices(compiled.input);
-const runtime = stepPower(
-  devices,
-  compiled.report.networks,
-  devices.map((d) => ({
-    id: d.id,
-    uuid: d.id,
-    energyJ: d.capacityJ,
-    running: true,
-  })),
-);
+function compileRig(
+  document: NonNullable<ReturnType<typeof prefabById>>,
+  mountSlots: PersistedMountSlotInput[] = [],
+) {
+  const compiled = compilePrefabShipSystems(document, catalog, [], {
+    mountSlots,
+  });
+  const devices = powerDevices(compiled.input);
+  const runtime = stepPower(
+    devices,
+    compiled.report.networks,
+    devices.map((d) => ({
+      id: d.id,
+      uuid: d.id,
+      energyJ: d.capacityJ,
+      running: true,
+    })),
+  );
+
+  return { compiled, runtime };
+}
+const wren = compileRig(document);
+const { runtime } = wren;
 
 function rows(index: string) {
   const values = new Map<string, any>();
@@ -54,14 +70,34 @@ function rows(index: string) {
     values,
     insert,
     [index]: { find: (key: string) => values.get(key), update: insert },
-    by_due: { filter: () => [...values.values()] },
+    by_due: {
+      filter: () =>
+        [...values.values()].filter((r) => r.dueMicros < 0xffffffffffffffffn),
+    },
+    by_ship: {
+      filter: (id: string) =>
+        [...values.values()].filter((r) => r.shipId === id),
+    },
   };
 }
-function fixture() {
+// Each fixture replaces the same test ship. Its instance revision, unlike
+// the authored prefab revision, must be unique for the binding cache.
+let nextInstanceRevision = 0n;
+function fixture(
+  prefab = document,
+  mountSlots: PersistedMountSlotInput[] = [],
+) {
+  const { compiled, runtime } =
+    prefab === document && !mountSlots.length
+      ? wren
+      : compileRig(prefab, mountSlots);
   const events = new Map<string, any>();
   const actor = { owner: "owner", id: "pilot", connected: true, shipId };
   const seat = { operational: true, occupantId: actor.id };
-  const system = { inputHash: compiled.inputHash, instanceRevision: 1n };
+  const system = {
+    inputHash: compiled.inputHash,
+    instanceRevision: ++nextInstanceRevision,
+  };
   const power = {
     ...system,
     corePowered: true,
@@ -98,20 +134,26 @@ function fixture() {
       constructionFlightBinding: { shipId: { find: () => ({ shipId }) } },
       constructionInstance: {
         id: {
-          find: () => ({
-            id: shipId,
-            revision: 1n,
-            documentJson: JSON.stringify({ prefab: { document, catalog } }),
+          find: (id: string) => ({
+            id,
+            revision: id === shipId ? system.instanceRevision : 1n,
+            documentJson: JSON.stringify({
+              prefab: { document: id === shipId ? prefab : document, catalog },
+            }),
           }),
         },
       },
       shipMountSlot: {
-        key: { find: () => undefined },
-        by_ship: { filter: () => [] },
+        by_ship: { filter: () => mountSlots },
       },
-      shipComponentDamage: { by_ship: { filter: () => [] } },
+      shipComponentDamage: rows("id"),
+      constructionFlightDirty: rows("shipId"),
+      objectLifecycle: rows("objectId"),
+      lifecycleOutbox: rows("id"),
+      lifecycleEvent: rows("eventId"),
+      worldSystem: rows("id"),
       shipSystemsState: { shipId: { find: () => system } },
-      shipSystemsDirty: { shipId: { find: () => undefined } },
+      shipSystemsDirty: rows("shipId"),
       shipPowerState: { shipId: { find: () => power } },
       shipPowerClock: {
         id: { find: () => ({ lastTick: power.tick, admissionValid: true }) },
@@ -129,10 +171,10 @@ function fixture() {
       },
     },
   };
-  function advance() {
-    ctx.timestamp.microsSinceUnixEpoch += 400_000n;
-    power.tick += 8n;
-    power.solvedMicros += 400_000n;
+  function advance(micros = 400_000n) {
+    ctx.timestamp.microsSinceUnixEpoch += micros;
+    power.solvedMicros += micros;
+    power.tick = power.solvedMicros / 50_000n;
   }
   return { ctx, actor, seat, power, events, advance };
 }
@@ -168,6 +210,9 @@ test("owner alone cannot activate a mount, including after pilot authority is lo
   seat.occupantId = actor.id;
   ctx.pilot = "revoked";
   expect(() => activateShipMount(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fireShipMountAt(ctx, { ...cmd, localHeading: 0 })).toThrow(
+    /pilot/,
+  );
   ctx.pilot = actor.id;
   ctx.db.evaBody.characterId.find = () => ({});
   expect(() => activateShipMount(ctx, cmd)).toThrow(/pilot/);
@@ -185,10 +230,13 @@ test("invalid ID, non-weapon, missing and unsocketed mounts fail closed", () => 
   expect(() => activateShipMount(ctx, { ...cmd, mountId: "missing" })).toThrow(
     /Unknown/,
   );
-  ctx.db.shipMountSlot.key.find = () => ({
-    socketedItemId: "",
-    componentDefinitionId: "",
-  });
+  ctx.db.shipMountSlot.by_ship.filter = () => [
+    {
+      mountId: "turret",
+      socketedItemId: "",
+      componentDefinitionId: "",
+    },
+  ];
   expect(() => activateShipMount(ctx, cmd)).toThrow(/Incompatible/);
   expect(events.size).toBe(0);
 });
@@ -309,3 +357,185 @@ test("a disabled scanner cannot arm defense or spend the shared reserve", () => 
   expect(ownShipDefense(ctx)).toEqual([]);
   expect(ctx.db.shipReserve.values.size).toBe(0);
 });
+
+test("manual bearings respect both ring stops and fixed cones before disarming automation", () => {
+  const { ctx, events, advance } = fixture();
+  setShipDefense(ctx, { shipId, enabled: true });
+  for (const localHeading of [NaN, Infinity, -Infinity, Math.PI, -Math.PI]) {
+    expect(() => fireShipMountAt(ctx, { ...cmd, localHeading })).toThrow(
+      /heading|arc/,
+    );
+  }
+  expect(() =>
+    fireShipMountAt(ctx, { ...cmd, mountId: "guns-a", localHeading: 0.25 }),
+  ).toThrow(/arc/);
+  expect(events.size).toBe(0);
+  expect(ctx.db.shipReserve.values.size).toBe(0);
+  expect(ownShipDefense(ctx)[0].enabled).toBe(true);
+  fireShipMountAt(ctx, { ...cmd, localHeading: Math.PI / 2 });
+  expect(ownShipDefense(ctx)[0]).toMatchObject({
+    enabled: false,
+    status: "Manual",
+  });
+  expect(visibleShipMountTraces(ctx)).toEqual([
+    expect.objectContaining({
+      localHeading: Math.PI / 2,
+      distanceM: 400,
+      hit: false,
+    }),
+  ]);
+  setShipDefense(ctx, { shipId, enabled: true });
+  advance();
+  activateShipMount(ctx, cmd);
+  expect(ownShipDefense(ctx)[0].enabled).toBe(true);
+  expect(() =>
+    fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: 0 }),
+  ).toThrow(/traversing/);
+  expect(events.get("wren/turret").sequence).toBe(1n);
+  advance(1_100_000n);
+  fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: 0 });
+  expect(events.get("wren/turret").sequence).toBe(2n);
+  fireShipMountAt(ctx, { ...cmd, mountId: "guns-a", localHeading: -0.2 });
+  expect(
+    ctx.db.shipMountTrace.key.find("wren/guns-a").localHeading,
+  ).toBeCloseTo(-0.2);
+});
+
+test("rotated helm salvo damages only the first admitted hull on the requested bearing", () => {
+  const { ctx } = fixture();
+  const source = {
+    shipId,
+    x: 20,
+    y: -50,
+    heading: Math.PI / 2,
+    systemId: "home",
+  };
+  ctx.db.contacts = [
+    source,
+    { ...source, shipId: "far", y: -210 },
+    { ...source, shipId: "wrong-system", y: -80, systemId: "elsewhere" },
+    { ...source, shipId: "boresight", x: -50 },
+    { ...source, shipId: "near", y: -130 },
+  ];
+  fireShipMountAt(ctx, { ...cmd, localHeading: Math.PI / 2 });
+  const [trace] = visibleShipMountTraces(ctx);
+  expect(trace).toMatchObject({ hit: true, localHeading: Math.PI / 2 });
+  expect(trace.distanceM).toBeGreaterThan(65);
+  expect(trace.distanceM).toBeLessThan(80);
+  expect([...ctx.db.shipComponentDamage.values.values()]).toEqual([
+    expect.objectContaining({ shipId: "near", revision: 1n }),
+  ]);
+  expect(ctx.db.shipDefense.shipId.find("near").attacker).toBe(shipId);
+  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  expect(ctx.db.lifecycleEvent.values.size).toBe(1);
+});
+
+test("Marauder spends eight missiles per salvo and observes its twelve-second cooldown", () => {
+  const { ctx, advance, events } = fixture(prefabById("rj.m.marauder")!);
+  const salvo = { ...cmd, mountId: "missiles", localHeading: 0.05 };
+  const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  ctx.db.contacts = [source, { ...source, shipId: "target", x: -10, y: 100 }];
+  fireShipMountAt(ctx, salvo);
+  expect(ownShipDefense(ctx)[0].shotsLeft).toBe(1);
+  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  expect(ctx.db.shipReserve.key.find("wren/ammo").spentGrams).toBe(360000n);
+  expect(ctx.db.shipReserve.key.find("wren/mag")).toBeUndefined();
+  const next = { ...salvo, operationId: "second" };
+  advance(11_999_999n);
+  fireShipMountAt(ctx, salvo);
+  expect(() => fireShipMountAt(ctx, next)).toThrow(/cooling/);
+  advance(1n);
+  ctx.db.contacts = [];
+  fireShipMountAt(ctx, next);
+  expect(ownShipDefense(ctx)[0].shotsLeft).toBe(0);
+  expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
+    distanceM: 400,
+    hit: false,
+  });
+  advance(12_000_000n);
+  expect(() =>
+    fireShipMountAt(ctx, { ...salvo, operationId: "third" }),
+  ).toThrow(/Magazine/);
+  expect(events.get("wren/missiles").sequence).toBe(2n);
+});
+
+test("a launcher needs a live matching magazine and an installed, powered weapon", () => {
+  const { ctx, power, events } = fixture(prefabById("rj.m.marauder")!);
+  const salvo = { ...cmd, mountId: "missiles", localHeading: 0 };
+  const supply = JSON.parse(power.supplyJson);
+  power.supplyJson = JSON.stringify({ ...supply, "mount:missiles": 0 });
+  expect(() => fireShipMountAt(ctx, salvo)).toThrow(/unavailable/);
+  power.supplyJson = JSON.stringify(supply);
+  const empty = { socketedItemId: "", componentDefinitionId: "" };
+  ctx.db.shipMountSlot.by_ship.filter = () => [{ ...empty, mountId: "ammo" }];
+  expect(() => fireShipMountAt(ctx, salvo)).toThrow(/Magazine/);
+  ctx.db.shipMountSlot.by_ship.filter = () => [
+    { ...empty, mountId: "missiles" },
+  ];
+  expect(() => fireShipMountAt(ctx, salvo)).toThrow(/Incompatible/);
+  expect(events.size).toBe(0);
+  expect(ctx.db.shipReserve.values.size).toBe(0);
+});
+
+test("a fitted launcher uses its own salvo, requires a matching tile and cannot claim an oversized socket", () => {
+  const marauder = prefabById("rj.m.marauder")!;
+  // Match the canonical property order of persistedMountSlotsOf for the input hash.
+  const slot = {
+    mountId: "missiles",
+    deckId: "main",
+    frameKind: "roof.fixed.md",
+    socketedItemId: "physical-pod",
+    componentDefinitionId: "missile-pod.sm",
+  };
+  const { ctx } = fixture(marauder, [slot]);
+  const salvo = { ...cmd, mountId: "missiles", localHeading: 0 };
+  fireShipMountAt(ctx, salvo);
+  expect(ctx.db.shipReserve.key.find("wren/ammo").spentGrams).toBe(180000n);
+  expect(ownShipDefense(ctx)[0].shotsLeft).toBe(3);
+  const oversized = fixture(marauder, [
+    {
+      ...slot,
+      frameKind: "roof.fixed.lg",
+      componentDefinitionId: "missile-pod.lg",
+    },
+  ]);
+  expect(() => fireShipMountAt(oversized.ctx, salvo)).toThrow(/Incompatible/);
+  expect(oversized.events.size).toBe(0);
+});
+
+test("only local scenery can intercept an aimed shot and no hull behind it takes damage", () => {
+  const { ctx } = fixture();
+  const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  ctx.db.contacts = [source, { ...source, shipId: "target", y: 100 }];
+  ctx.db.bodies = [
+    { bodyId: "foreign", systemId: "away", x: 0, y: 15 },
+    { bodyId: "rock", systemId: "home", x: 0, y: 45 },
+  ];
+  ctx.db.systemBody = { id: { find: () => ({ radius: 6 }) } };
+  fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
+  const [trace] = visibleShipMountTraces(ctx);
+  expect(trace.hit).toBe(true);
+  expect(trace.distanceM).toBeGreaterThan(35);
+  expect(trace.distanceM).toBeLessThan(45);
+  expect(ctx.db.shipComponentDamage.values.size).toBe(0);
+  expect(ctx.db.shipReserve.values.size).toBe(1);
+});
+
+test.each([
+  ["fed.l.bastion", 720_000n],
+  ["rj.l.maw", 900_000n],
+] as const)(
+  "%s launchers spend their own salvos from one reserve",
+  (id, spentGrams) => {
+    const { ctx, events } = fixture(prefabById(id)!);
+    for (const mountId of ["missiles-s", "missiles-p"]) {
+      expect(() =>
+        fireShipMountAt(ctx, { ...cmd, mountId, localHeading: 0.3 }),
+      ).toThrow(/arc/);
+      fireShipMountAt(ctx, { ...cmd, mountId, localHeading: 0 });
+    }
+    expect(events.size).toBe(2);
+    expect(ctx.db.shipReserve.values.size).toBe(1);
+    expect(ctx.db.shipReserve.key.find("wren/mag").spentGrams).toBe(spentGrams);
+  },
+);

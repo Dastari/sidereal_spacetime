@@ -161,6 +161,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleCombatActions: "combat",
     visibleShipMountTraces: "combat",
     ownShipDefense: "combat",
+    ownShipMountSlots: "combat",
     ownCombat: "combat",
     ownCombatImpact: "combat",
     ownCharacterVitals: "combat",

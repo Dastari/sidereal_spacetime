@@ -40,21 +40,44 @@ export function scanBearing(
     ? angle
     : undefined;
 }
+// Limited rings must travel through the allowed sector, even when the
+// shorter path around the circle would cross the stops.
+function traverseDelta(arc: PrefabMountArc, previous: number, bearing: number) {
+  const start = wrap(previous - arc.boresightRad),
+    end = wrap(bearing - arc.boresightRad);
+  return arc.arcDeg >= 360 ? wrap(end - start) : end - start;
+}
+
+/** Manual aim is local until a shot. Bound successive accepted bearings by
+ * actual elapsed time, without the automatic tracker's per-tick time cap. */
+export function canTraverseMount(
+  arc: PrefabMountArc,
+  previous: number,
+  bearing: number,
+  seconds: number,
+) {
+  return (
+    Math.abs(traverseDelta(arc, previous, bearing)) <=
+    ((arc.traverseDegPerS * Math.PI) / 180) * Math.max(0, seconds) + 1e-9
+  );
+}
+
 export function turnMount(
   arc: PrefabMountArc,
   previous: number,
   bearing: number,
   seconds: number,
 ) {
-  const start = wrap(previous - arc.boresightRad),
-    end = wrap(bearing - arc.boresightRad);
-  const delta = arc.arcDeg >= 360 ? wrap(end - start) : end - start;
+  const delta = traverseDelta(arc, previous, bearing);
   const step =
     ((arc.traverseDegPerS * Math.PI) / 180) *
     Math.min(0.25, Math.max(0, seconds));
   return Math.abs(delta) <= step
     ? bearing
     : wrap(previous + Math.sign(delta) * step);
+}
+export function mountTraceRange(arc: PrefabMountArc) {
+  return Math.min(arc.rangeM, SPACE_DISCOVERY_RADIUS_METERS);
 }
 /** The same hull openings, wings and notches as the EVA model. Scenery wins ties. */
 export function traceMount(
@@ -67,7 +90,7 @@ export function traceMount(
 ) {
   const origin = shipToWorld(source, mountOrigin(doc, arc)),
     angle = -(source.heading + heading);
-  const range = Math.min(arc.rangeM, SPACE_DISCOVERY_RADIUS_METERS);
+  const range = mountTraceRange(arc);
   const body = castCircleBeam(origin, angle, range, scenery);
   let distanceM = body?.distanceM ?? range;
   let hit: { shipId: string; local: P2 } | undefined;

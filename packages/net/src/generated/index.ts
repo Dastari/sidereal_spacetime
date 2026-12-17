@@ -81,6 +81,7 @@ import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
+import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
 import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
@@ -1071,6 +1072,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("exchange_suit_locker", ExchangeSuitLockerReducer),
+  __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
   __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),

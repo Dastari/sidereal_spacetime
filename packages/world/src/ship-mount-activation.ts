@@ -9,10 +9,21 @@ import {
   prefabMountArcs,
   type PrefabMountArc,
 } from "@sidereal/content/ship-prefab";
+import {
+  arcAllows,
+  mountArc,
+  mountTileAccepts,
+} from "@sidereal/content/ship-mount-tiles";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
-import { mountReceiptKey, mountSlotKey } from "@sidereal/sim/ship-mounts";
+import {
+  mountReceiptKey,
+  mountSlotKey,
+  validateComponentForMountFrame,
+} from "@sidereal/sim/ship-mounts";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
+  canTraverseMount,
+  mountTraceRange,
   traceMount,
   scanBearing,
   turnMount,
@@ -90,19 +101,62 @@ function loadRig(ctx: Context, shipId: string) {
   const supply = JSON.parse(power.supplyJson);
   const { doc, catalog } = binding;
   const definitions = shipComponentCatalogFor(catalog.revision);
-  function installed(id: string) {
-    const slot = ctx.db.shipMountSlot.key.find(mountSlotKey(shipId, id));
-    const component = slot
-      ? slot.socketedItemId && slot.componentDefinitionId
-      : doc.mounts.find((m) => m.id === id)?.component;
-    return definitions.components.find((c) => c.id === component);
-  }
+  // One indexed read for the whole rig, including the magazine search.
+  const slots = new Map(
+    [...ctx.db.shipMountSlot.by_ship.filter(shipId)].map((s) => [s.mountId, s]),
+  );
+  const items = new Map(definitions.components.map((c) => [c.id, c]));
+  const fittings = new Map(
+    doc.mounts.map((m) => {
+      const slot = slots.get(m.id);
+      if (!slot) return [m.id, items.get(m.component)] as const;
+      const fit =
+        slot.socketedItemId &&
+        validateComponentForMountFrame(
+          slot.frameKind,
+          slot.componentDefinitionId,
+          definitions,
+        );
+      return [
+        m.id,
+        fit &&
+        fit.ok &&
+        fit.componentDefinitionId === slot.componentDefinitionId
+          ? fit.component
+          : undefined,
+      ] as const;
+    }),
+  );
+  const installed = (id: string) => fittings.get(id);
   function ready(id: string) {
     const key = "mount:" + id,
       a = availability![key];
     return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
   }
-  const arcs = prefabMountArcs(doc, catalog);
+  // The tile supplies geometry. A replacement must fit that actual tile and
+  // uses its own arc, slew rate and range, never the original weapon's.
+  const arcs = prefabMountArcs(doc, catalog).map((arc) => {
+    const slot = slots.get(arc.mount);
+    if (!slot) return arc;
+    const item = installed(arc.mount);
+    const tile = doc.mountTiles?.find((t) => t.id === arc.tile);
+    const spec = item && catalog.get(item.id);
+    if (
+      !item ||
+      !tile ||
+      !slot.frameKind.startsWith(`roof.${tile.kind}.`) ||
+      !spec?.attach.includes("top") ||
+      !mountTileAccepts(tile.kind, tile.size, arc.linked, item.sizeClass)
+    )
+      return { ...arc, rangeM: 0 };
+    return {
+      ...arc,
+      ...mountArc(tile.kind, tile.size, tile.facing, spec),
+      component: item.id,
+      category: spec.category,
+      rangeM: spec.rangeM ?? 0,
+    };
+  });
   return { shipId, doc, definitions, arcs, installed, ready };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
@@ -111,8 +165,15 @@ type Rig = NonNullable<ReturnType<typeof loadRig>>;
 function reserve(ctx: Context, rig: Rig, id: string) {
   const weapon = rig.installed(id)?.weapon;
   if (!weapon) return;
-  if (!weapon.ammoType) return { shotsLeft: -1, commit: () => {} };
   const ammo = rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
+  // A missile-class salvo cannot use the energy-weapon path or a gun feed.
+  if (
+    weapon.class === "missile" &&
+    ammo?.ammoClass !== "missile" &&
+    ammo?.ammoClass !== "torpedo"
+  )
+    return;
+  if (!weapon.ammoType) return { shotsLeft: -1, commit: () => {} };
   if (!ammo) return;
   const grams = BigInt(
     Math.ceil(1000 * ammo.massKgPerRound * weapon.roundsPerShot),
@@ -120,7 +181,12 @@ function reserve(ctx: Context, rig: Rig, id: string) {
   if (grams <= 0n) return;
   for (const m of rig.doc.mounts) {
     const mag = rig.installed(m.id)?.magazine;
-    if (!mag?.ammoTypes.includes(ammo.id) || !rig.ready(m.id)) continue;
+    if (
+      mag?.ammoClass !== ammo.ammoClass ||
+      !mag.ammoTypes.includes(ammo.id) ||
+      !rig.ready(m.id)
+    )
+      continue;
     const key = mountSlotKey(rig.shipId, m.id);
     const prev = ctx.db.shipReserve.key.find(key);
     const spentGrams = (prev?.spentGrams ?? 0n) + grams;
@@ -150,6 +216,7 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
     if (other) contacts.push({ ...s, hull: other.eva });
   }
   const scenery = visibleBodyMotion(observer).flatMap((b) => {
+    if (b.systemId !== source.systemId) return [];
     const body = ctx.db.systemBody.id.find(b.bodyId);
     return body ? [{ ...b, id: b.bodyId, radius: body.radius }] : [];
   });
@@ -162,7 +229,7 @@ function resolve(
   rig: Rig,
   state: State,
   arc: PrefabMountArc,
-  field: Field,
+  getField: () => Field,
   heading: number,
   request: string,
   target?: string,
@@ -170,7 +237,10 @@ function resolve(
   const { shipId } = rig,
     mountId = arc.mount;
   const weapon = rig.installed(mountId)?.weapon;
-  if (!weapon) return "Incompatible mount";
+  if (!weapon || arc.category !== "weapon" || !(arc.rangeM > 0))
+    return "Incompatible mount";
+  if (!Number.isFinite(heading) || !arcAllows(arc, heading))
+    return "Outside firing arc";
   if (!rig.ready(mountId)) return "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
   const events = ctx.db.shipMountActivation;
@@ -185,13 +255,25 @@ function resolve(
       now - prior.activatedMicros < interval)
   )
     return "Mount cooling down";
+  const previous = ctx.db.shipMountTrace.key.find(key);
+  if (
+    previous &&
+    !canTraverseMount(
+      arc,
+      previous.localHeading,
+      heading,
+      Number(now - previous.activatedMicros) / 1e6,
+    )
+  )
+    return "Mount still traversing";
   const ammo = reserve(ctx, rig, mountId);
   if (!ammo) return "Magazine unavailable";
+  const field = getField();
   const trace = field
     ? traceMount(
         field.source,
         rig.doc,
-        { ...arc, rangeM: Math.min(arc.rangeM, weapon.rangeM) },
+        arc,
         heading,
         field.contacts,
         field.scenery,
@@ -252,20 +334,36 @@ function resolve(
   const visible = {
     ...event,
     localHeading: heading,
-    distanceM: trace?.distanceM ?? 0,
+    distanceM: trace?.distanceM ?? mountTraceRange(arc),
     hit: !!hit || !!trace?.blocked,
   };
   const traces = ctx.db.shipMountTrace;
-  if (traces.key.find(key)) traces.key.update(visible);
+  if (previous) traces.key.update(visible);
   else traces.insert(visible);
 }
-export function activateShipMount(
+type MountCommand = { shipId: string; mountId: string; operationId: string };
+
+export function activateShipMount(ctx: Context, command: MountCommand) {
+  manualFire(ctx, command);
+}
+
+export function fireShipMountAt(
   ctx: Context,
-  {
-    shipId,
-    mountId,
-    operationId,
-  }: { shipId: string; mountId: string; operationId: string },
+  command: MountCommand & { localHeading: number },
+) {
+  if (!Number.isFinite(command.localHeading))
+    throw new SenderError("Invalid local heading");
+  manualFire(
+    ctx,
+    command,
+    Math.atan2(Math.sin(command.localHeading), Math.cos(command.localHeading)),
+  );
+}
+
+function manualFire(
+  ctx: Context,
+  { shipId, mountId, operationId }: MountCommand,
+  localHeading?: number,
 ) {
   const actor = pilot(ctx, shipId);
   let key: string, request: string;
@@ -287,17 +385,21 @@ export function activateShipMount(
   if (!arc) throw new SenderError("Unknown roof mount");
   const state = readState(ctx, shipId);
   const heading =
-    arc.kind === "turret" && state.pilotId ? state.heading : arc.boresightRad;
+    localHeading ??
+    (state.pilotId && turret(rig)?.mount === mountId
+      ? state.heading
+      : arc.boresightRad);
   const error = resolve(
     ctx,
     rig,
     state,
     arc,
-    contactsFor(ctx, rig, actor.id),
+    () => contactsFor(ctx, rig, actor.id),
     heading,
     request,
   );
   if (error) throw new SenderError(error);
+  if (localHeading !== undefined) disarm(state);
   save(ctx, state);
 }
 
@@ -329,7 +431,13 @@ export function setShipDefense(
       return;
     state.pilotId = actor.id;
     state.connection = ctx.connectionId.toHexString();
-    state.heading = mount.boresightRad;
+    const previous = ctx.db.shipMountTrace.key.find(
+      mountSlotKey(shipId, mount.mount),
+    );
+    state.heading =
+      previous && arcAllows(mount, previous.localHeading)
+        ? previous.localHeading
+        : mount.boresightRad;
     state.updatedMicros = state.dueMicros = ctx.timestamp.microsSinceUnixEpoch;
     state.status = "Scanning";
   } else disarm(state);
@@ -339,13 +447,14 @@ function turret(rig: Rig) {
   return rig.arcs.find(
     (a) =>
       a.kind === "turret" &&
+      a.rangeM > 0 &&
       rig.installed(a.mount)?.weapon &&
       rig.ready(a.mount),
   );
 }
 function sensors(rig: Rig) {
   return rig.arcs.filter(
-    (a) => rig.installed(a.mount)?.sensor && rig.ready(a.mount),
+    (a) => a.rangeM > 0 && rig.installed(a.mount)?.sensor && rig.ready(a.mount),
   );
 }
 function track(ctx: Context, state: State, now: bigint) {
@@ -399,7 +508,7 @@ function track(ctx: Context, state: State, now: bigint) {
     rig,
     state,
     arc,
-    field,
+    () => field,
     bearing,
     "",
     contact.shipId,

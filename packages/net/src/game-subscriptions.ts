@@ -24,6 +24,7 @@ export const GAME_VIEW_KEYS = [
   "visibleActuatorExhaust",
   "visibleShipMountTraces",
   "ownShipDefense",
+  "ownShipMountSlots",
   "visibleCombatActions",
   "ownConstructionDoors",
   "ownConstructionNativePressure",
