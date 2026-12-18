@@ -864,6 +864,10 @@ export function createRemoteShipExteriors(
   let lastLocal = options.localShipId();
   let lastWarm = options.warmShipId?.() ?? lastLocal;
   let lastUpdateMs: number | undefined;
+  // Coordinate close passes using the previous frame, without an extra
+  // pass over the fleet. Distant streams cannot slow down helm feedback.
+  const formationRangeM = 250;
+  let nearbyReserveMs = 0;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -888,9 +892,12 @@ export function createRemoteShipExteriors(
       if (entry?.full?.isEnabled() && binding)
         return { root: entry.root, ...binding };
     },
+    get nearbyReserveMs() {
+      return nearbyReserveMs;
+    },
     /** Per frame: pose every root from the accepted store and pick its LOD tier. */
     update(
-      origin: { x: number; y: number },
+      origin: { x: number; y: number; formationMs?: number },
       nowMs: number,
       camera: Camera | null | undefined,
       viewportHeightPx: number,
@@ -921,6 +928,7 @@ export function createRemoteShipExteriors(
           ? 0
           : Math.max(0, Math.min(1, (nowMs - lastUpdateMs) / 1000));
       lastUpdateMs = nowMs;
+      nearbyReserveMs = 0;
       // The world camera can turn or rebase since the previous scene.render().
       // Refresh once before ranking. Never cull against last frame's matrices.
       const useView = options.viewDependentDetail && camera && entries.size > 0;
@@ -958,7 +966,16 @@ export function createRemoteShipExteriors(
             sample,
             nowMs,
           );
-          flight.sample(displayed, nowMs);
+          const nearby =
+            id !== local &&
+            (sample.x - origin.x) ** 2 + (sample.y - origin.y) ** 2 <=
+              formationRangeM ** 2;
+          if (nearby)
+            nearbyReserveMs = Math.max(
+              nearbyReserveMs,
+              flight.movingReserve(nowMs),
+            );
+          flight.sample(displayed, nowMs, nearby ? origin.formationMs : 0);
           sample = displayed;
         } else entry.flight = undefined;
         entry.root.setEnabled(id !== local);

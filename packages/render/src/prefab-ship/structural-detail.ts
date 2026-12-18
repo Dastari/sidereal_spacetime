@@ -9,6 +9,8 @@ export function configureStructuralDetail(
   if (params?.get("shipDetail") !== "full") gameplay.add(scene);
 }
 
+export const usesStructuralDetail = (scene: Scene) => gameplay.has(scene);
+
 // The template kit repeats the same GLB primitive across hundreds of tiles.
 // Cache only the immutable local shape. Clips, transforms, UVs and placement
 // ranges are still resolved independently for each occurrence.

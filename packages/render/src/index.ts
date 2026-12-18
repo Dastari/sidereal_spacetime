@@ -1258,7 +1258,13 @@ async function buildWorld(
       initialized = true;
     }
     // All ship, actor and camera transforms share this render-only time line.
-    if (!flightMotion.sample(displayed, performance.now())) {
+    if (
+      !flightMotion.sample(
+        displayed,
+        frameStarted,
+        remoteShips?.nearbyReserveMs,
+      )
+    ) {
       displayed.heading +=
         angleDelta(displayed.heading, state.heading) * motion;
       displayed.x += (state.x - displayed.x) * motion;
@@ -1561,6 +1567,27 @@ async function buildWorld(
     camera.maxZ = Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
+    const tactical =
+      vesselPresented &&
+      state.seated &&
+      !state.interior &&
+      !state.inspect &&
+      !state.selectedObject &&
+      !focusedBodyId &&
+      !state.eva &&
+      camera.beta < 0.22;
+    if (
+      prefabView?.setFlightScale?.(
+        tactical
+          ? engine.getRenderHeight() /
+              (2 * camera.radius * Math.tan(camera.fov / 2))
+          : Infinity,
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+      antialiasing.resetHistory();
+    }
     prefabView?.setInterior(state.interior);
     if (
       prefabView?.updateSystems(
@@ -1644,7 +1671,7 @@ async function buildWorld(
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
     remoteShips?.update(
-      { x: displayed.x, y: displayed.y },
+      { x: displayed.x, y: displayed.y, formationMs: flightMotion.targetDelay },
       frameStarted,
       camera,
       engine.getRenderHeight(),
@@ -1704,6 +1731,7 @@ async function buildWorld(
       updateCpuMs,
       frameStarted,
       frameStarted + frameCpuMs - renderStarted,
+      diagnostics.capturing ? flightMotion.metrics(frameStarted) : undefined,
     );
     options.onFrameDiagnostics?.({
       renderCpuMs: frameStarted + frameCpuMs - renderStarted,

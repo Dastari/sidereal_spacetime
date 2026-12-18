@@ -11,6 +11,7 @@ import {
 } from "./prefab-ship/federation-fleet-access";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { helmDetail } from "./prefab-ship/helm-detail";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -34,6 +35,7 @@ import {
 
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
+  setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
   setDormant(dormant: boolean): void;
   updateSystems: ReturnType<typeof shipSystems>;
@@ -229,15 +231,28 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
+    // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
+    const rig = moldedLightRig(scene);
+    const detail =
+      !local && !visualVariant
+        ? helmDetail(view.root, (mesh, finish) => {
+            // Add only this opaque, non-emissive surface. Re-adapting every
+            // source here would discard the detailed glow buffers during zoom.
+            finish.allowShaderHotSwapping = false;
+            finish.directIntensity = GAME_SHIP_DIRECT;
+            rig.include([mesh]);
+            glow.addIncludedOnlyMesh(mesh);
+          })
+        : undefined;
+    if (detail) cleanups.push(() => detail.dispose());
     const glowBatches = createShipGlowOccluders(
       scene,
       view.root,
       glow,
       shipBatchesEnabled(scene),
+      detail,
     );
     cleanups.push(() => glowBatches.dispose());
-    // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
-    const rig = moldedLightRig(scene);
     // Exhaust templates exist before the first achieved output. Register
     // their ownership before adapt() can mistake the hidden source for a
     // black-mask occluder; replacements are registered by onGlowMesh above.
@@ -306,6 +321,7 @@ export async function loadPrefabShipPresentation(
           0,
         ),
       ),
+      setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
         glow.isEnabled = !dormant;

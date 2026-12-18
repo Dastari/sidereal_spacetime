@@ -3,6 +3,7 @@ import {
   projectedPaint,
   type BakedHull,
   type HullSurface,
+  type PaintBatch,
 } from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { moldedLightRig } from "../molded-plastic";
@@ -131,11 +132,15 @@ export function compactExterior(meshes: readonly Mesh[]) {
 // discovered fleet at once. Cancellation releases the job and its worker.
 const pending = new Set<() => void>();
 let baking = false;
-function scheduleBake(
-  surface: HullSurface,
+export function scheduleBake(
+  surface: HullSurface | PaintBatch[],
   receive: (data?: BakedHull) => void,
 ) {
-  if (typeof Worker === "undefined" || surface.indices.length < 60000) return;
+  if (typeof Worker === "undefined") return;
+  const count = Array.isArray(surface)
+    ? surface.reduce((n, p) => n + p.indices.length, 0)
+    : surface.indices.length;
+  if (count < 60000) return;
   let worker: Worker | undefined;
   const finish = () => {
     if (!pending.delete(start)) return;
@@ -179,7 +184,7 @@ function scheduleBake(
   return finish;
 }
 
-function reliefMesh(root: TransformNode, data: BakedHull) {
+export function reliefMesh(root: TransformNode, data: BakedHull) {
   const scene = root.getScene(),
     mesh = new Mesh(root.name + ":relief", scene);
   mesh.parent = root;

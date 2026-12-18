@@ -1,6 +1,11 @@
-import { bakeHull, type HullSurface } from "./distant-hull";
-self.onmessage = ({ data }: MessageEvent<HullSurface>) => {
-  const hull = bakeHull(data);
+import {
+  bakeHull,
+  joinPaint,
+  type PaintBatch,
+  type HullSurface,
+} from "./distant-hull";
+self.onmessage = ({ data }: MessageEvent<HullSurface | PaintBatch[]>) => {
+  const hull = bakeHull(Array.isArray(data) ? joinPaint(data) : data);
   self.postMessage(hull, {
     transfer: hull
       ? [

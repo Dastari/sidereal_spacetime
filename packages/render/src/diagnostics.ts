@@ -1,3 +1,4 @@
+import type { FlightMetrics } from "./flight-motion";
 import { createFrameCapture, type CaptureControls } from "./frame-capture";
 export type { CaptureControls };
 import type { Scene } from "@babylonjs/core/scene";
@@ -179,9 +180,10 @@ export function createRenderDiagnostics(scene: Scene) {
       updateMs: number,
       start?: number,
       renderMs?: number,
+      flight?: FlightMetrics,
     ) {
       if (capture.active && start !== undefined && renderMs !== undefined)
-        capture.record(start, totalMs, updateMs, renderMs);
+        capture.record(start, totalMs, updateMs, renderMs, flight);
       frameCpuMs =
         frameCpuMs === undefined ? totalMs : frameCpuMs * 0.9 + totalMs * 0.1;
       updateCpuMs =

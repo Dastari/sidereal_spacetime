@@ -625,3 +625,41 @@ test("moving joint finishes share a live mask per mount without rebaking static 
     engine.dispose();
   }
 });
+
+test("parks only the full-size hull mask during tactical zoom and reuses both buffers", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const a = CreateBox("paint", {}, scene),
+    b = CreateBox("frame", {}, scene);
+  for (const mesh of [a, b]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial("opaque", scene);
+    mesh.metadata = { role: "hull", partId: mesh.name };
+  }
+  const detail = { active: false, sources: new Set([a]) };
+  const batch = createShipGlowOccluders(scene, root, layer, true, detail);
+  const draw = () =>
+    Array.from(layer.mainTexture.getCustomRenderList!(0, [], 0)!);
+  try {
+    batch.set([a, b]);
+    const before = draw();
+    expect(before).toHaveLength(2);
+    detail.active = true;
+    a.setEnabled(false);
+    batch.update();
+    expect(draw()).toEqual([before[1]]);
+    expect(batch.proxies).toEqual(before);
+    detail.active = false;
+    a.setEnabled(true);
+    batch.update();
+    expect(draw()).toEqual(before);
+    a.setEnabled(false);
+    batch.update();
+    expect(batch.proxies).toHaveLength(1);
+  } finally {
+    batch.dispose();
+    engine.dispose();
+  }
+});
