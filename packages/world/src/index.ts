@@ -35,6 +35,7 @@ import {
   factionStance,
   factionProjection,
   scannerContactProjection,
+  scannerPlotProjection,
 } from "./faction-relations-tables";
 import { installSentinel, stepDefensePlatforms } from "./defense-platform";
 import * as diplomacy from "./faction-relations";
@@ -1818,6 +1819,11 @@ export const visibleShieldImpacts = db.view(
   { name: "visible_shield_impacts", public: true },
   t.array(visibleShieldImpactsProjection),
   auth.gameView(shields.visibleShieldImpacts),
+);
+export const ownScannerPlot = db.view(
+  { name: "own_scanner_plot", public: true },
+  t.array(scannerPlotProjection),
+  auth.gameView(shipMountActivations.ownScannerPlot),
 );
 export const ownScannerContacts = db.view(
   { name: "own_scanner_contacts", public: true },

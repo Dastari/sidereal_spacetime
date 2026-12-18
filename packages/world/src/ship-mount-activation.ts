@@ -1,4 +1,17 @@
-import { scannerDisposition } from "./faction-relations";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import {
+  addComponentSignature,
+  hullSignature,
+  resolveSignal,
+  gravityRangeM,
+} from "@sidereal/sim/sensor-signature";
+import {
+  componentGrade,
+  SIGNATURE_GRADES,
+} from "@sidereal/content/component-grades";
+import { scannerDisposition, stationDisposition } from "./faction-relations";
 import {
   Range,
   SenderError,
@@ -40,6 +53,7 @@ import {
   mountTraceRange,
   traceMount,
   scanBearing,
+  mountOrigin,
   turnMount,
   type Contact,
 } from "@sidereal/sim/ship-defense";
@@ -49,7 +63,11 @@ import {
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
 } from "./construction-pilot-authority";
-import { visibleShipMotion, visibleBodyMotion } from "./shared-world-views";
+import {
+  exhaustSources,
+  visibleShipMotion,
+  visibleBodyMotion,
+} from "./shared-world-views";
 import { currentShipPower } from "./ship-power";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -1219,19 +1237,24 @@ export function setShipFireMode(
   else table.insert(next);
 }
 
-// This view only annotates existing spatial contacts. Keep motion in the
-// existing stream and never publish owner, attacker or private fitting IDs.
-export function ownScannerContacts(ctx: ReadContext) {
+// Start with the admitted observer's own pose. A map pan, an EVA body or
+// an unoccupied alternate ship can never move the sensor origin.
+function scannerRig(ctx: ReadContext, longRange: boolean) {
   const [access] = ownGameShipAccess(ctx);
-  if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return [];
+  if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
   const { shipId, characterId } = access;
   const rows = visibleShipMotion(ctx);
   const source = rows.find((m) => m.shipId === shipId);
-  if (!source || rows.length < 2) return [];
+  if (
+    !source ||
+    (!longRange && rows.length < 2) ||
+    isShipLockedInTransit(ctx.db, shipId)
+  )
+    return;
   const power = currentShipPower(ctx, shipId);
-  if (!power?.corePowered) return [];
+  if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
-  if (!rig || isShipDestroyed(ctx, shipId)) return [];
+  if (!rig || isShipDestroyed(ctx, shipId)) return;
   const supply = JSON.parse(power.supplyJson);
   const now = power.solvedMicros;
   const damaged = new Set(
@@ -1248,25 +1271,227 @@ export function ownScannerContacts(ctx: ReadContext) {
       (ctx.db.shipDisruption.key.find(shipId + "|" + a.mount)?.untilMicros ??
         0n) <= now,
   );
-  if (!scan.length) return [];
+  if (!scan.length) return;
   const defense = ctx.db.shipDefense.shipId.find(shipId);
-  return rows.flatMap((row) => {
+  const detect = (row: (typeof rows)[number]) => {
     if (
       row.shipId === shipId ||
       row.systemId !== source.systemId ||
-      Math.hypot(row.x - source.x, row.y - source.y) >
-        SPACE_DISCOVERY_RADIUS_METERS ||
-      !scan.some((s) => scanBearing(source, rig.doc, s, row) !== undefined)
+      !scan.some((s) => scanBearing(source, rig.doc, s, row) !== undefined) ||
+      isShipLockedInTransit(ctx.db, row.shipId)
     )
-      return [];
+      return;
     const attacked =
       defense?.attacker === row.shipId && defense.untilMicros > now;
-    return [
-      {
-        shipId: row.shipId,
-        sourceId: shipId,
-        ...scannerDisposition(ctx, characterId, row.shipId, attacked),
-      },
-    ];
+    return {
+      shipId: row.shipId,
+      ...scannerDisposition(ctx, characterId, row.shipId, attacked),
+    };
+  };
+  return {
+    source,
+    rows,
+    detect,
+    scan,
+    doc: rig.doc,
+    characterId,
+    now,
+    installed: rig.installed,
+  };
+}
+
+// Keep the original view strictly local for existing clients.
+export function ownScannerContacts(ctx: ReadContext) {
+  const rig = scannerRig(ctx, false);
+  if (!rig) return [];
+  const { source, rows, detect } = rig;
+  return rows.flatMap((row) => {
+    if (
+      Math.hypot(row.x - source.x, row.y - source.y) >
+      SPACE_DISCOVERY_RADIUS_METERS
+    )
+      return [];
+    const hit = detect(row);
+    return hit ? [{ ...hit, sourceId: source.shipId }] : [];
   });
+}
+
+function targetSignature(
+  ctx: ReadContext,
+  id: string,
+  station: boolean,
+  now: bigint,
+) {
+  const signature = hullSignature(station);
+  const target = readShipArmament(ctx, id);
+  if (!target) return signature;
+  const power = currentShipPower(ctx, id);
+  const supply = power?.corePowered ? JSON.parse(power.supplyJson) : {};
+  const cycles = new Map(
+    [...ctx.db.shipWeaponCycle.by_ship.filter(id)].map((row) => [
+      row.mountId,
+      row,
+    ]),
+  );
+  const drives = new Map<string, number>();
+  const flight = ctx.db.constructionFlightCompiled.shipId.find(id);
+  if (
+    flight?.status === "ready" &&
+    !ctx.db.constructionFlightDirty.shipId.find(id)
+  ) {
+    for (const source of exhaustSources(id, flight.actuatorsJson)) {
+      const mount = prefabSourceMountId(source.sourceId);
+      const throttle = ctx.db.actuatorOutput.id.find(
+        id + ":" + source.id,
+      )?.throttle;
+      if (mount && throttle && throttle > 0)
+        drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
+    }
+  }
+  const demand = power?.demandW ?? 0;
+  const load = demand > 0 ? Math.min(1, (power?.generationW ?? 0) / demand) : 0;
+  for (const mount of target.doc.mounts) {
+    const part = target.installed(mount.id);
+    if (!part) continue;
+    const cycle = cycles.get(mount.id);
+    const heat =
+      part.weapon && cycle?.component === part.id
+        ? remainingWeaponHeat(cycle, now, weaponCycle(part).coolingW)
+        : 0;
+    const online = supply["mount:" + mount.id] ?? 0;
+    addComponentSignature(
+      signature,
+      part,
+      online,
+      part.propulsion
+        ? (drives.get(mount.id) ?? 0)
+        : part.weapon
+          ? 0
+          : part.sensor
+            ? 1
+            : load,
+      heat,
+    );
+  }
+  return signature;
+}
+
+// Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
+// reading target fittings. Round only the final display coordinates.
+export function ownScannerPlot(ctx: ReadContext) {
+  const rig = scannerRig(ctx, true);
+  if (!rig) return [];
+  const { source, scan, doc, detect, now, characterId } = rig;
+  const arcs = scan.map((arc) => {
+    const [x, y] = mountOrigin(doc, arc);
+    const { boresightRad, arcDeg, rangeM } = arc;
+    return { x, y, boresightRad, arcDeg, rangeM };
+  });
+  const receivers = scan.map((arc) => ({
+    arc,
+    sensitivity:
+      SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
+  }));
+  function receive(
+    id: string,
+    point: { x: number; y: number },
+    station: boolean,
+  ) {
+    let signal;
+    for (const { arc, sensitivity } of receivers) {
+      if (scanBearing(source, doc, arc, point) === undefined) continue;
+      signal ??= targetSignature(ctx, id, station, now);
+      const { channel, fraction } = resolveSignal(signal, sensitivity);
+      if (
+        scanBearing(
+          source,
+          doc,
+          { ...arc, rangeM: arc.rangeM * fraction },
+          point,
+        ) !== undefined
+      )
+        return {
+          channel,
+          station,
+          // Opaque chart key, never an entity ID accepted by a game action.
+          contactId: bytesToHex(
+            sha256(
+              new TextEncoder().encode(
+                JSON.stringify([characterId, source.shipId, id]),
+              ),
+            ),
+          ).slice(0, 32),
+          x: Math.round(point.x / 100) * 100 || 0,
+          y: Math.round(point.y / 100) * 100 || 0,
+        };
+    }
+  }
+  const echoes = [];
+  let count = 0;
+  for (const row of ctx.db.shipWorldMotion.by_system.filter(source.systemId)) {
+    if (++count > SHARED_SYSTEM_MAX_SHIPS) return [];
+    if (
+      Math.hypot(row.x - source.x, row.y - source.y) <=
+      SPACE_DISCOVERY_RADIUS_METERS
+    )
+      continue;
+    const hit = detect(row);
+    if (!hit) continue;
+    const echo = receive(row.shipId, row, hit.platform);
+    if (echo) {
+      const { faction, hostile, atWar, platform } = hit;
+      echoes.push({ faction, hostile, atWar, platform, ...echo });
+    }
+  }
+  count = 0;
+  for (const row of ctx.db.stationInstance.by_system.filter(source.systemId)) {
+    if (++count > 64) break;
+    if (
+      row.lifecycle !== "active" ||
+      row.systemId !== source.systemId ||
+      row.constructionInstanceId === source.shipId
+    )
+      continue;
+    const echo = receive(row.constructionInstanceId, row, true);
+    if (echo)
+      echoes.push({
+        ...stationDisposition(ctx, rig.characterId, row.factionId),
+        platform: false,
+        ...echo,
+      });
+  }
+  const gravity = [];
+  const passive = Math.max(
+    ...receivers.map(
+      ({ arc, sensitivity }) => arc.rangeM * Math.sqrt(sensitivity),
+    ),
+  );
+  count = 0;
+  for (const body of ctx.db.systemBody.by_system.filter(source.systemId)) {
+    if (++count > SOLAR_SYSTEM_BODY_LIMIT) break;
+    const range = gravityRangeM(body, passive);
+    if (!range || body.systemId !== source.systemId) continue;
+    const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+    if (
+      !motion ||
+      motion.systemId !== source.systemId ||
+      Math.hypot(motion.x - source.x, motion.y - source.y) > range
+    )
+      continue;
+    gravity.push({
+      bodyId: body.id,
+      kind: body.kind,
+      x: Math.round(motion.x / 100) * 100,
+      y: Math.round(motion.y / 100) * 100,
+    });
+  }
+  return [
+    {
+      sourceId: source.shipId,
+      systemId: source.systemId,
+      arcs,
+      echoes,
+      gravity,
+    },
+  ];
 }

@@ -118,6 +118,7 @@
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./ship-defense": "./src/ship-defense.ts",
+    "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts"
   },

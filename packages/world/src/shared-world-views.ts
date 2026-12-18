@@ -381,7 +381,7 @@ const EXHAUST_SOURCES = new Map<
   string,
   { json: string; sources: { id: string; sourceId: string }[] }
 >();
-function exhaustSources(shipId: string, json: string) {
+export function exhaustSources(shipId: string, json: string) {
   const cached = EXHAUST_SOURCES.get(shipId);
   if (cached?.json === json) return cached.sources;
   let sources: { id: string; sourceId: string }[] = [];
