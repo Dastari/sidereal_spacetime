@@ -142,7 +142,7 @@ class PrepareAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             seed_runtime(root)
-            for name in ("reviewed-planets", "reviewed-stars"):
+            for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
                 source = root / "assets/reviewed-celestials" / name / "revision/asset.bin"
                 source.parent.mkdir(parents=True)
                 source.write_bytes(bytes(range(256)))
@@ -151,7 +151,7 @@ class PrepareAppTests(unittest.TestCase):
                 stale.write_text("stale")
             prepare("client", root)
             self.assertFalse((root / "apps/dashboard").exists())
-            for name in ("reviewed-planets", "reviewed-stars"):
+            for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
                 output = root / "apps/client/public" / name
                 self.assertFalse((output / "old.bin").exists())
                 self.assertEqual((output / "revision/asset.bin").read_bytes(), bytes(range(256)))

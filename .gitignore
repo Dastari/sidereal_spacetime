@@ -23,6 +23,7 @@ apps/*/public/help/
 # Each app stages these from the shared reviewed celestial asset source.
 apps/*/public/reviewed-planets/
 apps/*/public/reviewed-stars/
+apps/*/public/map-snapshots/
 
 # Review evidence, reference boards and screenshots live in the Sidereal wiki and, as exact
 # originals, in /root/sidereal-art-archive (docs/archived-media.json). T3 re-hashes every
