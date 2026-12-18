@@ -10,7 +10,7 @@ import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelHeldItem } from "./voxel-held-item";
-import { createCrewLocomotion } from "./crew-locomotion";
+import { createCrewLocomotion, createDeckMotion } from "./crew-locomotion";
 const bytes = (file: string) =>
   new Uint8Array(
     readFileSync(
@@ -22,25 +22,33 @@ const bytes = (file: string) =>
     ),
   );
 
-it.each([30, 60, 120])(
+it.each([30, 60, 120, 144])(
   "eases between accepted deck speeds at %i fps without a tick-boundary hitch",
   (fps) => {
     const sample = createCrewLocomotion();
     const dt = 1 / fps;
-    let displayed = 0;
-    let target = 0;
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 };
+    const target = { localX: 0, localY: 0, sprinting: false };
     function tick(i: number, sprint = false, stopped = false) {
       if (
         !stopped &&
         Math.floor((i * 20) / fps) > Math.floor(((i - 1) * 20) / fps)
       )
-        target += (sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) / 20;
-      const delta = (target - displayed) * -Math.expm1(-dt * 18);
-      displayed += delta;
+        target.localX += (sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) / 20;
+      target.sprinting = sprint;
+      const before = shown.localX;
+      advance(shown, target, dt, true);
+      const delta = shown.localX - before;
+      if (!stopped && i > fps * 0.15 && (i < fps || i > fps * 1.15))
+        expect(delta / dt).toBeCloseTo(
+          sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS,
+          5,
+        );
       return sample(delta / dt, dt, sprint);
     }
     const launch = tick(0);
-    expect(launch.moving).toBe(true);
+    expect(launch.speed).toBeGreaterThan(0);
     expect(launch.speed).toBeLessThan(1);
     for (let i = 1; i < fps; i++) {
       const gait = tick(i);
@@ -56,6 +64,59 @@ it.each([30, 60, 120])(
     expect(sample(20, dt, true, true)).toEqual({ moving: false, speed: 0 });
   },
 );
+
+it.each(["jitter", "coalesced"])(
+  "keeps actor and follow-camera progress uniform during %s delivery",
+  (mode) => {
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 };
+    const target = { localX: 0, localY: 0 };
+    for (let frame = 0; frame < 120; frame++) {
+      // Alternate 67 and 33 ms between updates, or receive two steps together.
+      if (frame % 12 === 0)
+        target.localX += WALK_SPEED_MPS * (mode === "jitter" ? 0.05 : 0.1);
+      if (mode === "jitter" && frame % 12 === 8)
+        target.localX += WALK_SPEED_MPS * 0.05;
+      const before = shown.localX;
+      advance(shown, target, 1 / 120, true);
+      expect(shown.localX).toBeLessThanOrEqual(target.localX);
+      if (frame >= 16)
+        expect((shown.localX - before) * 120).toBeCloseTo(WALK_SPEED_MPS, 5);
+    }
+    advance(shown, target, 0.1, true);
+    expect(shown).toEqual(target);
+  },
+);
+
+it("follows accepted corners and clears the queued turn on seat, deck or actor changes", () => {
+  const advance = createDeckMotion();
+  const shown = { localX: 0, localY: 0 };
+  const right = { localX: 0.16, localY: 0 };
+  const up = { localX: 0.16, localY: 0.16 };
+  advance(shown, right, 0.05, true);
+  advance(shown, up, 0.025, true);
+  expect(shown).toEqual(right);
+  advance(shown, up, 0.025, true);
+  expect(shown.localY).toBeCloseTo(0.08);
+  advance(shown, right, 0.01, false);
+  expect(shown.localY).toBeCloseTo(0.08 * Math.exp(-0.18), 6);
+  advance(shown, { ...right, constructionDeckId: "next" }, 0.01, true);
+  expect(shown).toEqual(right);
+  advance(
+    shown,
+    { ...up, constructionDeckId: "next", selfCharacterId: "other" },
+    0.01,
+    true,
+  );
+  expect(shown).toEqual(up);
+  advance(
+    shown,
+    { ...up, constructionDeckId: "next", selfCharacterId: "other", localX: 3 },
+    0.01,
+    true,
+  );
+  expect(shown.localX).toBe(3);
+});
 
 it("keeps stowed props clear, blends compact and long poses, and preserves contact while travelling", async () => {
   const engine = new NullEngine();

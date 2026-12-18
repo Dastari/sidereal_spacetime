@@ -9,6 +9,22 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 
+/** Turn the presentation root on the shortest arc. A pointer exactly over
+ * the body has no bearing, so keep the previous heading until it clears. */
+export function crewCursorYaw(
+  current: number,
+  target: number | undefined,
+  dt: number,
+  reducedMotion = false,
+) {
+  if (target === undefined) return current;
+  const delta = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current),
+  );
+  return current + delta * (reducedMotion ? 1 : -Math.expm1(-28 * dt));
+}
+
 export interface CombatAimOptions {
   /** Active walking floor elevation in the ship's renderer-local coordinates. */
   deckHeight?: number;
@@ -116,14 +132,16 @@ export function createCombatAim(
       Matrix.Identity(),
       scene.activeCamera,
     );
-    const hit = scene.pickWithRay(
-      ray,
-      (mesh) =>
-        blockers.has(mesh) &&
-        mesh.isEnabled() &&
-        mesh.isVisible &&
-        mesh.visibility >= 0.995,
-    );
+    const hit = blockers.size
+      ? scene.pickWithRay(
+          ray,
+          (mesh) =>
+            blockers.has(mesh) &&
+            mesh.isEnabled() &&
+            mesh.isVisible &&
+            mesh.visibility >= 0.995,
+        )
+      : undefined;
     const shipWorld = ship.computeWorldMatrix(true);
     const deckHeight = options.deckHeight ?? 0;
     const surface = !!(hit?.hit && hit.pickedPoint);

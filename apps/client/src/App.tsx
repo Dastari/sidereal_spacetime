@@ -223,6 +223,7 @@ export default function App({
   );
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [combatPose, setCombatPose] = useState<CrewStance>("aim");
+  const [localStanceActive, setLocalStanceActive] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [cruise] = useState(createCruiseControl);
   /** The canvas service panel opened from the system menu ("" when none). */
@@ -2238,7 +2239,8 @@ export default function App({
             )
           : [],
       combat: {
-        active: combatEnabled && !!combat?.aimActive,
+        drawn: combatEnabled,
+        active: combatEnabled && localStanceActive,
         presentation: stance,
         angle:
           evaView && evaShipPose
@@ -2419,6 +2421,7 @@ export default function App({
     placementState,
     equipmentCatalog,
     combatEnabled,
+    localStanceActive,
     stance,
     auth?.kind,
     accountName,
@@ -2666,6 +2669,7 @@ export default function App({
     const element = canvas.current!;
     let focused = true;
     const input = createCombatInput({
+      presentStance: setLocalStanceActive,
       state: () => {
         const liveState = live.current,
           row = liveState.combat;
@@ -2685,8 +2689,8 @@ export default function App({
             isEditableTarget(document.activeElement) ||
             !focused ||
             document.hidden ||
-            (gui.current?.blocked() ?? true) ||
-            (gui.current?.pointerBlocked() ?? true),
+            (gui.current?.blocked() ?? true),
+          pointerBlocked: gui.current?.pointerBlocked() ?? true,
           weapon: row?.weaponItemId
             ? {
                 itemId: row.weaponItemId,

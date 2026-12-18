@@ -1,6 +1,6 @@
 import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
 import { Activity } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { RotateCcw, ScanFace, Shirt } from "lucide-react";
 import {
   CHARACTER_EQUIPMENT_SLOTS,
@@ -21,6 +21,8 @@ import {
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import { createCharacterPreview } from "@sidereal/render/character-preview";
+
+import CrewArena from "./CrewArena";
 
 const motions = {
   Idle: {},
@@ -57,9 +59,11 @@ function label(value: string) {
   return value.replace(/^hair\.|^[mf]_/, "").replaceAll("_", " ");
 }
 export default function CrewStudio({
+  arena,
   look,
   change,
 }: {
+  arena: boolean;
   look: CrewAppearance;
   change: (look: CrewAppearance) => void;
 }) {
@@ -74,11 +78,27 @@ export default function CrewStudio({
     name: "wave" | "pick_up" | "reload" | "use_interact";
     sequence: number;
   }>();
-  const item = HANDHELD_DEFINITIONS.find((d) => d.id === equipment);
+  const [arenaItem, setArenaItem] = useState<string>();
+  const selected = arena
+    ? (arenaItem ?? (equipment || "compact-carbine"))
+    : equipment;
+  const item = HANDHELD_DEFINITIONS.find((d) => d.id === selected);
+  const appearance = useMemo(
+    () => ({
+      ...look,
+      equippedComponents:
+        look.equippedComponents ??
+        CHARACTER_COMPONENT_SETS[look.outfit ?? "captain"],
+      civilianBase: true,
+      equipmentItem: item?.crewItemId,
+    }),
+    [look, item],
+  );
   const held = item?.pose ? pose : "carry";
   const [face, setFace] = useState(false);
   const [message, setMessage] = useState("Loading crew…");
   useEffect(() => {
+    if (arena) return;
     const host = mount.current!;
     let view: ReturnType<typeof createCharacterPreview>;
     try {
@@ -110,17 +130,10 @@ export default function CrewStudio({
       view.canvas.remove();
       view.dispose();
     };
-  }, []);
+  }, [arena]);
   useEffect(() => {
-    preview.current?.setAppearance(look.outfit ?? "captain", {
-      ...look,
-      equippedComponents:
-        look.equippedComponents ??
-        CHARACTER_COMPONENT_SETS[look.outfit ?? "captain"],
-      civilianBase: true,
-      equipmentItem: item?.crewItemId,
-    });
-  }, [look, item]);
+    preview.current?.setAppearance(look.outfit ?? "captain", appearance);
+  }, [arena, look.outfit, appearance]);
   useEffect(() => {
     preview.current?.setMotion({
       ...motions[motion],
@@ -128,10 +141,18 @@ export default function CrewStudio({
       holdPose: held === "carry" ? undefined : held,
       action,
     });
-  }, [motion, held, action]);
+  }, [arena, motion, held, action]);
   useEffect(() => {
     preview.current?.focusFace(face);
-  }, [face]);
+  }, [arena, face]);
+  if (arena)
+    return (
+      <CrewArena
+        appearance={appearance}
+        selected={selected}
+        changeItem={setArenaItem}
+      />
+    );
   const resolved = resolveCrewAppearance(look);
   const update = (delta: CrewAppearance) => change({ ...look, ...delta });
   const features = [

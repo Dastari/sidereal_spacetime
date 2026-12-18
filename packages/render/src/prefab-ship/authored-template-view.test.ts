@@ -1,4 +1,3 @@
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
@@ -116,26 +115,12 @@ it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
       before = active.map((m) => m.computeWorldMatrix(true).getTranslation());
     parent.position.set(80, 0, -31);
     parent.rotation.y = Math.PI / 2;
-    const labels = v.root
-      .getChildMeshes()
-      .filter((m) => m.name.includes(":label:"));
-    expect(labels.length).toBeGreaterThan(0);
+    expect(v.dressed.labels.length).toBeGreaterThan(0);
+    expect(
+      v.root.getDescendants().some((node) => node.name.includes(":label:")),
+    ).toBe(false);
+    expect(scene.textures.some((t) => t.name.includes(":label:"))).toBe(false);
     const matrix = parent.computeWorldMatrix(true);
-    for (const label of labels) {
-      const i = Number(label.name.split(":").at(-1));
-      const [px, py] = v.dressed.labels[i].at;
-      const [ox, oy] = prefabOrigin(prefabById(id)!);
-      const expected = Vector3.TransformCoordinates(
-        new Vector3(oy - py, 2.2, ox - px),
-        matrix,
-      );
-      expect(
-        Vector3.Distance(
-          label.computeWorldMatrix(true).getTranslation(),
-          expected,
-        ),
-      ).toBeLessThan(1e-5);
-    }
     active.forEach((m, i) =>
       expect(
         Vector3.Distance(

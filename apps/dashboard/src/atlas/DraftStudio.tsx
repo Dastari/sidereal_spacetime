@@ -14,6 +14,8 @@ import {
   Save,
   Trash2,
   BookOpen,
+  Footprints,
+  Shirt,
   Copy,
 } from "lucide-react";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -80,9 +82,13 @@ function load() {
 }
 export default function DraftStudio({
   mode,
+  arena,
+  setArena,
   close,
 }: {
   mode: Mode;
+  arena: boolean;
+  setArena: (on: boolean) => void;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -167,11 +173,12 @@ export default function DraftStudio({
   return createPortal(
     <dialog
       ref={dialog}
-      aria-label={modes[mode]}
-      className="wb-studio"
+      aria-label={arena ? "Motion arena" : modes[mode]}
+      className={arena ? "wb-studio wb-arena" : "wb-studio"}
       onCancel={(e) => {
         e.preventDefault();
-        if (allow()) close();
+        if (arena) setArena(false);
+        else if (allow()) close();
       }}
     >
       <div className="wb-head">
@@ -183,22 +190,42 @@ export default function DraftStudio({
           <ArrowLeft />
           Atlas
         </button>
-        <h2>{modes[mode]}</h2>
-        <span role="status">
-          {status || (dirty ? "Unsaved changes" : "Local drafts")}
-        </span>
-        <button onClick={download}>
-          <Download />
-          Export JSON
-        </button>
-        <button
-          className="wb-save"
-          disabled={!draft.name.trim() || !dirty}
-          onClick={save}
-        >
-          <Save />
-          Save draft
-        </button>
+        <h2>{arena ? "Motion arena" : modes[mode]}</h2>
+        {mode === "crew" && (
+          <button onClick={() => setArena(!arena)}>
+            {arena ? (
+              <>
+                <Shirt /> Crew wardrobe
+              </>
+            ) : (
+              <>
+                <Footprints /> Motion arena
+              </>
+            )}
+          </button>
+        )}
+        {arena ? (
+          <span>1 m grid · Local preview · Live character unchanged</span>
+        ) : (
+          <>
+            {" "}
+            <span role="status">
+              {status || (dirty ? "Unsaved changes" : "Local drafts")}
+            </span>
+            <button onClick={download}>
+              <Download />
+              Export JSON
+            </button>
+            <button
+              className="wb-save"
+              disabled={!draft.name.trim() || !dirty}
+              onClick={save}
+            >
+              <Save />
+              Save draft
+            </button>
+          </>
+        )}
       </div>
       <div className="wb-list">
         <label>
@@ -361,7 +388,11 @@ export default function DraftStudio({
         </>
       ) : (
         <Suspense fallback={<p>Opening wardrobe…</p>}>
-          <CrewStudio look={draft.look} change={(look) => edit({ look })} />
+          <CrewStudio
+            arena={arena}
+            look={draft.look}
+            change={(look) => edit({ look })}
+          />
         </Suspense>
       )}
     </dialog>,

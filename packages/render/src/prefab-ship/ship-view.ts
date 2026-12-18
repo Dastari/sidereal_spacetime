@@ -110,7 +110,6 @@ import {
   mountRotation,
   multiply,
   prefabFrameMatrix,
-  prefabToShipLocal,
   transformPoint,
   type Mat4,
   type MountSocket,
@@ -682,7 +681,6 @@ async function createPrefabShipViewImpl(
           buildLightPools(out, localTemplate ? d : undefined);
         buildContactShadows(out, prefabOrigin(d));
       }
-      if (!localTemplate) buildLabels(out, prefabOrigin(d));
       out.decals = buildDecals(scene, frame, dressed, theme).map((h) => ({
         ...h,
         tag: h.decal.view,
@@ -1548,82 +1546,6 @@ async function createPrefabShipViewImpl(
       slot: null,
       triangles: g.indices.length / 3,
       kind: "pool",
-    });
-  }
-
-  /** Room label plates (deck view): dark plate, white stencil text, cyan edge; Y-billboards. */
-  function buildLabels(out: Built, origin: [number, number]) {
-    out.dressed.labels.forEach((l, i) => {
-      const text = l.text.toUpperCase();
-      const tw = Math.max(160, 26 * text.length + 48);
-      const tex = new DynamicTexture(
-        `${out.dressed.id}:label:${i}`,
-        { width: tw, height: 64 },
-        scene,
-        true,
-      );
-      const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-      ctx.fillStyle = "#0b0d1c";
-      ctx.fillRect(0, 0, tw, 64);
-      ctx.strokeStyle = "#3fb8ff";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(3, 3, tw - 6, 58);
-      ctx.fillStyle = "#e8ecf8";
-      ctx.font = "bold 36px Arial, Helvetica, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, tw / 2, 34);
-      tex.update(true);
-      const h = 0.34;
-      const w = (h * tw) / 64;
-      const mesh = new Mesh(`${out.dressed.id}:label:${i}`, scene);
-      const vd = new VertexData();
-      vd.positions = [
-        -w / 2,
-        -h / 2,
-        0,
-        w / 2,
-        -h / 2,
-        0,
-        w / 2,
-        h / 2,
-        0,
-        -w / 2,
-        h / 2,
-        0,
-      ];
-      vd.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
-      vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
-      vd.indices = [0, 2, 1, 0, 3, 2];
-      vd.applyToMesh(mesh);
-      // Babylon strips the parent rotation when positioning a billboard.
-      // Rotate its socket with the deck, then face the zero-offset label to the camera.
-      const socket = new TransformNode(mesh.name + ":socket", scene);
-      socket.parent = root;
-      socket.position.set(
-        ...prefabToShipLocal([l.at[0], l.at[1], 2.2], origin),
-      );
-      mesh.parent = socket;
-      mesh.onDisposeObservable.addOnce(() => socket.dispose(true));
-      mesh.billboardMode = Mesh.BILLBOARDMODE_Y;
-      mesh.isPickable = false;
-      const mat = new StandardMaterial(`${out.dressed.id}:label:${i}`, scene);
-      mat.disableLighting = true;
-      mat.emissiveTexture = tex;
-      mat.diffuseColor = Color3.Black();
-      mat.specularColor = Color3.Black();
-      mat.backFaceCulling = false;
-      mesh.material = mat;
-      out.textures.push(tex);
-      out.materials.push(mat);
-      setMeshRole(mesh, "effect");
-      out.statics.push({
-        mesh,
-        tag: l.view,
-        slot: null,
-        triangles: 2,
-        kind: "decal",
-      });
     });
   }
 

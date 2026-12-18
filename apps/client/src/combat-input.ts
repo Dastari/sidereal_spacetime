@@ -5,6 +5,8 @@ export type CombatInputState = {
   active: boolean;
   allowed: boolean;
   blocked: boolean;
+  /** Passive HUD hover suppresses actions without dropping the stance. */
+  pointerBlocked?: boolean;
   weapon?: {
     itemId: string;
     revision: bigint;
@@ -27,6 +29,7 @@ const angularDelta = (a: number, b: number) =>
 export function createCombatInput(options: {
   state: () => CombatInputState;
   aim: () => number | undefined;
+  presentStance?: (active: boolean) => void;
   sendAim: (active: boolean, angle: number) => Promise<unknown>;
   fire: (
     itemId: string,
@@ -47,9 +50,17 @@ export function createCombatInput(options: {
     { active: boolean; angle: number; sentAt: number } | undefined;
   let pendingPress: string | undefined;
   const now = options.now ?? (() => performance.now());
+  const inStance = (s: CombatInputState) =>
+    s.active && s.allowed && !s.blocked && !disposed;
+  let presented = false;
+  function present(next: boolean) {
+    if (presented === next) return;
+    presented = next;
+    options.presentStance?.(next);
+  }
   const active = () => {
     const s = options.state();
-    return s.active && s.allowed && !s.blocked && !disposed;
+    return inStance(s) && !s.pointerBlocked;
   };
   /** One reload request per weapon revision and second; the server refuses anything else. */
   async function reload() {
@@ -68,12 +79,17 @@ export function createCombatInput(options: {
     return true;
   }
   async function tick() {
-    if (busy || disposed) return;
+    if (disposed) return;
+    // Local posture must survive slow RPCs, stale aim echoes and a cursor crossing
+    // the body. Permission to send an action is checked separately on every use.
+    const state = options.state();
+    present(inStance(state));
+    if (busy) return;
     busy = true;
     try {
-      const rawAngle = active() ? options.aim() : undefined;
-      const aiming =
-        active() && rawAngle !== undefined && Number.isFinite(rawAngle);
+      const rawAngle =
+        inStance(state) && !state.pointerBlocked ? options.aim() : undefined;
+      const aiming = rawAngle !== undefined && Number.isFinite(rawAngle);
       const angle = aiming ? rawAngle : (lastSentAim?.angle ?? 0);
       const sentAt = now();
       const shouldSendAim = aiming
@@ -137,6 +153,7 @@ export function createCombatInput(options: {
     },
     dispose() {
       disposed = true;
+      present(false);
       held = false;
       pendingPress = undefined;
       lastSentAim = undefined;

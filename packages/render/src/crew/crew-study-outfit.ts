@@ -246,7 +246,9 @@ export function createStudyCrewOutfit(
               else mesh.setIndices(indices);
             }
           if (
-            !meshes.some((mesh) => mesh.isEnabled() && mesh.getTotalIndices())
+            !meshes.some(
+              (mesh) => mesh.isEnabled(false) && mesh.getTotalIndices(),
+            )
           ) {
             container.dispose();
             throw new Error(`Empty study regions for ${request.id}`);
@@ -273,7 +275,8 @@ export function createStudyCrewOutfit(
           : [...part.covers];
         covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
         active.get(slot)?.dispose();
-        const enabled = meshes.map((mesh) => mesh.isEnabled());
+        // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
+        const enabled = meshes.map((mesh) => mesh.isEnabled(false));
         const garmentRegions =
           slot === "uniform"
             ? meshes.map((mesh) =>

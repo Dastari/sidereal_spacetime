@@ -1,5 +1,6 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { blendProgress } from "./animation";
 import { solveTwoBone } from "./voxel-ik";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
 
@@ -112,11 +113,24 @@ export function createHeldMotion(
       if (point) {
         desired.subtractInPlace(position);
         Vector3.TransformNormalFromFloatsToRef(0, 0, -1, goal, direction);
-        if (
-          desired.lengthSquared() > 0.16 &&
-          Vector3.Dot(direction.normalize(), desired.normalize()) > 0.75
-        ) {
-          Quaternion.FromUnitVectorsToRef(direction, desired, correction);
+        // The cursor can pass right through the model or turn faster than
+        // the body. Taper the correction at both edges of the tracking cone
+        // so crossing either boundary never snaps back to the authored pose.
+        const distance = desired.length();
+        const alignment = Vector3.Dot(
+          direction.normalize(),
+          desired.normalize(),
+        );
+        const weight =
+          blendProgress(distance - 0.2, 0.5) *
+          blendProgress(alignment - 0.45, 0.5);
+        if (weight > 0) {
+          Vector3.LerpToRef(direction, desired, weight, desired);
+          Quaternion.FromUnitVectorsToRef(
+            direction,
+            desired.normalize(),
+            correction,
+          );
           correction.toRotationMatrix(rotation);
           goal.multiplyToRef(rotation, goal);
         }

@@ -534,6 +534,9 @@ export async function createVoxelCrewVisual(
         t = { group: g, weight: 0, from: 0, target: 1 };
         tracks.set(key, t);
       }
+      // Babylon ignores start() on a paused group. Resume the same track
+      // when leaving reduced motion, even if the pose signature is unchanged.
+      if (!reducedMotion && g.isStarted && !g.isPlaying) g.restart();
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
       if (fresh || w.restart || (w.loop && !g.isPlaying)) {
         g.start(w.loop, w.speed, g.from, g.to);
@@ -567,7 +570,13 @@ export async function createVoxelCrewVisual(
         g.pause();
       }
     }
-    if (signature === lastKey) return;
+    if (signature === lastKey) {
+      if (reducedMotion && blendElapsed < blendDuration) {
+        blendElapsed = blendDuration;
+        applyBlend(1);
+      }
+      return;
+    }
     const next = wanted.map((w) => w.clip).join("+");
     blendDuration =
       reducedMotion || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
@@ -877,15 +886,13 @@ export async function createVoxelCrewVisual(
               };
     }
     // Seated / downed / dead / climbing bodies cancel any gesture or shot in progress.
-    if (
-      oneShot &&
-      (motion.seated ||
-        motion.dead ||
-        motion.downed ||
-        motion.climbing ||
-        motion.eva?.cycling)
-    )
-      oneShot = undefined;
+    const locked =
+      motion.seated ||
+      motion.dead ||
+      motion.downed ||
+      motion.climbing ||
+      motion.eva?.cycling;
+    if (locked) oneShot = undefined;
     // Starting to walk mid-gesture hands the legs back to locomotion. Keep
     // the sampled action frame so the arms never replay the opening pose.
     if (
@@ -904,11 +911,7 @@ export async function createVoxelCrewVisual(
       lastShot !== undefined &&
       motion.shotSequence !== lastShot &&
       (weapon !== "none" || !!armedClass) &&
-      !motion.eva?.cycling &&
-      !motion.dead &&
-      !motion.downed &&
-      !motion.seated &&
-      !motion.climbing
+      !locked
     )
       startOneShot(
         armedClass && hasClip(`${armedClass}.shoot`)
@@ -920,6 +923,7 @@ export async function createVoxelCrewVisual(
       );
     lastShot = motion.shotSequence;
     if (
+      !locked &&
       motion.action &&
       motion.action.sequence !== lastAction &&
       lastAction !== undefined

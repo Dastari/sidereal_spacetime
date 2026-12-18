@@ -5,7 +5,11 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { combatTargetDirection, createCombatAim } from "./combat-aim";
+import {
+  combatTargetDirection,
+  createCombatAim,
+  crewCursorYaw,
+} from "./combat-aim";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -194,4 +198,19 @@ describe("physical combat target intent", () => {
       0.001,
     );
   });
+});
+
+it("turns through the ±pi seam on the short arc and holds through undefined bearings", () => {
+  const start = Math.PI - 0.1,
+    end = -Math.PI + 0.1;
+  const next = crewCursorYaw(start, end, 1 / 60);
+  expect(next).toBeGreaterThan(start);
+  expect(next).toBeLessThan(Math.PI + 0.1);
+  expect(crewCursorYaw(next, undefined, 1 / 60)).toBe(next);
+  expect(crewCursorYaw(next, end, 1 / 60, true)).toBeCloseTo(Math.PI + 0.1);
+  for (const fps of [30, 60, 120, 144]) {
+    let yaw = start;
+    for (let i = 0; i < fps / 2; i++) yaw = crewCursorYaw(yaw, end, 1 / fps);
+    expect(yaw).toBeCloseTo(Math.PI + 0.1, 5);
+  }
 });

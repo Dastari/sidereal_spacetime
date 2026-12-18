@@ -36,6 +36,7 @@
     "./prefab-ship/orbital-lighting": "./src/prefab-ship/orbital-lighting.ts",
     "./crew/armor-attach": "./src/crew/armor-attach.ts",
     "./prefab-ship/blueprint-svg": "./src/prefab-ship/blueprint-svg.ts",
+    "./crew-arena": "./src/crew-arena.ts",
     "./character-preview": "./src/character-preview.ts",
     "./prefab-ship/authored-access-doors": "./src/prefab-ship/authored-access-doors.ts",
     "./crew/seat-presentation": "./src/crew/seat-presentation.ts",
