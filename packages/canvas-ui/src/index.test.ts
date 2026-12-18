@@ -891,3 +891,44 @@ test("firing group keys select populated groups and L locks the highlighted cont
     f.dispose();
   }
 });
+
+test("F toggles diplomacy, blocks helm input and releases focus on Escape or loss of state", () => {
+  const state = makeState({
+    interior: false,
+    seated: true,
+    factions: {
+      rows: [
+        {
+          id: "f",
+          name: "Federation",
+          theirs: 0,
+          yours: 1,
+          theirWar: false,
+          yourWar: false,
+        },
+      ],
+    },
+  });
+  const f = createGameUIFixture(state);
+  try {
+    f.renderFrame();
+    f.emitKey("f", "KeyF", true);
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(false);
+    f.emitKey("f", "KeyF");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(true);
+    expect(f.game.pointerBlocked()).toBe(true);
+    f.emitKey("Escape", "Escape");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(false);
+    f.emitKey("f", "KeyF");
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(true);
+    f.game.update({ ...state, factions: undefined });
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});

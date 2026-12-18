@@ -924,8 +924,11 @@ export class CanvasUI {
       !this.dialog &&
       !this.keyboard &&
       !e.repeat &&
-      // A browser reload chord must never spend supplies.
-      !(e.code === "KeyR" && (e.ctrlKey || e.altKey || e.metaKey)) &&
+      // Keep browser reload and find chords out of gameplay.
+      !(
+        (e.code === "KeyR" || e.code === "KeyF") &&
+        (e.ctrlKey || e.altKey || e.metaKey)
+      ) &&
       this.shortcut(e.code)
     ) {
       e.preventDefault();

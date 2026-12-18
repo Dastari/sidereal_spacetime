@@ -5,6 +5,7 @@ export type HudIcon =
   | "guns"
   | "missile"
   | "ship"
+  | "flag"
   | "heading"
   | "oxygen"
   | "heart"
@@ -68,6 +69,27 @@ export function drawHudIcon(
     fill ? c.fill() : c.stroke();
   };
   switch (kind) {
+    case "flag":
+      line([
+        [-8, 10],
+        [-8, -10],
+      ]);
+      line([
+        [-8, -9],
+        [1, -9],
+        [1, -6],
+        [10, -6],
+        [7, -2],
+        [10, 2],
+        [0, 2],
+        [0, -1],
+        [-8, -1],
+      ]);
+      line([
+        [-11, 10],
+        [-5, 10],
+      ]);
+      break;
     case "guns":
       line(
         [

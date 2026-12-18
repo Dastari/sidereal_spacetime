@@ -1,3 +1,6 @@
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
+import { hostile, type FactionRow } from "./factions";
+import { drawHudIcon } from "./hud-icons";
 import { palette, type CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
 import type { GameUIState, GameUIActions } from "./index";
@@ -152,6 +155,97 @@ export function drawChartGrid(
   }
   return step;
 }
+// The public range beacon is independent of survey coverage and scanner contacts.
+export function drawStationBeacon(
+  ui: CanvasUI,
+  r: Rect,
+  v: ChartCamera,
+  station: Point & { distanceM: number },
+  faction: FactionRow,
+  occupied: Point[] = [],
+) {
+  const p = projectChart(v, r, station);
+  if (!Number.isFinite(p.x + p.y)) return;
+  const c = ui.ctx;
+  const war = faction.theirWar || faction.yourWar;
+  const danger = war || (faction.hostile ?? hostile(faction));
+  const tone = danger ? palette.red : palette.green;
+  const status = war ? "AT WAR" : danger ? "Hostile" : "At peace";
+  c.save();
+  if (danger) {
+    // Maximum engagement envelope, irrespective of current line of sight or ammunition.
+    const radius = SPACE_DISCOVERY_RADIUS_METERS / v.scale;
+    if (radius >= 16) {
+      c.strokeStyle = tone;
+      c.lineWidth = 1.5;
+      c.globalAlpha = 0.6;
+      c.setLineDash([6, 5]);
+      c.beginPath();
+      c.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      c.stroke();
+    }
+  }
+  c.restore();
+  if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
+  // Keep the callout clear of the helm and approach fix even when all three
+  // project to one pixel on a regional chart.
+  const w = Math.min(182, r.w - 8),
+    h = 48;
+  const x = clamp(
+    p.x + (p.x + w + 24 <= r.x + r.w ? 18 : -w - 18),
+    r.x + 4,
+    r.x + r.w - w - 4,
+  );
+  const top = p.y - h - 31,
+    bottom = p.y + 31;
+  const y =
+    [top, bottom].find(
+      (y) =>
+        y >= r.y + 4 &&
+        y + h <= r.y + r.h - 4 &&
+        !occupied.some(
+          (q) =>
+            q.x + 165 > x &&
+            q.x - 165 < x + w &&
+            q.y + 22 > y &&
+            q.y - 22 < y + h,
+        ),
+    ) ?? (top >= r.y + 4 ? top : bottom);
+  const close = occupied.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30);
+  c.save();
+  c.strokeStyle = tone;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(p.x, p.y);
+  c.lineTo(clamp(p.x, x + 12, x + w - 12), y < p.y ? y + h : y);
+  c.stroke();
+  if (!close) {
+    c.beginPath();
+    c.arc(p.x, p.y, 12, 0, Math.PI * 2);
+    c.fillStyle = ink;
+    c.fill();
+    c.stroke();
+    drawHudIcon(ui, { x: p.x - 8, y: p.y - 8, w: 16, h: 16 }, "flag", {
+      color: tone,
+    });
+  }
+  c.restore();
+  ui.panel({ x, y, w, h });
+  drawHudIcon(ui, { x: x + 8, y: y + 5, w: 17, h: 17 }, "flag", {
+    color: tone,
+  });
+  ui.text(
+    "Sentinel  ·  " + units(station.distanceM),
+    x + 31,
+    y + 6,
+    14,
+    palette.text,
+    w - 36,
+  );
+  ui.text(faction.name + "  ·  " + status, x + 10, y + 26, 13, tone, w - 18);
+  return { x, y, w, h };
+}
+
 export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   let scope = "",
     survey: Survey | undefined,
@@ -263,6 +357,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.fillRect(p.x - 2, p.y - 2, 4, 4);
         ui.text(d.name, p.x + 12, p.y - 9, 13, palette.text, 145);
       }
+      const station = state.factions?.sentinel;
+      const faction =
+        station &&
+        state.factions?.rows.find((row) => row.id === station.factionId);
       if (goal) {
         const p = project(goal);
         c.beginPath();
@@ -273,6 +371,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.lineWidth = 1.6;
         c.stroke();
         c.setLineDash([]);
+      }
+      const beacon =
+        station && faction
+          ? drawStationBeacon(
+              ui,
+              r,
+              cam,
+              station,
+              faction,
+              goal ? [pixel, project(goal)] : [pixel],
+            )
+          : undefined;
+      const marker = station && beacon && project(station);
+      if (goal) {
+        const p = project(goal);
         circle(p, 12, amber);
         c.save();
         c.translate(p.x, p.y);
@@ -280,12 +393,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.fillStyle = amber;
         c.fillRect(-5, -5, 10, 10);
         c.restore();
-        const lx = p.x > w - 165 ? p.x - 156 : p.x + 18;
-        ui.text("WAYPOINT", lx, p.y - 18, 13, amber);
+        const near = (q: Point) =>
+          Math.abs(p.x - q.x) < 180 && Math.abs(p.y - q.y) < 42;
+        const crowded = near(pixel) || (marker && near(marker));
+        const lx = crowded
+          ? clamp(p.x - 42, 6, w - 135)
+          : p.x > w - 165
+            ? p.x - 156
+            : p.x + 18;
+        const above =
+          p.y + 65 > r.y + r.h || (beacon && beacon.y > p.y && p.y > r.y + 65);
+        const ly = crowded ? p.y + (above ? -62 : 26) : p.y - 18;
+        ui.text("WAYPOINT", lx, ly, 13, amber);
         ui.text(
           range(ship, goal) + "   " + bearing(ship, goal),
           lx,
-          p.y + 1,
+          ly + 19,
           13,
           palette.text,
         );
@@ -303,7 +426,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.fillStyle = sea;
       c.fill();
       c.restore();
-      ui.text(state.shipName, pixel.x + 25, pixel.y - 10, 15, sea, 142);
+      const toRight = (q: Point) =>
+        q.x > pixel.x && q.x - pixel.x < 180 && Math.abs(q.y - pixel.y) < 30;
+      const left =
+        pixel.x > 170 &&
+        (pixel.x > w - 170 ||
+          (marker && toRight(marker)) ||
+          (goal && toRight(project(goal))));
+      c.textAlign = left ? "right" : "left";
+      ui.text(
+        state.shipName,
+        pixel.x + (left ? -25 : 25),
+        pixel.y - 10,
+        15,
+        sea,
+        142,
+      );
       c.restore();
       ui.hits.push({
         id: "chart-plot",
@@ -376,7 +514,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             right = ship.x,
             bottom = ship.y,
             top = ship.y;
-          for (const d of [...state.destinations, ...(goal ? [goal] : [])])
+          for (const d of [
+            ...state.destinations,
+            ...(goal ? [goal] : []),
+            ...(station && faction ? [station] : []),
+          ])
             if (Number.isFinite(d.x + d.y)) {
               left = Math.min(left, d.x);
               right = Math.max(right, d.x);

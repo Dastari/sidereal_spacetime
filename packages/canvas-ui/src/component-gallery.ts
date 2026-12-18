@@ -1,3 +1,4 @@
+import { createDiplomacy } from "./factions";
 import {
   drawGroupPicker,
   drawPayload,
@@ -6,7 +7,7 @@ import {
   type Payload,
 } from "./fire-control";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
-import { drawChartGrid } from "./tactical-map";
+import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
@@ -83,6 +84,7 @@ export const galleryPages = [
   "Routing",
   "Chart",
   "Training",
+  "Factions",
   "Placement",
 ] as const;
 
@@ -212,6 +214,28 @@ export function createComponentGallery(
     onClose?.();
     change();
   };
+  const federation = {
+    id: "federation",
+    name: "Federation",
+    theirWar: false,
+    yourWar: false,
+    theirs: 35,
+    yours: 5,
+  };
+  const diplomacy = createDiplomacy(ui, {
+    setStanding(_, v) {
+      federation.yours = v;
+      change();
+    },
+    setWar(_, v) {
+      federation.yourWar = v;
+      change();
+    },
+    sentinelWaypoint: () => {
+      message = "Example waypoint set.";
+      change();
+    },
+  });
   const rackSlots: (string | null)[] = ["scanner", null, null];
   const rack = createRackInventory(
     ui,
@@ -246,6 +270,10 @@ export function createComponentGallery(
     close,
     scroll(delta: number) {
       if (!visible) return false;
+      if (galleryPages[page] === "Factions") {
+        diplomacy.scroll(delta);
+        return true;
+      }
       scrollY = Math.max(0, Math.min(maximumScroll, scrollY + delta));
       ui.focus = "";
       change();
@@ -323,6 +351,21 @@ export function createComponentGallery(
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Factions") {
+        diplomacy.draw(
+          { ...content, w: Math.min(475, content.w) },
+          {
+            rows: [federation],
+            sentinel: {
+              factionId: federation.id,
+              distanceM: 1832,
+              x: 1832,
+              y: 0,
+            },
+          },
+        );
+        return true;
+      }
       if (galleryPages[page] === "Training") {
         if (content.h >= 260)
           drawTrainingSelectors(
@@ -377,7 +420,15 @@ export function createComponentGallery(
         ui.ctx.beginPath();
         ui.ctx.rect(content.x, content.y, content.w, content.h);
         ui.ctx.clip();
-        drawChartGrid(ui, content, { x: 0, y: 0, scale: 4 });
+        const view = { x: 0, y: 0, scale: 4 };
+        drawChartGrid(ui, content, view);
+        drawStationBeacon(
+          ui,
+          content,
+          view,
+          { x: 0, y: 0, distanceM: 1832 },
+          federation,
+        );
         ui.ctx.restore();
         return true;
       }

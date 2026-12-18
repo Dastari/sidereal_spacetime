@@ -1210,6 +1210,15 @@ export type CurrentInteriorCrew = __Infer<typeof CurrentInteriorCrew>;
 export const CurrentPassengerInterior = __t.object("CurrentPassengerInterior", {});
 export type CurrentPassengerInterior = __Infer<typeof CurrentPassengerInterior>;
 
+export const DefensePlatform = __t.object("DefensePlatform", {
+  id: __t.string(),
+  shipId: __t.string(),
+  factionId: __t.string(),
+  revision: __t.u64(),
+  nextScanMicros: __t.u64(),
+});
+export type DefensePlatform = __Infer<typeof DefensePlatform>;
+
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),
   owner: __t.identity(),
@@ -1446,6 +1455,27 @@ export const ExplorationFocus = __t.object("ExplorationFocus", {
   pageY: __t.i32(),
 });
 export type ExplorationFocus = __Infer<typeof ExplorationFocus>;
+
+export const FactionRelationship = __t.object("FactionRelationship", {
+  id: __t.string(),
+  name: __t.string(),
+  yours: __t.i16(),
+  theirs: __t.i16(),
+  yourWar: __t.bool(),
+  theirWar: __t.bool(),
+  hostile: __t.bool(),
+  beaconSystem: __t.string(),
+  beaconX: __t.f64(),
+  beaconY: __t.f64(),
+});
+export type FactionRelationship = __Infer<typeof FactionRelationship>;
+
+export const FactionStance = __t.object("FactionStance", {
+  key: __t.string(),
+  standing: __t.i16(),
+  atWar: __t.bool(),
+});
+export type FactionStance = __Infer<typeof FactionStance>;
 
 export const FieldAsteroid = __t.object("FieldAsteroid", {
   id: __t.string(),
@@ -1950,6 +1980,9 @@ export type OwnEvaTetherLinks = __Infer<typeof OwnEvaTetherLinks>;
 
 export const OwnExplorationChunks = __t.object("OwnExplorationChunks", {});
 export type OwnExplorationChunks = __Infer<typeof OwnExplorationChunks>;
+
+export const OwnFactions = __t.object("OwnFactions", {});
+export type OwnFactions = __Infer<typeof OwnFactions>;
 
 export const OwnGameShipAccess = __t.object("OwnGameShipAccess", {});
 export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
