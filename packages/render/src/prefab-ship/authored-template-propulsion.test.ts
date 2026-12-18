@@ -1,3 +1,9 @@
+import {
+  registerComponentCatalogSnapshot,
+  snapshotPin,
+  composedPrefabComponentCatalog,
+} from "@sidereal/sim/component-catalogs";
+import { manifest as fleet } from "./orbital-kit";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -257,4 +263,24 @@ describe("authored template propulsion", () => {
       ),
     ).toThrow("Invalid native propulsion envelope");
   });
+});
+
+it("keeps stock models on compatible registry mounts and skips resized sockets", () => {
+  const reactor = defs.get("reactor.md")!;
+  const { pin, canonical } = snapshotPin({
+    base: 4,
+    removed: [],
+    components: [{ ...reactor, mount: { ...reactor.mount, cells: [1, 1] } }],
+  });
+  registerComponentCatalogSnapshot(pin, canonical);
+  const registry = composedPrefabComponentCatalog(pin)!;
+  const dressed = dressShip(EDITABLE_PREFAB_SHIPS[0], { catalog });
+  const kit = new Map(
+    fleet.pieces.map((p) => [p.id, { ...p, bytes: new Uint8Array() }]),
+  );
+  const plan = authoredTemplatePropulsion(dressed, pieces, registry, kit);
+  expect(plan.instances.some((row) => row.piece.startsWith("drive."))).toBe(
+    true,
+  );
+  expect(plan.instances.some((row) => row.piece === "reactor.md")).toBe(false);
 });

@@ -134,6 +134,19 @@ describe("airlock GLB leaf strip", () => {
     expect(out.primitives.map((p) => p.triangles)).toEqual([1, 1, 1]);
     expect(out.triangles).toBe(3);
   });
+  it("drops complete tagged airlock leaves including lights but keeps all stationary jambs", () => {
+    const frame = geom("module.airlock.exterior.md.glb");
+    const result = withoutAirlockLeaves({
+      ...frame,
+      primitives: [
+        ...frame.primitives,
+        prim("primary~doorL", tri(0.7, 0, 0.23)),
+        prim("emit_a~doorR", tri(0.4, 0, 0.26)),
+      ],
+    });
+    expect(result.primitives).toEqual(frame.primitives);
+    expect(result.triangles).toBe(frame.triangles);
+  });
   it("leaves every other component untouched", () => {
     const g = geom("/assets/ship-components/r004/cargo-door.2m.glb");
     expect(withoutAirlockLeaves(g)).toBe(g);

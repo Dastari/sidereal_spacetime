@@ -3,6 +3,8 @@ import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
 import { buildSystemsDesign } from "@sidereal/sim/ship-systems-design";
 import {
   componentVertexToRender,
+  systemsMaterialSlot,
+  fleetVertexToRender,
   componentAccessPlacement,
   componentIndicesToRender,
 } from "./ship-systems-design";
@@ -76,4 +78,34 @@ test("current native hatches keep saved centers, outward facing and the deck dat
       floorM: 0.1875,
     },
   ]);
+});
+
+test("fleet machinery keeps its finish and axial orientation in the planning view", () => {
+  expect(
+    [
+      "emit_a@high",
+      "trim~yaw",
+      "metal~rotor0",
+      "core.0",
+      "alarm.1",
+      "scr_blue@low",
+      "hazard~doorL",
+    ].map(systemsMaterialSlot),
+  ).toEqual([
+    "emit_a",
+    "trim",
+    "metal",
+    "emit_a",
+    "emit_b",
+    "emit_a",
+    "accent",
+  ]);
+  const reactor = buildSystemsDesign(
+    HULL_ACCESS_SOURCE,
+    "ship-components-v1@4",
+  ).components.find((c) => c.definition.kind === "reactor")!;
+  for (const normal of [true, false])
+    expect(fleetVertexToRender(reactor, [1, 0, 0], normal)).toEqual(
+      componentVertexToRender(reactor, [0, 0, -1], normal),
+    );
 });

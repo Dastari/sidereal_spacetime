@@ -25,7 +25,7 @@ import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { WAYFARER_ACCESS_DOORS } from "@sidereal/content/wayfarer-access-profile";
 import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
 import { SHIP_COMPONENT_CATALOG_REVISIONS } from "@sidereal/content/ship-components-source";
-import { TEMPLATE_RCS_PIECE } from "./authored-template-propulsion";
+import { fleetModel } from "./fleet-components";
 
 /** Source-qualified admission envelopes avoid changing LOD when a peer warms the bank. */
 export function exteriorAdmissionKey(resolved: ResolvedExterior) {
@@ -41,7 +41,7 @@ export function exteriorAdmissionKey(resolved: ResolvedExterior) {
           WAYFARER_AUTHORED_STUDY_PINS,
           SHIP_KIT_REVISION,
           SHIP_COMPONENT_CATALOG_REVISIONS,
-          TEMPLATE_RCS_PIECE,
+          resolved.doc.mounts.map((m) => fleetModel(m.component)?.sha256),
         ]),
       ),
     ),
@@ -49,12 +49,12 @@ export function exteriorAdmissionKey(resolved: ResolvedExterior) {
 }
 // Measured from the complete accepted flight cohorts; keys include document, catalog and art pins.
 const ADMISSION_RADII: Readonly<Record<string, number>> = {
-  "4e1ea0dada917078708b5e360d58062336f51a387eadf98f2b1efeb22d444559": 10.869251354164186,
-  "11b144e839b7e714319e1a883097804814eb10b7d9efe0867c4a70e9d86e731a": 14.326548781894404,
-  "0b600dba19af989b753d6715816f89fa17bb1d267a2ad1b7f9b5ac59a23ee4f1": 21.02379604162864,
-  "89452caa7ab4adb97cdc6bc14db321ded6d419428d48afd770a01908232c4cf6": 19.29378138157474,
-  b956050725ec7c141ccf1f032e17f3f30d38e9547b0d4f97415c4d243b0982fc: 25.044959572736385,
-  "507e1f5cd468b3d0b6fa5200de17e41d7356c84b1c5bf8d29484c492182920a3": 28.622543562723422,
+  "512a744ba6c285ba3d0aca3e1a06fc7c811fb8de7e5e0b0cbbe96ef09ec588e5": 10.869251354164186,
+  "25771893821e5c72de76e6f230f8896ebab7127a1070d8cca859e78548c4584f": 14.326548781894404,
+  "731ff9fcebf37d3b1e11e6e348a1e6c22bec4499b0e7ce05d8e73c2bce2e5de2": 21.02379604162864,
+  d605080ec6ea7198a9641ad7c1550a8925c988a28b374c3e75f662f83805759f: 19.29378138157474,
+  f6e152d79d67bba810829a84969a864446ee1c2d03cafacaed6817bc6723a792: 25.044959572736385,
+  "582e2c1b5b2848967c75efb987ff550b0126adc15373b844af82ca6cd1ccafd1": 28.622543562723422,
 };
 
 type Part = {

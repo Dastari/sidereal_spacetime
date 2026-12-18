@@ -1,3 +1,4 @@
+import { fleetAsset } from "./fleet-test-assets";
 import legacyWayfarer from "@sidereal/content/wayfarer-prefab.v1.json";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { readFileSync } from "node:fs";
@@ -29,7 +30,9 @@ vi.mock("./wayfarer-authored-study", async (original) => {
             material = new PBRMaterial(region, scene);
           material.emissiveColor = Color3.FromHexString("#2288cc");
           mesh.material = material;
-          mesh.metadata = { authoredStudy: { receiverRegion: region } };
+          mesh.metadata = {
+            authoredStudy: { receiverRegion: region, placementRanges: [] },
+          };
           return mesh;
         });
         let disposed = false;
@@ -74,6 +77,8 @@ function setup() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
+      if (url.startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(url);
       const data = readFileSync(
         new URL(
           `../../../../assets/runtime/${url.replace("/assets/", "")}`,
@@ -135,7 +140,7 @@ it("remote ships load only the closed exterior and cannot reveal private rooms",
   expect(
     input[2].some((row) => row.role === "room-content" || row.role === "floor"),
   ).toBe(false);
-  expect(input[2].filter((row) => row.object.startsWith("RCS_"))).toHaveLength(
+  expect(input[2].filter((row) => row.piece === "drive.rcs.md")).toHaveLength(
     4,
   );
   view.setView("deck");

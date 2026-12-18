@@ -47,7 +47,7 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { componentMatrix } from "./frames";
+import { fleetComponents, fleetFixtures } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -74,6 +74,7 @@ export async function buildAuthoredTemplateView(
     exteriorOnly?: boolean;
     theme: ShipThemeId;
     standinComponents?: boolean;
+    playback?: import("../orbital-motion").Playback;
     localTemplate?: import("./ship-view").LocalTemplate;
     installations?: import("./ship-view").DeckInstallations;
   },
@@ -112,14 +113,20 @@ export async function buildAuthoredTemplateView(
       sha256: infusion.sha256,
       materials: [],
     });
+  // A full local kit also replaces the hull. Ordinary ships stream only fitted models.
+  const equipment =
+    review ??
+    (options.standinComponents
+      ? undefined
+      : await fleetComponents(dressed, options.exteriorOnly));
   const propulsion = options.standinComponents
     ? { pieces: [], instances: [], replacedMounts: new Set<string>() }
     : authoredTemplatePropulsion(
         dressed,
         propMap,
         options.catalog,
-        review?.services ? undefined : review?.pieces,
-        options.exteriorOnly,
+        equipment?.pieces,
+        options.exteriorOnly || review?.services,
       );
   let replacedReactorObjects = false;
   const objectRows =
@@ -133,39 +140,13 @@ export async function buildAuthoredTemplateView(
           ),
         ];
   if (
-    review &&
-    !review.services &&
+    equipment &&
+    !review?.services &&
     !options.exteriorOnly &&
     !options.standinComponents
   ) {
-    for (const c of dressed.components) {
-      if (
-        !c.component.startsWith("reactor.") ||
-        !review.pieces.has(c.component)
-      )
-        continue;
-      const p = c.placement;
-      if (p.mount.attach !== "interior") continue;
-      // Align the drum with the longitudinal axis of the machinery bay.
-      const m = componentMatrix(
-        p.anchor,
-        p.anchorZ * TEXEL,
-        (p.quarterTurns + 1) % 4,
-      );
-      objectRows.push({
-        piece: c.component,
-        object: "core:" + c.mount,
-        role: "equipment",
-        view: "deck",
-        region: "core:" + c.mount,
-        matrix: Array.from({ length: 4 }, (_, r) =>
-          Array.from({ length: 4 }, (_, k) => m[k * 4 + r]),
-        ),
-      });
-      propulsion.replacedMounts.add(p.mount.id);
-    }
     // Furnished rooms can also request a decorative machine without a functional mount.
-    if (review.pieces.has("reactor.lg")) {
+    if (equipment.pieces.has("reactor.lg")) {
       replacedReactorObjects = true;
       for (const [index, o] of dressed.objects.entries()) {
         if (o.designId !== "shipyard.equipment.reactor") continue;
@@ -304,11 +285,12 @@ export async function buildAuthoredTemplateView(
   // placement plan. importAuthoredSource checks the bytes against the replacement pin.
   const local = new Map<string, Uint8Array>();
   for (const { id } of propulsion.pieces) {
-    const replacement = review?.pieces.get(id);
+    const replacement = equipment?.pieces.get(id);
     if (replacement) local.set(id, replacement.bytes);
   }
+  const replacements = review?.pieces ?? (await fleetFixtures(objectRows));
   for (const piece of [...kit.pieces, ...propMap.values()]) {
-    const replacement = options.localTemplate?.pieces.get(piece.id);
+    const replacement = replacements.get(piece.id);
     if (!replacement) continue;
     source.set(piece.id, {
       ...piece,
@@ -318,8 +300,8 @@ export async function buildAuthoredTemplateView(
     });
     local.set(piece.id, replacement.bytes);
   }
-  if (review)
-    for (const [id, p] of review.pieces) {
+  if (equipment)
+    for (const [id, p] of equipment.pieces) {
       if (!/^(bow|upper|marking|access|utility|belt|dorsal|reactor)\./.test(id))
         continue;
       const bounds: [number, number, number][] = id.startsWith("reactor.")
@@ -369,9 +351,7 @@ export async function buildAuthoredTemplateView(
       });
       local.set(id, p.bytes);
     }
-  const finish = options.localTemplate
-    ? orbitalSurface(scene, options.localTemplate.maps)
-    : undefined;
+  const finish = equipment ? orbitalSurface(scene, equipment.maps) : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
   const banks: {
@@ -671,8 +651,8 @@ export async function buildAuthoredTemplateView(
             tag,
             review.playback,
           );
-        const controls = review?.playback ?? playback();
-        const motion = review && machineryMotion(loaded.meshes, controls);
+        const controls = review?.playback ?? options.playback ?? playback();
+        const motion = equipment && machineryMotion(loaded.meshes, controls);
         const observer =
           (motion || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
@@ -783,7 +763,8 @@ export async function buildAuthoredTemplateView(
                   row.object.slice("mount:".length),
                 ),
             ).length),
-      revision: local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
+      revision:
+        review && local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
       dispose,
       setTheme: applyTheme,

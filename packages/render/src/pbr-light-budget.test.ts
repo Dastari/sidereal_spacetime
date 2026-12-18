@@ -1,3 +1,4 @@
+import { fleetAsset } from "./prefab-ship/fleet-test-assets";
 import { afterEach, expect, test, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -763,6 +764,8 @@ test("two native Wren views import real assets and own independent bounded light
       const name = String(url);
       requests.push(name);
       if (!name.startsWith("/assets/")) return { ok: false };
+      if (String(url).startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(String(url));
       const path = join(runtime, name.slice(8));
       if (!existsSync(path)) return { ok: false };
       const bytes = readFileSync(path);

@@ -144,6 +144,8 @@ for (const path of [
   "hull-access/r001",
   "ship-access/r002",
   "ship-study/wayfarer-authored-r001",
+  "ship-study/wayfarer-details-r001",
+  "ship-study/wayfarer-dorsal-r001",
   "ship-study/template-authored-r001",
   "ship-study/wayfarer-object-lighting-r002/descriptor.json",
   "ship-components/r004",

@@ -115,7 +115,17 @@ import {
   type Mat4,
   type MountSocket,
 } from "./frames";
-import { loadGlbGeometry, loadJsonOnce, type GlbGeometry } from "./glb-library";
+import {
+  fleetBytes,
+  fleetMaterialChannel,
+  fleetModel,
+} from "./fleet-components";
+import {
+  loadPreverifiedOwnedGlbGeometry,
+  loadGlbGeometry,
+  loadJsonOnce,
+  type GlbGeometry,
+} from "./glb-library";
 import { resolveCoplanarLayers } from "./coplanar";
 import { normalDetailMaterial, normalDetailSelectionOf } from "./normal-detail";
 import {
@@ -211,6 +221,7 @@ export type DeckInstallations =
   };
 
 export interface PrefabShipViewOptions {
+  playback?: import("../orbital-motion").Playback;
   installations?: DeckInstallations;
   /** Unpublished native access proposal bytes; never resolved implicitly or by a public URL. */
   accessResolver?: (
@@ -623,6 +634,7 @@ async function createPrefabShipViewImpl(
             catalog: options.catalog,
             exteriorOnly: options.exteriorOnly,
             theme,
+            playback: options.playback,
             localTemplate,
             installations,
             standinComponents: options.standinComponents,
@@ -656,7 +668,7 @@ async function createPrefabShipViewImpl(
         ...(localTemplate?.services
           ? []
           : [
-              buildComponents(out, !!localTemplate),
+              buildComponents(out, localTemplate),
               buildObjects(out, !!localTemplate),
             ]),
       ]);
@@ -979,7 +991,7 @@ async function createPrefabShipViewImpl(
         !piece.startsWith("mount.")
       )
         return;
-      const slot = slotOfMaterialName(p.material);
+      const slot = slotOfMaterialName(fleetMaterialChannel(p.material));
       if (!slot)
         warnOnce(
           `material:${geom.url}:${p.material}`,
@@ -1107,7 +1119,7 @@ async function createPrefabShipViewImpl(
     }
   }
 
-  async function buildComponents(out: Built, review: boolean) {
+  async function buildComponents(out: Built, review?: LocalTemplate) {
     const glbs = new Map<string, { list: ComponentPlacement[] }>();
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
@@ -1140,9 +1152,25 @@ async function createPrefabShipViewImpl(
     const missing: string[] = [];
     await Promise.all(
       [...glbs].map(async ([url, { list }]) => {
-        const loaded = out.variant
-          ? (out.variant.components.get(list[0].component) ?? null)
-          : await loadGlbGeometry(scene, url);
+        // Edge frames keep their separate traversal adapter. Only a closed
+        // inspection/flight model retains the authored sliding inserts.
+        const framePin =
+          out.authored &&
+          !options.componentsBaseUrl &&
+          list[0].placement.mount.attach === "edge"
+            ? fleetModel(list[0].component)
+            : undefined;
+        const loaded = framePin
+          ? await loadPreverifiedOwnedGlbGeometry(
+              scene,
+              framePin.id + ".glb",
+              review?.pieces.get(framePin.id)?.bytes ??
+                (await fleetBytes(framePin.sha256, framePin.bytes)),
+              framePin.sha256,
+            )
+          : out.variant
+            ? (out.variant.components.get(list[0].component) ?? null)
+            : await loadGlbGeometry(scene, url);
         const geom =
           loaded && (options.externalDoorLeaves || out.previewDoors)
             ? withoutAirlockLeaves(loaded)

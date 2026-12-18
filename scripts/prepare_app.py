@@ -3,6 +3,8 @@ from pathlib import Path
 import argparse
 import filecmp
 import fnmatch
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -1533,6 +1535,44 @@ def _sync_tree(target_root: Path, desired: dict[str, Path]) -> dict[str, int]:
     return stats
 
 
+def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
+    """Only ship catalog models and their shared maps enter the app build."""
+    manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
+    archive = (root / "assets/source/ship-kit/orbital-r001/orbital.kit.gz").read_bytes()
+    if hashlib.sha256(archive).hexdigest() != manifest["sha256"]:
+        raise ValueError("Fleet source differs from its pinned archive")
+    data = gzip.decompress(archive)
+    catalog = json.loads((root / "packages/content/src/ship-components.v1.json").read_text())
+    wanted = set()
+    for component in catalog["components"]:
+        prefix = "drive." if component["family"] == "propulsion" else "module."
+        wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])
+    # Reuse only the replacement props with an existing authored source frame.
+    study = json.loads((root / "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json").read_text())
+    props = {p["id"] for p in study.get("pieces", []) if p["id"].startswith("prop.props_")}
+    wanted.update(p["id"] for p in manifest["pieces"] if p["id"] in props)
+    files = {}
+
+    def stage(block: bytes, digest: str) -> None:
+        if hashlib.sha256(block).hexdigest() != digest:
+            raise ValueError("Fleet asset digest mismatch")
+        path = output / (digest + ".bin")
+        path.write_bytes(gzip.compress(block, compresslevel=2, mtime=0))
+        files["ship-components/fleet/" + path.name] = path
+
+    cursor = 512 * 512 * 4 * 3
+    stage(data[:cursor], manifest["surfaceSha256"])
+    for piece in manifest["pieces"]:
+        end = cursor + piece["bytes"]
+        if piece["id"] in wanted:
+            stage(data[cursor:end], piece["sha256"])
+            wanted.remove(piece["id"])
+        cursor = end
+    if wanted or cursor != len(data):
+        raise ValueError(f"Incomplete fleet art: {sorted(wanted)}")
+    return files
+
+
 def _copy_published(runtime: Path, public_assets: Path, app: str = "dashboard") -> dict[str, int]:
     return _sync_tree(public_assets, _collect_published_files(runtime))
 
@@ -1564,7 +1604,10 @@ def prepare(app: str, root: Path = ROOT) -> None:
     # Sync published trees in place so an already running Vite dev server never
     # loses directory watches or serves HTML fallback while assets are refreshed.
     public_assets = public / "assets"
-    _copy_published(root / "assets/runtime", public_assets, app)
+    desired = _collect_published_files(root / "assets/runtime")
+    with tempfile.TemporaryDirectory() as scratch:
+        desired.update(_fleet_assets(root, Path(scratch)))
+        _sync_tree(public_assets, desired)
     check_references(public_assets)
     for name in ("reviewed-planets", "reviewed-stars"):
         source = root / "assets/reviewed-celestials" / name
@@ -1581,9 +1624,13 @@ def prepare(app: str, root: Path = ROOT) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("app", choices=PUBLIC_HELP)
+    parser.add_argument("app", choices=[*PUBLIC_HELP, "prefab-harness"])
     from prepare_ci_assets import prepare as prepare_native_inputs
     args = parser.parse_args()
+    if args.app == "prefab-harness":
+        with tempfile.TemporaryDirectory() as scratch:
+            _sync_tree(ROOT / ".runtime/prefab-harness", _fleet_assets(ROOT, Path(scratch)))
+        raise SystemExit(0)
     prepare_native_inputs()
     prepare(args.app)
     print("Prepared published runtime assets and allowlisted public help only.")

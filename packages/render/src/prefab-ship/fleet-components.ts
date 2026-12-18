@@ -1,0 +1,115 @@
+import { assetSha256 } from "../asset-digest";
+import pins from "./orbital-kit.json";
+import type { LocalTemplate } from "./ship-view";
+import type { DressedShip } from "@sidereal/sim/ship-dresser";
+
+// Shared by the systems editor and moving door frames. Animation joint
+// suffixes do not change the paint slot of a surface.
+export function fleetMaterialChannel(name?: string) {
+  const channel = name?.split(/[@~.]/)[0];
+  if (channel && /^(core|ion|scr_blue|emit_c|emit_g|trace)$/.test(channel))
+    return "emit_a";
+  if (channel && /^(alarm|emit_w)$/.test(channel)) return "emit_b";
+  if (channel === "rotor") return "metal";
+  if (channel && /^(orange|hazard|yellow|blue|fabric_blue)$/.test(channel))
+    return "accent";
+  return channel;
+}
+
+// Visual revision only. Never rewrite a signed prefab, a mount ID or a gameplay definition.
+const models = new Map(
+  pins.pieces.flatMap((p) => {
+    const match = /^(?:drive|module)\.(.+)$/.exec(p.id);
+    const key = match?.[1] ?? (p.id.startsWith("reactor.") ? p.id : undefined);
+    return key ? [[key, p] as const] : [];
+  }),
+);
+export const fleetModel = (definitionId: string) => models.get(definitionId);
+export const fleetUrl = (sha256: string) =>
+  `/assets/ship-components/fleet/${sha256}.bin`;
+// Only immutable, verified bytes are shared. Failed requests are evicted for the next load.
+const cache = new Map<string, Promise<Uint8Array>>();
+export function fleetBytes(sha256: string, size: number) {
+  let pending = cache.get(sha256);
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(fleetUrl(sha256));
+      if (!response.ok) throw Error("Fleet model unavailable: " + sha256);
+      const bytes = new Uint8Array(
+        await new Response(
+          new Blob([await response.arrayBuffer()])
+            .stream()
+            .pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer(),
+      );
+      if (bytes.byteLength !== size || (await assetSha256(bytes)) !== sha256)
+        throw Error("Fleet model digest mismatch: " + sha256);
+      return bytes;
+    })().catch((error) => {
+      cache.delete(sha256);
+      throw error;
+    });
+    cache.set(sha256, pending);
+  }
+  return pending;
+}
+
+export async function fleetComponents(
+  dressed: Pick<DressedShip, "components" | "objects">,
+  exteriorOnly = false,
+): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
+  const ids = new Set<string>();
+  for (const { component, placement } of dressed.components) {
+    if (
+      placement.mount.attach === "edge" ||
+      (exteriorOnly && placement.mount.attach === "interior")
+    )
+      continue;
+    if (models.has(component)) ids.add(component);
+  }
+  if (
+    !exteriorOnly &&
+    dressed.objects.some((o) => o.designId === "shipyard.equipment.reactor")
+  )
+    ids.add("reactor.lg");
+  if (!ids.size) return;
+  const [maps, entries] = await Promise.all([
+    fleetBytes(pins.surfaceSha256, 512 * 512 * 12),
+    Promise.all(
+      [...ids].map(async (id) => {
+        const pin = models.get(id)!;
+        return [
+          pin.id,
+          { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },
+        ] as const;
+      }),
+    ),
+  ]);
+  return { maps, pieces: new Map(entries) };
+}
+
+// Only fixtures with identical source frames and a matching Orbital export can
+// replace an installed prop. Unrelated room furniture keeps its authored art.
+const fixtures = new Map(
+  pins.pieces
+    .filter((p) => p.id.startsWith("prop.props_"))
+    .map((p) => [p.id, p]),
+);
+export async function fleetFixtures(
+  rows: readonly { piece: string }[],
+): Promise<LocalTemplate["pieces"]> {
+  const unique = new Set(rows.map((r) => r.piece));
+  const entries = await Promise.all(
+    [...unique].flatMap((id) => {
+      const pin = fixtures.get(id);
+      return pin
+        ? [
+            fleetBytes(pin.sha256, pin.bytes).then(
+              (bytes) => [id, { ...pin, bytes }] as const,
+            ),
+          ]
+        : [];
+    }),
+  );
+  return new Map(entries);
+}

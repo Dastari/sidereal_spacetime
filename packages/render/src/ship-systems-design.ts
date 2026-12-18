@@ -1,4 +1,10 @@
 /** Isolated ship planning scene. Never changes the live flight scene or ship state. */
+import {
+  fleetMaterialChannel,
+  fleetModel,
+  fleetBytes,
+  fleetUrl,
+} from "./prefab-ship/fleet-components";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -17,7 +23,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import "@babylonjs/core/Rendering/outlineRenderer";
-import { assetSha256, mapWithConcurrency } from "./asset-digest";
+import { mapWithConcurrency } from "./asset-digest";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type {
   SystemsDesign,
@@ -53,6 +59,24 @@ export const SYSTEMS_CHANNEL_COLORS: Record<DesignChannel, string> = {
 };
 export type SystemsDeckMode = "hidden" | "lifted";
 const renderPoint = (p: readonly number[]) => new Vector3(p[0], p[2], -p[1]);
+export function systemsMaterialSlot(name?: string) {
+  return slotOfMaterialName(fleetMaterialChannel(name)) ?? "primary";
+}
+
+// This rotation belongs only to the visible drum. Port coordinates are already
+// expressed in the catalog frame and must never be rotated a second time.
+export function fleetVertexToRender(
+  c: DesignComponent,
+  p: ArrayLike<number>,
+  normal = false,
+): DesignPoint {
+  return componentVertexToRender(
+    c,
+    c.definition.kind === "reactor" ? [p[2], p[1], -p[0]] : p,
+    normal,
+  );
+}
+
 export function componentVertexToRender(
   c: DesignComponent,
   p: ArrayLike<number>,
@@ -89,19 +113,6 @@ export function componentIndicesToRender(
     [reflected[i + 1], reflected[i + 2]] = [reflected[i + 2], reflected[i + 1]];
   return reflected;
 }
-interface ArtManifest {
-  schema: string;
-  revision: string;
-  components: { id: string; sha256: string; bytes: number }[];
-}
-const ART_MANIFEST_SHA =
-  "58f7d1e53514450c557c8fc6f0edb321054e691b0d8c2eb162511d74cb3642ca";
-async function fetchBytes(url: string) {
-  const r = await fetch(url);
-  if (!r.ok) throw Error(`Asset unavailable (${r.status}): ${url}`);
-  return new Uint8Array(await r.arrayBuffer());
-}
-
 export function createSystemsDesignView(
   canvas: HTMLCanvasElement,
   doc: ShipPrefabDocumentV1,
@@ -387,17 +398,6 @@ function buildView(
   resize.observe(canvas);
   callbacks.onStatus("Loading installed equipment…");
   const ready = (async () => {
-    const bytes = await fetchBytes(
-      "/assets/ship-components/r004/manifest.json",
-    );
-    if ((await assetSha256(bytes)) !== ART_MANIFEST_SHA)
-      throw Error("Component art manifest differs from the published revision");
-    const manifest = JSON.parse(new TextDecoder().decode(bytes)) as ArtManifest;
-    if (
-      manifest.schema !== "sidereal.ship-component-art.v1" ||
-      manifest.revision !== "r004"
-    )
-      throw Error("Unsupported component art revision");
     const failures: string[] = [];
     const nativeDoors = isWayfarerHullAccessProfile(doc)
       ? model.components.filter((c) =>
@@ -407,14 +407,9 @@ function buildView(
     const standardComponents = model.components.filter(
       (c) => !nativeDoors.includes(c),
     );
-    const pinById = new Map(manifest.components.map((p) => [p.id, p]));
-    const uniqueDefs: string[] = [];
-    const seenDefs = new Set<string>();
-    for (const c of standardComponents) {
-      if (seenDefs.has(c.definition.id)) continue;
-      seenDefs.add(c.definition.id);
-      if (pinById.has(c.definition.id)) uniqueDefs.push(c.definition.id);
-    }
+    const uniqueDefs = [
+      ...new Set(standardComponents.map((c) => c.definition.id)),
+    ];
     type PrefetchedComponent =
       | { ok: true; url: string; data: Uint8Array; sha256: string }
       | { ok: false; error: unknown };
@@ -425,18 +420,15 @@ function buildView(
         uniqueDefs,
         4,
         async (defId): Promise<PrefetchedComponent> => {
-          const pin = pinById.get(defId)!;
-          const url = `/assets/ship-components/r004/${defId}.glb`;
           try {
-            const data = await fetchBytes(url);
-            if (disposed) return { ok: false, error: Error("Disposed") };
-            if (data.length !== pin.bytes)
-              throw Error(
-                "Model byte count differs from the published revision",
-              );
-            if ((await assetSha256(data)) !== pin.sha256)
-              throw Error(`Candidate GLB hash/format mismatch: ${url}`);
-            return { ok: true, url, data, sha256: pin.sha256 };
+            const current = fleetModel(defId);
+            if (!current) throw Error("Missing fleet model: " + defId);
+            return {
+              ok: true,
+              url: fleetUrl(current.sha256),
+              data: await fleetBytes(current.sha256, current.bytes),
+              sha256: current.sha256,
+            };
           } catch (error) {
             return { ok: false, error };
           }
@@ -455,8 +447,6 @@ function buildView(
     for (const c of standardComponents) {
       if (disposed) return;
       try {
-        const pin = pinById.get(c.definition.id);
-        if (!pin) throw Error("No published model");
         const prefetched = downloadedByDef.get(c.definition.id);
         if (!prefetched) throw Error("No published model");
         if (!prefetched.ok) throw prefetched.error;
@@ -474,11 +464,11 @@ function buildView(
             normals = new Float32Array(p.normals.length);
           for (let i = 0; i < positions.length; i += 3) {
             positions.set(
-              componentVertexToRender(c, p.positions.subarray(i, i + 3)),
+              fleetVertexToRender(c, p.positions.subarray(i, i + 3)),
               i,
             );
             normals.set(
-              componentVertexToRender(c, p.normals.subarray(i, i + 3), true),
+              fleetVertexToRender(c, p.normals.subarray(i, i + 3), true),
               i,
             );
           }
@@ -492,7 +482,7 @@ function buildView(
           m.material = roleSlotMaterial(
             scene,
             doc.theme,
-            slotOfMaterialName(p.material) ?? "primary",
+            systemsMaterialSlot(p.material),
             "equipment",
           );
           m.metadata = { componentId: c.id };
