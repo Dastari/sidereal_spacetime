@@ -9,6 +9,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type {
+  AuthoredTemplateClipPlane,
   AuthoredTemplateInstance,
   AuthoredTemplatePlan,
 } from "@sidereal/sim/authored-template-plan";
@@ -67,7 +68,16 @@ export function applyOrbitalBow(
     for (const loop of [outline.outer, ...outline.holes]) {
       const runs = canopySegments(projecting, loop);
       if (!runs.length) continue;
-      const place = (piece: string, centre: Pt, u: Pt, width: number) => {
+      const place = (
+        piece: string,
+        centre: Pt,
+        u: Pt,
+        width: number,
+        clipPlanes?: AuthoredTemplateClipPlane[],
+      ) => {
+        // A key wraps the ends of both rails. Let its lips stand proud of
+        // the crown, sill and underside instead of sharing their depth.
+        const lip = piece === "bow.glass" ? 0 : 0.016;
         const panel = (
           view: AuthoredTemplateInstance["view"],
           top: number,
@@ -76,11 +86,12 @@ export function applyOrbitalBow(
           piece,
           view,
           region: volume.id,
+          clipPlanes,
           role: piece === "bow.glass" ? "glass" : "hull",
           matrix: [
             [u[0] * width, u[1], 0, centre[0] - (u[0] * width) / 2],
             [u[1] * width, -u[0], 0, centre[1] - (u[1] * width) / 2],
-            [0, 0, top - base, base],
+            [0, 0, top - base + 2 * lip, base - lip],
             [0, 0, 0, 1],
           ],
         });
@@ -89,6 +100,31 @@ export function applyOrbitalBow(
         additions.push(panel(split ? "flight" : "both", roof));
         return deck;
       };
+      // Use one bisector for the two rail miters, their linings and the
+      // key. Clip in ship space before the shared rake, just like the hull.
+      const corners: { piece: string; p: Pt; tangent: Pt; width: number }[] =
+        [];
+      // Only changes of heading need a keystone. Straight seams already have paired jambs.
+      for (let i = 0; i < loop.length; i++) {
+        const p = loop[i];
+        const incoming = runs.some(([, b]) => same(b, p));
+        const outgoing = runs.some(([a]) => same(a, p));
+        if (!incoming && !outgoing) continue;
+        const a = direction(loop[(i + loop.length - 1) % loop.length], p);
+        const b = direction(p, loop[(i + 1) % loop.length]);
+        const cosine = Math.min(1, Math.hypot(a[0] + b[0], a[1] + b[1]) / 2);
+        if (cosine < 1e-6 || (incoming && outgoing && cosine > 1 - 1e-6))
+          continue;
+        // A full-depth end cap seals the edge against an upright hull. Between
+        // panes the shallower raked post follows the same rake as the glazing.
+        const width = Math.max(0.28, 1.26 * Math.sqrt(1 - cosine * cosine));
+        corners.push({
+          piece: incoming && outgoing ? "bow.joint" : "bow.armor",
+          p,
+          tangent: [(a[0] + b[0]) / (2 * cosine), (a[1] + b[1]) / (2 * cosine)],
+          width,
+        });
+      }
       // Share the run equally. A short final sliver would compress a complete pane.
       for (const [a, b] of runs) {
         const u = direction(a, b);
@@ -98,7 +134,17 @@ export function applyOrbitalBow(
         for (let i = 0; i < count; i++) {
           const t = (i + 0.5) * width;
           const centre: Pt = [a[0] + u[0] * t, a[1] + u[1] * t];
-          const pane = place("bow.glass", centre, u, width);
+          const clips: AuthoredTemplateClipPlane[] = [];
+          for (const {
+            p,
+            tangent: [x, y],
+          } of corners) {
+            if (i === 0 && same(a, p))
+              clips.push([x, y, 0, -x * p[0] - y * p[1]]);
+            if (i === count - 1 && same(b, p))
+              clips.push([-x, -y, 0, x * p[0] + y * p[1]]);
+          }
+          const pane = place("bow.glass", centre, u, width, clips);
           // The lining borrows the exact cutaway pane transform, including
           // the bridge rake. Omit concealed hardware in flight and on remote hulls.
           if (!pane) continue;
@@ -118,27 +164,8 @@ export function applyOrbitalBow(
             });
         }
       }
-      // Only changes of heading need a keystone. Straight seams already have paired jambs.
-      for (let i = 0; i < loop.length; i++) {
-        const p = loop[i];
-        const incoming = runs.some(([, b]) => same(b, p));
-        const outgoing = runs.some(([a]) => same(a, p));
-        if (!incoming && !outgoing) continue;
-        const a = direction(loop[(i + loop.length - 1) % loop.length], p);
-        const b = direction(p, loop[(i + 1) % loop.length]);
-        const cosine = Math.min(1, Math.hypot(a[0] + b[0], a[1] + b[1]) / 2);
-        if (cosine < 1e-6 || (incoming && outgoing && cosine > 1 - 1e-6))
-          continue;
-        // A full-depth end cap seals the edge against an upright hull. Between
-        // panes the shallower raked post follows the same rake as the glazing.
-        const width = Math.max(0.28, 1.26 * Math.sqrt(1 - cosine * cosine));
-        place(
-          incoming && outgoing ? "bow.joint" : "bow.armor",
-          p,
-          [(a[0] + b[0]) / (2 * cosine), (a[1] + b[1]) / (2 * cosine)],
-          width,
-        );
-      }
+      for (const { piece, p, tangent, width } of corners)
+        place(piece, p, tangent, width);
     }
   }
   if (!additions.length) return;

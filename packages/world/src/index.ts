@@ -1514,6 +1514,15 @@ export const evaToggleMaglock = db.reducer((ctx) => {
   auth.requireGame(ctx);
   eva.toggleMaglock(ctx);
 });
+export const operatorRecoverStrandedEva = db.reducer(
+  {
+    characterId: t.string(),
+    expectedShipId: t.string(),
+    expectedVisitId: t.string(),
+    expectedAdmissionRevision: t.u64(),
+  },
+  eva.operatorRecoverStrandedEva,
+);
 export const evaEmergencyReturn = db.reducer((ctx) => {
   auth.requireGame(ctx);
   eva.emergencyReturn(ctx);

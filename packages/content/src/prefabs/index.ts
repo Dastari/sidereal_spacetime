@@ -12,6 +12,7 @@ import { FEDERATION_FLEET } from "./federation-fleet";
 export {
   FEDERATION_FLEET,
   FEDERATION_FLEET_ACCESS,
+  accessPortGeometry,
   fleetAccessAuthorPoint,
   fleetAccessPhysicalGeometry,
 } from "./federation-fleet";

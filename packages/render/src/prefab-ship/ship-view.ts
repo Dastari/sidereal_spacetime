@@ -3,7 +3,7 @@ export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { buildAuthoredTemplateView } from "./authored-template-view";
 import {
-  isFederationFleet,
+  usesFleetAccessDoors,
   createFederationFleetAccessDoors,
 } from "./federation-fleet-access";
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
@@ -609,7 +609,7 @@ async function createPrefabShipViewImpl(
       !options.standinComponents;
     const out: Built = {
       separateAccess:
-        (previewAccess || !!options.accessResolver) && isFederationFleet(d),
+        (previewAccess || !!options.accessResolver) && usesFleetAccessDoors(d),
       variant,
       dressed,
       instanced: [],
@@ -638,6 +638,7 @@ async function createPrefabShipViewImpl(
             localTemplate,
             installations,
             standinComponents: options.standinComponents,
+            nativeAccess: out.separateAccess,
           },
         );
       }

@@ -9,7 +9,6 @@ import {
   drawSteeringControls,
   STEERING_CONTROLS_HEIGHT,
 } from "./controls-menu";
-import type { SteeringStyle } from "./control-settings";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
 import { createComponentGallery } from "./component-gallery";
@@ -157,7 +156,6 @@ export const MENU_TABS = [
 ] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 export type GameUIState = {
-  steeringStyle?: SteeringStyle;
   zones?: readonly string[];
   contextNotice?: { title: string; lines: readonly string[] };
   accountKind?: "oidc" | "development";
@@ -232,7 +230,6 @@ export type GameUIState = {
   }[];
 };
 export type GameUIActions = {
-  steeringStyle?: (style: SteeringStyle) => void;
   sharedEntry?: SharedEntryActions;
   groundItems?: () => readonly GroundItemLabel[];
   graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1462,12 +1459,7 @@ export function createGameUI(
             },
           ),
         );
-        drawSteeringControls(
-          ui,
-          { ...inner, y: inner.y + 168 },
-          state.steeringStyle,
-          actions.steeringStyle,
-        );
+        drawSteeringControls(ui, { ...inner, y: inner.y + 168 });
         ui.text(
           "Keys",
           inner.x,

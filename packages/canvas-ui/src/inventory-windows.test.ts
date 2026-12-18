@@ -332,7 +332,10 @@ test("inventory-first and character-first both find nonoverlapping space without
     draw();
     const a = hit("inventory-surface").rect,
       b = hit("character-surface").rect;
-    expect(a.x + a.w <= b.x || b.x + b.w <= a.x).toBe(true);
+    const [left, right] = order[0] === "inventory" ? [a, b] : [b, a];
+    expect(left.x).toBe(8);
+    expect(right.x).toBe(left.x + left.w + 14);
+    expect(left.y).toBe(right.y);
     expect(a.w).toBe(500);
     expect(b.w).toBe(620);
   }
@@ -608,7 +611,7 @@ test("Icons remains optional and returning to Slots restores the physical layout
   hit("view-inventory").action?.();
   draw();
   const icon = hit("item-inventory-gun").rect;
-  expect(icon.w).toBe(icon.h);
+  expect(icon.w).toBeCloseTo(icon.h);
   expect(hit("sort-inventory").disabled).toBe(false);
   hit("sort-inventory").action?.();
   draw();
@@ -669,14 +672,14 @@ test("ground drop uses an item intent and modal menus cannot consume stale picku
   hit("item-inventory-gun").action?.();
   draw();
   ui.modal = true;
-  expect(ui.pointerAction({ x: 100, y: 300, button: 0, shiftKey: false })).toBe(
-    false,
-  );
+  expect(
+    ui.pointerAction({ x: ui.width - 20, y: 300, button: 0, shiftKey: false }),
+  ).toBe(false);
   expect(actions.dropItem).not.toHaveBeenCalled();
   ui.modal = false;
-  expect(ui.pointerAction({ x: 100, y: 300, button: 0, shiftKey: false })).toBe(
-    true,
-  );
+  expect(
+    ui.pointerAction({ x: ui.width - 20, y: 300, button: 0, shiftKey: false }),
+  ).toBe(true);
   expect(actions.dropItem).toHaveBeenCalledWith("gun");
 });
 test("filters and search dim occupied footprints without changing source data", () => {
@@ -1506,16 +1509,18 @@ test("storage and backpack share smaller desktops in either order and still acce
         expect(a.w).toBe(374);
         expect(b.w).toBe(374);
       } else {
-        expect(a.x).toBeGreaterThanOrEqual(8);
-        expect(a.x + a.w + 14).toBe(b.x);
-        expect(b.x + b.w).toBeLessThanOrEqual(width - 8);
+        const [left, right] = order[0] === "crate" ? [a, b] : [b, a];
+        expect(left.x).toBe(8);
+        expect(left.x + left.w + 14).toBe(right.x);
+        expect(right.x + right.w).toBeLessThanOrEqual(width - 8);
         expect(Math.min(a.w, b.w)).toBeGreaterThanOrEqual(400);
       }
     }
     const before = hit("crate-surface").rect.x;
-    hit("crate-title").drag?.(35, 0);
+    const dx = before === 8 ? 35 : -35;
+    hit("crate-title").drag?.(dx, 0);
     draw();
-    expect(hit("crate-surface").rect.x).toBe(before + 35);
+    expect(hit("crate-surface").rect.x).toBe(before + dx);
     board.toggle("inventory");
     draw();
     expect(hit("crate-surface").rect.w).toBe(620);

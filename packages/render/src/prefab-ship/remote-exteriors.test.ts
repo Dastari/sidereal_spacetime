@@ -713,3 +713,75 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     remote.dispose();
   });
 });
+
+test("Wren keeps its public outer leaf through EVA and drops only the field on supply loss", async () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "home", x: 0, y: 0 }]);
+  const resolver = async (piece: { file: string }) =>
+    new Uint8Array(
+      readFileSync(
+        new URL(
+          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          import.meta.url,
+        ),
+      ),
+    );
+  let aboard = true;
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => (aboard ? "home" : undefined),
+    warmShipId: () => "home",
+    accessResolver: resolver,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, {
+        standinComponents: true,
+        accessResolver: resolver,
+      }),
+  });
+  try {
+    await remote.warmLocal();
+    aboard = false;
+    const camera = new FreeCamera("camera", new Vector3(0, 20, 0), scene);
+    let frame = 0;
+    const drive = (open: boolean, powered: boolean) => {
+      const logic = new Map([
+        [
+          "home",
+          {
+            doors: new Map([["airlock", open]]),
+            fields: new Set(powered ? ["airlock"] : []),
+            panels: new Map(),
+          },
+        ],
+      ]);
+      for (let i = 0; i < 16; i++)
+        remote.update(
+          { x: 0, y: 0 },
+          ++frame * 100,
+          camera,
+          1000,
+          undefined,
+          0,
+          logic,
+        );
+    };
+    drive(false, false);
+    const door = scene.meshes.find(
+      (m) => m.metadata?.authoredAccessDoor?.part === "leaf",
+    )!;
+    const field = scene.meshes.find((m) => m.metadata?.airRetentionField)!;
+    expect(door.isEnabled()).toBe(true);
+    expect(field.isEnabled()).toBe(false);
+    const closed = door.computeWorldMatrix(true).getTranslation();
+    drive(true, true);
+    expect(field.isEnabled()).toBe(true);
+    const open = door.computeWorldMatrix(true).getTranslation();
+    expect(Vector3.Distance(closed, open)).toBeGreaterThan(0.3);
+    drive(true, false);
+    expect(field.isEnabled()).toBe(false);
+    expect(
+      Vector3.Distance(open, door.computeWorldMatrix(true).getTranslation()),
+    ).toBeLessThan(0.001);
+  } finally {
+    remote.dispose();
+  }
+});

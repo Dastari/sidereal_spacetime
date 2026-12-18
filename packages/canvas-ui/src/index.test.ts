@@ -14,7 +14,6 @@ afterEach(() => {
 
 function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
   return {
-    steeringStyle: "keyboard",
     zones: ["Bridge", "Deck 1"],
     accountKind: "oidc",
     account: { name: "Dastari", note: "Saved.", transfer: false },

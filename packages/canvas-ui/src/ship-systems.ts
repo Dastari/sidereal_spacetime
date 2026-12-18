@@ -48,7 +48,7 @@ export function createShipSystemsWindow(
       const state = read();
       if (!stack.windows.length)
         stack.open("ship-systems", {
-          x: Math.max(8, ui.width - 430),
+          x: 8,
           y: 64,
           w: 414,
           h: Math.min(670, ui.height - 90),

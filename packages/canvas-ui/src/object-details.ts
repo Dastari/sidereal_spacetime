@@ -102,7 +102,7 @@ export function createObjectDetailsUI(
   ui: CanvasUI,
   actions: ObjectDetailsActions,
 ) {
-  const stack = new WindowStack(),
+  const stack = new WindowStack(ui),
     images = new Map<string, HTMLImageElement>(),
     failedImages = new Set<string>();
   let selectedId = "",
@@ -161,7 +161,7 @@ export function createObjectDetailsUI(
         selectedId = state.placementId;
         dismissedId = "";
         stack.open("object-details", {
-          x: Math.max(18, ui.width - 346),
+          x: 8,
           y: 82,
           w: 326,
           h: 494,

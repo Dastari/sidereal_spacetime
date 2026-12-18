@@ -156,8 +156,17 @@ export function createCombatFx(
   };
 
   return {
-    sync(actions: readonly CombatActionState[]) {
+    sync(actions: readonly CombatActionState[], ownId?: string) {
       if (disposed) return;
+      // A fresh character has no action row at all until the first shot.
+      // Establish that empty baseline only for our admitted deck actor.
+      if (
+        ownId &&
+        !seen.has(ownId) &&
+        !actions.some((a) => a.characterId === ownId)
+      ) {
+        seen.set(ownId, { shot: 0n, reload: 0n, stun: 0n, detonated: false });
+      }
       for (const action of actions) {
         const entry = seen.get(action.characterId);
         if (!entry) {

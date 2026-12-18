@@ -234,6 +234,8 @@ export interface DoorUpdate {
    * they override every presentation rule above (wiki `Systems/Ship Logic`).
    */
   logic?: ReadonlyMap<string, boolean>;
+  /** Apertures with a server-confirmed active atmospheric barrier. */
+  fields?: ReadonlySet<string>;
 }
 
 type View = "deck" | "flight";
@@ -417,20 +419,33 @@ export function createPrefabDoors(
       const Z = [ay, 0, ax]; // X × (0, 1, 0)
       const cx = spec.center[0] + spec.normal[0] * offset;
       const cz = -(spec.center[1] + spec.normal[1] * offset);
+      const leafW = leafWidth(spec, height);
+      const parts = leafParts(spec, height, referenceStyle);
+      const travel = spec.exterior ? leafW * 0.95 : leafW;
       for (const side of [-1, 1]) {
-        for (const p of leafParts(spec, height, referenceStyle)) {
-          const leafW = leafWidth(spec, height);
-          // Closed: the leaves meet at the centre; open: each slides its own width into the jamb.
-          const u = side * (leafW / 2 + 0.005 + d.open * leafW * 0.95) + p.u;
+        const center = side * (leafW / 2 + 0.005 + d.open * travel);
+        for (const p of parts) {
+          let u = center + p.u;
+          let width = p.w;
+          if (!spec.exterior) {
+            // The wall pocket starts at the inner face of each jamb. Intersect
+            // each box separately so the panel, handle and lights translate at
+            // full speed until concealed, even beside glazing or a short return.
+            const left = Math.max(-leafW, u - p.w / 2);
+            const right = Math.min(leafW, u + p.w / 2);
+            width = right - left;
+            if (width <= 1e-6) continue;
+            u = (left + right) / 2;
+          }
           const x = cx + X[0] * u;
           const z = cz + X[2] * u;
           const y = DOOR_FLOOR_M + p.v;
           const list = matrices.get(p.slot) ?? [];
           matrices.set(p.slot, list);
           list.push(
-            X[0] * p.w,
-            X[1] * p.w,
-            X[2] * p.w,
+            X[0] * width,
+            X[1] * width,
+            X[2] * width,
             0,
             0,
             p.h,

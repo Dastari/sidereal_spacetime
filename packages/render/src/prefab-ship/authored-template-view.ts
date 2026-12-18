@@ -1,5 +1,9 @@
 import { routePaint } from "./orbital-route-paint";
-import { applyOrbitalPortals } from "./orbital-portals";
+import {
+  applyOrbitalPortals,
+  orbitalPortalPiece,
+  portalCrown,
+} from "./orbital-portals";
 import { orbitalPrints } from "./orbital-print";
 import { attachPrints } from "./orbital-print-art";
 import { orbitalBatchRegions } from "./orbital-batch";
@@ -72,6 +76,7 @@ export async function buildAuthoredTemplateView(
   options: {
     catalog: PrefabComponentCatalog;
     exteriorOnly?: boolean;
+    nativeAccess?: boolean;
     theme: ShipThemeId;
     standinComponents?: boolean;
     playback?: import("../orbital-motion").Playback;
@@ -79,7 +84,10 @@ export async function buildAuthoredTemplateView(
     installations?: import("./ship-view").DeckInstallations;
   },
 ) {
-  const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
+  const plan = compileAuthoredTemplatePlan(doc, {
+    catalog: options.catalog,
+    nativeAccess: options.nativeAccess,
+  });
   const review = options.localTemplate;
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
@@ -91,6 +99,13 @@ export async function buildAuthoredTemplateView(
           dressed,
           options.exteriorOnly,
           doc.edges.some((e) => e.type === "canopy"),
+          doc.authoredGameplay
+            ? undefined
+            : new Set(
+                plan.interiors[0]?.doors
+                  .filter((d) => !d.exterior)
+                  .map((d) => orbitalPortalPiece(d.type)),
+              ),
         ));
   const rake =
     equipment &&
@@ -100,9 +115,9 @@ export async function buildAuthoredTemplateView(
       ? bridgeRake(doc, !level)
       : undefined;
   if (equipment) applyOrbitalBow(doc, plan, equipment.pieces);
+  if (equipment && !review?.services && !doc.authoredGameplay)
+    applyOrbitalPortals(plan, dressed, equipment.pieces);
   if (review) {
-    if (!review.services && !doc.authoredGameplay)
-      applyOrbitalPortals(plan, dressed, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
@@ -445,6 +460,15 @@ export async function buildAuthoredTemplateView(
                     row.matrix,
                     geometry.normals,
                   ),
+                };
+              }
+              if (
+                row.object.startsWith("portal:") &&
+                materialName === "secondary"
+              ) {
+                geometry = {
+                  ...geometry,
+                  positions: portalCrown(geometry.positions),
                 };
               }
               const modifier = byObject.get(row.object);

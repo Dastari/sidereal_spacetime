@@ -1548,6 +1548,7 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])
     wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("bow."))
+    wanted.update(("access.passage", "access.seal"))
     # Reuse only the replacement props with an existing authored source frame.
     study = json.loads((root / "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json").read_text())
     props = {p["id"] for p in study.get("pieces", []) if p["id"].startswith("prop.props_")}

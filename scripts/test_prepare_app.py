@@ -200,8 +200,10 @@ class PrepareAppTests(unittest.TestCase):
             check_references(public)
             manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
             released = {manifest["surfaceSha256"]}
+            hatch = {"access.passage", "access.seal"}
+            self.assertTrue(hatch.issubset({pin["id"] for pin in manifest["pieces"]}))
             for pin in manifest["pieces"]:
-                if pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
+                if pin["id"] in hatch or pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
                     released.add(pin["sha256"])
             self.assertEqual({p.stem for p in (public / "ship-components/fleet").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))

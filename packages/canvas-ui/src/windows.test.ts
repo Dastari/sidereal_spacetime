@@ -35,3 +35,30 @@ test("moving one window cannot move its neighbor and resize clamps every titleba
     [330, 440],
   ]);
 });
+
+test("shared floating windows tile in opening order independently of focus and preserve manual placement", () => {
+  const canvas = {};
+  const player = new WindowStack(canvas);
+  const tools = new WindowStack(canvas);
+  const rect = { x: 0, y: 64, w: 420, h: 420 };
+  player.open("bag", { ...rect });
+  tools.open("diagnostics", { ...rect });
+  player.open("sheet", { ...rect });
+  player.focus("bag");
+  player.clamp(1600, 900);
+  expect(player.windows.map((w) => w.rect.x)).toEqual([876, 8]);
+  expect(tools.windows[0].rect.x).toBe(442);
+  tools.move("diagnostics", 100, 42, 1600, 900);
+  player.clamp(1600, 900);
+  expect(player.windows[0].rect.x).toBe(876);
+  tools.move("diagnostics", -100, 0, 1600, 900);
+  player.close("sheet");
+  player.open("locker", { ...rect });
+  player.clamp(1600, 900);
+  expect(tools.windows[0].rect).toMatchObject({ x: 442, y: 106 });
+  expect(player.windows.at(-1)?.rect.x).toBe(876);
+  const other = new WindowStack({});
+  other.open("isolated", { ...rect });
+  other.clamp(1600, 900);
+  expect(other.windows[0].rect.x).toBe(8);
+});

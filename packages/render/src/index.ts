@@ -161,6 +161,7 @@ import {
   createObservationCamera,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
+  flightWheelZoom,
 } from "./camera";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -244,6 +245,7 @@ export type SceneState = {
   /** Ship logic of the loaded ship (`visible_ship_logic`): actuated door states and button lights. */
   shipLogic?: {
     doors: ReadonlyMap<string, boolean>;
+    fields?: ReadonlySet<string>;
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
 };
@@ -276,6 +278,7 @@ export interface WorldOptions {
         string,
         {
           doors: ReadonlyMap<string, boolean>;
+          fields?: ReadonlySet<string>;
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >;
@@ -986,6 +989,28 @@ async function buildWorld(
     localX: 0,
     localY: PILOT_LAYOUT.station.y,
   };
+  // The server casts from the body on a 2D plane. Deriving yaw from a moving
+  // hand feeds animation back into input and can flip the body on near targets.
+  function pointerTarget() {
+    if (focusedBodyId || (!state.interior && !state.eva) || !pointerClient)
+      return;
+    combatAim.pointer(pointerClient.x, pointerClient.y);
+    const planeHeight =
+      avatar.position.y +
+      (state.eva && state.eva.phase !== "maglocked" ? 0.82 : 1.08);
+    return combatAim.aim(
+      displayed.localX,
+      displayed.localY,
+      state.combat?.range ?? 60,
+      {
+        deckHeight: planeHeight,
+        origin: Vector3.TransformCoordinates(
+          new Vector3(displayed.localX, planeHeight, -displayed.localY),
+          shipRoot.computeWorldMatrix(true),
+        ),
+      },
+    );
+  }
   const locomotion = createCrewLocomotion();
   let initialized = false;
   const reviewDeck = sessionTemplate(canvas);
@@ -1058,13 +1083,10 @@ async function buildWorld(
       return;
     }
     if (!state.interior) {
-      flightZoom = Math.max(
-        constructionFrame ? 2 : 18,
-        Math.min(
-          650,
-          flightZoom *
-            Math.exp(Math.max(-300, Math.min(300, e.deltaY)) * 0.002),
-        ),
+      flightZoom = flightWheelZoom(
+        flightZoom,
+        e.deltaY,
+        !!constructionFrame || evaCameraShown || !!state.eva,
       );
       return;
     }
@@ -1290,8 +1312,10 @@ async function buildWorld(
       avatar.rotation.y +=
         angleDelta(avatar.rotation.y, desiredYaw) *
         (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
+    const cursor =
+      state.combat?.active && !state.seated ? pointerTarget() : undefined;
     if (state.combat?.active && !state.seated)
-      avatar.rotation.y = -state.combat.angle;
+      avatar.rotation.y = -(cursor?.angle ?? state.combat.angle);
     if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
     // EVA: the accepted body heading turns the body unless it aims (then it faces the aim). The
     // server heading changes continuously at 20 Hz (rigid-body spin); ease between ticks.
@@ -1327,6 +1351,7 @@ async function buildWorld(
         eva,
         moving: walking,
         holdPose: state.combat?.presentation,
+        aimPoint: cursor?.target,
         speed: eva || stairMoving ? undefined : gait.speed,
         travelYaw:
           movementHeading === undefined
@@ -1479,6 +1504,7 @@ async function buildWorld(
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
       logic: state.shipLogic?.doors,
+      fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
@@ -2121,18 +2147,7 @@ async function buildWorld(
       return [d.dx, d.dy];
     },
     aimDirection() {
-      // On deck, or outside the hull (EVA aims in the same own-ship frame the body is drawn in).
-      return !focusedBodyId && (state.interior || !!state.eva)
-        ? combatAim.aim(
-            displayed.localX,
-            displayed.localY,
-            state.combat?.range ?? 60,
-            {
-              deckHeight: avatar.position.y,
-              origin: heldItem?.muzzle()?.position,
-            },
-          )?.angle
-        : undefined;
+      return pointerTarget()?.angle;
     },
     getDiagnostics(enabled: boolean) {
       const snapshot = diagnostics.read(enabled);
@@ -2225,7 +2240,10 @@ async function buildWorld(
           : next.selectedObject;
       objects.select(selection);
       prefabPicker?.select(selection);
-      combatFx?.sync(next.combatActions ?? []);
+      combatFx?.sync(
+        next.combatActions ?? [],
+        next.interior ? next.selfCharacterId : undefined,
+      );
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
         lastImpactSequence = impact.shotSequence;

@@ -196,7 +196,7 @@ export function createServiceWindow(
       const state = read();
       if (!stack.windows.length)
         stack.open("service", {
-          x: Math.max(8, ui.width - 480),
+          x: 8,
           y: 64,
           w: 460,
           h: Math.min(650, ui.height - 100),

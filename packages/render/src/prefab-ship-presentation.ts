@@ -6,7 +6,7 @@ import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings"
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
 import {
   createFederationFleetAccessDoors,
-  isFederationFleet,
+  usesFleetAccessDoors,
 } from "./prefab-ship/federation-fleet-access";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -166,7 +166,7 @@ export async function loadPrefabShipPresentation(
         ? await (
             await import("./prefab-ship/wayfarer-access-doors")
           ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
-        : isFederationFleet(doc)
+        : accessResolver && usesFleetAccessDoors(doc)
           ? await createFederationFleetAccessDoors(
               scene,
               view.root,

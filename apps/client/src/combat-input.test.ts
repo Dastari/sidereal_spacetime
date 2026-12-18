@@ -1,3 +1,4 @@
+import { aimIsFresh } from "@sidereal/sim/combat";
 import { expect, test, vi } from "vitest";
 import { createCombatInput, type CombatInputState } from "./combat-input";
 
@@ -103,7 +104,7 @@ test("a released tap survives an asynchronous aim heartbeat exactly once", async
   release();
   await Promise.resolve();
   await Promise.resolve();
-  expect(fire).toHaveBeenCalledExactlyOnceWith("gun", 1n);
+  expect(fire).toHaveBeenCalledExactlyOnceWith("gun", 1n, 0.5);
   const next = input.tick();
   release();
   await next;
@@ -180,4 +181,59 @@ test("deduplicates unchanged combat aim updates within deadband and resends on a
   expect(sendAim).toHaveBeenCalledTimes(3);
   expect(sendAim).toHaveBeenLastCalledWith(false, 0.55);
   input.dispose();
+});
+
+test("a stationary aim and tiny movement stay drawn across server expiry, then release once", async () => {
+  let t = 0,
+    updated = -1n;
+  const state = { active: true, allowed: true, blocked: false };
+  const sendAim = vi.fn(async (active: boolean) => {
+    if (active) updated = BigInt(t * 1000);
+  });
+  const input = createCombatInput({
+    state: () => state,
+    now: () => t,
+    aim: () => 1 + 0.001 * Math.sin(t),
+    sendAim,
+    fire: vi.fn(),
+    error: vi.fn(),
+  });
+  for (t = 0; t < 2000; t += 50) {
+    await input.tick();
+    expect(aimIsFresh(true, updated, BigInt((t + 50) * 1000))).toBe(true);
+  }
+  expect(sendAim.mock.calls.length).toBeLessThan(40);
+  state.blocked = true;
+  await input.tick();
+  await input.tick();
+  expect(sendAim.mock.calls.filter(([active]) => !active)).toHaveLength(1);
+});
+
+test("atomic fire uses the current cursor after a turn during an outstanding refresh", async () => {
+  let angle = 0.1;
+  let finish!: () => void;
+  const fire = vi.fn(async () => {});
+  const input = createCombatInput({
+    state: () => ({
+      active: true,
+      allowed: true,
+      blocked: false,
+      weapon: {
+        itemId: "held",
+        revision: 7n,
+        energy: 5,
+        shotCost: 1,
+        cooldownMs: 90,
+      },
+    }),
+    aim: () => angle,
+    sendAim: () => new Promise<void>((resolve) => (finish = resolve)),
+    fire,
+    error: vi.fn(),
+  });
+  input.trigger(true);
+  angle = -2.7;
+  finish();
+  await Promise.resolve();
+  expect(fire).toHaveBeenCalledExactlyOnceWith("held", 7n, -2.7);
 });

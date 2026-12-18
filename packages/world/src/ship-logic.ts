@@ -36,6 +36,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import { prefabEvaModel, type EvaShipModel } from "@sidereal/sim/eva";
+import { airlockFieldPowered, trackOpenHatch } from "./airlock-field";
 import { isDead } from "./combat-damage";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -243,6 +244,8 @@ function writeStates(
       )
         ctx.db.shipLogicState.key.update(row);
     } else ctx.db.shipLogicState.insert(row);
+    if (state.kind === "door" && state.open)
+      trackOpenHatch(ctx, binding, deviceId);
     const due = logicTimerOf(state);
     const timer = ctx.db.shipLogicTimer.key.find(key);
     if (!due) {
@@ -469,6 +472,12 @@ export function visibleShipLogic(ctx: ReadContext) {
       if (exterior && !exterior.has(node.id)) continue;
       const s = logicDeviceState(ctx.db, binding, node.id);
       if (!s) continue;
+      const openHatch =
+        s.kind === "door" && s.open
+          ? binding.logic.doors.find(
+              (d) => d.exterior && d.deviceId === node.id,
+            )
+          : undefined;
       out.push({
         key: stateKey(shipId, node.id),
         shipId,
@@ -493,7 +502,9 @@ export function visibleShipLogic(ctx: ReadContext) {
                 : s.phase === "vacuum"
                   ? "red"
                   : "amber"
-              : "off",
+              : openHatch && airlockFieldPowered(ctx, binding, openHatch.doorId)
+                ? "field"
+                : "off",
         open: s.kind === "door" ? s.open : false,
         endsMicros: BigInt(s.kind === "airlock-controller" ? s.endsMicros : 0),
         pressedMicros: BigInt(

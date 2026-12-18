@@ -15,6 +15,9 @@ import {
   accessDoorPlacements,
 } from "./authored-access-doors";
 import { createPrefabDoors, prefabDoorSpecs, type DoorUpdate } from "./doors";
+import { createDoorFields } from "./door-fields";
+import { usesFleetAccessDoors } from "@sidereal/sim/authored-template-plan";
+export { usesFleetAccessDoors };
 
 export const isFederationFleet = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
   Object.prototype.hasOwnProperty.call(FEDERATION_FLEET_ACCESS, doc.id);
@@ -28,14 +31,24 @@ export async function createFederationFleetAccessDoors(
   fetchBytes: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
   options: { exteriorOnly?: boolean } = {},
 ) {
-  if (!isFederationFleet(doc))
+  if (!usesFleetAccessDoors(doc))
     throw Error("Unregistered fleet access document");
-  const placements = accessDoorPlacements(prefabDoorSpecs(doc, catalog));
+  const specs = prefabDoorSpecs(doc, catalog);
+  const airlocks = new Set(specs.filter((s) => s.airlock).map((s) => s.id));
+  const placements = accessDoorPlacements(specs);
+  const inboardFinish = !options.exteriorOnly && !isFederationFleet(doc);
   const authored = await loadAuthoredAccessDoors(scene, root, placements, {
     pack: WAYFARER_ACCESS_DOORS,
     fetchBytes,
     instanceMeshes: options.exteriorOnly,
+    inboardFinish,
   });
+  const fields = createDoorFields(
+    scene,
+    root,
+    placements,
+    WAYFARER_ACCESS_DOORS,
+  );
   const ordinary = options.exteriorOnly
     ? undefined
     : createPrefabDoors(
@@ -52,6 +65,7 @@ export async function createFederationFleetAccessDoors(
   const backers: Material[] = [];
   for (const mesh of authored.meshes()) {
     if (
+      inboardFinish ||
       options.exteriorOnly ||
       mesh.metadata?.authoredAccessDoor?.part !== "frame" ||
       mesh.material?.name !== "access.navy"
@@ -75,13 +89,14 @@ export async function createFederationFleetAccessDoors(
       : null;
     for (const material of backers) material.clipPlane = plane;
   };
-  const cutawayObserver = options.exteriorOnly
+  const cutawayObserver = !backers.length
     ? null
     : scene.onBeforeRenderObservable.add(updateCutaway);
   return {
     setView(view: "deck" | "flight") {
       deck = !options.exteriorOnly && view === "deck";
-      updateCutaway();
+      authored.setInboardVisible(deck);
+      if (backers.length) updateCutaway();
       ordinary?.setView(view);
       authored.setEnabled(true);
     },
@@ -93,16 +108,17 @@ export async function createFederationFleetAccessDoors(
           : new Map([...input.logic].map(([id, open]) => [id, { open }])),
         input.dt,
       );
+      fields.update(input.fields?.size ? authored.states() : [], input.fields);
     },
+    fields: () => fields.states(),
     doors: () => [
       ...(ordinary?.doors() ?? []),
-      ...authored
-        .states()
-        .map((s) => ({ ...s, airlock: s.id === "personnel-outer" })),
+      ...authored.states().map((s) => ({ ...s, airlock: airlocks.has(s.id) })),
     ],
     meshes: () => authored.meshes(),
     dispose() {
       scene.onBeforeRenderObservable.remove(cutawayObserver);
+      fields.dispose();
       ordinary?.dispose();
       authored.dispose();
       backers.forEach((material) => material.dispose());

@@ -199,3 +199,38 @@ describe("r001 FX player", () => {
     engine.dispose();
   });
 });
+
+it.each([
+  ["beam-rifle", "beam-lance"],
+  ["rifle", "tracer"],
+])(
+  "plays the very first %s discharge from an empty own action baseline",
+  (crewItemId, effect) => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const fx = fakeFx();
+    const combat = createCombatFx(
+      scene,
+      new TransformNode("ship", scene),
+      fx as never,
+      () => undefined,
+    );
+    try {
+      combat.sync([], "mate");
+      const first = action({
+        crewItemId,
+        mode: "beam",
+        shotSequence: 1n,
+        points: [[1, 4, 0]],
+      });
+      combat.sync([first], "mate");
+      combat.sync([first], "mate");
+      expect(fx.shot).toHaveBeenCalledTimes(1);
+      expect(fx.shot.mock.calls[0][0].fx.projectile).toBe(effect);
+    } finally {
+      combat.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);
