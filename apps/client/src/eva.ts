@@ -19,6 +19,8 @@ import {
   type ShipPose,
 } from "@sidereal/sim/eva";
 import {
+  inChamber,
+  inDoorway,
   reachablePanel,
   shipLogicModel,
   type ShipLogicModel,
@@ -355,6 +357,7 @@ export function logicButtonAction(input: {
   logic: ShipLogicModel | null;
   aboard?: readonly [number, number];
   outside?: readonly [number, number];
+  rows?: readonly ShipLogicRow[];
 }): EvaAction {
   const { shipId, logic } = input;
   if (!shipId || !logic) return;
@@ -366,13 +369,112 @@ export function logicButtonAction(input: {
     input.aboard ? "interior" : "exterior",
   );
   if (!panel) return;
-  const port = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0]?.port;
+  const wire = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0];
+  const port = wire?.port;
+  const controller = input.rows?.find(
+    (r) =>
+      r.shipId === shipId &&
+      r.deviceId === wire?.device &&
+      r.kind === "airlock-controller",
+  );
+  // Button presses are ignored by the interlock during a cycle. Do not
+  // offer a no-op or invite the player to reverse a completed cycle.
+  if (
+    controller?.state === "depressurising" ||
+    controller?.state === "pressurising"
+  )
+    return;
+  if (controller && (port === "open_inner" || port === "open_outer")) {
+    const target = logic.graph.wires.get(
+      `${controller.deviceId}.${port === "open_inner" ? "inner" : "outer"}`,
+    )?.[0]?.device;
+    if (
+      input.rows?.some(
+        (row) => row.shipId === shipId && row.deviceId === target && row.open,
+      )
+    )
+      return;
+  }
+  const nextDoor =
+    port === "cycle" && controller
+      ? controller.state === "vacuum"
+        ? "Open inner door"
+        : "Open outer hatch"
+      : undefined;
   return {
     kind: "button",
     shipId,
     deviceId: panel.deviceId,
-    label: (port && BUTTON_LABELS[port]) || "Press button",
+    label: nextDoor || (port && BUTTON_LABELS[port]) || "Press button",
   };
+}
+
+/** Report the actual interlock state until the actor walks through the hatch,
+ * even when they have moved beyond reach of the panel. */
+export function airlockNotice(
+  rows: readonly ShipLogicRow[],
+  shipId: string | undefined,
+  logic: ShipLogicModel | null,
+  at: readonly [number, number] | undefined,
+) {
+  if (!shipId || !logic || !at) return;
+  for (const chamber of logic.chambers) {
+    const id = chamber.controllerId;
+    const controller = rows.find(
+      (r) =>
+        r.shipId === shipId &&
+        r.deviceId === id &&
+        r.kind === "airlock-controller",
+    );
+    if (!controller) continue;
+    const leaving = controller.state === "depressurising";
+    const cycling = leaving || controller.state === "pressurising";
+    const inside = inChamber(chamber, at);
+    const device = logic.graph.wires.get(
+      `${id}.${leaving ? "inner" : "outer"}`,
+    )?.[0]?.device;
+    if (inside && controller.state === "pressurised") {
+      const outer = logic.doors.find((d) => d.deviceId === device);
+      if (outer && inDoorway(outer, at))
+        return {
+          title: "Outer hatch closed",
+          lines: ["Use the chamber wall panel to cycle out."],
+        };
+    }
+    if (cycling && !controller.endsMicros) {
+      const door = logic.doors.find((d) => d.deviceId === device);
+      const blocking = door && inDoorway(door, at);
+      if (inside || blocking)
+        return {
+          title: leaving ? "Inner door blocked" : "Outer hatch blocked",
+          lines: [
+            blocking
+              ? "Step clear of the doorway to finish cycling."
+              : "Waiting for the doorway to clear.",
+          ],
+        };
+    } else if (inside && cycling)
+      return {
+        title: leaving ? "Depressurising" : "Pressurising",
+        lines: [
+          leaving
+            ? "The outer hatch will open automatically."
+            : "The inner door will open automatically.",
+        ],
+      };
+    else if (
+      inside &&
+      controller.state === "vacuum" &&
+      rows.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
+    )
+      return {
+        title: "Outer hatch open",
+        lines: [
+          "Walk through the hatch to exit.",
+          "Use the panel to return to the ship.",
+        ],
+      };
+  }
 }
 
 /** Door id → open, for the loaded ship's logic-actuated doors (renderer door leaves). */

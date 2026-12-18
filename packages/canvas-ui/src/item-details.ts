@@ -254,6 +254,28 @@ export function itemDetails(
   };
 }
 
+/** Wrap detail text once so height calculation and rendering share the exact lines. */
+export function wrapDetailLines(
+  ui: CanvasUI,
+  text: string,
+  width: number,
+  size: number,
+): string[] {
+  if (typeof ui.wrap === "function") return ui.wrap(text, width, size);
+  const lines: string[] = [];
+  let line = "";
+  ui.ctx.font = `500 ${size}px Barlow, sans-serif`;
+  for (const word of text.split(" ")) {
+    if (line && ui.ctx.measureText(line + word).width > width) {
+      lines.push(line);
+      line = "";
+    }
+    line += word + " ";
+  }
+  lines.push(line);
+  return lines;
+}
+
 /** Noninteractive hover card; it never steals a grid's hit targets. */
 export function drawItemTooltip(
   ui: CanvasUI,
@@ -268,25 +290,13 @@ export function drawItemTooltip(
   const data = itemDetails(d, weapon),
     color = ITEM_RARITY_PALETTES[data.rarity],
     w = Math.min(360, ui.width - 20);
-  const wrappedHeight = (text: string, width: number, size: number) => {
-    ui.ctx.font = `500 ${size}px Barlow, sans-serif`;
-    let line = "",
-      lines = 1;
-    for (const word of text.split(" ")) {
-      if (line && ui.ctx.measureText(line + word).width > width) {
-        lines++;
-        line = "";
-      }
-      line += word + " ";
-    }
-    return lines * (size + 6);
-  };
   const title = d.name.toUpperCase(),
     titleWidth = w - 128;
-  const titleHeight = wrappedHeight(title, titleWidth, 17);
+  const titleLines = wrapDetailLines(ui, title, titleWidth, 17);
+  const titleHeight = titleLines.length * (17 + 6);
   const descriptionY = Math.max(138, 18 + titleHeight + 43);
-  const statsY =
-    descriptionY + wrappedHeight(data.description, w - 32, 13) + 16;
+  const descriptionLines = wrapDetailLines(ui, data.description, w - 32, 13);
+  const statsY = descriptionY + descriptionLines.length * (13 + 6) + 16;
   const h = statsY + data.stats.length * 27 + 74;
   const zoom = Math.min(1, (ui.height - 16) / h);
   const right = anchor.x + anchor.w + 12;
@@ -309,12 +319,9 @@ export function drawItemTooltip(
   const image = { x: r.x + 14, y: r.y + 14, w: 94, h: 110 };
   drawItemFrame(ui, image, { rarity: data.rarity });
   icon(ui, d, { x: image.x + 5, y: image.y + 5, w: 84, h: 100 });
-  ui.paragraph(
-    title,
-    { x: r.x + 118, y: r.y + 18, w: titleWidth, h: 66 },
-    17,
-    color.edge,
-  );
+  titleLines.forEach((line, i) => {
+    ui.text(line, r.x + 118, r.y + 18 + i * (17 + 6), 17, color.edge);
+  });
   const categoryY = r.y + 18 + titleHeight + 2;
   ui.text(
     data.label.toUpperCase(),
@@ -342,12 +349,15 @@ export function drawItemTooltip(
     color.bright,
     badge.w - 12,
   );
-  ui.paragraph(
-    data.description,
-    { x: r.x + 16, y: r.y + descriptionY, w: w - 32, h: 70 },
-    13,
-    palette.muted,
-  );
+  descriptionLines.forEach((line, i) => {
+    ui.text(
+      line,
+      r.x + 16,
+      r.y + descriptionY + i * (13 + 6),
+      13,
+      palette.muted,
+    );
+  });
   const top = r.y + statsY;
   data.stats.forEach((stat, i) => {
     const y = top + i * 27;

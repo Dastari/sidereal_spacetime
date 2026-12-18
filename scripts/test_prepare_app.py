@@ -201,7 +201,7 @@ class PrepareAppTests(unittest.TestCase):
             manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
             released = {manifest["surfaceSha256"]}
             for pin in manifest["pieces"]:
-                if pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_")):
+                if pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
                     released.add(pin["sha256"])
             self.assertEqual({p.stem for p in (public / "ship-components/fleet").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))

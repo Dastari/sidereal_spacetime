@@ -11,6 +11,7 @@ export type VoxelCrewMotion = {
   moving: boolean;
   seated: boolean;
   combat?: boolean;
+  holdPose?: "hip" | "aim" | "scoped";
   /** Ship-plane travel heading minus facing, derived from presentation positions. */
   travelYaw?: number;
   sprinting?: boolean;
@@ -165,7 +166,7 @@ export function voxelCrewSpeedRatio(
   const multiplier = Number.isFinite(motion.speed) ? motion.speed! : 1;
   const scale = clip.startsWith("crouch") || clip === "carry_walk" ? 0.6 : 1;
   // playback ratio = ground speed / authored stride speed, so the stance foot stays planted
-  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3 : 2;
+  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3.6 : 2;
   return clamp(((gameplay * scale) / nominal) * multiplier, 0.5, limit);
 }
 
@@ -253,5 +254,12 @@ export function voxelCrewBlendDuration(previous: string, next: string) {
   if (/sit|death|knocked|revive/.test(previous + next)) return 0.3;
   if (/shoot/.test(next)) return 0.04;
   if (/aim|armed|pistol/.test(previous + next)) return 0.16;
+  // Land while the last contact is still planted. A change of direction
+  // should retire the previous stride before the next foot swings through.
+  if (/walk|run|strafe/.test(previous + next)) {
+    if (/idle/.test(next)) return 0.13;
+    if (/strafe|_back/.test(previous + next)) return 0.12;
+    return 0.17;
+  }
   return 0.2;
 }

@@ -190,6 +190,29 @@ describe("door leaves", () => {
         },
       });
     expect(doors.doors().find((d) => d.id === "airlock")!.open).toBe(1);
+    // A replicated interlock always wins over proximity and old cycle timing.
+    for (const [inner, outer] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ]) {
+      for (let i = 0; i < 20; i++)
+        doors.update({
+          nowMs: now,
+          dt: 0.1,
+          actors: [{ x: 1.5, y: 0 }],
+          logic: new Map([
+            ["d-hold", inner],
+            ["airlock", outer],
+          ]),
+        });
+      expect(doors.doors().find((d) => d.id === "d-hold")!.open).toBe(
+        Number(inner),
+      );
+      expect(doors.doors().find((d) => d.id === "airlock")!.open).toBe(
+        Number(outer),
+      );
+    }
     doors.setView("flight");
     expect(count()).toBe(6); // airlock: 2 leaves x (body, window, kick rail)
     doors.dispose();

@@ -321,10 +321,13 @@ import * as cargoContainers from "./cargo-containers";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
+  stationConveyorBinding,
+  stationConveyorParcelItem,
   stationConveyorLaneProjection,
   stationConveyorParcelProjection,
 } from "./station-conveyor-tables";
 import * as stationConveyor from "./station-conveyor";
+import { SHIP_OPERATOR } from "./ship-operator";
 import {
   stationInstance,
   stationRoomPolicy,
@@ -338,6 +341,13 @@ import {
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
+import {
+  transitGateStructure,
+  transitGateState,
+  transitGateReceipt,
+  visibleTransitGateProjection,
+} from "./transit-gate-tables";
+import * as transitGate from "./transit-gate";
 import {
   prefabCompartmentAtmosphere,
   compartmentVentReceipt,
@@ -593,6 +603,8 @@ const db = schema({
   salvageExpiryCursor,
   stationConveyorLane,
   stationConveyorReceipt,
+  stationConveyorBinding,
+  stationConveyorParcelItem,
   constructionReviewOrigin,
   constructionAirlock: nativeAirlock.constructionAirlock,
   shipFurnishingState,
@@ -631,6 +643,9 @@ const db = schema({
   stationContainerPolicy,
   stationCommerceReceipt,
   characterWallet,
+  transitGateStructure,
+  transitGateState,
+  transitGateReceipt,
 });
 export default db;
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -642,6 +657,20 @@ const alive =
     combatDamage.requireAlive(ctx);
     action(ctx, args);
   };
+/** Wrap an action callable either by the deployment operator or a live standing game character. */
+const operatorOrGameAction = <A>(
+  action: Parameters<typeof auth.gameAction<A>>[0],
+  requireStanding = false,
+) => {
+  const gated = auth.gameAction(alive(action), requireStanding);
+  return (ctx: Parameters<typeof gated>[0], args: A) => {
+    if (ctx.sender.toHexString() === SHIP_OPERATOR) {
+      action(ctx, args);
+      return;
+    }
+    gated(ctx, args);
+  };
+};
 export const ownAppearance = db.view(
   { name: "own_appearance", public: true },
   t.array(appearance.appearanceProjection),
@@ -1053,6 +1082,7 @@ export const stepWorld = db.reducer(
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     shipPower.stepShipPower(ctx);
+    stationConveyor.stepStationConveyorLanesTick(ctx);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     stepSharedWorld(ctx, undefined, {
@@ -1102,14 +1132,17 @@ export const stepWorld = db.reducer(
         return (
           !!actor &&
           !combatDamage.isDead(ctx, characterId) &&
+          !transitGate.isShipLockedInTransit(ctx.db, actor.shipId) &&
           (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
             canConsumeConstructionPilot(ctx, characterId))
         );
       },
     });
-    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then EVA:
-    // ride-along, jetpack flight, hull contact, tethers and doorway hand-offs (eva.ts).
+    // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then
+    // modular transit gates (#248), then EVA: ride-along, jetpack flight, hull contact, tethers
+    // and doorway hand-offs (eva.ts).
     evaDocking.stepDockedShips(ctx);
+    transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -1426,6 +1459,16 @@ export const setCombatAim = db.reducer(
 export const fireWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(combat.fire, true),
+);
+/** Additive (#258): atomically update aim and fire the equipped weapon in one transaction. */
+export const fireWeaponWithAim = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+    aimAngle: t.f64(),
+  },
+  auth.gameAction(combat.fireWithAim, true),
 );
 /** Additive (items batch A, 2026-09-29): manual reload of the equipped weapon. */
 export const reloadWeapon = db.reducer(
@@ -2725,7 +2768,29 @@ export const installStationConveyorLane = db.reducer(
     accessY: t.f64(),
     accessZ: t.f64(),
   },
-  auth.gameAction(alive(stationConveyor.installStationConveyorLane), true),
+  operatorOrGameAction(stationConveyor.installStationConveyorLane, true),
+);
+export const bindStationConveyorContainers = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    sourceContainerId: t.string(),
+    destinationContainerId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  operatorOrGameAction(stationConveyor.bindStationConveyorContainers, true),
+);
+export const enqueueInventoryConveyorParcel = db.reducer(
+  {
+    operationId: t.string(),
+    laneKey: t.string(),
+    sourceContainerId: t.string(),
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    expectedContainerRevision: t.u64(),
+    expectedItemRevision: t.u64(),
+  },
+  auth.gameAction(alive(stationConveyor.enqueueInventoryConveyorParcel), true),
 );
 export const enqueueStationConveyorParcel = db.reducer(
   {
@@ -2735,7 +2800,7 @@ export const enqueueStationConveyorParcel = db.reducer(
     definitionId: t.string(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.enqueueStationConveyorParcel), true),
+  stationConveyor.enqueueStationConveyorParcel,
 );
 export const setStationConveyorControl = db.reducer(
   {
@@ -2750,7 +2815,7 @@ export const setStationConveyorControl = db.reducer(
     segmentsJson: t.string(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.setStationConveyorControl), true),
+  operatorOrGameAction(stationConveyor.setStationConveyorControl, true),
 );
 export const stepStationConveyorTick = db.reducer(
   {
@@ -2759,7 +2824,7 @@ export const stepStationConveyorTick = db.reducer(
     dtS: t.f64(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(alive(stationConveyor.stepStationConveyorTick), true),
+  stationConveyor.stepStationConveyorTick,
 );
 export const unloadStationConveyorParcel = db.reducer(
   {
@@ -2894,4 +2959,58 @@ export const restockStationContainer = db.reducer(
     expectedContainerRevision: t.u64(),
   },
   stationHosting.restockStationContainer,
+);
+
+export const visibleTransitGates = db.view(
+  { name: "visible_transit_gates", public: true },
+  t.array(visibleTransitGateProjection),
+  auth.gameView(transitGate.visibleTransitGates),
+);
+export const registerTransitGate = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    systemId: t.string(),
+    name: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+    specJson: t.string(),
+    destinationSystemId: t.string(),
+    destinationGateId: t.string(),
+    destinationX: t.f64(),
+    destinationY: t.f64(),
+    destinationHeading: t.f64(),
+    powerAvailableMW: t.f64(),
+    powered: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  transitGate.registerTransitGate,
+);
+export const setTransitGateService = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    action: t.string(),
+    powerAvailableMW: t.f64(),
+    faultCode: t.string(),
+    lifecycle: t.string(),
+    expectedRevision: t.u64(),
+  },
+  transitGate.setTransitGateService,
+);
+export const requestShipTransit = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+    shipId: t.string(),
+  },
+  auth.gameAction(alive(transitGate.requestShipTransit), true),
+);
+export const cancelShipTransit = db.reducer(
+  {
+    operationId: t.string(),
+    gateId: t.string(),
+  },
+  operatorOrGameAction(transitGate.cancelShipTransit, true),
 );

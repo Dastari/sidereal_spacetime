@@ -8,8 +8,11 @@ export type Motion = {
 };
 export type Intent = { throttle: number; turn: number };
 export const DT = 1 / 60;
-export const WALK_SPEED_MPS = 2.5;
-export const SPRINT_SPEED_MPS = 4.5;
+export const WALK_SPEED_MPS = 3.2;
+export const SPRINT_SPEED_MPS = 5.6;
+// Footwear and drift retain their independent zero-gravity movement limits.
+export const MAGLOCK_DECK_SPEED_MPS = 1.625;
+export const FLOAT_DECK_SPEED_MPS = 0.625;
 export function walk(
   x: number,
   y: number,

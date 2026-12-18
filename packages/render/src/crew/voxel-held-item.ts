@@ -123,8 +123,11 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   if (!h || !(joint instanceof TransformNode) || !socket || !bone) return;
   const rest = bone.getAbsoluteInverseBindMatrix().clone().invert();
   const inverse = rest.clone().invert();
-  const z = Vector3.FromArray(h.itemForward).normalize().scale(-1);
-  const up = Vector3.FromArray(h.itemUp);
+  // The socket catalogue stores Blender rest vectors (+Z up), but inverse
+  // binds are glTF (+Y up). Apply the conversion before entering bone space.
+  const gltf = ([x, y, z]: number[]) => new Vector3(x, z, -y);
+  const z = gltf(h.itemForward).normalize().scale(-1);
+  const up = gltf(h.itemUp);
   const y = up.subtract(z.scale(Vector3.Dot(up, z))).normalize();
   const x = Vector3.Cross(y, z).normalize();
   const frame = Matrix.FromValues(
@@ -150,7 +153,7 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   return {
     parent: joint,
     position: socket.position.add(
-      Vector3.TransformNormal(Vector3.FromArray(h.offsetM), inverse),
+      Vector3.TransformNormal(gltf(h.offsetM), inverse),
     ),
     rotation: Quaternion.Inverse(restRotation).multiply(
       Quaternion.FromRotationMatrix(frame),
@@ -406,11 +409,7 @@ export function createVoxelHeldItem(
   function updateSupport() {
     // The study rig applies its own animated contact windows after clip evaluation.
     if (crew.study) {
-      held?.visual.setSightDeployed(
-        crew.activeClips.some(
-          (clip) => CREW_STUDY.clips[clip.split(":")[0]]?.sight === "deployed",
-        ),
-      );
+      held?.visual.setSightDeployed(crew.raisedSight);
       crew.setSupportTarget(
         held?.phase === "held" ? held.visual.supportTarget : null,
       );

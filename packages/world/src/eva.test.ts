@@ -74,7 +74,7 @@ import {
   visibleEvaBodies,
 } from "./eva";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
-import { WALK_SPEED_MPS, SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { SPRINT_SPEED_MPS } from "@sidereal/sim";
 import { fire, setAim } from "./combat";
 import { stepActor } from "./construction-instances";
 import {
@@ -1757,7 +1757,7 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       maglockActive: true,
     });
 
-    // Zero-g with active maglock boots: sprint disabled, speed = WALK_SPEED_MPS * 0.65.
+    // Zero-g with active maglock boots: sprint disabled, speed = 1.625.
     place("cap", [0, 0]);
     stepActor(
       ctx,
@@ -1767,9 +1767,9 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
     );
     const magStep = ctx.db.character.id.find("cap");
     expect(magStep.sprinting).toBe(false);
-    expect(magStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.65 * 0.05, 9);
+    expect(magStep.localX).toBeCloseTo(1.625 * 0.05, 9);
 
-    // Toggle maglock OFF: maglockActive becomes false and speed drops to WALK_SPEED_MPS * 0.25.
+    // Toggle maglock OFF: maglockActive becomes false and speed drops to 0.625.
     toggleMaglock(ctx);
     expect(ownEvaSuit(ctx)[0]).toMatchObject({
       maglockRequested: false,
@@ -1785,7 +1785,7 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
     );
     const floatStep = ctx.db.character.id.find("cap");
     expect(floatStep.sprinting).toBe(false);
-    expect(floatStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.25 * 0.05, 9);
+    expect(floatStep.localX).toBeCloseTo(0.625 * 0.05, 9);
 
     // Restore gravity ON: normal sprint works again.
     setShipGravity(ctx, {

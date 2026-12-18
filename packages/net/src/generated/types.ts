@@ -2949,6 +2949,18 @@ export const StationContainerPolicyStatus = __t.object("StationContainerPolicySt
 });
 export type StationContainerPolicyStatus = __Infer<typeof StationContainerPolicyStatus>;
 
+export const StationConveyorBinding = __t.object("StationConveyorBinding", {
+  laneKey: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
+  transitContainerId: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationConveyorBinding = __Infer<typeof StationConveyorBinding>;
+
 export const StationConveyorLane = __t.object("StationConveyorLane", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -3002,8 +3014,25 @@ export const StationConveyorLaneStatus = __t.object("StationConveyorLaneStatus",
   parcelCount: __t.u32(),
   queueCount: __t.u32(),
   revision: __t.u64(),
+  effectiveSpeedMps: __t.f64(),
+  lastTickMicros: __t.u64(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
 });
 export type StationConveyorLaneStatus = __Infer<typeof StationConveyorLaneStatus>;
+
+export const StationConveyorParcelItem = __t.object("StationConveyorParcelItem", {
+  id: __t.string(),
+  laneKey: __t.string(),
+  instanceId: __t.string(),
+  parcelId: __t.string(),
+  itemId: __t.string(),
+  sourceContainerId: __t.string(),
+  destinationContainerId: __t.string(),
+  ownerCharacterId: __t.string(),
+  enqueuedMicros: __t.u64(),
+});
+export type StationConveyorParcelItem = __Infer<typeof StationConveyorParcelItem>;
 
 export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStatus", {
   id: __t.string(),
@@ -3016,6 +3045,9 @@ export const StationConveyorParcelStatus = __t.object("StationConveyorParcelStat
   queued: __t.bool(),
   queueIndex: __t.i32(),
   revision: __t.u64(),
+  itemId: __t.string(),
+  lastTickMicros: __t.u64(),
+  effectiveSpeedMps: __t.f64(),
 });
 export type StationConveyorParcelStatus = __Infer<typeof StationConveyorParcelStatus>;
 
@@ -3189,6 +3221,93 @@ export const TractorBeamReceipt = __t.object("TractorBeamReceipt", {
   revision: __t.u64(),
 });
 export type TractorBeamReceipt = __Infer<typeof TractorBeamReceipt>;
+
+export const TransitGateReceipt = __t.object("TransitGateReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  gateId: __t.string(),
+  sequenceId: __t.u64(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type TransitGateReceipt = __Infer<typeof TransitGateReceipt>;
+
+export const TransitGateState = __t.object("TransitGateState", {
+  gateId: __t.string(),
+  systemId: __t.string(),
+  kind: __t.string(),
+  phase: __t.string(),
+  phaseStartedAtMicros: __t.u64(),
+  phaseDurationMicros: __t.u64(),
+  sequenceId: __t.u64(),
+  activeShipId: __t.string(),
+  activePilotCharacterId: __t.string(),
+  originSystemId: __t.string(),
+  destinationSystemId: __t.string(),
+  destinationGateId: __t.string(),
+  energyChargedMj: __t.f64(),
+  energyRequiredMj: __t.f64(),
+  powerAvailableMw: __t.f64(),
+  reasonCode: __t.string(),
+  lastSteppedMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type TransitGateState = __Infer<typeof TransitGateState>;
+
+export const TransitGateStatus = __t.object("TransitGateStatus", {
+  gateId: __t.string(),
+  systemId: __t.string(),
+  kind: __t.string(),
+  name: __t.string(),
+  factionPaletteId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  apertureRadiusM: __t.f64(),
+  corridorLengthM: __t.f64(),
+  sectorCount: __t.u32(),
+  towerCount: __t.u32(),
+  railSegmentCount: __t.u32(),
+  destinationSystemId: __t.string(),
+  destinationGateId: __t.string(),
+  phase: __t.string(),
+  phaseStartedAtMicros: __t.u64(),
+  phaseDurationMicros: __t.u64(),
+  sequenceId: __t.u64(),
+  activeShipId: __t.string(),
+  energyChargedMj: __t.f64(),
+  energyRequiredMj: __t.f64(),
+  powerAvailableMw: __t.f64(),
+  reasonCode: __t.string(),
+  revision: __t.u64(),
+});
+export type TransitGateStatus = __Infer<typeof TransitGateStatus>;
+
+export const TransitGateStructure = __t.object("TransitGateStructure", {
+  gateId: __t.string(),
+  systemId: __t.string(),
+  kind: __t.string(),
+  name: __t.string(),
+  factionPaletteId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  specJson: __t.string(),
+  destinationSystemId: __t.string(),
+  destinationGateId: __t.string(),
+  destinationX: __t.f64(),
+  destinationY: __t.f64(),
+  destinationHeading: __t.f64(),
+  powerAvailableMw: __t.f64(),
+  powered: __t.bool(),
+  faultCode: __t.string(),
+  lifecycle: __t.string(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type TransitGateStructure = __Infer<typeof TransitGateStructure>;
 
 export const VisibleActuatorExhaust = __t.object("VisibleActuatorExhaust", {});
 export type VisibleActuatorExhaust = __Infer<typeof VisibleActuatorExhaust>;
@@ -3423,6 +3542,9 @@ export type VisibleTractorBeamLinkStatus = __Infer<typeof VisibleTractorBeamLink
 
 export const VisibleTractorBeamLinks = __t.object("VisibleTractorBeamLinks", {});
 export type VisibleTractorBeamLinks = __Infer<typeof VisibleTractorBeamLinks>;
+
+export const VisibleTransitGates = __t.object("VisibleTransitGates", {});
+export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
 
 export const WayfarerLiquidReceipt = __t.object("WayfarerLiquidReceipt", {
   id: __t.string(),

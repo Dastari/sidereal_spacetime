@@ -1,4 +1,9 @@
-import type { StationAssembly } from "@sidereal/content/station-assembly";
+import "@babylonjs/core/Culling/ray";
+import { stationTerminalAt } from "@sidereal/content/station-assembly";
+import type {
+  StationAssembly,
+  StationTerminal,
+} from "@sidereal/content/station-assembly";
 import { createStationAssembly } from "./station-assembly";
 import {
   terminalAudio,
@@ -19,7 +24,7 @@ import { stationDeck, stationDeckLights, deckUV } from "./station-deck";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -217,14 +222,57 @@ function signs(scene: Scene, plan: StationLayout, upper: boolean) {
       base = positions.length / 3;
     const cx = u * 512,
       cy = v * 128;
-    ctx.fillStyle = "#061027";
+    // Functional colours remain recognisable across faction repaints.
+    const transport = /^(ARRIVALS|GATE|TRANSIT|TICKETS|FREIGHT)/.test(label);
+    const diner = plan.boutiques.some(
+      (b) => b.kind === "diner" && b.label === label,
+    );
+    const tint =
+      transport ||
+      /CUSTOMS|SECURITY|DISPATCH|BONDED|HAULAGE|MANIFEST/.test(label)
+        ? "#ffc04d"
+        : /MEDICAL|INFIRMARY|GARDENS|BIO LAB/.test(label)
+          ? "#5ce5b1"
+          : diner || /BAR|CAFÉ|MESS/.test(label)
+            ? "#ff8650"
+            : /SUITES|GALLERY|OBSERVATORY/.test(label)
+              ? "#c699ff"
+              : "#58cdff";
+    const panel = ctx.createLinearGradient(cx, cy, cx, cy + 128);
+    panel.addColorStop(0, "#263549");
+    panel.addColorStop(0.55, "#0c172d");
+    panel.addColorStop(1, "#040915");
+    ctx.fillStyle = panel;
     ctx.fillRect(cx, cy, 512, 128);
-    ctx.fillStyle = "#46deff";
-    ctx.fillRect(cx + 8, cy + 8, 496, 5);
-    ctx.font = "bold 55px sans-serif";
+    ctx.fillStyle = tint;
+    ctx.fillRect(cx + 10, cy + 9, 492, 4);
+    ctx.fillRect(cx + 10, cy + 115, 492, 3);
+    for (const u of [12, 493]) ctx.fillRect(cx + u, cy + 31, 7, 66);
+    if (transport) {
+      ctx.beginPath();
+      ctx.moveTo(cx + 62, cy + 33);
+      for (const [u, v] of [
+        [90, 61],
+        [80, 71],
+        [69, 60],
+        [69, 93],
+        [55, 93],
+        [55, 60],
+        [44, 71],
+        [34, 61],
+      ])
+        ctx.lineTo(cx + u, cy + v);
+      ctx.fill();
+    }
+    ctx.font = diner ? "italic bold 57px sans-serif" : "bold 55px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#f1fcff";
-    ctx.fillText(label, cx + 256, cy + 87, 470);
+    ctx.fillStyle = transport || diner ? tint : "#f1fcff";
+    ctx.fillText(
+      label,
+      cx + (transport ? 290 : 256),
+      cy + 84,
+      transport ? 367 : 445,
+    );
     for (const [i, j] of [
       [0, 0],
       [1, 0],
@@ -692,6 +740,10 @@ export async function stationPreview(
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const lightLevel = (fraction: number) => {
       mirror.resetRefreshCounter();
+      for (const { mesh } of [lowerSigns, upperSigns]) {
+        const material = mesh.material as StandardMaterial;
+        material.emissiveTexture!.level = fraction === 1 ? 1 : 0.07;
+      }
       for (const light of pools) light.intensity = fraction < 1 ? 0 : 4 * level;
       sky.intensity = level * 0.86 * fraction;
       sun.intensity = level * 1.08 * fraction;
@@ -780,7 +832,10 @@ export async function stationPreview(
               0.52,
             );
           }
-          if (mat.bumpTexture) mat.roughness = gloss;
+          if (mat.name === "deck") {
+            mat.metallic = 0.48;
+            mat.roughness = Math.min(0.79, gloss * 0.78);
+          } else if (mat.bumpTexture) mat.roughness = gloss;
         }
       },
       focus(
@@ -939,6 +994,8 @@ export function stationOrbitPreview(
   canvas: HTMLCanvasElement,
   assembly: StationAssembly,
   maps?: Uint8Array,
+  cutaway = false,
+  select?: (terminal: StationTerminal) => void,
 ) {
   const engine = new Engine(canvas, true, {
     stencil: true,
@@ -948,7 +1005,13 @@ export function stationOrbitPreview(
   try {
     scene.useRightHandedSystem = true;
     scene.clearColor = new Color4(0.002, 0.004, 0.016, 1);
-    const model = createStationAssembly(scene, assembly, undefined, maps);
+    const model = createStationAssembly(
+      scene,
+      assembly,
+      undefined,
+      maps,
+      cutaway,
+    );
     const camera = new ArcRotateCamera(
       "station-orbit",
       Math.PI / 2,
@@ -957,12 +1020,13 @@ export function stationOrbitPreview(
       model.center.clone(),
       scene,
     );
-    camera.minZ = 0.1;
-    camera.maxZ = 3000;
+    camera.minZ = 0.5;
+    camera.maxZ = Math.max(3000, model.radius * 24);
     camera.lowerRadiusLimit = 6;
-    camera.upperRadiusLimit = 1200;
+    camera.upperRadiusLimit = camera.maxZ * 0.75;
+    camera.panningSensibility = 1000 / assembly.scale;
     camera.lowerBetaLimit = 0.001;
-    camera.upperBetaLimit = Math.PI - 0.01;
+    camera.upperBetaLimit = cutaway ? 1.47 : Math.PI - 0.01;
     camera.wheelDeltaPercentage = 0.085;
     camera.attachControl(canvas, true);
     const sky = new HemisphericLight("sky", Vector3.Up(), scene);
@@ -989,8 +1053,21 @@ export function stationOrbitPreview(
       elapsed = 0,
       overhead = true;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    function frame(top: boolean) {
+    let selection: StationTerminal | undefined;
+    function frame(top: boolean, terminal?: StationTerminal) {
       overhead = top;
+      selection = terminal;
+      if (terminal && cutaway) {
+        camera.setTarget(new Vector3(terminal.x, 3, -terminal.y));
+        camera.alpha = Math.PI / 2 - terminal.angle;
+        camera.beta = 0.68;
+        camera.radius =
+          Math.max(
+            terminal.width / engine.getAspectRatio(camera),
+            terminal.depth,
+          ) * 2.25;
+        return;
+      }
       const { minX, minY, maxX, maxY } = assembly.bounds;
       const ratio = engine.getAspectRatio(camera);
       camera.setTarget(model.center.clone());
@@ -1003,13 +1080,37 @@ export function stationOrbitPreview(
     }
     const observer = new ResizeObserver(() => {
       engine.resize();
-      frame(overhead);
+      frame(overhead, selection);
     });
     observer.observe(canvas);
+    // Avoid pick meshes or per-frame intersection tests for the whole installation.
+    const pick = () => {
+      if (!select) return;
+      const { origin, direction } = scene.createPickingRay(
+        scene.pointerX,
+        scene.pointerY,
+        Matrix.Identity(),
+        camera,
+      );
+      if (direction.y >= -0.0001) return;
+      const distance = (3 - origin.y) / direction.y;
+      if (distance < 0) return;
+      const terminal = stationTerminalAt(
+        assembly,
+        origin.x + distance * direction.x,
+        -origin.z - distance * direction.z,
+      );
+      if (terminal) select(terminal);
+    };
+    if (cutaway) canvas.addEventListener("dblclick", pick);
     const meshes = model.root.getChildMeshes();
     engine.runRenderLoop(() => {
       if (!reduce.matches)
         elapsed += Math.min(0.1, engine.getDeltaTime() / 1000);
+      // Millimetre-level trim at terminal scale and kilometre-wide overviews
+      // share one camera. Move the near plane out with distance to keep the
+      // projected floor markings separated in the depth buffer.
+      if (cutaway) camera.minZ = Math.max(0.5, camera.radius / 175);
       model.tick(elapsed, powered);
       scene.render();
     });
@@ -1029,6 +1130,7 @@ export function stationOrbitPreview(
         model.paint(finish);
       },
       dispose() {
+        canvas.removeEventListener("dblclick", pick);
         observer.disconnect();
         engine.stopRenderLoop();
         model.dispose();

@@ -2,6 +2,7 @@ import {
   stationAssembly,
   stationAssemblyFamilies,
   stationAssemblyOutline,
+  stationTerminalLayout,
   type StationAssemblyFamily,
   type StationAssembly,
 } from "@sidereal/content/station-assembly";
@@ -51,13 +52,17 @@ function Diagram({
   annotate?: boolean;
 }) {
   const { minX, minY, maxX, maxY } = layout.bounds;
+  const pad = 6 * layout.scale;
   return (
     <svg
       aria-hidden="true"
       className={annotate ? "station-route" : "station-silhouette"}
-      viewBox={[minX - 6, -maxY - 6, maxX - minX + 12, maxY - minY + 12].join(
-        " ",
-      )}
+      viewBox={[
+        minX - pad,
+        -maxY - pad,
+        maxX - minX + 2 * pad,
+        maxY - minY + 2 * pad,
+      ].join(" ")}
     >
       {layout.modules.map((m) => (
         <g key={m.id}>
@@ -70,7 +75,7 @@ function Diagram({
             }
             fillOpacity={annotate ? 0.28 : 1}
             stroke="currentColor"
-            strokeWidth={annotate ? 0.32 : 0.5}
+            strokeWidth={layout.scale * (annotate ? 0.32 : 0.5)}
           />
           {annotate &&
             m.ports.map((p) => (
@@ -78,7 +83,7 @@ function Diagram({
                 key={p.peerId}
                 cx={p.x}
                 cy={-p.y}
-                r={0.85}
+                r={0.85 * layout.scale}
                 fill={
                   m.walkable &&
                   layout.modules.some((n) => n.id === p.peerId && n.walkable)
@@ -92,7 +97,7 @@ function Diagram({
               x={m.x}
               y={-m.y}
               fill="white"
-              fontSize={2.45}
+              fontSize={2.45 * layout.scale}
               fontWeight="600"
               dominantBaseline="central"
               textAnchor="middle"
@@ -137,12 +142,19 @@ export default function StationStudio({
   const [program, setProgram] = useState<StationProgram>("gateway");
   const [seed, setSeed] = useState(713);
   const [family, setFamily] = useState<StationAssemblyFamily>("spine");
-  const [angle, setAngle] = useState<"Top" | "Orbit" | "Connections">("Top");
+  const [angle, setAngle] = useState<
+    "Top" | "Orbit" | "Cutaway" | "Connections"
+  >("Top");
+  const [scale, setScale] = useState<12 | 16>(12);
+  const [terminalId, setTerminalId] = useState("T01");
+  const [linked, setLinked] = useState(whole);
+  const [zoom, setZoom] = useState(false);
+  const cutaway = angle === "Cutaway";
   const [powered, setPowered] = useState(true);
   const orbit = useRef<ReturnType<typeof stationOrbitPreview> | null>(null);
   const layouts = useMemo(
-    () => stationAssemblyFamilies.map((f) => stationAssembly(f, seed)),
-    [seed],
+    () => stationAssemblyFamilies.map((f) => stationAssembly(f, seed, scale)),
+    [seed, scale],
   );
   const layout = layouts.find((l) => l.family === family)!;
   const b = layout.bounds;
@@ -151,13 +163,32 @@ export default function StationStudio({
   const [view, setView] = useState<StationCamera>("Concourse");
   const [room, setRoom] = useState("operations");
   const [stage, setStage] = useState<Preview>();
-  const [mode, setMode] = useState<TerminalMode>("normal");
+  const [terminalMode, setMode] = useState<TerminalMode>("normal");
+  const stationOutage = linked && !powered;
+  const mode = stationOutage ? "outage" : terminalMode;
   const [boarding, setBoarding] = useState(true);
   const [audible, setAudible] = useState(false);
   const [report, setReport] = useState("");
   const [error, setError] = useState("");
   const [stats, setStats] = useState<{ batches: number; triangles: number }>();
-  const plan = useMemo(() => stationLayout(program, seed), [program, seed]);
+  const terminal =
+    layout.terminals.find((t) => t.id === terminalId) ?? layout.terminals[0];
+  const plan = useMemo(
+    () =>
+      linked ? stationTerminalLayout(terminal) : stationLayout(program, seed),
+    [linked, terminal, program, seed],
+  );
+  const activePlan = whole ? undefined : plan;
+  function openTerminal() {
+    setRack(undefined);
+    setLinked(true);
+    setView("Concourse");
+    setWhole(false);
+  }
+  function zoomIn() {
+    setAngle("Cutaway");
+    setZoom(true);
+  }
   const space = useMemo(() => stationSpace(plan), [plan]);
   useEffect(() => {
     if (!rack || !stage) return;
@@ -192,6 +223,12 @@ export default function StationStudio({
           canvas.current!,
           layout,
           kit?.maps ?? exteriorMaps,
+          cutaway,
+          (target) => {
+            setTerminalId(target.id);
+            setLinked(true);
+            setZoom(true);
+          },
         );
         orbit.current = stage;
         setStats(stage.stats);
@@ -204,9 +241,15 @@ export default function StationStudio({
       }
       return;
     }
-    if (!kit) return;
+    if (!kit || !activePlan) return;
     const stop = new AbortController();
-    void stationPreview(canvas.current!, kit, plan, stop.signal, setReport)
+    void stationPreview(
+      canvas.current!,
+      kit,
+      activePlan,
+      stop.signal,
+      setReport,
+    )
       .then((s) => {
         if (!stop.signal.aborted) setStage(s);
       })
@@ -214,13 +257,16 @@ export default function StationStudio({
         if (!stop.signal.aborted) setError(String(e));
       });
     return () => stop.abort();
-  }, [kit, plan, whole, layout, exteriorMaps]);
+  }, [kit, activePlan, whole, layout, exteriorMaps, cutaway]);
   useEffect(() => {
     orbit.current?.paint(finish, light, powered);
-  }, [finish, light, powered, layout, whole, kit, exteriorMaps]);
+  }, [finish, light, powered, layout, whole, kit, exteriorMaps, cutaway]);
   useEffect(() => {
-    orbit.current?.frame(angle !== "Orbit");
-  }, [angle, layout, whole, kit, exteriorMaps]);
+    orbit.current?.frame(
+      angle === "Top" || angle === "Connections",
+      cutaway && zoom ? terminal : undefined,
+    );
+  }, [angle, layout, whole, kit, exteriorMaps, cutaway, zoom, terminal]);
   useEffect(() => {
     stage?.paint(finish, light);
   }, [stage, finish, light]);
@@ -260,14 +306,18 @@ export default function StationStudio({
           JSON.stringify(
             {
               version: 1,
-              program,
+              ...(whole ? {} : { program: plan.program }),
               seed,
               light,
               faction,
               finish,
               ...(whole
                 ? { assembly: layout, powered }
-                : { plan, previewStock: stock }),
+                : {
+                    plan,
+                    ...(linked ? { terminal, family, scale } : {}),
+                    previewStock: stock,
+                  }),
             },
             null,
             2,
@@ -278,7 +328,8 @@ export default function StationStudio({
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "station-" + (whole ? family : program) + "-" + seed + ".json";
+    a.download =
+      "station-" + (whole ? family : plan.program) + "-" + seed + ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -317,6 +368,8 @@ export default function StationStudio({
                 key={String(full)}
                 aria-pressed={whole === full}
                 onClick={() => {
+                  if (whole === full) return;
+                  if (!full) return openTerminal();
                   setRack(undefined);
                   setWhole(full);
                 }}
@@ -328,6 +381,16 @@ export default function StationStudio({
           {whole ? (
             <>
               <h3>Station shape</h3>
+              <label>
+                Installation size
+                <select
+                  value={scale}
+                  onChange={(e) => setScale(e.target.value === "12" ? 12 : 16)}
+                >
+                  <option value="12">Regional</option>
+                  <option value="16">Interstellar</option>
+                </select>
+              </label>
               <div className="station-family">
                 {layouts.map((l) => (
                   <button
@@ -341,7 +404,45 @@ export default function StationStudio({
                 ))}
               </div>
             </>
-          ) : (
+          ) : null}
+          <label>
+            Terminal · {layout.terminals.length} installed
+            <select
+              aria-label="Station terminal"
+              value={whole || linked ? terminal.id : ""}
+              onChange={(e) => {
+                const id = e.target.value;
+                setRack(undefined);
+                setLinked(!!id);
+                if (id) {
+                  setTerminalId(id);
+                  if (whole) zoomIn();
+                }
+              }}
+            >
+              {!whole && <option value="">Standalone layout</option>}
+              {layout.terminals.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.id} · {stationPrograms[t.program].name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(whole || linked) && (
+            <div className="station-address">
+              <strong>{terminal.district}</strong>
+              <span>
+                {terminal.width} × {terminal.depth} m
+              </span>
+              {whole && (
+                <>
+                  <button onClick={zoomIn}>Locate</button>
+                  <button onClick={openTerminal}>Open terminal</button>
+                </>
+              )}
+            </div>
+          )}
+          {!whole && !linked && (
             <>
               <h3>Layout</h3>
               <label>
@@ -439,7 +540,7 @@ export default function StationStudio({
                       Math.ceil(b.maxY - b.minY) +
                       " m",
                   ],
-                  ["Rooms", layout.modules.filter((m) => m.room).length],
+                  ["Districts", layout.modules.filter((m) => m.room).length],
                   [
                     "Docks",
                     layout.modules.filter((m) => m.kind === "dock").length,
@@ -473,10 +574,16 @@ export default function StationStudio({
                 </button>
               )}
               <h3>Systems test</h3>
+              {stationOutage && (
+                <button className="boarding" onClick={() => setPowered(true)}>
+                  Restore station power
+                </button>
+              )}
               <label>
                 Terminal state
                 <select
                   value={mode}
+                  disabled={stationOutage}
                   onChange={(e) => setMode(e.target.value as TerminalMode)}
                 >
                   <option value="normal">Receiving</option>
@@ -543,18 +650,23 @@ export default function StationStudio({
         <section>
           <div className="station-views">
             {whole
-              ? (["Top", "Orbit", "Connections"] as const).map((name) => (
-                  <button
-                    key={name}
-                    aria-pressed={angle === name}
-                    onClick={() => {
-                      setAngle(name);
-                      orbit.current?.frame(name !== "Orbit");
-                    }}
-                  >
-                    {name}
-                  </button>
-                ))
+              ? (["Top", "Orbit", "Cutaway", "Connections"] as const).map(
+                  (name) => (
+                    <button
+                      key={name}
+                      aria-pressed={angle === name}
+                      onClick={() => {
+                        setZoom(false);
+                        setAngle(name);
+                        orbit.current?.frame(
+                          name === "Top" || name === "Connections",
+                        );
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ),
+                )
               : stationCameras.map((name) => (
                   <button
                     key={name}
@@ -667,7 +779,9 @@ export default function StationStudio({
                 " · " +
                 (angle === "Connections"
                   ? "Amber sockets join walkable rooms and corridors · Blue sockets carry services"
-                  : "Drag to orbit · Right drag to pan · Scroll to zoom")
+                  : cutaway
+                    ? "Double-click a terminal to locate it · Select Cutaway to see the full station"
+                    : "Drag to orbit · Right drag to pan · Scroll to zoom")
               : view === "Visit"
                 ? "Visitor preview · WASD to walk · E near a door · Choose an office to relocate"
                 : view === "Outfitter"

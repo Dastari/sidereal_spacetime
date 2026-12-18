@@ -57,6 +57,7 @@ export function fleetBytes(sha256: string, size: number) {
 export async function fleetComponents(
   dressed: Pick<DressedShip, "components" | "objects">,
   exteriorOnly = false,
+  canopy = false,
 ): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
   const ids = new Set<string>();
   for (const { component, placement } of dressed.components) {
@@ -72,17 +73,26 @@ export async function fleetComponents(
     dressed.objects.some((o) => o.designId === "shipyard.equipment.reactor")
   )
     ids.add("reactor.lg");
-  if (!ids.size) return;
+  const glazing = canopy
+    ? pins.pieces.filter(
+        (p) =>
+          p.id.startsWith("bow.") &&
+          (!exteriorOnly ||
+            ["bow.glass", "bow.joint", "bow.armor"].includes(p.id)),
+      )
+    : [];
+  if (!ids.size && !glazing.length) return;
   const [maps, entries] = await Promise.all([
     fleetBytes(pins.surfaceSha256, 512 * 512 * 12),
     Promise.all(
-      [...ids].map(async (id) => {
-        const pin = models.get(id)!;
-        return [
-          pin.id,
-          { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },
-        ] as const;
-      }),
+      [...Array.from(ids, (id) => models.get(id)!), ...glazing].map(
+        async (pin) => {
+          return [
+            pin.id,
+            { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },
+          ] as const;
+        },
+      ),
     ),
   ]);
   return { maps, pieces: new Map(entries) };

@@ -9,6 +9,8 @@ import type {
   StationAssembly,
   StationAssemblyModule,
 } from "@sidereal/content/station-assembly";
+import { stationAssembly } from "@sidereal/content/station-assembly";
+import { stationCutawayGeometry } from "./station-cutaway";
 import { setMeshRole } from "./mesh-roles";
 import { finishColour, type Finish } from "./atlas-paint";
 import { orbitalSurface } from "./prefab-ship/orbital-surface";
@@ -491,7 +493,21 @@ function rooftop(
     }
   }
 }
+// The shell is a distant silhouette. Reuse the compact recipe for its
+// panel density and leave all human-scale geometry in the cutaway.
 export function stationAssemblyGeometry(assembly: StationAssembly) {
+  if (assembly.scale === 1) return shellGeometry(assembly);
+  const { batches, bounds } = shellGeometry(
+    stationAssembly(assembly.family, assembly.seed),
+  );
+  for (const { positions } of batches.values()) {
+    for (let i = 0; i < positions.length; i++) positions[i] *= assembly.scale;
+  }
+  for (const k of Object.keys(bounds) as (keyof typeof bounds)[])
+    bounds[k] *= assembly.scale;
+  return { batches, bounds };
+}
+function shellGeometry(assembly: StationAssembly) {
   const builder = assemblyPanels();
   for (const node of assembly.modules) {
     const { x, y, angle, length: l, width: w, kind, arc } = node;
@@ -540,8 +556,12 @@ export function createStationAssembly(
   assembly: StationAssembly,
   finish?: Finish,
   maps?: Uint8Array,
+  cutaway = false,
 ) {
-  const { batches, bounds: b } = stationAssemblyGeometry(assembly);
+  const { batches, bounds: b } =
+    cutaway && assembly.scale !== 1
+      ? stationCutawayGeometry(assembly)
+      : stationAssemblyGeometry(assembly);
   const center = new Vector3(
     (b.minX + b.maxX) / 2,
     (b.minH + b.maxH) / 2,
@@ -579,7 +599,7 @@ export function createStationAssembly(
         colours[surface],
       ).toLinearSpace();
     } else {
-      apply?.(mesh, mat, "flight");
+      apply?.(mesh, mat, cutaway ? "deck" : "flight");
       mat.useParallax = false;
     }
   }

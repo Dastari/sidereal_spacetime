@@ -14,7 +14,7 @@ type Batch = {
   colors: number[];
 };
 const tau = Math.PI * 2;
-export function assemblyPanels() {
+export function assemblyPanels({ undersides = true } = {}) {
   const batches = new Map<Surface, Batch>();
   let minX = Infinity,
     minY = Infinity,
@@ -22,7 +22,13 @@ export function assemblyPanels() {
     maxX = -Infinity,
     maxY = -Infinity,
     maxH = -Infinity;
-  function face(surface: Surface, points: Point[], tile: number, gain: number) {
+  function face(
+    surface: Surface,
+    points: Point[],
+    tile: number,
+    gain: number,
+    rgb?: readonly number[],
+  ) {
     let batch = batches.get(surface);
     if (!batch) {
       batch = { positions: [], normals: [], indices: [], uvs: [], colors: [] };
@@ -59,7 +65,8 @@ export function assemblyPanels() {
         centerV + (broad ? py : pz) * scale,
       );
       const shade = gain * (broad || pz > h ? 1 : 0.76);
-      colors.push(shade, shade, shade, 1);
+      if (rgb) colors.push(shade * rgb[0], shade * rgb[1], shade * rgb[2], 1);
+      else colors.push(shade, shade, shade, 1);
     }
     for (let i = 2; i < points.length; i++)
       indices.push(first, first + i, first + i - 1);
@@ -73,6 +80,39 @@ export function assemblyPanels() {
     function child(u: number, v: number, theta = 0) {
       const [a, b] = point(u, v, 0);
       return frame(a, b, angle + theta);
+    }
+    // A stencil needs just two triangles. Fold it into the existing hull
+    // material so painting thousands of lane marks adds no draw calls.
+    function mark(
+      surface: Surface | "gold" | "blue",
+      u: number,
+      v: number,
+      z: number,
+      length: number,
+      width: number,
+      gain = 1,
+    ) {
+      if (width <= 0 || length <= 0) return;
+      const x = length / 2,
+        y = width / 2;
+      const paint =
+        surface === "gold"
+          ? [2.55, 1.24, 0.071]
+          : surface === "blue"
+            ? [0.19, 0.42, 1.04]
+            : undefined;
+      face(
+        surface === "gold" || surface === "blue" ? "metal" : surface,
+        [
+          point(u - x, v - y, z),
+          point(u + x, v - y, z),
+          point(u + x, v + y, z),
+          point(u - x, v + y, z),
+        ],
+        0,
+        gain,
+        paint,
+      );
     }
     function shell(
       surface: Surface,
@@ -121,7 +161,7 @@ export function assemblyPanels() {
           );
       }
       face(surface, lid, tile, 1);
-      face(surface, low.reverse(), tile, 0.71);
+      if (undersides) face(surface, low.reverse(), tile, 0.71);
     }
     // Height is measured from the underside. All structural plates use
     // the same corner cuts, including small duct covers and port collars.
@@ -201,7 +241,7 @@ export function assemblyPanels() {
         ro = r + width / 2;
       shell(surface, [at(ri, a), at(ro, a), at(ro, b), at(ri, b)], z, height);
     }
-    return { plate, drum, sector, child };
+    return { plate, drum, sector, child, mark };
   }
   return {
     batches,

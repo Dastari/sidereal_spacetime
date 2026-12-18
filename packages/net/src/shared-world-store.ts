@@ -117,6 +117,7 @@ export class SharedWorldStore {
   private depth = 0;
   private deferredFlush = false;
   private dirty = new Set<SharedWorldTable>();
+  private keysDirty = new Set<SharedWorldTable>();
   private listeners = new Set<() => void>();
   private tableListeners = new Map<SharedWorldTable, Set<() => void>>(
     TABLES.map((t) => [t, new Set()]),
@@ -127,6 +128,27 @@ export class SharedWorldStore {
     shipDescription: new Map(),
     bodyDescription: new Map(),
     admission: new Map(),
+  };
+  private orderedKeys: { [K in SharedWorldTable]: string[] } = {
+    shipMotion: [],
+    bodyMotion: [],
+    shipDescription: [],
+    bodyDescription: [],
+    admission: [],
+  };
+  private keyIndex: { [K in SharedWorldTable]: Map<string, number> } = {
+    shipMotion: new Map(),
+    bodyMotion: new Map(),
+    shipDescription: new Map(),
+    bodyDescription: new Map(),
+    admission: new Map(),
+  };
+  private updatedIds: { [K in SharedWorldTable]: Set<string> } = {
+    shipMotion: new Set(),
+    bodyMotion: new Set(),
+    shipDescription: new Set(),
+    bodyDescription: new Set(),
+    admission: new Set(),
   };
   private samples = new Map<string, Sample[]>();
   private snapshot: SharedWorldSnapshot = this.empty();
@@ -225,6 +247,10 @@ export class SharedWorldStore {
     this.epoch++;
     for (const table of TABLES) {
       this.rows[table].clear();
+      this.orderedKeys[table] = [];
+      this.keyIndex[table].clear();
+      this.updatedIds[table].clear();
+      this.keysDirty.add(table);
       this.dirty.add(table);
     }
     this.samples.clear();
@@ -238,13 +264,40 @@ export class SharedWorldStore {
     this.dirty.clear();
     const next = { ...this.snapshot, epoch: this.epoch };
     for (const table of changed) {
-      (next[table] as readonly unknown[]) = Object.freeze(
-        [...this.rows[table].values()].sort((a, b) => {
-          const x = keyOf(table, a),
-            y = keyOf(table, b);
-          return x < y ? -1 : x > y ? 1 : 0;
-        }),
-      );
+      const map = this.rows[table];
+      const updated = this.updatedIds[table];
+      if (this.keysDirty.has(table)) {
+        this.keysDirty.delete(table);
+        updated.clear();
+        const index = this.keyIndex[table];
+        index.clear();
+        if (map.size === 0) {
+          this.orderedKeys[table] = [];
+          (next[table] as readonly unknown[]) = Object.freeze([]);
+        } else {
+          const keys = [...map.keys()].sort((x, y) =>
+            x < y ? -1 : x > y ? 1 : 0,
+          );
+          this.orderedKeys[table] = keys;
+          const rows = new Array<Rows[SharedWorldTable]>(keys.length);
+          for (let i = 0; i < keys.length; i++) {
+            const id = keys[i]!;
+            index.set(id, i);
+            rows[i] = map.get(id)!;
+          }
+          (next[table] as readonly unknown[]) = Object.freeze(rows);
+        }
+      } else {
+        // Value-only updates preserve the sorted key index in O(1) per changed row.
+        const rows = (this.snapshot[table] as readonly unknown[]).slice();
+        const index = this.keyIndex[table];
+        for (const id of updated) {
+          const slot = index.get(id);
+          if (slot !== undefined) rows[slot] = map.get(id)!;
+        }
+        updated.clear();
+        (next[table] as readonly unknown[]) = Object.freeze(rows);
+      }
     }
     this.snapshot = Object.freeze(next);
     for (const table of changed)
@@ -313,6 +366,11 @@ export class SharedWorldStore {
     const copy = Object.assign({}, row);
     Object.freeze(copy);
     map.set(id, copy);
+    if (!old) {
+      this.keysDirty.add(table);
+    } else if (!this.keysDirty.has(table)) {
+      this.updatedIds[table].add(id);
+    }
     if (table === "shipMotion" || table === "bodyMotion")
       this.remember(`${table}:${id}`, copy as SharedMotion, receivedAtMs);
     this.dirty.add(table);
@@ -323,6 +381,8 @@ export class SharedWorldStore {
     if (this.disposed || epoch !== this.epoch || !this.rows[table].delete(id))
       return false;
     this.samples.delete(`${table}:${id}`);
+    this.keysDirty.add(table);
+    this.updatedIds[table].delete(id);
     this.dirty.add(table);
     if (this.depth === 0) this.flush();
     return true;

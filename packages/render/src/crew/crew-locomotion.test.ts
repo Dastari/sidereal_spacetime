@@ -1,0 +1,172 @@
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { createVoxelCrewVisual } from "./voxel-crew";
+import { createVoxelHeldItem } from "./voxel-held-item";
+import { createCrewLocomotion } from "./crew-locomotion";
+const bytes = (file: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        "../../../../assets/runtime/crew/" +
+          crewStudyUrl(file).split("/assets/crew/")[1],
+        import.meta.url,
+      ),
+    ),
+  );
+
+it.each([30, 60, 120])(
+  "eases between accepted deck speeds at %i fps without a tick-boundary hitch",
+  (fps) => {
+    const sample = createCrewLocomotion();
+    const dt = 1 / fps;
+    let displayed = 0;
+    let target = 0;
+    function tick(i: number, sprint = false, stopped = false) {
+      if (
+        !stopped &&
+        Math.floor((i * 20) / fps) > Math.floor(((i - 1) * 20) / fps)
+      )
+        target += (sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) / 20;
+      const delta = (target - displayed) * -Math.expm1(-dt * 18);
+      displayed += delta;
+      return sample(delta / dt, dt, sprint);
+    }
+    const launch = tick(0);
+    expect(launch.moving).toBe(true);
+    expect(launch.speed).toBeLessThan(1);
+    for (let i = 1; i < fps; i++) {
+      const gait = tick(i);
+      expect(gait.moving).toBe(true);
+      if (i > fps * 0.3) expect(gait.speed).toBeCloseTo(1, 1);
+    }
+    expect(tick(fps, true).speed).toBeLessThan(0.95);
+    for (let i = fps + 1; i < fps * 2; i++)
+      expect(tick(i, true).moving).toBe(true);
+    expect(tick(fps * 2, true).speed).toBeCloseTo(1, 1);
+    for (let i = 0; i < Math.ceil(fps * 0.23); i++) tick(i, false, true);
+    expect(tick(0, false, true).moving).toBe(false);
+    expect(sample(20, dt, true, true)).toEqual({ moving: false, speed: 0 });
+  },
+);
+
+it("keeps stowed props clear, blends compact and long poses, and preserves contact while travelling", async () => {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useConstantAnimationDeltaTime = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const held = createVoxelHeldItem(scene, crew, {
+    instant: () => true,
+    loadVisual: (s, parent, id, options) =>
+      createVoxelItemVisual(s, parent, id, {
+        ...options,
+        source: bytes(CREW_STUDY.items["item." + id].files.lod0.file),
+      }),
+  });
+  const frames = (n: number) => {
+    for (let i = 0; i < n; i++) scene.render();
+  };
+
+  const position = (name: string) =>
+    crew.joints.get(name)!.computeWorldMatrix(true).getTranslation();
+  try {
+    crew.play("wave");
+    frames(12);
+    const before = scene.animationGroups
+      .find((g) => g.name === "wave" && g.isPlaying)!
+      .getCurrentFrame();
+    crew.update({ moving: true, seated: false });
+    expect(crew.activeClips).toEqual(["walk:lower", "wave:upper"]);
+    expect(
+      scene.animationGroups
+        .find((g) => g.name === "wave:upper" && g.isPlaying)!
+        .getCurrentFrame(),
+    ).toBeCloseTo(before, 3);
+    frames(120);
+    expect(crew.activeClips).toEqual(["walk"]);
+    for (const id of ["rifle", "pistol", "smg", "shotgun"]) {
+      const idle = { moving: false, seated: false };
+      crew.update(idle);
+      held.set(id);
+      await vi.waitFor(() => expect(held.itemId).toBe(id));
+      held.setStowed(true);
+      frames(24);
+      const tip = held.visual!.getMuzzleWorld()!;
+      expect(tip.direction.y).toBeLessThan(-0.7);
+      if (CREW_STUDY.items["item." + id].holster === "back")
+        expect(tip.position.z).toBeGreaterThan(0.15);
+      held.setStowed(false);
+      frames(20);
+      const carry = position("prop.R");
+      const heights = [];
+      for (const holdPose of ["hip", "aim", "scoped"] as const) {
+        const start = position("prop.R");
+        crew.update({ ...idle, combat: true, holdPose });
+        frames(1);
+        const first = position("prop.R");
+        frames(32);
+        const last = position("prop.R");
+        expect(Vector3.Distance(first, start)).toBeLessThan(
+          Vector3.Distance(last, start),
+        );
+        heights.push(last.y);
+        if (id === "rifle")
+          expect(crew.raisedSight).toBe(holdPose === "scoped");
+        expect(last.z, id + " " + holdPose).toBeLessThan(-0.15);
+      }
+      expect(heights[1] - heights[0]).toBeGreaterThan(0.1);
+      expect(heights[2] - heights[1]).toBeGreaterThan(0.025);
+      expect(Vector3.Distance(position("prop.R"), carry)).toBeGreaterThan(0.02);
+      for (const holdPose of ["scoped", "hip", "aim"] as const) {
+        crew.update({
+          moving: true,
+          seated: false,
+          combat: true,
+          holdPose,
+          travelYaw: Math.PI / 2,
+        });
+        let err = 0,
+          contact = 0;
+        for (let i = 0; i < 24; i++) {
+          frames(1);
+          if (crew.supportActive) {
+            err = Math.max(err, crew.supportError);
+            contact++;
+          }
+        }
+        expect(contact).toBe(24);
+        expect(err, id + " " + holdPose).toBeLessThan(0.002);
+        expect(crew.activeClips).toContain("strafe_left:lower");
+      }
+      crew.update({
+        moving: true,
+        seated: false,
+        combat: true,
+        sprinting: true,
+        holdPose: "scoped",
+      });
+      frames(22);
+      expect(crew.activeClips).toContain("run:lower");
+      expect(crew.activeClips).toContain(id + ".run_armed:upper");
+    }
+  } finally {
+    held.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 20000);

@@ -1,4 +1,9 @@
 import {
+  type CrewStance,
+  nextCrewStance,
+  resolveCrewStance,
+} from "./crew-stance";
+import {
   assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
@@ -89,12 +94,25 @@ import "@fontsource/barlow-condensed/600.css";
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
+  type RevisionDomain,
   type CharacterRow,
   type StationRow,
   type SpaceBodyRow,
 } from "@sidereal/net";
+
+const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
+  "admission",
+  "flight",
+  "inventory",
+  "shipLogic",
+  "appearance",
+  "world",
+  "combat",
+  "eva",
+];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "../../../packages/content/src/space";
 import { LAB_INTERACTIONS } from "../../../packages/content/src/interactions";
@@ -130,6 +148,7 @@ import {
   evaReserves,
   evaStatusLabel,
   localAimAngle,
+  airlockNotice,
   logicButtonAction,
   logicDoorStates,
   logicModelOfDocument,
@@ -208,6 +227,7 @@ export default function App({
     undefined,
   );
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
+  const [combatPose, setCombatPose] = useState<CrewStance>("aim");
   const [combatEnabled, setCombatEnabled] = useState(false);
   const [cruise] = useState(createCruiseControl);
   /** The canvas service panel opened from the system menu ("" when none). */
@@ -272,7 +292,6 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
-  const dbVersion = useRef(0);
   const fieldBodiesCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -366,10 +385,23 @@ export default function App({
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
     const active = createConnectionSession(
-      connect,
+      (change, onStatus, sessionAuth) =>
+        connect(
+          (domains) => {
+            // Remote exhaust and asteroid field rows are read only by the renderer
+            // via domain-versioned caches, so skip React/CanvasUI refreshes for them.
+            if (
+              !domains ||
+              UI_REACTIVE_DOMAINS.some((domain) => domains.has(domain))
+            ) {
+              change();
+            }
+          },
+          onStatus,
+          sessionAuth,
+        ),
       (c) => {
         connection.current = c;
-        dbVersion.current++;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
@@ -386,7 +418,6 @@ export default function App({
           );
       },
       () => {
-        dbVersion.current++;
         refresh((v) => v + 1);
       },
       auth,
@@ -514,8 +545,10 @@ export default function App({
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
   );
-  const readFieldBodies = () =>
-    fieldBodiesCache.get(connection.current, dbVersion.current);
+  const readFieldBodies = () => {
+    const conn = connection.current;
+    return fieldBodiesCache.get(conn, getDomainRevisions(conn).asteroids);
+  };
 
   const ownedActors = c ? [...c.db.ownCharacters.iter()] : [];
   const actor = (
@@ -738,6 +771,10 @@ export default function App({
   const logicModel = logicModelOfDocument(constructionInstance?.documentJson);
   const logicRows = c ? [...c.db.visibleShipLogic.iter()] : [];
   const logicShipId = constructionInstance?.id;
+  const aboardPoint =
+    actor && constructionVisit && !evaBody
+      ? ([actor.localX, actor.localY] as const)
+      : undefined;
   const evaAction =
     exteriorButtonAction({
       body: evaBody,
@@ -748,11 +785,8 @@ export default function App({
     logicButtonAction({
       shipId: logicShipId,
       logic: logicModel,
-      aboard:
-        actor && constructionVisit && !evaBody
-          ? [actor.localX, actor.localY]
-          : undefined,
-      outside: undefined,
+      aboard: aboardPoint,
+      rows: logicRows,
     });
   const logicDoors = logicDoorStates(logicRows, logicShipId, logicModel);
   const evaNowMicros = BigInt(Math.round(Date.now() * 1000));
@@ -1082,6 +1116,7 @@ export default function App({
   const heldHandheld = itemDefinitionOf(
     inventory.items.find((item) => item.equipmentSlot === "hand"),
   );
+  const stance = resolveCrewStance(combatPose, heldHandheld?.pose);
   const ownCombatAction =
     c && ready && actor?.connected
       ? [...c.db.visibleCombatActions.iter()].find(
@@ -1187,6 +1222,7 @@ export default function App({
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
+      airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
         ? {
             title: "No ship assigned",
@@ -1224,6 +1260,7 @@ export default function App({
     localLightLimit: view.current?.getLocalLightBudget().limit,
     combat: {
       enabled: combatEnabled,
+      presentation: heldHandheld?.pose ? stance : undefined,
       active: !!combat?.aimActive,
       weaponName:
         itemDefinitionOf(
@@ -1352,6 +1389,7 @@ export default function App({
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
+    heldPose: heldHandheld?.pose,
     constructionInstance,
     storageId: reachableStorage?.id,
     evaAction,
@@ -1375,6 +1413,7 @@ export default function App({
     couch: couch ?? constructionSeat,
     combat,
     combatEnabled,
+    heldPose: heldHandheld?.pose,
     constructionInstance,
     storageId: reachableStorage?.id,
     evaAction,
@@ -1704,16 +1743,21 @@ export default function App({
                     store: sharedPresentation.store,
                     localShipId: () => localShipId.current,
                     warmShipId: () => live.current.ship?.id,
-                    exhaust: () =>
-                      remoteExhaustCache.get(
-                        connection.current,
-                        dbVersion.current,
-                      ),
-                    exteriorLogic: () =>
-                      exteriorLogicCache.get(
-                        connection.current,
-                        dbVersion.current,
-                      ),
+                    exhaust: () => {
+                      const conn = connection.current;
+                      return remoteExhaustCache.get(
+                        conn,
+                        getDomainRevisions(conn).exhaust,
+                      );
+                    },
+                    exteriorLogic: () => {
+                      const conn = connection.current;
+                      const revisions = getDomainRevisions(conn);
+                      return exteriorLogicCache.get(
+                        conn,
+                        revisions.shipLogic + revisions.appearance,
+                      );
+                    },
                   },
                 }
               : undefined,
@@ -2220,6 +2264,7 @@ export default function App({
           : [],
       combat: {
         active: combatEnabled && !!combat?.aimActive,
+        presentation: stance,
         angle:
           evaView && evaShipPose
             ? localAimAngle(combat?.aimAngle ?? 0, evaShipPose.heading)
@@ -2400,6 +2445,7 @@ export default function App({
     placementState,
     equipmentCatalog,
     combatEnabled,
+    stance,
     auth?.kind,
     accountName,
     sharedEntry.state.admitted,
@@ -2755,7 +2801,10 @@ export default function App({
     // R reloads the equipped weapon while in combat (the inventory keeps R for rotation).
     const key = (event: KeyboardEvent) => {
       if (
-        event.code === "KeyR" &&
+        (event.code === "KeyR" || event.code === "KeyG") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
         !entryBlocked.current &&
         !loadingRef.current &&
         !event.repeat &&
@@ -2763,8 +2812,12 @@ export default function App({
         !servicePanelOpen.current &&
         !isEditableTarget(event.target) &&
         !gui.current?.blocked()
-      )
-        void input.reload();
+      ) {
+        if (event.code === "KeyG") {
+          const pose = live.current.heldPose;
+          if (pose) setCombatPose((previous) => nextCrewStance(previous, pose));
+        } else void input.reload();
+      }
     };
     window.addEventListener("keydown", key);
     const blur = () => {

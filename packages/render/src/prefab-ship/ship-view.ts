@@ -1595,10 +1595,15 @@ async function createPrefabShipViewImpl(
       vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
       vd.indices = [0, 2, 1, 0, 3, 2];
       vd.applyToMesh(mesh);
-      // Parent to the (unmirrored, Y-up) ship root: billboards misbehave under the prefab frame.
-      mesh.parent = root;
-      const [x, y, z] = prefabToShipLocal([l.at[0], l.at[1], 2.2], origin);
-      mesh.position.set(x, y, z);
+      // Babylon strips the parent rotation when positioning a billboard.
+      // Rotate its socket with the deck, then face the zero-offset label to the camera.
+      const socket = new TransformNode(mesh.name + ":socket", scene);
+      socket.parent = root;
+      socket.position.set(
+        ...prefabToShipLocal([l.at[0], l.at[1], 2.2], origin),
+      );
+      mesh.parent = socket;
+      mesh.onDisposeObservable.addOnce(() => socket.dispose(true));
       mesh.billboardMode = Mesh.BILLBOARDMODE_Y;
       mesh.isPickable = false;
       const mat = new StandardMaterial(`${out.dressed.id}:label:${i}`, scene);

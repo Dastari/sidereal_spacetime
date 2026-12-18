@@ -45,6 +45,8 @@ export function applyOrbitalBow(
   if (!edges.length) return;
   const projecting = { ...doc, edges };
   const additions: AuthoredTemplateInstance[] = [];
+  // Panel IDs must be stable when the remote loader omits deck-only lining.
+  let panelId = 0;
   for (const volume of doc.volumes) {
     const { outline, z } = volumeGeometry(volume);
     if (!outline) continue;
@@ -70,7 +72,7 @@ export function applyOrbitalBow(
           view: AuthoredTemplateInstance["view"],
           top: number,
         ): AuthoredTemplateInstance => ({
-          object: `${volume.id}:orbital-bow:${additions.length}:${view}`,
+          object: `${volume.id}:orbital-bow:${panelId++}:${view}`,
           piece,
           view,
           region: volume.id,

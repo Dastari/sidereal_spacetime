@@ -133,11 +133,11 @@ export async function createVoxelItemVisual(
   // Position comes from this item's own exported socket metadata. The support target's axes
   // match socket.hand.L/R, rather than the item's native -Z barrel frame.
   const supportTarget = studyItem
-    ? studyItem.two_handed
-      ? (container.transformNodes.find(
-          (node) => node.name === "socket.support",
-        ) ?? null)
-      : null
+    ? // Some compact props use one hand for carry and two for close poses.
+      // The active study clip's supportIK windows own contact, including release.
+      (container.transformNodes.find(
+        (node) => node.name === "socket.support",
+      ) ?? null)
     : item.sockets.support && imported instanceof TransformNode
       ? new TransformNode(`crew-item-support:${item.id}`, scene)
       : null;

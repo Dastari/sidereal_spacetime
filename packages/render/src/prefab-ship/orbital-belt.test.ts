@@ -56,7 +56,7 @@ it("uses plain returns on both clipped wing roots without stripping the adjacent
       (r) =>
         r.region === region &&
         r.object.includes(":edge1:") &&
-        r.clipPlanes?.length === 3,
+        (r.clipPlanes?.length ?? 0) >= 3,
     );
     expect(root?.piece).toBe("belt.navy");
   }

@@ -21,6 +21,19 @@ const key = (
       ? (row as SharedWorldSnapshot["shipMotion"][number]).shipId
       : (row as SharedWorldSnapshot["bodyMotion"][number]).bodyId;
 
+function filterSystemRows<T extends { systemId: string }>(
+  rows: readonly T[],
+  systemId: string | undefined,
+): readonly T[] {
+  if (!systemId || rows.length === 0) return [];
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i]!.systemId !== systemId) {
+      return rows.filter((row) => row.systemId === systemId);
+    }
+  }
+  return rows;
+}
+
 /** Stable renderer-facing cache. Select only the active admitted socket, never
  * the pending replacement. This is presentation filtering, not authorization. */
 export function createSharedWorldPresentation(now?: () => number) {
@@ -43,25 +56,60 @@ export function createSharedWorldPresentation(now?: () => number) {
     bodyDescription: new Map(),
   };
 
+  /** Syncs a single table in-place and reports whether entity membership changed
+   * (insertions or removals). Pure pose/value ticks update existing keys without
+   * rebuilding maps or invalidating dependent description tables. */
   function syncTable(
     table: SharedWorldTable,
     nextRows: readonly SharedWorldSnapshot[SharedWorldTable][number][],
-  ) {
-    const prevMap = lastTableRows[table];
-    const nextMap = new Map<
-      string,
-      SharedWorldSnapshot[SharedWorldTable][number]
-    >();
-    for (const row of nextRows) nextMap.set(key(table, row), row);
-    for (const id of prevMap.keys()) {
-      if (!nextMap.has(id)) store.remove(table, id);
+  ): boolean {
+    const map = lastTableRows[table];
+    if (nextRows.length === map.size) {
+      let allKnown = true;
+      for (let i = 0; i < nextRows.length; i++) {
+        if (!map.has(key(table, nextRows[i]!))) {
+          allKnown = false;
+          break;
+        }
+      }
+      if (allKnown) {
+        for (let i = 0; i < nextRows.length; i++) {
+          const row = nextRows[i]!;
+          const id = key(table, row);
+          // Frozen source row references are identical when unchanged, avoiding O(N*fields) re-checks.
+          if (map.get(id) !== row) {
+            map.set(id, row);
+            store.upsert<SharedWorldTable>(table, row);
+          }
+        }
+        return false;
+      }
     }
-    for (const [id, row] of nextMap) {
-      // Frozen source row references are identical when unchanged, avoiding O(N*fields) re-checks.
-      if (prevMap.get(id) === row) continue;
-      store.upsert<SharedWorldTable>(table, row);
+
+    const nextIds = new Set<string>();
+    let membershipChanged = false;
+    for (let i = 0; i < nextRows.length; i++) {
+      const row = nextRows[i]!;
+      const id = key(table, row);
+      nextIds.add(id);
+      const prev = map.get(id);
+      if (prev === undefined) {
+        membershipChanged = true;
+        map.set(id, row);
+        store.upsert<SharedWorldTable>(table, row);
+      } else if (prev !== row) {
+        map.set(id, row);
+        store.upsert<SharedWorldTable>(table, row);
+      }
     }
-    lastTableRows[table] = nextMap;
+    for (const id of [...map.keys()]) {
+      if (!nextIds.has(id)) {
+        membershipChanged = true;
+        map.delete(id);
+        store.remove(table, id);
+      }
+    }
+    return membershipChanged;
   }
 
   function sync(
@@ -86,31 +134,19 @@ export function createSharedWorldPresentation(now?: () => number) {
       reset || prevSnapshot?.shipMotion !== snapshot?.shipMotion;
     const bodyMotionChanged =
       reset || prevSnapshot?.bodyMotion !== snapshot?.bodyMotion;
-    const shipDescChanged =
-      reset ||
-      shipMotionChanged ||
-      prevSnapshot?.shipDescription !== snapshot?.shipDescription;
-    const bodyDescChanged =
-      reset ||
-      bodyMotionChanged ||
-      prevSnapshot?.bodyDescription !== snapshot?.bodyDescription;
     const admissionChanged =
       reset || prevSnapshot?.admission !== snapshot?.admission;
 
     // Cell subscriptions overlap while retiring. System transfer must remove the
     // old system immediately, including its otherwise unscoped descriptions.
     const shipMotion = shipMotionChanged
-      ? admission
-        ? snapshot!.shipMotion.filter(
-            (row) => row.systemId === admission.systemId,
-          )
+      ? snapshot
+        ? filterSystemRows(snapshot.shipMotion, admission?.systemId)
         : []
       : undefined;
     const bodyMotion = bodyMotionChanged
-      ? admission
-        ? snapshot!.bodyMotion.filter(
-            (row) => row.systemId === admission.systemId,
-          )
+      ? snapshot
+        ? filterSystemRows(snapshot.bodyMotion, admission?.systemId)
         : []
       : undefined;
 
@@ -121,8 +157,20 @@ export function createSharedWorldPresentation(now?: () => number) {
       }
       if (admissionChanged)
         syncTable("admission", admission ? [admission] : []);
-      if (shipMotionChanged) syncTable("shipMotion", shipMotion!);
-      if (bodyMotionChanged) syncTable("bodyMotion", bodyMotion!);
+      const shipMembershipChanged = shipMotionChanged
+        ? syncTable("shipMotion", shipMotion!)
+        : false;
+      const bodyMembershipChanged = bodyMotionChanged
+        ? syncTable("bodyMotion", bodyMotion!)
+        : false;
+      const shipDescChanged =
+        reset ||
+        shipMembershipChanged ||
+        prevSnapshot?.shipDescription !== snapshot?.shipDescription;
+      const bodyDescChanged =
+        reset ||
+        bodyMembershipChanged ||
+        prevSnapshot?.bodyDescription !== snapshot?.bodyDescription;
       if (shipDescChanged) {
         const ships = lastTableRows.shipMotion;
         const shipDescription =
