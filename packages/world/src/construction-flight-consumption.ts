@@ -3,8 +3,8 @@ import type world from "./index";
 import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
 
 type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
-/** Bounded latest-sample telemetry for M4's future accounting hook. No fuel or
- * electrical energy is deducted. Zero/idle samples leave the last burn stamped. */
+/** The next power solve accounts for this tick's delivered impulse once.
+ * Idle ticks leave the latest nonzero sample stamped. */
 export function recordFlightConsumption(
   ctx: Context,
   sampleTick: bigint,

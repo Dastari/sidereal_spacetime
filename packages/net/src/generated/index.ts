@@ -93,6 +93,7 @@ import InstallMountFrameReducer from "./install_mount_frame_reducer";
 import InstallStationConveyorLaneReducer from "./install_station_conveyor_lane_reducer";
 import InteractObjectReducer from "./interact_object_reducer";
 import JoinSharedSystemReducer from "./join_shared_system_reducer";
+import LaunchShipMissileReducer from "./launch_ship_missile_reducer";
 import LeaveAuthoredPilotReducer from "./leave_authored_pilot_reducer";
 import LeaveConstructionReviewReducer from "./leave_construction_review_reducer";
 import LeaveStationVisitorReducer from "./leave_station_visitor_reducer";
@@ -255,9 +256,11 @@ import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
+import OwnShipPropellantRow from "./own_ship_propellant_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
+import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipVoxelDamageRow from "./own_ship_voxel_damage_table";
 import OwnShipWeaponsRow from "./own_ship_weapons_table";
@@ -281,8 +284,11 @@ import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
+import VisibleMissilesRow from "./visible_missiles_table";
+import VisibleOrdnanceImpactsRow from "./visible_ordnance_impacts_table";
 import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
 import VisibleSalvageItemsRow from "./visible_salvage_items_table";
+import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
@@ -803,6 +809,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipPowerDevicesRow),
+  ownShipPropellant: __table({
+    name: 'own_ship_propellant',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipPropellantRow),
   ownShipRearm: __table({
     name: 'own_ship_rearm',
     indexes: [
@@ -824,6 +837,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipServiceRoutesRow),
+  ownShipShields: __table({
+    name: 'own_ship_shields',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipShieldsRow),
   ownShipSystemsReport: __table({
     name: 'own_ship_systems_report',
     indexes: [
@@ -985,6 +1005,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleGroundItemsRow),
+  visibleMissiles: __table({
+    name: 'visible_missiles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleMissilesRow),
+  visibleOrdnanceImpacts: __table({
+    name: 'visible_ordnance_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleOrdnanceImpactsRow),
   visibleSalvageContainers: __table({
     name: 'visible_salvage_containers',
     indexes: [
@@ -999,6 +1033,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSalvageItemsRow),
+  visibleShieldImpacts: __table({
+    name: 'visible_shield_impacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShieldImpactsRow),
   visibleShipBarrels: __table({
     name: 'visible_ship_barrels',
     indexes: [
@@ -1139,6 +1180,7 @@ const reducersSchema = __reducers(
   __reducerSchema("install_station_conveyor_lane", InstallStationConveyorLaneReducer),
   __reducerSchema("interact_object", InteractObjectReducer),
   __reducerSchema("join_shared_system", JoinSharedSystemReducer),
+  __reducerSchema("launch_ship_missile", LaunchShipMissileReducer),
   __reducerSchema("leave_authored_pilot", LeaveAuthoredPilotReducer),
   __reducerSchema("leave_construction_review", LeaveConstructionReviewReducer),
   __reducerSchema("leave_station_visitor", LeaveStationVisitorReducer),

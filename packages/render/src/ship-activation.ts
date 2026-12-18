@@ -1,3 +1,10 @@
+import {
+  createOrdnance,
+  type MissileEvent,
+  type OrdnanceImpactEvent,
+} from "./ship-ordnance";
+import { createShieldWaves, type ShieldImpactEvent } from "./ship-shield-wave";
+export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -49,6 +56,9 @@ export type MountFrame = {
   y: number;
   aim?: ReadonlyMap<string, number>;
   pixelsPerM?: number;
+  missiles?: readonly MissileEvent[];
+  ordnanceImpacts?: readonly OrdnanceImpactEvent[];
+  shieldImpacts?: readonly ShieldImpactEvent[];
 };
 type Origin = {
   x: number;
@@ -127,7 +137,7 @@ function mountOrigins(
 
 function pattern(id: string) {
   if (id === "autocannon.lg") return "heavy";
-  if (/missile|torpedo/.test(id)) return "missile";
+  if (/missile|torpedo/.test(id)) return "launch";
   if (/laser|beam/.test(id)) return "beam";
   if (/railgun|plasma/.test(id)) return "bolt";
   return "burst";
@@ -228,28 +238,9 @@ function flight(
     );
     return;
   }
-  if (burst.type === "missile") {
-    const body = Math.min(length, 0.9 * scale);
-    const travelled = (length - body) * t * (0.28 + 0.72 * t);
-    const bx = x + dx * travelled,
-      bz = z + dz * travelled;
-    const trail = Math.min(travelled, 12 * scale);
-    batch.strip(
-      Shape.Trail,
-      bx - dx * trail,
-      y,
-      bz - dz * trail,
-      dx,
-      dz,
-      trail,
-      0.52 * scale,
-      0x679ceb,
-      0.6,
-    );
-    batch.flash(bx, y, bz, 0.54 * scale, AMBER, 1.35);
-    batch.strip(Shape.Missile, bx, y, bz, dx, dz, body, 0.25 * scale, 0xff7244);
-    return;
-  }
+  // The launch event animates the pod only. All in-flight motion and
+  // detonations come from separately scoped ordnance rows.
+  if (burst.type === "launch") return;
   if (burst.type === "heavy") {
     const size = Math.min(
       length,
@@ -440,7 +431,7 @@ function drawBurst(
         b.endX - frame.x,
         y,
         b.endZ + frame.y,
-        (b.type === "missile" ? 2.4 : heavy ? 1.85 : 1.05) * scale,
+        (heavy ? 1.85 : 1.05) * scale,
         colour,
         t,
       );
@@ -465,6 +456,9 @@ export function createMountEffects(scene: Scene) {
     local,
     remotes,
   };
+  const ordnance = createOrdnance(),
+    shields = createShieldWaves();
+  const empty: readonly never[] = [];
   const pool: Burst[] = [];
   const idle: Burst[] = [];
   let previousOwn: string | undefined,
@@ -544,15 +538,18 @@ export function createMountEffects(scene: Scene) {
         b.root = root;
         b.type = type;
         b.start = now;
-        b.hit = event.hit === true && event.distanceM !== undefined;
+        b.hit =
+          type !== "launch" &&
+          event.hit === true &&
+          event.distanceM !== undefined;
         b.launched = 0;
         b.release =
           type === "burst" ? (BURST_STREAKS - 1) * BURST_SPACING_MS : 0;
         b.travel =
           type === "beam"
             ? 220
-            : type === "missile"
-              ? Math.min(2150, 360 + range * 4)
+            : type === "launch"
+              ? 105
               : type === "heavy"
                 ? Math.min(1800, 205 + range * 3.2)
                 : Math.min(1600, 125 + range * 1.45);
@@ -613,6 +610,24 @@ export function createMountEffects(scene: Scene) {
       for (const [id, remote] of remotes) {
         resolve(id)?.activeMounts?.(remote.active, remote.headings);
         if (!remote.active.size) remotes.delete(id);
+      }
+      const missiles = frame.missiles ?? empty,
+        impacts = frame.ordnanceImpacts ?? empty,
+        fields = frame.shieldImpacts ?? empty;
+      if (missiles.length || impacts.length || fields.length)
+        batch ??= createCombatBatch(scene);
+      if (batch) {
+        ordnance(
+          missiles,
+          impacts,
+          frame,
+          now,
+          wallMs,
+          batch,
+          pass.scale,
+          reduced,
+        );
+        shields(fields, resolve, now, wallMs, batch, pass.scale, reduced);
       }
       return batch?.flush() ?? false;
     },

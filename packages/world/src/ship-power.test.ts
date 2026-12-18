@@ -58,6 +58,10 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipPowerClock: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
+    shipPropellant: "id",
+    shieldSector: "key",
+    shieldImpact: "key",
+    shipDisruption: "key",
     shipWeaponCharge: "key",
     constructionInstance: "id",
     ship: "id",
@@ -954,4 +958,66 @@ test("a replacement laser cannot inherit the old installed device's charge", () 
   const next = f.db.shipWeaponCharge.key.find("ship/laser");
   expect(next.deviceId).not.toBe(old.id);
   expect(next.energyJ).toBeLessThanOrEqual(4125);
+});
+
+test("Bastion qualifies all eight sectors, pays for recovery and loses protection with the emitter", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const sectors = f.db.shieldSector.rows;
+  expect(sectors).toHaveLength(8);
+  expect(sectors.every((s: any) => s.powered && s.chargeHp === 300)).toBe(true);
+  const idle = currentShipPower(f.ctx, "ship")!.demandW;
+  f.db.shieldSector.key.update({ ...sectors[0], chargeHp: 20 });
+  f.tick();
+  expect(sectors[0].chargeHp).toBeCloseTo(23);
+  expect(currentShipPower(f.ctx, "ship")!.demandW - idle).toBeCloseTo(198000);
+  f.damage("shield", 0);
+  f.tick();
+  expect(sectors.some((s: any) => s.powered)).toBe(false);
+  expect(sectors[0].chargeHp).toBeCloseTo(23);
+});
+
+test("Marauder meters delivered main impulse exactly once, other drives retain power on an empty tank", () => {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const tank = () => f.db.shipPropellant.rows[0];
+  const initial = tank().remainingL;
+  const draw = () => currentShipPower(f.ctx, "ship")!.demandW;
+  const idle = draw();
+  const burn = (mount: string) => {
+    f.db.constructionFlightFitting.insert({
+      id: mount,
+      shipId: "ship",
+      sourceDeviceId: "mount-" + mount,
+    });
+    f.db.constructionFlightConsumption.rows.splice(0, 1, {
+      shipId: "ship",
+      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+      actuatorsJson: JSON.stringify([{ id: mount, newtonSeconds: 50000 }]),
+    });
+    f.tick();
+  };
+  burn("block");
+  const blockDraw = draw() - idle;
+  expect(tank().remainingL).toBeLessThan(initial);
+  const remaining = tank().remainingL;
+  f.tick();
+  expect(tank().remainingL).toBe(remaining);
+  burn("salvage-md");
+  expect(draw() - idle).toBeGreaterThan(blockDraw);
+  expect(tank().remainingL).toBe(remaining);
+  f.db.shipPropellant.id.update({ ...tank(), remainingL: 0 });
+  f.tick();
+  const supply = JSON.parse(currentShipPower(f.ctx, "ship")!.supplyJson);
+  expect(supply["mount:block"]).toBe(0);
+  expect(supply["mount:salvage-md"]).toBe(1);
+  f.compile();
+  f.tick();
+  expect(tank().remainingL).toBe(0);
 });

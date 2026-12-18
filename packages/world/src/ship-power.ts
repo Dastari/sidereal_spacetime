@@ -1,3 +1,9 @@
+import {
+  suspendShipShields,
+  tickShipShields,
+  shieldCharging,
+} from "./ship-shields";
+import { applyPropulsionLoad } from "./ship-propellant";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
@@ -116,6 +122,16 @@ function reconcile(
       running: policy === "legacy" && performance === 1 && d.generationW > 0,
       issuedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
+    const capacityL = compiled.input.catalog.components.find(
+      (c) => c.id === d.definition.split("@")[0],
+    )?.fluids.fuelCapacityL;
+    if (capacityL)
+      ctx.db.shipPropellant.insert({
+        id,
+        shipId,
+        capacityL,
+        remainingL: policy === "compile" ? 0 : capacityL,
+      });
     recordLifecycleEvent(
       ctx,
       {
@@ -155,6 +171,7 @@ function retire(
   ) {
     ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
   }
+  ctx.db.shipPropellant.id.delete(row.id);
   ctx.db.shipPowerDevice.id.delete(row.id);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
@@ -370,8 +387,10 @@ export function stepShipPower(ctx: Context) {
     // Invalid historical/manual admission already exceeds the physics contract. Fail the
     // entire fleet closed, never integrate a partial island or throw the character/world tick.
     if (clock.admissionValid)
-      for (const actor of ctx.db.character.iter())
+      for (const actor of ctx.db.character.iter()) {
+        suspendShipShields(ctx, actor.shipId);
         clearShipControl(ctx.db, actor.shipId);
+      }
     return;
   }
   const selected = admitted
@@ -445,7 +464,7 @@ export function stepShipPower(ctx: Context) {
         ? "cruise"
         : "combat";
     const fuel = shipSystemsAvailability(compiled, mode);
-    // Connectivity is a prerequisite to output/startup, not a reservoir simulation.
+    // A reactor needs a connected fuel source to start.
     // An intact but starved source is stopped without damaging any installed store.
     const devices = powerDevices(compiled.input, mode).map((d) =>
       d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
@@ -453,6 +472,30 @@ export function stepShipPower(ctx: Context) {
         : d,
     );
     const installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
+    const driveSupply = applyPropulsionLoad(
+      ctx.db,
+      shipId,
+      compiled,
+      devices,
+      installed,
+      marker.lastSolvedTick,
+      tick,
+    );
+    const disrupted = new Set(
+      [...ctx.db.shipDisruption.by_ship.filter(shipId)]
+        .filter((row) => row.untilMicros > now)
+        .map((row) => row.mountId.replace(/^mount:/, "")),
+    );
+    const charging = mode === "combat" && shieldCharging(ctx, shipId);
+    for (const d of devices) {
+      if (disrupted.has(d.id.replace(/^mount:/, ""))) {
+        d.alive = false;
+        d.demandW = 0;
+        d.generationW = 0;
+      } else if (d.definition.startsWith("shield-") && !charging) {
+        d.demandW = mode === "cruise" ? 0 : Math.min(d.demandW, d.idleW);
+      }
+    }
     // The combat solver budgets steady active demand. Lasers instead draw
     // that allowance while charging, then drop to idle. Debit only the
     // delivered load above idle, after network and physical route losses.
@@ -516,7 +559,7 @@ export function stepShipPower(ctx: Context) {
     const supply = Object.fromEntries(
       devices.map((d) => [
         d.id,
-        (result.supply[d.id] ?? 0) * (fuel[d.id]?.fuel ?? 1),
+        (result.supply[d.id] ?? 0) * driveSupply(d, fuel[d.id]?.fuel ?? 1),
       ]),
     );
     // When persisted power service routes exist on this ship, route live power delivery
@@ -554,11 +597,10 @@ export function stepShipPower(ctx: Context) {
         seconds: POWER_STEP_SECONDS,
       });
       for (const dem of routeDemands) {
-        supply[dem.portId] =
-          Math.min(
-            supply[dem.portId] ?? 0,
-            routed.deliveredFraction[dem.portId] ?? 0,
-          ) * (fuel[dem.portId]?.fuel ?? 1);
+        supply[dem.portId] = Math.min(
+          supply[dem.portId] ?? 0,
+          routed.deliveredFraction[dem.portId] ?? 0,
+        );
       }
     }
     for (const charge of chargeLasers) charge(supply);
@@ -570,6 +612,38 @@ export function stepShipPower(ctx: Context) {
     const corePowered = coreIds.some(
       (id) =>
         (compiled.input.performance?.[id] ?? 1) === 1 && (supply[id] ?? 0) >= 1,
+    );
+    let capacityHp = 0,
+      rechargePerS = 0,
+      delayS = 0,
+      emitter = false,
+      generator = false;
+    for (const d of devices) {
+      if (!d.definition.startsWith("shield-")) continue;
+      const shield = compiled.input.catalog.components.find(
+        (c) => c.id === d.definition.split("@")[0],
+      )?.shield;
+      if (!shield) continue;
+      const ready = d.alive && (supply[d.id] ?? 0) >= 1;
+      if (shield.role === "emitter") {
+        emitter ||= ready;
+        continue;
+      }
+      const condition = compiled.input.performance?.[d.id] ?? 1;
+      capacityHp += shield.capacityHp * condition;
+      if (ready) {
+        generator = true;
+        rechargePerS += shield.rechargePerS * condition;
+        delayS = Math.max(delayS, shield.rechargeDelayS);
+      }
+    }
+    tickShipShields(
+      ctx,
+      shipId,
+      capacityHp,
+      charging ? rechargePerS : 0,
+      delayS,
+      mode === "combat" && corePowered && emitter && generator,
     );
     const supplyJson = JSON.stringify(supply);
     const next = {
@@ -620,6 +694,7 @@ function invalidate(
   shipId: string,
   row: ReturnType<Db["shipPowerState"]["shipId"]["find"]>,
 ) {
+  suspendShipShields(ctx, shipId);
   if (row) ctx.db.shipPowerState.shipId.delete(shipId);
   if (row) markShipFlightDirty(ctx, shipId);
   clearShipControl(ctx.db, shipId);
@@ -731,6 +806,25 @@ function readableShips(ctx: ReadContext) {
       ids.add(actor.shipId);
   }
   return ids;
+}
+export const propellantProjection = t.row("ShipPropellantStatus", {
+  shipId: t.string().primaryKey(),
+  remainingL: t.f64(),
+  capacityL: t.f64(),
+});
+export function ownShipPropellant(ctx: ReadContext) {
+  return [...readableShips(ctx)].flatMap((shipId) => {
+    const banks = [...ctx.db.shipPropellant.by_ship.filter(shipId)];
+    return banks.length
+      ? [
+          {
+            shipId,
+            remainingL: banks.reduce((sum, t) => sum + t.remainingL, 0),
+            capacityL: banks.reduce((sum, t) => sum + t.capacityL, 0),
+          },
+        ]
+      : [];
+  });
 }
 export const powerSummaryProjection = t.row("ShipPowerSummary", {
   shipId: t.string().primaryKey(),

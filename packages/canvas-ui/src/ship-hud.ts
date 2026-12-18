@@ -18,6 +18,14 @@ export type HelmAim = "Tracking" | "In arc" | "Out of arc";
 export type ShipWeaponGroup = "guns" | "missiles";
 type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
+  shields?: readonly {
+    sector: number;
+    chargeHp: number;
+    capacityHp: number;
+    powered: boolean;
+  }[];
+  propellant?: { remainingL: number; capacityL: number };
+  grid?: { generationW: number; demandW: number; brownout: boolean };
   rearm?: ShipRearm;
   fire?: FireControl;
   weapons?: {
@@ -158,7 +166,77 @@ function drawShipStatus(
   state: ShipHudState,
   mass?: number,
 ) {
-  const { integrity } = state;
+  const { integrity, shields, propellant, grid } = state;
+  if (shields?.length || propellant || grid) {
+    const rows = [shields?.length, propellant, grid].filter(Boolean).length;
+    const rail = { x: r.x, y: r.y, w: r.w, h: Math.floor(r.h / (rows + 1)) };
+    const read = (
+      label: string,
+      value: string,
+      tone: string = palette.text,
+    ) => {
+      drawReadout(ui, rail, label, value, tone);
+      rail.y += rail.h;
+    };
+    read(
+      "Hull",
+      integrity?.maxHp
+        ? Math.round((100 * integrity.hp) / integrity.maxHp) +
+            "% · " +
+            (mass !== undefined
+              ? (mass / 1000).toFixed(1) + " t"
+              : integrity.hp + " HP")
+        : "—",
+      integrity?.damaged ? palette.gold : palette.text,
+    );
+    if (shields?.length) {
+      const weakest = shields.reduce((a, b) =>
+        a.chargeHp / a.capacityHp <= b.chargeHp / b.capacityHp ? a : b,
+      );
+      const fraction = weakest.chargeHp / weakest.capacityHp;
+      const face = [
+        "Bow",
+        "Port bow",
+        "Port",
+        "Port aft",
+        "Stern",
+        "Stbd aft",
+        "Stbd",
+        "Stbd bow",
+      ][weakest.sector];
+      read(
+        "Shields",
+        weakest.powered
+          ? (fraction < 1 ? face + " · " : "") +
+              Math.round(100 * fraction) +
+              "%"
+          : "Offline",
+        !weakest.powered || fraction < 0.3
+          ? palette.red
+          : fraction < 0.6
+            ? palette.gold
+            : palette.blue,
+      );
+    }
+    if (grid)
+      read(
+        "Grid",
+        Math.round(grid.demandW / 1000) +
+          " / " +
+          Math.round(grid.generationW / 1000) +
+          " kW",
+        grid.brownout ? palette.gold : palette.text,
+      );
+    if (propellant)
+      read(
+        "Fuel",
+        propellant.remainingL.toFixed(1) + " / " + propellant.capacityL + " L",
+        propellant.remainingL < propellant.capacityL * 0.15
+          ? palette.gold
+          : palette.text,
+      );
+    return;
+  }
   const known =
     integrity &&
     integrity.maxHp > 0 &&

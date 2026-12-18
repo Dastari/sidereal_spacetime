@@ -53,3 +53,17 @@ export const shipPowerState = table(
     networksJson: t.string(),
   },
 );
+
+/** One reservoir per installed tank UUID. Compiling a ship cannot refill it. */
+export const shipPropellant = table(
+  {
+    name: "ship_propellant",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    capacityL: t.f64(),
+    remainingL: t.f64(),
+  },
+);

@@ -498,3 +498,56 @@ export function prefabPowerFactor(
   if (!(rated > 0) || !(draw > 0)) return 1;
   return Math.min(1, available / draw);
 }
+
+/** Local heading is counterclockwise from the nose (+Y). A sector straddles
+ * each cardinal or diagonal axis, including the bearing wrap at the nose. */
+export const SHIELD_SECTORS = 8;
+export const SHIELD_OFFSET_M = 0.45;
+export function shieldSectorOf([x, y]: readonly [number, number]) {
+  return (
+    (Math.round((Math.atan2(-x, y) * SHIELD_SECTORS) / (Math.PI * 2)) +
+      SHIELD_SECTORS) %
+    SHIELD_SECTORS
+  );
+}
+
+/** The shield charge cost differs from raw weapon damage. Return only the
+ * surviving payload to component armour. Interference has no HP damage path. */
+export function shieldResponse(damage: number, kind: string, chargeHp: number) {
+  if (
+    !Number.isFinite(damage) ||
+    !Number.isFinite(chargeHp) ||
+    damage < 0 ||
+    chargeHp < 0
+  )
+    throw Error("Invalid shield strike");
+  const interference = kind === "emp" || kind === "distortion";
+  const bypass =
+    kind === "kinetic" || kind === "ballistic"
+      ? 0.25
+      : kind === "physical"
+        ? 0.15
+        : 0;
+  const cost = interference
+    ? 2
+    : kind === "plasma"
+      ? 1.25
+      : kind === "explosive"
+        ? 0.8
+        : kind === "thermal" || kind === "laser" || kind === "energy"
+          ? 1.5
+          : 1;
+  const wanted = damage * (1 - bypass) * cost;
+  const drained = Math.min(wanted, chargeHp);
+  const absorbed = drained === wanted ? damage * (1 - bypass) : drained / cost;
+  const residual = Math.max(0, damage - absorbed);
+  return {
+    drained,
+    absorbed,
+    physical: interference ? 0 : residual,
+    disruptionMicros:
+      interference && residual > 0
+        ? BigInt(Math.round(Math.min(8, 1 + residual / 20) * 1e6))
+        : 0n,
+  };
+}

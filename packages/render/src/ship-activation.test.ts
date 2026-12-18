@@ -163,18 +163,16 @@ it("beams connect immediately and misses never get a terminal flash", () => {
   expect(strips(Shape.Tracer)).toHaveLength(0);
   expect(show(220)).toBe(true);
 });
-it("a missile travels behind its nose, leaves a trail and flashes only after arrival", () => {
-  const { show, strips } = setup("missile-pod.sm");
+it("animates a missile pod but never infers a flying missile or explosion from a launch trace", () => {
+  const { show, strips, scene, fx } = setup("missile-pod.sm");
   show(0);
-  const start = strips(Shape.Missile)[0].z;
-  show(290);
-  const body = strips(Shape.Missile)[0];
-  expect(body.z).toBeLessThan(start);
-  expect(body.endZ).toBeGreaterThan(0.5 - 54);
-  expect(strips(Shape.Trail)[0].endZ).toBeCloseTo(body.z);
-  show(600);
+  expect(fx.active.has("mount:turret")).toBe(true);
+  expect(strips(Shape.Flash)).toHaveLength(1);
   expect(strips(Shape.Missile)).toHaveLength(0);
-  expect(strips(Shape.Flash)[0].z).toBeCloseTo(0.5 - 54);
+  expect(strips(Shape.Trail)).toHaveLength(0);
+  show(290);
+  expect(scene.meshes[0].isEnabled()).toBe(false);
+  expect(show(600)).toBe(false);
 });
 it("dispatches and clears remote mount activity without moving the local turret", () => {
   const { show, fx, activeMounts } = setup("autocannon.sm", 1.2, true, true);

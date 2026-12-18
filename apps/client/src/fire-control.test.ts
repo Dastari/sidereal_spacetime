@@ -20,6 +20,13 @@ test("Marauder separates the forward launcher from the two turning guns", () => 
     { powered: true, ammoLeft: 8, ammoCapacity: 16, unlimited: false },
     "breaker",
   );
+  expect(stats.find((r) => r.label === "Damage type")?.value).toBe(
+    "High explosive",
+  );
+  expect(weaponReadings(pod, undefined, "seeker", "emp")).toContainEqual({
+    label: "Damage type",
+    value: "EMP · disruption",
+  });
   expect(stats[0].value).toBe("8 / 16 missiles");
   expect(stats.find((r) => r.label === "Effective / max")?.value).toBe(
     "196 / 280 m",

@@ -257,11 +257,23 @@ export const RJ_MARAUDER_PIN: PinnedPrefabShip = {
   description: "Marauder (Riftjack missile ship, size M)",
 };
 
+/** Existing paired generator/emitter build, available for explicit operator issue. */
+export const FED_BASTION_PIN: PinnedPrefabShip = {
+  prefabId: "fed.l.bastion",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "8c1f556643c6e5eac9422acf5e40a4a85d07a937b75d501d5cf82cecc7df38c1",
+  flightDefinitionSha256:
+    "3b814dd21915a0b73f875720aed42a2af59415213e1f1e47e3f3fd629338e57f",
+  description: "Bastion (Federation shielded frigate, size L)",
+};
+
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   FED_WREN_PIN,
   FED_WAYFARER_PIN,
   ...FEDERATION_FLEET_PINS,
   RJ_MARAUDER_PIN,
+  FED_BASTION_PIN,
 ];
 
 /**

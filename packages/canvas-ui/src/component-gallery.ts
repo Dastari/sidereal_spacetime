@@ -1,4 +1,10 @@
-import { drawGroupPicker, drawPayload, type Payload } from "./fire-control";
+import {
+  drawGroupPicker,
+  drawPayload,
+  payloadHeight,
+  type Warhead,
+  type Payload,
+} from "./fire-control";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { drawChartGrid } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
@@ -182,7 +188,8 @@ export function createComponentGallery(
   let weaponGroup: "guns" | "missiles" = "guns";
   let unlimited = false;
   let groupNumber = 1,
-    payload: Payload = "standard";
+    payload: Payload = "standard",
+    warhead: Warhead = "he";
   let telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
@@ -929,6 +936,22 @@ export function createComponentGallery(
                     count: 18,
                   }
                 : undefined,
+              shields: telemetry
+                ? [
+                    {
+                      sector: 1,
+                      chargeHp: amount * 300,
+                      capacityHp: 300,
+                      powered: true,
+                    },
+                  ]
+                : undefined,
+              grid: telemetry
+                ? { demandW: 376000, generationW: 480000, brownout: false }
+                : undefined,
+              propellant: telemetry
+                ? { remainingL: amount * 1200, capacityL: 1200 }
+                : undefined,
               flight: telemetry
                 ? "Core powered"
                 : "Flight telemetry unavailable",
@@ -943,12 +966,16 @@ export function createComponentGallery(
             change();
           }),
         );
-        add(44, (r) =>
+        add(payloadHeight(cellWidth), (r) =>
           drawPayload(
             ui,
             r,
-            { variant: payload },
+            { variant: payload, warhead },
             {
+              warhead: (v) => {
+                warhead = v;
+                change();
+              },
               payload: (v) => {
                 payload = v;
                 change();
