@@ -1,3 +1,4 @@
+import { createRenderDiagnostics } from "../diagnostics";
 import { afterStudioPrefilter } from "../studio-prefilter";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -57,6 +58,27 @@ export function createTrainingStation(
   const { variant = "station", report, reportRange, readout } = options;
   const engine = new Engine(canvas, true, { useHighPrecisionMatrix: true });
   const scene = new Scene(engine);
+  const diagnostics = createRenderDiagnostics(scene);
+  const withSettings = (data: ReturnType<typeof diagnostics.read>) => {
+    return (
+      data && {
+        ...data,
+        renderBackend: "webgl" as const,
+        sceneKind: "training" as const,
+      }
+    );
+  };
+  function draw(start: number) {
+    const submit = performance.now();
+    scene.render();
+    const end = performance.now();
+    diagnostics.recordFrameCpu(
+      end - start,
+      submit - start,
+      start,
+      end - submit,
+    );
+  }
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.035, 0.06, 0.1, 1);
   scene.skipPointerMovePicking =
@@ -105,7 +127,8 @@ export function createTrainingStation(
   let last = 0,
     sampled = 0;
   const render = () => {
-    const time = performance.now() / 1000;
+    const start = performance.now();
+    const time = start / 1000;
     const dt = last ? Math.min(0.1, time - last) : 0;
     last = time;
     camera.orthoLeft = -(camera.orthoRight =
@@ -115,7 +138,7 @@ export function createTrainingStation(
     // Keep simulation and action input inactive until the player exists.
     if (!controls || !crew) {
       target.set(position.x, 1.08, -position.y);
-      scene.render();
+      draw(start);
       return;
     }
     const { pitch, crouching, combat } = controls;
@@ -173,7 +196,7 @@ export function createTrainingStation(
     shadow.rotation.x = Math.PI / 2 + slope;
     camera.beta = Math.PI / 2 - pitch;
     target.set(x, height + 1.08, -y);
-    scene.render();
+    draw(start);
     if (readout && time - sampled > 0.08) {
       sampled = time;
       const pace =
@@ -237,6 +260,11 @@ export function createTrainingStation(
     });
   return {
     scene,
+    getDiagnostics: (enabled: boolean) =>
+      withSettings(diagnostics.read(enabled)),
+    frameCapture: diagnostics.controls(() =>
+      withSettings(diagnostics.latest()),
+    ),
     zoom,
     keys,
     blur,
@@ -298,6 +326,7 @@ export function createTrainingStation(
       canvas.removeEventListener("wheel", zoom);
       observer.disconnect();
       engine.stopRenderLoop();
+      diagnostics.dispose();
       if (!pending) release();
     },
   };

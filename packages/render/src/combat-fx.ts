@@ -75,7 +75,7 @@ export function createCombatFx(
       return undefined;
     }
   };
-  const muzzleOf = (body: Body | undefined, action: CombatActionState) => {
+  const socket = (body: Body | undefined) => {
     const world = body?.held?.muzzle();
     if (world)
       return {
@@ -85,6 +85,23 @@ export function createCombatFx(
           Matrix.Invert(shipRoot.computeWorldMatrix(true)),
         ).normalize(),
       };
+  };
+  const muzzleOf = (body: Body | undefined, action: CombatActionState) => {
+    const initial = socket(body);
+    if (initial && body?.held) {
+      const held = body.held;
+      const id = held.itemId;
+      return {
+        ...initial,
+        follow: () =>
+          !disposed &&
+          held.itemId === id &&
+          !body.root.isDisposed() &&
+          body.root.isEnabled()
+            ? socket(body)
+            : undefined,
+      };
+    }
     const y = (body?.root.position.y ?? 0) + BEAM_HEIGHT_M;
     const first = action.points[0];
     const position = new Vector3(action.originX, y, -action.originY);

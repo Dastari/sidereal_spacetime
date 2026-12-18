@@ -350,3 +350,57 @@ test("the laser contracts around its fixed endpoints and releases its launch col
   expect(f.scene.getTransformNodeByName("crew-fx:muzzle-flash")).toBe(flash);
   f.player.dispose();
 });
+
+test("a moving socket updates both visual origins but keeps the original contact in place", async () => {
+  const f = setup();
+  vi.mocked(f.scene.getEngine().getDeltaTime).mockReturnValue(10);
+  const position = origin.position.clone();
+  const end = new Vector3(0, 1.3, -6);
+  const follow = vi.fn((): typeof origin | undefined => ({
+    ...origin,
+    position,
+  }));
+  f.player.shot(crewItem("beam-rifle"), { ...origin, follow }, [
+    { end, struck: false },
+  ]);
+  await vi.waitFor(() => expect(f.player.count).toBe(2));
+  const beam = f.scene.getTransformNodeByName("crew-fx:beam-lance")!;
+  const flash = f.scene.getTransformNodeByName("crew-fx:muzzle-flash")!;
+  f.tick(1);
+  position.set(2, 1.6, 1);
+  f.tick(1);
+  expect(follow).toHaveBeenCalledTimes(2);
+  expect(beam.position.equals(position)).toBe(true);
+  expect(flash.position.equals(position)).toBe(true);
+  const contact = Vector3.TransformCoordinates(
+    origin.direction,
+    beam.computeWorldMatrix(true),
+  );
+  expect(Vector3.Distance(contact, end)).toBeLessThan(1e-5);
+  follow.mockReturnValue(undefined);
+  f.tick(1);
+  expect(beam.isEnabled()).toBe(false);
+  expect(flash.isEnabled()).toBe(false);
+  f.player.dispose();
+});
+
+test("travelling effects detach on the first visible frame after asset loading", async () => {
+  const f = setup();
+  vi.mocked(f.scene.getEngine().getDeltaTime).mockReturnValue(10);
+  const position = origin.position.clone();
+  f.player.shot(
+    crewItem("rifle"),
+    { ...origin, follow: () => ({ ...origin, position }) },
+    [{ end: new Vector3(1, 1.3, -20), struck: false }],
+  );
+  await vi.waitFor(() => expect(f.player.count).toBe(2));
+  const tracer = f.scene.getTransformNodeByName("crew-fx:tracer")!;
+  position.x = 1;
+  f.tick(1);
+  expect(tracer.position.x).toBe(1);
+  position.x = 3;
+  f.tick(1);
+  expect(tracer.position.x).toBe(1);
+  expect(tracer.position.z).toBeLessThan(0);
+  f.player.dispose();
+});

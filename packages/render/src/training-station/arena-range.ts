@@ -249,10 +249,12 @@ export function createRange(
         return;
       }
       const origin = actor.fire() ?? new Vector3(p.x, height + 1.08, -p.y);
+      const item = crewItem(practiceItems.get(id)!.crewItemId!);
       effects.shot(
-        crewItem(practiceItems.get(id)!.crewItemId!),
+        item,
         {
           position: origin,
+          follow: () => actor.muzzle(item.id),
           direction: new Vector3(dir.x, 0, -dir.y).normalize(),
         },
         result.map(({ x, y, struck }) => ({

@@ -1829,6 +1829,13 @@ export default function App({
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
+                  frameCapture: {
+                    start: () => view.current?.frameCapture.start(),
+                    remainingMs: () =>
+                      view.current?.frameCapture.remainingMs() ?? 0,
+                    json: () => view.current?.frameCapture.json(),
+                    download: () => view.current?.frameCapture.download(),
+                  },
                   diagnosticsToggle: (key) =>
                     view.current?.toggleDebugFeature(key),
                   diagnosticsReset: () => view.current?.resetDebugFeatures(),

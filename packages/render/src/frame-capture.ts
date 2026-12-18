@@ -1,0 +1,257 @@
+import type { Scene } from "@babylonjs/core/scene";
+import type { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import { Tools } from "@babylonjs/core/Misc/tools";
+import type { RenderDiagnostics } from "./diagnostics";
+
+export const CAPTURE_MS = 10000;
+export interface CaptureControls {
+  remainingMs(): number;
+  start(): void;
+  json(): string | undefined;
+  download(): void;
+}
+const round = (v: number) => Math.round(v * 100) / 100;
+type Frame = Record<string, number | undefined> & { atMs: number };
+function stats(values: number[]) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const percentile = (p: number) =>
+    round(sorted[Math.ceil(sorted.length * p) - 1]);
+  return {
+    samples: sorted.length,
+    mean: round(sorted.reduce((a, b) => a + b, 0) / sorted.length),
+    p50: percentile(0.5),
+    p95: percentile(0.95),
+    p99: percentile(0.99),
+    max: percentile(1),
+  };
+}
+export function summarizeFrames(frames: Frame[]) {
+  const metrics = Object.fromEntries(
+    Object.keys(frames[0] ?? {})
+      .filter((k) => k !== "atMs")
+      .map((k) => [k, stats(frames.map((f) => f[k] ?? NaN))]),
+  );
+  const timeline = Array.from({ length: 10 }, (_, s) => {
+    const bucket = frames.filter((f) => Math.floor(f.atMs / 1000) === s);
+    const mean = (k: string) =>
+      stats(bucket.map((f) => f[k] ?? NaN))?.mean ?? null;
+    return {
+      second: s + 1,
+      frames: bucket.length,
+      frameMs: mean("intervalMs"),
+      cpuMs: mean("cpuMs"),
+      gpuMs: mean("gpuMs"),
+      draws: mean("draws"),
+    };
+  });
+  const worst = frames
+    .filter((f) => f.intervalMs !== undefined)
+    .sort((a, b) => b.intervalMs! - a.intervalMs!)
+    .slice(0, 5)
+    .map((f) =>
+      Object.fromEntries(
+        Object.entries(f).map(([k, v]) => [
+          k,
+          v === undefined ? null : round(v),
+        ]),
+      ),
+    );
+  return {
+    frames: frames.length,
+    fps: round((frames.length * 1000) / CAPTURE_MS),
+    over50ms: frames.filter((f) => (f.intervalMs ?? 0) > 50).length,
+    metrics,
+    timeline,
+    worst,
+  };
+}
+
+// Deliberately whitelist settings. The live planet, overlay and scene objects
+// can include identifiers, URLs and errors outside the diagnostics schema.
+export function captureSettings(d: RenderDiagnostics | undefined) {
+  if (!d) return null;
+  return {
+    scene: d.sceneKind,
+    backend: d.renderBackend,
+    quality: d.renderQuality,
+    features: d.debugFeatures,
+    antialiasing: d.antialiasing && {
+      requested: d.antialiasing.requested,
+      mode: d.antialiasing.effective.mode,
+      samples: d.antialiasing.effective.samples,
+      renderScale: d.antialiasing.effective.renderScale,
+      fxaa: d.antialiasing.effective.fxaa,
+      pending: d.antialiasing.pending,
+    },
+    resolution: [d.renderWidth, d.renderHeight],
+    hardwareScale: d.hardwareScale,
+    localLights: d.localLightBudget,
+    shadowMaps: d.shadowMaps,
+    allocatedShadowMaps: d.allocatedShadowMaps,
+    lights: d.lights,
+    meshesByRole: d.meshesByRole,
+    totalMeshes: d.totalMeshes,
+    activeMeshes: d.activeMeshes,
+    transparentMeshes: d.transparentMeshes,
+    materials: d.materials,
+    textures: d.textures,
+    postProcesses: d.cameraPostProcesses,
+    sceneCapture: d.sceneCapture,
+    customRenderTargets: d.customRenderTargets,
+    environmentTexture: d.environmentTexturePresent,
+    cameraRadius: d.cameraRadius,
+    elevationDeg: d.cameraElevationDegrees,
+    snapshotRendering: d.snapshotRendering,
+    planetBuild: {
+      lastBuildMs: d.planetBuild?.lastBuildMs,
+      pending: d.planetBuild?.pendingBuilds,
+    },
+  };
+}
+
+/** Completed frames only. No scene readback, uploads or synthetic movement. */
+export function createFrameCapture(scene: Scene, finish: () => void) {
+  const engine = scene.getEngine();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let report: string | undefined;
+  let begin = 0;
+  let frames: Frame[] = [];
+  let instrument: SceneInstrumentation | undefined;
+  let before: ReturnType<typeof captureSettings> = null;
+  let read: (() => RenderDiagnostics | undefined) | undefined;
+  let previous: number | undefined;
+  let previousEnd: number | undefined;
+  const gpu = engine as typeof engine & {
+    getGPUFrameTimeCounter?: () => { count: number; current: number };
+  };
+  let gpuCount = 0;
+  let hidden = false;
+  const visibility = () => {
+    hidden ||= document.hidden;
+  };
+  const stop = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    if (typeof document !== "undefined")
+      document.removeEventListener("visibilitychange", visibility);
+    if (instrument) {
+      instrument.captureActiveMeshesEvaluationTime = false;
+      instrument.captureRenderTargetsRenderTime = false;
+      instrument.captureAnimationsTime = false;
+      instrument.captureRenderTime = false;
+    }
+    instrument = undefined;
+    read = undefined;
+    frames = [];
+  };
+  function complete() {
+    try {
+      const info = (
+        engine as typeof engine & {
+          getInfo?: () => {
+            vendor: string;
+            renderer: string;
+            version: string;
+          };
+        }
+      ).getInfo?.();
+      report = JSON.stringify({
+        schema: "sidereal.render-profile.v1",
+        durationMs: CAPTURE_MS,
+        hiddenDuringCapture: hidden,
+        renderer: info
+          ? {
+              vendor: info.vendor,
+              renderer: info.renderer,
+              version: info.version,
+            }
+          : null,
+        timerQuery: !!engine.getCaps().timerQuery,
+        gpuTiming: frames.some((f) => f.gpuMs !== undefined)
+          ? "asynchronous"
+          : "unavailable",
+        devicePixelRatio: globalThis.devicePixelRatio ?? 1,
+        ...summarizeFrames(frames),
+        start: before,
+        end: captureSettings(read?.()),
+      });
+    } finally {
+      stop();
+      finish();
+    }
+  }
+  return {
+    get active() {
+      return timer !== undefined;
+    },
+    start(
+      i: SceneInstrumentation,
+      snapshot: () => RenderDiagnostics | undefined,
+    ) {
+      if (timer !== undefined || scene.isDisposed) return;
+      report = undefined;
+      previous = previousEnd = undefined;
+      instrument = i;
+      read = snapshot;
+      before = captureSettings(snapshot());
+      hidden = false;
+      if (typeof document !== "undefined") {
+        visibility();
+        document.addEventListener("visibilitychange", visibility);
+      }
+      i.captureActiveMeshesEvaluationTime = true;
+      i.captureRenderTargetsRenderTime = true;
+      i.captureAnimationsTime = true;
+      i.captureRenderTime = true;
+      gpuCount = gpu.getGPUFrameTimeCounter?.().count ?? 0;
+      begin = performance.now();
+      timer = setTimeout(complete, CAPTURE_MS);
+    },
+    remainingMs: () =>
+      timer === undefined
+        ? 0
+        : Math.max(1, CAPTURE_MS - (performance.now() - begin)),
+    json: () => report,
+    download: () => {
+      if (report)
+        Tools.Download(
+          new Blob([report], { type: "application/json" }),
+          "sidereal-performance.json",
+        );
+    },
+    record(start: number, cpuMs: number, updateMs: number, renderMs: number) {
+      const i = instrument;
+      if (!i || start < begin || start - begin >= CAPTURE_MS) return;
+      const counter = gpu.getGPUFrameTimeCounter?.();
+      const gpuMs =
+        counter && counter.count > gpuCount && counter.current > 0
+          ? counter.current / 1e6
+          : undefined;
+      gpuCount = counter?.count ?? gpuCount;
+      frames.push({
+        atMs: start - begin,
+        intervalMs: previous === undefined ? undefined : start - previous,
+        betweenFramesMs:
+          previousEnd === undefined
+            ? undefined
+            : Math.max(0, start - previousEnd),
+        cpuMs,
+        updateMs,
+        renderMs,
+        gpuMs,
+        meshEvaluationMs: i.activeMeshesEvaluationTimeCounter.current,
+        targetsMs: i.renderTargetsRenderTimeCounter.current,
+        animationMs: i.animationsTimeCounter.current,
+        drawMs: i.renderTimeCounter.current,
+        draws: i.drawCallsCounter.current,
+        activeMeshes: scene.getActiveMeshes().length,
+        indices: scene.getActiveIndices(),
+      });
+      previous = start;
+      previousEnd = start + cpuMs;
+    },
+    dispose: stop,
+  };
+}

@@ -68,7 +68,14 @@ interface Bundle {
   baseEmissive: Color3[];
   baseAlbedo: Color3[];
 }
+type SocketPose = { position: Vector3; direction: Vector3 };
+type Follow = () => SocketPose | undefined;
+interface Attachment {
+  follow: Follow;
+  end?: Vector3;
+}
 interface Live extends Bundle {
+  attachment?: Attachment;
   fx: CrewItemFxDefinition;
   t: number;
   lengthScale: number;
@@ -82,6 +89,7 @@ interface Live extends Bundle {
 }
 
 export interface FxSpawnOptions {
+  attachment?: Attachment;
   /** Position in the player's parent frame. */
   at: Vector3;
   /** Forward direction (the effect's authored forward, glTF -Z) in the parent frame. */
@@ -153,6 +161,7 @@ export function createVoxelFxPlayer(
     const callback = fx.onEnd;
     fx.onEnd = undefined;
     fx.root.setEnabled(false);
+    fx.attachment = undefined;
     fx.travel = undefined;
     fx.holdS = undefined;
     if (
@@ -167,7 +176,9 @@ export function createVoxelFxPlayer(
     callback?.();
   };
   const timeScale = options.timeScale ?? 1;
+  let frame = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
+    frame++;
     const dt =
       Math.min(scene.getEngine().getDeltaTime() / 1000, 0.1) * timeScale;
     feedback.tick(dt);
@@ -176,6 +187,30 @@ export function createVoxelFxPlayer(
       if (!fx) continue;
       // The first rendered frame shows the effect as spawned: on a slow client a flash shorter
       // than one frame (muzzle flash 70 ms) or a fast tracer would otherwise never be seen.
+      // Sample after Babylon has solved the animated hands. A held beam pivots
+      // about its original contact. A moving visual detaches on its first frame.
+      if (fx.attachment) {
+        const pose = fx.attachment.follow();
+        if (!pose && !fx.travel) {
+          end(i);
+          continue;
+        }
+        if (pose) {
+          fx.root.position.copyFrom(pose.position);
+          const target = fx.travel?.to ?? fx.attachment.end;
+          const delta = target
+            ? target.subtract(pose.position)
+            : pose.direction;
+          if (delta.lengthSquared() > 1e-9)
+            fx.root.rotationQuaternion = forwardRotation(delta);
+          if (fx.travel) {
+            fx.travel.from.copyFrom(pose.position);
+            fx.travel.length = delta.length();
+          } else if (target && fx.fx.lengthM)
+            fx.lengthScale = delta.length() / fx.fx.lengthM;
+        }
+        if (fx.travel) fx.attachment = undefined;
+      }
       if (fx.shown) fx.t += dt;
       fx.shown = true;
       let finished = false;
@@ -194,7 +229,7 @@ export function createVoxelFxPlayer(
         fx.fx,
         fx.travel ? Math.min(fx.t, fx.fx.durationS * 0.5) : fx.t,
       );
-      // Collapse the beam across its width, keeping both endpoints fixed.
+      // Collapse the beam across its width without changing its reach.
       // The plasma envelope swells as the authored bolt moves.
       const beam =
         fx.fx.id === "beam-lance" && fx.holdS
@@ -319,6 +354,7 @@ export function createVoxelFxPlayer(
     const entry: Live = {
       ...bundle,
       fx,
+      attachment: spawn.attachment,
       shown: false,
       t: 0,
       lengthScale: fx.lengthM && spawn.lengthM ? spawn.lengthM / fx.lengthM : 1,
@@ -394,11 +430,25 @@ export function createVoxelFxPlayer(
      */
     shot(
       item: CrewItemDefinition,
-      muzzle: { position: Vector3; direction: Vector3 },
+      muzzle: SocketPose & { follow?: Follow },
       rays: readonly FxRay[],
     ) {
       if (disposed || !maxLive || parent.isDisposed() || scene.isDisposed)
         return;
+      // Resolve the animated socket only once per shot and frame across the
+      // light, burst, beam and all concurrent travelling effects.
+      let sampled = -1,
+        pose: SocketPose | undefined;
+      const follow = muzzle.follow
+        ? () => {
+            if (sampled !== frame) {
+              sampled = frame;
+              pose = muzzle.follow?.();
+            }
+            return pose;
+          }
+        : undefined;
+      const attachment = follow ? { follow } : undefined;
       const style = handheldStyle(item);
       const glow = style && Color3.FromHexString(style.light).toLinearSpace();
       const scatter = style?.family === "scatter";
@@ -409,10 +459,12 @@ export function createVoxelFxPlayer(
           muzzle.position,
           glow,
           plasma ? 2.6 : scatter ? 2.1 : 1.55,
+          follow ? () => follow()?.position : undefined,
         );
       const tintOf = (id: string | undefined) =>
         id ? crewItemFxTint(item, crewItemFx(id)) : undefined;
       fire(item.fx.fire, {
+        attachment,
         at: muzzle.position,
         direction: muzzle.direction,
         tint: tintOf(item.fx.fire),
@@ -453,6 +505,7 @@ export function createVoxelFxPlayer(
         if (fx.kind === "projectile")
           fire(projectile, {
             at: muzzle.position,
+            attachment,
             travelTo: ray.end,
             tint: tintOf(projectile),
             glow,
@@ -463,6 +516,7 @@ export function createVoxelFxPlayer(
           fire(projectile, {
             at: muzzle.position,
             direction: ray.end.subtract(muzzle.position),
+            attachment: follow ? { follow, end: ray.end.clone() } : undefined,
             lengthM: length,
             tint: tintOf(projectile),
             glow,

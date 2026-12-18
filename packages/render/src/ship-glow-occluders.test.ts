@@ -311,3 +311,51 @@ test("actual emission, alpha glass and missing placement identity stay on their 
     engine.dispose();
   }
 });
+
+test("procedural equipment rotates without rebuilding the entire ship and disabled glow sleeps", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const hull = CreateBox("deck", {}, scene),
+    rotor = CreateBox("core", {}, scene),
+    joint = CreateBox("vanes", {}, scene);
+  for (const mesh of [hull, rotor, joint]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial(mesh === rotor ? "rotor" : "metal", scene);
+    mesh.metadata = {
+      partId: mesh.name,
+      role: mesh === hull ? "floor" : "equipment",
+    };
+  }
+  joint.metadata.orbitalJoint = "fan";
+  const batch = createShipGlowOccluders(scene, root, layer);
+  try {
+    layer.isEnabled = false;
+    batch.set([hull, rotor, joint]);
+    expect(batch.proxies).toHaveLength(0);
+    layer.isEnabled = true;
+    batch.update();
+    expect(batch.proxies).toHaveLength(1);
+    const first = batch.proxies[0];
+    expect(batch.retained).toContain(joint);
+    expect(batch.retained).toContain(rotor);
+    for (let i = 0; i < 40; i++) {
+      rotor.rotation.y += 0.02;
+      joint.position.x += 0.01;
+      batch.update();
+      expect(batch.proxies[0]).toBe(first);
+    }
+    layer.isEnabled = false;
+    hull.position.x += 1;
+    batch.update();
+    expect(batch.proxies[0]).toBe(first);
+    layer.isEnabled = true;
+    batch.update();
+    expect(batch.proxies[0]).not.toBe(first);
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

@@ -123,6 +123,10 @@ export async function createArenaCrew(
   parent.setEnabled(true);
   return {
     setAppearance,
+    muzzle(id: string) {
+      if (!disposed && combat && held?.itemId === id) return held.muzzle();
+      return undefined;
+    },
     fire() {
       shotSequence++;
       held?.playItem("fire");

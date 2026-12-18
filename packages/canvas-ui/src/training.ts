@@ -1,3 +1,4 @@
+import { createDiagnosticsUI } from "./diagnostics";
 import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
 
@@ -156,11 +157,27 @@ export function createTrainingHud(
   read: () => TrainingState,
   choose: Choose,
   stop: () => void,
+  source: () =>
+    | Pick<
+        import("@sidereal/render/training-station").TrainingStation,
+        "getDiagnostics" | "frameCapture"
+      >
+    | undefined,
 ) {
   const ui = new CanvasUI(canvas, undefined, {
     label:
       "Training station. Escape opens practice settings. WASD moves. Shift sprints. E uses a display. F6 focuses controls.",
   });
+  const diagnostics = createDiagnosticsUI(
+    ui,
+    (enabled) => source()?.getDiagnostics(enabled),
+    {
+      metricsOnly: true,
+      get capture() {
+        return source()?.frameCapture;
+      },
+    },
+  );
   let open = false;
   const toggle = () => {
     open = !open;
@@ -168,7 +185,7 @@ export function createTrainingHud(
     ui.invalidate();
   };
   ui.escape = toggle;
-  ui.draw = () => {
+  const drawHud = () => {
     const state = read();
     const w = ui.width,
       h = ui.height;
@@ -187,7 +204,7 @@ export function createTrainingHud(
       titleWidth - 24,
     );
     ui.text(
-      "Local practice · Unsaved",
+      "Local practice · Unsaved · F3 stats",
       pad + 12,
       pad + 33,
       14,
@@ -288,6 +305,82 @@ export function createTrainingHud(
         () => choose("use"),
       );
   };
+  ui.draw = () => {
+    drawHud();
+    if (!open) diagnostics.draw();
+  };
   ui.paint();
-  return ui;
+  return Object.assign(ui, { diagnostics });
+}
+
+type ProfileWorld = Pick<
+  Awaited<ReturnType<typeof import("@sidereal/render").createWorld>>,
+  | "getDiagnostics"
+  | "frameCapture"
+  | "toggleDebugFeature"
+  | "resetDebugFeatures"
+  | "setRenderQuality"
+>;
+export function createWrenProfileHud(
+  canvas: HTMLCanvasElement,
+  source: () => ProfileWorld | undefined,
+  exit: () => void,
+  retry: () => void,
+) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label: "Wren performance test. F3 toggles diagnostics.",
+  });
+  let message = "Loading ship…",
+    failed = false;
+  const panel = createDiagnosticsUI(
+    ui,
+    (enabled) => source()?.getDiagnostics(enabled),
+    {
+      get capture() {
+        return source()?.frameCapture;
+      },
+      toggle: (key) => source()?.toggleDebugFeature(key),
+      reset: () => source()?.resetDebugFeatures(),
+      quality: (patch) => source()?.setRenderQuality(patch),
+    },
+  );
+  ui.shortcut = (code) => {
+    if (code !== "F3" || !source()) return false;
+    panel.toggle();
+    return true;
+  };
+  ui.scroll = (delta, x, y) => panel.scroll(delta, x, y);
+  ui.draw = () => {
+    const width = Math.min(376, ui.width - 16);
+    ui.panel({ x: 8, y: 8, w: width, h: 60 });
+    ui.text("Wren · Offline test", 20, 14, 18, palette.text, width - 114);
+    ui.text(message, 20, 39, 14, palette.blue, width - 114);
+    ui.button(
+      "profile-exit",
+      failed ? "Retry" : "Exit",
+      { x: width - 84, y: 20, w: 80, h: 36 },
+      failed ? retry : exit,
+    );
+    panel.draw();
+  };
+  ui.paint();
+  return {
+    status(text: string) {
+      message = text;
+      ui.invalidate();
+    },
+    failed() {
+      failed = true;
+      message = "Couldn’t load the Wren";
+      ui.invalidate();
+    },
+    ready() {
+      message = "Fixed deck view · F3 stats";
+      panel.toggle();
+    },
+    dispose() {
+      panel.dispose();
+      ui.dispose();
+    },
+  };
 }

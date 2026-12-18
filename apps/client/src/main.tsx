@@ -11,9 +11,12 @@ installCursorTheme();
 const root = document.getElementById("root")!;
 let client: { dispose(): void } | undefined;
 let disposed = false;
-if (new URLSearchParams(location.search).get("training") === "station") {
+const training = new URLSearchParams(location.search).get("training");
+if (training === "station" || training === "wren") {
   // Practice has no SDK connection, account session or writable inventory.
-  void import("./training").then(
+  void (
+    training === "wren" ? import("./wren-profile") : import("./training")
+  ).then(
     ({ startPractice }) => {
       if (!disposed) client = startPractice(root);
     },
