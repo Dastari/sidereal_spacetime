@@ -338,6 +338,14 @@ describe("wall buttons (E)", () => {
       airlockNotice(rows, "wren", logic, p);
     expect(action()?.label).toBe("Open outer hatch");
     expect(notice()).toBeUndefined();
+    expect(
+      logicButtonAction({ shipId: "wren", logic, aboard: [3.1, 0], rows }),
+    ).toMatchObject({
+      label: "Open outer hatch",
+      cycle: true,
+      deviceId: "btn-lock-in",
+    });
+    expect(notice([3.1, 0])?.lines[0]).toContain("Press E");
     expect(notice([3.1, 0])?.title).toBe("Outer hatch closed");
     expect(
       logicButtonAction({

@@ -1,3 +1,4 @@
+import { isStalePower } from "./pilot-power";
 export type MovementIntent = {
   throttle: number;
   turn: number;
@@ -28,15 +29,23 @@ export function createIntentTransmitter<T extends object>(options: {
     at: number;
     piloting: boolean;
     acknowledged: boolean;
+    powerTick?: bigint;
   };
   let previous: Attempt | undefined;
   let pending = new Set<Attempt>();
   let currentConnection: T | undefined;
   let failedUntil = 0;
+  let stale:
+    { tick: bigint; since: number; count: number; error: unknown } | undefined;
   let stalled = false;
   let disposed = false;
   return {
-    offer(connection: T, intent: MovementIntent, piloting = false) {
+    offer(
+      connection: T,
+      intent: MovementIntent,
+      piloting = false,
+      powerTick?: bigint,
+    ) {
       if (disposed) return false;
       const now = options.now();
       if (currentConnection !== connection) {
@@ -44,9 +53,23 @@ export function createIntentTransmitter<T extends object>(options: {
         previous = undefined;
         pending = new Set();
         failedUntil = 0;
+        stale = undefined;
         stalled = false;
       }
       if (stalled || now < failedUntil) return false;
+      // Do not queue a retry of an old turn. The next offer always has the
+      // current controls. A release/brake can go through immediately.
+      if (!piloting || !moving(intent)) stale = undefined;
+      if (stale) {
+        if (powerTick === undefined || now - stale.since >= 400) {
+          const error = stale.error;
+          stale = undefined;
+          failedUntil = now + 1000;
+          options.onError(error);
+          return false;
+        }
+        if (powerTick <= stale.tick) return false;
+      }
       const isIdle = !piloting && idle(intent);
       if (previous && same(previous.intent, intent)) {
         if (isIdle && previous.acknowledged) return false;
@@ -66,6 +89,7 @@ export function createIntentTransmitter<T extends object>(options: {
         at: now,
         piloting,
         acknowledged: false,
+        powerTick,
       };
       const batch = pending;
       batch.add(attempt);
@@ -78,12 +102,31 @@ export function createIntentTransmitter<T extends object>(options: {
         .then(
           () => {
             batch.delete(attempt);
-            if (!disposed && pending === batch) attempt.acknowledged = true;
+            if (!disposed && pending === batch) {
+              attempt.acknowledged = true;
+              if (previous === attempt) stale = undefined;
+            }
           },
           (error) => {
             batch.delete(attempt);
             if (disposed || pending !== batch || previous !== attempt) return;
             previous = undefined;
+            if (
+              attempt.piloting &&
+              attempt.powerTick !== undefined &&
+              moving(attempt.intent) &&
+              isStalePower(error) &&
+              (stale?.count ?? 0) < 3
+            ) {
+              stale = {
+                tick: attempt.powerTick,
+                since: stale?.since ?? options.now(),
+                count: (stale?.count ?? 0) + 1,
+                error,
+              };
+              return;
+            }
+            stale = undefined;
             failedUntil = options.now() + 1000;
             options.onError(error);
           },

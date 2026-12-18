@@ -85,6 +85,7 @@ test("dust keeps moving at constant velocity without matrix uploads or bounds re
   }
   field.update(camera, target, { ...options, x: 100 });
   expect(field.rebuilds).toBe(2);
+  expect(upload).toHaveBeenCalledTimes(calls);
   expect(refresh).not.toHaveBeenCalled();
   expect(field.mesh.metadata.role).toBe("environment");
   expect(field.mesh.alwaysSelectAsActiveMesh).toBe(true);
@@ -148,6 +149,37 @@ test("dust snapshot revision changes only when GPU uniforms or instance buffers 
   expect(field.mesh.metadata.snapshotRevision).toBe(initial + 1);
   field.update(camera, target, { ...options, x: 100 });
   expect(field.mesh.metadata.snapshotRevision).toBe(initial + 2);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("independent volumes retain depth and world positions through orbital camera changes", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("space", scene);
+  const field = createDustField(scene, root),
+    target = Vector3.Zero(),
+    options = {
+      x: 0,
+      y: 0,
+      reducedMotion: false,
+      dustParallax: true,
+      aspect: 2,
+    };
+  field.update(new Vector3(0, 80, 30), target, options);
+  const initial = field.snapshot();
+  const depths: Set<number>[] = [new Set(), new Set(), new Set()];
+  for (let i = 0; i < field.mesh.thinInstanceCount; i++)
+    depths[initial.grains[i * 4 + 1]].add(initial.matrices[i * 16 + 13]);
+  for (const d of depths) {
+    expect(d.size).toBeGreaterThan(130);
+    expect(Math.max(...d) - Math.min(...d)).toBeGreaterThan(19);
+  }
+  const upload = vi.spyOn(field.mesh, "thinInstanceSetBuffer");
+  field.update(new Vector3(30, 80, 0), target, options);
+  field.update(new Vector3(30, 80, 0), target, { ...options, x: 180 });
+  expect(upload).not.toHaveBeenCalled();
+  expect(field.snapshot().matrices).not.toEqual(initial.matrices);
   scene.dispose();
   engine.dispose();
 });

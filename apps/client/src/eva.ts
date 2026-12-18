@@ -335,7 +335,13 @@ export function evaHomeVisit(
 }
 
 export type EvaAction =
-  | { kind: "button"; shipId: string; deviceId: string; label: string }
+  | {
+      kind: "button";
+      shipId: string;
+      deviceId: string;
+      label: string;
+      cycle?: boolean;
+    }
   | undefined;
 
 const BUTTON_LABELS: Record<string, string> = {
@@ -401,6 +407,7 @@ export function logicButtonAction(input: {
     kind: "button",
     shipId,
     deviceId: panel.deviceId,
+    ...(port === "cycle" ? { cycle: true } : {}),
     label: nextDoor || (port && BUTTON_LABELS[port]) || "Press button",
   };
 }
@@ -434,7 +441,11 @@ export function airlockNotice(
       if (outer && inDoorway(outer, at))
         return {
           title: "Outer hatch closed",
-          lines: ["Use the chamber wall panel to cycle out."],
+          lines: [
+            logicButtonAction({ shipId, logic, aboard: at, rows })?.cycle
+              ? "Press E to cycle out. Stay clear of the inner door."
+              : "Move to the chamber wall panel to cycle out.",
+          ],
         };
     }
     if (cycling && !controller.endsMicros) {

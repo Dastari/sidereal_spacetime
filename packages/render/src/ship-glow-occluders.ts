@@ -38,7 +38,10 @@ export interface GlowPlacementRange {
 
 /** Authored batches have several placement identities instead of a single partId.
  * Require complete, ordered triangle coverage before admitting the static surface. */
-function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
+function placementRanges(
+  mesh: AbstractMesh,
+  prior?: readonly GlowPlacementRange[],
+): readonly GlowPlacementRange[] | undefined {
   const sourceMeshId = mesh.uniqueId;
   if (typeof mesh.metadata?.partId === "string" && mesh.metadata.partId)
     return [
@@ -58,13 +61,19 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
   )
     return;
   let cursor = 0;
-  const ranges: GlowPlacementRange[] = [];
+  let ranges: GlowPlacementRange[] | undefined;
+  let used = 0;
   for (const range of authored.placementRanges) {
     if (
       !range ||
-      ![range.object, range.piece, range.role, range.material].every(
-        (value) => typeof value === "string" && value.length > 0,
-      ) ||
+      typeof range.object !== "string" ||
+      !range.object ||
+      typeof range.piece !== "string" ||
+      !range.piece ||
+      typeof range.role !== "string" ||
+      !range.role ||
+      typeof range.material !== "string" ||
+      !range.material ||
       !Number.isSafeInteger(range.indexStart) ||
       range.indexStart !== cursor ||
       !Number.isSafeInteger(range.indexCount) ||
@@ -76,7 +85,18 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
     // no triangles. Its cursor must still be exact. Don't send the rest
     // of a large, otherwise valid hull batch through the lit mesh path.
     if (!range.indexCount) continue;
-    ranges.push({
+    const old = prior?.[used];
+    if (
+      !ranges &&
+      (!old ||
+        old.start !== cursor / 3 ||
+        old.count !== range.indexCount / 3 ||
+        old.placementId !== range.object ||
+        old.sourceMeshId !== sourceMeshId)
+    )
+      ranges = prior?.slice(0, used) ?? [];
+    used++;
+    ranges?.push({
       start: cursor / 3,
       count: range.indexCount / 3,
       placementId: range.object,
@@ -84,7 +104,10 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
     });
     cursor += range.indexCount;
   }
-  return cursor === mesh.getTotalIndices() ? ranges : undefined;
+  if (cursor !== mesh.getTotalIndices()) return;
+  return (
+    ranges ?? (prior?.length === used ? prior : (prior?.slice(0, used) ?? []))
+  );
 }
 function placementRangesEqual(
   a: readonly GlowPlacementRange[] | undefined,
@@ -469,20 +492,54 @@ export function createShipGlowOccluders(
     moved();
     dirty = false;
   }
+  // The blurred halo can be reused briefly when ship and camera are stationary
+  // in render space. Keep composing it every frame. Never reuse across a view
+  // change, assembly rebuild, camera movement or rotation of the vessel.
+  const previousRate = layer.mainTexture.refreshRate;
+  const projection = new Matrix(),
+    view = new Matrix(),
+    ship = new Matrix();
+  let lastMask = -Infinity;
+  function refreshMask() {
+    const camera = scene.activeCamera;
+    if (!batchMask || !camera || !layer.isEnabled || !root.isEnabled()) return;
+    const now = performance.now();
+    const world = root.computeWorldMatrix(),
+      v = camera.getViewMatrix(),
+      p = camera.getProjectionMatrix();
+    const texture = layer.mainTexture;
+    if (texture.refreshRate !== 0) texture.refreshRate = 0;
+    if (
+      now - lastMask < 1000 / 30 &&
+      view.equals(v) &&
+      projection.equals(p) &&
+      ship.equals(world)
+    )
+      return;
+    lastMask = now;
+    view.copyFrom(v);
+    projection.copyFrom(p);
+    ship.copyFrom(world);
+    texture.resetRefreshCounter();
+  }
   function update() {
     // The mask is consumed only by this layer. Keep dirty state until it
     // wakes, including geometry updates that arrive while bloom is off.
-    if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled()))
+    if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled())) {
+      lastMask = -Infinity;
       return;
+    }
     for (const source of sources) {
       const enabled =
         !source.isDisposed() && source.isEnabled() && source.isVisible;
-      const ranges = enabled ? placementRanges(source) : undefined;
+      const previous = states.get(source);
+      const ranges = enabled
+        ? placementRanges(source, previous?.placements)
+        : undefined;
       const canMerge = !!ranges && eligible(source, ranges);
       const geometry = source instanceof Mesh ? source.geometry : null;
       const placements = canMerge ? ranges : undefined;
-      const previous = states.get(source),
-        indices = source.isDisposed() ? 0 : source.getTotalIndices();
+      const indices = source.isDisposed() ? 0 : source.getTotalIndices();
       if (
         !previous ||
         previous.eligible !== canMerge ||
@@ -526,9 +583,15 @@ export function createShipGlowOccluders(
       }
     }
     if (moved()) dirty = true;
-    if (dirty) rebuild();
+    if (dirty) {
+      rebuild();
+      lastMask = -Infinity;
+    }
   }
   const observer = scene.onBeforeRenderObservable.add(update);
+  const beforeCamera = batchMask
+    ? scene.onBeforeCameraRenderObservable.add(refreshMask)
+    : null;
   return {
     set(meshes: readonly AbstractMesh[], lights: readonly AbstractMesh[] = []) {
       const nextLights = new Set(
@@ -571,6 +634,10 @@ export function createShipGlowOccluders(
       if (disposed) return;
       disposed = true;
       scene.onBeforeRenderObservable.remove(observer);
+      if (beforeCamera) {
+        scene.onBeforeCameraRenderObservable.remove(beforeCamera);
+        layer.mainTexture.refreshRate = previousRate;
+      }
       clear();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);

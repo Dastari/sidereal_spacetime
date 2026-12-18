@@ -1,4 +1,5 @@
-import { createAutopilot, cruiseSpeed } from "./autopilot";
+import { enterOnFreshPower } from "./pilot-power";
+import { flightInput, createAutopilot, cruiseSpeed } from "./autopilot";
 import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
@@ -151,7 +152,6 @@ import {
 } from "./eva";
 import {
   createGameUI,
-  gameplayIntent,
   isEditableTarget,
   type GameUIState,
   type MenuService,
@@ -923,7 +923,7 @@ export default function App({
     )[0];
   const contextObject =
     couch ??
-    (!seated
+    (!seated && !evaAction?.cycle
       ? (selectedInteraction ?? (!nearStation ? nearestInteraction : undefined))
       : undefined);
   // Ship cargo roots are only projected while the server finds the actor within reach of
@@ -1584,14 +1584,31 @@ export default function App({
       return setError(
         "Activate this authored ship and begin its flight review before piloting.",
       );
+    if (flight.seatState !== "none")
+      return void perform(() => current.reducers.leaveAuthoredPilot({}));
+    const request = {
+      stationId: flight.stationId,
+      expectedStationRevision: flight.stationRevision,
+      operationId: createOperationId(),
+    };
     void perform(() =>
-      flight.seatState !== "none"
-        ? current.reducers.leaveAuthoredPilot({})
-        : current.reducers.enterAuthoredPilot({
-            stationId: flight.stationId,
-            expectedStationRevision: flight.stationRevision,
-            operationId: createOperationId(),
-          }),
+      enterOnFreshPower(
+        () => current.reducers.enterAuthoredPilot(request),
+        () => {
+          if (
+            current !== connection.current ||
+            !current.isActive ||
+            live.current.actor?.id !== actorNow.id ||
+            live.current.ship?.id !== actorNow.shipId ||
+            !document.hasFocus() ||
+            document.hidden ||
+            entryBlocked.current
+          )
+            return;
+          const power = current.db.ownShipPower.shipId.find(actorNow.shipId);
+          return power?.corePowered ? power.tick : undefined;
+        },
+      ),
     );
   };
   const objectCommand = (action: string, placementId?: string) => {
@@ -2374,6 +2391,15 @@ export default function App({
               }),
             ),
       ...inventoryAppearance(inventory, cosmetics),
+      flightStamp:
+        !staticConstruction &&
+        seated &&
+        ship &&
+        routeScope &&
+        !evaBody &&
+        "tick" in ship
+          ? { scope: routeScope, tick: ship.tick }
+          : undefined,
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       flightActuators:
@@ -2525,26 +2551,10 @@ export default function App({
       send: (c, intent) => {
         const control = movementControl.current;
         if (!control?.canSend(c)) return Promise.resolve();
-        return c.reducers
-          .setIntent({
-            ...intent,
-            sequence: control.nextSequence(c),
-          })
-          .catch((error) => {
-            // A delayed rejection can belong to an earlier heartbeat. The
-            // transmitter ignores obsolete ACKs, but a rejected current-socket
-            // pilot command must still cancel this local latch and show refusal.
-            if (
-              connection.current === c &&
-              (cruise.active || autopilot.active)
-            ) {
-              cruise.cancel();
-              autopilot.cancel();
-              refresh((v) => v + 1);
-              setError(String(error));
-            }
-            throw error;
-          });
+        return c.reducers.setIntent({
+          ...intent,
+          sequence: control.nextSequence(c),
+        });
       },
       onError: (e) => {
         cruise.cancel();
@@ -2576,15 +2586,22 @@ export default function App({
         }
         return;
       }
-      const blocked =
+      const suspended =
         entryBlocked.current ||
         loadingRef.current ||
-        !!servicePanelOpen.current ||
-        isEditableTarget(document.activeElement) ||
-        (gui.current?.blocked() ?? true) ||
         document.hidden ||
         !!live.current.couch;
-      if (blocked) keys.clear();
+      const windowOpen =
+        !!servicePanelOpen.current ||
+        isEditableTarget(document.activeElement) ||
+        (gui.current?.blocked() ?? true);
+      const { blocked, intent, interrupt } = flightInput(
+        keys,
+        seated,
+        interior,
+        suspended,
+        windowOpen,
+      );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
         cruise.cancel();
@@ -2628,7 +2645,6 @@ export default function App({
       }
       suitSent.current = undefined;
       suitMode.current = undefined;
-      const intent = gameplayIntent(keys, seated, interior, blocked);
       const wasCruising = cruise.active;
       const previous = autopilot.stage;
       const auto = autopilot.step(
@@ -2636,12 +2652,12 @@ export default function App({
         live.current.cruiseRelation,
         live.current.evaShipPose,
         live.current.brake,
-        blocked || !!intent.turn || !!intent.throttle,
+        interrupt,
       );
       if (intent.turn) cruise.cancel();
       const throttle =
         auto?.throttle ??
-        cruise.demand(intent.throttle, live.current.cruiseRelation, blocked);
+        cruise.demand(intent.throttle, live.current.cruiseRelation, suspended);
       if (previous !== autopilot.stage || wasCruising !== cruise.active)
         refresh((v) => v + 1);
       const walk = view.current?.screenToDeck(
@@ -2658,6 +2674,9 @@ export default function App({
           sprint: seated ? (auto?.sprint ?? cruise.active) : intent.sprint,
         },
         seated,
+        seated && live.current.ship
+          ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
+          : undefined,
       );
     };
     const down = (e: KeyboardEvent) => {

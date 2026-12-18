@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { vi, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -459,6 +461,44 @@ test("gameplay mask batches differently lit emission, keeps moving parts separat
     expect(proxy.isDisposed()).toBe(true);
     expect(glowPlacementAtTriangle(batch.proxies[0], 0)).toBe("1");
   } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("stationary ship halo reuses its blurred texture and responds immediately to motion", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    cam = new FreeCamera("pilot", new Vector3(0, 0, -10), scene),
+    root = new TransformNode("vessel", scene),
+    layer = new GlowLayer("halo", scene);
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const frame = () => {
+    scene.incrementRenderId();
+    scene.onBeforeCameraRenderObservable.notifyObservers(cam);
+    return layer.mainTexture._shouldRender();
+  };
+  try {
+    expect(frame()).toBe(true);
+    clock.mockReturnValue(20);
+    expect(frame()).toBe(false);
+    clock.mockReturnValue(35);
+    expect(frame()).toBe(true);
+    cam.position.x += 1;
+    expect(frame()).toBe(true);
+    cam.fov *= 0.9;
+    expect(frame()).toBe(true);
+    root.rotation.y += 0.1;
+    expect(frame()).toBe(true);
+    expect(frame()).toBe(false);
+    layer.isEnabled = false;
+    batch.update();
+    layer.isEnabled = true;
+    expect(frame()).toBe(true);
+  } finally {
+    clock.mockRestore();
     batch.dispose();
     scene.dispose();
     engine.dispose();

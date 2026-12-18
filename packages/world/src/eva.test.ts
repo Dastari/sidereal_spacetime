@@ -482,6 +482,18 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     });
   });
 
+  it("cycles from the Wren hatch centreline inside the chamber, never from across the hull", () => {
+    suitUp("cap");
+    place("cap", [3.75, 0]);
+    expect(() => press("btn-lock-in")).toThrow("closer");
+    place("cap", [3.1, 0]);
+    press("btn-lock-in");
+    expect(doorOpen("door-inner")).toBe(false);
+    expect(device("lock")).toBe("depressurising");
+    ticks(80);
+    expect(doorOpen("door-outer")).toBe(true);
+  });
+
   it("requires proximity on the button's side, standing, and no dead presser", () => {
     place("cap", [0, 0]);
     expect(() => press("btn-lock-in")).toThrow("closer");

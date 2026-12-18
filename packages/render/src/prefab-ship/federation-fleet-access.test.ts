@@ -98,6 +98,17 @@ describe("fleet native exterior doors", () => {
               (p) => Vector3.TransformCoordinates(p, toLeaf).z,
             );
         });
+      const hull = prefabDoorSpecs(doc, catalog).find(
+        (d) => d.id === "airlock",
+      )!;
+      const inboard = Vector3.TransformCoordinates(
+        new Vector3(0, 1, Math.max(...depth)),
+        leaf.computeWorldMatrix(true),
+      );
+      expect(
+        (inboard.x - hull.center[0]) * hull.normal[0] +
+          (-inboard.z - hull.center[1]) * hull.normal[1],
+      ).toBeCloseTo(0, 2);
       expect(Math.max(...depth)).toBeGreaterThan(0.38);
       expect(Math.max(...depth)).toBeLessThan(0.395625);
       expect(handle.meshes().every((m) => !m.material?.clipPlane)).toBe(true);

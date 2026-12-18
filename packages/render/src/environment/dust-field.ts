@@ -162,7 +162,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
       if (depthLayers.length && scene.activeCamera)
         scene.activeCamera.maxZ = Math.max(
           scene.activeCamera.maxZ,
-          depthLayers[2].depthDistance * 1.5,
+          depthLayers[2].depthDistance * 1.7,
         );
       const layouts = layers.map((layer) =>
         dustLayout(
@@ -210,6 +210,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
               layout.spacing,
               layout.columns,
               layout.rows,
+              layerIndex,
             );
             const m = count * 16,
               g = count * 4;
@@ -230,12 +231,20 @@ export function createDustField(scene: Scene, root: TransformNode) {
             count++;
           }
         });
-        mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
-        // Static cell matrices also seed TAA before its first draw. Babylon's
-        // automatic previous buffer is created after drawing, too late for WebGPU.
-        mesh.thinInstanceSetBuffer("previousMatrix", matrices, 16, true);
-        mesh.thinInstanceSetBuffer("dustGrain", grains, 4, true);
+        // Recycle all three GPU buffers as cruise crosses cell boundaries.
+        // Seed previousWorld as well, so a reseeded point never trails from
+        // an unrelated cell during temporal antialiasing.
+        if (!rebuilds) {
+          mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+          mesh.thinInstanceSetBuffer("previousMatrix", matrices, 16, false);
+          mesh.thinInstanceSetBuffer("dustGrain", grains, 4, false);
+        }
         mesh.thinInstanceCount = count;
+        if (rebuilds) {
+          mesh.thinInstanceBufferUpdated("matrix");
+          mesh.thinInstanceBufferUpdated("previousMatrix");
+          mesh.thinInstanceBufferUpdated("dustGrain");
+        }
         rebuilds++;
         mesh.metadata.depthLayers = layers.map((layer, i) => ({
           height: layer.height,
