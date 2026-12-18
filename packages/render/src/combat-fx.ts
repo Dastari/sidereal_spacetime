@@ -34,7 +34,7 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: VoxelHeldItem;
+  held?: Pick<VoxelHeldItem,"muzzle"|"itemId"|"playItem"|"reload">;
   play?: (clip: string) => void;
 }
 interface Seen {

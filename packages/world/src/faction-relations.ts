@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import {
   SenderError,
   type InferSchema,
@@ -31,8 +32,8 @@ function relation(db: Reader["db"], from: string, to: string) {
   };
 }
 function character(ctx: Reader) {
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  if (actors.length === 1 && actors[0].connected) return actors[0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor?.connected) return actor;
 }
 function write(
   ctx: Context,

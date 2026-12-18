@@ -1,3 +1,4 @@
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
@@ -83,11 +84,9 @@ const PERIOD = 200_000n;
 const MAX_DUE = 24;
 const PLATFORM_PREFAB = "fed.s.sentinel";
 export function pilot(ctx: Context, shipId: string) {
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0],
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
     seat = ctx.db.station.shipId.find(shipId);
   if (
-    actors.length !== 1 ||
     !actor?.connected ||
     actor.shipId !== shipId ||
     !seat?.operational ||
@@ -825,7 +824,7 @@ export function stepShipDefense(ctx: Context) {
 }
 export function ownShipDefense(ctx: ReadContext) {
   const out = [];
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (
       !actor.connected ||
       ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id
@@ -845,7 +844,7 @@ export function ownShipDefense(ctx: ReadContext) {
 }
 function visibleIds(ctx: ReadContext) {
   const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender))
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender))
     if (
       actor.connected &&
       ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
@@ -1053,7 +1052,7 @@ export function stepMissileLocks(ctx: Context) {
 }
 
 export function ownMissileLock(ctx: ReadContext) {
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     const row = ctx.db.shipMissileLock.shipId.find(actor.shipId);
     if (
       !row?.targetShipId ||

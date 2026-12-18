@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 /**
  * Server-authoritative interior room/portal visibility scoping (issue #291).
  *
@@ -503,11 +504,7 @@ export const interiorVisibilityProjection = t.row("InteriorVisibilityStatus", {
  * deck interior (never in EVA, never without interior read access).
  */
 export function ownInteriorVisibility(ctx: ReadContext) {
-  let actor;
-  for (const a of ctx.db.character.by_owner.filter(ctx.sender)) {
-    if (actor) return [];
-    actor = a;
-  }
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender) || !actor.shipId)
     return [];
   if (ctx.db.evaBody?.characterId?.find(actor.id)) return [];

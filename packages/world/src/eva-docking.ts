@@ -929,7 +929,7 @@ export function ownShipDockingLinks(ctx: ReadContext) {
  */
 export function ownDockedBoardingRequests(ctx: ReadContext) {
   if (!ctx.db.shipDockingBoardingRequest) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const out = new Map<
     string,

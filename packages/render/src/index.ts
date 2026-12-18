@@ -1,3 +1,4 @@
+export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelope,
   projectContacts,

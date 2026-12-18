@@ -1010,23 +1010,17 @@ export function createRemoteShipExteriors(
         // A coupled hull and the sleeve share one rigid frame. Independent
         // remote interpolation leaves a gap during motion and camera catch-up.
         const mate = origin.coupled?.get(id);
+        let x = sample.x - origin.x, z = origin.y - sample.y, heading = sample.heading;
         if (mate && origin.heading !== undefined) {
-          const c = Math.cos(origin.heading),
-            s = Math.sin(origin.heading);
-          entry.root.position.set(
-            c * mate.x - s * mate.y,
-            0,
-            -(s * mate.x + c * mate.y),
-          );
-          entry.root.rotation.y = origin.heading + mate.heading;
-        } else {
-          entry.root.position.set(
-            sample.x - origin.x,
-            0,
-            -(sample.y - origin.y),
-          );
-          entry.root.rotation.y = sample.heading;
+          const c = Math.cos(origin.heading), s = Math.sin(origin.heading);
+          x = c * mate.x - s * mate.y;
+          z = -(s * mate.x + c * mate.y);
+          heading = origin.heading + mate.heading;
         }
+        // Babylon dirties descendants even on identical assignments.
+        if (!entry.root.position.equalsToFloats(x, 0, z))
+          entry.root.position.set(x, 0, z);
+        if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
           prepareWarm(entry);
           const logic = exteriorLogic?.get(id);

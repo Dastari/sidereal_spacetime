@@ -366,7 +366,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
       revision: 1n,
     });
     const itemsA = inventoryItemsView(f.ctx);
-    expect(itemsA).toHaveLength(7);
+    expect(itemsA).toHaveLength(9);
     const shipAId = charA.shipId;
 
     // Move A and tweak A's vitals so we can prove zero cross-character leak later.
@@ -424,7 +424,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
 
     // Strict cross-character isolation while B is active: ZERO leak of A's items, vitals, location, or ship access.
     const itemsB = inventoryItemsView(f.ctx);
-    expect(itemsB).toHaveLength(7);
+    expect(itemsB).toHaveLength(9);
     const itemAIds = new Set(itemsA.map((i) => i.id));
     expect(itemsB.every((i) => !itemAIds.has(i.id))).toBe(true);
     const stateB = inventoryStateView(f.ctx);

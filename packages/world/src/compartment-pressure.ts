@@ -413,7 +413,7 @@ function readableAtmosphereShips(ctx: ReadContext): Set<string> {
 export function ownShipAtmosphere(ctx: ReadContext) {
   const shipIds = readableAtmosphereShips(ctx);
   if (shipIds.size === 0) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   const actorLoc =
     actor && ctx.db.constructionLocation?.characterId?.find(actor.id);
   const out: {

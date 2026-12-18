@@ -25,6 +25,10 @@ import { bindPoseEquipment } from "./pose-anchors";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { handheldPalette, styleHandheld } from "./handheld-style";
 import { studyMaterials } from "../crew/crew-study-materials";
+import {
+  verifiedCrewSourceBytes,
+  type VerifiedCrewSource,
+} from "../crew/crew-asset-cache";
 
 /** Materials exported by scripts/art_library/crew_items are named `slot:<slot>@<theme>`. */
 export function crewItemSlotFromMaterialName(
@@ -79,6 +83,9 @@ export interface VoxelItemVisualOptions {
   baseUrl?: string;
   /** Optional local rotation of the item root under `parent` (e.g. a socket whose axes differ). */
   localRotation?: Quaternion;
+  /** Qualified ensemble parses these exact attested bytes; the ordinary URL path is unchanged. */
+  verifiedSource?: VerifiedCrewSource;
+  requiredSockets?: readonly CrewItemSocketName[];
 }
 
 /**
@@ -99,8 +106,8 @@ export async function createVoxelItemVisual(
     throw new Error(`No pinned study mesh for ${item.id}`);
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
   const container = await SceneLoader.LoadAssetContainerAsync(
-    options.source || studyItem ? "" : base,
-    options.source ??
+    options.verifiedSource || options.source || studyItem ? "" : base,
+    options.verifiedSource ? verifiedCrewSourceBytes(options.verifiedSource) : options.source ??
       (studyItem
         ? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file)
         : item.files[options.lod ?? "lod0"]),
@@ -108,6 +115,19 @@ export async function createVoxelItemVisual(
     undefined,
     ".glb",
   );
+  if (
+    options.verifiedSource &&
+    (!options.requiredSockets?.includes("grip") ||
+      (item.twoHanded && !options.requiredSockets.includes("support")) ||
+      !container.meshes.some(
+        (mesh) => mesh.getTotalVertices() > 0 && !!mesh.getIndices()?.length,
+      ) ||
+      (options.requiredSockets ?? []).some((name) => !item.sockets[name]) ||
+      !(container.rootNodes[0] instanceof TransformNode))
+  ) {
+    container.dispose();
+    throw new Error("Operator held item geometry or socket unavailable");
+  }
   for (const material of container.materials)
     if (material instanceof PBRMaterial)
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);

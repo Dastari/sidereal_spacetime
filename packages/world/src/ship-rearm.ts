@@ -1,3 +1,4 @@
+import { activeCharacterListFor } from "./active-character";
 import {
   SenderError,
   type InferSchema,
@@ -26,7 +27,7 @@ type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Layout = NonNullable<ReturnType<typeof readShipArmament>>;
 type Bank = "guns" | "missiles";
 function seated(ctx: Reader) {
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (!actor.connected || !actor.shipId) continue;
     const seat = ctx.db.station.shipId.find(actor.shipId);
     if (

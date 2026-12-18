@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",

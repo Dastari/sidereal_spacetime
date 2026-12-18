@@ -73,6 +73,9 @@ import { studyGripWorld } from "./crew-study-grip";
 import { blendProgress } from "./animation";
 import {
   instantiateSharedCrewBody,
+  isVerifiedCrewSource,
+  verifiedCrewSourceBytes,
+  type VerifiedCrewSource,
   type CrewBodyAssets,
 } from "./crew-asset-cache";
 
@@ -160,7 +163,7 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
 export async function createVoxelCrewVisual(
   scene: Scene,
   parent: TransformNode,
-  assetUrl: string | ArrayBufferView = crewStudyUrl(CREW_STUDY.body.file),
+  assetUrl: string | ArrayBufferView | VerifiedCrewSource = crewStudyUrl(CREW_STUDY.body.file),
   options: {
     /** Face atlas; omitted = fetch the default atlas (browser); false = keep the GLB's baked face. */
     faceAtlas?: { atlas: FaceAtlas; image: FaceAtlasImage } | false;
@@ -178,9 +181,15 @@ export async function createVoxelCrewVisual(
   } = {},
 ) {
   const container: CrewBodyAssets =
-    options.shared && typeof assetUrl === "string"
+    options.shared &&
+    (typeof assetUrl === "string" || isVerifiedCrewSource(assetUrl))
       ? await instantiateSharedCrewBody(scene, assetUrl)
-      : await loadOwnedCrewBody(scene, assetUrl);
+      : await loadOwnedCrewBody(
+          scene,
+          isVerifiedCrewSource(assetUrl)
+            ? verifiedCrewSourceBytes(assetUrl)
+            : (assetUrl as string | ArrayBufferView),
+        );
   const root = new TransformNode("crew-placement", scene);
   root.parent = parent;
   const visual = new TransformNode("crew-model", scene);
@@ -304,6 +313,29 @@ export async function createVoxelCrewVisual(
   let footIk = true;
   let footSettleS = 0;
   let seatSpineOriginal: Quaternion | undefined;
+  let operatorPose:
+    | {
+        token: symbol;
+        frozen?: Map<
+          TransformNode,
+          {
+            position: Vector3;
+            scaling: Vector3;
+            rotation: Vector3;
+            quaternion: Quaternion | null;
+          }
+        >;
+        complete?: Map<
+          TransformNode,
+          {
+            position: Vector3;
+            scaling: Vector3;
+            rotation: Vector3;
+            quaternion: Quaternion | null;
+          }
+        >;
+      }
+    | undefined;
   const heldMotion = study
     ? createHeldMotion(joints, rigRoot, visual)
     : undefined;
@@ -316,6 +348,7 @@ export async function createVoxelCrewVisual(
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
+      if (operatorPose?.frozen) return;
       heldMotion?.restore();
       hairMotion?.restore();
       followThrough?.restore();
@@ -326,6 +359,15 @@ export async function createVoxelCrewVisual(
     },
   );
   const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
+    if (operatorPose?.frozen) {
+      for (const [node, saved] of operatorPose.frozen) {
+        node.position.copyFrom(saved.position);
+        node.scaling.copyFrom(saved.scaling);
+        node.rotation.copyFrom(saved.rotation);
+        node.rotationQuaternion = saved.quaternion?.clone() ?? null;
+      }
+      return;
+    }
     const m = lastMotion;
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
@@ -647,6 +689,7 @@ export async function createVoxelCrewVisual(
     }
   };
   const blendObserver = animationScene?.onBeforeRenderObservable.add(() => {
+    if (operatorPose?.frozen) return;
     if (blendElapsed >= blendDuration) return;
     // Keep pace with the clips, which advance by wall time: with the old 0.1 s cap, a slow frame
     // let a short hold clip (death) finish while still fading in and freeze the body in a partial
@@ -704,6 +747,7 @@ export async function createVoxelCrewVisual(
 
   const studyRegistry = study ? studyMaterials(container.materials) : undefined;
   const customize = (next: CrewAppearance) => {
+    if (operatorPose) return;
     if (disposed) return;
     appearance = { ...appearance, ...next };
     const colors = study
@@ -779,6 +823,7 @@ export async function createVoxelCrewVisual(
   };
   // face: the driving clip's expression track each frame, plus the blink timer
   const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
+    if (operatorPose?.frozen) return;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const driver =
       oneShot?.clip ??
@@ -817,7 +862,8 @@ export async function createVoxelCrewVisual(
 
   let override: Partial<VoxelCrewMotion> | undefined;
   let lastInput: VoxelCrewMotion = { moving: false, seated: false };
-  const update = (input: VoxelCrewMotion) => {
+  const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
+    if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
     const motion = override ? { ...input, ...override } : input;
     lastInput = input;
@@ -1096,6 +1142,7 @@ export async function createVoxelCrewVisual(
      * (the held item's support socket: same axes as socket.hand.L). null releases the hand.
      */
     setSupportTarget(target: TransformNode | null) {
+      if (operatorPose) return;
       supportTarget = target;
       if (!target) {
         supportError = 0;
@@ -1114,6 +1161,7 @@ export async function createVoxelCrewVisual(
           }
         | undefined,
     ) {
+      if (operatorPose) return;
       seatContact = contact;
       // Source pelvis rests within the authored chair pan. The accepted actor root stays put.
       if (study) visual.position.z = -(contact?.forward ?? 0);
@@ -1121,8 +1169,67 @@ export async function createVoxelCrewVisual(
     setHairMotion(style: string | undefined, packed: boolean) {
       hairMotion?.fit(style, packed);
     },
+    /** Only the independent qualified operator ensemble owns this reversible presentation token. */
+    claimOperatorPose(token: symbol) {
+      if (disposed || operatorPose)
+        throw new Error("Operator pose already owned");
+      supportTarget = null;
+      operatorPose = { token };
+      const capture = () =>
+        new Map(
+          [
+            ...new Set([
+              root,
+              ...joints.values(),
+              ...Object.values(socketNodes),
+            ]),
+          ].map((node) => [
+            node,
+            {
+              position: node.position.clone(),
+              scaling: node.scaling.clone(),
+              rotation: node.rotation.clone(),
+              quaternion: node.rotationQuaternion?.clone() ?? null,
+            },
+          ]),
+        );
+      return {
+        setReducedMotion(reducedMotion: boolean) {
+          if (operatorPose?.token === token && !operatorPose.frozen)
+            update(
+              {
+                ...lastInput,
+                moving: false,
+                seated: true,
+                dead: false,
+                combat: false,
+                reducedMotion,
+              },
+              token,
+            );
+        },
+        checkpoint() {
+          if (operatorPose?.token === token && !operatorPose.frozen)
+            operatorPose.complete = capture();
+        },
+        freeze() {
+          if (operatorPose?.token !== token || operatorPose.frozen) return;
+          operatorPose.frozen = operatorPose.complete ?? capture();
+          for (const group of new Set([...clips.values(), ...owned]))
+            group.pause();
+        },
+        get frozen() {
+          return operatorPose?.token === token && !!operatorPose.frozen;
+        },
+        release() {
+          if (operatorPose?.token !== token) return;
+          operatorPose = undefined;
+        },
+      };
+    },
     /** Foot planting on the deck (default on; review harnesses compare with it off). */
     setFootIk(enabled: boolean) {
+      if (operatorPose) return;
       footIk = enabled;
     },
     /** Remaining planted-foot error (m) from the last solve. */
@@ -1174,6 +1281,7 @@ export async function createVoxelCrewVisual(
      * those states are authoritative). Merged over every incoming motion until cleared.
      */
     setMotionOverride(next: Partial<VoxelCrewMotion> | undefined) {
+      if (operatorPose) return;
       override = next;
       update(lastInput);
     },
@@ -1182,6 +1290,7 @@ export async function createVoxelCrewVisual(
      * retargeted onto this body's joints by bone name. Returns the registered clip names.
      */
     addClips(source: AssetContainer) {
+      if (operatorPose) return [];
       const names: string[] = [];
       for (const group of source.animationGroups) {
         const clone = group.clone(
@@ -1207,6 +1316,7 @@ export async function createVoxelCrewVisual(
       update(lastInput);
     },
     play(action: VoxelCrewAction) {
+      if (operatorPose) return;
       if (!options.mannequin) startOneShot(action, lastMotion);
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
@@ -1217,6 +1327,7 @@ export async function createVoxelCrewVisual(
     dispose() {
       if (disposed) return;
       disposed = true;
+      operatorPose = undefined;
       blendObserver?.remove();
       faceObserver?.remove();
       seatResetObserver?.remove();
