@@ -273,8 +273,11 @@ export function visibleGroundItemsView(ctx: ReadContext) {
   const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
   const deck = ctx.db.constructionDeck?.id.find(location.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return [];
-  const visibility = resolveInteriorVisibility(ctx, actor, instance, deck);
-  const frame = constructionCollision(ctx, instance, deck.id);
+  // Motion changes re-evaluate this view and the definition-pin view.
+  // Empty decks still read the indexed containers, bindings and placements
+  // so a new drop triggers the normal subscription update.
+  let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
+  let frame: ReturnType<typeof constructionCollision> | undefined;
   const from = {
     shipId: instance.id,
     deckId: deck.id,
@@ -284,7 +287,7 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     Boolean(ctx.db.constructionPilotSeat?.characterId.find(actor.id)) ||
     Boolean(ctx.db.couchSeat?.characterId.find(actor.id)) ||
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id;
-  const cargoAllowed = !("ok" in resolveCargoAccess(readCargo(ctx)));
+  let cargoAllowed: boolean | undefined;
   const out: {
     id: string;
     definitionId: string;
@@ -319,6 +322,7 @@ export function visibleGroundItemsView(ctx: ReadContext) {
       deckId: deck.id,
       position: [c.localX, c.localY] as [number, number],
     };
+    visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
     if (!visibility.isPointVisible(c.localX, c.localY)) continue;
     let elevationM: number;
     try {
@@ -339,8 +343,14 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
     const reachable =
       !seated &&
-      canReachOnDeck(frame, from, to, 1.8) &&
-      (item.characterId === actor.id || cargoAllowed);
+      canReachOnDeck(
+        (frame ??= constructionCollision(ctx, instance, deck.id)),
+        from,
+        to,
+        1.8,
+      ) &&
+      (item.characterId === actor.id ||
+        (cargoAllowed ??= !("ok" in resolveCargoAccess(readCargo(ctx)))));
     out.push({
       id: item.id,
       definitionId: item.definitionId,
