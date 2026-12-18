@@ -17,6 +17,15 @@ import {
 } from "@sidereal/sim/exploration";
 
 type Point = { x: number; y: number };
+export type ChartContact = Point & {
+  shipId: string;
+  name: string;
+  faction: string;
+  hostile: boolean;
+  atWar: boolean;
+  heading: number;
+  hull?: HTMLCanvasElement;
+};
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -319,7 +328,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     },
     close,
     revision: () =>
-      started ? String(Math.floor(performance.now() / 25)) : "map",
+      started
+        ? String(Math.floor(performance.now() / 25))
+        : actions.chartContacts
+          ? "scan" + Math.floor(performance.now() / 100)
+          : "map",
     togglePilot,
     show(state: GameUIState) {
       const nav = state.tactical;
@@ -424,6 +437,61 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           pixel: project(goal),
           radius: 14,
         });
+      const contacts = new Map<string, ChartContact>();
+      const labels = new Map<string, Rect>();
+      // Resolve crowded markers in screen space. Navigation always uses
+      // the actual contact position, even for a ship tied to a leader.
+      const scanned = actions.chartContacts?.() ?? [];
+      for (const contact of scanned.sort(
+        (a, b) =>
+          Number(b.hostile) - Number(a.hostile) ||
+          a.shipId.localeCompare(b.shipId),
+      )) {
+        const id = "contact:" + contact.shipId;
+        const pos = project(contact);
+        if (
+          pos.x < 0 ||
+          pos.x > w ||
+          pos.y < 0 ||
+          pos.y > h ||
+          contacts.has(id)
+        )
+          continue;
+        let icon = pos;
+        const crowded = (q: Point) =>
+          targets.some(
+            (t) => Math.hypot(t.pixel.x - q.x, t.pixel.y - q.y) < t.radius + 18,
+          );
+        if (crowded(pos)) {
+          const angle = Math.atan2(pos.y - helm.y, pos.x - helm.x);
+          for (let i = 0; i < 24; i++) {
+            const a = angle + ((i % 8) * Math.PI) / 4,
+              d = 44 + Math.floor(i / 8) * 36;
+            const q = {
+              x: pos.x + Math.cos(a) * d,
+              y: pos.y + Math.sin(a) * d,
+            };
+            if (
+              q.x > 16 &&
+              q.x < w - 16 &&
+              q.y > 16 &&
+              q.y < h - 16 &&
+              !crowded(q)
+            ) {
+              icon = q;
+              break;
+            }
+          }
+        }
+        contacts.set(id, contact);
+        targets.push({
+          id,
+          name: contact.name,
+          point: contact,
+          pixel: icon,
+          radius: 14,
+        });
+      }
       drawBodies(
         ui,
         marks,
@@ -454,6 +522,69 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             )
           : undefined;
       const marker = station && beacon && project(station);
+      const describe = (q: ChartContact) =>
+        q.faction +
+        "  ·  " +
+        (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
+      const tone = (q: ChartContact) =>
+        q.hostile || q.atWar ? "#ff8287" : "#abd5ed";
+      const occupied: Rect[] = beacon ? [beacon] : [];
+      for (const target of targets) {
+        const q = contacts.get(target.id);
+        if (!q) continue;
+        const at = target.pixel,
+          real = project(q);
+        c.save();
+        c.strokeStyle = tone(q);
+        if (Math.hypot(real.x - at.x, real.y - at.y) > 1) {
+          c.beginPath();
+          c.moveTo(real.x, real.y);
+          c.lineTo(at.x, at.y);
+          c.stroke();
+        }
+        c.translate(at.x, at.y);
+        c.rotate(-q.heading);
+        c.fillStyle = ink;
+        circle({ x: 0, y: 0 }, 14, tone(q));
+        c.fill();
+        if (q.hull) c.drawImage(q.hull, -12, -12, 24, 24);
+        c.beginPath();
+        c.moveTo(0, -19);
+        c.lineTo(4, q.hull ? -14 : 6);
+        c.lineTo(-4, q.hull ? -14 : 6);
+        c.fillStyle = tone(q);
+        c.fill();
+        c.restore();
+        const width = 164;
+        const label = [at.x + 21, at.x - 21 - width]
+          .map((x) => ({ x, y: at.y - 18, w: width, h: 36 }))
+          .find(
+            (b) =>
+              b.x >= 5 &&
+              b.x + b.w < w - 5 &&
+              b.y > 49 &&
+              b.y + b.h < h - 48 &&
+              !occupied.some(
+                (o) =>
+                  o.x < b.x + b.w &&
+                  o.x + o.w > b.x &&
+                  o.y < b.y + b.h &&
+                  o.y + o.h > b.y,
+              ) &&
+              !targets.some(
+                (t) =>
+                  t.pixel.x > b.x - t.radius &&
+                  t.pixel.x < b.x + b.w + t.radius &&
+                  Math.abs(t.pixel.y - at.y) < 20 + t.radius,
+              ),
+          );
+        if (label) {
+          occupied.push(label);
+          labels.set(target.id, label);
+          ui.text(q.name, label.x, label.y, 14, palette.text, width);
+          ui.text(describe(q), label.x, label.y + 18, 12, tone(q), width);
+        }
+      }
       if (goal) {
         const p = project(goal);
         circle(p, 12, amber);
@@ -523,6 +654,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       const left =
         helm.x > 170 &&
         (helm.x > w - 170 ||
+          [...contacts.values()].some((q) => toRight(project(q))) ||
           (!docked && marker && toRight(marker)) ||
           (goal && toRight(project(goal))));
       c.textAlign = left ? "right" : "left";
@@ -542,19 +674,31 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           anchor.y >= beacon.y &&
           anchor.x <= beacon.x + beacon.w &&
           anchor.y <= beacon.y + beacon.h;
-        const hit = onBeacon
-          ? targets.find((t) => t.id === "station")
-          : targets
-              .filter(
-                (t) =>
-                  Math.hypot(t.pixel.x - anchor.x, t.pixel.y - anchor.y) <=
-                  t.radius + 5,
-              )
-              .sort(
-                (a, b) =>
-                  Math.hypot(a.pixel.x - anchor.x, a.pixel.y - anchor.y) -
-                  Math.hypot(b.pixel.x - anchor.x, b.pixel.y - anchor.y),
-              )[0];
+        const labelHit = targets.find((t) => {
+          const b = labels.get(t.id);
+          return (
+            b &&
+            anchor.x >= b.x &&
+            anchor.x <= b.x + b.w &&
+            anchor.y >= b.y &&
+            anchor.y <= b.y + b.h
+          );
+        });
+        const hit =
+          labelHit ??
+          (onBeacon
+            ? targets.find((t) => t.id === "station")
+            : targets
+                .filter(
+                  (t) =>
+                    Math.hypot(t.pixel.x - anchor.x, t.pixel.y - anchor.y) <=
+                    t.radius + 5,
+                )
+                .sort(
+                  (a, b) =>
+                    Math.hypot(a.pixel.x - anchor.x, a.pixel.y - anchor.y) -
+                    Math.hypot(b.pixel.x - anchor.x, b.pixel.y - anchor.y),
+                )[0]);
         if (!hit && !anywhere) return;
         started = 0;
         menu = { anchor, point: chartPoint(cam, r, anchor), id: hit?.id };
@@ -694,8 +838,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           label: "Center here",
           run: () => focus(point, view.scale),
         });
+        const scan = id && contacts.get(id);
+        const extra = scan ? 19 : 0;
         const width = Math.min(222, w - 12),
-          height = 62 + entries.length * 38;
+          height = 62 + extra + entries.length * 38;
         const x = clamp(anchor.x + 8, 6, w - width - 6),
           y = clamp(anchor.y + 8, 6, h - height - 6);
         const rect = { x, y, w: width, h: height };
@@ -710,13 +856,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           palette.muted,
           width - 24,
         );
+        if (scan)
+          ui.text(describe(scan), x + 12, y + 48, 13, tone(scan), width - 24);
         const start = ui.hits.length;
         entries.forEach(({ label, run }, i) =>
           button(
             "action-" + i,
             label,
             x + 8,
-            y + 52 + i * 38,
+            y + 52 + extra + i * 38,
             width - 16,
             () => {
               dismiss();

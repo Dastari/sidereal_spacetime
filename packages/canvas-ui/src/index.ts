@@ -15,6 +15,7 @@ import {
 import {
   createTacticalMap,
   routeLabel,
+  type ChartContact,
   type Navigation,
   type Survey,
 } from "./tactical-map";
@@ -272,6 +273,7 @@ export type GameUIActions = FireActions &
   FactionActions & {
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
+    chartContacts?(): ChartContact[];
     chartHull?(kind: "ship" | "sentinel"): HTMLCanvasElement | undefined;
     chart?(
       characterId: string,
