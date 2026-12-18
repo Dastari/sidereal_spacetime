@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
@@ -130,10 +131,7 @@ export function spawnBlueprint(
     spawnY: plan.spawn.positionM[1],
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
-  const spawner = ctx.db.character.by_owner
-    .filter(ctx.sender)
-    [Symbol.iterator]()
-    .next().value?.id;
+  const spawner = activeCharacterFor(ctx.db, ctx.sender)?.id;
   recordSpawn(
     ctx,
     {
@@ -633,8 +631,7 @@ import {
 import { maglockBootsActive } from "@sidereal/sim/eva";
 import { clearAim } from "./combat";
 import { equippedBootsId, shipDeckGravityOn } from "./eva";
-const actorFor = (ctx: ReadContext) =>
-  [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+const actorFor = (ctx: ReadContext) => activeCharacterFor(ctx.db, ctx.sender);
 function clearControls(ctx: Context, characterId: string) {
   const input = ctx.db.input.characterId.find(characterId);
   if (input)

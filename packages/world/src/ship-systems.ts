@@ -20,6 +20,7 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { Range, t } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterListFor } from "./active-character";
 import {
   compilePrefabShipSystems,
   shipSystemsAvailability,
@@ -444,7 +445,7 @@ export function ownShipNetworks(ctx: ReadContext) {
     }
   }
   let actors = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++actors > 4) break;
     if (seen.has(actor.shipId)) continue;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);

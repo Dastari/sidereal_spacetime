@@ -9,16 +9,22 @@ import {
   CHARACTER_APPEARANCE_COLORS,
   CHARACTER_APPEARANCE_ENUMS,
 } from "@sidereal/content/appearance";
+import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { setCharacterAppearance } from "./appearance";
+import {
+  detachOtherOwnedCharacters,
+  upsertActiveCharacterSession,
+} from "./character-selection";
 import { onboardNewCharacter } from "./ship-policy";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
 const OPERATION_ID_RE = /^[a-zA-Z0-9:_-]{1,80}$/;
 
-/** Atomically onboard a fresh account with its initial cosmetic appearance.
+/** Atomically create a new crew character on the caller's account (up to
+ * `MAX_CHARACTERS_PER_ACCOUNT`) with its initial cosmetic appearance and select it.
  * Existing characters are never overwritten on replay or concurrent entry:
- * only an exact replay of the creating operationId returns as a no-op. */
+ * only an exact replay of a creating operationId returns as a no-op. */
 export function createCrewCharacter(
   ctx: Context,
   args: { name: string; appearanceJson: string; operationId: string },
@@ -41,8 +47,8 @@ export function createCrewCharacter(
     );
   }
 
-  const existing = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
-  if (existing) {
+  const owned = [...ctx.db.character.by_owner.filter(ctx.sender)];
+  for (const existing of owned) {
     const receipt = ctx.db.characterCreationReceipt.characterId.find(
       existing.id,
     );
@@ -52,10 +58,25 @@ export function createCrewCharacter(
       }
       throw new SenderError("Operation ID reused with a different request");
     }
-    throw new SenderError("Account already has a character");
   }
 
-  const characterId = onboardNewCharacter(ctx, clean);
+  if (owned.length >= MAX_CHARACTERS_PER_ACCOUNT) {
+    throw new SenderError("Maximum character slots reached");
+  }
+
+  const normalizedName = clean.toLowerCase();
+  if (owned.some((c) => c.name.trim().toLowerCase() === normalizedName)) {
+    throw new SenderError("Account already has a character with that name");
+  }
+
+  if (owned.length > 0) {
+    detachOtherOwnedCharacters(ctx);
+  }
+
+  const characterId = onboardNewCharacter(ctx, clean, {
+    allowAdditional: true,
+  });
+  upsertActiveCharacterSession(ctx, ctx.sender, characterId);
   setCharacterAppearance(ctx, {
     appearanceJson,
     expectedRevision: 0n,

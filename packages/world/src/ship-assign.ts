@@ -124,10 +124,20 @@ export function boardPrefabShip(
     throw new SenderError(
       "Character already has a ship; wipe or retire it first",
     );
-  if ([...ctx.db.ship.by_owner.filter(actor.owner)].length)
+  const ownedCharacters = [...ctx.db.character.by_owner.filter(actor.owner)];
+  const otherCharacterShipIds = new Set(
+    ownedCharacters
+      .filter((c) => c.id !== actor.id && c.shipId !== "")
+      .map((c) => c.shipId),
+  );
+  if (
+    [...ctx.db.ship.by_owner.filter(actor.owner)].some(
+      (s) => !otherCharacterShipIds.has(s.id),
+    )
+  )
     throw new SenderError("Account already owns a ship");
   if (
-    [...ctx.db.character.by_owner.filter(actor.owner)].length !== 1 ||
+    !ownedCharacters.some((c) => c.id === actor.id) ||
     ctx.db.constructionLocation.characterId.find(actor.id) ||
     ctx.db.worldAdmission.characterId.find(actor.id) ||
     ctx.db.input.characterId.find(actor.id)
@@ -135,6 +145,7 @@ export function boardPrefabShip(
     throw new SenderError(
       "Character presence rows must be clear before boarding",
     );
+  const ownedCountBefore = ownedCharacters.length;
   const mapBefore = archiveJson(mapRowCounts(ctx.db));
   const receipt = ctx.db.personalStarterReceipt.owner.find(actor.owner);
   if (receipt) {
@@ -175,7 +186,8 @@ export function boardPrefabShip(
     access.owner.toHexString() !== owner ||
     access.lifecycle !== "active" ||
     !ctx.db.worldAdmission.characterId.find(actor.id) ||
-    [...ctx.db.character.by_owner.filter(actor.owner)].length !== 1
+    [...ctx.db.character.by_owner.filter(actor.owner)].length !==
+      ownedCountBefore
   )
     throw new SenderError(
       "Prefab spawn did not board the character with valid ownership",

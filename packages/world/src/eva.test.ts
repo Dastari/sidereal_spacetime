@@ -507,7 +507,7 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
   });
 
   it("never closes a door on a body: the cycle waits until the doorway is clear", () => {
-    addCharacter("mate", owner, "wren", innerDoor.center);
+    addCharacter("mate", other, "wren", innerDoor.center);
     suitUp("cap");
     suitUp("mate");
     place("cap", panel("btn-lock-in").front);

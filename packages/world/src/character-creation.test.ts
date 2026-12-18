@@ -23,15 +23,24 @@ import "./prefab-ship-spawners";
 import { prefabShipSpawner } from "./ship-assign";
 import { onboardNewCharacter, setStarterPrefab } from "./ship-policy";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
+import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { createCrewCharacter } from "./character-creation";
 
 type Row = Record<string, any>;
 let fixtureSequence = 0;
 
 const PRIMARY: Record<string, string> = {
+  activeCharacterSession: "owner",
+  characterSelectionReceipt: "key",
   characterAppearance: "characterId",
   characterCreationReceipt: "characterId",
   characterUniformIssue: "characterId",
+  combatAction: "characterId",
+  combatAim: "characterId",
+  tractorBeamLink: "characterId",
+  tractorBeamMotion: "characterId",
+  inputControl: "characterId",
+  inputControlCursor: "connectionId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
   shipGravityState: "shipId",
@@ -370,7 +379,7 @@ describe("createCrewCharacter authority (#217)", () => {
     expect(f.snapshot()).toBe(afterEdit);
   });
 
-  test("never overwrites an existing character on concurrent entry race or fresh operationId", () => {
+  test("supports multi-character creation up to 4 slots without overwriting existing characters, appearances, or receipts", () => {
     const f = fixture();
     f.as(OWNER_A);
 
@@ -378,14 +387,14 @@ describe("createCrewCharacter authority (#217)", () => {
     const existingId = onboardNewCharacter(f.ctx, "Returning Pilot");
     const afterEnterLab = f.snapshot();
 
-    // Even at revision 0, createCrewCharacter must refuse rather than overwrite appearance.
+    // Even at revision 0, createCrewCharacter with duplicate name must refuse rather than overwrite appearance.
     expect(() =>
       createCrewCharacter(f.ctx, {
         name: "Returning Pilot",
         appearanceJson: JSON.stringify(VALID_LOOK),
         operationId: "race-op-1",
       }),
-    ).toThrow(/Account already has a character/);
+    ).toThrow(/Account already has a character with that name/);
     expect(f.snapshot()).toBe(afterEnterLab);
     expect(ownAppearance(f.ctx)[0]!.revision).toBe(0n);
 
@@ -403,28 +412,87 @@ describe("createCrewCharacter authority (#217)", () => {
         appearanceJson: JSON.stringify(VALID_LOOK),
         operationId: "shared-op-id",
       }),
-    ).toThrow(/Account already has a character/);
+    ).toThrow(/Account already has a character with that name/);
     expect(f.snapshot()).toBe(afterManualEdit);
 
-    // Also verify a fresh second operationId after createCrewCharacter is rejected.
-    f.as(OWNER_B);
+    // Creating additional distinct characters up to MAX_CHARACTERS_PER_ACCOUNT (4) succeeds
+    // and never mutates existing characters' UUIDs, appearances, or receipts.
+    const secondLook = {
+      ...VALID_LOOK,
+      helmet: "recon",
+      suit: "#112233",
+    };
     createCrewCharacter(f.ctx, {
       name: "Second Crew",
-      appearanceJson: "{}",
-      operationId: "b-create-1",
+      appearanceJson: JSON.stringify(secondLook),
+      operationId: "a-create-2",
     });
-    const afterB = f.snapshot();
+    createCrewCharacter(f.ctx, {
+      name: "Third Crew",
+      appearanceJson: "{}",
+      operationId: "a-create-3",
+    });
+    createCrewCharacter(f.ctx, {
+      name: "Fourth Crew",
+      appearanceJson: "{}",
+      operationId: "a-create-4",
+    });
+
+    const roster = [...f.db.character.by_owner.filter(f.raw.sender)];
+    expect(roster).toHaveLength(MAX_CHARACTERS_PER_ACCOUNT);
+    expect(new Set(roster.map((c) => c.id)).size).toBe(
+      MAX_CHARACTERS_PER_ACCOUNT,
+    );
+    // Original character UUID and appearance are untouched, and prior characters are disconnected.
+    expect(roster[0]!.id).toBe(existingId);
+    expect(roster[0]!.connected).toBe(false);
+    expect(roster[3]!.connected).toBe(true);
+    expect(
+      f.db.activeCharacterSession.owner.find(f.raw.sender)?.characterId,
+    ).toBe(roster[3]!.id);
+    const appearances = ownAppearance(f.ctx);
+    expect(appearances).toHaveLength(MAX_CHARACTERS_PER_ACCOUNT);
+    expect(
+      appearances.find((a) => a.characterId === existingId)?.revision,
+    ).toBe(1n);
+    expect(
+      JSON.parse(
+        appearances.find((a) => a.characterId === roster[1]!.id)!
+          .appearanceJson,
+      ).helmet,
+    ).toBe("recon");
+
+    // 5th character is rejected with zero mutations.
+    const atCap = f.snapshot();
     expect(() =>
       createCrewCharacter(f.ctx, {
-        name: "Second Crew",
-        appearanceJson: JSON.stringify(VALID_LOOK),
-        operationId: "b-create-2",
+        name: "Fifth Crew",
+        appearanceJson: "{}",
+        operationId: "a-create-5",
       }),
-    ).toThrow(/Account already has a character/);
-    expect(f.snapshot()).toBe(afterB);
+    ).toThrow(/Maximum character slots reached/);
+    expect(f.snapshot()).toBe(atCap);
+
+    // Exact replay of an earlier slot's operationId still returns as a no-op even at cap!
+    createCrewCharacter(f.ctx, {
+      name: "Second Crew",
+      appearanceJson: JSON.stringify(secondLook),
+      operationId: "a-create-2",
+    });
+    expect(f.snapshot()).toBe(atCap);
+
+    // Conflicting replay of an earlier slot's operationId fails cleanly.
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Mutated Crew",
+        appearanceJson: JSON.stringify(secondLook),
+        operationId: "a-create-2",
+      }),
+    ).toThrow(/Operation ID reused with a different request/);
+    expect(f.snapshot()).toBe(atCap);
 
     // Simulate identity transfer (character.owner moved, character.id preserved):
-    // new owner retains appearance and creation receipt and cannot overwrite via createCrewCharacter.
+    // new owner retains appearance and cannot overwrite via duplicate name.
     const transferredOwner = Identity.fromString("16".repeat(32));
     const existingActor = f.db.character.id.find(existingId)!;
     f.db.character.id.update({ ...existingActor, owner: transferredOwner });
@@ -433,10 +501,19 @@ describe("createCrewCharacter authority (#217)", () => {
     expect(ownAppearance(f.ctx)[0]!.revision).toBe(1n);
     expect(() =>
       createCrewCharacter(f.ctx, {
-        name: "Overwrite Attempt",
+        name: "returning pilot",
         appearanceJson: "{}",
-        operationId: "post-transfer-op",
+        operationId: "post-transfer-dup",
       }),
-    ).toThrow(/Account already has a character/);
+    ).toThrow(/Account already has a character with that name/);
+
+    // Separate account OWNER_B still starts fresh independently.
+    f.as(OWNER_B);
+    createCrewCharacter(f.ctx, {
+      name: "Second Crew",
+      appearanceJson: "{}",
+      operationId: "b-create-1",
+    });
+    expect([...f.db.character.by_owner.filter(f.raw.sender)]).toHaveLength(1);
   });
 });

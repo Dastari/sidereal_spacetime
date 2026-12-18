@@ -147,6 +147,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import SelectCharacterReducer from "./select_character_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "./set_construction_computer_power_reducer";
@@ -197,6 +198,7 @@ import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
+import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
@@ -370,6 +372,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldAsteroidsRow),
+  ownActiveCharacter: __table({
+    name: 'own_active_character',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnActiveCharacterRow),
   ownActuatorOutputs: __table({
     name: 'own_actuator_outputs',
     indexes: [
@@ -1271,6 +1280,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_computer_power", SetConstructionComputerPowerReducer),

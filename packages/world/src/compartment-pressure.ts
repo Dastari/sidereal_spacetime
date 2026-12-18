@@ -13,6 +13,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   COMPARTMENT_PRESSURE,
   isBreathablePressure,
@@ -89,7 +90,7 @@ function fail(message: string): never {
 }
 
 function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   return actor;
 }
@@ -368,7 +369,7 @@ export function isCharacterInVacuumInterior(
 }
 
 function readableAtmosphereShips(ctx: ReadContext): Set<string> {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return new Set();
   const ids = new Set<string>();
   let count = 0;

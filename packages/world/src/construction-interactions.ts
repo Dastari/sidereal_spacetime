@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { commitFlightCharacter } from "./construction-flight-dirty";
@@ -80,8 +81,7 @@ export type ConstructionInteractionContext = ReducerCtx<
   InferSchema<typeof world>
 >;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-const actorFor = (ctx: ReadContext) =>
-  ctx.db.character.by_owner.filter(ctx.sender)[Symbol.iterator]().next().value;
+const actorFor = (ctx: ReadContext) => activeCharacterFor(ctx.db, ctx.sender);
 const loc = (b: ConstructionInteractionBinding, x: number, y: number) => ({
   shipId: b.instanceId,
   deckId: b.deckId,

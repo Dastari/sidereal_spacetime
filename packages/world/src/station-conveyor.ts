@@ -16,6 +16,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   CONVEYOR_MAX_FREIGHT_BAYS,
   CONVEYOR_MAX_LANES,
@@ -185,10 +186,9 @@ function resolveConveyorAccess(
   },
 ): ConveyorAccess | undefined {
   if (ctx.db.retiredIdentity?.source.find(ctx.sender)) return undefined;
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  if (actors.length !== 1) return undefined;
-  const actor = actors[0]!;
-  if (!actor.connected || !actor.owner.isEqual(ctx.sender)) return undefined;
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor || !actor.connected || !actor.owner.isEqual(ctx.sender))
+    return undefined;
 
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (

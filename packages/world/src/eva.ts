@@ -23,6 +23,7 @@ import { requireShipOperator } from "./ship-operator";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
@@ -391,7 +392,7 @@ function hasEntry(db: Parameters<typeof shipPrefabBinding>[0], shipId: string) {
 // ------------------------------------------------------------------ helpers
 
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;
@@ -2184,7 +2185,7 @@ export const visibleEvaBodyProjection = t.row("VisibleEvaBody", {
 });
 
 function ownActor(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor?.connected ? actor : undefined;
 }
 
@@ -2270,7 +2271,7 @@ function readableGravityShips(ctx: ReadContext): Set<string> {
     ids.add(ship.id);
   }
   count = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++count > 4) break;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
     if (

@@ -12,6 +12,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import { localToWorld, worldToLocal, type ShipPose } from "@sidereal/sim/eva";
 import {
   EVA_TETHER_LIMITS,
@@ -55,7 +56,7 @@ export const evaTetherLinkProjection = t.row("EvaTetherLinkStatus", {
 });
 
 function requireActor(ctx: Context) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;
@@ -684,7 +685,7 @@ function projectTether(row: TetherRow) {
 /** Tethers where the authenticated caller's character is the rescuer or tethered EVA body. */
 export function ownEvaTetherLinks(ctx: ReadContext) {
   if (!ctx.db.evaTetherLink) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const seen = new Set<string>();
   const out = [];

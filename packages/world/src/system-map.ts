@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
 import { spaceRegion } from "@sidereal/sim/space-background";
@@ -119,9 +120,23 @@ export function ownMapShips(ctx: ReadContext) {
     serverTick: s.serverTick,
   }));
 }
+function activeAdmissions(ctx: ReadContext) {
+  const session = ctx.db.activeCharacterSession?.owner?.find(ctx.sender);
+  if (session) {
+    const row = ctx.db.worldAdmission.characterId.find(session.characterId);
+    return row ? [row] : [];
+  }
+  if (ctx.db.character?.by_owner) {
+    const active = activeCharacterFor(ctx.db, ctx.sender);
+    if (!active) return [];
+    const row = ctx.db.worldAdmission.characterId.find(active.id);
+    return row ? [row] : [];
+  }
+  return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
+}
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
-  for (const a of ctx.db.worldAdmission.by_owner.filter(ctx.sender)) {
+  for (const a of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(a.characterId),
       ship = ctx.db.shipWorldMotion.shipId.find(a.shipId);
     if (
@@ -316,7 +331,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
     radius: number;
     seed: number;
   }[] = [];
-  for (const admission of ctx.db.worldAdmission.by_owner.filter(ctx.sender)) {
+  for (const admission of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(admission.characterId),
       ship = ctx.db.shipWorldMotion.shipId.find(admission.shipId);
     if (

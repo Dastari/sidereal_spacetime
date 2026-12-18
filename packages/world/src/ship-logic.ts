@@ -14,6 +14,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   readShipPrefab,
   type PrefabComponentCatalog,
@@ -286,7 +287,7 @@ export function fireShipLogic(ctx: Context, shipId: string, event: LogicEvent) {
 }
 
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;
@@ -410,7 +411,7 @@ export const visibleShipLogicProjection = t.row("ShipLogicDeviceStatus", {
  * Visibility and Interest Management`, hard rule 6).
  */
 export function visibleShipLogic(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   // Retained physical location after blocked recovery is not interior read access.
   const inside = new Set<string>();

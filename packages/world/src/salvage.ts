@@ -14,6 +14,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   SALVAGE_LIMITS,
   isSalvageReachable,
@@ -75,7 +76,7 @@ function isCharacterDead(ctx: Pick<ReadContext, "db">, characterId: string) {
 }
 
 function requireAliveActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   if (isCharacterDead(ctx, actor.id)) fail("You are dead");
   return actor;
@@ -1032,7 +1033,7 @@ export function expireSalvageContainers(ctx: Context) {
  */
 export function visibleSalvageContainers(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
   const found = new Map<string, ReturnType<typeof projectSalvage>>();

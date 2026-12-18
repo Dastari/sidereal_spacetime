@@ -16,6 +16,7 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterListFor, isActiveCharacter } from "./active-character";
 import * as auth from "./auth";
 import { clearAim } from "./combat";
 import { operation, receipt, requireGrant } from "./construction";
@@ -1019,6 +1020,7 @@ export const traversalProjection = t.row("ConstructionTraversalStatus", {
 export function ownConstructionTraversals(ctx: TraversalReadContext) {
   return [...ctx.db.constructionTraversal.by_owner.filter(ctx.sender)].flatMap(
     (row) => {
+      if (!isActiveCharacter(ctx.db, ctx.sender, row.characterId)) return [];
       const instance = ctx.db.constructionInstance.id.find(row.instanceId),
         actor = ctx.db.character.id.find(row.characterId),
         visit = ctx.db.constructionLocation.characterId.find(row.characterId);
@@ -1077,7 +1079,10 @@ export function ownConstructionTraversalLinks(ctx: TraversalReadContext) {
       .filter((g) => !g.revoked && g.capability === "draft.read")
       .map((g) => g.workspaceId),
   );
-  return [...ctx.db.character.by_owner.filter(ctx.sender)].flatMap((actor) => {
+  const actors = ctx.db.activeCharacterSession?.owner?.find(ctx.sender)
+    ? activeCharacterListFor(ctx.db, ctx.sender)
+    : [...ctx.db.character.by_owner.filter(ctx.sender)];
+  return actors.flatMap((actor) => {
     const visit = ctx.db.constructionLocation.characterId.find(actor.id);
     if (!visit || actor.shipId !== visit.instanceId) return [];
     const instance = ctx.db.constructionInstance.id.find(visit.instanceId);

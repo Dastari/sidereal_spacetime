@@ -1,5 +1,9 @@
 import { SenderError } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
+import {
+  activeCharacterFor,
+  type ActiveCharacterReadDb,
+} from "./active-character";
 
 export interface InputControlLease {
   characterId: string;
@@ -47,6 +51,7 @@ export interface InputControlContext {
       id: Pick<Index<string, Actor>, "find" | "update">;
       by_owner: { filter(owner: Identity): Iterable<Actor> };
     };
+    activeCharacterSession?: ActiveCharacterReadDb<Actor>["activeCharacterSession"];
     input: { characterId: Pick<Index<string, Motion>, "find" | "update"> };
     connectionPresence: {
       connectionId: {
@@ -83,10 +88,7 @@ function live(ctx: InputControlContext, owner: Identity, connectionId: string) {
 function caller(ctx: InputControlContext): Actor | null {
   const connectionId = ctx.connectionId?.toHexString();
   if (!connectionId || !live(ctx, ctx.sender, connectionId)) return null;
-  const actor = ctx.db.character.by_owner
-    .filter(ctx.sender)
-    [Symbol.iterator]()
-    .next().value;
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor?.connected && same(actor.owner, ctx.sender) ? actor : null;
 }
 function clearMotion(
@@ -131,11 +133,18 @@ export function claimInputControl(ctx: InputControlContext): InputControlLease {
   )
     return prior;
   const cursor = ctx.db.inputControlCursor.connectionId.find(connectionId);
-  if (
-    cursor &&
-    (!same(cursor.owner, ctx.sender) || cursor.characterId !== actor.id)
-  )
+  if (cursor && !same(cursor.owner, ctx.sender))
     throw new SenderError("Connection character changed; reconnect required");
+  if (cursor && cursor.characterId !== actor.id) {
+    for (const stale of ctx.db.inputControl.by_connection.filter(
+      connectionId,
+    )) {
+      if (same(stale.owner, ctx.sender) && stale.characterId !== actor.id) {
+        ctx.db.inputControl.characterId.delete(stale.characterId);
+        clearMotion(ctx, stale.characterId);
+      }
+    }
+  }
   const lease: InputControlLease = {
     characterId: actor.id,
     owner: ctx.sender,
@@ -143,6 +152,8 @@ export function claimInputControl(ctx: InputControlContext): InputControlLease {
     sequence: cursor?.sequence ?? 0n,
   };
   if (!cursor) ctx.db.inputControlCursor.insert(lease);
+  else if (cursor.characterId !== actor.id)
+    ctx.db.inputControlCursor.connectionId.update(lease);
   clearMotion(ctx, actor.id, lease.sequence);
   if (prior) ctx.db.inputControl.characterId.update(lease);
   else ctx.db.inputControl.insert(lease);
@@ -188,6 +199,17 @@ export function recordInput(
   };
   ctx.db.inputControl.characterId.update(updated);
   ctx.db.inputControlCursor.connectionId.update(updated);
+  return true;
+}
+/** Release any input-control lease held for a specific character (used on character switch). */
+export function releaseInputControlForCharacter(
+  ctx: Pick<InputControlContext, "db" | "timestamp">,
+  characterId: string,
+): boolean {
+  const lease = ctx.db.inputControl?.characterId?.find(characterId);
+  if (!lease) return false;
+  ctx.db.inputControl.characterId.delete(characterId);
+  clearMotion(ctx as InputControlContext, characterId);
   return true;
 }
 /** Explicit release or disconnect. Old sockets cannot clear the new holder. */

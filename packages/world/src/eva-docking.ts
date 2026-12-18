@@ -13,6 +13,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   computeDockedPoseB,
   evaluateDockingAlignment,
@@ -51,7 +52,7 @@ export const shipDockingLinkProjection = t.row("ShipDockingLinkStatus", {
 });
 
 function requireActor(ctx: Context) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;

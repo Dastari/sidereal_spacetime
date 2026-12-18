@@ -12,6 +12,7 @@ import {
   prefabShipSpawner,
   requireSpawner,
 } from "./ship-assign";
+import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { recordLifecycleEvent } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -102,12 +103,19 @@ export function setStarterPrefab(
 }
 
 /** Persistent character with its personal carried kit and no ship. */
-export function createShiplessCharacter(ctx: Context, name: string) {
+export function createShiplessCharacter(
+  ctx: Context,
+  name: string,
+  options: { allowAdditional?: boolean } = {},
+) {
   const clean = name.trim();
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
-  if ([...ctx.db.character.by_owner.filter(ctx.sender)].length)
+  const ownedCount = [...ctx.db.character.by_owner.filter(ctx.sender)].length;
+  if (!options.allowAdditional && ownedCount > 0)
     throw new SenderError("Account already has a character");
+  if (ownedCount >= MAX_CHARACTERS_PER_ACCOUNT)
+    throw new SenderError("Maximum character slots reached");
   let id = ctx.newUuidV4().toString();
   for (
     let i = 0;
@@ -140,10 +148,14 @@ export function createShiplessCharacter(ctx: Context, name: string) {
 
 /** New-account onboarding. With no starter prefab (the default) the character
  * waits for an operator-assigned ship. */
-export function onboardNewCharacter(ctx: Context, name: string) {
+export function onboardNewCharacter(
+  ctx: Context,
+  name: string,
+  options: { allowAdditional?: boolean } = {},
+) {
   const prefabId = starterPrefabId(ctx);
   const spawner = prefabId ? prefabShipSpawner(prefabId) : undefined;
-  const characterId = createShiplessCharacter(ctx, name);
+  const characterId = createShiplessCharacter(ctx, name, options);
   if (!spawner) return characterId; // No (or unregistered) starter: wait for a ship.
   const actor = ctx.db.character.id.find(characterId)!;
   boardPrefabShip(

@@ -11,6 +11,7 @@ import {
   CHARACTER_APPEARANCE_ENUMS,
   CHARACTER_APPEARANCE_COLORS,
 } from "../../content/src/appearance";
+import { activeCharacterFor } from "./active-character";
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Context = ReducerCtx<InferSchema<typeof world>>;
 export const appearanceProjection = t.row("CharacterAppearanceStatus", {
@@ -36,7 +37,7 @@ export function setCharacterAppearance(
     operationId: string;
   },
 ) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Connected character required");
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(args.operationId))
     throw new SenderError("Invalid appearance operation ID");

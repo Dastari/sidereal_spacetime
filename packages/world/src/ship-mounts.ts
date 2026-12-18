@@ -20,6 +20,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
 import { requireAlive, prefabBindingOf } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -91,7 +92,7 @@ function readableMountShipIds(ctx: ReadContext): Set<string> {
     }
   }
   let actors = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++actors > 4) break;
     const visit = ctx.db.constructionPassengerVisit?.characterId.find(actor.id);
     if (
@@ -166,10 +167,8 @@ function catalogForShip(ctx: Pick<Context, "db">, shipId: string) {
 
 function requireAuthorizedShipActor(ctx: Context, shipId: string) {
   if (typeof shipId !== "string" || !shipId.trim()) fail("Ship ID is required");
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (actors.length !== 1 || !actor?.connected)
-    fail("Connected character required");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Connected character required");
   requireAlive(ctx);
 
   const ship = ctx.db.ship.id.find(shipId);

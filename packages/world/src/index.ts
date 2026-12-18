@@ -1,3 +1,10 @@
+import { activeCharacterFor } from "./active-character";
+import {
+  activeCharacterSession,
+  characterSelectionReceipt,
+  activeCharacterProjection,
+} from "./character-selection-tables";
+import * as characterSelection from "./character-selection";
 import {
   explorationAnchor,
   explorationChunk,
@@ -340,7 +347,6 @@ import {
   shipPowerClock,
   shipPowerState,
 } from "./ship-power-tables";
-import { alignPilotLayout } from "./pilot-layout";
 import { pilotLayoutReceipt } from "./pilot-layout-tables";
 import { PILOT_LAYOUT, constrainLabDeck } from "../../content/src/pilot-layout";
 import {
@@ -428,7 +434,7 @@ import { schema, table, t, SenderError } from "spacetimedb/server";
 import { ScheduleAt } from "spacetimedb";
 import { walk, assertRevision } from "../../sim/src/index";
 import { CABIN_COLLIDERS } from "../../content/src/interior";
-import { LAB_BODIES, bodyDiscoverable } from "../../content/src/space";
+import { bodyDiscoverable } from "../../content/src/space";
 import { actuatorOutput, spaceBody } from "./space";
 const character = table(
   {
@@ -699,6 +705,8 @@ const db = schema({
   constructionInteractionBinding:
     constructionInteractions.constructionInteractionBinding,
   character,
+  activeCharacterSession,
+  characterSelectionReceipt,
   ship,
   station,
   input,
@@ -779,6 +787,19 @@ export const createCrewCharacter = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(characterCreation.createCrewCharacter),
+);
+export const ownActiveCharacter = db.view(
+  { name: "own_active_character", public: true },
+  t.array(activeCharacterProjection),
+  auth.gameView(characterSelection.ownActiveCharacter),
+);
+export const selectCharacter = db.reducer(
+  {
+    characterId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(characterSelection.selectCharacter, false),
 );
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
@@ -885,70 +906,24 @@ export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   const clean = name.trim();
   if (clean.length < 2 || clean.length > 40)
     throw new SenderError("Use a character name between 2 and 40 characters");
-  const existing = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
-  const seedBodies = (shipId: string) => {
-    if (ctx.db.shipWorldMotion.shipId.find(shipId)) return;
-    const keys = new Set(
-      [...ctx.db.spaceBody.by_ship.filter(shipId)].map((b) => b.key),
-    );
-    for (const body of LAB_BODIES)
-      if (!keys.has(body.key))
-        ctx.db.spaceBody.insert({
-          ...body,
-          id: ctx.newUuidV4().toString(),
-          shipId,
-          vx: 0,
-          vy: 0,
-          heading: 0,
-          omega: 0,
-          tick: 0n,
-        });
-  };
+  const owned = [...ctx.db.character.by_owner.filter(ctx.sender)];
+  const existing = activeCharacterFor(ctx.db, ctx.sender);
   if (existing) {
-    // Re-entry hydrates a persisted character: restored, never created again (after a
-    // server restart this is the first thing a returning session does).
-    lifecycle.recordLifecycleEvent(
+    characterSelection.ensureActiveCharacterSession(
       ctx,
-      {
-        objectId: existing.id,
-        objectKind: "character",
-        frameId: existing.shipId,
-        adoptAs: combatDamage.isDead(ctx, existing.id) ? "disabled" : "active",
-      },
-      "object.restored",
-      {
-        causationId: `enter:${existing.id}@${ctx.timestamp.microsSinceUnixEpoch}`,
-        actorId: existing.id,
-      },
-      { connected: existing.connected },
+      ctx.sender,
+      existing.id,
     );
-    // Awaiting-ship characters (after an operator wipe, or created while starter
-    // ships are disabled) have no frame to seed; they only come online.
-    if (isAwaitingShip(existing)) {
-      ctx.db.character.id.update({ ...existing, connected: true });
-      return;
-    }
-    if (
-      ctx.db.constructionLocation.characterId.find(existing.id) ||
-      eva.isInEva(ctx.db, existing.id)
-    ) {
-      ctx.db.character.id.update({ ...existing, connected: true });
-      return;
-    }
-    inventory.seedStorage(ctx, existing.id);
-    inventory.seedCharacterUniforms(ctx, existing.id);
-    alignPilotLayout(ctx, existing.shipId);
-    seedBodies(existing.shipId);
-    interactions.seedInteractions(ctx, existing.shipId);
-    ctx.db.character.id.update({
-      ...ctx.db.character.id.find(existing.id)!,
-      connected: true,
-    });
+    characterSelection.hydrateAndConnectCharacter(ctx, existing, "enter");
     return;
+  }
+  if (owned.length > 0) {
+    throw new SenderError("Select a character before entering");
   }
   // With no operator-configured starter prefab the new character keeps its
   // personal kit and waits for a ship.
-  onboardNewCharacter(ctx, clean);
+  const characterId = onboardNewCharacter(ctx, clean);
+  characterSelection.upsertActiveCharacterSession(ctx, ctx.sender, characterId);
 });
 export const connectSession = db.clientConnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
@@ -992,7 +967,7 @@ export const setIntent = db.reducer(
       )
     )
       throw new SenderError("Invalid input");
-    const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Enter the lab first");
     if (ctx.db.constructionTraversal.characterId.find(actor.id)) return;
     const command = ctx.db.input.characterId.find(actor.id);
@@ -1053,7 +1028,7 @@ export const setIntent = db.reducer(
 );
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   combatDamage.requireAlive(ctx);
   traversal.requireStandingConstructionActor(ctx, actor.id);
@@ -1445,7 +1420,7 @@ export const storeAllInventoryItems = db.reducer(
 );
 export const claimStarterKit = db.reducer(
   auth.gameAction((ctx) => {
-    const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
     // Awaiting-ship characters already hold their personal kit; legacy lab
     // storage would otherwise be minted on a ship that does not exist.
     if (actor && isAwaitingShip(actor)) return;
@@ -2312,7 +2287,7 @@ export const beginConstructionTraversal = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction((ctx, args) => {
-    const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor) throw new SenderError("Connected character required");
     combatDamage.requireAlive(ctx);
     stairs.requireNoConstructionStair(ctx, actor.id);
@@ -2332,7 +2307,7 @@ export const cancelConstructionTraversal = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction((ctx, args) => {
-    const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor) throw new SenderError("Connected character required");
     traversal.cancelConstructionTraversal(ctx, actor.id, args);
   }),
@@ -2566,7 +2541,7 @@ export const enterAuthoredPilot = db.reducer(
 );
 export const leaveAuthoredPilot = db.reducer(
   auth.gameAction((ctx) => {
-    const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Active character required");
     recoverConstructionPilotAuthority(ctx, actor.id, "stand");
   }, true),
