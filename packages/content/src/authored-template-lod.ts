@@ -5,8 +5,6 @@ import {
 } from "./authored-template-kit";
 
 /** Additive runtime derivatives; native authoring/editor sources remain unchanged. */
-export const AUTHORED_TEMPLATE_LOD_BASE =
-  "/assets/ship-study/template-lod-r001/";
 export const AUTHORED_TEMPLATE_LOD_MANIFEST_SHA256 =
   "dcd9e7e7069a333fb6e44ec300ccb218f557bff0a88ac0210355612767005cc9";
 export interface AuthoredTemplateLodPiece extends AuthoredTemplatePiece {
