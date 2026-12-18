@@ -51,8 +51,8 @@ import BindStationConveyorContainersReducer from "./bind_station_conveyor_contai
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
-import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
+import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
@@ -1203,8 +1203,8 @@ const reducersSchema = __reducers(
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
-  __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
+  __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),

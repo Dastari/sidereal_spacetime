@@ -1243,6 +1243,7 @@ export const DefensePlatform = __t.object("DefensePlatform", {
   nextScanMicros: __t.u64(),
 });
 export type DefensePlatform = __Infer<typeof DefensePlatform>;
+
 export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStatus", {
   id: __t.string(),
   linkId: __t.string(),
@@ -1922,6 +1923,7 @@ export const OrdnanceImpactStatus = __t.object("OrdnanceImpactStatus", {
   impactMicros: __t.u64(),
 });
 export type OrdnanceImpactStatus = __Infer<typeof OrdnanceImpactStatus>;
+
 export const OwnActiveCharacter = __t.object("OwnActiveCharacter", {});
 export type OwnActiveCharacter = __Infer<typeof OwnActiveCharacter>;
 
@@ -2734,6 +2736,7 @@ export const ShipDisruption = __t.object("ShipDisruption", {
   untilMicros: __t.u64(),
 });
 export type ShipDisruption = __Infer<typeof ShipDisruption>;
+
 export const ShipDockingBoardingRequest = __t.object("ShipDockingBoardingRequest", {
   id: __t.string(),
   linkId: __t.string(),
