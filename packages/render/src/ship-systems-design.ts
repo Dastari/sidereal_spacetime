@@ -1,4 +1,4 @@
-/** Isolated, read-only systems inspection. Never changes the live flight scene or ship state. */
+/** Isolated ship planning scene. Never changes the live flight scene or ship state. */
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -157,11 +157,11 @@ function buildView(
     },
   );
   scene.environmentTexture = environment;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.86;
   const camera = new ArcRotateCamera(
     "systems-camera",
-    -Math.PI / 3,
-    Math.PI / 3.1,
+    -0.42,
+    0.79,
     30,
     new Vector3(0, -0.5, 0),
     scene,
@@ -178,12 +178,12 @@ function buildView(
     "systems-fill",
     new Vector3(0.4, 1, 0.2),
     scene,
-  ).intensity = 0.85;
+  ).intensity = 1.15;
   new DirectionalLight(
     "systems-key",
     new Vector3(-0.4, -1, 0.6),
     scene,
-  ).intensity = 2;
+  ).intensity = 2.4;
   const deckHost = new TransformNode("systems-deck-context", scene);
   deckHost.setEnabled(false);
   let disposed = false,
@@ -210,12 +210,24 @@ function buildView(
       material(`service-${ch}`, color),
     ]),
   );
-  for (const route of model.routes) {
+  let highlighted: string | undefined;
+  const elbowMaterial = material("plan-elbow", "#d6faff");
+  const handles = Array.from({ length: 4 }, (_, i) => {
+    const m = CreateSphere(
+      "plan-elbow-" + i,
+      { diameter: 0.23, segments: 5 },
+      scene,
+    );
+    m.material = elbowMaterial;
+    m.isPickable = false;
+    return m;
+  });
+  function drawRoute(route: SystemsDesign["routes"][number]) {
     const mesh = CreateTube(
       `service:${route.id}`,
       {
         path: route.points.map(renderPoint),
-        radius: 0.05,
+        radius: route.id === highlighted ? 0.078 : 0.046,
         tessellation: 6,
         cap: Mesh.CAP_ALL,
       },
@@ -223,8 +235,10 @@ function buildView(
     );
     mesh.material = routeMaterials.get(route.channel)!;
     mesh.isPickable = false;
+    routeMeshes.get(route.id)?.dispose();
     routeMeshes.set(route.id, mesh);
   }
+  model.routes.forEach(drawRoute);
   for (const c of model.components)
     for (const p of c.ports) {
       const m = CreateSphere(
@@ -238,6 +252,16 @@ function buildView(
       portMeshes.set(p.key, m);
     }
   function applySelection() {
+    const focus = model.routes.find(
+      (r) => r.id === highlighted && channels.has(r.channel),
+    );
+    const floor = focus && Math.min(...focus.points.map((p) => p[2]));
+    const bends = focus?.points.filter((p) => p[2] === floor);
+    handles.forEach((m, i) => {
+      const point = bends?.[i];
+      m.setEnabled(!!point);
+      if (point) m.position = renderPoint(point);
+    });
     const neighbors = new Set<string>();
     const connected = new Set<string>();
     for (const r of model.routes)
@@ -263,7 +287,15 @@ function buildView(
     for (const r of model.routes) {
       const m = routeMeshes.get(r.id)!;
       m.setEnabled(channels.has(r.channel));
-      m.visibility = !selected || connected.has(r.id) ? 1 : 0.18;
+      m.visibility = highlighted
+        ? r.id === highlighted
+          ? 1
+          : connected.has(r.id)
+            ? 0.54
+            : 0.27
+        : !selected || connected.has(r.id)
+          ? 1
+          : 0.18;
     }
     for (const c of model.components)
       for (const p of c.ports) {
@@ -284,25 +316,58 @@ function buildView(
       if (mode === "lifted" && !context && !loadingDeck) void loadDeck();
     }
   }
+  let aspect = engine.getAspectRatio(camera);
   function fit() {
-    const points = model.components.flatMap((c) => c.bounds.map(renderPoint));
+    const points = model.components.flatMap(({ bounds: [a, b] }) =>
+      Array.from({ length: 8 }, (_, i) =>
+        renderPoint([
+          i & 1 ? a[0] : b[0],
+          i & 2 ? a[1] : b[1],
+          i & 4 ? a[2] : b[2],
+        ]),
+      ),
+    );
+    for (const route of model.routes)
+      points.push(...route.points.map(renderPoint));
+    if (!points.length) return;
     if (deckMode === "lifted" && context)
       for (const mesh of context.root.getChildMeshes()) {
         if (!mesh.isEnabled()) continue;
         mesh.computeWorldMatrix(true);
         const b = mesh.getBoundingInfo().boundingBox;
-        points.push(b.minimumWorld, b.maximumWorld);
+        points.push(...b.vectorsWorld);
       }
-    const coords = points.map((p) => [p.x, p.y, p.z]);
-    const lo = [0, 1, 2].map((i) => Math.min(...coords.map((p) => p[i]))),
-      hi = [0, 1, 2].map((i) => Math.max(...coords.map((p) => p[i])));
-    camera.setTarget(Vector3.FromArray(lo.map((v, i) => (v + hi[i]) / 2)));
-    camera.radius = Math.max(
-      10,
-      (Math.hypot(...hi.map((v, i) => v - lo[i])) /
-        (2 * Math.tan(camera.fov / 2))) *
-        1.05,
-    );
+    // Fit every corner in the inspection viewport. The full canvas also
+    // contains the equipment list and inspector, particularly on phones.
+    const min = points[0].clone(),
+      max = points[0].clone();
+    for (const point of points) {
+      min.minimizeInPlace(point);
+      max.maximizeInPlace(point);
+    }
+    const target = Vector3.Center(min, max);
+    camera.setTarget(target);
+    const cos = Math.cos(camera.alpha),
+      sin = Math.sin(camera.alpha),
+      elevation = Math.cos(camera.beta),
+      flat = Math.sin(camera.beta);
+    const tan = Math.tan(camera.fov / 2) * 0.92;
+    let radius = 4;
+    for (const p of points) {
+      const { x, y, z } = p.subtract(target);
+      const forward = cos * x + sin * z;
+      const depth = flat * forward + elevation * y;
+      radius = Math.max(
+        radius,
+        depth +
+          Math.max(
+            Math.abs(sin * x - cos * z) / aspect,
+            Math.abs(flat * y - elevation * forward),
+          ) /
+            tan,
+      );
+    }
+    camera.radius = radius;
   }
   fit();
   applySelection();
@@ -495,7 +560,8 @@ function buildView(
     const inspectionMeshes = new Set(scene.meshes);
     const contextGuard = scene.onBeforeRenderObservable.add(() => {
       for (const mesh of scene.meshes)
-        if (!inspectionMeshes.has(mesh)) mesh.setEnabled(false);
+        if (!inspectionMeshes.has(mesh) && !mesh.name.startsWith("service:"))
+          mesh.setEnabled(false);
     });
     try {
       const ship = await createPrefabShipView(scene, doc, {
@@ -541,16 +607,33 @@ function buildView(
       width: number,
       height: number,
     ) {
+      const previous = aspect;
+      aspect = rect.w / rect.h;
       camera.viewport = new Viewport(
         rect.x / width,
         1 - (rect.y + rect.h) / height,
         rect.w / width,
         rect.h / height,
       );
+      if (Math.abs(previous - aspect) > 0.001) fit();
     },
     ready,
     select(id: string | undefined) {
       selected = id;
+      applySelection();
+    },
+    highlightRoute(id: string | undefined) {
+      const prior = highlighted;
+      highlighted = id;
+      if (prior !== id)
+        for (const r of model.routes)
+          if (r.id === id || r.id === prior) drawRoute(r);
+      applySelection();
+    },
+    redrawRoute(id: string) {
+      const route = model.routes.find((r) => r.id === id);
+      if (!route || disposed) return;
+      drawRoute(route);
       applySelection();
     },
     setChannels(values: readonly DesignChannel[]) {

@@ -3,7 +3,7 @@
  * show plumes when I accelerate", RCS "don't seem to fire"). Presentation only.
  *
  * Every jet is driven by the server's ACHIEVED command for that actuator (`actuator_output`, the
- * allocation result), never by the pilot's keys: main drives burn a stepped plume whose length and
+ * allocation result), never by the pilot's keys: main drives burn a faceted plume whose length and
  * width follow the throttle, reversers flare two short jets forward-outward at the drive's nozzle,
  * and RCS nozzles puff small cold-gas jets. An actuator the server is not firing draws nothing.
  *
@@ -24,6 +24,9 @@ import { registerExhaustBatch } from "./exhaust-batching";
 import { registerExhaustInstanceSetting } from "./exhaust-settings";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -403,8 +406,118 @@ export const jetsFromLayout = (
 ): ExhaustJet[] =>
   layout.map((n) => ({ ...n, throttle: throttleBySource.get(n.id) ?? 0 }));
 
-/** Unit plume (radius 1, length 1) along Babylon +Z from the origin, stepped voxel style. */
-function unitPlume(scene: Scene, name: string, material: StandardMaterial) {
+/** Two octagonal shells share the same stationary nozzle, with an inner
+ * white-hot throat and a slower, translucent falloff along the outside.
+ * 120 triangles like the stepped plume, but only 73 vertices per template.
+ * Keep the unit bounds for glow admission, sort order and instancing. */
+function ionPlume(tint: Color3) {
+  // The stock emissive material multiplies vertex RGB by the faction colour.
+  const hot = (channel: number) => 1 + 0.36 * (1 / Math.max(0.15, channel) - 1);
+  const positions: number[] = [],
+    normals: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const shell = (core: boolean, rings: [number, number, number][]) => {
+    const start = positions.length / 3;
+    for (const [z, r, a] of rings) {
+      const row = positions.length / 3;
+      for (let j = 0; j < 8; j++) {
+        const theta = (Math.PI * j) / 4;
+        const x = Math.cos(theta),
+          y = Math.sin(theta);
+        positions.push(x * r, y * r, z);
+        normals.push(x, y, 0);
+        if (core) colors.push(hot(tint.r), hot(tint.g), hot(tint.b), a);
+        else colors.push(tint.r, tint.g, tint.b, a);
+        if (row === start) continue;
+        const u = row + j,
+          v = row + ((j + 1) % 8);
+        indices.push(u - 8, v - 8, u, v - 8, v, u);
+      }
+    }
+    if (core) {
+      const cap = positions.length / 3;
+      positions.push(0, 0, 0);
+      normals.push(0, 0, -1);
+      colors.push(hot(tint.r), hot(tint.g), hot(tint.b), 0.98);
+      for (let j = 0; j < 8; j++)
+        indices.push(cap, start + ((j + 1) % 8), start + j);
+    }
+  };
+  shell(false, [
+    [0, 1, 0.23],
+    [0.18, 0.91, 0.155],
+    [0.49, 0.64, 0.063],
+    [1, 0.06, 0],
+  ]);
+  shell(true, [
+    [0, 0.68, 0.66],
+    [0.09, 0.46, 0.48],
+    [0.24, 0.55, 0.36],
+    [0.4, 0.32, 0.21],
+    [0.76, 0.025, 0],
+  ]);
+  const data = new VertexData();
+  Object.assign(data, { positions, normals, colors, indices });
+  return data;
+}
+
+// One phase per hot bank, with local travel along each jet regardless of
+// world orientation. Keep the stock StandardMaterial and glow ownership.
+// The projected radial normal softens the silhouette of the octagonal shells.
+// No per-frame mesh or texture uploads.
+class IonFlow extends MaterialPluginBase {
+  phase = 0;
+  constructor(material: StandardMaterial) {
+    super(material, "IonFlow", 187, {}, true, true);
+    material.metadata = { ...material.metadata, mutableMaterial: true };
+    this.doNotSerialize = true;
+  }
+  override getClassName() {
+    return "IonFlow";
+  }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
+  override getUniforms(language = ShaderLanguage.GLSL) {
+    return {
+      ubo: [{ name: "ionPhase", size: 1, type: "float" }],
+      vertex: language === ShaderLanguage.GLSL ? "uniform float ionPhase;" : "",
+    };
+  }
+  override bindForSubMesh(buffer: UniformBuffer) {
+    buffer.updateFloat("ionPhase", this.phase);
+  }
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    const wgsl = language === ShaderLanguage.WGSL;
+    const varying = wgsl ? "varying vJetRim: vec3f;" : "varying vec3 vJetRim;";
+    if (type === "fragment") {
+      const rim = wgsl ? "fragmentInputs.vJetRim" : "vJetRim";
+      return {
+        CUSTOM_FRAGMENT_DEFINITIONS: varying,
+        CUSTOM_FRAGMENT_BEFORE_LIGHTS: `alpha *= 0.08 + 1.08 * smoothstep(0.0,0.78,abs(dot(viewDirectionW, ${rim})));`,
+      };
+    }
+    if (type !== "vertex") return null;
+    const vector = wgsl ? "vec4f" : "vec4";
+    const color = wgsl ? "vertexOutputs.vColor" : "vColor";
+    const phase = wgsl ? "uniforms.ionPhase" : "ionPhase";
+    return {
+      CUSTOM_VERTEX_DEFINITIONS: varying,
+      CUSTOM_VERTEX_MAIN_END: `
+        ${wgsl ? "vertexOutputs." : ""}vJetRim = normalize((finalWorld * ${vector}(positionUpdated.xy, -0.0001, 0.0)).xyz);
+        #ifdef VERTEXCOLOR
+        ${color}.a *= 0.95 + 0.30 * smoothstep(0.02, 0.26, positionUpdated.z)
+             * cos(13.0 * positionUpdated.z - ${phase});
+        #endif`,
+    };
+  }
+}
+
+function coldPlume() {
   const g = newBuilder();
   const colours: number[] = [];
   // emitPlume builds along local -Y with Z up; (x, y, z) -> Babylon (x, z, -y) puts the jet on +Z.
@@ -420,6 +533,15 @@ function unitPlume(scene: Scene, name: string, material: StandardMaterial) {
   data.normals = normals;
   data.indices = g.indices.slice();
   data.colors = colours;
+  return data;
+}
+
+function unitPlume(
+  scene: Scene,
+  name: string,
+  material: StandardMaterial,
+  data: VertexData,
+) {
   const mesh = new Mesh(name, scene);
   data.applyToMesh(mesh);
   mesh.hasVertexAlpha = true;
@@ -473,9 +595,10 @@ export function createShipExhaust(
     new Color3(...SHIP_THEMES[theme].plume),
   );
   const cold = jetMaterial(scene, "ship-rcs-puff", new Color3(0.85, 0.95, 1));
+  const flow = new IonFlow(hot);
   const templates = {
-    hot: unitPlume(scene, "ship-exhaust:hot", hot),
-    cold: unitPlume(scene, "ship-exhaust:cold", cold),
+    hot: unitPlume(scene, "ship-exhaust:hot", hot, ionPlume(hot.emissiveColor)),
+    cold: unitPlume(scene, "ship-exhaust:cold", cold, coldPlume()),
   };
   templates.hot.parent = root;
   templates.cold.parent = root;
@@ -643,6 +766,7 @@ export function createShipExhaust(
   return {
     update(jets, nowMs) {
       if (disposed) return;
+      flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       const stamp = ++updateStamp;
       const previousSize = entries.size;
       let matchedExisting = 0;

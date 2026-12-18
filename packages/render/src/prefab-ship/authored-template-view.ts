@@ -461,6 +461,7 @@ export async function buildAuthoredTemplateView(
                     geometry.uvs,
                     geometry.positions,
                     row.matrix,
+                    geometry.normals,
                   ),
                 };
               }

@@ -6,7 +6,8 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { readWayfarerAuthoredStudy } from "@sidereal/content/wayfarer-authored-study";
 import { dressShip } from "@sidereal/sim/ship-dresser";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { playback } from "../orbital-motion";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { orbitalExhaust, orbitalNozzles } from "./orbital-exhaust";
@@ -78,6 +79,53 @@ it("shares one non-pickable effect per view, tracks machinery power and releases
     parent.dispose();
     expect(mesh.isDisposed()).toBe(true);
     expect(scene.materials).not.toContain(material);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("holds the preview pulse when paused and resumes from the same phase after supply recovers", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const parent = new TransformNode("bank", scene),
+      controls = playback();
+    const mesh = orbitalExhaust(
+      parent,
+      doc,
+      catalog,
+      plan,
+      "flight",
+      controls,
+    )!;
+    const phase = vi.spyOn(mesh.material as ShaderMaterial, "setFloat");
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(50);
+    const tick = () => {
+      phase.mockClear();
+      scene.onBeforeRenderObservable.notifyObservers(scene);
+    };
+    tick();
+    expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(0.55));
+    controls.paused = true;
+    controls.supply = 0.38;
+    tick();
+    expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(0.55));
+    expect(phase).toHaveBeenCalledWith("supply", 0.38);
+    controls.paused = false;
+    controls.supply = 0;
+    tick();
+    expect(mesh.isVisible).toBe(false);
+    expect(phase).not.toHaveBeenCalled();
+    controls.state = "overload";
+    controls.supply = 1;
+    tick();
+    expect(mesh.isVisible).toBe(true);
+    expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(1.5));
+    expect(phase).toHaveBeenCalledWith("overload", 1);
+    parent.dispose();
+    tick();
+    expect(phase).not.toHaveBeenCalled();
   } finally {
     scene.dispose();
     engine.dispose();

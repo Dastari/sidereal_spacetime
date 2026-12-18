@@ -37,6 +37,7 @@ export function openShipSystemsService(
   let inspectionLoading = false;
   let inspectionJson: string | undefined;
   let inspectionShip: string | undefined;
+  let inspectionActor: string | undefined;
   let state: ShipSystemsState = {
     ready,
     name: "Ship systems",
@@ -68,6 +69,7 @@ export function openShipSystemsService(
     inspection = undefined;
     inspectionJson = undefined;
     inspectionShip = undefined;
+    inspectionActor = undefined;
   }
   function refresh() {
     if (disposed) return;
@@ -75,6 +77,8 @@ export function openShipSystemsService(
     if (
       inspection &&
       (!owned ||
+        !actor?.connected ||
+        actor.id !== inspectionActor ||
         instance?.id !== inspectionShip ||
         instance?.documentJson !== inspectionJson)
     )
@@ -125,7 +129,8 @@ export function openShipSystemsService(
       pending,
       budget: budget ? budgetLines(budget) : [],
       issues,
-      canInspect: !!systemsDesignSource(instance?.documentJson),
+      canInspect:
+        !!actor?.connected && !!systemsDesignSource(instance?.documentJson),
       engines: [...connection.db.ownAuthoredFlightPowerFittings.iter()]
         .filter((r) => r.shipId === actor?.shipId && r.kind === "actuator")
         .sort((a, b) => a.sourceDeviceId.localeCompare(b.sourceDeviceId))
@@ -179,16 +184,34 @@ export function openShipSystemsService(
     close: callbacks.close,
     power: (id, connected) => void power(id, connected),
     inspect: () => {
-      const { instance } = context();
+      const { instance, actor } = context();
       const source = systemsDesignSource(instance?.documentJson);
-      if (!ready || !source || inspection || inspectionLoading) return;
+      if (
+        !ready ||
+        !source ||
+        !actor?.connected ||
+        !instance ||
+        inspection ||
+        inspectionLoading
+      )
+        return;
       inspectionLoading = true;
       inspectionJson = instance?.documentJson;
-      inspectionShip = instance?.id;
+      inspectionShip = instance.id;
+      inspectionActor = actor.id;
       void import("./systems-design")
         .then(({ openSystemsDesign }) => {
           inspectionLoading = false;
           if (disposed || inspection) return;
+          const current = context();
+          if (
+            !current.actor?.connected ||
+            current.actor.id !== inspectionActor ||
+            current.instance?.id !== inspectionShip ||
+            current.instance?.documentJson !== inspectionJson
+          )
+            return;
+
           inspection = openSystemsDesign(
             source,
             closeInspection,
@@ -197,6 +220,7 @@ export function openShipSystemsService(
               error = message;
               refresh();
             },
+            { actorId: actor.id, shipId: instance.id },
           );
         })
         .catch((e) => {

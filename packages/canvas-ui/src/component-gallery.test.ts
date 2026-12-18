@@ -277,3 +277,31 @@ test("stock gallery places a spare item and returns it without gameplay callback
   gallery.draw();
   expect(controls.get("rack-stock-data-pad")!.options.disabled).toBe(false);
 });
+test("route planning gallery separates route selection, undo and reset", () => {
+  const f = fixture();
+  f.ui.width = 390;
+  f.ui.height = 630;
+  f.gallery.open();
+  f.gallery.draw();
+  for (let i = 0; i < galleryPages.indexOf("Routing"); i++)
+    f.controls.get("gallery-next")!.action();
+  f.gallery.draw();
+  const press = (id: string) => {
+    f.controls.get("inspector-" + id)!.action();
+    f.gallery.draw();
+  };
+  const reset = () => f.controls.get("inspector-reset")?.options.disabled;
+  expect(reset()).toBe(true);
+  press("more");
+  expect(reset()).toBe(false);
+  press("next");
+  expect(reset()).toBe(true);
+  press("previous");
+  expect(reset()).toBe(false);
+  press("undo");
+  expect(reset()).toBe(true);
+  press("flip");
+  expect(reset()).toBe(false);
+  press("reset");
+  expect(reset()).toBe(true);
+});

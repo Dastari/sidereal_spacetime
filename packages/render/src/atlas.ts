@@ -1,3 +1,4 @@
+import { atlasEffect } from "./orbital-effects";
 import { machineryMotion, playback } from "./orbital-motion";
 export * from "./orbital-motion";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -91,6 +92,9 @@ export function createAtlasStage(
   }
   return {
     controls,
+    get animated() {
+      return !!animate;
+    },
     get measure() {
       return measure;
     },
@@ -132,6 +136,7 @@ export function createAtlasStage(
       view?: AtlasView,
       footprint?: [number, number, number][],
       floorCentered = false,
+      kitId?: string,
     ) {
       if (stopped) return;
       measure = undefined;
@@ -269,7 +274,19 @@ export function createAtlasStage(
         measure = { size: [size.x, size.z, size.y], frameWidth };
       }
       if (interactive) camera.attachControl(canvas, false);
-      animate = machineryMotion(model.meshes, controls);
+      const machinery = machineryMotion(model.meshes, controls);
+      const fx =
+        interactive && kitId
+          ? atlasEffect(world, kitId, min, max, controls)
+          : undefined;
+      animate =
+        fx && machinery
+          ? (delta) => {
+              machinery(delta);
+              fx(delta);
+            }
+          : (fx ?? machinery);
+      last = performance.now();
       animate?.(0);
       if (
         animate &&
