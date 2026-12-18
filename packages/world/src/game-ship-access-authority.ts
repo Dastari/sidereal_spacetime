@@ -80,9 +80,40 @@ export function ownedGameShipAccess(
   targetDeckId: string,
   nowMicros?: bigint,
 ) {
+  return resolveOwnedAccess(
+    ctx,
+    targetInstanceId,
+    targetDeckId,
+    ctx.db.constructionInstance.id.find(targetInstanceId),
+    nowMicros,
+  );
+}
+
+// Read the large instance row once when a view needs both the revision and
+// access. Keep this local to a single read. All other facts stay live.
+export function readGameShipInstance(
+  ctx: GameShipAccessContext,
+  targetInstanceId: string,
+) {
+  const instance = ctx.db.constructionInstance.id.find(targetInstanceId);
+  return {
+    instance,
+    access: (deckId: string) =>
+      resolveOwnedAccess(ctx, targetInstanceId, deckId, instance),
+  };
+}
+
+function resolveOwnedAccess(
+  ctx: GameShipAccessContext,
+  targetInstanceId: string,
+  targetDeckId: string,
+  instance: ReturnType<
+    GameShipAccessDatabase["constructionInstance"]["id"]["find"]
+  >,
+  nowMicros?: bigint,
+) {
   const principalId = ctx.sender.toHexString();
   const denied = () => gameShipAccess({ principalId, liveGame: false });
-  const instance = ctx.db.constructionInstance.id.find(targetInstanceId);
   if (instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return denied();
   if (
     ctx.db.retiredIdentity.source.find(ctx.sender) ||

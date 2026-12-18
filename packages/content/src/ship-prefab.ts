@@ -856,18 +856,29 @@ export interface VolumeGeometry {
   bounds: [number, number, number, number];
 }
 
+// A mount or sensor only needs tile extents. Polygon union is reserved for
+// callers that also need the hull boundary, islands or surface area.
+function tileBounds(volume: PrefabVolume): VolumeGeometry["bounds"] {
+  if (!volume.tiles.length) return [0, 0, 0, 0];
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const tile of volume.tiles) {
+    const [w, h] = placedTileSize(tile);
+    minX = Math.min(minX, tile.x);
+    minY = Math.min(minY, tile.y);
+    maxX = Math.max(maxX, tile.x + w);
+    maxY = Math.max(maxY, tile.y + h);
+  }
+  return [minX, minY, maxX, maxY];
+}
+
 export function volumeGeometry(volume: PrefabVolume): VolumeGeometry {
   const u = unionTiles(volume.tiles);
   const outline = u.outers.length
     ? { outer: u.outers[0], holes: u.holes }
     : null;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (const t of volume.tiles) {
-    const [w, h] = placedTileSize(t);
-    xs.push(t.x, t.x + w);
-    ys.push(t.y, t.y + h);
-  }
   const zOff = volume.deck * G.deck.pitchTexels;
   const baseZ = G.heightClasses[volume.height].z;
   return {
@@ -883,14 +894,12 @@ export function volumeGeometry(volume: PrefabVolume): VolumeGeometry {
             0,
           )
         : 0),
-    bounds: xs.length
-      ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-      : [0, 0, 0, 0],
+    bounds: tileBounds(volume),
   };
 }
 
 export function prefabBounds(
-  geoms: readonly VolumeGeometry[],
+  geoms: readonly Pick<VolumeGeometry, "volume" | "bounds">[],
 ): [number, number, number, number] {
   const b = geoms.filter((g) => g.volume.tiles.length).map((g) => g.bounds);
   if (!b.length) return [0, 0, 0, 0];
@@ -908,7 +917,10 @@ export function prefabOrigin(doc: ShipPrefabDocumentV1): [number, number] {
   if (isWayfarerGameplay(doc)) return [0, 0];
   const deck0 = doc.volumes.filter((v) => v.deck === 0);
   const [x0, y0, x1, y1] = prefabBounds(
-    (deck0.length ? deck0 : doc.volumes).map(volumeGeometry),
+    (deck0.length ? deck0 : doc.volumes).map((volume) => ({
+      volume,
+      bounds: tileBounds(volume),
+    })),
   );
   return [(x0 + x1) / 2, (y0 + y1) / 2];
 }
