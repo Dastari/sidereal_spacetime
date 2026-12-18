@@ -567,3 +567,23 @@ it("bounds warmup failure when exiting off-mode bypass and does not retry infini
   scene.dispose();
   engine.dispose();
 });
+
+it("allows a single-sample comparison link without overwriting preferred MSAA", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new FreeCamera("camera", Vector3.Zero(), scene);
+  const storage = {
+    getItem: () => '{"mode":"msaa","samples":8}',
+    setItem: vi.fn(),
+  };
+  for (const initialMode of ["off", "invalid", null]) {
+    const aa = createAntialiasing(scene, camera, { storage, initialMode });
+    expect(aa.snapshot().requested).toEqual({
+      mode: initialMode === "off" ? "off" : "msaa",
+      samples: 8,
+    });
+    aa.dispose();
+  }
+  expect(storage.setItem).not.toHaveBeenCalled();
+  engine.dispose();
+});

@@ -1,3 +1,4 @@
+import { structuralDetail } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
 import {
   applyOrbitalPortals,
@@ -55,7 +56,7 @@ import { fleetComponents, fleetFixtures } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
-import { applyOrbitalBelt } from "./orbital-belt";
+import { applyOrbitalBelt, lineCabins } from "./orbital-belt";
 import { applyOrbitalRoof } from "./orbital-roof";
 import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
@@ -121,7 +122,7 @@ export async function buildAuthoredTemplateView(
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
     applyOrbitalRoof(doc, plan, review.pieces, review.covered);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
-  }
+  } else if (!options.exteriorOnly) lineCabins(plan);
   const { kit, props, lighting } = await templateAssets();
   const propMap = new Map(
     props.pieces.map((p) => [
@@ -449,6 +450,13 @@ export async function buildAuthoredTemplateView(
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
+              if (!review && !local.has(row.piece))
+                geometry = structuralDetail(
+                  scene,
+                  row.piece,
+                  materialName,
+                  geometry,
+                );
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,

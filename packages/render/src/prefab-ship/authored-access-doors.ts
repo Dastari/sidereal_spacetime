@@ -269,6 +269,11 @@ export async function loadAuthoredAccessDoors(
           );
           entries.push(relief);
           for (const node of relief.rootNodes) node.parent = finish;
+          // The relief needs only the trim. Mirroring the load-bearing
+          // housing too puts its pocket walls on the original jamb faces.
+          if (part === "frame")
+            for (const mesh of finish.getChildMeshes())
+              if (mesh.material?.name === "access.navy") mesh.setEnabled(false);
           inboard.push(finish);
         }
         for (const mesh of group.getChildMeshes()) {

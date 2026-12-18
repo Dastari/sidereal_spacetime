@@ -62,9 +62,13 @@ const upper = [
 // A wing hides a strip of outer plating between two exposed bands. The deck
 // camera also sees the opposite side of that panel. Refit a single closed
 // module on solid cabin boundaries, leaving flight bands and all openings alone.
-function lineCabins(plan: AuthoredTemplatePlan) {
-  const deck = plan.interiors[0];
-  if (!deck) return;
+export function lineCabins(plan: AuthoredTemplatePlan) {
+  for (const deck of plan.interiors) lineDeck(plan, deck);
+}
+function lineDeck(
+  plan: AuthoredTemplatePlan,
+  deck: AuthoredTemplatePlan["interiors"][number],
+) {
   const solid = new Set(
     deck.exteriorWalls
       .filter((w) => w.type === "wall.full")
@@ -78,13 +82,17 @@ function lineCabins(plan: AuthoredTemplatePlan) {
       row.view !== "deck" ||
       row.region !== deck.volume ||
       row.verticalProfile ||
-      !row.piece.startsWith("belt.")
+      !(row.piece.startsWith("belt.") || row.piece.startsWith("hull.straight."))
     )
       continue;
     const [a, b, c] = row.matrix;
     if (
-      Math.abs(a[0]) + Math.abs(b[0]) !== 1 ||
-      !solid.has([2 * a[3] + a[0], 2 * b[3] + b[0]].join())
+      // At a corner the mitre extends the module past its one-metre
+      // wall socket. Resolve its centre back onto that socket's grid.
+      (a[0] !== 0 && b[0] !== 0) ||
+      !solid.has(
+        [Math.round(2 * a[3] + a[0]), Math.round(2 * b[3] + b[0])].join(),
+      )
     )
       continue;
     const key = JSON.stringify([a, b, row.piece, row.clipPlanes]);
