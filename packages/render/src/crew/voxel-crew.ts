@@ -304,7 +304,8 @@ export async function createVoxelCrewVisual(
   const heldMotion = study
     ? createHeldMotion(joints, rigRoot, visual)
     : undefined;
-  let gripWeight = 0;
+  let gripWeight = 0,
+    proneWeight = 0;
   const followThrough = study ? flightlineMotion(joints) : undefined;
   const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
     heldMotion?.restore();
@@ -322,6 +323,7 @@ export async function createVoxelCrewVisual(
       !!layers && "full" in layers && layers.full === "idle",
       oneShot?.layer === "full",
       tracks.get("run|full")?.weight,
+      proneWeight,
     );
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
@@ -610,8 +612,13 @@ export async function createVoxelCrewVisual(
     if (blendDuration === 0) applyBlend(1);
   };
   const applyBlend = (progress: number) => {
+    // Track the actual blend, including interrupted transitions between two
+    // different thrust directions. A full-body EVA clip already owns its arms.
+    proneWeight = 0;
     for (const [key, t] of tracks) {
       t.weight = t.from + (t.target - t.from) * progress;
+      if (key.startsWith("ZeroG_") && key.endsWith("|lower"))
+        proneWeight += t.weight;
       t.group.setWeightForAllAnimatables(t.weight);
       if (t.weight <= 0.0001 && t.target === 0) {
         t.group.stop();
@@ -808,7 +815,7 @@ export async function createVoxelCrewVisual(
     }
     if (
       armedClass &&
-      !motion.eva &&
+      !motion.eva?.cycling &&
       !motion.seated &&
       !motion.dead &&
       !motion.downed &&
@@ -819,10 +826,20 @@ export async function createVoxelCrewVisual(
       const has = (c: string) => hasClip(`${armedClass}.${c}`);
       const name = (c: string) => `${armedClass}.${c}` as VoxelCrewAction;
       const aimClip =
-        motion.combat && !motion.sprinting && has("aim")
+        motion.combat && (motion.eva || !motion.sprinting) && has("aim")
           ? name("aim")
           : undefined;
-      if (motion.moving) {
+      if (motion.eva) {
+        // Keep the zero-g or maglock root and legs, even when drifting at rest.
+        const upper =
+          aimClip ?? (has("idle_armed") ? name("idle_armed") : undefined);
+        if (upper)
+          layers = {
+            lower: "lower" in layers ? layers.lower : layers.full,
+            upper,
+            speedRatio: layers.speedRatio,
+          };
+      } else if (motion.moving) {
         const loco =
           motion.sprinting && has("run_armed")
             ? name("run_armed")
@@ -862,14 +879,18 @@ export async function createVoxelCrewVisual(
     // Seated / downed / dead / climbing bodies cancel any gesture or shot in progress.
     if (
       oneShot &&
-      (motion.seated || motion.dead || motion.downed || motion.climbing)
+      (motion.seated ||
+        motion.dead ||
+        motion.downed ||
+        motion.climbing ||
+        motion.eva?.cycling)
     )
       oneShot = undefined;
     // Starting to walk mid-gesture hands the legs back to locomotion. Keep
     // the sampled action frame so the arms never replay the opening pose.
     if (
       oneShot?.layer === "full" &&
-      motion.moving &&
+      (motion.moving || motion.eva) &&
       !motion.reducedMotion &&
       voxelCrewActionLayer(oneShot.clip, true) === "upper"
     ) {
@@ -882,7 +903,12 @@ export async function createVoxelCrewVisual(
       motion.shotSequence !== undefined &&
       lastShot !== undefined &&
       motion.shotSequence !== lastShot &&
-      weapon !== "none"
+      (weapon !== "none" || !!armedClass) &&
+      !motion.eva?.cycling &&
+      !motion.dead &&
+      !motion.downed &&
+      !motion.seated &&
+      !motion.climbing
     )
       startOneShot(
         armedClass && hasClip(`${armedClass}.shoot`)
@@ -904,7 +930,7 @@ export async function createVoxelCrewVisual(
   };
 
   const startOneShot = (clip: VoxelCrewAction, motion: VoxelCrewMotion) => {
-    const layer = voxelCrewActionLayer(clip, motion.moving);
+    const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
     oneShot = { clip, layer, group };

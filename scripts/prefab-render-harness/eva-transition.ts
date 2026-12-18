@@ -1,6 +1,7 @@
 /** Real production renderer/kit, accepted-shaped fixture data; no auth, database or reducers. */
 import { createWorld, type SceneState } from "@sidereal/render";
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
+import { prefabById } from "@sidereal/content/prefabs";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
@@ -21,7 +22,8 @@ canvas.style.cssText =
 canvas.tabIndex = 0;
 document.body.style.margin = "0";
 document.body.appendChild(canvas);
-const doc = HULL_ACCESS_SOURCE;
+const query = new URLSearchParams(location.search);
+const doc = prefabById(query.get("prefab") ?? "") ?? HULL_ACCESS_SOURCE;
 const definition = prefabConstructionDocument(
   doc,
   defaultPrefabComponentCatalog(),
@@ -33,6 +35,8 @@ const construction = {
   documentJson: JSON.stringify(definition),
   deckId: deckId,
   visitId: "fixture-visit",
+  furnishingsJson: "{}",
+  furnishingRevision: 1n,
 };
 const snapshot = {
   epoch: 1,
@@ -45,6 +49,7 @@ const snapshot = {
     },
   ],
 };
+const ownedVesselId = query.has("owner") ? shipId : undefined;
 let local: string | undefined = shipId,
   scene!: Scene,
   ready = false,
@@ -92,6 +97,7 @@ const world = await createWorld(
   },
   {
     construction,
+    ownedVesselId,
     authoredFlightEffects: true,
     sharedWorld: {
       bodies: () => undefined,
@@ -162,6 +168,7 @@ const stats = () => ({
     .filter((n) => n.name === "local-vessel" && !n.isDisposed())
     .map((n) => ({
       visible: n.isEnabled(),
+      rootId: n.uniqueId,
       revision: n.metadata?.prefabView?.metrics().visualRevision,
     })),
   camera: (() => {
@@ -243,7 +250,7 @@ Object.assign(window, {
     async exit() {
       boardingGeneration++;
       local = undefined;
-      await world.setVessel({});
+      await world.setVessel({ ownedVesselId, evaReturnShipId: ownedVesselId });
       state = {
         ...state,
         interior: false,
@@ -286,6 +293,7 @@ Object.assign(window, {
       // Actual App ordering: ownEvaBody clears first; entry rows and private
       // graphics arrive later. The previous fixture retained EVA through load.
       state = { ...state, interior: false, awaitingInterior: true, eva: null };
+      await world.setVessel({ ownedVesselId });
       world.update(state);
       uiState = { ...uiState, interior: false, eva: undefined };
       gui?.update(uiState);
@@ -297,6 +305,7 @@ Object.assign(window, {
         return { applied: false, ...stats() };
       const applied = await world.setVessel({
         construction,
+        ownedVesselId,
         authoredFlightEffects: true,
       });
       if (options.deliveryDelayMs)

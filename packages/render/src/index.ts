@@ -1,3 +1,4 @@
+import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootReady } from "./mesh-readiness";
@@ -282,6 +283,8 @@ export interface WorldOptions {
   };
   construction?: ConstructionRenderInput & { visitId?: string };
   constructionEgress?: NativeStairEgressGeometry;
+  ownedVesselId?: string;
+  evaReturnShipId?: string;
   /** Allow known authored exhaust geometry; accepted telemetry still drives it. */
   authoredFlightEffects?: boolean;
   onObjectSelected?: (placementId?: string) => void;
@@ -522,6 +525,16 @@ async function buildWorld(
   // Trusted prefab ships (SHIPS-PREFABS): the dressed ship replaces the native
   // floor-plate presentation; collision and walking stay authoritative.
   let prefabView: PrefabShipViewHandle | undefined;
+  type LoadedDeck =
+    | Awaited<ReturnType<typeof loadConstructionInstance>>
+    | Awaited<ReturnType<typeof loadNativeStairEgress>>;
+  let installedDeck: LoadedDeck | undefined;
+  const evaReturn = createEvaReturn<{
+    root: TransformNode;
+    loaded: LoadedDeck;
+    prefab: PrefabShipViewHandle;
+    dispose(): void;
+  }>();
   let lastStairPosition: [number, number] | undefined;
   let stairTravelHeading: number | undefined;
   try {
@@ -542,6 +555,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
+      installedDeck = loaded;
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -1617,6 +1631,8 @@ async function buildWorld(
   const updateFurnishings = (next: AcceptedFurnishings) => {
     debugFeatures.beforeGeometryChange();
     if (acceptedFurnishings?.apply(next) && prefabBinding) {
+      // This assembly no longer represents the original immutable baseline.
+      installedDeck = undefined;
       prefabPicker?.dispose();
       prefabPicker = createPrefabObjectPicker(
         scene,
@@ -1636,7 +1652,11 @@ async function buildWorld(
   };
   type VesselInput = Pick<
     WorldOptions,
-    "construction" | "constructionEgress" | "authoredFlightEffects"
+    | "construction"
+    | "constructionEgress"
+    | "authoredFlightEffects"
+    | "ownedVesselId"
+    | "evaReturnShipId"
   >;
   const vesselKey = (input: VesselInput) =>
     JSON.stringify([
@@ -1659,6 +1679,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
+    installedDeck = undefined;
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -1706,6 +1727,18 @@ async function buildWorld(
     initialKey: vesselKey(options),
     clear: clearVessel,
     prepare(input: VesselInput) {
+      const cached = evaReturn.take(
+        input.constructionEgress ? undefined : input.construction,
+        input.ownedVesselId,
+      );
+      if (cached) {
+        const { root, loaded, prefab } = cached;
+        // The existing lifecycle checks the generation again before installation.
+        return {
+          ready: Promise.resolve({ input, root, loaded, prefab }),
+          cancel: () => root.setEnabled(false),
+        };
+      }
       const root = new TransformNode("local-vessel", scene);
       root.parent = shipRoot;
       root.setEnabled(false);
@@ -1761,8 +1794,11 @@ async function buildWorld(
       combatAim.dispose();
       Object.assign(options, input);
       vesselRoot = root;
+      root.parent = shipRoot;
       prefabView = prefab;
+      prefab?.setDormant(false);
       imported = { meshes: loaded.meshes };
+      installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -1890,6 +1926,45 @@ async function buildWorld(
   return {
     updateFurnishings,
     setVessel(input: VesselInput) {
+      const source = options.construction;
+      const owner = input.ownedVesselId;
+      evaReturn.retainOnly(owner);
+      if (
+        owner &&
+        input.evaReturnShipId === owner &&
+        options.ownedVesselId === owner &&
+        source?.instanceId === owner &&
+        !input.construction &&
+        !input.constructionEgress &&
+        !options.constructionEgress &&
+        installedDeck &&
+        prefabView &&
+        vesselPresented
+      ) {
+        // Detach only the costly model. clearVessel still revokes the live
+        // pickers, collision, crew, lighting, cargo and interaction bindings.
+        const root = vesselRoot,
+          loaded = installedDeck,
+          prefab = prefabView;
+        root.setEnabled(false);
+        root.parent = null;
+        prefab.setDormant(true);
+        evaReturn.park(source, {
+          root,
+          loaded,
+          prefab,
+          dispose() {
+            prefab.dispose();
+            loaded.dispose?.();
+            root.dispose();
+          },
+        });
+        vesselRoot = new TransformNode("empty-vessel", scene);
+        vesselRoot.parent = shipRoot;
+        prefabView = undefined;
+        disposeConstruction = undefined;
+      }
+      options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
       return vesselLifecycle.replace(
@@ -2190,6 +2265,7 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      evaReturn.clear();
       vesselLifecycle.dispose();
       shipCargo?.dispose();
       objects.dispose();
