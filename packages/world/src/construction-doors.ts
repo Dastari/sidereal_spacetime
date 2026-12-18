@@ -8,6 +8,11 @@ import {
   projectCargoFootprintToShipLocal,
 } from "@sidereal/sim/cargo-containers";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { acceptedStationVisitorAccess } from "./construction-passenger-views";
+import {
+  isDoorVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 import { CONSTRUCTION_INSET_VISUAL_PIN } from "@sidereal/content/construction-inset-visuals";
 import { planPinnedInsetBoundaries } from "@sidereal/sim/construction-inset-boundaries";
 import { cargoCarrierCollision } from "./construction-cargo-carriers";
@@ -481,36 +486,74 @@ export function ownDoors(ctx: ReadContext) {
     if (
       i &&
       !i.owner.isEqual(ctx.sender) &&
-      acceptedPassengerAccess(ctx, actor.id).readInterior
+      (acceptedPassengerAccess(ctx, actor.id).readInterior ||
+        acceptedStationVisitorAccess(ctx, actor.id).readInterior)
     )
       instances.push(i);
   }
+  const actorLocation =
+    actor && ctx.db.constructionLocation?.characterId?.find(actor.id);
   return instances
     .filter(
       (i) =>
         !ctx.db.constructionAirlock.id.find(i.id) || acceptedAirlocks.has(i.id),
     )
-    .flatMap((i) =>
-      [...ctx.db.constructionDoor.by_instance.filter(i.id)].map(
-        ({
-          id,
-          instanceId,
-          deckId,
-          fraction,
-          targetOpen,
-          blocked,
-          moving,
-          revision,
-        }) => ({
-          id,
-          instanceId,
-          deckId,
-          fraction,
-          targetOpen,
-          blocked,
-          moving,
-          revision,
-        }),
-      ),
-    );
+    .flatMap((i) => {
+      const doors = [...ctx.db.constructionDoor.by_instance.filter(i.id)];
+      if (i.owner.isEqual(ctx.sender)) {
+        return doors.map(
+          ({
+            id,
+            instanceId,
+            deckId,
+            fraction,
+            targetOpen,
+            blocked,
+            moving,
+            revision,
+          }) => ({
+            id,
+            instanceId,
+            deckId,
+            fraction,
+            targetOpen,
+            blocked,
+            moving,
+            revision,
+          }),
+        );
+      }
+      if (!actor || !actorLocation || actorLocation.instanceId !== i.id)
+        return [];
+      const deck = ctx.db.constructionDeck?.id?.find(actorLocation.deckId);
+      if (!deck || deck.instanceId !== i.id) return [];
+      const visibility = resolveInteriorVisibility(ctx, actor, i, deck);
+      return doors
+        .filter(
+          (door) =>
+            door.deckId === actorLocation.deckId &&
+            isDoorVisible(visibility, i, deck, door),
+        )
+        .map(
+          ({
+            id,
+            instanceId,
+            deckId,
+            fraction,
+            targetOpen,
+            blocked,
+            moving,
+            revision,
+          }) => ({
+            id,
+            instanceId,
+            deckId,
+            fraction,
+            targetOpen,
+            blocked,
+            moving,
+            revision,
+          }),
+        );
+    });
 }

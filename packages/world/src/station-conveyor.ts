@@ -64,6 +64,10 @@ import {
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
+import {
+  isRoomNameVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 import { SHIP_OPERATOR, requireShipOperator } from "./ship-operator";
 import { currentShipPower, prefabPowerReady } from "./ship-power";
 import { prefabBindingOf } from "./combat-damage";
@@ -2558,6 +2562,67 @@ export function removeStationConveyorParcel(
   );
 }
 
+function visibleConveyorLanesFor(
+  ctx: ReadContext,
+  access: ConveyorAccess,
+): LaneRow[] {
+  const lanes = [
+    ...ctx.db.stationConveyorLane.by_instance_deck.filter([
+      access.instance.id,
+      access.deck.id,
+    ]),
+  ].sort((a, b) => a.laneId.localeCompare(b.laneId));
+
+  // Owners and station staff keep full visibility across their deck.
+  if (
+    access.instance.owner.isEqual(ctx.sender) ||
+    access.stationRole === "staff"
+  ) {
+    return lanes;
+  }
+
+  const visibility = resolveInteriorVisibility(
+    ctx,
+    access.actor,
+    access.instance,
+    access.deck,
+  );
+  return lanes.filter((lane) => {
+    const startVisible = visibility.isPointVisible(lane.accessX, lane.accessY);
+    const midVisible = visibility.isPointVisible(
+      lane.accessX + lane.lengthM / 2,
+      lane.accessY,
+    );
+    const endVisible = visibility.isPointVisible(
+      lane.accessX + lane.lengthM,
+      lane.accessY,
+    );
+    if (startVisible || midVisible || endVisible) return true;
+    const binding = ctx.db.stationConveyorBinding?.laneKey?.find(lane.id);
+    if (binding && ctx.db.stationContainerPolicy?.containerId) {
+      for (const cid of [
+        binding.sourceContainerId,
+        binding.destinationContainerId,
+      ]) {
+        if (!cid) continue;
+        const policy = ctx.db.stationContainerPolicy.containerId.find(cid);
+        if (
+          policy?.roomId &&
+          isRoomNameVisible(
+            visibility,
+            access.instance,
+            access.deck,
+            policy.roomId,
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+}
+
 /** Actor-scoped view of freight conveyor lanes on the caller's admitted deck. */
 export function ownStationConveyorLanes(ctx: ReadContext) {
   const access = resolveConveyorAccess(ctx, {
@@ -2565,12 +2630,7 @@ export function ownStationConveyorLanes(ctx: ReadContext) {
     requireStanding: false,
   });
   if (!access) return [];
-  const lanes = [
-    ...ctx.db.stationConveyorLane.by_instance_deck.filter([
-      access.instance.id,
-      access.deck.id,
-    ]),
-  ].sort((a, b) => a.laneId.localeCompare(b.laneId));
+  const lanes = visibleConveyorLanesFor(ctx, access);
 
   return lanes.map((lane) => {
     const state = parseLaneState(lane);
@@ -2626,12 +2686,7 @@ export function ownStationConveyorParcels(ctx: ReadContext) {
     requireStanding: false,
   });
   if (!access) return [];
-  const lanes = [
-    ...ctx.db.stationConveyorLane.by_instance_deck.filter([
-      access.instance.id,
-      access.deck.id,
-    ]),
-  ].sort((a, b) => a.laneId.localeCompare(b.laneId));
+  const lanes = visibleConveyorLanesFor(ctx, access);
 
   const rows: {
     id: string;

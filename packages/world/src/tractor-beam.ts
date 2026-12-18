@@ -52,6 +52,7 @@ import {
 } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { itemDefinitions } from "./item-definitions";
+import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 export {
@@ -1449,11 +1450,29 @@ export function visibleTractorBeamLinks(ctx: ReadContext) {
   const eva = ctx.db.evaBody?.characterId.find(actor.id);
   if (!eva && actor.shipId) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
+    const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
+    const deck =
+      loc && ctx.db.constructionDeck?.id
+        ? ctx.db.constructionDeck.id.find(loc.deckId)
+        : undefined;
+    const visibility =
+      instance && deck && deck.instanceId === instance.id
+        ? resolveInteriorVisibility(ctx, actor, instance, deck)
+        : undefined;
     let scanned = 0;
     for (const link of ctx.db.tractorBeamLink.by_ship.filter(actor.shipId)) {
       if (++scanned > MAX_VISIBLE_SCAN) break;
       if (!link.active) continue;
       if (loc?.deckId && link.deckId && link.deckId !== loc.deckId) continue;
+      if (visibility && link.characterId !== actor.id) {
+        const holder = ctx.db.character?.id?.find(link.characterId);
+        const holdVisible = visibility.isPointVisible(link.holdX, link.holdY);
+        const holderVisible =
+          holder != null &&
+          holder.shipId === actor.shipId &&
+          visibility.isPointVisible(holder.localX, holder.localY);
+        if (!holdVisible && !holderVisible) continue;
+      }
       found.set(link.characterId, projectLink(link));
     }
   }

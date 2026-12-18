@@ -238,6 +238,7 @@ import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnInteractionsRow from "./own_interactions_table";
+import OwnInteriorVisibilityRow from "./own_interior_visibility_table";
 import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
 import OwnInventoryItemsRow from "./own_inventory_items_table";
@@ -652,6 +653,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInteractionsRow),
+  ownInteriorVisibility: __table({
+    name: 'own_interior_visibility',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnInteriorVisibilityRow),
   ownInventoryContainers: __table({
     name: 'own_inventory_containers',
     indexes: [

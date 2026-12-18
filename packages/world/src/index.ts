@@ -163,6 +163,7 @@ import { evaTetherLink, evaTetherReceipt } from "./eva-tether-tables";
 import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
+import * as interiorVisibility from "./interior-visibility";
 import { stepSharedWorld } from "./shared-world-physics";
 import * as stairs from "./construction-stairs-authority";
 import {
@@ -2871,6 +2872,13 @@ export const visibleCrewPresentation = db.view(
   { name: "visible_crew_presentation", public: true },
   t.array(crewPresentation.crewPresentationProjection),
   auth.gameView(crewPresentation.visibleCrewPresentation),
+);
+
+/** Additive (#291): caller's authoritative interior room/portal visibility scope. */
+export const ownInteriorVisibility = db.view(
+  { name: "own_interior_visibility", public: true },
+  t.array(interiorVisibility.interiorVisibilityProjection),
+  auth.gameView(interiorVisibility.ownInteriorVisibility),
 );
 
 export const ownSystemMaps = db.view(

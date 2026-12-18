@@ -46,6 +46,7 @@ import {
 } from "./construction-doors";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
+import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { clearAim } from "./combat";
 import { recordItemMove } from "./lifecycle";
@@ -1373,10 +1374,12 @@ export function ownShipCargoContainers(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
+  const ownedShipIds = new Set<string>();
   const shipIds = new Set<string>();
   let count = 0;
   for (const ship of ctx.db.ship.by_owner.filter(ctx.sender)) {
     if (++count > 64) break;
+    ownedShipIds.add(ship.id);
     shipIds.add(ship.id);
   }
   if (ctx.db.shipInventoryGrant?.by_grantee) {
@@ -1395,6 +1398,8 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     }
   }
 
+  const eva = ctx.db.evaBody?.characterId?.find(actor.id);
+  const actorLoc = ctx.db.constructionLocation?.characterId?.find(actor.id);
   const rows: {
     id: string;
     shipId: string;
@@ -1414,10 +1419,58 @@ export function ownShipCargoContainers(ctx: ReadContext) {
   }[] = [];
   let emitted = 0;
   for (const shipId of [...shipIds].sort()) {
+    const isOwner = ownedShipIds.has(shipId);
+    let visitorVisibility:
+      ReturnType<typeof resolveInteriorVisibility> | undefined;
+    let visitorDeckId: string | undefined;
+    let prefabOriginM: readonly [number, number] | undefined;
+    if (!isOwner) {
+      if (eva || actor.shipId !== shipId) continue;
+      const instance = ctx.db.constructionInstance?.id?.find(shipId);
+      if (instance) {
+        if (!actorLoc || actorLoc.instanceId !== shipId) continue;
+        const deck = ctx.db.constructionDeck?.id?.find(actorLoc.deckId);
+        if (!deck || deck.instanceId !== shipId) continue;
+        visitorDeckId = deck.id;
+        visitorVisibility = resolveInteriorVisibility(
+          ctx,
+          actor,
+          instance,
+          deck,
+        );
+        const binding = shipPrefabBinding(ctx.db, shipId);
+        prefabOriginM = binding ? prefabOrigin(binding.doc) : undefined;
+      }
+    }
     for (const c of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
       if (++emitted > 1024) break;
       const spec = cargoContainerSpec(c.sizeClass);
       if (!spec) continue;
+      if (visitorVisibility) {
+        if (visitorDeckId && c.deckId && c.deckId !== visitorDeckId) continue;
+        const backing = ctx.db.inventoryContainer?.id?.find(c.id);
+        let cx = backing?.localX;
+        let cy = backing?.localY;
+        if (
+          cx === undefined ||
+          cy === undefined ||
+          !Number.isFinite(cx) ||
+          !Number.isFinite(cy)
+        ) {
+          const rotated = cargoFootprintForRotation(spec, c.quarterTurns);
+          const projected = projectCargoFootprintToShipLocal({
+            x: c.x,
+            y: c.y,
+            width: rotated?.width ?? spec.footprintCellsX,
+            height: rotated?.height ?? spec.footprintCellsY,
+            quarterTurns: c.quarterTurns,
+            prefabOriginM,
+          });
+          cx = projected.centreM[0];
+          cy = projected.centreM[1];
+        }
+        if (!visitorVisibility.isPointVisible(cx, cy)) continue;
+      }
       rows.push({
         id: c.id,
         shipId: c.shipId,
