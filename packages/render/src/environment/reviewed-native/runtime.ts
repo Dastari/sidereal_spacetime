@@ -4,7 +4,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { PlanetRecipe } from "../../../../content/src/environment";
+import type { PlanetRecipe } from "@sidereal/content/environment";
 import type { ReviewedNativePlanetDescriptor } from "../reviewed-native-planet-catalog";
 import type {
   ReviewedBuildResult,
@@ -196,6 +196,8 @@ export async function createReviewedPlanetRuntime(
             bodyId,
             style: recipe.style,
             revision: descriptor.revision,
+            // Temperate geometry and its shoreline opacity maps are immutable.
+            staticPlanetCaster: descriptor.id === "temperate-r003",
             planetShadowRadius: result.shadowRadii[index],
             trianglePlacementRanges: batch.ranges.map((range) => ({
               ...range,
@@ -223,6 +225,7 @@ export async function createReviewedPlanetRuntime(
             bodyId,
             style: recipe.style,
             planetWeather: true,
+            staticPlanetCaster: descriptor.id === "temperate-r003",
             planetShadowRadius: result.weatherShadowRadius,
             trianglePlacementRanges: (
               result.weather.ranges ?? [

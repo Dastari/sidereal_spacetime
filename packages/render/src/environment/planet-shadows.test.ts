@@ -185,15 +185,99 @@ test("semantic shadows follow active descendants across same-root swaps and rest
   }
 });
 
-test('Lighting Off and Shadows Off release actual hero maps, not just reported counters',()=>{
- const engine=new NullEngine(),scene=new Scene(engine);new FreeCamera('camera',new Vector3(0,0,-5),scene);
- const primary=new DirectionalLight('primary',new Vector3(-.6,-1,.45),scene),manager=createPlanetShadows(scene);manager.setPrimaryLight(primary);
- const node=new TransformNode('native-body',scene),surface=CreateBox('surface',{},scene);surface.parent=node;surface.metadata={role:'planet'};surface.material=new PBRMaterial('pbr',scene);
- const candidates=[{node,radius:1,lod:0}];
- manager.update(candidates);const hero=scene.lights.find(light=>light!==primary)!;
- expect(hero.isEnabled()).toBe(true);
- scene.lightsEnabled=false;manager.update(candidates);expect(hero.isEnabled()).toBe(false);expect(hero.getShadowGenerator()?.getShadowMap()?.renderList).toHaveLength(0);
- scene.lightsEnabled=true;manager.update(candidates);expect(hero.isEnabled()).toBe(true);
- scene.shadowsEnabled=false;manager.update(candidates);expect(hero.isEnabled()).toBe(false);expect(hero.getShadowGenerator()?.getShadowMap()?.renderList).toHaveLength(0);
- manager.dispose();scene.dispose();engine.dispose();
+test("Lighting Off and Shadows Off release actual hero maps, not just reported counters", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("camera", new Vector3(0, 0, -5), scene);
+  const primary = new DirectionalLight(
+      "primary",
+      new Vector3(-0.6, -1, 0.45),
+      scene,
+    ),
+    manager = createPlanetShadows(scene);
+  manager.setPrimaryLight(primary);
+  const node = new TransformNode("native-body", scene),
+    surface = CreateBox("surface", {}, scene);
+  surface.parent = node;
+  surface.metadata = { role: "planet" };
+  surface.material = new PBRMaterial("pbr", scene);
+  const candidates = [{ node, radius: 1, lod: 0 }];
+  manager.update(candidates);
+  const hero = scene.lights.find((light) => light !== primary)!;
+  expect(hero.isEnabled()).toBe(true);
+  scene.lightsEnabled = false;
+  manager.update(candidates);
+  expect(hero.isEnabled()).toBe(false);
+  expect(hero.getShadowGenerator()?.getShadowMap()?.renderList).toHaveLength(0);
+  scene.lightsEnabled = true;
+  manager.update(candidates);
+  expect(hero.isEnabled()).toBe(true);
+  scene.shadowsEnabled = false;
+  manager.update(candidates);
+  expect(hero.isEnabled()).toBe(false);
+  expect(hero.getShadowGenerator()?.getShadowMap()?.renderList).toHaveLength(0);
+  manager.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+test("static world planet reuses depth until caster, light, LOD or feature changes", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("camera", new Vector3(0, 0, -5), scene);
+  const sun = new DirectionalLight("primary", new Vector3(-1, -1, 0), scene);
+  const manager = createPlanetShadows(scene);
+  manager.setPrimaryLight(sun);
+  const node = new TransformNode("native", scene);
+  const terrain = CreateBox("land", {}, scene);
+  terrain.parent = node;
+  terrain.material = new PBRMaterial("bank", scene);
+  terrain.metadata = { role: "planet", staticPlanetCaster: true };
+  const key = scene.getLightByName("planet-hero-key")!;
+  const map = key.getShadowGenerator()!.getShadowMap()!;
+  function frame() {
+    scene.incrementRenderId();
+    manager.update([{ node, radius: 1, lod: 0 }]);
+    return map._shouldRender();
+  }
+  function refreshOnce() {
+    expect(frame()).toBe(true);
+    expect(frame()).toBe(false);
+  }
+  try {
+    refreshOnce();
+    terrain.material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    refreshOnce();
+    terrain.material.alpha = 0.4;
+    expect(frame()).toBe(true);
+    expect(frame()).toBe(true);
+    terrain.material.alpha = 1;
+    refreshOnce();
+    node.position.x = 4;
+    refreshOnce();
+    sun.direction.z += 0.1;
+    refreshOnce();
+    terrain.rotation.y += 0.02;
+    refreshOnce();
+    const clouds = CreateBox("clouds", {}, scene);
+    clouds.parent = node;
+    clouds.material = new PBRMaterial("weather", scene);
+    clouds.metadata = { role: "planet" };
+    expect(frame()).toBe(true);
+    expect(frame()).toBe(true);
+    clouds.metadata.staticPlanetCaster = true;
+    refreshOnce();
+    clouds.setEnabled(false);
+    refreshOnce();
+    scene.shadowsEnabled = false;
+    manager.update([]);
+    scene.shadowsEnabled = true;
+    refreshOnce();
+    map.resetRefreshCounter();
+    refreshOnce();
+  } finally {
+    manager.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
 });
