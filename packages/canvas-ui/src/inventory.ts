@@ -114,6 +114,39 @@ export interface InventoryActions {
   activateHotbar(slot: number): void;
 }
 /** The instance's pinned definition (X-2): two copies of one item may differ by revision. */
+/** A window may outlive a cargo subscription or receive a new item before
+ * its definition pin. Resolve only this grid's subtree, never other windows. */
+export function inventoryPayloadKg(
+  state: InventoryState,
+  root: InventoryContainer,
+): number | undefined {
+  const containers = [root];
+  const seen = new Set([root.id]);
+  const items: InventoryItem[] = [];
+  for (const grid of containers) {
+    for (const item of state.items) {
+      if (item.containerId !== grid.id) continue;
+      items.push(item);
+      for (const child of state.containers) {
+        if (child.parentItemId !== item.id) continue;
+        if (seen.has(child.id)) return undefined;
+        seen.add(child.id);
+        containers.push(child);
+      }
+    }
+  }
+  try {
+    return inventoryMass(
+      { items, containers },
+      itemDefinitionOf,
+      LIQUID_DENSITY_KG_PER_LITRE,
+    ).containerMass(root.id);
+  } catch {
+    // Invalid or partial snapshots have unknown mass. Recompute on the
+    // next paint, leaving server-side transfer validation untouched.
+    return undefined;
+  }
+}
 const definition = (item: InventoryItem) => itemDefinitionOf(item);
 function isCarried(state: InventoryState, item: InventoryItem) {
   return (
@@ -1766,11 +1799,7 @@ export function createInventoryUI(
     const personalHeader = window.id === "inventory";
     const payload = personalHeader
       ? state.carriedMassKg
-      : inventoryMass(
-          state,
-          (i) => itemDefinitionOf(i),
-          LIQUID_DENSITY_KG_PER_LITRE,
-        ).containerMass(container.id);
+      : inventoryPayloadKg(state, container);
     const capacity = personalHeader ? state.carryLimitKg : container.maxMassKg;
     const viewBottom = viewport.y + viewport.h;
     if (y + 32 > viewport.y && y < viewBottom) {

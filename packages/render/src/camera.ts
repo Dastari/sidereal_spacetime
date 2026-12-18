@@ -5,6 +5,9 @@ export const cameraAlpha = (heading: number, interior: boolean, orbit = 0) =>
 export const angleDelta = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
+/** In our right-handed scene a positive alpha drags foreground points right. */
+export const dragOrbit = (alpha: number, dx: number) => alpha + dx * 0.007;
+
 /** Wheel input changes a target; presentation converges without overshoot. */
 export function easeCameraZoom(current: number, target: number, dt: number) {
   return current + (target - current) * -Math.expm1(-12 * Math.max(0, dt));
@@ -63,7 +66,7 @@ export function createPlayerCameraFrame() {
 }
 
 /** Preserve the ship overview at normal zoom, but frame the actor at close zoom.
- * Multiply by the existing Deck/Flight blend; this never changes accepted poses,
+ * The player frame eases this offset once. This never changes accepted poses,
  * orbit, elevation, or zoom. Use displayed (already eased) zoom, not wheel intent.
  */
 export function deckCameraActorWeight(
@@ -117,7 +120,7 @@ export function createObservationCamera() {
       ratio = displayedRatio = 5;
     },
     drag(dx: number, dy: number) {
-      alpha -= dx * 0.007;
+      alpha = dragOrbit(alpha, dx);
       beta = Math.max(0.12, Math.min(Math.PI - 0.12, beta - dy * 0.005));
     },
     wheel(delta: number) {

@@ -44,6 +44,7 @@ export function applyShipGlowProfile(
   glow.intensity = SHIP_GLOW_PROFILE.intensity;
   // Large amber radiator surfaces get less halo than the compact cyan interfaces.
   glow.customEmissiveColorSelector = (mesh, _sub, material, result) => {
+    if (mesh.metadata?.glowPalette) return result.set(1, 1, 1, 1);
     const source = material as typeof material & {
       emissiveColor?: Color3;
       emissiveIntensity?: number;

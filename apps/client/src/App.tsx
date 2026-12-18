@@ -60,7 +60,7 @@ import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
-import { PILOT_LAYOUT } from "../../../packages/content/src/pilot-layout";
+import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
 import { openCargoService, shipCargoRows } from "./cargo-service";
@@ -104,8 +104,8 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
   "eva",
 ];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
-import { LAB_BODIES } from "../../../packages/content/src/space";
-import { LAB_INTERACTIONS } from "../../../packages/content/src/interactions";
+import { LAB_BODIES } from "@sidereal/content/space";
+import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import {
   containerSelection,
   containerSelectionForShip,
@@ -122,8 +122,8 @@ import {
   interactionLabel,
   type EquipmentCatalog,
 } from "./objects";
-import type { CrewAppearance } from "../../../packages/render/src/crew/appearance";
-import type { SceneState } from "../../../packages/render/src";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import type { SceneState } from "@sidereal/render";
 import {
   combatActionsFromView,
   crewmatesFromViews,
@@ -133,6 +133,8 @@ import {
   evaBodiesForScene,
   evaModelOfDocument,
   exteriorButtonAction,
+  exteriorHatches,
+  doorReadings,
   exteriorLogicPresentation,
   evaScene,
   evaReserves,
@@ -151,7 +153,7 @@ import {
   isEditableTarget,
   type GameUIState,
   type MenuService,
-} from "../../../packages/canvas-ui/src";
+} from "@sidereal/canvas-ui";
 /** Shooter feedback labels for structure hits (components use their catalogue name). */
 const IMPACT_LABELS: Record<string, string> = {
   character: "Crewmate",
@@ -814,6 +816,7 @@ export default function App({
     sceneState.current = {
       ...sceneState.current,
       interior: false,
+      hatchAnchors: [],
       awaitingInterior,
       furnishings: undefined,
       selectedObject: undefined,
@@ -1016,16 +1019,20 @@ export default function App({
           : constructionInstance
             ? "passenger"
             : undefined,
-        ownsCurrentShip && c && ship
-          ? {
-              shipId: ship.id,
-              powerFittings: [
-                ...c.db.ownAuthoredFlightPowerFittings.iter(),
-              ].filter((f) => f.shipId === ship.id),
-              throttles: ready ? displayedOutputs : [],
-              damage: currentShipDamage ?? [],
-            }
-          : {},
+        {
+          doorReadings: doorReadings(logicRows, logicShipId, logicModel),
+          travel: view.current?.doorTravel(),
+          ...(ownsCurrentShip && c && ship
+            ? {
+                shipId: ship.id,
+                powerFittings: [
+                  ...c.db.ownAuthoredFlightPowerFittings.iter(),
+                ].filter((f) => f.shipId === ship.id),
+                throttles: ready ? displayedOutputs : [],
+                damage: currentShipDamage ?? [],
+              }
+            : {}),
+        },
         actor,
         prefabShip?.furnishings,
       )
@@ -1870,6 +1877,7 @@ export default function App({
                     view.current?.setLocalLightLimit(limit);
                     refresh((v) => v + 1);
                   },
+                  hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   inventory: {
                     openSupply: (id) =>
@@ -2328,6 +2336,21 @@ export default function App({
       // Occupancy views may arrive after ownEvaBody is removed. Preserve actor
       // framing through that gap without delivering any private deck geometry.
       awaitingInterior,
+      hatchAnchors:
+        c &&
+        ready &&
+        actor?.connected &&
+        evaShipPose &&
+        !awaitingInterior &&
+        (evaBody || (!interior && deliverInterior))
+          ? exteriorHatches({
+              reference: evaShipPose,
+              body: evaBody,
+              rows: logicRows,
+              motions: c.db.visibleShipMotion.iter(),
+              descriptions: c.db.visibleShipDescriptions.iter(),
+            })
+          : [],
       eva: evaView ?? null,
       airlockCycle: null,
       shipLogic: deliverInterior

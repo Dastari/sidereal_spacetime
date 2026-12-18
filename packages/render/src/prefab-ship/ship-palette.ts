@@ -1,0 +1,83 @@
+import type { Scene } from "@babylonjs/core/scene";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+
+const gameplay = new WeakSet<Scene>();
+export function configureShipBatches(scene: Scene, params?: URLSearchParams) {
+  if (params?.get("shipBatch") !== "off") gameplay.add(scene);
+}
+export const shipBatchesEnabled = (scene: Scene) => gameplay.has(scene);
+
+export interface PaintSpan {
+  start: number;
+  name: string;
+  colour: readonly number[];
+}
+
+/** Accept only known opaque paint, with identical surface response. Coated
+ * pieces receive the same orbital finish after assembly. Keep their UVs. */
+export function paintFamily(material: PBRMaterial, coated: boolean) {
+  if (
+    !/^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
+      material.name,
+    ) ||
+    material.alpha !== 1 ||
+    material.needAlphaBlending() ||
+    material.needAlphaTesting() ||
+    material.emissiveColor.r ||
+    material.emissiveColor.g ||
+    material.emissiveColor.b ||
+    material
+      .getActiveTextures()
+      .some(
+        (t) =>
+          t !== material.getScene().environmentTexture &&
+          t !== material.reflectionTexture,
+      ) ||
+    material.subSurface.isRefractionEnabled
+  )
+    return;
+  const finish = coated && material.name !== "dark";
+  return JSON.stringify([
+    "paint",
+    coated,
+    finish,
+    material.backFaceCulling,
+    material.twoSidedLighting,
+    material.transparencyMode,
+    material.alphaMode,
+    material.unlit,
+    material.environmentIntensity,
+    material.directIntensity,
+    material.clearCoat.isEnabled,
+    material.clearCoat.intensity,
+    material.clearCoat.roughness,
+    finish ? null : material.metallic,
+    finish ? null : material.roughness,
+  ]);
+}
+
+/** Vertex ranges are disjoint because each placed primitive is appended in
+ * order. Theme updates never modify shared source materials or picking IDs. */
+export function tintShipPaint(
+  mesh: Mesh,
+  colour: (name: string) => readonly number[] | undefined,
+) {
+  const spans = mesh.metadata?.paintSpans as PaintSpan[] | undefined;
+  if (!spans) return false;
+  const count = mesh.getTotalVertices(),
+    values = new Float32Array(4 * count);
+  for (let i = 0; i < spans.length; i++) {
+    const span = spans[i],
+      end = spans[i + 1]?.start ?? count;
+    const [r, g, b] = colour(span.name) ?? span.colour;
+    for (let j = span.start * 4; j < end * 4; j += 4) {
+      values[j] = r;
+      values[j + 1] = g;
+      values[j + 2] = b;
+      values[j + 3] = 1;
+    }
+  }
+  mesh.setVerticesData("color", values);
+  return true;
+}
