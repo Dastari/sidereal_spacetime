@@ -4,6 +4,7 @@ import {
   arenaAim,
   cursorOffset,
   elevation,
+  ramp,
   spawn,
   stepArena,
 } from "./crew-arena";
@@ -37,7 +38,8 @@ it("walks both ramps end to end with no jump at either landing", () => {
     peak = 0;
   for (let i = 0; i < 40; i++) {
     const next = stepArena(p, 0, 1, false, false, 0.1);
-    expect(Math.abs(next.height - height)).toBeLessThanOrEqual(0.101);
+    const maxRise = (Math.abs(next.y - p.y) * ramp.rise) / ramp.run;
+    expect(Math.abs(next.height - height)).toBeLessThanOrEqual(maxRise + 1e-9);
     height = next.height;
     peak = Math.max(height, peak);
     p = next;

@@ -50,6 +50,8 @@ function interpolate(out: Pose, a: Sample, b: Sample, clock: number) {
 const BASE_DELAY_MS = 100;
 const MAX_DELAY_MS = 250;
 const ARRIVAL_MARGIN_MS = 20;
+const RATE_LIMIT = 0.08;
+const RATE_RESPONSE_MS = 800;
 
 /** Render about two simulation ticks behind the helm. Arrival jitter must not
  * reset the presentation clock on every packet. Never predict past a pose. */
@@ -62,6 +64,7 @@ export function createFlightMotion() {
     latest = 0,
     lastFrame = 0,
     peerDelay = 0,
+    rate = 1,
     delay = BASE_DELAY_MS;
   return {
     receive(stamp: FlightStamp | undefined, p: Observation, now: number) {
@@ -92,6 +95,7 @@ export function createFlightMotion() {
         latest = 0;
         delay = BASE_DELAY_MS;
         peerDelay = 0;
+        rate = 1;
         clock = -delay;
         lastFrame = now;
       } else if (ticks === 0) {
@@ -167,13 +171,18 @@ export function createFlightMotion() {
         : 0;
       const target =
         latest + Math.max(0, now - received) - Math.max(delay, peerDelay);
-      // Slew towards the target at most 8% per frame. A delayed packet
-      // cannot move the timeline backwards or create a one-frame jump.
+      // Correct the playback rate gradually. Applying each packet's phase
+      // error directly makes a missed 50 ms bucket an abrupt speed drop
+      // for the whole formation, camera and world-anchored dust. Rebuild
+      // the reserve faster only when the requested slowdown saturates.
+      const phase = target - clock - dt;
       const correction = Math.max(
-        -0.08 * dt,
-        Math.min(0.08 * dt, (target - clock - dt) * Math.min(1, dt / 500)),
+        -RATE_LIMIT,
+        Math.min(RATE_LIMIT, phase / RATE_RESPONSE_MS),
       );
-      clock = Math.min(latest, clock + dt + correction);
+      const response = correction === -RATE_LIMIT ? 150 : RATE_RESPONSE_MS;
+      rate += (1 + correction - rate) * -Math.expm1(-dt / response);
+      clock = Math.min(latest, clock + dt * rate);
       while (queue.length > 1 && queue[1].at <= clock) queue.shift();
       interpolate(out, queue[0], queue[1] ?? queue[0], clock);
       return true;

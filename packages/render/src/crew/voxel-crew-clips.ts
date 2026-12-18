@@ -165,7 +165,7 @@ export function voxelCrewSpeedRatio(
   const multiplier = Number.isFinite(motion.speed) ? motion.speed! : 1;
   const scale = clip.startsWith("crouch") || clip === "carry_walk" ? 0.6 : 1;
   // playback ratio = ground speed / authored stride speed, so the stance foot stays planted
-  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3.6 : 2;
+  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 4.5 : 2.5;
   return clamp(((gameplay * scale) / nominal) * multiplier, 0.5, limit);
 }
 
