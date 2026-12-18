@@ -5,6 +5,9 @@ import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
 import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
   activateShipMount,
+  setShipDefense,
+  stepShipDefense,
+  ownShipDefense,
   visibleShipMountActivations,
 } from "./ship-mount-activation";
 
@@ -19,10 +22,12 @@ vi.mock("spacetimedb/server", () => {
 });
 // Pilot authority and spatial admission have their own integration suites.
 vi.mock("./construction-pilot-authority", () => ({
+  canConsumeConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
 }));
 vi.mock("./shared-world-views", () => ({
-  visibleShipMotion: (ctx: any) => ctx.contacts,
+  visibleBodyMotion: () => [],
+  visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
 }));
 
 const shipId = "wren";
@@ -42,9 +47,19 @@ const runtime = stepPower(
   })),
 );
 
+function rows(index: string) {
+  const values = new Map<string, any>();
+  const insert = (row: any) => values.set(row[index], { ...row });
+  return {
+    values,
+    insert,
+    [index]: { find: (key: string) => values.get(key), update: insert },
+    by_due: { filter: () => [...values.values()] },
+  };
+}
 function fixture() {
   const events = new Map<string, any>();
-  const actor = { id: "pilot", connected: true, shipId };
+  const actor = { owner: "owner", id: "pilot", connected: true, shipId };
   const seat = { operational: true, occupantId: actor.id };
   const system = { inputHash: compiled.inputHash, instanceRevision: 1n };
   const power = {
@@ -59,8 +74,22 @@ function fixture() {
     pilot: actor.id,
     contacts: [],
     timestamp: { microsSinceUnixEpoch: 1_000_000n },
+    connectionId: { toHexString: () => "socket" },
     db: {
+      shipDefense: rows("shipId"),
+      shipReserve: rows("key"),
+      shipMountTrace: rows("key"),
+      inputControl: {
+        characterId: { find: () => ({ connectionId: "socket" }) },
+      },
+      characterVitals: { characterId: { find: () => undefined } },
+      input: {
+        characterId: {
+          find: () => ({ updatedMicros: power.solvedMicros, sprint: false }),
+        },
+      },
       character: {
+        id: { find: () => actor },
         by_owner: { filter: (id: string) => (id === "owner" ? [actor] : []) },
       },
       station: { shipId: { find: () => seat } },
@@ -199,4 +228,84 @@ test("only the occupied helm and discovered ship observers receive public effect
   expect(visibleShipMountActivations(ctx)).toEqual(expected);
   ctx.contacts = [{ shipId: "other" }];
   expect(visibleShipMountActivations(ctx)).toEqual([]);
+});
+
+test("replays and cooldowns cannot drain reserves twice", () => {
+  const { ctx } = fixture();
+  activateShipMount(ctx, cmd);
+  const [first] = ownShipDefense(ctx);
+  expect(first.shotsLeft).toBeGreaterThan(0);
+  activateShipMount(ctx, cmd);
+  expect(() =>
+    activateShipMount(ctx, { ...cmd, operationId: "retry" }),
+  ).toThrow(/cooling/);
+  expect(ownShipDefense(ctx)).toEqual([first]);
+  const [row] = ctx.db.shipReserve.values.values();
+  row.spentGrams = 999999999n;
+  expect(() => activateShipMount(ctx, { ...cmd, mountId: "guns-b" })).toThrow(
+    /Magazine/,
+  );
+});
+test("auto ignores neutral ships, pauses in cruise and clears on lease loss", () => {
+  const { ctx, events, advance } = fixture();
+  setShipDefense(ctx, { shipId, enabled: true });
+  ctx.contacts = [
+    { shipId, x: 0, y: 0, heading: 0 },
+    { shipId: "neutral", x: 0, y: 45, heading: 0 },
+  ];
+  advance();
+  stepShipDefense(ctx);
+  expect(ownShipDefense(ctx)[0]).toMatchObject({
+    status: "Scanning",
+    enabled: true,
+  });
+  expect(events.size).toBe(0);
+  ctx.db.input.characterId.find = () => ({
+    sprint: true,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  advance();
+  stepShipDefense(ctx);
+  expect(ownShipDefense(ctx)[0].status).toBe("Standby");
+  ctx.db.inputControl.characterId.find = () => ({ connectionId: "changed" });
+  advance();
+  stepShipDefense(ctx);
+  expect(ownShipDefense(ctx)[0].enabled).toBe(false);
+  expect(events.size).toBe(0);
+});
+
+test("automation waits behind neutral hulls, crosses no system boundary and forgets stale hostility", () => {
+  const { ctx, advance, events } = fixture();
+  const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  const target = { ...local, shipId: "target", y: 85 };
+  const neutral = { ...local, shipId: "bystander", y: 40 };
+  ctx.db.contacts = [local, neutral, target];
+  setShipDefense(ctx, { shipId, enabled: true });
+  const record = ctx.db.shipDefense.shipId.find(shipId);
+  record.attacker = target.shipId;
+  record.untilMicros = ctx.timestamp.microsSinceUnixEpoch + 1500000n;
+  function tick() {
+    advance();
+    stepShipDefense(ctx);
+    return ownShipDefense(ctx)[0].status;
+  }
+  expect(tick()).toBe("Blocked");
+  ctx.db.contacts = [local, { ...target, systemId: "elsewhere" }];
+  expect(tick()).toBe("Scanning");
+  ctx.db.contacts = [local, { ...target, y: -85 }];
+  expect(tick()).toBe("Scanning");
+  ctx.db.contacts = [local, target];
+  expect(tick()).toBe("Scanning");
+  expect(events.size).toBe(0);
+  expect(ctx.db.shipReserve.values.size).toBe(0);
+});
+
+test("a disabled scanner cannot arm defense or spend the shared reserve", () => {
+  const { ctx, power } = fixture();
+  power.supplyJson = JSON.stringify({ ...runtime.supply, "mount:sensor": 0 });
+  expect(() => setShipDefense(ctx, { shipId, enabled: true })).toThrow(
+    /scanner/,
+  );
+  expect(ownShipDefense(ctx)).toEqual([]);
+  expect(ctx.db.shipReserve.values.size).toBe(0);
 });

@@ -117,6 +117,7 @@
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
+    "./ship-defense": "./src/ship-defense.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts"
   },

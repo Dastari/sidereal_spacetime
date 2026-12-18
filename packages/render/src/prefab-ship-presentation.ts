@@ -47,8 +47,12 @@ export interface PrefabShipViewHandle {
   ): void;
   /** Door leaf states (review diagnostics). */
   doors(): { id: string; open: number; airlock: boolean }[];
+  /** Server-authorized effects and joint angles relative to each socket. */
+  activeMounts?(
+    ids: ReadonlySet<string>,
+    headings?: ReadonlyMap<string, number>,
+  ): void;
   /** Per-actuator exhaust from `own_authored_flight_actuators` rows (achieved throttles). */
-  activeMounts?(ids: ReadonlySet<string>): void;
   updateExhaust(
     actuators: Parameters<typeof prefabExhaustJets>[2],
     nowMs: number,
@@ -320,8 +324,9 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
-      activeMounts(ids) {
+      activeMounts(ids, headings) {
         controls.activeMounts = ids;
+        controls.mountHeadings = headings;
       },
       updateExhaust(actuators, nowMs) {
         const jets = exhaustBuffer

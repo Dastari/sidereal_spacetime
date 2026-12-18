@@ -304,3 +304,22 @@ it("never retries a control refusal as a stale tick", async () => {
   expect(f.error).toHaveBeenCalledOnce();
   expect(f.tx.offer(c, ahead, true, 2n)).toBe(false);
 });
+
+it("keeps the current turn responsive across a damage rebuild with a temporarily missing power row", async () => {
+  for (const initial of [1n, undefined]) {
+    const f = setup(),
+      c = {};
+    f.send.mockRejectedValueOnce(
+      new Error("SenderError: Ship systems recalculating after damage"),
+    );
+    f.tx.offer(c, ahead, true, initial);
+    await flush();
+    f.at(50);
+    expect(f.tx.offer(c, ahead, true, undefined)).toBe(false);
+    f.at(100);
+    expect(f.tx.offer(c, { ...idle, turn: -1 }, true, 2n)).toBe(true);
+    await flush();
+    expect(f.send).toHaveBeenLastCalledWith(c, { ...idle, turn: -1 });
+    expect(f.error).not.toHaveBeenCalled();
+  }
+});

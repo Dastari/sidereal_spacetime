@@ -28,6 +28,7 @@ export type Playback = {
   paused: boolean;
   effects?: boolean;
   activeMounts?: ReadonlySet<string>;
+  mountHeadings?: ReadonlyMap<string, number>;
   mountFaults?: ReadonlyMap<string, "damaged" | "off">;
   /** Normalised generation/rating and achieved thrust. Undefined means a standalone preview. */
   generating?: boolean;

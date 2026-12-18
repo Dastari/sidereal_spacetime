@@ -147,6 +147,7 @@ import SetConstructionGrantReducer from "./set_construction_grant_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetIntentReducer from "./set_intent_reducer";
+import SetShipDefenseReducer from "./set_ship_defense_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetStationConveyorControlReducer from "./set_station_conveyor_control_reducer";
@@ -235,6 +236,7 @@ import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policie
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
+import OwnShipDefenseRow from "./own_ship_defense_table";
 import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
@@ -273,6 +275,7 @@ import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
+import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
@@ -709,6 +712,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipComponentDamageRow),
+  ownShipDefense: __table({
+    name: 'own_ship_defense',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipDefenseRow),
   ownShipDockingLinks: __table({
     name: 'own_ship_docking_links',
     indexes: [
@@ -975,6 +985,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipMountActivationsRow),
+  visibleShipMountTraces: __table({
+    name: 'visible_ship_mount_traces',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipMountTracesRow),
   visibleShipSystemEffects: __table({
     name: 'visible_ship_system_effects',
     indexes: [
@@ -1120,6 +1137,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_intent", SetIntentReducer),
+  __reducerSchema("set_ship_defense", SetShipDefenseReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_station_conveyor_control", SetStationConveyorControlReducer),

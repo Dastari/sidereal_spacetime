@@ -12,6 +12,12 @@ import { palette } from "./toolkit";
 import type { Rect } from "./layout";
 
 export type ShipHudState = {
+  defense?: {
+    enabled: boolean;
+    status: string;
+    lastDamage: number;
+    shotsLeft: number;
+  };
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
   flight: string;
   cruiseAvailable: boolean;
@@ -183,16 +189,29 @@ export function drawShipActions(
   r: Rect,
   state: ShipHudState,
   actions: {
+    defense?: () => void;
     cruise?: () => void;
     systems?: () => void;
     navigation: () => void;
   },
 ) {
   ui.panel(r, true);
+  const d = state.defense;
+  const detail = d
+    ? [
+        d.enabled ? d.status : "Manual",
+        d.shotsLeft >= 0 && d.shotsLeft + " shots",
+        d.lastDamage > 0 && d.lastDamage + " damage",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
   ui.text(
     state.cruiseActive
       ? `Cruise ${state.cruiseSpeed?.toFixed(1) ?? "—"} m/s · X cancels`
-      : "Ship controls · X cruise · W/S overrides",
+      : d
+        ? (r.w < 460 ? "" : "Space fire · T auto · ") + detail
+        : "Ship controls · X cruise · W/S overrides",
     r.x + 10,
     r.y + 6,
     14,
@@ -233,16 +252,32 @@ export function drawShipActions(
     },
     {
       id: "ship-navigation",
-      label: r.w < 376 ? "Nav" : "Navigation",
+      label: r.w < (d ? 480 : 376) ? "Nav" : "Navigation",
       action: actions.navigation,
       disabled: false,
     },
-    { id: "ship-shields", label: "No shields", disabled: true },
+    d
+      ? {
+          id: "ship-defense",
+          label: r.w < 410 ? "Auto" : d.enabled ? "Auto on" : "Auto off",
+          selected: d.enabled,
+          disabled: !actions.defense,
+          action: () => {
+            if (
+              ui.modal ||
+              ui.hits.some((hit) => hit.id === ui.focus && hit.edit)
+            )
+              return;
+            ui.keyboard = false;
+            ui.focus = "";
+            actions.defense?.();
+          },
+        }
+      : { id: "ship-shields", label: "No shields", disabled: true },
     { id: "ship-boost", label: "No travel drive", disabled: true },
   ];
-  // Compact screens keep the three real ship commands legible. The two
-  // disabled equipment placeholders only fit on the full action bar.
-  const visible = r.w >= 570 ? entries : entries.slice(0, 3);
+  // Drop placeholders first on small screens.
+  const visible = r.w >= 570 ? entries : entries.slice(0, d ? 4 : 3);
   const width = (r.w - 20 - gap * (visible.length - 1)) / visible.length;
   visible.forEach((entry, i) =>
     ui.button(

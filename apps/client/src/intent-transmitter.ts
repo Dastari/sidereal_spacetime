@@ -1,4 +1,11 @@
 import { isStalePower } from "./pilot-power";
+const DAMAGE_UPDATE = "Ship systems recalculating after damage";
+function isDamageUpdate(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message === DAMAGE_UPDATE || message === "SenderError: " + DAMAGE_UPDATE
+  );
+}
 export type MovementIntent = {
   throttle: number;
   turn: number;
@@ -36,7 +43,14 @@ export function createIntentTransmitter<T extends object>(options: {
   let currentConnection: T | undefined;
   let failedUntil = 0;
   let stale:
-    { tick: bigint; since: number; count: number; error: unknown } | undefined;
+    | {
+        tick: bigint | undefined;
+        damage: boolean;
+        since: number;
+        count: number;
+        error: unknown;
+      }
+    | undefined;
   let stalled = false;
   let disposed = false;
   return {
@@ -61,14 +75,22 @@ export function createIntentTransmitter<T extends object>(options: {
       // current controls. A release/brake can go through immediately.
       if (!piloting || !moving(intent)) stale = undefined;
       if (stale) {
-        if (powerTick === undefined || now - stale.since >= 400) {
+        if (
+          (!stale.damage && powerTick === undefined) ||
+          now - stale.since >= 400
+        ) {
           const error = stale.error;
           stale = undefined;
           failedUntil = now + 1000;
           options.onError(error);
           return false;
         }
-        if (powerTick <= stale.tick) return false;
+        // The power view can temporarily disappear during a damage rebuild.
+        if (
+          powerTick === undefined ||
+          (stale.tick !== undefined && powerTick <= stale.tick)
+        )
+          return false;
       }
       const isIdle = !piloting && idle(intent);
       if (previous && same(previous.intent, intent)) {
@@ -111,15 +133,17 @@ export function createIntentTransmitter<T extends object>(options: {
             batch.delete(attempt);
             if (disposed || pending !== batch || previous !== attempt) return;
             previous = undefined;
+            const damage = isDamageUpdate(error);
             if (
               attempt.piloting &&
-              attempt.powerTick !== undefined &&
               moving(attempt.intent) &&
-              isStalePower(error) &&
+              (damage ||
+                (attempt.powerTick !== undefined && isStalePower(error))) &&
               (stale?.count ?? 0) < 3
             ) {
               stale = {
                 tick: attempt.powerTick,
+                damage,
                 since: stale?.since ?? options.now(),
                 count: (stale?.count ?? 0) + 1,
                 error,

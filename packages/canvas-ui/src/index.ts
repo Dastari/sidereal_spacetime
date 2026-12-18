@@ -263,6 +263,7 @@ export type GameUIActions = {
   applyRenderBackend?: () => void;
   localLightLimit?: (limit: LocalLightLimit) => void;
   combat?: () => void;
+  defense?: () => void;
   cruise?: () => void;
   /** Open a canvas service window by id ("account", "ship-systems", …). */
   openService?: (id: string) => void;
@@ -299,6 +300,7 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["W S · A D", "Helm: thrust · turn"],
   ["M", "Tactical map · right-click for waypoint"],
   ["P", "Helm autopilot · WASD overrides"],
+  ["T", "Return fire · recent attackers in scanner view"],
   ["X", "Helm cruise · WASD overrides"],
   ["Mouse", "Aim · left click fire · R reload"],
   ["1–5 · 9 0", "Action bar · quick slots"],
@@ -1673,6 +1675,7 @@ export function createGameUI(
           state.shipHud
         )
           drawShipActions(ui, actionBarRect(w, h), state.shipHud, {
+            defense: actions.defense,
             cruise: actions.cruise,
             systems: state.vesselServices?.some(
               (service) => service.id === "ship-systems",

@@ -1,3 +1,4 @@
+import { configureShipGlass } from "./ship-glass";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -1036,4 +1037,78 @@ describe("scene-owned public authored sources", () => {
       engine.dispose();
     }
   });
+});
+
+it("batches inset lenses only on one illuminated straight hull edge at a time", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  configureShipGlass(scene);
+  const bytes = new Uint8Array(
+    readFileSync(
+      new URL(
+        "../../../../assets/runtime/ship-study/template-authored-r001/hull.straight.c.glb",
+        import.meta.url,
+      ),
+    ),
+  );
+  const objects = [
+    "hull:edge1:0:0:flight",
+    "hull:edge1:1:0:flight",
+    "hull:edge1:2:0:flight",
+    "hull:edge2:0:0:flight",
+    "hull:edge1:0:0:loop1:flight",
+  ];
+  try {
+    const candidate = await loadAuthoredStudy(
+      scene,
+      [
+        {
+          id: "hull.straight.c",
+          file: "hull.straight.c.glb",
+          frame: "piece-local",
+          sha256:
+            "5b2facadb4bbba237472ca61c624c92a19b559841a0d31cdd716b2a7fc8a169f",
+          triangles: 6918,
+        },
+      ],
+      objects.map((object, i) => ({
+        object,
+        piece: "hull.straight.c",
+        role: "hull",
+        matrix: identity.map((row, k) =>
+          row.map((v, j) => (k === 0 && j === 3 ? i : v)),
+        ),
+      })),
+      {
+        secondary: { family: "plastic-dark" },
+        dark: { family: "plastic-dark" },
+        trim: { family: "plastic-dark" },
+        primary: { family: "plastic-light" },
+        glass_dark: { family: "glass" },
+        emit_a: { family: "emissive" },
+        emit_b: { family: "emissive" },
+        "scr_blue@mid": { family: "emissive" },
+      },
+      [0, 0],
+      async () => bytes,
+      {
+        reuseSources: true,
+        paintKit: new Map(),
+        batchRegions: new Map([[objects[2], "other"]]),
+      },
+    );
+    const panes = candidate.meshes.filter(
+      (m) => m.material?.name === "glass_dark",
+    );
+    expect(panes.map((m) => m.getTotalIndices())).toEqual([72, 36, 36, 36]);
+    expect(panes[0].metadata.authoredStudy.placementRanges).toMatchObject([
+      { object: objects[0], indexStart: 0, indexCount: 36 },
+      { object: objects[1], indexStart: 36, indexCount: 36 },
+    ]);
+    candidate.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });
