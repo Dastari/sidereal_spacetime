@@ -1315,11 +1315,6 @@ async function buildWorld(
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
-    if (!previousFrame) {
-      displayed.heading = state.heading;
-      displayed.x = state.x;
-      displayed.y = state.y;
-    }
     // All ship, actor and camera transforms share this render-only time line.
     if (
       !flightMotion.sample(
@@ -2526,7 +2521,6 @@ async function buildWorld(
       temporalStateAt = temporalNow;
       if (!initialStateApplied) {
         initialStateApplied = true;
-        previousFrame = undefined;
         playerCameraFrame.reset();
         blend = next.interior ? 1 : 0;
         camera.alpha = cameraAlpha(next.heading, next.interior, orbit);

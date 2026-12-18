@@ -74,7 +74,6 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
     ownCarriedInventoryRevisions: [
       { id: "bag", kind: "container", revision: 4n },
     ],
-    ownReachableCargoSlotPolicies: [],
     ownReachableCargoContainers: [
       {
         ...bag,

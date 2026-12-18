@@ -953,7 +953,7 @@ export default function App({
     )[0];
   const contextObject =
     couch ??
-    (!seated && !evaAction?.cycle
+    (!seated && !nearbyButton?.cycle
       ? (selectedInteraction ?? (!nearStation ? nearestInteraction : undefined))
       : undefined);
   // Ship cargo roots are only projected while the server finds the actor within reach of
@@ -1806,7 +1806,7 @@ export default function App({
     evaPhase: evaView?.phase,
     // The body's heading in its current frame (the facing fallback when there is no pointer).
     evaFrameHeading: evaBody
-      ? evaLocal
+      ? evaView?.local
         ? evaBody.localHeading
         : evaBody.heading
       : 0,
