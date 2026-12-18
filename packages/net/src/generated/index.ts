@@ -56,6 +56,7 @@ import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
+import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "./configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "./configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
@@ -266,6 +267,7 @@ import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
+import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
@@ -858,6 +860,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipServiceFeedthroughsRow),
+  ownShipServiceGraphState: __table({
+    name: 'own_ship_service_graph_state',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipServiceGraphStateRow),
   ownShipServiceRoutes: __table({
     name: 'own_ship_service_routes',
     indexes: [
@@ -1171,6 +1180,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
+  __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("configure_station_container_policy", ConfigureStationContainerPolicyReducer),
   __reducerSchema("configure_station_room_policy", ConfigureStationRoomPolicyReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),

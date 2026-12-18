@@ -28,6 +28,7 @@ import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reduce
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "../configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "../configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
@@ -179,6 +180,7 @@ export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFitti
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraphReducer>;
 export type ConfigureStationContainerPolicyParams = __Infer<typeof ConfigureStationContainerPolicyReducer>;
 export type ConfigureStationRoomPolicyParams = __Infer<typeof ConfigureStationRoomPolicyReducer>;
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
