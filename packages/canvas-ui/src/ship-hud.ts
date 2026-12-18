@@ -1,3 +1,4 @@
+import type { ShipRearm } from "./ship-rearm";
 import { drawGauge, drawReadout, drawResourceMeter } from "./glass-controls";
 import {
   drawEvaLockerHint,
@@ -16,6 +17,7 @@ export type HelmAim = "Tracking" | "In arc" | "Out of arc";
 export type ShipWeaponGroup = "guns" | "missiles";
 type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
+  rearm?: ShipRearm;
   weapons?: {
     selected: ShipWeaponGroup;
     guns: WeaponBank;
@@ -270,7 +272,8 @@ export function drawShipActions(
   const feedback = defense
     ? [
         defense.enabled ? defense.status : undefined,
-        defense.shotsLeft >= 0 && defense.shotsLeft + " shots",
+        // A defense report describes its last shot, possibly from another bank.
+        !weapons && defense.shotsLeft >= 0 && defense.shotsLeft + " shots",
         defense.lastDamage > 0 &&
           defense.lastDamage + (r.w < 350 ? " dmg" : " damage"),
       ]

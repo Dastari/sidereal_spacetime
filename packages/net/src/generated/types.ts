@@ -1955,6 +1955,9 @@ export type OwnReachableCargoItems = __Infer<typeof OwnReachableCargoItems>;
 export const OwnReachableCargoSlotPolicies = __t.object("OwnReachableCargoSlotPolicies", {});
 export type OwnReachableCargoSlotPolicies = __Infer<typeof OwnReachableCargoSlotPolicies>;
 
+export const OwnRearmStation = __t.object("OwnRearmStation", {});
+export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -1976,6 +1979,9 @@ export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
 export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
 
+export const OwnShipManifest = __t.object("OwnShipManifest", {});
+export type OwnShipManifest = __Infer<typeof OwnShipManifest>;
+
 export const OwnShipMountSlots = __t.object("OwnShipMountSlots", {});
 export type OwnShipMountSlots = __Infer<typeof OwnShipMountSlots>;
 
@@ -1987,6 +1993,9 @@ export type OwnShipPower = __Infer<typeof OwnShipPower>;
 
 export const OwnShipPowerDevices = __t.object("OwnShipPowerDevices", {});
 export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
+
+export const OwnShipRearm = __t.object("OwnShipRearm", {});
+export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
 
 export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
 export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
@@ -2329,6 +2338,21 @@ export const Ship = __t.object("Ship", {
 });
 export type Ship = __Infer<typeof Ship>;
 
+export const ShipAmmoSpent = __t.object("ShipAmmoSpent", {
+  key: __t.string(),
+  slot: __t.string(),
+  ammoType: __t.string(),
+  grams: __t.u64(),
+});
+export type ShipAmmoSpent = __Infer<typeof ShipAmmoSpent>;
+
+export const ShipAmmoTest = __t.object("ShipAmmoTest", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  enabled: __t.bool(),
+});
+export type ShipAmmoTest = __Infer<typeof ShipAmmoTest>;
+
 export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   id: __t.string(),
   shipId: __t.string(),
@@ -2564,6 +2588,25 @@ export const ShipLogicTimer = __t.object("ShipLogicTimer", {
 });
 export type ShipLogicTimer = __Infer<typeof ShipLogicTimer>;
 
+export const ShipManifestItem = __t.object("ShipManifestItem", {
+  itemId: __t.string(),
+  shipId: __t.string(),
+  definitionId: __t.string(),
+  name: __t.string(),
+  quantity: __t.u32(),
+  containerId: __t.string(),
+  containerName: __t.string(),
+  parentItemId: __t.string(),
+  rootContainerId: __t.string(),
+  rootName: __t.string(),
+  deckId: __t.string(),
+  placedObjectId: __t.string(),
+  revision: __t.u64(),
+  containerRevision: __t.u64(),
+  rootRevision: __t.u64(),
+});
+export type ShipManifestItem = __Infer<typeof ShipManifestItem>;
+
 export const ShipMountActivation = __t.object("ShipMountActivation", {
   key: __t.string(),
   shipId: __t.string(),
@@ -2766,6 +2809,27 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   networksJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
+
+export const ShipRearmStation = __t.object("ShipRearmStation", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  stationName: __t.string(),
+});
+export type ShipRearmStation = __Infer<typeof ShipRearmStation>;
+
+export const ShipRearmStatus = __t.object("ShipRearmStatus", {
+  shipId: __t.string(),
+  gunsLeft: __t.i32(),
+  missilesLeft: __t.i32(),
+  gunSpares: __t.i32(),
+  missileSpares: __t.i32(),
+  credits: __t.u64(),
+  gunPrice: __t.u32(),
+  missilePrice: __t.u32(),
+  unlimited: __t.bool(),
+  canTest: __t.bool(),
+});
+export type ShipRearmStatus = __Infer<typeof ShipRearmStatus>;
 
 export const ShipReserve = __t.object("ShipReserve", {
   key: __t.string(),

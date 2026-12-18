@@ -1301,6 +1301,18 @@ export default function App({
         ? "Core offline"
         : undefined,
   );
+  const magazine =
+    seated && ready && c && ship && helmMounts.length
+      ? [...c.db.ownShipRearm.iter()].find((row) => row.shipId === ship.id)
+      : undefined;
+  const depot =
+    magazine && c
+      ? [...c.db.ownRearmStation.iter()].find(
+          (row) => row.shipId === magazine.shipId,
+        )
+      : undefined;
+  const guns = weapons.selected === "guns";
+  const left = magazine && (guns ? magazine.gunsLeft : magazine.missilesLeft);
   const uiState: GameUIState = {
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -1401,6 +1413,21 @@ export default function App({
     shipHud: actor?.shipId
       ? {
           weapons: seated && ready && prefabShip ? weapons : undefined,
+          rearm:
+            magazine && left !== undefined && left >= 0
+              ? {
+                  shipId: magazine.shipId,
+                  bank: weapons.selected,
+                  left,
+                  spares: guns ? magazine.gunSpares : magazine.missileSpares,
+                  price: guns ? magazine.gunPrice : magazine.missilePrice,
+                  stationId: depot?.stationId ?? "",
+                  stationName: depot?.stationName ?? "",
+                  credits: magazine.credits,
+                  canTest: magazine.canTest,
+                  unlimited: magazine.unlimited,
+                }
+              : undefined,
           defense:
             seated && c && ready && prefabShip && helmMounts.length
               ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
@@ -1989,6 +2016,31 @@ export default function App({
                     trigger.cancel();
                     if (live.current.weapons[group].count)
                       setWeaponGroup(group);
+                  },
+                  rearmShip: (intent) => {
+                    trigger.cancel();
+                    const conn = connection.current;
+                    const { actor, ship, uiState } = live.current;
+                    if (
+                      !conn?.isActive ||
+                      !actor?.connected ||
+                      ship?.id !== intent.shipId ||
+                      !uiState.seated ||
+                      uiState.interior ||
+                      loadingRef.current ||
+                      servicePanelOpen.current
+                    )
+                      return;
+                    const operationId = createOperationId();
+                    void perform(() =>
+                      intent.source === "test"
+                        ? conn.reducers.setShipAmmoTest({
+                            shipId: intent.shipId,
+                            enabled: intent.enabled,
+                            operationId,
+                          })
+                        : conn.reducers.rearmShip({ ...intent, operationId }),
+                    );
                   },
                   defense: () => toggleDefense(),
                   cruise: () => toggleCruise(),
@@ -3174,6 +3226,7 @@ export default function App({
     const key = (event: KeyboardEvent) => {
       if (
         event.code === "KeyR" &&
+        !live.current.uiState.seated &&
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&

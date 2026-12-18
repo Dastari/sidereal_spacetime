@@ -93,6 +93,12 @@ import {
   type VitalsFeedback,
 } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
+import {
+  cargoReload,
+  drawShipRearm,
+  rearmLayout,
+  type RearmIntent,
+} from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import {
   drawHudStatus,
@@ -267,6 +273,7 @@ export type GameUIActions = {
   localLightLimit?: (limit: LocalLightLimit) => void;
   combat?: () => void;
   readHelmAim?: () => HelmAim | undefined;
+  rearmShip?: (intent: RearmIntent) => void;
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   cruise?: () => void;
@@ -306,6 +313,7 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["M", "Tactical map · right-click for waypoint"],
   ["P", "Helm autopilot · WASD overrides"],
   ["1 · 2", "Helm guns · missiles"],
+  ["R", "Reload selected bank from ship storage"],
   ["LMB · Space", "Helm fire · aim with cursor"],
   ["T", "Return fire · recent attackers in scanner view"],
   ["X", "Helm cruise · WASD overrides"],
@@ -455,6 +463,38 @@ export function createGameUI(
   const tactical = createTacticalMap(ui, actions);
   const atHelm = () =>
     state.seated && state.connected && state.vitals?.state !== "dead";
+  const rearmState = () =>
+    atHelm() &&
+    state.hasActor &&
+    state.status === "ready" &&
+    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    !menu &&
+    !inventory?.isOpen() &&
+    !tactical.open &&
+    state.shipHud?.rearm;
+  const sendRearm = (intent: RearmIntent) => {
+    const s = rearmState();
+    if (
+      !s ||
+      s.shipId !== intent.shipId ||
+      state.pending ||
+      actions.readService?.()
+    )
+      return;
+    if (intent.source === "test") {
+      if (!s.canTest || s.unlimited === intent.enabled) return;
+    } else if (
+      s.bank !== intent.bank ||
+      s.unlimited ||
+      (intent.source === "station"
+        ? s.stationId !== intent.stationId ||
+          s.price !== intent.expectedPrice ||
+          s.credits < BigInt(s.price)
+        : !cargoReload(s))
+    )
+      return;
+    actions.rearmShip?.(intent);
+  };
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
     if (componentGallery.isOpen()) return false;
@@ -486,6 +526,14 @@ export function createGameUI(
         state.tactical.waypoint
       ) {
         tactical.togglePilot();
+        return true;
+      }
+    }
+    if (code === "KeyR") {
+      const s = rearmState();
+      if (s) {
+        const intent = cargoReload(s);
+        if (intent) sendRearm(intent);
         return true;
       }
     }
@@ -799,6 +847,17 @@ export function createGameUI(
       !!(state.interactionPrompt || state.nearStation || state.seated);
     const status = playerStatusRect(w, h);
     const { interaction, weapon } = contextHudRects(w, h, showCombat);
+    // On short displays the navigation drawer uses the service strip's space.
+    const rearm = !(navVisible && h < 680 && w < 1320) && rearmState();
+    const serviceRect =
+      rearm && rearmLayout(actionBarRect(w, h), status, interaction);
+    if (rearm && serviceRect)
+      drawShipRearm(
+        ui,
+        serviceRect,
+        rearm,
+        !state.pending && actions.rearmShip ? sendRearm : undefined,
+      );
     if (showStatus) {
       const r = status;
       const hintX = r.x + r.w + 20;
@@ -890,7 +949,15 @@ export function createGameUI(
           ui.scrollRegion(area, () =>
             ui.paragraph(hint, area, 12, palette.muted),
           );
-        } else ui.text(hint, hintX, h - 116, 12, palette.muted, w - hintX - 30);
+        } else
+          ui.text(
+            hint,
+            hintX,
+            serviceRect ? serviceRect.y - 18 : h - 116,
+            12,
+            palette.muted,
+            w - hintX - 30,
+          );
       }
     }
     if (showCombat && state.combat) {
@@ -945,6 +1012,7 @@ export function createGameUI(
     const navBottom = Math.min(
       h,
       clearance(actionBarRect(w, h)),
+      serviceRect ? clearance(serviceRect) : h,
       showStatus ? clearance(status) : h,
       showPrompt ? clearance(interaction) : h,
       showCombat ? clearance(weapon) : h,

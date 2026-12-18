@@ -16,6 +16,7 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 import { SHIP_OPERATOR } from "./ship-operator";
+import { readConstructionFlightInput } from "./construction-flight-input";
 import { onboardNewCharacter } from "./ship-policy";
 import { ensureCanonicalSystem } from "./shared-world";
 import { assignPrefabShip, prefabShipSpawner } from "./ship-assign";
@@ -197,7 +198,9 @@ function fixture() {
 const OWNER = "04".repeat(32);
 const STRANGER = "07".repeat(32);
 
-async function wrenOwner() {
+const wrenOwner = () => prefabOwner("fed.s.wren");
+
+async function prefabOwner(prefabId: string) {
   await import("./prefab-ship-spawners");
   const f = fixture();
   f.as(OWNER);
@@ -205,12 +208,12 @@ async function wrenOwner() {
   ensureCanonicalSystem(f.db as never);
   const characterId = onboardNewCharacter(f.ctx, "Dastari");
   f.as(SHIP_OPERATOR);
-  const wren = prefabShipSpawner("fed.s.wren")!;
+  const spawner = prefabShipSpawner(prefabId)!;
   assignPrefabShip(f.ctx, {
-    operationId: "assign-wren-01",
+    operationId: "assign-prefab-01",
     characterId,
-    prefabId: "fed.s.wren",
-    expectedCatalogRevision: wren.catalogRevision,
+    prefabId,
+    expectedCatalogRevision: spawner.catalogRevision,
     spawnPoseJson: "",
     expectedCharacterShipId: "",
     allowLegacy: false,
@@ -238,6 +241,86 @@ const stockArgs = (
   containerName: "Storage crate",
   definitionIdsJson: JSON.stringify(ids),
   ...patch,
+});
+
+test("Marauder cargo takes four spare missile crates with full unit mass, identity and replay checks", async () => {
+  const { f, characterId, shipId } = await prefabOwner("rj.m.marauder");
+  const socketKey = "cargo/cargo.standard.medium";
+  const rounds = Array(4).fill(OPERATOR_ITEM_KITS["ship-missiles"]).flat();
+  const stock = stockArgs(characterId, shipId, rounds, {
+    operationId: "stock-marauder-missiles",
+    socketKey,
+    containerName: "Spare ship ammunition",
+  });
+  const dry = { ...stock, operationId: "plan-marauder-missiles", dryRun: true };
+  stockShipCargo(f.ctx, dry);
+  const plan = JSON.parse(
+    f.db.shipOperatorOperation.operationId.find(dry.operationId).summaryJson,
+  );
+  expect(plan).toMatchObject({
+    createdContainer: true,
+    massKg: 1440,
+    maxMassKg: 1500,
+  });
+  expect(plan.items.map((i: Row) => i.quantity)).toEqual([8, 8, 8, 8]);
+  expect(f.db.instanceInventoryBinding.rows).toHaveLength(0);
+  stockShipCargo(f.ctx, stock);
+  const after = f.snapshot();
+  stockShipCargo(f.ctx, stock);
+  expect(f.snapshot()).toBe(after);
+  const { containerId } = f.db.instanceInventoryBinding.rows[0];
+  expect(readConstructionFlightInput(f.ctx, shipId).cargo).toContainEqual({
+    containerId,
+    massKg: 1440,
+    position: [3.65, -2.2],
+  });
+  const rows = f.db.inventoryItem.by_container.filter(containerId);
+  expect(rows).toHaveLength(4);
+  for (const row of rows) {
+    expect(row).toMatchObject({
+      definitionId: "ship-ammo-missile-std",
+      quantity: 8,
+    });
+    expect(f.db.inventoryItemPin.itemId.find(row.id).itemRevision).toBe(1n);
+    expect(
+      f.db.inventoryItemMembership.itemId.find(row.id).rootContainerId,
+    ).toBe(containerId);
+  }
+  expect(() =>
+    stockShipCargo(
+      f.ctx,
+      stockArgs(characterId, shipId, rounds.slice(0, 2), {
+        operationId: "stock-overweight",
+        socketKey,
+      }),
+    ),
+  ).toThrow("mass limit");
+  expect(f.snapshot()).toBe(after);
+  const mixed = [...rounds.slice(0, 9), "ship-ammo-torpedo-hvy"];
+  stockShipCargo(
+    f.ctx,
+    stockArgs(characterId, shipId, mixed, {
+      operationId: "stock-partial",
+      socketKey: socketKey + "#1",
+    }),
+  );
+  const second = f.db.instanceInventoryBinding.rows[1].containerId;
+  expect(
+    f.db.inventoryItem.by_container.filter(second).map((i: Row) => i.quantity),
+  ).toEqual([8, 1, 1]);
+});
+
+test("ammunition never enlarges an existing cargo binding", async () => {
+  const { f, characterId, shipId } = await wrenOwner();
+  issueEmptySocketStorage(f.ctx, shipId, "hold/cargo.standard.medium", "Hold");
+  const before = f.snapshot();
+  expect(() =>
+    stockShipCargo(
+      f.ctx,
+      stockArgs(characterId, shipId, ["ship-ammo-torpedo-hvy"]),
+    ),
+  ).toThrow("mass limit");
+  expect(f.snapshot()).toBe(before);
 });
 
 test("Wren exposes its hold crate, bunk locker and suit locker as storage sockets with approach points", () => {

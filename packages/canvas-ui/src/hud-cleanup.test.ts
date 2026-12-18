@@ -174,7 +174,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     ui.draw();
     return ui.hits.map((hit) => hit.id);
   };
-  return { ui, game, actions, draw };
+  return { ui, game, actions, draw, state };
 }
 
 test("the top HUD keeps only Menu; windows open from keys", () => {
@@ -524,3 +524,102 @@ test.each([
     expect(actions.focusDestination).toHaveBeenCalledWith("0");
   },
 );
+
+const magazines = {
+  shipId: "wren",
+  bank: "missiles" as const,
+  left: 2,
+  spares: 3,
+  price: 400,
+  credits: 800n,
+  stationId: "depot",
+  stationName: "Berth depot",
+  canTest: true,
+  unlimited: false,
+};
+const helm: NonNullable<GameUIState["shipHud"]> = {
+  flight: "Core powered",
+  cruiseActive: false,
+  cruiseAvailable: true,
+  weapons: { selected: "missiles", guns: { count: 1 }, missiles: { count: 1 } },
+  rearm: magazines,
+  defense: { enabled: true, status: "Scanning", shotsLeft: 70, lastDamage: 0 },
+};
+test.each([
+  [320, 568],
+  [390, 700],
+  [480, 320],
+  [568, 320],
+  [667, 375],
+  [800, 600],
+  [884, 600],
+  [1024, 768],
+  [1280, 720],
+  [1920, 1080],
+])(
+  "helm rearming stays clear of the flight controls at %i × %i",
+  (width, height) => {
+    const { ui, draw } = hud({ interior: false, seated: true, shipHud: helm });
+    ui.width = width;
+    ui.height = height;
+    const labels = vi.spyOn(ui, "text");
+    draw();
+    const text = labels.mock.calls.map(([label]) => label).join(" ");
+    expect(text).toContain("2 salvos · 3 spare missiles");
+    expect(text).toContain("Wallet 800 cr");
+    expect(text).toContain("400 cr");
+    expect(text).not.toContain("70 shots");
+    const controls = ui.hits.filter((h) =>
+      /^ship-(reload|refill|ammo-test):/.test(h.id),
+    );
+    expect(controls).toHaveLength(3);
+    for (const hit of controls) {
+      expect(hit.rect.x + hit.rect.w).toBeLessThanOrEqual(width);
+      expect(hit.rect.y).toBeGreaterThanOrEqual(0);
+      expect(overlaps(hit.rect, playerStatusRect(width, height))).toBe(false);
+      expect(
+        ui.hits.some(
+          (other) => other !== hit && overlaps(hit.rect, other.rect),
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
+test("bank service controls follow available stores, wallet, proximity and tester access", () => {
+  const {
+    ui,
+    game,
+    draw,
+    actions,
+    state: initial,
+  } = hud({
+    seated: true,
+    interior: false,
+    shipHud: helm,
+  });
+  const state = (patch: Partial<typeof magazines>) => {
+    const next: GameUIState = {
+      ...initial,
+      shipHud: { ...helm, rearm: { ...magazines, ...patch } },
+    };
+    game.update(next, { ...actions, rearmShip: vi.fn() });
+    draw();
+  };
+  const hit = (key: string) =>
+    ui.hits.find((h) => h.id.startsWith("ship-" + key + ":"));
+  state({ canTest: false, credits: 300n });
+  expect(hit("ammo-test")).toBeUndefined();
+  expect(hit("refill")?.disabled).toBe(true);
+  expect(hit("reload")?.disabled).toBe(false);
+  state({ stationId: "", spares: 0 });
+  expect(hit("refill")).toBeUndefined();
+  expect(hit("reload")?.disabled).toBe(true);
+  state({ price: 0 });
+  expect(hit("refill")?.disabled).toBe(true);
+  expect(hit("reload")?.disabled).toBe(true);
+  state({ unlimited: true });
+  expect(hit("ammo-test")?.disabled).toBe(false);
+  expect(hit("refill")?.disabled).toBe(true);
+  expect(hit("reload")?.disabled).toBe(true);
+});

@@ -72,7 +72,7 @@ function save(ctx: Context, row: State) {
   if (table.shipId.find(row.shipId)) table.shipId.update(row);
   else table.insert(row);
 }
-function pilot(ctx: Context, shipId: string) {
+export function pilot(ctx: Context, shipId: string) {
   const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
   const actor = actors[0],
     seat = ctx.db.station.shipId.find(shipId);
@@ -93,12 +93,9 @@ function pilot(ctx: Context, shipId: string) {
   return actor;
 }
 
-function loadRig(ctx: Context, shipId: string) {
+export function readShipArmament(ctx: Pick<ReadContext, "db">, shipId: string) {
   const binding = shipPrefabBinding(ctx.db, shipId);
-  const power = currentShipPower(ctx, shipId);
-  const availability = shipSystemsAvailabilityOf(ctx, shipId, "combat");
-  if (!binding || !power?.corePowered || !availability) return;
-  const supply = JSON.parse(power.supplyJson);
+  if (!binding) return;
   const { doc, catalog } = binding;
   const definitions = shipComponentCatalogFor(catalog.revision);
   // One indexed read for the whole rig, including the magazine search.
@@ -128,11 +125,6 @@ function loadRig(ctx: Context, shipId: string) {
     }),
   );
   const installed = (id: string) => fittings.get(id);
-  function ready(id: string) {
-    const key = "mount:" + id,
-      a = availability![key];
-    return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
-  }
   // The tile supplies geometry. A replacement must fit that actual tile and
   // uses its own arc, slew rate and range, never the original weapon's.
   const arcs = prefabMountArcs(doc, catalog).map((arc) => {
@@ -157,7 +149,21 @@ function loadRig(ctx: Context, shipId: string) {
       rangeM: spec.rangeM ?? 0,
     };
   });
-  return { shipId, doc, definitions, arcs, installed, ready };
+  return { shipId, doc, definitions, arcs, installed };
+}
+
+export function loadRig(ctx: Context, shipId: string) {
+  const binding = readShipArmament(ctx, shipId);
+  const power = currentShipPower(ctx, shipId);
+  const availability = shipSystemsAvailabilityOf(ctx, shipId, "combat");
+  if (!binding || !power?.corePowered || !availability) return;
+  const supply = JSON.parse(power.supplyJson);
+  function ready(id: string) {
+    const key = "mount:" + id,
+      a = availability![key];
+    return supply[key] >= 1 && a?.power >= 1 && a.performance > 0 && a.fuel > 0;
+  }
+  return { ...binding, ready };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 // Persist spent mass by magazine socket, shared by linked mounts. Toggling
@@ -188,6 +194,15 @@ function reserve(ctx: Context, rig: Rig, id: string) {
     )
       continue;
     const key = mountSlotKey(rig.shipId, m.id);
+    // An operator grant attaches to this pilot and hull only. A test shot
+    // still needs a working compatible magazine, and never resets spent mass.
+    const test = ctx.db.shipAmmoTest.shipId.find(rig.shipId);
+    if (
+      test?.enabled &&
+      test.characterId === ctx.db.station.shipId.find(rig.shipId)?.occupantId &&
+      grams <= BigInt(Math.floor(1000 * mag.capacityKg))
+    )
+      return { shotsLeft: -1, commit: () => {} };
     const prev = ctx.db.shipReserve.key.find(key);
     const spentGrams = (prev?.spentGrams ?? 0n) + grams;
     const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spentGrams;
@@ -198,6 +213,12 @@ function reserve(ctx: Context, rig: Rig, id: string) {
         const next = { key, spentGrams };
         if (prev) ctx.db.shipReserve.key.update(next);
         else ctx.db.shipReserve.insert(next);
+        const ledger = ctx.db.shipAmmoSpent;
+        const typeKey = JSON.stringify([key, ammo.id]);
+        const spent = ledger.key.find(typeKey);
+        if (spent) ledger.key.update({ ...spent, grams: spent.grams + grams });
+        else
+          ledger.insert({ key: typeKey, slot: key, ammoType: ammo.id, grams });
       },
     };
   }

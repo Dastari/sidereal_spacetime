@@ -80,6 +80,7 @@
     "./freight-paint": "./src/freight-paint.ts",
     "./prefabs": "./src/prefabs/index.ts",
     "./wayfarer-prefab.v1.json": "./src/wayfarer-prefab.v1.json",
+    "./ship-ammunition": "./src/ship-ammunition.ts",
     "./ship-components": "./src/ship-components.ts",
     "./weapons": "./src/weapons.ts",
     "./ship-components-source": "./src/ship-components-source.ts",

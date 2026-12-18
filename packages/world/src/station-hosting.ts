@@ -88,7 +88,7 @@ function requireValidOperationId(operationId: string) {
     );
 }
 
-function checkStationReceipt(
+export function checkStationReceipt(
   ctx: Context,
   actorKey: string,
   operationId: string,
@@ -105,7 +105,7 @@ function checkStationReceipt(
   return { id, replay: false };
 }
 
-function writeStationReceipt(
+export function writeStationReceipt(
   ctx: Context,
   params: {
     id: string;
