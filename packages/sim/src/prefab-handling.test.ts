@@ -83,7 +83,10 @@ it("Bastion r4 hauls its full dry mass and has counter-thrust on both yaw axes",
   expect(h.zeroToCruiseS).toBeLessThan(6.5);
   expect(h.stopS).toBeLessThan(12);
   expect(h.stopDistanceM).toBeLessThan(180);
-  expect(h.turn90S).toBeLessThan(4);
-  expect(h.envelope.angularPositive).toBeGreaterThan(0.2);
-  expect(h.envelope.angularNegative).toBeGreaterThan(0.2);
+  expect(h.turn90S).toBeLessThan(2.5);
+  expect(h.envelope.left).toBeGreaterThan(4);
+  expect(h.envelope.right).toBeGreaterThan(4);
+  expect(h.envelope.forward).toBeCloseTo(4.526, 2);
+  expect(h.envelope.angularPositive).toBeGreaterThan(0.6);
+  expect(h.envelope.angularNegative).toBeGreaterThan(0.6);
 });

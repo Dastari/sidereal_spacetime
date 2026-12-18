@@ -1,5 +1,5 @@
 type Pose = { x: number; y: number; heading: number };
-type Observation = Pose & { vx?: number; vy?: number };
+type Observation = Pose & { vx?: number; vy?: number; omega?: number };
 type Sample = Observation & { at: number };
 export type FlightMetrics = {
   ageMs: number;
@@ -11,11 +11,24 @@ export type FlightStamp = { scope: string; tick: bigint };
 
 /** serverTick is a wall-clock bucket. The simulation integrates one fixed
  * step when a scheduler tick is missed, whereas a coalesced network update
- * can span several steps. Shorten the interval only if both velocities and
- * the accepted displacement agree on a whole number of coasting steps. */
+ * can span several steps. Shorten the interval only if rates and
+ * the accepted displacement agree on a whole number of steps. */
 function stepCount(a: Observation, b: Observation, ticks: number) {
+  if (ticks < 2) return ticks;
+  // During a turn the authored origin can describe an arc about the COM.
+  // Use the shortest heading delta and measured angular speed instead of
+  // relying on linear velocity, including when turning in place.
+  if (a.omega !== undefined && b.omega !== undefined) {
+    const stride = (a.omega + b.omega) * 0.025;
+    if (Math.abs(stride) > 0.001 && a.omega * b.omega >= 0) {
+      const angle = b.heading - a.heading;
+      const turns = Math.atan2(Math.sin(angle), Math.cos(angle)) / stride;
+      const steps = Math.round(turns);
+      if (steps > 0 && steps <= ticks && Math.abs(turns - steps) < 0.12)
+        return steps;
+    }
+  }
   if (
-    ticks < 2 ||
     a.vx === undefined ||
     a.vy === undefined ||
     b.vx === undefined ||
@@ -35,6 +48,13 @@ function stepCount(a: Observation, b: Observation, ticks: number) {
     Math.hypot(dx - x * steps, dy - y * steps) < 0.1 * stride
     ? steps
     : ticks;
+}
+
+function isMoving(last: Observation) {
+  return (
+    Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05 ||
+    Math.abs(last.omega ?? 0) > 0.01
+  );
 }
 
 function interpolate(out: Pose, a: Sample, b: Sample, clock: number) {
@@ -64,6 +84,10 @@ export function createFlightMotion() {
     latest = 0,
     lastFrame = 0,
     lateMs = 0,
+    cadence = 1,
+    fullTicks = 11,
+    priorTicks = 0,
+    priorSteps = 0,
     peerDelay = 0,
     rate = 1,
     delay = BASE_DELAY_MS;
@@ -96,6 +120,8 @@ export function createFlightMotion() {
         latest = 0;
         delay = BASE_DELAY_MS;
         lateMs = 0;
+        cadence = 1;
+        fullTicks = 11;
         peerDelay = 0;
         rate = 1;
         clock = -delay;
@@ -114,7 +140,27 @@ export function createFlightMotion() {
           queue.pop();
         }
       } else {
-        latest += stepCount(prev, p, ticks) * 50;
+        const steps = stepCount(prev, p, ticks);
+        latest += steps * 50;
+        // A busy world may integrate one step every two wall ticks for
+        // seconds. A jitter buffer alone cannot cover a sustained shortfall.
+        // Track integrated time per wall tick, not packet arrival frequency.
+        // One isolated miss is already covered by phase correction. Enter
+        // reduced cadence on a second miss within half a second. Return to
+        // normal after a continuous run of full steps.
+        if (cadence < 1) {
+          const window = fullTicks >= 4 ? 3 : 12;
+          cadence += (steps / ticks - cadence) * -Math.expm1(-ticks / window);
+          if (cadence > 0.99) cadence = 1;
+        } else if (steps < ticks && fullTicks + ticks <= 10) {
+          cadence =
+            (priorSteps + fullTicks + steps) / (priorTicks + fullTicks + ticks);
+        }
+        if (steps < ticks) {
+          fullTicks = 0;
+          priorTicks = ticks;
+          priorSteps = steps;
+        } else fullTicks += ticks;
         // Learn the actual gap. A fixed reserve repeatedly runs dry if
         // several 50 ms samples arrive together. Don't mistake a paused
         // render loop for network jitter, or reset the reserve on a burst.
@@ -151,6 +197,7 @@ export function createFlightMotion() {
         heading: p.heading,
         vx: p.vx,
         vy: p.vy,
+        omega: p.omega,
         at: latest,
       });
       if (queue.length > 12) queue.shift();
@@ -159,9 +206,7 @@ export function createFlightMotion() {
     // reserve back to peers would prevent recovery after a single hiccup.
     movingReserve(now: number) {
       const last = queue.at(-1);
-      return last &&
-        now - received < MAX_DELAY_MS &&
-        Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05
+      return last && now - received < MAX_DELAY_MS && isMoving(last)
         ? delay
         : 0;
     },
@@ -175,7 +220,7 @@ export function createFlightMotion() {
         ageMs: Math.max(0, now - received),
         bufferMs: latest - clock,
         targetMs: Math.max(delay, peerDelay),
-        held: clock >= latest && Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05,
+        held: clock >= latest && isMoving(last),
       };
     },
     sample(out: Pose, now: number, formationMs = 0) {
@@ -185,20 +230,23 @@ export function createFlightMotion() {
       peerDelay = Number.isFinite(formationMs)
         ? Math.min(formationMs, MAX_DELAY_MS)
         : 0;
+      const elapsed = dt * cadence;
       const target =
-        latest + Math.max(0, now - received) - Math.max(delay, peerDelay);
+        latest +
+        Math.max(0, now - received) * cadence -
+        Math.max(BASE_DELAY_MS, Math.max(delay, peerDelay) * cadence);
       // Correct the playback rate gradually. Applying each packet's phase
       // error directly makes a missed 50 ms bucket an abrupt speed drop
       // for the whole formation, camera and world-anchored dust. Rebuild
       // the reserve faster only when the requested slowdown saturates.
-      const phase = target - clock - dt;
+      const phase = target - clock - elapsed;
       const correction = Math.max(
         -RATE_LIMIT,
         Math.min(RATE_LIMIT, phase / RATE_RESPONSE_MS),
       );
       const response = correction === -RATE_LIMIT ? 150 : RATE_RESPONSE_MS;
       rate += (1 + correction - rate) * -Math.expm1(-dt / response);
-      clock = Math.min(latest, clock + dt * rate);
+      clock = Math.min(latest, clock + elapsed * rate);
       while (queue.length > 1 && queue[1].at <= clock) queue.shift();
       interpolate(out, queue[0], queue[1] ?? queue[0], clock);
       return true;

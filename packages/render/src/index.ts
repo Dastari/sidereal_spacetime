@@ -199,6 +199,7 @@ import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
   flightStamp?: FlightStamp;
+  omega?: number;
   shipSystems?: import("./prefab-ship/orbital-systems").ShipSystems;
   /** Server-accepted instance overlay; independent of the immutable ship document. */
   furnishings?: AcceptedFurnishings;

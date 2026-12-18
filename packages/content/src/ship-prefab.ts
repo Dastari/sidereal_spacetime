@@ -3497,10 +3497,11 @@ const WALL_KG_PER_M = 60;
 
 /** Installed propulsion ratings relative to the common component catalogue.
  * Bastion r4's paired XL drives deliver 142.5 kN ahead / 60.8 kN astern each.
- * Its four corner clusters deliver 48 kN per unobstructed nozzle at full load.
+ * The four corner clusters deliver 48 kN fore/aft and 288 kN laterally.
  * The same mounts, power, propellant and damage gates still apply. */
 const BASTION_PROPULSION = {
-  revision: "bastion-propulsion-v1",
+  revision: "bastion-propulsion-v2",
+  lateralRcsMultiplier: 6,
   scale(componentId: string, reverse = false) {
     if (componentId === "ion-drive.xl") return reverse ? 8 : 1.5;
     if (componentId === "rcs.sm") return 6;

@@ -326,8 +326,10 @@ export function prefabFlightModel(
   }
   const fittings: PrefabFlightModel["fittings"] = [];
   const propulsion = installedPropulsion(doc);
-  const rating = (componentId: string, reverse = false) => {
-    const thrustScale = propulsion?.scale(componentId, reverse) ?? 1;
+  const rating = (componentId: string, reverse = false, lateralRcs = false) => {
+    const thrustScale =
+      (propulsion?.scale(componentId, reverse) ?? 1) *
+      (lateralRcs ? (propulsion?.lateralRcsMultiplier ?? 1) : 1);
     return thrustScale === 1 ? {} : { thrustScale };
   };
   for (const m of doc.mounts) {
@@ -451,7 +453,7 @@ export function prefabFlightModel(
           sourceId: id,
           id,
           definitionId: nozzle.id,
-          ...rating(spec.id),
+          ...rating(spec.id, false, quarter % 2 === 1),
           revision: PREFAB_FLIGHT_REVISION,
           position: [r6(nx), r6(ny), mp.anchorZ / 16],
           rotation: (quarter * Math.PI) / 2,
@@ -488,7 +490,7 @@ export function prefabFlightModel(
           sourceId: id,
           id,
           definitionId: nozzle.id,
-          ...rating(spec.id),
+          ...rating(spec.id, false, quarter % 2 === 1),
           revision: PREFAB_FLIGHT_REVISION,
           position: [sx, sy, mp.anchorZ / 16],
           rotation: (quarter * Math.PI) / 2,

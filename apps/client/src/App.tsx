@@ -3055,6 +3055,7 @@ export default function App({
         "tick" in ship
           ? { scope: routeScope, tick: ship.tick }
           : undefined,
+      omega: staticConstruction ? 0 : ship?.omega,
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,

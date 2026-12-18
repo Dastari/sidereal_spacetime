@@ -572,6 +572,38 @@ export function interactWithConstructionObject(
   return true;
 }
 
+// Only reuse geometry for identical serialized inputs. Permissions, reach,
+// supported approaches, occupancy and gear remain live on every view read.
+const bedLayouts = new Map<
+  string,
+  {
+    document: string;
+    furnishings: string;
+    beds: PrefabSeatDefinition[];
+  }
+>();
+function viewBeds(
+  ctx: ReadContext,
+  instance: { id: string; documentJson: string },
+) {
+  const state = furnishingState(ctx.db, instance.id);
+  const prior = bedLayouts.get(instance.id);
+  if (
+    prior &&
+    prior.document === instance.documentJson &&
+    prior.furnishings === state.overridesJson
+  )
+    return prior.beds;
+  const beds = prefabBedsOfDocument(instance.documentJson, state.overrides);
+  if (bedLayouts.size >= 16) bedLayouts.clear();
+  bedLayouts.set(instance.id, {
+    document: instance.documentJson,
+    furnishings: state.overridesJson,
+    beds,
+  });
+  return beds;
+}
+
 /** Register behind auth.gameView. Workspace grant loss removes every general
  * interaction row; the separate minimum own-seat pose below preserves support only. */
 export function constructionInteractionView(ctx: ReadContext) {
@@ -655,11 +687,11 @@ export function constructionInteractionView(ctx: ReadContext) {
   });
   if (visit.deckId !== instance.spawnDeckId) return registered;
   const known = new Set(registered.map((r) => r.id));
+  const definitions = viewBeds(ctx, instance);
+  if (!definitions.length) return registered;
   const frame = constructionCollision(ctx, instance, visit.deckId);
-  const beds = prefabBedsOfDocument(
-    instance.documentJson,
-    furnishingState(ctx.db, instance.id).overrides,
-  ).flatMap((definition) => {
+  let geared: boolean | undefined;
+  const beds = definitions.flatMap((definition) => {
     const id = `${instance.id}:seat:${definition.placementId}`;
     if (
       known.has(id) ||
@@ -681,7 +713,7 @@ export function constructionInteractionView(ctx: ReadContext) {
         localX: definition.x,
         localY: definition.y,
         revision: 1n,
-        enabled: !prefabBed(definition) || !hasBedGear(ctx, actor.id),
+        enabled: !(geared ??= hasBedGear(ctx, actor.id)),
         occupied: false,
         seatedByYou: false,
         reachable:
