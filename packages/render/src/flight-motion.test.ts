@@ -217,3 +217,38 @@ it.each([30, 59, 120, 144])(
     }
   },
 );
+
+it.each([59, 120])(
+  "absorbs repeated runs of late packets at %i Hz even when no ticks are skipped",
+  (hz) => {
+    const motion = createFlightMotion(),
+      out = pose(0);
+    let tick = 0,
+      min = Infinity,
+      max = 0;
+    // Each gap is below the normal 100 ms reserve, but the delivery delay
+    // builds across several frames before the transport catches up.
+    const lateness = [0, 20, 40, 60, 90, 120, 90, 60, 30, 0];
+    for (let i = 0; i < 14 * hz; i++) {
+      const now = (1000 * i) / hz,
+        before = out.x;
+      while (tick * 50 + (lateness[tick % 40] ?? 0) <= now) {
+        motion.receive(
+          stamp(tick),
+          { x: 4.5 * tick, y: 0, heading: 0, vx: 90, vy: 0 },
+          now,
+        );
+        tick++;
+      }
+      motion.sample(out, now);
+      expect(out.x).toBeLessThanOrEqual((tick - 1) * 4.5);
+      if (i > 4 * hz) {
+        const speed = ((out.x - before) * hz) / 90;
+        min = Math.min(min, speed);
+        max = Math.max(max, speed);
+      }
+    }
+    expect(min).toBeGreaterThan(0.919);
+    expect(max).toBeLessThan(1.081);
+  },
+);

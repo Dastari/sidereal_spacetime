@@ -63,6 +63,7 @@ export function createFlightMotion() {
     clock = 0,
     latest = 0,
     lastFrame = 0,
+    lateMs = 0,
     peerDelay = 0,
     rate = 1,
     delay = BASE_DELAY_MS;
@@ -94,6 +95,7 @@ export function createFlightMotion() {
         queue.length = 0;
         latest = 0;
         delay = BASE_DELAY_MS;
+        lateMs = 0;
         peerDelay = 0;
         rate = 1;
         clock = -delay;
@@ -117,10 +119,24 @@ export function createFlightMotion() {
         // several 50 ms samples arrive together. Don't mistake a paused
         // render loop for network jitter, or reset the reserve on a burst.
         const gap = now - received;
-        const needed =
-          lastFrame > received && now - lastFrame < 80
-            ? gap + ARRIVAL_MARGIN_MS
-            : BASE_DELAY_MS;
+        // Several slightly late arrivals can exhaust the reserve even if
+        // none of the individual gaps is large. Measure cumulative lateness
+        // against wall buckets, not distance, and pay it down on catch-up.
+        const active = lastFrame > received && now - lastFrame < 80;
+        lateMs = active
+          ? Math.min(
+              MAX_DELAY_MS,
+              Math.max(0, lateMs + gap - ticks * 50 - 0.25),
+            )
+          : 0;
+        const needed = active
+          ? Math.max(
+              gap + ARRIVAL_MARGIN_MS,
+              lateMs > 50
+                ? lateMs + ticks * 50 + 2 * ARRIVAL_MARGIN_MS
+                : lateMs + 50 + ARRIVAL_MARGIN_MS,
+            )
+          : BASE_DELAY_MS;
         delay = Math.min(
           MAX_DELAY_MS,
           Math.max(BASE_DELAY_MS, delay - 0.25, needed),
