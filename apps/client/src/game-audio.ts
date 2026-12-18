@@ -1,5 +1,6 @@
 import {
   createSoundscape,
+  type MountAudio,
   type SoundCue,
   type SoundState,
 } from "@sidereal/render/game-sound";
@@ -80,18 +81,24 @@ export function createGameAudio() {
   }
   function visibility() {
     if (!graph) return;
-    if (document.hidden) void graph.ctx.suspend().catch(() => {});
-    else wake();
+    if (document.hidden) {
+      graph.sound.clearRounds();
+      void graph.ctx.suspend().catch(() => {});
+    } else wake();
   }
-  function play(cue: SoundCue, level?: number, pan?: number) {
-    if (
-      graph &&
+  function audible() {
+    return graph &&
       !mix.muted &&
       !document.hidden &&
       graph.ctx.state === "running"
-    )
-      graph.sound.play(cue, level, pan);
+      ? graph.sound
+      : undefined;
   }
+  function play(cue: SoundCue, level?: number, pan?: number) {
+    audible()?.play(cue, level, pan);
+  }
+  const mountAudio: MountAudio = (x, y, camera) =>
+    mix.effects > 0 ? audible()?.mountAudio(x, y, camera) : undefined;
   return {
     install() {
       try {
@@ -118,10 +125,12 @@ export function createGameAudio() {
         localStorage.setItem(key, JSON.stringify(mix));
       } catch {}
       if (!graph && !mix.muted) wake();
+      if (mix.muted || !mix.effects) graph?.sound.clearRounds();
       graph?.apply();
       if (patch.muted === false) play("confirm");
     },
     play,
+    mountAudio,
     update(next: SoundState = menu) {
       state = next;
       graph?.sound.update(next);

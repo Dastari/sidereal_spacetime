@@ -3495,6 +3495,24 @@ export interface PrefabStats {
 const FLOOR_KG_PER_M2 = 40;
 const WALL_KG_PER_M = 60;
 
+/** Installed propulsion ratings relative to the common component catalogue.
+ * Bastion r4's paired XL drives deliver 142.5 kN ahead / 60.8 kN astern each.
+ * Its four corner clusters deliver 48 kN per unobstructed nozzle at full load.
+ * The same mounts, power, propellant and damage gates still apply. */
+const BASTION_PROPULSION = {
+  revision: "bastion-propulsion-v1",
+  scale(componentId: string, reverse = false) {
+    if (componentId === "ion-drive.xl") return reverse ? 8 : 1.5;
+    if (componentId === "rcs.sm") return 6;
+    return 1;
+  },
+} as const;
+export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  return doc.id === "fed.l.bastion" && doc.revision === 4
+    ? BASTION_PROPULSION
+    : undefined;
+}
+
 export function prefabStats(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -3534,6 +3552,7 @@ export function prefabStats(
   };
   const mountsByCategory: Record<string, number> = {};
   let componentMassKg = 0;
+  const propulsion = installedPropulsion(doc);
   let thrustN = 0;
   let pg = 0;
   let pd = 0;
@@ -3548,7 +3567,7 @@ export function prefabStats(
       (mountsByCategory[spec.category] ?? 0) + 1;
     componentMassKg += spec.massKg;
     if (spec.thrustN && m.attach === "face" && m.normal === "aft")
-      thrustN += spec.thrustN;
+      thrustN += spec.thrustN * (propulsion?.scale(spec.id) ?? 1);
     pg += spec.powerGenerationW ?? 0;
     pd += spec.powerDrawW ?? 0;
     hg += spec.heatW ?? 0;

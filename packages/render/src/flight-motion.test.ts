@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
 import { createFlightMotion } from "./flight-motion";
+import { DUST_SIDE, dustCell } from "./environment/dust";
 const pose = (x: number, heading = 0) => ({ x, y: -x, heading });
 const stamp = (tick: number, scope = "wren") => ({ scope, tick: BigInt(tick) });
 it("interpolates across the heading seam and holds at the last accepted pose", () => {
@@ -170,3 +171,49 @@ it("distinguishes a render suspension from packet loss and drains the reserve", 
   motion.receive(undefined, out, 31010);
   expect(motion.metrics(31010)).toBeUndefined();
 });
+
+it.each([30, 59, 120, 144])(
+  "keeps cruise and dust motion even across periodic late ticks at %i Hz",
+  (hz) => {
+    for (const period of [20, 30, 40]) {
+      const motion = createFlightMotion(),
+        out = pose(0);
+      let tick = -1,
+        steps = -1,
+        sum = 0,
+        min = Infinity,
+        max = 0;
+      for (let i = 0; i < 18 * hz; i++) {
+        const now = (i * 1000) / hz;
+        // Miss one physics step every 1–2 s. Only the accepted distance
+        // may be rendered, so the long-run speed must reflect the loss.
+        while (now >= (tick + 1) * 50) {
+          if (++tick % period === 10) continue;
+          motion.receive(
+            stamp(tick),
+            { x: ++steps * 4.5, y: 0, heading: 0, vx: 90, vy: 0 },
+            now,
+          );
+        }
+        const before = out.x;
+        motion.sample(out, now);
+        if (out.x > steps * 4.5) throw Error("extrapolated");
+        // Track the same world cell on both frames, including a rebase.
+        const center = DUST_SIDE / 2;
+        const crossed = Math.floor(out.x / 32) - Math.floor(before / 32);
+        const drift =
+          dustCell(center, before, 0, 32).x -
+          dustCell(center - crossed, out.x, 0, 32).x;
+        const speed = (drift * hz) / 90;
+        if (i > hz && speed < 0.92 - 1e-8) throw Error("playback stalled");
+        if (i >= 6 * hz) {
+          sum += speed;
+          min = Math.min(min, speed);
+          max = Math.max(max, speed);
+        }
+      }
+      expect(max - min).toBeLessThan(0.03);
+      expect(sum / (12 * hz)).toBeCloseTo(1 - 1 / period, 3);
+    }
+  },
+);

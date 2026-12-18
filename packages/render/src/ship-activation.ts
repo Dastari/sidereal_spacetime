@@ -4,6 +4,7 @@ import {
   type OrdnanceImpactEvent,
 } from "./ship-ordnance";
 import { createShieldWaves, type ShieldImpactEvent } from "./ship-shield-wave";
+import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -55,6 +56,9 @@ export type MountFrame = {
   x: number;
   y: number;
   aim?: ReadonlyMap<string, number>;
+  round?: RoundEmitter;
+  /** Hidden roof mounts still have world-space muzzle locations on deck. */
+  cabin?: Target;
   pixelsPerM?: number;
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
@@ -296,7 +300,7 @@ interface BurstFrame {
 }
 
 function drawBurst(
-  batch: CombatBatch,
+  batch: CombatBatch | undefined,
   b: Burst,
   root: TransformNode,
   elapsed: number,
@@ -326,7 +330,7 @@ function drawBurst(
     b.type === "beam" ? CYAN : b.type === "bolt" ? 0x82baff : AMBER;
   const heavy = b.type === "heavy";
   const held = b.type === "beam" ? b.travel : heavy ? 115 : b.release + 65;
-  if (!reduced && elapsed < held) {
+  if (batch && !reduced && elapsed < held) {
     let controls = local;
     if (event.shipId !== own) {
       controls = remotes.get(event.shipId) ?? rig();
@@ -350,7 +354,7 @@ function drawBurst(
     const tip = Math.min(range, -barrel.z);
     const mx = x - sin * tip + cos * barrel.x;
     const mz = z - cos * tip - sin * barrel.x;
-    if (reduced) {
+    if (batch && reduced && elapsed < 160) {
       if (!burst || k === count - 1)
         batch.flash(
           mx - frame.x,
@@ -360,10 +364,9 @@ function drawBurst(
           colour,
           0.7,
         );
-      continue;
     }
     const flashTime = burst ? 58 : held;
-    if (age < flashTime) {
+    if (batch && !reduced && age < flashTime) {
       const energy = 1 - age / flashTime;
       // Keep separated optics legible at tactical zoom.
       const flashScale = b.sockets.length > 1 ? Math.min(1.6, scale) : scale;
@@ -423,8 +426,10 @@ function drawBurst(
       p.dx = p.length ? (endX - p.x) / p.length : 0;
       p.dz = p.length ? (endZ - p.z) / p.length : 0;
       b.launched = k + 1;
+      if (burst || heavy)
+        frame.round?.(p, b.travel, age, event.shipId === own, heavy);
     }
-    if (age < b.travel)
+    if (batch && !reduced && age < b.travel)
       flight(
         batch,
         b,
@@ -435,13 +440,14 @@ function drawBurst(
       );
   }
   if (burst && b.launched < BURST_STREAKS) {
-    b.sampleMs = tracking && !reduced ? elapsed : -1;
+    b.sampleMs = tracking ? elapsed : -1;
     b.sampleX = x;
     b.sampleZ = z;
     b.sampleBearing = bearing;
   }
+  if (!batch) return;
   if (reduced) {
-    if (hit)
+    if (hit && elapsed < 160)
       batch.flash(
         b.endX - frame.x,
         y,
@@ -543,13 +549,15 @@ export function createMountEffects(scene: Scene) {
       pass.scale = Math.min(5, Math.max(1, 22 / (frame.pixelsPerM || 22)));
       for (const event of events) {
         if ((seen.get(event.key) ?? -1n) >= event.sequence) continue;
+        seen.delete(event.key);
         seen.set(event.key, event.sequence);
         if (
           !initialized ||
           Math.abs(wallMs - Number(event.activatedMicros) / 1000) > 1500
         )
           continue;
-        const target = resolve(event.shipId);
+        const cabin = event.shipId === own ? frame.cabin : undefined;
+        const target = cabin ?? resolve(event.shipId);
         const origin = target && layout(target).get(event.mountId);
         if (!target || !origin) continue;
         const heading = event.localHeading ?? origin.rest;
@@ -567,6 +575,8 @@ export function createMountEffects(scene: Scene) {
           s = Math.sin(yaw);
         const component = event.componentId ?? origin.component;
         const type = pattern(component);
+        if (cabin && (!frame.round || (type !== "burst" && type !== "heavy")))
+          continue;
         const b = idle.pop() ?? ({ pulses: [] as Pulse[] } as Burst);
         b.event = event;
         b.origin = origin;
@@ -615,21 +625,28 @@ export function createMountEffects(scene: Scene) {
           c * origin.z -
           Math.cos(yaw + heading) * range;
         pool.push(b);
-        batch ??= createCombatBatch(scene);
       }
       initialized = true;
-      if (seen.size > events.length)
-        for (const key of seen.keys())
-          if (!events.some((e) => e.key === key)) seen.delete(key);
+      // Retain recent sequences across brief visibility gaps. Removing a
+      // trace from the view must not let its whole burst play a second time.
+      if (seen.size > Math.max(512, events.length)) {
+        const visible = new Set(events.map((event) => event.key));
+        for (const key of seen.keys()) {
+          if (!visible.has(key)) seen.delete(key);
+          if (seen.size <= Math.max(512, events.length)) break;
+        }
+      }
       for (let i = pool.length - 1; i >= 0; i--) {
         const b = pool[i],
           { event, root } = b;
         const elapsed = Math.max(0, now - b.start);
-        const target = resolve(event.shipId);
+        const cabin = event.shipId === own ? frame.cabin : undefined;
+        const target = cabin ?? resolve(event.shipId);
         const arrival = b.release + b.travel;
-        const lifetime = reduced
-          ? 160
-          : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
+        const lifetime =
+          reduced || cabin
+            ? Math.max(160, b.release + BURST_SPACING_MS)
+            : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
         if (
           !target ||
           target.root !== root ||
@@ -642,7 +659,8 @@ export function createMountEffects(scene: Scene) {
           pool.splice(i, 1);
           continue;
         }
-        drawBurst(batch!, b, root, elapsed, pass);
+        if (!cabin) batch ??= createCombatBatch(scene);
+        drawBurst(cabin ? undefined : batch, b, root, elapsed, pass);
       }
       for (const [id, remote] of remotes) {
         resolve(id)?.activeMounts?.(remote.active, remote.headings);

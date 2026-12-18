@@ -1,5 +1,7 @@
 import { createBeds } from "./game-sound-bed";
 import { renderEffect, type SoundCue } from "./game-sound-effects";
+import { createRoundAudio } from "./game-sound-rounds";
+export type { MountAudio } from "./game-sound-rounds";
 export type { SoundCue } from "./game-sound-effects";
 
 export type SoundState = {
@@ -36,7 +38,6 @@ const critical = new Set<SoundCue>([
 const intervals: Partial<Record<SoundCue, number>> = {
   step: 0.096,
   impact: 0.067,
-  pdc: 0.075,
   explosion: 0.149,
   shield: 0.12,
   warning: 0.55,
@@ -86,16 +87,20 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     damp.connect(delay).connect(pan).connect(buses.effects);
   }
   const buffers = new Map<SoundCue, AudioBuffer>();
+  const rounds = createRoundAudio(ctx, filter, buffers);
   const last = new Map<SoundCue, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
   beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
 
   return {
+    mountAudio: rounds.frame,
+    clearRounds: rounds.clear,
     update(state: SoundState) {
       if (disposed) return;
       if (scene !== state.scene) {
         scene = state.scene;
+        if (scene === "menu" || scene === "training") rounds.clear();
         const [cutoff, echo] = acoustic[scene];
         filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
@@ -151,6 +156,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      rounds.clear();
       beds.dispose();
       for (const source of playing.keys()) {
         source.stop();

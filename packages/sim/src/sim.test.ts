@@ -34,7 +34,7 @@ test("sprint selects bounded fixed-step speed and normalizes diagonals", () => {
   const ordinary = walk(0, 0, 1, 0);
   const sprint = walk(0, 0, 1, 0, [], true);
   const diagonal = walk(0, 0, 1, 1, [], true);
-  expect(ordinary.x).toBeCloseTo(3.2 / 60);
+  expect(ordinary.x).toBeCloseTo(4 / 60);
   expect(sprint.x).toBeCloseTo(5.6 / 60);
   expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(5.6 / 60);
   expect(walk(0, 0, 0, 0, [], true)).toEqual({ x: 0, y: 0 });

@@ -94,7 +94,7 @@ it("follows accepted corners and clears the queued turn on seat, deck or actor c
   const right = { localX: 0.16, localY: 0 };
   const up = { localX: 0.16, localY: 0.16 };
   advance(shown, right, 0.05, true);
-  advance(shown, up, 0.025, true);
+  advance(shown, up, 0.02, true);
   expect(shown).toEqual(right);
   advance(shown, up, 0.025, true);
   expect(shown.localY).toBeCloseTo(0.08);
@@ -295,3 +295,44 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
     engine.dispose();
   }
 }, 20000);
+
+it.each([30, 59, 120, 144])(
+  "keeps walking through repeated late or batched positions at %i fps and stops on the accepted point",
+  (fps) => {
+    for (const batched of [false, true]) {
+      const advance = createDeckMotion();
+      const shown = { localX: 0, localY: 0 },
+        target = { ...shown };
+      const jitter = [0, 12, 2, 22, 4, 6, 28, 1];
+      let tick = 0,
+        min = Infinity,
+        max = 0;
+      for (let frame = 0; frame < 12 * fps; frame++) {
+        const now = (frame * 1000) / fps;
+        // Either a slightly late scheduler plus delivery jitter, or one
+        // pair of updates delivered together every 1.5 s.
+        while (
+          now >=
+          (batched ? tick * 50 : tick * 51.6 + jitter[tick % jitter.length])
+        ) {
+          if (!batched || tick % 30 !== 10)
+            target.localX = (tick * WALK_SPEED_MPS) / 20;
+          tick++;
+        }
+        const before = shown.localX;
+        advance(shown, target, 1 / fps, true);
+        if (shown.localX > target.localX) throw Error("walked past the server");
+        if (frame >= 2 * fps) {
+          const speed = ((shown.localX - before) * fps) / WALK_SPEED_MPS;
+          min = Math.min(min, speed);
+          max = Math.max(max, speed);
+        }
+      }
+      expect(min).toBeGreaterThan(0.92);
+      expect(max).toBeLessThan(1.08);
+      advance(shown, target, 0.1, true);
+      advance(shown, target, 0.05, true);
+      expect(shown).toEqual(target);
+    }
+  },
+);

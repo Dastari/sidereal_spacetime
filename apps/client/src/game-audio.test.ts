@@ -114,3 +114,38 @@ it("follows individual hatches across row reordering and skips view arrivals", (
   frame(0);
   expect(play.mock.calls.map((c) => c[0])).toEqual(["door-open", "door-close"]);
 });
+it("leaves exterior and cabin ballistics to the render clock without doubling reports", () => {
+  const play = vi.fn();
+  const tick = createWorldSound({
+    ...createGameAudio(),
+    play,
+    update: vi.fn(),
+  });
+  const event = {
+    key: "s/t",
+    shipId: "s",
+    mountId: "t",
+    sequence: 1n,
+    componentId: "point-defense.sm",
+    activatedMicros: BigInt(Date.now()) * 1000n,
+  };
+  const state = {
+    ...deck,
+    selfCharacterId: "c",
+    mountShipId: "s",
+    interior: false,
+    mountAudio: vi.fn(),
+  };
+  tick(state, { cruise: false });
+  tick({ ...state, mountEvents: [event] }, { cruise: false });
+  expect(play).not.toHaveBeenCalled();
+  tick(
+    {
+      ...state,
+      interior: true,
+      mountEvents: [{ ...event, activatedMicros: event.activatedMicros + 1n }],
+    },
+    { cruise: false },
+  );
+  expect(play).not.toHaveBeenCalled();
+});

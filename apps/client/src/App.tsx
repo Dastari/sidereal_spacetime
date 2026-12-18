@@ -1,3 +1,4 @@
+import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
@@ -12,7 +13,13 @@ import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
-import { flightInput, createAutopilot, cruiseSpeed } from "./autopilot";
+import {
+  flightInput,
+  createAutopilot,
+  cruiseSpeed,
+  canNavigate,
+  parseFlightEnvelope,
+} from "./autopilot";
 import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
@@ -763,22 +770,17 @@ export default function App({
           (p) => p.shipId === ship.id,
         )
       : undefined;
-  const availableForwardThrust = useMemo<number | undefined>(() => {
-    if (compiledPhysics?.status !== "ready" || !compiledPhysics.envelopeJson)
-      return undefined;
-    try {
-      const envelope = JSON.parse(compiledPhysics.envelopeJson);
-      if (Number.isFinite(envelope?.forward))
-        return compiledPhysics.massKg * envelope.forward;
-    } catch {
-      /* A rejected definition has no available envelope. */
-    }
-    return undefined;
-  }, [
-    compiledPhysics?.status,
-    compiledPhysics?.envelopeJson,
-    compiledPhysics?.massKg,
-  ]);
+  const envelope = useMemo(
+    () =>
+      compiledPhysics?.status === "ready"
+        ? parseFlightEnvelope(compiledPhysics.envelopeJson)
+        : undefined,
+    [compiledPhysics?.status, compiledPhysics?.envelopeJson],
+  );
+  const availableForwardThrust =
+    compiledPhysics && envelope
+      ? compiledPhysics.massKg * envelope.forward
+      : undefined;
   const displayedOutputs = readyForOutputs();
   function readyForOutputs() {
     const outputs =
@@ -1314,14 +1316,6 @@ export default function App({
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
       ];
-  const brake = useMemo(() => {
-    try {
-      const n = JSON.parse(compiledPhysics?.envelopeJson ?? "{}").reverse;
-      return Number.isFinite(n) ? Number(n) : 0;
-    } catch {
-      return 0;
-    }
-  }, [compiledPhysics?.envelopeJson]);
   const routeScope =
     ship && sharedAdmission && actor
       ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
@@ -1465,6 +1459,36 @@ export default function App({
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
   const uiState: GameUIState = {
+    flightTelemetry:
+      c &&
+      ready &&
+      actor?.connected &&
+      ownsCurrentShip &&
+      ship &&
+      prefabShip &&
+      constructionInstance?.id === ship.id &&
+      !passengerVisit &&
+      !evaBody
+        ? {
+            id: ship.id,
+            read: () =>
+              flightReading(
+                prefabShip,
+                ship,
+                compiledPhysics,
+                envelope,
+                shipPower,
+                [...c.db.ownShipMountSlots.iter()].filter(
+                  (m) => m.shipId === ship.id,
+                ),
+                weaponRows,
+                [...c.db.ownAuthoredFlightActuators.iter()].filter(
+                  (a) => a.shipId === ship.id,
+                ),
+                currentShipDamage ?? [],
+              ),
+          }
+        : undefined,
     factions: standings.length
       ? {
           rows: standings,
@@ -1494,7 +1518,7 @@ export default function App({
                 : undefined,
             active: autopilot.active,
             stage: autopilot.stage,
-            canPilot: !!cruiseRelation && brake > 0,
+            canPilot: !!cruiseRelation && canNavigate(envelope),
           }
         : undefined,
     airlock,
@@ -1760,7 +1784,7 @@ export default function App({
     contacts,
     envelopeMount,
     cruiseRelation,
-    brake,
+    envelope,
     evaShipPose,
     contextObject,
     couch: couch ?? constructionSeat,
@@ -1794,7 +1818,7 @@ export default function App({
     contacts,
     envelopeMount,
     cruiseRelation,
-    brake,
+    envelope,
     evaShipPose,
     contextObject,
     couch: couch ?? constructionSeat,
@@ -3040,6 +3064,7 @@ export default function App({
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+      mountAudio: gameAudio.mountAudio,
       mountEvents:
         ready && c
           ? [...c.db.visibleShipMountTraces.iter()].map((event) => {
@@ -3322,7 +3347,7 @@ export default function App({
         live.current.uiState.tactical?.scope ?? "",
         live.current.cruiseRelation,
         live.current.evaShipPose,
-        live.current.brake,
+        live.current.envelope,
         interrupt,
       );
       if (intent.turn) cruise.cancel();

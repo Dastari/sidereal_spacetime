@@ -1,3 +1,4 @@
+import { drawTraces, drawMetrics } from "./telemetry";
 import { createDiplomacy } from "./factions";
 import {
   drawGroupPicker,
@@ -87,6 +88,7 @@ export const galleryPages = [
   "Routing",
   "Chart",
   "Training",
+  "Telemetry",
   "Factions",
   "Placement",
 ] as const;
@@ -416,6 +418,27 @@ export function createComponentGallery(
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Telemetry") {
+        const rows = Math.min(76, content.h * 0.35);
+        drawMetrics(ui, { ...content, h: rows }, [
+          ["Generation", "104 kW", palette.blue],
+          ["Load", "61 kW", palette.gold],
+        ]);
+        drawTraces(
+          ui,
+          { ...content, y: content.y + rows + 10, h: content.h - rows - 10 },
+          ["Generation", "Load"].map((label, i) => ({
+            label,
+            color: i ? palette.gold : palette.blue,
+            points: Array.from({ length: 61 }, (_, x) => ({
+              x: x - 60,
+              y: i ? 61 + 12 * Math.sin(x * 0.4) : 104 + 4 * Math.cos(x * 0.2),
+            })),
+          })),
+          { start: -60, end: 0, unit: "kW" },
+        );
         return true;
       }
       if (galleryPages[page] === "Chart") {

@@ -12,7 +12,7 @@ function graph() {
   const nodes: NodeStub[] = [];
   const targets = vi.fn();
   function param() {
-    return { value: 1, setTargetAtTime: targets };
+    return { value: 1, setTargetAtTime: vi.fn(targets) };
   }
   class NodeStub {
     numberOfInputs = 1;
@@ -30,7 +30,9 @@ function graph() {
     setPeriodicWave = vi.fn();
     disconnect = vi.fn();
     stop = vi.fn();
-    start() {
+    when = 0;
+    start(when = 0) {
+      this.when = when;
       starts.push(this);
     }
     connect(out: NodeStub) {
@@ -68,7 +70,63 @@ function graph() {
   return { ctx, buses, starts, nodes, targets, sound, voices };
 }
 const all = Object.keys(effects) as SoundCue[];
+const camera = { target: { x: 0, y: 0, z: 0 }, alpha: Math.PI / 2, radius: 50 };
+const path = { x: -8, y: 1, z: 0, dx: 1, dz: 0, length: 32 };
 describe("game soundscape", () => {
+  it("preserves simultaneous guns, spaces late releases and follows a passing round through camera changes", () => {
+    const { sound, voices, ctx } = graph();
+    const emit = sound.mountAudio(0, 0, camera)!;
+    const pooled = { ...path };
+    emit(pooled, 200, 40, true, false);
+    emit({ ...path, x: 8 }, 200, 40, true, false);
+    emit(path, 200, 5, true, false);
+    expect(voices()).toHaveLength(6);
+    const [left, passing, right, , next] = voices();
+    expect(left.when).toBe(right.when);
+    expect(next.when - left.when).toBeCloseTo(0.035);
+    expect(left.buffer).toBe(right.buffer);
+    expect(left.outputs[0].outputs[0].pan.value).toBeLessThan(0);
+    expect(right.outputs[0].outputs[0].pan.value).toBeGreaterThan(0);
+    expect(passing.stop).toHaveBeenCalledWith(left.when + 0.2);
+    pooled.x = -500; // Renderer has returned this path to its pool.
+    ctx.currentTime = 0.12;
+    const passPan = passing.outputs[0].outputs[0].pan;
+    sound.mountAudio(0, 0, camera);
+    expect(passPan.setTargetAtTime.mock.lastCall![0]).toBeGreaterThan(0);
+    sound.mountAudio(0, 0, { ...camera, alpha: -Math.PI / 2 });
+    expect(passPan.setTargetAtTime.mock.lastCall![0]).toBeLessThan(0);
+    sound.mountAudio(200, 0, camera);
+    expect(passPan.setTargetAtTime.mock.lastCall![0]).toBeLessThan(0);
+    const gain = left.outputs[0].gain;
+    expect(gain.setTargetAtTime.mock.lastCall![0]).toBeLessThan(gain.value);
+  });
+
+  it("bounds flight and muzzle voices separately, leaves room for the player and clears scheduled rounds", () => {
+    const { sound, voices } = graph();
+    const emit = sound.mountAudio(0, 0, camera)!;
+    emit(path, 200, 300, true, false);
+    expect(voices()).toHaveLength(0);
+    for (let i = 0; i < 100; i++) emit(path, 200, 0, false, false);
+    expect(voices()).toHaveLength(32);
+    for (let i = 0; i < 100; i++) emit(path, 200, 0, true, false);
+    expect(voices()).toHaveLength(64);
+    sound.play("warning");
+    expect(voices()).toHaveLength(65);
+    sound.clearRounds();
+    for (const v of voices().slice(0, 64))
+      expect(v.disconnect).toHaveBeenCalled();
+    expect(voices()[64].disconnect).not.toHaveBeenCalled();
+  });
+  it("preserves the rotary cadence when an 80 ms frame spans three releases", () => {
+    const { sound, voices, ctx } = graph();
+    sound.mountAudio(0, 0, camera);
+    ctx.currentTime = 0.08;
+    const emit = sound.mountAudio(0, 0, camera)!;
+    for (const age of [75, 40, 5]) emit(path, 200, age, true, false);
+    const [first, , second, , third] = voices();
+    expect(second.when - first.when).toBeCloseTo(0.035, 6);
+    expect(third.when - second.when).toBeCloseTo(0.035, 6);
+  });
   it("renders finite, distinct one-shots with silent endpoints and transient headroom", () => {
     const ctx = { createBuffer: mono } as unknown as BaseAudioContext;
     const distinct = new Set<string>();

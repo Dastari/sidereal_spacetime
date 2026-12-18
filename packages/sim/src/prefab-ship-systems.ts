@@ -37,6 +37,7 @@ import {
   type ShipSizeClass,
 } from "@sidereal/content/ship-components";
 import {
+  installedPropulsion,
   placeMount,
   prefabStats,
   volumeGeometry,
@@ -151,7 +152,34 @@ export function prefabShipSystemsInput(
   damage: readonly PrefabComponentCondition[] = [],
   options?: PrefabShipSystemsOptions,
 ): ShipSystemsInput {
-  const catalog = shipComponentCatalogFor(catalogRevision);
+  const base = shipComponentCatalogFor(catalogRevision);
+  const rating = installedPropulsion(doc);
+  // Use the same installed ratings for the shipyard estimate, power and
+  // fuel metering as for IFCS. Never mutate the shared catalogue snapshot.
+  const catalog = rating
+    ? {
+        ...base,
+        components: base.components.map((part) => {
+          const drive = part.propulsion;
+          const scale = rating.scale(part.id);
+          if (!drive || scale === 1) return part;
+          return {
+            ...part,
+            propulsion: {
+              ...drive,
+              thrustKn: drive.thrustKn * scale,
+              specificImpulseS: Math.round(drive.specificImpulseS * scale),
+              ...(drive.reverseThrustKn !== undefined
+                ? {
+                    reverseThrustKn:
+                      drive.reverseThrustKn * rating.scale(part.id, true),
+                  }
+                : {}),
+            },
+          };
+        }),
+      }
+    : base;
   const specs = prefabComponentCatalogFor(catalogRevision);
   const toShip = prefabToShipMetres(doc);
   const geoms = doc.volumes.map(volumeGeometry);
@@ -483,6 +511,7 @@ export function compilePrefabShipSystems(
     serviceFeedthroughs.length > 0;
   const hashPayload: Record<string, unknown> = {
     adapter: PREFAB_SHIP_SYSTEMS_REVISION,
+    propulsion: installedPropulsion(doc)?.revision,
     catalog: catalogRevision,
     prefab: [doc.id, doc.revision],
     hull: input.hull,

@@ -44,6 +44,8 @@ export interface FlightDefinitionCatalog {
   definitions: readonly FlightPhysicalDefinition[];
 }
 export interface FlightPlacedPart {
+  /** Authored installation rating. Part of the input hash, independent of supply. */
+  thrustScale?: number;
   id: string;
   definitionId: string;
   revision: number;
@@ -323,10 +325,20 @@ export function compileFlightDefinition(
     }
     if (parts.has(p.id)) reject("duplicate-placed-part:" + p.id);
     else parts.set(p.id, p);
-    if (!definitions.has(JSON.stringify([p.definitionId, p.revision])))
+    const definition = definitions.get(
+      JSON.stringify([p.definitionId, p.revision]),
+    );
+    if (!definition)
       reject(
         "missing-physical-definition:" + p.definitionId + "@" + p.revision,
       );
+    else if (
+      p.thrustScale !== undefined &&
+      (definition.kind !== "actuator" ||
+        !nonnegative(p.thrustScale) ||
+        p.thrustScale === 0)
+    )
+      reject("invalid-installed-thrust:" + p.id);
   }
   for (const f of input.fittings) {
     if (
@@ -432,7 +444,7 @@ export function compileFlightDefinition(
           x: mount[0],
           y: mount[1],
           rotation: Math.atan2(-force[0], force[1]),
-          maxThrustN: a.maxThrustN,
+          maxThrustN: a.maxThrustN * (p.thrustScale ?? 1),
           availability:
             f.powered && !f.detached
               ? f.availability *

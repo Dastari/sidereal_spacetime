@@ -130,6 +130,37 @@ export function actuatorWrench(a: Actuator, mass: MassProperties): Wrench {
   };
 }
 
+/** Safe yaw rate toward a signed shortest-angle error. Leave room for the
+ * angular rate loop and any command delay before full counter-torque takes
+ * effect: |error| >= rate * delay + rate² / (2 * opposing acceleration). */
+export function headingCaptureRate(
+  error: number,
+  profile: FlightProfile,
+  envelope?: FlightEnvelope,
+  commandDelayS = 0,
+): number {
+  const braking = Math.min(
+    profile.maxAngularAcceleration,
+    (error >= 0 ? envelope?.angularNegative : envelope?.angularPositive) ??
+      Infinity,
+  );
+  if (braking <= 0 || profile.angularGain <= 0 || error === 0) return 0;
+  const delay = 1 / profile.angularGain + commandDelayS;
+  const remaining = Math.abs(error);
+  const stoppingRate =
+    (2 * remaining) /
+    (delay + Math.sqrt(delay * delay + (2 * remaining) / braking));
+  // Critical damping near the setpoint avoids chasing tiny bearing errors.
+  const gain = Math.min(
+    profile.headingGain,
+    profile.angularGain / (4 + profile.angularGain * commandDelayS),
+  );
+  return (
+    Math.sign(error) *
+    Math.min(profile.maxAngularSpeed, remaining * gain, stoppingRate)
+  );
+}
+
 /** Guidance requests motion; limits are accelerations in the authored body axes. */
 export function desiredWrench(
   state: Motion,
@@ -190,14 +221,7 @@ export function desiredWrench(
     profile.maxAngularAcceleration,
     envelope?.angularNegative ?? Infinity,
   );
-  // Critical damping; the old headingGain could demand an underdamped response.
-  const gain = Math.min(profile.headingGain, profile.angularGain / 4);
-  const capture =
-    Math.sign(error) *
-    Math.min(
-      Math.abs(error) * gain,
-      Math.sqrt(2 * (error >= 0 ? negative : positive) * Math.abs(error)),
-    );
+  const capture = headingCaptureRate(error, profile, envelope);
   // Facing and velocity are separate pilot intents (fly-by-wire): the yaw-rate setpoint is
   // limited only by the flight computer's rate limit, and the torque that realises it is
   // clamped below to what the installed actuators can deliver. No kinematic turn exists:

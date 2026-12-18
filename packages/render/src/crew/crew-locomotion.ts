@@ -8,13 +8,17 @@ type DeckTarget = DeckPoint & {
 };
 
 const TICK_S = 0.05;
+const START_RESERVE_S = 0.02;
 
 /** Consume only accepted on-foot positions. Chasing each new target with exponential
  * damping makes every 20 Hz update a speed spike, including in the follow camera.
- * Play the first step a little slower to leave half a tick for uneven delivery.
+ * Start moving on the first accepted step, keeping a short reserve for jitter.
  * Keep corners in order and stop exactly at the last received position. */
 export function createDeckMotion() {
   const path: (DeckPoint & { remaining: number })[] = [];
+  let age = Infinity,
+    reserve = 0,
+    rate = 1;
   let deck: string | undefined;
   let character: string | undefined;
   return function advance(
@@ -33,6 +37,7 @@ export function createDeckMotion() {
     character = target.selfCharacterId;
     if (!onFoot || relocation) {
       path.length = 0;
+      age = Infinity;
       // Keep the existing EVA, seat and traversal handoff smoothing.
       const amount = relocation ? 1 : -Math.expm1(-18 * dt);
       shown.localX += (localX - shown.localX) * amount;
@@ -49,11 +54,33 @@ export function createDeckMotion() {
         2,
         Math.max(1, Math.round(length / (speed * TICK_S))),
       );
-      const remaining = TICK_S * (ticks + (path.length ? 0 : 0.5));
+      // A late delivery can empty the path even though the actor never
+      // stopped. Replaying the slow first step each time causes a hitch.
+      // Learn a little more slack after a miss, up to 1.5 extra ticks.
+      const starting = age > TICK_S * 4;
+      if (starting) {
+        rate = 1;
+        reserve = 0;
+      } else if (!path.length) {
+        reserve = Math.min(
+          1.5 * TICK_S,
+          Math.max(reserve + START_RESERVE_S, age - TICK_S + START_RESERVE_S),
+        );
+      }
+      const remaining = TICK_S * ticks + (starting ? START_RESERVE_S : 0);
+      age = 0;
       path.push({ localX, localY, remaining });
       if (path.length > 4) path.shift();
+      // Only adjust playback after a miss. A normal stream keeps the
+      // exact gait speed, even if 20 Hz falls between render frames.
+      if (reserve) {
+        const buffered = path.reduce((sum, step) => sum + step.remaining, 0);
+        const error = buffered - TICK_S - reserve;
+        rate += (1 + Math.max(-0.08, Math.min(0.08, error / 0.4)) - rate) * 0.3;
+      }
     }
-    let budget = dt * (path.length > 2 ? 1.25 : 1);
+    age += dt;
+    let budget = dt * (path.length > 3 ? 1.25 : rate);
     while (budget > 0 && path.length) {
       const step = path[0];
       if (step.remaining <= budget + 1e-8) {

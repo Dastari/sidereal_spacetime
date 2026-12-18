@@ -240,7 +240,8 @@ export function createFootPlanting(
 ) {
   const band = options.stanceBand ?? 0.012;
   const maxDrift = options.maxDrift ?? 0.12;
-  const release = options.releaseSeconds ?? 0.08;
+  // Release within 0.256 m at deck walking speed so a swinging leg can reach its target.
+  const release = options.releaseSeconds ?? 0.064;
   const feet: FootState[] = legs.map(() => ({ weight: 0 }));
   let maxSlip = 0;
   let transfer: DeckTransfer | undefined,
