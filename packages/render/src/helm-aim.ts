@@ -30,6 +30,7 @@ export function mountBearing(
 
 export function createHelmAim() {
   const aim = new Map<string, number>();
+  const targets = new Map<string, { x: number; y: number }>();
   const aligned = new Map<string, number>();
   const allowed = new Set<string>();
   let lastScope: string | undefined,
@@ -48,12 +49,20 @@ export function createHelmAim() {
     lastScope = scope;
     lastMounts = mounts;
     aligned.clear();
+    targets.clear();
     allowed.clear();
     if (!mounts?.length) return;
     for (const m of mounts) {
       const key = "mount:" + m.mount;
       const target = ray ? mountBearing(m, ray) : m.boresightRad;
       if (target === undefined) continue;
+      if (ray) {
+        const t = (m.height - ray.origin.y) / ray.direction.y;
+        targets.set(m.mount, {
+          x: ray.origin.x + t * ray.direction.x,
+          y: -ray.origin.z - t * ray.direction.z,
+        });
+      }
       const inside = arcAllows(m, target);
       const limit = (m.arcDeg * Math.PI) / 360;
       const wanted = inside
@@ -74,6 +83,7 @@ export function createHelmAim() {
   }
   return {
     step,
+    cursor: (mount: string) => targets.get(mount),
     track(
       scene: Scene,
       canvas: HTMLCanvasElement,

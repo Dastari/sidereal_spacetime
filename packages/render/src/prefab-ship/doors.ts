@@ -15,6 +15,7 @@
  * All leaves of a ship are thin instances of one box per material slot (a handful of draws).
  * Frame: the view `root` (ship-local game frame: Babylon X = game x, Y up, Z = -game y).
  */
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -358,9 +359,18 @@ function leafParts(
   return parts;
 }
 
+// Thin-instance buffer offsets change whenever another door slides into its
+// wall pocket. Retain the transform of each part by door, independent of those
+// offsets. Only the selected door reads them for its outline and portrait.
+const leafPoses = new WeakMap<Mesh, Map<string, Matrix[]>>();
+export function doorInstancePoses(mesh: Mesh, id: string) {
+  return leafPoses.get(mesh)?.get(id);
+}
+
 /** Leaf pair and animation state of one door. */
 interface DoorState {
   spec: PrefabDoorSpec;
+  poses: Matrix[];
   open: number;
   target: number;
 }
@@ -381,6 +391,7 @@ export function createPrefabDoors(
     )
     .map((spec) => ({
       spec,
+      poses: [],
       open: 0,
       target: 0,
     }));
@@ -422,9 +433,21 @@ export function createPrefabDoors(
       const leafW = leafWidth(spec, height);
       const parts = leafParts(spec, height, referenceStyle);
       const travel = spec.exterior ? leafW * 0.95 : leafW;
+      let poseIndex = 0;
       for (const side of [-1, 1]) {
         const center = side * (leafW / 2 + 0.005 + d.open * travel);
         for (const p of parts) {
+          let pose = d.poses[poseIndex++];
+          if (!pose) {
+            pose = Matrix.Zero();
+            d.poses.push(pose);
+            const source = meshFor(p.slot);
+            const byDoor = leafPoses.get(source) ?? new Map<string, Matrix[]>();
+            leafPoses.set(source, byDoor);
+            const pieces = byDoor.get(spec.id) ?? [];
+            pieces.push(pose);
+            byDoor.set(spec.id, pieces);
+          }
           let u = center + p.u;
           let width = p.w;
           if (!spec.exterior) {
@@ -434,7 +457,12 @@ export function createPrefabDoors(
             const left = Math.max(-leafW, u - p.w / 2);
             const right = Math.min(leafW, u + p.w / 2);
             width = right - left;
-            if (width <= 1e-6) continue;
+            if (width <= 1e-6) {
+              // Collapse fully concealed triangles at the jamb.
+              Matrix.ScalingToRef(0, 0, 0, pose);
+              pose.setTranslationFromFloats(cx, DOOR_FLOOR_M + p.v, cz);
+              continue;
+            }
             u = (left + right) / 2;
           }
           const x = cx + X[0] * u;
@@ -460,6 +488,7 @@ export function createPrefabDoors(
             z,
             1,
           );
+          Matrix.FromArrayToRef(list, list.length - 16, pose);
         }
       }
     }

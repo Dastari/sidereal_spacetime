@@ -6,7 +6,12 @@ import {
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { orbitalSockets } from "./orbital-sockets";
+import {
+  prefabShipObjects,
+  prefabComponentDefinition,
+} from "@sidereal/sim/prefab-deck-objects";
 
 import {
   createCombatBatch,
@@ -25,6 +30,9 @@ export type MountEvent = {
   distanceM?: number;
   hit?: boolean;
   componentId?: string;
+  /** Matched by ship, mount and accepted sequence. Bits 0,1,2 are
+   * lower left, lower right and raised centre respectively. */
+  barrelMask?: number;
 };
 type Target = {
   root: TransformNode;
@@ -49,6 +57,8 @@ type Origin = {
   rest: number;
   tip: number;
   component: string;
+  deck: number;
+  sockets: Vector3[];
   id: string;
 };
 
@@ -58,6 +68,24 @@ const MAX_BURSTS = 48;
 const FLASH_MS = 135;
 const AMBER = 0xff8019;
 const CYAN = 0x22ceff;
+
+// Use the same authored lens centres as Atlas, measured in the local
+// frame before the yaw joint. The roof axis is -Z. Keep rotary PDC
+// streaks on their hub; individual rotating sub-barrels are subpixel.
+function muzzleSockets(id: string, deck: number, y: number, tip: number) {
+  const envelope = prefabComponentDefinition(id)?.mount.envelopeM;
+  if (
+    !envelope ||
+    !/^(autocannon|flak-cannon|laser-cannon|railgun|plasma-turret)\./.test(id)
+  )
+    return [new Vector3(0, y, -tip)];
+  const [min, max] = envelope;
+  return orbitalSockets(
+    "module." + id,
+    new Vector3(min[0], deck + min[2], -max[1]),
+    new Vector3(max[0], deck + max[2], -min[1]),
+  );
+}
 
 function mountOrigins(
   doc: ShipPrefabDocumentV1,
@@ -81,9 +109,12 @@ function mountOrigins(
       Math.abs(Math.cos(rest)) > 0.5
         ? Math.max(obj.max[0] - fore, fore - obj.min[0])
         : Math.max(obj.max[1] - port, port - obj.min[1]);
+    const y = obj.min[2] + (obj.max[2] - obj.min[2]) * 0.62;
     origins.set(obj.sourceId, {
       x: oy - port,
-      y: obj.min[2] + (obj.max[2] - obj.min[2]) * 0.62,
+      y,
+      deck: obj.min[2],
+      sockets: muzzleSockets(obj.componentId, obj.min[2], y, tip),
       z: ox - fore,
       rest,
       tip,
@@ -95,12 +126,20 @@ function mountOrigins(
 }
 
 function pattern(id: string) {
+  if (id === "autocannon.lg") return "heavy";
   if (/missile|torpedo/.test(id)) return "missile";
   if (/laser|beam/.test(id)) return "beam";
   if (/railgun|plasma/.test(id)) return "bolt";
   return "burst";
 }
-type Pulse = { x: number; z: number; dx: number; dz: number; length: number };
+type Pulse = {
+  y: number;
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  length: number;
+};
 type Burst = {
   event: MountEvent;
   origin: Origin;
@@ -110,7 +149,7 @@ type Burst = {
   hit: boolean;
   travel: number;
   release: number;
-  tip: number;
+  sockets: Vector3[];
   launched: number;
   pulses: Pulse[];
   endX: number;
@@ -161,7 +200,7 @@ function flight(
   const { dx, dz, length } = p,
     x = p.x - frame.x,
     z = p.z + frame.y,
-    y = burst.origin.y;
+    y = p.y;
   if (burst.type === "beam") {
     batch.strip(
       Shape.Beam,
@@ -211,6 +250,26 @@ function flight(
     batch.strip(Shape.Missile, bx, y, bz, dx, dz, body, 0.25 * scale, 0xff7244);
     return;
   }
+  if (burst.type === "heavy") {
+    const size = Math.min(
+      length,
+      Math.max(1.05, Math.min(length * 0.11, 4.2 * scale)),
+    );
+    const tail = (length - size) * t;
+    batch.strip(
+      Shape.Shell,
+      x + dx * tail,
+      y,
+      z + dz * tail,
+      dx,
+      dz,
+      size,
+      0.385 * scale,
+      0xff600f,
+      1.95,
+    );
+    return;
+  }
   const bolt = burst.type === "bolt";
   const size = Math.min(
     length,
@@ -254,7 +313,7 @@ function drawBurst(
     s = Math.sin(yaw);
   const x = frame.x + root.position.x + c * origin.x + s * origin.z;
   const z = -frame.y + root.position.z - s * origin.x + c * origin.z;
-  const y = origin.y;
+  const y = b.sockets.length === 1 ? b.sockets[0].y : origin.y;
   // The endpoint stays in space when the camera rebases or the ship
   // turns. New streaks start at the live muzzle; older ones coast.
   const range = Math.hypot(b.endX - x, b.endZ - z);
@@ -268,25 +327,11 @@ function drawBurst(
     : range
       ? Math.atan2(x - b.endX, z - b.endZ)
       : yaw + (event.localHeading ?? origin.rest);
-  const tip = Math.min(range, b.tip);
-  const mx = x - Math.sin(bearing) * tip,
-    mz = z - Math.cos(bearing) * tip;
-  const colour = b.type === "beam" ? CYAN : AMBER;
-  if (reduced) {
-    batch.flash(mx - frame.x, y, mz + frame.y, 0.42 * scale, colour, 0.7);
-    if (hit)
-      batch.flash(
-        b.endX - frame.x,
-        y,
-        b.endZ + frame.y,
-        0.6 * scale,
-        colour,
-        0.8,
-      );
-    return;
-  }
-  const held = b.type === "beam" ? b.travel : b.release + 65;
-  if (elapsed < held) {
+  const colour =
+    b.type === "beam" ? CYAN : b.type === "bolt" ? 0x82baff : AMBER;
+  const heavy = b.type === "heavy";
+  const held = b.type === "beam" ? b.travel : heavy ? 115 : b.release + 65;
+  if (!reduced && elapsed < held) {
     let controls = local;
     if (event.shipId !== own) {
       controls = remotes.get(event.shipId) ?? rig();
@@ -297,25 +342,62 @@ function drawBurst(
       if (!tracking)
         controls.headings.set(origin.id, bearing - yaw - origin.rest);
     }
-    const intensity =
-      b.type === "beam"
-        ? 1 - elapsed / b.travel
-        : 0.42 + 0.58 * (1 - (elapsed % BURST_SPACING_MS) / BURST_SPACING_MS);
-    batch.flash(
-      mx - frame.x,
-      y,
-      mz + frame.y,
-      0.84 * scale,
-      colour,
-      intensity * 1.5,
-    );
   }
-  const count = 1 + Math.floor(Math.min(elapsed, b.release) / BURST_SPACING_MS);
+  const burst = b.type === "burst";
+  const count = burst
+    ? 1 + Math.floor(Math.min(elapsed, b.release) / BURST_SPACING_MS)
+    : b.sockets.length;
+  const sin = Math.sin(bearing),
+    cos = Math.cos(bearing);
   for (let k = 0; k < count; k++) {
-    const age = elapsed - k * BURST_SPACING_MS;
+    const age = burst ? elapsed - k * BURST_SPACING_MS : elapsed;
+    const barrel = b.sockets[k % b.sockets.length];
+    const tip = Math.min(range, -barrel.z);
+    const mx = x - sin * tip + cos * barrel.x;
+    const mz = z - cos * tip - sin * barrel.x;
+    if (reduced) {
+      if (!burst || k === count - 1)
+        batch.flash(
+          mx - frame.x,
+          barrel.y,
+          mz + frame.y,
+          0.42 * scale,
+          colour,
+          0.7,
+        );
+      continue;
+    }
+    const flashTime = burst ? 58 : held;
+    if (age < flashTime) {
+      const energy = 1 - age / flashTime;
+      // Keep separated optics legible at tactical zoom.
+      const flashScale = b.sockets.length > 1 ? Math.min(1.6, scale) : scale;
+      batch.flash(
+        mx - frame.x,
+        barrel.y,
+        mz + frame.y,
+        (heavy ? 1.22 : 0.84) * flashScale,
+        colour,
+        energy * (heavy ? 2.05 : 1.5),
+      );
+      if (heavy)
+        batch.strip(
+          Shape.Trail,
+          mx - frame.x,
+          barrel.y,
+          mz + frame.y,
+          -sin,
+          -cos,
+          Math.min(2.5 * flashScale * energy, Math.max(0, range - tip)),
+          0.55 * flashScale,
+          AMBER,
+          energy * 1.6,
+        );
+    }
     if (k >= b.launched || b.type === "beam") {
-      const p = (b.pulses[k] ??= { x: 0, z: 0, dx: 0, dz: 0, length: 0 });
+      const p = (b.pulses[k] ??= { x: 0, y: 0, z: 0, dx: 0, dz: 0, length: 0 });
       p.x = mx;
+      p.y = barrel.y;
       p.z = mz;
       p.length = Math.hypot(b.endX - mx, b.endZ - mz);
       p.dx = p.length ? (b.endX - mx) / p.length : 0;
@@ -323,7 +405,26 @@ function drawBurst(
       b.launched = k + 1;
     }
     if (age < b.travel)
-      flight(batch, b, b.pulses[k], frame, age / b.travel, scale);
+      flight(
+        batch,
+        b,
+        b.pulses[k],
+        frame,
+        age / b.travel,
+        heavy && b.sockets.length > 1 ? Math.min(2, scale) : scale,
+      );
+  }
+  if (reduced) {
+    if (hit)
+      batch.flash(
+        b.endX - frame.x,
+        y,
+        b.endZ + frame.y,
+        0.6 * scale,
+        colour,
+        0.8,
+      );
+    return;
   }
   if (hit) {
     const since = elapsed - (b.type === "beam" ? 0 : b.travel);
@@ -339,7 +440,7 @@ function drawBurst(
         b.endX - frame.x,
         y,
         b.endZ + frame.y,
-        (b.type === "missile" ? 2.4 : 1.05) * scale,
+        (b.type === "missile" ? 2.4 : heavy ? 1.85 : 1.05) * scale,
         colour,
         t,
       );
@@ -435,7 +536,8 @@ export function createMountEffects(scene: Scene) {
           yaw = root.rotation.y,
           c = Math.cos(yaw),
           s = Math.sin(yaw);
-        const type = pattern(event.componentId ?? origin.component);
+        const component = event.componentId ?? origin.component;
+        const type = pattern(component);
         const b = idle.pop() ?? ({ pulses: [] as Pulse[] } as Burst);
         b.event = event;
         b.origin = origin;
@@ -451,8 +553,21 @@ export function createMountEffects(scene: Scene) {
             ? 220
             : type === "missile"
               ? Math.min(2150, 360 + range * 4)
-              : Math.min(1600, 125 + range * 1.45);
-        b.tip = Math.min(origin.tip, range);
+              : type === "heavy"
+                ? Math.min(1800, 205 + range * 3.2)
+                : Math.min(1600, 125 + range * 1.45);
+        const sockets =
+          component === origin.component
+            ? origin.sockets
+            : muzzleSockets(component, origin.deck, origin.y, origin.tip);
+        if (type === "heavy") {
+          // Older or not-yet-joined traces get a single rotating barrel,
+          // never an invented broadside.
+          const mask =
+            (event.barrelMask ?? 0) & 7 ||
+            1 << Number((event.sequence > 0n ? event.sequence - 1n : 0n) % 3n);
+          b.sockets = sockets.filter((_, i) => mask & (1 << i));
+        } else b.sockets = sockets;
         b.endX =
           frame.x +
           root.position.x +

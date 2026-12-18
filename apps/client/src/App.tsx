@@ -1,9 +1,12 @@
 import {
-  batteries,
-  helmLayout,
-  helmTrigger,
-  type Battery,
-} from "./helm-mounts";
+  controls,
+  assignment as assignedGroup,
+  validGroup,
+  readBindings,
+  weaponReadings,
+} from "./fire-control";
+import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import { flightInput, createAutopilot, cruiseSpeed } from "./autopilot";
 import { openExploration } from "./exploration";
@@ -233,7 +236,9 @@ export default function App({
   const furnishingCancel = useRef<(() => void) | undefined>(undefined);
   const [localStanceActive, setLocalStanceActive] = useState(false);
   const [combatEnabled, setCombatEnabled] = useState(false);
-  const [weaponGroup, setWeaponGroup] = useState<Battery>("guns");
+  const [weaponGroup, setWeaponGroup] = useState(1);
+  const [bindingChange, invalidateBindings] = useState(0);
+  const [variant, setVariant] = useState<MissileVariant>("standard");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [cruise] = useState(createCruiseControl);
@@ -1024,6 +1029,10 @@ export default function App({
           (d) => d.shipId === ship.id,
         )
       : undefined;
+  const weaponRows =
+    c && ship && ready && ownsCurrentShip
+      ? [...c.db.ownShipWeapons.iter()].filter((row) => row.shipId === ship.id)
+      : [];
   const prefabBaseDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabObjectDetails(
         selectedObject,
@@ -1040,6 +1049,7 @@ export default function App({
           ...(ownsCurrentShip && c && ship
             ? {
                 shipId: ship.id,
+                weaponRows,
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
                 ].filter((f) => f.shipId === ship.id),
@@ -1282,18 +1292,36 @@ export default function App({
       ? [actor.id, ship.id, sharedAdmission.systemId].join(":")
       : undefined;
   const layout = useMemo(
-    () => (seated ? helmLayout(prefabShip) : undefined),
-    [prefabShip, seated],
+    () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
+    [prefabShip, ownsCurrentShip],
   );
   const helmMounts =
     layout?.(
       c && ship && ready
         ? [...c.db.ownShipMountSlots.iter()].filter((m) => m.shipId === ship.id)
         : [],
-    ) ?? [];
-  const weapons = batteries(
+    )?.map((m) => {
+      const telemetry = weaponRows.find((r) => r.mountId === m.mount);
+      return telemetry?.cooldownMs
+        ? { ...m, cadenceMs: telemetry.cooldownMs + 20 }
+        : m;
+    }) ?? [];
+  const bindingsKey =
+    ship && actor && ownsCurrentShip
+      ? "sidereal.fire-groups.v1:" + actor.id + ":" + ship.id
+      : "";
+  const bindings = useMemo(
+    () => readBindings(bindingsKey),
+    [bindingsKey, bindingChange],
+  );
+  const inspected = helmMounts.find(
+    (m) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
+  );
+  const weapons = controls(
     helmMounts,
+    bindings,
     weaponGroup,
+    inspected?.mount,
     currentShipDamage ?? [],
     cruise.active || autopilot.active
       ? "Leave cruise and autopilot"
@@ -1301,6 +1329,87 @@ export default function App({
         ? "Core offline"
         : undefined,
   );
+  if (inspected && prefabDetails && bindingsKey) {
+    const row = weaponRows.find((r) => r.mountId === inspected.mount);
+    if (
+      row?.barrelCount === 3 &&
+      (row.mode === "rotating" || row.mode === "salvo")
+    ) {
+      prefabDetails.name = "Triple autocannon LG";
+      prefabDetails.barrelMode = row.mode;
+      prefabDetails.canChangeMode = seated;
+    }
+    prefabDetails.fireGroup = assignedGroup(inspected, bindings);
+    const power = prefabDetails.stats.find((r) => r.label === "Power draw");
+    const exclude = [
+      "Range",
+      "Rate",
+      "Power draw",
+      ...(row ? ["Heat", "Damage"] : []),
+    ];
+    prefabDetails.stats = [
+      ...(power
+        ? [
+            {
+              ...power,
+              label: row
+                ? row.powered
+                  ? "Power · on"
+                  : row.energyPerShotJ
+                    ? "Grid demand"
+                    : "Power · off"
+                : "Power",
+            },
+          ]
+        : []),
+      ...weaponReadings(inspected, row, variant),
+      ...prefabDetails.stats.filter((r) => !exclude.includes(r.label)),
+    ];
+    prefabDetails.status =
+      (currentShipDamage?.some(
+        (d) => d.objectId === "mount:" + inspected.mount && d.hp <= 0,
+      )
+        ? "Destroyed"
+        : row
+          ? row.heatJ + row.heatPerShotJ > row.heatCapacityJ
+            ? "Cooling"
+            : row.powered
+              ? "Online"
+              : row.energyPerShotJ
+                ? "Awaiting charge"
+                : "Unpowered"
+          : "Installed") +
+      " · " +
+      (inspected.group === "missiles" ? "Launcher" : "Guns");
+  }
+  const launcher = weapons.active.enabled.find((m) => m.group === "missiles");
+  const lock =
+    launcher && ship && c && ready
+      ? [...c.db.ownMissileLock.iter()].find(
+          (row) => row.shipId === ship.id && row.variant === variant,
+        )
+      : undefined;
+  const contacts =
+    launcher && variant !== "standard" && ship && c && ready
+      ? [...c.db.visibleShipMotion.iter()]
+          .filter(
+            (row) =>
+              row.shipId !== ship.id &&
+              row.systemId === sharedAdmission?.systemId,
+          )
+          .map((row) => ({
+            shipId: row.shipId,
+            x: row.x,
+            y: row.y,
+            name:
+              c.db.visibleShipDescriptions.shipId.find(row.shipId)
+                ?.displayName ?? "Contact",
+          }))
+      : [];
+  const envelopeMount =
+    inspected && weapons.active.enabled.includes(inspected)
+      ? inspected
+      : (launcher ?? weapons.active.enabled.find((m) => m.arcDeg < 360));
   const magazine =
     seated && ready && c && ship && helmMounts.length
       ? [...c.db.ownShipRearm.iter()].find((row) => row.shipId === ship.id)
@@ -1413,6 +1522,27 @@ export default function App({
     shipHud: actor?.shipId
       ? {
           weapons: seated && ready && prefabShip ? weapons : undefined,
+          fire:
+            seated && ready && prefabShip && helmMounts.length
+              ? {
+                  groups: weapons.groups,
+                  number: weapons.number,
+                  active: {
+                    count: weapons.active.count,
+                    blocked: weapons.active.blocked,
+                  },
+                  missile: launcher
+                    ? {
+                        variant,
+                        target: lock?.targetShipId,
+                        ready: lock?.ready,
+                        name: contacts.find(
+                          (t) => t.shipId === lock?.targetShipId,
+                        )?.name,
+                      }
+                    : undefined,
+                }
+              : undefined,
           rearm:
             magazine && left !== undefined && left >= 0
               ? {
@@ -1544,6 +1674,14 @@ export default function App({
     pending,
     uiState,
     weapons,
+    helmMounts,
+    weaponRows,
+    bindingsKey,
+    bindings,
+    variant,
+    lock,
+    contacts,
+    envelopeMount,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1568,6 +1706,14 @@ export default function App({
     pending,
     uiState,
     weapons,
+    helmMounts,
+    weaponRows,
+    bindingsKey,
+    bindings,
+    variant,
+    lock,
+    contacts,
+    envelopeMount,
     cruiseRelation,
     brake,
     evaShipPose,
@@ -1996,9 +2142,60 @@ export default function App({
                   },
                   interact,
                   combat: () => setCombatEnabled((v) => !v),
+                  readOverlay: () => {
+                    const { envelopeMount, variant, contacts } = live.current;
+                    if (envelopeMount)
+                      return view.current?.fireOverlay(
+                        envelopeMount,
+                        envelopeMount.group === "missiles"
+                          ? variant
+                          : "standard",
+                        contacts,
+                      );
+                  },
+                  selectGroup: (n) => {
+                    trigger.cancel();
+                    if (validGroup(n)) setWeaponGroup(n);
+                  },
+                  payload: (mode) => {
+                    trigger.cancel();
+                    const { ship, lock } = live.current,
+                      conn = connection.current;
+                    if (ship && lock && conn?.isActive && lock.variant !== mode)
+                      void perform(() =>
+                        conn.reducers.setMissileLock({
+                          shipId: ship.id,
+                          targetShipId: "",
+                          variant: lock.variant,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    setVariant(mode);
+                  },
+                  lock: (id) => {
+                    trigger.cancel();
+                    const { ship, variant, uiState } = live.current,
+                      conn = connection.current;
+                    if (
+                      !ship ||
+                      !conn?.isActive ||
+                      !uiState.seated ||
+                      uiState.interior ||
+                      variant === "standard"
+                    )
+                      return;
+                    void perform(() =>
+                      conn.reducers.setMissileLock({
+                        shipId: ship.id,
+                        targetShipId: id,
+                        variant,
+                        operationId: createOperationId(),
+                      }),
+                    );
+                  },
                   readHelmAim: () => {
                     const { ship, weapons } = live.current;
-                    const group = weapons[weapons.selected];
+                    const group = weapons.active;
                     if (!ship || group.blocked || !group.count || !view.current)
                       return;
                     let turning = false;
@@ -2012,11 +2209,7 @@ export default function App({
                     }
                     return turning ? "Tracking" : "Out of arc";
                   },
-                  selectShipWeapon: (group) => {
-                    trigger.cancel();
-                    if (live.current.weapons[group].count)
-                      setWeaponGroup(group);
-                  },
+
                   rearmShip: (intent) => {
                     trigger.cancel();
                     const conn = connection.current;
@@ -2076,6 +2269,56 @@ export default function App({
                   },
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
+                    preview: (id, invalidate) =>
+                      view.current?.objectPreview(id, invalidate),
+                    fireMode: (placement, mode) => {
+                      const { ship, uiState } = live.current,
+                        conn = connection.current;
+                      if (
+                        !ship ||
+                        !conn?.isActive ||
+                        !uiState.seated ||
+                        uiState.objectDetails?.placementId !== placement ||
+                        !uiState.objectDetails.canChangeMode
+                      )
+                        return;
+                      trigger.cancel();
+                      void perform(() =>
+                        conn.reducers.setShipFireMode({
+                          shipId: ship.id,
+                          mountId: placement.slice(
+                            (PREFAB_OBJECT_PREFIX + "mount:").length,
+                          ),
+                          mode,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    },
+                    assignGroup: (placement, n) => {
+                      const { bindingsKey, bindings, uiState } = live.current;
+                      if (
+                        !bindingsKey ||
+                        !validGroup(n) ||
+                        uiState.objectDetails?.placementId !== placement ||
+                        !uiState.objectDetails.fireGroup
+                      )
+                        return;
+                      trigger.cancel();
+                      const mount = placement.slice(
+                        (PREFAB_OBJECT_PREFIX + "mount:").length,
+                      );
+                      try {
+                        localStorage.setItem(
+                          bindingsKey,
+                          JSON.stringify({ ...bindings, [mount]: n }),
+                        );
+                      } catch {
+                        setError("Unable to save fire groups in this browser.");
+                        return;
+                      }
+                      invalidateBindings((v) => v + 1);
+                      setWeaponGroup(n);
+                    },
                     inspect: () => setObjectMenuAt(undefined),
                     action: (action) => {
                       setObjectMenuAt(undefined);
@@ -2322,6 +2565,14 @@ export default function App({
               !!servicePanelOpen.current,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
+              const { helmMounts, bindings, uiState } = live.current;
+              const selected = helmMounts.find(
+                (m) => id === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
+              );
+              if (selected && uiState.seated && !menu) {
+                trigger.cancel();
+                setWeaponGroup(assignedGroup(selected, bindings));
+              }
               setObjectMenuAt(menu);
               if (menu) {
                 setSelectedObject(id);
@@ -2620,21 +2871,26 @@ export default function App({
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
       pilotMounts:
-        seated && !weapons[weapons.selected].blocked
-          ? weapons[weapons.selected].enabled
-          : undefined,
+        seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
       mountEvents:
         ready && c
-          ? [...c.db.visibleShipMountTraces.iter()].map((event) =>
-              event.shipId === ship?.id
+          ? [...c.db.visibleShipMountTraces.iter()].map((event) => {
+              const row = c.db.visibleShipBarrels.key.find(event.key);
+              if (row && row.sequence === event.sequence)
+                return {
+                  ...event,
+                  componentId: row.component,
+                  barrelMask: row.barrelMask,
+                };
+              return event.shipId === ship?.id
                 ? {
                     ...event,
                     componentId: helmMounts.find(
                       (m) => m.mount === event.mountId,
                     )?.component,
                   }
-                : event,
-            )
+                : event;
+            })
           : [],
       flightActuators:
         ready && c && ship && authoredFlight.admitted
@@ -2778,6 +3034,8 @@ export default function App({
     sharedEntry.state.message,
     sharedEntry.state.reviewRequired,
     weaponGroup,
+    bindingChange,
+    variant,
   ]);
   useEffect(() => {
     const keys = new Set<string>();
@@ -2941,24 +3199,61 @@ export default function App({
         trigger.cancel();
         return;
       }
-      const group = weapons[weapons.selected];
+      const group = weapons.active;
       if (group.blocked || cruise.active || autopilot.active) {
         trigger.cancel();
         setError(group.blocked ?? "Leave cruise and autopilot before firing.");
+        return;
+      }
+      const { variant, lock } = live.current;
+      const guided =
+        variant !== "standard" &&
+        group.enabled.some((m) => m.group === "missiles");
+      if (
+        guided &&
+        !lock?.ready &&
+        !group.enabled.some((m) => m.group === "guns")
+      ) {
+        if (!lock) {
+          trigger.cancel();
+          setError("Aim at a ship and press L to lock, or select Standard.");
+        }
         return;
       }
       trigger.offer(
         ship.id,
         performance.now(),
         group.enabled,
-        (id) => view.current?.helmBearing(ship.id, id),
+        (id) => {
+          const row = live.current.weaponRows.find((w) => w.mountId === id);
+          if (
+            row &&
+            (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
+              (row.energyPerShotJ && !row.powered))
+          )
+            return;
+          return guided &&
+            group.enabled.some((m) => m.mount === id && m.group === "missiles")
+            ? lock?.ready
+              ? 0
+              : undefined
+            : view.current?.helmBearing(ship.id, id);
+        },
         (m, localHeading) =>
-          conn.reducers.fireShipMountAt({
-            shipId: ship.id,
-            mountId: m.mount,
-            localHeading,
-            operationId: createOperationId(),
-          }),
+          guided && m.group === "missiles" && lock?.ready
+            ? conn.reducers.fireLockedMissile({
+                shipId: ship.id,
+                mountId: m.mount,
+                targetShipId: lock.targetShipId,
+                variant,
+                operationId: createOperationId(),
+              })
+            : conn.reducers.fireShipMountAt({
+                shipId: ship.id,
+                mountId: m.mount,
+                localHeading,
+                operationId: createOperationId(),
+              }),
         (err) => {
           if (connection.current === conn && live.current.ship?.id === ship.id)
             setError(String(err));
@@ -2977,7 +3272,8 @@ export default function App({
         !event.isPrimary ||
         !seated ||
         interior ||
-        !live.current.weapons[live.current.weapons.selected].count ||
+        !live.current.weapons.active.count ||
+        view.current?.shipObjectAt(event) ||
         gui.current?.pointerBlocked()
       )
         return;

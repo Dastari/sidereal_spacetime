@@ -54,11 +54,18 @@ export function fleetBytes(sha256: string, size: number) {
   return pending;
 }
 
+export const fleetRoof = new Map(
+  pins.pieces
+    .filter((p) => p.id.startsWith("dorsal.") && p.id !== "dorsal.sump")
+    .map((p) => [p.id, p]),
+);
+
 export async function fleetComponents(
   dressed: Pick<DressedShip, "components" | "objects">,
   exteriorOnly = false,
   canopy = false,
   portals: ReadonlySet<string> = new Set(),
+  roof?: ReadonlySet<string>,
 ): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
   const ids = new Set<string>();
   for (const { component, placement } of dressed.components) {
@@ -85,18 +92,24 @@ export async function fleetComponents(
   const frames = exteriorOnly
     ? []
     : pins.pieces.filter((p) => portals.has(p.id));
-  if (!ids.size && !glazing.length && !frames.length) return;
+  const panels = roof
+    ? [...fleetRoof.values()].filter((p) => roof.has(p.id))
+    : [];
+  if (!ids.size && !glazing.length && !frames.length && !panels.length) return;
   const [maps, entries] = await Promise.all([
     fleetBytes(pins.surfaceSha256, 512 * 512 * 12),
     Promise.all(
-      [...Array.from(ids, (id) => models.get(id)!), ...glazing, ...frames].map(
-        async (pin) => {
-          return [
-            pin.id,
-            { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },
-          ] as const;
-        },
-      ),
+      [
+        ...Array.from(ids, (id) => models.get(id)!),
+        ...glazing,
+        ...frames,
+        ...panels,
+      ].map(async (pin) => {
+        return [
+          pin.id,
+          { ...pin, bytes: await fleetBytes(pin.sha256, pin.bytes) },
+        ] as const;
+      }),
     ),
   ]);
   return { maps, pieces: new Map(entries) };

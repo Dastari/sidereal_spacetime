@@ -14,6 +14,14 @@ import {
 import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
   activateShipMount,
+  ownShipWeapons,
+  setShipFireMode,
+  visibleShipBarrels,
+  readShipArmament,
+  fireLockedMissile,
+  setMissileLock,
+  ownMissileLock,
+  stepMissileLocks,
   fireShipMountAt,
   setShipDefense,
   stepShipDefense,
@@ -32,6 +40,11 @@ vi.mock("spacetimedb/server", () => {
   };
 });
 // Pilot authority and spatial admission have their own integration suites.
+vi.mock("./game-ship-access-authority", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./game-ship-access-authority")>()),
+  ownGameShipAccess: (ctx: any) =>
+    ctx.sender === "owner" ? [{ shipId: "wren", characterId: "pilot" }] : [],
+}));
 vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
@@ -119,6 +132,9 @@ function fixture(
     connectionId: { toHexString: () => "socket" },
     db: {
       shipDefense: rows("shipId"),
+      shipMissileLock: rows("shipId"),
+      shipWeaponCycle: rows("key"),
+      shipWeaponCharge: rows("key"),
       shipReserve: rows("key"),
       shipAmmoTest: rows("shipId"),
       shipAmmoSpent: rows("key"),
@@ -366,10 +382,10 @@ test("a disabled scanner cannot arm defense or spend the shared reserve", () => 
   expect(ctx.db.shipReserve.values.size).toBe(0);
 });
 
-test("manual bearings respect both ring stops and fixed cones before disarming automation", () => {
+test("manual turret bearings cross the stern while fixed cones still constrain manual fire", () => {
   const { ctx, events, advance } = fixture();
   setShipDefense(ctx, { shipId, enabled: true });
-  for (const localHeading of [NaN, Infinity, -Infinity, Math.PI, -Math.PI]) {
+  for (const localHeading of [NaN, Infinity, -Infinity]) {
     expect(() => fireShipMountAt(ctx, { ...cmd, localHeading })).toThrow(
       /heading|arc/,
     );
@@ -396,12 +412,8 @@ test("manual bearings respect both ring stops and fixed cones before disarming a
   advance();
   activateShipMount(ctx, cmd);
   expect(ownShipDefense(ctx)[0].enabled).toBe(true);
-  expect(() =>
-    fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: 0 }),
-  ).toThrow(/traversing/);
   expect(events.get("wren/turret").sequence).toBe(1n);
-  advance(1_100_000n);
-  fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: 0 });
+  fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: Math.PI });
   expect(events.get("wren/turret").sequence).toBe(2n);
   fireShipMountAt(ctx, { ...cmd, mountId: "guns-a", localHeading: -0.2 });
   expect(
@@ -709,3 +721,298 @@ vi.mock("./ship-manifest", () => ({
   consumeShipStores: (ctx: any, _id: string, item: string, n: number) =>
     ctx.db.stores.set(item, ctx.db.stores.get(item) - n),
 }));
+
+test("Marauder rotating guns debit different calibres and reload from the same magazine without crossing feeds", () => {
+  const { ctx, db, reload } = serviceFixture();
+  const read = (id: string) =>
+    ownShipWeapons(ctx).find((row) => row.mountId === id);
+  expect(read("guns")).toMatchObject({
+    component: "autocannon.lg",
+    powered: true,
+    ammoLeft: 5000,
+    ammoCapacity: 5000,
+  });
+  expect(read("flak")).toMatchObject({
+    powered: true,
+    ammoLeft: 1666,
+    ammoCapacity: 1666,
+  });
+  expect(read("missiles")).toMatchObject({ powered: true, ammoLeft: 16 });
+  fireShipMountAt(ctx, { ...cmd, mountId: "guns", localHeading: Math.PI });
+  fireShipMountAt(ctx, { ...cmd, mountId: "flak", localHeading: -Math.PI });
+  expect(read("guns")).toMatchObject({
+    ammoLeft: 4996,
+    lastFiredMicros: 1000000n,
+  });
+  expect(ownShipRearm(ctx)[0]).toMatchObject({ gunPrice: 6, missilesLeft: 2 });
+  db.stores.set("ship-ammo-flak-40mm", 1);
+  rearmShip(ctx, { ...reload, bank: "guns" });
+  expect(ownShipRearm(ctx)[0].gunPrice).toBe(2);
+  expect(read("guns")?.ammoLeft).toBe(4999);
+  db.stores.set("ship-ammo-ac-30mm", 1);
+  rearmShip(ctx, { ...reload, bank: "guns", operationId: "ac" });
+  expect(ownShipRearm(ctx)[0].gunPrice).toBe(0);
+  expect(read("guns")?.ammoLeft).toBe(5000);
+  expect(ownShipWeapons({ ...ctx, sender: "guest" })).toEqual([]);
+});
+
+test("power updates reuse stock armament but a changed socket takes precedence", () => {
+  const { ctx } = fixture();
+  const stock = readShipArmament(ctx, shipId);
+  expect(readShipArmament(ctx, shipId)).toBe(stock);
+  ctx.db.shipMountSlot.by_ship.filter = () => [
+    { mountId: "turret", socketedItemId: "", componentDefinitionId: "" },
+  ];
+  expect(readShipArmament(ctx, shipId)?.installed("turret")).toBeUndefined();
+  ctx.db.shipMountSlot.by_ship.filter = () => [];
+  expect(readShipArmament(ctx, shipId)).toBe(stock);
+  expect(stock?.installed("turret")).toBeDefined();
+});
+
+const designation = {
+  shipId,
+  targetShipId: "target",
+  variant: "seeker",
+  operationId: "lock",
+};
+const guided = { ...designation, mountId: "missiles", operationId: "launch" };
+function lockFixture() {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  const target = { ...source, shipId: "target", x: -7, y: 110 };
+  f.ctx.db.contacts = [source, target];
+  return { ...f, source, target };
+}
+test("seeker acquires over server time, follows target motion, and honours replay, cooldown and privacy", () => {
+  const { ctx, target, advance, events } = lockFixture();
+  setMissileLock(ctx, designation);
+  expect(ownMissileLock(ctx)[0]).toMatchObject({
+    targetShipId: target.shipId,
+    ready: false,
+    readyMicros: 1800000n,
+  });
+  expect(ownMissileLock({ ...ctx, sender: "other" })).toEqual([]);
+  expect(() => fireLockedMissile(ctx, guided)).toThrow(/lock/);
+  advance(600000n);
+  stepMissileLocks(ctx);
+  setMissileLock(ctx, designation);
+  setMissileLock(ctx, { ...designation, operationId: "lock-again" });
+  expect(ownMissileLock(ctx)[0].ready).toBe(false);
+  advance(200000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(true);
+  target.x += 17;
+  expect(() =>
+    fireLockedMissile(ctx, { ...guided, variant: "breaker" }),
+  ).toThrow(/lock/);
+  expect(() => fireLockedMissile(ctx, { ...guided, mountId: "guns" })).toThrow(
+    /unavailable/,
+  );
+  fireLockedMissile(ctx, guided);
+  fireLockedMissile(ctx, guided);
+  expect(() =>
+    fireLockedMissile(ctx, { ...guided, operationId: "again" }),
+  ).toThrow(/cooling/);
+  expect(events.size).toBe(1);
+  expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
+    hit: true,
+    sequence: 1n,
+  });
+  expect(visibleShipMountTraces(ctx)[0].localHeading).toBeLessThan(-0.1);
+  expect(ownShipDefense(ctx)[0]).toMatchObject({ shotsLeft: 1 });
+  expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
+  advance(12000000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(true);
+  advance(48000000n);
+  expect(() =>
+    fireLockedMissile(ctx, { ...guided, operationId: "late" }),
+  ).toThrow(/lock/);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)).toEqual([]);
+});
+test("locked launch remains scoped to live scanner, line of sight, cone, target and pilot", () => {
+  for (const kind of [
+    "obstacle",
+    "cone",
+    "distant",
+    "system",
+    "lease",
+    "sensor",
+    "pilot",
+  ]) {
+    const { ctx, source, target, power, advance } = lockFixture();
+    setMissileLock(ctx, designation);
+    advance(800000n);
+    stepMissileLocks(ctx);
+    if (kind === "obstacle")
+      ctx.db.contacts.push({ ...source, shipId: "friend", x: -6, y: 60 });
+    if (kind === "cone") target.x = 40;
+    if (kind === "distant") target.y = 450;
+    if (kind === "system") target.systemId = "elsewhere";
+    if (kind === "lease") {
+      ctx.db.inputControl.characterId.find = () => ({ connectionId: "new" });
+    }
+    if (kind === "sensor")
+      power.supplyJson = JSON.stringify({
+        ...JSON.parse(power.supplyJson),
+        "mount:sensor": 0,
+      });
+    if (kind === "pilot") ctx.pilot = "revoked";
+    expect(() => fireLockedMissile(ctx, guided), kind).toThrow();
+    expect(ctx.db.shipReserve.values.size).toBe(0);
+    advance();
+    stepMissileLocks(ctx);
+    expect(ownMissileLock(ctx), kind).toEqual([]);
+  }
+});
+test("breaker needs a closer contact and longer acquisition, cancellations prevent stale launch", () => {
+  const { ctx, target, advance } = lockFixture();
+  target.y = 310;
+  const breaker = { ...designation, variant: "breaker" };
+  expect(() => setMissileLock(ctx, breaker)).toThrow(/unavailable/);
+  expect(() => setMissileLock(ctx, { ...breaker, variant: "spoof" })).toThrow(
+    /unavailable/,
+  );
+  target.y = 130;
+  setMissileLock(ctx, breaker);
+  advance(1200000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(false);
+  advance(600000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(true);
+  setMissileLock(ctx, {
+    ...designation,
+    targetShipId: "",
+    operationId: "cancel",
+  });
+  setMissileLock(ctx, breaker);
+  expect(ownMissileLock(ctx)).toEqual([]);
+  expect(() =>
+    fireLockedMissile(ctx, { ...guided, variant: "breaker" }),
+  ).toThrow(/lock/);
+});
+
+test("triple heavy gun rotates through all three sockets and shares cooldown with full salvo", () => {
+  const { ctx, advance, events } = fixture(prefabById("rj.m.marauder")!);
+  const guns = { ...cmd, mountId: "guns", localHeading: Math.PI };
+  const read = () => ownShipWeapons(ctx).find((w) => w.mountId === "guns")!;
+  expect(read()).toMatchObject({
+    mode: "rotating",
+    barrelCount: 3,
+    cooldownMs: 750,
+    damagePerShot: 240,
+    roundsPerShot: 1,
+  });
+  for (let i = 0; i < 3; i++) {
+    fireShipMountAt(ctx, { ...guns, operationId: "gun-" + i });
+    expect(visibleShipBarrels(ctx)[0]).toMatchObject({
+      component: "autocannon.lg",
+      barrelMask: 1 << i,
+      sequence: BigInt(i + 1),
+    });
+    advance(750000n);
+  }
+  const mode = { ...guns, mode: "salvo", operationId: "salvo" };
+  setShipFireMode(ctx, mode);
+  expect(read()).toMatchObject({
+    mode: "salvo",
+    cooldownMs: 2250,
+    damagePerShot: 720,
+    roundsPerShot: 3,
+  });
+  const fire = { ...guns, operationId: "full" };
+  fireShipMountAt(ctx, fire);
+  fireShipMountAt(ctx, fire);
+  expect(visibleShipBarrels(ctx)[0]).toMatchObject({
+    barrelMask: 7,
+    sequence: 4n,
+  });
+  expect(read().ammoLeft).toBe(4994);
+  const heat = read().heatJ;
+  expect(heat).toBeGreaterThan(81000);
+  setShipFireMode(ctx, { ...mode, mode: "rotating", operationId: "rotate" });
+  setShipFireMode(ctx, mode);
+  expect(read().mode).toBe("rotating");
+  advance(2249999n);
+  expect(() => fireShipMountAt(ctx, guns)).toThrow(/cooling/);
+  expect(events.get("wren/guns").sequence).toBe(4n);
+  expect(read().heatJ).toBeLessThan(heat);
+  advance(1n);
+  fireShipMountAt(ctx, guns);
+  expect(visibleShipBarrels(ctx)[0].barrelMask).toBe(1);
+  expect(visibleShipBarrels({ ...ctx, sender: "unknown" })).toEqual([]);
+  expect(() => setShipFireMode(ctx, { ...guns, mode: "bad" })).toThrow(/mode/);
+  expect(() => setShipFireMode(ctx, { ...mode, mountId: "flak" })).toThrow(
+    /triple/,
+  );
+  ctx.pilot = "revoked";
+  expect(() => setShipFireMode(ctx, { ...mode, operationId: "other" })).toThrow(
+    /pilot/,
+  );
+});
+test("sustained heavy salvo overheats before the next volley without spending rounds", () => {
+  const { ctx, advance } = fixture(prefabById("rj.m.marauder")!);
+  const guns = { ...cmd, mountId: "guns", localHeading: 0 };
+  setShipFireMode(ctx, { ...guns, mode: "salvo" });
+  for (let i = 0; i < 3; i++) {
+    fireShipMountAt(ctx, { ...guns, operationId: "gun-" + i });
+    advance(2250000n);
+  }
+  const read = () => ownShipWeapons(ctx).find((w) => w.mountId === "guns")!;
+  expect(() => fireShipMountAt(ctx, guns)).toThrow(/overheated/);
+  expect(read().ammoLeft).toBe(4991);
+  advance(10000000n);
+  expect(read().heatJ).toBe(0);
+  fireShipMountAt(ctx, guns);
+  expect(read().ammoLeft).toBe(4988);
+});
+test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {
+  const { ctx, advance } = fixture(prefabById("fed.m.crest")!);
+  const laser = { ...cmd, mountId: "laser", localHeading: 0 };
+  const read = () => ownShipWeapons(ctx).find((w) => w.mountId === "laser")!;
+  expect(read()).toMatchObject({
+    energyPerShotJ: 110000,
+    heatPerShotJ: 77000,
+    roundsPerShot: 0,
+    ammoLeft: -1,
+  });
+  expect(() => fireShipMountAt(ctx, laser)).toThrow(/charging/);
+  ctx.db.shipWeaponCharge.insert({
+    key: "wren/laser",
+    deviceId: "device",
+    energyJ: 110000,
+  });
+  fireShipMountAt(ctx, laser);
+  fireShipMountAt(ctx, laser);
+  expect(read().heatJ).toBe(77000);
+  expect(ctx.db.shipWeaponCharge.key.find("wren/laser").energyJ).toBe(0);
+  advance(1400000n);
+  expect(() =>
+    fireShipMountAt(ctx, { ...laser, operationId: "other" }),
+  ).toThrow(/charging/);
+  expect(ctx.db.shipReserve.values.size).toBe(0);
+});
+
+test("with only two heavy rounds left a rejected salvo leaves both rounds available for rotation", () => {
+  const { ctx } = fixture(prefabById("rj.m.marauder")!);
+  const guns = { ...cmd, mountId: "guns", localHeading: 0 };
+  const read = () => ownShipWeapons(ctx).find((w) => w.mountId === "guns")!;
+  setShipFireMode(ctx, { ...guns, mode: "salvo", operationId: "salvo" });
+  const round = readShipArmament(ctx, shipId)!.definitions.ammoTypes.find(
+    (a) => a.id === "ac-30mm",
+  )!;
+  const spentGrams =
+    BigInt(Math.round(round.massKgPerRound * 1000)) *
+    BigInt(read().ammoCapacity - 2);
+  ctx.db.shipReserve.insert({ key: "wren/mag", spentGrams });
+  expect(read().ammoLeft).toBe(2);
+  expect(() => fireShipMountAt(ctx, guns)).toThrow(/Magazine/);
+  expect(read().heatJ).toBe(0);
+  expect(visibleShipBarrels(ctx)).toEqual([]);
+  expect(read().ammoLeft).toBe(2);
+  setShipFireMode(ctx, { ...guns, mode: "rotating", operationId: "rotate" });
+  fireShipMountAt(ctx, guns);
+  expect(read().ammoLeft).toBe(1);
+});

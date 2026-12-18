@@ -53,7 +53,7 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { fleetComponents, fleetFixtures } from "./fleet-components";
+import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -93,6 +93,10 @@ export async function buildAuthoredTemplateView(
   const review = options.localTemplate;
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  // Assign the same panel layout before fetching art for either the local
+  // model or the public exterior. Distant hulls bake from this exterior.
+  if (!review && !options.standinComponents)
+    applyOrbitalRoof(doc, plan, fleetRoof, false, dressed.decals);
   const equipment =
     review ??
     (options.standinComponents
@@ -108,6 +112,9 @@ export async function buildAuthoredTemplateView(
                   .filter((d) => !d.exterior)
                   .map((d) => orbitalPortalPiece(d.type)),
               ),
+          new Set(
+            plan.instances.filter((r) => r.role === "roof").map((r) => r.piece),
+          ),
         ));
   const rake =
     equipment &&
@@ -121,7 +128,7 @@ export async function buildAuthoredTemplateView(
     applyOrbitalPortals(plan, dressed, equipment.pieces);
   if (review) {
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
-    applyOrbitalRoof(doc, plan, review.pieces, review.covered);
+    applyOrbitalRoof(doc, plan, review.pieces, review.covered, dressed.decals);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
   } else if (!options.exteriorOnly) lineCabins(plan);
   const { kit, props, lighting } = await templateAssets();
@@ -512,7 +519,21 @@ export async function buildAuthoredTemplateView(
             },
           },
         );
+        // Preserve the deck-only placement classification after material batching.
+        // A cutaway removes the roof from the camera, not from the lighting model.
+        const cabinObjects = new Set(
+          instances
+            .filter((r) => r.view === "deck" && r.role !== "roof")
+            .map((r) => r.object),
+        );
         for (const mesh of loaded.meshes) {
+          if (
+            tag === "deck" &&
+            mesh.metadata.authoredStudy.placementRanges.some(
+              (r: { object: string }) => cabinObjects.has(r.object),
+            )
+          )
+            mesh.metadata.sheltered = true;
           mesh.parent = parent;
           if (
             finish &&
@@ -725,7 +746,10 @@ export async function buildAuthoredTemplateView(
           })
         : [];
     const applyTheme = (theme: ShipThemeId, initial = false) => {
-      const { emit_a, emit_b } = SHIP_THEMES[theme].slots;
+      const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
+      const gunmetal = primary.colour.map(
+        (v, i) => v * 0.25 + secondary.colour[i] * 0.75,
+      );
       for (const b of banks) b.prints?.paint(theme);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
@@ -762,8 +786,16 @@ export async function buildAuthoredTemplateView(
               material.metallic = 0;
             }
           }
+          // Riftjack trim on large shell panels is burnished gunmetal.
+          // Keep bright hazard yellow concentrated on machinery and mounts.
+          const raiderPanel =
+            theme === "riftjack" &&
+            mesh.metadata.authoredStudy.placementRanges.every(
+              (r: { piece: string }) => r.piece.startsWith("dorsal."),
+            );
           if (
             tintShipPaint(mesh, (name) => {
+              if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);
               return slot ? SHIP_THEMES[theme].slots[slot].colour : undefined;
             })

@@ -1,3 +1,4 @@
+import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
@@ -148,6 +149,12 @@ function retire(
     { causationId: `power-retire:${row.id}` },
     { mountId: row.mountId, energyJ: row.energyJ },
   );
+  if (
+    row.mountId.startsWith("mount:") &&
+    row.definition.includes("laser-cannon.")
+  ) {
+    ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
+  }
   ctx.db.shipPowerDevice.id.delete(row.id);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
@@ -446,6 +453,47 @@ export function stepShipPower(ctx: Context) {
         : d,
     );
     const installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
+    // The combat solver budgets steady active demand. Lasers instead draw
+    // that allowance while charging, then drop to idle. Debit only the
+    // delivered load above idle, after network and physical route losses.
+    const chargeLasers: ((supply: Readonly<Record<string, number>>) => void)[] =
+      [];
+    for (const d of devices) {
+      if (
+        !d.definition.startsWith("laser-cannon.") ||
+        !d.id.startsWith("mount:")
+      )
+        continue;
+      const component = compiled.input.catalog.components.find(
+        (c) => c.id === d.definition.split("@")[0],
+      );
+      const installedLaser = installed.find((r) => r.mountId === d.id);
+      if (!installedLaser || !component) continue;
+      const capacity = laserPulseJ(component);
+      if (!capacity) continue;
+      const key = shipId + "/" + d.id.slice(6);
+      const prev = ctx.db.shipWeaponCharge.key.find(key);
+      const initial =
+        d.alive && prev?.deviceId === installedLaser.id
+          ? Math.min(prev.energyJ, capacity)
+          : 0;
+      d.demandW = Math.min(
+        d.demandW,
+        d.idleW + (capacity - initial) / POWER_STEP_SECONDS,
+      );
+      chargeLasers.push((supply) => {
+        const delivered = d.alive
+          ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - d.idleW) *
+            POWER_STEP_SECONDS
+          : 0;
+        const energyJ = Math.min(capacity, initial + delivered);
+        if (prev?.deviceId === installedLaser.id && energyJ === prev.energyJ)
+          return;
+        const next = { key, deviceId: installedLaser.id, energyJ };
+        if (prev) ctx.db.shipWeaponCharge.key.update(next);
+        else ctx.db.shipWeaponCharge.insert(next);
+      });
+    }
     const result = stepPower(
       devices,
       compiled.report.networks,
@@ -513,6 +561,7 @@ export function stepShipPower(ctx: Context) {
           ) * (fuel[dem.portId]?.fuel ?? 1);
       }
     }
+    for (const charge of chargeLasers) charge(supply);
     const coreIds = compiled.input.components
       .filter((p) => p.componentId.startsWith("computer-core."))
       .map((p) => p.id);

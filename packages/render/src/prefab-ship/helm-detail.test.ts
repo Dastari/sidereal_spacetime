@@ -1,6 +1,7 @@
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { expect, it, vi } from "vitest";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -54,6 +55,11 @@ it("swaps only rigid painted flight structure after bake and shader readiness, t
       b = create("b"),
       joint = create("joint"),
       glass = create("glass");
+    b.metadata.authoredStudy.placementRanges[0].piece = "dorsal.armor";
+    const grain = new Texture(null, scene);
+    grain.name = "Orbital/pigment";
+    (b.material as PBRMaterial).albedoTexture = grain;
+    (create("texturedHull").material as PBRMaterial).albedoTexture = grain;
     joint.metadata.orbitalJoint = true;
     glass.material!.alpha = 0.6;
     const register = vi.fn();

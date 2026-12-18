@@ -1548,6 +1548,11 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])
     wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("bow."))
+    # Ship roofs share the pinned kit with remote exteriors. The inverted
+    # belly sump belongs to a different (review-only) assembly.
+    wanted.update("dorsal." + piece for piece in (
+        "ridge", "ramp", "clamp", "armor", "grille", "hatch", "rail", "radiator", "salvage", "blower"
+    ))
     wanted.update(("access.passage", "access.seal"))
     # Reuse only the replacement props with an existing authored source frame.
     study = json.loads((root / "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json").read_text())

@@ -244,15 +244,15 @@ describe("tile placement, stats and arcs", () => {
       prefabMountArcs(wren, catalog).map((a) => [a.mount, a]),
     );
     const turret = arcs.get("turret")!;
-    // Traverse is the slower of the MD ring (90 deg/s) and the autocannon tracking (60 deg/s).
+    // Small turret weapons can rotate through the stern in a tenth of a second.
     expect(turret).toMatchObject({
       kind: "turret",
-      arcDeg: 270,
-      traverseDegPerS: 60,
+      arcDeg: 360,
+      traverseDegPerS: 1800,
       linked: 1,
     });
     expect(arcAllows(turret, Math.PI / 2)).toBe(true);
-    expect(arcAllows(turret, Math.PI)).toBe(false);
+    expect(arcAllows(turret, Math.PI)).toBe(true);
     const guns = arcs.get("guns-a")!;
     expect(guns).toMatchObject({ kind: "fixed", arcDeg: 24, linked: 2 });
     expect(arcAllows(guns, 0.2)).toBe(true);

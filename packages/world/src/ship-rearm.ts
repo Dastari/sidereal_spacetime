@@ -10,6 +10,7 @@ import {
   shipAmmoItemId,
   shipAmmoPrice,
 } from "@sidereal/content/ship-ammunition";
+import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { readShipArmament, loadRig, pilot } from "./ship-mount-activation";
 import { shipStores, consumeShipStores } from "./ship-manifest";
@@ -118,7 +119,10 @@ function plan(
       continue;
     supplies.set(round.id, {
       grams: Math.round(round.massKgPerRound * 1000),
-      perShot: weapon.roundsPerShot,
+      perShot: weaponCycle(
+        rig.installed(arc.mount)!,
+        db.shipWeaponCycle.key.find(mountSlotKey(rig.shipId, arc.mount))?.mode,
+      ).roundsPerShot,
       category: round.ammoClass,
     });
   }

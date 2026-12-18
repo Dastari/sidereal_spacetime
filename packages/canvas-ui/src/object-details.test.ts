@@ -194,3 +194,35 @@ it("keeps movement, retry and cancellation in the same inspector and guards pend
   panel.close();
   expect(close).toHaveBeenCalledOnce();
 });
+it("keeps the group assignment independent from authorized barrel control", () => {
+  const f = fixture(),
+    fireMode = vi.fn(),
+    assignGroup = vi.fn();
+  const panel = createObjectDetailsUI(f.ui, {
+    fireMode,
+    assignGroup,
+    action: vi.fn(),
+    close: vi.fn(),
+  });
+  const gun = {
+    ...state,
+    placementId: "prefab:mount:guns",
+    fireGroup: 1,
+    barrelMode: "rotating" as const,
+    actions: [],
+  };
+  panel.draw(gun);
+  expect(f.buttons.get("fire-mode-salvo")?.disabled).toBe(true);
+  f.buttons.get("assign-group-6")!.action();
+  expect(assignGroup).toHaveBeenCalledWith(gun.placementId, 6);
+  panel.draw({ ...gun, canChangeMode: true });
+  const salvo = f.buttons.get("fire-mode-salvo")!;
+  expect(salvo.rect.y + salvo.rect.h).toBeLessThanOrEqual(
+    f.rect().y + f.rect().h,
+  );
+  salvo.action();
+  expect(fireMode).toHaveBeenCalledWith(gun.placementId, "salvo");
+  panel.draw(state);
+  salvo.action();
+  expect(fireMode).toHaveBeenCalledTimes(1);
+});

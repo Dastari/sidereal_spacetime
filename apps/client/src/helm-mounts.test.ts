@@ -77,3 +77,26 @@ it("holds through slew and lost arc, limiting each mount until acknowledgement a
   expect(fire).toHaveBeenCalledTimes(2);
   expect(fail).not.toHaveBeenCalled();
 });
+
+it.each(["Laser charging", "Weapon overheated"])(
+  "keeps a held trigger through transient %s responses",
+  async (message) => {
+    const trigger = helmTrigger(),
+      gun = layout().slice(0, 1),
+      fail = vi.fn();
+    const fire = vi
+      .fn()
+      .mockRejectedValueOnce(new Error(message))
+      .mockResolvedValue(undefined);
+    trigger.hold("mouse", true);
+    const step = (at: number) =>
+      trigger.offer("ship", at, gun, () => 0, fire, fail);
+    step(0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    step(300);
+    expect(fire).toHaveBeenCalledTimes(1);
+    step(420);
+    expect(fire).toHaveBeenCalledTimes(2);
+    expect(fail).not.toHaveBeenCalled();
+  },
+);

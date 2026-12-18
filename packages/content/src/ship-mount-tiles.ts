@@ -9,7 +9,7 @@
  *
  * The data (sizes, mass, power, heat, arcs, capacity) lives in `construction-grammar.v1.json`
  * `mountTiles`; this module is the pure rulebook over it. Proposed balance, not owner-approved.
- * Arc data is recorded for ship-weapon fire; ship weapons do not fire yet (Systems/Combat M6).
+ * The shared fire-control profile below applies to mounted weapons without rewriting pinned art.
  */
 import {
   G,
@@ -121,12 +121,14 @@ export interface MountArc {
   traverseDegPerS: number;
 }
 
+/** Instant stabilisation is explicit so no non-finite rates enter snapshots. */
+export const INSTANT_TRAVERSE = 36000;
+
 /**
  * Field of fire of an item on a tile.
  * - Fixed: the narrower of the tile cone and the item's own arc; the item's tracking gimbals it
  *   within the cone.
- * - Turret: the item's own arc (its traverse range) around the rest direction; slewing is the
- *   slower of the ring and the item's tracking.
+ * - Weapon turret: unrestricted, with response set by the fitted weapon size.
  * - Sensors: an omnidirectional sensor (360 degrees) covers everything on either tile; a
  *   directional sensor (dish) looks along the boresight on a fixed tile and sweeps 360 degrees
  *   on a turret.
@@ -135,7 +137,13 @@ export function mountArc(
   kind: MountTileKind,
   size: MountSizeId,
   facing: FaceNormal,
-  item: { category: string; arcDeg?: number; trackingDegPerS?: number },
+  item: {
+    id?: string;
+    sizeClass?: MountSizeId;
+    category: string;
+    arcDeg?: number;
+    trackingDegPerS?: number;
+  },
 ): MountArc {
   const tile = mountTileSpec(kind, size);
   const own = item.arcDeg ?? 360;
@@ -158,8 +166,10 @@ export function mountArc(
   return {
     kind,
     boresightRad,
-    arcDeg: Math.min(own, tile?.arcDeg ?? 360),
-    traverseDegPerS: Math.min(tracking || Infinity, tile?.traverseDegPerS ?? 0),
+    arcDeg: 360,
+    traverseDegPerS: item.id?.startsWith("point-defense.")
+      ? INSTANT_TRAVERSE
+      : { SM: 1800, MD: 1080, LG: 540, XL: 360 }[item.sizeClass ?? size],
   };
 }
 

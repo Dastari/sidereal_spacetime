@@ -1,3 +1,4 @@
+import { drawGroupPicker, drawPayload, type Payload } from "./fire-control";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { drawChartGrid } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
@@ -180,6 +181,8 @@ export function createComponentGallery(
   };
   let weaponGroup: "guns" | "missiles" = "guns";
   let unlimited = false;
+  let groupNumber = 1,
+    payload: Payload = "standard";
   let telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
@@ -934,6 +937,25 @@ export function createComponentGallery(
             },
           });
         });
+        add(34, (r) =>
+          drawGroupPicker(ui, r, groupNumber, (n) => {
+            groupNumber = n;
+            change();
+          }),
+        );
+        add(44, (r) =>
+          drawPayload(
+            ui,
+            r,
+            { variant: payload },
+            {
+              payload: (v) => {
+                payload = v;
+                change();
+              },
+            },
+          ),
+        );
         add(rearmHeight(cellWidth), (r) =>
           drawShipRearm(
             ui,

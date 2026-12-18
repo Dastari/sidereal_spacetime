@@ -1,3 +1,4 @@
+import { configureShipBatches } from "./ship-palette";
 import { configureStructuralDetail } from "./structural-detail";
 import { fleetAsset } from "./fleet-test-assets";
 import { afterEach, expect, it, vi } from "vitest";
@@ -93,6 +94,7 @@ it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
             (r: { piece: string }) => r.piece,
           ) ?? [],
       );
+    expect(pieces.some((p) => p.startsWith("dorsal."))).toBe(true);
     expect(pieces.some((p) => p.startsWith("reactor."))).toBe(true);
     expect(pieces.some((p) => p.startsWith("drive."))).toBe(true);
     expect(pieces.some((p) => p.startsWith("engine.pod."))).toBe(false);
@@ -178,6 +180,15 @@ it("remote exterior admission loads no cabin cohort or attached light owners", a
     exteriorOnly: true,
   });
   expect(view.metrics().visualRevision).toBe("template-authored-r001");
+  expect(
+    view.root
+      .getChildMeshes()
+      .some((m) =>
+        m.metadata?.authoredStudy?.placementRanges.some(
+          (r: { piece: string }) => r.piece.startsWith("dorsal."),
+        ),
+      ),
+  ).toBe(true);
   expect(getAuthoredAssetLightSources(scene)).toHaveLength(0);
   expect(requested.some((url) => url.includes("prop.props_"))).toBe(false);
   for (const mesh of view.root
@@ -199,6 +210,8 @@ it("remote exterior admission loads no cabin cohort or attached light owners", a
 it("coalesces remote opaque receivers without changing native placement coverage or bounds", async () => {
   serveAssets();
   const scene = makeScene();
+  // Match the live client's palette batching for the draw budget.
+  configureShipBatches(scene);
   const doc = prefabById("fed.s.wren")!;
   const options = {
     catalog: defaultPrefabComponentCatalog(),

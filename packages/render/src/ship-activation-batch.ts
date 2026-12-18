@@ -51,10 +51,19 @@ void main(){
     float span=max(0.32*(1.0-smoothstep(0.68,1.0,t)),(1.0-smoothstep(0.02,0.29,t))*0.86);
     aura=1.0-smoothstep(span-0.04,span+0.04,u);
     core=aura*(1.0-smoothstep(0.08,0.36,u))*(1.0-step(0.53,t)*step(t,0.68));
-  } else {
+  } else if(shape<4.5) {
     float width=u/(1.0-0.85*t);
     aura=t*exp(-4.0*width*width);
     core=smoothstep(0.85,1.0,t)*aura;
+  }
+  else {
+    // Incandescent projectile with a rounded, white-hot nose and a
+    // narrower incandescent spine running back through its expanding wake.
+    float nose=length(vec2(u, (t-0.875)*4.3));
+    float wake=u/(1.0-0.54*t);
+    core=1.0-smoothstep(0.22,0.43,nose);
+    core+=smoothstep(0.2,0.9,t)*exp(-42.0*wake*wake)*(1.0-step(0.88,t));
+    aura=exp(-3.2*nose*nose)+t*exp(-4.4*wake*wake)*(1.0-smoothstep(0.86,1.0,t));
   }
   gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,1.0);
 }`;
@@ -65,6 +74,7 @@ export const enum Shape {
   Beam,
   Missile,
   Trail,
+  Shell,
 }
 const STRIDE = 10;
 const MAX_STRIPS = 1024;

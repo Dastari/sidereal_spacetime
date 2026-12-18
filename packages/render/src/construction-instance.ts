@@ -579,7 +579,6 @@ export function createConstructionLighting(
     primaryLight: sun,
     globalLights: [sun, fill] as const,
     addActor,
-    setCabinVisible(_visible: boolean) {},
     update(_blend: number, _x: number, _y: number) {},
     getLocalLightSources(_allowed = true): ManagedLocalLight[] {
       return [];

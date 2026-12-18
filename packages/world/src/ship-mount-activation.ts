@@ -23,6 +23,12 @@ import {
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
   canTraverseMount,
+  weaponCycle,
+  remainingWeaponHeat,
+  fireControlArc,
+  MISSILE_VARIANTS,
+  mountDamageFactor,
+  type MissileVariant,
   mountTraceRange,
   traceMount,
   scanBearing,
@@ -39,13 +45,14 @@ import {
 import { visibleShipMotion, visibleBodyMotion } from "./shared-world-views";
 import { currentShipPower } from "./ship-power";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
-import { shipPrefabBinding } from "./ship-logic";
+import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
+import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-export const MOUNT_ACTIVATION_INTERVAL_MICROS = 400_000n;
+
 const NEVER = 0xffffffffffffffffn;
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
@@ -93,15 +100,34 @@ export function pilot(ctx: Context, shipId: string) {
   return actor;
 }
 
+// Binding identity changes on every new prefab revision. Always read slot
+// overrides, since refitting does not require a new prefab revision.
+const stockArmaments = new WeakMap<
+  ShipPrefabBinding,
+  ReturnType<typeof deriveArmament>
+>();
 export function readShipArmament(ctx: Pick<ReadContext, "db">, shipId: string) {
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
-  const { doc, catalog } = binding;
-  const definitions = shipComponentCatalogFor(catalog.revision);
-  // One indexed read for the whole rig, including the magazine search.
   const slots = new Map(
     [...ctx.db.shipMountSlot.by_ship.filter(shipId)].map((s) => [s.mountId, s]),
   );
+  if (slots.size) return deriveArmament(binding, slots);
+  const cached = stockArmaments.get(binding);
+  if (cached) return cached;
+  const stock = deriveArmament(binding, slots);
+  stockArmaments.set(binding, stock);
+  return stock;
+}
+
+function deriveArmament(
+  { shipId, doc, catalog }: ShipPrefabBinding,
+  slots: ReadonlyMap<
+    string,
+    { frameKind: string; componentDefinitionId: string; socketedItemId: string }
+  >,
+) {
+  const definitions = shipComponentCatalogFor(catalog.revision);
   const items = new Map(definitions.components.map((c) => [c.id, c]));
   const fittings = new Map(
     doc.mounts.map((m) => {
@@ -129,7 +155,11 @@ export function readShipArmament(ctx: Pick<ReadContext, "db">, shipId: string) {
   // uses its own arc, slew rate and range, never the original weapon's.
   const arcs = prefabMountArcs(doc, catalog).map((arc) => {
     const slot = slots.get(arc.mount);
-    if (!slot) return arc;
+    if (!slot)
+      return {
+        ...arc,
+        ...fireControlArc(doc.id, arc.mount, arc, arc.component),
+      };
     const item = installed(arc.mount);
     const tile = doc.mountTiles?.find((t) => t.id === arc.tile);
     const spec = item && catalog.get(item.id);
@@ -143,7 +173,12 @@ export function readShipArmament(ctx: Pick<ReadContext, "db">, shipId: string) {
       return { ...arc, rangeM: 0 };
     return {
       ...arc,
-      ...mountArc(tile.kind, tile.size, tile.facing, spec),
+      ...fireControlArc(
+        doc.id,
+        arc.mount,
+        mountArc(tile.kind, tile.size, tile.facing, spec),
+        item.id,
+      ),
       component: item.id,
       category: spec.category,
       rangeM: spec.rangeM ?? 0,
@@ -168,7 +203,7 @@ export function loadRig(ctx: Context, shipId: string) {
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 // Persist spent mass by magazine socket, shared by linked mounts. Toggling
 // automation, changing seats and reconnecting cannot refill a magazine.
-function reserve(ctx: Context, rig: Rig, id: string) {
+function reserve(ctx: Context, rig: Rig, id: string, rounds: number) {
   const weapon = rig.installed(id)?.weapon;
   if (!weapon) return;
   const ammo = rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
@@ -181,9 +216,7 @@ function reserve(ctx: Context, rig: Rig, id: string) {
     return;
   if (!weapon.ammoType) return { shotsLeft: -1, commit: () => {} };
   if (!ammo) return;
-  const grams = BigInt(
-    Math.ceil(1000 * ammo.massKgPerRound * weapon.roundsPerShot),
-  );
+  const grams = BigInt(Math.ceil(1000 * ammo.massKgPerRound * rounds));
   if (grams <= 0n) return;
   for (const m of rig.doc.mounts) {
     const mag = rig.installed(m.id)?.magazine;
@@ -254,10 +287,12 @@ function resolve(
   heading: number,
   request: string,
   target?: string,
+  variant: MissileVariant = "standard",
 ) {
   const { shipId } = rig,
     mountId = arc.mount;
-  const weapon = rig.installed(mountId)?.weapon;
+  const component = rig.installed(mountId);
+  const weapon = component?.weapon;
   if (!weapon || arc.category !== "weapon" || !(arc.rangeM > 0))
     return "Incompatible mount";
   if (!Number.isFinite(heading) || !arcAllows(arc, heading))
@@ -267,15 +302,26 @@ function resolve(
   const events = ctx.db.shipMountActivation;
   const prior = events.key.find(key);
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const interval = BigInt(
-    Math.ceil(60000000 / Math.max(1, weapon.shotsPerMinute)),
+  const cycles = ctx.db.shipWeaponCycle;
+  const cycle = cycles.key.find(key);
+  const shot = weaponCycle(
+    component,
+    cycle?.mode,
+    cycle?.nextBarrel,
+    coolantRatio(ctx.db, shipId),
   );
-  if (
-    prior &&
-    (now - prior.activatedMicros < MOUNT_ACTIVATION_INTERVAL_MICROS ||
-      now - prior.activatedMicros < interval)
-  )
-    return "Mount cooling down";
+  const interval = BigInt(shot.cooldownMs) * 1000n;
+  // The previous shot owns its cooldown even across a mode switch.
+  const deadline =
+    cycle?.nextFireMicros || (prior ? prior.activatedMicros + interval : 0n);
+  if (now < deadline) return "Mount cooling down";
+  const heatJ =
+    remainingWeaponHeat(cycle, now, shot.coolingW) + shot.heatPerShotJ;
+  if (heatJ > shot.heatCapacityJ) return "Weapon overheated";
+  const charge = shot.energyPerShotJ
+    ? ctx.db.shipWeaponCharge.key.find(key)
+    : undefined;
+  if (shot.energyPerShotJ > (charge?.energyJ ?? 0)) return "Laser charging";
   const previous = ctx.db.shipMountTrace.key.find(key);
   if (
     previous &&
@@ -287,7 +333,7 @@ function resolve(
     )
   )
     return "Mount still traversing";
-  const ammo = reserve(ctx, rig, mountId);
+  const ammo = reserve(ctx, rig, mountId, shot.roundsPerShot);
   if (!ammo) return "Magazine unavailable";
   const field = getField();
   const trace = field
@@ -298,6 +344,7 @@ function resolve(
         heading,
         field.contacts,
         field.scenery,
+        variant,
       )
     : undefined;
   const hit = trace?.hit;
@@ -329,7 +376,7 @@ function resolve(
       ctx,
       hit.shipId,
       objectId,
-      weapon.damagePerShot * weapon.projectilesPerShot,
+      shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
       false,
       { causationId: "helm:" + key + ":" + sequence },
     ).damage;
@@ -341,6 +388,27 @@ function resolve(
     }
   }
   ammo.commit();
+  if (charge)
+    ctx.db.shipWeaponCharge.key.update({
+      ...charge,
+      energyJ: charge.energyJ - shot.energyPerShotJ,
+    });
+  const nextCycle = {
+    key,
+    shipId,
+    mountId,
+    sequence,
+    component: component.id,
+    barrelMask: shot.barrelMask,
+    mode: shot.mode,
+    nextBarrel: shot.nextBarrel,
+    nextFireMicros: now + interval,
+    heatJ,
+    updatedMicros: now,
+    recentRequests: cycle?.recentRequests ?? [],
+  };
+  if (cycle) cycles.key.update(nextCycle);
+  else cycles.insert(nextCycle);
   state.shotsLeft = ammo.shotsLeft;
   state.lastDamage = Math.round(damage);
   const event = { key, shipId, mountId, sequence, activatedMicros: now };
@@ -355,7 +423,7 @@ function resolve(
   const visible = {
     ...event,
     localHeading: heading,
-    distanceM: trace?.distanceM ?? mountTraceRange(arc),
+    distanceM: trace?.distanceM ?? mountTraceRange(arc, variant),
     hit: !!hit || !!trace?.blocked,
   };
   const traces = ctx.db.shipMountTrace;
@@ -381,10 +449,19 @@ export function fireShipMountAt(
   );
 }
 
+type MissileChoice = { targetShipId: string; variant: string };
+export function fireLockedMissile(
+  ctx: Context,
+  command: MountCommand & MissileChoice,
+) {
+  manualFire(ctx, command, undefined, command);
+}
+
 function manualFire(
   ctx: Context,
   { shipId, mountId, operationId }: MountCommand,
   localHeading?: number,
+  missile?: MissileChoice,
 ) {
   const actor = pilot(ctx, shipId);
   let key: string, request: string;
@@ -405,7 +482,29 @@ function manualFire(
   const arc = rig.arcs.find((a) => a.mount === mountId);
   if (!arc) throw new SenderError("Unknown roof mount");
   const state = readState(ctx, shipId);
+  let solution: ReturnType<typeof missileSolution>;
+  if (missile) {
+    const lock = ctx.db.shipMissileLock.shipId.find(shipId);
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    if (
+      !lock ||
+      lock.targetShipId !== missile.targetShipId ||
+      !lock.targetShipId ||
+      lock.variant !== missile.variant ||
+      lock.pilotId !== actor.id ||
+      lock.connection !== ctx.connectionId?.toHexString() ||
+      ctx.db.inputControl.characterId.find(actor.id)?.connectionId !==
+        lock.connection ||
+      !lock.ready ||
+      now < lock.readyMicros ||
+      now >= lock.expiresMicros
+    )
+      throw new SenderError("Live missile lock required");
+    solution = missileSolution(ctx, rig, actor.id, missile, mountId);
+    if (!solution) throw new SenderError("Missile target unavailable");
+  }
   const heading =
+    solution?.bearing ??
     localHeading ??
     (state.pilotId && turret(rig)?.mount === mountId
       ? state.heading
@@ -415,12 +514,14 @@ function manualFire(
     rig,
     state,
     arc,
-    () => contactsFor(ctx, rig, actor.id),
+    () => solution?.field ?? contactsFor(ctx, rig, actor.id),
     heading,
     request,
+    solution?.targetShipId,
+    solution?.variant,
   );
   if (error) throw new SenderError(error);
-  if (localHeading !== undefined) disarm(state);
+  if (localHeading !== undefined || solution) disarm(state);
   save(ctx, state);
 }
 
@@ -443,7 +544,18 @@ export function setShipDefense(
     if (!rig || !mount || !ctx.connectionId)
       throw new SenderError("Powered turret required");
     if (!sensors(rig).length) throw new SenderError("Powered scanner required");
-    if (!reserve(ctx, rig, mount.mount))
+    if (
+      !reserve(
+        ctx,
+        rig,
+        mount.mount,
+        weaponCycle(
+          rig.installed(mount.mount)!,
+          ctx.db.shipWeaponCycle.key.find(mountSlotKey(shipId, mount.mount))
+            ?.mode,
+        ).roundsPerShot,
+      )
+    )
       throw new SenderError("Magazine unavailable");
     if (
       state.pilotId === actor.id &&
@@ -603,4 +715,369 @@ export function visibleShipMountTraces(ctx: ReadContext) {
   return visibleIds(ctx).flatMap((id) => [
     ...ctx.db.shipMountTrace.by_ship.filter(id),
   ]);
+}
+
+// A lock names a perceived ship, never a client-authored position or angle.
+// Keep the fixed launch cone, scanner cone and the collision ray independent.
+function missileSolution(
+  ctx: Context,
+  rig: Rig,
+  pilotId: string,
+  choice: MissileChoice,
+  mountId?: string,
+) {
+  const profile = MISSILE_VARIANTS.find((v) => v.id === choice.variant);
+  if (!profile?.lockMs || choice.targetShipId === rig.shipId) return;
+  const field = contactsFor(ctx, rig, pilotId);
+  const target = field?.contacts.find((c) => c.shipId === choice.targetShipId);
+  if (
+    !field ||
+    !target ||
+    isShipLockedInTransit(ctx.db, target.shipId) ||
+    shipsActivelyDocked(ctx.db, rig.shipId, target.shipId) ||
+    isShipDestroyed(ctx, target.shipId) ||
+    !sensors(rig).some(
+      (sensor) =>
+        scanBearing(field.source, rig.doc, sensor, target) !== undefined,
+    )
+  )
+    return;
+  for (const arc of rig.arcs) {
+    if (
+      (mountId && mountId !== arc.mount) ||
+      rig.installed(arc.mount)?.weapon?.class !== "missile" ||
+      !rig.ready(arc.mount)
+    )
+      continue;
+    const bearing = scanBearing(
+      field.source,
+      rig.doc,
+      { ...arc, rangeM: mountTraceRange(arc, profile.id) },
+      target,
+    );
+    if (bearing === undefined) continue;
+    // On fire resolve() checks the first hit again before any debit.
+    if (
+      !mountId &&
+      traceMount(
+        field.source,
+        rig.doc,
+        arc,
+        bearing,
+        field.contacts,
+        field.scenery,
+        profile.id,
+      ).hit?.shipId !== target.shipId
+    )
+      continue;
+    return {
+      field,
+      bearing,
+      variant: profile.id,
+      targetShipId: target.shipId,
+      lockMs: profile.lockMs,
+    };
+  }
+}
+
+type Lock = NonNullable<
+  ReturnType<Context["db"]["shipMissileLock"]["shipId"]["find"]>
+>;
+function released(row: Lock): Lock {
+  // Retain only a bounded set of receipts, never a stale target.
+  return {
+    ...row,
+    targetShipId: "",
+    variant: "",
+    pilotId: "",
+    connection: "",
+    ready: false,
+    dueMicros: NEVER,
+  };
+}
+export function setMissileLock(
+  ctx: Context,
+  command: Omit<MountCommand, "mountId"> & MissileChoice,
+) {
+  const { shipId, targetShipId, variant, operationId } = command;
+  const actor = pilot(ctx, shipId);
+  const connection = ctx.connectionId?.toHexString();
+  if (!connection) throw new SenderError("Pilot connection required");
+  let request: string;
+  try {
+    request = mountReceiptKey(actor.id, operationId);
+  } catch {
+    throw new SenderError("Invalid lock operation ID");
+  }
+  const table = ctx.db.shipMissileLock;
+  const prior = table.shipId.find(shipId);
+  if (prior?.recentRequests.includes(request)) return;
+  const recentRequests = [...(prior?.recentRequests ?? []).slice(-15), request];
+  if (!targetShipId) {
+    if (prior) table.shipId.update(released({ ...prior, recentRequests }));
+    return;
+  }
+  if (ctx.db.input.characterId.find(actor.id)?.sprint)
+    throw new SenderError("Leave cruise before locking");
+  const rig = loadRig(ctx, shipId);
+  const solution = rig && missileSolution(ctx, rig, actor.id, command);
+  if (!solution) throw new SenderError("Missile target unavailable");
+  const acquiredMicros = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    prior &&
+    prior.pilotId === actor.id &&
+    prior.connection === connection &&
+    prior.targetShipId === targetShipId &&
+    prior.variant === variant &&
+    acquiredMicros < prior.expiresMicros
+  ) {
+    table.shipId.update({ ...prior, recentRequests });
+    return;
+  }
+  const readyMicros = acquiredMicros + BigInt(solution.lockMs) * 1000n;
+  const row = {
+    shipId,
+    targetShipId,
+    variant,
+    pilotId: actor.id,
+    connection,
+    acquiredMicros,
+    readyMicros,
+    expiresMicros: readyMicros + 60_000_000n,
+    ready: false,
+    dueMicros: acquiredMicros + PERIOD,
+    recentRequests,
+  };
+  if (prior) table.shipId.update(row);
+  else table.insert(row);
+}
+
+function validLock(ctx: Context, row: Lock) {
+  const { db } = ctx,
+    { shipId, pilotId } = row;
+  const actor = db.character.id.find(pilotId);
+  const seat = db.station.shipId.find(shipId);
+  if (
+    !actor?.connected ||
+    actor.shipId !== shipId ||
+    !seat?.operational ||
+    seat.occupantId !== pilotId ||
+    db.inputControl.characterId.find(pilotId)?.connectionId !==
+      row.connection ||
+    db.input.characterId.find(pilotId)?.sprint ||
+    isDead(ctx, pilotId) ||
+    isShipLockedInTransit(db, shipId) ||
+    !canConsumeConstructionPilot(ctx, pilotId)
+  )
+    return false;
+  const rig = loadRig(ctx, shipId);
+  return !!rig && !!missileSolution(ctx, rig, pilotId, row);
+}
+
+// Revalidate opted-in pilots at 5 Hz. Overflow stays due; no unbounded world scan.
+export function stepMissileLocks(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const table = ctx.db.shipMissileLock;
+  const due: Lock[] = [];
+  for (const row of table.by_due.filter(
+    new Range(null, { tag: "included", value: now }),
+  )) {
+    due.push(row);
+    if (due.length >= MAX_DUE) break;
+  }
+  for (const row of due) {
+    if (now >= row.expiresMicros || !validLock(ctx, row))
+      table.shipId.update(released(row));
+    else
+      table.shipId.update({
+        ...row,
+        ready: now >= row.readyMicros,
+        dueMicros: now + PERIOD,
+      });
+  }
+}
+
+export function ownMissileLock(ctx: ReadContext) {
+  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+    const row = ctx.db.shipMissileLock.shipId.find(actor.shipId);
+    if (
+      !row?.targetShipId ||
+      row.pilotId !== actor.id ||
+      !actor.connected ||
+      ctx.db.station.shipId.find(row.shipId)?.occupantId !== actor.id ||
+      ctx.db.inputControl.characterId.find(actor.id)?.connectionId !==
+        row.connection
+    )
+      continue;
+    const {
+      shipId,
+      targetShipId,
+      variant,
+      acquiredMicros,
+      readyMicros,
+      expiresMicros,
+      ready,
+    } = row;
+    return [
+      {
+        shipId,
+        targetShipId,
+        variant,
+        acquiredMicros,
+        readyMicros,
+        expiresMicros,
+        ready,
+      },
+    ];
+  }
+  return [];
+}
+
+function coolantRatio(db: ReadContext["db"], shipId: string) {
+  const system = db.shipSystemsState.shipId.find(shipId);
+  return system && system.coolantDemandLps > 0
+    ? system.coolantSupplyLps / system.coolantDemandLps
+    : 1;
+}
+
+// Counts are individual rounds for this feed. A shared magazine is common
+// capacity, so the client must not sum these across linked barrels.
+export function ownShipWeapons(ctx: ReadContext) {
+  const [access] = ownGameShipAccess(ctx);
+  if (!access || !ctx.db.character.id.find(access.characterId)?.connected)
+    return [];
+  const { shipId } = access;
+  const rig = readShipArmament(ctx, shipId);
+  if (!rig) return [];
+  const power = currentShipPower(ctx, shipId);
+  const supply = power?.corePowered ? JSON.parse(power.supplyJson) : {};
+  const test = ctx.db.shipAmmoTest.shipId.find(shipId);
+  const infinite = !!test?.enabled && test.characterId === access.characterId;
+  const mags = rig.doc.mounts.flatMap((m) => {
+    const mag = rig.installed(m.id)?.magazine;
+    if (!mag) return [];
+    const spent =
+      ctx.db.shipReserve.key.find(mountSlotKey(shipId, m.id))?.spentGrams ?? 0n;
+    const capacity = Math.floor(mag.capacityKg * 1000);
+    return [
+      { ...mag, capacity, available: Math.max(0, capacity - Number(spent)) },
+    ];
+  });
+  const coolant = coolantRatio(ctx.db, shipId);
+  return rig.arcs.flatMap((arc) => {
+    const mountId = arc.mount;
+    const component = rig.installed(mountId);
+    const weapon = component?.weapon;
+    if (!weapon || arc.category !== "weapon" || !(arc.rangeM > 0)) return [];
+    const ammo = rig.definitions.ammoTypes.find(
+      (a) => a.id === weapon.ammoType,
+    );
+    const key = mountSlotKey(shipId, mountId);
+    const cycle = ctx.db.shipWeaponCycle.key.find(key);
+    const shot = weaponCycle(
+      component,
+      cycle?.mode,
+      cycle?.nextBarrel,
+      coolant,
+    );
+    let ammoLeft = ammo ? 0 : -1,
+      ammoCapacity = ammoLeft;
+    if (ammo) {
+      const grams = Math.round(ammo.massKgPerRound * 1000);
+      for (const mag of mags)
+        if (
+          mag.ammoClass === ammo.ammoClass &&
+          mag.ammoTypes.includes(ammo.id)
+        ) {
+          ammoLeft += Math.floor(mag.available / grams);
+          ammoCapacity += Math.floor(mag.capacity / grams);
+        }
+    }
+    return [
+      {
+        shipId,
+        mountId,
+        component: arc.component,
+        powered:
+          supply["mount:" + mountId] >= 1 &&
+          (!shot.energyPerShotJ ||
+            (ctx.db.shipWeaponCharge.key.find(key)?.energyJ ?? 0) >=
+              shot.energyPerShotJ),
+        ammoLeft,
+        ammoCapacity,
+        unlimited: infinite && ammoCapacity >= shot.roundsPerShot,
+        mode: shot.mode,
+        barrelCount: shot.barrelCount,
+        cooldownMs: shot.cooldownMs,
+        nextFireMicros: cycle?.nextFireMicros ?? 0n,
+        heatJ: remainingWeaponHeat(
+          cycle,
+          power?.solvedMicros ?? cycle?.updatedMicros ?? 0n,
+          shot.coolingW,
+        ),
+        coolingW: shot.coolingW,
+        heatCapacityJ: shot.heatCapacityJ,
+        heatPerShotJ: shot.heatPerShotJ,
+        energyPerShotJ: shot.energyPerShotJ,
+        roundsPerShot: shot.roundsPerShot,
+        damagePerShot: shot.damagePerShot,
+        lastFiredMicros:
+          ctx.db.shipMountActivation.key.find(mountSlotKey(shipId, mountId))
+            ?.activatedMicros ?? 0n,
+      },
+    ];
+  });
+}
+
+export function visibleShipBarrels(ctx: ReadContext) {
+  return visibleIds(ctx).flatMap((id) =>
+    [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap(
+      ({ key, shipId, mountId, sequence, component, barrelMask }) =>
+        sequence > 0n
+          ? [{ key, shipId, mountId, sequence, component, barrelMask }]
+          : [],
+    ),
+  );
+}
+
+export function setShipFireMode(
+  ctx: Context,
+  command: MountCommand & { mode: string },
+) {
+  const { shipId, mountId, operationId, mode } = command;
+  const actor = pilot(ctx, shipId);
+  if (mode !== "rotating" && mode !== "salvo")
+    throw new SenderError("Invalid gun mode");
+  let key: string, request: string;
+  try {
+    key = mountSlotKey(shipId, mountId);
+    request = mountReceiptKey(actor.id, operationId);
+  } catch {
+    throw new SenderError("Invalid mount or operation ID");
+  }
+  const table = ctx.db.shipWeaponCycle;
+  const prev = table.key.find(key);
+  if (prev?.recentRequests.includes(request)) return;
+  const rig = readShipArmament(ctx, shipId);
+  const weapon = rig?.arcs.find((a) => a.mount === mountId);
+  if (!weapon || weapon.rangeM <= 0 || weapon.component !== "autocannon.lg")
+    throw new SenderError("Requires a triple autocannon");
+  const next = {
+    ...(prev ?? {
+      key,
+      shipId,
+      mountId,
+      sequence: 0n,
+      component: weapon.component,
+      barrelMask: 0,
+      nextBarrel: 0,
+      nextFireMicros: 0n,
+      heatJ: 0,
+      updatedMicros: 0n,
+    }),
+    mode,
+    recentRequests: [...(prev?.recentRequests ?? []).slice(-15), request],
+  };
+  if (prev) table.key.update(next);
+  else table.insert(next);
 }

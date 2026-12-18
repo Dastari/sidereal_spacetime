@@ -62,6 +62,7 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 export interface PrefabLiveState {
+  weaponRows?: readonly { mountId: string; component: string }[];
   doorReadings?: ReadonlyMap<string, string>;
   travel?: readonly { id: string; open: number }[];
   /** own_authored_flight_power_fittings rows of the actor's ship. */
@@ -253,8 +254,12 @@ export function prefabObjectDetails(
         : [],
     };
   }
+  const installed =
+    object.attach === "top" && owner
+      ? live.weaponRows?.find((r) => r.mountId === object.sourceId)?.component
+      : undefined;
   const def = prefabComponentDefinition(
-    object.componentId ?? "",
+    installed ?? object.componentId ?? "",
     catalog.revision,
   );
   const spec = catalog.get(object.componentId ?? "");

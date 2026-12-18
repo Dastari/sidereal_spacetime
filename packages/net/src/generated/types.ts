@@ -1740,6 +1740,17 @@ export const MapShipProjection = __t.object("MapShipProjection", {
 });
 export type MapShipProjection = __Infer<typeof MapShipProjection>;
 
+export const MissileLockStatus = __t.object("MissileLockStatus", {
+  shipId: __t.string(),
+  targetShipId: __t.string(),
+  variant: __t.string(),
+  acquiredMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  ready: __t.bool(),
+});
+export type MissileLockStatus = __Infer<typeof MissileLockStatus>;
+
 export const MovementTimer = __t.object("MovementTimer", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -1937,6 +1948,9 @@ export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
 
+export const OwnMissileLock = __t.object("OwnMissileLock", {});
+export type OwnMissileLock = __Infer<typeof OwnMissileLock>;
+
 export const OwnNativeAirlocks = __t.object("OwnNativeAirlocks", {});
 export type OwnNativeAirlocks = __Infer<typeof OwnNativeAirlocks>;
 
@@ -2008,6 +2022,9 @@ export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
 
 export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
 export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
+
+export const OwnShipWeapons = __t.object("OwnShipWeapons", {});
+export type OwnShipWeapons = __Infer<typeof OwnShipWeapons>;
 
 export const OwnShipZones = __t.object("OwnShipZones", {});
 export type OwnShipZones = __Infer<typeof OwnShipZones>;
@@ -2367,6 +2384,16 @@ export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
 });
 export type ShipAtmosphereStatus = __Infer<typeof ShipAtmosphereStatus>;
 
+export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  component: __t.string(),
+  barrelMask: __t.u8(),
+});
+export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
+
 export const ShipCargoContainer = __t.object("ShipCargoContainer", {
   id: __t.string(),
   shipId: __t.string(),
@@ -2606,6 +2633,21 @@ export const ShipManifestItem = __t.object("ShipManifestItem", {
   rootRevision: __t.u64(),
 });
 export type ShipManifestItem = __Infer<typeof ShipManifestItem>;
+
+export const ShipMissileLock = __t.object("ShipMissileLock", {
+  shipId: __t.string(),
+  targetShipId: __t.string(),
+  variant: __t.string(),
+  acquiredMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  ready: __t.bool(),
+  pilotId: __t.string(),
+  connection: __t.string(),
+  dueMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipMissileLock = __Infer<typeof ShipMissileLock>;
 
 export const ShipMountActivation = __t.object("ShipMountActivation", {
   key: __t.string(),
@@ -3019,6 +3061,52 @@ export const ShipVoxelRepairReceipt = __t.object("ShipVoxelRepairReceipt", {
   createdMicros: __t.u64(),
 });
 export type ShipVoxelRepairReceipt = __Infer<typeof ShipVoxelRepairReceipt>;
+
+export const ShipWeaponCharge = __t.object("ShipWeaponCharge", {
+  key: __t.string(),
+  deviceId: __t.string(),
+  energyJ: __t.f64(),
+});
+export type ShipWeaponCharge = __Infer<typeof ShipWeaponCharge>;
+
+export const ShipWeaponCycle = __t.object("ShipWeaponCycle", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  component: __t.string(),
+  barrelMask: __t.u8(),
+  mode: __t.string(),
+  nextBarrel: __t.u8(),
+  nextFireMicros: __t.u64(),
+  heatJ: __t.f64(),
+  updatedMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipWeaponCycle = __Infer<typeof ShipWeaponCycle>;
+
+export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
+  mountId: __t.string(),
+  shipId: __t.string(),
+  component: __t.string(),
+  powered: __t.bool(),
+  ammoLeft: __t.i32(),
+  ammoCapacity: __t.i32(),
+  unlimited: __t.bool(),
+  lastFiredMicros: __t.u64(),
+  mode: __t.string(),
+  barrelCount: __t.u8(),
+  cooldownMs: __t.u32(),
+  nextFireMicros: __t.u64(),
+  heatJ: __t.f64(),
+  heatCapacityJ: __t.f64(),
+  heatPerShotJ: __t.f64(),
+  coolingW: __t.f64(),
+  energyPerShotJ: __t.f64(),
+  roundsPerShot: __t.u32(),
+  damagePerShot: __t.f64(),
+});
+export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
 export const ShipWipeArchive = __t.object("ShipWipeArchive", {
   id: __t.string(),
@@ -3703,6 +3791,9 @@ export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   elevationM: __t.f64(),
 });
 export type VisibleSharedGroundItem = __Infer<typeof VisibleSharedGroundItem>;
+
+export const VisibleShipBarrels = __t.object("VisibleShipBarrels", {});
+export type VisibleShipBarrels = __Infer<typeof VisibleShipBarrels>;
 
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;

@@ -58,6 +58,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipPowerClock: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
+    shipWeaponCharge: "key",
     constructionInstance: "id",
     ship: "id",
     character: "id",
@@ -909,4 +910,48 @@ test("retained r8 without a battery stays operational once; a newly admitted dra
   expect(draft.device("battery").energyJ).toBe(0);
   expect(draft.device("reactor").running).toBe(false);
   expect(prefabPowerReady(draft.ctx, "ship")).toBe(false);
+});
+
+test("a Crest laser draws from its routed network to fill one shot then idles", () => {
+  const f = fixture(prefabById("fed.m.crest")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  const charge = () => f.db.shipWeaponCharge.key.find("ship/laser");
+  const firingDemand = () => currentShipPower(f.ctx, "ship")!.demandW;
+  f.tick();
+  f.tick();
+  const initial = charge().energyJ;
+  expect(initial).toBeGreaterThan(0);
+  expect(initial).toBeLessThanOrEqual(8250);
+  const drawing = firingDemand();
+  stepShipPower(f.ctx);
+  expect(charge().energyJ).toBe(initial);
+  for (let i = 0; i < 30; i++) f.tick();
+  expect(charge().energyJ).toBe(110000);
+  expect(drawing - firingDemand()).toBeCloseTo(82500);
+  f.db.shipWeaponCharge.key.update({ ...charge(), energyJ: 0 });
+  f.tick();
+  expect(charge().energyJ).toBeCloseTo(4125);
+  f.damage("laser", 0);
+  f.tick();
+  expect(charge().energyJ).toBe(0);
+});
+
+test("a replacement laser cannot inherit the old installed device's charge", () => {
+  const f = fixture(prefabById("fed.m.crest")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const old = f.device("laser");
+  expect(f.db.shipWeaponCharge.key.find("ship/laser").energyJ).toBeGreaterThan(
+    0,
+  );
+  replaceInstalledPowerDevice(f.ctx, "ship", "mount:laser", old.id);
+  expect(f.db.shipWeaponCharge.key.find("ship/laser")).toBeUndefined();
+  f.compile();
+  f.tick();
+  const next = f.db.shipWeaponCharge.key.find("ship/laser");
+  expect(next.deviceId).not.toBe(old.id);
+  expect(next.energyJ).toBeLessThanOrEqual(4125);
 });

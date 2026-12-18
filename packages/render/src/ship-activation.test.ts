@@ -22,6 +22,7 @@ function setup(
   heading = 0,
   hit = true,
   remote = false,
+  marauder = false,
 ) {
   const engine = new NullEngine();
   engines.push(engine);
@@ -30,7 +31,9 @@ function setup(
   const root = new TransformNode("ship", scene),
     activeMounts = vi.fn();
   const binding = {
-    doc: PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!,
+    doc: PREFAB_SHIPS.find(
+      (d) => d.id === (marauder ? "rj.m.marauder" : "fed.s.wren"),
+    )!,
     catalog: defaultPrefabComponentCatalog(),
     root,
     activeMounts,
@@ -39,7 +42,8 @@ function setup(
   const event = {
     key: "w/turret",
     shipId: "w",
-    mountId: "turret",
+    mountId: marauder ? "guns" : "turret",
+    barrelMask: 0,
     sequence: 1n,
     activatedMicros: 5000000n,
     localHeading: heading,
@@ -69,6 +73,7 @@ function setup(
       const base = 40 * i;
       return {
         shape: data[base + 9],
+        y: data[base + 1],
         x: (data[base] + data[base + 10]) / 2,
         z: (data[base + 2] + data[base + 12]) / 2,
         endX: (data[base + 20] + data[base + 30]) / 2,
@@ -263,5 +268,78 @@ it("keeps the joint and moving sub-pivot together on the accepted bearing betwee
     expect(center().z).toBeCloseTo(0.5);
   } finally {
     engine.dispose();
+  }
+});
+
+it.each([1, 2, 4, 7])(
+  "places every accepted Marauder shell and muzzle flash at its own live barrel (mask %d)",
+  (mask) => {
+    const { show, event, strips, root } = setup(
+      "autocannon.lg",
+      Math.PI / 2,
+      true,
+      false,
+      true,
+    );
+    event.barrelMask = mask;
+    root.rotation.y = Math.PI / 2;
+    show(0);
+    const offsets = [
+      [-0.615, 0.57],
+      [0.615, 0.57],
+      [0, 0.73],
+    ].filter((_, i) => mask & (1 << i));
+    const shots = strips(Shape.Shell),
+      flashes = strips(Shape.Flash);
+    expect(shots).toHaveLength(offsets.length);
+    expect(flashes).toHaveLength(offsets.length);
+    for (const [i, [lateral, height]] of offsets.entries()) {
+      // Marauder pivot (2, 5.5) rotates with the hull, barrel points aft.
+      const shot = shots[i],
+        flash = flashes[i];
+      expect(shot.x).toBeCloseTo(5.5 - lateral);
+      expect(shot.z).toBeCloseTo(-2 + 3.69);
+      expect(shot.y).toBeCloseTo(2.9375 + height * 3.96);
+      expect((flash.x + flash.endX) / 2).toBeCloseTo(shot.x);
+      expect(flash.z).toBeCloseTo(shot.z);
+      expect(flash.y).toBeCloseTo(shot.y);
+    }
+    show(250);
+    // A rapid PDC round at this distance has already arrived.
+    expect(strips(Shape.Shell)).toHaveLength(offsets.length);
+    expect(strips(Shape.Flash)).toHaveLength(0);
+    show(385);
+    expect(strips(Shape.Shell)).toHaveLength(0);
+    expect(strips(Shape.Flash)).toHaveLength(1);
+    expect(strips(Shape.Flash)[0].z).toBeCloseTo(52);
+  },
+);
+
+it("alternates flak streaks across the actual two rotating lenses", () => {
+  const { show, strips, event } = setup("flak-cannon.sm", 0, true, false, true);
+  event.mountId = "flak";
+  show(0);
+  const first = strips(Shape.Tracer)[0];
+  expect(first.x).toBeCloseTo(0.5 - 0.117);
+  show(35);
+  const second = strips(Shape.Tracer)[1];
+  expect(second.x).toBeCloseTo(0.5 + 0.117);
+  expect(second.z).toBeCloseTo(first.z);
+});
+it("keeps both large laser channels continuous without firing shell tracers", () => {
+  const { show, strips } = setup("laser-cannon.lg", 0, false);
+  show(0);
+  expect(strips(Shape.Flash)).toHaveLength(2);
+  expect(strips(Shape.Beam)).toHaveLength(4);
+  expect(strips(Shape.Shell)).toHaveLength(0);
+});
+
+it("uses one rotating lens for older traces without barrel metadata", () => {
+  const { show, event, strips } = setup("autocannon.lg", 0, true, false, true);
+  for (const [i, x] of [2 + 0.615, 2, 2 - 0.615].entries()) {
+    show(i * 800);
+    expect(strips(Shape.Shell)).toHaveLength(1);
+    expect(strips(Shape.Shell)[0].x).toBeCloseTo(x);
+    event.sequence++;
   }
 });

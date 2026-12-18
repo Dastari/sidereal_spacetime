@@ -1,4 +1,10 @@
-import { hash01 } from "@sidereal/content/construction-grammar";
+import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import {
+  fullCells,
+  placedTilePolygon,
+  placedTileSize,
+  hash01,
+} from "@sidereal/content/construction-grammar";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type {
   AuthoredTemplateInstance,
@@ -16,7 +22,17 @@ const panels = [
 ] as const;
 const key = (x: number, y: number) => `${x},${y}`;
 
-/** Replace only complete, flat roof cells in a local Orbital study. The plan
+// Shape, spacing and finishes are independent of view distance. Raider
+// repairs break symmetry, while the other yards use paired service bays.
+const yards = {
+  federation: { bay: 4, rail: 4, hatch: 0.09, grille: 0.19 },
+  riftjack: { bay: 3, rail: 4, hatch: 0.08, grille: 0.1 },
+  industrial: { bay: 3, rail: 3, hatch: 0.17, grille: 0.34 },
+  aurelian: { bay: 5, rail: 5, hatch: 0.05, grille: 0.08 },
+  crystalline: { bay: 2, rail: 3, hatch: 0.1, grille: 0.12 },
+};
+
+/** Replace only complete, flat roof cells on an exposed deck. The plan
  * already excludes skylights and puts a separate floor plate under mounts.
  * Never stretch a panel across an opening or a clipped boundary fragment. */
 export function applyOrbitalRoof(
@@ -24,15 +40,21 @@ export function applyOrbitalRoof(
   plan: AuthoredTemplatePlan,
   pieces: ReadonlyMap<string, unknown>,
   covered = false,
+  decals: readonly DecalPlacement[] = [],
 ) {
   if (doc.authoredGameplay || !panels.every((p) => pieces.has("dorsal." + p)))
     return;
+  const yard = yards[doc.theme];
+  // Preserve flat ink beds for the registry and insignia. Raised pieces
+  // must not obscure the existing skin underneath a decal.
+  const ink = decals.filter((d) => d.normal[2] === 1);
+  const topDeck = Math.max(...doc.decks.map((deck) => deck.index));
   const available = new Map(
     plan.instances
       .filter(
         (row) =>
           row.role === "roof" &&
-          row.piece.startsWith("roof.square.") &&
+          row.piece.startsWith("roof.") &&
           !row.verticalProfile,
       )
       .map((row) => [row.object, row]),
@@ -40,29 +62,50 @@ export function applyOrbitalRoof(
   const additions: AuthoredTemplateInstance[] = [];
   const replaced = new Set<AuthoredTemplateInstance>();
   for (const volume of doc.volumes) {
-    const wing =
-      volume.kind === "plate" &&
-      volume.height === "wing" &&
-      pieces.has("dorsal.radiator");
-    if (!wing && (volume.kind !== "hull" || volume.height !== "deck")) continue;
+    const wing = volume.kind === "plate";
     const free = new Map<string, AuthoredTemplateInstance>();
+    const cells: { x: number; y: number }[] = [];
+    let minY = Infinity,
+      maxY = -Infinity;
     volume.tiles.forEach((t, i) => {
-      if (t.bow || t.shape !== "square") return;
-      const cell = key(t.x, t.y);
-      const row = available.get(`${volume.id}:tile${i}:${cell}:roof`);
-      if (!row) return;
-      if (covered) {
-        // Upper floors sit directly on the lower roof. Suppress raised utilities.
-        if (/\.(box|fan|vent|hatch)$/.test(row.piece))
-          row.piece = "roof.square.light";
-      } else free.set(cell, row);
+      minY = Math.min(minY, t.y);
+      maxY = Math.max(maxY, t.y + placedTileSize(t)[1] - 1);
+      if (t.bow) return;
+      // The template compiler already clips each rotated arc to individual
+      // plan cells. Preserve partial edges and any overlap fragments exactly.
+      const sites =
+        t.shape === "square"
+          ? [[t.x, t.y]]
+          : fullCells({ outer: placedTilePolygon(t), holes: [] });
+      for (const [x, y] of sites) {
+        const cell = key(x, y);
+        const row = available.get(`${volume.id}:tile${i}:${cell}:roof`);
+        if (!row) continue;
+        if (
+          ink.some(
+            ({ corners: [a, , b] }) =>
+              Math.abs(a[2] - row.matrix[2][3]) < 0.2 &&
+              a[0] < x + 1 &&
+              b[0] > x &&
+              a[1] < y + 1 &&
+              b[1] > y,
+          )
+        ) {
+          if (t.shape === "square") row.piece = "roof.square.plate";
+          continue;
+        }
+        if (covered || volume.deck < topDeck) {
+          // Upper floors sit directly on the lower roof. Suppress raised utilities.
+          if (/\.(box|fan|vent|hatch)$/.test(row.piece))
+            row.piece = "roof.square.light";
+          continue;
+        }
+        if (!free.has(cell)) cells.push({ x, y });
+        free.set(cell, row);
+      }
     });
     if (!free.size) continue;
-    const minY = Math.min(...volume.tiles.map((t) => t.y));
-    const maxY = Math.max(...volume.tiles.map((t) => t.y));
-    const cells = volume.tiles
-      .filter((t) => free.has(key(t.x, t.y)))
-      .sort((a, b) => a.y - b.y || a.x - b.x);
+    cells.sort((a, b) => a.y - b.y || a.x - b.x);
     const place = (
       kind: (typeof panels)[number] | "radiator" | "salvage" | "blower",
       x: number,
@@ -126,18 +169,18 @@ export function applyOrbitalRoof(
       for (const y of new Set(cells.map((c) => c.y))) {
         run(y, 1, 1, (x, length) => {
           const outer = y === minY || y === maxY;
-          if (length >= 3) {
+          if (volume.height === "wing" && length >= 3) {
             place("ramp", x + length - 1, y, 1, 1, true);
             length--;
           }
           while (length) {
             const span = Math.min(3, length);
             place(
-              span === 1
+              span === 1 || volume.height === "plate"
                 ? "armor"
                 : salvage
                   ? "blower"
-                  : outer
+                  : outer && pieces.has("dorsal.radiator")
                     ? "radiator"
                     : "ridge",
               x,
@@ -179,15 +222,22 @@ export function applyOrbitalRoof(
       });
     for (const y of [minY, maxY])
       run(y, 1, 2, (x, length) => {
+        const start = x;
         while (length > 0) {
-          const span = Math.ceil(length / Math.ceil(length / 4));
-          const bay = hash01(doc.id, "breakers", x, y);
+          const span = Math.ceil(length / Math.ceil(length / yard.rail));
+          const aft = x === start;
+          const exchanger =
+            pieces.has("dorsal.radiator") &&
+            span > 1 &&
+            (doc.theme === "industrial" || doc.theme === "crystalline");
           place(
-            salvage && bay < 0.72
-              ? bay < 0.35
-                ? "salvage"
-                : "blower"
-              : "rail",
+            salvage && aft
+              ? "salvage"
+              : salvage && length === span
+                ? "blower"
+                : exchanger && (aft || length === span)
+                  ? "radiator"
+                  : "rail",
             x,
             y,
             span,
@@ -200,11 +250,10 @@ export function applyOrbitalRoof(
       });
     // Manufacture wider armor bays where possible. Mirror the finish on
     // corresponding port/starboard stations, with more salvage paint on raiders.
-    const raider = doc.theme === "riftjack";
     for (const { x, y } of cells) {
       if (!free.has(key(x, y))) continue;
       let width = 1;
-      while (width < 3 && free.has(key(x + width, y))) width++;
+      while (width < yard.bay && free.has(key(x + width, y))) width++;
       let height = 2;
       for (let i = x; i < x + width; i++)
         if (!free.has(key(i, y + 1))) height = 1;
@@ -215,13 +264,13 @@ export function applyOrbitalRoof(
         Math.min(y - minY, maxY - y - height + 1),
       );
       const finish =
-        field < (raider ? 0.19 : 0.09)
+        field < yard.hatch
           ? "hatch"
-          : field < (raider ? 0.48 : 0.32)
+          : field < yard.hatch + yard.grille
             ? "grille"
             : "armor";
       const override =
-        salvage && hash01(doc.id, "refit", x, y) < 0.44
+        salvage && width >= 2 && hash01(doc.id, "refit", x, y) < 0.19
           ? hash01(doc.id, "exposed", x, y) < 0.42
             ? "salvage"
             : "blower"
