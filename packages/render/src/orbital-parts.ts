@@ -206,6 +206,7 @@ export function articulateParts(
     time: 0,
     cycle: 0,
     fault: 0,
+    settledOff: false,
   }));
   return (delta: number) => {
     const disabled = controls.state === "off" || controls.supply === 0;
@@ -217,6 +218,8 @@ export function articulateParts(
     for (const bank of clocks) {
       const condition = controls.mountFaults?.get(bank.id);
       const off = disabled || condition === "off";
+      if (off && bank.settledOff) continue;
+      bank.settledOff = off;
       const damage = controls.state === "damaged" || condition === "damaged";
       const active = !off && !damage && actionActive(controls);
       // A damaged bearing intermittently catches, then creeps forward.

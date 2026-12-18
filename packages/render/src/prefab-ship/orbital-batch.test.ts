@@ -53,3 +53,16 @@ it("retains receiver groups even when an emitter is encountered last, plus floor
   expect(groups.get(rows[6].object)).toBe("equipment:b");
   expect(new Set(groups.values()).size).toBe(6);
 });
+
+it("batches static utility, marking, dorsal, access and general prop equipment in 32m cells", () => {
+  const rows = [
+    part("utility.straight", "a", "equipment", 1, 2),
+    part("marking.stripe", "b", "equipment", 4, 5),
+    part("dorsal.sump", "c", "equipment", 6, 3),
+    part("access.seal", "d", "equipment", 2, 1),
+    part("prop.chair", "e", "equipment", 3, 2),
+    part("module.battery.sm", "f", "equipment", 5, 4),
+  ];
+  const groups = orbitalBatchRegions(rows, new Map(), () => false);
+  expect(new Set(groups.values()).size).toBe(1);
+});

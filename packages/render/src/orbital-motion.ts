@@ -1,9 +1,25 @@
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
+import { registerLocalPbrLight } from "./pbr-light-budget";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+
+const scratchReactorClamp = Vector3.Zero();
+
+function withinLocalRange(
+  mesh: AbstractMesh,
+  parent: AbstractMesh["parent"],
+  center: Vector3,
+  range: number,
+): boolean {
+  if (mesh.isDisposed()) return false;
+  if (mesh.getTotalVertices() === 0 || mesh.parent !== parent) return true;
+  const box = mesh.getBoundingInfo().boundingBox;
+  Vector3.ClampToRef(center, box.minimum, box.maximum, scratchReactorClamp);
+  return Vector3.DistanceSquared(center, scratchReactorClamp) <= range * range;
+}
 
 export type MachineryState =
   "off" | "running" | "overload" | "damaged" | "firing";
@@ -88,6 +104,7 @@ export function machineryMotion(
       strength: number;
       colour: Color3;
       albedo: Color3;
+      idleWritten?: boolean;
     }
   >();
   const spill: PointLight[] = [];
@@ -115,28 +132,35 @@ export function machineryMotion(
       const axis = collarAxis(box.extendSize);
       mesh.setPivotPoint(box.center.clone());
       // Keep the light anchored to the mount, independent of the spinning collar.
-      // Limit it to the local equipment and deck. Each rotor owns its light.
+      // Limit it to local equipment and deck within its actual falloff range.
       if (spill.length < 2) {
         const alongX = axis.x === 1;
         const size = alongX ? box.extendSize.z : box.extendSize.x;
+        const lightPos = box.center.add(
+          new Vector3(
+            alongX ? 0 : -size * 0.77,
+            size * 0.64,
+            alongX ? -size * 0.77 : 0,
+          ),
+        );
         const light = new PointLight(
           "reactor-bounce",
-          box.center.add(
-            new Vector3(
-              alongX ? 0 : -size * 0.77,
-              size * 0.64,
-              alongX ? -size * 0.77 : 0,
-            ),
-          ),
+          lightPos,
           mesh.getScene(),
         );
         light.parent = mesh.parent;
         light.range = 2.6 * size;
         light.radius = 0.18 * size;
         light.includedOnlyMeshes = meshes.filter(
-          (m) =>
-            !m.metadata?.role ||
-            ["equipment", "floor"].includes(m.metadata.role),
+          (candidate) =>
+            (!candidate.metadata?.role ||
+              candidate.metadata.role === "equipment" ||
+              candidate.metadata.role === "floor") &&
+            withinLocalRange(candidate, mesh.parent, lightPos, light.range),
+        );
+        registerLocalPbrLight(
+          light,
+          `reactor-bounce:${mesh.parent?.uniqueId ?? "root"}:${mesh.uniqueId}:${spill.length}`,
         );
         mesh.onDisposeObservable.addOnce(() => light.dispose());
         spill.push(light);
@@ -212,7 +236,11 @@ export function machineryMotion(
     for (const [lamp, settings] of lamps) {
       const { drive, strength, colour, albedo } = settings;
       const output = drive ? driveOutput(controls, drive) : 1;
-      if (drive)
+      const idleZero =
+        output === 0 && !broken && state !== "overload" && !pulse;
+      if (idleZero && settings.idleWritten) continue;
+      settings.idleWritten = idleZero;
+      if (drive && output > 0)
         settings.phase =
           (settings.phase + dt * (2 + 6 * output)) % (2 * Math.PI);
       albedo.scaleToRef(
@@ -223,7 +251,7 @@ export function machineryMotion(
       else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
       lamp.emissiveIntensity =
-        state === "off"
+        state === "off" || output === 0
           ? 0
           : (drive && controls.thrustByMount ? 1 : supply) *
             output *
@@ -243,11 +271,16 @@ export function machineryMotion(
       for (const { mesh, axis } of rotors)
         mesh.rotate(axis, dt * (broken ? 0.08 : 0.85 + 3.75 * load));
     for (const light of spill) {
-      light.intensity =
+      const nextIntensity =
         cold || state === "off"
           ? 0
-          : supply * (2.4 + 2.8 * load + 2.1 * jacket(1));
-      if (broken) light.intensity *= fault;
+          : supply *
+            (2.4 + 2.8 * load + 2.1 * jacket(1)) *
+            (broken ? fault : 1);
+      light.intensity = nextIntensity;
+      const shouldEnable = nextIntensity > 0;
+      if (light.isEnabled(false) !== shouldEnable)
+        light.setEnabled(shouldEnable);
       if (broken) light.diffuse.set(1, 0.11, 0.02);
       else light.diffuse.copyFrom(heat);
     }

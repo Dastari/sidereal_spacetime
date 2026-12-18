@@ -194,7 +194,8 @@ export function createStaticMaterialFreeze(
               material instanceof PBRBaseMaterial) &&
             !material.animations?.length &&
             !material.metadata?.mutableMaterial &&
-            !hasAnimatedTexture(material);
+            ((entry.owned && material.isFrozen) ||
+              !hasAnimatedTexture(material));
         }
         entry.eligible &&= !!eligible;
         const binding = isInstance

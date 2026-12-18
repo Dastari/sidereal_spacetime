@@ -132,6 +132,47 @@ it("dims individual nozzles with achieved output, even on a paused or missing fe
     levels.set("mount-a", NaN);
     step(0.04);
     expect(intensity()).toEqual([0, 0]);
+    levels.set("mount-a", 0.5);
+    step(0.04);
+    expect(intensity()[0]).toBeGreaterThan(0);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("culls reactor-bounce receivers to local range and disables the light when off or cold", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const rotor = CreateBox("rotor", { size: 1 }, scene);
+    rotor.material = new PBRMaterial("rotor", scene);
+    rotor.metadata = { role: "equipment" };
+    const nearFloor = CreateBox("near", { size: 1 }, scene);
+    nearFloor.metadata = { role: "floor" };
+    nearFloor.bakeCurrentTransformIntoVertices();
+    const farEquip = CreateBox("far", { size: 1 }, scene);
+    farEquip.metadata = { role: "equipment" };
+    farEquip.position.set(12, 0, 0);
+    farEquip.bakeCurrentTransformIntoVertices();
+    const controls = playback();
+    const step = machineryMotion([rotor, nearFloor, farEquip], controls)!;
+    expect(scene.lights).toHaveLength(1);
+    const bounce = scene.lights[0];
+    expect(bounce.includedOnlyMeshes).toContain(rotor);
+    expect(bounce.includedOnlyMeshes).toContain(nearFloor);
+    expect(bounce.includedOnlyMeshes).not.toContain(farEquip);
+    step(0.05);
+    expect(bounce.isEnabled(false)).toBe(true);
+    expect(bounce.intensity).toBeGreaterThan(0);
+    controls.generating = false;
+    step(0.05);
+    expect(bounce.intensity).toBe(0);
+    expect(bounce.isEnabled(false)).toBe(false);
+    controls.generating = true;
+    step(0.05);
+    expect(bounce.isEnabled(false)).toBe(true);
+    expect(bounce.intensity).toBeGreaterThan(0);
   } finally {
     scene.dispose();
     engine.dispose();
