@@ -58,3 +58,27 @@ it("converts display paint to linear RGB and keeps kit bytes and default swatche
     expect(slots.primary).toEqual([1, (128 / 255) ** 2.2, 0]);
   }
 });
+
+it("carries the station panel selection to ship previews and rejects invalid indices and wear", () => {
+  const { id, dye } = styles[0];
+  const load = (panels: unknown) =>
+    readPalette(JSON.stringify({ id, dye, mapping: {}, panels }));
+  const panels = { floor: 7, wall: 3, wear: 0.46 };
+  const palette = load(panels);
+  expect(
+    withPalette(
+      { maps: new Uint8Array(0), pieces: new Map(), colours: {} },
+      palette,
+    ).panels,
+  ).toEqual(panels);
+  for (const v of [
+    null,
+    {},
+    { ...panels, wall: 1.1 },
+    { ...panels, floor: 8 },
+    { ...panels, wear: 2 },
+    { ...panels, wear: -0.1 },
+    { ...panels, wear: "0" },
+  ])
+    expect(() => load(v)).toThrow();
+});

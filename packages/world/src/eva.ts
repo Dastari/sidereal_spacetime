@@ -23,6 +23,7 @@ import { requireShipOperator } from "./ship-operator";
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { ownedShipEntryAccess } from "@sidereal/sim/owned-ship-entry";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
@@ -391,7 +392,7 @@ function hasEntry(db: Parameters<typeof shipPrefabBinding>[0], shipId: string) {
 // ------------------------------------------------------------------ helpers
 
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;
@@ -866,12 +867,9 @@ export function emergencyReturn(ctx: Context) {
   });
 }
 
-/**
- * Stranded: the own ship is missing, in another system, more than `EVA.strandedM` away, or has no
- * door a spacewalker can come back in through.
- */
+/** Shared by the owner's beacon prompt and the server's return eligibility check. */
 export function evaStranded(
-  db: {
+  db: Pick<ReadContext["db"], "evaSuit"> & {
     shipWorldMotion: {
       shipId: {
         find(
@@ -880,9 +878,13 @@ export function evaStranded(
       };
     };
   } & Parameters<typeof shipPrefabBinding>[0],
-  actor: { shipId: string },
+  actor: { id: string; shipId: string },
   body: Pick<EvaRow, "x" | "y" | "systemId">,
 ) {
+  // Temporary rescue rule (#309): even a nearby ship can be unreachable without thrust.
+  // Legacy suits without a recorded balance still default to a full tank.
+  const suit = db.evaSuit.characterId.find(actor.id);
+  if (suit?.propellantKg === 0) return true;
   const own = actor.shipId
     ? db.shipWorldMotion.shipId.find(actor.shipId)
     : undefined;
@@ -920,23 +922,27 @@ export function tryStepOut(
   );
   const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
   if (!entry || !motion) return false;
-  // Direct docked-collar transit: if this open door is coupled to a partner ship whose paired
-  // collar door is also open, step straight aboard the partner ship without entering vacuum.
+  // Direct docked-collar transit: when this open door is coupled to a partner ship, never fall
+  // through into vacuum. If the paired collar door is also open and the actor holds owned or
+  // granted passenger boarding authority (with a valid home ship for safe return), step straight
+  // aboard the partner ship.
   const dockedPartner = activeDockedCollarPartner(
     ctx.db,
     motion.shipId,
     entry.id,
   );
-  if (
-    dockedPartner &&
-    pairedCollarDoorsOpen(
-      ctx.db,
-      motion.shipId,
-      entry.id,
-      dockedPartner.partnerShipId,
-      dockedPartner.partnerEntryId,
-    )
-  ) {
+  if (dockedPartner) {
+    if (
+      !pairedCollarDoorsOpen(
+        ctx.db,
+        motion.shipId,
+        entry.id,
+        dockedPartner.partnerShipId,
+        dockedPartner.partnerEntryId,
+      )
+    ) {
+      return false;
+    }
     const partnerBinding = shipPrefabBinding(
       ctx.db,
       dockedPartner.partnerShipId,
@@ -944,45 +950,43 @@ export function tryStepOut(
     const partnerEntry = partnerBinding?.eva.entries.find(
       (e) => e.id === dockedPartner.partnerEntryId,
     );
-    const partnerAccess = evaEntryAllowed(
+    const boarding = resolveBoardingAuthority(
       ctx,
       actor,
       dockedPartner.partnerShipId,
-      { kind: "door", id: dockedPartner.partnerEntryId },
+      actor.shipId,
     );
-    if (partnerEntry && partnerAccess) {
-      const probe = {
-        characterId: actor.id,
-        visitId: location.visitId,
-        instanceId: dockedPartner.partnerShipId,
-        deckId: partnerAccess.deck.id,
-        returnShipId: "",
-        returnX: 0,
-        returnY: 0,
-        revision: 0n,
-      };
-      const spot = freeDeckSpot(
-        ctx,
-        actor,
-        partnerAccess.instance,
-        partnerAccess.deck,
-        probe,
-        [partnerEntry.inside[0], partnerEntry.inside[1]],
-      );
-      if (spot) {
-        commitAboard(
-          ctx,
-          actor,
-          undefined,
-          dockedPartner.partnerShipId,
-          partnerAccess.deck.id,
-          [spot.x, spot.y],
-          partnerAccess,
-          ownedDeckAccess(ctx, actor, actor.shipId),
-        );
-        return true;
-      }
-    }
+    if (!partnerEntry || !boarding.ok) return false;
+    const probe = {
+      characterId: actor.id,
+      visitId: location.visitId,
+      instanceId: dockedPartner.partnerShipId,
+      deckId: boarding.access.deck.id,
+      returnShipId: "",
+      returnX: 0,
+      returnY: 0,
+      revision: 0n,
+    };
+    const spot = freeDeckSpot(
+      ctx,
+      actor,
+      boarding.access.instance,
+      boarding.access.deck,
+      probe,
+      [partnerEntry.inside[0], partnerEntry.inside[1]],
+    );
+    if (!spot) return false;
+    commitAboard(
+      ctx,
+      actor,
+      undefined,
+      dockedPartner.partnerShipId,
+      boarding.access.deck.id,
+      [spot.x, spot.y],
+      boarding.access,
+      boarding.homeAccess,
+    );
+    return true;
   }
   // Physical crossing is independent of protective equipment. Exposure damage is deferred.
   const pose = poseOf(motion);
@@ -1072,7 +1076,76 @@ export function tryStepOut(
   return true;
 }
 
-type EntryAccess = NonNullable<ReturnType<typeof evaEntryAllowed>>;
+export type BoardingEntryAccess =
+  | NonNullable<ReturnType<typeof ownedDeckAccess>>
+  | NonNullable<ReturnType<typeof passengerDeckAccess>>;
+
+export type BoardingAuthorityResult =
+  | {
+      readonly ok: true;
+      readonly access: BoardingEntryAccess;
+      readonly homeAccess: ReturnType<typeof ownedDeckAccess>;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+    };
+
+/**
+ * Resolve authoritative boarding admission for `actor` onto `shipId` (shared by EVA door entry,
+ * mated-door collar transit, and tethered rescue).
+ *
+ * - Owning `shipId` admits as `"owner"` (returning home clears any active passenger visit).
+ * - Boarding a foreign ship requires an active `constructionPassengerGrant`, a valid owned home
+ *   ship for safe return, and room within the active passenger visit limit (128).
+ */
+export function resolveBoardingAuthority(
+  ctx: Pick<Context, "db"> & Partial<Pick<Context, "timestamp">>,
+  actor: CharacterRow,
+  shipId: string,
+  sourceShipIdHint?: string,
+): BoardingAuthorityResult {
+  const owned = ownedDeckAccess(ctx, actor, shipId);
+  if (owned) {
+    return { ok: true, access: owned, homeAccess: undefined };
+  }
+  const passenger = passengerDeckAccess(ctx, actor, shipId);
+  if (!passenger) {
+    return {
+      ok: false,
+      reason: "Active passenger grant or ship ownership required to board",
+    };
+  }
+  const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
+    actor.id,
+  );
+  const sourceShipId =
+    existingVisit?.sourceShipId || sourceShipIdHint || actor.shipId;
+  const homeAccess = sourceShipId
+    ? ownedDeckAccess(ctx, actor, sourceShipId)
+    : undefined;
+  if (!homeAccess) {
+    return {
+      ok: false,
+      reason: "Target character lacks a valid owned home ship for safe return",
+    };
+  }
+  const visitCount =
+    typeof (
+      ctx.db.constructionPassengerVisit as unknown as {
+        count?: () => bigint;
+      }
+    ).count === "function"
+      ? ctx.db.constructionPassengerVisit.count()
+      : BigInt([...ctx.db.constructionPassengerVisit.iter()].length);
+  if (!existingVisit && visitCount >= 128n) {
+    return {
+      ok: false,
+      reason: "Ship passenger boarding limit reached",
+    };
+  }
+  return { ok: true, access: passenger, homeAccess };
+}
 
 /**
  * Outside → deck at the same point (the doorway hand-off). Needs owned or passenger access, a
@@ -1086,28 +1159,14 @@ function stepAboard(
   shipId: string,
   point: readonly [number, number],
 ) {
-  const access = evaEntryAllowed(ctx, actor, shipId, { kind: "door", id: "" });
-  if (!access) return false;
-  let homeAccess: ReturnType<typeof ownedDeckAccess>;
-  if (access.kind === "passenger") {
-    const sourceShipId = body.exitShipId || actor.shipId;
-    homeAccess = sourceShipId
-      ? ownedDeckAccess(ctx, actor, sourceShipId)
-      : undefined;
-    if (!homeAccess) return false;
-    const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
-      actor.id,
-    );
-    const visitCount =
-      typeof (
-        ctx.db.constructionPassengerVisit as unknown as {
-          count?: () => bigint;
-        }
-      ).count === "function"
-        ? ctx.db.constructionPassengerVisit.count()
-        : BigInt([...ctx.db.constructionPassengerVisit.iter()].length);
-    if (!existingVisit && visitCount >= 128n) return false;
-  }
+  const boarding = resolveBoardingAuthority(
+    ctx,
+    actor,
+    shipId,
+    body.exitShipId || actor.shipId,
+  );
+  if (!boarding.ok) return false;
+  const { access, homeAccess } = boarding;
   const frame = constructionCollision(ctx, access.instance, access.deck.id);
   if (
     !canOccupyDeck(
@@ -1150,17 +1209,25 @@ function commitAboard(
   shipId: string,
   deckId: string,
   point: readonly [number, number],
-  access?: EntryAccess,
+  access?: BoardingEntryAccess,
   homeAccess?: ReturnType<typeof ownedDeckAccess>,
 ) {
   const existing = ctx.db.constructionLocation.characterId.find(actor.id);
+  const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
+    actor.id,
+  );
+  const returningHomeVisitId =
+    access?.kind === "owner" && existingVisit?.sourceShipId === shipId
+      ? existingVisit.sourceVisitId
+      : undefined;
   const visitId =
-    access?.kind !== "passenger" &&
+    returningHomeVisitId ||
+    (access?.kind !== "passenger" &&
     body?.visitId &&
     body.exitShipId === shipId &&
     actor.shipId === shipId
       ? body.visitId
-      : ctx.newUuidV4().toString();
+      : ctx.newUuidV4().toString());
   const location = {
     characterId: actor.id,
     // Returning to the ship left keeps its visit (the client keeps the loaded ship scene).
@@ -1190,9 +1257,13 @@ function commitAboard(
   if (ctx.db.evaAirlockCycle.characterId.find(actor.id))
     ctx.db.evaAirlockCycle.characterId.delete(actor.id);
   if (access?.kind === "passenger" && homeAccess) {
-    const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
-      actor.id,
-    );
+    const sourceVisitId =
+      existingVisit?.sourceVisitId ||
+      body?.visitId ||
+      (existing?.instanceId === homeAccess.instance.id
+        ? existing.visitId
+        : undefined) ||
+      ctx.newUuidV4().toString();
     const visitRow = {
       characterId: actor.id,
       owner: actor.owner,
@@ -1204,8 +1275,9 @@ function commitAboard(
       admissionRevision: nextAdmissionRevision,
       sourceShipId: homeAccess.instance.id,
       sourceDeckId: homeAccess.deck.id,
-      sourceVisitId: body?.visitId || ctx.newUuidV4().toString(),
-      sourceLocationRevision: existing?.revision ?? 0n,
+      sourceVisitId,
+      sourceLocationRevision:
+        existingVisit?.sourceLocationRevision ?? existing?.revision ?? 0n,
       sourceInstanceRevision: homeAccess.instance.revision,
       sourceSha256: homeAccess.instance.blueprintSha256,
       sourceSystemId: homeAccess.motion.systemId,
@@ -1218,10 +1290,7 @@ function commitAboard(
     if (existingVisit)
       ctx.db.constructionPassengerVisit.characterId.update(visitRow);
     else ctx.db.constructionPassengerVisit.insert(visitRow);
-  } else if (
-    access?.kind === "owner" &&
-    ctx.db.constructionPassengerVisit.characterId.find(actor.id)
-  ) {
+  } else if (access?.kind === "owner" && existingVisit) {
     ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
   }
   if (existing) ctx.db.constructionLocation.characterId.update(location);
@@ -1264,8 +1333,19 @@ export function boardRescuedEvaActor(
   shipId: string,
   deckId: string,
   point: readonly [number, number],
+  access: BoardingEntryAccess,
+  homeAccess?: ReturnType<typeof ownedDeckAccess>,
 ) {
-  commitAboard(ctx, targetActor, body, shipId, deckId, point);
+  commitAboard(
+    ctx,
+    targetActor,
+    body,
+    shipId,
+    deckId,
+    point,
+    access,
+    homeAccess,
+  );
   zeroInput(ctx, targetActor.id);
 }
 
@@ -2184,7 +2264,7 @@ export const visibleEvaBodyProjection = t.row("VisibleEvaBody", {
 });
 
 function ownActor(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor?.connected ? actor : undefined;
 }
 
@@ -2270,7 +2350,7 @@ function readableGravityShips(ctx: ReadContext): Set<string> {
     ids.add(ship.id);
   }
   count = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++count > 4) break;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
     if (

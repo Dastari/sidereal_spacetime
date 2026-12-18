@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import type { Infer } from "spacetimedb/server";
 import type { ConstructionPilotContext } from "./construction-pilot-authority";
 import type { constructionFlightReview } from "./construction-flight-review-tables";
@@ -28,7 +29,7 @@ export type ConstructionFlightReviewContext = Omit<
 };
 function ownedActor(ctx: ConstructionFlightReviewContext) {
   requireGame(ctx);
-  const a = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const a = activeCharacterFor(ctx.db, ctx.sender);
   if (!a?.connected || !a.owner.isEqual(ctx.sender))
     throw Error("Connected owned character required");
   return a;

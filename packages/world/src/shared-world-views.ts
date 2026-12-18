@@ -1,3 +1,7 @@
+import {
+  activeCharacterFor,
+  type ActiveCharacterReadDb,
+} from "./active-character";
 import { SOLAR_SYSTEM_BODY_LIMIT } from "@sidereal/content/shared-system";
 import {
   acceptedPassengerAccess,
@@ -48,7 +52,16 @@ export interface SharedViewContext {
             | null
             | undefined;
         };
+        by_owner?: {
+          filter(owner: Identity): Iterable<{
+            id: string;
+            owner: Identity;
+            shipId: string;
+            connected: boolean;
+          }>;
+        };
       };
+      activeCharacterSession?: ActiveCharacterReadDb["activeCharacterSession"];
       constructionLocation: { characterId: { find(id: string): unknown } };
       authSession: {
         by_owner: { filter(owner: Identity): Iterable<{ game: boolean }> };
@@ -182,12 +195,24 @@ function game(ctx: SharedViewContext): boolean {
 }
 function admission(ctx: SharedViewContext): AdmissionRow | undefined {
   if (!game(ctx)) return undefined;
-  const rows = limited(ctx.db.worldAdmission.by_owner.filter(ctx.sender), 1);
-  // Current account contract selects one character. Do not arbitrarily choose the
-  // first if a future multi-character account needs an explicit selection row.
-  if (rows?.length !== 1) return undefined;
-  const row = rows[0],
-    actor = ctx.db.character.id.find(row.characterId);
+  let row: AdmissionRow | null | undefined;
+  const session = ctx.db.activeCharacterSession?.owner?.find(ctx.sender);
+  if (session) {
+    row = ctx.db.worldAdmission.characterId.find(session.characterId);
+  } else {
+    const rows = limited(ctx.db.worldAdmission.by_owner.filter(ctx.sender), 1);
+    if (rows?.length !== 1) return undefined;
+    row = rows[0];
+    if (ctx.db.character.by_owner) {
+      const active = activeCharacterFor(
+        ctx.db as ActiveCharacterReadDb,
+        ctx.sender,
+      );
+      if (!active || active.id !== row.characterId) return undefined;
+    }
+  }
+  if (!row) return undefined;
+  const actor = ctx.db.character.id.find(row.characterId);
   if (
     !row.owner.isEqual(ctx.sender) ||
     !actor?.connected ||

@@ -25,9 +25,6 @@ vi.mock("./construction-pilot-authority", () => ({
 vi.mock("./construction-doors", () => ({
   constructionCollision: () => ({ stub: true }),
 }));
-vi.mock("./construction-standing-support", () => ({
-  createConstructionStandingSupport: () => () => 0.1875,
-}));
 vi.mock("@sidereal/sim/construction-collision", () => ({
   canOccupyDeck: () => true,
   withoutPenetratedObstacles: (frame: unknown) => frame,
@@ -50,10 +47,15 @@ import { prefabEvaModel } from "@sidereal/sim/eva";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { shipPrefabBinding } from "./ship-logic";
 import {
+  acceptDockedBoardingRequest,
   acceptShipDock,
+  cancelDockedBoardingRequest,
+  ownDockedBoardingRequests,
   ownShipDockingLinks,
+  requestDockedBoarding,
   requestShipDock,
   stepDockedShips,
   undockShip,
@@ -96,7 +98,8 @@ function mockTable(
       }
       return (
         r[col]?.isEqual?.(v) ||
-        r[col]?.toHexString?.() === v?.toHexString?.() ||
+        (typeof r[col]?.toHexString === "function" &&
+          r[col].toHexString() === v?.toHexString?.()) ||
         String(r[col]) === String(v)
       );
     };
@@ -137,6 +140,7 @@ function makeFixture() {
     }),
     constructionPassengerGrant: mockTable("id", { by_ship: "shipId" }),
     constructionPassengerVisit: mockTable("characterId"),
+    constructionPassengerReceipt: mockTable("id", { by_actor: "owner" }),
     gameShipAccess: mockTable("shipId", { by_ship: "shipId" }),
     worldAdmission: mockTable("characterId", { by_owner: "owner" }),
     shipWorldMotion: mockTable("shipId", { by_system: "systemId" }),
@@ -149,6 +153,12 @@ function makeFixture() {
       by_system: "systemId",
     }),
     shipDockingReceipt: mockTable("key", { by_actor: "actorId" }),
+    shipDockingBoardingRequest: mockTable("id", {
+      by_link: "linkId",
+      by_requester: "requesterOwner",
+      by_target_owner: "targetOwner",
+      by_target_ship: "targetShipId",
+    }),
     evaBody: mockTable("characterId", {
       by_owner: "owner",
       by_cell: ["systemId", "cellX", "cellY"],
@@ -205,6 +215,8 @@ function makeFixture() {
       blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
       blueprintSha256: FED_WREN_PIN.blueprintSha256,
       documentJson: docJson,
+      idMapJson: "{}",
+      spawnDeckId: `${shipId}:deck-0`,
       spawnX: 0,
       spawnY: 0,
       revision: 1n,
@@ -213,13 +225,16 @@ function makeFixture() {
       id: `${shipId}:deck-0`,
       instanceId: shipId,
       sourceDeckId: "deck-0",
+      elevation: 0,
     });
     db.constructionFlightBinding.insert({
       shipId,
       owner,
       instanceId: shipId,
       instanceRevision: 1n,
+      blueprintSha256: FED_WREN_PIN.blueprintSha256,
       deckId: `${shipId}:deck-0`,
+      lifecycle: "active",
       revision: 1n,
     });
     db.constructionLocation.insert({
@@ -291,7 +306,12 @@ function makeFixture() {
     ["sess-b", bob],
     ["sess-c", charlie],
   ] as const) {
-    db.authSession.insert({ id, owner, game: true });
+    db.authSession.insert({
+      id,
+      owner,
+      game: true,
+      expiresMicros: 100_000_000n,
+    });
   }
 
   const makeCtx = (sender: Identity, now = 1_000_000n): any => ({
@@ -371,7 +391,7 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     const mB = f.db.shipWorldMotion.shipId.find("ship-b");
     expect(Math.hypot(mB.x - 50, mB.y - 20)).toBeLessThan(20);
 
-    // Open both paired collar exterior doors -> Alice walks straight onto ship-b with zero evaBody!
+    // Open both paired collar exterior doors.
     const openCollar = (shipId: string) => {
       const binding = shipPrefabBinding(f.db, shipId);
       const doorDev =
@@ -400,6 +420,30 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
       localX: f.collar.hatch[0] - f.collar.normal[0] * 0.1,
       localY: f.collar.hatch[1] - f.collar.normal[1] * 0.1,
     });
+
+    // Without a passenger grant from Bob, mated-door transit onto ship-b is denied
+    // and Alice stays safely aboard ship-a (never ejected into vacuum) (#268).
+    const deniedCross = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
+      dx: f.collar.normal[0],
+      dy: f.collar.normal[1],
+    });
+    expect(deniedCross).toBe(false);
+    expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
+    expect(f.db.character.id.find("char-a").shipId).toBe("ship-a");
+
+    // Grant Alice passenger access to ship-b -> direct collar walk-through succeeds with real
+    // standingSupport, zero evaBody, and valid constructionPassengerVisit!
+    f.db.constructionPassengerGrant.insert({
+      id: "grant-b-alice",
+      shipId: "ship-b",
+      owner: f.bob,
+      granteeId: "char-a",
+      granteeOwner: f.alice,
+      deckId: "ship-b:deck-0",
+      instanceRevision: 1n,
+      expiresMicros: 50_000_000n,
+      revision: 1n,
+    });
     const crossed = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
       dx: f.collar.normal[0],
       dy: f.collar.normal[1],
@@ -407,6 +451,50 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     expect(crossed).toBe(true);
     expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
     expect(f.db.character.id.find("char-a").shipId).toBe("ship-b");
+    expect(f.db.worldAdmission.characterId.find("char-a").shipId).toBe(
+      "ship-b",
+    );
+    expect(
+      f.db.constructionPassengerVisit.characterId.find("char-a"),
+    ).toMatchObject({
+      characterId: "char-a",
+      shipId: "ship-b",
+      deckId: "ship-b:deck-0",
+      grantId: "grant-b-alice",
+      sourceShipId: "ship-a",
+      sourceDeckId: "ship-a:deck-0",
+      sourceVisitId: "visit-char-a",
+    });
+    expect(
+      acceptedPassengerAccess(ctxA, "char-a", 1_000_000n).readInterior,
+    ).toBe(true);
+    expect(acceptedPassengerAccess(ctxA, "char-a", 1_000_000n).walkDeck).toBe(
+      true,
+    );
+
+    // Walking back through the mated collar returns Alice home to ship-a and clears the visit (#268).
+    const aliceOnB = f.db.character.id.find("char-a");
+    f.db.character.id.update({
+      ...aliceOnB,
+      localX: f.collar.hatch[0] - f.collar.normal[0] * 0.1,
+      localY: f.collar.hatch[1] - f.collar.normal[1] * 0.1,
+    });
+    const returnedHome = tryStepOut(ctxA, f.db.character.id.find("char-a"), {
+      dx: f.collar.normal[0],
+      dy: f.collar.normal[1],
+    });
+    expect(returnedHome).toBe(true);
+    expect(f.db.evaBody.characterId.find("char-a")).toBeUndefined();
+    expect(f.db.character.id.find("char-a").shipId).toBe("ship-a");
+    expect(f.db.worldAdmission.characterId.find("char-a").shipId).toBe(
+      "ship-a",
+    );
+    expect(
+      f.db.constructionPassengerVisit.characterId.find("char-a"),
+    ).toBeUndefined();
+    expect(f.db.constructionLocation.characterId.find("char-a")?.visitId).toBe(
+      "visit-char-a",
+    );
 
     // Undocking with stale revision fails; valid revision separates ships cleanly.
     expect(() =>
@@ -508,5 +596,253 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
     expect(suit.oxygenLitres).toBeGreaterThanOrEqual(50);
     expect(suit.propellantKg).toBeGreaterThanOrEqual(5);
     expect(suit.helmetSealed).toBe(true);
+  });
+
+  it("supports consent-based docked boarding requests scoped privately to requester and docked target owner (#270)", () => {
+    const f = makeFixture();
+    const ctxA = f.makeCtx(f.alice, 1_000_000n);
+    const ctxB = f.makeCtx(f.bob, 1_000_000n);
+    const ctxC = f.makeCtx(f.charlie, 1_000_000n);
+
+    // 1. Request dock (not yet coupled): boarding request refused before active dock.
+    requestShipDock(ctxA, {
+      shipId: "ship-a",
+      entryId: f.collar.id,
+      targetShipId: "ship-b",
+      targetEntryId: f.collar.id,
+      operationId: "dock-req-270",
+    });
+    const link = f.db.shipDockingLink.rows[0];
+    expect(() =>
+      requestDockedBoarding(ctxA, {
+        linkId: link.id,
+        targetShipId: "ship-b",
+        operationId: "board-req-early",
+      }),
+    ).toThrow(/Active docked collar link required/);
+
+    acceptShipDock(ctxB, {
+      linkId: link.id,
+      expectedRevision: 1n,
+      operationId: "dock-acc-270",
+    });
+
+    // 2. Before consent, no private character IDs appear in ownDockedBoardingRequests or public views.
+    expect(ownDockedBoardingRequests(ctxA)).toEqual([]);
+    expect(ownDockedBoardingRequests(ctxB)).toEqual([]);
+    expect(ownDockedBoardingRequests(ctxC)).toEqual([]);
+    expect(visibleShipDockingLinks(ctxC)[0]).not.toHaveProperty(
+      "requestedByCharacterId",
+    );
+
+    // Refusals: own ship, wrong ship (Charlie aboard ship-c).
+    expect(() =>
+      requestDockedBoarding(ctxA, {
+        linkId: link.id,
+        targetShipId: "ship-a",
+        operationId: "board-req-own",
+      }),
+    ).toThrow(/own ship|aboard/i);
+    expect(() =>
+      requestDockedBoarding(ctxC, {
+        linkId: link.id,
+        targetShipId: "ship-b",
+        operationId: "board-req-bystander",
+      }),
+    ).toThrow(/aboard the actively docked partner ship/i);
+
+    // 3. Explicit consent: Alice aboard ship-a requests boarding onto docked ship-b.
+    requestDockedBoarding(ctxA, {
+      linkId: link.id,
+      targetShipId: "ship-b",
+      operationId: "board-req-1",
+    });
+    // Replay idempotency keeps revision at 1.
+    requestDockedBoarding(ctxA, {
+      linkId: link.id,
+      targetShipId: "ship-b",
+      operationId: "board-req-1",
+    });
+
+    const aliceView = ownDockedBoardingRequests(ctxA);
+    const bobView = ownDockedBoardingRequests(ctxB);
+    expect(aliceView).toHaveLength(1);
+    expect(aliceView[0]).toMatchObject({
+      linkId: link.id,
+      sourceShipId: "ship-a",
+      targetShipId: "ship-b",
+      requesterCharacterId: "char-a",
+      requesterName: "char-a",
+      isIncoming: false,
+      revision: 1n,
+    });
+    expect(bobView).toHaveLength(1);
+    expect(bobView[0]).toMatchObject({
+      linkId: link.id,
+      sourceShipId: "ship-a",
+      targetShipId: "ship-b",
+      requesterCharacterId: "char-a",
+      requesterName: "char-a",
+      isIncoming: true,
+      revision: 1n,
+    });
+    // Unrelated third party Charlie never sees private boarding requests.
+    expect(ownDockedBoardingRequests(ctxC)).toEqual([]);
+
+    // 4. Cancel authorization & CAS: Charlie denied, stale revision denied, Bob (target owner) can dismiss.
+    const reqId = bobView[0].id;
+    expect(() =>
+      cancelDockedBoardingRequest(ctxC, {
+        requestId: reqId,
+        expectedRevision: 1n,
+        operationId: "cancel-unauth",
+      }),
+    ).toThrow(/requester or target ship owner/i);
+    expect(() =>
+      cancelDockedBoardingRequest(ctxB, {
+        requestId: reqId,
+        expectedRevision: 99n,
+        operationId: "cancel-stale",
+      }),
+    ).toThrow(/revision mismatch/i);
+    cancelDockedBoardingRequest(ctxB, {
+      requestId: reqId,
+      expectedRevision: 1n,
+      operationId: "cancel-bob",
+    });
+    expect(ownDockedBoardingRequests(ctxA)).toEqual([]);
+    expect(ownDockedBoardingRequests(ctxB)).toEqual([]);
+
+    // 5. Re-request after cancel produces a fresh UUID so stale controls from the prior
+    // cancelled request cannot accept or decline the new request (ABA protection, #270).
+    requestDockedBoarding(ctxA, {
+      linkId: link.id,
+      targetShipId: "ship-b",
+      operationId: "board-req-2",
+    });
+    const req2 = ownDockedBoardingRequests(ctxB)[0];
+    expect(req2).toBeDefined();
+    expect(req2.id).not.toBe(reqId);
+    expect(() =>
+      acceptDockedBoardingRequest(ctxB, {
+        requestId: reqId,
+        expectedRevision: 1n,
+        expectedInstanceRevision: 1n,
+        expectedFlightRevision: 1n,
+        durationSeconds: 600,
+        operationId: "accept-stale-prior-id",
+      }),
+    ).toThrow(/not found/i);
+    expect(() =>
+      cancelDockedBoardingRequest(ctxB, {
+        requestId: reqId,
+        expectedRevision: 1n,
+        operationId: "cancel-stale-prior-id",
+      }),
+    ).toThrow(/not found/i);
+    expect(f.db.constructionPassengerGrant.rows).toHaveLength(0);
+    // Bystander Charlie cannot accept Bob's incoming request.
+    expect(() =>
+      acceptDockedBoardingRequest(ctxC, {
+        requestId: req2.id,
+        expectedRevision: 1n,
+        expectedInstanceRevision: 1n,
+        expectedFlightRevision: 1n,
+        durationSeconds: 600,
+        operationId: "accept-unauth",
+      }),
+    ).toThrow(/ownership required/i);
+
+    acceptDockedBoardingRequest(ctxB, {
+      requestId: req2.id,
+      expectedRevision: 1n,
+      expectedInstanceRevision: 1n,
+      expectedFlightRevision: 1n,
+      durationSeconds: 600,
+      operationId: "accept-bob-1",
+    });
+    // Replay idempotency is a safe no-op.
+    acceptDockedBoardingRequest(ctxB, {
+      requestId: req2.id,
+      expectedRevision: 1n,
+      expectedInstanceRevision: 1n,
+      expectedFlightRevision: 1n,
+      durationSeconds: 600,
+      operationId: "accept-bob-1",
+    });
+    expect(f.db.shipDockingBoardingRequest.rows).toHaveLength(0);
+    expect(ownDockedBoardingRequests(ctxB)).toEqual([]);
+    expect(f.db.constructionPassengerGrant.rows).toHaveLength(1);
+    expect(f.db.constructionPassengerGrant.rows[0]).toMatchObject({
+      shipId: "ship-b",
+      granteeId: "char-a",
+      deckId: "ship-b:deck-0",
+    });
+
+    // 6. Race protection: if requester cancels or ships undock before acceptance, acceptance fails
+    // without issuing any grant.
+    f.db.constructionPassengerGrant.rows.length = 0;
+    requestDockedBoarding(ctxA, {
+      linkId: link.id,
+      targetShipId: "ship-b",
+      operationId: "board-req-3",
+    });
+    const req3 = ownDockedBoardingRequests(ctxB)[0];
+    undockShip(ctxB, {
+      linkId: link.id,
+      expectedRevision: 2n,
+      operationId: "undock-270",
+    });
+    expect(f.db.shipDockingBoardingRequest.rows).toHaveLength(0);
+    expect(ownDockedBoardingRequests(ctxB)).toEqual([]);
+    expect(() =>
+      acceptDockedBoardingRequest(ctxB, {
+        requestId: req3.id,
+        expectedRevision: 1n,
+        expectedInstanceRevision: 1n,
+        expectedFlightRevision: 1n,
+        durationSeconds: 600,
+        operationId: "accept-after-undock",
+      }),
+    ).toThrow(/not found/i);
+    expect(f.db.constructionPassengerGrant.rows).toHaveLength(0);
+
+    // 7. Expiry cleanup in stepDockedShips removes expired requests and blocks late acceptance.
+    const mA = f.db.shipWorldMotion.shipId.find("ship-a");
+    f.db.shipWorldMotion.shipId.update({ ...mA, vx: 0, vy: 0, omega: 0 });
+    const mB = f.db.shipWorldMotion.shipId.find("ship-b");
+    f.db.shipWorldMotion.shipId.update({ ...mB, vx: 0, vy: 0, omega: 0 });
+    requestShipDock(ctxA, {
+      shipId: "ship-a",
+      entryId: f.collar.id,
+      targetShipId: "ship-b",
+      targetEntryId: f.collar.id,
+      operationId: "dock-req-270-b",
+    });
+    const link2 = f.db.shipDockingLink.rows[0];
+    acceptShipDock(ctxB, {
+      linkId: link2.id,
+      expectedRevision: 1n,
+      operationId: "dock-acc-270-b",
+    });
+    requestDockedBoarding(ctxA, {
+      linkId: link2.id,
+      targetShipId: "ship-b",
+      operationId: "board-req-exp",
+    });
+    const expReq = f.db.shipDockingBoardingRequest.rows[0];
+    expect(() =>
+      acceptDockedBoardingRequest(f.makeCtx(f.bob, 400_000_000n), {
+        requestId: expReq.id,
+        expectedRevision: 1n,
+        expectedInstanceRevision: 1n,
+        expectedFlightRevision: 1n,
+        durationSeconds: 600,
+        operationId: "accept-expired",
+      }),
+    ).toThrow(/no longer active/i);
+    expect(f.db.constructionPassengerGrant.rows).toHaveLength(0);
+    stepDockedShips(f.makeCtx(f.alice, 400_000_000n));
+    expect(f.db.shipDockingBoardingRequest.rows).toHaveLength(0);
   });
 });

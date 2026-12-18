@@ -20,11 +20,40 @@ import { attachCrewArmor, type CrewArmorAttachment } from "./armor-attach";
 import { attachVoxelCrewHead } from "./voxel-crew-kit";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
 import {
+  equippedHelmetPalette,
+  restoreOwnedTacticalVisorFinish,
+  SEALED_HEAD_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_OUTER_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_FACETED_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_FUNCTIONAL_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_FUNCTIONAL_DETAIL_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_FUNCTIONAL_MACHINE_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_FUNCTIONAL_CLIPPED_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_PRESSURE_CONTOUR_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_WIDE_VISOR_CONTOUR_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_CROWN_TEMPLE_CONTOUR_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_EYE_LINE_CHEEK_JAW_DIAGNOSTIC_REVISION,
+  SEALED_HEAD_MARINE_CROWN_RECEIVER_DIAGNOSTIC_REVISION,
+} from "./head-palette";
+import { resolveHeadLoadout } from "@sidereal/content/crew-heads";
+import {
   CREW_EMISSIVE_INTENSITY,
   type createVoxelCrewVisual,
 } from "./voxel-crew";
 import { applyMoldedFinishToMeshes } from "../molded-plastic";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
+import type { VerifiedCrewSource } from "./crew-asset-cache";
+
+export interface OperatorOutfitSources {
+  head: ReadonlyMap<string, VerifiedCrewSource>;
+  headAtlases: ReadonlyMap<string, VerifiedCrewSource>;
+  armor(
+    partId: string,
+    variant: string,
+  ):
+    | { source: VerifiedCrewSource; requiredJoints: readonly string[] }
+    | undefined;
+}
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 
@@ -47,6 +76,7 @@ export function toneCrewEmissive(meshes: readonly AbstractMesh[]) {
       material instanceof MultiMaterial ? material.subMaterials : [material];
     for (const m of list) {
       if (!(m instanceof PBRMaterial)) continue;
+      restoreOwnedTacticalVisorFinish(m);
       if (m.metadata?.studyExportedEmissiveStrength !== undefined)
         scaleCrewEmission(m, STUDY_EMISSIVE_SCALE);
       else if (m.emissiveIntensity > CREW_EMISSIVE_INTENSITY)
@@ -87,7 +117,10 @@ export function voxelArmorLoadout(
 export function createVoxelCrewOutfit(
   scene: Scene,
   crew: VoxelCrew,
-  options: { onChange?: () => void } = {},
+  options: {
+    onChange?: () => void;
+    operatorSources?: OperatorOutfitSources;
+  } = {},
 ) {
   if (crew.study) return createStudyCrewOutfit(scene, crew, options);
   let disposed = false;
@@ -99,6 +132,9 @@ export function createVoxelCrewOutfit(
     { key: string; revision: number; attachment?: CrewArmorAttachment }
   >();
   let pending = 0;
+  let requestedKey = "";
+  let requestError: string | null = null;
+  const inFlight = new Set<Promise<unknown>>();
   const changed = () => {
     if (disposed) return;
     const regions = new Set<VoxelCrewRegion>();
@@ -122,13 +158,21 @@ export function createVoxelCrewOutfit(
   };
   const track = <T>(promise: Promise<T>) => {
     pending++;
-    return promise.finally(() => {
+    const tracked = promise.finally(() => {
       pending--;
+      inFlight.delete(tracked);
     });
+    inFlight.add(tracked);
+    return tracked;
   };
 
   function apply(appearance: CrewAppearance) {
     if (disposed) return;
+    const nextKey = JSON.stringify(appearance);
+    if (nextKey !== requestedKey) {
+      requestedKey = nextKey;
+      requestError = null;
+    }
     const resolved = resolveCrewAppearance(appearance);
     const equipped = appearance.equippedComponents ?? {};
     // Head kit: the persisted look plus the equipped helmet / visor.
@@ -137,13 +181,71 @@ export function createVoxelCrewOutfit(
       bodyType: resolved.bodyType,
       equippedComponents: equipped,
     });
-    const key = JSON.stringify([loadout, resolved.headArtRevision]);
+    const wornSlots =
+      options.operatorSources &&
+      (resolved.headArtRevision === SEALED_HEAD_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision === SEALED_HEAD_OUTER_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision === SEALED_HEAD_FACETED_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_FUNCTIONAL_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_FUNCTIONAL_DETAIL_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_FUNCTIONAL_MACHINE_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_FUNCTIONAL_CLIPPED_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_PRESSURE_CONTOUR_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_WIDE_VISOR_CONTOUR_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_CROWN_TEMPLE_CONTOUR_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_EYE_LINE_CHEEK_JAW_DIAGNOSTIC_REVISION ||
+        resolved.headArtRevision ===
+          SEALED_HEAD_MARINE_CROWN_RECEIVER_DIAGNOSTIC_REVISION)
+        ? equippedHelmetPalette(
+            equipped.helmet,
+            resolveHeadLoadout(loadout).nodes.find(
+              (node) => node.role === "helmet",
+            )?.slots,
+          )
+        : undefined;
+    const key = JSON.stringify([loadout, resolved.headArtRevision, wornSlots]);
     if (key !== headKey) {
       headKey = key;
       const revision = ++headRevision;
       void track(
         attachVoxelCrewHead(scene, crew, loadout, resolved.headArtRevision, {
           deferActivation: true,
+          verifiedSources: options.operatorSources?.head,
+          verifiedAtlases: options.operatorSources?.headAtlases,
+          wornSlots,
+          navyTacticalVisor: Boolean(
+            options.operatorSources &&
+            (resolved.headArtRevision ===
+              SEALED_HEAD_OUTER_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_FACETED_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_FUNCTIONAL_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_FUNCTIONAL_DETAIL_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_FUNCTIONAL_MACHINE_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_FUNCTIONAL_CLIPPED_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_PRESSURE_CONTOUR_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_WIDE_VISOR_CONTOUR_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_CROWN_TEMPLE_CONTOUR_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_EYE_LINE_CHEEK_JAW_DIAGNOSTIC_REVISION ||
+              resolved.headArtRevision ===
+                SEALED_HEAD_MARINE_CROWN_RECEIVER_DIAGNOSTIC_REVISION),
+          ),
         }),
       )
         .then((next) => {
@@ -159,6 +261,11 @@ export function createVoxelCrewOutfit(
           changed();
         })
         .catch((error) => {
+          if (options.operatorSources) {
+            if (!disposed && revision === headRevision)
+              requestError = "Operator head unavailable";
+            return;
+          }
           // The body's own head blank stays visible if the head kit cannot load.
           console.warn("voxel crew head kit unavailable", error);
         });
@@ -186,16 +293,21 @@ export function createVoxelCrewOutfit(
       };
       armour.set(slot, request);
       const part = crewArmorPart(want.part)!;
+      const verified = options.operatorSources?.armor(part.id, variant);
       void track(
-        attachCrewArmor(
-          scene,
-          { root: crew.model, joints: crew.joints },
-          part,
-          {
-            variant,
-            colourway: want.colourway,
-          },
-        ),
+        options.operatorSources && !verified
+          ? Promise.reject(new Error("Operator armor source unavailable"))
+          : attachCrewArmor(
+              scene,
+              { root: crew.model, joints: crew.joints },
+              part,
+              {
+                variant,
+                colourway: want.colourway,
+                verifiedSource: verified?.source,
+                requiredJoints: verified?.requiredJoints,
+              },
+            ),
       )
         .then((attachment) => {
           const entry = armour.get(slot);
@@ -207,15 +319,37 @@ export function createVoxelCrewOutfit(
           entry.attachment = attachment;
           changed();
         })
-        .catch((error) =>
-          console.warn(`voxel crew armour ${want.part} unavailable`, error),
-        );
+        .catch((error) => {
+          if (options.operatorSources) {
+            if (!disposed && armour.get(slot) === request)
+              requestError = "Operator armor unavailable";
+          } else
+            console.warn(`voxel crew armour ${want.part} unavailable`, error);
+        });
     }
     if (removed) changed();
   }
 
   return {
     apply,
+    /** Scoped ensemble awaits actual loader results; pending-zero alone is never completeness. */
+    async whenComplete() {
+      const key = requestedKey;
+      while (inFlight.size) {
+        await Promise.allSettled([...inFlight]);
+        // The existing attachment .then/.catch handlers must settle before this result is read.
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      if (disposed || key !== requestedKey)
+        throw new Error("Operator outfit request withdrawn");
+      if (requestError) throw new Error(requestError);
+      if (options.operatorSources && (!head || head.artError))
+        throw new Error("Operator head incomplete");
+    },
+    get status() {
+      return { requestedKey, pending, error: requestError };
+    },
     /** Loads still in flight (tests, first-frame readiness). */
     get pending() {
       return pending;

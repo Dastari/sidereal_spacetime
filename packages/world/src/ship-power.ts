@@ -17,6 +17,7 @@ import { recordLifecycleEvent } from "./lifecycle";
 import { t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterListFor } from "./active-character";
 import {
   compilePrefabShipSystems,
   shipSystemsAvailability,
@@ -796,7 +797,7 @@ function readableShips(ctx: ReadContext) {
     ids.add(ship.id);
   }
   count = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++count > 4) break;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
     if (

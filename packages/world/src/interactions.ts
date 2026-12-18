@@ -1,4 +1,5 @@
 import { commitFlightCharacter } from "./construction-flight-dirty";
+import { activeCharacterFor } from "./active-character";
 import {
   constructionInteractionView,
   interactWithConstructionObject,
@@ -106,7 +107,7 @@ export const interactionProjection = t.row("VisibleInteraction", {
   reachable: t.bool(),
 });
 export function interactionView(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   if (ctx.db.constructionLocation.characterId.find(actor.id))
     return constructionInteractionView(ctx);
@@ -155,7 +156,7 @@ export function interact(
   },
 ) {
   if (interactWithConstructionObject(ctx, args)) return;
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   const object = ctx.db.interactionObject.id.find(args.objectId);
   const d = LAB_INTERACTIONS.find((d) => d.placementId === object?.placementId);

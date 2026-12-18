@@ -14,6 +14,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   readShipPrefab,
   type PrefabComponentCatalog,
@@ -40,6 +41,11 @@ import { airlockFieldPowered, trackOpenHatch } from "./airlock-field";
 import { isDead } from "./combat-damage";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { acceptedStationVisitorAccess } from "./construction-passenger-views";
+import {
+  isRoomNameVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 import { spaceObserver, visibleShipMotion } from "./shared-world-views";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -286,7 +292,7 @@ export function fireShipLogic(ctx: Context, shipId: string, event: LogicEvent) {
 }
 
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
   return actor;
@@ -410,7 +416,7 @@ export const visibleShipLogicProjection = t.row("ShipLogicDeviceStatus", {
  * Visibility and Interest Management`, hard rule 6).
  */
 export function visibleShipLogic(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   // Retained physical location after blocked recovery is not interior read access.
   const inside = new Set<string>();
@@ -420,7 +426,8 @@ export function visibleShipLogic(ctx: ReadContext) {
     location &&
     (ownedGameShipAccess(ctx, location.instanceId, location.deckId)
       .readInterior ||
-      acceptedPassengerAccess(ctx, actor.id).readInterior)
+      acceptedPassengerAccess(ctx, actor.id).readInterior ||
+      acceptedStationVisitorAccess(ctx, actor.id).readInterior)
   )
     inside.add(location.instanceId);
   const body = ctx.db.evaBody.characterId.find(actor.id);
@@ -458,18 +465,64 @@ export function visibleShipLogic(ctx: ReadContext) {
   for (const shipId of [...ships].sort()) {
     const binding = shipPrefabBinding(ctx.db, shipId);
     if (!binding?.logic) continue;
-    const exterior = inside.has(shipId)
-      ? undefined
-      : new Set([
-          ...binding.logic.panels
-            .filter((p) => p.side === "exterior")
-            .map((p) => p.deviceId),
-          ...binding.logic.doors
-            .filter((d) => d.exterior)
-            .map((d) => d.deviceId),
-        ]);
+    const exteriorSet = new Set([
+      ...binding.logic.panels
+        .filter((p) => p.side === "exterior")
+        .map((p) => p.deviceId),
+      ...binding.logic.doors.filter((d) => d.exterior).map((d) => d.deviceId),
+    ]);
+    const isInside = inside.has(shipId);
+    const instance = isInside
+      ? ctx.db.constructionInstance?.id?.find(shipId)
+      : undefined;
+    const isOwner = Boolean(instance?.owner.isEqual(ctx.sender));
+    const deck =
+      isInside && !isOwner && location && location.instanceId === shipId
+        ? ctx.db.constructionDeck?.id?.find(location.deckId)
+        : undefined;
+    const visitorVisibility =
+      isInside &&
+      !isOwner &&
+      instance &&
+      deck &&
+      deck.instanceId === instance.id
+        ? resolveInteriorVisibility(ctx, actor, instance, deck)
+        : undefined;
+    const exterior = isInside ? undefined : exteriorSet;
     for (const node of binding.logic.graph.devices.values()) {
       if (exterior && !exterior.has(node.id)) continue;
+      if (isInside && !isOwner && !exteriorSet.has(node.id)) {
+        if (!visitorVisibility || !instance || !deck) continue;
+        let visible = false;
+        if (node.kind === "button") {
+          const panel = binding.logic.panels.find(
+            (p) => p.deviceId === node.id,
+          );
+          visible =
+            panel !== undefined &&
+            (panel.room !== null
+              ? isRoomNameVisible(visitorVisibility, instance, deck, panel.room)
+              : visitorVisibility.isPointVisible(
+                  panel.front[0],
+                  panel.front[1],
+                ));
+        } else if (node.kind === "door") {
+          const door = binding.logic.doors.find((d) => d.deviceId === node.id);
+          visible =
+            door !== undefined &&
+            ((door.openingId !== null &&
+              visitorVisibility.isPortalVisible(door.openingId)) ||
+              visitorVisibility.isPortalVisible(door.doorId));
+        } else if (node.kind === "airlock-controller") {
+          const chamber = binding.logic.chambers.find(
+            (c) => c.controllerId === node.id,
+          );
+          visible =
+            chamber !== undefined &&
+            isRoomNameVisible(visitorVisibility, instance, deck, chamber.room);
+        }
+        if (!visible) continue;
+      }
       const s = logicDeviceState(ctx.db, binding, node.id);
       if (!s) continue;
       const openHatch =

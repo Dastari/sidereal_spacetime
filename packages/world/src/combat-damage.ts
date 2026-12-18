@@ -44,6 +44,7 @@ import { releaseForDeath, vitalsOf } from "./character-death";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
+import { activeCharacterFor } from "./active-character";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -53,10 +54,10 @@ export function isDead(ctx: Pick<ReadContext, "db">, characterId: string) {
   return !!state && conditionOf(state) === "dead";
 }
 
-/** Reducer guard: the sender's character must be alive to act in the world. */
+/** Reducer guard: the sender's active character must be alive to act in the world. */
 export function requireAlive(ctx: Pick<ReadContext, "db" | "sender">) {
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender))
-    if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor && isDead(ctx, actor.id)) throw new SenderError("You are dead");
 }
 
 /** Characters a beam fired by `actor` can hit: same ship, same deck, standing on it. */
@@ -108,6 +109,15 @@ const NO_DAMAGE: AppliedDamage = {
 export interface DamageCharacterOptions {
   /** Bypass equipped combat armor mitigation (e.g. vacuum/hypoxia environmental exposure). */
   bypassArmor?: boolean;
+  /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
+  armorPenetration?: number;
+}
+
+export interface ShotBallistics {
+  /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
+  characterArmorPenetration?: number;
+  /** Multiplier on flat ship-component armour (default `1`). */
+  componentArmorMultiplier?: number;
 }
 
 const MAX_EQUIPPED_ARMOR_SCAN = 256;
@@ -159,8 +169,14 @@ export function damageCharacter(
     !bypassArmor && damage > 0
       ? equippedArmorMitigationFor(ctx, characterId)
       : 0;
+  const armorPenetration =
+    !bypassArmor && options?.armorPenetration !== undefined
+      ? options.armorPenetration
+      : 0;
   const effectiveDamage =
-    damage > 0 ? mitigateCharacterDamage(damage, mitigation) : damage;
+    damage > 0
+      ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
+      : damage;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -186,6 +202,7 @@ export function damageCharacter(
         damage: result.applied,
         rawDamage: damage,
         mitigation,
+        ...(armorPenetration > 0 ? { armorPenetration } : {}),
         health: result.vitals.health,
       },
     );
@@ -359,6 +376,7 @@ export function damageComponent(
   damage: number,
   disclose: boolean,
   cause: LifecycleCause = { causationId: "damage:" + shipId },
+  armorMultiplier = 1,
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -375,7 +393,8 @@ export function damageComponent(
   const before = row?.hp ?? maxHp;
   const hp = Math.max(
     0,
-    before - componentHitDamage(damage, definition.integrity.armor),
+    before -
+      componentHitDamage(damage, definition.integrity.armor, armorMultiplier),
   );
   const applied = before - hp;
   const state = componentDamageState(
@@ -455,10 +474,13 @@ export function applyShotDamage(
     causationId: "shot:" + actor.id,
     actorId: actor.id,
   },
+  ballistics?: ShotBallistics,
 ): AppliedDamage {
   if (!(damage > 0)) return NO_DAMAGE;
   if (hit.kind === "character")
-    return damageCharacter(ctx, hit.targetId, damage, cause);
+    return damageCharacter(ctx, hit.targetId, damage, cause, {
+      armorPenetration: ballistics?.characterArmorPenetration,
+    });
   if (hit.kind === "object") {
     const ship = ctx.db.ship.id.find(actor.shipId);
     return damageComponent(
@@ -468,6 +490,7 @@ export function applyShotDamage(
       damage,
       !!ship && actor.owner.isEqual(ship.owner),
       cause,
+      ballistics?.componentArmorMultiplier ?? 1,
     );
   }
   return NO_DAMAGE;
@@ -723,7 +746,7 @@ export const vitalsProjection = t.row("CharacterVitalsStatus", {
 });
 /** The actor's own health (full health when never hit). */
 export function vitalsView(ctx: ReadContext) {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const row = ctx.db.characterVitals.characterId.find(actor.id);
   const fresh = freshVitals(0n);

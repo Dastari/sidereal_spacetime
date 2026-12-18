@@ -89,6 +89,7 @@ class PrepareAppTests(unittest.TestCase):
                          "assets/runtime/crew/study-v2-r002/crew-body.glb",
                          "assets/runtime/equipment/equipment-review.glb",
                          "assets/runtime/equipment/contact-sheet.png",
+                         "assets/runtime/equipment/icons/contact-sheet.png",
                          "assets/runtime/equipment/carbine.glb"):
                 write(root, name)
             # A previously published file that is no longer listed must disappear.
@@ -102,7 +103,7 @@ class PrepareAppTests(unittest.TestCase):
             for private in ("wayfarer.glb", "construction/complex-preview-r000/join.glb", "wayfarer-rebuild-r002",
                             "crew/looks/views", "crew/browser-walk.png",
                             "crew/study-v2-r001", "equipment/equipment-review.glb",
-                            "equipment/contact-sheet.png", "stale"):
+                            "equipment/contact-sheet.png", "equipment/icons/contact-sheet.png", "stale"):
                 self.assertFalse((assets / private).exists(), private)
 
     def test_published_manifest_may_not_reference_unpublished_assets(self):

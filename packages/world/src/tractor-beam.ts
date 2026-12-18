@@ -14,6 +14,7 @@ import {
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   TRACTOR_BEAM_LIMITS,
   evaluateTractorEngage,
@@ -51,6 +52,7 @@ import {
 } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { itemDefinitions } from "./item-definitions";
+import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 export {
@@ -89,7 +91,7 @@ function isCharacterDead(ctx: Pick<ReadContext, "db">, characterId: string) {
 }
 
 function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   return actor;
 }
@@ -1423,7 +1425,7 @@ export function stepTractorBeams(ctx: Context) {
 /** Public filtered view: active personal tractor beam link owned by the requesting actor. */
 export function ownTractorBeamLinks(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const link = ctx.db.tractorBeamLink.characterId.find(actor.id);
   if (!link?.active || !link.owner.isEqual(ctx.sender)) return [];
@@ -1437,7 +1439,7 @@ export function ownTractorBeamLinks(ctx: ReadContext) {
  */
 export function visibleTractorBeamLinks(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
   const found = new Map<string, ReturnType<typeof projectLink>>();
@@ -1448,11 +1450,29 @@ export function visibleTractorBeamLinks(ctx: ReadContext) {
   const eva = ctx.db.evaBody?.characterId.find(actor.id);
   if (!eva && actor.shipId) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
+    const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
+    const deck =
+      loc && ctx.db.constructionDeck?.id
+        ? ctx.db.constructionDeck.id.find(loc.deckId)
+        : undefined;
+    const visibility =
+      instance && deck && deck.instanceId === instance.id
+        ? resolveInteriorVisibility(ctx, actor, instance, deck)
+        : undefined;
     let scanned = 0;
     for (const link of ctx.db.tractorBeamLink.by_ship.filter(actor.shipId)) {
       if (++scanned > MAX_VISIBLE_SCAN) break;
       if (!link.active) continue;
       if (loc?.deckId && link.deckId && link.deckId !== loc.deckId) continue;
+      if (visibility && link.characterId !== actor.id) {
+        const holder = ctx.db.character?.id?.find(link.characterId);
+        const holdVisible = visibility.isPointVisible(link.holdX, link.holdY);
+        const holderVisible =
+          holder != null &&
+          holder.shipId === actor.shipId &&
+          visibility.isPointVisible(holder.localX, holder.localY);
+        if (!holdVisible && !holderVisible) continue;
+      }
       found.set(link.characterId, projectLink(link));
     }
   }

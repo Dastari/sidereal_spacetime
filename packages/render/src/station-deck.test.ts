@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { stationLayout } from "@sidereal/content/station-layout";
-import { deckUV, freightZones } from "./station-deck";
+import { deckUV, freightZones, galleryProjection } from "./station-deck";
 
 it.each(["cargo", "gateway", "research", "resort"] as const)(
   "projects %s metre coordinates continuously onto three separate padded atlas bands",
@@ -52,5 +52,46 @@ it.each(["cargo", "gateway", "research", "resort"] as const)(
       );
       expect(Math.max(entry.y, exit.y) + 2).toBeLessThan(first - 0.58);
     }
+  },
+);
+
+it.each(["cargo", "gateway", "research", "resort"] as const)(
+  "keeps %s shop stencils sharp and maps each gallery floor with one affine scale",
+  (program) => {
+    const wings = new Set<number>();
+    for (let i = 0; i < 16; i++) {
+      const plan = stationLayout(program, Math.imul(i, 0x9e3779b9) >>> 0);
+      const { uv } = galleryProjection(plan);
+      const near = deckUV(plan, 0, 0, "gallery"),
+        step = deckUV(plan, 1, 1, "gallery");
+      for (const shop of plan.boutiques) {
+        const [u, v] = uv(shop.x, shop.y),
+          [um, vm] = uv(shop.x + 8, shop.y + 8);
+        // Both maps have the same width, but the local map is half as tall.
+        expect((um - u) / 8).toBeGreaterThanOrEqual(
+          3 * (step[0] - near[0]) - 1e-8,
+        );
+        expect((vm - v) / 16).toBeGreaterThan(3 * (step[1] - near[1]));
+      }
+      for (const p of plan.pieces) {
+        if (
+          p.layer !== "gallery" ||
+          !(p.part === "floor" || p.part === "quadrant")
+        )
+          continue;
+        const span = p.part === "floor" ? 4 : 8;
+        if (p.y < plan.landing) wings.add(p.x < plan.width / 2 ? 0 : 1);
+        const from = uv(p.x, p.y),
+          to = uv(p.x + span, p.y + span);
+        const mid = uv(p.x + span / 2, p.y + span / 2);
+        for (let axis = 0; axis < 2; axis++) {
+          expect(from[axis]).toBeGreaterThan(0);
+          expect(to[axis]).toBeLessThan(1);
+          expect(to[axis]).toBeGreaterThan(from[axis]);
+          expect(mid[axis]).toBeCloseTo((from[axis] + to[axis]) / 2, 12);
+        }
+      }
+    }
+    expect(wings.size).toBe(2);
   },
 );

@@ -26,10 +26,11 @@ it.each([
 ])(
   "keeps the station prompt clear of status, action bar and combat readouts at %ix%i",
   (w, h) => {
-    const { weapon, interaction } = contextHudRects(w, h, true);
+    const { weapon, interaction, airlock } = contextHudRects(w, h, true);
     const panels = [
       weapon,
       interaction,
+      airlock,
       playerStatusRect(w, h),
       actionBarRect(w, h),
     ];

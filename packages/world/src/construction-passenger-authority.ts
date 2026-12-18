@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
   SenderError,
@@ -66,11 +67,7 @@ function receipt(
 }
 function actor(ctx: Context) {
   requireGame(ctx);
-  let found;
-  for (const a of ctx.db.character.by_owner.filter(ctx.sender)) {
-    if (found) throw new SenderError("Single current character required");
-    found = a;
-  }
+  const found = activeCharacterFor(ctx.db, ctx.sender);
   if (!found?.connected || !found.owner.isEqual(ctx.sender))
     throw new SenderError("Connected owned character required");
   return found;

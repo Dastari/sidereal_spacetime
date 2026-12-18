@@ -1,7 +1,10 @@
 /**
  * Server authority for persisted under-floor service routes & multi-deck feedthroughs,
- * including structural voxel-breach route severing (issue #188).
+ * including atomic validated graph commits, endpoint/deck-bounds validation, structural
+ * voxel-breach damage protection, and rolling receipt pruning (issues #188, #279).
  *
+ * - `commitShipServiceGraph`: atomically validates and replaces a ship's complete service
+ *   routing graph under a monotonic ship-level graph revision CAS.
  * - `editShipServiceRoute`: creates, updates, or deletes an orthogonal under-floor service
  *   conduit on a ship deck, marking `ship_systems_dirty`.
  * - `editShipServiceFeedthrough`: creates, updates, or deletes a multi-deck riser between two
@@ -18,11 +21,13 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
-import { requireAlive } from "./combat-damage";
+import { prefabBindingOf, requireAlive } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { persistedMountSlotsOf } from "./ship-mounts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import {
@@ -32,6 +37,8 @@ import {
 } from "@sidereal/sim/ship-voxel-damage";
 import {
   SHIP_SERVICE_ROUTE_LIMITS,
+  assertFeedthroughWithinDeckBounds,
+  assertRouteWithinDeckBounds,
   assertValidFeedthroughCoords,
   assertValidFeedthroughId,
   assertValidServiceDeckId,
@@ -39,6 +46,7 @@ import {
   assertValidServiceNodeId,
   assertValidServiceOperationId,
   assertValidServiceRouteId,
+  derivePrefabServiceEndpoints,
   feedthroughIntersectsCircle,
   isValidServiceNetworkKind,
   parseAndValidateRouteWaypoints,
@@ -46,14 +54,23 @@ import {
   serviceFeedthroughKey,
   serviceRouteKey,
   serviceRouteReceiptKey,
+  validateServiceRouteNodeEndpoint,
+  validateShipServiceGraph,
   type PersistedServiceFeedthroughInput,
   type PersistedServiceRouteInput,
+  type PrefabServiceEndpoint,
   type RouteWaypoint2D,
+  type ServiceDeckBounds,
+  type ServiceFeedthroughDraftInput,
+  type ServiceRouteDraftInput,
+  type ServiceRouteNetworkKind,
 } from "@sidereal/sim/ship-service-routes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Context["db"];
+
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -85,7 +102,7 @@ function readableRouteShipIds(ctx: ReadContext): Set<string> {
     }
   }
   let actors = 0;
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++actors > 4) break;
     const visit = ctx.db.constructionPassengerVisit?.characterId.find(actor.id);
     if (
@@ -158,6 +175,30 @@ export function ownShipServiceFeedthroughs(ctx: ReadContext) {
   return rows;
 }
 
+/** Public filtered view (`own_ship_service_graph_state`): scoped to owned/admitted ships. */
+export function ownShipServiceGraphState(ctx: ReadContext) {
+  if (
+    ctx.db.authSession &&
+    ctx.db.retiredIdentity &&
+    ctx.db.componentCatalogSnapshot &&
+    !canReadGame(ctx)
+  )
+    return [];
+  if (!ctx.db.shipServiceGraphState) return [];
+  const rows = [];
+  for (const shipId of readableRouteShipIds(ctx)) {
+    const state = ctx.db.shipServiceGraphState.shipId.find(shipId);
+    if (state) {
+      rows.push({
+        shipId: state.shipId,
+        revision: state.revision,
+        updatedMicros: state.updatedMicros,
+      });
+    }
+  }
+  return rows;
+}
+
 /** Read persisted service routes for a ship (for live ship-systems / ship-power allocation). */
 export function persistedServiceRoutesOf(
   db: Partial<Pick<Db, "shipServiceRoute">>,
@@ -210,6 +251,38 @@ export function persistedServiceFeedthroughsOf(
   return out;
 }
 
+function currentGraphRevision(
+  db: Partial<Pick<Db, "shipServiceGraphState">>,
+  shipId: string,
+): bigint {
+  return db.shipServiceGraphState?.shipId.find(shipId)?.revision ?? 0n;
+}
+
+function bumpShipServiceGraphState(
+  ctx: Pick<Context, "db" | "timestamp">,
+  shipId: string,
+): bigint {
+  const table = ctx.db.shipServiceGraphState;
+  if (!table) return 0n;
+  const prev = table.shipId.find(shipId);
+  const nextRevision = (prev?.revision ?? 0n) + 1n;
+  const updatedMicros = ctx.timestamp.microsSinceUnixEpoch;
+  if (prev) {
+    table.shipId.update({
+      shipId,
+      revision: nextRevision,
+      updatedMicros,
+    });
+  } else {
+    table.insert({
+      shipId,
+      revision: nextRevision,
+      updatedMicros,
+    });
+  }
+  return nextRevision;
+}
+
 function resolveDeckIndex(
   db: Partial<Pick<Db, "constructionDeck">>,
   shipId: string,
@@ -247,16 +320,154 @@ function sameShipDeck(
   return ia !== undefined && ib !== undefined && ia === ib;
 }
 
+interface ShipServiceValidationContext {
+  isPrefab: boolean;
+  deckIds?: string[];
+  deckBoundsByDeck?: Record<string, ServiceDeckBounds>;
+  deckAliases: Record<string, string>;
+  endpoints?: PrefabServiceEndpoint[];
+  endpointsByNodeId?: Map<string, PrefabServiceEndpoint>;
+}
+
+function resolveShipServiceValidationContext(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+): ShipServiceValidationContext {
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  const binding = instance ? prefabBindingOf(instance) : undefined;
+  const constructionDecks = ctx.db.constructionDeck?.by_instance
+    ? [...ctx.db.constructionDeck.by_instance.filter(shipId)]
+    : [];
+
+  const deckAliases: Record<string, string> = {};
+  for (const d of constructionDecks) {
+    const canonical = d.sourceDeckId || d.id;
+    deckAliases[d.id] = canonical;
+    deckAliases[canonical] = canonical;
+  }
+
+  if (!binding) {
+    const deckIdSet = new Set<string>();
+    for (const d of constructionDecks) {
+      if (d.id) deckIdSet.add(d.id);
+      if (d.sourceDeckId) deckIdSet.add(d.sourceDeckId);
+    }
+    return {
+      isPrefab: false,
+      deckIds: deckIdSet.size > 0 ? [...deckIdSet] : undefined,
+      deckBoundsByDeck: undefined,
+      deckAliases,
+      endpoints: undefined,
+      endpointsByNodeId: undefined,
+    };
+  }
+
+  const mountSlots = persistedMountSlotsOf(ctx.db, shipId);
+  const derived = assertPure(() =>
+    derivePrefabServiceEndpoints(binding.doc, binding.catalog, mountSlots),
+  );
+  const deckIdSet = new Set<string>(derived.deckIds);
+  const deckBoundsByDeck: Record<string, ServiceDeckBounds> = {
+    ...derived.deckBoundsByDeck,
+  };
+  const fallbackBounds =
+    derived.deckBoundsByDeck["deck-0"] ??
+    Object.values(derived.deckBoundsByDeck)[0];
+
+  for (const d of constructionDecks) {
+    const canonical = d.sourceDeckId || d.id;
+    if (d.id) deckIdSet.add(d.id);
+    if (d.sourceDeckId) deckIdSet.add(d.sourceDeckId);
+    const bounds = derived.deckBoundsByDeck[canonical] ?? fallbackBounds;
+    if (bounds) {
+      deckBoundsByDeck[canonical] = bounds;
+      if (d.id) deckBoundsByDeck[d.id] = bounds;
+    }
+  }
+
+  const endpointsByNodeId = new Map(
+    derived.endpoints.map((ep) => [ep.nodeId, ep]),
+  );
+
+  return {
+    isPrefab: true,
+    deckIds: [...deckIdSet],
+    deckBoundsByDeck,
+    deckAliases,
+    endpoints: derived.endpoints,
+    endpointsByNodeId,
+  };
+}
+
+interface ActiveBreachedVoxel {
+  deckIndex: number;
+  cx: number;
+  cy: number;
+}
+
+function collectActiveBreachedVoxels(
+  db: Partial<Pick<Db, "shipVoxelDamage">>,
+  shipId: string,
+): ActiveBreachedVoxel[] {
+  if (!db.shipVoxelDamage?.by_ship) return [];
+  const out: ActiveBreachedVoxel[] = [];
+  for (const v of db.shipVoxelDamage.by_ship.filter(shipId)) {
+    if (!isVoxelBreached(v.integrity)) continue;
+    const [cx, cy] = voxelToMetresCenter(v);
+    out.push({ deckIndex: v.deckIndex, cx, cy });
+  }
+  return out;
+}
+
+function routeCrossesBreach(
+  db: Partial<Pick<Db, "constructionDeck">>,
+  shipId: string,
+  deckId: string,
+  waypoints: readonly RouteWaypoint2D[],
+  breaches: readonly ActiveBreachedVoxel[],
+): boolean {
+  if (breaches.length === 0) return false;
+  const deckIdx = resolveDeckIndex(db, shipId, deckId);
+  for (const b of breaches) {
+    if (deckIdx !== undefined && b.deckIndex !== deckIdx) continue;
+    if (routeIntersectsCircle(waypoints, b.cx, b.cy, 0)) return true;
+  }
+  return false;
+}
+
+function feedthroughCrossesBreach(
+  db: Partial<Pick<Db, "constructionDeck">>,
+  shipId: string,
+  fromDeckId: string,
+  toDeckId: string,
+  x: number,
+  y: number,
+  breaches: readonly ActiveBreachedVoxel[],
+): boolean {
+  if (breaches.length === 0) return false;
+  const fromIdx = resolveDeckIndex(db, shipId, fromDeckId);
+  const toIdx = resolveDeckIndex(db, shipId, toDeckId);
+  for (const b of breaches) {
+    if (
+      fromIdx !== undefined &&
+      toIdx !== undefined &&
+      b.deckIndex !== fromIdx &&
+      b.deckIndex !== toIdx
+    )
+      continue;
+    if (feedthroughIntersectsCircle(x, y, b.cx, b.cy, 0)) return true;
+  }
+  return false;
+}
+
 function requireRouteActor(
   ctx: Context,
   shipId: string,
   allowOccupantRepair = false,
 ) {
   if (typeof shipId !== "string" || !shipId.trim()) fail("Ship ID is required");
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (actors.length !== 1 || !actor?.connected)
-    fail("Connected character required");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Connected character required");
   requireAlive(ctx);
 
   const ship = ctx.db.ship.id.find(shipId);
@@ -305,10 +516,44 @@ function checkReceipt(
       fail("Operation ID reused with different request");
     return { replay: true, key };
   }
-  const existing = [...ctx.db.shipServiceRouteReceipt.by_actor.filter(actorId)];
-  if (existing.length >= SHIP_SERVICE_ROUTE_LIMITS.maxReceiptsPerActor)
-    fail("Service route operation ledger full");
   return { replay: false, key };
+}
+
+/**
+ * Record an operation receipt with bounded rolling FIFO pruning so an actor is never
+ * permanently locked out once `maxReceiptsPerActor` is reached.
+ */
+function recordReceipt(
+  ctx: Context,
+  actorId: string,
+  key: string,
+  canonicalRequest: string,
+) {
+  const existing = [...ctx.db.shipServiceRouteReceipt.by_actor.filter(actorId)];
+  let maxSeq = 0n;
+  for (const r of existing) {
+    if (r.revision > maxSeq) maxSeq = r.revision;
+  }
+  if (existing.length >= SHIP_SERVICE_ROUTE_LIMITS.maxReceiptsPerActor) {
+    existing.sort((a, b) =>
+      a.revision < b.revision
+        ? -1
+        : a.revision > b.revision
+          ? 1
+          : order(a.key, b.key),
+    );
+    const pruneCount =
+      existing.length - SHIP_SERVICE_ROUTE_LIMITS.maxReceiptsPerActor + 1;
+    for (let i = 0; i < pruneCount; i++) {
+      ctx.db.shipServiceRouteReceipt.key.delete(existing[i].key);
+    }
+  }
+  ctx.db.shipServiceRouteReceipt.insert({
+    key,
+    actorId,
+    requestJson: canonicalRequest,
+    revision: maxSeq + 1n,
+  });
 }
 
 function dirtySystemsAndFlight(
@@ -319,6 +564,308 @@ function dirtySystemsAndFlight(
   if (ctx.db.shipSystemsDirty) markShipSystemsDirty(ctx, shipId, reason);
   if (ctx.db.constructionFlightBinding) {
     markShipFlightDirty(ctx as Context, shipId);
+  }
+}
+
+/**
+ * Authoritative reducer: atomically validate and commit a ship's complete service routing graph
+ * (routes + multi-deck feedthroughs) under monotonic ship-level CAS (`expectedGraphRevision`).
+ */
+export function commitShipServiceGraph(
+  ctx: Context,
+  args: {
+    shipId: string;
+    routesJson: string;
+    feedthroughsJson: string;
+    expectedGraphRevision: bigint;
+    operationId: string;
+  },
+) {
+  const operationId = assertPure(() =>
+    assertValidServiceOperationId(args.operationId),
+  );
+  if (args.expectedGraphRevision < 0n) fail("Invalid expected graph revision");
+  if (
+    typeof args.routesJson !== "string" ||
+    args.routesJson.length > SHIP_SERVICE_ROUTE_LIMITS.maxGraphRoutesJsonBytes
+  )
+    fail("Invalid routes JSON");
+  if (
+    typeof args.feedthroughsJson !== "string" ||
+    args.feedthroughsJson.length >
+      SHIP_SERVICE_ROUTE_LIMITS.maxGraphFeedthroughsJsonBytes
+  )
+    fail("Invalid feedthroughs JSON");
+
+  const { actor } = requireRouteActor(ctx, args.shipId, false);
+
+  let parsedRoutes: unknown;
+  try {
+    parsedRoutes = JSON.parse(args.routesJson);
+  } catch {
+    fail("Routes must be valid JSON");
+  }
+  let parsedFeedthroughs: unknown;
+  try {
+    parsedFeedthroughs = JSON.parse(args.feedthroughsJson);
+  } catch {
+    fail("Feedthroughs must be valid JSON");
+  }
+  if (!Array.isArray(parsedRoutes)) fail("Routes must be an array");
+  if (!Array.isArray(parsedFeedthroughs)) fail("Feedthroughs must be an array");
+
+  const validationCtx = resolveShipServiceValidationContext(ctx, args.shipId);
+  const normalized = assertPure(() =>
+    validateShipServiceGraph({
+      routes: parsedRoutes as ServiceRouteDraftInput[],
+      feedthroughs: parsedFeedthroughs as ServiceFeedthroughDraftInput[],
+      deckIds: validationCtx.deckIds,
+      deckBoundsByDeck: validationCtx.deckBoundsByDeck,
+      deckAliases: validationCtx.deckAliases,
+      endpoints: validationCtx.endpoints,
+    }),
+  );
+
+  const canonicalRequest = stableStringify({
+    op: "commitShipServiceGraph",
+    shipId: args.shipId,
+    expectedGraphRevision: args.expectedGraphRevision.toString(),
+    routes: normalized.routes,
+    feedthroughs: normalized.feedthroughs,
+  });
+  const op = checkReceipt(ctx, actor.id, operationId, canonicalRequest);
+  if (op.replay) return;
+
+  const currentRev = currentGraphRevision(ctx.db, args.shipId);
+  if (currentRev !== args.expectedGraphRevision)
+    fail("Service graph revision conflict");
+
+  // Snapshot current rows for atomic diff & severed-damage preservation checks.
+  const existingRoutes = [
+    ...ctx.db.shipServiceRoute.by_ship.filter(args.shipId),
+  ];
+  const existingFeedthroughs = [
+    ...ctx.db.shipServiceFeedthrough.by_ship.filter(args.shipId),
+  ];
+  const existingRouteById = new Map(existingRoutes.map((r) => [r.routeId, r]));
+  const existingFtById = new Map(
+    existingFeedthroughs.map((ft) => [ft.feedthroughId, ft]),
+  );
+  const incomingRouteById = new Map(
+    normalized.routes.map((r) => [r.routeId, r]),
+  );
+  const incomingFtById = new Map(
+    normalized.feedthroughs.map((ft) => [ft.feedthroughId, ft]),
+  );
+
+  // Protect severed conduits: players cannot wipe or delete severed conduits via graph commit;
+  // they may keep severed conduits unchanged while adding intact bypass routes around breaches.
+  for (const prev of existingRoutes) {
+    if (!prev.severed) continue;
+    const inc = incomingRouteById.get(prev.routeId);
+    if (
+      !inc ||
+      prev.deckId !== inc.deckId ||
+      prev.networkKind !== inc.networkKind ||
+      prev.fromNodeId !== inc.fromNodeId ||
+      prev.toNodeId !== inc.toNodeId ||
+      prev.waypointsJson !== JSON.stringify(inc.waypoints)
+    ) {
+      fail(
+        "Cannot modify or remove a severed service conduit before repairing it",
+      );
+    }
+  }
+  for (const prev of existingFeedthroughs) {
+    if (!prev.severed) continue;
+    const inc = incomingFtById.get(prev.feedthroughId);
+    if (
+      !inc ||
+      prev.fromDeckId !== inc.fromDeckId ||
+      prev.toDeckId !== inc.toDeckId ||
+      prev.x !== inc.x ||
+      prev.y !== inc.y ||
+      prev.networkKind !== inc.networkKind
+    ) {
+      fail(
+        "Cannot modify or remove a severed service conduit before repairing it",
+      );
+    }
+  }
+
+  // Reject any new or modified conduit passing through active breached hull voxels.
+  const breaches = collectActiveBreachedVoxels(ctx.db, args.shipId);
+  if (breaches.length > 0) {
+    for (const inc of normalized.routes) {
+      const prev = existingRouteById.get(inc.routeId);
+      const wpJson = JSON.stringify(inc.waypoints);
+      const unchanged =
+        !!prev &&
+        prev.deckId === inc.deckId &&
+        prev.networkKind === inc.networkKind &&
+        prev.fromNodeId === inc.fromNodeId &&
+        prev.toNodeId === inc.toNodeId &&
+        prev.waypointsJson === wpJson;
+      if (unchanged) continue;
+      if (
+        routeCrossesBreach(
+          ctx.db,
+          args.shipId,
+          inc.deckId,
+          inc.waypoints,
+          breaches,
+        )
+      ) {
+        fail(
+          "Service conduit crosses breached hull structure; repair hull or route around the breach",
+        );
+      }
+    }
+    for (const inc of normalized.feedthroughs) {
+      const prev = existingFtById.get(inc.feedthroughId);
+      const unchanged =
+        !!prev &&
+        prev.fromDeckId === inc.fromDeckId &&
+        prev.toDeckId === inc.toDeckId &&
+        prev.x === inc.x &&
+        prev.y === inc.y &&
+        prev.networkKind === inc.networkKind;
+      if (unchanged) continue;
+      if (
+        feedthroughCrossesBreach(
+          ctx.db,
+          args.shipId,
+          inc.fromDeckId,
+          inc.toDeckId,
+          inc.x,
+          inc.y,
+          breaches,
+        )
+      ) {
+        fail(
+          "Service conduit crosses breached hull structure; repair hull or route around the breach",
+        );
+      }
+    }
+  }
+
+  // Apply atomic graph replacement with strictly monotonic per-row revisions.
+  for (const prev of existingRoutes) {
+    if (!incomingRouteById.has(prev.routeId)) {
+      ctx.db.shipServiceRoute.key.delete(prev.key);
+    }
+  }
+  for (const inc of normalized.routes) {
+    const key = assertPure(() => serviceRouteKey(args.shipId, inc.routeId));
+    const wpJson = JSON.stringify(inc.waypoints);
+    const prev = existingRouteById.get(inc.routeId);
+    if (prev) {
+      const unchanged =
+        prev.deckId === inc.deckId &&
+        prev.networkKind === inc.networkKind &&
+        prev.fromNodeId === inc.fromNodeId &&
+        prev.toNodeId === inc.toNodeId &&
+        prev.waypointsJson === wpJson;
+      if (unchanged) continue;
+      ctx.db.shipServiceRoute.key.update({
+        ...prev,
+        deckId: inc.deckId,
+        networkKind: inc.networkKind,
+        fromNodeId: inc.fromNodeId,
+        toNodeId: inc.toNodeId,
+        waypointsJson: wpJson,
+        severed: false,
+        severedByCellJson: "",
+        revision: prev.revision + 1n,
+      });
+    } else {
+      ctx.db.shipServiceRoute.insert({
+        key,
+        shipId: args.shipId,
+        routeId: inc.routeId,
+        deckId: inc.deckId,
+        networkKind: inc.networkKind,
+        fromNodeId: inc.fromNodeId,
+        toNodeId: inc.toNodeId,
+        waypointsJson: wpJson,
+        severed: false,
+        severedByCellJson: "",
+        revision: 1n,
+      });
+    }
+  }
+
+  for (const prev of existingFeedthroughs) {
+    if (!incomingFtById.has(prev.feedthroughId)) {
+      ctx.db.shipServiceFeedthrough.key.delete(prev.key);
+    }
+  }
+  for (const inc of normalized.feedthroughs) {
+    const key = assertPure(() =>
+      serviceFeedthroughKey(args.shipId, inc.feedthroughId),
+    );
+    const prev = existingFtById.get(inc.feedthroughId);
+    if (prev) {
+      const unchanged =
+        prev.fromDeckId === inc.fromDeckId &&
+        prev.toDeckId === inc.toDeckId &&
+        prev.x === inc.x &&
+        prev.y === inc.y &&
+        prev.networkKind === inc.networkKind;
+      if (unchanged) continue;
+      ctx.db.shipServiceFeedthrough.key.update({
+        ...prev,
+        fromDeckId: inc.fromDeckId,
+        toDeckId: inc.toDeckId,
+        x: inc.x,
+        y: inc.y,
+        networkKind: inc.networkKind,
+        severed: false,
+        revision: prev.revision + 1n,
+      });
+    } else {
+      ctx.db.shipServiceFeedthrough.insert({
+        key,
+        shipId: args.shipId,
+        feedthroughId: inc.feedthroughId,
+        fromDeckId: inc.fromDeckId,
+        toDeckId: inc.toDeckId,
+        x: inc.x,
+        y: inc.y,
+        networkKind: inc.networkKind,
+        severed: false,
+        revision: 1n,
+      });
+    }
+  }
+
+  const nextGraphRevision = bumpShipServiceGraphState(ctx, args.shipId);
+  recordReceipt(ctx, actor.id, op.key, canonicalRequest);
+  dirtySystemsAndFlight(ctx, args.shipId, "refit");
+
+  if (ctx.db.objectLifecycle) {
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: `${args.shipId}/service-graph`,
+        objectKind: "component",
+        definitionRef: "service-graph",
+        frameId: args.shipId,
+        ownerId: args.shipId,
+      },
+      "object.updated",
+      {
+        causationId: `route-graph:${actor.id}:${operationId}`,
+        actorId: actor.id,
+      },
+      {
+        action: "service_graph.committed",
+        shipId: args.shipId,
+        routeCount: normalized.routes.length,
+        feedthroughCount: normalized.feedthroughs.length,
+        graphRevision: nextGraphRevision.toString(),
+      },
+    );
   }
 }
 
@@ -348,25 +895,86 @@ export function editShipServiceRoute(
   if (args.expectedRevision < 0n) fail("Invalid expected revision");
 
   const { actor } = requireRouteActor(ctx, args.shipId, false);
+  const validationCtx = resolveShipServiceValidationContext(ctx, args.shipId);
 
   let deckId = "";
-  let networkKind = "";
+  let networkKind: ServiceRouteNetworkKind | "" = "";
   let fromNodeId = "";
   let toNodeId = "";
+  let waypoints: RouteWaypoint2D[] = [];
   let canonicalWaypointsJson = "[]";
   if (!args.remove) {
     deckId = assertPure(() => assertValidServiceDeckId(args.deckId));
     networkKind = assertPure(() =>
       assertValidServiceNetworkKind(args.networkKind),
     );
-    fromNodeId = assertPure(() => assertValidServiceNodeId(args.fromNodeId));
-    toNodeId = assertPure(() => assertValidServiceNodeId(args.toNodeId));
-    if (fromNodeId === toNodeId)
-      fail("Service route endpoints must be distinct");
     checkDeckExistsOnShip(ctx, args.shipId, deckId);
-    const waypoints = assertPure(() =>
+    if (validationCtx.deckIds && !validationCtx.deckIds.includes(deckId)) {
+      fail(`Deck '${deckId}' does not exist on ship '${args.shipId}'`);
+    }
+    waypoints = assertPure(() =>
       parseAndValidateRouteWaypoints(args.waypointsJson),
     );
+    const deckBounds =
+      validationCtx.deckBoundsByDeck?.[deckId] ??
+      validationCtx.deckBoundsByDeck?.[
+        validationCtx.deckAliases[deckId] ?? deckId
+      ];
+    if (deckBounds) {
+      assertPure(() =>
+        assertRouteWithinDeckBounds(waypoints, deckBounds, deckId),
+      );
+    }
+    if (validationCtx.endpointsByNodeId) {
+      const feedthroughsById = new Map<
+        string,
+        {
+          feedthroughId: string;
+          fromDeckId: string;
+          toDeckId: string;
+          networkKind: ServiceRouteNetworkKind;
+        }
+      >();
+      for (const ft of ctx.db.shipServiceFeedthrough.by_ship.filter(
+        args.shipId,
+      )) {
+        if (isValidServiceNetworkKind(ft.networkKind)) {
+          feedthroughsById.set(ft.feedthroughId, {
+            feedthroughId: ft.feedthroughId,
+            fromDeckId: ft.fromDeckId,
+            toDeckId: ft.toDeckId,
+            networkKind: ft.networkKind,
+          });
+        }
+      }
+      const canonicalDeckId = (d: string) => validationCtx.deckAliases[d] ?? d;
+      const validKind = networkKind;
+      fromNodeId = assertPure(() =>
+        validateServiceRouteNodeEndpoint({
+          nodeId: args.fromNodeId,
+          deckId,
+          networkKind: validKind,
+          endpointsByNodeId: validationCtx.endpointsByNodeId!,
+          feedthroughsById,
+          canonicalDeckId,
+        }),
+      );
+      toNodeId = assertPure(() =>
+        validateServiceRouteNodeEndpoint({
+          nodeId: args.toNodeId,
+          deckId,
+          networkKind: validKind,
+          endpointsByNodeId: validationCtx.endpointsByNodeId!,
+          feedthroughsById,
+          canonicalDeckId,
+        }),
+      );
+    } else {
+      fromNodeId = assertPure(() => assertValidServiceNodeId(args.fromNodeId));
+      toNodeId = assertPure(() => assertValidServiceNodeId(args.toNodeId));
+    }
+    if (fromNodeId === toNodeId)
+      fail("Service route endpoints must be distinct");
     canonicalWaypointsJson = JSON.stringify(waypoints);
   }
 
@@ -387,6 +995,30 @@ export function editShipServiceRoute(
 
   const key = assertPure(() => serviceRouteKey(args.shipId, routeId));
   const existing = ctx.db.shipServiceRoute.key.find(key);
+
+  if (existing?.severed) {
+    fail("Repair severed service conduit before modifying or removing it");
+  }
+
+  if (!args.remove) {
+    if (validationCtx.isPrefab && networkKind === "power") {
+      const hasPowerRoute = [
+        ...ctx.db.shipServiceRoute.by_ship.filter(args.shipId),
+      ].some((r) => r.networkKind === "power");
+      if (!hasPowerRoute) {
+        fail(
+          "Use commit_ship_service_graph to initialize a complete validated power routing graph before editing individual routes",
+        );
+      }
+    }
+    const breaches = collectActiveBreachedVoxels(ctx.db, args.shipId);
+    if (routeCrossesBreach(ctx.db, args.shipId, deckId, waypoints, breaches)) {
+      fail(
+        "Service conduit crosses breached hull structure; repair hull or route around the breach",
+      );
+    }
+  }
+
   let nextRevision: bigint;
 
   if (args.remove) {
@@ -432,12 +1064,8 @@ export function editShipServiceRoute(
     });
   }
 
-  ctx.db.shipServiceRouteReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  bumpShipServiceGraphState(ctx, args.shipId);
+  recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 
   if (ctx.db.objectLifecycle) {
@@ -494,6 +1122,7 @@ export function editShipServiceFeedthrough(
   if (args.expectedRevision < 0n) fail("Invalid expected revision");
 
   const { actor } = requireRouteActor(ctx, args.shipId, false);
+  const validationCtx = resolveShipServiceValidationContext(ctx, args.shipId);
 
   let fromDeckId = "";
   let toDeckId = "";
@@ -506,7 +1135,41 @@ export function editShipServiceFeedthrough(
       fail("Feedthrough must connect two distinct decks");
     checkDeckExistsOnShip(ctx, args.shipId, fromDeckId);
     checkDeckExistsOnShip(ctx, args.shipId, toDeckId);
+    if (validationCtx.deckIds && !validationCtx.deckIds.includes(fromDeckId))
+      fail(`Deck '${fromDeckId}' does not exist on ship '${args.shipId}'`);
+    if (validationCtx.deckIds && !validationCtx.deckIds.includes(toDeckId))
+      fail(`Deck '${toDeckId}' does not exist on ship '${args.shipId}'`);
     coords = assertPure(() => assertValidFeedthroughCoords(args.x, args.y));
+    const fromBounds =
+      validationCtx.deckBoundsByDeck?.[fromDeckId] ??
+      validationCtx.deckBoundsByDeck?.[
+        validationCtx.deckAliases[fromDeckId] ?? fromDeckId
+      ];
+    if (fromBounds) {
+      assertPure(() =>
+        assertFeedthroughWithinDeckBounds(
+          coords[0],
+          coords[1],
+          fromBounds,
+          fromDeckId,
+        ),
+      );
+    }
+    const toBounds =
+      validationCtx.deckBoundsByDeck?.[toDeckId] ??
+      validationCtx.deckBoundsByDeck?.[
+        validationCtx.deckAliases[toDeckId] ?? toDeckId
+      ];
+    if (toBounds) {
+      assertPure(() =>
+        assertFeedthroughWithinDeckBounds(
+          coords[0],
+          coords[1],
+          toBounds,
+          toDeckId,
+        ),
+      );
+    }
     networkKind = assertPure(() =>
       assertValidServiceNetworkKind(args.networkKind),
     );
@@ -531,6 +1194,30 @@ export function editShipServiceFeedthrough(
     serviceFeedthroughKey(args.shipId, feedthroughId),
   );
   const existing = ctx.db.shipServiceFeedthrough.key.find(key);
+
+  if (existing?.severed) {
+    fail("Repair severed service conduit before modifying or removing it");
+  }
+
+  if (!args.remove) {
+    const breaches = collectActiveBreachedVoxels(ctx.db, args.shipId);
+    if (
+      feedthroughCrossesBreach(
+        ctx.db,
+        args.shipId,
+        fromDeckId,
+        toDeckId,
+        coords[0],
+        coords[1],
+        breaches,
+      )
+    ) {
+      fail(
+        "Service conduit crosses breached hull structure; repair hull or route around the breach",
+      );
+    }
+  }
+
   let nextRevision: bigint;
 
   if (args.remove) {
@@ -575,12 +1262,8 @@ export function editShipServiceFeedthrough(
     });
   }
 
-  ctx.db.shipServiceRouteReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  bumpShipServiceGraphState(ctx, args.shipId);
+  recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 }
 
@@ -621,22 +1304,26 @@ export function repairShipServiceRoute(
   if (!existing.severed) fail("Service route is already intact");
 
   // Require structural hull breaches along this route on this deck to be repaired first.
-  if (ctx.db.shipVoxelDamage?.by_ship) {
+  const breaches = collectActiveBreachedVoxels(ctx.db, args.shipId);
+  if (breaches.length > 0) {
     let waypoints: RouteWaypoint2D[] = [];
     try {
       waypoints = parseAndValidateRouteWaypoints(existing.waypointsJson);
     } catch {
       waypoints = [];
     }
-    const routeDeckIdx = resolveDeckIndex(ctx.db, args.shipId, existing.deckId);
-    for (const v of ctx.db.shipVoxelDamage.by_ship.filter(args.shipId)) {
-      if (!isVoxelBreached(v.integrity)) continue;
-      if (routeDeckIdx !== undefined && v.deckIndex !== routeDeckIdx) continue;
-      const [cx, cy] = voxelToMetresCenter(v);
-      if (routeIntersectsCircle(waypoints, cx, cy, 0))
-        fail(
-          "Repair breached hull structure along this route before splicing the conduit",
-        );
+    if (
+      routeCrossesBreach(
+        ctx.db,
+        args.shipId,
+        existing.deckId,
+        waypoints,
+        breaches,
+      )
+    ) {
+      fail(
+        "Repair breached hull structure along this route before splicing the conduit",
+      );
     }
   }
 
@@ -648,12 +1335,8 @@ export function repairShipServiceRoute(
     revision: nextRevision,
   });
 
-  ctx.db.shipServiceRouteReceipt.insert({
-    key: op.key,
-    actorId: actor.id,
-    requestJson: canonicalRequest,
-    revision: nextRevision,
-  });
+  bumpShipServiceGraphState(ctx, args.shipId);
+  recordReceipt(ctx, actor.id, op.key, canonicalRequest);
   dirtySystemsAndFlight(ctx, args.shipId, "refit");
 }
 
@@ -665,7 +1348,7 @@ export interface SeveredRoutesReport {
 /**
  * Internal server-authority hook called from `ship-voxel-damage.ts` whenever structural voxel
  * damage strikes a ship cell. Marks every intersecting persisted route and feedthrough on that
- * deck as `severed: true` and queues `ship_systems_dirty`.
+ * deck as `severed: true`, bumps `ship_service_graph_state`, and queues `ship_systems_dirty`.
  */
 export function severRoutesAtWorldCell(
   ctx: Pick<Context, "db" | "timestamp">,
@@ -738,6 +1421,7 @@ export function severRoutesAtWorldCell(
   }
 
   if (severedRoutes.length > 0 || severedFeedthroughs.length > 0) {
+    bumpShipServiceGraphState(ctx, shipId);
     dirtySystemsAndFlight(ctx, shipId, "damage");
   }
   return { severedRoutes, severedFeedthroughs };

@@ -1,6 +1,12 @@
 import type { CanvasUI } from "./toolkit";
 import { describe, expect, it, vi } from "vitest";
-import { deathText, hitText, createCombatFeedback } from "./combat-feedback";
+import {
+  carriedRefills,
+  combatSupplyLine,
+  deathText,
+  hitText,
+  createCombatFeedback,
+} from "./combat-feedback";
 
 const hit = {
   shotSequence: 3n,
@@ -88,4 +94,33 @@ it("displays only a newly accepted impact and preserves the underlying pointer t
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("only counts compatible carried spares and hides fractional magazine energy", () => {
+  const inventory = {
+    containers: [
+      { id: "pocket", carried: true },
+      { id: "locker", carried: false },
+    ],
+    items: [
+      { definitionId: "ammo-mag-sidearm", containerId: "pocket", quantity: 2 },
+      { definitionId: "ammo-mag-sidearm", containerId: "locker", quantity: 3 },
+      { definitionId: "power-cell", containerId: "locker", quantity: 9 },
+    ],
+  } as import("./inventory").InventoryState;
+  expect(carriedRefills("compact-pistol", inventory)).toBe(2);
+  expect(carriedRefills("beam-rifle", inventory)).toBe(0);
+  expect(carriedRefills("baton", inventory)).toBeUndefined();
+  const current = combatSupplyLine(
+    { definitionId: "compact-pistol", energy: 4, capacity: 100, shotCost: 8 },
+    inventory,
+  );
+  expect(current.text).toBe("0 / 12 rounds · 2 spare · R reload");
+  expect(current.ratio).toBe(0);
+  expect(current.empty).toBe(true);
+  const cell = combatSupplyLine(
+    { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
+    inventory,
+  );
+  expect(cell.text).toBe("Battery 138 / 150 · No spares");
 });

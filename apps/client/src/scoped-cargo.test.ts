@@ -1,3 +1,4 @@
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { expect, test } from "vitest";
 import {
   cargoFailure,
@@ -152,6 +153,7 @@ test("a batch stops instead of following the second item into another locker", a
       ownInventoryItems: rows([]),
       ownReachableCargoItems: rows([first, second]),
       ownShipCargoContainers: rows([]),
+      ownReachableCargoSlotPolicies: rows([]),
       ownReachableCargoContainers: rows([
         { ...box("cargo"), revision: 3n },
         { ...box("other"), revision: 6n },
@@ -194,6 +196,7 @@ test("a confirmed stow stops waiting once the destination leaves the actor view"
       ownInventoryItems: rows(s.inventory.items),
       ownReachableCargoItems: rows([]),
       ownShipCargoContainers: rows([]),
+      ownReachableCargoSlotPolicies: rows([]),
       ownReachableCargoContainers: rows(s.containers),
       ownCarriedInventoryRevisions: rows(s.carried),
     },
@@ -234,5 +237,81 @@ test("a lost shared-loot race explains the changed view without asking for a rel
   );
   expect(cargoFailure(new Error("Other operation failed"))).toBe(
     "Other operation failed",
+  );
+});
+
+function display() {
+  const s = fixture();
+  const { width, height, policy } = buildHandheldDisplayPolicy("display-case", [
+    "scanner",
+    "medkit",
+  ]);
+  Object.assign(s.inventory.containers[1], {
+    width,
+    height,
+    slotPolicy: policy,
+  });
+  const incoming = s.inventory.items[0];
+  incoming.definitionId = "scanner";
+  s.inventory.items.push({ ...incoming, containerId: "cargo", id: "stored" });
+  s.items.push({ id: "stored", revision: 8n });
+  return s;
+}
+test("quick transfer skips spare cells in occupied compartments, preserving the revision contract", () => {
+  const s = display();
+  expect(planCargoMove(s, "gun", "cargo")).toEqual({
+    itemId: "gun",
+    expectedItemRevision: 5n,
+    sourceContainerId: "pockets",
+    expectedSourceRevision: 4n,
+    destinationContainerId: "cargo",
+    expectedDestinationRevision: 3n,
+    expectedCharacterRevision: 9n,
+    x: 0,
+    y: 2,
+    rotated: false,
+  });
+  expect(planCargoMove(s, "stored", "")).toMatchObject({
+    destinationContainerId: "pockets",
+    expectedItemRevision: 8n,
+  });
+  const next = { ...s.inventory.items[1], id: "next", y: 2 };
+  s.inventory.items.push(next, { ...next, id: "final", y: 4 });
+  expect(() => planCargoMove(s, "gun", "cargo")).toThrow("one item");
+});
+test("direct drops cannot drift to a different bay, straddle bays, or smuggle nested storage", () => {
+  const s = display();
+  const move = {
+    itemId: "gun",
+    containerId: "cargo",
+    x: 2,
+    y: 0,
+    rotated: false,
+  };
+  const drop = (overrides: Partial<typeof move> = {}) =>
+    planCargoMove(s, "gun", "cargo", { ...move, ...overrides });
+  expect(() => drop()).toThrow("one item");
+  expect(() => drop({ y: 1 })).toThrow("entirely inside");
+  expect(() => drop({ containerId: "pockets" })).toThrow("selection changed");
+  expect(drop({ x: 0, y: 4 })).toMatchObject({ x: 0, y: 4 });
+  s.inventory.containers.push({ ...box("inner", true), parentItemId: "gun" });
+  expect(() => drop({ y: 2 })).toThrow("does not fit");
+});
+test("invalid, unsupported and overweight stocking proposals stop before submission", () => {
+  const s = display();
+  const plan = () => planCargoMove(s, "gun", "cargo");
+  const dest = s.inventory.containers[1];
+  dest.maxMassKg = 0.6;
+  expect(plan).toThrow(/mass|weight|load/i);
+  dest.maxMassKg = 40;
+  s.inventory.items[0].quantity = 2;
+  expect(plan).toThrow("one item");
+  s.inventory.items[0].quantity = 1;
+  s.inventory.items[0].definitionId = "field-pack";
+  expect(plan).toThrow("does not fit");
+  dest.slotPolicy = null;
+  expect(plan).toThrow("layout unavailable");
+  expect(cargoFailure("SenderError: slot-capacity: denied")).toMatch(
+    /one item/,
   );
 });

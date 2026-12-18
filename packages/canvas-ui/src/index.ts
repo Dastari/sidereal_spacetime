@@ -100,14 +100,22 @@ import {
   visualStateEqual,
   type CanvasUIPaintMetrics,
 } from "./toolkit";
+import {
+  airlockCountdown,
+  drawAirlockStatus,
+  type AirlockStatus,
+} from "./airlock-status";
+export type { AirlockStatus } from "./airlock-status";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import type { CrewStatus } from "./character-sheet";
 import { drawHudIcon } from "./hud-icons";
 import {
+  combatSupplyLine,
   createCombatFeedback,
   type CombatHitFeedback,
   type VitalsFeedback,
 } from "./combat-feedback";
+export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import {
   cargoReload,
@@ -214,6 +222,8 @@ export type GameUIState = {
     enabled: boolean;
     active: boolean;
     weaponName: string;
+    definitionId?: string;
+    spares?: number;
     energy: number;
     capacity: number;
     shotCost: number;
@@ -230,6 +240,7 @@ export type GameUIState = {
   objectDetails?: ObjectDetailsState;
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
     reserves?: EvaReserves;
@@ -333,7 +344,7 @@ export type GameUIActions = FireActions &
 /** Key reference in the Controls tab; window/mode keys are the Open buttons. */
 export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["WASD", "Walk (camera relative) · Shift sprint"],
-  ["E", "Use · control seat · leave seat"],
+  ["E", "Use · airlock · take or leave seat"],
   ["W S · A D", "Helm: thrust · turn"],
   ["F", "Factions · standings and war"],
   ["M", "Tactical map · right-click for waypoint"],
@@ -348,6 +359,7 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["1–5 · 9 0", "Action bar · quick slots"],
   ["Right-drag", "Orbit · wheel zooms"],
   ["X · B", "EVA stabiliser · beacon when stranded"],
+  ["Esc → Vessel", "Docking & rescue · EVA tethers"],
   ["Vessel → EVA suit", "Mag boots · aboard only"],
   ["Esc", "Menu · close windows"],
   ["F3 · F6", "Diagnostics · interface focus"],
@@ -761,8 +773,13 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
-    if (state.interior && showGroundLabels)
-      return groundLootRevision(actions.groundItems?.() ?? []);
+    const ground =
+      state.interior && showGroundLabels
+        ? groundLootRevision(actions.groundItems?.() ?? [])
+        : "";
+    const cycle = airlockStatus()?.cycle;
+    if (cycle) return ground + "|" + airlockCountdown(cycle);
+    if (ground) return ground;
     const banks = state.shipHud?.weapons;
     if (
       banks &&
@@ -782,6 +799,15 @@ export function createGameUI(
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
   let lastGraphicsBackend: RenderBackendSnapshot | undefined;
   let skippedUnchanged = 0;
+  const airlockStatus = () =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    !menu &&
+    !inventory?.isOpen()
+      ? state.airlock
+      : undefined;
   ui.draw = () => {
     if (
       inventory &&
@@ -933,7 +959,7 @@ export function createGameUI(
       state.vitals?.state !== "dead" &&
       !!(state.interactionPrompt || state.nearStation || state.seated);
     const status = playerStatusRect(w, h);
-    const { interaction, weapon } = contextHudRects(w, h, showCombat);
+    const { interaction, weapon, airlock } = contextHudRects(w, h, showCombat);
     // On short displays the navigation drawer uses the service strip's space.
     const rearm = !(navVisible && h < 680 && w < 1320) && rearmState();
     const serviceRect =
@@ -957,6 +983,7 @@ export function createGameUI(
         rearm,
         !state.pending && actions.rearmShip ? sendRearm : undefined,
       );
+    const lock = airlockStatus();
     if (showStatus) {
       const r = status;
       const hintX = Math.max(
@@ -991,6 +1018,7 @@ export function createGameUI(
         eva: state.eva,
         openLocker: locker ? () => inventory.toggle("character") : undefined,
       });
+      if (lock) drawAirlockStatus(ui, airlock, lock);
       if (showPrompt)
         ui.button(
           "station",
@@ -1010,10 +1038,10 @@ export function createGameUI(
             ? "B   Emergency return (rescue beacon)"
             : "";
         if (offer) {
-          const separate = w - hintX < 300 || showCombat;
+          const separate = w - hintX < 300 || showCombat || !!lock;
           const top = Math.min(
             status.y,
-            showPrompt ? interaction.y : h,
+            lock ? airlock.y : showPrompt ? interaction.y : h,
             showCombat ? weapon.y : h,
           );
           ui.text(
@@ -1027,7 +1055,7 @@ export function createGameUI(
         }
       }
       if (help && w > 1180) {
-        const hint = state.eva
+        const steering = state.eva
             ? state.eva.help
             : shipContext && !state.seated
               ? "Take the helm to fly · N navigation · Esc menu"
@@ -1040,6 +1068,11 @@ export function createGameUI(
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · M map · V combat · Esc menu",
+          hint =
+            (state.eva || state.seated) &&
+            state.vesselServices?.some((s) => s.id === "eva-links")
+              ? steering + " · Esc → Vessel → Docking & rescue"
+              : steering,
           combatPanel = showCombat ? weapon : undefined;
         if (combatPanel) {
           const area = {
@@ -1066,9 +1099,11 @@ export function createGameUI(
     }
     if (showCombat && state.combat) {
       const r = weapon;
+      const reading = combatSupplyLine(state.combat, state.inventory);
       ui.panel(r, true);
       ui.text(
-        state.combat.weaponName || "Equip a weapon",
+        (state.combat.weaponName || "Equip a weapon") +
+          (reading.suffix ? " · " + reading.suffix : ""),
         r.x + 12,
         r.y + 8,
         16,
@@ -1077,13 +1112,12 @@ export function createGameUI(
       );
       ui.text(
         state.combat.capacity
-          ? `Energy ${Math.floor(state.combat.energy)} / ${state.combat.capacity} · ${state.combat.shotCost} / shot` +
-              (state.combat.note ? ` · ${state.combat.note}` : "")
+          ? reading.text
           : (state.combat.note ?? "Nothing to fire"),
         r.x + 12,
         r.y + 32,
         12,
-        state.combat.note?.startsWith("Reloading")
+        reading.empty || state.combat.note?.startsWith("Reloading")
           ? palette.gold
           : palette.muted,
         r.w - 24,
@@ -1094,14 +1128,7 @@ export function createGameUI(
       ui.ctx.fillRect(
         r.x + 12,
         r.y + 51,
-        (r.w - 24) *
-          Math.max(
-            0,
-            Math.min(
-              1,
-              state.combat.energy / Math.max(1, state.combat.capacity),
-            ),
-          ),
+        (r.w - 24) * Math.max(0, Math.min(1, reading.ratio)),
         5,
       );
     }
@@ -1118,7 +1145,7 @@ export function createGameUI(
       clearance(actionBarRect(w, h)),
       serviceRect ? clearance(serviceRect) : h,
       showStatus ? clearance(status) : h,
-      showPrompt ? clearance(interaction) : h,
+      lock ? clearance(airlock) : showPrompt ? clearance(interaction) : h,
       showCombat ? clearance(weapon) : h,
     );
     let navigationTop = Math.max(

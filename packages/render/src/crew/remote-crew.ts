@@ -13,12 +13,24 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { setMeshRole } from "../mesh-roles";
+import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
 import { createCrewLocomotion } from "./crew-locomotion";
 import { createRemoteCrewMotion } from "./remote-crew-motion";
+import {
+  createOperatorEnsembleOwner,
+  operatorProjection,
+  type OperatorInteriorRow,
+  type OperatorActivatedCapability,
+  type createOperatorReadiness,
+} from "./operator-readiness";
+import type {
+  OperatorEnsembleRequest,
+  PreparedOperatorEnsemble,
+} from "./operator-ensemble";
 import {
   assignCrewTiers,
   CREW_LOD,
@@ -85,7 +97,7 @@ interface Entry {
   crew?: VoxelCrew;
   outfit?: ReturnType<typeof createVoxelCrewOutfit>;
   /** Shares the local character’s held item attachments. */
-  held?: VoxelHeldItem;
+  held?: VoxelHeldItem | PreparedOperatorEnsemble["held"];
   appearanceKey: string;
   /** Name label; absent where no 2D canvas exists (headless tests). */
   label?: Mesh;
@@ -93,6 +105,16 @@ interface Entry {
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
   disposed: boolean;
+  legacyLoading?: boolean;
+  operator?: ReturnType<typeof createOperatorEnsembleOwner>;
+  operatorRow?: OperatorInteriorRow;
+  ordinary?: PreparedOperatorEnsemble;
+  operatorBaseline?: {
+    crew?: VoxelCrew;
+    outfit?: ReturnType<typeof createVoxelCrewOutfit>;
+    held?: VoxelHeldItem | PreparedOperatorEnsemble["held"];
+    ordinary?: PreparedOperatorEnsemble;
+  };
 }
 
 /**
@@ -117,6 +139,23 @@ export function createRemoteCrew(
     onEffectMesh?: (mesh: Mesh) => void;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
+    /** Actual scene capability only; absent capability preserves the complete legacy path. */
+    operator?: {
+      readiness: ReturnType<typeof createOperatorReadiness>;
+      capability: () => OperatorActivatedCapability | null;
+      contactPlacement?: NonNullable<
+        Parameters<typeof createOperatorEnsembleOwner>[4]
+      >["contactPlacement"];
+      resolve: (
+        packet: Readonly<Record<string, unknown>>,
+        associationKey: string,
+        requestedKey: string,
+      ) => Promise<OperatorEnsembleRequest>;
+      configureMeshes?: (meshes: readonly AbstractMesh[]) => void;
+      prepare?: NonNullable<
+        Parameters<typeof createOperatorEnsembleOwner>[4]
+      >["prepare"];
+    };
   } = {},
 ) {
   const now = options.now ?? (() => performance.now());
@@ -236,6 +275,7 @@ export function createRemoteCrew(
   };
 
   const applyLook = (entry: Entry) => {
+    if (entry.operator?.stationary && entry.operator.ownsRequest) return;
     const crew = entry.crew;
     if (!crew || entry.disposed) return;
     const key = JSON.stringify(entry.state.appearance);
@@ -255,9 +295,11 @@ export function createRemoteCrew(
   /** Full tier: load the skinned body, outfit, held item and name label. */
   const promote = (entry: Entry) => {
     entry.tier = "full";
+    if (entry.operator?.stationary) return;
     entry.marker?.dispose();
     entry.marker = undefined;
     const token = ++entry.generation;
+    entry.legacyLoading = true;
     entry.label ??= makeLabel(entry.state.id);
     entry.labelKey = "";
     entry.label?.setEnabled(false);
@@ -267,6 +309,7 @@ export function createRemoteCrew(
       .then((crew) => {
         if (entry.disposed || disposed || token !== entry.generation)
           return crew.dispose();
+        entry.legacyLoading = false;
         crew.root.name = "remote-crew-" + entry.state.id;
         crew.root.setEnabled(false);
         entry.crew = crew;
@@ -280,15 +323,24 @@ export function createRemoteCrew(
         applyLook(entry);
         changed();
       })
-      .catch((error) => console.warn("remote crew body unavailable", error));
+      .catch((error) => {
+        if (token === entry.generation) entry.legacyLoading = false;
+        console.warn("remote crew body unavailable", error);
+      });
   };
 
   /** Release the full-detail body (skinned mesh, outfit, held item, label, EVA effects). */
   const releaseFull = (entry: Entry) => {
+    if (entry.operator) {
+      restoreOperator(entry);
+      entry.operator.withdraw();
+      entry.operator = undefined;
+    }
     entry.generation++;
-    entry.held?.dispose();
+    entry.legacyLoading = false;
+    if (!entry.ordinary) entry.held?.dispose();
     entry.held = undefined;
-    entry.outfit?.dispose();
+    if (!entry.ordinary) entry.outfit?.dispose();
     entry.outfit = undefined;
     const material = entry.label?.material;
     entry.label?.dispose();
@@ -297,7 +349,9 @@ export function createRemoteCrew(
     entry.evaBody?.dispose();
     entry.evaBody = undefined;
     const hadBody = !!entry.crew;
-    entry.crew?.dispose();
+    if (entry.ordinary) entry.ordinary.dispose();
+    else entry.crew?.dispose();
+    entry.ordinary = undefined;
     entry.crew = undefined;
     entry.appearanceKey = "";
     if (hadBody) changed();
@@ -305,12 +359,139 @@ export function createRemoteCrew(
 
   /** Marker tier: the body stays on screen as an instance of the shared low-poly body. */
   const demote = (entry: Entry) => {
+    if (entry.operator && !entry.operator.mayDemote()) return;
     entry.tier = "marker";
     releaseFull(entry);
     entry.marker ??= markerOf(entry.state.id);
   };
 
-  const create = (state: RemoteCrewState, tier: CrewLodTier) => {
+  function restoreOperator(
+    entry: Entry,
+    row = entry.operatorRow,
+    ordinary?: PreparedOperatorEnsemble,
+    adopt?: () => void,
+  ) {
+    const previous = entry.operatorBaseline;
+    if (!previous && !ordinary) return;
+    entry.evaBody?.dispose();
+    entry.evaBody = undefined;
+    entry.crew = ordinary?.crew ?? previous?.crew;
+    entry.outfit = ordinary?.outfit ?? previous?.outfit;
+    entry.held = ordinary?.held ?? previous?.held;
+    entry.ordinary = ordinary ?? previous?.ordinary;
+    entry.operatorBaseline = undefined;
+    adopt?.();
+    if (ordinary && previous) {
+      if (previous.ordinary) previous.ordinary.dispose();
+      else {
+        try {
+          previous.held?.dispose();
+        } finally {
+          try {
+            previous.outfit?.dispose();
+          } finally {
+            previous.crew?.dispose();
+          }
+        }
+      }
+    }
+    if (entry.crew) {
+      if (row)
+        (entry.ordinary?.root ?? entry.crew.root).position.set(
+          row.localX,
+          row.standingElevationM,
+          -row.localY,
+        );
+      entry.crew.root.setEnabled(visible);
+      if (entry.label) {
+        entry.label.parent = entry.crew.root;
+        entry.label.position.set(0, 2.15, 0);
+      }
+    }
+    changed();
+  }
+  function syncOperator(entry: Entry, row: OperatorInteriorRow | undefined) {
+    const source = options.operator,
+      capability = source?.capability() ?? null;
+    const projection = row && operatorProjection(row, capability);
+    if (!source || !projection) {
+      if (entry.operator) {
+        restoreOperator(entry, row);
+        entry.operator.withdraw();
+        entry.operator = undefined;
+      }
+      return;
+    }
+    if (!entry.operator && projection.status !== "withdrawn") {
+      // In-flight legacy promotion must not remove a marker or overwrite the candidate ensemble.
+      entry.generation++;
+      entry.legacyLoading = false;
+      entry.marker ??= entry.crew ? undefined : markerOf(entry.state.id);
+      entry.operator = createOperatorEnsembleOwner(
+        scene,
+        group,
+        entry.state.id,
+        source.readiness,
+        {
+          prepare: source.prepare,
+          configureMeshes: source.configureMeshes,
+          contactPlacement: source.contactPlacement,
+          onCommitted: (handle) => {
+            entry.operatorBaseline ??= {
+              crew: entry.crew,
+              outfit: entry.outfit,
+              held: entry.held,
+              ordinary: entry.ordinary,
+            };
+            entry.ordinary = undefined;
+            entry.operatorBaseline.crew?.root.setEnabled(false);
+            entry.evaBody?.dispose();
+            entry.evaBody = undefined;
+            const current = entry.operatorRow;
+            if (!current)
+              throw new Error("Operator current accepted body unavailable");
+            if (!handle.contact)
+              handle.root.position.set(
+                current.localX,
+                current.standingElevationM,
+                -current.localY,
+              );
+            entry.crew = handle.crew;
+            entry.outfit = handle.outfit;
+            entry.held = handle.held;
+            entry.tier = "full";
+            // Marker ownership changes only after verified complete activation succeeds.
+            entry.marker?.dispose();
+            entry.marker = undefined;
+            // A later ensemble release must not dispose the crowd's independently owned label.
+            if (entry.label) entry.label.parent = group;
+            changed();
+          },
+          restoreAtAcceptedRecovery: (handle, xy, adopt) =>
+            restoreOperator(
+              entry,
+              {
+                ...(entry.operator?.currentRow ?? row),
+                localX: xy[0],
+                localY: xy[1],
+              },
+              adopt ? handle : undefined,
+              adopt,
+            ),
+        },
+      );
+    }
+    if (entry.operator?.syncProjection(row, capability, source.resolve))
+      entry.operatorRow = entry.operator.currentRow ?? undefined;
+    if (entry.operatorBaseline && !entry.operator?.committed)
+      restoreOperator(entry, row);
+  }
+
+  const create = (
+    state: RemoteCrewState,
+    tier: CrewLodTier,
+    row?: OperatorInteriorRow,
+  ) => {
     const entry: Entry = {
       state,
       motion: createRemoteCrewMotion(),
@@ -322,8 +503,11 @@ export function createRemoteCrew(
       disposed: false,
     };
     entries.set(state.id, entry);
-    if (tier === "full") promote(entry);
-    else demote(entry);
+    syncOperator(entry, row);
+    if (!entry.operator) {
+      if (tier === "full") promote(entry);
+      else demote(entry);
+    }
     return entry;
   };
 
@@ -371,7 +555,11 @@ export function createRemoteCrew(
   return {
     group,
     /** Replace the visible set (called whenever accepted rows change). */
-    sync(states: readonly RemoteCrewState[], local?: { x: number; y: number }) {
+    sync(
+      states: readonly RemoteCrewState[],
+      local?: { x: number; y: number },
+      operatorRows?: readonly OperatorInteriorRow[],
+    ) {
       if (disposed) return;
       const t = now();
       // Every delivered body is drawn; the nearest get the full tier (presentation-lod.ts).
@@ -389,13 +577,38 @@ export function createRemoteCrew(
       for (const state of states) {
         const tier = tiers.get(state.id)!;
         let entry = entries.get(state.id);
-        if (!entry) entry = create(state, tier);
+        if (!entry)
+          entry = create(
+            state,
+            tier,
+            operatorRows?.find((row) => row.characterId === state.id),
+          );
         else if (entry.tier !== tier) {
           if (tier === "full") promote(entry);
           else demote(entry);
         }
         entry.state = state;
-        entry.motion.push(t, state.localX, state.localY, state.elevation);
+        syncOperator(
+          entry,
+          operatorRows?.find((row) => row.characterId === state.id),
+        );
+        if (
+          entry.operator &&
+          !entry.crew &&
+          !entry.operator.stationary &&
+          entry.tier === "full" &&
+          !entry.legacyLoading
+        )
+          promote(entry);
+        const accepted = entry.operator?.stationary
+          ? entry.operator.currentRow
+          : undefined;
+        entry.motion.push(
+          t,
+          accepted?.localX ?? state.localX,
+          accepted?.localY ?? state.localY,
+          accepted?.standingElevationM ?? state.elevation,
+        );
         applyLook(entry);
         drawLabel(entry);
       }
@@ -409,7 +622,22 @@ export function createRemoteCrew(
       const dt = Math.min(0.1, Math.max(0, (t - (lastFrameAt ?? t)) / 1000));
       lastFrameAt = t;
       for (const entry of entries.values()) {
-        const { crew, state } = entry;
+        const { crew } = entry;
+        const accepted = entry.operator?.stationary
+          ? entry.operator.currentRow
+          : undefined;
+        const state = accepted
+          ? {
+              ...entry.state,
+              localX: accepted.localX,
+              localY: accepted.localY,
+              elevation: accepted.standingElevationM,
+              seated: true,
+              dead: accepted.dead,
+              connected: accepted.connected,
+              aimActive: false,
+            }
+          : entry.state;
         const pose = {
           seated: state.seated,
           dead: state.dead,
@@ -424,7 +652,17 @@ export function createRemoteCrew(
           // Marker tier: position and facing only; lying down when dead.
           marker.setEnabled(visible && entry.motion.ready);
           if (!visible || !entry.motion.ready) continue;
-          const d = entry.motion.sample(t, pose);
+          const sampled = entry.motion.sample(t, pose);
+          const d = accepted
+            ? {
+                ...sampled,
+                x: accepted.localX,
+                y: accepted.localY,
+                z: accepted.standingElevationM,
+                moving: false,
+                speed: 0,
+              }
+            : sampled;
           marker.position.set(
             d.x,
             d.z +
@@ -442,20 +680,40 @@ export function createRemoteCrew(
         crew.root.setEnabled(visible);
         entry.label?.setEnabled(visible);
         if (!visible) continue;
-        const d = entry.motion.sample(t, pose);
+        const sampled = entry.motion.sample(t, pose);
+        const d = accepted
+          ? {
+              ...sampled,
+              x: accepted.localX,
+              y: accepted.localY,
+              z: accepted.standingElevationM,
+              moving: false,
+              speed: 0,
+            }
+          : sampled;
+        entry.operator?.committed?.contact?.setReducedMotion(reducedMotion);
         crew.setSeatContact(state.seated ? state.seatContact : undefined);
-        crew.root.position.set(
-          d.x,
-          d.z + (state.seated ? (state.seatContact?.lift ?? 0) : 0),
-          -d.y,
-        );
-        crew.root.rotation.y = d.yaw;
+        const placementRoot = entry.ordinary?.root ?? crew.root;
+        if (!entry.operator?.committed?.contact) {
+          placementRoot.position.set(
+            d.x,
+            d.z + (state.seated ? (state.seatContact?.lift ?? 0) : 0),
+            -d.y,
+          );
+          placementRoot.rotation.y = d.yaw;
+        }
+        if (entry.operator?.committed && entry.label?.parent === group)
+          entry.label.position.set(
+            crew.root.position.x,
+            crew.root.position.y + 2.15,
+            crew.root.position.z,
+          );
         if (state.eva) {
-          crew.root.position.y -= evaHipLiftCorrection(state.eva, (clip) =>
+          placementRoot.position.y -= evaHipLiftCorrection(state.eva, (clip) =>
             crew.hasClip(clip),
           );
           // Outside a ship: the accepted heading (or the aim) turns the body; zero-g clips play.
-          crew.root.rotation.y = state.aimActive
+          placementRoot.rotation.y = state.aimActive
             ? -state.aimAngle
             : state.eva.localHeading;
           entry.evaBody ??= createEvaBodyPresentation(scene, crew, {
@@ -513,6 +771,13 @@ export function createRemoteCrew(
     body(id: string) {
       const e = entries.get(id);
       return e?.crew ? { crew: e.crew, held: e.held } : undefined;
+    },
+    tetherMount(id: string, out: Vector3) {
+      const entry = entries.get(id);
+      if (!entry?.state.eva) return false;
+      return entry.marker
+        ? evaTetherMount(entry.marker, out, 0.8)
+        : evaTetherMount(entry.crew?.socketNodes["socket.belt"], out);
     },
     tracerMeshes(): AbstractMesh[] {
       return tracers.map((t) => t.mesh);

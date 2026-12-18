@@ -15,6 +15,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   STATION_HOSTING_LIMITS,
   canAccessStationRoom,
@@ -78,7 +79,7 @@ function fail(message: string): never {
 }
 
 function actorFor(ctx: ReadContext) {
-  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  return activeCharacterFor(ctx.db, ctx.sender);
 }
 
 function requireValidOperationId(operationId: string) {

@@ -15,6 +15,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { requireAlive } from "./combat-damage";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
 import { G } from "@sidereal/content/construction-grammar";
@@ -68,7 +69,7 @@ function authorizedVoxelShipIds(ctx: ReadContext): Set<string> {
       shipIds.add(inst.id);
     }
   }
-  for (const actor of ctx.db.character.by_owner.filter(ctx.sender)) {
+  for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     const inEva = !!ctx.db.evaBody?.characterId.find(actor.id);
     if (!inEva && actor.shipId) shipIds.add(actor.shipId);
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
@@ -238,10 +239,8 @@ export function repairShipVoxel(
   if (args.expectedRevision < 0n)
     throw new SenderError("Invalid expected revision");
 
-  const actors = [...ctx.db.character.by_owner.filter(ctx.sender)];
-  const actor = actors[0];
-  if (actors.length !== 1 || !actor?.connected)
-    throw new SenderError("Connected character required");
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) throw new SenderError("Connected character required");
   requireAlive(ctx);
 
   const ship = ctx.db.ship.id.find(args.shipId);

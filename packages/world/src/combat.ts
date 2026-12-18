@@ -1,3 +1,4 @@
+import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
   SenderError,
   t,
@@ -12,10 +13,18 @@ import {
   type WeaponDefinition,
 } from "@sidereal/content/weapons";
 import {
+  ammoRefillSpec,
+  compatibleAmmoItemIds,
+  weaponCalibre,
+  weaponSupplyKind,
+  weaponSupportsPassiveRecovery,
+} from "@sidereal/content/weapon-ammunition";
+import {
   normalizedAim,
   aimIsFresh,
-  recoveredEnergy,
-  validateShot,
+  canReloadWeapon,
+  settledWeaponEnergy,
+  validateWeaponShot,
   pelletAngles,
   throwLanding,
   reloadUntil,
@@ -35,11 +44,19 @@ import {
   type AppliedDamage,
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
+import { activeCharacterFor } from "./active-character";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
+import { ensureStarterAmmo } from "./personal-kit";
+import {
+  legacyInventorySnapshot,
+  synchronizeLegacyInventory,
+} from "./scoped-inventory-authority";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { recordLifecycleEvent } from "./lifecycle";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
-  return [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  return activeCharacterFor(ctx.db, ctx.sender);
 }
 function available(
   ctx: ReadContext,
@@ -103,6 +120,7 @@ export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
     isStunned(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)
   )
     throw new SenderError("You are stunned");
+  if (args.active) ensureStarterAmmo(ctx, actor.id);
   upsertAim(
     ctx,
     actor.id,
@@ -209,7 +227,8 @@ function weaponIntent(
   if (action?.reloadItemId === item.id && action.reloadUntilMicros > now)
     throw new SenderError("Reloading");
   const energy = old
-    ? recoveredEnergy(
+    ? settledWeaponEnergy(
+        item.definitionId,
         old.energy,
         definition.capacity,
         old.checkpointMicros,
@@ -334,6 +353,7 @@ function resolveRays(
     weaponMode(definition) === "pellets"
       ? pelletAngles(angle, definition.pellets ?? 1, definition.spreadRad ?? 0)
       : [angle];
+  const ballistics = calibreBallisticsForWeapon(weaponDefinitionId);
   const hits: ShotHit[] = [];
   let applied = NO_DAMAGE;
   for (const a of angles) {
@@ -355,7 +375,14 @@ function resolveRays(
             cause,
             weaponDefinitionId,
           )
-        : applyShotDamage(ctx, actor, hit, definition.damage, cause);
+        : applyShotDamage(
+            ctx,
+            actor,
+            hit,
+            definition.damage,
+            cause,
+            ballistics,
+          );
     if (result) applied = merge(applied, result);
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);
@@ -389,7 +416,8 @@ function executeShot(
   if (evaBody && weaponMode(definition) === "thrown")
     throw new SenderError("Nothing to throw at in EVA");
   try {
-    validateShot(
+    validateWeaponShot(
+      item.definitionId,
       energy,
       definition.shotCost,
       definition.cooldownMs,
@@ -538,19 +566,165 @@ export function fireWithAim(ctx: Context, args: FireWithAimArgs) {
   executeShot(ctx, intent, angle, true);
 }
 
-/** Manual reload: refills the equipped weapon to capacity after its reload time (a cell or
- * magazine swap); firing is refused meanwhile. Weapons without `reloadMs` cannot reload. */
+/**
+ * Consume one compatible refill unit (projectile magazine or battery cell) from the actor's
+ * carried inventory inside the reload transaction. Never mints free ammo; never pulls from
+ * uncarried crates or ground items.
+ */
+function consumeCompatibleReloadItem(
+  ctx: Context,
+  actor: Actor,
+  weaponDefinitionId: string,
+  causationId: string,
+): string | undefined {
+  const compatibleIds = compatibleAmmoItemIds(weaponDefinitionId);
+  if (!compatibleIds.length) return undefined;
+  const calibre = weaponCalibre(weaponDefinitionId);
+  const supplyKind = weaponSupplyKind(weaponDefinitionId);
+  const hasContainers = !!ctx.db.inventoryContainer?.by_character;
+  const before = hasContainers
+    ? legacyInventorySnapshot(ctx, actor.id)
+    : undefined;
+  const containers = before?.containers ?? [];
+  const items = before
+    ? before.items
+    : [...ctx.db.inventoryItem.by_character.filter(actor.id)];
+  const carriedContainer = (id: string, path: string[] = []): boolean => {
+    if (!hasContainers) return true;
+    if (path.length > 6 || path.includes(id)) return false;
+    const container = containers.find((c) => c.id === id);
+    if (!container) return false;
+    if (!container.parentItemId) return container.carried;
+    const parent = items.find((i) => i.id === container.parentItemId);
+    return (
+      !!parent &&
+      (!!parent.equipmentSlot ||
+        carriedContainer(parent.containerId, [...path, id]))
+    );
+  };
+  const pockets = containers.find(
+    (c) => c.carried && !c.parentItemId && c.kind === "grid",
+  );
+  const candidates = items
+    .filter(
+      (i) =>
+        compatibleIds.includes(i.definitionId) &&
+        !i.equipmentSlot &&
+        !containers.some((c) => c.parentItemId === i.id) &&
+        carriedContainer(i.containerId),
+    )
+    .sort((a, b) => {
+      const aPocket = Number(a.containerId === pockets?.id);
+      const bPocket = Number(b.containerId === pockets?.id);
+      if (aPocket !== bPocket) return bPocket - aPocket;
+      if (a.containerId !== b.containerId)
+        return a.containerId < b.containerId ? -1 : 1;
+      if ((a.y ?? 0) !== (b.y ?? 0)) return (a.y ?? 0) - (b.y ?? 0);
+      if ((a.x ?? 0) !== (b.x ?? 0)) return (a.x ?? 0) - (b.x ?? 0);
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+  const refill = candidates[0];
+  if (!refill) {
+    if (supplyKind === "magazine") {
+      throw new SenderError(
+        `No compatible ${calibre?.shortLabel ?? "ammunition"} magazine in carried inventory`,
+      );
+    }
+    throw new SenderError("No power cell in carried inventory");
+  }
+  const qty = refill.quantity ?? 1;
+  const cause = { causationId, actorId: actor.id };
+  if (qty > 1) {
+    ctx.db.inventoryItem.id.update({ ...refill, quantity: qty - 1 });
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: refill.id,
+        objectKind: "item",
+        definitionRef: refill.definitionId,
+        frameId: refill.containerId,
+      },
+      "object.updated",
+      cause,
+      { quantity: qty - 1, consumed: 1, reloadWeapon: weaponDefinitionId },
+    );
+  } else {
+    ctx.db.inventoryItem.id.delete(refill.id);
+    if (ctx.db.inventoryItemPin?.itemId.find(refill.id))
+      ctx.db.inventoryItemPin.itemId.delete(refill.id);
+    if (ctx.db.inventoryHotbar?.by_character) {
+      for (const h of ctx.db.inventoryHotbar.by_character.filter(actor.id))
+        if (h.itemId === refill.id)
+          ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+    }
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: refill.id,
+        objectKind: "item",
+        definitionRef: refill.definitionId,
+        frameId: refill.containerId,
+      },
+      "object.destroyed",
+      cause,
+      { reason: "consumed", reloadWeapon: weaponDefinitionId },
+    );
+  }
+  if (ctx.db.inventoryState?.characterId) {
+    const state = ctx.db.inventoryState.characterId.find(actor.id);
+    if (state) {
+      ctx.db.inventoryState.characterId.update({
+        ...state,
+        revision: state.revision + 1n,
+      });
+    }
+  }
+  if (before && ctx.db.inventoryContainerScope) {
+    synchronizeLegacyInventory(ctx, actor.id, before);
+  }
+  if (actor.shipId && ctx.db.constructionFlightDirty) {
+    markShipFlightDirty(ctx, actor.shipId);
+  }
+  return refill.definitionId;
+}
+
+/** Manual reload: consumes a compatible carried magazine (refilling to capacity) or battery cell
+ * (adding the cell's energyAmount, clamped to capacity, matching `useInventoryItem`) after the
+ * weapon's reload time; firing is refused meanwhile. Weapons without `reloadMs` cannot reload. */
 export function reload(ctx: Context, args: WeaponArgs) {
   const intent = weaponIntent(ctx, args, "reload");
   if (!intent) return;
   const { actor, item, definition, old, energy, now, id, request } = intent;
   if (!definition.reloadMs) throw new SenderError("This weapon has no reload");
-  if (energy >= definition.capacity) throw new SenderError("Weapon is full");
+  if (
+    !canReloadWeapon(
+      item.definitionId,
+      energy,
+      definition.capacity,
+      definition.shotCost,
+    )
+  )
+    throw new SenderError("Weapon is full");
+  // Existing live starter players onboarded before #312 receive their one-time starter magazines
+  // cleanly on first reload/aim so reloads work immediately without destructive migration.
+  ensureStarterAmmo(ctx, actor.id);
+  const consumedDefinitionId = consumeCompatibleReloadItem(
+    ctx,
+    actor,
+    item.definitionId,
+    id,
+  );
+  const refillSpec = consumedDefinitionId
+    ? ammoRefillSpec(consumedDefinitionId)
+    : undefined;
+  const nextEnergy =
+    refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
+      ? Math.min(definition.capacity, energy + refillSpec.energyAmount)
+      : definition.capacity;
   const until = reloadUntil(now, definition.reloadMs);
   const row = {
     itemId: item.id,
-    // Full once the reload completes; passive recovery restarts from `until`.
-    energy: definition.capacity,
+    energy: nextEnergy,
     checkpointMicros: until,
     lastShotMicros: old?.lastShotMicros ?? 0n,
     revision: (old?.revision ?? 0n) + 1n,
@@ -629,12 +803,19 @@ function detonate(ctx: Context, action: CombatActionRow) {
       )
         continue;
     }
+    const blastBallistics = calibreBallisticsForWeapon(action.definitionId);
     total = merge(
       total,
-      damageCharacter(ctx, body.id, damage, {
-        causationId: `blast:${action.characterId}:${action.shotSequence}`,
-        actorId: action.characterId,
-      }),
+      damageCharacter(
+        ctx,
+        body.id,
+        damage,
+        {
+          causationId: `blast:${action.characterId}:${action.shotSequence}`,
+          actorId: action.characterId,
+        },
+        { armorPenetration: blastBallistics?.characterArmorPenetration },
+      ),
     );
   }
   const impact = ctx.db.combatImpact.characterId.find(action.characterId);
@@ -710,8 +891,15 @@ export function stepCombat(ctx: Context) {
     if (now - old.checkpointMicros < 250_000n) continue;
     const item = ctx.db.inventoryItem.id.find(old.itemId),
       definition = item && defs.weapon(item);
-    if (!definition || old.energy >= definition.capacity) continue;
-    const energy = recoveredEnergy(
+    if (
+      !item ||
+      !definition ||
+      old.energy >= definition.capacity ||
+      !weaponSupportsPassiveRecovery(item.definitionId)
+    )
+      continue;
+    const energy = settledWeaponEnergy(
+      item.definitionId,
       old.energy,
       definition.capacity,
       old.checkpointMicros,

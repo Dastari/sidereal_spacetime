@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./navigation-operator-context": "./src/navigation-operator-context.ts",
     ".": "./src/index.ts",
     "./prefab-flight": "./src/prefab-flight.ts",
     "./prefab-handling": "./src/prefab-handling.ts",
@@ -120,7 +121,8 @@
     "./ship-defense": "./src/ship-defense.ts",
     "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
-    "./transit-gate": "./src/transit-gate.ts"
+    "./transit-gate": "./src/transit-gate.ts",
+    "./interior-visibility": "./src/interior-visibility.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

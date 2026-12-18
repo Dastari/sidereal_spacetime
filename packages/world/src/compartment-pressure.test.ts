@@ -396,6 +396,7 @@ describe("powered hull airlock", () => {
     const { db, ctx, shipId, advanceMicros } = makeFixture();
     const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
     db.constructionInstance.insert({
+      owner: ctx.sender,
       id: shipId,
       revision: 1n,
       documentJson: JSON.stringify({

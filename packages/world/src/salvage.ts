@@ -14,6 +14,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import {
   SALVAGE_LIMITS,
   isSalvageReachable,
@@ -35,7 +36,9 @@ import {
   markShipFlightDirty,
 } from "./construction-flight-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { recordItemMove } from "./lifecycle";
 import { spaceObserver } from "./shared-world-views";
@@ -75,7 +78,7 @@ function isCharacterDead(ctx: Pick<ReadContext, "db">, characterId: string) {
 }
 
 function requireAliveActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   if (isCharacterDead(ctx, actor.id)) fail("You are dead");
   return actor;
@@ -1032,7 +1035,7 @@ export function expireSalvageContainers(ctx: Context) {
  */
 export function visibleSalvageContainers(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
-  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
 
   const found = new Map<string, ReturnType<typeof projectSalvage>>();
@@ -1040,19 +1043,29 @@ export function visibleSalvageContainers(ctx: ReadContext) {
 
   if (!eva && actor.shipId) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
-    const hasInstance = Boolean(
-      ctx.db.constructionInstance?.id.find(actor.shipId),
-    );
+    const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
+    const hasInstance = Boolean(instance);
     const interiorAllowed = !hasInstance
       ? true
       : ownedGameShipAccess(ctx, actor.shipId, loc?.deckId ?? "")
-          .readInterior || acceptedPassengerAccess(ctx, actor.id).readInterior;
+          .readInterior ||
+        acceptedPassengerAccess(ctx, actor.id).readInterior ||
+        acceptedStationVisitorAccess(ctx, actor.id).readInterior;
 
     if (interiorAllowed) {
+      const deck =
+        instance && loc && ctx.db.constructionDeck?.id
+          ? ctx.db.constructionDeck.id.find(loc.deckId)
+          : undefined;
+      const visibility =
+        instance && deck && deck.instanceId === instance.id
+          ? resolveInteriorVisibility(ctx, actor, instance, deck)
+          : undefined;
       let scanned = 0;
       for (const row of ctx.db.salvageContainer.by_ship.filter(actor.shipId)) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
         if (loc?.deckId && row.deckId && row.deckId !== loc.deckId) continue;
+        if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
         found.set(row.id, projectSalvage(row));
       }
     }

@@ -1,4 +1,10 @@
-import { channels, type Dye, type Finish } from "@sidereal/render/atlas-paint";
+import {
+  PANEL_FLOORS,
+  PANEL_WALLS,
+  channels,
+  type Dye,
+  type Finish,
+} from "@sidereal/render/atlas-paint";
 import {
   factionFinishes as styles,
   type AtlasPalette,
@@ -9,7 +15,7 @@ export {
   type AtlasPalette,
 } from "@sidereal/render/faction-finishes";
 
-/** Atlas exports contain colour assignments only. Never accept asset paths,
+/** Atlas exports contain colours and bounded panel controls. Never accept asset paths,
  * new material definitions, or executable callbacks from a palette. */
 const object = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -22,7 +28,26 @@ export function readPalette(json: string): AtlasPalette {
     object(data.dye) &&
     object(data.mapping)
   ) {
-    const { dye, mapping } = data;
+    const { dye, mapping, panels } = data;
+    let layout: Finish["panels"];
+    if (panels !== undefined) {
+      if (!object(panels)) throw Error("Invalid panels");
+      const { floor, wall, wear } = panels;
+      if (
+        typeof floor !== "number" ||
+        !Number.isInteger(floor) ||
+        !PANEL_FLOORS[floor] ||
+        typeof wall !== "number" ||
+        !Number.isInteger(wall) ||
+        !PANEL_WALLS[wall] ||
+        typeof wear !== "number" ||
+        !Number.isFinite(wear) ||
+        wear < 0 ||
+        wear > 1
+      )
+        throw Error("Invalid panels");
+      layout = { floor, wall, wear };
+    }
     if (
       channels.every(
         (k) => typeof dye[k] === "string" && /^#[\da-f]{6}$/i.test(dye[k]),
@@ -33,6 +58,7 @@ export function readPalette(json: string): AtlasPalette {
     )
       return {
         id: data.id,
+        ...(layout && { panels: layout }),
         dye: dye as Dye,
         mapping: mapping as Finish["mapping"],
       };

@@ -21,6 +21,10 @@ import { characterComponent } from "@sidereal/content/character-components";
 import { crewArmorPart } from "@sidereal/content/crew-armor";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  weaponCalibre,
+  type WeaponCalibreSpec,
+} from "@sidereal/content/weapon-ammunition";
 import { beamDirection } from "./prefab-beam";
 import { catalogBaseRevision } from "./component-catalogs";
 
@@ -202,13 +206,15 @@ export function characterArmorMitigation(
 }
 
 /**
- * Apply armor mitigation fraction to raw combat damage.
+ * Apply armor mitigation fraction to raw combat damage, adjusted by optional calibre penetration.
  * Validates finite non-negative `rawDamage`, clamps `mitigation` to
- * `[0, MAX_CHARACTER_ARMOR_MITIGATION]`, and returns `rawDamage * (1 - mitigation)` rounded to 4 decimals.
+ * `[0, MAX_CHARACTER_ARMOR_MITIGATION]` and `armorPenetration` to `[0, 1]`, and returns
+ * `rawDamage * (1 - mitigation * (1 - armorPenetration))` rounded to 4 decimals.
  */
 export function mitigateCharacterDamage(
   rawDamage: number,
   mitigation: number,
+  armorPenetration = 0,
 ): number {
   if (!finite(rawDamage)) throw Error("Invalid damage");
   if (rawDamage === 0) return 0;
@@ -216,7 +222,19 @@ export function mitigateCharacterDamage(
     ? Math.max(0, Math.min(MAX_CHARACTER_ARMOR_MITIGATION, mitigation))
     : 0;
   if (clamped === 0) return rawDamage;
-  return round4(rawDamage * (1 - clamped));
+  const pen = Number.isFinite(armorPenetration)
+    ? Math.max(0, Math.min(1, armorPenetration))
+    : 0;
+  const effectiveMitigation = clamped * (1 - pen);
+  if (effectiveMitigation === 0) return rawDamage;
+  return round4(rawDamage * (1 - effectiveMitigation));
+}
+
+/** Resolve fictional calibre armour interaction stats for a weapon definition ID. */
+export function calibreBallisticsForWeapon(
+  weaponDefinitionId: string,
+): WeaponCalibreSpec | undefined {
+  return weaponCalibre(weaponDefinitionId);
 }
 
 /** Stored `character_vitals.state`. Rows written before 2026-09-28 death may still say
@@ -402,10 +420,21 @@ export function catalogDamageStates(
   return rules;
 }
 
-/** Damage a component takes from one hit: the catalogue armor is a flat per-hit reduction. */
-export function componentHitDamage(damage: number, armor: number): number {
+/**
+ * Damage a component takes from one hit: catalogue armor is a flat per-hit reduction scaled by
+ * the weapon calibre's `componentArmorMultiplier` (default `1`).
+ */
+export function componentHitDamage(
+  damage: number,
+  armor: number,
+  armorMultiplier = 1,
+): number {
   if (!finite(damage) || !finite(armor)) throw Error("Invalid damage");
-  return Math.max(0, damage - armor);
+  const mult =
+    Number.isFinite(armorMultiplier) && armorMultiplier >= 0
+      ? armorMultiplier
+      : 1;
+  return Math.max(0, round4(damage - armor * mult));
 }
 
 /**

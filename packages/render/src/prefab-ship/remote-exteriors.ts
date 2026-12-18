@@ -916,7 +916,16 @@ export function createRemoteShipExteriors(
     },
     /** Per frame: pose every root from the accepted store and pick its LOD tier. */
     update(
-      origin: { x: number; y: number; formationMs?: number },
+      origin: {
+        x: number;
+        formationMs?: number;
+        y: number;
+        heading?: number;
+        coupled?: ReadonlyMap<
+          string,
+          { x: number; y: number; heading: number }
+        >;
+      },
       nowMs: number,
       camera: Camera | null | undefined,
       viewportHeightPx: number,
@@ -998,14 +1007,23 @@ export function createRemoteShipExteriors(
           sample = displayed;
         } else entry.flight = undefined;
         entry.root.setEnabled(id !== local);
-        // Compare in render space: rebasing must move stationary ships too.
-        // Babylon dirties descendants even when assigning identical values.
-        const x = sample.x - origin.x,
-          z = origin.y - sample.y;
+        // A coupled hull and the sleeve share one rigid frame. Independent
+        // remote interpolation leaves a gap during motion and camera catch-up.
+        const mate = origin.coupled?.get(id);
+        let x = sample.x - origin.x,
+          z = origin.y - sample.y,
+          heading = sample.heading;
+        if (mate && origin.heading !== undefined) {
+          const c = Math.cos(origin.heading),
+            s = Math.sin(origin.heading);
+          x = c * mate.x - s * mate.y;
+          z = -(s * mate.x + c * mate.y);
+          heading = origin.heading + mate.heading;
+        }
+        // Babylon dirties descendants even on identical assignments.
         if (!entry.root.position.equalsToFloats(x, 0, z))
           entry.root.position.set(x, 0, z);
-        if (entry.root.rotation.y !== sample.heading)
-          entry.root.rotation.y = sample.heading;
+        if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
           prepareWarm(entry);
           const logic = exteriorLogic?.get(id);

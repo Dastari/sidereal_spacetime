@@ -1,3 +1,5 @@
+import { PanelControls } from "./PanelControls";
+import { cleanPanels, type PanelFinish } from "@sidereal/render/atlas-paint";
 import {
   Fragment,
   useCallback,
@@ -137,6 +139,7 @@ function useModels(
   selected: Entry | undefined,
   source: Source,
   finish: Finish,
+  panels: PanelFinish,
   compare?: AtlasView,
 ) {
   const view = useRef<HTMLCanvasElement>(null),
@@ -164,6 +167,9 @@ function useModels(
       strip.current?.stage.dispose();
     };
   }, []);
+  useEffect(() => {
+    main.current?.setPanels(panels);
+  }, [panels]);
   useEffect(() => {
     const stop = new AbortController(),
       { signal } = stop;
@@ -253,6 +259,7 @@ function useModels(
     draw: () => main.current?.draw(),
     playback:
       !loading && main.current?.animated ? main.current.controls : undefined,
+    supportsPanels: main.current?.supportsPanels,
     clips: loading ? [] : (main.current?.clips ?? []),
     play: (index: number) => main.current?.play(index),
     pause: (paused: boolean) => main.current?.pause(paused),
@@ -371,6 +378,7 @@ export default function Atlas({
   const [source, setSource] = useState<Source>(() => ({ ...empty(), host })),
     [notice, setNotice] = useState("");
   const [style, setStyle] = useState(initialStyle);
+  const [panels, setPanels] = useState(cleanPanels);
   const [finish, setFinish] = useState<Finish>({
     dye: style.dye,
     mapping: {},
@@ -485,6 +493,7 @@ export default function Atlas({
     obscured ? undefined : selected,
     source,
     finish,
+    panels,
     family ? angle : undefined,
   );
   const frame = comparisonWidth(model.thumbs);
@@ -562,6 +571,7 @@ export default function Atlas({
       if (files.length === 1 && files[0].name.endsWith(".json")) {
         const data = readPalette(await files[0].text());
         setStyle(styles.find((s) => s.id === data.id)!);
+        setPanels(data.panels ?? cleanPanels);
         setFinish({
           dye: data.dye,
           mapping: data.mapping ?? {},
@@ -715,6 +725,8 @@ export default function Atlas({
         {station && (
           <Suspense fallback={<span>Opening studio…</span>}>
             <StationStudio
+              panels={panels}
+              setPanels={setPanels}
               whole={whole}
               setWhole={(on) => go(on ? "assembly" : "station")}
               exteriorMaps={exteriorMaps}
@@ -1390,6 +1402,7 @@ export default function Atlas({
                         id: style.id,
                         dye: finish.dye,
                         mapping: finish.mapping,
+                        panels,
                       },
                       null,
                       2,
@@ -1400,6 +1413,9 @@ export default function Atlas({
                 <Download />
               </a>
             </div>
+            {model.supportsPanels && !model.loading && (
+              <PanelControls value={panels} change={setPanels} />
+            )}
             {docs && (
               <article>
                 <strong>

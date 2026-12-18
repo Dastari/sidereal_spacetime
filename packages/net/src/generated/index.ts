@@ -34,6 +34,7 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AcceptDockedBoardingRequestReducer from "./accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "./accept_identity_link_reducer";
 import AcceptShipDockReducer from "./accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
@@ -50,12 +51,14 @@ import BindStationConveyorContainersReducer from "./bind_station_conveyor_contai
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
+import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
+import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "./configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "./configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
@@ -135,6 +138,7 @@ import RemoveStationConveyorParcelReducer from "./remove_station_conveyor_parcel
 import RenameShipReducer from "./rename_ship_reducer";
 import RepairShipServiceRouteReducer from "./repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "./repair_ship_voxel_reducer";
+import RequestDockedBoardingReducer from "./request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
@@ -146,6 +150,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import SelectCharacterReducer from "./select_character_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "./set_construction_computer_power_reducer";
@@ -196,6 +201,7 @@ import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
+import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
@@ -224,6 +230,7 @@ import OwnConstructionStairEgressGeometryRow from "./own_construction_stair_egre
 import OwnConstructionStairWalksRow from "./own_construction_stair_walks_table";
 import OwnConstructionTraversalLinksRow from "./own_construction_traversal_links_table";
 import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
+import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
@@ -235,6 +242,7 @@ import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
 import OwnInteractionsRow from "./own_interactions_table";
+import OwnInteriorVisibilityRow from "./own_interior_visibility_table";
 import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
 import OwnInventoryItemsRow from "./own_inventory_items_table";
@@ -266,6 +274,7 @@ import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
+import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
@@ -368,6 +377,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldAsteroidsRow),
+  ownActiveCharacter: __table({
+    name: 'own_active_character',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnActiveCharacterRow),
   ownActuatorOutputs: __table({
     name: 'own_actuator_outputs',
     indexes: [
@@ -564,6 +580,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnConstructionTraversalsRow),
+  ownDockedBoardingRequests: __table({
+    name: 'own_docked_boarding_requests',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDockedBoardingRequestsRow),
   ownEditReceipts: __table({
     name: 'own_edit_receipts',
     indexes: [
@@ -641,6 +664,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInteractionsRow),
+  ownInteriorVisibility: __table({
+    name: 'own_interior_visibility',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnInteriorVisibilityRow),
   ownInventoryContainers: __table({
     name: 'own_inventory_containers',
     indexes: [
@@ -858,6 +888,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipServiceFeedthroughsRow),
+  ownShipServiceGraphState: __table({
+    name: 'own_ship_service_graph_state',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipServiceGraphStateRow),
   ownShipServiceRoutes: __table({
     name: 'own_ship_service_routes',
     indexes: [
@@ -1149,6 +1186,7 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("accept_docked_boarding_request", AcceptDockedBoardingRequestReducer),
   __reducerSchema("accept_identity_link", AcceptIdentityLinkReducer),
   __reducerSchema("accept_ship_dock", AcceptShipDockReducer),
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
@@ -1165,12 +1203,14 @@ const reducersSchema = __reducers(
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
+  __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
+  __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("configure_station_container_policy", ConfigureStationContainerPolicyReducer),
   __reducerSchema("configure_station_room_policy", ConfigureStationRoomPolicyReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
@@ -1250,6 +1290,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rename_ship", RenameShipReducer),
   __reducerSchema("repair_ship_service_route", RepairShipServiceRouteReducer),
   __reducerSchema("repair_ship_voxel", RepairShipVoxelReducer),
+  __reducerSchema("request_docked_boarding", RequestDockedBoardingReducer),
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
@@ -1261,6 +1302,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_computer_power", SetConstructionComputerPowerReducer),

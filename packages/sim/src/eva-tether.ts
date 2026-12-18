@@ -5,6 +5,14 @@
  * body-to-body tethers, ship-anchor tethering, and safe break-force cutoffs.
  */
 
+import {
+  hullEdgeDistance,
+  shipToWorld,
+  worldToShip,
+  type EvaShipModel,
+  type ShipPose,
+} from "./eva";
+
 export const EVA_TETHER_MODES = ["slack", "reel_in", "tow"] as const;
 export type EvaTetherMode = (typeof EVA_TETHER_MODES)[number];
 
@@ -66,6 +74,134 @@ export function isEvaTetherMode(value: unknown): value is EvaTetherMode {
     typeof value === "string" &&
     (EVA_TETHER_MODES as readonly string[]).includes(value)
   );
+}
+
+export type ShipTetherAnchorSource = "hull" | "entry" | "fallback";
+
+export interface ShipTetherAnchorResolution {
+  readonly anchorLocalX: number;
+  readonly anchorLocalY: number;
+  readonly anchorWorldX: number;
+  readonly anchorWorldY: number;
+  readonly distanceM: number;
+  readonly source: ShipTetherAnchorSource;
+}
+
+export interface ShipTetherRangeEvaluation extends ShipTetherAnchorResolution {
+  readonly maxLengthM: number;
+  readonly inRange: boolean;
+}
+
+/**
+ * Resolve the closest valid exterior ship tether anchor in ship-local and world
+ * coordinates using the authoritative hull outline and exterior entry points.
+ * Never returns the spacewalker's floating position inside a fixed radius.
+ */
+export function resolveShipTetherAnchor(
+  shipPose: Pick<ShipPose, "x" | "y" | "heading">,
+  bodyWorld: readonly [number, number],
+  model: Pick<EvaShipModel, "hull" | "entries" | "radiusM"> | null | undefined,
+  fallbackRadiusM = 0,
+): ShipTetherAnchorResolution {
+  const pose: ShipPose = {
+    x: shipPose.x,
+    y: shipPose.y,
+    vx: 0,
+    vy: 0,
+    heading: shipPose.heading,
+    omega: 0,
+  };
+  const local = worldToShip(pose, bodyWorld);
+
+  let anchorLocalX = 0;
+  let anchorLocalY = 0;
+  let source: ShipTetherAnchorSource = "fallback";
+  let bestDist = Infinity;
+
+  if (model) {
+    if (model.hull.length > 0) {
+      const edge = hullEdgeDistance(model as EvaShipModel, local);
+      if (edge) {
+        anchorLocalX = edge.point[0];
+        anchorLocalY = edge.point[1];
+        bestDist = edge.distance;
+        source = "hull";
+      }
+    }
+    for (const entry of model.entries) {
+      const d = Math.hypot(
+        entry.hatch[0] - local[0],
+        entry.hatch[1] - local[1],
+      );
+      if (d <= bestDist + 1e-6) {
+        anchorLocalX = entry.hatch[0];
+        anchorLocalY = entry.hatch[1];
+        bestDist = d;
+        source = "entry";
+      }
+    }
+  }
+
+  if (source === "fallback") {
+    const r =
+      Number.isFinite(fallbackRadiusM) && fallbackRadiusM > 0
+        ? fallbackRadiusM
+        : 0;
+    if (r > 0) {
+      const len = Math.hypot(local[0], local[1]);
+      if (len > 1e-6) {
+        anchorLocalX = (local[0] / len) * r;
+        anchorLocalY = (local[1] / len) * r;
+      } else {
+        anchorLocalX = 0;
+        anchorLocalY = r;
+      }
+    } else {
+      anchorLocalX = 0;
+      anchorLocalY = 0;
+    }
+  }
+
+  const normalizedLocalX = anchorLocalX + 0;
+  const normalizedLocalY = anchorLocalY + 0;
+  const world = shipToWorld(pose, [normalizedLocalX, normalizedLocalY]);
+  const distanceM = Math.hypot(
+    world[0] - bodyWorld[0],
+    world[1] - bodyWorld[1],
+  );
+  return {
+    anchorLocalX: normalizedLocalX,
+    anchorLocalY: normalizedLocalY,
+    anchorWorldX: world[0] + 0,
+    anchorWorldY: world[1] + 0,
+    distanceM,
+    source,
+  };
+}
+
+/**
+ * Shared authoritative & client range-hint evaluation for attaching an EVA
+ * tether to a ship hull or exterior entry point.
+ */
+export function evaluateShipTetherRange(
+  shipPose: Pick<ShipPose, "x" | "y" | "heading">,
+  bodyWorld: readonly [number, number],
+  model: Pick<EvaShipModel, "hull" | "entries" | "radiusM"> | null | undefined,
+  maxLengthM: number,
+  fallbackRadiusM = 0,
+): ShipTetherRangeEvaluation {
+  const resolved = resolveShipTetherAnchor(
+    shipPose,
+    bodyWorld,
+    model,
+    fallbackRadiusM,
+  );
+  return {
+    ...resolved,
+    maxLengthM,
+    inRange:
+      Number.isFinite(maxLengthM) && resolved.distanceM <= maxLengthM + 1e-9,
+  };
 }
 
 /**

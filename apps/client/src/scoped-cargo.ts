@@ -1,7 +1,11 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { DbConnection } from "@sidereal/net";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
-import { firstInventoryPlacement } from "@sidereal/sim/inventory";
+import { planCompartment, slotErrors } from "./cargo-slot-policy";
+import {
+  firstInventoryPlacement,
+  placeInventoryItem,
+} from "@sidereal/sim/inventory";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { inventoryView } from "./inventory";
 import { createOperationId } from "./operation-id";
@@ -27,6 +31,10 @@ export function cargoFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const code = /^(?:SenderError: )?([a-z-]+): /.exec(message)?.[1];
   switch (code) {
+    case "slot-incompatible":
+    case "slot-capacity":
+    case "slot-policy-invalid":
+      return slotErrors[code];
     case "revision-conflict":
     case "missing-item":
       return "Inventory changed. Check the current items before trying again.";
@@ -151,21 +159,35 @@ export function planCargoMove(
       (i) => i.equipmentSlot || included.has(i.containerId),
     ),
   };
-  const location = exact
-    ? { ...exact, equipmentSlot: "" }
-    : candidates
-        .map((id) =>
-          firstInventoryPlacement(
-            snapshot,
-            (i) => itemDefinitionOf(i),
-            LIQUID_DENSITY_KG_PER_LITRE,
-            s.pocketsId,
-            s.inventory.carryLimitKg,
-            itemId,
-            id,
-          ),
-        )
-        .find(Boolean);
+  if (exact && (exact.itemId !== itemId || exact.containerId !== destinationId))
+    throw Error("Storage selection changed. Try the move again.");
+  const destination = containers.get(destinationId);
+  const constraints = [
+    snapshot,
+    itemDefinitionOf,
+    LIQUID_DENSITY_KG_PER_LITRE,
+    s.pocketsId,
+    s.inventory.carryLimitKg,
+    itemId,
+  ] as const;
+  let location;
+  if (destination?.slotPolicy !== undefined) {
+    location = planCompartment(
+      snapshot,
+      item,
+      destination,
+      destination.slotPolicy,
+      exact,
+    );
+    placeInventoryItem(...constraints, location);
+  } else if (exact) {
+    location = exact;
+  } else {
+    for (const id of candidates) {
+      location = firstInventoryPlacement(...constraints, id);
+      if (location) break;
+    }
+  }
   if (!location) throw Error("No compatible storage space is available.");
   return {
     itemId,

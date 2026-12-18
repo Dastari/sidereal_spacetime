@@ -5,6 +5,7 @@
  */
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterListFor } from "./active-character";
 import { reachableCargoItems } from "./scoped-inventory-authority";
 import { visibleGroundItemsView } from "./inventory-operations";
 
@@ -47,7 +48,7 @@ export const itemPinProjection = t.row("VisibleItemDefinitionPin", {
  * a row pin revision 1 (created before X-2). */
 export function ownItemDefinitionPins(ctx: ReadContext) {
   const ids = new Set<string>();
-  for (const character of ctx.db.character.by_owner.filter(ctx.sender))
+  for (const character of activeCharacterListFor(ctx.db, ctx.sender))
     for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
       ids.add(item.id);
   for (const item of reachableCargoItems(ctx)) ids.add(item.id);

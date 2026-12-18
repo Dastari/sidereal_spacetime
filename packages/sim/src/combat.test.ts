@@ -2,8 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   normalizedAim,
   aimIsFresh,
+  canReloadWeapon,
+  magazineCapacityShots,
   recoveredEnergy,
+  remainingShots,
+  settledWeaponEnergy,
   validateShot,
+  validateWeaponShot,
 } from "./combat";
 describe("authoritative weapon energy and aim", () => {
   it("normalizes intent and rejects nonfinite angles", () => {
@@ -38,5 +43,36 @@ describe("authoritative weapon energy and aim", () => {
     expect(() =>
       validateShot(8, 8, 250, 1_000_000n, 1_250_000n, true),
     ).not.toThrow();
+  });
+
+  it("never passively recovers finite ballistic magazines or finite batteries, while keeping charge recovery", () => {
+    // Ballistic magazine stays depleted forever without an explicit refill
+    expect(
+      settledWeaponEnergy("compact-pistol", 4, 100, 1n, 1n, 999_000_000n),
+    ).toBe(4);
+    expect(remainingShots(4, 8)).toBe(0);
+    expect(remainingShots(100, 8)).toBe(12);
+    expect(magazineCapacityShots(100, 8)).toBe(12);
+    expect(canReloadWeapon("compact-pistol", 100, 100, 8)).toBe(false);
+    expect(canReloadWeapon("compact-pistol", 96, 100, 8)).toBe(false); // still 12/12 whole shots
+    expect(canReloadWeapon("compact-pistol", 92, 100, 8)).toBe(true); // 11/12 whole shots
+    expect(() =>
+      validateWeaponShot("compact-pistol", 4, 8, 250, 1n, 2_000_000n, true),
+    ).toThrow(/Magazine empty/);
+
+    // Battery weapon also never passively recovers from thin air
+    expect(
+      settledWeaponEnergy("beam-rifle", 6, 150, 1n, 1n, 999_000_000n),
+    ).toBe(6);
+    expect(canReloadWeapon("beam-rifle", 150, 150, 12)).toBe(false);
+    expect(canReloadWeapon("beam-rifle", 138, 150, 12)).toBe(true);
+    expect(() =>
+      validateWeaponShot("beam-rifle", 6, 12, 300, 1n, 2_000_000n, true),
+    ).toThrow(/Battery depleted/);
+
+    // Self-recovering charge weapons (baton, grenade) retain passive recovery
+    expect(
+      settledWeaponEnergy("baton", 50, 100, 1_000_000n, 1_000_000n, 3_500_000n),
+    ).toBe(62);
   });
 });

@@ -6,6 +6,7 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AcceptDockedBoardingRequestReducer from "../accept_docked_boarding_request_reducer";
 import AcceptIdentityLinkReducer from "../accept_identity_link_reducer";
 import AcceptShipDockReducer from "../accept_ship_dock_reducer";
 import ActivateInventoryHotbarReducer from "../activate_inventory_hotbar_reducer";
@@ -22,12 +23,14 @@ import BindStationConveyorContainersReducer from "../bind_station_conveyor_conta
 import BoardShipPassengerReducer from "../board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "../board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "../cancel_construction_traversal_reducer";
+import CancelDockedBoardingRequestReducer from "../cancel_docked_boarding_request_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "../configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "../configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
@@ -107,6 +110,7 @@ import RemoveStationConveyorParcelReducer from "../remove_station_conveyor_parce
 import RenameShipReducer from "../rename_ship_reducer";
 import RepairShipServiceRouteReducer from "../repair_ship_service_route_reducer";
 import RepairShipVoxelReducer from "../repair_ship_voxel_reducer";
+import RequestDockedBoardingReducer from "../request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "../request_identity_link_reducer";
 import RequestShipDockReducer from "../request_ship_dock_reducer";
 import RequestShipTransitReducer from "../request_ship_transit_reducer";
@@ -118,6 +122,7 @@ import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
+import SelectCharacterReducer from "../select_character_reducer";
 import SetCharacterAppearanceReducer from "../set_character_appearance_reducer";
 import SetCombatAimReducer from "../set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "../set_construction_computer_power_reducer";
@@ -157,6 +162,7 @@ import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
 
+export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
 export type AcceptShipDockParams = __Infer<typeof AcceptShipDockReducer>;
 export type ActivateInventoryHotbarParams = __Infer<typeof ActivateInventoryHotbarReducer>;
@@ -173,12 +179,14 @@ export type BindStationConveyorContainersParams = __Infer<typeof BindStationConv
 export type BoardShipPassengerParams = __Infer<typeof BoardShipPassengerReducer>;
 export type BoardTetheredRescueParams = __Infer<typeof BoardTetheredRescueReducer>;
 export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructionTraversalReducer>;
+export type CancelDockedBoardingRequestParams = __Infer<typeof CancelDockedBoardingRequestReducer>;
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraphReducer>;
 export type ConfigureStationContainerPolicyParams = __Infer<typeof ConfigureStationContainerPolicyReducer>;
 export type ConfigureStationRoomPolicyParams = __Infer<typeof ConfigureStationRoomPolicyReducer>;
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
@@ -258,6 +266,7 @@ export type RemoveStationConveyorParcelParams = __Infer<typeof RemoveStationConv
 export type RenameShipParams = __Infer<typeof RenameShipReducer>;
 export type RepairShipServiceRouteParams = __Infer<typeof RepairShipServiceRouteReducer>;
 export type RepairShipVoxelParams = __Infer<typeof RepairShipVoxelReducer>;
+export type RequestDockedBoardingParams = __Infer<typeof RequestDockedBoardingReducer>;
 export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReducer>;
 export type RequestShipDockParams = __Infer<typeof RequestShipDockReducer>;
 export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>;
@@ -269,6 +278,7 @@ export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReduce
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
+export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
 export type SetCharacterAppearanceParams = __Infer<typeof SetCharacterAppearanceReducer>;
 export type SetCombatAimParams = __Infer<typeof SetCombatAimReducer>;
 export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionComputerPowerReducer>;

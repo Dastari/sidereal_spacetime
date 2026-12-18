@@ -2,6 +2,11 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
+import {
+  ammoRefillSpec,
+  isCompatibleAmmoItem,
+  weaponSupplySummary,
+} from "@sidereal/content/weapon-ammunition";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import {
@@ -183,7 +188,8 @@ export function openInventoryOperations(
     const equipped = items.filter((i) => i.equipmentSlot);
     const supplies = carried.filter(
       (i) =>
-        Object.hasOwn(CONSUMABLE_EFFECTS, i.definitionId) &&
+        (Object.hasOwn(CONSUMABLE_EFFECTS, i.definitionId) ||
+          ammoRefillSpec(i.definitionId)?.supplyKind === "magazine") &&
         !parentIds.has(i.id),
     );
     const stacks = items.filter((i) => {
@@ -315,7 +321,8 @@ export function openInventoryOperations(
       }
       const vitals = [...db.ownCharacterVitals.iter()][0],
         held = [...db.ownCombat.iter()][0];
-      if (!supplies.length) text("Carry a medkit or a power cell to use it.");
+      if (!supplies.length)
+        text("Carry a medkit, power cell or ammunition pack to use it.");
       if (vitals?.state === "dead") {
         text("Supplies unavailable while incapacitated.", "warning");
         return view;
@@ -340,7 +347,7 @@ export function openInventoryOperations(
             disabled,
           );
         text(name(item) + " ×" + item.quantity + " · " + slot(item), "normal");
-        if (effect.kind === "heal_self") {
+        if (effect?.kind === "heal_self") {
           const full = !vitals || vitals.health >= vitals.maxHealth;
           use(
             "",
@@ -352,13 +359,32 @@ export function openInventoryOperations(
             full,
           );
         } else {
-          if (!targets.length) text("No compatible equipment carried.");
-          for (const target of targets) {
-            const full =
-              held?.weaponItemId === target.id && held.energy >= held.capacity;
+          const matches = targets.filter((target) =>
+            isCompatibleAmmoItem(target.definitionId, item.definitionId),
+          );
+          const magazine =
+            ammoRefillSpec(item.definitionId)?.supplyKind === "magazine";
+          if (!matches.length) text("No compatible equipment carried.");
+          for (const target of matches) {
+            const load =
+              held?.weaponItemId === target.id
+                ? weaponSupplySummary(
+                    target.definitionId,
+                    held.energy,
+                    held.capacity,
+                    held.shotCost,
+                  )
+                : undefined;
+            const full = !!load && load.current >= load.max;
             use(
               target.id,
-              (full ? "Fully charged · " : "Recharge ") +
+              (magazine
+                ? full
+                  ? "Magazine full · "
+                  : "Reload "
+                : full
+                  ? "Fully charged · "
+                  : "Recharge ") +
                 name(target) +
                 " · " +
                 slot(target),

@@ -18,6 +18,11 @@ import {
   GAME_PBR_LIGHT_LIMIT,
 } from "../pbr-light-budget";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { NAVIGATION_OPERATOR_ACTIVATIONS } from "@sidereal/content/navigation-operator-activation.generated";
+import type { NavigationOperatorRegistration } from "@sidereal/sim/navigation-operator-context";
+import type { OperatorContactPlacement } from "../crew/operator-contact";
+import type { OperatorActivatedCapability } from "../crew/operator-readiness";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 /**
  * Babylon presentation of a prefab ship (docs/shipyard_player_builder_design.md §3.7, §6, §12).
  *
@@ -140,12 +145,19 @@ import {
   slotOfMaterialName,
 } from "./materials";
 
-import { compileShipVisual } from "@sidereal/sim/ship-visual-compiler";
+import {
+  compileShipVisual,
+  visualPrefabSha256,
+} from "@sidereal/sim/ship-visual-compiler";
 import { meshSampledStructure } from "./sampled-structure";
 import {
   prepareCandidateMaterials,
   referenceFloraMaterial,
   resolveVisualVariant,
+  verifiedVariantIdentity,
+  retainedShipGeometryHash,
+  registeredActivatedNavigation,
+  type RetainedGeometryRecord,
   type VisualVariantSelection,
   type VerifiedVisualVariant,
 } from "./visual-variant";
@@ -181,6 +193,7 @@ export type PrefabShipPresentation = "flight" | "deck";
 export { orbitalServiceGrid } from "./orbital-services";
 
 export interface LocalTemplate {
+  panels?: import("../atlas-paint").PanelFinish;
   /** In the game only achieved engine output drives plumes. */
   gameplay?: boolean;
   maps: Uint8Array;
@@ -305,6 +318,15 @@ export interface PrefabShipView {
   metrics(): PrefabShipMetrics;
   /** Meshes carrying emissive light (emit slots, plumes, light pools) for an optional glow layer. */
   emissiveMeshes(): Mesh[];
+  /** Truthful current activated capability; EMPTY/default/rejected artifacts never qualify. */
+  navigationOperatorCapability(): OperatorActivatedCapability | null;
+  /** Raw loaded navigation GLB frame relative to the requested actor scene parent. */
+  navigationOperatorPlacement(
+    parent: TransformNode,
+    capability: OperatorActivatedCapability,
+    associationKey: string,
+    accepted: { localX: number; localY: number; standingElevationM: number },
+  ): OperatorContactPlacement | null;
 }
 
 /** Matrices per view tag for one instanced source. */
@@ -349,6 +371,9 @@ interface Built {
   previewDoors?: ReturnType<typeof createPrefabDoors>;
   paint?: { kit: LocalTemplate; copies: Map<PBRMaterial, PBRMaterial> };
   authored?: Awaited<ReturnType<typeof buildAuthoredTemplateView>>;
+  applied: boolean;
+  geometrySha256: string | null;
+  document: ShipPrefabDocumentV1;
   variant: VerifiedVisualVariant | null;
   dressed: DressedShip;
   instanced: InstancedEntry[];
@@ -359,6 +384,7 @@ interface Built {
   materials: StandardMaterial[];
   componentGlbs: number;
   componentStandins: number;
+  navigationFrames?: Map<string, Matrix>;
 }
 
 const shows = (tag: DressView, view: PrefabShipPresentation) =>
@@ -609,6 +635,9 @@ async function createPrefabShipViewImpl(
     const out: Built = {
       separateAccess:
         (previewAccess || !!options.accessResolver) && usesFleetAccessDoors(d),
+      applied: false,
+      geometrySha256: null,
+      document: d,
       variant,
       dressed,
       instanced: [],
@@ -717,6 +746,15 @@ async function createPrefabShipViewImpl(
           ...out.statics.map((s) => s.mesh),
         ]);
       }
+      const registrations: readonly NavigationOperatorRegistration[] =
+        NAVIGATION_OPERATOR_ACTIVATIONS;
+      if (
+        registrations.length &&
+        variant &&
+        !options.exteriorOnly &&
+        !out.componentStandins
+      )
+        out.geometrySha256 = retainedGeometry(out);
       return out;
     } catch (error) {
       release(out);
@@ -728,6 +766,78 @@ async function createPrefabShipViewImpl(
       }
       throw error;
     }
+  }
+
+  function retainedGeometry(b: Built): string | null {
+    if (!b.variant) return null;
+    const identity = verifiedVariantIdentity(b.variant);
+    if (!identity || identity.prefabSha256 !== visualPrefabSha256(b.document))
+      return null;
+    const records: RetainedGeometryRecord[] = [];
+    const add = (mesh: Mesh, semantic: string, matrices: ArrayLike<number>) => {
+      const positions = mesh.getVerticesData("position"),
+        normals = mesh.getVerticesData("normal"),
+        indices = mesh.getIndices();
+      if (!positions || !normals || !indices) return false;
+      records.push({
+        semantic,
+        positions,
+        normals,
+        indices,
+        uvs: mesh.getVerticesData("uv") ?? undefined,
+        uvs2: mesh.getVerticesData("uv2") ?? undefined,
+        colors: mesh.getVerticesData("color") ?? undefined,
+        matrices,
+      });
+      return true;
+    };
+    for (const e of b.instanced) {
+      const roles = e.mesh.metadata?.roleRanges ?? roleOf(e.mesh);
+      const matrices = [
+        ...e.matrices.both,
+        ...e.matrices.deck,
+        ...e.matrices.flight,
+      ];
+      if (
+        !add(
+          e.mesh,
+          JSON.stringify([
+            "instanced",
+            e.slot,
+            e.piece,
+            roles,
+            e.matrices.both.length,
+            e.matrices.deck.length,
+            e.matrices.flight.length,
+          ]),
+          matrices,
+        )
+      )
+        return null;
+    }
+    for (const e of b.statics) {
+      if (e.kind === "plume" || e.kind === "pool" || e.kind === "decal")
+        continue;
+      if (
+        !add(
+          e.mesh,
+          JSON.stringify([
+            "static",
+            e.kind,
+            e.tag,
+            e.slot,
+            e.mesh.metadata?.roleRanges ?? roleOf(e.mesh),
+          ]),
+          localToParent(e.mesh),
+        )
+      )
+        return null;
+    }
+    return retainedShipGeometryHash(records, {
+      prefab: identity.prefabSha256,
+      profile: b.variant.profile,
+      sources: identity.sources,
+    });
   }
 
   /**
@@ -1207,6 +1317,10 @@ async function createPrefabShipViewImpl(
                 )
               : m,
           );
+          if (c.component === "console.navigation.sm") {
+            out.navigationFrames ??= new Map();
+            out.navigationFrames.set(c.mount, Matrix.FromArray(m));
+          }
           if (isMainEngine(c)) {
             // Nozzle exit: the GLB's outward extreme (component -Y is glTF +Z).
             const r =
@@ -1808,6 +1922,7 @@ async function createPrefabShipViewImpl(
     built = next;
     applyFrame(frame, prefabOrigin(d));
     apply(next);
+    next.applied = true;
   }
 
   try {
@@ -1825,6 +1940,75 @@ async function createPrefabShipViewImpl(
     },
     get dressed() {
       return built!.dressed;
+    },
+    navigationOperatorCapability() {
+      const registrations: readonly NavigationOperatorRegistration[] =
+        NAVIGATION_OPERATOR_ACTIVATIONS;
+      if (
+        !registrations.length ||
+        disposed ||
+        scene.isDisposed ||
+        !built?.applied ||
+        options.exteriorOnly ||
+        built.componentStandins
+      )
+        return null;
+      const b = built;
+      return registeredActivatedNavigation(registrations, b.variant, () => {
+        const mounts = b.dressed.components.filter(
+          (c) => c.component === "console.navigation.sm",
+        );
+        if (mounts.length !== 1) return null;
+        const mount = mounts[0];
+        if (
+          mount.placement.mount.attach !== "interior" ||
+          mount.placement.anchorZ !== 3 ||
+          !mount.placement.spec
+        )
+          return null;
+        const [stationX, stationY] = prefabToShipMetres(b.document)(
+          mount.placement.anchor,
+        );
+        return {
+          prefabId: b.dressed.id,
+          mountSourceId: mount.mount,
+          internalQuarterTurns: mount.placement.quarterTurns,
+          artQuarterTurns: artQuarterTurns(mount),
+          stationX,
+          stationY,
+          geometrySha256: b.geometrySha256,
+        };
+      });
+    },
+    navigationOperatorPlacement(parent, expected, associationKey, accepted) {
+      const capability = handle.navigationOperatorCapability();
+      if (
+        !capability ||
+        !associationKey ||
+        parent.isDisposed() ||
+        !built?.applied ||
+        Object.keys(capability).some(
+          (key) =>
+            capability[key as keyof OperatorActivatedCapability] !==
+            expected[key as keyof OperatorActivatedCapability],
+        )
+      )
+        return null;
+      const placed = built.navigationFrames?.get(capability.mountSourceId);
+      if (!placed) return null;
+      // All factors are sampled synchronously. Only the resulting local frame survives async loads.
+      const navigationLocal = placed
+        .multiply(frame.computeWorldMatrix(true))
+        .multiply(parent.computeWorldMatrix(true).clone().invert());
+      return {
+        profileId: capability.profileId,
+        navigationSha256: capability.navigationSha256,
+        associationKey,
+        navigationLocal,
+        acceptedX: accepted.localX,
+        acceptedY: accepted.localY,
+        standingElevationM: accepted.standingElevationM,
+      };
     },
     setView(v) {
       if (v === view || options.exteriorOnly) return;

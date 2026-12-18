@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import { compilePublishedNativeExternalAirlock } from "@sidereal/sim/construction-airlock-published";
 import {
   ownedGameShipAccess,
@@ -529,10 +530,7 @@ export function requestNativeAirlockDoor(
     row = door && ctx.db.constructionAirlock.id.find(door.instanceId);
   if (!row) return false;
   auth.requireGame(ctx);
-  const actor = ctx.db.character.by_owner
-      .filter(ctx.sender)
-      [Symbol.iterator]()
-      .next().value,
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
     visit = actor && ctx.db.constructionLocation.characterId.find(actor.id);
   requireAirlock(
     actor &&
@@ -732,10 +730,7 @@ export function ownNativeAirlocks(
   compile: NativeAirlockCompiler = compilePublishedNativeExternalAirlock,
 ) {
   if (!auth.canReadGame(ctx)) return [];
-  const actor = ctx.db.character.by_owner
-      .filter(ctx.sender)
-      [Symbol.iterator]()
-      .next().value,
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
     visit = actor && ctx.db.constructionLocation.characterId.find(actor.id),
     row = visit && ctx.db.constructionAirlock.id.find(visit.instanceId),
     instance = row && ctx.db.constructionInstance.id.find(row.id);

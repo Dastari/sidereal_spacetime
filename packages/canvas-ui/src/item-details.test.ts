@@ -83,3 +83,17 @@ it("reports actual EVA gear properties and omits seeded combat and economic valu
     expect.objectContaining({ label: "Payload", value: "24 kg" }),
   );
 });
+
+it("shows magazine, battery and armour stats from the game catalogue", () => {
+  const details = (id: string) => itemDetails(inventoryDefinition(id));
+  expect(details("compact-pistol").stats).toContainEqual(
+    expect.objectContaining({ label: "Magazine", value: "12 rounds" }),
+  );
+  expect(details("beam-rifle").stats).toContainEqual(
+    expect.objectContaining({ label: "Battery cost" }),
+  );
+  expect(
+    details("rifle").stats.some((stat) => stat.label === "Armour bypass"),
+  ).toBe(true);
+  expect(details("ammo-mag-sidearm").description).toMatch(/sealed refill/);
+});

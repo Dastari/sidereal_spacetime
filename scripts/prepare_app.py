@@ -1398,6 +1398,7 @@ UNPUBLISHED_PATTERNS = (
     "equipment/equipment-review.glb",
     "equipment/browser-review.png",
     "equipment/contact-sheet.png",
+    "equipment/icons/contact-sheet.png",
 )
 ASSET_REFERENCE = re.compile(r'"/assets/([^"?#]+)')
 

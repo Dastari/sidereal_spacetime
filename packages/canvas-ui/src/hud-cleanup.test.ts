@@ -256,6 +256,7 @@ const services = [
   { id: "inventory-operations", label: "Inventory operations" },
   { id: "cargo", label: "Cargo manager" },
   { id: "atmosphere", label: "Atmosphere" },
+  { id: "eva-links", label: "Docking & rescue" },
 ];
 test.each([
   [320, 568],
@@ -263,7 +264,7 @@ test.each([
   [568, 320],
   [667, 375],
   [1280, 720],
-])("six vessel services are visible together at %i × %i", (width, height) => {
+])("seven vessel services are visible together at %i × %i", (width, height) => {
   const { ui, draw, actions } = hud({ vesselServices: services });
   ui.width = width;
   ui.height = height;
@@ -284,6 +285,9 @@ test.each([
   expect(actions.openService).toHaveBeenCalledExactlyOnceWith(
     "inventory-operations",
   );
+  actions.openService.mockClear();
+  visible[6].action!();
+  expect(actions.openService).toHaveBeenCalledExactlyOnceWith("eva-links");
 });
 
 test("The vessel menu reflows to two columns on a short landscape phone", () => {
@@ -622,4 +626,38 @@ test("bank service controls follow available stores, wallet, proximity and teste
   expect(hit("ammo-test")?.disabled).toBe(false);
   expect(hit("refill")?.disabled).toBe(true);
   expect(hit("reload")?.disabled).toBe(true);
+});
+
+test("airlock timer repaints only on tenths, leaves E in charge and hides with menu", () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const { ui, draw, actions } = hud({
+      interactionPrompt: "Cycle airlock",
+      airlock: {
+        phase: "Depressurising",
+        pressureKpa: 59.99,
+        unsafe: true,
+        cycle: { endsMicros: 3100000n, cycleMicros: 3000000 },
+      },
+    });
+    const text = vi.spyOn(ui, "text");
+    const first = ui.frameRevision();
+    draw();
+    expect(text.mock.calls.map(([s]) => s)).toEqual(
+      expect.arrayContaining(["Depressurising", "59.9 kPa", "2.1 s"]),
+    );
+    ui.hits.find((h) => h.id === "station")!.action!();
+    expect(actions.station).toHaveBeenCalledOnce();
+    now.mockReturnValue(1099);
+    expect(ui.frameRevision()).toBe(first);
+    now.mockReturnValue(1100);
+    expect(ui.frameRevision()).not.toBe(first);
+    ui.escape();
+    text.mockClear();
+    draw();
+    expect(ui.frameRevision()).toBe("");
+    expect(text.mock.calls.map(([s]) => s)).not.toContain("Depressurising");
+  } finally {
+    now.mockRestore();
+  }
 });

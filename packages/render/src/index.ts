@@ -1,3 +1,4 @@
+export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelope,
   projectContacts,
@@ -90,6 +91,14 @@ import {
   createEvaBodyPresentation,
   evaHipLiftCorrection,
 } from "./eva/eva-body";
+import {
+  createEvaTethers,
+  evaTetherMount,
+  type EvaTetherSceneState,
+} from "./eva/eva-tethers";
+import { createEvaCollars, type EvaCollarSceneState } from "./eva/eva-collars";
+export type { EvaCollarSceneState } from "./eva/eva-collars";
+export type { EvaTetherSceneState } from "./eva/eva-tethers";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -277,6 +286,12 @@ export type SceneState = {
   eva?: EvaSceneState | null;
   /** Other EVA bodies in view (`visible_eva_bodies`), in the own ship's frame. */
   evaBodies?: readonly RemoteCrewState[];
+  /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
+  evaTethers?: readonly EvaTetherSceneState[];
+  evaDocking?: {
+    collars: readonly EvaCollarSceneState[];
+    coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
+  };
   /** The own running airlock cycle (`own_eva_airlock_cycle`): animates that hatch's outer door. */
   airlockCycle?: import("./prefab-ship/doors").AirlockCycleState | null;
   /** Ship logic of the loaded ship (`visible_ship_logic`): actuated door states and button lights. */
@@ -1301,10 +1316,6 @@ async function buildWorld(
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
-    if (!initialized) {
-      Object.assign(displayed, state);
-      initialized = true;
-    }
     // All ship, actor and camera transforms share this render-only time line.
     if (
       !flightMotion.sample(
@@ -1719,7 +1730,13 @@ async function buildWorld(
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
     remoteShips?.update(
-      { x: displayed.x, y: displayed.y, formationMs: flightMotion.targetDelay },
+      {
+        x: displayed.x,
+        y: displayed.y,
+        formationMs: flightMotion.targetDelay,
+        heading: displayed.heading,
+        coupled: state.evaDocking?.coupled,
+      },
       frameStarted,
       camera,
       engine.getRenderHeight(),
@@ -1854,7 +1871,14 @@ async function buildWorld(
             : null,
     );
   }
+  const evaCollars = createEvaCollars(scene, shipRoot);
+  const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
+    id === state.selfCharacterId
+      ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
+      : !!evaCrew?.tetherMount(id, out),
+  );
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
+    evaTethers.update(state.evaTethers);
     combatAim.update(
       debugFeatures.snapshot().characters &&
         !!state.combat?.active &&
@@ -2260,6 +2284,7 @@ async function buildWorld(
           ];
         })(),
         bodies: evaCrew?.diagnostics() ?? [],
+        tetherCount: evaTethers.count,
       };
     },
     getAntialiasing() {
@@ -2503,7 +2528,6 @@ async function buildWorld(
       temporalStateAt = temporalNow;
       if (!initialStateApplied) {
         initialStateApplied = true;
-        initialized = false;
         playerCameraFrame.reset();
         blend = next.interior ? 1 : 0;
         camera.alpha = cameraAlpha(next.heading, next.interior, orbit);
@@ -2511,6 +2535,8 @@ async function buildWorld(
         options.onLoadStage?.("finishing");
       }
       flightMotion.receive(next.flightStamp, next, temporalNow);
+      if (next.evaDocking || state.evaDocking)
+        evaCollars.update(next.evaDocking?.collars ?? []);
       state = next;
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,
@@ -2611,6 +2637,8 @@ async function buildWorld(
       canvas.removeEventListener("contextmenu", context);
       remoteCrew?.dispose();
       remoteCrew = undefined;
+      evaCollars.dispose();
+      evaTethers.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
       ownEva?.dispose();
