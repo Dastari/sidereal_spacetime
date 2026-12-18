@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./asset-library": "./src/asset-library.ts",
+    "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",
     "./faction-finishes": "./src/faction-finishes.ts",
     "./station-preview": "./src/station-preview.ts",

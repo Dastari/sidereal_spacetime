@@ -36,7 +36,7 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
     const kit = await readOrbitalKit([file()]);
     expect(kit.maps.length).toBe(512 * 512 * 12);
     expect(kit.pieces.size).toBe(pins.length);
-    for (const { bytes, sha256 } of kit.pieces.values()) {
+    for (const [id, { bytes, sha256 }] of kit.pieces) {
       const hash = await crypto.subtle.digest(
         "SHA-256",
         Uint8Array.from(bytes),
@@ -46,6 +46,53 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
       const json = JSON.parse(
         blob.toString("utf8", 20, 20 + blob.readUInt32LE(12)),
       );
+      const slots: string[] = json.materials.map(
+        (m: { name: string }) => m.name,
+      );
+      if (/^(module|thermal|battery|drive|reactor|munition)\./.test(id)) {
+        expect(
+          slots.some(
+            (name) =>
+              name.includes("~") ||
+              /^(core|alarm|rotor|ion|trace|emit_|scr_|screen)/.test(name),
+          ),
+          id,
+        ).toBe(true);
+      }
+      if (/^(module|battery)\.(missile-pod|torpedo-launcher)\./.test(id)) {
+        const doors = new Set(
+          slots.map((name) => name.split("~")[1]).filter(Boolean),
+        );
+        expect(
+          [new Set(["slideL", "slideR"]), new Set(["slideUp", "slideDown"])],
+          id,
+        ).toContainEqual(doors);
+      }
+      if (id.includes("point-defense"))
+        expect(
+          slots.some((n) => n.endsWith("~rotor0")),
+          id,
+        ).toBe(true);
+      if (id.includes("sensor-dish") || id.includes("radar-array")) {
+        expect(
+          slots.some((n) => n.endsWith("~scan")),
+          id,
+        ).toBe(true);
+        expect(
+          slots.some((n) => !n.includes("~")),
+          id,
+        ).toBe(true);
+      }
+      if (id.startsWith("thermal.")) {
+        expect(
+          slots.some((n) => n.includes("~blower")),
+          id,
+        ).toBe(true);
+        expect(
+          slots.some((n) => n.includes("~louver")),
+          id,
+        ).toBe(true);
+      }
       for (const p of json.meshes[0].primitives)
         expect(p.attributes.TEXCOORD_0).toBeDefined();
     }

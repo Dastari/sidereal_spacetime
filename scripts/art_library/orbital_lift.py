@@ -86,8 +86,10 @@ def _fan(part, x, z, hand):
             (0.078, -0.165, "blue"),
         ],
     )
+    start = len(part.slots)
     for i in range(12):
         _blade(part, x, z - 0.113, i * tau / 12, hand)
+    part.joint(start, "fan0" if hand > 0 else "fan1")
     _plate(part, "secondary", x, 0, z - 0.194, 0.207, 0.207, z - 0.047, 0.071)
     _plate(part, "metal", x, 0, z - 0.053, 0.163, 0.163, z - 0.025, 0.056)
     _plate(part, "emit_a@high", x, 0, z - 0.03, 0.103, 0.103, z - 0.019, 0.034)

@@ -9,7 +9,7 @@ export function drawSteeringControls(
   style: SteeringStyle = STEERING_DEFAULT,
   change?: (style: SteeringStyle) => void,
 ) {
-  ui.text("Ship and EVA steering", rect.x, rect.y, 18, palette.text, rect.w);
+  ui.text("EVA steering", rect.x, rect.y, 18, palette.text, rect.w);
   ["cursor", "keyboard"].forEach((value, i) =>
     ui.button(
       "steering-" + value,
@@ -21,8 +21,8 @@ export function drawSteeringControls(
   );
   ui.paragraph(
     style === "cursor"
-      ? "Point to steer. W/S forward/reverse. EVA A/D strafe; helm A/D overrides the cursor."
-      : "A/D rotate. W/S forward/reverse. EVA Shift+A/D strafe.",
+      ? "Ship helm uses W/S thrust and A/D turn. EVA follows cursor with A/D strafe."
+      : "Ship helm uses W/S thrust and A/D turn. EVA rotates with A/D, Shift+A/D strafe.",
     { ...rect, y: rect.y + 120, h: 46 },
     13,
     palette.muted,

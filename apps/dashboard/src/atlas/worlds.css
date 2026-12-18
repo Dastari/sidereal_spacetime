@@ -1,0 +1,153 @@
+.atlas-worlds {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color-scheme: dark;
+  background: #08101e;
+  color: #e8eff9;
+  font:
+    500 15px/1.4 Barlow,
+    sans-serif;
+}
+.atlas-worlds[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.atlas-worlds :is(header, h1, button) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.atlas-worlds header {
+  padding: 14px 22px;
+  border-bottom: 1px solid #253347;
+  background: #0e1827;
+}
+.atlas-worlds h1 {
+  margin: 0 auto 0 10px;
+  font:
+    600 25px "Barlow Condensed",
+    sans-serif;
+}
+.atlas-worlds h1 svg {
+  color: #71ddff;
+}
+.atlas-worlds .planet-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 365px);
+  min-height: 0;
+}
+.atlas-worlds .planet-view {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.atlas-worlds .planet-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+/* The modal header keeps the orbit guidance clear of the rendered surface. */
+.atlas-worlds :is(.planet-heading, .native-planet-controls h2) {
+  display: none;
+}
+.atlas-worlds .native-planet-controls {
+  min-height: 0;
+  overflow: auto;
+  background: #101b2b;
+  border-left: 1px solid #253347;
+  padding: 24px;
+}
+.atlas-worlds :is(header span, .native-planet-controls p) {
+  color: #a8bbd3;
+  opacity: 1;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.atlas-worlds .native-planet-controls p {
+  margin: 0 0 24px;
+}
+.atlas-worlds .native-planet-controls label {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.atlas-worlds :is(button, input, select) {
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #334761;
+  border-radius: 6px;
+  background: #091322;
+  padding: 9px 12px;
+  font: inherit;
+  color: inherit;
+}
+.atlas-worlds button {
+  cursor: pointer;
+  color: #71ddff;
+}
+.atlas-worlds button:hover {
+  background: #1a3047;
+}
+.atlas-worlds :focus-visible {
+  outline: 2px solid #71ddff;
+  outline-offset: 2px;
+}
+.atlas-worlds .native-planet-controls :is(button, input, select) {
+  width: 100%;
+}
+.atlas-worlds form button {
+  justify-content: center;
+  background: #0d334e;
+  border-color: #296986;
+  margin-bottom: 24px;
+}
+.atlas-worlds .native-planet-status {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  gap: 12px;
+  left: 18px;
+  bottom: 16px;
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
+  padding: 9px 14px;
+  background: #0e1827e6;
+  border-left: 2px solid currentColor;
+  color: #71ddff;
+  overflow-wrap: anywhere;
+}
+.atlas-worlds .native-planet-status[data-error="true"] {
+  color: #ffb59d;
+}
+@media (max-width: 730px) and (orientation: portrait) {
+  .atlas-worlds .planet-studio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 56% minmax(0, 1fr);
+  }
+  .atlas-worlds .native-planet-controls {
+    border-left: 0;
+    border-top: 1px solid #253347;
+    padding: 16px;
+  }
+}
+@media (max-width: 730px) {
+  .atlas-worlds header {
+    padding: 9px 12px;
+  }
+  .atlas-worlds h1 {
+    margin-left: 0;
+    font-size: 20px;
+  }
+  .atlas-worlds header span {
+    display: none;
+  }
+}

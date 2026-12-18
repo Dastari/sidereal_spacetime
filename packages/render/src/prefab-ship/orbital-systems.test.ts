@@ -230,3 +230,40 @@ it("separates lamp and display power in the shared cabin shader", () => {
   expect(display).toHaveBeenLastCalledWith("cabinDisplay", 1);
   buffer.dispose();
 });
+
+it("binds owner damage by placed object and clears it on access loss", () => {
+  const { controls, update } = setup();
+  const row = {
+    id: "opaque",
+    objectId: "mount:a",
+    hp: 0,
+    maxHp: 70,
+    revision: 1n,
+  };
+  update({ ...ship, damage: [row] }, 0, false);
+  expect(controls.mountFaults?.get("mount:a")).toBe("off");
+  update({ ...ship, damage: [{ ...row, hp: 30, revision: 2n }] }, 100, false);
+  expect(controls.mountFaults?.get("mount:a")).toBe("damaged");
+  update({ ...ship, damage: undefined }, 200, false);
+  expect(controls.mountFaults?.size).toBe(0);
+});
+
+it("normalises delivered watts against installed rating and keeps battery-backed lights alive", () => {
+  const { scene, controls } = setup();
+  const apply = shipSystems(new TransformNode("test", scene), controls, 400);
+  const sample = (generationW: number) =>
+    apply({ ...ship, power: { ...full, generationW } }, 0, false);
+  sample(100);
+  expect(controls.load).toBe(0.25);
+  sample(300);
+  expect(controls.load).toBe(0.75);
+  apply({ ...ship, power: undefined }, 1, false);
+  expect(controls.load).toBe(0.75);
+  sample(500);
+  expect(controls.load).toBe(1);
+  sample(0);
+  expect(controls.generating).toBe(false);
+  expect(controls.state).toBe("running");
+  apply(undefined, 2, false);
+  expect(controls.load).toBeUndefined();
+});

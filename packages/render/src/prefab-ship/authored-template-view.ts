@@ -748,7 +748,8 @@ export async function buildAuthoredTemplateView(
           }
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {
-            const paint = review?.paintMapping?.get(material.name) ?? slot;
+            const paint =
+              review?.paintMapping?.get(material.name.split("~")[0]) ?? slot;
             if (paint === "original") continue;
             material.albedoColor = Color3.FromArray(
               review?.colours[theme]?.[paint] ??

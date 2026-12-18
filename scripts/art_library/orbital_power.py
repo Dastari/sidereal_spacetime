@@ -8,6 +8,7 @@ from orbital_lift import _plate, _sweep
 class _Plant:
     def __init__(self, part, mount, size):
         self.part = part
+        self.fans = 0
         x, y, height = mount["envelopeM"][1]
         if mount["frame"] == "interior":
             x = min(x, mount["cells"][0] / 2 - 0.125)
@@ -150,6 +151,7 @@ class _Plant:
         p = self.slab
         self.sleeve("dark", x, y, z-0.131, radius, z-0.063)
         self.sleeve(trim, x, y, z-0.084, radius, z, radius*0.854, 16)
+        first_slot = len(self.part.slots)
         self.sleeve("metal", x, y, z-0.078, radius*0.28, z+0.012, steps=8)
         for i in range(7):
             a = i*tau/7
@@ -159,6 +161,9 @@ class _Plant:
                 u, v, w = self.part.verts[j]
                 dx, dy = u+radius*0.543, v-u*0.43
                 self.part.verts[j] = (x+dx*cos(a)-dy*sin(a), y+dx*sin(a)+dy*cos(a), z-0.031+w+v*0.38)
+
+        self.part.joint(first_slot, f"fan{self.fans}")
+        self.fans += 1
 
     def auxiliary(self):
         self.bed("orange")
@@ -237,7 +242,10 @@ class _Plant:
                 p("metal", x, 0, z, 0.706, 0.648, z+0.046, 0.035)
             p("trim", x, 0, h-0.134, 0.692, 0.66, h-0.035, 0.046)
             for i in range(4):
-                p("dark", x+(i-1.5)*0.126, 0, h-0.041, 0.075, 0.418, h-0.027)
+                xx = x + (i-1.5)*0.126
+                p("dark", xx, 0, h-0.041, 0.098, 0.418, h-0.028)
+                p("emit_b", xx, 0, h-0.029, 0.076, 0.352, h-0.026)
+                p(f"metal~vent{4 * int(x > 0) + i}", xx, 0, h-0.025, 0.092, 0.39, h-0.014)
         if self.n == 2:
             for side in (-1, 1):
                 p("orange", 0, side*0.308, h-0.171, 0.553, 0.079, h-0.067, 0.019)
@@ -258,6 +266,7 @@ class _Plant:
         ring("secondary", 0, 0, h*0.83, r*0.556, h*0.898)
         ring("metal", 0, 0, h*0.886, r*0.448, h*0.932)
         ring("emit_a", 0, 0, h*0.921, r*0.265, h*0.956)
+        first_slot = len(self.part.slots)
         count = (3, 4, 6)[self.n-1]
         for i in range(count):
             a = tau*i/count+tau/4
@@ -272,6 +281,7 @@ class _Plant:
                 (r*0.93, 0.381*h, "dark"), (r*1.017, 0.381*h, "emit_a"),
                 (r*1.017, 0.589*h, "dark"), (r*0.93, 0.589*h, "trim"),
             ], 2, angle=a-0.38/count, span=0.76/count)
+        self.part.joint(first_slot, "field")
         if self.n == 3:
             for side in (-1, 1):
                 x = side*(self.w/2-0.34)
@@ -298,3 +308,44 @@ def power(Block, spec):
         "shield-generator": assembly.shield,
     }[kind]()
     return part
+
+
+def exchangers(Block):
+    """Interior studies. A single return stack or twin stacks with a central manifold."""
+    from orbital_deck_equipment import _fan
+    from orbital_drives import drum
+
+    models = []
+    for size, width, stacks in (("sm", 1, (0,)), ("md", 2, (-0.504, 0.504))):
+        part = Block("thermal.heat-exchanger." + size)
+        plant = _Plant(part, {"frame": "interior", "cells": [width, 1],
+                             "envelopeM": [None, (width / 2, 0.5, 1.5)]}, width)
+        plant.bed("metal")
+        p = plant.slab
+        for x in stacks:
+            p("secondary", x, 0, 0.13, 0.673, 0.522, 1.369, 0.074)
+            p("trim", x, -0.043, 0.662, 0.719, 0.562, 1.393, 0.067)
+            p("primary", x, 0, 1.345, 0.736, 0.683, 1.462, 0.069)
+            for i in range(5):
+                p("metal", x+(i-2)*0.102, 0, 1.445, 0.054, 0.418, 1.471, 0.012)
+            _fan(part, x, 0.291, 1.021, 0.316)
+            for side in (-1, 1):
+                u = x + side * 0.276
+                drum(part, "orange" if side < 0 else "blue", (u, 0.258, 0.457), 0.573, 0.06)
+                for z in (0.218, 0.625):
+                    drum(part, "metal", (u, 0.258, z), 0.087, 0.071, sides=8)
+                p("primary", u, -0.116, 0.185, 0.125, 0.414, 0.82, 0.027)
+            p("dark", x, 0.245, 0.178, 0.441, 0.1, 0.664, 0.023)
+            for i in range(7):
+                z = 0.213+i*0.063
+                p("emit_b", x, 0.29, z, 0.388, 0.014, z+0.028)
+                p(f"metal~louver{i + 7 * int(x > 0)}", x, 0.322, z, 0.408, 0.048, z+0.039)
+        if width == 2:
+            p("trim", 0, 0, 0.128, 0.245, 0.622, 1.462, 0.046)
+            p("accent", 0, 0, 0.923, 0.283, 0.657, 1.286, 0.029)
+            for z in (0.447, 0.823, 1.388):
+                drum(part, "metal", (0, -0.117, z), 0.58, 0.057, axis=0)
+            for i in range(4):
+                p(f"trace.{i}", 0, 0.318, 0.941+i*0.084, 0.171, 0.033, 0.985+i*0.084)
+        models.append(part)
+    return models

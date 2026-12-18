@@ -3,6 +3,25 @@ import type { EntryState, EntryActions } from "@sidereal/canvas-ui/entry";
 import { startCanvasClient } from "./canvas-entry";
 
 const harness = vi.hoisted(() => ({
+  actions: undefined as EntryActions | undefined,
+  read: undefined as undefined | (() => EntryState),
+  auth: undefined as { kind: string; token: string } | undefined,
+  accountName: undefined as string | undefined,
+  manager: {
+    getUser: vi.fn(),
+    signinRedirect: vi.fn(),
+    signinRedirectCallback: vi.fn(),
+    events: {
+      addUserLoaded: vi.fn(),
+      addUserUnloaded: vi.fn(),
+      addAccessTokenExpired: vi.fn(),
+      addSilentRenewError: vi.fn(),
+      removeUserLoaded: vi.fn(),
+      removeUserUnloaded: vi.fn(),
+      removeAccessTokenExpired: vi.fn(),
+      removeSilentRenewError: vi.fn(),
+    },
+  },
   previewDraft: undefined as EntryActions["previewDraft"],
   draft: { hair: "#123456" },
   receive: undefined as undefined | ((p: { state: EntryState }) => void),
@@ -17,28 +36,40 @@ const harness = vi.hoisted(() => ({
 }));
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({
-    render: ({
-      props,
-    }: {
-      props: { onPresentation: typeof harness.receive };
-    }) => {
-      harness.receive = props.onPresentation;
+    render: (
+      element: {
+        props: {
+          onPresentation: typeof harness.receive;
+          auth?: typeof harness.auth;
+          accountName?: string;
+        };
+      } | null,
+    ) => {
+      harness.receive = element?.props.onPresentation;
+      harness.auth = element?.props.auth;
+      harness.accountName = element?.props.accountName;
     },
     unmount: vi.fn(),
   }),
 }));
 vi.mock("./App", () => ({ default: () => null }));
-vi.mock("./auth", () => ({ authOrigin: "https://identity.invalid" }));
+vi.mock("./auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./auth")>()),
+  authOrigin: "https://sidereal.dastari.net",
+  authManager: () => harness.manager,
+}));
 vi.mock("@sidereal/render/character-preview", () => ({
   createCharacterPreview: () => harness.preview,
 }));
 vi.mock("@sidereal/canvas-ui/entry", () => ({
   createCanvasEntryUI: (
     _canvas: unknown,
-    _read: unknown,
+    read: () => EntryState,
     actions: EntryActions,
     portrait: typeof harness.portrait,
   ) => {
+    harness.read = read;
+    harness.actions = actions;
     harness.portrait = portrait;
     harness.previewDraft = actions.previewDraft;
     return {
@@ -52,23 +83,29 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  harness.manager.getUser.mockReset();
+  harness.manager.signinRedirectCallback.mockReset();
+  harness.preview.presentationStatus = "loading";
 });
 
-async function setup() {
+function mount(origin: string, path = "/") {
   harness.receive = undefined;
+  harness.auth = undefined;
+  harness.accountName = undefined;
   vi.useFakeTimers();
   vi.stubGlobal("document", {
     createElement: () => ({ style: {}, remove: vi.fn() }),
   });
-  vi.stubGlobal("localStorage", { getItem: () => "development" });
-  vi.stubGlobal("location", {
-    protocol: "http:",
-    origin: "http://localhost",
-    search: "",
-  });
-  const client = startCanvasClient({
+  vi.stubGlobal("localStorage", { getItem: vi.fn(() => "development") });
+  vi.stubGlobal("location", new URL(path, origin));
+  vi.stubGlobal("history", { replaceState: vi.fn() });
+  return startCanvasClient({
     appendChild: vi.fn(),
   } as unknown as HTMLElement);
+}
+
+async function setup() {
+  const client = mount("http://localhost");
   await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
   return client;
 }
@@ -164,6 +201,127 @@ it("uses the most recent gear during renderer import and restarts the deadline f
     vi.advanceTimersByTime(1000);
     expect(harness.portrait!()).toEqual({ failed: true, view: undefined });
     expect(harness.preview.dispose).toHaveBeenCalledOnce();
+  } finally {
+    client.dispose();
+  }
+});
+
+const publicOrigin = "https://sidereal.dastari.net";
+const player = {
+  expired: false,
+  id_token: "test-id-token",
+  profile: { sub: "player", name: "Casey" },
+};
+
+it.each([
+  publicOrigin,
+  "http://sidereal.dastari.net",
+  "https://localhost",
+  "http://localhost.example.org",
+])(
+  "keeps development identities out of %s even when the lab token exists",
+  async (origin) => {
+    const client = mount(origin);
+    try {
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({
+          kind: "sign-in",
+          ready: true,
+          development: false,
+        }),
+      );
+      expect(localStorage.getItem).not.toHaveBeenCalled();
+      harness.actions!.development();
+      expect(harness.read!().kind).toBe("sign-in");
+      expect(harness.receive).toBeUndefined();
+    } finally {
+      client.dispose();
+    }
+  },
+);
+
+it("opens the public identity provider once with the local return query", async () => {
+  const client = mount(publicOrigin, "/?review=ship");
+  try {
+    await vi.waitFor(() =>
+      expect(harness.read!()).toMatchObject({ ready: true }),
+    );
+    harness.actions!.signIn();
+    harness.actions!.signIn();
+    expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+      state: { returnQuery: "?review=ship" },
+    });
+    expect(harness.receive).toBeUndefined();
+  } finally {
+    client.dispose();
+  }
+});
+
+it.each(["/", "/auth/callback?code=example&state=fake"])(
+  "starts the public game with the restored account at %s and clears it on expiry",
+  async (path) => {
+    harness.manager.getUser.mockResolvedValue(player);
+    harness.manager.signinRedirectCallback.mockResolvedValueOnce(player);
+    const client = mount(publicOrigin, path);
+    try {
+      await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+      expect(harness.auth).toEqual({ kind: "oidc", token: player.id_token });
+      expect(harness.accountName).toBe("Casey");
+      expect(harness.manager.getUser).toHaveBeenCalledTimes(
+        path === "/" ? 1 : 0,
+      );
+      if (path !== "/")
+        expect(history.replaceState).toHaveBeenCalledWith({}, "", "/");
+      harness.manager.events.addAccessTokenExpired.mock.calls[0][0]();
+      expect(harness.receive).toBeUndefined();
+      expect(harness.read!()).toMatchObject({
+        kind: "sign-in",
+        development: false,
+      });
+      harness.actions!.development();
+      expect(harness.read!().kind).toBe("sign-in");
+    } finally {
+      client.dispose();
+    }
+  },
+);
+
+it("accepts only the current creation or returning-character action during a screen change", async () => {
+  const client = await setup();
+  const create = vi.fn(),
+    enter = vi.fn();
+  const show = (state: EntryState) => {
+    const presentation = { state, create, enter };
+    harness.receive!(presentation);
+  };
+  const act = () => {
+    harness.actions!.create("Casey", {});
+    harness.actions!.enter();
+  };
+  try {
+    show({ kind: "character", pending: false, error: "" });
+    act();
+    expect(create).toHaveBeenCalledExactlyOnceWith("Casey", {});
+    expect(enter).not.toHaveBeenCalled();
+    show({ kind: "character", pending: true, error: "" });
+    act();
+    show({
+      kind: "character",
+      pending: false,
+      error: "",
+      character: {
+        id: "casey",
+        name: "Casey",
+        shipName: "Wren",
+        equipment: [],
+        appearance: {},
+      },
+    });
+    act();
+    show({ kind: "world" });
+    act();
+    expect(create).toHaveBeenCalledOnce();
+    expect(enter).toHaveBeenCalledOnce();
   } finally {
     client.dispose();
   }

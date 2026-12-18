@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { cursorShipTurn, evaSteering } from "./steering";
-test("ship cursor requests bounded yaw, counteracts spin and preserves manual/blocked intent", () => {
-  expect(cursorShipTurn([-1, 0], 0, 0, false)).toBe(1);
-  expect(cursorShipTurn([1, 0], 0, 0, false)).toBe(-1);
-  expect(cursorShipTurn([0, 1], 1, 0, false)).toBeCloseTo(-0.8);
+test("ship steering ignores passive cursor direction and preserves manual/blocked keyboard turn", () => {
+  expect(cursorShipTurn([-1, 0], 0, 0, false)).toBe(0);
+  expect(cursorShipTurn([1, 0], 0, 0, false)).toBe(0);
+  expect(cursorShipTurn([0, 1], 1, 0, false)).toBe(0);
   expect(cursorShipTurn(undefined, 0, 1, false)).toBe(1);
-  expect(cursorShipTurn([1, 0], 0, 1, false)).toBe(1);
+  expect(cursorShipTurn([1, 0], 0, -1, false)).toBe(-1);
   expect(cursorShipTurn([NaN, 0], 0, 0, false)).toBe(0);
   expect(cursorShipTurn([-1, 0], 0, 1, true)).toBe(0);
 });

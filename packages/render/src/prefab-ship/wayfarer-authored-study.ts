@@ -66,7 +66,7 @@ export function authoredThemeSlot(
   name: string,
   palette: Readonly<Record<string, AuthoredPaletteInput>>,
 ) {
-  const slot = palette[name]?.sourceSlotName ?? name.split("@")[0];
+  const slot = palette[name]?.sourceSlotName ?? name.split(/[@~]/)[0];
   return themeSlots.find((candidate) => candidate === slot);
 }
 
@@ -508,6 +508,9 @@ export async function loadAuthoredStudy(
       ranges: AuthoredRange[];
       region: string;
       materialKey: string;
+      driveSource?: string;
+      joint?: string;
+      frame?: Matrix;
     }
   >();
   const materialPolicy: unknown[] = [];
@@ -625,6 +628,9 @@ export async function loadAuthoredStudy(
           : Math.min(sourceStrength, 1);
         const sourceKey = canonical([
           sourceMaterialIdentity(source, definition, family),
+          ...(original.name === "ion" && piece.id.startsWith("reactor.")
+            ? ["reactor"]
+            : []),
           palette[original.name]?.sourceSlotName ?? null,
           options.themed
             ? (authoredThemeSlot(original.name, palette) ?? null)
@@ -665,14 +671,41 @@ export async function loadAuthoredStudy(
         importedPrimitives++;
         for (const row of placements) {
           const region = batchRegions.get(row.object) ?? "";
-          const compatibleKey = region ? canonical([key, region]) : key;
+          // Only the luminous nozzle inserts need independent throttle. Keep
+          // the housing and its paint batched across identical engines.
+          const drive =
+            options.reuseSources &&
+            row.object.startsWith("propulsion:") &&
+            piece.id.startsWith("drive.") &&
+            original.name.startsWith("emit_");
+          const compatibleKey = drive
+            ? canonical([key, row.object])
+            : region
+              ? canonical([key, region])
+              : key;
           // Glass and decals retain independent placement depth sorting.
-          const batchKey =
-            definition.alphaMode === "BLEND"
+          // Keep only rigid subassemblies separate per mount. Static casings
+          // retain their normal opaque batching and material pooling.
+          const joint = /^(module|drive)\./.test(piece.id)
+            ? original.name.split("~")[1]
+            : undefined;
+          const batchKey = joint
+            ? canonical([compatibleKey, row.object, joint])
+            : definition.alphaMode === "BLEND"
               ? `${compatibleKey}:${row.object}:${part.sourceId}:${part.indexStart}`
               : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {
+            const material = drive ? pooled.clone(pooled.name) : pooled;
+            if (drive) {
+              materials.set(compatibleKey, material);
+              for (const texture of material.getActiveTextures())
+                clonedTextures.add(texture);
+              material.metadata = {
+                ...material.metadata,
+                mutableMaterial: true,
+              };
+            }
             group = {
               geometry: {
                 key: batchKey,
@@ -680,10 +713,13 @@ export async function loadAuthoredStudy(
                 normals: [],
                 indices: [],
               },
-              material: pooled,
+              material,
               ranges: [],
               region,
-              materialKey: key,
+              driveSource: drive
+                ? row.object.replace(/^propulsion:/, "mount-")
+                : undefined,
+              materialKey: drive ? compatibleKey : key,
             };
             groups.set(batchKey, group);
           }
@@ -702,6 +738,10 @@ export async function loadAuthoredStudy(
             );
             placed = adjusted.geometry;
             transform = adjusted.transform;
+          }
+          if (joint) {
+            group.joint = joint;
+            group.frame = transform;
           }
           const start = group.geometry.indices.length;
           appendTransformed(
@@ -758,6 +798,14 @@ export async function loadAuthoredStudy(
       setMeshRole(mesh, "hull");
       mesh.metadata = {
         ...mesh.metadata,
+        ...(group.driveSource ? { driveSource: group.driveSource } : {}),
+        ...(group.joint
+          ? {
+              orbitalJoint: group.joint,
+              orbitalFrame: group.frame,
+              orbitalPiece: group.ranges[0].piece,
+            }
+          : {}),
         authoredStudy: {
           materialKey: batchRegions.size ? group.materialKey : key,
           placementRanges: group.ranges,

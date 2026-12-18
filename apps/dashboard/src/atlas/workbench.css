@@ -1,0 +1,230 @@
+.wb-studio {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  color-scheme: dark;
+  background: #080f1b;
+  color: #edf4ff;
+  font:
+    500 15px Barlow,
+    sans-serif;
+}
+.wb-studio[open] {
+  display: grid;
+  grid-template-columns: clamp(225px, 21vw, 325px) minmax(0, 1fr) clamp(
+      300px,
+      28vw,
+      460px
+    );
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.wb-studio :is(button, h2, h3),
+.wb-row,
+.wb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.wb-studio svg {
+  width: 17px;
+  height: 17px;
+}
+.wb-studio h3 {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8ce1fa;
+  border-bottom: 1px solid #2b3b51;
+  padding-bottom: 12px;
+  margin-top: 12px;
+}
+.wb-studio :is(button, input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  border: 1px solid #314258;
+  padding: 9px 11px;
+  border-radius: 4px;
+  color: #e3ecfa;
+  background: #0a1422;
+}
+.wb-studio button {
+  cursor: pointer;
+  background: #162536;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.wb-studio :is(button:hover, [aria-pressed="true"], .wb-save) {
+  border-color: #4dabc9;
+  background: #12364a;
+  color: #8eeaff;
+}
+.wb-studio button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wb-studio :focus-visible {
+  outline: 2px solid #85e3ff;
+  outline-offset: 2px;
+}
+.wb-studio label {
+  display: grid;
+  gap: 6px;
+  color: #adbed2;
+  font-size: 14px;
+}
+.wb-pairs label,
+.wb-pairs select {
+  text-transform: capitalize;
+  text-overflow: ellipsis;
+}
+.wb-studio :is(input, select, textarea) {
+  width: 100%;
+}
+.wb-studio textarea {
+  resize: vertical;
+}
+.wb-studio input[type="color"] {
+  cursor: pointer;
+  height: 35px;
+  padding: 3px;
+}
+.wb-head {
+  grid-column: 1/-1;
+  background: #111e2e;
+  border-bottom: 1px solid #263950;
+  padding: 12px 20px;
+  gap: 14px;
+}
+.wb-head span {
+  margin-left: auto;
+  color: #9bafc6;
+  font-size: 14px;
+}
+.wb-list,
+.wb-properties,
+.wb-story {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 14px;
+  padding: 18px;
+  background: #0e1928;
+  border-right: 1px solid #24364e;
+}
+.wb-properties {
+  border: 0;
+  border-left: 1px solid #24364e;
+}
+.wb-story {
+  background: #081321;
+  border-right: 0;
+  padding: 24px;
+}
+.wb-list p,
+.wb-summary p {
+  color: #adc0d6;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.wb-summary {
+  overflow-wrap: anywhere;
+}
+.wb-summary strong {
+  color: #87dcfa;
+}
+.wb-summary li {
+  padding: 10px 0;
+  border-top: 1px solid #233246;
+}
+.wb-pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.wb-portrait {
+  display: grid;
+  position: relative;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  background:
+    linear-gradient(#62c6ff09 1px, transparent 1px),
+    linear-gradient(90deg, #62c6ff09 1px, transparent 1px),
+    radial-gradient(ellipse at center, #174166, #060e19 76%);
+  background-size:
+    40px 40px,
+    40px 40px,
+    auto;
+}
+.wb-portrait-view {
+  width: 100%;
+  min-height: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.wb-portrait-view:active {
+  cursor: grabbing;
+}
+.wb-portrait canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.wb-portrait .wb-row {
+  justify-content: center;
+  margin: 12px;
+}
+.wb-portrait [role="status"] {
+  position: absolute;
+  top: 45%;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 870px) {
+  .wb-studio[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .wb-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 9px;
+    gap: 6px;
+  }
+  .wb-head span {
+    display: none;
+  }
+  .wb-studio h2 {
+    font-size: 17px;
+  }
+  .wb-portrait {
+    height: 65dvh;
+    flex: none;
+    order: 1;
+  }
+  .wb-list,
+  .wb-properties,
+  .wb-story {
+    overflow: visible;
+    flex: none;
+  }
+  .wb-story {
+    order: 1;
+  }
+  .wb-list {
+    order: 3;
+  }
+  .wb-properties {
+    order: 2;
+  }
+}
