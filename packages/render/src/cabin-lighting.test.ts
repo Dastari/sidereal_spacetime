@@ -1,0 +1,93 @@
+import { expect, test } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { cabinLighting } from "./cabin-lighting";
+
+test("cutaway sunlight and world illumination stay outside, even when shadows are off", () => {
+  const e = new NullEngine(),
+    scene = new Scene(e);
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const ambient = new HemisphericLight("sky", Vector3.Up(), scene);
+  const wall = CreateBox("wall", {}, scene),
+    drive = CreateBox("engine", {}, scene),
+    crew = CreateBox("crew", {}, scene);
+  wall.metadata = { sheltered: true };
+  const suit = new PBRMaterial("suit", scene);
+  suit.environmentIntensity = 1.8;
+  crew.material = suit;
+  const scope = cabinLighting(scene, [sun, ambient]);
+  scope.structure([wall, drive]);
+  scope.actors([crew]);
+  scene.shadowsEnabled = false;
+  scope.update(true);
+  expect(suit.environmentIntensity).toBe(0);
+  for (const m of [crew, wall])
+    expect(m.lightSources.map((l) => l.name)).toEqual(["cabin-ceiling"]);
+  expect(drive.lightSources.map((l) => l.name)).toEqual(["sun", "sky"]);
+  scope.update(false);
+  expect(crew.lightSources).toContain(sun);
+  expect(suit.environmentIntensity).toBe(1.8);
+  scope.update(true);
+  scope.actors([]);
+  scope.update(true);
+  expect(crew.lightSources).toContain(ambient);
+  expect(suit.environmentIntensity).toBe(1.8);
+  scene.dispose();
+  e.dispose();
+});
+test("the same paint remains reflective on other ships and follows cabin power", () => {
+  const e = new NullEngine(),
+    scene = new Scene(e);
+  const wall = CreateBox("GEO-partitions", {}, scene),
+    ship = CreateBox("outside", {}, scene);
+  const paint = new PBRMaterial("trim", scene);
+  wall.material = ship.material = paint;
+  const scope = cabinLighting(scene, []);
+  scope.structure([wall]);
+  scope.update(true);
+  expect(paint.environmentIntensity).toBe(1);
+  expect((wall.material as PBRMaterial).environmentIntensity).toBe(0);
+  paint.emissiveIntensity = 0.21;
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect((wall.material as PBRMaterial).emissiveIntensity).toBe(0.21);
+  scope.structure([]);
+  scope.update(false);
+  expect(wall.material).toBe(paint);
+  scene.dispose();
+  e.dispose();
+});
+test("sheltered surfaces use the base finish while the exterior keeps its clear coat", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const paint = new PBRMaterial("polymer", scene);
+  paint.clearCoat.isEnabled = true;
+  paint.metadata = { moldedFinish: "plastic-light" };
+  const floor = CreateBox("GEO-deck", {}, scene),
+    hull = CreateBox("exterior", {}, scene);
+  floor.material = hull.material = paint;
+  const lights = cabinLighting(scene, []);
+  lights.structure([floor, hull]);
+  lights.update(true);
+  const inside = floor.material as PBRMaterial;
+  expect(inside.clearCoat.isEnabled).toBe(false);
+  expect(paint.clearCoat.isEnabled).toBe(true);
+  lights.actors([]);
+  lights.update(true);
+  lights.update(false);
+  expect(inside.clearCoat.isEnabled).toBe(true);
+  lights.update(true);
+  inside.clearCoat.isEnabled = false;
+  inside.environmentIntensity = 0.6;
+  lights.refresh();
+  lights.update(true);
+  lights.update(false);
+  expect(inside.clearCoat.isEnabled).toBe(false);
+  expect(inside.environmentIntensity).toBe(0.6);
+  scene.dispose();
+  engine.dispose();
+});

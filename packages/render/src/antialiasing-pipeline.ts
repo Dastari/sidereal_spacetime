@@ -162,7 +162,11 @@ function disposeTemporal(pipeline: TAARenderingPipeline) {
 export function createAntialiasing(
   scene: Scene,
   camera: Camera,
-  options: { storage?: Store; temporalResetIntegrated?: boolean } = {},
+  options: {
+    storage?: Store;
+    temporalResetIntegrated?: boolean;
+    initialMode?: string | null;
+  } = {},
 ) {
   const engine = scene.getEngine();
   const instanceAttributes = engine.isWebGPU
@@ -192,6 +196,8 @@ export function createAntialiasing(
   } catch {
     /* corrupt preference */
   }
+  // A comparison link changes the initial request without writing the device preference.
+  requested = normalizeAntialiasing({ mode: options.initialMode }, requested);
   let active: Bundle | undefined,
     pending: Bundle | undefined,
     disposed = false,

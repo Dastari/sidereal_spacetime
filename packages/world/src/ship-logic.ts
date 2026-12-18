@@ -36,6 +36,7 @@ import {
   type ShipLogicModel,
 } from "@sidereal/sim/ship-logic-model";
 import { prefabEvaModel, type EvaShipModel } from "@sidereal/sim/eva";
+import { airlockFieldPowered, trackOpenHatch } from "./airlock-field";
 import { isDead } from "./combat-damage";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -81,18 +82,41 @@ export function shipPrefabBinding(
   try {
     const raw = (
       JSON.parse(instance.documentJson) as {
-        prefab?: { document?: unknown; catalog?: unknown };
+        prefab?: {
+          document?: unknown;
+          catalog?: unknown;
+          identities?: Record<string, string>;
+        };
       }
     ).prefab;
     if (raw && typeof raw === "object" && typeof raw.catalog === "string") {
       const doc = readShipPrefab(raw.document);
       const catalog = prefabComponentCatalogFor(raw.catalog);
+      // Spawn remaps walking openings to instance UUIDs but leaves the logic
+      // graph and device ids in prefab space. Resolve the join once per revision
+      // without mutating the cached source model or changing stored state keys.
+      const model = shipLogicModel(doc, catalog);
+      const ids = raw.identities;
+      const logic =
+        model && ids
+          ? {
+              ...model,
+              doors: model.doors.map((door) =>
+                door.openingId
+                  ? {
+                      ...door,
+                      openingId: ids[door.openingId] ?? door.openingId,
+                    }
+                  : door,
+              ),
+            }
+          : model;
       binding = {
         shipId,
         revision: instance.revision,
         doc,
         catalog,
-        logic: shipLogicModel(doc, catalog),
+        logic,
         eva: prefabEvaModel(doc, catalog),
       };
     }
@@ -220,6 +244,8 @@ function writeStates(
       )
         ctx.db.shipLogicState.key.update(row);
     } else ctx.db.shipLogicState.insert(row);
+    if (state.kind === "door" && state.open)
+      trackOpenHatch(ctx, binding, deviceId);
     const due = logicTimerOf(state);
     const timer = ctx.db.shipLogicTimer.key.find(key);
     if (!due) {
@@ -446,6 +472,12 @@ export function visibleShipLogic(ctx: ReadContext) {
       if (exterior && !exterior.has(node.id)) continue;
       const s = logicDeviceState(ctx.db, binding, node.id);
       if (!s) continue;
+      const openHatch =
+        s.kind === "door" && s.open
+          ? binding.logic.doors.find(
+              (d) => d.exterior && d.deviceId === node.id,
+            )
+          : undefined;
       out.push({
         key: stateKey(shipId, node.id),
         shipId,
@@ -470,7 +502,9 @@ export function visibleShipLogic(ctx: ReadContext) {
                 : s.phase === "vacuum"
                   ? "red"
                   : "amber"
-              : "off",
+              : openHatch && airlockFieldPowered(ctx, binding, openHatch.doorId)
+                ? "field"
+                : "off",
         open: s.kind === "door" ? s.open : false,
         endsMicros: BigInt(s.kind === "airlock-controller" ? s.endsMicros : 0),
         pressedMicros: BigInt(

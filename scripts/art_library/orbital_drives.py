@@ -92,7 +92,20 @@ def drive(Block, spec):
 
     # All sizes seat on a common flat flange. The neck is visible between the
     # pressure collar and the independently plated drive housing.
-    plate("trim", 0, 0, 1.88, 1.88, 0, 0.073, 0.235)
+    # A partly exposed saddle is visible from the deck. Set the flange
+    # back so its face plates still meet the original socket plane.
+    jacket = spec["kind"] == "ion-drive" and size != "SM"
+    plate("trim", 0, 0, 1.88, 1.88, 0.024 if jacket else 0, 0.073, 0.235)
+    if jacket:
+        plate("secondary", 0, 0, 1.71, 1.69, 0.028, 0.013, 0.213)
+        plate("primary" if not salvaged else paint, 0, 0.49, 1.31, 0.519, 0.018, 0.006, 0.077)
+        plate("dark", 0, 0.49, 0.998, 0.33, 0.011, 0.002, 0.041)
+        for i in range(3):
+            plate("trim", 0, 0.385+i*0.098, 0.889, 0.047, 0.004, 0, 0)
+        for side in (-1, 1):
+            plate("metal", side*0.752, 0, 0.136, 1.07, 0.023, 0, 0.031)
+            plate("emit_b", side*0.56, 0.085, 0.164, 0.063, 0.014, 0.003, 0)
+        plate("trim", 0, -0.205, 0.777, 0.582, 0.015, 0, 0.098)
     plate("secondary", 0, 0, 1.63, 1.63, 0.073, 0.184, 0.29)
     if resonance:
         drum(part, "metal", (0, -0.413 * length, 0), 0.572 * length, 0.794 * w, 1, 8)

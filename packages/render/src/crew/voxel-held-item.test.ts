@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { crewArmedClipInfo, crewItem } from "@sidereal/content/crew-items";
+import { crewItem } from "@sidereal/content/crew-items";
 
 // The item GLBs and armed clips are served assets; stand-ins record the calls.
 const loaded: string[] = [];
@@ -88,7 +88,26 @@ function fakeCrew(scene: Scene) {
   };
 }
 
-describe("held r001 item with draw and holster", () => {
+describe("held r001 item attachments", () => {
+  it("an out-of-order preview load cannot override the selected pose", async () => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const scene = new Scene(engine);
+    const crew = fakeCrew(scene);
+    const current = await equipVoxelCrewItem(scene, crew as never, "rifle");
+    const stale = await equipVoxelCrewItem(
+      scene,
+      crew as never,
+      "pistol",
+      () => false,
+    );
+    stale.dispose();
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    expect(crew.armed).toBe("rifle");
+    expect(crew.supportTarget).toBe(current.supportTarget);
+    current.dispose();
+  });
+
   it("dashboard equipment previews use the same ready/aim grip and release reload/seated poses", async () => {
     const engine = new NullEngine();
     engines.push(engine);
@@ -131,9 +150,7 @@ describe("held r001 item with draw and holster", () => {
     engines.push(engine);
     const scene = new Scene(engine);
     const crew = fakeCrew(scene);
-    const held = createVoxelHeldItem(scene, crew as never, {
-      instant: () => true,
-    });
+    const held = createVoxelHeldItem(scene, crew as never);
     held.set("rifle");
     await vi.waitFor(() => expect(held.phase).toBe("held"));
     expect(crew.supportTarget).toBe(held.visual!.supportTarget);
@@ -153,72 +170,29 @@ describe("held r001 item with draw and holster", () => {
     scene.dispose();
   });
 
-  it("draws from the holster, holsters at the grab frame, then draws the next item", async () => {
+  it("replaces models directly and discards superseded loads without queued gestures", async () => {
     const engine = new NullEngine();
     engines.push(engine);
     const scene = new Scene(engine);
     const crew = fakeCrew(scene);
-    let t = 0;
-    const held = createVoxelHeldItem(scene, crew as never, { now: () => t });
+    const held = createVoxelHeldItem(scene, crew as never);
     held.set("pistol");
-    await vi.waitFor(() => expect(held.phase).toBe("drawing"));
-    const draw = crewArmedClipInfo(crewItem("pistol"), "draw")!;
-    expect(crew.clips).toEqual(["pistol.draw"]);
-    expect(crew.armed).toBe("pistol");
-    const root = held.visual!.root;
-    // Rides the hip holster until the hand closes on it at the grab frame.
-    expect(root.parent?.name).toBe("socket.hip.R");
-    expect(root.rotationQuaternion?.asArray()).toEqual(
-      holsterTransform(crewItem("pistol").holster!).rotation.asArray(),
-    );
-    t = ((draw.grabFrame! + 0.5) / 24) * 1000;
-    held.step();
-    expect(root.parent?.name).toBe("socket.hand.R");
-    t = (draw.frames / 24) * 1000 + 1;
-    held.step();
-    expect(held.phase).toBe("held");
-    expect(held.itemId).toBe("pistol");
-
-    // Switch to a rifle: holster the pistol first (hand -> hip at the grab frame), then draw.
-    const holster = crewArmedClipInfo(crewItem("pistol"), "holster")!;
-    const t0 = t;
-    held.set("rifle");
-    expect(held.phase).toBe("holstering");
-    expect(crew.clips.at(-1)).toBe("pistol.holster");
-    expect(held.itemId).toBeNull();
-    t = t0 + ((holster.grabFrame! + 0.5) / 24) * 1000;
-    held.step();
-    expect(root.parent?.name).toBe("socket.hip.R");
-    t = t0 + (holster.frames / 24) * 1000 + 1;
-    held.step();
-    expect(disposed).toEqual(["pistol"]);
-    await vi.waitFor(() => expect(held.phase).toBe("drawing"));
-    expect(crew.clips.at(-1)).toBe("rifle.draw");
-    expect(held.visual!.root.parent?.name).toBe("socket.back");
-    expect(loaded).toEqual(["pistol", "rifle"]);
-    held.dispose();
-    expect(crew.armed).toBeNull();
-    scene.dispose();
-  });
-
-  it("swaps at once for the first item, reduced motion and items without armed clips", async () => {
-    const engine = new NullEngine();
-    engines.push(engine);
-    const scene = new Scene(engine);
-    const crew = fakeCrew(scene);
-    let instant = true;
-    const held = createVoxelHeldItem(scene, crew as never, {
-      instant: () => instant,
-    });
-    held.set("compact-carbine");
     await vi.waitFor(() => expect(held.phase).toBe("held"));
+    expect(held.visual!.root.parent).toBe(crew.socketNodes["socket.hand.R"]);
+    held.set("rifle");
+    expect(disposed).toEqual(["pistol"]);
+    expect(held.phase).toBeNull();
+    held.set("compact-carbine");
+    held.set("compact-carbine");
+    await vi.waitFor(() => expect(held.itemId).toBe("compact-carbine"));
+    expect(loaded).toEqual(["pistol", "rifle", "compact-carbine"]);
+    expect(disposed).toEqual(["pistol", "rifle"]);
+    expect(held.phase).toBe("held");
+    expect(held.visual!.root.parent).toBe(crew.socketNodes["socket.hand.R"]);
     expect(crew.clips).toEqual([]);
-    expect(held.visual!.root.parent?.name).toBe("socket.hand.R");
-    instant = false;
-    // A grenade has no armed class: no draw clip, straight into the hand.
-    held.set("grenade");
-    // the carbine still holsters (it has clips)
-    expect(held.phase).toBe("holstering");
+    held.set(null);
+    expect(held.phase).toBeNull();
+    expect(crew.armed).toBeNull();
     held.dispose();
     scene.dispose();
   });
@@ -228,9 +202,7 @@ describe("held r001 item with draw and holster", () => {
     engines.push(engine);
     const scene = new Scene(engine);
     const crew = fakeCrew(scene);
-    const held = createVoxelHeldItem(scene, crew as never, {
-      instant: () => true,
-    });
+    const held = createVoxelHeldItem(scene, crew as never);
     held.set("shotgun");
     await vi.waitFor(() => expect(held.phase).toBe("held"));
     expect(held.reload()).toBe(true);

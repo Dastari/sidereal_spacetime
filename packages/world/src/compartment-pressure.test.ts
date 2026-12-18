@@ -17,6 +17,9 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { fireShipLogic, visibleShipLogic } from "./ship-logic";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import {
   CREW_WARDROBE_KITS,
@@ -39,6 +42,9 @@ const PRIMARY: Record<string, string> = {
   evaSuit: "characterId",
   constructionLocation: "characterId",
   constructionPassengerVisit: "characterId",
+  shipLogicState: "key",
+  shipLogicTimer: "key",
+  shipSystemsState: "shipId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
   shipComponentDamage: "id",
@@ -47,6 +53,8 @@ const PRIMARY: Record<string, string> = {
   lifecycleCursor: "consumerId",
 };
 const FIELD: Record<string, string> = {
+  by_anchor: "anchorShipId",
+  by_instance: "instanceId",
   by_owner: "owner",
   by_grantee: "granteeOwner",
   by_ship: "shipId",
@@ -380,5 +388,117 @@ describe("prefab compartment atmosphere pressure (#187)", () => {
       COMPARTMENT_PRESSURE.breathableThresholdKpa,
     );
     expect(isCharacterInVacuumInterior(f.ctx, "char-owner")).toBe(false);
+  });
+});
+
+describe("powered hull airlock", () => {
+  function openWren() {
+    const { db, ctx, shipId, advanceMicros } = makeFixture();
+    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    db.constructionInstance.insert({
+      id: shipId,
+      revision: 1n,
+      documentJson: JSON.stringify({
+        prefab: {
+          document: wren,
+          catalog: defaultPrefabComponentCatalog().revision,
+        },
+      }),
+    });
+    // Exterior observer receives only the hatch indication, never power details.
+    db.evaBody.insert({ characterId: "char-owner", anchorShipId: shipId });
+    db.shipPowerInstallation.insert({ shipId });
+    const compiled = { shipId, instanceRevision: 1n, inputHash: "wren" };
+    db.shipSystemsState.insert(compiled);
+    db.shipPowerClock.insert({ id: 0, admissionValid: true, lastTick: 0n });
+    db.shipPowerState.insert({ ...compiled });
+    const hatch = () =>
+      visibleShipLogic(ctx).find((row) => row.deviceId === "door-outer");
+    const pressure = () =>
+      ownShipAtmosphere(ctx).find((row) => row.compartmentId === "hold")!;
+    function solve(corePowered = true, supply = 1) {
+      const solvedMicros = ctx.timestamp.microsSinceUnixEpoch;
+      const tick = solvedMicros / 50_000n;
+      db.shipPowerClock.id.update({
+        id: 0,
+        admissionValid: true,
+        lastTick: tick,
+      });
+      db.shipPowerState.shipId.update({
+        ...compiled,
+        tick,
+        solvedMicros,
+        corePowered,
+        supplyJson: JSON.stringify({ "mount:airlock": supply }),
+      });
+    }
+    solve();
+    const cycle = () =>
+      fireShipLogic(ctx, shipId, { kind: "press", device: "btn-lock-in" });
+    cycle();
+    expect(hatch()).toMatchObject({ open: false, light: "off" });
+    advanceMicros(3_100_000n);
+    solve();
+    fireShipLogic(ctx, shipId, { kind: "timer", device: "lock" });
+    expect(hatch()).toMatchObject({ open: true, light: "field" });
+    expect(db.prefabCompartmentAtmosphere.rows).toHaveLength(1);
+    return { ctx, shipId, advanceMicros, hatch, pressure, solve, cycle };
+  }
+
+  it.each([
+    [false, 1],
+    [true, 0.5],
+    [true, 0],
+  ] as const)(
+    "loses the field on core %s, local supply %s and recovers without changing door or CAS",
+    (core, supply) => {
+      const { ctx, advanceMicros, hatch, pressure, solve } = openWren();
+      advanceMicros(10_000_000n);
+      solve();
+      stepShipAtmospheres(ctx);
+      expect(pressure().pressureKpa).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+      advanceMicros(50_000n);
+      solve(core, supply);
+      stepShipAtmospheres(ctx);
+      expect(hatch()).toMatchObject({ open: true, light: "off" });
+      expect(pressure().pressureKpa).toBeCloseTo(100.05);
+      advanceMicros(2_000_000n);
+      solve(core, supply);
+      stepShipAtmospheres(ctx);
+      expect(pressure()).toMatchObject({ breathable: false, revision: 0n });
+      advanceMicros(1_000_000n);
+      solve();
+      stepShipAtmospheres(ctx);
+      expect(hatch()).toMatchObject({ open: true, light: "field" });
+      expect(pressure()).toMatchObject({
+        breathable: true,
+        revision: 0n,
+        pressureKpa: 65.05,
+      });
+    },
+  );
+
+  it("allows deliberate venting through a separate valve and drops the indicator on closure", () => {
+    const { ctx, shipId, advanceMicros, hatch, pressure, solve, cycle } =
+      openWren();
+    cycleShipVent(ctx, {
+      shipId,
+      compartmentId: "hold",
+      vented: true,
+      expectedRevision: 0n,
+      operationId: "manual-valve",
+    });
+    advanceMicros(2_000_000n);
+    solve();
+    stepShipAtmospheres(ctx);
+    expect(hatch()).toMatchObject({ open: true, light: "field" });
+    expect(pressure()).toMatchObject({
+      breathable: false,
+      vented: true,
+      revision: 1n,
+    });
+    cycle();
+    expect(hatch()).toMatchObject({ open: false, light: "off" });
+    expect(pressure()).toMatchObject({ vented: true, revision: 1n });
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildSuitLockerPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
   resolveCargoAccess,
   inspectScopedCargo,
@@ -635,4 +636,86 @@ describe("unregistered scoped cargo authority adapter", () => {
     expect(replay).toMatchObject({ ok: true, replay: true });
     expect(f.writes).toEqual([]);
   });
+});
+
+it("exchanges vacancies, preserves the hand, and fails closed before writes on bad access or mass", () => {
+  const f = fixture();
+  const locker = f.containers.get("cargo")!;
+  const { width, height, policy } = buildSuitLockerPolicy("suit-locker-open");
+  const helmet = {
+    ...f.items.get("alice-item")!,
+    definitionId: "helmet",
+    equipmentSlot: "helmet",
+    containerId: "",
+    equippedByCharacterId: "alice",
+  };
+  const hand = {
+    ...helmet,
+    id: "held",
+    definitionId: "tool",
+    equipmentSlot: "hand",
+  };
+  f.items.set(helmet.id, helmet);
+  f.items.set(hand.id, hand);
+  f.itemRoots.set(hand.id, "alice-pockets");
+  f.repo.definitions = [
+    { id: "helmet", width: 2, height: 2, equipSlot: "helmet", massKg: 3 },
+    { id: "tool", width: 2, height: 1, equipSlot: "hand", massKg: 1 },
+  ];
+  const deposit = {
+    exchangeSuit: true,
+    operationId: "deposit",
+    sourceContainerId: "cargo",
+    expectedSourceRevision: 1n,
+    expectedCharacterRevision: 1n,
+  } as const;
+  const denied = (code: string) => {
+    expect(equipScopedCargo(f.repo, deposit)).toMatchObject({
+      ok: false,
+      error: { code },
+    });
+    expect(f.writes).toEqual([]);
+  };
+  denied("slot-incompatible");
+  Object.assign(locker, { width, height, slotPolicy: policy });
+  f.repo.stationContainerTransferCheck = ({ intent }) =>
+    intent === "take"
+      ? { ok: true }
+      : { ok: false, error: { code: "grant-denied", message: "No deposits" } };
+  denied("grant-denied");
+  delete f.repo.stationContainerTransferCheck;
+  f.frame.segments = [
+    { id: "wall", a: [0.5, -2], b: [0.5, 2], halfWidthM: 0.05 },
+  ];
+  denied("line-of-sight");
+  f.frame.segments = [];
+  locker.maxMassKg = 2;
+  denied("inventory-invalid");
+  locker.maxMassKg = 40;
+  expect(equipScopedCargo(f.repo, deposit)).toMatchObject({
+    ok: true,
+    receipt: { destinationContainerId: "cargo" },
+  });
+  expect(f.items.get(helmet.id)).toMatchObject({
+    equipmentSlot: "",
+    containerId: "cargo",
+  });
+  expect(f.items.get(hand.id)).toEqual(hand);
+  expect(f.writes).not.toContain("aim");
+  f.writes.length = 0;
+  const take = {
+    ...deposit,
+    operationId: "retrieve",
+    expectedSourceRevision: 2n,
+    expectedCharacterRevision: 2n,
+  };
+  f.characters.get("alice")!.carryLimitKg = 3;
+  expect(equipScopedCargo(f.repo, take)).toMatchObject({
+    ok: false,
+    error: { code: "inventory-invalid" },
+  });
+  expect(f.writes).toEqual([]);
+  f.characters.get("alice")!.carryLimitKg = 4;
+  expect(equipScopedCargo(f.repo, take)).toMatchObject({ ok: true });
+  expect(f.items.get(helmet.id)).toMatchObject({ ...helmet, revision: 3n });
 });

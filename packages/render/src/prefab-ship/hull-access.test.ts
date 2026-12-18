@@ -35,6 +35,7 @@ it("drives both hull leaves and traversable fields only from accepted door state
       actors: [],
       dt: 0.1,
       nowMs: 100,
+      fields: new Set(["personnel-outer", "cargo-outer"]),
       logic: new Map([
         ["personnel-outer", true],
         ["cargo-outer", true],
@@ -47,6 +48,7 @@ it("drives both hull leaves and traversable fields only from accepted door state
       actors: [],
       dt: 1,
       nowMs: 1000,
+      fields: new Set(["personnel-outer", "cargo-outer"]),
       logic: new Map([
         ["personnel-outer", true],
         ["cargo-outer", true],
@@ -63,6 +65,22 @@ it("drives both hull leaves and traversable fields only from accepted door state
     }
     doors.setView("flight");
     expect(doors.fields().every((f) => f.active)).toBe(true);
+    doors.update({
+      actors: [],
+      dt: 1,
+      nowMs: 1500,
+      logic: new Map([
+        ["personnel-outer", true],
+        ["cargo-outer", true],
+      ]),
+      fields: new Set(["personnel-outer"]),
+    });
+    expect(
+      doors
+        .fields()
+        .filter((f) => f.active)
+        .map((f) => f.id),
+    ).toEqual(["personnel-outer"]);
     doors.update({ actors: [], dt: 1, nowMs: 2000 });
     expect(doors.fields().every((f) => !f.active)).toBe(true);
     doors.dispose();

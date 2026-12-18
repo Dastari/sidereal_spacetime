@@ -401,3 +401,47 @@ test("retains snapshot pass topology and foreign scheduling callbacks across rep
   scene.dispose();
   engine.dispose();
 });
+
+test("native cloud scattering alone needs no opaque pass and real glass wakes it immediately", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const camera = new FreeCamera("main", new Vector3(0, 0, -10), scene);
+  camera.setTarget(Vector3.Zero());
+  const clouds = CreateBox("weather", {}, scene);
+  const weather = new PBRMaterial("native-planet-weather", scene);
+  weather.subSurface.isTranslucencyEnabled = true;
+  weather.subSurface.translucencyIntensity = 0.35;
+  clouds.material = weather;
+  const glass = CreateBox("window", {}, scene);
+  const pane = new PBRMaterial("window", scene);
+  pane.subSurface.isRefractionEnabled = true;
+  glass.material = pane;
+  glass.setEnabled(false);
+  const helper = new TransmissionHelper({}, scene);
+  helper.addMaterialImpl({
+    materialClass: PBRMaterial,
+    adapterClass: PBRMaterialLoadingAdapter,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const target = helper.getOpaqueTarget()! as RenderTargetTexture;
+  target.refreshRate = 3;
+  const guard = maintainSceneTransmission(scene);
+  try {
+    guard.repair();
+    expect(weather.subSurface.refractionTexture).toBe(target);
+    expect(target._shouldRender()).toBe(false);
+    glass.setEnabled(true);
+    expect(target._shouldRender()).toBe(true);
+    glass.setEnabled(false);
+    expect(target._shouldRender()).toBe(false);
+    weather.subSurface.isRefractionEnabled = true;
+    expect(target._shouldRender()).toBe(true);
+    weather.subSurface.isRefractionEnabled = false;
+    expect(target._shouldRender()).toBe(false);
+    expect(weather.subSurface.isTranslucencyEnabled).toBe(true);
+  } finally {
+    guard.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});

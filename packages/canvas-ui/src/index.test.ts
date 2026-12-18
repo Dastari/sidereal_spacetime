@@ -14,7 +14,6 @@ afterEach(() => {
 
 function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
   return {
-    steeringStyle: "keyboard",
     zones: ["Bridge", "Deck 1"],
     accountKind: "oidc",
     account: { name: "Dastari", note: "Saved.", transfer: false },
@@ -254,13 +253,13 @@ function createGameUIFixture(
       stopImmediatePropagation() {},
     });
 
-  const emitKey = (key: string, code: string) =>
+  const emitKey = (key: string, code: string, ctrlKey = false) =>
     windowHandlers.get("keydown")?.({
       key,
       code,
       repeat: false,
       shiftKey: false,
-      ctrlKey: false,
+      ctrlKey,
       metaKey: false,
       altKey: false,
       target: canvas,
@@ -557,4 +556,379 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
 
     f.dispose();
   });
+});
+
+test("only EVA draws approach cues and only visible motion keeps the HUD repainting", () => {
+  const eva = {
+    label: "EVA",
+    help: "",
+    maglock: false,
+    stranded: false,
+    beacon: false,
+  };
+  const hatchGuidance = vi.fn(() => [
+    { x: 360, y: 300, dx: 0, dy: 34, status: "Locked" },
+  ]);
+  const actions = makeActions({ hatchGuidance });
+  const outside = makeState({ interior: false, eva });
+  const f = createGameUIFixture(makeState({ interior: false }), actions);
+  try {
+    f.renderFrame();
+    expect(hatchGuidance).not.toHaveBeenCalled();
+    f.game.update(outside, actions);
+    f.renderFrame();
+    expect(hatchGuidance).toHaveBeenCalled();
+    const repaints = () => f.game.paintMetrics().repaints;
+    const active = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(active + 1);
+    f.game.update({ ...outside, reducedMotion: true }, actions);
+    f.renderFrame();
+    const steady = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(steady);
+    hatchGuidance.mockClear();
+    for (const state of [
+      { ...outside, seated: true },
+      { ...outside, interior: true },
+      makeState(),
+    ]) {
+      f.game.update(state, actions);
+      f.renderFrame();
+      expect(hatchGuidance).not.toHaveBeenCalled();
+    }
+    const aboard = repaints();
+    f.renderFrame();
+    expect(repaints()).toBe(aboard);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("inventory and character sheet permit walking but retain action capture and keyboard focus", () => {
+  const f = createGameUIFixture();
+  try {
+    f.renderFrame();
+    for (const code of ["KeyI", "KeyC"]) {
+      f.emitKey(code.slice(-1), code);
+      f.renderFrame();
+      expect(f.game.blocked()).toBe(true);
+      expect(f.game.movementBlocked()).toBe(false);
+    }
+    f.emitKey("F6", "F6");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(true);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("right-click actions only invoke a still-available action on the same object", () => {
+  const actions = makeActions();
+  const state = makeState({ objectMenuAt: { x: 450, y: 200 }, pending: false });
+  const f = createGameUIFixture(state, actions);
+  const click = () => {
+    f.emitPointer("pointerdown", 500, 258);
+    f.emitPointer("pointerup", 500, 258);
+  };
+  try {
+    f.renderFrame();
+    f.game.update({ ...state, pending: true }, actions);
+    click();
+    expect(actions.objectDetails!.action).not.toHaveBeenCalled();
+    f.game.update(state, actions);
+    f.renderFrame(40);
+    click();
+    expect(actions.objectDetails!.action).toHaveBeenCalledWith("cycle");
+  } finally {
+    f.dispose();
+  }
+});
+test("helm number keys select installed weapon groups without activating inventory slots", () => {
+  const selectShipWeapon = vi.fn();
+  const actions = makeActions({ selectShipWeapon });
+  const shipHud: NonNullable<GameUIState["shipHud"]> = {
+    flight: "Powered",
+    cruiseAvailable: true,
+    cruiseActive: false,
+    weapons: { selected: "guns", guns: { count: 1 }, missiles: { count: 1 } },
+  };
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud,
+  });
+  const f = createGameUIFixture(state, actions);
+  try {
+    f.renderFrame();
+    f.emitKey("1", "Digit1");
+    f.emitKey("2", "Digit2");
+    expect(selectShipWeapon.mock.calls).toEqual([["guns"], ["missiles"]]);
+    expect(actions.inventory!.activateHotbar).not.toHaveBeenCalled();
+    f.game.update(
+      {
+        ...state,
+        shipHud: {
+          ...shipHud,
+          weapons: { ...shipHud.weapons!, missiles: { count: 0 } },
+        },
+      },
+      actions,
+    );
+    f.renderFrame(40);
+    f.emitKey("2", "Digit2");
+    f.emitKey("i", "KeyI");
+    f.renderFrame(40);
+    f.emitKey("1", "Digit1");
+    f.emitKey("i", "KeyI");
+    f.game.update({ ...state, seated: false }, actions);
+    f.renderFrame(40);
+    f.emitKey("1", "Digit1");
+    expect(selectShipWeapon).toHaveBeenCalledTimes(2);
+  } finally {
+    f.dispose();
+  }
+});
+test("live helm aim changes repaint immediately without redrawing for every turret sample", () => {
+  let aim: ReturnType<NonNullable<GameUIActions["readHelmAim"]>> = "Tracking";
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud: {
+      flight: "Powered",
+      cruiseAvailable: true,
+      cruiseActive: false,
+      weapons: { selected: "guns", guns: { count: 1 }, missiles: { count: 0 } },
+    },
+  });
+  const f = createGameUIFixture(state, makeActions({ readHelmAim: () => aim }));
+  try {
+    f.renderFrame();
+    f.renderFrame();
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(1);
+    aim = "In arc";
+    f.renderFrame(10);
+    f.renderFrame(10);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(2);
+    aim = "Out of arc";
+    f.renderFrame(10);
+    expect(f.textureUpdateSpy).toHaveBeenCalledTimes(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("helm reload and station purchase respect focus, the displayed quote and seat changes", () => {
+  const rearmShip = vi.fn();
+  const actions = makeActions({ rearmShip });
+  const offer = {
+    shipId: "wren",
+    bank: "missiles" as const,
+    left: 0,
+    spares: 3,
+    price: 400,
+    stationId: "depot",
+    stationName: "Berth depot",
+    credits: 500n,
+    unlimited: false,
+    canTest: true,
+  };
+  const shipHud: NonNullable<GameUIState["shipHud"]> = {
+    flight: "Powered",
+    cruiseAvailable: true,
+    cruiseActive: false,
+    weapons: {
+      selected: "missiles",
+      guns: { count: 2 },
+      missiles: { count: 1 },
+    },
+    rearm: offer,
+  };
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud,
+  });
+  const f = createGameUIFixture(state, actions);
+  // Buy button in the 1280 × 720 canvas, next to Reload.
+  const buy = (event: string) => f.emitPointer(event, 830, 587);
+  try {
+    f.renderFrame();
+    f.emitKey("r", "KeyR", true);
+    expect(rearmShip).not.toHaveBeenCalled();
+    f.emitKey("r", "KeyR");
+    expect(rearmShip).toHaveBeenCalledExactlyOnceWith({
+      source: "cargo",
+      shipId: "wren",
+      bank: "missiles",
+      stationId: "",
+      expectedPrice: 0,
+    });
+    buy("pointerdown");
+    expect(f.game.pointerBlocked()).toBe(true);
+    f.game.update({
+      ...state,
+      shipHud: { ...shipHud, rearm: { ...offer, price: 450 } },
+    });
+    f.renderFrame();
+    buy("pointerup");
+    expect(rearmShip).toHaveBeenCalledTimes(1);
+    buy("pointerdown");
+    buy("pointerup");
+    expect(rearmShip).toHaveBeenLastCalledWith({
+      source: "station",
+      shipId: "wren",
+      bank: "missiles",
+      stationId: "depot",
+      expectedPrice: 450,
+    });
+    f.emitPointer("pointerdown", 960, 587);
+    f.emitPointer("pointerup", 960, 587);
+    expect(rearmShip).toHaveBeenLastCalledWith({
+      source: "test",
+      shipId: "wren",
+      enabled: true,
+    });
+    f.emitKey("i", "KeyI");
+    f.renderFrame();
+    f.emitKey("r", "KeyR");
+    f.emitKey("i", "KeyI");
+    f.renderFrame();
+    buy("pointerdown");
+    f.game.update({ ...state, seated: false });
+    buy("pointerup");
+    f.emitKey("r", "KeyR");
+    expect(rearmShip).toHaveBeenCalledTimes(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("firing group keys select populated groups and L locks the highlighted contact", () => {
+  const selectGroup = vi.fn(),
+    warhead = vi.fn(),
+    lock = vi.fn();
+  const state = makeState({
+    interior: false,
+    seated: true,
+    objectDetails: undefined,
+    shipHud: {
+      flight: "Powered",
+      cruiseAvailable: true,
+      cruiseActive: false,
+      weapons: {
+        selected: "missiles",
+        guns: { count: 0 },
+        missiles: { count: 1 },
+      },
+      rearm: {
+        shipId: "marauder",
+        bank: "missiles",
+        left: 1,
+        spares: 8,
+        price: 0,
+        stationId: "",
+        stationName: "",
+        credits: 0n,
+        unlimited: false,
+        canTest: false,
+      },
+      fire: {
+        number: 6,
+        groups: Array.from({ length: 6 }, (_, i) => ({
+          number: i + 1,
+          guns: 0,
+          missiles: i === 5 ? 1 : 0,
+        })),
+        active: { count: 1 },
+        missile: { variant: "seeker" },
+      },
+    },
+  });
+  const f = createGameUIFixture(
+    state,
+    makeActions({
+      selectGroup,
+      lock,
+      warhead,
+      readOverlay: () => ({
+        origin: { x: 0.5, y: 0.5 },
+        pointer: { x: 0.45, y: 0.7 },
+        distance: 8,
+        range: 400,
+        effective: 360,
+        arc: 30,
+        inside: true,
+        damage: 1,
+        inner: [],
+        outer: [],
+        edges: [],
+        contacts: [
+          { x: 0.7, y: 0.3, id: "far", name: "Scout", distance: 12 },
+          { x: 0.45, y: 0.68, id: "hit", name: "Wren", distance: 50 },
+        ],
+      }),
+    }),
+  );
+  try {
+    f.renderFrame();
+    f.emitKey("3", "Digit3");
+    f.emitKey("6", "Digit6");
+    f.emitKey("l", "KeyL");
+    expect(selectGroup).toHaveBeenCalledExactlyOnceWith(6);
+    // Payload changes do not release an acquired guidance lock.
+    for (const x of [800, 885, 966]) {
+      f.emitPointer("pointerdown", x, 532);
+      f.emitPointer("pointerup", x, 532);
+      f.renderFrame();
+    }
+    expect(warhead.mock.calls).toEqual([["he"], ["emp"], ["cluster"]]);
+    expect(lock).toHaveBeenCalledExactlyOnceWith("hit");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("F toggles diplomacy, blocks helm input and releases focus on Escape or loss of state", () => {
+  const state = makeState({
+    interior: false,
+    seated: true,
+    factions: {
+      rows: [
+        {
+          id: "f",
+          name: "Federation",
+          theirs: 0,
+          yours: 1,
+          theirWar: false,
+          yourWar: false,
+        },
+      ],
+    },
+  });
+  const f = createGameUIFixture(state);
+  try {
+    f.renderFrame();
+    f.emitKey("f", "KeyF", true);
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(false);
+    f.emitKey("f", "KeyF");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(true);
+    expect(f.game.pointerBlocked()).toBe(true);
+    f.emitKey("Escape", "Escape");
+    f.renderFrame();
+    expect(f.game.movementBlocked()).toBe(false);
+    f.emitKey("f", "KeyF");
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(true);
+    f.game.update({ ...state, factions: undefined });
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(false);
+  } finally {
+    f.dispose();
+  }
 });

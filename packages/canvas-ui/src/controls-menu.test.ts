@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI } from "./toolkit";
 import { drawSteeringControls } from "./controls-menu";
-import type { SteeringStyle } from "./control-settings";
+
 afterEach(() => vi.unstubAllGlobals());
-test("the shared native controls select one steering style, preserve bounds and can be read-only", () => {
+test("the controls show keyboard steering without a passive mouse toggle", () => {
   vi.stubGlobal(
     "Image",
     class {
@@ -28,22 +28,8 @@ test("the shared native controls select one steering style, preserve bounds and 
     hover: "",
     opacity: 0.94,
   }) as CanvasUI;
-  let style: SteeringStyle = "cursor";
-  const change = vi.fn((next: SteeringStyle) => (style = next));
-  const rect = { x: 20, y: 20, w: 240, h: 180 };
-  drawSteeringControls(ui, rect, style, change);
-  expect(ui.hits.map((h) => h.id)).toEqual([
-    "steering-cursor",
-    "steering-keyboard",
-  ]);
-  for (const hit of ui.hits) {
-    expect(hit.rect.x + hit.rect.w).toBeLessThanOrEqual(rect.x + rect.w);
-    expect(hit.rect.y + hit.rect.h).toBeLessThanOrEqual(rect.y + rect.h);
-  }
-  ui.hits[1].action!();
-  expect(style).toBe("keyboard");
-  expect(change).toHaveBeenCalledWith("keyboard");
-  ui.hits = [];
-  drawSteeringControls(ui, rect, style);
-  expect(ui.hits.every((h) => h.disabled)).toBe(true);
+  const paragraph = vi.spyOn(ui, "paragraph");
+  drawSteeringControls(ui, { x: 20, y: 20, w: 240, h: 180 });
+  expect(paragraph.mock.calls[0]?.[0]).toContain("Shift with A/D");
+  expect(ui.hits).toHaveLength(0);
 });

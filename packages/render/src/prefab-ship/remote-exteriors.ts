@@ -1,3 +1,6 @@
+import { proxySurface } from "./hull-proxy";
+import { createFlightMotion } from "../flight-motion";
+import { formationBank } from "./compact-exterior";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
 import {
@@ -25,21 +28,19 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { SHIP_KIT_SLOTS } from "@sidereal/content/ship-kit";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
-  volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { rasterOutline } from "@sidereal/sim/ship-dresser";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -50,7 +51,6 @@ import {
   SHIP_LOD,
   type ShipLodTier,
 } from "../presentation-lod";
-import { meshBoxes } from "./box-mesher";
 import {
   createShipExhaust,
   jetsFromLayout,
@@ -58,13 +58,13 @@ import {
   type ExhaustJet,
   type ShipExhaust,
 } from "./exhaust";
-import { roleSlotMaterial } from "./materials";
 import { createPrefabShipView } from "./ship-view";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
+  usesFleetAccessDoors,
 } from "./federation-fleet-access";
-import { createLogicPanels } from "./logic-panels";
+import { createExteriorPanelLibrary } from "./logic-panels";
 import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import {
   WAYFARER_ACCESS_DOORS,
@@ -102,7 +102,17 @@ export interface RemoteShipStore {
     id: string,
     atMs?: number,
     delayMs?: number,
-  ): { x: number; y: number; heading: number } | undefined;
+  ):
+    | {
+        x: number;
+        y: number;
+        heading: number;
+        vx?: number;
+        vy?: number;
+        systemId?: string;
+        serverTick?: bigint;
+      }
+    | undefined;
 }
 
 export interface ResolvedExterior {
@@ -143,9 +153,22 @@ interface SourcePart {
   rotation: Quaternion;
   scaling: Vector3;
 }
+interface ExteriorMotion {
+  activeMounts?: (
+    active: ReadonlySet<string>,
+    headings: ReadonlyMap<string, number>,
+  ) => void;
+  updateMotion?: (
+    dt: number,
+    px: number,
+    level: "full" | "proxy" | "hidden",
+  ) => void;
+}
 export interface RemoteExteriorPrototype {
   /** Immutable public template access slots; never a remote instance document. */
   readonly nativeAccess?: ResolvedExterior;
+  prepareProxy?: () => boolean;
+  hasShell?: () => boolean;
   readonly key: string;
   readonly exact: boolean;
   /** Plan radius of the hull around the ship pivot (m). */
@@ -168,11 +191,11 @@ export interface RemoteExteriorPrototype {
   instantiate(
     parent: TransformNode,
     shipId: string,
-  ): {
+  ): ExteriorMotion & {
     full: TransformNode;
     proxy: TransformNode;
     /** Allocate the expensive native instances only when selected for full detail. */
-    prepareFull?: () => void;
+    prepareFull?: (px?: number) => void;
     releaseFull?: () => void;
   };
   dispose(): void;
@@ -188,31 +211,24 @@ export function buildProxy(
   doc: ShipPrefabDocumentV1,
   frame: TransformNode,
   name: string,
+  catalog = defaultPrefabComponentCatalog(),
 ): Mesh[] {
-  const boxes = doc.volumes.flatMap((v) => {
-    const g = volumeGeometry(v);
-    return g.outline ? rasterOutline(g.outline, g.z, () => "primary", 64) : [];
-  });
-  if (!boxes.length) return [];
-  return meshBoxes(boxes, { chamfer: 0 }).slots.map((s) => {
-    const mesh = new Mesh(`${name}:proxy:${SHIP_KIT_SLOTS[s.slot]}`, scene);
-    const vd = new VertexData();
-    vd.positions = Float32Array.from(s.positions);
-    vd.normals = Float32Array.from(s.normals);
-    vd.indices = Uint32Array.from(s.indices);
-    vd.applyToMesh(mesh, false);
-    // Box-mesher geometry is counter-clockwise outward (ship-view.ts makeMesh).
-    mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
-    mesh.parent = frame;
-    mesh.material = roleSlotMaterial(
-      scene,
-      doc.theme,
-      SHIP_KIT_SLOTS[s.slot],
-      "hull",
-    );
-    setMeshRole(mesh, "remote");
-    return mesh;
-  });
+  const surface = proxySurface(doc, catalog);
+  if (!surface) return [];
+  const mesh = new Mesh(name + ":proxy:hull", scene);
+  const data = new VertexData();
+  Object.assign(data, surface);
+  data.applyToMesh(mesh);
+  mesh.hasVertexAlpha = false;
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+  mesh.parent = frame;
+  const paint = new PBRMaterial("proxy-paint", scene);
+  paint.metallic = 0.24;
+  paint.roughness = 0.62;
+  mesh.material = paint;
+  mesh.onDisposeObservable.addOnce(() => paint.dispose());
+  setMeshRole(mesh, "remote");
+  return [mesh];
 }
 
 /** Build one exterior prototype: never deck geometry, interior modules, furniture or lights. */
@@ -257,7 +273,13 @@ export async function loadRemoteExteriorPrototype(
         !m.hasThinInstances,
     );
   const proxy = frame
-    ? buildProxy(scene, resolved.doc, frame, `remote-exterior:${resolved.key}`)
+    ? buildProxy(
+        scene,
+        resolved.doc,
+        frame,
+        `remote-exterior:${resolved.key}`,
+        resolved.catalog,
+      )
     : [];
   root.computeWorldMatrix(true);
   const part = (mesh: Mesh): SourcePart => {
@@ -307,12 +329,20 @@ export async function loadRemoteExteriorPrototype(
       mesh.isVisible = true;
       mesh.isPickable = false;
       mesh.metadata = {
+        ...(p.mesh.metadata?.orbitalJoint ? p.mesh.metadata : undefined),
         role: "remote",
         remoteShipId: shipId,
         publishedExterior: resolved.key,
       };
     }
   };
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    part,
+    instanceParts,
+    proxy[0],
+  );
   let nozzles: Omit<ExhaustJet, "throttle">[] = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
@@ -321,10 +351,14 @@ export async function loadRemoteExteriorPrototype(
   }
   return {
     nativeAccess: resolved,
+    prepareProxy: bank.prepareProxy,
+    hasShell: bank.hasShell,
     key: resolved.key,
     exact: resolved.exact,
     radius,
-    sources,
+    get sources() {
+      return bank.sources.length ? [...sources, ...bank.sources] : sources;
+    },
     theme: resolved.doc.theme,
     nozzles,
     mapExhaust: view.mapExhaust,
@@ -340,24 +374,12 @@ export async function loadRemoteExteriorPrototype(
       full.parent = parent;
       coarse.parent = parent;
       instanceParts(proxyParts, coarse, shipId);
-      let ready = false;
-      return {
-        full,
-        proxy: coarse,
-        prepareFull() {
-          if (ready) return;
-          instanceParts(fullParts, full, shipId);
-          ready = true;
-        },
-        releaseFull() {
-          for (const mesh of full.getChildMeshes()) mesh.dispose();
-          ready = false;
-        },
-      };
+      return { full, proxy: coarse, ...bank.instance(full, shipId, coarse) };
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      bank.dispose();
       view.dispose();
       root.dispose();
     },
@@ -396,7 +418,10 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
-  if (isFederationFleet(resolved.doc)) {
+  if (
+    isFederationFleet(resolved.doc) ||
+    (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
+  ) {
     if (!resolver) throw Error("Fleet exterior access requires pinned bytes");
     return createFederationFleetAccessDoors(
       scene,
@@ -442,7 +467,7 @@ async function createExteriorAccess(
             : new Map([...input.logic].map(([id, open]) => [id, { open }])),
           input.dt,
         );
-        fields?.update(native.states());
+        fields?.update(native.states(), input.fields);
       },
       dispose() {
         native.dispose();
@@ -461,17 +486,22 @@ async function createExteriorAccess(
     true,
   );
 }
-interface Entry {
+interface Entry extends ExteriorMotion {
+  flight?: ReturnType<typeof createFlightMotion>;
+  displayed?: { x: number; y: number; heading: number };
   pinLifetime?: AbortController;
   accessCompletion?: Promise<void>;
   accessRoot?: TransformNode;
   accessNeedsSync?: boolean;
-  prepareFull?: () => void;
+  prepareFull?: (px?: number) => void;
   releaseFull?: () => void;
   lastFullAt?: number;
   detailed?: boolean;
+  rankedTier?: ShipLodTier;
+  offscreen?: boolean;
+  extendedShell?: boolean;
   access?: ExteriorAccessHandle;
-  panels?: ReturnType<typeof createLogicPanels>;
+  panels?: ReturnType<ReturnType<typeof createExteriorPanelLibrary>["attach"]>;
   accessToken?: object;
   accessPending?: boolean;
   accessUnavailable?: boolean;
@@ -498,6 +528,7 @@ export interface RemoteShipExteriorsOptions {
     string,
     {
       doors: ReadonlyMap<string, boolean>;
+      fields?: ReadonlySet<string>;
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >;
@@ -507,6 +538,8 @@ export interface RemoteShipExteriorsOptions {
     resolved: ResolvedExterior,
   ) => Promise<RemoteExteriorPrototype>;
   fullDetailBudget?: number;
+  /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
+  viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
 }
 
@@ -529,9 +562,11 @@ export function createRemoteShipExteriors(
       loadDeferredExterior(s, r, {
         accessResolver: options.accessResolver,
       }));
+  let planes: ReturnType<typeof Frustum.GetPlanes> | undefined;
   const budget = options.fullDetailBudget ?? SHIP_LOD.fullDetailBudget;
   const group = new TransformNode("remote-ships", scene);
   const markerSource = createMarkerSource(scene);
+  const panelLibrary = createExteriorPanelLibrary(scene);
   markerSource.parent = group;
   const prototypes = new Map<
     string,
@@ -593,8 +628,11 @@ export function createRemoteShipExteriors(
     entry.exhaust?.dispose();
     entry.full?.dispose();
     entry.proxy?.dispose();
+    entry.rankedTier = undefined;
+    entry.extendedShell = false;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
     entry.prepareFull = entry.releaseFull = undefined;
+    entry.activeMounts = entry.updateMotion = undefined;
     entry.lastFullAt = undefined;
     entry.detailed = false;
     entry.exhaust = undefined;
@@ -657,13 +695,11 @@ export function createRemoteShipExteriors(
         entry.accessUnavailable = false;
         entry.accessFailures = 0;
         access.setView("flight");
-        entry.panels = createLogicPanels(
-          scene,
+        entry.panels = panelLibrary.attach(
           full,
           resolved.doc,
           resolved.catalog,
         );
-        entry.panels.setView("flight");
         moldedLightRig(scene).include(full.getChildMeshes());
         for (const mesh of full.getChildMeshes())
           if (mesh.material instanceof PBRMaterial)
@@ -690,11 +726,11 @@ export function createRemoteShipExteriors(
       accessRoot.onDisposeObservable.remove(cancelObserver),
     );
   };
-  const demandFull = (entry: Entry) => {
+  const demandFull = (entry: Entry, px?: number) => {
     const prototype = entry.prototype;
     if (prototype?.ensureFull && !prototype.fullReady?.())
       void prototype.ensureFull();
-    entry.prepareFull?.();
+    entry.prepareFull?.(px);
   };
   const prepareWarm = (entry: Entry) => {
     demandFull(entry);
@@ -709,13 +745,10 @@ export function createRemoteShipExteriors(
     const prototype = entry.key ? loaded.get(entry.key) : undefined;
     if (!prototype || entry.prototype === prototype) return;
     release(entry);
-    const { full, proxy, prepareFull, releaseFull } = prototype.instantiate(
-      entry.root,
-      entry.shipId,
-    );
-    full.setEnabled(false);
-    proxy.setEnabled(false);
-    Object.assign(entry, { prototype, full, proxy, prepareFull, releaseFull });
+    const instance = prototype.instantiate(entry.root, entry.shipId);
+    instance.full.setEnabled(false);
+    instance.proxy.setEnabled(false);
+    Object.assign(entry, { prototype, ...instance });
     if (entry.shipId === (options.warmShipId?.() ?? options.localShipId()))
       prepareWarm(entry);
   };
@@ -846,6 +879,10 @@ export function createRemoteShipExteriors(
   let lastLocal = options.localShipId();
   let lastWarm = options.warmShipId?.() ?? lastLocal;
   let lastUpdateMs: number | undefined;
+  // Coordinate close passes using the previous frame, without an extra
+  // pass over the fleet. Distant streams cannot slow down helm feedback.
+  const formationRangeM = 250;
+  let nearbyReserveMs = 0;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -854,6 +891,7 @@ export function createRemoteShipExteriors(
     for (const p of loaded.values()) p.dispose();
     loaded.clear();
     prototypeFailures.clear();
+    panelLibrary.dispose();
     markerSource.material?.dispose();
     markerSource.dispose();
     group.dispose();
@@ -863,9 +901,22 @@ export function createRemoteShipExteriors(
 
   return {
     group,
+    activationTarget(id: string) {
+      const entry = entries.get(id);
+      const binding = entry?.prototype?.nativeAccess;
+      if (binding && (entry?.full?.isEnabled() || entry?.proxy?.isEnabled()))
+        return {
+          root: entry.root,
+          ...binding,
+          activeMounts: entry.activeMounts,
+        };
+    },
+    get nearbyReserveMs() {
+      return nearbyReserveMs;
+    },
     /** Per frame: pose every root from the accepted store and pick its LOD tier. */
     update(
-      origin: { x: number; y: number },
+      origin: { x: number; y: number; formationMs?: number },
       nowMs: number,
       camera: Camera | null | undefined,
       viewportHeightPx: number,
@@ -876,6 +927,7 @@ export function createRemoteShipExteriors(
         string,
         {
           doors: ReadonlyMap<string, boolean>;
+          fields?: ReadonlySet<string>;
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >,
@@ -895,23 +947,65 @@ export function createRemoteShipExteriors(
           ? 0
           : Math.max(0, Math.min(1, (nowMs - lastUpdateMs) / 1000));
       lastUpdateMs = nowMs;
+      nearbyReserveMs = 0;
+      // The world camera can turn or rebase since the previous scene.render().
+      // Refresh once before ranking. Never cull against last frame's matrices.
+      const useView = options.viewDependentDetail && camera && entries.size > 0;
+      if (useView) {
+        camera.getViewMatrix();
+        camera.getProjectionMatrix();
+        const transform = camera.getTransformationMatrix();
+        if (planes) Frustum.GetPlanesToRef(transform, planes);
+        else planes = Frustum.GetPlanes(transform);
+      }
       const eye = camera?.globalPosition;
       const fov = camera?.fov ?? 0.8;
       const sized: { id: string; px: number; previous?: ShipLodTier }[] = [];
       for (const [id, entry] of entries) {
         const failed = entry.key ? prototypeFailures.get(entry.key) : undefined;
         if (failed) request(failed.resolved);
-        const sample = store.sampleShip(id, nowMs, delayMs);
+        // Sample the accepted endpoint once. The same gradual clock correction
+        // as the helm replaces the arrival-relative delay, never stacking two
+        // buffers of latency. Keep custom sampling delays for review callers.
+        const smooth = delayMs === 100;
+        let sample = store.sampleShip(id, nowMs, smooth ? 0 : delayMs);
         if (
           !sample ||
           ![sample.x, sample.y, sample.heading].every(Number.isFinite)
         ) {
           entry.root.setEnabled(false);
+          entry.flight = undefined;
           continue;
         }
+        if (smooth && sample.serverTick !== undefined && sample.systemId) {
+          const flight = (entry.flight ??= createFlightMotion());
+          const displayed = (entry.displayed ??= { x: 0, y: 0, heading: 0 });
+          flight.receive(
+            { scope: sample.systemId, tick: sample.serverTick },
+            sample,
+            nowMs,
+          );
+          const nearby =
+            id !== local &&
+            (sample.x - origin.x) ** 2 + (sample.y - origin.y) ** 2 <=
+              formationRangeM ** 2;
+          if (nearby)
+            nearbyReserveMs = Math.max(
+              nearbyReserveMs,
+              flight.movingReserve(nowMs),
+            );
+          flight.sample(displayed, nowMs, nearby ? origin.formationMs : 0);
+          sample = displayed;
+        } else entry.flight = undefined;
         entry.root.setEnabled(id !== local);
-        entry.root.position.set(sample.x - origin.x, 0, -(sample.y - origin.y));
-        entry.root.rotation.y = sample.heading;
+        // Compare in render space: rebasing must move stationary ships too.
+        // Babylon dirties descendants even when assigning identical values.
+        const x = sample.x - origin.x,
+          z = origin.y - sample.y;
+        if (!entry.root.position.equalsToFloats(x, 0, z))
+          entry.root.position.set(x, 0, z);
+        if (entry.root.rotation.y !== sample.heading)
+          entry.root.rotation.y = sample.heading;
         if (id === local) {
           prepareWarm(entry);
           const logic = exteriorLogic?.get(id);
@@ -920,30 +1014,18 @@ export function createRemoteShipExteriors(
             nowMs,
             dt: entry.accessNeedsSync ? 1 : accessDt,
             logic: logic?.doors,
+            fields: logic?.fields,
           });
           if (entry.access) entry.accessNeedsSync = false;
-          entry.panels?.update(
-            logic
-              ? new Map(
-                  [...logic.panels].map(([slot, value]) => [
-                    slot,
-                    { light: value.light, pressedMicros: 0 },
-                  ]),
-                )
-              : undefined,
-            nowMs,
-          );
+          entry.panels?.update(logic?.panels);
           continue;
         }
         const radius = entry.prototype?.radius ?? DEFAULT_RADIUS_M;
         const distance = eye
           ? Vector3.Distance(eye, entry.root.position)
           : Number.POSITIVE_INFINITY;
-        sized.push({
-          id,
-          px: projectedRadiusPx(radius, distance, fov, viewportHeightPx),
-          previous: entry.tier,
-        });
+        const px = projectedRadiusPx(radius, distance, fov, viewportHeightPx);
+        sized.push({ id, px, previous: entry.rankedTier });
       }
       const reservedWarm = warm && entries.get(warm)?.prototype ? 1 : 0;
       const tiers = assignShipTiers(
@@ -956,6 +1038,71 @@ export function createRemoteShipExteriors(
           warmSize.id,
           assignShipTiers([warmSize], 1).get(warmSize.id)!,
         );
+      // Keep the closest few already-baked silhouettes readable beyond the
+      // native cutoff without loading a single extra ship or exceeding the
+      // detail budget. Count offscreen reservations too, just like full LODs.
+      let spare = budget - reservedWarm;
+      for (const [id, tier] of tiers) if (tier === 0 && id !== warm) spare--;
+      const shells =
+        spare > 0
+          ? sized
+              .filter(({ id, px, previous }) => {
+                if (id === warm || tiers.get(id) !== 1) return false;
+                const e = entries.get(id)!;
+                return (
+                  px >= (previous === 0 || e.extendedShell ? 24 : 32) &&
+                  e.prototype?.hasShell?.()
+                );
+              })
+              .sort((a, b) => b.px - a.px || a.id.localeCompare(b.id))
+              .slice(0, Math.min(6, spare))
+          : [];
+      // Apply the view test *after* ranking. Backfilling all offscreen slots
+      // with farther ships can double visible triangles in a close formation.
+      // Keep hysteresis independent of camera direction and preserve the EVA bank.
+      for (const [id, tier] of tiers) {
+        const entry = entries.get(id)!;
+        entry.rankedTier = entry.prototype ? tier : undefined;
+        entry.extendedShell = shells.some((s) => s.id === id);
+        entry.offscreen = false;
+        if (
+          !useView ||
+          !planes ||
+          id === warm ||
+          (tier !== 0 && !entry.extendedShell) ||
+          !entry.prototype
+        )
+          continue;
+        // Admission radii describe the plan. Pad for height and approach;
+        // keep existing detail a little farther out to avoid edge cycling.
+        const margin = entry.prototype.radius * (entry.detailed ? 1.75 : 1.4);
+        for (const plane of planes) {
+          if (plane.dotCoordinate(entry.root.position) < -margin) {
+            tiers.set(id, 1);
+            entry.offscreen = true;
+            break;
+          }
+        }
+      }
+      // At intermediate ranges share baked hull and articulated geometry.
+      // Keep live open doors, active fields and the EVA hand-off independent.
+      for (const { id, px } of sized) {
+        const entry = entries.get(id)!;
+        if (
+          id === warm ||
+          tiers.get(id) !== 0 ||
+          px >= (entry.detailed ? 80 : 96)
+        )
+          continue;
+        const logic = exteriorLogic?.get(id);
+        if (
+          logic?.fields?.size ||
+          (logic && Array.from(logic.doors.values()).some(Boolean)) ||
+          !entry.prototype?.prepareProxy?.()
+        )
+          continue;
+        tiers.set(id, 1);
+      }
       const retireDetail = (entry: Entry) => {
         entry.accessCompletion = undefined;
         entry.accessToken = undefined;
@@ -1001,7 +1148,7 @@ export function createRemoteShipExteriors(
         const promoted = tier === 0 && !entry.detailed;
         entry.tier = entry.prototype ? tier : undefined;
         if (tier === 0) {
-          demandFull(entry);
+          demandFull(entry, id === warm ? undefined : px);
           requestAccess(entry);
           entry.lastFullAt = nowMs;
         }
@@ -1019,23 +1166,26 @@ export function createRemoteShipExteriors(
             // meshes; hidden animations are never replayed from stale states.
             dt: promoted || entry.accessNeedsSync ? 1 : accessDt,
             logic: logic?.doors,
+            fields: logic?.fields,
           });
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
-        if (tier === 0)
-          entry.panels?.update(
-            logic
-              ? new Map(
-                  [...logic.panels].map(([slot, value]) => [
-                    slot,
-                    { light: value.light, pressedMicros: 0 },
-                  ]),
-                )
-              : undefined,
-            nowMs,
-          );
+        if (tier === 0) entry.panels?.update(logic?.panels);
         entry.full?.setEnabled(tier === 0 && !safeProxy);
         entry.proxy?.setEnabled(tier === 1 || (tier === 0 && !!safeProxy));
         entry.marker.setEnabled(tier === 2);
+        // Only ships within the ranked, visible budget can acquire articulated
+        // relief. Never animate all offscreen or demoted contacts in a fleet.
+        entry.updateMotion?.(
+          accessDt,
+          px,
+          tier === 0 && !safeProxy
+            ? "full"
+            : (tier === 1 || safeProxy) &&
+                (entry.rankedTier === 0 || entry.extendedShell) &&
+                !entry.offscreen
+              ? "proxy"
+              : "hidden",
+        );
         // Plumes and RCS puffs on hull tiers only, from the server's achieved outputs.
         const jets = exhaust?.get(id);
         if (entry.prototype && tier !== 2 && (jets?.size || entry.exhaust)) {
@@ -1057,10 +1207,10 @@ export function createRemoteShipExteriors(
           // A constant on-screen size: scale by metres per pixel at this distance.
           const radius = entry.prototype?.radius ?? DEFAULT_RADIUS_M;
           const metresPerPx = px > 0 ? radius / px : 1;
-          entry.marker.scaling.setAll(
-            Math.max(1, SHIP_LOD.markerPx * metresPerPx),
-          );
-          entry.marker.position.y = 2;
+          const scale = Math.max(1, SHIP_LOD.markerPx * metresPerPx);
+          if (entry.marker.scaling.x !== scale)
+            entry.marker.scaling.setAll(scale);
+          if (entry.marker.position.y !== 2) entry.marker.position.y = 2;
         }
       }
     },
@@ -1169,18 +1319,9 @@ export function createRemoteShipExteriors(
           nowMs: Date.now(),
           dt: 1,
           logic: logic?.doors,
+          fields: logic?.fields,
         });
-        entry.panels?.update(
-          logic
-            ? new Map(
-                [...logic.panels].map(([slot, value]) => [
-                  slot,
-                  { light: value.light, pressedMicros: 0 },
-                ]),
-              )
-            : undefined,
-          Date.now(),
-        );
+        entry.panels?.update(logic?.panels);
         if (entry.access) entry.accessNeedsSync = false;
         moldedLightRig(scene).include(root.getChildMeshes());
         for (const mesh of renderRootMeshes(root, true))

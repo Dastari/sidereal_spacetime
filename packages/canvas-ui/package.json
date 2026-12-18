@@ -11,8 +11,8 @@
     "./canvas-overlay": "./src/canvas-overlay.ts",
     "./ship-systems": "./src/ship-systems.ts",
     "./entry": "./src/entry.ts",
-    "./service-window": "./src/service-window.ts",
-    "./control-settings": "./src/control-settings.ts"
+    "./training": "./src/training.ts",
+    "./service-window": "./src/service-window.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.25.0",

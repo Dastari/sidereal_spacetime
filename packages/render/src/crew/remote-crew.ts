@@ -17,6 +17,7 @@ import type { CrewAppearance } from "./appearance";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
+import { createCrewLocomotion } from "./crew-locomotion";
 import { createRemoteCrewMotion } from "./remote-crew-motion";
 import {
   assignCrewTiers,
@@ -54,6 +55,7 @@ export interface RemoteCrewState {
   appearance: CrewAppearance;
   /** r001 item in hand (the inventory definition's crewItemId), or null for an empty hand. */
   heldItem: string | null;
+  secondaryHandOccupied?: boolean;
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
   eva?: VoxelCrewEva & { localHeading: number };
 }
@@ -73,6 +75,7 @@ type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 interface Entry {
   state: RemoteCrewState;
   motion: ReturnType<typeof createRemoteCrewMotion>;
+  gait: ReturnType<typeof createCrewLocomotion>;
   /** Presentation tier (presentation-lod.ts); a marker body is still a drawn, perceived body. */
   tier: CrewLodTier;
   /** Marker tier: one instance of the shared low-poly body. */
@@ -81,7 +84,7 @@ interface Entry {
   generation: number;
   crew?: VoxelCrew;
   outfit?: ReturnType<typeof createVoxelCrewOutfit>;
-  /** Draws and holsters the held item like the local character. */
+  /** Shares the local character’s held item attachments. */
   held?: VoxelHeldItem;
   appearanceKey: string;
   /** Name label; absent where no 2D canvas exists (headless tests). */
@@ -89,7 +92,6 @@ interface Entry {
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
-  lookApplied?: boolean;
   disposed: boolean;
 }
 
@@ -244,14 +246,10 @@ export function createRemoteCrew(
     }
     entry.held ??= createVoxelHeldItem(scene, crew, {
       onChange: changed,
-      reducedMotion: () => reducedMotion,
-      // A body first seen already holds its item (no draw replayed on arrival).
-      instant: () => !entry.lookApplied,
       resting: () =>
         entry.state.seated || (!entry.state.aimActive && !entry.state.eva),
     });
     entry.held.set(entry.state.heldItem);
-    entry.lookApplied = true;
   };
 
   /** Full tier: load the skinned body, outfit, held item and name label. */
@@ -302,7 +300,6 @@ export function createRemoteCrew(
     entry.crew?.dispose();
     entry.crew = undefined;
     entry.appearanceKey = "";
-    entry.lookApplied = false;
     if (hadBody) changed();
   };
 
@@ -317,6 +314,7 @@ export function createRemoteCrew(
     const entry: Entry = {
       state,
       motion: createRemoteCrewMotion(),
+      gait: createCrewLocomotion(),
       tier,
       generation: 0,
       appearanceKey: "",
@@ -468,13 +466,21 @@ export function createRemoteCrew(
           reducedMotion,
           dead: state.dead,
         });
+        const gait = entry.gait(
+          d.speed,
+          dt,
+          state.sprinting,
+          !!state.eva || !d.moving,
+        );
         crew.update({
           eva: state.eva,
+          speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
           seated: state.seated,
           sprinting: state.sprinting && d.moving,
           combat: state.aimActive,
+          secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
           shotSequence: state.shotSequence,

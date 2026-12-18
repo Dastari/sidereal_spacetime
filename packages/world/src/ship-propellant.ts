@@ -1,0 +1,131 @@
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type world from "./index";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
+import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
+import { serviceStation } from "./ship-service-station";
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+type Tank = NonNullable<ReturnType<Db["shipPropellant"]["id"]["find"]>>;
+
+/** IFCS reports delivered impulse by fitting, including reversers and RCS nozzles.
+ * Fold back onto the physical drive before applying its rated load curve. */
+function delivered(db: Db, shipId: string, lastSolve: bigint) {
+  const sample = db.constructionFlightConsumption.shipId.find(shipId);
+  const impulses = new Map<string, number>();
+  if (!sample || sample.sampleTick < lastSolve || !lastSolve) return impulses;
+  const byId = new Map<string, number>();
+  for (const a of JSON.parse(sample.actuatorsJson) as {
+    id: string;
+    newtonSeconds: number;
+  }[])
+    byId.set(a.id, a.newtonSeconds);
+  for (const fitting of db.constructionFlightFitting.by_ship.filter(shipId)) {
+    const impulse = byId.get(fitting.id);
+    if (!impulse) continue;
+    const id = prefabSourceMountId(fitting.sourceDeviceId);
+    if (!id) continue;
+    const key = "mount:" + id;
+    impulses.set(key, (impulses.get(key) ?? 0) + impulse);
+  }
+  return impulses;
+}
+
+export function applyPropulsionLoad(
+  db: Db,
+  shipId: string,
+  compiled: PrefabShipSystemsCompile,
+  devices: PowerDevice[],
+  installed: readonly { id: string; mountId: string }[],
+  lastSolve: bigint,
+  tick: bigint,
+) {
+  const impulses = delivered(db, shipId, lastSolve);
+  const tanks = new Map<string, Tank>();
+  const rates = new Map<string, { used: number; budget: number }>();
+  const defs = new Map(compiled.input.catalog.components.map((d) => [d.id, d]));
+  const stores = new Map(
+    [...db.shipPropellant.by_ship.filter(shipId)].map((t) => [t.id, t]),
+  );
+  let refilling: boolean | undefined;
+  for (const d of devices) {
+    const part = defs.get(d.definition.split("@")[0])!;
+    if (part.fluids.fuelCapacityL > 0) {
+      const device = installed.find((r) => r.mountId === d.id);
+      if (!device) continue;
+      const capacityL = part.fluids.fuelCapacityL;
+      // Pinned tanks that predate fuel accounting start at their former nominal load.
+      const row =
+        stores.get(device.id) ??
+        db.shipPropellant.insert({
+          id: device.id,
+          shipId,
+          capacityL,
+          remainingL: capacityL,
+        });
+      if (!d.alive) continue;
+      let remainingL = Math.min(row.remainingL, capacityL);
+      if (
+        remainingL < capacityL &&
+        tick / 20n !== lastSolve / 20n &&
+        (refilling ??= !!serviceStation(db, shipId))
+      )
+        remainingL = Math.min(capacityL, remainingL + capacityL / 10);
+      tanks.set(
+        d.id,
+        remainingL === row.remainingL && capacityL === row.capacityL
+          ? row
+          : db.shipPropellant.id.update({ ...row, capacityL, remainingL }),
+      );
+    }
+    const drive = part.propulsion;
+    if (!drive || drive.thrustKn <= 0) continue;
+    const load = Math.min(
+      1,
+      (impulses.get(d.id) ?? 0) / (drive.thrustKn * 1000 * POWER_STEP_SECONDS),
+    );
+    d.demandW =
+      Math.min(d.idleW, d.demandW) + Math.max(0, d.demandW - d.idleW) * load;
+    // Ion drives use the grid. Chemical blocks and propellant-fed RCS use the
+    // installed reservoir on their own fuel island, even during automated burns.
+    if (part.kind === "ion-drive" || part.fluids.fuelActiveLps <= 0) continue;
+    const budget = part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
+    rates.set(d.id, { used: budget * load, budget: d.alive ? budget : 0 });
+  }
+  const supply = new Map<string, number>();
+  for (const net of compiled.report.networks) {
+    if (net.channel !== "fuel") continue;
+    let used = 0,
+      budget = 0,
+      available = 0;
+    for (const id of net.members) {
+      const r = rates.get(id);
+      if (r) {
+        used += r.used;
+        budget += r.budget;
+      }
+    }
+    for (const id of net.members) {
+      const tank = tanks.get(id);
+      if (!tank) continue;
+      const draw = Math.min(used, tank.remainingL);
+      if (draw > 0)
+        db.shipPropellant.id.update({
+          ...tank,
+          remainingL: tank.remainingL - draw,
+        });
+      used -= draw;
+      available += tank.remainingL - draw;
+    }
+    // Reserve enough for one full step without charging undelivered thrust.
+    for (const id of net.members)
+      if (rates.has(id))
+        supply.set(id, budget > 0 ? Math.min(1, available / budget) : 0);
+  }
+  return (d: PowerDevice, connected: number) =>
+    d.definition.startsWith("ion-drive.")
+      ? 1
+      : rates.has(d.id)
+        ? Math.min(connected, supply.get(d.id) ?? 0)
+        : connected;
+}

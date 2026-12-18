@@ -1,3 +1,4 @@
+import { paintFamily, type PaintSpan } from "./ship-palette";
 import { registerOwnedShadowCasterBank } from "../shadow-transform-refresh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -24,6 +25,7 @@ import {
   type SurfaceFamily,
 } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
+import { prepareShipGlass } from "./ship-glass";
 import { setMeshRole } from "../mesh-roles";
 
 /** Geometry diagnostics use the authored role, including fixed furniture. */
@@ -66,7 +68,7 @@ export function authoredThemeSlot(
   name: string,
   palette: Readonly<Record<string, AuthoredPaletteInput>>,
 ) {
-  const slot = palette[name]?.sourceSlotName ?? name.split("@")[0];
+  const slot = palette[name]?.sourceSlotName ?? name.split(/[@~]/)[0];
   return themeSlots.find((candidate) => candidate === slot);
 }
 
@@ -477,6 +479,7 @@ export async function loadAuthoredStudy(
     batchRegions?: ReadonlyMap<string, string>;
     /** Generic templates mutate supported palette slots after import. */
     themed?: boolean;
+    paintKit?: ReadonlyMap<string, unknown>;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -506,8 +509,12 @@ export async function loadAuthoredStudy(
       geometry: MergeGroup;
       material: PBRMaterial;
       ranges: AuthoredRange[];
+      paintSpans?: PaintSpan[];
       region: string;
       materialKey: string;
+      driveSource?: string;
+      joint?: string;
+      frame?: Matrix;
     }
   >();
   const materialPolicy: unknown[] = [];
@@ -625,6 +632,9 @@ export async function loadAuthoredStudy(
           : Math.min(sourceStrength, 1);
         const sourceKey = canonical([
           sourceMaterialIdentity(source, definition, family),
+          ...(original.name === "ion" && piece.id.startsWith("reactor.")
+            ? ["reactor"]
+            : []),
           palette[original.name]?.sourceSlotName ?? null,
           options.themed
             ? (authoredThemeSlot(original.name, palette) ?? null)
@@ -638,9 +648,11 @@ export async function loadAuthoredStudy(
           pooled = options.reuseSources
             ? original.clone(original.name)
             : original;
-          if (options.reuseSources)
+          if (options.reuseSources) {
+            prepareShipGlass(pooled);
             for (const texture of pooled.getActiveTextures())
               clonedTextures.add(texture);
+          }
           materials.set(key, pooled);
           applySurfaceFinish(pooled, family);
           pooled.emissiveIntensity = gameStrength;
@@ -660,19 +672,100 @@ export async function loadAuthoredStudy(
             textureNames: pooled.getActiveTextures().map((t) => t.name),
           });
         }
+        const familyKey =
+          options.paintKit &&
+          !ownedEmission &&
+          (!definition.extensions ||
+            Object.keys(object(definition.extensions)).every(
+              (k) => k === "KHR_materials_clearcoat",
+            )) &&
+          definition.alphaMode !== "BLEND" &&
+          pooled.name === original.name
+            ? paintFamily(pooled, options.paintKit.has(piece.id))
+            : undefined;
         const data = part.data;
         pieceTriangles += data.indices.length / 3;
         importedPrimitives++;
         for (const row of placements) {
           const region = batchRegions.get(row.object) ?? "";
-          const compatibleKey = region ? canonical([key, region]) : key;
+          // Only the luminous nozzle inserts need independent throttle. Keep
+          // the housing and its paint batched across identical engines.
+          const drive =
+            options.reuseSources &&
+            row.object.startsWith("propulsion:") &&
+            piece.id.startsWith("drive.") &&
+            original.name.startsWith("emit_");
+          // The orbital pigment and ORM maps set the finish for these
+          // coated paints. Colour is per vertex. Keep each moving joint,
+          // mount, receiver region and uncoated surface independent.
+          const mapped =
+            familyKey &&
+            options.paintKit?.has(piece.id) &&
+            data.uvs &&
+            /^(primary|secondary|trim|accent)(~(yaw|scan|recoil))?$/.test(
+              original.name,
+            ) &&
+            family.startsWith("plastic-");
+          const surfaceKey = familyKey
+            ? canonical([
+                familyKey,
+                mapped ? "orbital-paint" : family,
+                row.role,
+              ])
+            : key;
+          const compatibleKey = drive
+            ? canonical([key, row.object])
+            : region
+              ? canonical([surfaceKey, region])
+              : surfaceKey;
           // Glass and decals retain independent placement depth sorting.
-          const batchKey =
-            definition.alphaMode === "BLEND"
-              ? `${compatibleKey}:${row.object}:${part.sourceId}:${part.indexStart}`
+          // Keep only rigid subassemblies separate per mount. Static casings
+          // retain their normal opaque batching and material pooling.
+          const joint = /^(module|drive)\./.test(piece.id)
+            ? original.name.split("~")[1]
+            : undefined;
+          // The one-sided convex bow is a single window. The tiny inset lenses
+          // on straight plates are separated along a single opaque wall. Keep
+          // sorting independent across edges, loops, visibility and light groups.
+          const lens =
+            options.paintKit &&
+            piece.id === "hull.straight.c" &&
+            original.name === "glass_dark" &&
+            data.indices.length === 36 &&
+            !pooled.subSurface.isRefractionEnabled
+              ? /^(.*:edge\d+):\d+:[^:]+((?::loop\d+)?(?::(?:deck|flight))?)$/.exec(
+                  row.object,
+                )
+              : null;
+          const sortGroup = lens ? lens[1] + lens[2] : row.object;
+          const bow =
+            options.paintKit &&
+            piece.id === "bow.glass" &&
+            original.name === "glass_canopy" &&
+            options.paintKit.has(piece.id) &&
+            !pooled.subSurface.isRefractionEnabled;
+          const batchKey = joint
+            ? canonical([compatibleKey, row.object, joint])
+            : definition.alphaMode === "BLEND" && !bow
+              ? `${compatibleKey}:${sortGroup}:${part.sourceId}:${part.indexStart}`
               : compatibleKey;
           let group = groups.get(batchKey);
           if (!group) {
+            const material =
+              drive || familyKey ? pooled.clone(pooled.name) : pooled;
+            if (familyKey) {
+              material.albedoColor.set(1, 1, 1);
+              materials.set(batchKey, material);
+            }
+            if (drive) {
+              materials.set(compatibleKey, material);
+              for (const texture of material.getActiveTextures())
+                clonedTextures.add(texture);
+              material.metadata = {
+                ...material.metadata,
+                mutableMaterial: true,
+              };
+            }
             group = {
               geometry: {
                 key: batchKey,
@@ -680,10 +773,14 @@ export async function loadAuthoredStudy(
                 normals: [],
                 indices: [],
               },
-              material: pooled,
+              material,
               ranges: [],
+              paintSpans: familyKey ? [] : undefined,
               region,
-              materialKey: key,
+              driveSource: drive
+                ? row.object.replace(/^propulsion:/, "mount-")
+                : undefined,
+              materialKey: drive || familyKey ? compatibleKey : key,
             };
             groups.set(batchKey, group);
           }
@@ -703,7 +800,16 @@ export async function loadAuthoredStudy(
             placed = adjusted.geometry;
             transform = adjusted.transform;
           }
+          if (joint) {
+            group.joint = joint;
+            group.frame ??= transform;
+          }
           const start = group.geometry.indices.length;
+          group.paintSpans?.push({
+            start: group.geometry.positions.length / 3,
+            name: original.name,
+            colour: pooled.albedoColor.asArray(),
+          });
           appendTransformed(
             group.geometry,
             placed.positions,
@@ -758,6 +864,15 @@ export async function loadAuthoredStudy(
       setMeshRole(mesh, "hull");
       mesh.metadata = {
         ...mesh.metadata,
+        ...(group.paintSpans ? { paintSpans: group.paintSpans } : {}),
+        ...(group.driveSource ? { driveSource: group.driveSource } : {}),
+        ...(group.joint
+          ? {
+              orbitalJoint: group.joint,
+              orbitalFrame: group.frame,
+              orbitalPiece: group.ranges[0].piece,
+            }
+          : {}),
         authoredStudy: {
           materialKey: batchRegions.size ? group.materialKey : key,
           placementRanges: group.ranges,

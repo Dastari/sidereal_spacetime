@@ -106,10 +106,159 @@ type RegisteredSource = {
   apply: ManagedLocalLight["apply"];
   desired: boolean;
   eligible: boolean;
+  settling: boolean;
   enabled: () => boolean;
 };
 const registries = new WeakMap<Scene, Map<string, RegisteredSource>>();
 const scratchWorldPosition = Vector3.Zero();
+const scratchBoundsClamp = Vector3.Zero();
+
+const CLUSTER_MAX_DISTANCE = 3.2;
+const CLUSTER_MAX_RADIUS = 2.75;
+const CLUSTER_COLOR_TOLERANCE = 0.16;
+const CLUSTER_MAX_RANGE = 3;
+const CLUSTER_MAX_INTENSITY = 2;
+const SETTLE_EPSILON = 1e-3;
+
+function primaryReceiverKey(receivers: readonly AbstractMesh[]): string {
+  const nonFloor: number[] = [];
+  for (let i = 0; i < receivers.length; i++) {
+    const mesh = receivers[i];
+    if (mesh.metadata?.role !== "floor") nonFloor.push(mesh.uniqueId);
+  }
+  const ids = nonFloor.length ? nonFloor : receivers.map((m) => m.uniqueId);
+  ids.sort((a, b) => a - b);
+  let key = "";
+  for (let i = 0; i < ids.length; i++) {
+    if (i > 0 && ids[i] === ids[i - 1]) continue;
+    key += (key ? "," : "") + ids[i];
+  }
+  return key;
+}
+
+function meshIntersectsLocalSphere(
+  mesh: AbstractMesh,
+  parent: TransformNode,
+  center: Vector3,
+  radius: number,
+): boolean {
+  if (mesh.isDisposed()) return false;
+  // Preserve placeholder / zero-vertex meshes and meshes in a different local frame.
+  if (mesh.getTotalVertices() === 0 || mesh.parent !== parent) return true;
+  const box = mesh.getBoundingInfo().boundingBox;
+  Vector3.ClampToRef(center, box.minimum, box.maximum, scratchBoundsClamp);
+  return Vector3.DistanceSquared(center, scratchBoundsClamp) <= radius * radius;
+}
+
+type PendingPointSocket = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  g: number;
+  b: number;
+  intensity: number;
+  range: number;
+  primaryKey: string;
+  receivers: readonly AbstractMesh[];
+};
+
+type PointCluster = {
+  id: string;
+  primaryKey: string;
+  members: PendingPointSocket[];
+  weightSum: number;
+  cx: number;
+  cy: number;
+  cz: number;
+  r: number;
+  g: number;
+  b: number;
+  maxIntensity: number;
+  maxRange: number;
+};
+
+function clusterPointSockets(
+  sockets: readonly PendingPointSocket[],
+): PointCluster[] {
+  const clusters: PointCluster[] = [];
+  const maxDistSq = CLUSTER_MAX_DISTANCE * CLUSTER_MAX_DISTANCE;
+  const maxRadSq = CLUSTER_MAX_RADIUS * CLUSTER_MAX_RADIUS;
+  for (let i = 0; i < sockets.length; i++) {
+    const s = sockets[i];
+    const w = Math.max(1e-3, s.intensity);
+    let best: PointCluster | undefined;
+    let bestD2 = maxDistSq;
+    for (let c = 0; c < clusters.length; c++) {
+      const cluster = clusters[c];
+      if (cluster.primaryKey !== s.primaryKey) continue;
+      if (
+        Math.abs(cluster.r - s.r) > CLUSTER_COLOR_TOLERANCE ||
+        Math.abs(cluster.g - s.g) > CLUSTER_COLOR_TOLERANCE ||
+        Math.abs(cluster.b - s.b) > CLUSTER_COLOR_TOLERANCE
+      )
+        continue;
+      const dx = s.x - cluster.cx;
+      const dy = s.y - cluster.cy;
+      const dz = s.z - cluster.cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > bestD2) continue;
+      const totalW = cluster.weightSum + w;
+      const ncx = (cluster.cx * cluster.weightSum + s.x * w) / totalW;
+      const ncy = (cluster.cy * cluster.weightSum + s.y * w) / totalW;
+      const ncz = (cluster.cz * cluster.weightSum + s.z * w) / totalW;
+      if ((s.x - ncx) ** 2 + (s.y - ncy) ** 2 + (s.z - ncz) ** 2 > maxRadSq)
+        continue;
+      let fits = true;
+      for (let m = 0; m < cluster.members.length; m++) {
+        const member = cluster.members[m];
+        if (
+          (member.x - ncx) ** 2 +
+            (member.y - ncy) ** 2 +
+            (member.z - ncz) ** 2 >
+          maxRadSq
+        ) {
+          fits = false;
+          break;
+        }
+      }
+      if (fits) {
+        bestD2 = d2;
+        best = cluster;
+      }
+    }
+    if (best) {
+      const totalW = best.weightSum + w;
+      best.cx = (best.cx * best.weightSum + s.x * w) / totalW;
+      best.cy = (best.cy * best.weightSum + s.y * w) / totalW;
+      best.cz = (best.cz * best.weightSum + s.z * w) / totalW;
+      best.r = (best.r * best.weightSum + s.r * w) / totalW;
+      best.g = (best.g * best.weightSum + s.g * w) / totalW;
+      best.b = (best.b * best.weightSum + s.b * w) / totalW;
+      best.weightSum = totalW;
+      if (s.intensity > best.maxIntensity) best.maxIntensity = s.intensity;
+      if (s.range > best.maxRange) best.maxRange = s.range;
+      best.members.push(s);
+    } else {
+      clusters.push({
+        id: s.id,
+        primaryKey: s.primaryKey,
+        members: [s],
+        weightSum: w,
+        cx: s.x,
+        cy: s.y,
+        cz: s.z,
+        r: s.r,
+        g: s.g,
+        b: s.b,
+        maxIntensity: s.intensity,
+        maxRange: s.range,
+      });
+    }
+  }
+  return clusters;
+}
 
 function hasVisibleReceiver(meshes: readonly AbstractMesh[]): boolean {
   for (let i = 0; i < meshes.length; i++) {
@@ -187,75 +336,206 @@ export function createAuthoredAssetLighting(
     lights: (PointLight | SpotLight)[] = [],
     sources: RegisteredSource[] = [];
   let enabled = true;
+  let settlingCount = 0;
   const entries = registry(scene);
+  const ownerPrefix = parent.metadata?.partId ?? `instance:${parent.uniqueId}`;
+  const seenIds = new Set<string>();
+  const registerSocketLight = (
+    id: string,
+    light: PointLight | SpotLight,
+    lightParent: TransformNode,
+    color: Color3,
+    intensity: number,
+    range: number,
+    receivers: AbstractMesh[],
+  ) => {
+    light.parent = lightParent;
+    light.diffuse = color;
+    light.specular = Color3.Black();
+    light.range = range;
+    light.falloffType = Light.FALLOFF_STANDARD;
+    light.radius = 0.06;
+    light.intensity = intensity;
+    light.shadowEnabled = false;
+    light.includedOnlyMeshes = receivers;
+    light.setEnabled(false);
+    const source: RegisteredSource = {
+      light,
+      parent: lightParent,
+      intensity,
+      desired: false,
+      eligible: false,
+      settling: false,
+      enabled: () => enabled,
+      apply: ({ enabled: selected }) => {
+        if (light.isDisposed()) return;
+        selected = selected && source.eligible;
+        source.desired = selected;
+        if (!selected) {
+          if (source.settling) {
+            source.settling = false;
+            settlingCount--;
+          }
+          if (light.isEnabled(false)) light.setEnabled(false);
+          light.intensity = 0;
+        } else if (!light.isEnabled(false)) {
+          light.intensity = 0;
+          light.setEnabled(true);
+          if (!source.settling) {
+            source.settling = true;
+            settlingCount++;
+          }
+        } else if (
+          !source.settling &&
+          Math.abs(source.intensity - light.intensity) > SETTLE_EPSILON
+        ) {
+          source.settling = true;
+          settlingCount++;
+        }
+      },
+    };
+    entries.set(id, source);
+    registerLocalPbrLight(light, id);
+    light.onDisposeObservable.addOnce(() => {
+      if (source.settling) {
+        source.settling = false;
+        settlingCount--;
+      }
+      entries.delete(id);
+    });
+    lights.push(light);
+    sources.push(source);
+  };
+
+  // Spatially cluster co-located/adjacent identical-color non-directional PointLight
+  // sockets across multi-placement rigs while preserving room/receiver isolation.
+  const canClusterPoints = placements.length > 1;
+  const pendingPoints: PendingPointSocket[] = [];
   for (const placement of placements) {
     if (!placement.asset.sockets.length) continue;
-    const node = new TransformNode(
-      `asset-lighting:${parent.uniqueId}:${placement.id}`,
-      scene,
-    );
-    node.parent = parent;
-    node.rotationQuaternion = new Quaternion();
-    Matrix.FromArray(Array.from(placement.matrix)).decompose(
-      node.scaling,
-      node.rotationQuaternion,
-      node.position,
-    );
-    nodes.push(node);
+    const matrix = Matrix.FromArray(Array.from(placement.matrix));
+    let node: TransformNode | undefined;
+    const ensureNode = () => {
+      if (node) return node;
+      node = new TransformNode(
+        `asset-lighting:${parent.uniqueId}:${placement.id}`,
+        scene,
+      );
+      node.parent = parent;
+      node.rotationQuaternion = new Quaternion();
+      matrix.decompose(node.scaling, node.rotationQuaternion, node.position);
+      nodes.push(node);
+      return node;
+    };
     for (const socket of placement.asset.sockets) {
-      const id = `${parent.metadata?.partId ?? `instance:${parent.uniqueId}`}:${placement.id}:${socket.id}`;
-      if (entries.has(id)) throw Error("Duplicate authored asset light owner");
-      const position = Vector3.FromArray(Array.from(socket.position));
-      const light = socket.direction
-        ? new SpotLight(
-            id,
-            position,
-            Vector3.FromArray(Array.from(socket.direction)).normalize(),
-            socket.angle!,
-            1,
-            scene,
-          )
-        : new PointLight(id, position, scene);
-      light.parent = node;
-      light.diffuse = Color3.FromArray(Array.from(socket.color));
-      light.specular = Color3.Black();
-      light.range = socket.range;
-      light.falloffType = Light.FALLOFF_STANDARD;
-      light.radius = 0.06;
-      light.intensity = socket.intensity;
-      light.shadowEnabled = false;
-      light.includedOnlyMeshes = placement.receivers;
-      light.setEnabled(false);
-      const source: RegisteredSource = {
-        light,
-        parent: node,
-        intensity: socket.intensity,
-        desired: false,
-        eligible: false,
-        enabled: () => enabled,
-        apply: ({ enabled: selected }) => {
-          if (light.isDisposed()) return;
-          selected = selected && source.eligible;
-          source.desired = selected;
-          if (!selected) {
-            if (light.isEnabled(false)) light.setEnabled(false);
-            light.intensity = 0;
-          } else if (!light.isEnabled(false)) {
-            light.intensity = 0;
-            light.setEnabled(true);
+      const id = `${ownerPrefix}:${placement.id}:${socket.id}`;
+      if (entries.has(id) || seenIds.has(id))
+        throw Error("Duplicate authored asset light owner");
+      seenIds.add(id);
+      if (socket.direction || !canClusterPoints) {
+        const host = ensureNode();
+        const position = Vector3.FromArray(Array.from(socket.position));
+        const light = socket.direction
+          ? new SpotLight(
+              id,
+              position,
+              Vector3.FromArray(Array.from(socket.direction)).normalize(),
+              socket.angle!,
+              1,
+              scene,
+            )
+          : new PointLight(id, position, scene);
+        registerSocketLight(
+          id,
+          light,
+          host,
+          Color3.FromArray(Array.from(socket.color)),
+          socket.intensity,
+          socket.range,
+          placement.receivers,
+        );
+      } else {
+        const localPos = Vector3.TransformCoordinates(
+          Vector3.FromArray(Array.from(socket.position)),
+          matrix,
+        );
+        pendingPoints.push({
+          id,
+          x: localPos.x,
+          y: localPos.y,
+          z: localPos.z,
+          r: socket.color[0],
+          g: socket.color[1],
+          b: socket.color[2],
+          intensity: socket.intensity,
+          range: socket.range,
+          primaryKey: primaryReceiverKey(placement.receivers),
+          receivers: placement.receivers,
+        });
+      }
+    }
+  }
+  if (pendingPoints.length) {
+    const clusters = clusterPointSockets(pendingPoints);
+    for (let i = 0; i < clusters.length; i++) {
+      const cluster = clusters[i];
+      const position = new Vector3(cluster.cx, cluster.cy, cluster.cz);
+      let range = cluster.maxRange;
+      let intensity = cluster.maxIntensity;
+      let receivers: AbstractMesh[];
+      if (cluster.members.length === 1) {
+        const member = cluster.members[0];
+        receivers = member.receivers.filter((mesh) =>
+          meshIntersectsLocalSphere(mesh, parent, position, range + 0.25),
+        );
+      } else {
+        let maxSpread = 0;
+        for (let m = 0; m < cluster.members.length; m++) {
+          const member = cluster.members[m];
+          const d = Math.hypot(
+            member.x - cluster.cx,
+            member.y - cluster.cy,
+            member.z - cluster.cz,
+          );
+          if (d > maxSpread) maxSpread = d;
+        }
+        range = Math.min(
+          CLUSTER_MAX_RANGE,
+          cluster.maxRange + 0.55 * maxSpread,
+        );
+        intensity = Math.min(
+          CLUSTER_MAX_INTENSITY,
+          cluster.maxIntensity * (1 + 0.16 * Math.log2(cluster.members.length)),
+        );
+        const uniqueReceivers = new Set<AbstractMesh>();
+        for (let m = 0; m < cluster.members.length; m++) {
+          const list = cluster.members[m].receivers;
+          for (let r = 0; r < list.length; r++) {
+            const mesh = list[r];
+            if (
+              !uniqueReceivers.has(mesh) &&
+              meshIntersectsLocalSphere(mesh, parent, position, range + 0.25)
+            )
+              uniqueReceivers.add(mesh);
           }
-        },
-      };
-      entries.set(id, source);
-      registerLocalPbrLight(light, id);
-      light.onDisposeObservable.addOnce(() => entries.delete(id));
-      lights.push(light);
-      sources.push(source);
+        }
+        receivers = [...uniqueReceivers];
+      }
+      const light = new PointLight(cluster.id, position, scene);
+      registerSocketLight(
+        cluster.id,
+        light,
+        parent,
+        new Color3(cluster.r, cluster.g, cluster.b),
+        intensity,
+        range,
+        receivers,
+      );
     }
   }
   // Soft-start selected contribution only; never retain unselected lights beyond the budget.
   const observer = scene.onBeforeRenderObservable.add(() => {
-    if (!enabled || !sources.length) return;
+    if (!enabled || settlingCount <= 0) return;
     const dt = Math.min(
       0.05,
       Math.max(0, scene.getEngine().getDeltaTime() / 1000),
@@ -263,9 +543,22 @@ export function createAuthoredAssetLighting(
     const alpha = 1 - Math.exp(-dt / 0.15);
     for (let i = 0; i < sources.length; i++) {
       const source = sources[i];
-      if (source.desired && !source.light.isDisposed())
-        source.light.intensity +=
-          (source.intensity - source.light.intensity) * alpha;
+      if (!source.settling) continue;
+      if (!source.desired || source.light.isDisposed()) {
+        source.settling = false;
+        settlingCount--;
+        continue;
+      }
+      const next =
+        source.light.intensity +
+        (source.intensity - source.light.intensity) * alpha;
+      if (Math.abs(source.intensity - next) <= SETTLE_EPSILON) {
+        source.light.intensity = source.intensity;
+        source.settling = false;
+        settlingCount--;
+      } else {
+        source.light.intensity = next;
+      }
     }
   });
   let disposed = false;

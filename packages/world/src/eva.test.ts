@@ -1,3 +1,4 @@
+import { SHIP_OPERATOR } from "./ship-operator";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", () => {
@@ -57,6 +58,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
   cycleAirlock,
   emergencyReturn,
+  operatorRecoverStrandedEva,
   evaModelFor,
   evaServiceSuit,
   evaSetHelmetSeal,
@@ -74,7 +76,7 @@ import {
   visibleEvaBodies,
 } from "./eva";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
-import { WALK_SPEED_MPS, SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { SPRINT_SPEED_MPS } from "@sidereal/sim";
 import { fire, setAim } from "./combat";
 import { stepActor } from "./construction-instances";
 import {
@@ -478,6 +480,18 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     expect(rows.find((r) => r.deviceId === "btn-lock-out")).toMatchObject({
       light: "red",
     });
+  });
+
+  it("cycles from the Wren hatch centreline inside the chamber, never from across the hull", () => {
+    suitUp("cap");
+    place("cap", [3.75, 0]);
+    expect(() => press("btn-lock-in")).toThrow("closer");
+    place("cap", [3.1, 0]);
+    press("btn-lock-in");
+    expect(doorOpen("door-inner")).toBe(false);
+    expect(device("lock")).toBe("depressurising");
+    ticks(80);
+    expect(doorOpen("door-outer")).toBe(true);
   });
 
   it("requires proximity on the button's side, standing, and no dead presser", () => {
@@ -1313,6 +1327,48 @@ describe("death, respawn and stranding in EVA", () => {
     ).toBe("wren");
   });
 
+  it("restricts operator recovery to the observed stranded trip and the actor's home deck", () => {
+    goOutside();
+    const body = ctx.db.evaBody.characterId.find("cap");
+    const args = {
+      characterId: "cap",
+      expectedShipId: "wren",
+      expectedVisitId: body.visitId,
+      expectedAdmissionRevision:
+        ctx.db.worldAdmission.characterId.find("cap").revision,
+    };
+    const operator = { ...ctx, sender: { toHexString: () => SHIP_OPERATOR } };
+    expect(() => operatorRecoverStrandedEva(ctx, args)).toThrow(
+      "Deployment operator",
+    );
+    expect(() => operatorRecoverStrandedEva(operator, args)).toThrow(
+      "within reach",
+    );
+    ctx.db.evaBody.characterId.update({
+      ...body,
+      phase: "free",
+      anchorShipId: "",
+      x: 5000,
+      ...cell(5000, body.y),
+    });
+    for (const stale of [
+      { expectedAdmissionRevision: args.expectedAdmissionRevision + 1n },
+      { expectedVisitId: "old" },
+      { expectedShipId: "other" },
+    ])
+      expect(() =>
+        operatorRecoverStrandedEva(operator, { ...args, ...stale }),
+      ).toThrow("sortie changed");
+    operatorRecoverStrandedEva(operator, args);
+    expect(ctx.db.evaBody.characterId.find("cap")).toBeUndefined();
+    expect(
+      ctx.db.constructionLocation.characterId.find("cap")?.instanceId,
+    ).toBe("wren");
+    expect(() => operatorRecoverStrandedEva(operator, args)).toThrow(
+      "sortie changed",
+    );
+  });
+
   it("offers an emergency return only when stranded, then returns aboard", () => {
     goOutside();
     expect(() => emergencyReturn(ctx)).toThrow("within reach");
@@ -1757,7 +1813,7 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       maglockActive: true,
     });
 
-    // Zero-g with active maglock boots: sprint disabled, speed = WALK_SPEED_MPS * 0.65.
+    // Zero-g with active maglock boots: sprint disabled, speed = 1.625.
     place("cap", [0, 0]);
     stepActor(
       ctx,
@@ -1767,9 +1823,9 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
     );
     const magStep = ctx.db.character.id.find("cap");
     expect(magStep.sprinting).toBe(false);
-    expect(magStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.65 * 0.05, 9);
+    expect(magStep.localX).toBeCloseTo(1.625 * 0.05, 9);
 
-    // Toggle maglock OFF: maglockActive becomes false and speed drops to WALK_SPEED_MPS * 0.25.
+    // Toggle maglock OFF: maglockActive becomes false and speed drops to 0.625.
     toggleMaglock(ctx);
     expect(ownEvaSuit(ctx)[0]).toMatchObject({
       maglockRequested: false,
@@ -1785,7 +1841,7 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
     );
     const floatStep = ctx.db.character.id.find("cap");
     expect(floatStep.sprinting).toBe(false);
-    expect(floatStep.localX).toBeCloseTo(WALK_SPEED_MPS * 0.25 * 0.05, 9);
+    expect(floatStep.localX).toBeCloseTo(0.625 * 0.05, 9);
 
     // Restore gravity ON: normal sprint works again.
     setShipGravity(ctx, {

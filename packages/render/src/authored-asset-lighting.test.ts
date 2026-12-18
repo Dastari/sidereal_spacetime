@@ -223,3 +223,89 @@ test("fixture cones rotate with the asset and exclude the opposite wall hemisphe
   scene.dispose();
   engine.dispose();
 });
+
+test("multi-placement point sockets cluster adjacent same-hue wall strips without mixing hues or regions", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const parent = new TransformNode("hull-deck", scene);
+  const roomA = new Mesh("room-a", scene),
+    roomB = new Mesh("room-b", scene);
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const makeAsset = (
+    id: string,
+    shaChar: string,
+    position: [number, number, number],
+    color: [number, number, number],
+  ): AuthoredAssetLighting => ({
+    id,
+    sha256: shaChar.repeat(64),
+    emissions: {},
+    sockets: [{ id: "strip", position, color, intensity: 0.3, range: 1.75 }],
+  });
+  const rig = createAuthoredAssetLighting(scene, parent, [
+    // Stacked + adjacent blue strips in room A -> merge into 1 cluster.
+    {
+      id: "a-blue-low",
+      matrix: identity,
+      asset: makeAsset("b1", "1", [0, 0.5, 0], [0.05, 0.48, 1]),
+      receivers: [roomA],
+    },
+    {
+      id: "a-blue-high",
+      matrix: identity,
+      asset: makeAsset("b2", "2", [0, 1.9, 0], [0.06, 0.35, 1]),
+      receivers: [roomA],
+    },
+    {
+      id: "a-blue-next",
+      matrix: identity,
+      asset: makeAsset("b3", "3", [1.0, 0.5, 0], [0.05, 0.48, 1]),
+      receivers: [roomA],
+    },
+    // Warm amber strip right next to blue in room A -> must NOT merge with blue.
+    {
+      id: "a-amber",
+      matrix: identity,
+      asset: makeAsset("o1", "4", [0.2, 0.5, 0], [1, 0.3, 0.02]),
+      receivers: [roomA],
+    },
+    // Same blue color at same coordinates but in room B -> must NOT leak/merge across regions.
+    {
+      id: "b-blue",
+      matrix: identity,
+      asset: makeAsset("b4", "5", [0, 0.5, 0], [0.05, 0.48, 1]),
+      receivers: [roomB],
+    },
+  ]);
+  expect(rig.lights).toHaveLength(3);
+  expect(getAuthoredAssetLightSources(scene)).toHaveLength(3);
+  const blueA = rig.lights.find(
+    (l) => l.includedOnlyMeshes.includes(roomA) && l.diffuse.b > 0.8,
+  )!;
+  const amberA = rig.lights.find(
+    (l) => l.includedOnlyMeshes.includes(roomA) && l.diffuse.r > 0.8,
+  )!;
+  const blueB = rig.lights.find((l) => l.includedOnlyMeshes.includes(roomB))!;
+  expect(blueA.includedOnlyMeshes).not.toContain(roomB);
+  expect(blueB.includedOnlyMeshes).not.toContain(roomA);
+  expect(amberA.diffuse.r).toBeCloseTo(1);
+  expect(blueA.range).toBeGreaterThan(1.75);
+  expect(blueA.range).toBeLessThanOrEqual(3);
+  // Soft-start converges cleanly to exact target intensity and stops mutating.
+  const sourceA = getAuthoredAssetLightSources(scene).find(
+    (s) => s.id === blueA.name,
+  )!;
+  sourceA.apply({ enabled: true, shadowEnabled: false });
+  expect(blueA.intensity).toBe(0);
+  vi.spyOn(engine, "getDeltaTime").mockReturnValue(50);
+  for (let i = 0; i < 40; i++)
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(blueA.intensity).toBeGreaterThan(0.3);
+  expect(blueA.intensity).toBeLessThanOrEqual(2);
+  const settled = blueA.intensity;
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(blueA.intensity).toBe(settled);
+  rig.dispose();
+  scene.dispose();
+  engine.dispose();
+});

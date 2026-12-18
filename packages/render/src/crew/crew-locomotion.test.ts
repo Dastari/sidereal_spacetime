@@ -1,0 +1,297 @@
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { createVoxelCrewVisual } from "./voxel-crew";
+import { createVoxelHeldItem } from "./voxel-held-item";
+import { createCrewLocomotion, createDeckMotion } from "./crew-locomotion";
+const bytes = (file: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        "../../../../assets/runtime/crew/" +
+          crewStudyUrl(file).split("/assets/crew/")[1],
+        import.meta.url,
+      ),
+    ),
+  );
+
+it.each([30, 60, 120, 144])(
+  "eases between accepted deck speeds at %i fps without a tick-boundary hitch",
+  (fps) => {
+    const sample = createCrewLocomotion();
+    const dt = 1 / fps;
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 };
+    const target = { localX: 0, localY: 0, sprinting: false };
+    function tick(i: number, sprint = false, stopped = false) {
+      if (
+        !stopped &&
+        Math.floor((i * 20) / fps) > Math.floor(((i - 1) * 20) / fps)
+      )
+        target.localX += (sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) / 20;
+      target.sprinting = sprint;
+      const before = shown.localX;
+      advance(shown, target, dt, true);
+      const delta = shown.localX - before;
+      if (!stopped && i > fps * 0.15 && (i < fps || i > fps * 1.15))
+        expect(delta / dt).toBeCloseTo(
+          sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS,
+          5,
+        );
+      return sample(delta / dt, dt, sprint);
+    }
+    const launch = tick(0);
+    expect(launch.speed).toBeGreaterThan(0);
+    expect(launch.speed).toBeLessThan(1);
+    for (let i = 1; i < fps; i++) {
+      const gait = tick(i);
+      expect(gait.moving).toBe(true);
+      if (i > fps * 0.3) expect(gait.speed).toBeCloseTo(1, 1);
+    }
+    expect(tick(fps, true).speed).toBeLessThan(0.95);
+    for (let i = fps + 1; i < fps * 2; i++)
+      expect(tick(i, true).moving).toBe(true);
+    expect(tick(fps * 2, true).speed).toBeCloseTo(1, 1);
+    for (let i = 0; i < Math.ceil(fps * 0.23); i++) tick(i, false, true);
+    expect(tick(0, false, true).moving).toBe(false);
+    expect(sample(20, dt, true, true)).toEqual({ moving: false, speed: 0 });
+  },
+);
+
+it.each(["jitter", "coalesced"])(
+  "keeps actor and follow-camera progress uniform during %s delivery",
+  (mode) => {
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 };
+    const target = { localX: 0, localY: 0 };
+    for (let frame = 0; frame < 120; frame++) {
+      // Alternate 67 and 33 ms between updates, or receive two steps together.
+      if (frame % 12 === 0)
+        target.localX += WALK_SPEED_MPS * (mode === "jitter" ? 0.05 : 0.1);
+      if (mode === "jitter" && frame % 12 === 8)
+        target.localX += WALK_SPEED_MPS * 0.05;
+      const before = shown.localX;
+      advance(shown, target, 1 / 120, true);
+      expect(shown.localX).toBeLessThanOrEqual(target.localX);
+      if (frame >= 16)
+        expect((shown.localX - before) * 120).toBeCloseTo(WALK_SPEED_MPS, 5);
+    }
+    advance(shown, target, 0.1, true);
+    expect(shown).toEqual(target);
+  },
+);
+
+it("follows accepted corners and clears the queued turn on seat, deck or actor changes", () => {
+  const advance = createDeckMotion();
+  const shown = { localX: 0, localY: 0 };
+  const right = { localX: 0.16, localY: 0 };
+  const up = { localX: 0.16, localY: 0.16 };
+  advance(shown, right, 0.05, true);
+  advance(shown, up, 0.025, true);
+  expect(shown).toEqual(right);
+  advance(shown, up, 0.025, true);
+  expect(shown.localY).toBeCloseTo(0.08);
+  advance(shown, right, 0.01, false);
+  expect(shown.localY).toBeCloseTo(0.08 * Math.exp(-0.18), 6);
+  advance(shown, { ...right, constructionDeckId: "next" }, 0.01, true);
+  expect(shown).toEqual(right);
+  advance(
+    shown,
+    { ...up, constructionDeckId: "next", selfCharacterId: "other" },
+    0.01,
+    true,
+  );
+  expect(shown).toEqual(up);
+  advance(
+    shown,
+    { ...up, constructionDeckId: "next", selfCharacterId: "other", localX: 3 },
+    0.01,
+    true,
+  );
+  expect(shown.localX).toBe(3);
+});
+
+it("keeps stowed props clear, blends compact and long poses, and preserves contact while travelling", async () => {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useConstantAnimationDeltaTime = true;
+  scene.useRightHandedSystem = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const held = createVoxelHeldItem(scene, crew, {
+    loadVisual: (s, parent, id, options) =>
+      createVoxelItemVisual(s, parent, id, {
+        ...options,
+        source: bytes(CREW_STUDY.items["item." + id].files.lod0.file),
+      }),
+  });
+  const frames = (n: number) => {
+    for (let i = 0; i < n; i++) scene.render();
+  };
+
+  const position = (name: string) =>
+    crew.joints.get(name)!.computeWorldMatrix(true).getTranslation();
+  try {
+    crew.play("wave");
+    frames(12);
+    const before = scene.animationGroups
+      .find((g) => g.name === "wave" && g.isPlaying)!
+      .getCurrentFrame();
+    crew.update({ moving: true, seated: false });
+    expect(crew.activeClips).toEqual(["walk:lower", "wave:upper"]);
+    expect(
+      scene.animationGroups
+        .find((g) => g.name === "wave:upper" && g.isPlaying)!
+        .getCurrentFrame(),
+    ).toBeCloseTo(before, 3);
+    frames(120);
+    expect(crew.activeClips).toEqual(["walk"]);
+    for (const id of ["rifle", "pistol", "smg", "shotgun"]) {
+      const idle = { moving: false, seated: false };
+      crew.update(idle);
+      held.set(id);
+      await vi.waitFor(() => expect(held.itemId).toBe(id));
+      held.setStowed(true);
+      expect(held.phase).toBe("stowed");
+      expect(crew.activeClips).toEqual(["idle"]);
+      frames(24);
+      const tip = held.visual!.getMuzzleWorld()!;
+      expect(tip.direction.y).toBeLessThan(-0.7);
+      if (CREW_STUDY.items["item." + id].holster === "back")
+        expect(tip.position.z).toBeGreaterThan(0.15);
+      held.setStowed(false);
+      expect(held.phase).toBe("held");
+      expect(held.visual!.root.parent).toBe(crew.joints.get("prop.R"));
+      frames(20);
+      const carry = position("prop.R");
+      const heights = [];
+      for (const holdPose of ["hip", "aim", "scoped"] as const) {
+        const start = position("prop.R");
+        crew.update({ ...idle, combat: true, holdPose });
+        frames(1);
+        const first = position("prop.R");
+        frames(32);
+        const last = position("prop.R");
+        expect(Vector3.Distance(first, start)).toBeLessThan(
+          Vector3.Distance(last, start),
+        );
+        heights.push(last.y);
+        if (id === "rifle")
+          expect(crew.raisedSight).toBe(holdPose === "scoped");
+        expect(last.z, id + " " + holdPose).toBeLessThan(-0.15);
+      }
+      expect(heights[1] - heights[0]).toBeGreaterThan(0.1);
+      expect(heights[2] - heights[1]).toBeGreaterThan(0.025);
+      expect(Vector3.Distance(position("prop.R"), carry)).toBeGreaterThan(0.02);
+      const aimPoint = new Vector3(0, 1.08, -6);
+      for (const holdPose of ["scoped", "hip", "aim"] as const) {
+        crew.update({
+          moving: true,
+          seated: false,
+          combat: true,
+          holdPose,
+          aimPoint,
+          travelYaw: Math.PI / 2,
+        });
+        let err = 0,
+          contact = 0;
+        for (let i = 0; i < 24; i++) {
+          frames(1);
+          if (crew.supportActive) {
+            err = Math.max(err, crew.supportError);
+            contact++;
+          }
+        }
+        const tip = held.muzzle()!;
+        expect(
+          Vector3.Dot(
+            tip.direction,
+            aimPoint.subtract(tip.position).normalize(),
+          ),
+          id + " " + holdPose,
+        ).toBeGreaterThan(0.998);
+        expect(contact).toBe(24);
+        expect(err, id + " " + holdPose).toBeLessThan(0.002);
+        expect(crew.activeClips).toContain("strafe_left:lower");
+      }
+      crew.update({
+        moving: true,
+        seated: false,
+        combat: true,
+        sprinting: true,
+      });
+      frames(22);
+      expect(crew.activeClips).toContain("run:lower");
+      expect(crew.activeClips).toContain(id + ".aim:upper");
+      expect(crew.supportActive).toBe(true);
+      if (id === "pistol") {
+        for (const secondaryHandOccupied of [true, false]) {
+          crew.update({ ...idle, combat: true, secondaryHandOccupied });
+          frames(24);
+          expect(crew.activeClips).toEqual([
+            secondaryHandOccupied ? "pistol1h.aim" : "pistol.aim",
+          ]);
+          expect(crew.supportActive).toBe(!secondaryHandOccupied);
+          const gap = Vector3.Distance(position("hand.R"), position("hand.L"));
+          if (secondaryHandOccupied) {
+            expect(gap).toBeGreaterThan(0.4);
+            held.reload();
+            expect(crew.activeClips).toEqual(["pistol1h.reload"]);
+            held.setStowed(true);
+            expect(crew.activeClips).toEqual(["idle"]);
+            held.setStowed(false);
+          } else expect(gap).toBeLessThan(0.2);
+        }
+      }
+      const eva = {
+        phase: "free",
+        forward: 0,
+        strafe: 0,
+        turn: 0,
+        walking: false,
+        cycling: false,
+      } as const;
+      const flight = { ...idle, eva, combat: true, shotSequence: 1 };
+      crew.update(flight);
+      frames(38);
+      // Check the actual skinned rig. A deck upper clip on the prone pelvis
+      // alone leaves the prop under the body even though the clip names match.
+      expect(position("head").z).toBeLessThan(position("pelvis").z - 0.4);
+      expect(position("prop.R").z).toBeLessThan(position("head").z - 0.04);
+      expect(
+        Math.abs(position("prop.R").y - position("pelvis").y),
+      ).toBeLessThan(0.25);
+      if (crew.supportActive) expect(crew.supportError).toBeLessThan(0.004);
+      expect(crew.activeClips).toContain("ZeroG_Prone:lower");
+      expect(crew.activeClips).toContain(id + ".aim:upper");
+      crew.update({ ...flight, shotSequence: 2 });
+      expect(crew.activeClips).toContain(id + ".shoot:upper");
+      frames(55);
+      expect(crew.activeClips).toContain(id + ".aim:upper");
+      crew.update({
+        ...flight,
+        shotSequence: 2,
+        eva: { ...eva, cycling: true },
+      });
+      expect(crew.activeClips).toEqual(["Maglock_Idle"]);
+    }
+  } finally {
+    held.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 20000);

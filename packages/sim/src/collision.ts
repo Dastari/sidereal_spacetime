@@ -1,6 +1,12 @@
 import { wrapFlightHeading } from "./flight-angle";
 import { sweptContactCandidates } from "./collision-broadphase";
-/** Planar rigid capsule/circle contacts. All positions and impulse math stay f64.
+import {
+  outlineImpact,
+  type ContactOutline,
+  type Hit,
+} from "./collision-outline";
+export { contactOutline } from "./collision-outline";
+/** Planar rigid outline/capsule/circle contacts. All positions and impulse math stay f64.
  * Multiple capsules (ships) and circles (movable asteroids). No render mesh
  * participates in authority. Conservative advancement handles fast translation
  * and rotating hulls without stepping through a collider.
@@ -17,6 +23,7 @@ export interface RigidBody {
   inertia: number;
   radius: number;
   halfLength: number;
+  outline?: ContactOutline;
   /** Capsule midpoint offset along local +Y; x/y remain the physical COM. */
   longitudinalOffset?: number;
   /** Capsule midpoint offset along local +X, relative to the physical COM. */
@@ -217,9 +224,13 @@ function impactTime(a: RigidBody, b: RigidBody, dt: number, work: ContactWork) {
   // freeze the remainder and report exhaustion without applying an impulse.
   return { time: t, confirmed: false };
 }
-function impulse(a: RigidBody, b: RigidBody, restitution: number) {
-  const c = contact(a, b),
-    raX = c.px - a.x,
+function impulse(
+  a: RigidBody,
+  b: RigidBody,
+  restitution: number,
+  c = contact(a, b),
+) {
+  const raX = c.px - a.x,
     raY = c.py - a.y,
     rbX = c.px - b.x,
     rbY = c.py - b.y;
@@ -240,7 +251,10 @@ function impulse(a: RigidBody, b: RigidBody, restitution: number) {
   b.vx += (j * c.nx) / b.massKg;
   b.vy += (j * c.ny) / b.massKg;
   b.omega += (j * torqueB) / b.inertia;
-  const correction = Math.max(0, EPS * 4 - c.distance) / inverse;
+  // A 2 mm clearance keeps rotating flat contacts from chattering.
+  const correction =
+    Math.max(0, (a.outline || b.outline ? 0.002 : EPS * 4) - c.distance) /
+    inverse;
   a.x -= (correction * c.nx) / a.massKg;
   a.y -= (correction * c.ny) / a.massKg;
   b.x += (correction * c.nx) / b.massKg;
@@ -330,17 +344,27 @@ export function stepContacts(
     let first = remaining + 1,
       pair: [number, number] | undefined,
       confirmed = false;
+    let hit: Hit | undefined;
     const candidates = sweptContactCandidates(bodies, remaining);
     work.eventPasses++;
     work.exhaustivePairs += (bodies.length * (bodies.length - 1)) / 2;
     work.broadphaseAxisChecks += candidates.axisChecks;
     work.narrowphasePairs += candidates.pairs.length;
     for (const [i, j] of candidates.pairs) {
-      const time = impactTime(bodies[i]!, bodies[j]!, remaining, work);
+      const time: { time: number; confirmed: boolean; hit?: Hit } | undefined =
+        (bodies[i].outline || bodies[j].outline ? outlineImpact : impactTime)(
+          bodies[i]!,
+          bodies[j]!,
+          remaining,
+          work,
+        );
       if (time && time.time < first) {
         first = time.time;
         pair = [i, j];
         confirmed = time.confirmed;
+        hit = time.hit;
+        // Sorted pairs make this the first possible zero-time impact.
+        if (first === 0) break;
       }
     }
     if (!pair || first > remaining) {
@@ -354,7 +378,7 @@ export function stepContacts(
     const [a, b] = pair;
     const beforeA = { ...bodies[a] },
       beforeB = { ...bodies[b] };
-    if (impulse(bodies[a], bodies[b], restitution) > EPS) impacts++;
+    if (impulse(bodies[a], bodies[b], restitution, hit) > EPS) impacts++;
     record(beforeA, bodies[a], "correction");
     record(beforeB, bodies[b], "correction");
   }

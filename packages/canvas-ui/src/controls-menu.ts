@@ -1,30 +1,12 @@
 import { type CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
-import { type SteeringStyle, STEERING_DEFAULT } from "./control-settings";
-export const STEERING_CONTROLS_HEIGHT = 172;
-/** Shared game setting; features supply state and intent callbacks, never custom controls. */
-export function drawSteeringControls(
-  ui: CanvasUI,
-  rect: Rect,
-  style: SteeringStyle = STEERING_DEFAULT,
-  change?: (style: SteeringStyle) => void,
-) {
-  ui.text("Ship and EVA steering", rect.x, rect.y, 18, palette.text, rect.w);
-  ["cursor", "keyboard"].forEach((value, i) =>
-    ui.button(
-      "steering-" + value,
-      value === "cursor" ? "Cursor following" : "WASD steering",
-      { ...rect, y: rect.y + 30 + i * 44, h: 36 },
-      () => change?.(value as SteeringStyle),
-      { selected: style === value, disabled: !change },
-    ),
-  );
+export const STEERING_CONTROLS_HEIGHT = 134;
+export function drawSteeringControls(ui: CanvasUI, rect: Rect) {
+  ui.text("Flight and EVA", rect.x, rect.y, 18, palette.text, rect.w);
   ui.paragraph(
-    style === "cursor"
-      ? "Point to steer. W/S forward/reverse. EVA A/D strafe; helm A/D overrides the cursor."
-      : "A/D rotate. W/S forward/reverse. EVA Shift+A/D strafe.",
-    { ...rect, y: rect.y + 120, h: 46 },
-    13,
+    "W/S thrust. A/D turn. At the helm, 1 selects guns and 2 selects missiles. Aim with the cursor and fire with left click or Space. T toggles return fire. M opens the map. Right-click to mark. P flies to the mark. X cruises. WASD cancels. In EVA, hold Shift with A/D to strafe. X stabilizes.",
+    { ...rect, y: rect.y + 30, h: STEERING_CONTROLS_HEIGHT - 30 },
+    14,
     palette.muted,
   );
 }

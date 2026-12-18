@@ -46,7 +46,10 @@ export function studyGripWorld(
   const itemWorld = item.computeWorldMatrix(true);
   itemWorld.invertToRef(scratch);
   socket.computeWorldMatrix(true).multiplyToRef(scratch, goal);
-  goal.multiplyToRef(gripOffset(clip), scratch);
-  scratch.multiplyToRef(itemWorld, goal);
+  // The socket moves with the displayed prop's scale. The glove stays at rig scale.
+  goal.getRotationMatrixToRef(scratch);
+  scratch.setTranslationFromFloats(goal.m[12], goal.m[13], goal.m[14]);
+  scratch.multiplyToRef(gripOffset(clip), goal);
+  goal.multiplyToRef(itemWorld, goal);
   return true;
 }

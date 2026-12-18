@@ -253,3 +253,73 @@ it("ignores an older failure after newer input has been accepted", async () => {
   f.at(200);
   expect(f.tx.offer(c, idle, true)).toBe(true);
 });
+const stalePower = new Error(
+  "SenderError: Ship power state is stale; wait for the next server power tick",
+);
+const ahead = { ...idle, throttle: 1 };
+it("resynchronizes on fresh power and only sends the latest controls", async () => {
+  const f = setup(),
+    c = {};
+  f.send.mockRejectedValueOnce(stalePower);
+  f.tx.offer(c, ahead, true, 1n);
+  await flush();
+  f.at(50);
+  expect(f.tx.offer(c, ahead, true, 1n)).toBe(false);
+  f.at(100);
+  expect(f.tx.offer(c, { ...idle, turn: -1 }, true, 2n)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, { ...idle, turn: -1 });
+  expect(f.error).not.toHaveBeenCalled();
+});
+it("allows immediate brake on the same tick without replaying thrust", async () => {
+  const f = setup(),
+    c = {};
+  f.send.mockRejectedValueOnce(stalePower);
+  f.tx.offer(c, ahead, true, 1n);
+  await flush();
+  expect(f.tx.offer(c, idle, true, 1n)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, idle);
+});
+it("reports repeated stale ticks and stops when power updates stall", async () => {
+  for (const advancing of [true, false]) {
+    const f = setup(),
+      c = {};
+    f.send.mockRejectedValue(stalePower);
+    for (let i = 0; i <= 8; i++) {
+      f.at(i * 50);
+      f.tx.offer(c, ahead, true, advancing ? BigInt(i) : 0n);
+      await flush();
+    }
+    expect(f.error).toHaveBeenCalledExactlyOnceWith(stalePower);
+    expect(f.send).toHaveBeenCalledTimes(advancing ? 4 : 1);
+  }
+});
+it("never retries a control refusal as a stale tick", async () => {
+  const f = setup(),
+    c = {};
+  f.send.mockRejectedValue(new Error("Occupy a control station"));
+  f.tx.offer(c, ahead, true, 1n);
+  await flush();
+  expect(f.error).toHaveBeenCalledOnce();
+  expect(f.tx.offer(c, ahead, true, 2n)).toBe(false);
+});
+
+it("keeps the current turn responsive across a damage rebuild with a temporarily missing power row", async () => {
+  for (const initial of [1n, undefined]) {
+    const f = setup(),
+      c = {};
+    f.send.mockRejectedValueOnce(
+      new Error("SenderError: Ship systems recalculating after damage"),
+    );
+    f.tx.offer(c, ahead, true, initial);
+    await flush();
+    f.at(50);
+    expect(f.tx.offer(c, ahead, true, undefined)).toBe(false);
+    f.at(100);
+    expect(f.tx.offer(c, { ...idle, turn: -1 }, true, 2n)).toBe(true);
+    await flush();
+    expect(f.send).toHaveBeenLastCalledWith(c, { ...idle, turn: -1 });
+    expect(f.error).not.toHaveBeenCalled();
+  }
+});

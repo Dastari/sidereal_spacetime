@@ -7,7 +7,12 @@ import {
   type SystemActuatorConsumption,
 } from "@sidereal/sim/system-space";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
-import type { RigidBody, MotionSegment } from "@sidereal/sim/collision";
+import type { EvaShipModel } from "@sidereal/sim/eva";
+import {
+  contactOutline,
+  type RigidBody,
+  type MotionSegment,
+} from "@sidereal/sim/collision";
 import {
   SHARED_SYSTEM_SEED,
   SOLAR_SYSTEM_BODY_LIMIT,
@@ -16,7 +21,11 @@ import {
   toCenterOfMassMotion,
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
-import type { MassProperties } from "@sidereal/sim/ifcs";
+import {
+  CRUISE_SPEED_FACTOR,
+  straightCruise,
+  type MassProperties,
+} from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
 import type {
   SharedWorldDatabase,
@@ -98,6 +107,7 @@ export function stepSharedWorld(
   systemId = SHARED_SYSTEM_SEED.systemId,
   hooks: {
     compileDirty(): void;
+    hullForShip?(shipId: string): EvaShipModel | undefined;
     definitionForShip(
       shipId: string,
     ): ReturnType<typeof resolveShipFlightDefinition>;
@@ -174,9 +184,11 @@ export function stepSharedWorld(
     if (definition.status === "invalid") return rejectIsland(definition.reason);
     shipRows.set(ship.shipId, ship);
     masses.set(ship.shipId, definition.mass);
+    const model = hooks.hullForShip?.(ship.shipId);
     bodies.push({
       ...toCenterOfMassMotion(ship, definition.mass),
       ...definition.hull,
+      outline: model ? contactOutline(model) : undefined,
       id: ship.shipId,
       massKg: definition.mass.massKg,
       inertia: definition.mass.inertiaKgM2,
@@ -220,7 +232,9 @@ export function stepSharedWorld(
         actuators: definition.actuators,
         profile: definition.profile,
         envelope: definition.envelope,
-        maxForwardSpeed: definition.speed.forward,
+        maxForwardSpeed:
+          definition.speed.forward *
+          (enabled && straightCruise(ship, input!) ? CRUISE_SPEED_FACTOR : 1),
         maxReverseSpeed: definition.speed.reverse,
       });
   }

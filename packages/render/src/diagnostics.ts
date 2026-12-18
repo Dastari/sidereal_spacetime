@@ -1,3 +1,6 @@
+import type { FlightMetrics } from "./flight-motion";
+import { createFrameCapture, type CaptureControls } from "./frame-capture";
+export type { CaptureControls };
 import type { Scene } from "@babylonjs/core/scene";
 import {
   readSceneCapture,
@@ -8,6 +11,7 @@ import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstr
 import type { Observer } from "@babylonjs/core/Misc/observable";
 
 export type RenderDiagnostics = {
+  sceneKind?: "world" | "world-preview" | "training";
   planetBuild?: { lastBuildMs?: number; pendingBuilds: number };
   renderBackend?: import("./render-backend").RenderBackend;
   snapshotRendering?: { enabled: boolean; armed: boolean; reason: string };
@@ -21,6 +25,7 @@ export type RenderDiagnostics = {
     enabledShadowLights: number;
   };
   debugFeatures?: import("./debug-features").DebugFeatures;
+  antialiasing?: import("./antialiasing-settings").AntialiasingSnapshot;
   renderQuality?: import("./render-quality").RenderQuality;
   fps: number;
   frameMs: number;
@@ -61,6 +66,10 @@ export function createRenderDiagnostics(scene: Scene) {
     getGPUFrameTimeCounter?: () => { current: number; lastSecAverage: number };
   };
   let gpuCapture = false;
+  let open = false;
+  const capture = createFrameCapture(scene, () => {
+    if (!open) stop();
+  });
   function stop() {
     scene.onAfterRenderObservable.remove(afterFrame);
     afterFrame = null;
@@ -152,7 +161,29 @@ export function createRenderDiagnostics(scene: Scene) {
     }
   }
   return {
-    recordFrameCpu(totalMs: number, updateMs: number) {
+    latest: () => snapshot,
+    get capturing() {
+      return capture.active;
+    },
+    controls(snapshot: () => RenderDiagnostics | undefined): CaptureControls {
+      return {
+        remainingMs: capture.remainingMs,
+        json: capture.json,
+        download: capture.download,
+        start: () => {
+          if (instrument) capture.start(instrument, snapshot);
+        },
+      };
+    },
+    recordFrameCpu(
+      totalMs: number,
+      updateMs: number,
+      start?: number,
+      renderMs?: number,
+      flight?: FlightMetrics,
+    ) {
+      if (capture.active && start !== undefined && renderMs !== undefined)
+        capture.record(start, totalMs, updateMs, renderMs, flight);
       frameCpuMs =
         frameCpuMs === undefined ? totalMs : frameCpuMs * 0.9 + totalMs * 0.1;
       updateCpuMs =
@@ -161,8 +192,9 @@ export function createRenderDiagnostics(scene: Scene) {
           : updateCpuMs * 0.9 + updateMs * 0.1;
     },
     read(enabled: boolean): RenderDiagnostics | undefined {
-      if (!enabled || scene.isDisposed) {
-        stop();
+      open = enabled && !scene.isDisposed;
+      if (!open) {
+        if (!capture.active) stop();
         return undefined;
       }
       if (!instrument) {
@@ -183,6 +215,9 @@ export function createRenderDiagnostics(scene: Scene) {
       }
       return snapshot;
     },
-    dispose: stop,
+    dispose() {
+      capture.dispose();
+      stop();
+    },
   };
 }

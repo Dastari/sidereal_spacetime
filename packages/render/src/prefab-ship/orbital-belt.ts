@@ -1,3 +1,4 @@
+import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 
@@ -62,9 +63,13 @@ const upper = [
 // A wing hides a strip of outer plating between two exposed bands. The deck
 // camera also sees the opposite side of that panel. Refit a single closed
 // module on solid cabin boundaries, leaving flight bands and all openings alone.
-function lineCabins(plan: AuthoredTemplatePlan) {
-  const deck = plan.interiors[0];
-  if (!deck) return;
+export function lineCabins(plan: AuthoredTemplatePlan) {
+  for (const deck of plan.interiors) lineDeck(plan, deck);
+}
+function lineDeck(
+  plan: AuthoredTemplatePlan,
+  deck: AuthoredTemplatePlan["interiors"][number],
+) {
   const solid = new Set(
     deck.exteriorWalls
       .filter((w) => w.type === "wall.full")
@@ -72,22 +77,36 @@ function lineCabins(plan: AuthoredTemplatePlan) {
   );
   type Row = AuthoredTemplatePlan["instances"][number];
   const lower = new Map<string, Row>();
+  // A tall pod can extend beyond the cutaway. Its upper band then
+  // exists only in flight. Use that band's base as the pod roof height
+  // so the lining meets its underside even at a low camera angle.
+  const cut = (G.deck.shellCutTexels + deck.deck * G.deck.pitchTexels) * TEXEL;
+  const podTop = new Map<string, number>();
   const removed = new Set<Row>();
   for (const row of plan.instances) {
     if (
-      row.view !== "deck" ||
+      row.view === "both" ||
+      (row.view === "flight" && row.matrix[2][3] < cut) ||
       row.region !== deck.volume ||
       row.verticalProfile ||
-      !row.piece.startsWith("belt.")
+      !(row.piece.startsWith("belt.") || row.piece.startsWith("hull.straight."))
     )
       continue;
     const [a, b, c] = row.matrix;
     if (
-      Math.abs(a[0]) + Math.abs(b[0]) !== 1 ||
-      !solid.has([2 * a[3] + a[0], 2 * b[3] + b[0]].join())
+      // At a corner the mitre extends the module past its one-metre
+      // wall socket. Resolve its centre back onto that socket's grid.
+      (a[0] !== 0 && b[0] !== 0) ||
+      !solid.has(
+        [Math.round(2 * a[3] + a[0]), Math.round(2 * b[3] + b[0])].join(),
+      )
     )
       continue;
     const key = JSON.stringify([a, b, row.piece, row.clipPlanes]);
+    if (row.view === "flight") {
+      podTop.set(key, c[3]);
+      continue;
+    }
     const first = lower.get(key);
     // exposedBands yields the bands in ascending height order.
     if (!first) lower.set(key, row);
@@ -95,6 +114,10 @@ function lineCabins(plan: AuthoredTemplatePlan) {
       first.matrix[2][2] = c[3] + c[2] - first.matrix[2][3];
       removed.add(row);
     }
+  }
+  for (const [key, top] of podTop) {
+    const band = lower.get(key)?.matrix[2];
+    if (band) band[2] = top - band[3];
   }
   if (removed.size)
     plan.instances = plan.instances.filter((row) => !removed.has(row));
@@ -134,7 +157,16 @@ export function applyOrbitalBelt(
     const piece =
       (level ? "upper." : "belt.") +
       rhythm[((position % rhythm.length) + rhythm.length) % rhythm.length];
-    if (pieces.has(piece)) row.piece = piece;
+    // A third mitre clips the equipment face where a shallow wing returns
+    // into another volume. Keep the shared rail but omit cut-off latches.
+    if (
+      (piece === "belt.cassette" || piece === "belt.breaker") &&
+      row.matrix[2][2] < 1.5 &&
+      (row.clipPlanes?.length ?? 0) > 2 &&
+      pieces.has("belt.navy")
+    )
+      row.piece = "belt.navy";
+    else if (pieces.has(piece)) row.piece = piece;
   }
 
   if (!doc.authoredGameplay) {

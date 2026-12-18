@@ -44,13 +44,15 @@ export function createDiagnosticsUI(
   ui: CanvasUI,
   sample?: (enabled: boolean) => RenderDiagnostics | undefined,
   controls?: {
+    metricsOnly?: boolean;
+    capture?: import("@sidereal/render/diagnostics").CaptureControls;
     toggle?: (key: DebugFeature) => void;
     reset?: () => void;
     quality?: (patch: Partial<RenderQuality>) => void;
     backend?: () => RenderBackendControls | undefined;
   },
 ) {
-  const stack = new WindowStack();
+  const stack = new WindowStack(ui);
   let refresh: ReturnType<typeof setInterval> | undefined;
   let enabled: Partial<Record<DebugFeature, boolean>> = {};
   let tab: "metrics" | "visuals" = "metrics";
@@ -58,6 +60,7 @@ export function createDiagnosticsUI(
     if (data?.debugFeatures) enabled = { ...data.debugFeatures };
     if (data?.renderQuality) quality = { ...data.renderQuality };
   };
+  let copyStatus = "Copy JSON";
   let quality: RenderQuality = { ...RENDER_QUALITY_DEFAULTS };
   const disabled = () => [
     ...features
@@ -80,7 +83,7 @@ export function createDiagnosticsUI(
       else {
         refresh = setInterval(() => ui.invalidate(), 500);
         stack.open("diagnostics", {
-          x: Math.max(16, ui.width - 394),
+          x: 8,
           y: 75,
           w: 376,
           h: 580,
@@ -118,7 +121,8 @@ export function createDiagnosticsUI(
         },
         close,
       );
-      if (controls) {
+      const tabs = controls && !controls.metricsOnly;
+      if (tabs) {
         for (const [i, value] of (["metrics", "visuals"] as const).entries()) {
           ui.button(
             `diagnostics-tab-${value}`,
@@ -258,11 +262,56 @@ export function createDiagnosticsUI(
             : `${data.cameraRadius.toFixed(1)} m / ${data.cameraElevationDegrees.toFixed(1)}°`,
         ],
       ];
+      const capture = tab === "metrics" ? controls?.capture : undefined;
+      if (capture) {
+        const remaining = capture.remainingMs();
+        const json = capture.json();
+        const w = (r.w - 44) / 3;
+        const at = (col: number) => ({
+          x: r.x + 16 + col * (w + 6),
+          y: r.y + (tabs ? 91 : 51),
+          w,
+          h: 32,
+        });
+        ui.button(
+          "diagnostics-record",
+          remaining
+            ? "Recording " + Math.ceil(remaining / 1000) + " s"
+            : "Capture 10 s",
+          at(0),
+          () => {
+            copyStatus = "Copy JSON";
+            capture.start();
+            ui.invalidate();
+          },
+          { disabled: remaining > 0, variant: "primary" },
+        );
+        ui.button(
+          "diagnostics-copy",
+          copyStatus,
+          at(1),
+          async () => {
+            if (!json) return;
+            try {
+              await navigator.clipboard.writeText(json);
+              copyStatus = "Copied";
+            } catch {
+              copyStatus = "Copy failed";
+            }
+            if (capture.json() === json) ui.invalidate();
+          },
+          { disabled: !json },
+        );
+        ui.button("diagnostics-save", "Save JSON", at(2), capture.download, {
+          disabled: !json,
+        });
+      }
+      const extra = capture ? 40 : 0;
       const viewport = {
         x: r.x + 16,
-        y: r.y + (controls ? 99 : 59),
+        y: r.y + extra + (tabs ? 99 : 59),
         w: r.w - 48,
-        h: Math.max(24, r.h - (controls ? 121 : 81)),
+        h: Math.max(24, r.h - extra - (tabs ? 121 : 81)),
       };
       const visualLines = [
         "GI: environment, ambient and hemispheric fill.",

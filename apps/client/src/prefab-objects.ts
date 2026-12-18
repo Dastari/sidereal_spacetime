@@ -1,4 +1,8 @@
 import {
+  componentGrade,
+  SIGNATURE_GRADES,
+} from "@sidereal/content/component-grades";
+import {
   readFurnishingOverrides,
   furnishingRestriction,
   FURNISHING_DEFAULT,
@@ -62,6 +66,9 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 export interface PrefabLiveState {
+  weaponRows?: readonly { mountId: string; component: string }[];
+  doorReadings?: ReadonlyMap<string, string>;
+  travel?: readonly { id: string; open: number }[];
   /** own_authored_flight_power_fittings rows of the actor's ship. */
   powerFittings?: readonly { sourceDeviceId: string; powered: boolean }[];
   /** Actuator throttles of the actor's ship by placed object id (`<shipId>:mount-<id>`). */
@@ -155,12 +162,25 @@ export function prefabObjectDetails(
     const edge = doc.edges.find((e) => e.id === object.sourceId);
     const mount = doc.mounts.find((m) => m.id === object.sourceId);
     const type = edge?.type ?? (mount ? "door.airlock" : "door.standard");
-    const sealed = !!mount || type === "door.airlock";
+    const exterior = !!mount;
+    const reading = live.doorReadings?.get(object.sourceId);
+    const travel = live.travel?.find((d) => d.id === object.sourceId)?.open;
+    const state =
+      reading ??
+      (exterior
+        ? "Unknown"
+        : travel === undefined
+          ? "Automatic"
+          : travel >= 1
+            ? "Open"
+            : travel <= 0
+              ? "Closed · Automatic"
+              : "Moving");
     return {
       placementId: selectedId,
       schematic: schematic(object),
       name: DOOR_NAMES[type] ?? "Door",
-      category: sealed ? "Exterior hatch" : "Interior door",
+      category: exterior ? "Exterior hatch" : "Interior door",
       stats: [
         { label: "Opening", value: "1.50 m clear" },
         ...(room(object.room)
@@ -168,13 +188,20 @@ export function prefabObjectDetails(
           : []),
         {
           label: "State",
-          value: sealed ? "Sealed" : "Open passage",
+          value: state,
         },
       ],
       distance,
-      status: sealed
-        ? "Hatch operation is not available on prefab ships yet"
-        : "Walk through",
+      status:
+        state === "Unknown"
+          ? "Awaiting door state"
+          : state === "Blocked"
+            ? "Clear the doorway"
+            : state === "Cycling"
+              ? "Wait for the airlock cycle"
+              : reading || exterior
+                ? "Controlled by ship logic"
+                : "Opens on approach",
       actions: [],
     };
   }
@@ -231,8 +258,12 @@ export function prefabObjectDetails(
         : [],
     };
   }
+  const installed =
+    object.attach === "top" && owner
+      ? live.weaponRows?.find((r) => r.mountId === object.sourceId)?.component
+      : undefined;
   const def = prefabComponentDefinition(
-    object.componentId ?? "",
+    installed ?? object.componentId ?? "",
     catalog.revision,
   );
   const spec = catalog.get(object.componentId ?? "");
@@ -306,8 +337,30 @@ export function prefabObjectDetails(
       { label: "Rate", value: `${def.weapon.shotsPerMinute}/min` },
       { label: "Range", value: `${def.weapon.rangeM} m` },
     );
-  if (def.sensor)
-    stats.push({ label: "Sensor range", value: `${def.sensor.rangeM} m` });
+  const grade = componentGrade(def);
+  const signal = SIGNATURE_GRADES[grade];
+  stats.push(
+    { label: "Signature grade", value: title(grade) },
+    {
+      label: "Thermal / EM",
+      value:
+        Math.round(signal.thermal * 100) +
+        "% / " +
+        Math.round(signal.em * 100) +
+        "%",
+    },
+  );
+  if (def.sensor && def.sensor.rangeM > 0)
+    stats.push(
+      {
+        label: "Scan limit",
+        value: def.sensor.rangeM + " m · " + def.sensor.arcDeg + "°",
+      },
+      {
+        label: "Sensitivity",
+        value: Math.round(signal.sensitivity * 100) + "%",
+      },
+    );
   if (def.access)
     stats.push({
       label: "Opening",

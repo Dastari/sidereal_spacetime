@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabEvaModel } from "@sidereal/sim/eva";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
 import { joinSharedSystem, ensureCanonicalSystem } from "./shared-world";
@@ -531,4 +534,65 @@ it("zone work exhaustion preserves pre-step motions", () => {
   expect(report.reason).toBe("zone-work-budget");
   expect(report.status).toBe("exhausted");
   expect([...f.db.shipWorldMotion.rows.values()]).toEqual(before);
+});
+
+it("permits a straight cruise target only for fresh authorized and aligned pilot intent", () => {
+  const solve = vi.spyOn(systemSpace, "stepSystemSpace");
+  try {
+    for (const [turn, omega, updatedMicros, allowed, factor] of [
+      [0, 0, 100n, true, 3],
+      [0.2, 0, 100n, true, 1],
+      [0, 0.2, 100n, true, 1],
+      [0, 0, -500000n, true, 1],
+      [0, 0, 100n, false, 1],
+    ] as const) {
+      const f = setup();
+      rest(f);
+      pilot(f);
+      f.db.input.characterId.update({
+        ...f.db.input.characterId.find("actor1"),
+        sprint: true,
+        turn,
+        updatedMicros,
+      });
+      f.db.shipWorldMotion.shipId.update({
+        ...f.db.shipWorldMotion.shipId.find("ship1"),
+        omega,
+      });
+      stepSharedWorld(f.physics(), undefined, { canPilot: () => allowed });
+      const control = solve.mock.calls
+        .at(-1)?.[1]
+        ?.find((c) => c.bodyId === "ship1");
+      expect(control?.maxForwardSpeed).toBe(LAB_FLIGHT_SPEED.forward * factor);
+      expect(control?.maxReverseSpeed).toBe(LAB_FLIGHT_SPEED.reverse);
+    }
+  } finally {
+    solve.mockRestore();
+  }
+});
+
+it("integrates the admitted top-down outline in the shared ship contact island", () => {
+  const f = setup();
+  const hull = prefabEvaModel(
+    prefabById("fed.s.wren")!,
+    defaultPrefabComponentCatalog(),
+  );
+  for (const id of ["ship1", "ship2"]) {
+    const row = f.db.shipWorldMotion.shipId.find(id);
+    f.db.shipWorldMotion.shipId.update({
+      ...row,
+      x: 15000,
+      y: id === "ship1" ? 0 : 12.15,
+      vx: 0,
+      vy: id === "ship1" ? 0 : -2,
+      heading: 0,
+      omega: 0,
+    });
+  }
+  const result = stepSharedWorld(f.physics(), undefined, {
+    hullForShip: () => hull,
+  });
+  expect(result.status).toBe("stepped");
+  expect(result.impacts).toBe(1);
+  expect(f.db.shipWorldMotion.shipId.find("ship1").vy).toBeLessThan(0);
 });

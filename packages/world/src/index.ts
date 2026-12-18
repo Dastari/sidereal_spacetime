@@ -1,5 +1,14 @@
 import {
+  explorationAnchor,
+  explorationChunk,
+  explorationCursor,
+  explorationFocus,
+  explorationProjection,
+} from "./exploration-tables";
+import * as exploration from "./exploration";
+import {
   classifyPilotIntentRejection,
+  DAMAGE_UPDATE_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -21,6 +30,16 @@ import {
   shipWipeArchive,
 } from "./ship-operator-tables";
 import { wipePlayerShips } from "./ship-wipe";
+import {
+  defensePlatform,
+  factionStance,
+  factionProjection,
+  scannerContactProjection,
+  scannerPlotProjection,
+} from "./faction-relations-tables";
+import { installSentinel, stepDefensePlatforms } from "./defense-platform";
+import * as diplomacy from "./faction-relations";
+import { issuePrefabShip } from "./ship-issue";
 import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
 import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
@@ -187,6 +206,50 @@ import {
 } from "./ship-mounts-tables";
 import * as shipMounts from "./ship-mounts";
 import {
+  shipMountActivation,
+  shipMountTrace,
+  mountTraceProjection,
+  shipReserve,
+  shipDefense,
+  shipDefenseProjection,
+  shipMountActivationProjection,
+} from "./ship-mount-activation-tables";
+import {
+  shipAmmoSpent,
+  shipAmmoTest,
+  rearmProjection,
+  rearmStationProjection,
+} from "./ship-rearm-tables";
+import * as rearm from "./ship-rearm";
+import {
+  ownShipManifest as readShipManifest,
+  shipManifestProjection,
+} from "./ship-manifest";
+import {
+  shipMissileLock,
+  shipWeaponCycle,
+  shipWeaponCharge,
+  shipBarrelProjection,
+  missileLockProjection,
+  shipWeaponProjection,
+} from "./ship-fire-control-tables";
+import {
+  shipMissileFlight,
+  shipOrdnanceImpact,
+  missileFlightProjection,
+  ordnanceImpactProjection,
+} from "./ordnance-tables";
+import * as missiles from "./missile-flight";
+import {
+  shieldSector,
+  shieldImpact,
+  shipDisruption,
+  ownShipShieldsProjection,
+  visibleShieldImpactsProjection,
+} from "./shield-tables";
+import * as shields from "./ship-shields";
+import * as shipMountActivations from "./ship-mount-activation";
+import {
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceRouteReceipt,
@@ -269,6 +332,7 @@ import {
 import * as shipSystems from "./ship-systems";
 import * as shipPower from "./ship-power";
 import {
+  shipPropellant,
   shipPowerDevice,
   shipPowerInstallation,
   shipPowerClock,
@@ -522,6 +586,10 @@ const db = schema({
   shipWorldMotion,
   systemBody,
   bodyWorldMotion,
+  explorationAnchor,
+  explorationChunk,
+  explorationCursor,
+  explorationFocus,
   worldAdmission,
   worldJoinReceipt,
   legacyBodyAlias,
@@ -566,12 +634,29 @@ const db = schema({
   shipVoxelRepairReceipt,
   shipMountSlot,
   shipMountReceipt,
+  shipMissileFlight,
+  shipOrdnanceImpact,
+  shieldSector,
+  shieldImpact,
+  shipDisruption,
+  shipMountActivation,
+  shipMountTrace,
+  shipAmmoSpent,
+  shipAmmoTest,
+  shipMissileLock,
+  shipWeaponCycle,
+  shipWeaponCharge,
+  shipReserve,
+  defensePlatform,
+  factionStance,
+  shipDefense,
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceRouteReceipt,
   shipSystemsState,
   shipSystemsDirty,
   shipSystemsClock,
+  shipPropellant,
   shipPowerDevice,
   shipPowerInstallation,
   shipPowerClock,
@@ -936,7 +1021,9 @@ export const setIntent = db.reducer(
       throw new SenderError(
         reason === "stale-power"
           ? STALE_SHIP_POWER_ERROR
-          : OCCUPY_CONTROL_STATION_ERROR,
+          : reason === "damage-update"
+            ? DAMAGE_UPDATE_ERROR
+            : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -945,12 +1032,18 @@ export const setIntent = db.reducer(
     ctx.db.input.characterId.update({
       ...command,
       ...args,
+      // A seated pilot's speed modifier requests straight cruise. Never carry it
+      // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
-        !controlled &&
         !onStair &&
         !evaBody &&
-        (args.dx !== 0 || args.dy !== 0),
+        (controlled
+          ? args.throttle > 0 &&
+            args.turn === 0 &&
+            args.dx === 0 &&
+            args.dy === 0
+          : args.dx !== 0 || args.dy !== 0),
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
@@ -1086,6 +1179,7 @@ export const stepWorld = db.reducer(
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     stepSharedWorld(ctx, undefined, {
+      hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       compileDirty: () => {
         let count = 0;
         for (const ship of ctx.db.shipWorldMotion.by_system.filter(
@@ -1144,6 +1238,10 @@ export const stepWorld = db.reducer(
     evaDocking.stepDockedShips(ctx);
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
+    shipMountActivations.stepShipDefense(ctx);
+    stepDefensePlatforms(ctx);
+    shipMountActivations.stepMissileLocks(ctx);
+    missiles.stepMissileFlights(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
     // shared admission/compiled definition may never invoke fixture flight.
@@ -1159,9 +1257,15 @@ export const stepWorld = db.reducer(
     for (const actor of ctx.db.character.iter()) {
       const seat = ctx.db.station.shipId.find(actor.shipId);
       const command = ctx.db.input.characterId.find(actor.id);
+      const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
+      if (
+        admitted &&
+        !combatDamage.isDead(ctx, actor.id) &&
+        !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+      )
+        exploration.stepExploration(ctx, actor);
       const active =
-        actor.connected &&
-        auth.canConsume(ctx, actor.owner) &&
+        admitted &&
         inputControl.consumeInputControl(ctx, actor.id) &&
         seat?.occupantId !== actor.id &&
         !ctx.db.couchSeat.characterId.find(actor.id) &&
@@ -1514,6 +1618,15 @@ export const evaToggleMaglock = db.reducer((ctx) => {
   auth.requireGame(ctx);
   eva.toggleMaglock(ctx);
 });
+export const operatorRecoverStrandedEva = db.reducer(
+  {
+    characterId: t.string(),
+    expectedShipId: t.string(),
+    expectedVisitId: t.string(),
+    expectedAdmissionRevision: t.u64(),
+  },
+  eva.operatorRecoverStrandedEva,
+);
 export const evaEmergencyReturn = db.reducer((ctx) => {
   auth.requireGame(ctx);
   eva.emergencyReturn(ctx);
@@ -1676,6 +1789,193 @@ export const repairShipVoxel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+);
+export const visibleShipMountActivations = db.view(
+  { name: "visible_ship_mount_activations", public: true },
+  t.array(shipMountActivationProjection),
+  auth.gameView(shipMountActivations.visibleShipMountActivations),
+);
+export const visibleShipMountTraces = db.view(
+  { name: "visible_ship_mount_traces", public: true },
+  t.array(mountTraceProjection),
+  auth.gameView(shipMountActivations.visibleShipMountTraces),
+);
+export const visibleShipBarrels = db.view(
+  { name: "visible_ship_barrels", public: true },
+  t.array(shipBarrelProjection),
+  auth.gameView(shipMountActivations.visibleShipBarrels),
+);
+export const visibleMissiles = db.view(
+  { name: "visible_missiles", public: true },
+  t.array(missileFlightProjection),
+  auth.gameView(missiles.visibleMissiles),
+);
+export const visibleOrdnanceImpacts = db.view(
+  { name: "visible_ordnance_impacts", public: true },
+  t.array(ordnanceImpactProjection),
+  auth.gameView(missiles.visibleOrdnanceImpacts),
+);
+export const visibleShieldImpacts = db.view(
+  { name: "visible_shield_impacts", public: true },
+  t.array(visibleShieldImpactsProjection),
+  auth.gameView(shields.visibleShieldImpacts),
+);
+export const ownScannerPlot = db.view(
+  { name: "own_scanner_plot", public: true },
+  t.array(scannerPlotProjection),
+  auth.gameView(shipMountActivations.ownScannerPlot),
+);
+export const ownScannerContacts = db.view(
+  { name: "own_scanner_contacts", public: true },
+  t.array(scannerContactProjection),
+  auth.gameView(shipMountActivations.ownScannerContacts),
+);
+export const ownFactions = db.view(
+  { name: "own_factions", public: true },
+  t.array(factionProjection),
+  auth.gameView(diplomacy.ownFactions),
+);
+export const setFactionStanding = db.reducer(
+  { factionId: t.string(), standing: t.i16() },
+  auth.gameAction(diplomacy.setDisposition),
+);
+export const setFactionWar = db.reducer(
+  { factionId: t.string(), atWar: t.bool() },
+  auth.gameAction(diplomacy.setDisposition),
+);
+export const operatorSetFactionPolicy = db.reducer(
+  {
+    factionId: t.string(),
+    targetId: t.string(),
+    standing: t.i16(),
+    atWar: t.bool(),
+  },
+  diplomacy.setFactionPolicy,
+);
+export const ownShipShields = db.view(
+  { name: "own_ship_shields", public: true },
+  t.array(ownShipShieldsProjection),
+  auth.gameView(shields.ownShipShields),
+);
+export const ownShipPropellant = db.view(
+  { name: "own_ship_propellant", public: true },
+  t.array(shipPower.propellantProjection),
+  auth.gameView(shipPower.ownShipPropellant),
+);
+export const ownMissileLock = db.view(
+  { name: "own_missile_lock", public: true },
+  t.array(missileLockProjection),
+  auth.gameView(shipMountActivations.ownMissileLock),
+);
+export const ownShipWeapons = db.view(
+  { name: "own_ship_weapons", public: true },
+  t.array(shipWeaponProjection),
+  auth.gameView(shipMountActivations.ownShipWeapons),
+);
+export const ownShipDefense = db.view(
+  { name: "own_ship_defense", public: true },
+  t.array(shipDefenseProjection),
+  auth.gameView(shipMountActivations.ownShipDefense),
+);
+export const ownShipManifest = db.view(
+  { name: "own_ship_manifest", public: true },
+  t.array(shipManifestProjection),
+  auth.gameView(readShipManifest),
+);
+export const ownShipRearm = db.view(
+  { name: "own_ship_rearm", public: true },
+  t.array(rearmProjection),
+  auth.gameView(rearm.ownShipRearm),
+);
+export const ownRearmStation = db.view(
+  { name: "own_rearm_station", public: true },
+  t.array(rearmStationProjection),
+  auth.gameView(rearm.ownRearmStation),
+);
+export const rearmShip = db.reducer(
+  {
+    shipId: t.string(),
+    bank: t.string(),
+    source: t.string(),
+    stationId: t.string(),
+    expectedPrice: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(rearm.rearmShip), true),
+);
+export const setShipAmmoTest = db.reducer(
+  {
+    shipId: t.string(),
+    enabled: t.bool(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(rearm.setShipAmmoTest), true),
+);
+export const operatorSetShipAmmoTestAccess = db.reducer(
+  {
+    characterId: t.string(),
+    shipId: t.string(),
+    allowed: t.bool(),
+    operationId: t.string(),
+  },
+  rearm.setShipAmmoTestAccess,
+);
+export const setShipDefense = db.reducer(
+  { shipId: t.string(), enabled: t.bool() },
+  auth.gameAction(alive(shipMountActivations.setShipDefense), true),
+);
+export const activateShipMount = db.reducer(
+  { shipId: t.string(), mountId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipMountActivations.activateShipMount), true),
+);
+export const setShipFireMode = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    operationId: t.string(),
+    mode: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.setShipFireMode), true),
+);
+export const setMissileLock = db.reducer(
+  {
+    shipId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.setMissileLock), true),
+);
+export const launchShipMissile = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    payload: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.launchShipMissile), true),
+);
+export const fireLockedMissile = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    targetShipId: t.string(),
+    variant: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.fireLockedMissile), true),
+);
+export const fireShipMountAt = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.fireShipMountAt), true),
 );
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },
@@ -2042,6 +2342,15 @@ export const joinSharedSystem = db.reducer(
   },
   auth.gameAction(sharedWorld.joinSharedSystem),
 );
+export const ownExplorationChunks = db.view(
+  { name: "own_exploration_chunks", public: true },
+  t.array(explorationProjection),
+  auth.gameView(exploration.ownExplorationChunks),
+);
+export const setExplorationFocus = db.reducer(
+  { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },
+  auth.gameAction(exploration.setExplorationFocus),
+);
 export const ownWorldAdmission = db.view(
   { name: "own_world_admission", public: true },
   t.array(sharedViews.ownWorldAdmissionProjection),
@@ -2063,9 +2372,15 @@ export const visibleShipDescriptions = db.view(
   t.array(sharedViews.visibleShipDescriptionProjection),
   // Exterior only: a trusted prefab hull is named by its blueprint pin, never by instance data.
   auth.gameView((ctx) =>
-    sharedViews.visibleShipDescriptions(ctx, (shipId) =>
-      sharedViews.publishedShipExterior(ctx.db, shipId),
-    ),
+    sharedViews.visibleShipDescriptions(ctx, (shipId) => {
+      const platform = ctx.db.defensePlatform.shipId.find(shipId);
+      return platform
+        ? {
+            publishedExteriorAssetId: "prefab:fed.s.sentinel",
+            appearanceRevision: platform.revision,
+          }
+        : sharedViews.publishedShipExterior(ctx.db, shipId);
+    }),
   ),
 );
 export const visibleBodyMotion = db.view(
@@ -2125,6 +2440,15 @@ export const equipScopedCargoItem = db.reducer(
     expectedCharacterRevision: t.u64(),
   },
   auth.gameAction(alive(scopedCargo.equipScopedCargoItem), true),
+);
+export const exchangeSuitLocker = db.reducer(
+  {
+    operationId: t.string(),
+    sourceContainerId: t.string(),
+    expectedSourceRevision: t.u64(),
+    expectedCharacterRevision: t.u64(),
+  },
+  auth.gameAction(alive(scopedCargo.exchangeSuitLocker), true),
 );
 export const setShipInventoryGrant = db.reducer(
   {
@@ -2327,6 +2651,10 @@ const withComponentSnapshots =
   };
 /** Operator-only ship maintenance (deployment identity). See
  * the wiki page Operations/Ship Wipe Runbook. Never invoked automatically. */
+export const operatorInstallSentinel = db.reducer(
+  { operationId: t.string(), x: t.f64(), y: t.f64() },
+  withComponentSnapshots(installSentinel),
+);
 export const operatorSetStarterPrefab = db.reducer(
   {
     operationId: t.string(),
@@ -2357,6 +2685,18 @@ export const operatorAssignPrefabShip = db.reducer(
     allowLegacy: t.bool(),
   },
   withComponentSnapshots(assignPrefabShip),
+);
+export const operatorIssuePrefabShip = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    expectedShipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    prefabId: t.string(),
+    expectedCatalogRevision: t.string(),
+    expectedBlueprintSha256: t.string(),
+  },
+  withComponentSnapshots(issuePrefabShip),
 );
 export const operatorInstallFactionFleet = db.reducer(
   {

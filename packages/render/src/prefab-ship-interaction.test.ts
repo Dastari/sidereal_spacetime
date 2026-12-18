@@ -1,3 +1,4 @@
+import { prefabDoorSpecs } from "./prefab-ship/doors";
 import { afterEach, describe, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -152,7 +153,7 @@ describe("prefab ship interaction presentation", () => {
     );
   });
 
-  it("hovers exactly one object and clears it when the pointer leaves the canvas", () => {
+  it("keeps the interact cursor without allocating hover outlines", () => {
     const { scene, ship, screen } = fixture();
     const listeners = new Map<string, (event: PointerEvent) => void>();
     const rect = { left: 0, top: 0, width: 800, height: 600 };
@@ -180,7 +181,7 @@ describe("prefab ship interaction presentation", () => {
     expect(canvas.dataset.prefabObject).toBe(
       PREFAB_OBJECT_PREFIX + "mount:reactor",
     );
-    expect(hoverMeshes()).toHaveLength(1);
+    expect(hoverMeshes()).toHaveLength(0);
     listeners.get("pointerleave")!({} as PointerEvent);
     expect(canvas.dataset.prefabObject).toBe("");
     expect(hoverMeshes()).toHaveLength(0);
@@ -205,4 +206,19 @@ describe("prefab ship interaction presentation", () => {
     scene.render();
     expect(flash.meshes().length).toBe(0);
   });
+});
+it("clips a pointing cue on the sliding leaf until the central passage is clear", () => {
+  const { ship } = fixture();
+  const door = prefabDoorSpecs(binding.doc, catalog).find((d) => !d.exterior)!;
+  const [x, y] = door.center,
+    [nx, ny] = door.normal;
+  const world = ship.computeWorldMatrix(true);
+  const origin = Vector3.TransformCoordinates(
+    new Vector3(x + 0.45 * nx, 1.2, -y - 0.45 * ny),
+    world,
+  );
+  const dir = Vector3.TransformNormal(new Vector3(-nx, 0, ny), world);
+  const clip = createPrefabBeamClip(ship, binding);
+  expect(clip(origin, dir, 0.7, [{ id: door.id, open: 0 }])).toBeCloseTo(0.415);
+  expect(clip(origin, dir, 0.7, [{ id: door.id, open: 1 }])).toBeUndefined();
 });

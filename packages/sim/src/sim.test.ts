@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { walk, assertRevision, inventoryFits } from "./index";
-import { CABIN_COLLIDERS } from "../../content/src/interior";
+import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 test("walk stays in prototype cabin", () => {
   expect(walk(4, 8, 1, 1)).toEqual({ x: 4, y: 8 });
 });
@@ -34,9 +34,9 @@ test("sprint selects bounded fixed-step speed and normalizes diagonals", () => {
   const ordinary = walk(0, 0, 1, 0);
   const sprint = walk(0, 0, 1, 0, [], true);
   const diagonal = walk(0, 0, 1, 1, [], true);
-  expect(ordinary.x).toBeCloseTo(2.5 / 60);
-  expect(sprint.x).toBeCloseTo(4.5 / 60);
-  expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(4.5 / 60);
+  expect(ordinary.x).toBeCloseTo(3.2 / 60);
+  expect(sprint.x).toBeCloseTo(5.6 / 60);
+  expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(5.6 / 60);
   expect(walk(0, 0, 0, 0, [], true)).toEqual({ x: 0, y: 0 });
   expect(() => walk(0, 0, 1, 0, [], 100 as unknown as boolean)).toThrow();
 });

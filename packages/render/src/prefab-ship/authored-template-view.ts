@@ -1,5 +1,11 @@
+import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
+import { structuralDetail } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
-import { applyOrbitalPortals } from "./orbital-portals";
+import {
+  applyOrbitalPortals,
+  orbitalPortalPiece,
+  portalCrown,
+} from "./orbital-portals";
 import { orbitalPrints } from "./orbital-print";
 import { attachPrints } from "./orbital-print-art";
 import { orbitalBatchRegions } from "./orbital-batch";
@@ -47,16 +53,17 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { componentMatrix } from "./frames";
+import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { headroom, wallAllowance } from "./orbital-fit";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
-import { applyOrbitalBelt } from "./orbital-belt";
+import { applyOrbitalBelt, lineCabins } from "./orbital-belt";
 import { applyOrbitalRoof } from "./orbital-roof";
 import { applyOrbitalShoulders } from "./orbital-shoulder";
 import { applyOrbitalBow, bridgeRake, rakeBridgeGeometry } from "./orbital-bow";
 import { installedFurnishings } from "./installed-furnishings";
 import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
+import { tintCabinBounce } from "./orbital-bounce";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
@@ -71,27 +78,59 @@ export async function buildAuthoredTemplateView(
   options: {
     catalog: PrefabComponentCatalog;
     exteriorOnly?: boolean;
+    nativeAccess?: boolean;
     theme: ShipThemeId;
     standinComponents?: boolean;
+    playback?: import("../orbital-motion").Playback;
     localTemplate?: import("./ship-view").LocalTemplate;
     installations?: import("./ship-view").DeckInstallations;
   },
 ) {
-  const plan = compileAuthoredTemplatePlan(doc, { catalog: options.catalog });
+  const plan = compileAuthoredTemplatePlan(doc, {
+    catalog: options.catalog,
+    nativeAccess: options.nativeAccess,
+  });
   const review = options.localTemplate;
   const decor = resolveOrbitalDecor(doc, review);
+  const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  // Assign the same panel layout before fetching art for either the local
+  // model or the public exterior. Distant hulls bake from this exterior.
+  if (!review && !options.standinComponents)
+    applyOrbitalRoof(doc, plan, fleetRoof, false, dressed.decals);
+  const equipment =
+    review ??
+    (options.standinComponents
+      ? undefined
+      : await fleetComponents(
+          dressed,
+          options.exteriorOnly,
+          doc.edges.some((e) => e.type === "canopy"),
+          doc.authoredGameplay
+            ? undefined
+            : new Set(
+                plan.interiors[0]?.doors
+                  .filter((d) => !d.exterior)
+                  .map((d) => orbitalPortalPiece(d.type)),
+              ),
+          new Set(
+            plan.instances.filter((r) => r.role === "roof").map((r) => r.piece),
+          ),
+        ));
   const rake =
-    review && !review.above && !review.covered
-      ? bridgeRake(doc, !review.level)
+    equipment &&
+    !review?.above &&
+    !review?.covered &&
+    (review || doc.decks.length === 1)
+      ? bridgeRake(doc, !level)
       : undefined;
+  if (equipment) applyOrbitalBow(doc, plan, equipment.pieces);
+  if (equipment && !review?.services && !doc.authoredGameplay)
+    applyOrbitalPortals(plan, dressed, equipment.pieces);
   if (review) {
-    if (!review.services && !doc.authoredGameplay)
-      applyOrbitalPortals(plan, dressed, review.pieces);
-    applyOrbitalBow(doc, plan, review.pieces);
     applyOrbitalBelt(doc, plan, review.pieces, review.level);
-    applyOrbitalRoof(doc, plan, review.pieces, review.covered);
+    applyOrbitalRoof(doc, plan, review.pieces, review.covered, dressed.decals);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
-  }
+  } else if (!options.exteriorOnly) lineCabins(plan);
   const { kit, props, lighting } = await templateAssets();
   const propMap = new Map(
     props.pieces.map((p) => [
@@ -117,8 +156,8 @@ export async function buildAuthoredTemplateView(
         dressed,
         propMap,
         options.catalog,
-        review?.services ? undefined : review?.pieces,
-        options.exteriorOnly,
+        equipment?.pieces,
+        options.exteriorOnly || review?.services,
       );
   let replacedReactorObjects = false;
   const objectRows =
@@ -132,39 +171,13 @@ export async function buildAuthoredTemplateView(
           ),
         ];
   if (
-    review &&
-    !review.services &&
+    equipment &&
+    !review?.services &&
     !options.exteriorOnly &&
     !options.standinComponents
   ) {
-    for (const c of dressed.components) {
-      if (
-        !c.component.startsWith("reactor.") ||
-        !review.pieces.has(c.component)
-      )
-        continue;
-      const p = c.placement;
-      if (p.mount.attach !== "interior") continue;
-      // Align the drum with the longitudinal axis of the machinery bay.
-      const m = componentMatrix(
-        p.anchor,
-        p.anchorZ * TEXEL,
-        (p.quarterTurns + 1) % 4,
-      );
-      objectRows.push({
-        piece: c.component,
-        object: "core:" + c.mount,
-        role: "equipment",
-        view: "deck",
-        region: "core:" + c.mount,
-        matrix: Array.from({ length: 4 }, (_, r) =>
-          Array.from({ length: 4 }, (_, k) => m[k * 4 + r]),
-        ),
-      });
-      propulsion.replacedMounts.add(p.mount.id);
-    }
     // Furnished rooms can also request a decorative machine without a functional mount.
-    if (review.pieces.has("reactor.lg")) {
+    if (equipment.pieces.has("reactor.lg")) {
       replacedReactorObjects = true;
       for (const [index, o] of dressed.objects.entries()) {
         if (o.designId !== "shipyard.equipment.reactor") continue;
@@ -187,7 +200,6 @@ export async function buildAuthoredTemplateView(
       }
     }
   }
-  const level = options.installations?.deckIndex ?? review?.level ?? 0;
   const fittings = options.installations?.furnishings;
   let occupied = dressed;
   if (
@@ -303,11 +315,12 @@ export async function buildAuthoredTemplateView(
   // placement plan. importAuthoredSource checks the bytes against the replacement pin.
   const local = new Map<string, Uint8Array>();
   for (const { id } of propulsion.pieces) {
-    const replacement = review?.pieces.get(id);
+    const replacement = equipment?.pieces.get(id);
     if (replacement) local.set(id, replacement.bytes);
   }
+  const replacements = review?.pieces ?? (await fleetFixtures(objectRows));
   for (const piece of [...kit.pieces, ...propMap.values()]) {
-    const replacement = options.localTemplate?.pieces.get(piece.id);
+    const replacement = replacements.get(piece.id);
     if (!replacement) continue;
     source.set(piece.id, {
       ...piece,
@@ -317,8 +330,8 @@ export async function buildAuthoredTemplateView(
     });
     local.set(piece.id, replacement.bytes);
   }
-  if (review)
-    for (const [id, p] of review.pieces) {
+  if (equipment)
+    for (const [id, p] of equipment.pieces) {
       if (!/^(bow|upper|marking|access|utility|belt|dorsal|reactor)\./.test(id))
         continue;
       const bounds: [number, number, number][] = id.startsWith("reactor.")
@@ -368,9 +381,7 @@ export async function buildAuthoredTemplateView(
       });
       local.set(id, p.bytes);
     }
-  const finish = options.localTemplate
-    ? orbitalSurface(scene, options.localTemplate.maps)
-    : undefined;
+  const finish = equipment ? orbitalSurface(scene, equipment.maps) : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
   const banks: {
@@ -436,21 +447,25 @@ export async function buildAuthoredTemplateView(
             // stay intact; blended surfaces keep the loader's depth sorting.
             batchRegions: options.exteriorOnly
               ? undefined
-              : review
-                ? orbitalBatchRegions(
-                    instances,
-                    local,
-                    (id) =>
-                      !!lighting.get(source.get(id)!.sha256)?.sockets.length,
-                  )
-                : new Map(
-                    instances.map((r) => [r.object, `${r.role}:${r.region}`]),
-                  ),
+              : orbitalBatchRegions(
+                  instances,
+                  local,
+                  (id) =>
+                    !!lighting.get(source.get(id)!.sha256)?.sockets.length,
+                ),
             assetLighting: lighting,
             themed: true,
+            paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
+              if (!review && !local.has(row.piece))
+                geometry = structuralDetail(
+                  scene,
+                  row.piece,
+                  materialName,
+                  geometry,
+                );
               if (geometry.uvs && local.has(row.piece)) {
                 geometry = {
                   ...geometry,
@@ -460,7 +475,17 @@ export async function buildAuthoredTemplateView(
                     geometry.uvs,
                     geometry.positions,
                     row.matrix,
+                    geometry.normals,
                   ),
+                };
+              }
+              if (
+                row.object.startsWith("portal:") &&
+                materialName === "secondary"
+              ) {
+                geometry = {
+                  ...geometry,
+                  positions: portalCrown(geometry.positions),
                 };
               }
               const modifier = byObject.get(row.object);
@@ -494,7 +519,21 @@ export async function buildAuthoredTemplateView(
             },
           },
         );
+        // Preserve the deck-only placement classification after material batching.
+        // A cutaway removes the roof from the camera, not from the lighting model.
+        const cabinObjects = new Set(
+          instances
+            .filter((r) => r.view === "deck" && r.role !== "roof")
+            .map((r) => r.object),
+        );
         for (const mesh of loaded.meshes) {
+          if (
+            tag === "deck" &&
+            mesh.metadata.authoredStudy.placementRanges.some(
+              (r: { object: string }) => cabinObjects.has(r.object),
+            )
+          )
+            mesh.metadata.sheltered = true;
           mesh.parent = parent;
           if (
             finish &&
@@ -669,8 +708,8 @@ export async function buildAuthoredTemplateView(
             tag,
             review.playback,
           );
-        const controls = review?.playback ?? playback();
-        const motion = review && machineryMotion(loaded.meshes, controls);
+        const controls = review?.playback ?? options.playback ?? playback();
+        const motion = equipment && machineryMotion(loaded.meshes, controls);
         const observer =
           (motion || prints?.motion) &&
           scene.onBeforeRenderObservable.add(() => {
@@ -697,14 +736,20 @@ export async function buildAuthoredTemplateView(
         throw error;
       }
     }
-    let footings: ReturnType<typeof bakeOrbitalDeckLighting> = [];
-    let bakedTheme: ShipThemeId | undefined;
-    const applyTheme = (theme: ShipThemeId) => {
-      if (review && !review.services && theme !== bakedTheme) {
-        const deck = banks.find((b) => b.tag === "deck");
-        if (deck) footings = bakeOrbitalDeckLighting(deck.loaded.meshes, theme);
-        bakedTheme = theme;
-      }
+    const deck = banks.find((b) => b.tag === "deck");
+    const footings =
+      !review?.services && deck
+        ? bakeOrbitalDeckLighting(deck.loaded.meshes, options.theme, {
+            plan,
+            origin,
+            controls: review?.playback ?? options.playback ?? playback(),
+          })
+        : [];
+    const applyTheme = (theme: ShipThemeId, initial = false) => {
+      const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
+      const gunmetal = primary.colour.map(
+        (v, i) => v * 0.25 + secondary.colour[i] * 0.75,
+      );
       for (const b of banks) b.prints?.paint(theme);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
@@ -718,6 +763,8 @@ export async function buildAuthoredTemplateView(
             material.emissiveColor.set(0.01, 0.06, 0.18);
             material.albedoColor.set(0.018, 0.088, 0.23);
           }
+          if (b === deck)
+            tintCabinBounce(material, emit_b.colour, emit_a.colour);
           if (review) {
             const dye = berthDye(
               material.name,
@@ -739,9 +786,25 @@ export async function buildAuthoredTemplateView(
               material.metallic = 0;
             }
           }
+          // Riftjack trim on large shell panels is burnished gunmetal.
+          // Keep bright hazard yellow concentrated on machinery and mounts.
+          const raiderPanel =
+            theme === "riftjack" &&
+            mesh.metadata.authoredStudy.placementRanges.every(
+              (r: { piece: string }) => r.piece.startsWith("dorsal."),
+            );
+          if (
+            tintShipPaint(mesh, (name) => {
+              if (raiderPanel && name === "trim") return gunmetal;
+              const slot = authoredThemeSlot(name, kit.palette);
+              return slot ? SHIP_THEMES[theme].slots[slot].colour : undefined;
+            })
+          )
+            continue;
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {
-            const paint = review?.paintMapping?.get(material.name) ?? slot;
+            const paint =
+              review?.paintMapping?.get(material.name.split("~")[0]) ?? slot;
             if (paint === "original") continue;
             material.albedoColor = Color3.FromArray(
               review?.colours[theme]?.[paint] ??
@@ -749,7 +812,8 @@ export async function buildAuthoredTemplateView(
             );
           }
           if (slot === "emit_a" || slot === "emit_b") {
-            if (finish && !material.name.includes("@low"))
+            // Once bound, shipSystems owns intensity through damage and outages.
+            if (initial && finish && !material.name.includes("@low"))
               material.emissiveIntensity = slot === "emit_a" ? 4.5 : 5.5;
             material.emissiveColor = Color3.FromArray(
               SHIP_THEMES[theme].slots[slot].colour,
@@ -757,7 +821,7 @@ export async function buildAuthoredTemplateView(
           }
         }
     };
-    applyTheme(options.theme);
+    applyTheme(options.theme, true);
     return {
       plan,
       footings,
@@ -774,7 +838,8 @@ export async function buildAuthoredTemplateView(
                   row.object.slice("mount:".length),
                 ),
             ).length),
-      revision: local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
+      revision:
+        review && local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
       dispose,
       setTheme: applyTheme,

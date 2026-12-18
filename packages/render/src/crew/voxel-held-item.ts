@@ -1,3 +1,4 @@
+import { handheldPalette } from "../equipment/handheld-style";
 import { studyCrewPalette } from "./crew-study-materials";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -41,7 +42,7 @@ export function studyItemPalette(
   appearance: VoxelCrew["appearance"],
   item: CrewItemDefinition,
 ) {
-  const palette = sourceItem(item)?.palette;
+  const palette = handheldPalette(item, sourceItem(item)?.palette);
   return studyCrewPalette(
     appearance,
     item.id === "data-pad"
@@ -59,9 +60,6 @@ const sourceItem = (item: CrewItemDefinition) =>
   CREW_STUDY.items[
     `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
   ];
-
-/** Clip frame rate of the baked armed actions (crew-items-r001-armed.json). */
-const ARMED_FPS = CREW_ITEM_CATALOG.animationFps;
 
 /** Ready/aim/fire grips follow the item; authored reload/draw/holster and seated poses release it. */
 export function crewUsesSupportGrip(clips: readonly string[]) {
@@ -123,8 +121,11 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   if (!h || !(joint instanceof TransformNode) || !socket || !bone) return;
   const rest = bone.getAbsoluteInverseBindMatrix().clone().invert();
   const inverse = rest.clone().invert();
-  const z = Vector3.FromArray(h.itemForward).normalize().scale(-1);
-  const up = Vector3.FromArray(h.itemUp);
+  // The socket catalogue stores Blender rest vectors (+Z up), but inverse
+  // binds are glTF (+Y up). Apply the conversion before entering bone space.
+  const gltf = ([x, y, z]: number[]) => new Vector3(x, z, -y);
+  const z = gltf(h.itemForward).normalize().scale(-1);
+  const up = gltf(h.itemUp);
   const y = up.subtract(z.scale(Vector3.Dot(up, z))).normalize();
   const x = Vector3.Cross(y, z).normalize();
   const frame = Matrix.FromValues(
@@ -150,7 +151,7 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   return {
     parent: joint,
     position: socket.position.add(
-      Vector3.TransformNormal(Vector3.FromArray(h.offsetM), inverse),
+      Vector3.TransformNormal(gltf(h.offsetM), inverse),
     ),
     rotation: Quaternion.Inverse(restRotation).multiply(
       Quaternion.FromRotationMatrix(frame),
@@ -158,37 +159,30 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   };
 }
 
-type Phase = "drawing" | "held" | "holstering" | "stowed";
+/** Fit the larger study models to the stylised short arms and wide head.
+ * Keep the display and stowed versions at their original authored size. */
+export function fitStudyHeldProp(root: TransformNode, cls: string | null) {
+  if (cls && /^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
+    root.scaling.setAll(0.68);
+}
+
+type Phase = "held" | "stowed";
 interface Held {
   item: CrewItemDefinition;
   visual: HeldItemVisual;
   cls: string | null;
   phase: Phase;
-  /** Clock (ms) the current draw/holster clip started. */
-  startedMs: number;
-  grabS: number;
-  endS: number;
   lod: "lod0" | "lod1";
 }
 
-/**
- * The item in a voxel crew's right hand, with draw and holster transitions (presentation only; the
- * held item is whatever the server's equipped inventory says). Changing the item holsters the old
- * one (armed `holster` clip: the hand returns it to its holster socket at the grab frame), then
- * draws the new one (armed `draw` clip: it rides the holster until the hand takes it). Items with no
- * armed class (thrown, carried) and reduced motion swap at once.
- */
+/** Presentation only. The selected item moves directly between the two
+ * attachment points. Only loading a different model is asynchronous. */
 export function createVoxelHeldItem(
   scene: Scene,
   crew: VoxelCrew,
   options: {
     /** Item meshes were added or removed (lighting, glow occlusion). */
     onChange?: () => void;
-    reducedMotion?: () => boolean;
-    /** Skip draw/holster clips (e.g. the first load of a scene). */
-    instant?: () => boolean;
-    /** Wall clock in ms (tests); the clips play in wall-clock time. */
-    now?: () => number;
     distance?: () => number;
     loadVisual?: typeof createVoxelItemVisual;
     /** Unarmed/seated presentation: weapons ride their authored holster, tools remain carried. */
@@ -226,8 +220,6 @@ export function createVoxelHeldItem(
     paintedAppearance = crew.appearance;
     held.visual.setPalette(studyItemPalette(crew.appearance, held.item));
   };
-  const reduced = () => !!options.reducedMotion?.();
-  const now = options.now ?? (() => performance.now());
   const hand = () =>
     crew.study ? crew.joints.get("prop.R")! : crew.socketNodes["socket.hand.R"];
   const toHand = (visual: HeldItemVisual) => {
@@ -239,86 +231,28 @@ export function createVoxelHeldItem(
       : crewItemHandSocketRotation();
     visual.root.position.setAll(0);
   };
-  const toHolster = (h: Held) => {
-    // Rig-v2 draw/holster clips animate prop.R to the exact holster frame themselves.
-    if (crew.study) {
-      toHand(h.visual);
-      return;
-    }
-    const holster = h.item.holster;
-    const socket = holster && crew.socketNodes[holster.socket as never];
-    if (!holster || !socket) return;
-    const { rotation, position } = holsterTransform(holster);
-    h.visual.root.parent = socket as TransformNode;
-    h.visual.root.rotationQuaternion = rotation;
-    h.visual.root.position.copyFrom(position);
-  };
-  const toStowed = (h: Held) => {
+  const attach = (h: Held) => {
     const name = sourceItem(h.item)?.holster;
-    const transform = name && holsters?.get(name);
-    if (!transform) return toHolster(h);
-    h.visual.root.parent = transform.parent;
-    h.visual.root.position.copyFrom(transform.position);
-    h.visual.root.rotationQuaternion = transform.rotation.clone();
-  };
-  const clip = (h: Held, name: "draw" | "holster") => {
-    if (crew.study && h.cls) {
-      const animation = `${h.cls}.${name}`;
-      const info = CREW_STUDY.clips[animation];
-      return info ? { ...info, animation } : null;
+    const rest = stowed && name && holsters?.get(name);
+    if (rest) {
+      h.visual.root.scaling.setAll(1);
+      h.phase = "stowed";
+      h.visual.root.parent = rest.parent;
+      h.visual.root.position.copyFrom(rest.position);
+      h.visual.root.rotationQuaternion = rest.rotation.clone();
+      crew.setArmedClass(null);
+    } else {
+      h.phase = "held";
+      toHand(h.visual);
+      if (crew.study) fitStudyHeldProp(h.visual.root, h.cls);
+      crew.setArmedClass(h.cls);
     }
-    return h.cls ? crewArmedClipInfo(h.item, name) : null;
-  };
-
-  const finishHolster = () => {
-    if (!held) return;
-    crew.setSupportTarget(null);
-    if (crew.study && wanted === held.item.id) {
-      if (stowed) {
-        held.phase = "stowed";
-        toStowed(held);
-        crew.setArmedClass(null);
-      } else startDraw(held);
-      options.onChange?.();
-      return;
-    }
-    lodGeneration++;
-    held.visual.dispose();
-    held = undefined;
-    crew.setArmedClass(null);
+    updateSupport();
     options.onChange?.();
-    void load();
   };
-  const startHolster = () => {
-    if (!held || held.phase === "holstering") return;
-    const info = clip(held, "holster");
-    if (!info || reduced() || options.instant?.()) return finishHolster();
-    held.phase = "holstering";
-    crew.setSupportTarget(null);
-    held.startedMs = now();
-    const fps = crew.study ? CREW_STUDY.clips[info.animation].fps : ARMED_FPS;
-    held.grabS = (info.grabFrame ?? 0) / fps;
-    held.endS = info.frames / fps;
-    crew.play(info.animation as VoxelCrewAction);
-  };
-  const startDraw = (h: Held) => {
-    crew.setArmedClass(h.cls);
-    toHand(h.visual);
-    h.phase = "held";
-    const info = clip(h, "draw");
-    if (info && !reduced() && !options.instant?.()) {
-      h.phase = "drawing";
-      h.startedMs = now();
-      h.grabS =
-        (info.grabFrame ?? 0) /
-        (crew.study ? CREW_STUDY.clips[info.animation].fps : ARMED_FPS);
-      h.endS =
-        info.frames /
-        (crew.study ? CREW_STUDY.clips[info.animation].fps : ARMED_FPS);
-      toHolster(h);
-      crew.play(info.animation as VoxelCrewAction);
-    }
-  };
+  const resting = (item: CrewItemDefinition) =>
+    !!options.resting?.() && ["ballistic", "energy"].includes(item.category);
+
   const load = async () => {
     if (disposed || held) return;
     const id = wanted;
@@ -339,34 +273,15 @@ export function createVoxelHeldItem(
     ]);
     if (disposed || generation !== loading || wanted !== id || held) {
       visual.dispose();
-      if (!disposed && !held) void load();
       return;
     }
-    held = {
-      item,
-      visual,
-      cls,
-      phase: "held",
-      startedMs: now(),
-      grabS: 0,
-      endS: 0,
-      lod,
-    };
+    held = { item, visual, cls, phase: "held", lod };
     paintedAppearance = undefined;
     syncPalette();
-    if (crew.study && options.resting)
-      stowed =
-        !!options.resting() && ["ballistic", "energy"].includes(item.category);
-    if (crew.study && stowed) finishHolster();
-    else startDraw(held);
-    updateSupport();
-    options.onChange?.();
+    if (options.resting) stowed = resting(item);
+    attach(held);
   };
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    step();
-    updateSupport();
-    updateLod();
-  });
+  const observer = scene.onBeforeRenderObservable.add(updateLod);
   function updateLod() {
     if (!crew.study || !held || lodPending || disposed) return;
     const lod = studyItemLod(distance(), held.lod);
@@ -384,6 +299,7 @@ export function createVoxelHeldItem(
           return visual.dispose();
         visual.root.parent = current.visual.root.parent;
         visual.root.position.copyFrom(current.visual.root.position);
+        visual.root.scaling.copyFrom(current.visual.root.scaling);
         visual.root.rotationQuaternion =
           current.visual.root.rotationQuaternion?.clone() ??
           Quaternion.Identity();
@@ -402,15 +318,14 @@ export function createVoxelHeldItem(
       });
   }
   // The solver runs onAfterAnimations: select/release its target before that frame animates.
-  const supportObserver = scene.onBeforeAnimationsObservable.add(updateSupport);
+  const supportObserver = scene.onBeforeAnimationsObservable.add(() => {
+    step();
+    updateSupport();
+  });
   function updateSupport() {
     // The study rig applies its own animated contact windows after clip evaluation.
     if (crew.study) {
-      held?.visual.setSightDeployed(
-        crew.activeClips.some(
-          (clip) => CREW_STUDY.clips[clip.split(":")[0]]?.sight === "deployed",
-        ),
-      );
+      held?.visual.setSightDeployed(crew.raisedSight);
       crew.setSupportTarget(
         held?.phase === "held" ? held.visual.supportTarget : null,
       );
@@ -426,35 +341,16 @@ export function createVoxelHeldItem(
         : null,
     );
   }
-  /** Advance the draw/holster transition to the current clock (also run once per render). */
   function step() {
-    if (crew.study && wanted && options.resting) {
-      const on =
-        !!options.resting() &&
-        ["ballistic", "energy"].includes(crewItem(wanted).category);
-      if (stowed !== on) setStowed(on);
-    }
+    if (crew.study && held && options.resting) setStowed(resting(held.item));
     syncPalette();
-    if (!held || held.phase === "held" || held.phase === "stowed") return;
-    const t = (now() - held.startedMs) / 1000;
-    if (held.phase === "drawing") {
-      if (t >= held.grabS && held.visual.root.parent !== hand())
-        toHand(held.visual);
-      if (t >= held.endS) held.phase = "held";
-    } else {
-      if (t >= held.grabS) toHolster(held);
-      if (t >= held.endS) finishHolster();
-    }
   }
   function setStowed(on: boolean) {
     if (disposed || !crew.study || stowed === on) return;
     stowed = on;
-    if (!held) return;
-    if (on) startHolster();
-    else if (held.phase === "stowed") startDraw(held);
+    if (held) attach(held);
   }
   return {
-    /** Advance transitions now (tests and headless review; rendering does this every frame). */
     step,
     /** Presentation of the owned hand item at rest; never grants another carried item. */
     setStowed,
@@ -465,11 +361,18 @@ export function createVoxelHeldItem(
     set(itemId: string | null) {
       if (disposed || itemId === wanted) return;
       wanted = itemId;
-      if (held) startHolster();
-      else void load();
+      if (held) {
+        lodGeneration++;
+        crew.setSupportTarget(null);
+        held.visual.dispose();
+        held = undefined;
+        crew.setArmedClass(null);
+        options.onChange?.();
+      }
+      void load();
     },
     get itemId() {
-      return held?.phase === "holstering" ? null : (held?.item.id ?? null);
+      return held?.item.id ?? null;
     },
     get phase(): Phase | null {
       return held?.phase ?? null;

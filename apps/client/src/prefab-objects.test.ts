@@ -36,6 +36,16 @@ describe("prefab object details", () => {
     expect(stat(reactor, "Power output")).toMatch(/MW|kW/);
     expect(stat(reactor, "Mass")).toMatch(/t$/);
     expect(stat(reactor, "Location")).toBe("ENGINE");
+    expect(stat(reactor, "Signature grade")).toBe("Civilian");
+    const dish = prefabObjectDetails(
+      PREFAB_OBJECT_PREFIX + "mount:sensor",
+      FED_WREN,
+      catalog,
+      "owner",
+      { shipId: "ship-1" },
+    );
+    expect(stat(dish, "Scan limit")).toBe("3000 m · 90°");
+    expect(stat(dish, "Sensitivity")).toBe("100%");
     expect(stat(reactor, "State")).toBe("Installed");
     expect(reactor.distance).toBeGreaterThan(0);
     const drive = prefabObjectDetails(
@@ -111,14 +121,30 @@ describe("prefab object details", () => {
       "owner",
     )!;
     expect(door.name).toBe("Sliding door");
-    expect(stat(door, "State")).toBe("Open passage");
+    expect(stat(door, "State")).toBe("Automatic");
     const hatch = prefabObjectDetails(
       PREFAB_OBJECT_PREFIX + "door:airlock",
       FED_WREN,
       catalog,
       "owner",
     )!;
-    expect(stat(hatch, "State")).toBe("Sealed");
+    expect(stat(hatch, "State")).toBe("Unknown");
+    for (const state of [
+      "Locked",
+      "Closed · Unlocked",
+      "Open · Field active",
+      "Cycling",
+      "Blocked",
+    ]) {
+      const detail = prefabObjectDetails(
+        PREFAB_OBJECT_PREFIX + "door:airlock",
+        FED_WREN,
+        catalog,
+        "passenger",
+        { doorReadings: new Map([["airlock", state]]) },
+      );
+      expect(stat(detail, "State")).toBe(state);
+    }
   });
 
   it("gives a passenger only what is visibly installed, and nothing without access", () => {

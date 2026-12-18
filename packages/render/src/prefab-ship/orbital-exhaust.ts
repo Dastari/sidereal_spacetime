@@ -13,7 +13,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { setMeshRole } from "../mesh-roles";
-import type { Playback } from "../orbital-motion";
+import { driveOutput, fraction, type Playback } from "../orbital-motion";
 import {
   TEMPLATE_MAIN_ENGINE_PIECE,
   type TemplatePropulsionPlan,
@@ -126,23 +126,30 @@ precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 attribute vec3 axis;
+uniform float ionPhase;
 uniform mat4 worldView;
 uniform mat4 projection;
 varying vec2 plane;
 varying vec3 direction;
+varying float phase;
 void main() {
   vec4 center = worldView * vec4(position, 1.);
   vec3 exitAxis = mat3(worldView) * axis;
   direction = normalize(exitAxis);
   plane = uv;
+  phase = ionPhase + dot(position, vec3(1.83, 3.17, .43));
   center.xy += uv * length(exitAxis);
   gl_Position = projection * center;
 }`;
 const fragmentSource = `
 precision highp float;
 uniform vec3 plume;
+uniform float supply;
+uniform float overload;
+uniform float thrust;
 varying vec2 plane;
 varying vec3 direction;
+varying float phase;
 void main() {
   float side = length(direction.xy);
   vec2 dir = direction.xy / max(.001, side);
@@ -160,11 +167,24 @@ void main() {
   float band = 1. - smoothstep(.025, .095, min(abs(arc - .17), abs(arc - .49)));
   vec2 offset = plane - direction.xy * .47;
   float flare = exp(-1.8 * dot(offset, offset)) + .32 * exp(-.82 * radius2);
-  vec3 ion = plume * plume;
-  vec3 corona = ion * ion * flare * 1.56;
-  vec3 core = profile * collar * (ion * 1.85 + plume * (.35 + band * 1.1));
-  core += plume * .68 * exp(-6. * radius2);
-  gl_FragColor = vec4(corona + core, 1.);
+  // A moving compression knot crosses a tapered inner plume. Aft, the
+  // same pulse washes over the lip without covering the authored rings.
+  float lengthScale = .18 + .82 * thrust + .36 * overload;
+  float travel = along / lengthScale;
+  float pressure = .5 + .5 * cos(8. * travel - phase);
+  float tailWidth = mix(.48, .03, smoothstep(.15, 1.74, travel)) *
+                    (.84 + .16 * pressure);
+  float tail = profile * smoothstep(.06, .38, along) *
+               (1. - smoothstep(.36, 1.75, travel)) *
+               (1. - smoothstep(.1 * tailWidth, tailWidth, across));
+  float lip = (1. - profile) * (1. - smoothstep(.02, .19, abs(radius2 - .57)));
+  vec3 tint = mix(plume, vec3(1.,.51,.15), overload);
+  vec3 ion = tint * tint;
+  vec3 corona = ion * ion * flare * (1.32 + .12 * sin(phase));
+  vec3 core = profile * collar * (ion * 1.85 + tint * (.35 + band * .92));
+  core += tint * (.68 * exp(-6. * radius2) + lip * (.16 + .1 * pressure));
+  core += mix(tint, vec3(1.), .36) * tail * (.51 + 1.62 * pressure);
+  gl_FragColor = vec4((corona + core) * supply, 1.);
 }`;
 
 /** Local workshop preview only. One additive batch per bank, shared by all
@@ -178,6 +198,26 @@ export function orbitalExhaust(
   controls?: Playback,
 ) {
   const nozzles = orbitalNozzles(doc, catalog, plan, view);
+  return previewPlumes(
+    parent,
+    nozzles,
+    new Color3(...SHIP_THEMES[doc.theme].plume),
+    controls,
+  );
+}
+
+export function previewPlumes(
+  parent: TransformNode,
+  nozzles: readonly {
+    center: Vector3;
+    outward: Vector3;
+    up: Vector3;
+    radius: number;
+    offset: number;
+  }[],
+  colour: Color3,
+  controls?: Playback,
+) {
   if (!nozzles.length) return;
   const positions: number[] = [],
     axes: number[] = [],
@@ -217,11 +257,19 @@ export function orbitalExhaust(
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "axis", "uv"],
-      uniforms: ["worldView", "projection", "plume"],
+      uniforms: [
+        "worldView",
+        "projection",
+        "plume",
+        "supply",
+        "overload",
+        "thrust",
+        "ionPhase",
+      ],
       needAlphaBlending: true,
     },
   );
-  material.setColor3("plume", new Color3(...SHIP_THEMES[doc.theme].plume));
+  material.setColor3("plume", colour);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_ADD;
@@ -236,16 +284,34 @@ export function orbitalExhaust(
   mesh.parent = parent;
   mesh.isPickable = false;
   mesh.material = material;
-  if (controls) {
-    const update = () => {
-      mesh.isVisible = controls.state !== "off";
-    };
-    update();
-    const observer = scene.onBeforeRenderObservable.add(update);
-    mesh.onDisposeObservable.addOnce(() =>
-      scene.onBeforeRenderObservable.remove(observer),
-    );
-  }
+  let phase = 0;
+  const update = (dt: number) => {
+    if (!parent.isEnabled() && dt > 0) return;
+    const thrust = controls ? driveOutput(controls) : 1;
+    const supply =
+      fraction(controls?.supply ?? 1) *
+      thrust *
+      (controls?.state === "damaged" ? 0.26 : 1);
+    const overload = controls?.state === "overload";
+    mesh.isVisible = supply > 0 && controls?.effects !== false;
+    if (!mesh.isVisible) return;
+    if (!controls?.paused) {
+      phase =
+        (phase + Math.min(0.1, dt) * (4 + 7 * thrust + (overload ? 8 : 0))) %
+        (2 * Math.PI);
+    }
+    material.setFloat("ionPhase", phase);
+    material.setFloat("supply", supply);
+    material.setFloat("thrust", thrust);
+    material.setFloat("overload", overload ? 1 : 0);
+  };
+  update(0);
+  const observer = scene.onBeforeRenderObservable.add(() =>
+    update(scene.getEngine().getDeltaTime() / 1000),
+  );
+  mesh.onDisposeObservable.addOnce(() =>
+    scene.onBeforeRenderObservable.remove(observer),
+  );
   mesh.onDisposeObservable.addOnce(() => material.dispose());
   return mesh;
 }

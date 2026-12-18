@@ -69,6 +69,8 @@ export type StationPart =
   | "rail"
   | "newel"
   | "post"
+  | "door"
+  | "doorLeaf"
   | "store"
   | "case"
   | "locker"
@@ -105,8 +107,25 @@ export interface StationPlacement {
   layer: StationLayer;
   label?: string;
 }
+export interface StationDoor {
+  id: string;
+  x: number;
+  y: number;
+  turn: number;
+  layer: "ground" | "gallery";
+}
+export interface StationRoom {
+  id: string;
+  label: string;
+  layer: "ground" | "gallery";
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  door: StationDoor;
+}
 export const BAY = 4;
-export function stationLayout(program: StationProgram, seed: number) {
+export function stationEnvelope(program: StationProgram, seed: number) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw Error("Expected a 32-bit station seed");
   let state = seed;
@@ -115,11 +134,63 @@ export function stationLayout(program: StationProgram, seed: number) {
     return Math.floor((state / 4294967296) * limit);
   }
   const spec = stationPrograms[program];
-  const w = spec.bays + 2 * pick(4),
+  const outer = spec.bays + 2 * pick(4),
     h = 11 + pick(4),
     split = spec.freight + pick(2);
-  const mid = split + Math.floor((w - split) / 2);
+
+  // The receiving jetway docks into the hull. The two flanking piers can
+  // project asymmetrically, leaving a narrow or broad arrivals court.
+  const pattern =
+    (Math.imul(seed ^ (seed >>> 16), 0x9e3779b1) >>> 24) ^ spec.bays;
+  // Trade spare apron width for a narrow docking pier. Reserve the same
+  // minimum hall width as a compact terminal before allocating the pier.
+  const pier = Math.min(
+    outer - spec.bays,
+    { gateway: 5, cargo: 2, resort: 4, research: 3 }[program] +
+      ((pattern >>> 4) & 1),
+  );
+  const w = outer - pier;
+  // This cheap first pass lets the orbital planner pack many terminals
+  // without allocating thousands of interior pieces or advancing their RNG.
+  return {
+    spec,
+    outer,
+    h,
+    split,
+    w,
+    pier,
+    pattern,
+    pick,
+    width: outer * BAY,
+    depth: h * BAY,
+  };
+}
+export function stationLayout(program: StationProgram, seed: number) {
+  const { spec, outer, h, split, w, pier, pattern, pick } = stationEnvelope(
+    program,
+    seed,
+  );
   const pieces: StationPlacement[] = [];
+  const rooms: StationRoom[] = [];
+  const mid = split + Math.floor((w - split) / 2);
+  const gate = h - 4;
+  const pierY = Math.max(4, gate - 1 - ((pattern >>> 2) % 3));
+  const wing = {
+    x: w * BAY,
+    y: pierY * BAY,
+    width: pier * BAY,
+    depth: (gate + 1 - pierY) * BAY,
+  };
+  const west = mid - 1 - (pattern & 1);
+  const eastEnd = Math.min(w - 4, mid + 2 + ((pattern >>> 1) & 1));
+  const setback = 1 + ((pattern >>> 2) & 1);
+  const forecourt = {
+    x: west * BAY,
+    y: 0,
+    width: (eastEnd - west) * BAY,
+    depth: setback * BAY,
+  };
+  const sill = (x: number) => (x >= west && x < eastEnd ? setback : 0);
   const lanternY = Math.floor((h - 2) / 2);
   const underVault = (x: number, y: number) =>
     x >= mid - 3 && x < mid + 3 && y >= lanternY && y < lanternY + 2;
@@ -171,15 +242,22 @@ export function stationLayout(program: StationProgram, seed: number) {
   // A seed can extend the mezzanine along either end of the departures hall.
   const east = pick(2) === 1;
   const landing = h - 3;
+  const twin = program === "resort" || (pattern & 8) !== 0;
+  // A short eastern overlook can face a full-length western promenade.
+  const overlookStart =
+    twin && !east ? landing - 2 - ((pattern >>> 4) & 1) : landing;
   const stairs = [split + 2, Math.max(mid + 2, w - 4)];
   const mezz = (x: number, y: number) =>
     x >= split &&
     x < w &&
     y < h &&
-    (y >= landing || (y >= 4 && (east ? x >= w - 2 : x < split + 2)));
+    (y >= landing ||
+      (y >= overlookStart && x >= w - 2) ||
+      (y >= 4 && (east ? x >= w - 2 : x < split + 2)));
   for (let x = 0; x < w; x++)
     for (let y = 0; y < h; y++) {
       if ((x < 2 || x >= w - 2) && (y < 2 || y >= h - 2)) continue;
+      if (y < sill(x)) continue;
       place("floor", x, y);
       if (!underVault(x, y)) place("floor", x, y, "roof");
       if (!mezz(x, y)) continue;
@@ -200,8 +278,41 @@ export function stationLayout(program: StationProgram, seed: number) {
       place("post", x, y + (y === 2 ? -2 : 2), layer);
     }
   }
+  // Recessed waiting bays front a clear 4 m passage. Upper glazing keeps
+  // the same post sockets as the hall and leaves double-height space.
+  if (pier) {
+    for (let x = w; x < outer; x++) {
+      for (let y = pierY; y <= gate; y++) {
+        place("floor", x, y);
+        place("floor", x, y, "roof");
+      }
+      for (const layer of ["ground", "gallery"] as const) {
+        edge("window", x, gate + 1, layer, 0);
+        edge(x % 3 === 1 ? "wall" : "window", x + 1, pierY, layer, 2);
+      }
+      place("railCap", x, pierY, "roof");
+      place("railCap", x + 1, gate + 1, "roof", 2);
+      if (x === w || x === outer - 1) place("planter", x + 0.5, pierY + 0.5);
+      else if (x === w + 1 && gate - pierY >= 2)
+        place(
+          "shop",
+          x + 1,
+          pierY + 1,
+          "ground",
+          2,
+          program === "research" ? "SURVEY" : "TICKETS",
+        );
+      else place("bench", x, pierY + 0.25);
+      if (gate - pierY === 3 && x % 2 === 0) place("bench", x, gate - 0.75);
+      if (x % 2 === 0) place("crown", x, gate, "roof");
+    }
+    for (let y = pierY; y <= gate; y++) {
+      if (y !== gate) edge("window", outer, y + 1, "ground", 3);
+      edge("window", outer, y + 1, "gallery", 3);
+    }
+  }
   const lanes = Array.from({ length: spec.lanes }, (_, i) => mid - 1 + i);
-  const gate = h - 4;
+
   const docks = [split + 1, mid, w - 4].filter(
     (x, i) => !i || x > (i === 1 ? split + 1 : mid) + 1,
   );
@@ -228,8 +339,9 @@ export function stationLayout(program: StationProgram, seed: number) {
       }
       if (!lower || x !== mid) {
         const solid = x < split || (x !== mid && x % 3 !== 1);
-        edge(solid ? "wall" : "window", x + 1, 0, layer, 2);
-        if (lower && solid) place(skin(w - x), x + 1, 0, "ground", 2);
+        edge(solid ? "wall" : "window", x + 1, sill(x), layer, 2);
+        if (lower && solid && sill(x) === 0 && x !== west - 1 && x !== eastEnd)
+          place(skin(w - x), x + 1, 0, "ground", 2);
       }
       if (x < split && x % 2 === 0)
         place("conduit", x, h, layer, 0, undefined, 2.4);
@@ -239,13 +351,17 @@ export function stationLayout(program: StationProgram, seed: number) {
       if (!lower || y > 3) edge("wall", 0, y, layer, 1);
       if (y > 3) place("conduit", 0, y, layer, 1, undefined, 2.6);
     }
+    for (let y = 0; y < setback; y++) {
+      edge("window", west, y + 1, layer, 3);
+      edge("window", eastEnd, y, layer, 1);
+    }
     // Continuous controlled boundary between bonded cargo and public circulation.
     for (let y = 0; y < h; y++) edge("wall", split, y, layer, 1);
   }
   // Lintels on the gallery slab above the three external openings.
   const portals = [
-    { name: "ARRIVALS", x: mid + 0.5, y: 0, turn: 2 },
-    { name: "GATE 01", x: w, y: gate + 0.5, turn: 3 },
+    { name: "ARRIVALS", x: mid + 0.5, y: setback, turn: 2 },
+    { name: "GATE 01", x: outer, y: gate + 0.5, turn: 3 },
     ...docks.map((x, i) => ({
       name: "GATE 0" + (i + 2),
       x: x + 0.5,
@@ -305,6 +421,139 @@ export function stationLayout(program: StationProgram, seed: number) {
       place("check", x, 2.5, "ground", 0, x === mid ? "CUSTOMS" : "SECURITY");
     else edge("wall", x, 3, "ground", 0);
   }
+  // Enclosed rooms reuse any existing perimeter/partition spans. The
+  // public side admits visitors only after the scanner line. The bonded
+  // office faces the picking aisle, never the passenger hall.
+  function office(
+    id: string,
+    label: string,
+    left: number,
+    bottom: number,
+    right: number,
+    top: number,
+    entrance: "north" | "south",
+    side: "east" | "west" | "both",
+  ) {
+    const north = entrance === "north";
+    const bay = left + ((pattern >>> 5) % (right - left));
+    const door: StationDoor = {
+      id,
+      x: (bay + 0.5) * BAY,
+      y: (north ? top : bottom) * BAY,
+      turn: north ? 2 : 0,
+      layer: "ground",
+    };
+    rooms.push({
+      id,
+      label,
+      layer: "ground",
+      x: left * BAY,
+      y: bottom * BAY,
+      width: (right - left) * BAY,
+      depth: (top - bottom) * BAY,
+      door,
+    });
+    for (let x = left; x < right; x++) {
+      for (const y of [bottom, top]) {
+        if (y === h) continue;
+        if (x === bay && y * BAY === door.y) {
+          const a = x + (north ? 1 : 0);
+          place("post", x, y);
+          place("post", x + 1, y);
+          place("door", a, y, "ground", door.turn, label);
+          for (const [offset, z] of [
+            [0.08, 0],
+            [0.24, 1.325],
+          ])
+            place(
+              "doorLeaf",
+              a,
+              y + ((north ? -1 : 1) * offset) / BAY,
+              "ground",
+              door.turn,
+              id,
+              z,
+            );
+        } else edge(y === bottom ? "window" : "wall", x, y, "ground", 0);
+      }
+    }
+    for (let y = bottom; y < top; y++) {
+      if (side !== "east")
+        edge(y === bottom ? "window" : "wall", left, y, "ground", 1);
+      if (side !== "west")
+        edge(y === top - 1 ? "window" : "wall", right, y, "ground", 1);
+    }
+    const rear = north ? bottom + 0.25 : top - 0.25;
+    for (let x = left; x < right; x++) {
+      place("console", x + 0.5, rear, "ground", north ? 2 : 0);
+      if (x > left) place("planter", x, rear);
+    }
+    // Loose furniture occupies the non-door bay. Leave two clear metres
+    // through the full depth of the threshold, including on the smallest map.
+    const desk = bay === left ? right - 1 : left;
+    place("island", desk + 0.25, (top + bottom) / 2 - 0.125);
+    // A padded bench faces the desk with a plant at its outer arm.
+    // Offset the frame inwards to clear the wall and share no door cells.
+    const seatX = desk + (desk === left ? 0.25 : -0.25);
+    place(
+      "bench",
+      seatX + (north ? 0 : 1),
+      north ? top - 0.5 : bottom + 0.5,
+      "ground",
+      north ? 0 : 2,
+    );
+    place(
+      "plant",
+      desk + (desk === left ? 0.125 : 0.875),
+      north ? top - 0.375 : bottom + 0.375,
+    );
+    if (top - bottom >= 3) {
+      place(
+        "console",
+        bay + (bay === left ? 0.25 : 0.75),
+        (top + bottom) / 2,
+        "ground",
+        bay === left ? 1 : 3,
+      );
+      place("plant", desk + 0.5, north ? bottom + 0.875 : top - 0.875);
+    }
+  }
+  const names = {
+    gateway: ["TRANSIT OPS", "FIRST AID"],
+    cargo: ["MANIFEST", "CREW OFFICE"],
+    resort: ["CONCIERGE", "GUEST CARE"],
+    research: ["CLEAN LAB", "SURVEY OPS"],
+  }[program];
+  office(
+    "operations",
+    names[0],
+    split,
+    4,
+    split + 2,
+    Math.min(landing - 2, 6 + ((pattern >>> 6) & 1)),
+    "north",
+    "east",
+  );
+  office(
+    "service",
+    names[1],
+    w - 2,
+    4,
+    w,
+    Math.min(gate - 1, 6 + ((pattern >>> 7) & 1)),
+    "north",
+    "west",
+  );
+  office(
+    "dispatch",
+    "DISPATCH",
+    Math.max(2, split - 3),
+    h - 2,
+    split,
+    h,
+    "south",
+    "west",
+  );
   // Service corridors behind the counters, a clear gallery landing,
   // and a separate check-in row facing arrivals.
   const first = pick(spec.shops.length);
@@ -314,7 +563,7 @@ export function stationLayout(program: StationProgram, seed: number) {
       if (!docks.includes(x)) place("shop", x, h - 1, "ground", 0, name(0));
       if (x > split + 4) place("shop", x, h - 1, "gallery", 0, name(2));
     }
-    if (Math.abs(x - mid) > 2 && x !== split)
+    if (Math.abs(x - mid) > 2 && x !== split && x !== west - 1 && x !== eastEnd)
       place("shop", x + 1, 1, "ground", 2, name(3));
   }
   // Two connected double bays share a single return. Keep the first four
@@ -378,7 +627,13 @@ export function stationLayout(program: StationProgram, seed: number) {
       edge(y === h - 1 ? "wall" : "window", x, y, "gallery", 1);
   }
   for (let x = split + 1; x < w - 1; x++) {
-    if (stairs.includes(x) || Math.abs(x - mid) < 2) continue;
+    if (
+      stairs.includes(x) ||
+      Math.abs(x - mid) < 2 ||
+      x < split + 3 ||
+      x >= w - 3
+    )
+      continue;
     for (let y = 5; y < landing - 2; y += 2) {
       if ((x + y) % 4 === 0) place("planter", x + 0.5, y + 0.125);
       else place("bench", x, y);
@@ -388,8 +643,12 @@ export function stationLayout(program: StationProgram, seed: number) {
   const belts = program === "cargo" ? 2 : 1;
   for (let x = 0; x < split - 1; x++)
     for (let lane = 0; lane < belts; lane++) place("belt", x, 2.25 + lane);
+  // Reserve a second through aisle for pallet handlers in deep warehouses.
   for (let y = 5; y < h - 2; y += 2)
-    for (let x = 1; x < split - 1; x++) place("rack", x, y);
+    for (let x = 1; x < split - 1; x++) {
+      if (split >= 7 && x === 2 + (pattern % (split - 4))) continue;
+      place("rack", x, y);
+    }
   const panels = Math.min(
     gate - 4,
     2 + pick(3) + (program === "research" ? 2 : 0),
@@ -398,18 +657,28 @@ export function stationLayout(program: StationProgram, seed: number) {
     const y =
       Math.max(4, Math.min(gate - panels, Math.floor((h - panels) / 2))) + i;
     for (let span = 0; span < (program === "research" ? 3 : 2); span++) {
-      place("array", w + 0.05 + span * 2, y, "gallery", 0, undefined, 2);
+      // Leave room for the protruding pier's transverse bulkhead and posts.
+      if (!pier || y !== pierY - 1)
+        place(
+          "array",
+          (y >= pierY ? outer : w) + 0.05 + span * 2,
+          y,
+          "gallery",
+          0,
+          undefined,
+          2,
+        );
       place("array", -0.425 - span * 2, y + 1, "gallery", 2, undefined, 2);
     }
   }
   // Service spines follow the freight partition and the passenger hall. Each
   // cap owns exactly one full bay and uses the same fittings as a ship.
   for (const x of [split - 1, mid, w - 2]) {
-    for (let y = 1; y < h - 1; y++) {
+    for (let y = sill(x) + 1; y < h - 1; y++) {
       if (underVault(x, y)) continue;
       const end = y === h - 2 || underVault(x, y + 1);
       const part =
-        y === 1 || end || underVault(x, y - 1)
+        y === sill(x) + 1 || end || underVault(x, y - 1)
           ? "ramp"
           : y === Math.floor(h / 2)
             ? "clamp"
@@ -419,7 +688,7 @@ export function stationLayout(program: StationProgram, seed: number) {
   }
   for (let x = 2; x < w - 2; x++) {
     if (x === split - 1 || x === mid || x === w - 2) continue;
-    place("railCap", x, 0, "roof");
+    place("railCap", x, sill(x), "roof");
     place("railCap", x + 1, h, "roof", 2);
     if (x % 3 === 0 && Math.abs(x - mid) > 3)
       for (const y of [2, h - 3])
@@ -460,10 +729,15 @@ export function stationLayout(program: StationProgram, seed: number) {
   pieces.push(...joints.values());
   return {
     program,
+    forecourt,
+    rooms,
+    doors: rooms.map((room) => room.door),
     boutiques,
     atrium,
     seed,
-    width: w * BAY,
+    coreWidth: w * BAY,
+    wing,
+    width: outer * BAY,
     depth: h * BAY,
     pieces,
     portals: portals.map((p) => ({ ...p, x: p.x * BAY, y: p.y * BAY })),

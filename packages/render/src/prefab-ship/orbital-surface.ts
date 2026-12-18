@@ -4,28 +4,66 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 
+// Cell 12 has the same stamp and seam layout as cell 0. Reserve its
+// clean centre for machined edges, leaving 0 available for fittings.
+const edgeCell = 12;
+
 export function coatingUV(
   piece: string,
   material: string,
   uvs: readonly number[],
   positions: readonly number[],
   matrix: readonly (readonly number[])[],
+  normals?: readonly number[],
 ) {
   if (material === "glass_canopy") return canopyUV(positions, matrix);
   if (/^(utility|reactor|prop|access|medical|post|drive|module)\./.test(piece))
     return fittingUV(uvs);
-  if (material === "primary" && /^(belt\.|(wall|hull)\.straight\.)/.test(piece))
-    return liningUV(uvs, positions, matrix, !piece.startsWith("wall."));
-  return panelUV(uvs, matrix);
+  const uv =
+    material === "primary" && /^(belt\.|(wall|hull)\.straight\.)/.test(piece)
+      ? liningUV(uvs, positions, matrix, !piece.startsWith("wall."))
+      : panelUV(uvs, matrix);
+
+  // These Blender sockets use flat faces with split vertices. Pick out
+  // chamfers in piece space before placement, mirroring or hull clipping.
+  // Keep the ceramic inner liner and the broad faces on their usual tiles.
+  if (
+    !normals ||
+    !/^(belt|roof|dorsal)\./.test(piece) ||
+    !["primary", "secondary", "trim", "accent"].includes(material)
+  )
+    return uv;
+  const liner = material === "primary" && piece.startsWith("belt.");
+  const scale = fittingScale(uvs);
+  for (let i = 0, j = 0; i < uv.length; i += 2, j += 3) {
+    if (liner && positions[j + 2] > 0) continue;
+    const axial = Math.max(
+      Math.abs(normals[j]),
+      Math.abs(normals[j + 1]),
+      Math.abs(normals[j + 2]),
+    );
+    // Keep shallow returns (within 26 degrees of a flat plate) detailed.
+    if (axial >= 0.9) continue;
+    // Preserve both UV axes for the tangent frame. The centred 64px field
+    // excludes the stamp, fasteners and moulded gasket.
+    uv[i] = (64 + (uvs[i] - 0.5) * scale) / 512;
+    uv[i + 1] = (448 + (uvs[i + 1] - 0.5) * scale) / 512;
+  }
+  return uv;
 }
 
 // Blender's planar UVs are in socket metres, sometimes negative or several
 // metres across. Keep their aspect and stay within the clean central 64 px
 // of coating cell zero, away from the panel seams and orange hull stencils.
-export function fittingUV(uvs: readonly number[]) {
+function fittingScale(uvs: readonly number[]) {
   let radius = 0.5;
   for (const v of uvs) radius = Math.max(radius, Math.abs(v - 0.5));
-  return uvs.map((v) => (64 + (v - 0.5) * (32 / radius)) / 512);
+  return 32 / radius;
+}
+
+export function fittingUV(uvs: readonly number[]) {
+  const scale = fittingScale(uvs);
+  return uvs.map((v) => (64 + (v - 0.5) * scale) / 512);
 }
 
 // Select a stable atlas offset from the physical socket, independent of array order.
@@ -39,7 +77,8 @@ export function panelUV(
     Math.imul(Math.round(matrix[1][3] * 16), 19349663) ^
     Math.imul(Math.round(matrix[2][3] * 16), 83492791);
   const cell = (hash ^ (hash >>> 12)) & 15;
-  const index = cell === 11 || cell === 15 ? cell - 8 : cell;
+  const index =
+    cell === edgeCell ? 0 : cell === 11 || cell === 15 ? cell - 8 : cell;
   const x = index & 3,
     y = index >>> 2;
   return uvs.map((v, i) => ((i % 2 ? y : x) + (v - 0.5) * 0.9375 + 0.5) * 0.25);
@@ -142,6 +181,36 @@ function canopyCoating(scene: Scene) {
   return texture;
 }
 
+// Resolve the existing linear occlusion/roughness/metal channels once per
+// atlas upload. No per-frame pass, additional sampler or change to the kit
+// bytes. The recessed grooves stay matte and worn high spots keep their
+// exposed metal. Limit the sharpest highlights so the narrow bevels remain
+// stable as the camera backs away.
+export function satinCoating(orm: Uint8Array) {
+  const result = new Uint8Array(orm);
+  for (let i = 0; i < orm.length; i += 4) {
+    const pixel = i / 4;
+    const cell =
+      Math.floor((pixel % 512) / 128) + 4 * Math.floor(pixel / (512 * 128));
+    if (cell === 11 || cell === 15) continue;
+    const exposure = orm[i] / 255;
+    const polished = cell === edgeCell;
+    const roughness = orm[i + 1];
+    const metal = orm[i + 2];
+    // Compress dust contrast on the narrow edge so its reflected streak
+    // stays continuous. Recesses retain the original roughness.
+    const satin = polished ? 88 + (roughness - 125) * 0.3 : roughness - 22;
+    result[i + 1] = Math.max(
+      72,
+      Math.round(roughness + (satin - roughness) * exposure),
+    );
+    result[i + 2] = Math.round(
+      metal + (255 - metal) * exposure * (polished ? 0.49 : 0.18),
+    );
+  }
+  return result;
+}
+
 const pools = new WeakMap<Scene, WeakMap<Uint8Array, RawTexture[]>>();
 /** One immutable mip chain per channel per local revision. Scene owns the textures. */
 export function orbitalSurface(scene: Scene, maps: Uint8Array) {
@@ -153,8 +222,9 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
   if (!textures) {
     textures = ["pigment", "occlusion-roughness-metal", "normal-height"].map(
       (name, i) => {
+        const plane = maps.subarray(i * stride, (i + 1) * stride);
         const t = RawTexture.CreateRGBATexture(
-          maps.subarray(i * stride, (i + 1) * stride),
+          i === 1 ? satinCoating(plane) : plane,
           512,
           512,
           scene,
@@ -203,7 +273,7 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
         "accent",
         "wall_dark",
         "deck_dark",
-      ].includes(m.name)
+      ].includes(m.name.split("~")[0])
     )
       return;
     m.albedoTexture = paint;

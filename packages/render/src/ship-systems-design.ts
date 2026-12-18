@@ -1,4 +1,10 @@
-/** Isolated, read-only systems inspection. Never changes the live flight scene or ship state. */
+/** Isolated ship planning scene. Never changes the live flight scene or ship state. */
+import {
+  fleetMaterialChannel,
+  fleetModel,
+  fleetBytes,
+  fleetUrl,
+} from "./prefab-ship/fleet-components";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -17,7 +23,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import "@babylonjs/core/Rendering/outlineRenderer";
-import { assetSha256, mapWithConcurrency } from "./asset-digest";
+import { mapWithConcurrency } from "./asset-digest";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type {
   SystemsDesign,
@@ -53,6 +59,24 @@ export const SYSTEMS_CHANNEL_COLORS: Record<DesignChannel, string> = {
 };
 export type SystemsDeckMode = "hidden" | "lifted";
 const renderPoint = (p: readonly number[]) => new Vector3(p[0], p[2], -p[1]);
+export function systemsMaterialSlot(name?: string) {
+  return slotOfMaterialName(fleetMaterialChannel(name)) ?? "primary";
+}
+
+// This rotation belongs only to the visible drum. Port coordinates are already
+// expressed in the catalog frame and must never be rotated a second time.
+export function fleetVertexToRender(
+  c: DesignComponent,
+  p: ArrayLike<number>,
+  normal = false,
+): DesignPoint {
+  return componentVertexToRender(
+    c,
+    c.definition.kind === "reactor" ? [p[2], p[1], -p[0]] : p,
+    normal,
+  );
+}
+
 export function componentVertexToRender(
   c: DesignComponent,
   p: ArrayLike<number>,
@@ -89,19 +113,6 @@ export function componentIndicesToRender(
     [reflected[i + 1], reflected[i + 2]] = [reflected[i + 2], reflected[i + 1]];
   return reflected;
 }
-interface ArtManifest {
-  schema: string;
-  revision: string;
-  components: { id: string; sha256: string; bytes: number }[];
-}
-const ART_MANIFEST_SHA =
-  "58f7d1e53514450c557c8fc6f0edb321054e691b0d8c2eb162511d74cb3642ca";
-async function fetchBytes(url: string) {
-  const r = await fetch(url);
-  if (!r.ok) throw Error(`Asset unavailable (${r.status}): ${url}`);
-  return new Uint8Array(await r.arrayBuffer());
-}
-
 export function createSystemsDesignView(
   canvas: HTMLCanvasElement,
   doc: ShipPrefabDocumentV1,
@@ -157,11 +168,11 @@ function buildView(
     },
   );
   scene.environmentTexture = environment;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.86;
   const camera = new ArcRotateCamera(
     "systems-camera",
-    -Math.PI / 3,
-    Math.PI / 3.1,
+    -0.42,
+    0.79,
     30,
     new Vector3(0, -0.5, 0),
     scene,
@@ -178,12 +189,12 @@ function buildView(
     "systems-fill",
     new Vector3(0.4, 1, 0.2),
     scene,
-  ).intensity = 0.85;
+  ).intensity = 1.15;
   new DirectionalLight(
     "systems-key",
     new Vector3(-0.4, -1, 0.6),
     scene,
-  ).intensity = 2;
+  ).intensity = 2.4;
   const deckHost = new TransformNode("systems-deck-context", scene);
   deckHost.setEnabled(false);
   let disposed = false,
@@ -210,12 +221,24 @@ function buildView(
       material(`service-${ch}`, color),
     ]),
   );
-  for (const route of model.routes) {
+  let highlighted: string | undefined;
+  const elbowMaterial = material("plan-elbow", "#d6faff");
+  const handles = Array.from({ length: 4 }, (_, i) => {
+    const m = CreateSphere(
+      "plan-elbow-" + i,
+      { diameter: 0.23, segments: 5 },
+      scene,
+    );
+    m.material = elbowMaterial;
+    m.isPickable = false;
+    return m;
+  });
+  function drawRoute(route: SystemsDesign["routes"][number]) {
     const mesh = CreateTube(
       `service:${route.id}`,
       {
         path: route.points.map(renderPoint),
-        radius: 0.05,
+        radius: route.id === highlighted ? 0.078 : 0.046,
         tessellation: 6,
         cap: Mesh.CAP_ALL,
       },
@@ -223,8 +246,10 @@ function buildView(
     );
     mesh.material = routeMaterials.get(route.channel)!;
     mesh.isPickable = false;
+    routeMeshes.get(route.id)?.dispose();
     routeMeshes.set(route.id, mesh);
   }
+  model.routes.forEach(drawRoute);
   for (const c of model.components)
     for (const p of c.ports) {
       const m = CreateSphere(
@@ -238,6 +263,16 @@ function buildView(
       portMeshes.set(p.key, m);
     }
   function applySelection() {
+    const focus = model.routes.find(
+      (r) => r.id === highlighted && channels.has(r.channel),
+    );
+    const floor = focus && Math.min(...focus.points.map((p) => p[2]));
+    const bends = focus?.points.filter((p) => p[2] === floor);
+    handles.forEach((m, i) => {
+      const point = bends?.[i];
+      m.setEnabled(!!point);
+      if (point) m.position = renderPoint(point);
+    });
     const neighbors = new Set<string>();
     const connected = new Set<string>();
     for (const r of model.routes)
@@ -263,7 +298,15 @@ function buildView(
     for (const r of model.routes) {
       const m = routeMeshes.get(r.id)!;
       m.setEnabled(channels.has(r.channel));
-      m.visibility = !selected || connected.has(r.id) ? 1 : 0.18;
+      m.visibility = highlighted
+        ? r.id === highlighted
+          ? 1
+          : connected.has(r.id)
+            ? 0.54
+            : 0.27
+        : !selected || connected.has(r.id)
+          ? 1
+          : 0.18;
     }
     for (const c of model.components)
       for (const p of c.ports) {
@@ -284,25 +327,58 @@ function buildView(
       if (mode === "lifted" && !context && !loadingDeck) void loadDeck();
     }
   }
+  let aspect = engine.getAspectRatio(camera);
   function fit() {
-    const points = model.components.flatMap((c) => c.bounds.map(renderPoint));
+    const points = model.components.flatMap(({ bounds: [a, b] }) =>
+      Array.from({ length: 8 }, (_, i) =>
+        renderPoint([
+          i & 1 ? a[0] : b[0],
+          i & 2 ? a[1] : b[1],
+          i & 4 ? a[2] : b[2],
+        ]),
+      ),
+    );
+    for (const route of model.routes)
+      points.push(...route.points.map(renderPoint));
+    if (!points.length) return;
     if (deckMode === "lifted" && context)
       for (const mesh of context.root.getChildMeshes()) {
         if (!mesh.isEnabled()) continue;
         mesh.computeWorldMatrix(true);
         const b = mesh.getBoundingInfo().boundingBox;
-        points.push(b.minimumWorld, b.maximumWorld);
+        points.push(...b.vectorsWorld);
       }
-    const coords = points.map((p) => [p.x, p.y, p.z]);
-    const lo = [0, 1, 2].map((i) => Math.min(...coords.map((p) => p[i]))),
-      hi = [0, 1, 2].map((i) => Math.max(...coords.map((p) => p[i])));
-    camera.setTarget(Vector3.FromArray(lo.map((v, i) => (v + hi[i]) / 2)));
-    camera.radius = Math.max(
-      10,
-      (Math.hypot(...hi.map((v, i) => v - lo[i])) /
-        (2 * Math.tan(camera.fov / 2))) *
-        1.05,
-    );
+    // Fit every corner in the inspection viewport. The full canvas also
+    // contains the equipment list and inspector, particularly on phones.
+    const min = points[0].clone(),
+      max = points[0].clone();
+    for (const point of points) {
+      min.minimizeInPlace(point);
+      max.maximizeInPlace(point);
+    }
+    const target = Vector3.Center(min, max);
+    camera.setTarget(target);
+    const cos = Math.cos(camera.alpha),
+      sin = Math.sin(camera.alpha),
+      elevation = Math.cos(camera.beta),
+      flat = Math.sin(camera.beta);
+    const tan = Math.tan(camera.fov / 2) * 0.92;
+    let radius = 4;
+    for (const p of points) {
+      const { x, y, z } = p.subtract(target);
+      const forward = cos * x + sin * z;
+      const depth = flat * forward + elevation * y;
+      radius = Math.max(
+        radius,
+        depth +
+          Math.max(
+            Math.abs(sin * x - cos * z) / aspect,
+            Math.abs(flat * y - elevation * forward),
+          ) /
+            tan,
+      );
+    }
+    camera.radius = radius;
   }
   fit();
   applySelection();
@@ -322,17 +398,6 @@ function buildView(
   resize.observe(canvas);
   callbacks.onStatus("Loading installed equipment…");
   const ready = (async () => {
-    const bytes = await fetchBytes(
-      "/assets/ship-components/r004/manifest.json",
-    );
-    if ((await assetSha256(bytes)) !== ART_MANIFEST_SHA)
-      throw Error("Component art manifest differs from the published revision");
-    const manifest = JSON.parse(new TextDecoder().decode(bytes)) as ArtManifest;
-    if (
-      manifest.schema !== "sidereal.ship-component-art.v1" ||
-      manifest.revision !== "r004"
-    )
-      throw Error("Unsupported component art revision");
     const failures: string[] = [];
     const nativeDoors = isWayfarerHullAccessProfile(doc)
       ? model.components.filter((c) =>
@@ -342,14 +407,9 @@ function buildView(
     const standardComponents = model.components.filter(
       (c) => !nativeDoors.includes(c),
     );
-    const pinById = new Map(manifest.components.map((p) => [p.id, p]));
-    const uniqueDefs: string[] = [];
-    const seenDefs = new Set<string>();
-    for (const c of standardComponents) {
-      if (seenDefs.has(c.definition.id)) continue;
-      seenDefs.add(c.definition.id);
-      if (pinById.has(c.definition.id)) uniqueDefs.push(c.definition.id);
-    }
+    const uniqueDefs = [
+      ...new Set(standardComponents.map((c) => c.definition.id)),
+    ];
     type PrefetchedComponent =
       | { ok: true; url: string; data: Uint8Array; sha256: string }
       | { ok: false; error: unknown };
@@ -360,18 +420,15 @@ function buildView(
         uniqueDefs,
         4,
         async (defId): Promise<PrefetchedComponent> => {
-          const pin = pinById.get(defId)!;
-          const url = `/assets/ship-components/r004/${defId}.glb`;
           try {
-            const data = await fetchBytes(url);
-            if (disposed) return { ok: false, error: Error("Disposed") };
-            if (data.length !== pin.bytes)
-              throw Error(
-                "Model byte count differs from the published revision",
-              );
-            if ((await assetSha256(data)) !== pin.sha256)
-              throw Error(`Candidate GLB hash/format mismatch: ${url}`);
-            return { ok: true, url, data, sha256: pin.sha256 };
+            const current = fleetModel(defId);
+            if (!current) throw Error("Missing fleet model: " + defId);
+            return {
+              ok: true,
+              url: fleetUrl(current.sha256),
+              data: await fleetBytes(current.sha256, current.bytes),
+              sha256: current.sha256,
+            };
           } catch (error) {
             return { ok: false, error };
           }
@@ -390,8 +447,6 @@ function buildView(
     for (const c of standardComponents) {
       if (disposed) return;
       try {
-        const pin = pinById.get(c.definition.id);
-        if (!pin) throw Error("No published model");
         const prefetched = downloadedByDef.get(c.definition.id);
         if (!prefetched) throw Error("No published model");
         if (!prefetched.ok) throw prefetched.error;
@@ -409,11 +464,11 @@ function buildView(
             normals = new Float32Array(p.normals.length);
           for (let i = 0; i < positions.length; i += 3) {
             positions.set(
-              componentVertexToRender(c, p.positions.subarray(i, i + 3)),
+              fleetVertexToRender(c, p.positions.subarray(i, i + 3)),
               i,
             );
             normals.set(
-              componentVertexToRender(c, p.normals.subarray(i, i + 3), true),
+              fleetVertexToRender(c, p.normals.subarray(i, i + 3), true),
               i,
             );
           }
@@ -427,7 +482,7 @@ function buildView(
           m.material = roleSlotMaterial(
             scene,
             doc.theme,
-            slotOfMaterialName(p.material) ?? "primary",
+            systemsMaterialSlot(p.material),
             "equipment",
           );
           m.metadata = { componentId: c.id };
@@ -495,7 +550,8 @@ function buildView(
     const inspectionMeshes = new Set(scene.meshes);
     const contextGuard = scene.onBeforeRenderObservable.add(() => {
       for (const mesh of scene.meshes)
-        if (!inspectionMeshes.has(mesh)) mesh.setEnabled(false);
+        if (!inspectionMeshes.has(mesh) && !mesh.name.startsWith("service:"))
+          mesh.setEnabled(false);
     });
     try {
       const ship = await createPrefabShipView(scene, doc, {
@@ -541,16 +597,33 @@ function buildView(
       width: number,
       height: number,
     ) {
+      const previous = aspect;
+      aspect = rect.w / rect.h;
       camera.viewport = new Viewport(
         rect.x / width,
         1 - (rect.y + rect.h) / height,
         rect.w / width,
         rect.h / height,
       );
+      if (Math.abs(previous - aspect) > 0.001) fit();
     },
     ready,
     select(id: string | undefined) {
       selected = id;
+      applySelection();
+    },
+    highlightRoute(id: string | undefined) {
+      const prior = highlighted;
+      highlighted = id;
+      if (prior !== id)
+        for (const r of model.routes)
+          if (r.id === id || r.id === prior) drawRoute(r);
+      applySelection();
+    },
+    redrawRoute(id: string) {
+      const route = model.routes.find((r) => r.id === id);
+      if (!route || disposed) return;
+      drawRoute(route);
       applySelection();
     },
     setChannels(values: readonly DesignChannel[]) {

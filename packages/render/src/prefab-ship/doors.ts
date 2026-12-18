@@ -15,6 +15,7 @@
  * All leaves of a ship are thin instances of one box per material slot (a handful of draws).
  * Frame: the view `root` (ship-local game frame: Babylon X = game x, Y up, Z = -game y).
  */
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -173,6 +174,17 @@ const AIRLOCK_LEAF_BOX = {
  */
 export function withoutAirlockLeaves(geom: GlbGeometry): GlbGeometry {
   if (!/airlock\.exterior/.test(geom.url)) return geom;
+  // The current release has explicit leaf joints, including trim and lights.
+  // Keep geometric stripping only for historical untagged studies.
+  const frames = geom.primitives.filter(
+    (p) => !/~door[LR](?:\.|$)/.test(p.material),
+  );
+  if (frames.length !== geom.primitives.length)
+    return {
+      ...geom,
+      primitives: frames,
+      triangles: frames.reduce((total, p) => total + p.triangles, 0),
+    };
   const box = AIRLOCK_LEAF_BOX;
   const primitives = geom.primitives.map((p) => {
     if (!/secondary|glass|metal/.test(p.material)) return p;
@@ -223,6 +235,8 @@ export interface DoorUpdate {
    * they override every presentation rule above (wiki `Systems/Ship Logic`).
    */
   logic?: ReadonlyMap<string, boolean>;
+  /** Apertures with a server-confirmed active atmospheric barrier. */
+  fields?: ReadonlySet<string>;
 }
 
 type View = "deck" | "flight";
@@ -236,15 +250,21 @@ interface Part {
   t: number;
 }
 
+// The current flight frame is wider than the interior pressure doorway.
+function leafWidth(spec: PrefabDoorSpec, height: number) {
+  return spec.airlock
+    ? height === AIRLOCK_FLIGHT_HEIGHT_M
+      ? 0.79
+      : AIRLOCK_LEAF_M
+    : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+}
 function leafParts(
   spec: PrefabDoorSpec,
   height: number,
   referenceStyle = false,
 ): Part[] {
   if (referenceStyle) {
-    const w = spec.airlock
-      ? AIRLOCK_LEAF_M
-      : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
+    const w = leafWidth(spec, height);
     return [
       { slot: "dark", u: 0, v: height / 2, w, h: height, t: LEAF_T },
       {
@@ -287,7 +307,7 @@ function leafParts(
         slot: "secondary",
         u: 0,
         v: height / 2,
-        w: AIRLOCK_LEAF_M,
+        w: leafWidth(spec, height),
         h: height,
         t: LEAF_T,
       },
@@ -295,7 +315,7 @@ function leafParts(
         slot: "glass",
         u: 0,
         v: height * 0.72,
-        w: AIRLOCK_LEAF_M * 0.55,
+        w: leafWidth(spec, height) * 0.55,
         h: height * 0.16,
         t: LEAF_T + 0.02,
       },
@@ -303,7 +323,7 @@ function leafParts(
         slot: "metal",
         u: 0,
         v: Math.min(0.78, height * 0.4),
-        w: AIRLOCK_LEAF_M * 0.8,
+        w: leafWidth(spec, height) * 0.8,
         h: 0.06,
         t: LEAF_T + 0.03,
       },
@@ -339,9 +359,18 @@ function leafParts(
   return parts;
 }
 
+// Thin-instance buffer offsets change whenever another door slides into its
+// wall pocket. Retain the transform of each part by door, independent of those
+// offsets. Only the selected door reads them for its outline and portrait.
+const leafPoses = new WeakMap<Mesh, Map<string, Matrix[]>>();
+export function doorInstancePoses(mesh: Mesh, id: string) {
+  return leafPoses.get(mesh)?.get(id);
+}
+
 /** Leaf pair and animation state of one door. */
 interface DoorState {
   spec: PrefabDoorSpec;
+  poses: Matrix[];
   open: number;
   target: number;
 }
@@ -362,6 +391,7 @@ export function createPrefabDoors(
     )
     .map((spec) => ({
       spec,
+      poses: [],
       open: 0,
       target: 0,
     }));
@@ -400,22 +430,50 @@ export function createPrefabDoors(
       const Z = [ay, 0, ax]; // X × (0, 1, 0)
       const cx = spec.center[0] + spec.normal[0] * offset;
       const cz = -(spec.center[1] + spec.normal[1] * offset);
+      const leafW = leafWidth(spec, height);
+      const parts = leafParts(spec, height, referenceStyle);
+      const travel = spec.exterior ? leafW * 0.95 : leafW;
+      let poseIndex = 0;
       for (const side of [-1, 1]) {
-        for (const p of leafParts(spec, height, referenceStyle)) {
-          const leafW = spec.airlock
-            ? AIRLOCK_LEAF_M
-            : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
-          // Closed: the leaves meet at the centre; open: each slides its own width into the jamb.
-          const u = side * (leafW / 2 + 0.005 + d.open * leafW * 0.95) + p.u;
+        const center = side * (leafW / 2 + 0.005 + d.open * travel);
+        for (const p of parts) {
+          let pose = d.poses[poseIndex++];
+          if (!pose) {
+            pose = Matrix.Zero();
+            d.poses.push(pose);
+            const source = meshFor(p.slot);
+            const byDoor = leafPoses.get(source) ?? new Map<string, Matrix[]>();
+            leafPoses.set(source, byDoor);
+            const pieces = byDoor.get(spec.id) ?? [];
+            pieces.push(pose);
+            byDoor.set(spec.id, pieces);
+          }
+          let u = center + p.u;
+          let width = p.w;
+          if (!spec.exterior) {
+            // The wall pocket starts at the inner face of each jamb. Intersect
+            // each box separately so the panel, handle and lights translate at
+            // full speed until concealed, even beside glazing or a short return.
+            const left = Math.max(-leafW, u - p.w / 2);
+            const right = Math.min(leafW, u + p.w / 2);
+            width = right - left;
+            if (width <= 1e-6) {
+              // Collapse fully concealed triangles at the jamb.
+              Matrix.ScalingToRef(0, 0, 0, pose);
+              pose.setTranslationFromFloats(cx, DOOR_FLOOR_M + p.v, cz);
+              continue;
+            }
+            u = (left + right) / 2;
+          }
           const x = cx + X[0] * u;
           const z = cz + X[2] * u;
           const y = DOOR_FLOOR_M + p.v;
           const list = matrices.get(p.slot) ?? [];
           matrices.set(p.slot, list);
           list.push(
-            X[0] * p.w,
-            X[1] * p.w,
-            X[2] * p.w,
+            X[0] * width,
+            X[1] * width,
+            X[2] * width,
             0,
             0,
             p.h,
@@ -430,6 +488,7 @@ export function createPrefabDoors(
             z,
             1,
           );
+          Matrix.FromArrayToRef(list, list.length - 16, pose);
         }
       }
     }

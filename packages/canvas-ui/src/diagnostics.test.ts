@@ -346,3 +346,66 @@ it("switches the render-cost settings live through the quality control", () => {
   expect(hits.get("diagnostics-quality-ssao")!.label).toBe("SSAO: On");
   panel.dispose();
 });
+it("keeps the F3 report controls accessible and offers save after a refused clipboard write", async () => {
+  const hits = new Map<
+    string,
+    { label: string; action: () => unknown; disabled?: boolean }
+  >();
+  const ui = {
+    width: 900,
+    height: 650,
+    ctx: { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} },
+    text() {},
+    windowFrame() {},
+    invalidate() {},
+    button(
+      id: string,
+      label: string,
+      _r: unknown,
+      action: () => unknown,
+      opt?: { disabled?: boolean },
+    ) {
+      hits.set(id, { label, action, disabled: opt?.disabled });
+    },
+  } as unknown as CanvasUI;
+  const data = {
+    fps: 10,
+    frameMs: 100,
+    renderCpuMs: 90,
+    hardwareScale: 1,
+    activeIndices: 0,
+  } as RenderDiagnostics;
+  let left = 0,
+    json: string | undefined;
+  const capture = {
+    start: () => {
+      left = 10000;
+    },
+    remainingMs: () => left,
+    json: () => json,
+    download: vi.fn(),
+  };
+  const panel = createDiagnosticsUI(ui, () => data, { capture });
+  vi.stubGlobal("navigator", {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("Denied")) },
+  });
+  try {
+    panel.toggle();
+    panel.draw();
+    expect(hits.get("diagnostics-copy")?.disabled).toBe(true);
+    hits.get("diagnostics-record")!.action();
+    panel.draw();
+    expect(hits.get("diagnostics-record")?.disabled).toBe(true);
+    left = 0;
+    json = "{}";
+    panel.draw();
+    await hits.get("diagnostics-copy")!.action();
+    panel.draw();
+    expect(hits.get("diagnostics-copy")?.label).toBe("Copy failed");
+    hits.get("diagnostics-save")!.action();
+    expect(capture.download).toHaveBeenCalledOnce();
+  } finally {
+    panel.dispose();
+    vi.unstubAllGlobals();
+  }
+});

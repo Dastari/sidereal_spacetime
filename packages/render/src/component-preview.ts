@@ -1,0 +1,270 @@
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import type { Color3 } from "@babylonjs/core/Maths/math.color";
+
+export interface SelectedPiece {
+  mesh: Mesh;
+  // Source vertex indices, in triangle order, for just the selected placement.
+  vertices: number[];
+  instance?: Matrix;
+}
+
+/** One pose for the mask and inspection portrait. Work in ship coordinates
+ * so neither a flying hull nor an origin shift invalidates a stationary part. */
+export function selectionPose(parts: SelectedPiece[], root: TransformNode) {
+  let size = 0;
+  const sources = parts.map(({ mesh, vertices, instance }) => {
+    const offset = size;
+    size += vertices.length * 3;
+    return {
+      mesh,
+      instance,
+      vertices,
+      offset,
+      local: Matrix.Zero(),
+      p: mesh.getVerticesData("position")!,
+      colors: mesh.getVerticesData("color"),
+      tint: [NaN, 0, 0, 0, 0, 0],
+    };
+  });
+  const positions = new Float32Array(size);
+  // Each authored face belongs to a single paint span.
+  const colors = new Float32Array(size / 3);
+  const relative = Matrix.Identity();
+  let revision = 0;
+  function update() {
+    let moved = false,
+      changed = false;
+    for (const {
+      mesh,
+      instance,
+      local,
+      vertices,
+      p,
+      offset,
+      colors: paint,
+      tint,
+    } of sources) {
+      if (mesh.isDisposed()) continue;
+      mesh.computeWorldMatrix(true);
+      if (instance) instance.multiplyToRef(mesh._localMatrix, relative);
+      else relative.copyFrom(mesh._localMatrix);
+      for (
+        let n = mesh.parent as TransformNode | null;
+        n && n !== root;
+        n = n.parent as TransformNode | null
+      )
+        relative.multiplyToRef(n._localMatrix, relative);
+      const pose = !local.equals(relative);
+      if (pose) {
+        moved = true;
+        local.copyFrom(relative);
+      }
+      const material = mesh.material as {
+        albedoColor?: Color3;
+        diffuseColor?: Color3;
+        emissiveColor?: Color3;
+        emissiveIntensity?: number;
+      } | null;
+      const base = material?.albedoColor ?? material?.diffuseColor;
+      const glow = material?.emissiveColor;
+      const strength = material?.emissiveIntensity ?? 1;
+      const r = base?.r ?? 0.32,
+        g = base?.g ?? 0.42,
+        b = base?.b ?? 0.55;
+      const er = (glow?.r ?? 0) * strength,
+        eg = (glow?.g ?? 0) * strength,
+        eb = (glow?.b ?? 0) * strength;
+      const repaint =
+        tint[0] !== r ||
+        tint[1] !== g ||
+        tint[2] !== b ||
+        tint[3] !== er ||
+        tint[4] !== eg ||
+        tint[5] !== eb;
+      if (!pose && !repaint) continue;
+      if (repaint) {
+        changed = true;
+        tint[0] = r;
+        tint[1] = g;
+        tint[2] = b;
+        tint[3] = er;
+        tint[4] = eg;
+        tint[5] = eb;
+      }
+      const m = local.m;
+      for (let i = 0; i < vertices.length; i++) {
+        const idx = vertices[i];
+        if (pose) {
+          const src = idx * 3,
+            dst = offset + i * 3;
+          for (let axis = 0; axis < 3; axis++)
+            positions[dst + axis] =
+              p[src] * m[axis] +
+              p[src + 1] * m[4 + axis] +
+              p[src + 2] * m[8 + axis] +
+              m[12 + axis];
+        }
+        if (repaint && i % 3 === 0) {
+          const dst = offset / 3 + i;
+          for (let axis = 0; axis < 3; axis++)
+            colors[dst + axis] =
+              (paint?.[idx * 4 + axis] ?? 1) * tint[axis] + tint[axis + 3];
+        }
+      }
+    }
+    if (changed || moved) revision++;
+    return moved;
+  }
+  update();
+  return {
+    positions,
+    colors,
+    update,
+    get revision() {
+      return revision;
+    },
+  };
+}
+
+// Small depth-buffered portrait of the actual selected triangles. Avoid a
+// second engine, texture readback stalls, per-frame PNG encoding or a second
+// asset load. Only the active portrait owns scratch buffers.
+const width = 544,
+  height = 288;
+const channel = (linear: number) =>
+  Math.min(255, 255 * Math.sqrt(Math.max(0, linear)));
+export function drawComponent(
+  positions: Float32Array,
+  colors: Float32Array,
+  projected: Float32Array,
+  pixels: Uint8ClampedArray,
+  depth: Float32Array,
+) {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  // A fixed three-quarter angle keeps the direction of slew apparent.
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i],
+      y = positions[i + 1],
+      z = positions[i + 2];
+    const u = x * 0.8 + z * 0.6,
+      front = x * 0.6 - z * 0.8;
+    const v = front * 0.6 - y * 0.8;
+    projected[i] = u;
+    projected[i + 1] = v;
+    projected[i + 2] = front * 0.8 + y * 0.6;
+    x0 = Math.min(x0, u);
+    x1 = Math.max(x1, u);
+    y0 = Math.min(y0, v);
+    y1 = Math.max(y1, v);
+  }
+  const scale = Math.min(
+    (width - 24) / Math.max(0.01, x1 - x0),
+    (height - 18) / Math.max(0.01, y1 - y0),
+  );
+  for (let i = 0; i < positions.length; i += 3) {
+    projected[i] = (projected[i] - (x1 + x0) / 2) * scale + width / 2;
+    projected[i + 1] = (projected[i + 1] - (y1 + y0) / 2) * scale + height / 2;
+  }
+  depth.fill(-Infinity);
+  pixels.fill(0);
+  for (let i = 0; i < positions.length; i += 9) {
+    const x = projected[i],
+      y = projected[i + 1],
+      z = projected[i + 2];
+    const a = projected[i + 3] - x,
+      b = projected[i + 4] - y,
+      c = projected[i + 5] - z;
+    const d = projected[i + 6] - x,
+      e = projected[i + 7] - y,
+      f = projected[i + 8] - z;
+    const det = a * e - b * d;
+    if (Math.abs(det) < 0.00001) continue;
+    const minX = Math.ceil(x + Math.min(0, a, d)),
+      maxX = Math.floor(x + Math.max(0, a, d));
+    const minY = Math.ceil(y + Math.min(0, b, e)),
+      maxY = Math.floor(y + Math.max(0, b, e));
+    // Light from upper left, cool reflected light on grazing edges.
+    const nx = ((b * f - c * e) * scale) / det,
+      ny = ((c * d - a * f) * scale) / det;
+    const nz = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+    const light =
+      0.42 + Math.max(0, (-0.45 * nx - 0.77 * ny + 0.42) * nz) * 0.96;
+    const rim = (1 - nz) ** 3 * 0.18,
+      k = i / 3;
+    const red = channel(colors[k] * light + rim * 0.3),
+      green = channel(colors[k + 1] * light + rim * 0.65),
+      blue = channel(colors[k + 2] * light + rim);
+    for (let row = minY; row <= maxY; row++) {
+      for (let col = minX; col <= maxX; col++) {
+        const u = ((col - x) * e - (row - y) * d) / det;
+        if (u < 0 || u > 1) continue;
+        const v = ((row - y) * a - (col - x) * b) / det;
+        if (v < 0 || u + v > 1) continue;
+        const sample = z + c * u + f * v,
+          index = row * width + col;
+        if (sample <= depth[index]) continue;
+        depth[index] = sample;
+        pixels[index * 4] = red;
+        pixels[index * 4 + 1] = green;
+        pixels[index * 4 + 2] = blue;
+        pixels[index * 4 + 3] = 255;
+      }
+    }
+  }
+}
+
+export function createComponentPreview(pose: ReturnType<typeof selectionPose>) {
+  let surface: HTMLCanvasElement | undefined;
+  let context: CanvasRenderingContext2D | null | undefined;
+  let image: ImageData, depth: Float32Array, projected: Float32Array;
+  let rendered = -1,
+    at = -Infinity,
+    invalidate: (() => void) | undefined;
+  return {
+    changed() {
+      if (
+        invalidate &&
+        rendered !== pose.revision &&
+        performance.now() - at >= 50
+      ) {
+        const repaint = invalidate;
+        invalidate = undefined;
+        repaint();
+      }
+    },
+    read(refresh: () => void) {
+      if (typeof document === "undefined") return;
+      if (!surface) {
+        surface = document.createElement("canvas");
+        surface.width = width;
+        surface.height = height;
+        context = surface.getContext("2d");
+        if (!context) return;
+        image = context.createImageData(width, height);
+        depth = new Float32Array(width * height);
+        projected = new Float32Array(pose.positions.length);
+      }
+      if (!context) return;
+      invalidate = refresh;
+      const now = performance.now();
+      if (rendered !== pose.revision && now - at >= 50) {
+        drawComponent(
+          pose.positions,
+          pose.colors,
+          projected,
+          image.data,
+          depth,
+        );
+        context.putImageData(image, 0, 0);
+        rendered = pose.revision;
+        at = now;
+      }
+      return surface;
+    },
+  };
+}

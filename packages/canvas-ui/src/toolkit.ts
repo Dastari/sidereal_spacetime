@@ -920,7 +920,17 @@ export class CanvasUI {
       }
       return;
     }
-    if (!this.dialog && !this.keyboard && !e.repeat && this.shortcut(e.code)) {
+    if (
+      !this.dialog &&
+      !this.keyboard &&
+      !e.repeat &&
+      // Keep browser reload and find chords out of gameplay.
+      !(
+        (e.code === "KeyR" || e.code === "KeyF") &&
+        (e.ctrlKey || e.altKey || e.metaKey)
+      ) &&
+      this.shortcut(e.code)
+    ) {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.invalidate();

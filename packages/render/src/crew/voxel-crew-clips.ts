@@ -11,6 +11,12 @@ export type VoxelCrewMotion = {
   moving: boolean;
   seated: boolean;
   combat?: boolean;
+  /** Presentation-only cursor in render space. */
+  aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
+  /** Optional preview override. Combat defaults to scoped. */
+  holdPose?: "hip" | "aim" | "scoped";
+  /** A separate carried prop already owns the other hand. */
+  secondaryHandOccupied?: boolean;
   /** Ship-plane travel heading minus facing, derived from presentation positions. */
   travelYaw?: number;
   sprinting?: boolean;
@@ -92,15 +98,9 @@ export function studyTravelClip(
   motion: VoxelCrewMotion,
   previous?: VoxelCrewAction,
 ): VoxelCrewAction {
-  if (motion.dead) return clip;
-  const eva = motion.eva;
-  if (eva && eva.phase === "free" && !eva.cycling) {
-    const lateral = Math.abs(eva.strafe);
-    if (lateral > 0.1 && lateral > Math.abs(eva.forward))
-      return eva.strafe > 0 ? "ZeroG_Thrust_Left" : "ZeroG_Thrust_Right";
-    if (eva.forward < -0.1) return "ZeroG_Thrust_Back";
-    return clip;
-  }
+  // The directional thrust clips are upright. Keep the prone EVA loop during
+  // braking and strafing, with the direction expressed by the suit nozzles.
+  if (motion.dead || motion.eva) return clip;
   if (
     !motion.combat ||
     !motion.moving ||
@@ -165,7 +165,7 @@ export function voxelCrewSpeedRatio(
   const multiplier = Number.isFinite(motion.speed) ? motion.speed! : 1;
   const scale = clip.startsWith("crouch") || clip === "carry_walk" ? 0.6 : 1;
   // playback ratio = ground speed / authored stride speed, so the stance foot stays planted
-  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3 : 2;
+  const limit = clip.includes("strafe") || clip.endsWith("_back") ? 3.6 : 2;
   return clamp(((gameplay * scale) / nominal) * multiplier, 0.5, limit);
 }
 
@@ -237,7 +237,7 @@ export function voxelCrewActionLayer(
   if (action.startsWith("shoot")) return "upper";
   // CHAR-WEAPONS armed clips `<class>.<clip>`: shots over any gait; reload/draw/holster keep the
   // legs walking while moving.
-  const armed = /^[a-z]+\.(shoot|reload|draw|holster)$/.exec(action)?.[1];
+  const armed = /^[a-z0-9]+\.(shoot|reload|draw|holster)$/.exec(action)?.[1];
   if (armed === "shoot") return "upper";
   if (armed) return moving ? "upper" : "full";
   return moving && UPPER_BODY_ACTIONS.has(action) ? "upper" : "full";
@@ -253,5 +253,12 @@ export function voxelCrewBlendDuration(previous: string, next: string) {
   if (/sit|death|knocked|revive/.test(previous + next)) return 0.3;
   if (/shoot/.test(next)) return 0.04;
   if (/aim|armed|pistol/.test(previous + next)) return 0.16;
+  // Land while the last contact is still planted. A change of direction
+  // should retire the previous stride before the next foot swings through.
+  if (/walk|run|strafe/.test(previous + next)) {
+    if (/idle/.test(next)) return 0.13;
+    if (/strafe|_back/.test(previous + next)) return 0.12;
+    return 0.17;
+  }
   return 0.2;
 }

@@ -1,17 +1,13 @@
 /** Real production renderer/kit, accepted-shaped fixture data; no auth, database or reducers. */
 import { createWorld, type SceneState } from "@sidereal/render";
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
+import { prefabById } from "@sidereal/content/prefabs";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { EngineStore } from "@babylonjs/core/Engines/engineStore";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import {
-  readSteeringStyle,
-  saveSteeringStyle,
-  type SteeringStyle,
-} from "@sidereal/canvas-ui/control-settings";
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
 import "@fontsource/barlow-condensed/600.css";
@@ -21,7 +17,8 @@ canvas.style.cssText =
 canvas.tabIndex = 0;
 document.body.style.margin = "0";
 document.body.appendChild(canvas);
-const doc = HULL_ACCESS_SOURCE;
+const query = new URLSearchParams(location.search);
+const doc = prefabById(query.get("prefab") ?? "") ?? HULL_ACCESS_SOURCE;
 const definition = prefabConstructionDocument(
   doc,
   defaultPrefabComponentCatalog(),
@@ -33,6 +30,8 @@ const construction = {
   documentJson: JSON.stringify(definition),
   deckId: deckId,
   visitId: "fixture-visit",
+  furnishingsJson: "{}",
+  furnishingRevision: 1n,
 };
 const snapshot = {
   epoch: 1,
@@ -45,6 +44,7 @@ const snapshot = {
     },
   ],
 };
+const ownedVesselId = query.has("owner") ? shipId : undefined;
 let local: string | undefined = shipId,
   scene!: Scene,
   ready = false,
@@ -83,7 +83,6 @@ let uiState: GameUIState = {
   vistaId: "frontier",
   reducedMotion: false,
   destinations: [],
-  steeringStyle: readSteeringStyle(localStorage),
 };
 const world = await createWorld(
   canvas,
@@ -92,6 +91,7 @@ const world = await createWorld(
   },
   {
     construction,
+    ownedVesselId,
     authoredFlightEffects: true,
     sharedWorld: {
       bodies: () => undefined,
@@ -124,11 +124,6 @@ const world = await createWorld(
           crew: nothing,
           dismiss: nothing,
           retry: nothing,
-          steeringStyle: (style: SteeringStyle) => {
-            saveSteeringStyle(style, localStorage);
-            uiState = { ...uiState, steeringStyle: style };
-            gui?.update(uiState);
-          },
         },
         [],
       );
@@ -162,6 +157,7 @@ const stats = () => ({
     .filter((n) => n.name === "local-vessel" && !n.isDisposed())
     .map((n) => ({
       visible: n.isEnabled(),
+      rootId: n.uniqueId,
       revision: n.metadata?.prefabView?.metrics().visualRevision,
     })),
   camera: (() => {
@@ -188,7 +184,6 @@ const stats = () => ({
   domWidgets: document.querySelectorAll(
     "button,input,select,form,[role=dialog]",
   ).length,
-  steeringStyle: uiState.steeringStyle,
   detachedMaterials: scene.meshes
     .filter((m) => m.material && !scene.materials.includes(m.material))
     .map((m) => ({ mesh: m.name, material: m.material!.name }))
@@ -243,7 +238,7 @@ Object.assign(window, {
     async exit() {
       boardingGeneration++;
       local = undefined;
-      await world.setVessel({});
+      await world.setVessel({ ownedVesselId, evaReturnShipId: ownedVesselId });
       state = {
         ...state,
         interior: false,
@@ -286,6 +281,7 @@ Object.assign(window, {
       // Actual App ordering: ownEvaBody clears first; entry rows and private
       // graphics arrive later. The previous fixture retained EVA through load.
       state = { ...state, interior: false, awaitingInterior: true, eva: null };
+      await world.setVessel({ ownedVesselId });
       world.update(state);
       uiState = { ...uiState, interior: false, eva: undefined };
       gui?.update(uiState);
@@ -297,6 +293,7 @@ Object.assign(window, {
         return { applied: false, ...stats() };
       const applied = await world.setVessel({
         construction,
+        ownedVesselId,
         authoredFlightEffects: true,
       });
       if (options.deliveryDelayMs)

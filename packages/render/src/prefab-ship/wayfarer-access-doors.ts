@@ -127,7 +127,7 @@ export async function createWayfarerHullAccessDoors(
           : new Map([...input.logic].map(([id, open]) => [id, { open }])),
         input.dt,
       );
-      fields.update(authored.states());
+      fields.update(authored.states(), input.fields);
     },
     fields: () => fields.states(),
     doors: () => [

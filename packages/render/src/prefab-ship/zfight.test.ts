@@ -1,3 +1,4 @@
+import { fleetAsset } from "./fleet-test-assets";
 /**
  * Z-fighting and orientation regressions for the prefab ship the game draws (owner feedback on the
  * first Wren release, 2026-09-28). Builds the real ship view with the published runtime GLBs
@@ -24,8 +25,10 @@ import {
 } from "@sidereal/content/ship-prefab-catalog";
 import {
   createLegacyPrefabShipView as createPrefabShipView,
+  createPrefabShipView as createLiveShip,
   type PrefabShipView,
 } from "./ship-view";
+import type { AuthoredRange } from "./wayfarer-authored-study";
 import { findCoplanarOverlaps, type TriangleSource } from "./coplanar";
 
 const repo = fileURLToPath(new URL("../../../..", import.meta.url));
@@ -67,6 +70,8 @@ function stubAssets() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
+      if (String(url).startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(String(url));
       const path = join(runtime, String(url).replace(/^\/assets\//, ""));
       if (!String(url).startsWith("/assets/") || !existsSync(path))
         return { ok: false };
@@ -211,6 +216,76 @@ describeGlb("prefab ship presentation (published GLBs)", () => {
       const seat = centre("slot4_metal");
       const screen = centre("slot7_emit_b");
       expect(seat).toBeGreaterThan(screen + 0.2);
+    },
+  );
+});
+
+describeGlb("Wren authored seams", () => {
+  it(
+    "keeps raked rails, corner caps and doorway sockets on distinct planes",
+    { timeout: 120000 },
+    async () => {
+      stubAssets();
+      const engine = new NullEngine();
+      engines.push(engine);
+      const scene = new Scene(engine);
+      scene.useRightHandedSystem = true;
+      const v = await createLiveShip(scene, prefabById("fed.s.wren")!, {
+        catalog: defaultPrefabComponentCatalog(),
+        view: "deck",
+      });
+      for (const view of ["deck", "flight"] as const) {
+        v.setView(view);
+        const sources: TriangleSource[] = [];
+        for (const mesh of v.root.getChildMeshes()) {
+          const ranges: AuthoredRange[] | undefined =
+            mesh.metadata?.authoredStudy?.placementRanges;
+          if (!ranges || !mesh.isEnabled()) continue;
+          const [raw] = meshSources([mesh]);
+          if (!raw) continue;
+          for (const r of ranges) {
+            if (
+              !r.piece.startsWith("bow.") &&
+              !r.object.startsWith("portal:") &&
+              !r.object.startsWith("deck0:")
+            )
+              continue;
+            // Retain each placement even after batching. Two tiles sharing
+            // paint can still show different UVs at their common depth.
+            sources.push({
+              positions: raw.positions,
+              indices: raw.indices,
+              source: r.object.replace(/:lining$/, ""),
+              first: r.indexStart,
+              count: r.indexCount,
+            });
+          }
+        }
+        const frames = new Set(
+          sources
+            .filter((r) => r.source.startsWith("portal:"))
+            .map((r) => r.source),
+        );
+        expect(frames.size).toBe(view === "deck" ? 4 : 0);
+        expect(sources.some((r) => r.source.includes(":orbital-bow:"))).toBe(
+          true,
+        );
+        // Include the dark inlay within each jamb, plus inter-panel
+        // intersections. Internal faces inside a single pane are concealed.
+        const overlaps = findCoplanarOverlaps(sources, {
+          exposedOnly: false,
+          planeTolerance: 0.001,
+        }).filter(
+          ({ a, b }) =>
+            a.startsWith("portal:") ||
+            b.startsWith("portal:") ||
+            (a !== b &&
+              a.includes(":orbital-bow:") &&
+              b.includes(":orbital-bow:")),
+        );
+        expect(overlaps, view).toEqual([]);
+      }
+      v.dispose();
     },
   );
 });

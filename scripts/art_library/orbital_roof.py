@@ -49,12 +49,16 @@ def _piece(Block, kind):
         ])
         cap("trim", 0.078, 0.174, 0.844, 0.652, 0.482, 0.519, 0.061)
         cap("dark", 0.111, 0.257, 0.778, 0.486, 0.505, 0.533, 0.048)
-        for x in (0.114, 0.784):
-            cap("metal", x, 0.691, 0.102, 0.300, 0.205, 0.572, 0.024, 0.016)
-        part.panel("dark", 0.268, 0.021, 0.464, 0.274, 0.954, 0.996, 0.039)
+        # Outboard service sill. The tray is mounted upside down, with
+        # the bright fasteners and recessed lamp just below the hull seam.
+        for x in (0.092, 0.812):
+            cap("trim", x, 0.691, 0.096, 0.278, 0.205, 0.552, 0.024, 0.016)
+        part.panel("trim", 0.069, 0.024, 0.862, 0.389, 0.851, 0.995, 0.058, 0.028)
+        part.panel("dark", 0.103, 0.069, 0.794, 0.242, 0.981, 0.997, 0.025, 0)
         for i in range(3):
-            part.panel("trim", 0.294, 0.051 + i * 0.089, 0.412, 0.029, 0.991, 1, 0)
-        part.panel("emit_b", 0.127, 0.324, 0.076, 0.082, 0.982, 1, 0.011)
+            part.panel("secondary", 0.397, 0.094 + i * 0.077, 0.453, 0.042, 0.992, 1, 0)
+        part.panel("emit_b@low", 0.154, 0.122, 0.183, 0.112, 0.993, 1, 0.009, 0)
+        part.panel("metal", 0.128, 0.333, 0.728, 0.036, 0.987, 1, 0)
     elif kind == "radiator":
         # Paired armour scallops around a sunken bank of heat fins.
         _shell(part, "secondary", [

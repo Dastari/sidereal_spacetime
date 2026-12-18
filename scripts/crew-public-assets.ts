@@ -6,6 +6,7 @@ const PUBLIC_ASSET_ROOTS = [
   "assets",
   "reviewed-planets",
   "reviewed-stars",
+  "map-snapshots",
   "help",
 ] as const;
 

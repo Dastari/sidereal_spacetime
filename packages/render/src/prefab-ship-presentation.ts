@@ -1,3 +1,5 @@
+import { batchDriveLights } from "./prefab-ship/formation-lights";
+import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
@@ -6,10 +8,11 @@ import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings"
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
 import {
   createFederationFleetAccessDoors,
-  isFederationFleet,
+  usesFleetAccessDoors,
 } from "./prefab-ship/federation-fleet-access";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { helmDetail } from "./prefab-ship/helm-detail";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -33,7 +36,9 @@ import {
 
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
+  setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
+  setDormant(dormant: boolean): void;
   updateSystems: ReturnType<typeof shipSystems>;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
@@ -45,6 +50,11 @@ export interface PrefabShipViewHandle {
   ): void;
   /** Door leaf states (review diagnostics). */
   doors(): { id: string; open: number; airlock: boolean }[];
+  /** Server-authorized effects and joint angles relative to each socket. */
+  activeMounts?(
+    ids: ReadonlySet<string>,
+    headings?: ReadonlyMap<string, number>,
+  ): void;
   /** Per-actuator exhaust from `own_authored_flight_actuators` rows (achieved throttles). */
   updateExhaust(
     actuators: Parameters<typeof prefabExhaustJets>[2],
@@ -106,8 +116,7 @@ export async function loadPrefabShipPresentation(
   ]);
   let interior = initialInteriorVisibility;
   let hierarchyEnabled = shipRoot.isEnabled();
-  // Published component (ship-components/r002) and interior object (ship-objects/r001) GLBs;
-  // anything unpublished falls back to stand-ins inside the view. One ceiling light per room.
+  // Share achieved output with the fitted machinery in either presentation.
   const cleanups: (() => void)[] = [];
   let disposed = false;
   const dispose = () => {
@@ -117,9 +126,12 @@ export async function loadPrefabShipPresentation(
   };
   try {
     const controls = playback();
+    const thrustByMount = new Map<string, number>();
+    controls.thrustByMount = thrustByMount;
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     const view = await createPrefabShipView(scene, doc, {
+      playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,
       catalog,
       furnishings: readFurnishingOverrides(furnishingsJson),
@@ -163,7 +175,7 @@ export async function loadPrefabShipPresentation(
         ? await (
             await import("./prefab-ship/wayfarer-access-doors")
           ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
-        : isFederationFleet(doc)
+        : accessResolver && usesFleetAccessDoors(doc)
           ? await createFederationFleetAccessDoors(
               scene,
               view.root,
@@ -220,10 +232,28 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
-    const glowBatches = createShipGlowOccluders(scene, view.root, glow);
-    cleanups.push(() => glowBatches.dispose());
     // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
     const rig = moldedLightRig(scene);
+    const detail =
+      !local && !visualVariant
+        ? helmDetail(view.root, (mesh, finish) => {
+            // Add only this opaque, non-emissive surface. Re-adapting every
+            // source here would discard the detailed glow buffers during zoom.
+            finish.allowShaderHotSwapping = false;
+            finish.directIntensity = GAME_SHIP_DIRECT;
+            rig.include([mesh]);
+            glow.addIncludedOnlyMesh(mesh);
+          })
+        : undefined;
+    if (detail) cleanups.push(() => detail.dispose());
+    const glowBatches = createShipGlowOccluders(
+      scene,
+      view.root,
+      glow,
+      shipBatchesEnabled(scene),
+      detail,
+    );
+    cleanups.push(() => glowBatches.dispose());
     // Exhaust templates exist before the first achieved output. Register
     // their ownership before adapt() can mistake the hidden source for a
     // black-mask occluder; replacements are registered by onGlowMesh above.
@@ -245,7 +275,11 @@ export async function loadPrefabShipPresentation(
     const adapt = () => {
       const meshes = view.root
         .getChildMeshes()
-        .filter((mesh) => !glowBatches.proxies.includes(mesh as Mesh));
+        .filter(
+          (mesh) =>
+            !mesh.metadata?.drivePalette &&
+            !glowBatches.proxies.includes(mesh as Mesh),
+        );
       rig.include(meshes);
       for (const mesh of meshes) {
         const m = mesh.material;
@@ -261,12 +295,21 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
       occluders.set(opaque);
-      glowBatches.set(opaque);
+      // Match the black-mask owner. Transparent non-emitters (decals,
+      // lenses) must not re-enter as retained draws on the second list.
+      glowBatches.set(
+        opaque.filter((m) => m.material && !m.material.needAlphaBlending()),
+        [...emissive],
+      );
       // A previously hidden cohort can have been owned by the black-mask set.
       // Re-admit its emitters after those owners release their old memberships.
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
+    if (!local && !visualVariant) {
+      const release = batchDriveLights(view.root);
+      if (release) cleanups.push(release);
+    }
     // Draw-cost evidence: one line per presentation after its first rendered frame.
     const logMetrics = () => {
       const observer = scene.onAfterRenderObservable.addOnce(() => {
@@ -284,7 +327,19 @@ export async function loadPrefabShipPresentation(
         : undefined;
     let lastLitCount = -1;
     const handle: PrefabShipViewHandle = {
-      updateSystems: shipSystems(view.root, controls),
+      updateSystems: shipSystems(
+        view.root,
+        controls,
+        doc.mounts.reduce(
+          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+          0,
+        ),
+      ),
+      setFlightScale: detail?.update,
+      setDormant(dormant) {
+        // The render target belongs to the scene, outside the disabled ship tree.
+        glow.isEnabled = !dormant;
+      },
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;
@@ -299,6 +354,10 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
+      activeMounts(ids, headings) {
+        controls.activeMounts = ids;
+        controls.mountHeadings = headings;
+      },
       updateExhaust(actuators, nowMs) {
         const jets = exhaustBuffer
           ? exhaustBuffer.update(actuators, view.mapExhaust)
@@ -306,6 +365,15 @@ export async function loadPrefabShipPresentation(
               const raw = prefabExhaustJets(doc, catalog, actuators);
               return view.mapExhaust?.(raw) ?? raw;
             })();
+        thrustByMount.clear();
+        for (const jet of jets) {
+          if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
+            continue;
+          const index = jet.id.indexOf("#");
+          const mount = index < 0 ? jet.id : jet.id.slice(0, index);
+          if (jet.throttle > (thrustByMount.get(mount) ?? 0))
+            thrustByMount.set(mount, jet.throttle);
+        }
         exhaust.update(jets, nowMs);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =

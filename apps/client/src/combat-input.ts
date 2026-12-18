@@ -1,8 +1,12 @@
+import { AIM_TIMEOUT_MICROS } from "@sidereal/sim/combat";
+
 /** Browser intent adapter. Energy, reload and firing permission remain server-owned. */
 export type CombatInputState = {
   active: boolean;
   allowed: boolean;
   blocked: boolean;
+  /** Passive HUD hover suppresses actions without dropping the stance. */
+  pointerBlocked?: boolean;
   weapon?: {
     itemId: string;
     revision: bigint;
@@ -17,14 +21,21 @@ export type CombatInputState = {
     capacity?: number;
   };
 };
+// Refresh well before the authoritative timeout even with a stationary pointer.
+export const AIM_REFRESH_MS = Number(AIM_TIMEOUT_MICROS) / 3000;
 const AIM_ANGLE_DEADBAND_RAD = 0.005;
 const angularDelta = (a: number, b: number) =>
   Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 export function createCombatInput(options: {
   state: () => CombatInputState;
   aim: () => number | undefined;
+  presentStance?: (active: boolean) => void;
   sendAim: (active: boolean, angle: number) => Promise<unknown>;
-  fire: (itemId: string, revision: bigint) => Promise<unknown>;
+  fire: (
+    itemId: string,
+    revision: bigint,
+    aimAngle: number,
+  ) => Promise<unknown>;
   /** Request a reload (R, or pulling the trigger on an empty weapon). */
   reload?: (itemId: string, revision: bigint) => Promise<unknown>;
   error: (error: unknown) => void;
@@ -35,12 +46,21 @@ export function createCombatInput(options: {
     disposed = false,
     lastFire = -Infinity,
     lastReload = -Infinity;
-  let lastSentAim: { active: boolean; angle: number } | undefined;
+  let lastSentAim:
+    { active: boolean; angle: number; sentAt: number } | undefined;
   let pendingPress: string | undefined;
   const now = options.now ?? (() => performance.now());
+  const inStance = (s: CombatInputState) =>
+    s.active && s.allowed && !s.blocked && !disposed;
+  let presented = false;
+  function present(next: boolean) {
+    if (presented === next) return;
+    presented = next;
+    options.presentStance?.(next);
+  }
   const active = () => {
     const s = options.state();
-    return s.active && s.allowed && !s.blocked && !disposed;
+    return inStance(s) && !s.pointerBlocked;
   };
   /** One reload request per weapon revision and second; the server refuses anything else. */
   async function reload() {
@@ -59,21 +79,28 @@ export function createCombatInput(options: {
     return true;
   }
   async function tick() {
-    if (busy || disposed) return;
+    if (disposed) return;
+    // Local posture must survive slow RPCs, stale aim echoes and a cursor crossing
+    // the body. Permission to send an action is checked separately on every use.
+    const state = options.state();
+    present(inStance(state));
+    if (busy) return;
     busy = true;
     try {
-      const rawAngle = options.aim();
-      const aiming =
-        active() && rawAngle !== undefined && Number.isFinite(rawAngle);
-      const angle = rawAngle ?? 0;
+      const rawAngle =
+        inStance(state) && !state.pointerBlocked ? options.aim() : undefined;
+      const aiming = rawAngle !== undefined && Number.isFinite(rawAngle);
+      const angle = aiming ? rawAngle : (lastSentAim?.angle ?? 0);
+      const sentAt = now();
       const shouldSendAim = aiming
         ? !lastSentAim ||
           !lastSentAim.active ||
+          sentAt - lastSentAim.sentAt >= AIM_REFRESH_MS ||
           angularDelta(angle, lastSentAim.angle) >= AIM_ANGLE_DEADBAND_RAD
         : !!lastSentAim?.active;
       if (shouldSendAim) {
         await options.sendAim(aiming, angle);
-        lastSentAim = { active: aiming, angle };
+        lastSentAim = { active: aiming, angle, sentAt };
       }
       // Recheck after awaiting the heartbeat: a menu/disconnect can intervene.
       const weapon = options.state().weapon;
@@ -90,7 +117,10 @@ export function createCombatInput(options: {
           // Pulling the trigger on an empty weapon reloads it where the weapon allows.
           await reload();
         } else if (now() - lastFire >= weapon.cooldownMs) {
-          await options.fire(weapon.itemId, weapon.revision);
+          // A pointer move can land while the previous visibility update is in flight.
+          const current = options.aim();
+          if (current === undefined || !Number.isFinite(current)) return;
+          await options.fire(weapon.itemId, weapon.revision, current);
           lastFire = now();
         }
       }
@@ -123,6 +153,7 @@ export function createCombatInput(options: {
     },
     dispose() {
       disposed = true;
+      present(false);
       held = false;
       pendingPress = undefined;
       lastSentAim = undefined;

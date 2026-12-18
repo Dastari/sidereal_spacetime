@@ -20,12 +20,23 @@ import {
   PREFAB_DECK_ID,
   prefabConstructionDocument,
 } from "@sidereal/sim/prefab-construction";
-import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import {
+  compilePrefabShipSystems,
+  shipSystemsAvailability,
+} from "@sidereal/sim/prefab-ship-systems";
+import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
+import {
+  planPrefabConstructionFlight,
+  prefabFlightModel,
+} from "@sidereal/sim/prefab-flight";
 import { flightDefinitionCatalogHash } from "@sidereal/sim/flight-definition";
 import { prefabShipSpawner, prefabShipSpawners } from "./ship-assign";
 import { FED_WREN_PIN, REGISTERED_PREFAB_PINS } from "./prefab-ship-spawners";
 import {
+  FED_SENTINEL_PIN,
   FED_WAYFARER_PIN,
+  RJ_MARAUDER_PIN,
+  FED_BASTION_PIN,
   FED_WREN_R2_PIN,
   FED_WREN_R3_PIN,
   FED_WREN_R4_PIN,
@@ -42,6 +53,116 @@ import { trustedPrefabTemplate } from "./prefab-ship-authority";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
 
 const HEAVY = { timeout: 60_000 };
+
+test(
+  "Sentinel installs with an empty helm outside the player spawners",
+  HEAVY,
+  () => {
+    const pin = FED_SENTINEL_PIN;
+    expect(prefabShipSpawner(pin.prefabId)).toBeUndefined();
+    const template = trustedPrefabTemplate(pin.prefabId);
+    expect(template.catalogRevision).toBe(pin.catalogRevision);
+    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+    let serial = 0;
+    const allocate = () =>
+      `00000000-0000-4000-8000-${(++serial).toString(16).padStart(12, "0")}`;
+    const plan = planConstructionInstance(
+      template.snapshot,
+      {
+        blueprintRevisionId: template.blueprintRevisionId,
+        expectedBlueprintSha256: pin.blueprintSha256,
+        sourceDeckId: PREFAB_DECK_ID,
+        bodyRadiusM: 0.3,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        objectCollisionBindings: [],
+      },
+      allocate,
+    );
+    const flight = planPrefabConstructionFlight(
+      {
+        id: plan.instanceId,
+        revision: 1n,
+        blueprintSha256: plan.blueprintSha256,
+        documentJson: JSON.stringify(plan.document),
+        spawnDeckId: plan.spawn.deckId,
+        name: plan.document.layout.name,
+      },
+      { systemId: "shared", x: 0, y: 0, serverTick: 1n },
+      allocate,
+    );
+    expect(flight.definitionSha256).toBe(pin.flightDefinitionSha256);
+    expect(flight.station.occupantId).toBeUndefined();
+    expect(flight.actorMutationRequired).toBe(false);
+  },
+);
+
+test("Sentinel can black-start, feed and cool all four guns from real modules", () => {
+  const pin = FED_SENTINEL_PIN;
+  const doc = prefabById(pin.prefabId)!;
+  const compiled = compilePrefabShipSystems(doc, pin.catalogRevision);
+  const { report } = compiled;
+  expect(report.issues.filter((issue) => issue.severity === "error")).toEqual(
+    [],
+  );
+  expect(report.power.modes.combat.balanceKw).toBeGreaterThan(0);
+  expect(report.heat.modes.combat.balanceKw).toBeGreaterThan(0);
+  expect(report.coolant.supplyLps).toBeGreaterThanOrEqual(
+    report.coolant.demandLps,
+  );
+  expect(report.data.controlSlots).toBeGreaterThanOrEqual(
+    report.data.controlSlotsUsed,
+  );
+  expect(report.weapons.ammo).toMatchObject([
+    { type: "ac-30mm", stockRounds: 10_000, useRoundsPerS: 32 },
+  ]);
+  const devices = powerDevices(compiled.input, "combat");
+  const first = stepPower(
+    devices,
+    report.networks,
+    devices.map((d) => ({
+      id: d.id,
+      uuid: d.id,
+      energyJ: d.capacityJ,
+      running: false,
+    })),
+  );
+  // The starter battery runs the first tick. Generation must sustain the next
+  // one without continuing to draw down the store.
+  expect(first.devices.find((d) => d.id === "mount:reactor")?.running).toBe(
+    true,
+  );
+  const steady = stepPower(devices, report.networks, first.devices);
+  expect(steady.networks.every((n) => n.dischargeJ === 0)).toBe(true);
+  const availability = shipSystemsAvailability(compiled);
+  for (const mount of doc.mounts) {
+    const id = `mount:${mount.id}`;
+    expect(availability[id]).toEqual({ power: 1, fuel: 1, performance: 1 });
+    expect(first.supply[id]).toBe(1);
+    expect(steady.supply[id]).toBe(1);
+  }
+});
+
+test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN])(
+  "operator-issued $prefabId has a pinned flight definition and blueprint",
+  HEAVY,
+  (pin) => {
+    const template = trustedPrefabTemplate(pin.prefabId);
+    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+    expect(template.catalogRevision).toBe(pin.catalogRevision);
+    expect(
+      flightDefinitionCatalogHash(
+        prefabFlightModel(template.prefab, defaultPrefabComponentCatalog())
+          .catalog,
+      ),
+    ).toBe(pin.flightDefinitionSha256);
+    expect(prefabShipSpawner(pin.prefabId)).toMatchObject({
+      blueprintSha256: pin.blueprintSha256,
+      legacy: false,
+    });
+  },
+);
 
 test.each(FEDERATION_FLEET_PINS)(
   "$prefabId exact blueprint/flight pins and occupied instance payload stay qualified",
@@ -95,12 +216,16 @@ test(
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
+      "rj.m.marauder",
+      "fed.l.bastion",
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
     expect(nonLegacy.map((s) => s.prefabId)).toEqual([
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
+      "rj.m.marauder",
+      "fed.l.bastion",
     ]);
     expect(prefabShipSpawner("fed.s.wren")).toMatchObject({
       catalogRevision: FED_WREN_PIN.catalogRevision,

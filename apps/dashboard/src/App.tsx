@@ -261,7 +261,13 @@ function StudioApp() {
             }
           >
             {route === "atlas" ? (
-              <Atlas />
+              <Atlas
+                tools={{
+                  shipyard: "/shipyard/prefabs",
+                  universe: "/map",
+                  definitions: "/definitions",
+                }}
+              />
             ) : route === "map" ? (
               <MapEditor />
             ) : route === "planets" ? (

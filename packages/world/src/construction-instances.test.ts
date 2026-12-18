@@ -38,7 +38,11 @@ import {
   ownDoors,
   constructionCollision,
 } from "./construction-doors";
-import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { defaultDeviceState } from "@sidereal/sim/ship-logic";
+import {
+  canOccupyDeck,
+  sweepDeckCircle,
+} from "@sidereal/sim/construction-collision";
 function table(indexes: Record<string, string> = {}, primary = "id") {
   const rows: any[] = [];
   const result: any = {
@@ -125,6 +129,7 @@ function fixture() {
     constructionTraversalAudit: table({ by_owner: "owner" }),
     constructionReviewOrigin: table({}, "characterId"),
     constructionAirlock: table({ by_owner: "owner", by_active: "active" }),
+    shipLogicState: table({ by_ship: "shipId" }, "key"),
     constructionDoor: table({
       by_instance: "instanceId",
       by_deck: "deckId",
@@ -641,6 +646,31 @@ test("a spawned prefab ship retains its derived collision after UUID remap and r
       ),
     ).toBe(true);
   }
+  // Spawn gives openings new UUIDs, while persisted logic rows retain
+  // device keys. Closing the Wren's inner hatch must seal only that ship.
+  function crossInner(instance: (typeof instances)[number]) {
+    const frame = constructionCollision(f.ctx, instance, instance.spawnDeckId);
+    return sweepDeckCircle(
+      frame,
+      { shipId: instance.id, deckId: instance.spawnDeckId, position: [2, 0] },
+      [-1, 0],
+      0.3,
+    ).position[0];
+  }
+  expect(crossInner(instances[0])).toBeCloseTo(1);
+  const key = instances[0].id + "/door-inner";
+  f.ctx.db.shipLogicState.insert({
+    key,
+    shipId: instances[0].id,
+    deviceId: "door-inner",
+    instanceRevision: instances[0].revision,
+    stateJson: JSON.stringify(defaultDeviceState("door")),
+  });
+  clearConstructionCollisionCache();
+  expect(crossInner(instances[0])).toBeCloseTo(1.8);
+  expect(crossInner(instances[1])).toBeCloseTo(1);
+  f.ctx.db.shipLogicState.key.delete(key);
+  expect(crossInner(instances[0])).toBeCloseTo(1);
   const floors = JSON.parse(instances[0].idMapJson).floors as {
     sourceId: string;
     instanceId: string;

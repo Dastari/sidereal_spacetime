@@ -1,11 +1,26 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Fragment,
+  useCallback,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Ship,
+  ChevronDown,
+  Palette,
+  Play,
+  Maximize,
+  Minimize,
   Boxes,
   Box,
   Search,
   ChevronLeft,
   ChevronRight,
-  Scan,
+  RotateCw,
   Upload,
   BookOpen,
   RotateCcw,
@@ -23,6 +38,7 @@ import {
 } from "lucide-react";
 import {
   createAtlasStage,
+  canFire,
   materialAssignments,
   channels,
   channelFor,
@@ -53,7 +69,18 @@ import {
   footprintLabel,
   socketOutline,
 } from "./component-families";
+import { hostedLibrary } from "./hosted";
+import type { VisualManifest } from "@sidereal/render/asset-library";
+import Textures from "./Textures";
+import { OutputSlider } from "./OutputSlider";
 import "./atlas.css";
+const DraftStudio = lazy(() => import("./DraftStudio"));
+const AtlasShips = lazy(() => import("./AtlasShips"));
+const AtlasAsteroids = lazy(() => import("./AtlasAsteroids"));
+const InterfaceGallery = lazy(() => import("./InterfaceGallery"));
+const AtlasWorlds = lazy(() => import("./AtlasWorlds"));
+import { manifest as kitPins } from "@sidereal/render/orbital-kit";
+const kitTriangles = new Map(kitPins.pieces.map((p) => [p.id, p.triangles]));
 const StationStudio = lazy(() => import("./StationStudio"));
 const wiki = (page: string) =>
   "https://wiki.sidereal.dastari.net/" +
@@ -69,22 +96,34 @@ const symbols: Record<string, typeof Box> = {
   Environment: Orbit,
 };
 function matchesRevision(r: Entry, s: string, source: Source) {
+  const pin = source.host?.pin(r, source.baseline);
+  if (s === "Animated") return !!pin?.motion;
+  if (s === "Rig" || s === "Articulated" || s === "Signals" || s === "Flight")
+    return pin?.motion === s;
   if (s === "Orbital") return Boolean(r.kitId);
   if (s === "Fit review")
     return (
       !!r.grid?.measured &&
       !r.grid.fits &&
-      !(r.kitId && source.kit?.pieces.has(r.kitId))
+      !(
+        r.kitId &&
+        (source.kit?.pieces.has(r.kitId) ||
+          (!source.baseline && source.host?.kit(r)))
+      )
     );
   if (s === "Sockets") return !!r.grid;
   return !s || available(r, source) === s;
 }
 const number = (v: number) => v.toLocaleString("en-US");
 const perPage = 9;
+const noRows: Entry[] = [];
 const reverse = (row: Entry) =>
   row.group === "Crew" ||
   (row.category === "Weapon" && row.grid?.mount !== "face") ||
   row.category === "Sensor" ||
+  !!row.kitId?.startsWith("munition.") ||
+  !!row.kitId?.startsWith("thermal.") ||
+  (!!row.kitId?.startsWith("battery.") && !row.kitId.includes("torpedo")) ||
   (row.category === "Interior" && !row.id.startsWith("console.")) ||
   row.category === "Quarters" ||
   row.id.startsWith("reactor.") ||
@@ -145,7 +184,12 @@ function useModels(
           asset.bytes,
           finish,
           asset.maps,
-          reverse(selected),
+          reverse(selected) ||
+            selected.kitId?.startsWith("module.tractor-projector"),
+          undefined,
+          undefined,
+          false,
+          asset.maps ? selected.kitId : undefined,
         );
         if (!signal.aborted) setMaterials([...new Set(names)]);
       } catch {
@@ -206,13 +250,16 @@ function useModels(
   return {
     view,
     reset: () => main.current?.reset(),
-    playback: main.current?.controls,
+    draw: () => main.current?.draw(),
+    playback:
+      !loading && main.current?.animated ? main.current.controls : undefined,
     clips: loading ? [] : (main.current?.clips ?? []),
     play: (index: number) => main.current?.play(index),
     pause: (paused: boolean) => main.current?.pause(paused),
-    motion: (state: MachineryState, paused: boolean) => {
+    motion: (state: MachineryState, paused: boolean, effects?: boolean) => {
       if (main.current) {
         Object.assign(main.current.controls, { state, paused });
+        if (effects !== undefined) main.current.controls.effects = effects;
         main.current.draw();
       }
     },
@@ -260,7 +307,58 @@ function ClipPlayer({ model }: { model: ReturnType<typeof useModels> }) {
     </div>
   );
 }
-export default function Atlas() {
+import { Navigation, AtlasBar, type Tools } from "./AtlasShell";
+import {
+  labels,
+  draftMode,
+  studioHash,
+  readStudio,
+  type Studio,
+} from "./atlas-routes";
+export default function Atlas({
+  manifest,
+  tools = {},
+}: { manifest?: VisualManifest; tools?: Tools } = {}) {
+  const host = useMemo(
+    () => (manifest ? hostedLibrary(manifest) : undefined),
+    [manifest],
+  );
+  const [initial] = useState(() => new URLSearchParams(location.hash.slice(1)));
+  const [studio, setStudio] = useState(() =>
+    readStudio(location.hash, !!manifest),
+  );
+  const dirty = useRef(false);
+  const draft = draftMode(studio);
+  const current = useRef(studio);
+  const go = useCallback((page: Studio) => {
+    if (page === current.current) return;
+    if (
+      dirty.current &&
+      draftMode(current.current) !== draftMode(page) &&
+      !confirm("Discard unsaved changes?")
+    )
+      return;
+    history.pushState(history.state, "", studioHash(page, location.hash));
+    current.current = page;
+    setStudio(page);
+  }, []);
+  const close = useCallback(() => go("models"), [go]);
+  const [brightness, setBrightness] = useState(100);
+  const [saturation, setSaturation] = useState(100);
+  const [backdrop, setBackdrop] = useState("grid");
+  const grading = useRef<HTMLDetailsElement>(null);
+  const ships = studio === "ships";
+  const asteroids = studio === "asteroids";
+  const gallery = studio === "gallery";
+  const worlds = studio === "worlds";
+  const [expanded, setExpanded] = useState(false);
+  const [texture, setTexture] = useState<Uint8Array>();
+  const [stationKit, setStationKit] = useState<Source["kit"]>();
+  const [stationStatus, setStationStatus] = useState("");
+
+  const start = entries.findIndex((e) => e.id === initial.get("asset"));
+  const initialStyle =
+    styles.find((e) => e.id === initial.get("theme")) ?? styles[0];
   const [group, setGroup] = useState(groups[0]),
     [category, setCategory] = useState(""),
     [query, setQuery] = useState(""),
@@ -268,18 +366,73 @@ export default function Atlas() {
   const [family, setFamily] = useState<(typeof comparisons)[number]>();
   const [angle, setAngle] = useState<AtlasView>("quarter");
   const [overlay, setOverlay] = useState(true);
-  const [page, setPage] = useState(0),
-    [id, setId] = useState("");
-  const [source, setSource] = useState<Source>(empty),
+  const [page, setPage] = useState(Math.floor(Math.max(0, start) / perPage)),
+    [id, setId] = useState(entries[start]?.id ?? "");
+  const [source, setSource] = useState<Source>(() => ({ ...empty(), host })),
     [notice, setNotice] = useState("");
-  const [style, setStyle] = useState(styles[0]);
+  const [style, setStyle] = useState(initialStyle);
   const [finish, setFinish] = useState<Finish>({
     dye: style.dye,
     mapping: {},
     original: false,
   });
   const input = useRef<HTMLInputElement>(null);
-  const [station, setStation] = useState(false);
+  const whole = studio === "assembly";
+  const [exteriorMaps, setExteriorMaps] = useState<Uint8Array>();
+  const station = studio === "station" || whole;
+  const [mapsError, setMapsError] = useState("");
+  useEffect(() => {
+    if (studio !== "textures" || source.kit?.maps || !host || texture) return;
+    let active = true;
+    setMapsError("");
+    void host
+      .maps()
+      .then((maps) => {
+        if (active) setTexture(maps);
+      })
+      .catch(() => {
+        if (active)
+          setMapsError(
+            "Surface maps unavailable. Load a kit to inspect local textures.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [studio, host, source.kit, texture]);
+  useEffect(() => {
+    if (!station || !host || source.kit || stationKit) return;
+    const stop = new AbortController();
+    if (whole) {
+      if (exteriorMaps) return;
+      void host
+        .maps()
+        .then((m) => {
+          if (!stop.signal.aborted) setExteriorMaps(m);
+        })
+        .catch(() => {
+          if (!stop.signal.aborted)
+            setStationStatus("Exterior surface maps unavailable");
+        });
+      return () => stop.abort();
+    }
+    setStationStatus("Streaming station models…");
+    void host
+      .assembly(stop.signal, "station")
+      .then((kit) => {
+        if (!stop.signal.aborted) {
+          setStationKit(kit);
+          setStationStatus("");
+        }
+      })
+      .catch(() => {
+        if (!stop.signal.aborted)
+          setStationStatus(
+            "Station models failed to load. Close and reopen to retry.",
+          );
+      });
+    return () => stop.abort();
+  }, [host, station, source.kit, stationKit, whole, exteriorMaps]);
   const [docs, setDocs] = useState(false);
   const categories = useMemo(
     () =>
@@ -305,22 +458,31 @@ export default function Atlas() {
         (!category || category === r.category) &&
         matchesRevision(r, status, source) &&
         words.every((w) =>
-          [r.id, r.name, r.category, r.group, ...r.materials]
+          [
+            r.id,
+            r.kitId,
+            r.name,
+            r.category,
+            r.group,
+            ...r.materials,
+            ...(host?.pin(r, source.baseline)?.clips ?? []),
+          ]
             .join(" ")
             .toLowerCase()
             .includes(w),
         ),
     );
-  }, [category, group, query, source, status]);
+  }, [category, group, query, source, status, host]);
   const rows = useMemo(
     () =>
       family?.models ?? filtered.slice(page * perPage, (page + 1) * perPage),
     [family, filtered, page],
   );
   const selected = rows.find((r) => r.id === id) ?? rows[0];
+  const obscured = studio !== "models";
   const model = useModels(
-    rows,
-    selected,
+    obscured ? noRows : rows,
+    obscured ? undefined : selected,
     source,
     finish,
     family ? angle : undefined,
@@ -328,10 +490,55 @@ export default function Atlas() {
   const frame = comparisonWidth(model.thumbs);
   const metre = 100 / frame + "%";
   const chosenFamily = comparisons.find((f) => f.models.includes(selected));
-  const local = selected?.kitId && source.kit?.pieces.has(selected.kitId);
+  const pin = selected && host?.pin(selected, source.baseline);
+  const local =
+    selected?.kitId &&
+    (source.kit?.pieces.has(selected.kitId) ||
+      (pin && pin === host?.kit(selected)));
+  useEffect(() => {
+    const oldTitle = document.title;
+    document.title = labels[studio] + " · Sidereal Atlas";
+    const hash = studioHash(studio, location.hash, selected?.id, style.id);
+    history.replaceState(history.state, "", hash);
+    function changed() {
+      const next = readStudio(location.hash, !!manifest);
+      if (
+        dirty.current &&
+        draftMode(current.current) !== draftMode(next) &&
+        !confirm("Discard unsaved changes?")
+      ) {
+        history.pushState(history.state, "", hash);
+        return;
+      }
+      current.current = next;
+      setStudio(next);
+      const params = new URLSearchParams(location.hash.slice(1));
+      const asset = entries.findIndex((e) => e.id === params.get("asset"));
+      if (asset >= 0 && entries[asset].id !== selected?.id) {
+        setGroup(groups[0]);
+        setQuery("");
+        setCategory("");
+        setStatus("");
+        setFamily(undefined);
+        setPage(Math.floor(asset / perPage));
+        setId(entries[asset].id);
+      }
+      const theme = styles.find((e) => e.id === params.get("theme"));
+      if (theme && theme.id !== style.id) {
+        setStyle(theme);
+        setFinish((f) => ({ ...f, dye: theme.dye, original: false }));
+      }
+    }
+    window.addEventListener("hashchange", changed);
+    return () => {
+      document.title = oldTitle;
+      window.removeEventListener("hashchange", changed);
+    };
+  }, [studio, selected?.id, style.id, manifest]);
   const measurement = model.thumbs[selected?.id]?.measure;
   const state = selected && available(selected, source);
-  const visible = state === "Loaded" || state === "Published";
+  const visible =
+    state === "Review" || state === "Loaded" || state === "Published";
   const pages = Math.ceil(filtered.length / perPage);
   const change = () => {
     setPage(0);
@@ -383,27 +590,82 @@ export default function Atlas() {
       ? entries.length
       : entries.filter((r) => r.group === g).length;
   return (
-    <main className="atlas">
-      <header>
-        <Boxes size={26} />
-        <h1>Asset atlas</h1>
-        <button onClick={() => setStation(true)}>
-          <Layers />
-          Station studio
-        </button>
-        <label className="at-search">
-          <Search size={18} />
-          <input
-            type="search"
-            placeholder="Search assets, IDs or materials"
-            aria-label="Search assets"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              change();
-            }}
+    <Navigation.Provider
+      value={{
+        page: studio,
+        go,
+        hosted: !!manifest,
+        dirty,
+        tools: {
+          ...tools,
+          shipyard:
+            tools.shipyard ?? (!manifest ? "/shipyard/prefabs" : undefined),
+        },
+      }}
+    >
+      <main
+        className={"atlas" + (expanded ? " at-expanded" : "")}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setExpanded(false);
+        }}
+      >
+        {ships && (
+          <Suspense fallback={null}>
+            <AtlasShips
+              source={source}
+              finish={finish}
+              faction={style.id}
+              choose={choose}
+              close={close}
+            />
+          </Suspense>
+        )}
+        {asteroids && (
+          <Suspense fallback={null}>
+            <AtlasAsteroids close={close} />
+          </Suspense>
+        )}
+        {gallery && (
+          <Suspense fallback={null}>
+            <InterfaceGallery close={close} editor={tools.interface} />
+          </Suspense>
+        )}
+        {worlds && (
+          <Suspense fallback={<span>Opening worlds…</span>}>
+            <AtlasWorlds close={close} />
+          </Suspense>
+        )}
+        {studio === "textures" && (
+          <Textures
+            maps={source.kit?.maps ?? texture}
+            load={() => input.current?.click()}
+            status={
+              mapsError ||
+              notice ||
+              (host
+                ? "Loading surface maps…"
+                : "Load an orbital kit to inspect its textures.")
+            }
+            close={close}
           />
-        </label>
+        )}
+        {draft && (
+          <Suspense
+            fallback={
+              <div className="at-pending" role="status">
+                Opening workspace…
+              </div>
+            }
+          >
+            <DraftStudio
+              key={draft}
+              mode={draft}
+              arena={studio === "arena"}
+              setArena={(on) => go(on ? "arena" : "crew")}
+              close={close}
+            />
+          </Suspense>
+        )}
         <input
           hidden
           multiple
@@ -416,579 +678,819 @@ export default function Atlas() {
             if (files.length) void importFiles(files);
           }}
         />
-        <button
-          className="at-load"
-          title="Choose orbital.kit.gz, r005 component GLBs or a palette (JSON or six-swatch PNG)"
-          onClick={() => input.current?.click()}
-        >
-          <Upload />
-          Load local files
-        </button>
-      </header>
-      {station && (
-        <Suspense fallback={<span>Opening studio…</span>}>
-          <StationStudio
-            kit={source.kit}
-            finish={finish}
-            faction={style.id}
-            choose={choose}
-            load={() => input.current?.click()}
-            close={() => setStation(false)}
-            notice={notice}
-          />
-        </Suspense>
-      )}
-      <nav aria-label="Asset library">
-        <h3>Collections</h3>
-        <button
-          aria-pressed={!!family}
-          onClick={() =>
-            compareFamily(family ? undefined : (chosenFamily ?? comparisons[0]))
-          }
-        >
-          <Ruler /> Compare sizes
-        </button>
-        {groups.map((g) => {
-          const Icon = symbols[g] ?? Box;
-          return (
+        {!obscured && (
+          <AtlasBar>
             <button
-              key={g}
-              aria-pressed={!family && g === group}
               onClick={() => {
-                setGroup(g);
-                setCategory("");
+                if (grading.current) {
+                  grading.current.open = true;
+                  grading.current.scrollIntoView({ block: "nearest" });
+                }
+              }}
+            >
+              <SlidersHorizontal />
+              Display grading
+            </button>
+            <button
+              onClick={() =>
+                document
+                  .querySelector(".at-finish")
+                  ?.scrollIntoView({ block: "nearest" })
+              }
+            >
+              <Palette />
+              Faction finish
+            </button>
+            <button
+              aria-label="Load local files"
+              className="at-load"
+              title="Choose orbital.kit.gz, r005 component GLBs or a palette (JSON or six-swatch PNG)"
+              onClick={() => input.current?.click()}
+            >
+              <Upload />
+              <span>Load local files</span>
+            </button>
+          </AtlasBar>
+        )}
+        {station && (
+          <Suspense fallback={<span>Opening studio…</span>}>
+            <StationStudio
+              whole={whole}
+              setWhole={(on) => go(on ? "assembly" : "station")}
+              exteriorMaps={exteriorMaps}
+              kit={source.kit ?? stationKit}
+              finish={finish}
+              faction={style.id}
+              choose={choose}
+              load={() => input.current?.click()}
+              close={close}
+              notice={notice || (!source.kit && stationStatus) || ""}
+            />
+          </Suspense>
+        )}
+        <nav aria-label="Asset library">
+          <h3>Collections</h3>
+          <button
+            aria-pressed={!!family}
+            onClick={() =>
+              compareFamily(
+                family ? undefined : (chosenFamily ?? comparisons[0]),
+              )
+            }
+          >
+            <Ruler /> Compare sizes
+          </button>
+          {groups.map((g) => {
+            const Icon = symbols[g] ?? Box;
+            return (
+              <button
+                key={g}
+                aria-pressed={!family && g === group}
+                onClick={() => {
+                  setGroup(g);
+                  setStatus("");
+                  setQuery("");
+                  setCategory("");
+                  change();
+                }}
+              >
+                <Icon />
+                {g}
+                <small>{number(count(g))}</small>
+              </button>
+            );
+          })}
+          {host && (
+            <>
+              <h3>Animation</h3>
+              {["Animated", "Articulated", "Rig", "Signals", "Flight"].map(
+                (s) => (
+                  <button
+                    key={s}
+                    aria-pressed={!family && status === s}
+                    onClick={() => {
+                      setStatus(status === s ? "" : s);
+                      setGroup(groups[0]);
+                      setCategory("");
+                      setQuery("");
+                      change();
+                    }}
+                  >
+                    <Play />
+                    {s === "Animated"
+                      ? "All motion"
+                      : s === "Rig"
+                        ? "Clips"
+                        : s}
+                    <small>
+                      {number(
+                        entries.filter((r) => matchesRevision(r, s, source))
+                          .length,
+                      )}
+                    </small>
+                  </button>
+                ),
+              )}
+            </>
+          )}
+          <h3>Availability</h3>
+          {[
+            "",
+            "Published",
+            ...(host ? ["Review"] : ["Local file"]),
+            "Loaded",
+            "Planned",
+            "Orbital",
+            "Sockets",
+            "Fit review",
+          ].map((s) => (
+            <button
+              key={s}
+              aria-pressed={!family && s === status}
+              onClick={() => {
+                setStatus(s);
                 change();
               }}
             >
-              <Icon />
-              {g}
-              <small>{number(count(g))}</small>
+              <i data-kind={s} />
+              {s === "Orbital" ? "Orbital kit" : s || "All revisions"}
+              <small>
+                {number(
+                  s
+                    ? entries.filter((r) => matchesRevision(r, s, source))
+                        .length
+                    : entries.length,
+                )}
+              </small>
             </button>
-          );
-        })}
-        <h3>Availability</h3>
-        {[
-          "",
-          "Published",
-          "Local file",
-          "Loaded",
-          "Planned",
-          "Orbital",
-          "Sockets",
-          "Fit review",
-        ].map((s) => (
-          <button
-            key={s}
-            aria-pressed={!family && s === status}
-            onClick={() => {
-              setStatus(s);
-              change();
-            }}
-          >
-            <i data-kind={s} />
-            {s === "Orbital" ? "Orbital kit" : s || "All revisions"}
-            <small>
-              {number(
-                s
-                  ? entries.filter((r) => matchesRevision(r, s, source)).length
-                  : entries.length,
+          ))}
+          <div className="at-links">
+            {!host && (
+              <>
+                <a href={tools.shipyard ?? "/shipyard/prefabs"}>
+                  Shipyard <ArrowUpRight />
+                </a>
+                <a href="/planets">
+                  Planet studio <ArrowUpRight />
+                </a>
+              </>
+            )}
+            <a href={wiki("Art/Visual Theme")} target="_blank" rel="noreferrer">
+              Art direction <ArrowUpRight />
+            </a>
+          </div>
+        </nav>
+        <section className="at-library">
+          <label className="at-search">
+            <Search size={18} />
+            <input
+              type="search"
+              placeholder="Search assets, IDs or materials"
+              aria-label="Search assets"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                change();
+              }}
+            />
+          </label>
+
+          {notice && <p role="alert">{notice}</p>}
+          {(source.kit || source.files.size > 0) && (
+            <button
+              className="at-local"
+              onClick={() => {
+                setSource({ ...empty(), host });
+                if (!family) change();
+              }}
+            >
+              Unload{" "}
+              {number((source.kit?.pieces.size ?? 0) + source.files.size)} local
+              models <RotateCcw />
+            </button>
+          )}
+          {family ? (
+            <div className="at-compare">
+              <div className="at-toolbar">
+                <h2>Compare sizes</h2>
+                <select
+                  aria-label="Component family"
+                  value={family.id}
+                  onChange={(e) =>
+                    compareFamily(
+                      comparisons.find((f) => f.id === e.target.value),
+                    )
+                  }
+                >
+                  {sections.map((section) => (
+                    <optgroup key={section.category} label={section.category}>
+                      {section.families.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name} ({f.models.length})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div className="at-row">
+                <label className="at-original">
+                  <input
+                    type="checkbox"
+                    checked={overlay}
+                    onChange={(e) => setOverlay(e.target.checked)}
+                  />
+                  {selected?.grid?.mount === "floor"
+                    ? "Floor outlines"
+                    : "Socket outlines"}
+                </label>
+                <select
+                  aria-label="Comparison view"
+                  value={angle}
+                  onChange={(e) => setAngle(e.target.value as AtlasView)}
+                >
+                  <option value="quarter">Three-quarter</option>
+                  <option value="side">Side</option>
+                  <option value="aft">Aft</option>
+                  <option value="top">Top</option>
+                </select>
+              </div>
+              <small>
+                1 SCU = 1 × 1 m · ¼ SCU = 0.5 × 0.5 m · Model width × depth ×
+                height includes overhangs.
+              </small>
+              {!source.kit && (
+                <button
+                  className="at-kit"
+                  onClick={() => input.current?.click()}
+                >
+                  <Upload /> Load orbital.kit.gz to compare private builds
+                </button>
               )}
-            </small>
-          </button>
-        ))}
-        <div className="at-links">
-          <a href="/shipyard/prefabs">
-            Shipyard <ArrowUpRight />
-          </a>
-          <a href="/planets">
-            Planet studio <ArrowUpRight />
-          </a>
-          <a href={wiki("Art/Visual Theme")} target="_blank" rel="noreferrer">
-            Art direction <ArrowUpRight />
-          </a>
-        </div>
-      </nav>
-      <section className="at-library">
-        {notice && <p role="alert">{notice}</p>}
-        {(source.kit || source.files.size > 0) && (
-          <button
-            className="at-local"
-            onClick={() => {
-              setSource(empty());
-              if (!family) change();
-            }}
-          >
-            Unload {number((source.kit?.pieces.size ?? 0) + source.files.size)}{" "}
-            local models <RotateCcw />
-          </button>
-        )}
-        {family ? (
-          <div className="at-compare">
+            </div>
+          ) : (
             <div className="at-toolbar">
-              <h2>Compare sizes</h2>
+              <h2>
+                {group} <small>{number(filtered.length)}</small>
+              </h2>
               <select
-                aria-label="Component family"
-                value={family.id}
+                aria-label="Category"
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  change();
+                }}
+              >
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div
+            className={"at-grid" + (family ? " at-sizes" : "")}
+            style={
+              family
+                ? ({ "--at-metre": metre } as React.CSSProperties)
+                : undefined
+            }
+          >
+            {rows.map((r) => {
+              const motion = host?.pin(r, source.baseline)?.motion;
+              const item = available(r, source),
+                still = model.thumbs[r.id],
+                measure = still?.measure,
+                url = still?.url;
+              return (
+                <button
+                  key={r.id}
+                  title={r.id}
+                  aria-pressed={r === selected}
+                  onClick={() => setId(r.id)}
+                >
+                  <div className="at-photo">
+                    <i data-kind={item} title={item} />
+                    {motion && (
+                      <b className="at-motion">
+                        <Play />
+                        {motion}
+                      </b>
+                    )}
+                    {url && url !== "failed" ? (
+                      <>
+                        <img
+                          src={url}
+                          alt=""
+                          style={
+                            family && measure
+                              ? {
+                                  width:
+                                    (measure.frameWidth / frame) * 100 + "%",
+                                }
+                              : undefined
+                          }
+                        />
+                        {family && measure && overlay && (
+                          <svg
+                            className="at-socket"
+                            viewBox="0 0 100 100"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <polygon
+                              points={projectedSocket(measure, frame)}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            {r.grid && (
+                              <path
+                                d={projectedGrid(measure, frame, r.grid)}
+                                vectorEffect="non-scaling-stroke"
+                              />
+                            )}
+                          </svg>
+                        )}
+                        {family && measure && (
+                          <span className="at-metre" aria-hidden="true">
+                            1 m
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span>
+                        <PackageOpen />
+                        {model.failed || url === "failed"
+                          ? "Unavailable"
+                          : item === "Published" ||
+                              item === "Loaded" ||
+                              item === "Review"
+                            ? "Rendering…"
+                            : item}
+                      </span>
+                    )}
+                  </div>
+                  <div className="at-label">
+                    <strong>
+                      {family && r.grid?.mount !== "floor" && (
+                        <b>{sizeOf(r)}</b>
+                      )}
+                      {family
+                        ? display(r).replace(/ (SM|MD|LG|XL)$/, "")
+                        : display(r)}
+                    </strong>
+                    {family && r.grid && (
+                      <small className="at-area">
+                        {footprintLabel(r.grid)}
+                      </small>
+                    )}
+                    <small>
+                      {family
+                        ? measure
+                          ? "Model " + dimensions(measure)
+                          : item
+                        : r.category}
+                    </small>
+                  </div>
+                </button>
+              );
+            })}
+            {!rows.length && (
+              <button
+                className="at-empty"
+                onClick={() => {
+                  setQuery("");
+                  setCategory("");
+                  setGroup(groups[0]);
+                  setStatus("");
+                  change();
+                }}
+              >
+                No matches · Clear filters
+              </button>
+            )}
+          </div>
+          {!family && pages > 0 && (
+            <footer>
+              <span>
+                {number(page * perPage + 1)}–
+                {number(page * perPage + rows.length)} of{" "}
+                {number(filtered.length)}
+              </span>
+              <button
+                aria-label="Previous page"
+                disabled={!page}
+                onClick={() => setPage(page - 1)}
+              >
+                <ChevronLeft />
+              </button>
+              {page + 1} / {pages}
+              <button
+                aria-label="Next page"
+                disabled={page + 1 >= pages}
+                onClick={() => setPage(page + 1)}
+              >
+                <ChevronRight />
+              </button>
+            </footer>
+          )}
+        </section>
+        <aside>
+          <div className="at-stage" data-backdrop={backdrop}>
+            <canvas
+              aria-label="Orbit selected model"
+              ref={model.view}
+              style={{
+                filter:
+                  brightness === 100 && saturation === 100
+                    ? "none"
+                    : `brightness(${brightness}%) saturate(${saturation}%)`,
+                visibility: visible && !model.error ? "visible" : "hidden",
+              }}
+            />
+            {visible && (
+              <>
+                <button
+                  className="at-enlarge"
+                  aria-label={expanded ? "Shrink model" : "Enlarge model"}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? <Minimize /> : <Maximize />}
+                </button>
+                <button aria-label="Reset camera" onClick={model.reset}>
+                  <RotateCw />
+                </button>
+                <small>Drag to orbit · Scroll to zoom</small>
+              </>
+            )}
+            {(!visible || model.error || model.loading) && (
+              <span>
+                {!selected
+                  ? "Select a model"
+                  : !visible
+                    ? selected.kitId
+                      ? "Load orbital.kit.gz"
+                      : state === "Planned"
+                        ? "Design entry · No linked model"
+                        : (selected.file ?? "Load orbital.kit.gz")
+                    : model.error || "Rendering…"}
+              </span>
+            )}
+          </div>
+          {selected && (
+            <div className="at-item">
+              <div>
+                <i data-kind={state} />
+                {local ? "Orbital kit" : state} · {selected.category}
+              </div>
+              <h2>{display(selected)}</h2>
+              <code>{selected.id}</code>
+              {visible && (
+                <small>
+                  {number(
+                    (selected.kitId &&
+                      (source.kit?.pieces.get(selected.kitId)?.triangles ??
+                        (local
+                          ? kitTriangles.get(selected.kitId)
+                          : undefined))) ||
+                      selected.triangles,
+                  )}{" "}
+                  triangles · {model.materials.length} materials
+                </small>
+              )}
+              {pin && !source.kit && !source.files.has(selected.id) && (
+                <small title={pin.sha256}>
+                  {number(Math.ceil(pin.bytes / 1024))} KiB · SHA-256{" "}
+                  {pin.sha256.slice(0, 12)}
+                </small>
+              )}
+              {host?.kit(selected) &&
+                host.original(selected) &&
+                !source.kit &&
+                !source.files.has(selected.id) && (
+                  <label className="at-original">
+                    <input
+                      type="checkbox"
+                      checked={!!source.baseline}
+                      onChange={(e) => {
+                        setSource({ ...source, baseline: e.target.checked });
+                        setStatus("");
+                        setGroup(groups[0]);
+                        setCategory("");
+                        setQuery("");
+                        setPage(
+                          Math.floor(entries.indexOf(selected) / perPage),
+                        );
+                        setId(selected.id);
+                      }}
+                    />{" "}
+                    Compare with earlier model
+                  </label>
+                )}
+              {selected.grid && (
+                <small>
+                  {footprintLabel(selected.grid)}
+                  {selected.grid.height !== undefined && (
+                    <>
+                      {" "}
+                      · {selected.grid.mount} · {selected.grid.height} m
+                      envelope
+                    </>
+                  )}
+                </small>
+              )}
+              {!family && chosenFamily && (
+                <button
+                  className="at-kit"
+                  aria-label={"Compare sizes for " + chosenFamily.name}
+                  onClick={() => compareFamily(chosenFamily)}
+                >
+                  <Ruler /> Compare sizes
+                </button>
+              )}
+              {local && selected.id.startsWith("reactor.") ? (
+                <small>Single deck · Verified below 2.3125 m</small>
+              ) : local ? (
+                measurement && <small>Model {dimensions(measurement)}</small>
+              ) : (
+                selected.grid && (
+                  <>
+                    {selected.grid.measured && (
+                      <small>
+                        Model {selected.grid.measured.join(" × ")} m
+                      </small>
+                    )}
+                    {selected.grid.fits === false && (
+                      <p role="status">{selected.grid.reason ?? "Check fit"}</p>
+                    )}
+                  </>
+                )
+              )}
+              {model.clips.length > 0 && (
+                <ClipPlayer key={selected.id} model={model} />
+              )}
+              {model.playback && (
+                <Fragment key={selected.id}>
+                  <div className="at-play">
+                    <span>Preview</span>
+                    <select
+                      aria-label="Machinery state"
+                      defaultValue={model.playback.state}
+                      onChange={(e) =>
+                        model.motion(
+                          e.target.value as MachineryState,
+                          !!model.playback?.paused,
+                        )
+                      }
+                    >
+                      <option value="off">Off</option>
+                      <option value="running">Running</option>
+                      {canFire(selected.kitId) && (
+                        <option value="firing">Firing</option>
+                      )}
+                      <option value="overload">Overcharged</option>
+                      <option value="damaged">Damaged</option>
+                    </select>
+                    <label className="at-original">
+                      <input
+                        type="checkbox"
+                        defaultChecked={model.playback.paused}
+                        onChange={(e) =>
+                          model.motion(model.playback!.state, e.target.checked)
+                        }
+                      />
+                      Pause
+                    </label>
+                    <label className="at-original">
+                      <input
+                        type="checkbox"
+                        defaultChecked={model.playback.effects !== false}
+                        onChange={(e) =>
+                          model.motion(
+                            model.playback!.state,
+                            model.playback!.paused,
+                            e.target.checked,
+                          )
+                        }
+                      />
+                      FX
+                    </label>
+                  </div>
+                  {local &&
+                    (selected.kitId?.startsWith("drive.") ||
+                      selected.kitId?.startsWith("reactor.")) && (
+                      <OutputSlider
+                        controls={model.playback}
+                        channel={
+                          selected.kitId.startsWith("drive.")
+                            ? "thrust"
+                            : "load"
+                        }
+                        draw={model.draw}
+                      />
+                    )}
+                </Fragment>
+              )}
+              {selected.wiki && (
+                <a href={wiki(selected.wiki)} target="_blank" rel="noreferrer">
+                  View catalogue requirement <ArrowUpRight />
+                </a>
+              )}
+            </div>
+          )}
+          <details className="at-grade" ref={grading}>
+            <summary>
+              <SlidersHorizontal /> Display grading <ChevronDown />
+            </summary>
+            <label>
+              Backdrop
+              <select
+                value={backdrop}
+                onChange={(e) => setBackdrop(e.target.value)}
+              >
+                <option value="grid">Studio grid</option>
+                <option value="dark">Black</option>
+                <option value="neutral">Neutral grey</option>
+                <option value="light">White</option>
+              </select>
+            </label>
+            <label>
+              Brightness{" "}
+              <input
+                type="range"
+                min={30}
+                max={200}
+                value={brightness}
+                onChange={(e) => setBrightness(e.target.valueAsNumber)}
+              />
+              <output>{brightness}%</output>
+            </label>
+            <label>
+              Saturation{" "}
+              <input
+                type="range"
+                min={0}
+                max={200}
+                value={saturation}
+                onChange={(e) => setSaturation(e.target.valueAsNumber)}
+              />
+              <output>{saturation}%</output>
+            </label>
+            <div className="at-row">
+              <small>Inspector preview only</small>
+              <button
+                onClick={() => {
+                  setBrightness(100);
+                  setSaturation(100);
+                  setBackdrop("grid");
+                }}
+              >
+                <RotateCcw />
+                Reset
+              </button>
+            </div>
+          </details>
+          <section className="at-finish">
+            <div className="at-row">
+              <h3>Faction finish</h3>
+              <button onClick={() => setDocs(!docs)} aria-expanded={docs}>
+                <BookOpen />
+                Design brief
+              </button>
+            </div>
+            <div className="at-row">
+              <select
+                aria-label="Faction finish"
+                value={style.id}
                 onChange={(e) =>
-                  compareFamily(
-                    comparisons.find((f) => f.id === e.target.value),
+                  choose(styles.find((b) => b.id === e.target.value)!)
+                }
+              >
+                {styles.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                aria-label="Reset colours"
+                title="Restore preset colours"
+                onClick={() => choose(style)}
+              >
+                <RotateCcw />
+              </button>
+              <a
+                download={style.id + ".json"}
+                aria-label="Export palette"
+                title="Export palette"
+                href={
+                  "data:application/json," +
+                  encodeURIComponent(
+                    JSON.stringify(
+                      {
+                        id: style.id,
+                        dye: finish.dye,
+                        mapping: finish.mapping,
+                      },
+                      null,
+                      2,
+                    ),
                   )
                 }
               >
-                {sections.map((section) => (
-                  <optgroup key={section.category} label={section.category}>
-                    {section.families.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name} ({f.models.length})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+                <Download />
+              </a>
+            </div>
+            {docs && (
+              <article>
+                <strong>
+                  {style.colours ? "Proposed palette" : "Ship preset"} ·{" "}
+                  {style.name}
+                </strong>
+                {[style.hull, style.interior, style.kit, style.check].map(
+                  (t) => (
+                    <p key={t}>{t}</p>
+                  ),
+                )}
+                <a
+                  href={wiki("Art/Visual Theme") + "#" + style.id}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open wiki brief <ArrowUpRight />
+                </a>
+              </article>
+            )}
+            <div className="at-channels">
+              {channels.map((k) => (
+                <label key={k}>
+                  <input
+                    type="color"
+                    value={finish.dye[k]}
+                    aria-label={k}
+                    onChange={(e) =>
+                      setFinish({
+                        ...finish,
+                        original: false,
+                        dye: { ...finish.dye, [k]: e.target.value },
+                      })
+                    }
+                  />
+                  {k}
+                </label>
+              ))}
             </div>
             <div className="at-row">
               <label className="at-original">
                 <input
                   type="checkbox"
-                  checked={overlay}
-                  onChange={(e) => setOverlay(e.target.checked)}
-                />
-                {selected?.grid?.mount === "floor"
-                  ? "Floor outlines"
-                  : "Socket outlines"}
-              </label>
-              <select
-                aria-label="Comparison view"
-                value={angle}
-                onChange={(e) => setAngle(e.target.value as AtlasView)}
-              >
-                <option value="quarter">Three-quarter</option>
-                <option value="side">Side</option>
-                <option value="aft">Aft</option>
-                <option value="top">Top</option>
-              </select>
-            </div>
-            <small>
-              1 SCU = 1 × 1 m · ¼ SCU = 0.5 × 0.5 m · Model width × depth ×
-              height includes overhangs.
-            </small>
-            {!source.kit && (
-              <button className="at-kit" onClick={() => input.current?.click()}>
-                <Upload /> Load orbital.kit.gz to compare private builds
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="at-toolbar">
-            <h2>
-              {group} <small>{number(filtered.length)}</small>
-            </h2>
-            <select
-              aria-label="Category"
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value);
-                change();
-              }}
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div
-          className={"at-grid" + (family ? " at-sizes" : "")}
-          style={
-            family
-              ? ({ "--at-metre": metre } as React.CSSProperties)
-              : undefined
-          }
-        >
-          {rows.map((r) => {
-            const item = available(r, source),
-              still = model.thumbs[r.id],
-              measure = still?.measure,
-              url = still?.url;
-            return (
-              <button
-                key={r.id}
-                title={r.id}
-                aria-pressed={r === selected}
-                onClick={() => setId(r.id)}
-              >
-                <div className="at-photo">
-                  <i data-kind={item} title={item} />
-                  {url && url !== "failed" ? (
-                    <>
-                      <img
-                        src={url}
-                        alt=""
-                        style={
-                          family && measure
-                            ? {
-                                width: (measure.frameWidth / frame) * 100 + "%",
-                              }
-                            : undefined
-                        }
-                      />
-                      {family && measure && overlay && (
-                        <svg
-                          className="at-socket"
-                          viewBox="0 0 100 100"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <polygon
-                            points={projectedSocket(measure, frame)}
-                            vectorEffect="non-scaling-stroke"
-                          />
-                          {r.grid && (
-                            <path
-                              d={projectedGrid(measure, frame, r.grid)}
-                              vectorEffect="non-scaling-stroke"
-                            />
-                          )}
-                        </svg>
-                      )}
-                      {family && measure && (
-                        <span className="at-metre" aria-hidden="true">
-                          1 m
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <span>
-                      <PackageOpen />
-                      {model.failed || url === "failed"
-                        ? "Unavailable"
-                        : item === "Published" || item === "Loaded"
-                          ? "Rendering…"
-                          : item}
-                    </span>
-                  )}
-                </div>
-                <div className="at-label">
-                  <strong>
-                    {family && r.grid?.mount !== "floor" && <b>{sizeOf(r)}</b>}
-                    {family
-                      ? display(r).replace(/ (SM|MD|LG|XL)$/, "")
-                      : display(r)}
-                  </strong>
-                  {family && r.grid && (
-                    <small className="at-area">{footprintLabel(r.grid)}</small>
-                  )}
-                  <small>
-                    {family
-                      ? measure
-                        ? "Model " + dimensions(measure)
-                        : item
-                      : r.category}
-                  </small>
-                </div>
-              </button>
-            );
-          })}
-          {!rows.length && (
-            <button
-              className="at-empty"
-              onClick={() => {
-                setQuery("");
-                setCategory("");
-                setGroup(groups[0]);
-                setStatus("");
-                change();
-              }}
-            >
-              No matches · Clear filters
-            </button>
-          )}
-        </div>
-        {!family && pages > 0 && (
-          <footer>
-            <span>
-              {number(page * perPage + 1)}–
-              {number(page * perPage + rows.length)} of{" "}
-              {number(filtered.length)}
-            </span>
-            <button
-              aria-label="Previous page"
-              disabled={!page}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft />
-            </button>
-            {page + 1} / {pages}
-            <button
-              aria-label="Next page"
-              disabled={page + 1 >= pages}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRight />
-            </button>
-          </footer>
-        )}
-      </section>
-      <aside>
-        <div className="at-stage">
-          <canvas
-            aria-label="Orbit selected model"
-            ref={model.view}
-            style={{
-              visibility: visible && !model.error ? "visible" : "hidden",
-            }}
-          />
-          {visible && (
-            <>
-              <button aria-label="Reset camera" onClick={model.reset}>
-                <Scan />
-              </button>
-              <small>Drag to orbit · Scroll to zoom</small>
-            </>
-          )}
-          {(!visible || model.error || model.loading) && (
-            <span>
-              {!selected
-                ? "Select a model"
-                : !visible
-                  ? selected.kitId
-                    ? "Load orbital.kit.gz"
-                    : state === "Planned"
-                      ? "Design entry · No linked model"
-                      : (selected.file ?? "Load orbital.kit.gz")
-                  : model.error || "Rendering…"}
-            </span>
-          )}
-        </div>
-        {selected && (
-          <div className="at-item">
-            <div>
-              <i data-kind={state} />
-              {local ? "Orbital kit" : state} · {selected.category}
-            </div>
-            <h2>{display(selected)}</h2>
-            <code>{selected.id}</code>
-            {visible && (
-              <small>
-                {number(
-                  (selected.kitId &&
-                    source.kit?.pieces.get(selected.kitId)?.triangles) ||
-                    selected.triangles,
-                )}{" "}
-                triangles · {model.materials.length} materials
-              </small>
-            )}
-            {selected.grid && (
-              <small>
-                {footprintLabel(selected.grid)}
-                {selected.grid.height !== undefined && (
-                  <>
-                    {" "}
-                    · {selected.grid.mount} · {selected.grid.height} m envelope
-                  </>
-                )}
-              </small>
-            )}
-            {!family && chosenFamily && (
-              <button
-                className="at-kit"
-                aria-label={"Compare sizes for " + chosenFamily.name}
-                onClick={() => compareFamily(chosenFamily)}
-              >
-                <Ruler /> Compare sizes
-              </button>
-            )}
-            {local && selected.id.startsWith("reactor.") ? (
-              <small>Single deck · Verified below 2.3125 m</small>
-            ) : local ? (
-              measurement && <small>Model {dimensions(measurement)}</small>
-            ) : (
-              selected.grid && (
-                <>
-                  {selected.grid.measured && (
-                    <small>Model {selected.grid.measured.join(" × ")} m</small>
-                  )}
-                  {selected.grid.fits === false && (
-                    <p role="status">{selected.grid.reason ?? "Check fit"}</p>
-                  )}
-                </>
-              )
-            )}
-            {model.clips.length > 0 && (
-              <ClipPlayer key={selected.id} model={model} />
-            )}
-            {model.playback &&
-              model.materials.some((m) => /^(core|trace)\./.test(m)) && (
-                <div className="at-play">
-                  <select
-                    aria-label="Machinery state"
-                    defaultValue={model.playback.state}
-                    onChange={(e) =>
-                      model.motion(
-                        e.target.value as MachineryState,
-                        !!model.playback?.paused,
-                      )
-                    }
-                  >
-                    <option value="off">Off</option>
-                    <option value="running">Running</option>
-                    <option value="overload">Overload</option>
-                  </select>
-                  <label className="at-original">
-                    <input
-                      type="checkbox"
-                      defaultChecked={model.playback.paused}
-                      onChange={(e) =>
-                        model.motion(model.playback!.state, e.target.checked)
-                      }
-                    />
-                    Pause
-                  </label>
-                </div>
-              )}
-            {selected.wiki && (
-              <a href={wiki(selected.wiki)} target="_blank" rel="noreferrer">
-                View catalogue requirement <ArrowUpRight />
-              </a>
-            )}
-          </div>
-        )}
-        <section className="at-finish">
-          <div className="at-row">
-            <h3>Faction finish</h3>
-            <button onClick={() => setDocs(!docs)} aria-expanded={docs}>
-              <BookOpen />
-              Design brief
-            </button>
-          </div>
-          <div className="at-row">
-            <select
-              aria-label="Faction finish"
-              value={style.id}
-              onChange={(e) =>
-                choose(styles.find((b) => b.id === e.target.value)!)
-              }
-            >
-              {styles.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            <button
-              aria-label="Reset colours"
-              title="Restore preset colours"
-              onClick={() => choose(style)}
-            >
-              <RotateCcw />
-            </button>
-            <a
-              download={style.id + ".json"}
-              aria-label="Export palette"
-              title="Export palette"
-              href={
-                "data:application/json," +
-                encodeURIComponent(
-                  JSON.stringify(
-                    { id: style.id, dye: finish.dye, mapping: finish.mapping },
-                    null,
-                    2,
-                  ),
-                )
-              }
-            >
-              <Download />
-            </a>
-          </div>
-          {docs && (
-            <article>
-              <strong>
-                {style.colours ? "Proposed palette" : "Ship preset"} ·{" "}
-                {style.name}
-              </strong>
-              {[style.hull, style.interior, style.kit, style.check].map((t) => (
-                <p key={t}>{t}</p>
-              ))}
-              <a
-                href={wiki("Art/Visual Theme") + "#" + style.id}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open wiki brief <ArrowUpRight />
-              </a>
-            </article>
-          )}
-          <div className="at-channels">
-            {channels.map((k) => (
-              <label key={k}>
-                <input
-                  type="color"
-                  value={finish.dye[k]}
-                  aria-label={k}
+                  checked={finish.original}
                   onChange={(e) =>
-                    setFinish({
-                      ...finish,
-                      original: false,
-                      dye: { ...finish.dye, [k]: e.target.value },
-                    })
+                    setFinish({ ...finish, original: e.target.checked })
                   }
                 />
-                {k}
+                Show original materials
               </label>
-            ))}
-          </div>
-          <div className="at-row">
-            <label className="at-original">
-              <input
-                type="checkbox"
-                checked={finish.original}
-                onChange={(e) =>
-                  setFinish({ ...finish, original: e.target.checked })
-                }
-              />
-              Show original materials
-            </label>
-            <button
-              title="Save a colour texture to edit and reload"
-              onClick={() => saveColourStrip(finish.dye, style.id)}
-            >
-              Save PNG
-            </button>
-          </div>
-          {!!model.materials.length && (
-            <details>
-              <summary>
-                <SlidersHorizontal /> Material assignments
-              </summary>
-              {model.materials.flatMap(materialAssignments).map((m) => (
-                <label key={m}>
-                  <span>{m}</span>
-                  <select
-                    aria-label={"Assign " + m}
-                    value={finish.mapping[m] ?? ""}
-                    onChange={(e) => {
-                      const mapping = { ...finish.mapping };
-                      if (e.target.value)
-                        mapping[m] = e.target.value as Channel | "original";
-                      else delete mapping[m];
-                      setFinish({ ...finish, mapping, original: false });
-                    }}
-                  >
-                    <option value="">
-                      Auto · {channelFor(m) ?? "original"}
-                    </option>
-                    <option value="original">Original</option>
-                    {channels.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </details>
-          )}
-        </section>
-      </aside>
-    </main>
+              <button
+                title="Save a colour texture to edit and reload"
+                onClick={() => saveColourStrip(finish.dye, style.id)}
+              >
+                Save PNG
+              </button>
+            </div>
+            {!!model.materials.length && (
+              <details>
+                <summary>
+                  <SlidersHorizontal /> Material assignments
+                </summary>
+                {model.materials.flatMap(materialAssignments).map((m) => (
+                  <label key={m}>
+                    <span>{m}</span>
+                    <select
+                      aria-label={"Assign " + m}
+                      value={finish.mapping[m] ?? ""}
+                      onChange={(e) => {
+                        const mapping = { ...finish.mapping };
+                        if (e.target.value)
+                          mapping[m] = e.target.value as Channel | "original";
+                        else delete mapping[m];
+                        setFinish({ ...finish, mapping, original: false });
+                      }}
+                    >
+                      <option value="">
+                        Auto · {channelFor(m) ?? "original"}
+                      </option>
+                      <option value="original">Original</option>
+                      {channels.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </details>
+            )}
+          </section>
+        </aside>
+      </main>
+    </Navigation.Provider>
   );
 }

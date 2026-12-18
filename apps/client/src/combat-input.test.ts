@@ -1,3 +1,4 @@
+import { aimIsFresh } from "@sidereal/sim/combat";
 import { expect, test, vi } from "vitest";
 import { createCombatInput, type CombatInputState } from "./combat-input";
 
@@ -103,7 +104,7 @@ test("a released tap survives an asynchronous aim heartbeat exactly once", async
   release();
   await Promise.resolve();
   await Promise.resolve();
-  expect(fire).toHaveBeenCalledExactlyOnceWith("gun", 1n);
+  expect(fire).toHaveBeenCalledExactlyOnceWith("gun", 1n, 0.5);
   const next = input.tick();
   release();
   await next;
@@ -127,9 +128,11 @@ test("cancelled taps and weapon switches cannot replay a pending shot", async ()
       },
     };
     const fire = vi.fn(async () => {});
+    const presentStance = vi.fn();
     const input = createCombatInput({
       state: () => state,
       aim: () => 0.5,
+      presentStance,
       sendAim: () => new Promise<void>((resolve) => (release = resolve)),
       fire,
       error: () => {},
@@ -137,7 +140,14 @@ test("cancelled taps and weapon switches cannot replay a pending shot", async ()
     input.trigger(true);
     input.trigger(false);
     if (cancel) input.cancel();
-    else state.weapon = { ...state.weapon!, itemId: "other" };
+    else {
+      const previous = state.weapon!;
+      state.weapon = undefined;
+      await input.tick();
+      state.weapon = { ...previous, itemId: "other" };
+      await input.tick();
+      expect(presentStance.mock.calls).toEqual([[true]]);
+    }
     release();
     await Promise.resolve();
     await Promise.resolve();
@@ -180,4 +190,111 @@ test("deduplicates unchanged combat aim updates within deadband and resends on a
   expect(sendAim).toHaveBeenCalledTimes(3);
   expect(sendAim).toHaveBeenLastCalledWith(false, 0.55);
   input.dispose();
+});
+
+test("a stationary aim and tiny movement stay drawn across server expiry, then release once", async () => {
+  let t = 0,
+    updated = -1n;
+  const state = { active: true, allowed: true, blocked: false };
+  const sendAim = vi.fn(async (active: boolean) => {
+    if (active) updated = BigInt(t * 1000);
+  });
+  const input = createCombatInput({
+    state: () => state,
+    now: () => t,
+    aim: () => 1 + 0.001 * Math.sin(t),
+    sendAim,
+    fire: vi.fn(),
+    error: vi.fn(),
+  });
+  for (t = 0; t < 2000; t += 50) {
+    await input.tick();
+    expect(aimIsFresh(true, updated, BigInt((t + 50) * 1000))).toBe(true);
+  }
+  expect(sendAim.mock.calls.length).toBeLessThan(40);
+  state.blocked = true;
+  await input.tick();
+  await input.tick();
+  expect(sendAim.mock.calls.filter(([active]) => !active)).toHaveLength(1);
+});
+
+test("atomic fire uses the current cursor after a turn during an outstanding refresh", async () => {
+  let angle = 0.1;
+  let finish!: () => void;
+  const fire = vi.fn(async () => {});
+  const input = createCombatInput({
+    state: () => ({
+      active: true,
+      allowed: true,
+      blocked: false,
+      weapon: {
+        itemId: "held",
+        revision: 7n,
+        energy: 5,
+        shotCost: 1,
+        cooldownMs: 90,
+      },
+    }),
+    aim: () => angle,
+    sendAim: () => new Promise<void>((resolve) => (finish = resolve)),
+    fire,
+    error: vi.fn(),
+  });
+  input.trigger(true);
+  angle = -2.7;
+  finish();
+  await Promise.resolve();
+  expect(fire).toHaveBeenCalledExactlyOnceWith("held", 7n, -2.7);
+});
+
+test("local stance survives a stalled heartbeat, a full turn, centre crossing and passive HUD hover", async () => {
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+  };
+  let angle: number | undefined = 0;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const presentStance = vi.fn();
+  const sendAim = vi.fn(() => wait);
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => angle,
+    presentStance,
+    sendAim,
+    fire: vi.fn(),
+    error: vi.fn(),
+  });
+  const first = input.tick();
+  for (let i = 0; i <= 60; i++) {
+    angle = Math.atan2(
+      Math.sin((i / 60) * Math.PI * 2),
+      Math.cos((i / 60) * Math.PI * 2),
+    );
+    await input.tick();
+  }
+  expect(sendAim).toHaveBeenCalledTimes(1);
+  release();
+  await first;
+  angle = undefined;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(false, 0);
+  angle = 1;
+  await input.tick();
+  state.pointerBlocked = true;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(false, 1);
+  expect(presentStance.mock.calls).toEqual([[true]]);
+  state.blocked = true;
+  await input.tick();
+  state.blocked = false;
+  state.pointerBlocked = false;
+  await input.tick();
+  state.allowed = false;
+  await input.tick();
+  input.dispose();
+  expect(presentStance.mock.calls).toEqual([[true], [false], [true], [false]]);
 });

@@ -1,0 +1,167 @@
+import { bakeHull } from "./distant-hull";
+import "@babylonjs/core/Meshes/instancedMesh";
+import { expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { compactExterior, formationBank } from "./compact-exterior";
+
+it("preserves paint and positions, switches with hysteresis and releases both tiers", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("prototype", scene);
+    const parts = Array.from({ length: 10 }, (_, i) => {
+      const mesh = CreateBox("hull" + i, {}, scene);
+      mesh.position.x = i * 2;
+      mesh.parent = root;
+      const m = new PBRMaterial("h" + i, scene);
+      m.directIntensity = 0.6;
+      m.albedoColor.r = 0.4;
+      if (i === 8) m.alpha = 0.5;
+      if (i === 9) m.emissiveColor.g = 1;
+      mesh.material = m;
+      return { mesh };
+    });
+    const meshes = parts.map((p) => p.mesh);
+    expect(compactExterior(meshes.slice(0, 7))).toBeUndefined();
+    const sizes: number[] = [];
+    const bank = formationBank(
+      root,
+      () => parts,
+      (mesh) => ({ mesh }),
+      (selected) => {
+        sizes.push(selected.length);
+      },
+    );
+    const ship = new TransformNode("ship", scene);
+    const tier = bank.instance(ship, "w");
+    tier.prepareFull(240);
+    tier.prepareFull(200);
+    expect(sizes).toEqual([10]);
+    tier.prepareFull(180);
+    tier.prepareFull(210);
+    expect(sizes).toEqual([10, 3]);
+    const compact = bank.sources[0];
+    expect(compact.getTotalIndices()).toBe(8 * 36);
+    expect((compact.material as PBRMaterial).directIntensity).toBe(0.6);
+    expect(compact.getBoundingInfo().boundingBox.maximum.x).toBeCloseTo(14.5);
+    expect(compact.getVerticesData("color")?.[0]).toBeCloseTo(0.4);
+    tier.prepareFull(240);
+    tier.prepareFull(161);
+    expect(sizes).toEqual([10, 3]);
+    tier.releaseFull();
+    expect(ship.getChildren()).toHaveLength(0);
+    bank.dispose();
+    expect(compact.isDisposed()).toBe(true);
+    expect(meshes.every((m) => !m.isDisposed())).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("shares one worker and painted proxy, switches with hysteresis and cancels abandoned bakes", async () => {
+  const jobs: HullWorker[] = [];
+  class HullWorker {
+    terminate = vi.fn();
+    onmessage?: (event: { data: unknown }) => void;
+    postMessage(surface: Parameters<typeof bakeHull>[0]) {
+      this.data = surface;
+      jobs.push(this);
+    }
+    data?: Parameters<typeof bakeHull>[0];
+  }
+  vi.stubGlobal("Worker", HullWorker);
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("bank", scene);
+    const parts = Array.from({ length: 8 }, (_, i) => {
+      const mesh = CreateBox("source" + i, {}, scene);
+      const indices = mesh.getIndices()!;
+      mesh.setIndices(
+        Array.from({ length: 8001 }, (_, j) => indices[j % indices.length]),
+      );
+      mesh.material = new PBRMaterial("paint", scene);
+      return { mesh };
+    });
+    function create() {
+      const proxy = CreateBox("proxy", {}, scene);
+      proxy.material = new PBRMaterial("far", scene);
+      return formationBank(
+        root,
+        () => parts,
+        (mesh) => ({ mesh }),
+        (group, parent) => {
+          for (const p of group)
+            p.mesh.createInstance("instance").parent = parent;
+        },
+        proxy,
+      );
+    }
+    const bank = create(),
+      next = create(),
+      abandoned = create();
+    const ship = new TransformNode("hull", scene);
+    const coarse = new TransformNode("coarse", scene);
+    const proxy = CreateBox("distant", {}, scene);
+    proxy.parent = coarse;
+    const a = bank.instance(ship, "a", coarse);
+    a.prepareFull(125);
+    bank.instance(new TransformNode("b", scene), "b").prepareFull(110);
+    next.instance(new TransformNode("c", scene), "c").prepareFull(120);
+    abandoned.instance(new TransformNode("d", scene), "d").prepareFull(120);
+    await Promise.resolve();
+    expect(jobs).toHaveLength(1);
+    abandoned.dispose();
+    expect(bank.prepareProxy()).toBe(false);
+    expect(bank.sources).toHaveLength(1);
+    expect(bank.hasShell()).toBe(false);
+    a.updateMotion(0.016, 80, "proxy");
+    expect(proxy.isEnabled()).toBe(true);
+    // Only one box needs covering. Skip synthetic copies used to cross the scheduling threshold.
+    const surface = jobs[0].data!;
+    surface.indices.fill(0, 36);
+    const data = bakeHull(surface);
+    jobs[0].onmessage!({ data });
+    await Promise.resolve();
+    expect(bank.prepareProxy()).toBe(true);
+    expect(jobs).toHaveLength(2);
+    expect(bank.hasShell()).toBe(true);
+    for (const px of [72, 43, 39, 47, 55]) {
+      a.updateMotion(0.016, px, "proxy");
+      expect(proxy.isEnabled()).toBe(false);
+      expect(coarse.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(
+        1,
+      );
+    }
+    a.updateMotion(0.016, 68, "hidden");
+    expect(proxy.isEnabled()).toBe(true);
+    a.updateMotion(0.016, 125, "full");
+    expect(jobs[0].terminate).toHaveBeenCalledOnce();
+    const visible = () =>
+      ship
+        .getChildMeshes()
+        .filter((m) => m.isEnabled())
+        .map((m) => m.getTotalIndices());
+    a.prepareFull(125);
+    expect(visible()).toEqual([data!.indices.length]);
+    a.prepareFull(160);
+    expect(visible()).toEqual([data!.indices.length]);
+    a.prepareFull(181);
+    expect(visible()).toEqual([64008]);
+    a.prepareFull(160);
+    expect(visible()).toEqual([64008]);
+    a.releaseFull();
+    next.dispose();
+    bank.dispose();
+    await Promise.resolve();
+    expect(jobs[1].terminate).toHaveBeenCalledOnce();
+    expect(jobs).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+    engine.dispose();
+  }
+});

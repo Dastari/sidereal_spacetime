@@ -1,3 +1,4 @@
+import { fleetAsset } from "./prefab-ship/fleet-test-assets";
 import { afterEach, expect, test, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -763,6 +764,8 @@ test("two native Wren views import real assets and own independent bounded light
       const name = String(url);
       requests.push(name);
       if (!name.startsWith("/assets/")) return { ok: false };
+      if (String(url).startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(String(url));
       const path = join(runtime, name.slice(8));
       if (!existsSync(path)) return { ok: false };
       const bytes = readFileSync(path);
@@ -1005,5 +1008,33 @@ test("re-enabling a previously restricted light whose inclusion list cleared dur
   lamp.setEnabled(true);
   budget.update(focus);
   expect(mesh.lightSources).toContain(lamp);
+  budget.dispose();
+});
+
+test("under-budget steady receivers skip local selection yet observe resyncs and eligibility changes", () => {
+  const { scene, mesh, budget } = setup();
+  const select = vi.spyOn(localSelection, "selectLocalLights");
+  const lamps = Array.from({ length: 6 }, (_, i) => {
+    const l = new PointLight(`lamp-${i}`, new Vector3(i + 1, 0, 0), scene);
+    l.range = 20;
+    registerLocalPbrLight(l, `lamp-${i}`);
+    return l;
+  });
+  budget.update(focus);
+  expect(select).not.toHaveBeenCalled();
+  // Repeated steady frames stay on the zero-allocation fast path.
+  expect(budget.update(focus)).toBe(false);
+  expect(select).not.toHaveBeenCalled();
+  // External mesh.lightSources resync is still detected and restored.
+  const expected = [...mesh.lightSources];
+  mesh.lightSources.reverse();
+  expect(budget.update(focus)).toBe(true);
+  expect(mesh.lightSources).toEqual(expected);
+  // Layer mask exclusion with a stale lightSources entry must be caught and pruned.
+  lamps[0].excludeWithLayerMask = mesh.layerMask;
+  if (!mesh.lightSources.includes(lamps[0])) mesh.lightSources.push(lamps[0]);
+  expect(budget.update(focus)).toBe(true);
+  expect(mesh.lightSources).not.toContain(lamps[0]);
+  select.mockRestore();
   budget.dispose();
 });

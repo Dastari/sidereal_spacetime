@@ -7,6 +7,7 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 /** One presentation-only sun/shadow allocation for the nearest hero globe. */
@@ -41,6 +42,56 @@ export function createPlanetShadows(scene: Scene) {
     shadows,
     yield: () => preparationYield(),
   });
+  // Only the reviewed, rigid temperate banks opt in. Shadow depth is
+  // camera-independent with this fixed directional frustum. Track actual
+  // values because camera rebasing can touch unchanged matrix revisions.
+  const depthState: number[] = [];
+  let cursor = 0,
+    changed = false;
+  function sample(value: number) {
+    if (depthState[cursor] !== value) changed = true;
+    depthState[cursor++] = value;
+  }
+  function updateDepthCache(map: RenderTargetTexture, invalidate: boolean) {
+    cursor = 0;
+    changed = invalidate;
+    sample(key.position.x);
+    sample(key.position.y);
+    sample(key.position.z);
+    sample(key.direction.x);
+    sample(key.direction.y);
+    sample(key.direction.z);
+    for (const mesh of castScratch) {
+      if (
+        mesh.metadata?.staticPlanetCaster !== true ||
+        mesh.visibility !== 1 ||
+        mesh.material?.alpha !== 1 ||
+        mesh.material.needAlphaTestingForMesh(mesh) ||
+        mesh.skeleton ||
+        mesh.morphTargetManager ||
+        mesh.hasThinInstances
+      ) {
+        depthState.length = 0;
+        if (
+          map.refreshRate !==
+          RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME
+        )
+          map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+        return;
+      }
+      // The two coastal finishes use immutable alpha maps. Their soft
+      // shadows dither in shadow-map texels, independent of the viewer.
+      sample(mesh.material.uniqueId);
+      sample(mesh.material.needAlphaBlendingForMesh(mesh) ? 1 : 0);
+      const matrix = mesh.computeWorldMatrix().asArray();
+      for (let i = 0; i < 16; i++) sample(matrix[i]);
+    }
+    depthState.length = cursor;
+    // Let Babylon retry incomplete shaders, resized targets and context restores.
+    if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
+      map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+    else if (changed) map.resetRefreshCounter();
+  }
   let selected: TransformNode | undefined;
   let coverage = 0;
   let selectedRadius = 0;
@@ -243,6 +294,7 @@ export function createPlanetShadows(scene: Scene) {
       // The fixed-camera sweep preserves contact shadows at .003R; other
       // families retain their accepted setting.
       shadows.normalBias = target.radius * (ice ? 0.003 : 0.0008);
+      updateDepthCache(shadowMap, coverageChanged || castChanged);
     },
     dispose() {
       disposed = true;

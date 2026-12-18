@@ -41,7 +41,7 @@ class PortraitPackagingTest(unittest.TestCase):
         root = self.run_capture('RGBA')
         with patch.object(portraits, 'ROOT', root), patch('sys.argv', ['package', '--source-root', str(root)]), contextlib.redirect_stdout(io.StringIO()):
             portraits.main()
-        with Image.open(root/'apps/dashboard/public/map-snapshots'/(STAR+'-alpha-v1.webp')) as image:
+        with Image.open(root/'assets/reviewed-celestials/map-snapshots'/(STAR+'-alpha-v1.webp')) as image:
             self.assertEqual(image.mode, 'RGBA')
             self.assertEqual(image.getpixel((0,0))[3], 0)
             self.assertEqual(image.getpixel((4,4))[3], 255)
@@ -49,7 +49,7 @@ class PortraitPackagingTest(unittest.TestCase):
 
     def test_opaque_capture_cannot_replace_catalog(self):
         root = self.run_capture('RGB')
-        manifest = root/'apps/dashboard/public/map-snapshots/manifest.json'
+        manifest = root/'assets/reviewed-celestials/map-snapshots/manifest.json'
         manifest.parent.mkdir(parents=True)
         manifest.write_text('prior catalog')
         with patch.object(portraits, 'ROOT', root), patch('sys.argv', ['package', '--source-root', str(root)]):

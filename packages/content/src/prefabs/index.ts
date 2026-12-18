@@ -9,9 +9,12 @@ import { CRY_SHARD, IND_MULE } from "./frontier";
 import { RJ_JACKAL, RJ_MARAUDER, RJ_MAW } from "./riftjack";
 import { HULL_ACCESS_SOURCE } from "../hull-access-profile";
 import { FEDERATION_FLEET } from "./federation-fleet";
+import { FED_SENTINEL } from "./sentinel";
+export { FED_SENTINEL };
 export {
   FEDERATION_FLEET,
   FEDERATION_FLEET_ACCESS,
+  accessPortGeometry,
   fleetAccessAuthorPoint,
   fleetAccessPhysicalGeometry,
 } from "./federation-fleet";
@@ -46,5 +49,7 @@ export const STARTER_CANDIDATES: readonly string[] = [
 ];
 
 export function prefabById(id: string): ShipPrefabDocumentV1 | undefined {
+  // Range emplacements resolve for remote rendering without joining the player fleet.
+  if (id === FED_SENTINEL.id) return FED_SENTINEL;
   return PREFAB_SHIPS.find((p) => p.id === id);
 }

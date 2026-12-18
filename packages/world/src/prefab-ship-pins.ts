@@ -247,10 +247,44 @@ export const FED_WAYFARER_PIN: PinnedPrefabShip = {
   description: "Wayfarer (Federation explorer, hull-access profile3)",
 };
 
+export const RJ_MARAUDER_PIN: PinnedPrefabShip = {
+  prefabId: "rj.m.marauder",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "a886243d92058eaf27369153365cde59fed4362cb14f4a73976fb64958004bba",
+  flightDefinitionSha256:
+    "596f91b428958967c9e5e354f506b22138b7c7b30a0a430d771df4b55233eb1e",
+  description: "Marauder (Riftjack missile ship, size M)",
+};
+
+/** Existing paired generator/emitter build, available for explicit operator issue. */
+export const FED_BASTION_PIN: PinnedPrefabShip = {
+  prefabId: "fed.l.bastion",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "8c1f556643c6e5eac9422acf5e40a4a85d07a937b75d501d5cf82cecc7df38c1",
+  flightDefinitionSha256:
+    "3b814dd21915a0b73f875720aed42a2af59415213e1f1e47e3f3fd629338e57f",
+  description: "Bastion (Federation shielded frigate, size L)",
+};
+
+/** Dedicated range installation only. Never register as a player ship spawner. */
+export const FED_SENTINEL_PIN: PinnedPrefabShip = {
+  prefabId: "fed.s.sentinel",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "4b87642ee787050521e56ae89c291d7ca18cf58a23a5f6475d45244e442b7361",
+  flightDefinitionSha256:
+    "0acec6cb61dbc099fc0b1a012f6946943d4e4819c00842028845e76b8a158bbe",
+  description: "Sentinel (Federation uncrewed gun platform, size S)",
+};
+
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   FED_WREN_PIN,
   FED_WAYFARER_PIN,
   ...FEDERATION_FLEET_PINS,
+  RJ_MARAUDER_PIN,
+  FED_BASTION_PIN,
 ];
 
 /**

@@ -37,6 +37,13 @@ const footprints: Record<StationPart, readonly Rect[]> = {
     [0.38, 0.17, 0.58, 3.65],
     [3.04, 0.17, 0.58, 3.65],
   ],
+  // The jambs fill a standard post-to-post socket. Moving leaves are
+  // checked separately against open fraction in the visitor simulation.
+  door: [
+    [0.2, 0, 0.36, 0.5],
+    [3.44, 0, 0.36, 0.5],
+  ],
+  doorLeaf: [],
   store: [
     [0, 0, 0.4, 0.5],
     [3.6, 0, 0.4, 0.5],
@@ -74,7 +81,7 @@ const sine = [0, 1, 0, -1];
 /** Conservative standing area, not navigation reachability. Count only complete
  * half-metre floor tiles. Any obstruction touching the interior of a tile
  * excludes it once, regardless of placement order or stacked contents. */
-export function stationSpace(plan: StationLayout) {
+export function stationWalkGrid(plan: StationLayout) {
   const width = plan.width / STEP,
     depth = plan.depth / STEP;
   const decks = {
@@ -116,6 +123,11 @@ export function stationSpace(plan: StationLayout) {
       for (const bounds of footprints[part]) mark(...bounds, BLOCKED);
     }
   }
+  return { ...decks, width, depth };
+}
+
+export function stationSpace(plan: StationLayout) {
+  const decks = stationWalkGrid(plan);
   function measure(cells: Uint8Array) {
     let totalM2 = 0,
       clearM2 = 0;

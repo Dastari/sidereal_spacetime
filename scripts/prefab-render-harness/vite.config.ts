@@ -25,6 +25,10 @@ const repo = fileURLToPath(new URL("../..", import.meta.url));
 
 /** URL prefix -> candidate repository directories (first existing file wins). */
 const MOUNTS: [string, string[]][] = [
+  [
+    "/assets/ship-components/fleet/",
+    [".runtime/prefab-harness/ship-components/fleet"],
+  ],
   ["/reviewed-planets/", ["assets/reviewed-celestials/reviewed-planets"]],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
@@ -68,6 +72,10 @@ function resolveAsset(url: string): string | null {
 
 function repositoryAssets(): Plugin {
   const mount = (server: ViteDevServer | PreviewServer) => {
+    // Use the app packager without touching a running game's public folder.
+    execFileSync("python3", ["scripts/prepare_app.py", "prefab-harness"], {
+      cwd: repo,
+    });
     server.middlewares.use((req, res, next) => {
       // Private, opt-in local result collection. Never accepts a client path;
       // the operator supplies an outside-repository directory at server start.

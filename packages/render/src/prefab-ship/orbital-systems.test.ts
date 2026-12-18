@@ -9,7 +9,12 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { machineryMotion, playback } from "../orbital-motion";
+import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { InstrumentMotion } from "./orbital-instrument-motion";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { createStaticMaterialFreeze } from "../static-material-freeze";
+import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import type { Effect } from "@babylonjs/core/Materials/effect";
 import { shipSystems, type ShipSystems } from "./orbital-systems";
 
 let engine: NullEngine;
@@ -58,11 +63,20 @@ function setup() {
     strip = fixture("emit_a@low"),
     screen = fixture("scr_blue@mid"),
     core = fixture("core.0");
+  const pool = new StandardMaterial("floor spill", scene);
+  pool.metadata = { orbitalPool: true };
+  pool.alpha = 0.26;
+  for (const name of ["front", "aft"]) {
+    const tile = new Mesh(name, scene);
+    tile.parent = root;
+    tile.material = pool;
+  }
   const motion = machineryMotion(root.getChildMeshes(), controls)!;
   const update = shipSystems(root, controls);
   return {
     scene,
     controls,
+    pool,
     lamp,
     remote,
     shared,
@@ -114,6 +128,7 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   const {
     update,
     controls,
+    pool,
     lamp,
     remote,
     shared,
@@ -131,6 +146,7 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   expect(core.emissiveIntensity).toBeCloseTo(nominal * 0.44);
   expect(strip.emissiveIntensity).toBeCloseTo(3 * 0.44);
   expect(lamp.intensity).toBeCloseTo(2 * 0.44);
+  expect(pool.alpha).toBeCloseTo(0.26 * 0.44);
   expect(update({ ...ship, power: undefined }, 900, true)).toBe(false);
   update({ ...ship, power: { ...full, corePowered: false } }, 1000, true);
   expect(screen.emissiveIntensity).toBe(0);
@@ -146,6 +162,8 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   motion(0.1);
   expect(core.emissiveIntensity).toBe(0);
   expect(controls.state).toBe("off");
+  expect(pool.alpha).toBe(0);
+  expect(strip.emissiveIntensity).toBe(0);
   expect(lamp.intensity).toBeGreaterThan(0);
   expect(lamp.intensity).toBeLessThan(0.2);
   expect(shared.emissiveIntensity).toBe(3);
@@ -157,6 +175,8 @@ it("holds through solver dropouts, dims only this view, and distinguishes core f
   motion(0.1);
   expect(screen.emissiveIntensity).toBe(3);
   expect(screen.albedoColor.r).toBe(1);
+  expect(pool.alpha).toBe(0.26);
+  expect(strip.emissiveIntensity).toBe(3);
   expect(lamp.intensity).toBe(2);
   expect(core.emissiveIntensity).toBeCloseTo(nominal);
 });
@@ -182,4 +202,127 @@ it("passes brownout and recovery to the animated instrument uniform without adva
   update(ship, 800, false);
   expect(draw()[0]).toBeGreaterThan(start);
   buffer.dispose();
+});
+
+it("separates lamp and display power in the shared cabin shader", () => {
+  const { scene, controls, update } = setup();
+  const mat = new PBRMaterial("wall", scene);
+  const mesh = new Mesh("panel", scene);
+  bindCabinBounce(mesh, mat, controls, [1, 0.5, 0], [0, 0.5, 1]);
+  const plugin = mat.pluginManager!.getPlugin("CabinBounce") as CabinBounce;
+  const buffer = new UniformBuffer(engine);
+  const tint = vi.spyOn(buffer, "updateFloat3").mockImplementation(() => {});
+  const display = vi.spyOn(buffer, "updateFloat").mockImplementation(() => {});
+  update(ship, 0, false);
+  update({ ...ship, power: { ...full, corePowered: false } }, 100, false);
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenCalledWith("cabinWarm", 0.44, 0.22, 0);
+  expect(display).toHaveBeenLastCalledWith("cabinDisplay", 0);
+  update(
+    {
+      ...ship,
+      power: { ...full, corePowered: false, energyJ: 0, generationW: 0 },
+    },
+    120,
+    false,
+  );
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenLastCalledWith("cabinCool", 0, 0, 0);
+  update(ship, 800, false);
+  plugin.bindForSubMesh(buffer);
+  expect(tint).toHaveBeenLastCalledWith("cabinCool", 0, 0.5, 1);
+  expect(display).toHaveBeenLastCalledWith("cabinDisplay", 1);
+  buffer.dispose();
+});
+
+it("binds owner damage by placed object and clears it on access loss", () => {
+  const { controls, update } = setup();
+  const row = {
+    id: "opaque",
+    objectId: "mount:a",
+    hp: 0,
+    maxHp: 70,
+    revision: 1n,
+  };
+  update({ ...ship, damage: [row] }, 0, false);
+  expect(controls.mountFaults?.get("mount:a")).toBe("off");
+  update({ ...ship, damage: [{ ...row, hp: 30, revision: 2n }] }, 100, false);
+  expect(controls.mountFaults?.get("mount:a")).toBe("damaged");
+  update({ ...ship, damage: undefined }, 200, false);
+  expect(controls.mountFaults?.size).toBe(0);
+});
+
+it("normalises delivered watts against installed rating and keeps battery-backed lights alive", () => {
+  const { scene, controls } = setup();
+  const apply = shipSystems(new TransformNode("test", scene), controls, 400);
+  const sample = (generationW: number) =>
+    apply({ ...ship, power: { ...full, generationW } }, 0, false);
+  sample(100);
+  expect(controls.load).toBe(0.25);
+  sample(300);
+  expect(controls.load).toBe(0.75);
+  apply({ ...ship, power: undefined }, 1, false);
+  expect(controls.load).toBe(0.75);
+  sample(500);
+  expect(controls.load).toBe(1);
+  sample(0);
+  expect(controls.generating).toBe(false);
+  expect(controls.state).toBe("running");
+  apply(undefined, 2, false);
+  expect(controls.load).toBeUndefined();
+});
+
+it("allows steady-state emitters and screens to freeze and unfreezes them before power transitions", () => {
+  engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("wren-freeze", scene);
+  const controls = playback();
+  const makeBox = (name: string) => {
+    const mesh = CreateBox(name, {}, scene);
+    mesh.parent = root;
+    mesh.metadata = { authoredStudy: true, role: "equipment" };
+    const material = new PBRMaterial(name, scene);
+    material.emissiveIntensity = 3;
+    mesh.material = material;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+    return { mesh, material };
+  };
+  const strip = makeBox("emit_a@low");
+  const screen = makeBox("scr_blue@mid");
+  const core = makeBox("core.0");
+  const update = shipSystems(root, controls);
+  const freeze = createStaticMaterialFreeze(scene);
+  const boxes = [strip, screen, core];
+  const tick = () => {
+    // NullEngine does not compile shaders; model completed define processing.
+    for (const box of boxes) {
+      const defines = box.mesh.subMeshes[0]._drawWrapper.defines;
+      if (defines && typeof defines !== "string") defines.markAsProcessed();
+    }
+    freeze.prepare();
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  try {
+    update(ship, 0, true);
+    tick();
+    expect(strip.material.isFrozen).toBe(true);
+    expect(screen.material.isFrozen).toBe(true);
+    // Continuously animated reactor core stays live.
+    expect(core.material.isFrozen).toBe(false);
+    // Brownout cleanly unfreezes emitters before mutating emissiveIntensity.
+    update({ ...ship, power: { ...full, brownout: true } }, 10, true);
+    expect(strip.material.isFrozen).toBe(false);
+    expect(screen.material.isFrozen).toBe(false);
+    expect(strip.material.emissiveIntensity).toBeCloseTo(3 * 0.44);
+    // Once steady again, emitters re-freeze automatically.
+    tick();
+    expect(strip.material.isFrozen).toBe(true);
+    expect(screen.material.isFrozen).toBe(true);
+  } finally {
+    freeze.dispose();
+    for (const box of boxes) box.mesh.subMeshes[0].setEffect(null);
+  }
 });

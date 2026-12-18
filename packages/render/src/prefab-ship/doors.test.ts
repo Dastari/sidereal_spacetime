@@ -1,3 +1,4 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import legacyWayfarer from "@sidereal/content/wayfarer-prefab.v1.json";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { describe, expect, it } from "vitest";
@@ -134,6 +135,19 @@ describe("airlock GLB leaf strip", () => {
     expect(out.primitives.map((p) => p.triangles)).toEqual([1, 1, 1]);
     expect(out.triangles).toBe(3);
   });
+  it("drops complete tagged airlock leaves including lights but keeps all stationary jambs", () => {
+    const frame = geom("module.airlock.exterior.md.glb");
+    const result = withoutAirlockLeaves({
+      ...frame,
+      primitives: [
+        ...frame.primitives,
+        prim("primary~doorL", tri(0.7, 0, 0.23)),
+        prim("emit_a~doorR", tri(0.4, 0, 0.26)),
+      ],
+    });
+    expect(result.primitives).toEqual(frame.primitives);
+    expect(result.triangles).toBe(frame.triangles);
+  });
   it("leaves every other component untouched", () => {
     const g = geom("/assets/ship-components/r004/cargo-door.2m.glb");
     expect(withoutAirlockLeaves(g)).toBe(g);
@@ -141,6 +155,66 @@ describe("airlock GLB leaf strip", () => {
 });
 
 describe("door leaves", () => {
+  it("keeps both faces and all trim inside each Wren aperture through opening, reversal and closing", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const root = new TransformNode("root", scene);
+    const specs = prefabDoorSpecs(wren, catalog);
+    const interior = specs.filter((s) => !s.exterior);
+    expect(new Set(interior.map((s) => Math.abs(s.along[0]))).size).toBe(2);
+    for (const spec of interior) {
+      const doors = createPrefabDoors(
+        scene,
+        root,
+        wren,
+        catalog,
+        wren.theme,
+        true,
+        new Set(specs.filter((s) => s.id !== spec.id).map((s) => s.id)),
+      );
+      const half = (spec.span - 0.75) / 2;
+      const check = () => {
+        const open = doors.doors()[0].open;
+        let count = 0;
+        for (const mesh of doors.meshes()) {
+          if (!mesh.isEnabled()) continue;
+          for (const { m } of mesh.thinInstanceGetWorldMatrices()) {
+            const x = m[12] - spec.center[0],
+              y = -m[14] - spec.center[1];
+            const u = Math.abs(x * spec.along[0] + y * spec.along[1]);
+            const depth = Math.abs(x * spec.normal[0] + y * spec.normal[1]);
+            const radius = Math.hypot(m[0], m[2]) / 2;
+            expect(u + radius).toBeLessThanOrEqual(half + 1e-6);
+            expect(u - radius).toBeGreaterThanOrEqual(half * open - 1e-6);
+            expect(depth + Math.hypot(m[8], m[10]) / 2).toBeLessThan(0.125);
+            count++;
+          }
+        }
+        expect(count).toBe(doors.instances());
+        if (open === 1) expect(count).toBe(0);
+        if (open === 0) expect(count).toBe(10);
+      };
+      check();
+      for (const [target, steps] of [
+        [true, 3],
+        [false, 2],
+        [true, 8],
+        [false, 9],
+      ] as const)
+        for (let i = 0; i < steps; i++) {
+          doors.update({
+            nowMs: 0,
+            dt: DOOR_TRAVEL_S / 8,
+            actors: [],
+            logic: new Map([[spec.id, target]]),
+          });
+          check();
+        }
+      doors.dispose();
+    }
+    scene.dispose();
+    engine.dispose();
+  });
   it("draws closed leaves in the deck view, only airlock leaves in flight, and slides them", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
@@ -177,6 +251,29 @@ describe("door leaves", () => {
         },
       });
     expect(doors.doors().find((d) => d.id === "airlock")!.open).toBe(1);
+    // A replicated interlock always wins over proximity and old cycle timing.
+    for (const [inner, outer] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ]) {
+      for (let i = 0; i < 20; i++)
+        doors.update({
+          nowMs: now,
+          dt: 0.1,
+          actors: [{ x: 1.5, y: 0 }],
+          logic: new Map([
+            ["d-hold", inner],
+            ["airlock", outer],
+          ]),
+        });
+      expect(doors.doors().find((d) => d.id === "d-hold")!.open).toBe(
+        Number(inner),
+      );
+      expect(doors.doors().find((d) => d.id === "airlock")!.open).toBe(
+        Number(outer),
+      );
+    }
     doors.setView("flight");
     expect(count()).toBe(6); // airlock: 2 leaves x (body, window, kick rail)
     doors.dispose();

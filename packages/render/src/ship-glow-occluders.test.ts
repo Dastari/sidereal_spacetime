@@ -1,4 +1,7 @@
-import { expect, test } from "vitest";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { vi, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -8,7 +11,7 @@ import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { createGlowOccluders, setGlowOccludingActors } from "./glow-occluders";
 import {
@@ -172,10 +175,24 @@ test("authored ranges batch exact transformed triangles while receiver cohorts a
       expectedPositions.push(...part.positions);
       expectedIndices.push(...part.indices.map((i) => i + offset));
     }
-    expect(Array.from(deck.getVerticesData("position")!)).toEqual(
-      expectedPositions,
+    const maskPositions = deck.getVerticesData("position")!;
+    const maskIndices = deck.getIndices()!;
+    expect(maskPositions.length).toBeLessThan(expectedPositions.length);
+    expect(maskIndices.length).toBe(expectedIndices.length);
+    // The mirrored mesh and original box must cover exactly the same triangles
+    // in the same order after dropping normal/UV splits from this depth mask.
+    const corners = (
+      positions: ArrayLike<number>,
+      indices: ArrayLike<number>,
+    ) =>
+      Array.from(indices).flatMap((i) => [
+        positions[i * 3],
+        positions[i * 3 + 1],
+        positions[i * 3 + 2],
+      ]);
+    expect(corners(maskPositions, maskIndices)).toEqual(
+      corners(Float32Array.from(expectedPositions), expectedIndices),
     );
-    expect(Array.from(deck.getIndices()!)).toEqual(expectedIndices);
     expect(deck.material!.backFaceCulling).toBe(material.backFaceCulling);
     expect(deck.material!.cullBackFaces).toBe(material.cullBackFaces);
     expect(deck.material!.depthFunction).toBe(material.depthFunction);
@@ -308,6 +325,355 @@ test("actual emission, alpha glass and missing placement identity stay on their 
   } finally {
     batch.dispose();
     scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("procedural equipment rotates without rebuilding the entire ship and disabled glow sleeps", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const hull = CreateBox("deck", {}, scene),
+    rotor = CreateBox("core", {}, scene),
+    joint = CreateBox("vanes", {}, scene);
+  for (const mesh of [hull, rotor, joint]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial(mesh === rotor ? "rotor" : "metal", scene);
+    mesh.metadata = {
+      partId: mesh.name,
+      role: mesh === hull ? "floor" : "equipment",
+    };
+  }
+  joint.metadata.orbitalJoint = "fan";
+  const batch = createShipGlowOccluders(scene, root, layer);
+  try {
+    layer.isEnabled = false;
+    batch.set([hull, rotor, joint]);
+    expect(batch.proxies).toHaveLength(0);
+    layer.isEnabled = true;
+    batch.update();
+    expect(batch.proxies).toHaveLength(1);
+    const first = batch.proxies[0];
+    expect(batch.retained).toContain(joint);
+    expect(batch.retained).toContain(rotor);
+    for (let i = 0; i < 40; i++) {
+      rotor.rotation.y += 0.02;
+      joint.position.x += 0.01;
+      batch.update();
+      expect(batch.proxies[0]).toBe(first);
+    }
+    layer.isEnabled = false;
+    hull.position.x += 1;
+    batch.update();
+    expect(batch.proxies[0]).toBe(first);
+    layer.isEnabled = true;
+    batch.update();
+    expect(batch.proxies[0]).not.toBe(first);
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("a clipped-out panel does not disqualify its hull batch or steal the adjacent triangle", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const mesh = CreateBox("hull", {}, scene);
+  mesh.parent = root;
+  mesh.material = new PBRMaterial("opaque", scene);
+  const placementRanges = ["left", "clipped", "right"].map((object, i) => ({
+    object,
+    piece: "hull.straight.a",
+    role: "hull",
+    material: "trim",
+    indexStart: i === 0 ? 0 : 18,
+    indexCount: i === 1 ? 0 : 18,
+  }));
+  mesh.metadata = {
+    role: "hull",
+    authoredStudy: { materialKey: "panel", placementRanges },
+  };
+  const batch = createShipGlowOccluders(scene, root, layer);
+  try {
+    batch.set([mesh]);
+    expect(batch.retained).toHaveLength(0);
+    expect(batch.proxies).toHaveLength(1);
+    expect(glowPlacementAtTriangle(batch.proxies[0], 5)).toBe("left");
+    expect(glowPlacementAtTriangle(batch.proxies[0], 6)).toBe("right");
+    placementRanges[1].indexStart = 15;
+    batch.update();
+    expect(batch.retained).toEqual([mesh]);
+  } finally {
+    batch.dispose();
+    engine.dispose();
+  }
+});
+
+test("gameplay mask batches differently lit emission, keeps moving parts separate and reuses a parked deck", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("deck", scene),
+    layer = new GlowLayer("halo", scene);
+  Object.assign(engine.getCaps(), { textureFloat: true, maxTextureSize: 2048 });
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const lights = [0, 1, 2].map((i) => {
+    const mesh = CreateBox("strip" + i, {}, scene);
+    const mat = new PBRMaterial("emit", scene);
+    mat.emissiveColor = new Color3(i, 0, 1);
+    mesh.material = mat;
+    mesh.parent = root;
+    mesh.metadata = {
+      role: "hull",
+      partId: String(i),
+      authoredStudy: { receiverRegion: String(i) },
+      orbitalJoint: i === 2 ? "fan" : undefined,
+    };
+    return mesh;
+  });
+  layer.customEmissiveColorSelector = (_mesh, _sub, material, result) => {
+    const c = (material as PBRMaterial).emissiveColor;
+    result.set(c.r, c.g, c.b, 1);
+  };
+  try {
+    batch.set([], lights);
+    expect(batch.proxies).toHaveLength(1);
+    expect(batch.retained.map((m) => m.name)).toEqual(["strip2"]);
+    const proxy = batch.proxies[0];
+    expect(proxy.metadata.glowPalette).toBe(true);
+    const uvs = proxy.getVerticesData("uv")!;
+    expect(uvs[0]).toBe(0.25);
+    expect(uvs[uvs.length - 2]).toBe(0.75);
+    expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
+    root.setEnabled(false);
+    batch.update();
+    root.setEnabled(true);
+    batch.set([], lights);
+    expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
+    (lights[1].material as PBRMaterial).emissiveColor.r = 3;
+    layer.mainTexture.onBeforeRenderObservable.notifyObservers(0);
+    batch.update();
+    expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
+    lights[0].setEnabled(false);
+    batch.update();
+    expect(proxy.isDisposed()).toBe(true);
+    expect(glowPlacementAtTriangle(batch.proxies[0], 0)).toBe("1");
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("stationary ship halo reuses its blurred texture and responds immediately to motion", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    cam = new FreeCamera("pilot", new Vector3(0, 0, -10), scene),
+    root = new TransformNode("vessel", scene),
+    layer = new GlowLayer("halo", scene);
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const frame = () => {
+    scene.incrementRenderId();
+    scene.onBeforeCameraRenderObservable.notifyObservers(cam);
+    return layer.mainTexture._shouldRender();
+  };
+  try {
+    expect(frame()).toBe(true);
+    clock.mockReturnValue(20);
+    expect(frame()).toBe(false);
+    clock.mockReturnValue(35);
+    expect(frame()).toBe(true);
+    cam.position.x += 1;
+    expect(frame()).toBe(true);
+    cam.fov *= 0.9;
+    expect(frame()).toBe(true);
+    root.rotation.y += 0.1;
+    expect(frame()).toBe(true);
+    expect(frame()).toBe(false);
+    layer.isEnabled = false;
+    batch.update();
+    layer.isEnabled = true;
+    expect(frame()).toBe(true);
+  } finally {
+    clock.mockRestore();
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("rigid hatch masks follow their moving leaf without rebuilding or merging clipped trim", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("ship", scene),
+      leaf = new TransformNode("leaf", scene);
+    leaf.parent = root;
+    const panels = [0, 1].map((i) => {
+      const mesh = CreateBox("trim" + i, {}, scene);
+      mesh.parent = leaf;
+      mesh.position.x = i;
+      mesh.material = new PBRMaterial("trim", scene);
+      mesh.metadata = {
+        role: "equipment",
+        authoredAccessDoor: { id: "hatch", part: "leaf" },
+      };
+      return mesh;
+    });
+    const layer = new GlowLayer("glow", scene);
+    const batch = createShipGlowOccluders(scene, root, layer, true);
+    batch.set(panels);
+    expect(batch.proxies).toHaveLength(1);
+    const mask = batch.proxies[0];
+    expect(mask.parent).toBe(leaf);
+    expect(mask.getTotalIndices()).toBe(72);
+    leaf.position.x = 1.2;
+    batch.update();
+    expect(batch.proxies[0]).toBe(mask);
+    expect(mask.computeWorldMatrix(true).m[12]).toBeCloseTo(1.2);
+    panels[0].material!.clipPlane = new Plane(0, 1, 0, 0);
+    batch.update();
+    expect(batch.retained).toContain(panels[0]);
+    expect(batch.proxies[0].getTotalIndices()).toBe(36);
+    batch.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+test("moving joint finishes share a live mask per mount without rebaking static hull geometry", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene),
+    batch = createShipGlowOccluders(scene, root, layer, true);
+  try {
+    const hull = CreateBox("deck", {}, scene);
+    hull.metadata = { role: "hull", partId: "deck" };
+    hull.parent = root;
+    hull.material = new PBRMaterial("deck", scene);
+    const joints = ["port", "starboard"].flatMap((object) =>
+      ["metal", "blue", "trim"].map((material) => {
+        const mesh = CreateBox(object + material, {}, scene);
+        mesh.parent = root;
+        mesh.material = new PBRMaterial(material, scene);
+        mesh.rotationQuaternion = Quaternion.Identity();
+        mesh.setPivotPoint(new Vector3(3, 2, -1));
+        mesh.metadata = {
+          role: "equipment",
+          orbitalJoint: "fan",
+          authoredStudy: {
+            materialKey: material,
+            placementRanges: [
+              {
+                object,
+                piece: "module.test",
+                role: "module",
+                material,
+                indexStart: 0,
+                indexCount: 36,
+              },
+            ],
+          },
+        };
+        if (material === "trim") {
+          const ranges = mesh.metadata.authoredStudy.placementRanges;
+          ranges[0].indexCount = 18;
+          ranges.push({ ...ranges[0], indexStart: 18, material: "accent" });
+        }
+        return mesh;
+      }),
+    );
+    Object.assign(engine.getCaps(), {
+      textureFloat: true,
+      maxTextureSize: 2048,
+    });
+    const lights = joints.filter((_, i) => i % 3 === 1);
+    for (const light of lights)
+      (light.material as PBRMaterial).emissiveColor = Color3.White();
+    batch.set([hull, ...joints.filter((m) => !lights.includes(m))], lights);
+    const [deck, port, starboard] = batch.proxies;
+    expect(batch.proxies).toHaveLength(3);
+    expect(port.getTotalIndices()).toBe(108);
+    expect(port.metadata.glowPalette).toBe(true);
+    expect(starboard.metadata.glowPalette).toBe(true);
+    expect(glowPlacementAtTriangle(port, 25)).toBe("port");
+    for (let frame = 0; frame < 20; frame++) {
+      for (let i = 0; i < joints.length; i++) {
+        const part = joints[i];
+        part.position.z = frame * 0.02;
+        Quaternion.RotationAxisToRef(
+          Vector3.Up(),
+          frame * (i < 3 ? 0.04 : -0.03),
+          part.rotationQuaternion!,
+        );
+      }
+      batch.update();
+      expect(batch.proxies[0]).toBe(deck);
+      expect(batch.proxies[1]).toBe(port);
+      expect(batch.proxies[2]).toBe(starboard);
+      expect(
+        port
+          .computeWorldMatrix(true)
+          .equals(joints[2].computeWorldMatrix(true)),
+      ).toBe(true);
+      expect(
+        starboard
+          .computeWorldMatrix(true)
+          .equals(joints[5].computeWorldMatrix(true)),
+      ).toBe(true);
+    }
+    joints[1].position.y += 1;
+    batch.update();
+    expect(batch.retained).toEqual([joints[0], joints[2], joints[1]]);
+    expect(batch.proxies).toHaveLength(2);
+    batch.dispose();
+    expect(joints.every((m) => !m.isDisposed())).toBe(true);
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("parks only the full-size hull mask during tactical zoom and reuses both buffers", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene);
+  const a = CreateBox("paint", {}, scene),
+    b = CreateBox("frame", {}, scene);
+  for (const mesh of [a, b]) {
+    mesh.parent = root;
+    mesh.material = new PBRMaterial("opaque", scene);
+    mesh.metadata = { role: "hull", partId: mesh.name };
+  }
+  const detail = { active: false, sources: new Set([a]) };
+  const batch = createShipGlowOccluders(scene, root, layer, true, detail);
+  const draw = () =>
+    Array.from(layer.mainTexture.getCustomRenderList!(0, [], 0)!);
+  try {
+    batch.set([a, b]);
+    const before = draw();
+    expect(before).toHaveLength(2);
+    detail.active = true;
+    a.setEnabled(false);
+    batch.update();
+    expect(draw()).toEqual([before[1]]);
+    expect(batch.proxies).toEqual(before);
+    detail.active = false;
+    a.setEnabled(true);
+    batch.update();
+    expect(draw()).toEqual(before);
+    a.setEnabled(false);
+    batch.update();
+    expect(batch.proxies).toHaveLength(1);
+  } finally {
+    batch.dispose();
     engine.dispose();
   }
 });

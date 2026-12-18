@@ -52,8 +52,8 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
-import { compileConstruction } from "../../sim/src/construction-transactions";
-import { planConstructionInstance } from "../../sim/src/construction-instance";
+import { compileConstruction } from "@sidereal/sim/construction-transactions";
+import { planConstructionInstance } from "@sidereal/sim/construction-instance";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
 import {
   isPrefabConstruction,
@@ -622,9 +622,14 @@ import {
   canOccupyDeck,
   sweepDeckCircle,
   withoutPenetratedObstacles,
-} from "../../sim/src/construction-collision";
-import type { ConstructionDocument } from "../../content/src/construction";
-import { WALK_SPEED_MPS, SPRINT_SPEED_MPS } from "../../sim/src/index";
+} from "@sidereal/sim/construction-collision";
+import type { ConstructionDocument } from "@sidereal/content/construction";
+import {
+  WALK_SPEED_MPS,
+  SPRINT_SPEED_MPS,
+  MAGLOCK_DECK_SPEED_MPS,
+  FLOAT_DECK_SPEED_MPS,
+} from "@sidereal/sim";
 import { maglockBootsActive } from "@sidereal/sim/eva";
 import { clearAim } from "./combat";
 import { equippedBootsId, shipDeckGravityOn } from "./eva";
@@ -1009,8 +1014,8 @@ export function stepActor(
       ? SPRINT_SPEED_MPS
       : WALK_SPEED_MPS
     : maglocked
-      ? WALK_SPEED_MPS * 0.65
-      : WALK_SPEED_MPS * 0.25;
+      ? MAGLOCK_DECK_SPEED_MPS
+      : FLOAT_DECK_SPEED_MPS;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     distance = speed * 0.05;
   let next = sweepDeckCircle(

@@ -37,13 +37,19 @@ import { packArmorIssue } from "@sidereal/sim/armor-issue";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
   buildHandheldDisplayPolicy,
+  buildSuitLockerPolicy,
+  isSuitLockerKind,
   parseContainerSlotPolicy,
   planSlotPolicyStock,
   validateContainerSlotPolicy,
   type ContainerSlotPolicy,
   type HandheldDisplayFixtureKind,
 } from "@sidereal/sim/inventory-slot-policy";
-import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  HANDHELD_DEFINITIONS,
+  type InventoryDefinition,
+} from "@sidereal/content/inventory";
+import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import {
   archiveJson,
   priorOperation,
@@ -59,6 +65,10 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 /** Grid of an operator-bound socket container (same bounds as the lab supply crates). */
 export const STOCKED_CARGO_GRID = { width: 14, height: 14, maxMassKg: 500 };
 export const STOCKED_CARGO_DEFINITION_REVISION = "prefab-socket-cargo-v1";
+// A new medium hold can be fitted for four missile crates (1,440 kg) or two heavy
+// torpedoes. Existing bindings, wall lockers and ordinary stock keep their own limits.
+const SHIP_AMMO_HOLD_KG = 1500;
+const SHIP_AMMO_IDS = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
 const MAX_STOCK_ITEMS = 64;
 /** Prefab walking datum: native floor top above the deck elevation (see prefab-ship-authority). */
 const PREFAB_STANDING_OFFSET_M = 6 / 32;
@@ -87,15 +97,12 @@ const VALID_HANDHELD_FIXTURE_KINDS = new Set<HandheldDisplayFixtureKind>([
   "equipment-cubby",
 ]);
 
-function resolveHandheldDisplayPreset(fixtureKind: string) {
+function resolveDisplayPreset(fixtureKind: string) {
+  if (isSuitLockerKind(fixtureKind)) return buildSuitLockerPolicy(fixtureKind);
   if (
     !VALID_HANDHELD_FIXTURE_KINDS.has(fixtureKind as HandheldDisplayFixtureKind)
   ) {
-    fail(
-      "Unknown display fixture kind: " +
-        fixtureKind +
-        " (expected display-case, equipment-locker, or equipment-cubby)",
-    );
+    fail("Unknown display fixture kind: " + fixtureKind);
   }
   return buildHandheldDisplayPolicy(
     fixtureKind as HandheldDisplayFixtureKind,
@@ -218,11 +225,17 @@ function planSocketStock(
   if (slottedTarget) {
     validateContainerSlotPolicy(slottedTarget.policy, slottedTarget);
     if (root) {
-      if (!existingPolicy)
+      if (
+        !existingPolicy &&
+        !isSuitLockerKind(slottedTarget.policy.fixtureKind)
+      )
         fail(
           "Existing storage container has no slot policy; cannot attach a display policy retroactively",
         );
-      if (existingPolicy.fixtureKind !== slottedTarget.policy.fixtureKind)
+      if (
+        existingPolicy &&
+        existingPolicy.fixtureKind !== slottedTarget.policy.fixtureKind
+      )
         fail(
           `Existing container slot policy (${existingPolicy.fixtureKind}) does not match ${slottedTarget.policy.fixtureKind}`,
         );
@@ -255,12 +268,16 @@ function planSocketStock(
     if (!found) fail("Storage socket has no qualified standing approach");
     accessPoint = [found[0], found[1], z];
   }
+  const ammoHold =
+    socket.designId === "cargo.standard.medium" &&
+    definitionIds.length > 0 &&
+    definitionIds.every((id) => SHIP_AMMO_IDS.has(id));
   const width = root?.width ?? slottedTarget?.width ?? STOCKED_CARGO_GRID.width,
     height = root?.height ?? slottedTarget?.height ?? STOCKED_CARGO_GRID.height,
     maxMassKg =
       root?.maxMassKg ??
       slottedTarget?.maxMassKg ??
-      STOCKED_CARGO_GRID.maxMassKg;
+      (ammoHold ? SHIP_AMMO_HOLD_KG : STOCKED_CARGO_GRID.maxMassKg);
 
   // Existing contents: footprints of top-level items, totals for budgets and mass.
   const members = root
@@ -272,9 +289,31 @@ function planSocketStock(
   const nestedContainers = root
     ? [...ctx.db.inventoryContainerScope.by_root.filter(root.id)].length
     : 1;
-  const newDefinitions = definitionIds.map((id) => defs.preview(id));
+  if (root && slottedTarget && !existingPolicy) {
+    if (
+      root.kind !== "grid" ||
+      root.parentItemId ||
+      members.length ||
+      nestedContainers !== 1
+    )
+      fail("A suit display requires an empty storage socket");
+    validateContainerSlotPolicy(slottedTarget.policy, root);
+  }
+  // Each requested ID is one unit. Pack new rounds by type, without changing
+  // existing stacks, and charge one footprint and one UUID per resulting crate.
+  const newDefinitions: (InventoryDefinition & { quantity: number })[] = [];
+  for (const id of definitionIds) {
+    const stack =
+      !activePolicy && SHIP_AMMO_IDS.has(id)
+        ? newDefinitions.find(
+            (d) => d.id === id && d.quantity < (d.maxStack ?? 1),
+          )
+        : undefined;
+    if (stack) stack.quantity++;
+    else newDefinitions.push({ ...defs.preview(id), quantity: 1 });
+  }
   const newStorage = newDefinitions.filter((d) => d.storage).length;
-  if (existing.length + definitionIds.length > SCOPED_INVENTORY_LIMITS.items)
+  if (existing.length + newDefinitions.length > SCOPED_INVENTORY_LIMITS.items)
     fail("Container item budget exceeded");
   if (nestedContainers + newStorage > SCOPED_INVENTORY_LIMITS.containers)
     fail("Container budget exceeded");
@@ -282,7 +321,7 @@ function planSocketStock(
     existing.reduce(
       (sum, i) => sum + defs.item(i).massKg * (i.quantity ?? 1),
       0,
-    ) + newDefinitions.reduce((sum, d) => sum + d.massKg, 0);
+    ) + newDefinitions.reduce((sum, d) => sum + d.massKg * d.quantity, 0);
   if (massKg > maxMassKg + 1e-8) fail("Container mass limit exceeded");
 
   let items: {
@@ -290,6 +329,7 @@ function planSocketStock(
     x: number;
     y: number;
     rotated: boolean;
+    quantity: number;
     slotId?: string;
     id?: string;
   }[];
@@ -311,6 +351,7 @@ function planSocketStock(
       x: p.x,
       y: p.y,
       rotated: p.rotated,
+      quantity: 1,
       slotId: p.slotId,
     }));
   } else {
@@ -346,6 +387,7 @@ function planSocketStock(
     }
     items = ordered.map((d, i) => ({
       definitionId: d.id,
+      quantity: d.quantity,
       x: placements[i].x,
       y: placements[i].y,
       rotated: false,
@@ -362,7 +404,7 @@ function planSocketStock(
     maxMassKg,
     massKg,
     items,
-    newSlotPolicy: !root ? slottedTarget?.policy : undefined,
+    newSlotPolicy: !existingPolicy ? slottedTarget?.policy : undefined,
   };
 }
 
@@ -426,20 +468,20 @@ function commitSocketStock(
       deckId: deck.id,
       definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
     });
-    if (plan.newSlotPolicy) {
-      ctx.db.inventoryContainerSlotPolicy.insert({
-        containerId: id,
-        instanceId: instance.id,
-        fixtureKind: plan.newSlotPolicy.fixtureKind,
-        policyJson: JSON.stringify(plan.newSlotPolicy),
-        revision: 1n,
-      });
-    }
   } else
     ctx.db.inventoryContainerScope.containerId.update({
       ...rootScope!,
       revision: rootScope!.revision + 1n,
     });
+  if (plan.newSlotPolicy) {
+    ctx.db.inventoryContainerSlotPolicy.insert({
+      containerId: root.id,
+      instanceId: instance.id,
+      fixtureKind: plan.newSlotPolicy.fixtureKind,
+      policyJson: JSON.stringify(plan.newSlotPolicy),
+      revision: 1n,
+    });
+  }
   const container = root;
   for (const item of plan.items) {
     const id = ctx.newUuidV4().toString();
@@ -459,7 +501,7 @@ function commitSocketStock(
       x: item.x,
       y: item.y,
       rotated: item.rotated,
-      quantity: 1,
+      quantity: item.quantity,
     });
     commitPin(ctx, defs, id);
     ctx.db.inventoryItemMembership.insert({
@@ -595,6 +637,7 @@ export function stockShipCargo(ctx: Context, args: StockShipCargoArgs) {
     createdContainer: !plan.root,
     accessPointM: plan.accessPoint,
     massKg: plan.massKg,
+    maxMassKg: plan.maxMassKg,
     items: plan.items,
   };
   if (args.dryRun) {
@@ -641,7 +684,7 @@ export function issueSlottedSocketStock(
 ) {
   const name = containerName.trim();
   if (!name || name.length > 40) fail("Container name must be 1-40 characters");
-  const preset = resolveHandheldDisplayPreset(fixtureKind);
+  const preset = resolveDisplayPreset(fixtureKind);
   const defs = itemDefinitions(ctx);
   const definitionIds = parseDefinitionIds(definitionIdsJson, defs, true);
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -662,8 +705,8 @@ export function issueSlottedSocketStock(
 
 /**
  * Operator-only, opt-in slotted container binding & stocking (#244 Phase 1).
- * Uses server-authored handheld display presets (`display-case`, `equipment-locker`,
- * `equipment-cubby`) — never client-supplied policies or grants.
+ * Uses server-authored handheld and suit display presets. An empty bound socket
+ * can opt into a suit display without changing the container or its identity.
  */
 export function stockSlottedShipCargo(
   ctx: Context,
@@ -685,7 +728,7 @@ export function stockSlottedShipCargo(
     return;
   const name = args.containerName.trim();
   if (!name || name.length > 40) fail("Container name must be 1-40 characters");
-  const preset = resolveHandheldDisplayPreset(args.fixtureKind);
+  const preset = resolveDisplayPreset(args.fixtureKind);
   const defs = itemDefinitions(ctx);
   const definitionIds = parseDefinitionIds(args.definitionIdsJson, defs, true);
 

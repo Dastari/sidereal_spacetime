@@ -48,10 +48,10 @@ export function createObjectPresentation(
     )
       silhouette = createSelectionSilhouette(scene, meshes, id);
   }
-  const click = (event: PointerEvent) => {
+  function pick(event: PointerEvent) {
     // Babylon's camera input prevents browser defaults on valid game clicks.
     // CanvasUI consumes its own clicks with stopImmediatePropagation.
-    if (event.button !== 0 || blocked()) return;
+    if (blocked()) return;
     const rect = canvas.getBoundingClientRect();
     // Pick all visible geometry first: an opaque wall must block objects behind it.
     const engine = scene.getEngine();
@@ -97,6 +97,11 @@ export function createObjectPresentation(
           : "cargo:" + cargoId
         : (fallbackPick?.(event, hit!.distance) ?? "cargo:" + cargoId);
     } else if (!structural) id = candidate ?? fallbackPick?.(event);
+    return id;
+  }
+  const click = (event: PointerEvent) => {
+    if (event.button !== 0 || blocked()) return;
+    const id = pick(event);
     select(id);
     onSelect?.(id);
   };
@@ -153,6 +158,7 @@ export function createObjectPresentation(
   }
   return {
     select,
+    pick,
     lights,
     dispose() {
       canvas.removeEventListener("pointerdown", click);

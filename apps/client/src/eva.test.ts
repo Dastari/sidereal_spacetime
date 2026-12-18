@@ -6,18 +6,21 @@ import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
-  evaFacingFromAim,
   evaThrustFromKeys,
   evaBodiesForScene,
   exteriorButtonAction,
+  doorReadings,
+  exteriorHatches,
   exteriorLogicPresentation,
   publishedExteriorModels,
   evaHomeVisit,
   evaIntent,
   evaScene,
   localAimAngle,
+  airlockNotice,
   logicButtonAction,
   logicDoorStates,
+  doorPanelAction,
   logicPanelLights,
   screenToShipTopDown,
   screenToWorldTopDown,
@@ -186,6 +189,12 @@ describe("accepted public exterior interaction", () => {
     const presentation = exteriorLogicPresentation([description], rows).get(
       "target",
     )!;
+    expect(presentation.fields.size).toBe(0);
+    const powered = exteriorLogicPresentation(
+      [description],
+      rows.map((r) => ({ ...r, light: "field" })),
+    ).get("target")!;
+    expect([...powered.fields]).toEqual([...presentation.doors.keys()]);
     expect([...presentation.doors.keys()].sort()).toEqual(
       logic.doors
         .filter((d) => d.exterior)
@@ -237,7 +246,9 @@ describe("EVA client input (jetpack, screen relative)", () => {
 
 describe("same-plane scene", () => {
   it("a body in the loaded ship's frame keeps its accepted local point, floating at deck height", () => {
-    const s = evaScene(body(), ship);
+    const thrust = { forward: -0.8, strafe: 0.3, turn: -0.4 };
+    const s = evaScene(body(thrust), ship);
+    expect(s).toMatchObject(thrust);
     expect(s.local).toBe(true);
     expect([s.localX, s.localY]).toEqual([7, 1]);
     expect(s.localHeading).toBe(0.2);
@@ -308,6 +319,81 @@ describe("wall buttons (E)", () => {
       logicButtonAction({ shipId: "wren", logic, aboard: [0, 0] }),
     ).toBeUndefined();
   });
+  it("only offers the panel for the selected wired door", () => {
+    const action = logicButtonAction({
+      shipId: "wren",
+      logic,
+      aboard: panel("btn-hall").front,
+    });
+    expect(doorPanelAction(logic, action, "d-hold")?.deviceId).toBe("btn-hall");
+    expect(doorPanelAction(logic, action, "d-bridge")).toBeUndefined();
+    expect(doorPanelAction(logic, undefined, "d-hold")).toBeUndefined();
+  });
+  it("guides the player through an interlocked exit without offering repeated cycles", () => {
+    const at = panel("btn-lock-in").front;
+    const controller: ShipLogicRow = {
+      shipId: "wren",
+      deviceId: "lock",
+      kind: "airlock-controller",
+      state: "pressurised",
+      light: "green",
+      open: false,
+      endsMicros: 0n,
+      pressedMicros: 0n,
+    };
+    const rows = [
+      { ...controller, shipId: "other", state: "vacuum" },
+      controller,
+    ];
+    const action = () =>
+      logicButtonAction({ shipId: "wren", logic, aboard: at, rows });
+    const notice = (p: readonly [number, number] = at) =>
+      airlockNotice(rows, "wren", logic, p);
+    expect(action()?.label).toBe("Open outer hatch");
+    expect(notice()).toBeUndefined();
+    expect(
+      logicButtonAction({ shipId: "wren", logic, aboard: [3.1, 0], rows }),
+    ).toMatchObject({
+      label: "Open outer hatch",
+      cycle: true,
+      deviceId: "btn-lock-in",
+    });
+    expect(notice([3.1, 0])?.lines[0]).toContain("Press E");
+    expect(notice([3.1, 0])?.title).toBe("Outer hatch closed");
+    expect(
+      logicButtonAction({
+        shipId: "wren",
+        logic,
+        aboard: panel("btn-hall").front,
+        rows: [
+          ...rows,
+          { ...controller, deviceId: "door-inner", kind: "door", open: true },
+        ],
+      }),
+    ).toBeUndefined();
+    controller.state = "depressurising";
+    expect(action()).toBeUndefined();
+    expect(notice([1.9, 0])?.lines[0]).toContain("Step clear");
+    expect(notice()?.title).toBe("Inner door blocked");
+    controller.endsMicros = 4000000n;
+    expect(notice()?.title).toBe("Depressurising");
+    controller.state = "vacuum";
+    controller.endsMicros = 0n;
+    expect(notice()).toBeUndefined();
+    rows.push({
+      ...controller,
+      deviceId: "door-outer",
+      kind: "door",
+      open: true,
+    });
+    expect(notice([3, 0])?.title).toBe("Outer hatch open");
+    expect(notice([0, 0])).toBeUndefined();
+    expect(action()?.label).toBe("Open inner door");
+    controller.state = "pressurising";
+    expect(notice([3, 0])?.title).toBe("Outer hatch blocked");
+    expect(action()).toBeUndefined();
+  });
+
   it("reads door states and lights from the logic view for the loaded ship only", () => {
     const rows: ShipLogicRow[] = [
       {
@@ -341,7 +427,19 @@ describe("wall buttons (E)", () => {
         pressedMicros: 0n,
       },
     ];
-    const doors = logicDoorStates(rows, "wren", logic);
+    const { doors, fields } = logicDoorStates(rows, "wren", logic);
+    expect(fields.size).toBe(0);
+    const powered = rows.map((row) => ({ ...row, light: "field" }));
+    expect([...logicDoorStates(powered, "wren", logic).fields]).toEqual([
+      lock.id,
+    ]);
+    expect(
+      logicDoorStates(
+        powered.map((row) => ({ ...row, open: false })),
+        "wren",
+        logic,
+      ).fields.size,
+    ).toBe(0);
     expect(doors.get(lock.id)).toBe(true);
     expect(doors.get("d-hold")).toBe(false);
     expect(logicPanelLights(rows, "wren").get("btn-lock-in")).toEqual({
@@ -371,7 +469,7 @@ describe("remote spacewalkers and aim", () => {
         shotStruck: false,
       },
       {
-        ...body({ localX: 9, localY: 2 }),
+        ...body({ localX: 9, localY: 2, forward: -1, strafe: -0.2, turn: 0.1 }),
         characterId: "mate",
         name: "Mate",
         cycling: false,
@@ -393,20 +491,21 @@ describe("remote spacewalkers and aim", () => {
     }));
     expect(out.map((r) => r.id)).toEqual(["mate"]);
     expect([out[0].localX, out[0].localY]).toEqual([9, 2]);
+    expect(out[0].eva).toMatchObject({ forward: -1, strafe: -0.2, turn: 0.1 });
   });
   it("converts aim between the ship frame and the world", () => {
     expect(localAimAngle(worldAimAngle(0.3, 1.1), 1.1)).toBeCloseTo(0.3, 9);
   });
 });
 
-describe("suit IFCS controls (pointer facing, thrust relative to it)", () => {
-  it("W thrusts toward the facing at any angle; A/D strafe; nothing pressed sends nothing", () => {
+describe("suit IFCS controls (body-relative thrust)", () => {
+  it("W thrusts toward the facing at any angle; Shift+A/D strafe; nothing pressed sends nothing", () => {
     for (const facing of [0, 0.37, -2.2]) {
       const w = evaThrustFromKeys(keys("KeyW"), facing, false);
       expect(w.dx).toBeCloseTo(-Math.sin(facing), 9);
       expect(w.dy).toBeCloseTo(Math.cos(facing), 9);
     }
-    const d = evaThrustFromKeys(keys("KeyD"), 0, false);
+    const d = evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false);
     expect([d.dx, d.dy]).toEqual([1, 0]);
     expect(evaThrustFromKeys(keys(), 1, false)).toMatchObject({ dx: 0, dy: 0 });
     expect(evaThrustFromKeys(keys("KeyW"), 1, true)).toMatchObject({
@@ -415,21 +514,18 @@ describe("suit IFCS controls (pointer facing, thrust relative to it)", () => {
     });
   });
   it("free mode: W/S along the body heading, A/D spin, Shift+A/D strafe", () => {
-    expect(evaThrustFromKeys(keys("KeyA"), 0, false, true)).toMatchObject({
+    expect(evaThrustFromKeys(keys("KeyA"), 0, false)).toMatchObject({
       turn: 1,
       dx: 0,
       dy: 0,
     });
     expect(
-      evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false, true),
+      evaThrustFromKeys(keys("KeyD", "ShiftLeft"), 0, false),
     ).toMatchObject({ turn: 0, dx: 1, dy: 0 });
-    expect(
-      evaThrustFromKeys(keys("KeyW"), Math.PI / 2, false, true).dx,
-    ).toBeCloseTo(-1, 9);
-  });
-  it("maps the pointer aim (combat convention) to a heading in the body's frame", () => {
-    expect(evaFacingFromAim(0.5, true, 1.2)).toBeCloseTo(-0.5, 9);
-    expect(evaFacingFromAim(0.5, false, 1.2)).toBeCloseTo(0.7, 9);
+    expect(evaThrustFromKeys(keys("KeyW"), Math.PI / 2, false).dx).toBeCloseTo(
+      -1,
+      9,
+    );
   });
 });
 
@@ -474,4 +570,63 @@ it("uses real suit capacities, relative speed and prioritises rescue in the comp
     batteryKJ: { current: 62.5, max: 180 },
     propellantKg: { current: 0, max: 10 },
   });
+});
+
+it("labels only a visible exterior hatch in the player's reference frame, including foreign rotating ships", () => {
+  const target = { ...ship, shipId: "target", x: 109, heading: -1.1 };
+  const [x, y] = shipToWorld(target, lock.outside);
+  const descriptions = [
+    {
+      shipId: "target",
+      publishedExteriorAssetId: "prefab:" + wren.id,
+      appearanceRevision: BigInt(wren.revision),
+    },
+  ];
+  const row: ShipLogicRow = {
+    shipId: "target",
+    kind: "door",
+    deviceId: "door-outer",
+    open: false,
+    state: "locked",
+    light: "off",
+    pressedMicros: 0n,
+    endsMicros: 0n,
+  };
+  const input = {
+    body: body({ x, y }),
+    reference: ship,
+    motions: [target],
+    descriptions,
+    rows: [row],
+  };
+  const markers = exteriorHatches(input);
+  expect(markers).toHaveLength(1);
+  const marker = markers[0];
+  expect(marker.status).toBe("Locked");
+  const projected = shipToWorld(ship, [marker.x, marker.y]);
+  const world = shipToWorld(target, lock.hatch);
+  expect(projected[0]).toBeCloseTo(world[0]);
+  expect(projected[1]).toBeCloseTo(world[1]);
+  expect(Math.hypot(marker.nx, marker.ny)).toBeCloseTo(1);
+  expect(exteriorHatches({ ...input, body: undefined })).toEqual([]);
+  const home = { ...input, reference: { ...target, id: target.shipId } };
+  expect(exteriorHatches(home)).toHaveLength(1);
+  expect(exteriorHatches({ ...home, body: undefined })).toEqual([]);
+  expect(exteriorHatches({ ...input, rows: [] })).toEqual([]);
+  expect(
+    exteriorHatches({ ...input, rows: [{ ...row, deviceId: "door-inner" }] }),
+  ).toEqual([]);
+  expect(exteriorHatches({ ...input, body: body({ x: x + 200, y }) })).toEqual(
+    [],
+  );
+  expect(
+    doorReadings([{ ...row, state: "closed" }], "target", logic).get(lock.id),
+  ).toBe("Closed · Unlocked");
+  expect(
+    doorReadings(
+      [{ ...row, open: true, state: "open", light: "field" }],
+      "target",
+      logic,
+    ).get(lock.id),
+  ).toBe("Open · Field active");
 });

@@ -3,7 +3,7 @@ export { createPbrLightBudget } from "../pbr-light-budget";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { buildAuthoredTemplateView } from "./authored-template-view";
 import {
-  isFederationFleet,
+  usesFleetAccessDoors,
   createFederationFleetAccessDoors,
 } from "./federation-fleet-access";
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
@@ -110,12 +110,21 @@ import {
   mountRotation,
   multiply,
   prefabFrameMatrix,
-  prefabToShipLocal,
   transformPoint,
   type Mat4,
   type MountSocket,
 } from "./frames";
-import { loadGlbGeometry, loadJsonOnce, type GlbGeometry } from "./glb-library";
+import {
+  fleetBytes,
+  fleetMaterialChannel,
+  fleetModel,
+} from "./fleet-components";
+import {
+  loadPreverifiedOwnedGlbGeometry,
+  loadGlbGeometry,
+  loadJsonOnce,
+  type GlbGeometry,
+} from "./glb-library";
 import { resolveCoplanarLayers } from "./coplanar";
 import { normalDetailMaterial, normalDetailSelectionOf } from "./normal-detail";
 import {
@@ -211,6 +220,7 @@ export type DeckInstallations =
   };
 
 export interface PrefabShipViewOptions {
+  playback?: import("../orbital-motion").Playback;
   installations?: DeckInstallations;
   /** Unpublished native access proposal bytes; never resolved implicitly or by a public URL. */
   accessResolver?: (
@@ -598,7 +608,7 @@ async function createPrefabShipViewImpl(
       !options.standinComponents;
     const out: Built = {
       separateAccess:
-        (previewAccess || !!options.accessResolver) && isFederationFleet(d),
+        (previewAccess || !!options.accessResolver) && usesFleetAccessDoors(d),
       variant,
       dressed,
       instanced: [],
@@ -623,9 +633,11 @@ async function createPrefabShipViewImpl(
             catalog: options.catalog,
             exteriorOnly: options.exteriorOnly,
             theme,
+            playback: options.playback,
             localTemplate,
             installations,
             standinComponents: options.standinComponents,
+            nativeAccess: out.separateAccess,
           },
         );
       }
@@ -656,7 +668,7 @@ async function createPrefabShipViewImpl(
         ...(localTemplate?.services
           ? []
           : [
-              buildComponents(out, !!localTemplate),
+              buildComponents(out, localTemplate),
               buildObjects(out, !!localTemplate),
             ]),
       ]);
@@ -669,7 +681,6 @@ async function createPrefabShipViewImpl(
           buildLightPools(out, localTemplate ? d : undefined);
         buildContactShadows(out, prefabOrigin(d));
       }
-      if (!localTemplate) buildLabels(out, prefabOrigin(d));
       out.decals = buildDecals(scene, frame, dressed, theme).map((h) => ({
         ...h,
         tag: h.decal.view,
@@ -979,7 +990,7 @@ async function createPrefabShipViewImpl(
         !piece.startsWith("mount.")
       )
         return;
-      const slot = slotOfMaterialName(p.material);
+      const slot = slotOfMaterialName(fleetMaterialChannel(p.material));
       if (!slot)
         warnOnce(
           `material:${geom.url}:${p.material}`,
@@ -1107,7 +1118,7 @@ async function createPrefabShipViewImpl(
     }
   }
 
-  async function buildComponents(out: Built, review: boolean) {
+  async function buildComponents(out: Built, review?: LocalTemplate) {
     const glbs = new Map<string, { list: ComponentPlacement[] }>();
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
@@ -1140,9 +1151,25 @@ async function createPrefabShipViewImpl(
     const missing: string[] = [];
     await Promise.all(
       [...glbs].map(async ([url, { list }]) => {
-        const loaded = out.variant
-          ? (out.variant.components.get(list[0].component) ?? null)
-          : await loadGlbGeometry(scene, url);
+        // Edge frames keep their separate traversal adapter. Only a closed
+        // inspection/flight model retains the authored sliding inserts.
+        const framePin =
+          out.authored &&
+          !options.componentsBaseUrl &&
+          list[0].placement.mount.attach === "edge"
+            ? fleetModel(list[0].component)
+            : undefined;
+        const loaded = framePin
+          ? await loadPreverifiedOwnedGlbGeometry(
+              scene,
+              framePin.id + ".glb",
+              review?.pieces.get(framePin.id)?.bytes ??
+                (await fleetBytes(framePin.sha256, framePin.bytes)),
+              framePin.sha256,
+            )
+          : out.variant
+            ? (out.variant.components.get(list[0].component) ?? null)
+            : await loadGlbGeometry(scene, url);
         const geom =
           loaded && (options.externalDoorLeaves || out.previewDoors)
             ? withoutAirlockLeaves(loaded)
@@ -1522,82 +1549,14 @@ async function createPrefabShipViewImpl(
     });
   }
 
-  /** Room label plates (deck view): dark plate, white stencil text, cyan edge; Y-billboards. */
-  function buildLabels(out: Built, origin: [number, number]) {
-    out.dressed.labels.forEach((l, i) => {
-      const text = l.text.toUpperCase();
-      const tw = Math.max(160, 26 * text.length + 48);
-      const tex = new DynamicTexture(
-        `${out.dressed.id}:label:${i}`,
-        { width: tw, height: 64 },
-        scene,
-        true,
-      );
-      const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-      ctx.fillStyle = "#0b0d1c";
-      ctx.fillRect(0, 0, tw, 64);
-      ctx.strokeStyle = "#3fb8ff";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(3, 3, tw - 6, 58);
-      ctx.fillStyle = "#e8ecf8";
-      ctx.font = "bold 36px Arial, Helvetica, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, tw / 2, 34);
-      tex.update(true);
-      const h = 0.34;
-      const w = (h * tw) / 64;
-      const mesh = new Mesh(`${out.dressed.id}:label:${i}`, scene);
-      const vd = new VertexData();
-      vd.positions = [
-        -w / 2,
-        -h / 2,
-        0,
-        w / 2,
-        -h / 2,
-        0,
-        w / 2,
-        h / 2,
-        0,
-        -w / 2,
-        h / 2,
-        0,
-      ];
-      vd.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
-      vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
-      vd.indices = [0, 2, 1, 0, 3, 2];
-      vd.applyToMesh(mesh);
-      // Parent to the (unmirrored, Y-up) ship root: billboards misbehave under the prefab frame.
-      mesh.parent = root;
-      const [x, y, z] = prefabToShipLocal([l.at[0], l.at[1], 2.2], origin);
-      mesh.position.set(x, y, z);
-      mesh.billboardMode = Mesh.BILLBOARDMODE_Y;
-      mesh.isPickable = false;
-      const mat = new StandardMaterial(`${out.dressed.id}:label:${i}`, scene);
-      mat.disableLighting = true;
-      mat.emissiveTexture = tex;
-      mat.diffuseColor = Color3.Black();
-      mat.specularColor = Color3.Black();
-      mat.backFaceCulling = false;
-      mesh.material = mat;
-      out.textures.push(tex);
-      out.materials.push(mat);
-      setMeshRole(mesh, "effect");
-      out.statics.push({
-        mesh,
-        tag: l.view,
-        slot: null,
-        triangles: 2,
-        kind: "decal",
-      });
-    });
-  }
-
   function buildLightPools(out: Built, orbital?: ShipPrefabDocumentV1) {
     // Keep the pink accent on the signage. A smaller amber pool leaves the
     // cooler perimeter visible next to the seating and the wall displays.
     const lounges = new Set(
       orbital?.rooms.filter((r) => r.type === "lounge").map((r) => r.id),
+    );
+    const aisles = new Set(
+      orbital?.rooms.filter((r) => r.type === "corridor").map((r) => r.id),
     );
     const lights = out.dressed.lights;
     if (!lights.length) return;
@@ -1623,6 +1582,12 @@ async function createPrefabShipViewImpl(
     mat.emissiveTexture = tex;
     mat.opacityTexture = tex;
     mat.alphaMode = Constants.ALPHA_ADD;
+    // Leave room for the fitted bulkhead lamps and the metal between pools.
+    // This secondary bounce follows the same power envelope in the client.
+    if (orbital) {
+      mat.alpha = 0.26;
+      mat.metadata = { orbitalPool: true, mutableMaterial: true };
+    }
     mat.disableDepthWrite = true;
     out.textures.push(tex);
     out.materials.push(mat);
@@ -1644,8 +1609,9 @@ async function createPrefabShipViewImpl(
     for (const l of lights) {
       const g = per[l.view];
       const warm = lounges.has(l.room);
-      const spill = warm ? [1, 0.56, 0.24] : l.colour;
-      const r = (1.2 + l.intensity * 1.6) * (warm ? 0.72 : 1);
+      const aisle = aisles.has(l.room);
+      const spill = aisle ? [0.74, 0.83, 1] : warm ? [1, 0.56, 0.24] : l.colour;
+      const r = (1.2 + l.intensity * 1.6) * (orbital && !aisle ? 0.64 : 1);
       const quad = (x0: number, y0: number, x1: number, y1: number) => {
         if (x1 <= x0 || y1 <= y0) return;
         const base = g.positions.length / 3;
@@ -1730,10 +1696,13 @@ async function createPrefabShipViewImpl(
             (c) => 0.35 + 0.65 * c,
           ) as [number, number, number]),
         );
-        light.specular = Color3.Black();
+        light.specular = orbital ? light.diffuse.scale(0.16) : Color3.Black();
         light.falloffType = Light.FALLOFF_STANDARD;
         light.intensity = 1.0 + l.intensity * 0.8;
-        light.range = 4.5 + l.intensity * 3;
+        light.range =
+          orbital && !aisles.has(l.room)
+            ? 3.1 + l.intensity * 1.6
+            : 4.5 + l.intensity * 3;
         light.shadowEnabled = false; // This room fixture owns no shadow generator.
         out.lights.push({
           light,

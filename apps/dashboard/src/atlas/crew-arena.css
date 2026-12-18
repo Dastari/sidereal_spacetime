@@ -1,0 +1,177 @@
+.wb-studio.wb-arena[open] {
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 23vw, 350px);
+}
+.wb-arena .wb-list {
+  display: none;
+}
+.arena-stage {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+.arena-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wb-arena .arena-stage canvas:focus-visible {
+  outline-offset: -2px;
+}
+.arena-stats,
+.arena-stage p,
+.arena-focus {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  background: #08111feb;
+  color: #e5edf8;
+  padding: 10px 14px;
+  border-left: 2px solid #72ddff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.arena-stats svg,
+.arena-settings kbd {
+  color: #8de4ff;
+}
+.arena-stage p {
+  top: 42%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.arena-focus {
+  top: auto;
+  bottom: 14px;
+}
+.arena-stage canvas:focus ~ .arena-focus,
+.arena-stage p ~ .arena-stats {
+  display: none;
+}
+.wb-arena .arena-settings {
+  gap: 10px;
+  padding: 16px;
+}
+.wb-arena .arena-settings h3 {
+  padding-bottom: 9px;
+}
+.wb-arena .arena-settings h3:first-child {
+  margin-top: 0;
+}
+.wb-arena .arena-settings button {
+  justify-content: center;
+  flex: 1;
+  padding: 8px 9px;
+}
+.wb-arena .arena-settings > button {
+  flex: none;
+}
+.arena-settings dl,
+.arena-settings dd {
+  margin: 0;
+}
+.arena-settings dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+.arena-settings kbd {
+  border: 1px solid #354c63;
+  border-radius: 3px;
+  background: #0a1422;
+  padding: 2px 7px;
+}
+@media (max-width: 870px) {
+  .arena-stage {
+    height: 65dvh;
+    flex: none;
+  }
+}
+.arena-settings .wb-row,
+.arena-store {
+  flex-wrap: wrap;
+}
+.arena-hp,
+.arena-store,
+.arena-actions {
+  display: flex;
+  gap: 6px;
+}
+.arena-hp span {
+  flex: 1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.arena-hp meter {
+  display: block;
+  width: 100%;
+  accent-color: #74e5bd;
+}
+.arena-actions {
+  position: absolute;
+  bottom: 18px;
+  left: 5%;
+  width: 90%;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.arena-actions > *,
+.arena-store {
+  padding: 9px 12px;
+  border: 1px solid #475b73;
+  background: #08111fee;
+  color: #e5edf8;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.arena-actions strong {
+  color: #96efff;
+}
+.arena-store {
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.arena-store b {
+  margin: 0 6px;
+  color: #9bf1ff;
+}
+.arena-stage canvas:focus ~ .arena-focus,
+.arena-stage canvas:not(:focus) ~ .arena-actions > span {
+  display: none;
+}
+.wb-arena .arena-lanes button {
+  flex: 1 0 28%;
+  white-space: nowrap;
+}
+.wb-arena .arena-settings small {
+  line-height: 1.45;
+  color: #b0c3d9;
+}
+.arena-store button {
+  background: #172639;
+  color: #dbebfa;
+  padding: 7px 10px;
+  border: 1px solid #416382;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.arena-store button:hover,
+.arena-store button[aria-pressed="true"] {
+  border-color: #8de4ff;
+  background: #093852;
+}
+.wb-arena .arena-motion label {
+  display: flex;
+  align-items: center;
+}
+.wb-arena .arena-motion select {
+  min-width: 70px;
+}

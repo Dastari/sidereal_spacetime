@@ -1,3 +1,4 @@
+import { drawGroupPicker } from "./fire-control";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import type { Rect } from "./layout";
@@ -41,6 +42,9 @@ export function placementActionRows(state: ObjectPlacementState) {
   return rows;
 }
 export interface ObjectDetailsState {
+  fireGroup?: number;
+  barrelMode?: "rotating" | "salvo";
+  canChangeMode?: boolean;
   placement?: ObjectPlacementState;
   placementId: string;
   name: string;
@@ -55,6 +59,13 @@ export interface ObjectDetailsState {
   actions: readonly { id: string; label: string; enabled: boolean }[];
 }
 export interface ObjectDetailsActions {
+  preview?(
+    placementId: string,
+    refresh: () => void,
+  ): HTMLCanvasElement | undefined;
+  fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
+  assignGroup?: (placement: string, group: number) => void;
+  inspect?(): void;
   action(actionId: string): void;
   close(): void;
 }
@@ -69,7 +80,53 @@ export function objectActionEnabled(
     state.actions.some((action) => action.id === actionId && action.enabled)
   );
 }
-/** Shared layout leaves interaction controls visible while long inspection data scroll. */
+export function drawObjectActions(
+  ui: CanvasUI,
+  state: ObjectDetailsState,
+  anchor: { x: number; y: number },
+  pending: boolean,
+  actions: ObjectDetailsActions,
+) {
+  const w = Math.min(252, ui.width - 12),
+    h = 84 + state.actions.length * 38;
+  const x = Math.max(6, Math.min(ui.width - w - 6, anchor.x / ui.scale + 6));
+  const y = Math.max(6, Math.min(ui.height - h - 6, anchor.y / ui.scale + 6));
+  const rect = { x, y, w, h };
+  ui.panel(rect, true);
+  ui.text(state.name, x + 12, y + 10, 16, palette.blue, w - 24);
+  const start = ui.hits.length;
+  const dismiss = () => {
+    ui.releaseActionMenu();
+    actions.close();
+  };
+  state.actions.forEach((entry, i) => {
+    const enabled = objectActionEnabled(state, entry.id, pending);
+    ui.button(
+      "object-context-" + entry.id,
+      entry.label,
+      { x: x + 10, y: y + 36 + i * 38, w: w - 20, h: 33 },
+      () => {
+        if (!enabled) return;
+        ui.releaseActionMenu();
+        actions.action(entry.id);
+      },
+      { disabled: !enabled, variant: i === 0 ? "primary" : "secondary" },
+    );
+  });
+  ui.button(
+    "object-context-inspect",
+    "Inspect",
+    { x: x + 10, y: y + h - 46, w: w - 20, h: 34 },
+    () => {
+      ui.releaseActionMenu();
+      actions.inspect?.();
+    },
+    { variant: "ghost" },
+  );
+  ui.captureActionMenu(rect, start, dismiss);
+}
+
+/** Keep actions visible while long inspection data scrolls. */
 export function objectDetailsLayout(
   r: Rect,
   stats: number,
@@ -102,7 +159,7 @@ export function createObjectDetailsUI(
   ui: CanvasUI,
   actions: ObjectDetailsActions,
 ) {
-  const stack = new WindowStack(),
+  const stack = new WindowStack(ui),
     images = new Map<string, HTMLImageElement>(),
     failedImages = new Set<string>();
   let selectedId = "",
@@ -161,7 +218,7 @@ export function createObjectDetailsUI(
         selectedId = state.placementId;
         dismissedId = "";
         stack.open("object-details", {
-          x: Math.max(18, ui.width - 346),
+          x: 8,
           y: 82,
           w: 326,
           h: 494,
@@ -198,7 +255,9 @@ export function createObjectDetailsUI(
             ? 73 +
                 placementRows.length * 34 +
                 (state.placement!.issue || state.placement!.error ? 40 : 0)
-            : undefined,
+            : state.barrelMode
+              ? 110
+              : undefined,
         ),
         v = layout.viewport,
         c = ui.ctx;
@@ -214,14 +273,22 @@ export function createObjectDetailsUI(
       c.strokeStyle = "#6bdcff80";
       c.lineWidth = 1;
       c.strokeRect(v.x + 0.5, y + 0.5, v.w - 1, layout.imageHeight - 1);
-      const image = state.image ? bitmap(state.image) : undefined;
+      const portrait =
+        y + layout.imageHeight > v.y
+          ? actions.preview?.(state.placementId, invalidate)
+          : undefined;
+      const bitmapImage =
+        !portrait && state.image ? bitmap(state.image) : undefined;
+      const image = portrait ?? bitmapImage;
       if (image) {
+        const width = portrait?.width ?? bitmapImage!.naturalWidth;
+        const height = portrait?.height ?? bitmapImage!.naturalHeight;
         const scale = Math.min(
-          (v.w - 24) / image.naturalWidth,
-          (layout.imageHeight - 18) / image.naturalHeight,
+          (v.w - 24) / width,
+          (layout.imageHeight - 18) / height,
         );
-        const w = image.naturalWidth * scale,
-          h = image.naturalHeight * scale;
+        const w = width * scale,
+          h = height * scale;
         c.drawImage(
           image,
           v.x + (v.w - w) / 2,
@@ -355,6 +422,53 @@ export function createObjectDetailsUI(
               { disabled: !action.enabled, selected: action.enabled },
             );
           }),
+        );
+        return;
+      }
+      if (state.fireGroup && actions.assignGroup) {
+        ui.text(
+          "Fire group  ·  " + (state.status ?? state.category),
+          r.x + 16,
+          layout.footerY + 5,
+          13,
+          palette.blue,
+          r.w - 32,
+        );
+        if (state.barrelMode) {
+          const w = (r.w - 38) / 2;
+          (["rotating", "salvo"] as const).forEach((mode, i) => {
+            ui.button(
+              "fire-mode-" + mode,
+              i ? "Salvo ×3" : "Rotating",
+              { x: r.x + 16 + (w + 6) * i, y: layout.footerY + 66, w, h: 32 },
+              () => {
+                if (
+                  current?.placementId === state.placementId &&
+                  current.canChangeMode &&
+                  current.barrelMode !== mode
+                )
+                  actions.fireMode?.(state.placementId, mode);
+              },
+              {
+                selected: state.barrelMode === mode,
+                disabled: !state.canChangeMode,
+                description: state.canChangeMode
+                  ? i
+                    ? "Three rounds every 2.25 s"
+                    : "One round every 0.75 s"
+                  : "Take the helm to change firing mode",
+              },
+            );
+          });
+        }
+        drawGroupPicker(
+          ui,
+          { x: r.x + 16, y: layout.footerY + 27, w: r.w - 32, h: 32 },
+          state.fireGroup,
+          (n) => {
+            if (current?.placementId === state.placementId && current.fireGroup)
+              actions.assignGroup?.(state.placementId, n);
+          },
         );
         return;
       }

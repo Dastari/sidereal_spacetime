@@ -67,7 +67,7 @@ export function createDoorFields(
     };
     const material = new StandardMaterial(`hull-field:${p.id}:cyan`, scene);
     material.disableLighting = true;
-    material.emissiveColor = new Color3(0.025, 0.36, 0.65);
+    material.emissiveColor = new Color3(0.025, 0.75, 1.4);
     material.alpha = 0;
     material.backFaceCulling = false;
     material.transparencyMode = Material.MATERIAL_ALPHABLEND;
@@ -94,17 +94,24 @@ export function createDoorFields(
     return { id: p.id, root, surface, perimeter, material, open: 0 };
   });
   return {
-    update(states: readonly { id: string; open: number }[]) {
-      const byId = new Map(states.map((s) => [s.id, s.open]));
+    update(
+      states: readonly { id: string; open: number }[],
+      activeIds?: ReadonlySet<string>,
+    ) {
+      // One or two apertures per hull. A closed/unpowered ship should not
+      // allocate a lookup table or dirty material/mesh state each frame.
       for (const field of fields) {
-        const supplied = byId.get(field.id) ?? 0;
+        const supplied = activeIds?.has(field.id)
+          ? (states.find((state) => state.id === field.id)?.open ?? 0)
+          : 0;
         const open = Number.isFinite(supplied)
           ? Math.max(0, Math.min(1, supplied))
           : 0;
+        if (field.open === open) continue;
         field.open = open;
         field.root.setEnabled(open > 0.001);
-        field.material.alpha = 0.14 * open;
-        field.perimeter.alpha = 0.52 * open;
+        field.material.alpha = 0.42 * open;
+        field.perimeter.alpha = 0.9 * open;
       }
     },
     states: () =>

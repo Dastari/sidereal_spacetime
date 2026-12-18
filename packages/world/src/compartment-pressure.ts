@@ -21,18 +21,19 @@ import {
   type VacuumExposureSeverity,
 } from "@sidereal/sim/compartment-pressure";
 import {
-  deriveInterior,
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
-  logicDeviceState,
-  openExteriorDoors,
+  logicDoorOpen,
   shipPrefabBinding,
   type ShipPrefabBinding,
 } from "./ship-logic";
+import { POWER_STEP_SECONDS } from "@sidereal/sim/ship-power";
+import { airlockFieldPowered, compartmentAtmosphereId } from "./airlock-field";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+export { compartmentAtmosphereId } from "./airlock-field";
 export { shipAtmosphereProjection } from "./compartment-pressure-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -49,7 +50,6 @@ interface CompartmentGeometry {
     readonly id: string;
     readonly bounds: readonly [number, number, number, number];
   }[];
-  readonly exteriorDoorsByRoom: ReadonlyMap<string, readonly string[]>;
 }
 
 const geometryCache = new WeakMap<ShipPrefabDocumentV1, CompartmentGeometry>();
@@ -79,31 +79,9 @@ function compartmentGeometry(binding: ShipPrefabBinding): CompartmentGeometry {
       ] as const,
     };
   });
-  const exteriorDoorsByRoom = new Map<string, string[]>();
-  try {
-    const interior = deriveInterior(binding.doc, 0, binding.catalog);
-    for (const door of interior.doors) {
-      if (!door.exterior) continue;
-      for (const roomId of door.rooms) {
-        if (!roomId) continue;
-        const list = exteriorDoorsByRoom.get(roomId) ?? [];
-        list.push(door.id);
-        exteriorDoorsByRoom.set(roomId, list);
-      }
-    }
-  } catch {
-    // Non-standard prefab without derived interior doors stays sealed by default.
-  }
-  const geo: CompartmentGeometry = { rooms, exteriorDoorsByRoom };
+  const geo: CompartmentGeometry = { rooms };
   geometryCache.set(binding.doc, geo);
   return geo;
-}
-
-export function compartmentAtmosphereId(
-  shipId: string,
-  compartmentId: string,
-): string {
-  return `${shipId}:${compartmentId}`;
 }
 
 function fail(message: string): never {
@@ -160,7 +138,7 @@ function isCompartmentPowered(
   return prefabPowerReady(ctx, shipId);
 }
 
-function isCompartmentSealed(
+export function isCompartmentSealed(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   compartmentId: string,
@@ -168,18 +146,39 @@ function isCompartmentSealed(
   if (!ctx.db.constructionInstance || !ctx.db.shipLogicState) return true;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding?.logic) return true;
-  const openExterior = openExteriorDoors(ctx.db, binding);
-  const geo = compartmentGeometry(binding);
-  const adjacentExterior = geo.exteriorDoorsByRoom.get(compartmentId) ?? [];
-  for (const doorId of adjacentExterior)
-    if (openExterior.has(doorId)) return false;
-  for (const chamber of binding.logic.chambers) {
-    if (chamber.room !== compartmentId) continue;
-    const state = logicDeviceState(ctx.db, binding, chamber.controllerId);
-    if (state?.kind === "airlock-controller" && state.phase !== "pressurised")
-      return false;
-  }
-  return true;
+  // The controller phase describes the cycle/interlock, not a pressure
+  // measurement. A physically shut door seals during both transition phases.
+  return binding.eva.entries.every(
+    (entry) =>
+      entry.room !== compartmentId ||
+      !logicDoorOpen(ctx.db, binding, entry.id) ||
+      airlockFieldPowered(ctx, binding, entry.id),
+  );
+}
+
+function pressureAt(
+  row: { pressureKpa: number; vented: boolean; updatedMicros: bigint },
+  now: bigint,
+  sealed: boolean,
+  powered: boolean,
+) {
+  if (row.updatedMicros <= 0n || now <= row.updatedMicros)
+    return row.pressureKpa;
+  // Stable rows are not rewritten every tick. Never charge the first
+  // unshielded tick for time spent safely at nominal pressure.
+  const limit =
+    !sealed &&
+    !row.vented &&
+    row.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa
+      ? POWER_STEP_SECONDS
+      : MAX_STEP_SECONDS;
+  return stepCompartmentPressure(
+    row.pressureKpa,
+    row.vented,
+    sealed,
+    Math.min(limit, Number(now - row.updatedMicros) / 1e6),
+    powered,
+  );
 }
 
 export interface CycleShipVentArgs {
@@ -243,22 +242,9 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
     existing?.powered ?? true,
   );
   const sealed = isCompartmentSealed(ctx, args.shipId, args.compartmentId);
-  let pressureKpa: number = existing
-    ? existing.pressureKpa
+  const pressureKpa = existing
+    ? pressureAt(existing, now, sealed, powered)
     : COMPARTMENT_PRESSURE.nominalKpa;
-  if (existing && existing.updatedMicros > 0n && now > existing.updatedMicros) {
-    const dtSeconds = Math.min(
-      MAX_STEP_SECONDS,
-      Number(now - existing.updatedMicros) / 1e6,
-    );
-    pressureKpa = stepCompartmentPressure(
-      existing.pressureKpa,
-      existing.vented,
-      sealed,
-      dtSeconds,
-      powered,
-    );
-  }
 
   const nextRevision = currentRevision + 1n;
   const row = {
@@ -301,19 +287,9 @@ export function stepShipAtmospheres(ctx: Context) {
   let count = 0;
   for (const row of [...ctx.db.prefabCompartmentAtmosphere.iter()]) {
     if (++count > MAX_STEP_ROWS) break;
-    const dtSeconds =
-      row.updatedMicros > 0n && now > row.updatedMicros
-        ? Math.min(MAX_STEP_SECONDS, Number(now - row.updatedMicros) / 1e6)
-        : 0;
     const sealed = isCompartmentSealed(ctx, row.shipId, row.compartmentId);
     const powered = isCompartmentPowered(ctx, row.shipId, row.powered);
-    const nextPressure = stepCompartmentPressure(
-      row.pressureKpa,
-      row.vented,
-      sealed,
-      dtSeconds,
-      powered,
-    );
+    const nextPressure = pressureAt(row, now, sealed, powered);
     if (nextPressure !== row.pressureKpa || powered !== row.powered) {
       ctx.db.prefabCompartmentAtmosphere.id.update({
         ...row,

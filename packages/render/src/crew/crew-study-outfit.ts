@@ -2,6 +2,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   fitStudyGoggles,
   fitStudyHair,
+  fitStudyPack,
+  type PackFit,
   flightlinePaint,
   loadFlightlinePart,
 } from "./crew-flightline";
@@ -17,6 +19,7 @@ import {
   crewStudyUrl,
   type StudyPartRequest,
 } from "@sidereal/content/crew-study";
+import { flowingHair } from "./crew-hair-motion";
 import type { CrewAppearance } from "./appearance";
 import { resolveCrewAppearance } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
@@ -36,6 +39,7 @@ type Attachment = {
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
+  pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
@@ -93,12 +97,18 @@ export function createStudyCrewOutfit(
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
-    active
-      .get("hair")
-      ?.fitHair?.(
-        integrated ? helmet : (visor?.id ?? helmet),
-        active.has("back") && !seated && hairState === "stand",
-      );
+    const hair = active.get("hair");
+    const packed = active.has("back") && !seated && hairState === "stand";
+    hair?.fitHair?.(
+      integrated ? helmet : (visor?.id ?? helmet),
+      packed ? active.get("back")?.pack : undefined,
+    );
+    crew.setHairMotion(
+      hair?.fitHair && flowingHair(hair.id) && hairState === "stand"
+        ? hair.id
+        : undefined,
+      packed,
+    );
   };
   const changed = () => {
     if (disposed) return;
@@ -246,7 +256,9 @@ export function createStudyCrewOutfit(
               else mesh.setIndices(indices);
             }
           if (
-            !meshes.some((mesh) => mesh.isEnabled() && mesh.getTotalIndices())
+            !meshes.some(
+              (mesh) => mesh.isEnabled(false) && mesh.getTotalIndices(),
+            )
           ) {
             container.dispose();
             throw new Error(`Empty study regions for ${request.id}`);
@@ -273,7 +285,8 @@ export function createStudyCrewOutfit(
           : [...part.covers];
         covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
         active.get(slot)?.dispose();
-        const enabled = meshes.map((mesh) => mesh.isEnabled());
+        // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
+        const enabled = meshes.map((mesh) => mesh.isEnabled(false));
         const garmentRegions =
           slot === "uniform"
             ? meshes.map((mesh) =>
@@ -286,6 +299,7 @@ export function createStudyCrewOutfit(
         const attachment = {
           id: request.id,
           covers,
+          pack: slot === "back" ? fitStudyPack(meshes) : undefined,
           fitHair:
             slot === "hair" &&
             (request.mode === "full" || request.mode === "cap")
@@ -425,7 +439,14 @@ export function createStudyCrewOutfit(
             : undefined
         : undefined;
     const hair = crewStudyHair(look.hairStyle, female, defaultRole);
-    if (hair && mode !== "hidden")
+    // The catalogue's cap and fringe cuts describe available meshes. Both
+    // hardhats cover the back of the head, but still allow separate eyewear
+    // and facial hair. Only open hats expose a fitted scalp mesh.
+    const headwear = requests.get("helmet")?.id;
+    const hardhat =
+      headwear === "headwear.hardhat_lamp" ||
+      headwear === "headwear.salvage_hardhat";
+    if (hair && mode !== "hidden" && !hardhat)
       requests.set("hair", { id: hair, mode, state: hairState });
     const facial = look.facialHair;
     if (mode !== "hidden" && facial && facial !== "none") {
@@ -617,6 +638,7 @@ export function createStudyCrewOutfit(
       scene.onAfterAnimationsObservable.remove(hairObserver);
       for (const part of active.values()) part.dispose();
       active.clear();
+      crew.setHairMotion(undefined, false);
       crew.setStudyCoverage([]);
       crew.setHiddenRegions([]);
     },

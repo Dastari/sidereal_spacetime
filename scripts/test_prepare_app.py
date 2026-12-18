@@ -18,6 +18,13 @@ def write(root: Path, name: str, text: str | None = None) -> None:
 
 def seed_runtime(root: Path) -> None:
     """Every allowlisted entry must exist; a missing one is a broken build, not a skip."""
+    for name in ("packages/content/src/ship-components.v1.json",
+                 "packages/render/src/prefab-ship/orbital-kit.json",
+                 "assets/source/ship-kit/orbital-r001/orbital.kit.gz"):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(ROOT / name)
+    write(root, "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json", '{"pieces":[]}')
     for entry in PUBLISHED_RUNTIME:
         path = root / "assets/runtime" / entry
         if entry.endswith((".glb", ".json")):
@@ -135,7 +142,7 @@ class PrepareAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             seed_runtime(root)
-            for name in ("reviewed-planets", "reviewed-stars"):
+            for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
                 source = root / "assets/reviewed-celestials" / name / "revision/asset.bin"
                 source.parent.mkdir(parents=True)
                 source.write_bytes(bytes(range(256)))
@@ -144,7 +151,7 @@ class PrepareAppTests(unittest.TestCase):
                 stale.write_text("stale")
             prepare("client", root)
             self.assertFalse((root / "apps/dashboard").exists())
-            for name in ("reviewed-planets", "reviewed-stars"):
+            for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
                 output = root / "apps/client/public" / name
                 self.assertFalse((output / "old.bin").exists())
                 self.assertEqual((output / "revision/asset.bin").read_bytes(), bytes(range(256)))
@@ -185,10 +192,24 @@ class PrepareAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "assets").symlink_to(ROOT / "assets")
+            (root / "packages").symlink_to(ROOT / "packages")
             (root / "docs/public").mkdir(parents=True)
             (root / "docs/public/shipyard.md").write_text("help")
             prepare("dashboard", root)
-            check_references(root / "apps/dashboard/public/assets")
+            public = root / "apps/dashboard/public/assets"
+            check_references(public)
+            manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
+            released = {manifest["surfaceSha256"]}
+            fittings = {"access.passage", "access.seal"}
+            for piece in ("ridge", "ramp", "clamp", "armor", "grille", "hatch", "rail",
+                          "radiator", "salvage", "blower"):
+                fittings.add("dorsal." + piece)
+            self.assertTrue(fittings.issubset({pin["id"] for pin in manifest["pieces"]}))
+            for pin in manifest["pieces"]:
+                if pin["id"] in fittings or pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
+                    released.add(pin["sha256"])
+            self.assertEqual({p.stem for p in (public / "ship-components/fleet").glob("*.bin")}, released)
+            self.assertFalse(list(public.rglob("orbital.kit.gz")))
 
     def test_repeat_prepare_syncs_in_place_without_replacing_unchanged_tree(self):
         with tempfile.TemporaryDirectory() as folder:

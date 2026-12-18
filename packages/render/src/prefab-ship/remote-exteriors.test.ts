@@ -1,3 +1,4 @@
+import { createFlightMotion } from "../flight-motion";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -712,4 +713,305 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     expect(remote.diagnostics().ships.every((s) => s.enabled)).toBe(true);
     remote.dispose();
   });
+});
+
+test("Wren keeps its public outer leaf through EVA and drops only the field on supply loss", async () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "home", x: 0, y: 0 }]);
+  const resolver = async (piece: { file: string }) =>
+    new Uint8Array(
+      readFileSync(
+        new URL(
+          `../../../../assets/runtime/wayfarer-access/r002/${piece.file}`,
+          import.meta.url,
+        ),
+      ),
+    );
+  let aboard = true;
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => (aboard ? "home" : undefined),
+    warmShipId: () => "home",
+    accessResolver: resolver,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, {
+        standinComponents: true,
+        accessResolver: resolver,
+      }),
+  });
+  try {
+    await remote.warmLocal();
+    aboard = false;
+    const camera = new FreeCamera("camera", new Vector3(0, 20, 0), scene);
+    let frame = 0;
+    const drive = (open: boolean, powered: boolean) => {
+      const logic = new Map([
+        [
+          "home",
+          {
+            doors: new Map([["airlock", open]]),
+            fields: new Set(powered ? ["airlock"] : []),
+            panels: new Map(),
+          },
+        ],
+      ]);
+      for (let i = 0; i < 16; i++)
+        remote.update(
+          { x: 0, y: 0 },
+          ++frame * 100,
+          camera,
+          1000,
+          undefined,
+          0,
+          logic,
+        );
+    };
+    drive(false, false);
+    const door = scene.meshes.find(
+      (m) => m.metadata?.authoredAccessDoor?.part === "leaf",
+    )!;
+    const field = scene.meshes.find((m) => m.metadata?.airRetentionField)!;
+    expect(door.isEnabled()).toBe(true);
+    expect(field.isEnabled()).toBe(false);
+    const closed = door.computeWorldMatrix(true).getTranslation();
+    drive(true, true);
+    expect(field.isEnabled()).toBe(true);
+    const open = door.computeWorldMatrix(true).getTranslation();
+    expect(Vector3.Distance(closed, open)).toBeGreaterThan(0.3);
+    drive(true, false);
+    expect(field.isEnabled()).toBe(false);
+    expect(
+      Vector3.Distance(open, door.computeWorldMatrix(true).getTranslation()),
+    ).toBeLessThan(0.001);
+  } finally {
+    remote.dispose();
+  }
+});
+
+test("single-view fleets skip offscreen detail without promoting more distant ships after a pan and rebase", async () => {
+  const scene = headless();
+  const camera = new FreeCamera("camera", new Vector3(0, 0, 0), scene);
+  const store = fakeStore([
+    { id: "behind", x: 5000, y: 9060 },
+    { id: "ahead", x: 5000, y: 8900 },
+    { id: "far", x: 5000, y: 8870 },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    fullDetailBudget: 2,
+    viewDependentDetail: true,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  });
+  await remote.settled();
+  function look(z: number, now: number) {
+    camera.setTarget(new Vector3(0, 0, z));
+    remote.update({ x: 5000, y: 9000 }, now, camera, 1800);
+    return Object.fromEntries(
+      remote.diagnostics().ships.map((s) => [s.shipId, s.desiredTier]),
+    );
+  }
+  expect(look(100, 0)).toEqual({ ahead: 0, behind: 1, far: 1 });
+  expect(look(-100, 16)).toEqual({ ahead: 1, behind: 0, far: 1 });
+  camera.setTarget(new Vector3(100, 0, 0));
+  remote.update({ x: 5000, y: 9000 }, 32, camera, 1800);
+  expect(
+    remote.diagnostics().ships.every((s) => s.tier === "proxy" && s.enabled),
+  ).toBe(true);
+  remote.dispose();
+});
+
+test("stationary fleet roots reuse transforms but follow even small origin shifts", () => {
+  const scene = headless();
+  const store = fakeStore([
+    { id: "fixed", x: 12000, y: -6000, exterior: "unknown" },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+  });
+  const root = scene.getTransformNodeByName("remote-ship-fixed")!;
+  const updates = vi.fn();
+  root.onAfterWorldMatrixUpdateObservable.add(updates);
+  function tick(offset: number) {
+    scene.incrementRenderId();
+    remote.update(
+      { x: 12000 + offset, y: -6000 + offset },
+      scene.getRenderId(),
+      null,
+      800,
+    );
+    return root.computeWorldMatrix().getTranslation().asArray();
+  }
+  expect(tick(0)).toEqual([0, 0, 0]);
+  updates.mockClear();
+  tick(0);
+  expect(updates).not.toHaveBeenCalled();
+  expect(tick(0.125)).toEqual([-0.125, 0, 0.125]);
+  expect(updates).toHaveBeenCalledTimes(1);
+  remote.dispose();
+});
+
+test("two ships coasting together stay in formation despite uneven arrivals on the remote feed", () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "wing", x: 20, y: 0, exterior: "unknown" }]);
+  let received = 0,
+    tick = 0;
+  const remote = createRemoteShipExteriors(
+    scene,
+    {
+      ...store,
+      sampleShip: (_id, now = 0, delay = 100) => ({
+        serverTick: BigInt(tick),
+        systemId: "system",
+        vx: 90,
+        vy: 0,
+        heading: 0,
+        y: 0,
+        x:
+          20 +
+          Math.max(0, 4.5 * tick + 0.09 * Math.min(0, now - received - delay)),
+      }),
+    },
+    { localShipId: () => undefined },
+  );
+  const root = scene.getTransformNodeByName("remote-ship-wing")!;
+  const jitter = [0, 12, 2, 22, 4, 6, 28, 1];
+  let previous = 0,
+    maxDrift = 0,
+    maxStep = 0;
+  for (let frame = 0; frame < 59 * 8; frame++) {
+    const now = (frame * 1000) / 59;
+    while (now >= (tick + 1) * 50 + jitter[(tick + 1) % jitter.length]) {
+      tick++;
+      received = now;
+    }
+    const origin = { x: Math.max(0, now - 100) * 0.09, y: 0 };
+    remote.update(origin, now, null, 800);
+    const x = root.position.x;
+    if (frame > 59) {
+      maxStep = Math.max(maxStep, Math.abs(x - previous));
+      maxDrift = Math.max(maxDrift, Math.abs(x - 20));
+    }
+    previous = x;
+  }
+  remote.dispose();
+  expect(maxStep).toBeLessThan(0.13);
+  expect(maxDrift).toBeLessThan(3);
+});
+
+it.each(["helm", "wing"])(
+  "shares a temporary formation reserve when only %s updates stall",
+  (side) => {
+    const scene = headless(),
+      local = createFlightMotion();
+    let wingTick = 0,
+      helmTick = -1;
+    const pose = (n: number) => ({
+      x: n * 4.5,
+      y: 0,
+      heading: 0,
+      vx: 90,
+      vy: 0,
+    });
+    const shown = pose(0);
+    const store = fakeStore([{ id: "wing", x: 20, y: 0, exterior: "unknown" }]);
+    const remote = createRemoteShipExteriors(
+      scene,
+      {
+        ...store,
+        sampleShip: () => ({
+          ...pose(wingTick),
+          x: 20 + 4.5 * wingTick,
+          serverTick: BigInt(wingTick),
+          systemId: "s",
+        }),
+      },
+      { localShipId: () => undefined },
+    );
+    const root = scene.getTransformNodeByName("remote-ship-wing")!;
+    let maxDrift = 0,
+      maxStep = 0,
+      prev = 0;
+    for (let frame = 0; frame < 59 * 40; frame++) {
+      const now = (frame * 1000) / 59,
+        next = Math.floor(now / 50);
+      const gap = next >= 40 && next < 200 && next % 40 < 3;
+      if (side !== "wing" || !gap) wingTick = next;
+      if (next !== helmTick && (side !== "helm" || !gap)) {
+        helmTick = next;
+        local.receive(
+          { scope: "s", tick: BigInt(next) },
+          pose(next),
+          next * 50,
+        );
+      }
+      local.sample(shown, now, remote.nearbyReserveMs);
+      remote.update(
+        { ...shown, formationMs: local.targetDelay },
+        now,
+        null,
+        800,
+      );
+      const x = root.position.x;
+      if (frame > 4 * 59) {
+        maxStep = Math.max(maxStep, Math.abs(x - prev));
+        maxDrift = Math.max(maxDrift, Math.abs(x - 20));
+      }
+      prev = x;
+    }
+    remote.dispose();
+    expect(maxDrift).toBeLessThan(2);
+    expect(maxStep).toBeLessThan(0.15);
+    expect(local.targetDelay).toBe(100);
+  },
+);
+
+test("zoom keeps painted articulated shells in spare slots and never requests distant native banks", async () => {
+  const scene = headless();
+  const store = fakeStore(
+    Array.from({ length: 10 }, (_, i) => ({ id: "fleet-" + i, x: 0, y: 0 })),
+  );
+  const levels = new Map<string, string>();
+  const ensureFull = vi.fn(async () => true);
+  let ready = false;
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    fullDetailBudget: 3,
+    load: async (s, r) => {
+      const original = await loadRemoteExteriorPrototype(s, r, {
+        standinComponents: true,
+      });
+      return {
+        ...original,
+        radius: 10,
+        ensureFull,
+        fullReady: () => false,
+        hasShell: () => ready,
+        instantiate(parent, id) {
+          return {
+            ...original.instantiate(parent, id),
+            updateMotion(_dt, _px, level) {
+              levels.set(id, level);
+            },
+          };
+        },
+      };
+    },
+  });
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 100, 0), scene);
+  camera.getViewMatrix(true);
+  const zoom = (px: number) => {
+    const height = (2 * px * 100 * Math.tan(camera.fov / 2)) / 10;
+    remote.update({ x: 0, y: 0 }, 100, camera, height);
+    return [...levels.values()].filter((level) => level === "proxy").length;
+  };
+  expect(zoom(40)).toBe(0);
+  ready = true;
+  expect(zoom(40)).toBe(3);
+  expect(zoom(26)).toBe(3);
+  expect(zoom(22)).toBe(0);
+  expect(zoom(28)).toBe(0);
+  expect(zoom(35)).toBe(3);
+  expect(ensureFull).not.toHaveBeenCalled();
+  remote.dispose();
 });

@@ -75,7 +75,7 @@ export function createCombatFx(
       return undefined;
     }
   };
-  const muzzleOf = (body: Body | undefined, action: CombatActionState) => {
+  const socket = (body: Body | undefined) => {
     const world = body?.held?.muzzle();
     if (world)
       return {
@@ -85,6 +85,23 @@ export function createCombatFx(
           Matrix.Invert(shipRoot.computeWorldMatrix(true)),
         ).normalize(),
       };
+  };
+  const muzzleOf = (body: Body | undefined, action: CombatActionState) => {
+    const initial = socket(body);
+    if (initial && body?.held) {
+      const held = body.held;
+      const id = held.itemId;
+      return {
+        ...initial,
+        follow: () =>
+          !disposed &&
+          held.itemId === id &&
+          !body.root.isDisposed() &&
+          body.root.isEnabled()
+            ? socket(body)
+            : undefined,
+      };
+    }
     const y = (body?.root.position.y ?? 0) + BEAM_HEIGHT_M;
     const first = action.points[0];
     const position = new Vector3(action.originX, y, -action.originY);
@@ -147,6 +164,7 @@ export function createCombatFx(
     const rays: FxRay[] = action.points.map((p) => ({
       end: at(p),
       struck: p[2] === 1,
+      deckY: body?.root.position.y,
     }));
     if (action.mode === "melee") {
       if (rays[0]?.struck) fx.melee(item, muzzle.position, rays[0].end);
@@ -156,8 +174,17 @@ export function createCombatFx(
   };
 
   return {
-    sync(actions: readonly CombatActionState[]) {
+    sync(actions: readonly CombatActionState[], ownId?: string) {
       if (disposed) return;
+      // A fresh character has no action row at all until the first shot.
+      // Establish that empty baseline only for our admitted deck actor.
+      if (
+        ownId &&
+        !seen.has(ownId) &&
+        !actions.some((a) => a.characterId === ownId)
+      ) {
+        seen.set(ownId, { shot: 0n, reload: 0n, stun: 0n, detonated: false });
+      }
       for (const action of actions) {
         const entry = seen.get(action.characterId);
         if (!entry) {

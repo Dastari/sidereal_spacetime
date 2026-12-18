@@ -1,0 +1,261 @@
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import {
+  SHIELD_SECTORS,
+  SHIELD_OFFSET_M,
+  shieldSectorOf,
+  shieldResponse,
+} from "@sidereal/sim/combat-damage";
+import type world from "./index";
+import { ownGameShipAccess } from "./game-ship-access-authority";
+import { visibleShipMotion } from "./shared-world-views";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+const keyOf = (shipId: string, sector: number) => shipId + "|" + sector;
+const bare = (id: string) => (id.startsWith("mount:") ? id.slice(6) : id);
+
+export function mountDisabled(ctx: Context, shipId: string, mountId: string) {
+  const row = ctx.db.shipDisruption?.key.find(shipId + "|" + bare(mountId));
+  return !!row && row.untilMicros > ctx.timestamp.microsSinceUnixEpoch;
+}
+
+/** Read before solving the grid. A cold start asks the solver to qualify
+ * active demand, and undamaged banks only need their idle draw. */
+export function shieldCharging(ctx: Context, shipId: string) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let installed = false;
+  for (const s of ctx.db.shieldSector?.by_ship.filter(shipId) ?? []) {
+    installed = true;
+    if (
+      s.capacityHp === 0 ||
+      (s.chargeHp < s.capacityHp && s.rechargeAtMicros <= now)
+    )
+      return true;
+  }
+  return !installed;
+}
+
+function expireShieldEvents(ctx: Context, shipId: string, now: bigint) {
+  for (const row of ctx.db.shipDisruption?.by_ship.filter(shipId) ?? [])
+    if (row.untilMicros <= now) ctx.db.shipDisruption.key.delete(row.key);
+  for (const row of ctx.db.shieldImpact?.by_ship.filter(shipId) ?? [])
+    if (row.activatedMicros + 2_000_000n < now)
+      ctx.db.shieldImpact.key.delete(row.key);
+}
+
+/** Invalidate on loss of grid authority, retaining charge without allowing
+ * any outage interval to contribute to regeneration. */
+export function suspendShipShields(ctx: Context, shipId: string) {
+  expireShieldEvents(ctx, shipId, ctx.timestamp.microsSinceUnixEpoch);
+  for (const bank of ctx.db.shieldSector?.by_ship.filter(shipId) ?? []) {
+    if (bank.powered)
+      ctx.db.shieldSector.key.update({
+        ...bank,
+        powered: false,
+        rechargePerS: 0,
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
+  }
+}
+
+/** Called after the authoritative grid solve. Never recover charge for
+ * power outages, unsolved intervals or time spent in the recharge delay.
+ * Unchanged sectors issue no writes while idle. */
+export function tickShipShields(
+  ctx: Context,
+  shipId: string,
+  capacityHp: number,
+  rechargePerS: number,
+  rechargeDelayS: number,
+  powered: boolean,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  expireShieldEvents(ctx, shipId, now);
+  const table = ctx.db.shieldSector;
+  if (!table) return;
+  const previous = [...table.by_ship.filter(shipId)];
+  if (!previous.length && !(capacityHp > 0)) return;
+  const capacity = Math.max(0, capacityHp) / SHIELD_SECTORS;
+  const charging = previous.filter(
+    (s) => s.chargeHp < capacity && s.rechargeAtMicros <= now,
+  ).length;
+  const available = charging ? Math.max(0, rechargePerS) / charging : 0;
+  const delayMicros = BigInt(Math.round(Math.max(0, rechargeDelayS) * 1e6));
+  powered = powered && capacity > 0;
+  for (let sector = 0; sector < SHIELD_SECTORS; sector++) {
+    const old = previous.find((s) => s.sector === sector);
+    const rate =
+      powered && old && old.chargeHp < capacity && old.rechargeAtMicros <= now
+        ? available
+        : 0;
+    const start =
+      old && old.updatedMicros > old.rechargeAtMicros
+        ? old.updatedMicros
+        : (old?.rechargeAtMicros ?? now);
+    const dt =
+      powered && old?.powered
+        ? Math.min(0.05, Math.max(0, Number(now - start) / 1e6))
+        : 0;
+    const chargeHp = Math.min(
+      capacity,
+      (old?.chargeHp ?? (powered ? capacity : 0)) + dt * rate,
+    );
+    if (
+      old &&
+      old.powered === powered &&
+      old.chargeHp === chargeHp &&
+      old.rechargePerS === rate &&
+      old.capacityHp === capacity &&
+      old.delayMicros === delayMicros
+    )
+      continue;
+    const row = {
+      key: keyOf(shipId, sector),
+      shipId,
+      sector,
+      chargeHp,
+      capacityHp: capacity,
+      rechargePerS: rate,
+      powered,
+      delayMicros,
+      rechargeAtMicros: old?.rechargeAtMicros ?? 0n,
+      updatedMicros: now,
+    };
+    if (old) table.key.update(row);
+    else table.insert(row);
+  }
+}
+
+/** Called only after the server has admitted a hit. The contact is anchored
+ * to the actual hull ray intersection, never a bounding sphere. */
+export function resolveShipStrike(
+  ctx: Context,
+  shipId: string,
+  local: readonly [number, number],
+  damage: number,
+  kind: string,
+  objectId: string,
+  outward: readonly [number, number] = local,
+) {
+  kind = kind.toLowerCase();
+  const sector = shieldSectorOf(local),
+    key = keyOf(shipId, sector);
+  const bank = ctx.db.shieldSector?.key.find(key);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const response = shieldResponse(
+    damage,
+    kind,
+    bank?.powered ? bank.chargeHp : 0,
+  );
+  const { physical, absorbed, disruptionMicros } = response;
+  const offsetM = absorbed > 0 ? SHIELD_OFFSET_M : 0;
+  if (bank && bank.powered && damage > 0) {
+    const chargeHp = Math.max(0, bank.chargeHp - response.drained);
+    ctx.db.shieldSector.key.update({
+      ...bank,
+      chargeHp,
+      rechargePerS: 0,
+      updatedMicros: now,
+      rechargeAtMicros: now + bank.delayMicros,
+    });
+    if (absorbed > 0) {
+      const table = ctx.db.shieldImpact,
+        old = table.key.find(key);
+      const length = Math.hypot(...outward);
+      const row = {
+        key,
+        shipId,
+        sector,
+        activatedMicros: now,
+        sequence: old && old.sequence >= now ? old.sequence + 1n : now,
+        localX: local[0] + (length ? outward[0] / length : 0) * offsetM,
+        localY: local[1] + (length ? outward[1] / length : 1) * offsetM,
+        strength: chargeHp / bank.capacityHp,
+        kind,
+        absorbed,
+        offsetM,
+      };
+      if (old) table.key.update(row);
+      else table.insert(row);
+    }
+  }
+  const disabled = disruptionMicros > 0n && !!objectId;
+  if (disabled) {
+    const mountId = bare(objectId),
+      key = shipId + "|" + mountId;
+    const table = ctx.db.shipDisruption,
+      old = table.key.find(key),
+      untilMicros = now + disruptionMicros;
+    if (!old) table.insert({ key, shipId, mountId, untilMicros });
+    else if (old.untilMicros < untilMicros)
+      table.key.update({ ...old, untilMicros });
+  }
+  return { physical, absorbed, disabled, offsetM };
+}
+
+export function ownShipShields(ctx: ReadContext) {
+  const [access] = ownGameShipAccess(ctx);
+  if (!access || !ctx.db.character.id.find(access.characterId)?.connected)
+    return [];
+  return [...ctx.db.shieldSector.by_ship.filter(access.shipId)]
+    .filter((s) => s.capacityHp > 0)
+    .map(
+      ({
+        key,
+        shipId,
+        sector,
+        chargeHp,
+        capacityHp,
+        rechargePerS,
+        powered,
+        rechargeAtMicros,
+        updatedMicros,
+      }) => ({
+        key,
+        shipId,
+        sector,
+        chargeHp,
+        capacityHp,
+        rechargePerS,
+        powered,
+        rechargeAtMicros,
+        updatedMicros,
+      }),
+    );
+}
+
+export function visibleShieldImpacts(ctx: ReadContext) {
+  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+  const [access] = ownGameShipAccess(ctx);
+  if (access && ctx.db.character.id.find(access.characterId)?.connected)
+    ids.add(access.shipId);
+  return [...ids].flatMap((id) =>
+    [...ctx.db.shieldImpact.by_ship.filter(id)].map(
+      ({
+        key,
+        shipId,
+        sector,
+        sequence,
+        activatedMicros,
+        localX,
+        localY,
+        strength,
+        absorbed,
+        kind,
+        offsetM,
+      }) => ({
+        key,
+        shipId,
+        sector,
+        sequence,
+        activatedMicros,
+        localX,
+        localY,
+        strength,
+        absorbed,
+        kind,
+        offsetM,
+      }),
+    ),
+  );
+}

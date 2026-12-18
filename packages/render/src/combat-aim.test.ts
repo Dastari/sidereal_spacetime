@@ -5,7 +5,11 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { combatTargetDirection, createCombatAim } from "./combat-aim";
+import {
+  combatTargetDirection,
+  createCombatAim,
+  crewCursorYaw,
+} from "./combat-aim";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -166,6 +170,24 @@ describe("physical combat target intent", () => {
     expect(aim.meshes.every((mesh) => mesh.isDisposed())).toBe(true);
   });
 
+  it("tracks live deck clipping and never leaves a contact floating beyond the hull", () => {
+    const f = fixture(800, 600, 1);
+    const aim = createCombatAim(f.scene, f.canvas, f.ship, []);
+    const socket = {
+      position: new Vector3(1, 1, 0),
+      direction: new Vector3(0, 0, -1),
+    };
+    let stop: number | undefined = 1.2;
+    aim.setClip(() => stop);
+    aim.update(true, socket, 0, 0, 1 / 60, 20);
+    expect(aim.meshes[1].position.z).toBeCloseTo(-1.2);
+    expect(aim.meshes[0].scaling.z).toBeCloseTo(1.2);
+    stop = undefined;
+    aim.update(true, socket, 0, 0, 1 / 60, 20);
+    expect(aim.meshes[1].isEnabled()).toBe(false);
+    aim.dispose();
+  });
+
   it("projects a correctly pitched physical beam impact onto the same cursor pixel", () => {
     const f = fixture(800, 600, 2);
     const floor = CreateBox(
@@ -194,4 +216,19 @@ describe("physical combat target intent", () => {
       0.001,
     );
   });
+});
+
+it("turns through the ±pi seam on the short arc and holds through undefined bearings", () => {
+  const start = Math.PI - 0.1,
+    end = -Math.PI + 0.1;
+  const next = crewCursorYaw(start, end, 1 / 60);
+  expect(next).toBeGreaterThan(start);
+  expect(next).toBeLessThan(Math.PI + 0.1);
+  expect(crewCursorYaw(next, undefined, 1 / 60)).toBe(next);
+  expect(crewCursorYaw(next, end, 1 / 60, true)).toBeCloseTo(Math.PI + 0.1);
+  for (const fps of [30, 60, 120, 144]) {
+    let yaw = start;
+    for (let i = 0; i < fps / 2; i++) yaw = crewCursorYaw(yaw, end, 1 / fps);
+    expect(yaw).toBeCloseTo(Math.PI + 0.1, 5);
+  }
 });

@@ -10,6 +10,7 @@ import {
   liningUV,
   orbitalSurface,
   panelUV,
+  satinCoating,
 } from "./orbital-surface";
 
 it("keeps coating registration deterministic, inset and varied across a row", () => {
@@ -146,4 +147,61 @@ it("keeps both cabin finishes isolated from outside faces of one shared material
     expect(partition.slice(0, 4)).toEqual(partition.slice(4));
   }
   expect(cells).toEqual(new Set([11, 15]));
+});
+
+it("keeps exposed bevels on the polished field through mirroring without imprinting the cabin", () => {
+  const uv = [-0.24, 0.25, 4, 1, 0.3, 0.4, 0.3, 0.6];
+  const pos = [0, 0, -0.2, 0, 1, -0.2, 0, 1, -0.2, 0, 1, 0.2];
+  const chamfer = [Math.SQRT1_2, Math.SQRT1_2, 0];
+  const normals = [...chamfer, ...chamfer, 0, 0, -1, ...chamfer];
+  for (const direction of [-1, 1]) {
+    const transform = [
+      [direction, 0, 0, 0],
+      [0, 1, 0, 1],
+      [0, 0, 1, 0],
+    ];
+    const base = liningUV(uv, pos, transform, true);
+    const coated = coatingUV(
+      "belt.keel",
+      "primary",
+      uv,
+      pos,
+      transform,
+      normals,
+    );
+    expect(coated.slice(4)).toEqual(base.slice(4));
+    for (const i of [0, 2]) {
+      expect(coated[i] * 512).toBeGreaterThanOrEqual(32);
+      expect(coated[i] * 512).toBeLessThanOrEqual(96);
+      expect(coated[i + 1] * 512).toBeGreaterThanOrEqual(416);
+      expect(coated[i + 1] * 512).toBeLessThanOrEqual(480);
+    }
+    expect(coated[0]).toBeLessThan(coated[2]);
+    expect(coated[1]).toBeLessThan(coated[3]);
+    expect(
+      coatingUV("module.crew-bunk.sm", "primary", uv, pos, transform, normals),
+    ).toEqual(fittingUV(uv));
+  }
+});
+
+it("preserves the source, occlusion, seals and ceramic while separating paint from edge gloss", () => {
+  const offset = (cell: number) =>
+    ((cell % 4) * 128 + Math.floor(cell / 4) * 128 * 512) * 4;
+  const orm = new Uint8Array(512 * 512 * 4);
+  const paint = [255, 125, 46, 255],
+    gasket = [0, 200, 112, 255];
+  for (const c of [0, 11, 12, 15]) orm.set(paint, offset(c));
+  orm.set(gasket, 4);
+  const coated = satinCoating(orm);
+  const read = (i: number) => Array.from(coated.subarray(i, i + 4));
+  expect(Array.from(orm.subarray(0, 4))).toEqual(paint);
+  expect(read(4)).toEqual(gasket);
+  for (const c of [11, 15]) expect(read(offset(c))).toEqual(paint);
+  const flat = read(0),
+    edge = read(offset(12));
+  expect(flat[1]).toBeLessThan(paint[1]);
+  expect(edge[1]).toBeLessThan(flat[1]);
+  expect(edge[2]).toBeGreaterThan(flat[2]);
+  expect(edge[0]).toBe(paint[0]);
+  expect(edge[3]).toBe(paint[3]);
 });

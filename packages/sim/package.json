@@ -43,6 +43,7 @@
     "./construction-traversal": "./src/construction-traversal.ts",
     "./construction-traversal-document": "./src/construction-traversal-document.ts",
     "./construction-stairs": "./src/construction-stairs.ts",
+    "./exploration": "./src/exploration.ts",
     "./spatial-cells": "./src/spatial-cells.ts",
     "./system-space": "./src/system-space.ts",
     "./construction-stairs-document": "./src/construction-stairs-document.ts",
@@ -116,6 +117,8 @@
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
+    "./ship-defense": "./src/ship-defense.ts",
+    "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts"
   },

@@ -11,6 +11,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import {
   EVA,
   pointVelocity,
+  shipToWorld,
   prefabEvaModel,
   rotate,
   worldToShip,
@@ -19,6 +20,8 @@ import {
   type ShipPose,
 } from "@sidereal/sim/eva";
 import {
+  inChamber,
+  inDoorway,
   reachablePanel,
   shipLogicModel,
   type ShipLogicModel,
@@ -170,6 +173,7 @@ export function exteriorLogicPresentation(
     string,
     {
       doors: ReadonlyMap<string, boolean>;
+      fields: ReadonlySet<string>;
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >();
@@ -190,20 +194,14 @@ export function exteriorLogicPresentation(
     )?.logic;
     if (!logic) continue;
     const accepted = rowsByShip?.get(description.shipId);
-    const doors = new Map<string, boolean>();
+    const { doors, fields } = logicDoorStates(
+      accepted ?? [],
+      description.shipId,
+      logic,
+      true,
+    );
     const panels = new Map<string, { state: string; light: string }>();
     if (accepted && accepted.length > 0) {
-      for (let i = 0; i < logic.doors.length; i++) {
-        const door = logic.doors[i]!;
-        if (!door.exterior) continue;
-        for (let j = 0; j < accepted.length; j++) {
-          const r = accepted[j]!;
-          if (r.kind === "door" && r.deviceId === door.deviceId) {
-            doors.set(door.doorId, r.open);
-            break;
-          }
-        }
-      }
       for (let i = 0; i < logic.panels.length; i++) {
         const panel = logic.panels[i]!;
         if (panel.side !== "exterior") continue;
@@ -216,7 +214,7 @@ export function exteriorLogicPresentation(
         }
       }
     }
-    out.set(description.shipId, { doors, panels });
+    out.set(description.shipId, { doors, fields, panels });
   }
   return out;
 }
@@ -312,8 +310,8 @@ export function evaScene(
       : wrapAngle(body.heading - ship.heading),
     elevation: DECK_FLOOR_M + EVA.floatElevationM,
     forward: body.forward,
-    strafe: 0,
-    turn: 0,
+    strafe: body.strafe,
+    turn: body.turn,
     walking: false,
     cycling: false,
   };
@@ -337,8 +335,46 @@ export function evaHomeVisit(
 }
 
 export type EvaAction =
-  | { kind: "button"; shipId: string; deviceId: string; label: string }
+  | {
+      kind: "button";
+      shipId: string;
+      deviceId: string;
+      label: string;
+      cycle?: boolean;
+      cycleSide?: "inner" | "outer";
+    }
   | undefined;
+
+/** A context action must lead from the reachable panel to this door.
+ * A cycle reverses direction with chamber pressure. Never substitute a nearby button. */
+export function doorPanelAction(
+  logic: ShipLogicModel | null,
+  action: EvaAction,
+  doorId: string,
+): EvaAction {
+  if (!logic || !action) return;
+  const door = logic.doors.find((d) => d.doorId === doorId);
+  if (!door) return;
+  for (const wire of logic.graph.wires.get(action.deviceId + ".pressed") ??
+    []) {
+    if (wire.device === door.deviceId) return action;
+    const target =
+      wire.port === "cycle"
+        ? action.cycleSide
+        : wire.port === "open_inner"
+          ? "inner"
+          : wire.port === "open_outer"
+            ? "outer"
+            : undefined;
+    if (
+      target &&
+      logic.graph.wires
+        .get(wire.device + "." + target)
+        ?.some((w) => w.device === door.deviceId)
+    )
+      return action;
+  }
+}
 
 const BUTTON_LABELS: Record<string, string> = {
   cycle: "Cycle airlock",
@@ -355,6 +391,7 @@ export function logicButtonAction(input: {
   logic: ShipLogicModel | null;
   aboard?: readonly [number, number];
   outside?: readonly [number, number];
+  rows?: readonly ShipLogicRow[];
 }): EvaAction {
   const { shipId, logic } = input;
   if (!shipId || !logic) return;
@@ -366,30 +403,247 @@ export function logicButtonAction(input: {
     input.aboard ? "interior" : "exterior",
   );
   if (!panel) return;
-  const port = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0]?.port;
+  const wire = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0];
+  const port = wire?.port;
+  const controller = input.rows?.find(
+    (r) =>
+      r.shipId === shipId &&
+      r.deviceId === wire?.device &&
+      r.kind === "airlock-controller",
+  );
+  // Button presses are ignored by the interlock during a cycle. Do not
+  // offer a no-op or invite the player to reverse a completed cycle.
+  if (
+    controller?.state === "depressurising" ||
+    controller?.state === "pressurising"
+  )
+    return;
+  if (controller && (port === "open_inner" || port === "open_outer")) {
+    const target = logic.graph.wires.get(
+      `${controller.deviceId}.${port === "open_inner" ? "inner" : "outer"}`,
+    )?.[0]?.device;
+    if (
+      input.rows?.some(
+        (row) => row.shipId === shipId && row.deviceId === target && row.open,
+      )
+    )
+      return;
+  }
+  const nextDoor =
+    port === "cycle" && controller
+      ? controller.state === "vacuum"
+        ? "Open inner door"
+        : "Open outer hatch"
+      : undefined;
   return {
     kind: "button",
     shipId,
     deviceId: panel.deviceId,
-    label: (port && BUTTON_LABELS[port]) || "Press button",
+    ...(port === "cycle"
+      ? {
+          cycle: true,
+          cycleSide: controller
+            ? controller.state === "vacuum"
+              ? ("inner" as const)
+              : ("outer" as const)
+            : undefined,
+        }
+      : {}),
+    label: nextDoor || (port && BUTTON_LABELS[port]) || "Press button",
   };
 }
 
-/** Door id → open, for the loaded ship's logic-actuated doors (renderer door leaves). */
+/** Report the actual interlock state until the actor walks through the hatch,
+ * even when they have moved beyond reach of the panel. */
+export function airlockNotice(
+  rows: readonly ShipLogicRow[],
+  shipId: string | undefined,
+  logic: ShipLogicModel | null,
+  at: readonly [number, number] | undefined,
+) {
+  if (!shipId || !logic || !at) return;
+  for (const chamber of logic.chambers) {
+    const id = chamber.controllerId;
+    const controller = rows.find(
+      (r) =>
+        r.shipId === shipId &&
+        r.deviceId === id &&
+        r.kind === "airlock-controller",
+    );
+    if (!controller) continue;
+    const leaving = controller.state === "depressurising";
+    const cycling = leaving || controller.state === "pressurising";
+    const inside = inChamber(chamber, at);
+    const device = logic.graph.wires.get(
+      `${id}.${leaving ? "inner" : "outer"}`,
+    )?.[0]?.device;
+    if (inside && controller.state === "pressurised") {
+      const outer = logic.doors.find((d) => d.deviceId === device);
+      if (outer && inDoorway(outer, at))
+        return {
+          title: "Outer hatch closed",
+          lines: [
+            logicButtonAction({ shipId, logic, aboard: at, rows })?.cycle
+              ? "Press E to cycle out. Stay clear of the inner door."
+              : "Move to the chamber wall panel to cycle out.",
+          ],
+        };
+    }
+    if (cycling && !controller.endsMicros) {
+      const door = logic.doors.find((d) => d.deviceId === device);
+      const blocking = door && inDoorway(door, at);
+      if (inside || blocking)
+        return {
+          title: leaving ? "Inner door blocked" : "Outer hatch blocked",
+          lines: [
+            blocking
+              ? "Step clear of the doorway to finish cycling."
+              : "Waiting for the doorway to clear.",
+          ],
+        };
+    } else if (inside && cycling)
+      return {
+        title: leaving ? "Depressurising" : "Pressurising",
+        lines: [
+          leaving
+            ? "The outer hatch will open automatically."
+            : "The inner door will open automatically.",
+        ],
+      };
+    else if (
+      inside &&
+      controller.state === "vacuum" &&
+      rows.some((r) => r.shipId === shipId && r.deviceId === device && r.open)
+    )
+      return {
+        title: "Outer hatch open",
+        lines: [
+          "Walk through the hatch to exit.",
+          "Use the panel to return to the ship.",
+        ],
+      };
+  }
+}
+
+/** Readouts only. A door's lock does not decide a character's admission. */
+export function doorReadings(
+  rows: readonly ShipLogicRow[],
+  shipId: string | undefined,
+  model: ShipLogicModel | null,
+) {
+  const result = new Map<string, string>();
+  if (!shipId || !model) return result;
+  const devices = new Map(
+    rows.filter((r) => r.shipId === shipId).map((r) => [r.deviceId, r]),
+  );
+  for (const door of model.doors) {
+    const r = devices.get(door.deviceId);
+    const reading =
+      r?.kind !== "door"
+        ? "Unknown"
+        : r.open
+          ? r.light === "field"
+            ? "Open · Field active"
+            : "Open"
+          : r.state === "locked"
+            ? "Locked"
+            : r.state === "closed"
+              ? "Closed · Unlocked"
+              : "Unknown";
+    result.set(door.doorId, reading);
+  }
+  for (const chamber of model.chambers) {
+    const r = devices.get(chamber.controllerId);
+    if (
+      r?.kind !== "airlock-controller" ||
+      !["pressurising", "depressurising"].includes(r.state)
+    )
+      continue;
+    for (const side of ["inner", "outer"]) {
+      for (const wire of model.graph.wires.get(
+        chamber.controllerId + "." + side,
+      ) ?? []) {
+        const door = model.doors.find((d) => d.deviceId === wire.device);
+        if (door && devices.get(wire.device)?.kind === "door")
+          result.set(door.doorId, r.endsMicros ? "Cycling" : "Blocked");
+      }
+    }
+  }
+  return result;
+}
+
+/** Public hull anchors only. An EVA body may be in a different ship frame
+ * from its home. Never read an unoccupied ship's private deck document. */
+export function exteriorHatches(input: {
+  reference: ShipPose & { id: string };
+  body?: EvaBodyRow;
+  descriptions: Iterable<{
+    shipId: string;
+    publishedExteriorAssetId: string;
+    appearanceRevision: bigint;
+  }>;
+  motions: Iterable<ShipPose & { shipId: string }>;
+  rows: readonly ShipLogicRow[];
+}) {
+  const { body, reference, rows } = input;
+  if (!body) return [];
+  const out: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    status: string;
+  }[] = [];
+  const visible = new Set(
+    rows.filter((r) => r.kind === "door").map((r) => r.shipId),
+  );
+  const motions = new Map(Array.from(input.motions, (m) => [m.shipId, m]));
+  for (const desc of input.descriptions) {
+    const id = desc.shipId;
+    if (!visible.has(id)) continue;
+    const pose = id === reference.id ? reference : motions.get(id);
+    if (!pose) continue;
+    const model = publishedExteriorModels(
+      desc.publishedExteriorAssetId,
+      desc.appearanceRevision,
+    );
+    if (!model?.logic) continue;
+    const states = doorReadings(rows, id, model.logic);
+    for (const entry of model.eva.entries) {
+      if (!entry.airlock) continue;
+      const status = states.get(entry.id);
+      if (!status || status === "Unknown") continue;
+      const world = shipToWorld(pose, entry.hatch);
+      if (Math.hypot(world[0] - body.x, world[1] - body.y) > 45) continue;
+      const [x, y] = worldToShip(reference, world);
+      const [nx, ny] = rotate(entry.normal, pose.heading - reference.heading);
+      out.push({ x, y, nx, ny, status });
+    }
+  }
+  return out;
+}
+
+/** Map accepted device IDs to geometry IDs. A mechanical opening alone never implies power. */
 export function logicDoorStates(
   rows: Iterable<ShipLogicRow>,
   shipId: string | undefined,
   logic: ShipLogicModel | null,
-): Map<string, boolean> {
-  const out = new Map<string, boolean>();
-  if (!shipId || !logic) return out;
+  exteriorOnly = false,
+) {
+  const doors = new Map<string, boolean>();
+  const fields = new Set<string>();
+  if (!shipId || !logic) return { doors, fields };
   const byDevice = new Map<string, ShipLogicRow>();
-  for (const r of rows) if (r.shipId === shipId) byDevice.set(r.deviceId, r);
+  for (const r of rows)
+    if (r.shipId === shipId && r.kind === "door") byDevice.set(r.deviceId, r);
   for (const d of logic.doors) {
+    if (exteriorOnly && !d.exterior) continue;
     const row = byDevice.get(d.deviceId);
-    out.set(d.doorId, !!row?.open);
+    if (exteriorOnly && !row) continue;
+    doors.set(d.doorId, !!row?.open);
+    if (d.exterior && row?.open && row.light === "field") fields.add(d.doorId);
   }
-  return out;
+  return { doors, fields };
 }
 /** Button device id → status light, for the loaded ship (renderer panels). */
 export function logicPanelLights(
@@ -430,38 +684,19 @@ export function evaIntent(
   return { ...none, dx: d.dx, dy: d.dy };
 }
 
-/**
- * Facing target of the suit IFCS from the pointer's aim angle (combat convention, own-ship frame:
- * 0 = +Y, clockwise): a heading in the body's frame (ship-local while riding along, world while
- * free).
- */
-export function evaFacingFromAim(
-  aimLocal: number,
-  local: boolean,
-  shipHeading: number,
-): number {
-  return wrapAngle(local ? -aimLocal : shipHeading - aimLocal);
-}
-
-/**
- * Jetpack intent from the keys, relative to a facing (any direction is reachable by pointing, not
- * only eight). Stabilised: `facing` is the pointer; W/S toward/away from it, A/D strafe. Free
- * (Newtonian): `facing` is the body's current heading; W/S along it, A/D yaw torque, Shift+A/D
- * strafe. Returns the frame direction and the yaw command.
- */
+/** Jetpack thrust follows the current body heading in the authoritative frame. */
 export function evaThrustFromKeys(
   keys: ReadonlySet<string>,
   facing: number,
   blocked: boolean,
-  free = false,
 ) {
   const none = { throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false };
   if (blocked) return none;
   const forward = pressed(keys, "KeyW") - pressed(keys, "KeyS");
   const side = pressed(keys, "KeyD") - pressed(keys, "KeyA");
   const shift = keys.has("ShiftLeft") || keys.has("ShiftRight");
-  const turn = free && !shift ? -side : 0;
-  const strafe = free && !shift ? 0 : side;
+  const turn = shift || !side ? 0 : -side;
+  const strafe = shift ? side : 0;
   if (!forward && !strafe) return { ...none, turn };
   const len = Math.hypot(forward, strafe);
   const f = [-Math.sin(facing), Math.cos(facing)],
@@ -549,9 +784,6 @@ export function evaStatusLabel(
   const speed = Math.hypot(body.vx - vx, body.vy - vy);
   return `${mode} · ${speed.toFixed(1)} m/s`;
 }
-
-export const EVA_HELP =
-  "Stabilised: mouse faces, W/S toward/away, A/D strafe · X free (Newtonian): W/S thrust, A/D spin, Shift+A/D strafe · E button · V combat";
 
 /** Other EVA bodies as own-ship-local remote crew states (the renderer draws them like crewmates). */
 export function evaBodiesForScene(

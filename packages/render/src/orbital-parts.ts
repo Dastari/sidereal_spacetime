@@ -1,0 +1,257 @@
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Playback } from "./orbital-motion";
+
+// A group spans painted, metal and luminous faces of ONE mount. Prefab
+// batches are already in ship space. Atlas meshes retain their local axes.
+interface Joint {
+  tag: string;
+  meshes: AbstractMesh[];
+  frame: Matrix;
+  min: Vector3;
+  max: Vector3;
+}
+export const launchPeriod = 1.65;
+export const salvoPeriod = 0.82;
+export function actionActive(controls: Playback) {
+  return (
+    controls.supply !== 0 &&
+    (controls.state === "firing" || controls.state === "overload")
+  );
+}
+
+function jointDrive({ tag, meshes, min, max, frame }: Joint) {
+  const centre = Vector3.Center(min, max);
+  const span = max.subtract(min);
+  const spin = tag.startsWith("rotor");
+  const fan = tag.startsWith("fan") || tag.startsWith("blower");
+  const gyro = tag.startsWith("gyro");
+  const slide = tag.startsWith("slide");
+  const vent = tag.startsWith("vent");
+  const recoil = spin || tag === "recoil";
+  const vertical = tag === "slideUp" || tag === "slideDown";
+  const sign = tag === "slideL" || tag === "slideDown" ? -1 : 1;
+  const axis = (v: Vector3) => Vector3.TransformNormal(v, frame).normalize();
+  const pitch = axis(Vector3.Right()),
+    yaw = axis(Vector3.Up()),
+    roll = axis(Vector3.Forward());
+  const origin = frame.getTranslation();
+  // The scanner yoke and bearing share the original mounting origin.
+  const pivot =
+    tag === "scan" ||
+    tag === "slew" ||
+    tag === "field" ||
+    tag === "yaw" ||
+    tag === "flight"
+      ? origin
+      : centre;
+  const sideMount = meshes[0].metadata?.orbitalPiece?.includes("side-cannon");
+  const length = vertical ? span.y : span.x;
+  const travel = Math.max(span.z, span.x) * 0.054;
+  const rotation = Quaternion.Identity(),
+    offset = Vector3.Zero();
+  const bearing = Quaternion.Identity(),
+    arm = pivot.subtract(origin),
+    translated = Vector3.Zero();
+  const neutral = meshes.map((mesh) => {
+    mesh.setPivotPoint(pivot);
+    mesh.rotationQuaternion ??= Quaternion.Identity();
+    return mesh.position.clone();
+  });
+  const radial = centre.subtract(origin);
+  radial.subtractInPlace(yaw.scale(Vector3.Dot(radial, yaw)));
+  const turn = (basis: Vector3, angle: number) =>
+    Quaternion.RotationAxisToRef(basis, angle, rotation);
+  const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
+  // Reuse the quaternions and translations even when an assembly has many finishes.
+  return (
+    time: number,
+    cycle: number,
+    active: boolean,
+    damage: boolean,
+    off: boolean,
+    heading?: number,
+  ) => {
+    rotation.set(0, 0, 0, 1);
+    offset.setAll(0);
+
+    if (!off) {
+      if (fan)
+        turn(
+          tag.startsWith("fan") ? yaw : roll,
+          time * (index % 2 ? -1 : 1) * 6.71,
+        );
+      if (gyro)
+        turn(pitch, time * (index === 0 ? 1.1 : index === 1 ? -1.9 : 2.7));
+      if (tag.startsWith("louver"))
+        turn(
+          pitch,
+          damage ? 0.15 : 0.58 + 0.52 * Math.sin(time * 2.6 - index * 0.21),
+        );
+      if (tag.startsWith("latch"))
+        turn(yaw, damage ? 0.34 : Math.PI * 0.25 * (1 - Math.cos(time * 2.1)));
+      if (tag.startsWith("jaw"))
+        radial.scaleToRef(
+          damage ? -0.06 : 0.1 * (Math.cos(time * 2) - 1),
+          offset,
+        );
+      if (tag === "lid")
+        yaw.scaleToRef(
+          span.y * (damage ? 0.26 : 0.44 * (1 - Math.cos(time * 2.1))),
+          offset,
+        );
+      // Structural traversal in a placed ship belongs to the door adapter.
+      if (tag.startsWith("door") && !meshes[0].metadata?.authoredStudy) {
+        pitch.scaleToRef(
+          (tag === "doorL" ? -1 : 1) *
+            span.x *
+            (damage ? 0.18 : 0.46 * (1 - Math.cos(time * 1.8))),
+          offset,
+        );
+      }
+      if (vent)
+        turn(
+          roll,
+          damage ? 0.12 : 0.37 + 0.24 * Math.sin(time * 2.8 - index * 0.44),
+        );
+      if (tag === "scan") turn(yaw, time * 0.97);
+      if (tag === "field") turn(yaw, -time * 0.86);
+      if (tag === "projector") turn(roll, time * 1.54);
+      if (tag === "slew") turn(roll, Math.sin(time * 0.92) * 0.45);
+      if (tag === "flight") {
+        turn(roll, time * 1.05);
+        offset.y = span.z * 0.036 * Math.sin(time * 2.7);
+        offset.z = span.z * 0.096 * Math.cos(time * 2);
+      }
+      if (slide) {
+        const t = (cycle / launchPeriod) % 1;
+        const v = damage
+          ? 0.28
+          : active
+            ? Math.max(0, Math.min(1, t * 4, (0.89 - t) * 3.1))
+            : 0;
+        (vertical ? yaw : pitch).scaleToRef(
+          0.9 * sign * length * v * v * (3 - 2 * v),
+          offset,
+        );
+      }
+      if (recoil) {
+        if (spin) turn(roll, time * 1.35 + cycle * 10.1);
+        // Live burst recoil follows the alternating visual pulses. The
+        // slower standalone cycle remains useful for Atlas inspection.
+        const t = (cycle / (heading === undefined ? salvoPeriod : 0.14)) % 1;
+        const kick = active
+          ? Math.min(1, t * 18) * Math.max(0, 1 - t * 2.65)
+          : 0;
+        roll.scaleToRef((sideMount ? -1 : 1) * kick * travel, offset);
+      }
+    }
+    if (
+      !sideMount &&
+      (recoil || tag === "yaw") &&
+      !off &&
+      (!active || heading !== undefined)
+    ) {
+      // Rotate the displacement as well as the sub-pivot. Keep the last
+      // accepted angle between pulses. Atlas previews retain their idle sweep.
+      Quaternion.RotationAxisToRef(
+        yaw,
+        heading ?? Math.sin(time * 0.92) * 0.22,
+        bearing,
+      );
+      if (recoil && active)
+        offset.applyRotationQuaternionToRef(bearing, offset);
+      arm.applyRotationQuaternionToRef(bearing, translated);
+      offset.addInPlace(translated).subtractInPlace(arm);
+      bearing.multiplyToRef(rotation, rotation);
+    }
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i];
+      mesh.rotationQuaternion!.copyFrom(rotation);
+      neutral[i].addToRef(offset, mesh.position);
+    }
+  };
+}
+
+export function articulateParts(
+  meshes: readonly AbstractMesh[],
+  controls: Playback,
+  flight = false,
+) {
+  const groups = new Map<string, Joint>();
+  for (const mesh of meshes) {
+    if (!mesh.getTotalVertices()) continue;
+    const tag = flight ? "flight" : mesh.metadata?.orbitalJoint;
+    if (!tag) continue;
+    const key = JSON.stringify([
+      mesh.metadata?.authoredStudy?.placementRanges[0]?.object,
+      tag,
+    ]);
+    const box = mesh.getBoundingInfo().boundingBox;
+    let joint = groups.get(key);
+    if (!joint) {
+      joint = {
+        tag,
+        meshes: [],
+        frame: mesh.metadata?.orbitalFrame ?? Matrix.Identity(),
+        min: box.minimum.clone(),
+        max: box.maximum.clone(),
+      };
+      groups.set(key, joint);
+    }
+    joint.meshes.push(mesh);
+    joint.min.minimizeInPlace(box.minimum);
+    joint.max.maximizeInPlace(box.maximum);
+  }
+  if (!groups.size) return;
+  // Each mount has its own clock, shared by its painted subassemblies.
+  // Faults on one machine must not stall other copies of the same asset.
+  const banks = new Map<string, ReturnType<typeof jointDrive>[]>();
+  for (const joint of groups.values()) {
+    const object: string =
+      joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.object ?? "";
+    const id = object.replace(/^propulsion:/, "mount:");
+    const bank = banks.get(id) ?? [];
+    bank.push(jointDrive(joint));
+    banks.set(id, bank);
+  }
+  const clocks = Array.from(banks, ([id, updates]) => ({
+    id,
+    updates,
+    time: 0,
+    cycle: 0,
+    fault: 0,
+    settledOff: false,
+  }));
+  return (delta: number) => {
+    const disabled = controls.state === "off" || controls.supply === 0;
+    const dt =
+      controls.paused || disabled
+        ? 0
+        : Math.min(0.1, Math.max(0, delta)) *
+          (controls.state === "overload" ? 1.65 : 1);
+    for (const bank of clocks) {
+      const condition = controls.mountFaults?.get(bank.id);
+      const off = disabled || condition === "off";
+      if (off && bank.settledOff) continue;
+      bank.settledOff = off;
+      const damage = controls.state === "damaged" || condition === "damaged";
+      const active =
+        !off &&
+        !damage &&
+        (actionActive(controls) || !!controls.activeMounts?.has(bank.id));
+      // A damaged bearing intermittently catches, then creeps forward.
+      bank.fault = damage ? bank.fault + dt : 0;
+      if (off) bank.time = 0;
+      else if (!damage || Math.sin(bank.fault * 9) > -0.25)
+        bank.time += dt * (damage ? 0.23 : 1);
+      bank.cycle = active ? bank.cycle + dt : 0;
+      const heading =
+        controls.mountHeadings && bank.id.startsWith("mount:")
+          ? (controls.mountHeadings.get(bank.id) ?? 0)
+          : undefined;
+      for (const update of bank.updates)
+        update(bank.time, bank.cycle, active, damage, off, heading);
+    }
+  };
+}

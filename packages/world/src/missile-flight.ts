@@ -1,0 +1,461 @@
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type { ShipWeaponStats } from "@sidereal/content/ship-components";
+import type {
+  PrefabMountArc,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  SHARED_SYSTEM_MAX_SHIPS,
+  SOLAR_SYSTEM_BODY_LIMIT,
+} from "@sidereal/content/shared-system";
+import {
+  mountOrigin,
+  mountTraceRange,
+  mountDamageFactor,
+  type MissileVariant,
+  type Contact,
+  MISSILE_VARIANTS,
+} from "@sidereal/sim/ship-defense";
+import {
+  castCircleBeam,
+  castEvaHullBeam,
+  hullEdgeDistance,
+  shipToWorld,
+  worldToShip,
+  rotate,
+  type P2,
+} from "@sidereal/sim/eva";
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
+import type world from "./index";
+import type { ShipMotionRow } from "./shared-world";
+import { spaceObserver, visibleShipMotion } from "./shared-world-views";
+import { shipPrefabBinding } from "./ship-logic";
+import { applyShipStrike } from "./ship-strike";
+import { isShipLockedInTransit } from "./transit-gate";
+import { isShipDestroyed } from "./combat-damage";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Flight = NonNullable<
+  ReturnType<Context["db"]["shipMissileFlight"]["id"]["find"]>
+>;
+export type Payload = "he" | "emp" | "cluster";
+const MAX_ACTIVE = 192,
+  MAX_TOTAL = 384;
+const TTL = 1200000n;
+
+// Individual rockets leave their rack in parallel lanes. Their target and
+// damage remain private. All launch parameters come from the fitted weapon.
+export function spawnMissiles(
+  ctx: Context,
+  source: ShipMotionRow,
+  doc: ShipPrefabDocumentV1,
+  arc: PrefabMountArc,
+  heading: number,
+  sequence: bigint,
+  weapon: ShipWeaponStats,
+  variant: MissileVariant,
+  targetShipId: string,
+  payload: Payload,
+) {
+  const n = weapon.projectilesPerShot;
+  const flights = ctx.db.shipMissileFlight;
+  const size = Number(flights.count()) + n;
+  if (
+    size > MAX_ACTIVE ||
+    size + Number(ctx.db.shipOrdnanceImpact.count()) > MAX_TOTAL
+  )
+    return "Missile capacity reached";
+  const [x, y] = shipToWorld(source, mountOrigin(doc, arc));
+  const angle = source.heading + heading;
+  const speed = weapon.projectileSpeedMps;
+  if (
+    !Number.isInteger(n) ||
+    n < 1 ||
+    n > 12 ||
+    !(speed > 0) ||
+    !source.systemId ||
+    ![x, y, angle, speed].every(Number.isFinite)
+  )
+    return "Invalid launcher";
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (let i = 0; i < n; i++) {
+    const lane = (i - (n - 1) / 2) * 0.16;
+    flights.insert({
+      id: ctx.newUuidV4().toString(),
+      shipId: source.shipId,
+      mountId: arc.mount,
+      systemId: source.systemId,
+      sequence,
+      component: arc.component,
+      variant,
+      payload,
+      x: x + Math.cos(angle) * lane,
+      y: y + Math.sin(angle) * lane,
+      vx: -Math.sin(angle) * speed,
+      vy: Math.cos(angle) * speed,
+      launchedMicros: now,
+      updatedMicros: now,
+      targetShipId,
+      damage: weapon.damagePerShot,
+      radiusM:
+        weapon.areaRadiusM *
+        (payload === "he" ? 1 : payload === "emp" ? 2.5 : 2),
+      travelM: 0,
+      rangeM: mountTraceRange(arc, variant),
+    });
+  }
+}
+
+function fieldFor(ctx: Context, systemId: string) {
+  const ships: Contact[] = [];
+  let count = 0;
+  for (const row of ctx.db.shipWorldMotion.by_system.filter(systemId)) {
+    if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
+    const binding = shipPrefabBinding(ctx.db, row.shipId);
+    if (binding && !isShipLockedInTransit(ctx.db, row.shipId))
+      ships.push({ ...row, hull: binding.eva });
+  }
+  const scenery = [];
+  count = 0;
+  for (const row of ctx.db.bodyWorldMotion.by_system.filter(systemId)) {
+    if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
+    const body = ctx.db.systemBody.id.find(row.bodyId);
+    if (body) scenery.push({ ...row, id: body.id, radius: body.radius });
+  }
+  ships.sort((a, b) =>
+    a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
+  );
+  return { ships, scenery, guidance: new Map<string, Contact | undefined>() };
+}
+type Field = NonNullable<ReturnType<typeof fieldFor>>;
+
+// The private vector keeps the fitted round's terminal speed and direction,
+// even if its launcher is later swapped out. Public velocity and swept travel
+// use v² = u² + 2as so a delayed tick cannot skip the acceleration phase.
+function motor(vx: number, vy: number, travelM: number) {
+  const top = Math.hypot(vx, vy);
+  const initial = Math.min(top, 24);
+  const acceleration = (top - initial) / 1.5;
+  const speed = Math.min(
+    top,
+    Math.sqrt(initial * initial + 2 * acceleration * travelM),
+  );
+  const rampSeconds = acceleration > 0 ? (top - speed) / acceleration : 0;
+  return { top, acceleration, speed, rampSeconds };
+}
+
+function steer(
+  row: Flight,
+  target: Contact | undefined,
+  seconds: number,
+  engine: ReturnType<typeof motor>,
+) {
+  if (!target) return { vx: row.vx, vy: row.vy };
+  // Lead uses the same acceleration and terminal limit as the sweep.
+  const { speed, acceleration, top, rampSeconds } = engine;
+  const distance = Math.hypot(target.x - row.x, target.y - row.y);
+  const rampDistance = ((speed + top) * rampSeconds) / 2;
+  const lead = Math.min(
+    0.6,
+    distance > rampDistance
+      ? rampSeconds + (distance - rampDistance) / top
+      : (2 * distance) /
+          (speed + Math.sqrt(speed * speed + 2 * acceleration * distance)),
+  );
+  const desired = Math.atan2(
+    target.y + target.vy * lead - row.y,
+    target.x + target.vx * lead - row.x,
+  );
+  const current = Math.atan2(row.vy, row.vx);
+  const delta = Math.atan2(
+    Math.sin(desired - current),
+    Math.cos(desired - current),
+  );
+  const limit = (row.variant === "seeker" ? Math.PI : Math.PI / 2) * seconds;
+  const angle = current + Math.max(-limit, Math.min(limit, delta));
+  return { vx: Math.cos(angle) * top, vy: Math.sin(angle) * top };
+}
+
+// Sweep in each obstacle's moving frame. A fast crossing hull can miss both
+// endpoint samples and still intercept a rocket during the 50 ms step.
+function sweep(
+  row: Flight,
+  field: Field,
+  vx: number,
+  vy: number,
+  seconds: number,
+  frameSeconds: number,
+) {
+  const origin: P2 = [row.x, row.y];
+  let fraction = Infinity;
+  let victim: Contact | undefined;
+  let local: P2 | undefined;
+  for (const b of field.scenery) {
+    const dx = vx - b.vx,
+      dy = vy - b.vy,
+      range = Math.hypot(dx, dy) * seconds;
+    if (
+      Math.hypot(b.x - row.x, b.y - row.y) >
+      b.radius + range + Math.hypot(b.vx, b.vy) * frameSeconds
+    )
+      continue;
+    const hit = castCircleBeam(origin, Math.atan2(dx, dy), range, [
+      {
+        id: b.id,
+        radius: b.radius,
+        x: b.x - b.vx * frameSeconds,
+        y: b.y - b.vy * frameSeconds,
+      },
+    ]);
+    if (hit) fraction = Math.min(fraction, hit.distanceM / range);
+  }
+  for (const c of field.ships) {
+    if (c.shipId === row.shipId) continue;
+    const dx = vx - c.vx,
+      dy = vy - c.vy,
+      range = Math.hypot(dx, dy) * seconds;
+    const x = c.x - c.vx * frameSeconds,
+      y = c.y - c.vy * frameSeconds;
+    const reach = c.hull.radiusM + range + 1;
+    if ((x - row.x) ** 2 + (y - row.y) ** 2 > reach * reach) continue;
+    const start = {
+      x,
+      y,
+      heading: c.heading - c.omega * (frameSeconds - seconds / 2),
+    };
+    const hit = castEvaHullBeam(
+      c.hull,
+      start,
+      origin,
+      Math.atan2(dx, dy),
+      range,
+    );
+    if (hit && hit.distanceM / range < fraction) {
+      fraction = hit.distanceM / range;
+      victim = c;
+      local = rotate([hit.point[0] - x, hit.point[1] - y], -start.heading);
+    }
+  }
+  return {
+    fraction: Math.min(1, fraction),
+    hit: Number.isFinite(fraction),
+    victim,
+    local,
+  };
+}
+
+function detonate(
+  ctx: Context,
+  row: Flight,
+  field: Field,
+  contact: ReturnType<typeof sweep>,
+  remainingSeconds: number,
+) {
+  const variant = row.variant as MissileVariant;
+  const fullRange =
+    row.rangeM / MISSILE_VARIANTS.find((p) => p.id === variant)!.rangeFactor;
+  const power =
+    row.damage * mountDamageFactor({ rangeM: fullRange }, row.travelM, variant);
+  const targets: { ship: Contact; local: P2; distance: number }[] = [];
+  for (const ship of field.ships) {
+    if (ship.shipId === row.shipId) continue;
+    if (ship === contact.victim && contact.local) {
+      targets.push({ ship, local: contact.local, distance: 0 });
+      continue;
+    }
+    const x = ship.x - ship.vx * remainingSeconds,
+      y = ship.y - ship.vy * remainingSeconds;
+    if (Math.hypot(row.x - x, row.y - y) > ship.hull.radiusM + row.radiusM)
+      continue;
+    const local = worldToShip(
+      { ...ship, x, y, heading: ship.heading - ship.omega * remainingSeconds },
+      [row.x, row.y],
+    );
+    const edge = hullEdgeDistance(ship.hull, local);
+    if (edge && edge.distance < row.radiusM)
+      targets.push({ ship, local: edge.point, distance: edge.distance });
+  }
+  const cluster = row.payload === "cluster";
+  let offset = 0,
+    damage = 0;
+  for (const { ship, local, distance } of targets
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 5)) {
+    const splash =
+      distance === 0
+        ? cluster
+          ? 0.72
+          : 1
+        : (cluster ? 0.8 : 0.5) * (1 - distance / row.radiusM);
+    const strike = applyShipStrike(
+      ctx,
+      row.shipId,
+      ship.shipId,
+      local,
+      power * splash,
+      row.payload === "emp" ? "emp" : "explosive",
+      "missile:" + row.id + ":" + ship.shipId,
+      ship === contact.victim
+        ? rotate([-row.vx, -row.vy], -ship.heading)
+        : undefined,
+    );
+    if (typeof strike === "string") continue;
+    if (ship === contact.victim) offset = strike.offsetM;
+    damage += strike.damage;
+    if (strike.damage > 0) field.guidance.delete(ship.shipId);
+  }
+  const pilot = ctx.db.shipDefense.shipId.find(row.shipId);
+  if (pilot && damage > 0)
+    ctx.db.shipDefense.shipId.update({
+      ...pilot,
+      lastDamage: Math.round(damage),
+    });
+  return offset;
+}
+
+export function stepMissileFlights(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const flights = ctx.db.shipMissileFlight,
+    impacts = ctx.db.shipOrdnanceImpact;
+  for (const row of [...impacts.iter()])
+    if (now - row.impactMicros >= TTL) impacts.id.delete(row.id);
+  const systems = new Map<string, Field | undefined>();
+  for (const row of [...flights.iter()]) {
+    if (now <= row.updatedMicros) continue;
+    if (now - row.launchedMicros > 5000000n) {
+      flights.id.delete(row.id);
+      continue;
+    }
+    if (!systems.has(row.systemId))
+      systems.set(row.systemId, fieldFor(ctx, row.systemId));
+    const field = systems.get(row.systemId);
+    if (!field) {
+      flights.id.delete(row.id);
+      continue;
+    }
+    const dt = Math.min(0.05, Number(now - row.updatedMicros) / 1e6);
+    // Seekers in one salvo share the same sensor sample. Recheck once a
+    // strike has changed the target, never cache across physics ticks.
+    if (row.targetShipId && !field.guidance.has(row.targetShipId)) {
+      const contact = field.ships.find((s) => s.shipId === row.targetShipId);
+      field.guidance.set(
+        row.targetShipId,
+        contact && !isShipDestroyed(ctx, contact.shipId) ? contact : undefined,
+      );
+    }
+    const target = field.guidance.get(row.targetShipId);
+    const engine = motor(row.vx, row.vy, row.travelM);
+    const heading = steer(row, target, dt, engine);
+    const ramp = Math.min(dt, engine.rampSeconds);
+    const distance =
+      engine.speed * ramp +
+      (engine.acceleration * ramp * ramp) / 2 +
+      engine.top * (dt - ramp);
+    const speed = distance / dt;
+    const vx = (heading.vx * speed) / engine.top,
+      vy = (heading.vy * speed) / engine.top;
+    const seconds = Math.min(dt, (row.rangeM - row.travelM) / speed);
+    const contact = sweep(row, field, vx, vy, seconds, dt);
+    const elapsed = seconds * contact.fraction;
+    const next = {
+      ...row,
+      ...heading,
+      x: row.x + vx * elapsed,
+      y: row.y + vy * elapsed,
+      updatedMicros: now,
+      travelM: Math.min(row.rangeM, row.travelM + elapsed * speed),
+      targetShipId: target?.shipId ?? "",
+    };
+    if (!contact.hit && next.travelM + 1e-6 < row.rangeM) {
+      flights.id.update(next);
+      continue;
+    }
+    const offset = contact.hit
+      ? detonate(ctx, next, field, contact, dt - elapsed)
+      : 0;
+    const { id, shipId, mountId, sequence, systemId, payload, radiusM } = next;
+    impacts.insert({
+      id,
+      shipId,
+      mountId,
+      sequence,
+      systemId,
+      payload,
+      radiusM,
+      x: next.x - (offset * vx) / speed,
+      y: next.y - (offset * vy) / speed,
+      hit: contact.hit,
+      impactMicros: now,
+    });
+    flights.id.delete(row.id);
+  }
+}
+
+export function visibleMissiles(ctx: Reader) {
+  const observer = spaceObserver(ctx);
+  if (!observer) return [];
+  const { admitted, point } = observer;
+  const flights = [
+    ...ctx.db.shipMissileFlight.by_system.filter(admitted.systemId),
+  ];
+  if (!flights.length) return [];
+  const known = new Set(visibleShipMotion(ctx).map((s) => s.shipId));
+  return flights.flatMap(
+    ({
+      id,
+      shipId,
+      mountId,
+      sequence,
+      systemId,
+      payload,
+      component,
+      variant,
+      x,
+      y,
+      vx,
+      vy,
+      launchedMicros,
+      updatedMicros,
+      travelM,
+    }) => {
+      if (Math.hypot(x - point.x, y - point.y) > SPACE_DISCOVERY_RADIUS_METERS)
+        return [];
+      const { speed, top } = motor(vx, vy, travelM);
+      return [
+        {
+          id,
+          shipId: known.has(shipId) ? shipId : "",
+          mountId: known.has(shipId) ? mountId : "",
+          sequence,
+          systemId,
+          payload,
+          component,
+          variant,
+          x,
+          y,
+          vx: (vx * speed) / top,
+          vy: (vy * speed) / top,
+          launchedMicros,
+          updatedMicros,
+        },
+      ];
+    },
+  );
+}
+export function visibleOrdnanceImpacts(ctx: Reader) {
+  const observer = spaceObserver(ctx);
+  if (!observer) return [];
+  const { admitted, point } = observer;
+  const impacts = [
+    ...ctx.db.shipOrdnanceImpact.by_system.filter(admitted.systemId),
+  ].filter(
+    ({ x, y }) =>
+      Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS,
+  );
+  if (!impacts.length) return [];
+  const known = new Set(visibleShipMotion(ctx).map((s) => s.shipId));
+  return impacts.map((r) =>
+    known.has(r.shipId) ? r : { ...r, shipId: "", mountId: "" },
+  );
+}

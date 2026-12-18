@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ARMOR_SLOT_WEIGHTS,
+  shieldSectorOf,
+  shieldResponse,
   armorRatingForDefinition,
   availabilityLoss,
   castCharacterBeam,
@@ -421,5 +423,54 @@ describe("equipped armor combat mitigation", () => {
     expect(() =>
       mitigateCharacterDamage(Number.POSITIVE_INFINITY, 0.2),
     ).toThrow(/Invalid damage/);
+  });
+});
+
+describe("directional shields", () => {
+  it("uses local octants with a continuous forward wrap", () => {
+    for (let i = 0; i < 8; i++) {
+      for (const jitter of [-0.38, 0.38]) {
+        const a = (i * Math.PI) / 4 + jitter;
+        expect(shieldSectorOf([-Math.sin(a), Math.cos(a)])).toBe(i);
+      }
+    }
+  });
+  it.each([
+    ["ballistic", 25, 75],
+    ["kinetic", 25, 75],
+    ["physical", 15, 85],
+    ["energy", 0, 150],
+    ["thermal", 0, 150],
+    ["plasma", 0, 125],
+    ["explosive", 0, 80],
+    ["distortion", 0, 200],
+    ["emp", 0, 200],
+  ] as const)(
+    "%s separates shield loss from transmitted payload",
+    (kind, physical, drained) => {
+      expect(shieldResponse(100, kind, 500)).toMatchObject({
+        physical,
+        drained,
+        disruptionMicros: 0n,
+      });
+    },
+  );
+  it("spends only available charge and never converts interference into armour damage", () => {
+    expect(shieldResponse(100, "energy", 30)).toMatchObject({
+      physical: 80,
+      drained: 30,
+      absorbed: 20,
+    });
+    expect(shieldResponse(100, "ballistic", 20)).toMatchObject({
+      physical: 80,
+      drained: 20,
+      absorbed: 20,
+    });
+    expect(shieldResponse(100, "distortion", 80)).toMatchObject({
+      physical: 0,
+      drained: 80,
+      disruptionMicros: 4_000_000n,
+    });
+    expect(() => shieldResponse(NaN, "energy", 10)).toThrow();
   });
 });

@@ -229,6 +229,39 @@ function sameLights(a: readonly Light[], b: readonly Light[]): boolean {
   return true;
 }
 
+function sameConcatLights(
+  old: readonly Light[],
+  globals: readonly Light[],
+  locals: readonly Light[],
+  other: readonly Light[],
+): boolean {
+  const gLen = globals.length;
+  const lLen = locals.length;
+  const oLen = other.length;
+  if (old.length !== gLen + lLen + oLen) return false;
+  let k = 0;
+  for (let i = 0; i < gLen; i++) if (old[k++] !== globals[i]) return false;
+  for (let i = 0; i < lLen; i++) if (old[k++] !== locals[i]) return false;
+  for (let i = 0; i < oLen; i++) if (old[k++] !== other[i]) return false;
+  return true;
+}
+
+function sameAllFitIncumbents(
+  incumbents: Map<number, ReadonlySet<string>> | undefined,
+  caps: readonly number[],
+  localIds: readonly string[],
+): boolean {
+  if (!incumbents || incumbents.size !== caps.length) return false;
+  const expectedSize = localIds.length;
+  for (let ci = 0; ci < caps.length; ci++) {
+    const set = incumbents.get(caps[ci]);
+    if (!set || set.size !== expectedSize) return false;
+    for (let i = 0; i < expectedSize; i++)
+      if (!set.has(localIds[i])) return false;
+  }
+  return true;
+}
+
 function compareAsc(a: number, b: number): number {
   return a - b;
 }
@@ -687,23 +720,25 @@ export function createPbrLightBudget(
         let changed = clamped.size > 0;
         const uses = receivers();
         // AssetContainer prototypes can live outside scene.materials while their
-        // placed instances still render. Include the real material references.
+        // placed instances still render. Inspect only unguarded or over-limit materials.
+        const inspectMaterial = (mat: Material | null) => {
+          if (!mat) return;
+          if (mat instanceof MultiMaterial) {
+            const subs = mat.subMaterials;
+            for (let j = 0; j < subs.length; j++) inspectMaterial(subs[j]);
+            return;
+          }
+          if (
+            isBudgetMaterial(mat) &&
+            (!guards.has(mat) || mat.maxSimultaneousLights > limit)
+          )
+            materials.add(mat);
+        };
         materials.clear();
         const sceneMaterials = scene.materials;
         for (let i = 0; i < sceneMaterials.length; i++)
-          materials.add(sceneMaterials[i]);
-        for (let i = 0; i < uses.length; i++) {
-          const mat = uses[i].material;
-          if (!mat) continue;
-          materials.add(mat);
-          if (mat instanceof MultiMaterial) {
-            const subs = mat.subMaterials;
-            for (let j = 0; j < subs.length; j++) {
-              const sub = subs[j];
-              if (sub) materials.add(sub);
-            }
-          }
-        }
+          inspectMaterial(sceneMaterials[i]);
+        for (let i = 0; i < uses.length; i++) inspectMaterial(uses[i].material);
         for (const material of materials)
           if (isBudgetMaterial(material)) {
             guard(material);
@@ -900,6 +935,55 @@ export function createPbrLightBudget(
             }
           }
           const prevIncumbents = previous.get(mesh);
+          let capChanged = false;
+          if (clamped.size > 0) {
+            if (meshMaterial instanceof MultiMaterial) {
+              const subs = meshMaterial.subMaterials;
+              for (let i = 0; i < subs.length; i++) {
+                const m = subs[i];
+                if (isBudgetMaterial(m) && clamped.has(m)) {
+                  capChanged = true;
+                  break;
+                }
+              }
+            } else if (
+              isBudgetMaterial(meshMaterial) &&
+              clamped.has(meshMaterial)
+            ) {
+              capChanged = true;
+            }
+          }
+          // Steady-state zero-allocation fast path: when stock eligibility holds,
+          // every eligible local fits inside the narrowest contribution cap, no
+          // pending layout probe is active, and mesh.lightSources already matches.
+          if (
+            eligibility &&
+            !capChanged &&
+            !layouts.has(mesh) &&
+            contributionCaps.length > 0 &&
+            meshGlobals.length + meshLocals.length <= contributionCaps[0] &&
+            sameConcatLights(
+              mesh.lightSources,
+              meshGlobals,
+              meshLocals,
+              meshOther,
+            )
+          ) {
+            if (
+              !sameAllFitIncumbents(
+                prevIncumbents,
+                contributionCaps,
+                meshLocalIds,
+              )
+            ) {
+              const nextIncumbents = new Map<number, ReadonlySet<string>>();
+              const idSet = new Set(meshLocalIds);
+              for (let ci = 0; ci < contributionCaps.length; ci++)
+                nextIncumbents.set(contributionCaps[ci], idSet);
+              previous.set(mesh, nextIncumbents);
+            }
+            continue;
+          }
           const slot = eligibility
             ? proposalSlot(
                 proposals,
@@ -993,24 +1077,6 @@ export function createPbrLightBudget(
           }
           const { next, incumbents } = proposal;
           const old = mesh.lightSources;
-          let capChanged = false;
-          if (clamped.size > 0) {
-            if (meshMaterial instanceof MultiMaterial) {
-              const subs = meshMaterial.subMaterials;
-              for (let i = 0; i < subs.length; i++) {
-                const m = subs[i];
-                if (isBudgetMaterial(m) && clamped.has(m)) {
-                  capChanged = true;
-                  break;
-                }
-              }
-            } else if (
-              isBudgetMaterial(meshMaterial) &&
-              clamped.has(meshMaterial)
-            ) {
-              capChanged = true;
-            }
-          }
           if (!capChanged && sameLights(old, next)) {
             if (prevIncumbents !== incumbents) previous.set(mesh, incumbents);
             const layout = layouts.get(mesh);

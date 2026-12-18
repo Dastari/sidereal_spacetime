@@ -1,3 +1,5 @@
+import { batchAccessPaint } from "./access-paint";
+import { shipBatchesEnabled } from "./ship-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
@@ -126,6 +128,7 @@ async function sourcePart(
         throw Error("Authored access door load cancelled");
       }
       scene.onDisposeObservable.addOnce(() => container.dispose());
+      if (shipBatchesEnabled(scene)) batchAccessPaint(container);
       return container;
     })();
     library.set(cacheKey, pending);
@@ -148,6 +151,8 @@ export async function loadAuthoredAccessDoors(
     pack?: ShipAccessDoorPack;
     /** Share rigid source geometry for remote exteriors; deck cutaways use clones. */
     instanceMeshes?: boolean;
+    /** Cabin-side relief for the r002 personnel housing and pressure seal. */
+    inboardFinish?: boolean;
   },
 ) {
   if (!options || typeof options.fetchBytes !== "function")
@@ -194,6 +199,7 @@ export async function loadAuthoredAccessDoors(
     open: number;
     stroke: number;
   }[] = [];
+  const inboard: TransformNode[] = [];
   const entries: ReturnType<AssetContainer["instantiateModelsToScene"]>[] = [];
   let disposed = false;
   const dispose = () => {
@@ -250,6 +256,29 @@ export async function loadAuthoredAccessDoors(
         );
         entries.push(entry);
         for (const node of entry.rootNodes) node.parent = group;
+        if (options.inboardFinish && placement.variant === "personnel") {
+          // Reuse the pinned outer molding on the otherwise blank inboard
+          // pressure seal. Keep the same metre-scale silhouette and stroke.
+          // +Z is inboard. The leaf relief ends at 0.39455 m, within the
+          // sealed 0.395625 m recess. Frame trim starts behind that sweep.
+          const finish = new TransformNode(`${group.name}:inboard`, scene);
+          finish.parent = group;
+          finish.position.z = part === "frame" ? 0.525 : 0.391;
+          finish.scaling.z = part === "frame" ? -0.22 : -0.05;
+          const relief = sources[i].instantiateModelsToScene(
+            (name) => `${finish.name}:${name}`,
+            false,
+            { doNotInstantiate: false },
+          );
+          entries.push(relief);
+          for (const node of relief.rootNodes) node.parent = finish;
+          // The relief needs only the trim. Mirroring the load-bearing
+          // housing too puts its pocket walls on the original jamb faces.
+          if (part === "frame")
+            for (const mesh of finish.getChildMeshes())
+              if (mesh.material?.name === "access.navy") mesh.setEnabled(false);
+          inboard.push(finish);
+        }
         for (const mesh of group.getChildMeshes()) {
           mesh.isPickable = false;
           setMeshRole(mesh, "equipment");
@@ -310,6 +339,8 @@ export async function loadAuthoredAccessDoors(
     states: () => rows.map((row) => ({ id: row.id, open: row.open })),
     meshes: (): AbstractMesh[] =>
       rows.flatMap((row) => row.root.getChildMeshes()),
+    setInboardVisible: (visible: boolean) =>
+      inboard.forEach((finish) => finish.setEnabled(visible)),
     setEnabled: (enabled: boolean) =>
       rows.forEach((row) => row.root.setEnabled(enabled)),
     dispose,

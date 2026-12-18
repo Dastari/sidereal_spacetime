@@ -19,11 +19,11 @@ import {
   type HeadLoadout,
 } from "@sidereal/content/crew-heads";
 import { crewArmedClass, crewItem } from "@sidereal/content/crew-items";
-import { CREW_STUDY } from "@sidereal/content/crew-study";
 import {
   crewUsesSupportGrip,
   loadArmedClips,
   fitStudyDataPad,
+  fitStudyHeldProp,
   studyItemPalette,
 } from "./voxel-held-item";
 import {
@@ -322,6 +322,7 @@ export async function equipVoxelCrewItem(
   scene: Scene,
   crew: VoxelCrew,
   itemId: string,
+  current: () => boolean = () => true,
 ) {
   const item = crewItem(itemId);
   const cls = crewArmedClass(item);
@@ -341,18 +342,17 @@ export async function equipVoxelCrewItem(
     ),
     cls ? loadArmedClips(scene, crew) : undefined,
   ]);
+  // A later preview can already own the rig. Let the caller dispose this
+  // stale mesh without installing a contact observer or clearing the new pose.
+  if (!current()) return visual;
+  if (crew.study) fitStudyHeldProp(visual.root, cls);
   if (crew.study && item.id === "data-pad") {
     fitStudyDataPad(visual.root);
     visual.setPalette(studyItemPalette(crew.appearance, item));
   }
   crew.setArmedClass(cls);
   const updateSupport = () => {
-    if (crew.study)
-      visual.setSightDeployed(
-        crew.activeClips.some(
-          (clip) => CREW_STUDY.clips[clip.split(":")[0]]?.sight === "deployed",
-        ),
-      );
+    if (crew.study) visual.setSightDeployed(crew.raisedSight);
     crew.setSupportTarget(
       crew.study || (item.twoHanded && crewUsesSupportGrip(crew.activeClips))
         ? visual.supportTarget

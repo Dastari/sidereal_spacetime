@@ -114,6 +114,39 @@ export interface InventoryActions {
   activateHotbar(slot: number): void;
 }
 /** The instance's pinned definition (X-2): two copies of one item may differ by revision. */
+/** A window may outlive a cargo subscription or receive a new item before
+ * its definition pin. Resolve only this grid's subtree, never other windows. */
+export function inventoryPayloadKg(
+  state: InventoryState,
+  root: InventoryContainer,
+): number | undefined {
+  const containers = [root];
+  const seen = new Set([root.id]);
+  const items: InventoryItem[] = [];
+  for (const grid of containers) {
+    for (const item of state.items) {
+      if (item.containerId !== grid.id) continue;
+      items.push(item);
+      for (const child of state.containers) {
+        if (child.parentItemId !== item.id) continue;
+        if (seen.has(child.id)) return undefined;
+        seen.add(child.id);
+        containers.push(child);
+      }
+    }
+  }
+  try {
+    return inventoryMass(
+      { items, containers },
+      itemDefinitionOf,
+      LIQUID_DENSITY_KG_PER_LITRE,
+    ).containerMass(root.id);
+  } catch {
+    // Invalid or partial snapshots have unknown mass. Recompute on the
+    // next paint, leaving server-side transfer validation untouched.
+    return undefined;
+  }
+}
 const definition = (item: InventoryItem) => itemDefinitionOf(item);
 function isCarried(state: InventoryState, item: InventoryItem) {
   return (
@@ -494,7 +527,7 @@ export function createInventoryUI(
   actions: InventoryActions,
   cosmetics?: CharacterCosmetics,
 ) {
-  const stack = new WindowStack();
+  const stack = new WindowStack(ui);
   // WindowStack leaves a 16px bottom margin. Keep a 4px gap above the hotbar.
   const windowHeight = () =>
     ui.height >= 500 ? actionBarRect(ui.width, ui.height).y + 12 : ui.height;
@@ -713,62 +746,24 @@ export function createInventoryUI(
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
     },
   });
-  const paneWidth = (id: string) => (id === "inventory" ? 500 : 620);
-  const moved = new WeakSet<FloatingWindow>();
-  function arrangeStorage() {
-    const windows = stack.windows;
-    const bag = windows.find((w) => w.id === "inventory");
-    const locker = windows.find(
-      (w) => w.id !== "inventory" && w.id !== "character",
-    );
-    // Keep the physical cells at full size. Narrower panes scroll their grid.
-    // A phone retains the floating stack, where only one pane fits.
-    const available = ui.width - 2 * 8 - 14;
-    const paired = windows.length === 2 && bag && locker && available >= 800;
-    const bagWidth = Math.min(
-      paneWidth("inventory"),
-      Math.floor(available / 2),
-    );
-    for (const w of windows) {
-      if (!w.preferredSize) continue;
-      const full = paneWidth(w.id);
-      w.preferredSize.w = paired
-        ? Math.min(full, w === bag ? bagWidth : available - bagWidth)
-        : full;
-    }
-    stack.clamp(ui.width, windowHeight());
-    if (paired && !moved.has(bag) && !moved.has(locker)) {
-      bag.rect.x = ui.width - 8 - bag.rect.w;
-      locker.rect.x = bag.rect.x - 14 - locker.rect.w;
-    }
-  }
   function open(id: string) {
-    const width = paneWidth(id);
-    const existing = stack.windows;
-    const first = existing[0]?.rect;
-    const right = first ? first.x + first.w + 14 : 18;
-    const left = first ? first.x - width - 14 : 18;
-    const x =
-      first && right + width <= ui.width - 8
-        ? right
-        : first && left >= 8
-          ? left
-          : id === "character"
-            ? 18
-            : Math.max(18, ui.width - width - 18);
-    stack.open(id, {
-      x,
-      y: 72 + Math.min(3, existing.length) * 14,
-      w: width,
-      h: Math.max(
-        290,
-        Math.min(
-          id === "character" ? 680 : 640,
-          ui.height - (id === "character" ? 128 : 178),
+    stack.open(
+      id,
+      {
+        x: 8,
+        y: 64,
+        w: id === "inventory" ? 500 : 620,
+        h: Math.max(
+          290,
+          Math.min(
+            id === "character" ? 680 : 640,
+            ui.height - (id === "character" ? 128 : 178),
+          ),
         ),
-      ),
-    });
-    arrangeStorage();
+      },
+      400,
+    );
+    stack.clamp(ui.width, windowHeight());
     invalidate();
   }
   function closeWindow(id: string) {
@@ -1804,11 +1799,7 @@ export function createInventoryUI(
     const personalHeader = window.id === "inventory";
     const payload = personalHeader
       ? state.carriedMassKg
-      : inventoryMass(
-          state,
-          (i) => itemDefinitionOf(i),
-          LIQUID_DENSITY_KG_PER_LITRE,
-        ).containerMass(container.id);
+      : inventoryPayloadKg(state, container);
     const capacity = personalHeader ? state.carryLimitKg : container.maxMassKg;
     const viewBottom = viewport.y + viewport.h;
     if (y + 32 > viewport.y && y < viewBottom) {
@@ -2115,7 +2106,7 @@ export function createInventoryUI(
         !state.containers.some((c) => c.id === window.id)
       )
         closeWindow(window.id);
-    arrangeStorage();
+    stack.clamp(ui.width, windowHeight());
     let sheetNotice: Rect | undefined;
     for (const window of [...stack.windows]) {
       const r = window.rect,
@@ -2132,7 +2123,6 @@ export function createInventoryUI(
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
-          moved.add(window);
           stack.move(window.id, dx, dy, ui.width, windowHeight());
           invalidate();
         },
@@ -2432,6 +2422,7 @@ export function createInventoryUI(
     rotate: rotateSelected,
     dispose: () => {
       ui.pointerAction = () => false;
+      for (const pane of [...stack.windows]) stack.close(pane.id);
       characterSheet.dispose();
     },
     openContainer(id: string, state: InventoryState) {

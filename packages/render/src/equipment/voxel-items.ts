@@ -23,6 +23,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { handheldPalette, styleHandheld } from "./handheld-style";
 import { studyMaterials } from "../crew/crew-study-materials";
 
 /** Materials exported by scripts/art_library/crew_items are named `slot:<slot>@<theme>`. */
@@ -111,7 +112,11 @@ export async function createVoxelItemVisual(
     if (material instanceof PBRMaterial)
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
   const studyRegistry = studyItem
-    ? studyMaterials(container.materials, {}, studyItem.families)
+    ? studyMaterials(
+        container.materials,
+        handheldPalette(item),
+        studyItem.families,
+      )
     : undefined;
   if (!studyItem) applyCrewItemTheme(container.materials, item, options.theme);
   const root = new TransformNode(`crew-item-placement:${item.id}`, scene);
@@ -119,6 +124,7 @@ export async function createVoxelItemVisual(
   if (options.localRotation)
     root.rotationQuaternion = options.localRotation.clone();
   container.addAllToScene();
+  if (studyItem) styleHandheld(container, item);
   for (const mesh of container.meshes) setMeshRole(mesh, "equipment");
   // An item under a crew glTF socket already inherits the crew handedness conversion.
   if (studyItem)
@@ -133,11 +139,11 @@ export async function createVoxelItemVisual(
   // Position comes from this item's own exported socket metadata. The support target's axes
   // match socket.hand.L/R, rather than the item's native -Z barrel frame.
   const supportTarget = studyItem
-    ? studyItem.two_handed
-      ? (container.transformNodes.find(
-          (node) => node.name === "socket.support",
-        ) ?? null)
-      : null
+    ? // Some compact props use one hand for carry and two for close poses.
+      // The active study clip's supportIK windows own contact, including release.
+      (container.transformNodes.find(
+        (node) => node.name === "socket.support",
+      ) ?? null)
     : item.sockets.support && imported instanceof TransformNode
       ? new TransformNode(`crew-item-support:${item.id}`, scene)
       : null;

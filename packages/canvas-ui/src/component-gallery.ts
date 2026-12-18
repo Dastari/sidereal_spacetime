@@ -1,3 +1,17 @@
+import { createDiplomacy } from "./factions";
+import {
+  drawGroupPicker,
+  drawPayload,
+  payloadHeight,
+  type Warhead,
+  type Payload,
+} from "./fire-control";
+import { drawShipRearm, rearmHeight } from "./ship-rearm";
+import { drawChartGrid, drawStationBeacon } from "./tactical-map";
+import { drawSystemsGrid } from "./systems-map";
+import { drawObjectActions } from "./object-details";
+import { drawHatchGuidance } from "./hatch-guidance";
+import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
@@ -5,12 +19,12 @@ import type { GearPaint } from "./gear-paint";
 import { drawCrewPreview } from "./crew-preview";
 import { drawGearRow } from "./gear-list";
 import { drawSteeringControls } from "./controls-menu";
-import { STEERING_DEFAULT, type SteeringStyle } from "./control-settings";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { grid, type Rect } from "./layout";
+import { drawRoutePlanner, routePlannerHeight } from "./route-planner";
 import { drawDeckPlacement, deckPlacementLayout } from "./deck-placement";
 import { drawServiceChoice } from "./service-window";
-import { type CanvasUI, palette } from "./toolkit";
+import { CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { createRackInventory } from "./rack-inventory";
 import {
@@ -45,7 +59,7 @@ import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
 import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
-import { drawHudStatus } from "./ship-hud";
+import { drawHudStatus, drawShipActions } from "./ship-hud";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -67,6 +81,10 @@ export const galleryPages = [
   "Inventory",
   "Media & Focus",
   "Stock",
+  "Routing",
+  "Chart",
+  "Training",
+  "Factions",
   "Placement",
 ] as const;
 
@@ -98,19 +116,47 @@ export function galleryLayout(width: number, height: number) {
 }
 
 /** Developer specimens only: interactions mutate local gallery state, never game actions. */
-export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
+export function createComponentGallery(
+  ui: CanvasUI,
+  onClose?: () => void,
+  reducedMotion = () =>
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+    false,
+) {
+  const training = {
+    lane: "Range",
+    lanes: ["Range", "Corridor", "Ramps"],
+    groups: trainingGroups([
+      { id: "crew", group: "Uniform", label: "Crew" },
+      { id: "pilot", group: "Uniform", label: "Pilot" },
+    ]),
+    kit: [
+      { id: "scanner", label: "Scanner" },
+      { id: "tool", label: "Multi-tool" },
+    ],
+    rate: 1,
+    selected: "scanner",
+    worn: "crew",
+    combat: true,
+    crouch: false,
+    feedback: "",
+    status: "",
+    nearby: "",
+    targets: [],
+  };
   const drawPaint = createGearPaintControls("gallery-paint");
   let paint: GearPaint = {};
   const picker = createAppearancePicker("gallery-create");
   let draft: CrewAppearance = {};
   let visible = false;
+  let chairMenu: { x: number; y: number } | undefined;
+  let sitting = false;
   let page = 0,
     scrollY = 0,
     maximumScroll = 0;
   let selected = false,
     disabled = false,
     pending = false;
-  let steeringStyle: SteeringStyle = STEERING_DEFAULT;
   let enabled = true,
     amount = 0.62,
     text = "Wayfarer",
@@ -127,6 +173,13 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   ];
   let phase = "Crew";
   let order = "Name";
+  let circuit = 0;
+  let node = "A";
+  const routes = [
+    { axis: 0, offset: 0 },
+    { axis: 0, offset: 0 },
+  ];
+  const prior = routes.map(() => [] as typeof routes);
   const placement = {
     x: 1,
     y: 1,
@@ -134,6 +187,11 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     pending: false,
     note: "Sample only. No ship changes.",
   };
+  let weaponGroup: "guns" | "missiles" = "guns";
+  let unlimited = false;
+  let groupNumber = 1,
+    payload: Payload = "standard",
+    warhead: Warhead = "he";
   let telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
@@ -148,6 +206,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const close = () => {
+    chairMenu = undefined;
     inspect = false;
     visible = false;
     ui.focus = "";
@@ -155,6 +214,28 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     onClose?.();
     change();
   };
+  const federation = {
+    id: "federation",
+    name: "Federation",
+    theirWar: false,
+    yourWar: false,
+    theirs: 35,
+    yours: 5,
+  };
+  const diplomacy = createDiplomacy(ui, {
+    setStanding(_, v) {
+      federation.yours = v;
+      change();
+    },
+    setWar(_, v) {
+      federation.yourWar = v;
+      change();
+    },
+    sentinelWaypoint: () => {
+      message = "Example waypoint set.";
+      change();
+    },
+  });
   const rackSlots: (string | null)[] = ["scanner", null, null];
   const rack = createRackInventory(
     ui,
@@ -189,6 +270,10 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     close,
     scroll(delta: number) {
       if (!visible) return false;
+      if (galleryPages[page] === "Factions") {
+        diplomacy.scroll(delta);
+        return true;
+      }
       scrollY = Math.max(0, Math.min(maximumScroll, scrollY + delta));
       ui.focus = "";
       change();
@@ -266,6 +351,50 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Factions") {
+        diplomacy.draw(
+          { ...content, w: Math.min(475, content.w) },
+          {
+            rows: [federation],
+            sentinel: {
+              factionId: federation.id,
+              distanceM: 1832,
+              x: 1832,
+              y: 0,
+            },
+          },
+        );
+        return true;
+      }
+      if (galleryPages[page] === "Training") {
+        if (content.h >= 260)
+          drawTrainingSelectors(
+            ui,
+            { ...content, w: Math.min(320, content.w) },
+            training,
+            (key, value) => {
+              if (key === "combat") training.combat = !training.combat;
+              if (key === "crouch") training.crouch = !training.crouch;
+              if (key === "wear" && value) training.worn = value;
+              if (key === "gear" && value) training.selected = value;
+              if (key === "speed") training.rate = Number(value);
+              if (key === "lane" && value) training.lane = value;
+              if (key === "reset") training.rate = 1;
+              if (key === "restock") training.selected = "scanner";
+              change();
+            },
+          );
+        else
+          ui.text(
+            "Enlarge the gallery to preview training controls.",
+            content.x,
+            content.y,
+            14,
+            palette.muted,
+            content.w,
+          );
+        return true;
+      }
       if (galleryPages[page] === "Stock") {
         if (content.w >= 278 && content.h >= 428) {
           const w = Math.min(content.w, 376);
@@ -284,6 +413,120 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Chart") {
+        ui.ctx.save();
+        ui.ctx.beginPath();
+        ui.ctx.rect(content.x, content.y, content.w, content.h);
+        ui.ctx.clip();
+        const view = { x: 0, y: 0, scale: 4 };
+        drawChartGrid(ui, content, view);
+        drawStationBeacon(
+          ui,
+          content,
+          view,
+          { x: 0, y: 0, distanceM: 1832 },
+          federation,
+        );
+        ui.ctx.restore();
+        return true;
+      }
+      if (galleryPages[page] === "Routing") {
+        const w = Math.min(content.w, 288);
+        const r = {
+          ...content,
+          w,
+          x: content.x + (content.w - w) / 2,
+          h: routePlannerHeight,
+        };
+        const bend = routes[circuit];
+        const stack = prior[circuit];
+        if (content.h >= routePlannerHeight)
+          drawRoutePlanner(
+            ui,
+            r,
+            {
+              axis: bend.axis ? "Y" : "X",
+              coordinate: bend.offset,
+              length: 5 + Math.abs(bend.offset),
+              changed: !!(bend.axis || bend.offset),
+              canUndo: stack.length > 0,
+              canLess: bend.offset > -5,
+              canMore: bend.offset < 5,
+              canFlip: true,
+            },
+            circuit ? "Data · Flight computer" : "Power · Battery",
+            circuit,
+            2,
+            (i) => {
+              circuit = i;
+              change();
+            },
+            (step) => {
+              if (step === "undo") {
+                routes[circuit] = stack.pop() ?? bend;
+              } else {
+                stack.push({ ...bend });
+                if (stack.length > 24) stack.shift();
+                if (step === "reset") routes[circuit] = { axis: 0, offset: 0 };
+                else if (step === "flip") bend.axis = 1 - bend.axis;
+                else bend.offset += step === "less" ? -0.5 : 0.5;
+              }
+              change();
+            },
+          );
+        else
+          ui.text("Enlarge to edit routes.", r.x, r.y, 13, palette.muted, r.w);
+        if (content.h >= routePlannerHeight + 155) {
+          const points = new Map<string, [number, number]>([
+            ["A", [-2, 0]],
+            ["B", [2, 0]],
+          ]);
+          drawSystemsGrid(
+            ui,
+            { ...content, y: content.y + routePlannerHeight + 8, h: 150 },
+            {
+              hulls: [
+                {
+                  loops: [
+                    [
+                      [-3, -1],
+                      [3, -1],
+                      [3, 1],
+                      [-3, 1],
+                    ],
+                  ],
+                  plate: false,
+                },
+              ],
+              walls: [],
+              locations: points,
+              thermal: new Map(),
+              planned: [],
+              installed: [],
+              skipped: 0,
+            },
+            Array.from(points, ([id, position]) => ({
+              id,
+              position,
+              label: id,
+            })),
+            [
+              {
+                from: "A",
+                to: "B",
+                channel: circuit ? "data" : "power",
+                points: [...points.values()],
+              },
+            ],
+            node,
+            (id) => {
+              node = id;
+              change();
+            },
+          );
+        }
         return true;
       }
       if (galleryPages[page] === "Placement") {
@@ -576,12 +819,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (page === 2) {
-        add(180, (r) =>
-          drawSteeringControls(ui, r, steeringStyle, (value) => {
-            steeringStyle = value;
-            change();
-          }),
-        );
+        add(180, (r) => drawSteeringControls(ui, r));
         add(72, (r) => {
           ui.text("Text field example", r.x, r.y, 14, palette.muted);
           ui.input(
@@ -713,6 +951,26 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Ship HUD") {
+        add(52, (r) =>
+          ui.button("gallery-chair", "Seat actions", { ...r, h: 40 }, () => {
+            chairMenu = { x: r.x * ui.scale, y: r.y * ui.scale };
+            change();
+          }),
+        );
+        add(108, (r) => {
+          ui.panel(r);
+          drawHatchGuidance(
+            ui,
+            ["Closed · Unlocked", "Open", "Locked"].map((status, i) => ({
+              x: (r.x + ((i + 0.5) * r.w) / 3) * ui.scale,
+              y: (r.y + 14) * ui.scale,
+              dx: 0,
+              dy: 22,
+              status,
+            })),
+            reducedMotion(),
+          );
+        });
         add(150, (r) => {
           drawHudStatus(ui, r, {
             name: "Wayfarer",
@@ -729,6 +987,22 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
                     count: 18,
                   }
                 : undefined,
+              shields: telemetry
+                ? [
+                    {
+                      sector: 1,
+                      chargeHp: amount * 300,
+                      capacityHp: 300,
+                      powered: true,
+                    },
+                  ]
+                : undefined,
+              grid: telemetry
+                ? { demandW: 376000, generationW: 480000, brownout: false }
+                : undefined,
+              propellant: telemetry
+                ? { remainingL: amount * 1200, capacityL: 1200 }
+                : undefined,
               flight: telemetry
                 ? "Core powered"
                 : "Flight telemetry unavailable",
@@ -737,6 +1011,88 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             },
           });
         });
+        add(34, (r) =>
+          drawGroupPicker(ui, r, groupNumber, (n) => {
+            groupNumber = n;
+            change();
+          }),
+        );
+        add(payloadHeight(cellWidth), (r) =>
+          drawPayload(
+            ui,
+            r,
+            { variant: payload, warhead },
+            {
+              warhead: (v) => {
+                warhead = v;
+                change();
+              },
+              payload: (v) => {
+                payload = v;
+                change();
+              },
+            },
+          ),
+        );
+        add(rearmHeight(cellWidth), (r) =>
+          drawShipRearm(
+            ui,
+            r,
+            {
+              shipId: "sample",
+              bank: weaponGroup,
+              left: weaponGroup === "guns" ? 250 : 4,
+              spares: weaponGroup === "guns" ? 120 : 2,
+              stationId: "depot",
+              stationName: "Range depot",
+              credits: 800n,
+              price: 240,
+              canTest: true,
+              unlimited,
+            },
+            (intent) => {
+              if (intent.source === "test") unlimited = intent.enabled;
+              else
+                message =
+                  intent.source === "cargo"
+                    ? "Sample reload from storage."
+                    : "Sample purchase for 240 cr.";
+              change();
+            },
+          ),
+        );
+        add(87, (r) =>
+          drawShipActions(
+            ui,
+            r,
+            {
+              flight: "Core powered",
+              cruiseAvailable: true,
+              cruiseActive: false,
+              weapons: {
+                selected: weaponGroup,
+                guns: { count: 2, shotsLeft: 250 },
+                missiles: { count: 1, shotsLeft: 4 },
+              },
+              defense: {
+                enabled: telemetry,
+                status: "Scanning",
+                shotsLeft: 250,
+                lastDamage: 0,
+              },
+            },
+            {
+              aim: weaponGroup === "guns" ? "In arc" : "Tracking",
+              selectShipWeapon: (group) => {
+                weaponGroup = group;
+              },
+              navigation: () => {},
+              defense: () => {
+                telemetry = !telemetry;
+              },
+            },
+          ),
+        );
         add(150, (r) => {
           drawHudStatus(ui, r, {
             name: "Ada Vale",
@@ -1553,6 +1909,38 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           ? [{ ...hit, rect: { x, y, w: right - x, h: bottom - y } }]
           : [];
       });
+      if (chairMenu && galleryPages[page] === "Ship HUD") {
+        const dismiss = () => {
+          chairMenu = undefined;
+          change();
+        };
+        drawObjectActions(
+          ui,
+          {
+            placementId: "gallery-seat",
+            name: "Crew seat",
+            category: "Seat",
+            stats: [],
+            actions: [
+              {
+                id: sitting ? "stand" : "sit",
+                label: sitting ? "Stand up" : "Sit down",
+                enabled: true,
+              },
+            ],
+          },
+          chairMenu,
+          false,
+          {
+            action: () => {
+              sitting = !sitting;
+              dismiss();
+            },
+            close: dismiss,
+            inspect: dismiss,
+          },
+        );
+      }
       ui.text(
         message,
         content.x,
@@ -1610,5 +1998,34 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
       }
       return true;
     },
+  };
+}
+
+/** Run the same interactive specimens without a game connection. */
+export function mountComponentGallery(
+  canvas: HTMLCanvasElement,
+  close: () => void,
+) {
+  const ui = new CanvasUI(canvas, undefined, {
+    label: "Interface gallery",
+    scopedInput: true,
+  });
+  const gallery = createComponentGallery(ui, close);
+  const resize = () => {
+    ui.scale = Math.min(1, Math.max(0.55, canvas.clientWidth / 720));
+    ui.invalidate();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  ui.scroll = gallery.scroll;
+  ui.escape = gallery.close;
+  ui.draw = gallery.draw;
+  canvas.tabIndex = 0;
+  canvas.focus({ preventScroll: true });
+  resize();
+  gallery.open();
+  return () => {
+    observer.disconnect();
+    ui.dispose();
   };
 }

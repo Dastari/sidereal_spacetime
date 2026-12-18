@@ -13,9 +13,14 @@ def read(path):
     return json.loads(path.read_text()) if path.is_file() else None
 
 
+def files(folder):
+    # Keep old two-file release hashes verifiable through the migration.
+    return FILES + (('public_game_gateway.mjs',) if (folder / 'public_game_gateway.mjs').exists() else ())
+
+
 def digest(folder):
     h = hashlib.sha256()
-    for name in FILES:
+    for name in files(folder):
         path = folder / name
         if path.is_symlink() or not path.is_file():
             raise RuntimeError('Delivery artifact must contain regular files')
@@ -35,9 +40,18 @@ def verify(home, record):
 def launch_options(root, cfg):
     home = root / '.runtime/public-client'
     folder = verify(home, read(home / 'delivery.json'))
+    if 'atlas' in cfg and (folder is None or not (folder / 'public_game_gateway.mjs').is_file()):
+        # Never expose an unrestricted development proxy on a public host.
+        folder = root / 'scripts'
     if folder is None:
         return 'apps/client/vite.config.ts', os.environ.copy()
     env = os.environ.copy()
+    if 'atlas' in cfg:
+        env['SIDEREAL_PUBLIC_POLICY'] = json.dumps({
+            'issuer': cfg['auth']['issuer'], 'audience': cfg['auth']['client_id'],
+            'origin': cfg['auth']['client_origin'], 'database': cfg['project']['database'],
+            'atlas': cfg['atlas']['origin'],
+        })
     env.update({
         'SIDEREAL_PUBLIC_ROOT': str((home / 'current').resolve()),
         'SIDEREAL_PUBLIC_DATABASE_URL': f"http://{cfg['server']['host']}:{cfg['server']['port']}",
@@ -59,7 +73,7 @@ def command(action, root, cfg, lifecycle, validate_build, start):
         sha = digest(root / 'scripts')
         folder = home / 'delivery-releases' / (time.strftime('%Y%m%d-%H%M%S') + '-' + sha[:12])
         folder.mkdir(parents=True, exist_ok=False)
-        for name in FILES:
+        for name in files(root / 'scripts'):
             shutil.copyfile(root / 'scripts' / name, folder / name)
         if digest(folder) != sha:
             raise RuntimeError('Delivery copy failed verification')

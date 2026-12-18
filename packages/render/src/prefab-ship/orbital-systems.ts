@@ -1,6 +1,7 @@
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Playback } from "../orbital-motion";
+import { fraction, type Playback } from "../orbital-motion";
 
 /** Only accepted projections for the current visit. Component damage rows
  * exist on first HP loss and are private to the ship owner. */
@@ -15,6 +16,7 @@ export interface ShipSystems {
   };
   damage?: readonly {
     id: string;
+    objectId?: string;
     hp: number;
     maxHp: number;
     revision: bigint;
@@ -23,31 +25,44 @@ export interface ShipSystems {
 
 /** One view owns its playback and authored materials. Never touch the
  * scene-wide prefab slot pool, remote ships, access indicators or exhaust. */
-export function shipSystems(root: TransformNode, controls: Playback) {
+export function shipSystems(
+  root: TransformNode,
+  controls: Playback,
+  ratedW = 0,
+) {
   const lamps = root
     .getScene()
     .lights.filter(
       (l) => l.isDescendantOf(root) && /:room-light:|:LT_pool_/.test(l.name),
     )
     .map((light) => ({ light, intensity: light.intensity }));
+  const pools = new Map<StandardMaterial, number>();
   const emitters = new Map<
     PBRMaterial,
     { intensity: number; screen?: PBRMaterial["albedoColor"] }
   >();
   for (const mesh of root.getChildMeshes()) {
     const m = mesh.material;
+    if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
+      pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
-    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name))
+    if (mesh.metadata?.driveSource) continue;
+    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
       emitters.set(m, {
         intensity: m.emissiveIntensity,
         screen: /^(scr_|SR_tex_bridge_scr)/.test(m.name)
           ? m.albedoColor.clone()
           : undefined,
       });
-    else if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
-    // The static batching pass may otherwise freeze an animated emitter.
+      // Discrete power/damage emitters stay freezable at steady state;
+      // shipSystems unfreezes them before mutating on actual transitions.
+      continue;
+    }
+    if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
+    // The static batching pass may otherwise freeze a continuously animated emitter.
     m.metadata = { ...m.metadata, mutableMaterial: true };
   }
+  const faults = new Map<string, "damaged" | "off">();
   let previous: ShipSystems | undefined;
   let lastPower: ShipSystems["power"];
   let hitAt = -Infinity,
@@ -87,7 +102,15 @@ export function shipSystems(root: TransformNode, controls: Playback) {
         }
       }
       health.clear();
-      for (const row of state?.damage ?? []) health.set(row.id, row);
+      faults.clear();
+      for (const row of state?.damage ?? []) {
+        health.set(row.id, row);
+        if (row.objectId && row.hp < row.maxHp)
+          faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
+      }
+      // A changed visit or loss of the owner-only projection drops all
+      // previous faults, even if the new hull uses identical mount names.
+      controls.mountFaults = faults;
       previous = state;
     }
     if (reduced) hitAt = -Infinity;
@@ -109,7 +132,14 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     const dip = 1 - 0.32 * fade * fade;
     const level = (offline ? 0.075 : limited ? 0.44 : 1) * dip;
     const display = dark ? 0 : level;
+    // The solver publishes delivered watts (including storage charging).
+    // Demand divided by delivered watts would show full load almost constantly.
+    const load =
+      power && ratedW > 0 ? fraction(power.generationW / ratedW) : undefined;
+    const generating = power ? power.generationW > 0 : undefined;
     const changed =
+      controls.generating !== generating ||
+      controls.load !== load ||
       previousLevel !== level ||
       controls.display !== display ||
       controls.paused !== reduced;
@@ -117,12 +147,20 @@ export function shipSystems(root: TransformNode, controls: Playback) {
     previousLevel = level;
     controls.paused = reduced;
     controls.state = offline ? "off" : "running";
+    controls.generating = generating;
+    controls.load = load;
     controls.display = display;
     controls.supply = level;
+    for (const [pool, alpha] of pools) pool.alpha = offline ? 0 : alpha * level;
     for (const { light, intensity } of lamps)
       light.intensity = intensity * level;
     for (const [material, { intensity, screen }] of emitters) {
-      material.emissiveIntensity = intensity * (screen ? display : level);
+      if (material.isFrozen) material.unfreeze();
+      // Keep a little emergency visibility from room lights, but extinguish
+      // the actual lenses when both generation and reserve are exhausted.
+      material.emissiveIntensity = offline
+        ? 0
+        : intensity * (screen ? display : level);
       // Screen glass also carries coloured pigment under the luminous ink.
       screen?.scaleToRef(Math.max(0.045, display), material.albedoColor);
     }

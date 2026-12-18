@@ -3,6 +3,7 @@ import {
   characterComponentImageUrl,
   type EquipmentSlot,
 } from "./character-components";
+import { SHIP_AMMO_DEFINITIONS, shipAmmoItemId } from "./ship-ammunition";
 import {
   CREW_WARDROBE,
   LEGACY_CREW_WARDROBE,
@@ -43,8 +44,7 @@ export interface InventoryDefinition {
   role?: string;
   /** Held with both hands (support hand on the item). */
   twoHanded?: boolean;
-  /** Most instances that may share one grid slot. Every item is one stable UUID instance today,
-   * so nothing stacks yet (1). */
+  /** Maximum units per stack UUID. Defaults to one. */
   maxStack?: number;
   /**
    * Created before r001 and owned by live players: its footprint and mass never grow (existing
@@ -340,6 +340,10 @@ export const HANDHELD_DEFINITIONS: readonly InventoryDefinition[] =
   );
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...LAB_DEFINITIONS,
+  ...SHIP_AMMO_DEFINITIONS.map((d) => ({
+    ...d,
+    iconUrl: handheldGridIconUrl("cargo-box"),
+  })),
   ...HANDHELD_DEFINITIONS.filter(
     (d) => !LAB_DEFINITIONS.some((lab) => lab.id === d.id),
   ),
@@ -353,6 +357,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
  */
 export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ...CREW_WARDROBE_KITS,
+  "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),
   weapons: HANDHELD_DEFINITIONS.filter((d) => d.category === "weapon").map(
     (d) => d.id,

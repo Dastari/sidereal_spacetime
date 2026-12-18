@@ -1,3 +1,8 @@
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
+import type { Playback } from "../orbital-motion";
+import { bindCabinBounce } from "./orbital-bounce";
+import { prefabToShipLocal } from "./frames";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
@@ -18,6 +23,7 @@ type Lamp = {
   z: number;
   channel: "emit_a" | "emit_b" | "screen";
   power: number;
+  direction?: [number, number];
 };
 const floor = G.deck.floorTopTexels * TEXEL;
 const ours = new WeakSet<Mesh>();
@@ -50,15 +56,46 @@ const linen = new Set([
 export function bakeOrbitalDeckLighting(
   meshes: readonly Mesh[],
   theme: ShipThemeId,
+  cabin?: {
+    plan: Pick<AuthoredTemplatePlan, "instances">;
+    origin: readonly [number, number];
+    controls: Playback;
+  },
 ) {
   const surfaces = new Map<string, Surface>();
   const lamps: Lamp[] = [];
-  const targets: { mesh: Mesh; deck: boolean; wall: boolean }[] = [];
+  // Identify the inside of every fitted hull plate in the same coordinate
+  // system as its clipped vertices. The outside shares both lamp materials.
+  const planes = new Map<
+    string,
+    { x: number; z: number; nx: number; nz: number }
+  >();
+  if (cabin)
+    for (const r of cabin.plan.instances) {
+      if (
+        r.view === "flight" ||
+        !r.piece.startsWith("belt.") ||
+        r.matrix[2][2] < 1.5
+      )
+        continue;
+      const [a, b] = r.matrix;
+      const [x, , z] = prefabToShipLocal([a[3], b[3], 0], cabin.origin);
+      const length = Math.hypot(a[1], b[1]);
+      if (length > 0)
+        planes.set(r.object, { x, z, nx: b[1] / length, nz: a[1] / length });
+    }
+  const targets: {
+    mesh: Mesh;
+    deck: boolean;
+    wall: boolean;
+    cabinSide?: Uint8Array;
+  }[] = [];
   const sheltered = new Map<Mesh, Uint8Array>();
   for (const mesh of meshes) {
     const ranges = mesh.metadata.authoredStudy
       .placementRanges as AuthoredRange[];
-    const wall = ranges.every((r) => r.role === "wall");
+    const shell = planes.size > 0 && ranges.some((r) => planes.has(r.object));
+    const wall = shell || ranges.every((r) => r.role === "wall");
     const deck = ranges.every(
       (r) => r.role === "floor" && r.piece.startsWith("floor."),
     );
@@ -78,6 +115,7 @@ export function bakeOrbitalDeckLighting(
         : /^(scr_blue|SR_tex_bridge_scr_small_blue)/.test(name)
           ? "screen"
           : undefined;
+    let cabinSide: Uint8Array | undefined;
     if (
       !channel &&
       !/^(scr_|SR_tex|trace\.)/.test(name) &&
@@ -85,13 +123,17 @@ export function bakeOrbitalDeckLighting(
         wall ||
         linen.has(name) ||
         ["primary", "secondary", "metal", "trim"].includes(name))
-    )
-      targets.push({ mesh, deck, wall });
+    ) {
+      if (shell) cabinSide = new Uint8Array(mesh.getTotalVertices());
+      targets.push({ mesh, deck, wall, cabinSide });
+    }
     if (deck) continue;
     const pos = mesh.getVerticesData("position")!,
       idx = mesh.getIndices()!;
     for (const r of ranges) {
       if (!r.indexCount) continue;
+      const plane = planes.get(r.object);
+      if (shell && !plane) continue;
       let x0 = Infinity,
         y0 = Infinity,
         z0 = Infinity,
@@ -100,6 +142,14 @@ export function bakeOrbitalDeckLighting(
         z1 = -Infinity;
       for (let j = r.indexStart; j < r.indexStart + r.indexCount; j++) {
         const i = idx[j] * 3;
+        if (plane) {
+          if (
+            (pos[i] - plane.x) * plane.nx + (pos[i + 2] - plane.z) * plane.nz <
+            0.1
+          )
+            continue;
+          if (cabinSide) cabinSide[idx[j]] = 1;
+        }
         x0 = Math.min(x0, pos[i]);
         x1 = Math.max(x1, pos[i]);
         y0 = Math.min(y0, pos[i + 1]);
@@ -107,6 +157,7 @@ export function bakeOrbitalDeckLighting(
         z0 = Math.min(z0, pos[i + 2]);
         z1 = Math.max(z1, pos[i + 2]);
       }
+      if (x0 === Infinity) continue;
       // Each fitted bunk contributes both tiers to one material range.
       // Mark the lower tier in that range, independent of scale and deck.
       if (linen.has(name) && bunk(r.piece)) {
@@ -136,7 +187,16 @@ export function bakeOrbitalDeckLighting(
           y: (y0 + y1) / 2,
           z: (z0 + z1) / 2,
           channel,
-          power: local ? (channel === "screen" ? 1 : 0.4) : wall ? 1 : 0.65,
+          direction: plane ? [plane.nx, plane.nz] : undefined,
+          power: plane
+            ? 1.35
+            : local
+              ? channel === "screen"
+                ? 1
+                : 0.4
+              : wall
+                ? 1
+                : 0.65,
         });
       }
       if (y0 > floor + 0.19) continue;
@@ -174,8 +234,26 @@ export function bakeOrbitalDeckLighting(
   for (const l of lamps)
     nearby(l.x - 1.75, l.z - 1.75, l.x + 1.75, l.z + 1.75, l);
   const slots = SHIP_THEMES[theme].slots;
-  for (const { mesh, wall, deck } of targets) {
-    if (mesh.isVerticesDataPresent("color") && !ours.has(mesh)) continue;
+  for (const { mesh, wall, deck, cabinSide } of targets) {
+    const material = mesh.material;
+    const dynamic = cabin && material instanceof PBRMaterial;
+    // The lamp coefficients can be exactly zero away from a wall. They
+    // must never be interpreted as black pigment by another material pass.
+    const buffer = dynamic ? "cabinWeights" : "color";
+    if (
+      !ours.has(mesh) &&
+      (mesh.isVerticesDataPresent(buffer) ||
+        (!mesh.metadata.paintSpans && mesh.isVerticesDataPresent("color")))
+    )
+      continue;
+    if (dynamic)
+      bindCabinBounce(
+        mesh,
+        material,
+        cabin.controls,
+        slots.emit_b.colour,
+        slots.emit_a.colour,
+      );
     const pos = mesh.getVerticesData("position")!;
     const colours = new Float32Array(mesh.getTotalVertices() * 4);
     const cloth = linen.has(mesh.material?.name ?? "");
@@ -183,6 +261,11 @@ export function bakeOrbitalDeckLighting(
     const normals = mesh.getVerticesData("normal");
     const scale = cloth ? 0.28 : wall || deck ? 1 : 0.63;
     for (let i = 0, j = 0; i < pos.length; i += 3, j += 4) {
+      if (cabinSide && !cabinSide[i / 3]) {
+        if (!dynamic) colours.fill(1, j, j + 3);
+        colours[j + 3] = 1;
+        continue;
+      }
       const x = pos[i],
         y = pos[i + 1],
         z = pos[i + 2];
@@ -209,9 +292,14 @@ export function bakeOrbitalDeckLighting(
             dz = z - l.z,
             dy = y - l.y;
           const monitor = l.channel === "screen";
+          const depth = l.direction
+            ? dx * l.direction[0] + dz * l.direction[1]
+            : 0;
+          if (depth < -0.097) continue;
           const r2 =
             dx * dx + dz * dz + dy * dy * (deck && !monitor ? 0.19 : 1);
           const fade = Math.max(0, 1 - r2 / (monitor ? 1.44 : 3));
+          // Cornices throw down the bulkhead and across the nearest tile.
           const bounce = (l.power * fade * fade) / (1 + 0.9 * r2);
           if (monitor) screen = Math.max(screen, bounce);
           else if (l.channel === "emit_b") warm = Math.max(warm, bounce);
@@ -231,6 +319,14 @@ export function bakeOrbitalDeckLighting(
         ? 1
         : 0.34 + 0.66 * Math.min(1, Math.max(0, y - floor) * 2.5);
       const base = (1 - occlusion) * exposure * foot;
+      if (dynamic) {
+        const visibility = (1 - 0.66 * occlusion) * scale * (deck ? 1.48 : 1);
+        colours[j] = cool * visibility * 1.35;
+        colours[j + 1] = warm * visibility * 2.75;
+        colours[j + 2] = screen * visibility * 3.2;
+        colours[j + 3] = base * (deck ? 0.91 : wall ? 0.84 : 0.94);
+        continue;
+      }
       for (let c = 0; c < 3; c++)
         colours[j + c] =
           base *
@@ -241,9 +337,9 @@ export function bakeOrbitalDeckLighting(
                 warm * 4.55 * slots.emit_b.colour[c]));
       colours[j + 3] = 1;
     }
-    if (ours.has(mesh)) mesh.updateVerticesData("color", colours);
+    if (ours.has(mesh)) mesh.updateVerticesData(buffer, colours);
     else {
-      mesh.setVerticesData("color", colours, true);
+      mesh.setVerticesData(buffer, colours, true, 4);
       ours.add(mesh);
     }
   }

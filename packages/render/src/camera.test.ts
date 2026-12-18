@@ -10,6 +10,7 @@ import {
 } from "@babylonjs/core";
 import {
   cameraAlpha,
+  dragOrbit,
   screenToDeck,
   angleDelta,
   RPG_BETA,
@@ -19,6 +20,7 @@ import {
   orbitalDeckFrame,
   createPlayerCameraFrame,
   createEvaCameraHandoff,
+  flightWheelZoom,
 } from "./camera";
 test("EVA projection loss, delayed admission and shader install keep actor framing before one direct deck transition", () => {
   for (const fps of [30, 60, 144]) {
@@ -260,7 +262,7 @@ test("Observe orbit and zoom are independent, bounded, and reset without ship ca
   observation.drag(100, -10000);
   observation.wheel(-10000);
   const close = observation.frame(70, 1, true);
-  expect(close.alpha).toBeCloseTo(initial.alpha - 0.7);
+  expect(close.alpha).toBeCloseTo(initial.alpha + 0.7);
   expect(close.beta).toBeCloseTo(Math.PI - 0.12);
   expect(close.radius).toBeLessThan(initial.radius);
   for (let i = 0; i < 30; i++) observation.wheel(-300);
@@ -283,7 +285,7 @@ test("Observe wheel targets converge consistently and preserve orbit through smo
     observation.wheel(200);
     let frame = observation.frame(50, 0);
     for (let i = 0; i < fps; i++) frame = observation.frame(50, 1 / fps);
-    expect(frame.alpha).toBeCloseTo(0.45 - 0.56);
+    expect(frame.alpha).toBeCloseTo(0.45 + 0.56);
     expect(frame.beta).toBeCloseTo(RPG_BETA - 0.1);
     return frame.radius;
   });
@@ -426,4 +428,48 @@ test("keeps the player centred in portrait for native and streamed decks", () =>
   expect(deckCameraActorWeight(12, 12, false, 0.75)).toBeCloseTo(0.8);
   expect(deckCameraActorWeight(12, 12, false, 16 / 9)).toBe(0.6);
   expect(deckCameraActorWeight(12, 12, true, 390 / 844)).toBe(1);
+});
+test("EVA scroll moves inward from seven without jumping to ship scale", () => {
+  expect(flightWheelZoom(7, -60, true)).toBeLessThan(7);
+  expect(flightWheelZoom(2, -300, true)).toBe(2);
+  expect(flightWheelZoom(18, -300, false)).toBe(18);
+  expect(flightWheelZoom(650, 300, true)).toBe(650);
+});
+
+test("dragging right carries the near edge of the deck to screen right", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const camera = new ArcRotateCamera(
+    "orbit",
+    0,
+    RPG_BETA,
+    20,
+    Vector3.Zero(),
+    scene,
+  );
+  try {
+    for (const heading of [0, 1.6, 4.3]) {
+      const initial = cameraAlpha(heading, true, 0.45);
+      const point = new Vector3(
+        Math.cos(initial) * 4,
+        0,
+        Math.sin(initial) * 4,
+      );
+      for (const dx of [-36, 36]) {
+        camera.alpha = dragOrbit(initial, dx);
+        scene.render();
+        const projected = Vector3.Project(
+          point,
+          Matrix.Identity(),
+          scene.getTransformMatrix(),
+          new Viewport(0, 0, 1000, 1000),
+        );
+        expect(Math.sign(projected.x - 500)).toBe(Math.sign(dx));
+      }
+    }
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });

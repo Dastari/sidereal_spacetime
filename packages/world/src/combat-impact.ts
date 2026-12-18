@@ -23,7 +23,18 @@ import {
 } from "@sidereal/sim/prefab-beam";
 import { constructionCollision } from "./construction-doors";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
-import { characterTargets } from "./combat-damage";
+import {
+  characterTargets,
+  damageComponent,
+  isShipDestroyed,
+} from "./combat-damage";
+import { resolveShipStrike } from "./ship-shields";
+import { rotate, worldToShip } from "@sidereal/sim/eva";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { impactedMount } from "@sidereal/sim/ship-defense";
+import { shipPrefabBinding } from "./ship-logic";
+import { isShipLockedInTransit } from "./transit-gate";
+import type { LifecycleCause } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Instance = { id: string; revision: bigint; documentJson: string };
@@ -150,4 +161,71 @@ function resolveStructureImpact(
   } catch {
     return none();
   }
+}
+
+/** Incoming handheld fire is physical. Only a server ray stopped by the
+ * external hull enters here. Keep the impacted component and HP private. */
+export function applyEvaHullHit(
+  ctx: Context,
+  shooter: { systemId: string; x: number; y: number },
+  hit: ShotHit,
+  damage: number,
+  cause: LifecycleCause,
+  weaponDefinitionId?: string,
+) {
+  if (hit.kind !== "ship" || !(damage > 0)) return;
+  const shipId = hit.targetId;
+  const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+  if (
+    !motion ||
+    motion.systemId !== shooter.systemId ||
+    isShipLockedInTransit(ctx.db, shipId)
+  )
+    return;
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  if (!binding || isShipDestroyed(ctx, shipId)) return;
+  const local = worldToShip(motion, hit.point);
+  const destroyed = new Set(
+    [...ctx.db.shipComponentDamage.by_ship.filter(shipId)]
+      .filter((r) => r.hp <= 0)
+      .map((r) => r.objectId),
+  );
+  const objectId = impactedMount(
+    binding.doc,
+    prefabShipObjects(binding.doc, binding.catalog),
+    local,
+    destroyed,
+  );
+  if (!objectId) return;
+  const dx = shooter.x - hit.point[0],
+    dy = shooter.y - hit.point[1];
+  const response = resolveShipStrike(
+    ctx,
+    shipId,
+    local,
+    damage,
+    weaponDefinitionId === "beam-rifle"
+      ? "energy"
+      : weaponDefinitionId === "stun-gun"
+        ? "distortion"
+        : "physical",
+    objectId,
+    rotate([dx, dy], -motion.heading),
+  );
+  // Keep the presentation ray at the same shield contact as the flash.
+  if (response.offsetM && hit.distanceM > 0) {
+    const offset = Math.min(hit.distanceM, response.offsetM);
+    const scale = offset / hit.distanceM;
+    hit.point = [hit.point[0] + dx * scale, hit.point[1] + dy * scale];
+    hit.distanceM -= offset;
+  }
+  if (response.physical > 0)
+    return damageComponent(
+      ctx,
+      shipId,
+      objectId,
+      response.physical,
+      false,
+      cause,
+    );
 }

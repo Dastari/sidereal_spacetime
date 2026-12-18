@@ -10,7 +10,7 @@ import {
   LAB_WEAPONS,
   weaponMode,
   type WeaponDefinition,
-} from "../../content/src/weapons";
+} from "@sidereal/content/weapons";
 import {
   normalizedAim,
   aimIsFresh,
@@ -20,8 +20,12 @@ import {
   throwLanding,
   reloadUntil,
   blastDamage,
-} from "../../sim/src/combat";
-import { resolveShotImpact, type ShotHit } from "./combat-impact";
+} from "@sidereal/sim/combat";
+import {
+  applyEvaHullHit,
+  resolveShotImpact,
+  type ShotHit,
+} from "./combat-impact";
 import { itemDefinitions, registryReader } from "./item-definitions";
 import { resolveWeaponDefinition } from "@sidereal/sim/pinned-definitions";
 import {
@@ -319,6 +323,7 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
 function resolveRays(
   ctx: Context,
   actor: Actor,
+  weaponDefinitionId: string,
   definition: WeaponDefinition,
   angle: number,
   now: bigint,
@@ -337,13 +342,21 @@ function resolveRays(
       ? resolveEvaShot(ctx, evaBody, a, definition.rangeMeters)
       : resolveShotImpact(ctx, actor, a, definition.rangeMeters);
     hits.push(hit);
-    applied = merge(
-      applied,
-      applyShotDamage(ctx, actor, hit, definition.damage, {
-        causationId,
-        actorId: actor.id,
-      }),
-    );
+    const cause = { causationId, actorId: actor.id };
+    // A deck hit remains inside its frame. Only an incoming EVA ray can
+    // strike the outer shield or the hull underneath it.
+    const result =
+      evaBody && hit.kind === "ship"
+        ? applyEvaHullHit(
+            ctx,
+            evaBody,
+            hit,
+            definition.damage,
+            cause,
+            weaponDefinitionId,
+          )
+        : applyShotDamage(ctx, actor, hit, definition.damage, cause);
+    if (result) applied = merge(applied, result);
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);
   }
@@ -425,7 +438,16 @@ function executeShot(
     targetId = "";
     points = [[landing.x, landing.y, 0]];
   } else {
-    const rays = resolveRays(ctx, actor, definition, angle, now, evaBody, id);
+    const rays = resolveRays(
+      ctx,
+      actor,
+      item.definitionId,
+      definition,
+      angle,
+      now,
+      evaBody,
+      id,
+    );
     applied = rays.applied;
     point = rays.main.point;
     kind = rays.main.kind;

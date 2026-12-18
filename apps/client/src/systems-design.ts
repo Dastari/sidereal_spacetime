@@ -5,6 +5,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { buildSystemsDesign } from "@sidereal/sim/ship-systems-design";
 import { createSystemsInspectionUI } from "@sidereal/canvas-ui/systems-design";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import { servicePlan, type PlanScope } from "./service-plan";
 import type { SystemsDesignSource } from "./systems-design-source";
 /** Paint controls immediately; the same engine/scene survives the delayed3D module load. */
 export function openSystemsDesign(
@@ -12,10 +13,11 @@ export function openSystemsDesign(
   close: () => void,
   covered?: HTMLCanvasElement,
   reportError?: (message: string) => void,
+  scope?: PlanScope,
 ) {
   const model = buildSystemsDesign(source.doc, source.catalogRevision);
   const host = mountCanvasOverlay(
-    "Sidereal systems design. Read-only inspection.",
+    "Planning deck. Local proposal only.",
     covered,
   );
   let disposed = false;
@@ -24,6 +26,18 @@ export function openSystemsDesign(
         typeof import("@sidereal/render/ship-systems-design").createSystemsDesignView
       >
     | undefined;
+  let storage: Storage | undefined;
+  try {
+    if (scope) storage = window.localStorage;
+  } catch {
+    /* A private session can still plan in memory. */
+  }
+  const plan = servicePlan(
+    model,
+    scope,
+    (id) => renderer?.redrawRoute(id),
+    storage,
+  );
   let allocatedEngine: Engine | undefined, allocatedScene: Scene | undefined;
   let allocatedUI: ReturnType<typeof createSystemsInspectionUI> | undefined,
     allocatedResize: ResizeObserver | undefined;
@@ -47,6 +61,8 @@ export function openSystemsDesign(
       source.doc.name,
       {
         close,
+        plan,
+        route: (id) => renderer?.highlightRoute(id),
         select: (id) => renderer?.select(id),
         channels: (channels) => renderer?.setChannels(channels),
         belowOnly: (below) => renderer?.setBelowOnly(below),
@@ -103,6 +119,7 @@ export function openSystemsDesign(
       placeholder.dispose();
       const state = ui.snapshot();
       renderer.select(state.selected);
+      renderer.highlightRoute(state.routeId);
       renderer.setChannels(state.channels);
       renderer.setBelowOnly(state.belowOnly);
       renderer.setDeck(state.deck);

@@ -1,0 +1,172 @@
+import { expect, it, vi, afterEach } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { Shape } from "./ship-activation-batch";
+import { createMountEffects, type MountFrame } from "./ship-activation";
+
+const engines: NullEngine[] = [];
+afterEach(() => {
+  for (const e of engines.splice(0)) e.dispose();
+});
+const missile = {
+  id: "observer-only",
+  payload: "he",
+  vx: 320,
+  vy: 0,
+  x: 1e8,
+  y: 21,
+  launchedMicros: 1000000n,
+  updatedMicros: 1000000n,
+};
+const impact = {
+  id: missile.id,
+  payload: "he",
+  x: 1e8 + 48,
+  y: 21,
+  hit: true,
+  radiusM: 6,
+  impactMicros: 1000000n,
+};
+
+function probe() {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  const update = vi.spyOn(engine, "updateDynamicVertexBuffer");
+  const effects = createMountEffects(scene);
+  return (now: number, input: Partial<MountFrame>, reduced = false) => {
+    update.mockClear();
+    effects.update([], undefined, () => undefined, now, reduced, 1000 + now, {
+      x: 1e8,
+      y: 20,
+      ...input,
+    });
+    expect(scene.meshes.length).toBeLessThanOrEqual(1);
+    expect(scene.lights).toHaveLength(0);
+    const mesh = scene.meshes[0];
+    const call = update.mock.calls.at(-1);
+    if (!call) {
+      expect(mesh?.isEnabled() ?? false).toBe(false);
+      return (_shape: Shape) => [];
+    }
+    expect(update).toHaveBeenCalledTimes(1);
+    const data = call[1];
+    const strips = Array.from(
+      { length: mesh.subMeshes[0].indexCount / 6 },
+      (_, i) => {
+        const offset = i * 40;
+        return {
+          shape: data[offset + 9],
+          startX: (data[offset] + data[offset + 10]) / 2,
+          endX: (data[offset + 20] + data[offset + 30]) / 2,
+          z: (data[offset + 22] + data[offset + 32]) / 2,
+        };
+      },
+    );
+    return (shape: Shape) => strips.filter((s) => s.shape === shape);
+  };
+}
+it("coasts and interpolates actual scoped positions across origin changes and removes unobserved missiles", () => {
+  const draw = probe();
+  const at = (t: number, x = 1e8) =>
+    draw(t, {
+      x,
+      missiles: [
+        {
+          ...missile,
+          x: 1e8 + 0.32 * t,
+          updatedMicros: 1000000n + BigInt(t * 1000),
+        },
+      ],
+    });
+  expect(at(0)(Shape.Missile)[0].endX).toBeCloseTo(0);
+  at(50);
+  const next = at(100, 1e8 + 7);
+  expect(next(Shape.Missile)[0].endX).toBeCloseTo(9);
+  expect(next(Shape.Missile)[0].z).toBeCloseTo(-1);
+  expect(next(Shape.Wake).length).toBeGreaterThan(0);
+  // At 20 Hz this frame also receives a new sample. It must not stall.
+  expect(at(150)(Shape.Missile)[0].endX).toBeCloseTo(32);
+  expect(draw(200, {})(Shape.Missile)).toHaveLength(0);
+});
+it.each(["he", "cluster", "emp"])(
+  "uses actual splash radius and a distinct %s detonation, then retires the event",
+  (payload) => {
+    const draw = probe();
+    const row = { ...impact, payload };
+    const input = { ordnanceImpacts: [row], missiles: [missile] };
+    draw(0, { missiles: [missile] });
+    draw(5, input);
+    const frame = draw(300, input);
+    expect(frame(Shape.Missile)).toHaveLength(0);
+    const rings = frame(Shape.Shock);
+    expect(rings.length).toBe(payload === "emp" ? 2 : 1);
+    const width = rings[0].endX - rings[0].startX;
+    expect(width * 0.94 * 0.5).toBeLessThanOrEqual(row.radiusM);
+    expect(width).toBeGreaterThan(6);
+    expect(frame(Shape.Beam).length > 0).toBe(payload === "emp");
+    expect(frame(Shape.Flash).length > 2).toBe(payload === "cluster");
+    expect(draw(980, input)(Shape.Flash)).toHaveLength(0);
+  },
+);
+it("suppresses harmless expiry and stale impact replay", () => {
+  const draw = probe();
+  expect(
+    draw(0, { ordnanceImpacts: [{ ...impact, hit: false }] })(Shape.Flash),
+  ).toHaveLength(0);
+  expect(
+    draw(2000, { ordnanceImpacts: [{ ...impact, id: "old" }] })(Shape.Flash),
+  ).toHaveLength(0);
+});
+it("shows stationary cues without trails or expanding fronts under reduced motion", () => {
+  const draw = probe();
+  const frame = draw(0, { missiles: [missile] }, true);
+  expect(frame(Shape.Missile)).toHaveLength(1);
+  expect(frame(Shape.Trail)).toHaveLength(0);
+  const end = draw(60, { ordnanceImpacts: [impact] }, true);
+  expect(end(Shape.Flash)).toHaveLength(1);
+  expect(end(Shape.Shock)).toHaveLength(0);
+});
+it("keeps a close-packed salvo's pressure front readable", () => {
+  const draw = probe();
+  const ordnanceImpacts = Array.from({ length: 8 }, (_, i) => ({
+    ...impact,
+    id: String(i),
+    x: impact.x + i * 0.16,
+  }));
+  draw(0, { ordnanceImpacts });
+  expect(draw(90, { ordnanceImpacts })(Shape.Shock)).toHaveLength(1);
+});
+
+it("eases a turn over the authoritative step while keeping a bounded coast", () => {
+  const draw = probe();
+  draw(0, { missiles: [{ ...missile, vx: 24 }] });
+  const turned = {
+    ...missile,
+    x: missile.x + 0.6,
+    y: missile.y + 0.6,
+    vx: 0,
+    vy: 24,
+    updatedMicros: 1050000n,
+  };
+  draw(50, { missiles: [turned] });
+  const midway = draw(75, { missiles: [turned] })(Shape.Missile)[0];
+  expect(midway.endX).toBeCloseTo(0.3);
+  expect(midway.z).toBeCloseTo(-1.3);
+  expect(midway.endX - midway.startX).toBeCloseTo(1.25 / Math.sqrt(2));
+  const settled = draw(600, { missiles: [turned] })(Shape.Missile)[0];
+  expect(settled.endX).toBeCloseTo(0.6);
+  expect(settled.z).toBeCloseTo(-1.6 - 24 * 0.035);
+  expect(draw(930, { missiles: [turned] })(Shape.Missile)[0]).toEqual(settled);
+});
+it("keeps each missile body in the server salvo without multiplying draw calls", () => {
+  const draw = probe();
+  const missiles = Array.from({ length: 12 }, (_, i) => ({
+    ...missile,
+    id: String(i),
+    y: missile.y + i * 0.16,
+  }));
+  const bodies = draw(0, { missiles })(Shape.Missile);
+  expect(bodies).toHaveLength(12);
+  for (let i = 0; i < 12; i++) expect(bodies[i].z).toBeCloseTo(-1 - 0.16 * i);
+});

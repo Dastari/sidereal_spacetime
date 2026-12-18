@@ -36,7 +36,8 @@ COMPONENTS = json.loads(
 def material(name):
     if name in bpy.data.materials:
         return bpy.data.materials[name]
-    family_key = name.split(".")[0]
+    slot = name.split("~")[0]
+    family_key = slot.split(".")[0]
     data = PALETTE[
         {
             "ion": "emit_a",
@@ -44,7 +45,7 @@ def material(name):
             "trace": "emit_a",
             "alarm": "emit_b",
             "rotor": "metal",
-        }.get(family_key, name)
+        }.get(family_key, slot)
     ]
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -54,7 +55,7 @@ def material(name):
     bsdf.inputs["Base Color"].default_value = rgba
     # Match the existing template finish and metadata so painted and curved pieces batch.
     family = data["family"]
-    mat["sr_palette"] = mat["authored_source_name"] = mat["sourceSlotName"] = name
+    mat["sr_palette"] = mat["authored_source_name"] = mat["sourceSlotName"] = slot
     mat["sr_palette_kind"] = data["kind"]
     mat["sr_family"] = mat["family"] = family
     bsdf.inputs["Metallic"].default_value = 0.85 if family == "metal" else 0
@@ -133,6 +134,10 @@ class Block:
                 face([base[i - 1], base[i], cap[i], cap[i - 1]])
             base = cap
         face(base)
+
+    def joint(self, start, name):
+        """Keep a rigid subassembly on its own primitives across paint changes."""
+        self.slots[start:] = [slot + "~" + name for slot in self.slots[start:]]
 
     def object(self):
         name = "GEO-" + self.name
@@ -522,6 +527,20 @@ def export(part, folder):
                 lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
             hi[2] = min(hi[2], 37 / 16)
         source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
+    if part.name.startswith("thermal."):
+        x = 0.375 if part.name.endswith(".sm") else 0.875
+        source = dict(boundsMin=[-x, -0.375, 0], boundsMax=[x, 0.375, 1.5], triangles=6001)
+    if part.name.startswith("munition."):
+        from orbital_ordnance import ENVELOPES
+
+        hi = [v / 2 for v in ENVELOPES[part.name]]
+        source = dict(boundsMin=[-v for v in hi], boundsMax=hi, triangles=3501)
+    if part.name.startswith("battery."):
+        from orbital_batteries import ENVELOPES as mounts
+        from orbital_launchers import ENVELOPES as bays
+
+        lo, hi = (mounts | bays)[part.name]
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
     if part.name.startswith("reactor."):
         spec = next(s for s in COMPONENTS if s["id"] == part.name)
         lo, hi = spec["mount"]["envelopeM"]
@@ -622,7 +641,7 @@ def main():
     from orbital_lift import lift
     from orbital_sensors import sensors
     from orbital_modules import module
-    from orbital_power import power
+    from orbital_power import exchangers, power
     from orbital_deck_equipment import equipment
 
     for spec in COMPONENTS:
@@ -649,7 +668,13 @@ def main():
             raise ValueError("No Orbital source for " + spec["id"])
     from orbital_station import stations
 
+    from orbital_ordnance import ordnance
+    from orbital_batteries import extra_batteries
+    from orbital_launchers import extra_launchers
+
     parts += stations(Block)
+    parts += exchangers(Block)
+    parts += ordnance(Block) + extra_batteries(Block) + extra_launchers(Block)
     assert len(set(p.name for p in parts)) == len(parts)
     pins = []
     payload = bytearray(coating())
@@ -672,6 +697,7 @@ def main():
     packed = gzip.compress(payload, compresslevel=6, mtime=0)
     (out / "orbital.kit.gz").write_bytes(packed)
     manifest = dict(
+        surfaceSha256=hashlib.sha256(payload[:512 * 512 * 4 * 3]).hexdigest(),
         bytes=len(packed), sha256=hashlib.sha256(packed).hexdigest(), pieces=pins
     )
     # Format the generated nozzle arrays identically in scratch and repository exports.

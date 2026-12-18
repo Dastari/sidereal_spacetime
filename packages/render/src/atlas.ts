@@ -1,5 +1,9 @@
+import { atlasEffect, canFire } from "./orbital-effects";
 import { machineryMotion, playback } from "./orbital-motion";
 export * from "./orbital-motion";
+export { canFire };
+import { previewPlumes } from "./prefab-ship/orbital-exhaust";
+import kit from "./prefab-ship/orbital-kit.json";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -91,6 +95,9 @@ export function createAtlasStage(
   }
   return {
     controls,
+    get animated() {
+      return !!animate;
+    },
     get measure() {
       return measure;
     },
@@ -132,6 +139,7 @@ export function createAtlasStage(
       view?: AtlasView,
       footprint?: [number, number, number][],
       floorCentered = false,
+      kitId?: string,
     ) {
       if (stopped) return;
       measure = undefined;
@@ -151,14 +159,20 @@ export function createAtlasStage(
       );
       camera.wheelDeltaPercentage = 0.09;
       const fill = new HemisphericLight("softbox", Vector3.Up(), world);
-      fill.intensity = 0.86;
+      const study = !!kitId;
+      fill.intensity = study ? 0.56 : 0.86;
       fill.groundColor = new Color3(0.46, 0.5, 0.72);
+      if (study) fill.groundColor.set(0.28, 0.33, 0.56);
       const key = new DirectionalLight(
         "key",
         new Vector3(0.6, -0.94, -0.65),
         world,
       );
       key.intensity = 1.8;
+      if (study) {
+        key.direction.set(0.91, -0.84, -0.49);
+        key.diffuse.set(1, 0.91, 0.84);
+      }
       const rim = new DirectionalLight(
         "edge",
         new Vector3(-0.65, -0.34, 1),
@@ -180,6 +194,15 @@ export function createAtlasStage(
       for (const mesh of model.meshes) {
         const m = mesh.material;
         if (m instanceof PBRMaterial && mesh instanceof Mesh) {
+          if (kitId && m.name.includes("~")) {
+            const [slot, tag] = m.name.split("~");
+            mesh.metadata = {
+              ...mesh.metadata,
+              orbitalJoint: tag,
+              orbitalPiece: kitId,
+            };
+            m.name = slot;
+          }
           if (m.name === freightMaterial) {
             finishFreight(mesh, freightFinishKey(finish));
           } else {
@@ -236,9 +259,15 @@ export function createAtlasStage(
       camera.panningSensibility = 1200 / span;
       reset = () => {
         camera.setTarget(center.clone());
-        camera.alpha = reverse ? -1.05 : 1.03;
+        camera.alpha = study
+          ? reverse
+            ? -0.76
+            : 0.76
+          : reverse
+            ? -1.05
+            : 1.03;
         camera.beta = 1.12;
-        camera.radius = radius;
+        camera.radius = study ? radius * 0.88 : radius;
       };
       reset();
       if (!interactive && view) {
@@ -269,19 +298,68 @@ export function createAtlasStage(
         measure = { size: [size.x, size.z, size.y], frameWidth };
       }
       if (interactive) camera.attachControl(canvas, false);
-      animate = machineryMotion(model.meshes, controls);
-      animate?.(0);
-      if (
-        animate &&
-        interactive &&
-        model.materials.some((m) => m.name === "ion")
-      ) {
-        const glow = new GlowLayer("reactor-glow", world, {
-          mainTextureRatio: 0.5,
-          blurKernelSize: 40,
-        });
-        glow.intensity = 0.54;
+      if (controls.state === "firing" && !canFire(kitId))
+        controls.state = "running";
+      const machinery = machineryMotion(
+        model.meshes,
+        controls,
+        interactive ? kitId : undefined,
+      );
+      const fx =
+        interactive && kitId
+          ? atlasEffect(world, kitId, min, max, controls)
+          : undefined;
+      // Share the flight review shader and authored outlet coordinates.
+      // The GLB root already carries the scene handedness conversion.
+      if (interactive && kitId?.startsWith("drive.")) {
+        const sockets = kit.pieces.find((p) => p.id === kitId)?.exits;
+        const emitter = model.materials.find((m) => m.name.endsWith("@high"));
+        if (sockets?.length && model.meshes.length)
+          previewPlumes(
+            model.meshes[0],
+            sockets.map(([x, y, z, radius]) => ({
+              center: new Vector3(x, z, -y),
+              outward: Vector3.Forward(),
+              up: Vector3.Up(),
+              offset: 0,
+              radius,
+            })),
+            emitter instanceof PBRMaterial
+              ? emitter.emissiveColor.clone()
+              : new Color3(0.2, 0.62, 1),
+            controls,
+          );
       }
+      const ion = model.materials.some((m) => m.name === "ion");
+      const glow =
+        interactive &&
+        machinery &&
+        (ion ||
+          (study && model.materials.some((m) => m.name.startsWith("emit_"))))
+          ? new GlowLayer("inspection-glow", world, {
+              mainTextureRatio: 0.5,
+              blurKernelSize: ion ? 40 : 22,
+            })
+          : undefined;
+      if (glow) {
+        glow.intensity = ion ? 0.54 : 0.36;
+        // Opaque panels also participate in depth so recessed emitters
+        // cannot bleed through the back of a cabinet.
+        for (const mesh of model.meshes)
+          if (mesh instanceof Mesh) glow.addIncludedOnlyMesh(mesh);
+      }
+      animate =
+        fx || machinery
+          ? (delta) => {
+              machinery?.(delta);
+              fx?.(delta);
+              if (glow)
+                glow.isEnabled =
+                  controls.effects !== false && controls.state !== "off";
+            }
+          : undefined;
+      last = performance.now();
+      animate?.(0);
       world.render();
       await world.whenReadyAsync();
       if (world !== scene) return;

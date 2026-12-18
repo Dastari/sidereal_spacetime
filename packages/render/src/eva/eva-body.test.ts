@@ -1,3 +1,15 @@
+import { gunzipSync } from "node:zlib";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { flightlineUrl } from "../crew/crew-flightline";
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { createVoxelCrewVisual } from "../crew/voxel-crew";
+
 import { describe, expect, it } from "vitest";
 import {
   selectVoxelCrewLayers,
@@ -14,7 +26,8 @@ import {
   EVA_ZEROG_HIP_LIFT_M,
   evaHipLiftCorrection,
   evaNeedsPronePitch,
-  evaThrustLevel,
+  evaJetLevel,
+  createEvaBodyPresentation,
   evaTransition,
 } from "./eva-body";
 
@@ -103,11 +116,22 @@ describe("EVA body presentation rules", () => {
     );
   });
 
-  it("scales the jetpack plume with thrust in free flight only", () => {
-    expect(evaThrustLevel(free())).toBe(0);
-    expect(evaThrustLevel(free({ forward: 1 }))).toBe(1);
-    expect(evaThrustLevel(free({ turn: 1 }))).toBeCloseTo(0.4, 9);
-    expect(evaThrustLevel(free({ phase: "maglocked", forward: 1 }))).toBe(0);
+  it("drives only opposing jets from the actual signed thrust and yaw", () => {
+    const forward = free({ forward: 1 }),
+      brake = free({ forward: -0.75 });
+    expect(evaJetLevel(forward, "forward", 1)).toBe(1);
+    expect(evaJetLevel(forward, "brake", -1)).toBe(0);
+    expect(evaJetLevel(brake, "brake", 1)).toBe(0.75);
+    expect(evaJetLevel(brake, "forward", 1)).toBe(0);
+    expect(evaJetLevel(free({ strafe: 1 }), "fore-side", -1)).toBe(1);
+    expect(evaJetLevel(free({ strafe: 1 }), "aft-side", 1)).toBe(0);
+    const spin = free({ turn: 0.4 });
+    expect(evaJetLevel(spin, "fore-side", 1)).toBe(0.4);
+    expect(evaJetLevel(spin, "aft-side", -1)).toBe(0.4);
+    expect(evaJetLevel(spin, "fore-side", -1)).toBe(0);
+    expect(
+      evaJetLevel(free({ phase: "maglocked", forward: 1 }), "forward", -1),
+    ).toBe(0);
   });
 
   it("plays upright-to-prone and prone-to-upright transitions on phase changes", () => {
@@ -118,4 +142,111 @@ describe("EVA body presentation rules", () => {
     expect(evaTransition("free", "free")).toBeUndefined();
     expect(evaTransition(undefined, "maglocked")).toBeUndefined();
   });
+});
+const bytes = (file: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        "../../../../assets/runtime/crew/" +
+          crewStudyUrl(file).split("/assets/crew/")[1],
+        import.meta.url,
+      ),
+    ),
+  );
+
+it("keeps braking jets clear of the Flightline helmet without flipping during the blend", async () => {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  scene.useConstantAnimationDeltaTime = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    bytes(CREW_STUDY.body.file),
+    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+  );
+  const gear = async (file: string) => {
+    const packed = readFileSync(
+      new URL(
+        "../../../../assets/runtime/crew/" +
+          flightlineUrl(file)!.split("/assets/crew/")[1],
+        import.meta.url,
+      ),
+    );
+    const part = await SceneLoader.LoadAssetContainerAsync(
+      "",
+      new Uint8Array(gunzipSync(packed)),
+      scene,
+      undefined,
+      ".glb",
+    );
+    crew.attachPart(part);
+    return part;
+  };
+  const helmet = await gear("parts/headwear/headwear.eva_helmet@all.glb");
+  const outfit = await gear("parts/armor/armor.back.t3@all.glb");
+  const pack = createEvaBodyPresentation(scene, crew);
+  const active = () => pack.meshes().filter((m) => m.isEnabled());
+  const at = (joint: string) =>
+    crew.joints.get(joint)!.computeWorldMatrix(true).getTranslation();
+  try {
+    crew.update({ eva: free(), moving: false, seated: false });
+    for (let i = 0; i < 30; i++) scene.render();
+    for (const forward of [1, -1, 0]) {
+      const eva = free({ forward });
+      crew.update({ eva, moving: false, seated: false });
+      for (let i = 0; i < 30; i++) {
+        pack.update(eva, 1 / 60);
+        scene.render();
+        expect(at("head").z).toBeLessThan(at("foot.R").z - 0.55);
+        const jets = active();
+        expect(jets).toHaveLength(forward === 0 ? 0 : 2);
+        for (const jet of jets) {
+          const matrix = jet.computeWorldMatrix(true);
+          const axis = Vector3.TransformNormal(
+            Vector3.Up(),
+            matrix,
+          ).normalize();
+          expect(axis.z * forward).toBeGreaterThan(0.85);
+          expect(axis.y).toBeGreaterThan(-0.12);
+          if (forward >= 0 || i % 5 !== 0) continue;
+          // The upper pair must be outboard of the actual animated helmet.
+          const inv = matrix.clone().invert(),
+            point = Vector3.Zero();
+          let nearest = Infinity;
+          for (const mesh of helmet.meshes) {
+            const vertices = mesh.getPositionData(true);
+            if (!vertices) continue;
+            const relative = mesh.computeWorldMatrix(true).multiply(inv);
+            for (let j = 0; j < vertices.length; j += 3) {
+              Vector3.TransformCoordinatesFromFloatsToRef(
+                vertices[j],
+                vertices[j + 1],
+                vertices[j + 2],
+                relative,
+                point,
+              );
+              if (point.y >= 0 && point.y <= 1)
+                nearest = Math.min(nearest, Math.hypot(point.x, point.z));
+            }
+          }
+          expect(nearest).toBeGreaterThan(0.71);
+          expect(nearest).toBeLessThan(10);
+        }
+      }
+    }
+    pack.update(free({ forward: 1 }), 1 / 60, { dead: true });
+    expect(active()).toHaveLength(0);
+    pack.update(undefined, 1 / 60);
+    expect(scene.getMeshByName("eva-reverse-ports")?.isEnabled()).toBe(false);
+  } finally {
+    pack.dispose();
+    helmet.dispose();
+    outfit.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
 });

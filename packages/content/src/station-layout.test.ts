@@ -1,3 +1,4 @@
+import { stationWalkGrid } from "./station-space";
 import { expect, it } from "vitest";
 import {
   BAY,
@@ -35,7 +36,9 @@ it("reproduces a layout independently of intervening calls and rejects out-of-ra
 // even when the next segment is a portal rather than another wall.
 function inspectShell(
   {
-    width,
+    coreWidth: width,
+    wing,
+    forecourt,
     depth,
     pieces,
     stairs,
@@ -52,7 +55,7 @@ function inspectShell(
   const edges = new Map<string, string>();
   const mismatches: string[] = [];
   for (const { x, y, part, turn } of rows) {
-    if (!["arc", "window", "wall", "rail"].includes(part)) continue;
+    if (!["arc", "window", "wall", "rail", "door"].includes(part)) continue;
     const [u, v] = axes[turn];
     const arc = part === "arc";
     const end1 = point(x + (arc ? 8 : 4) * u, y + (arc ? 8 : 4) * v);
@@ -87,11 +90,26 @@ function inspectShell(
       mismatches.push("freight gap at " + y);
     if (y < 8 || y > depth - 8) continue;
     boundary(point(0, y));
-    boundary(point(width, y));
+    const onPier = wing.width > 0 && y >= wing.y && y < wing.y + wing.depth;
+    boundary(point(onPier ? width + wing.width : width, y));
+    if (onPier) {
+      const open = layer === "ground" && y === wing.y + wing.depth - 2;
+      if (open === edges.has(point(width, y)))
+        mismatches.push("pier connection at " + y);
+    }
   }
   for (let x = 10; x < width - 8; x += 4) {
-    boundary(point(x, 0));
+    const recessed = x > forecourt.x && x < forecourt.x + forecourt.width;
+    boundary(point(x, recessed ? forecourt.depth : 0));
     boundary(point(x, depth));
+  }
+  for (let x = width + 2; x < width + wing.width; x += 4) {
+    boundary(point(x, wing.y));
+    boundary(point(x, wing.y + wing.depth));
+  }
+  for (let y = 2; y < forecourt.depth; y += 4) {
+    boundary(point(forecourt.x, y));
+    boundary(point(forecourt.x + forecourt.width, y));
   }
   expect(openings.size).toBe(0);
   const corners = rows
@@ -143,7 +161,13 @@ it.each(programs)(
       depths.add(l.depth);
       expect(
         l.pieces.filter((p) => p.part === "floor" && p.layer === "ground"),
-      ).toHaveLength((l.width * l.depth) / 16 - 16);
+      ).toHaveLength(
+        (l.coreWidth * l.depth +
+          l.wing.width * l.wing.depth -
+          l.forecourt.width * l.forecourt.depth) /
+          16 -
+          16,
+      );
       expect(
         l.pieces
           .filter((p) => p.part === "quadrant")
@@ -362,6 +386,19 @@ it.each(programs)(
       expect(
         plan.pieces.filter((p) => p.part === "array" && p.x < 0 && p.y < 20),
       ).toEqual([]);
+      // Each 8 x 4 m solar socket remains beyond the actual pier skin,
+      // including the protruding posts along its southern edge.
+      for (const panel of plan.pieces.filter(
+        (p) => p.part === "array" && p.turn === 0,
+      )) {
+        if (
+          plan.wing.width &&
+          panel.y + BAY > plan.wing.y - 0.2 &&
+          panel.y < plan.wing.y + plan.wing.depth + 0.2
+        )
+          expect(panel.x).toBeGreaterThanOrEqual(plan.width + 0.2);
+        else expect(panel.x).toBeGreaterThanOrEqual(plan.coreWidth + 0.2);
+      }
       const ceiling = plan.pieces.filter((p) => p.part === "soffit");
       expect(ceiling.length).toEqual(8);
       const slab = new Set(
@@ -417,3 +454,65 @@ it("backs every armour socket with two solid walls and follows the four curved w
       }
     }
 });
+
+it.each(programs)(
+  "serves every %s office from its own circulation network through one working threshold",
+  (program) => {
+    const projections = new Set<number>();
+    const courts = new Set<number>();
+    for (const seed of [...seeds, 713]) {
+      const plan = stationLayout(program, seed);
+      const { ground, width, depth } = stationWalkGrid(plan);
+      const at = (x: number, y: number) =>
+        Math.floor(y * 2) * width + Math.floor(x * 2);
+      expect([width, depth]).toEqual([2 * plan.width, 2 * plan.depth]);
+      projections.add(plan.wing.width);
+      courts.add(plan.forecourt.depth);
+      const floodFrom = (x: number, y: number) => {
+        const queue = [at(x, y)];
+        const reached = new Uint8Array(ground.length);
+        for (let i = 0; i < queue.length; i++) {
+          const k = queue[i];
+          if (reached[k] || ground[k] !== 1) continue;
+          reached[k] = 1;
+          if (k % width) queue.push(k - 1);
+          if (k % width < width - 1) queue.push(k + 1);
+          queue.push(k - width, k + width);
+        }
+        return (x: number, y: number) => !!reached[at(x, y)];
+      };
+      const entry = plan.portals.find((p) => p.name === "ARRIVALS")!;
+      const gate = plan.portals.find((p) => p.name === "GATE 01")!;
+      const visitors = floodFrom(entry.x, entry.y + 0.5);
+      const bonded = floodFrom(1, 11.5);
+      expect(visitors(gate.x - 1, gate.y)).toBe(true);
+      expect(plan.rooms).toHaveLength(3);
+      for (const room of plan.rooms) {
+        const { x, y, turn } = room.door;
+        const direction = turn === 2 ? -1 : 1;
+        const inside = y + direction * 1.25;
+        const leaves = plan.pieces.filter(
+          (p) => p.part === "doorLeaf" && p.label === room.id,
+        );
+        expect(leaves.map((p) => p.z)).toEqual([0, 1.325]);
+        expect([visitors(x, inside), bonded(x, inside)]).toEqual(
+          room.id === "dispatch" ? [false, true] : [true, false],
+        );
+        for (let dx = -0.75; dx < 1; dx += 0.5) {
+          for (let dy = -1.25; dy < 1.5; dy += 0.5)
+            if (ground[at(x + dx, y + dy)] !== 1)
+              throw Error("blocked threshold " + room.id + " at seed " + seed);
+        }
+        // Closing just this threshold must isolate the room. Preserve every
+        // other opening so a second way in through a missing wall is caught.
+        const sealed = ground.slice();
+        for (let dx = -1.75; dx < 2; dx += 0.5) ground[at(x + dx, y)] = 0;
+        expect(floodFrom(x, y - direction * 1.25)(x, inside)).toBe(false);
+        ground.set(sealed);
+      }
+    }
+    expect(projections.has(0)).toBe(true);
+    expect(projections.size).toBeGreaterThan(1);
+    expect(courts).toEqual(new Set([4, 8]));
+  },
+);

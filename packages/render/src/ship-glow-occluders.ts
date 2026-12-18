@@ -1,7 +1,9 @@
+import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
+import { glowPalette } from "./ship-glow-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -37,17 +39,37 @@ export interface GlowPlacementRange {
 
 /** Authored batches have several placement identities instead of a single partId.
  * Require complete, ordered triangle coverage before admitting the static surface. */
-function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
+function placementRanges(
+  mesh: AbstractMesh,
+  prior?: readonly GlowPlacementRange[],
+): readonly GlowPlacementRange[] | undefined {
   const sourceMeshId = mesh.uniqueId;
-  if (typeof mesh.metadata?.partId === "string" && mesh.metadata.partId)
+  // Generated ship surfaces have role ranges but no single placement.
+  // Their mesh ID identifies the complete generated batch in this mask.
+  const placementId =
+    mesh.metadata?.partId ??
+    mesh.metadata?.authoredAccessDoor?.id ??
+    (mesh.metadata?.shipSurfaceCharts && mesh.metadata.roleRanges?.length
+      ? mesh.id
+      : undefined);
+  if (typeof placementId === "string" && placementId) {
+    const count = mesh.getTotalIndices() / 3;
+    if (
+      prior?.length === 1 &&
+      prior[0].placementId === placementId &&
+      prior[0].sourceMeshId === sourceMeshId &&
+      prior[0].count === count
+    )
+      return prior;
     return [
       {
         start: 0,
-        count: mesh.getTotalIndices() / 3,
-        placementId: mesh.metadata.partId,
+        count,
+        placementId,
         sourceMeshId,
       },
     ];
+  }
   const authored = mesh.metadata?.authoredStudy;
   if (
     typeof authored?.materialKey !== "string" ||
@@ -57,21 +79,42 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
   )
     return;
   let cursor = 0;
-  const ranges: GlowPlacementRange[] = [];
+  let ranges: GlowPlacementRange[] | undefined;
+  let used = 0;
   for (const range of authored.placementRanges) {
     if (
       !range ||
-      ![range.object, range.piece, range.role, range.material].every(
-        (value) => typeof value === "string" && value.length > 0,
-      ) ||
+      typeof range.object !== "string" ||
+      !range.object ||
+      typeof range.piece !== "string" ||
+      !range.piece ||
+      typeof range.role !== "string" ||
+      !range.role ||
+      typeof range.material !== "string" ||
+      !range.material ||
       !Number.isSafeInteger(range.indexStart) ||
       range.indexStart !== cursor ||
       !Number.isSafeInteger(range.indexCount) ||
-      range.indexCount <= 0 ||
+      range.indexCount < 0 ||
       range.indexCount % 3 !== 0
     )
       return;
-    ranges.push({
+    // A placement fully clipped away by a mitre or hatch recess owns
+    // no triangles. Its cursor must still be exact. Don't send the rest
+    // of a large, otherwise valid hull batch through the lit mesh path.
+    if (!range.indexCount) continue;
+    const old = prior?.[used];
+    if (
+      !ranges &&
+      (!old ||
+        old.start !== cursor / 3 ||
+        old.count !== range.indexCount / 3 ||
+        old.placementId !== range.object ||
+        old.sourceMeshId !== sourceMeshId)
+    )
+      ranges = prior?.slice(0, used) ?? [];
+    used++;
+    ranges?.push({
       start: cursor / 3,
       count: range.indexCount / 3,
       placementId: range.object,
@@ -79,7 +122,10 @@ function placementRanges(mesh: AbstractMesh): GlowPlacementRange[] | undefined {
     });
     cursor += range.indexCount;
   }
-  return cursor === mesh.getTotalIndices() ? ranges : undefined;
+  if (cursor !== mesh.getTotalIndices()) return;
+  return (
+    ranges ?? (prior?.length === used ? prior : (prior?.slice(0, used) ?? []))
+  );
 }
 function placementRangesEqual(
   a: readonly GlowPlacementRange[] | undefined,
@@ -101,18 +147,103 @@ function placementRangesEqual(
   return true;
 }
 
+/** The black mask only reads position. Share corners split for UVs and normals
+ * in the lit mesh. Keep the index stream in triangle order for placement lookup.
+ * Compare the actual float32 coordinates, with no rounding tolerance at seams. */
+function compactMask(data: VertexData) {
+  const positions = Float32Array.from(data.positions!);
+  const bits = new Uint32Array(positions.buffer);
+  const count = positions.length / 3;
+  const slots = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
+  const mask = slots.length - 1;
+  const remap = new Uint32Array(count);
+  let used = 0;
+  for (let i = 0; i < count; i++) {
+    const k = i * 3,
+      x = bits[k],
+      y = bits[k + 1],
+      z = bits[k + 2];
+    const hash =
+      Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    // Mix the exponent and high mantissa bits of grid-aligned coordinates.
+    const mixed = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    let slot = (mixed ^ (mixed >>> 13)) & mask;
+    while (slots[slot]) {
+      const a = (slots[slot] - 1) * 3;
+      if (bits[a] === x && bits[a + 1] === y && bits[a + 2] === z) break;
+      slot = (slot + 1) & mask;
+    }
+    if (!slots[slot]) {
+      const a = used * 3;
+      bits[a] = x;
+      bits[a + 1] = y;
+      bits[a + 2] = z;
+      slots[slot] = ++used;
+    }
+    remap[i] = slots[slot] - 1;
+  }
+  const indices = data.indices!;
+  const packed =
+    used < 65536
+      ? new Uint16Array(indices.length)
+      : new Uint32Array(indices.length);
+  for (let i = 0; i < indices.length; i++) packed[i] = remap[indices[i]];
+  data.indices = packed;
+  data.positions = positions.slice(0, used * 3);
+}
+
+// orbital-parts drives every finish of a mounted joint with the same pivot,
+// displacement and quaternion. Keep each mount independent and fall back to
+// the original surfaces if any finish ever moves independently.
+function sameJointPose(group: readonly Mesh[]) {
+  const first = group[0];
+  for (let i = 1; i < group.length; i++) {
+    const m = group[i];
+    if (
+      m.parent !== first.parent ||
+      !m.position.equals(first.position) ||
+      !m.scaling.equals(first.scaling) ||
+      !m.rotation.equals(first.rotation) ||
+      !m.getPivotMatrix().equals(first.getPivotMatrix()) ||
+      (m.rotationQuaternion !== first.rotationQuaternion &&
+        (!first.rotationQuaternion ||
+          !m.rotationQuaternion?.equals(first.rotationQuaternion)))
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Offscreen-only copies. Original surfaces, materials and picking stay untouched. */
 export function createShipGlowOccluders(
   scene: Scene,
   root: TransformNode,
   layer: GlowLayer,
+  batchMask = false,
+  detail?: { readonly active: boolean; sources: ReadonlySet<AbstractMesh> },
 ) {
+  const caps = scene.getEngine().getCaps();
+  let emitters = new Set<AbstractMesh>();
+  const palettes: ReturnType<typeof glowPalette>[] = [];
   let sources: AbstractMesh[] = [],
     proxies: Mesh[] = [],
     retained: AbstractMesh[] = [];
   let dirty = true,
     disposed = false;
+  // Only the tactical tier can park and restore this whole group.
+  // Ordinary visibility changes still invalidate individual source ranges.
+  const fullHullMasks = new Set<Mesh>();
+  let parked = false;
+  function visibleForBake(m: AbstractMesh) {
+    return (
+      m.isVisible &&
+      (m.isEnabled() ||
+        (parked && detail?.sources.has(m) && m.parent?.isEnabled()))
+    );
+  }
   const retainedSet = new Set<AbstractMesh>();
+  const movingMasks: (() => void)[] = [];
+  const rigidGroups: Mesh[][] = [];
   const geometryCallbacks = new Map<
     import("@babylonjs/core/Meshes/geometry").Geometry,
     {
@@ -124,6 +255,8 @@ export function createShipGlowOccluders(
     AbstractMesh,
     {
       enabled: boolean;
+      joint: unknown;
+      jointParent: unknown;
       eligible: boolean;
       material: unknown;
       geometry: unknown;
@@ -171,20 +304,53 @@ export function createShipGlowOccluders(
     for (let i = 0; i < count; i++) {
       const mesh = candidates[i];
       if (
+        !mesh.metadata?.helmBatch &&
         !batched.has(mesh) &&
         !proxies.includes(mesh as Mesh) &&
         (retainedSet.has(mesh) || layer.hasMesh(mesh))
       )
         renderList.push(mesh);
     }
-    renderList.push(...proxies);
+    // Sources hidden from the camera are absent from its active mesh list.
+    // Preserve their independent mask draws unless a glow proxy owns them.
+    if (detail)
+      for (const source of retained)
+        if (inHelmBatch(source) && !renderList.includes(source))
+          renderList.push(source);
+    for (const proxy of proxies)
+      if (!parked || !fullHullMasks.has(proxy)) renderList.push(proxy);
     return renderList;
   };
   layer.mainTexture.getCustomRenderList = customRenderList;
-  function eligible(mesh: AbstractMesh): mesh is Mesh {
+  // Native pressure doors consist of rigid GLB primitives. Bind their black
+  // masks to the immediate moving parent so cycling never rebakes the hull.
+  function maskParent(mesh: AbstractMesh) {
+    return mesh.metadata?.authoredAccessDoor &&
+      mesh.parent instanceof TransformNode
+      ? mesh.parent
+      : root;
+  }
+  function eligible(
+    mesh: AbstractMesh,
+    placements = placementRanges(mesh),
+  ): mesh is Mesh {
     if (
       !(mesh instanceof Mesh) ||
-      !placementRanges(mesh) ||
+      // Only a single authored placement can share a moving mask.
+      (mesh.metadata?.authoredAccessDoor &&
+        (!batchMask ||
+          mesh.material?.clipPlane ||
+          maskParent(mesh) === root)) ||
+      (mesh.metadata?.orbitalJoint &&
+        (!batchMask ||
+          !placements?.length ||
+          !mesh.metadata.authoredStudy?.placementRanges?.length ||
+          mesh.metadata.authoredStudy.placementRanges.some(
+            (p: { object: string }) => p.object !== placements[0].placementId,
+          ) ||
+          mesh.material?.clipPlane)) ||
+      mesh.material?.name === "rotor" ||
+      !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||
       mesh.skeleton ||
       mesh.morphTargetManager ||
@@ -210,10 +376,18 @@ export function createShipGlowOccluders(
     )
       return false;
     const emission = mat as typeof mat & {
+      emissiveTexture?: unknown;
       emissiveColor?: Color3;
       emissiveIntensity?: number;
     };
-    if (
+    if (emitters.has(mesh)) {
+      if (
+        !mesh.metadata?.authoredStudy ||
+        emission.emissiveTexture ||
+        mesh.subMeshes.length !== 1
+      )
+        return false;
+    } else if (
       (emission.emissiveIntensity ?? 1) !== 0 &&
       emission.emissiveColor &&
       (emission.emissiveColor.r !== 0 ||
@@ -232,20 +406,31 @@ export function createShipGlowOccluders(
     geometryCallbacks.clear();
   }
   function clear() {
+    for (const palette of palettes) palette.dispose();
+    palettes.length = 0;
     for (const proxy of proxies) {
       layer.removeIncludedOnlyMesh(proxy);
+      if (proxy.metadata.glowPalette)
+        (proxy.material as StandardMaterial).emissiveTexture = null;
       proxy.dispose(false, false);
     }
+    fullHullMasks.clear();
     proxies = [];
     batched.clear();
+    rigidGroups.length = 0;
+    movingMasks.length = 0;
   }
   function rememberTransforms() {
     transforms.clear();
     for (const source of sources)
-      if (!source.isDisposed() && eligible(source))
+      if (
+        batched.has(source) &&
+        !source.isDisposed() &&
+        !source.metadata?.orbitalJoint
+      )
         for (
           let node: TransformNode | null = source;
-          node && node !== root;
+          node && node !== maskParent(source);
           node = node.parent as TransformNode | null
         ) {
           if (transforms.has(node)) break;
@@ -275,7 +460,17 @@ export function createShipGlowOccluders(
       changed = changedValue(state.values, index, q?.w) || changed;
     }
     if (reparented) rememberTransforms();
+    for (const group of rigidGroups) if (!sameJointPose(group)) return true;
     return changed;
+  }
+  function sharedJoint(m: Mesh) {
+    return (
+      detail &&
+      batchMask &&
+      m.metadata.orbitalJoint &&
+      m.parent instanceof TransformNode &&
+      sources.length <= caps.maxTextureSize
+    );
   }
   function rebuild() {
     clear();
@@ -289,12 +484,31 @@ export function createShipGlowOccluders(
         retainedSet.add(source);
         continue;
       }
-      if (!source.isEnabled() || !source.isVisible) continue;
+      if (!visibleForBake(source)) continue;
       const mat = source.material!;
+      const joint = source.metadata.orbitalJoint;
       const key = JSON.stringify([
+        sharedJoint(source)
+          ? ["joints", source.parent!.uniqueId]
+          : joint
+            ? [
+                source.parent?.uniqueId,
+                source.metadata.authoredStudy.placementRanges[0].object,
+                joint,
+              ]
+            : maskParent(source).uniqueId,
         source.metadata.role,
         source.metadata.deckId ?? null,
-        source.metadata.authoredStudy?.receiverRegion ?? null,
+        // Mask shading has no local light receivers. Main pass links are unchanged.
+        batchMask
+          ? null
+          : (source.metadata.authoredStudy?.receiverRegion ?? null),
+        // A joint's solid finishes and lamps share one transform. Use
+        // black texels for the solid parts in the same glow mask.
+        joint && sources.length <= caps.maxTextureSize
+          ? null
+          : emitters.has(source),
+        detail?.sources.has(source),
         source.renderingGroupId,
         source.sideOrientation,
         mat.backFaceCulling,
@@ -322,18 +536,47 @@ export function createShipGlowOccluders(
         geometry.onGeometryUpdated = callback;
         geometryCallbacks.set(geometry, { previous, callback });
       }
-    root.computeWorldMatrix(true);
-    const inverse = Matrix.Invert(root.getWorldMatrix());
     for (const [key, group] of groups) {
+      const joint = group[0].metadata.orbitalJoint;
+      const moving = sharedJoint(group[0]);
+      if (joint && !moving) {
+        if (group.length < 2 || !sameJointPose(group)) {
+          for (const source of group) {
+            retained.push(source);
+            retainedSet.add(source);
+            batched.delete(source);
+          }
+          continue;
+        }
+        rigidGroups.push(group);
+      }
+      // Helm masks span multiple independent pivots in their common bank.
+      // Elsewhere a rigid group inherits the pose of its first finish.
+      const parent = moving
+        ? group[0].parent
+        : joint
+          ? group[0]
+          : maskParent(group[0]);
+      const inverse = joint
+        ? undefined
+        : Matrix.Invert(parent!.computeWorldMatrix(true));
       const data = new VertexData();
       data.positions = [];
       data.indices = [];
       const ranges: GlowPlacementRange[] = [];
+      const luminous = group.some((source) => emitters.has(source));
+      const uv: number[] = [];
+      let slot = 0;
       for (const source of group) {
+        if (luminous) {
+          const u = (slot++ + 0.5) / group.length;
+          for (let v = 0; v < source.getTotalVertices(); v++) uv.push(u, 0.5);
+        }
         const part = new VertexData();
         part.positions = Array.from(source.getVerticesData("position")!);
         part.indices = Array.from(source.getIndices()!);
-        part.transform(source.computeWorldMatrix(true).multiply(inverse));
+        if (inverse)
+          part.transform(source.computeWorldMatrix(true).multiply(inverse));
         const offset = data.positions.length / 3;
         const start = data.indices.length / 3;
         for (const range of placementRanges(source)!)
@@ -354,6 +597,7 @@ export function createShipGlowOccluders(
         black.depthFunction = mat.depthFunction;
         materials.set(key, black);
       }
+      black.emissiveColor.set(0, 0, 0);
       const proxy = new Mesh("ship-glow-occluder", scene);
       proxy.metadata = {
         role: "proxy",
@@ -363,13 +607,23 @@ export function createShipGlowOccluders(
         deckId: source.metadata.deckId,
         trianglePlacements: ranges,
       };
+      if (luminous) {
+        const palette = glowPalette(layer, group);
+        palettes.push(palette);
+        proxy.metadata.glowPalette = true;
+        black.emissiveTexture = palette.texture;
+        black.emissiveColor.set(1, 1, 1);
+        data.uvs = uv;
+      } else if (!moving) compactMask(data);
       data.applyToMesh(proxy);
-      proxy.parent = root;
+      proxy.parent = parent;
+      if (moving) movingMasks.push(jointVertices(proxy, group, false));
       proxy.material = black;
       proxy.layerMask = 0;
       proxy.isPickable = false;
       proxy.sideOrientation = source.sideOrientation;
       proxy.renderingGroupId = source.renderingGroupId;
+      if (detail?.sources.has(source)) fullHullMasks.add(proxy);
       proxies.push(proxy);
       layer.addIncludedOnlyMesh(proxy);
     }
@@ -377,21 +631,65 @@ export function createShipGlowOccluders(
     moved();
     dirty = false;
   }
+  // The blurred halo can be reused briefly when ship and camera are stationary
+  // in render space. Keep composing it every frame. Never reuse across a view
+  // change, assembly rebuild, camera movement or rotation of the vessel.
+  const previousRate = layer.mainTexture.refreshRate;
+  const projection = new Matrix(),
+    view = new Matrix(),
+    ship = new Matrix();
+  let lastMask = -Infinity;
+  function refreshMask() {
+    const camera = scene.activeCamera;
+    if (!batchMask || !camera || !layer.isEnabled || !root.isEnabled()) return;
+    const now = performance.now();
+    const world = root.computeWorldMatrix(),
+      v = camera.getViewMatrix(),
+      p = camera.getProjectionMatrix();
+    const texture = layer.mainTexture;
+    if (texture.refreshRate !== 0) texture.refreshRate = 0;
+    if (
+      now - lastMask < 1000 / 30 &&
+      view.equals(v) &&
+      projection.equals(p) &&
+      ship.equals(world)
+    )
+      return;
+    lastMask = now;
+    view.copyFrom(v);
+    projection.copyFrom(p);
+    ship.copyFrom(world);
+    texture.resetRefreshCounter();
+  }
   function update() {
-    if (disposed) return;
+    // The mask is consumed only by this layer. Keep dirty state until it
+    // wakes, including geometry updates that arrive while bloom is off.
+    if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled())) {
+      lastMask = -Infinity;
+      return;
+    }
+    if (parked !== !!detail?.active) {
+      parked = !!detail?.active;
+      lastMask = -Infinity;
+    }
     for (const source of sources) {
-      const enabled =
-        !source.isDisposed() && source.isEnabled() && source.isVisible;
-      const canMerge = enabled && eligible(source);
+      const enabled = !source.isDisposed() && !!visibleForBake(source);
+      const previous = states.get(source);
+      const ranges = enabled
+        ? placementRanges(source, previous?.placements)
+        : undefined;
+      const canMerge = !!ranges && eligible(source, ranges);
       const geometry = source instanceof Mesh ? source.geometry : null;
-      const placements = canMerge ? placementRanges(source) : undefined;
-      const previous = states.get(source),
-        indices = source.isDisposed() ? 0 : source.getTotalIndices();
+      const placements = canMerge ? ranges : undefined;
+      const indices = source.isDisposed() ? 0 : source.getTotalIndices();
       if (
         !previous ||
         previous.eligible !== canMerge ||
         ((canMerge || previous.eligible) &&
-          (previous.material !== source.material ||
+          (previous.joint !== source.metadata?.orbitalJoint ||
+            previous.jointParent !==
+              (source.metadata?.orbitalJoint ? source.parent : null) ||
+            previous.material !== source.material ||
             previous.geometry !== geometry ||
             previous.indices !== indices ||
             previous.role !== source.metadata?.role ||
@@ -412,6 +710,8 @@ export function createShipGlowOccluders(
         states.set(source, {
           enabled,
           eligible: canMerge,
+          joint: source.metadata?.orbitalJoint,
+          jointParent: source.metadata?.orbitalJoint ? source.parent : null,
           material: source.material,
           geometry,
           indices,
@@ -430,18 +730,44 @@ export function createShipGlowOccluders(
       }
     }
     if (moved()) dirty = true;
-    if (dirty) rebuild();
+    if (dirty) {
+      rebuild();
+      lastMask = -Infinity;
+    }
+    for (const move of movingMasks) move();
   }
   const observer = scene.onBeforeRenderObservable.add(update);
+  const beforeCamera = batchMask
+    ? scene.onBeforeCameraRenderObservable.add(refreshMask)
+    : null;
   return {
-    set(meshes: readonly AbstractMesh[]) {
+    set(meshes: readonly AbstractMesh[], lights: readonly AbstractMesh[] = []) {
+      const nextLights = new Set(
+        batchMask && caps.textureFloat && lights.length <= caps.maxTextureSize
+          ? lights
+          : [],
+      );
+      const next = [...new Set([...meshes, ...nextLights])];
+      // A parked deck can become visible again without changing any source.
+      // Keep its buffers and observers while the root is temporarily hidden.
+      if (
+        batchMask &&
+        next.length === sources.length &&
+        next.every(
+          (m, i) => m === sources[i] && nextLights.has(m) === emitters.has(m),
+        )
+      ) {
+        update();
+        return;
+      }
+      emitters = nextLights;
       releaseGeometryCallbacks();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);
-      sources = [...new Set(meshes)];
+      sources = next;
       for (const source of sources) layer.addIncludedOnlyMesh(source as Mesh);
       states.clear();
-      rememberTransforms();
+      transforms.clear();
       dirty = true;
       update();
     },
@@ -456,6 +782,10 @@ export function createShipGlowOccluders(
       if (disposed) return;
       disposed = true;
       scene.onBeforeRenderObservable.remove(observer);
+      if (beforeCamera) {
+        scene.onBeforeCameraRenderObservable.remove(beforeCamera);
+        layer.mainTexture.refreshRate = previousRate;
+      }
       clear();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);

@@ -151,8 +151,8 @@ def _fan(part, x, y, z, r):
         part,
         center,
         [
-            (0.78 * r, -0.032, "trim"),
-            (0.928 * r, -0.032, "metal"),
+            (0.78 * r, -0.054, "trim"),
+            (0.928 * r, -0.054, "metal"),
             (r, 0, "primary"),
             (r, 0.098, "trim"),
             (0.78 * r, 0.098, "dark"),
@@ -160,18 +160,19 @@ def _fan(part, x, y, z, r):
         16,
         upright=True,
     )
-    drum(part, "dark", (x, y - 0.083, z), 0.047, 0.84 * r, 1, 16)
+    drum(part, "dark", (x, y - 0.014, z), 0.025, 0.84 * r, 1, 16)
+    first_slot = len(part.slots)
     for i in range(8):
         a = tau * i / 8
         b = len(part.verts)
         part.panel(
-            "metal" if i % 2 else "trim",
+            "primary" if i % 2 else "metal",
             0.08 * r,
             -0.132 * r,
-            0.726 * r,
+            0.606 * r,
             0.264 * r,
-            y - 0.056,
-            y - 0.025,
+            y + 0.013,
+            y + 0.034,
             0,
         )
         for j in range(b, len(part.verts)):
@@ -179,9 +180,10 @@ def _fan(part, x, y, z, r):
             k = t + u * 0.267
             part.verts[j] = (
                 x + cos(a) * u - sin(a) * k,
-                v + 0.285 * t,
+                v + 0.235 * t,
                 z + sin(a) * u + cos(a) * k,
             )
+    part.joint(first_slot, f"blower{first_slot}")
     drum(part, "secondary", center, 0.135, 0.28 * r, 1, 8)
     drum(part, "emit_a@low", (x, y + 0.071, z), 0.017, 0.162 * r, 1, 8)
     for i in (-1, 1):
@@ -453,7 +455,7 @@ def _life(part, size):
             for i in range(6):
                 _plate(
                     part,
-                    "metal",
+                    f"metal~louver{i + 6 * int(side > 0)}",
                     x,
                     -0.624 + i * 0.082,
                     h - 0.074,
@@ -577,6 +579,7 @@ def _gravity(part, size):
     # Intersecting field loops rotate about a shared axle. Negative space
     # between them is visible from the deck and the catalogue camera.
     for n in range(3 if large else 2):
+        first_slot = len(part.slots)
         r = radius - n * 0.184
         start = len(part.verts)
         _sweep(
@@ -605,6 +608,7 @@ def _gravity(part, size):
                 angle=a - 0.21,
                 span=0.42,
             )
+        part.joint(first_slot, f"gyro{n}")
         a = (1.331, -0.845, 0.25)[n]
         for i in range(start, len(part.verts)):
             x, y, z = part.verts[i]

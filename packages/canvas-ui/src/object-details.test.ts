@@ -76,11 +76,11 @@ it("keeps selection position, clamps resize and closes without reopening stale s
     close = vi.fn(),
     panel = createObjectDetailsUI(f.ui, { action, close });
   panel.draw(state);
-  f.move(-120, 30);
+  f.move(120, 30);
   panel.draw({ ...state, placementId: "couch-2" });
   const moved = f.rect();
-  expect(moved.x).toBe(434);
-  expect(moved.y).toBe(112);
+  expect(moved.x).toBe(128);
+  expect(moved.y).toBe(94);
   f.ui.width = 390;
   f.ui.height = 420;
   panel.draw(state);
@@ -150,7 +150,7 @@ it("keeps movement, retry and cancellation in the same inspector and guards pend
     close = vi.fn();
   const panel = createObjectDetailsUI(f.ui, { action, close });
   panel.draw(state);
-  f.move(-90, 10);
+  f.move(90, 10);
   const placement = {
     pending: false,
     wall: false,
@@ -160,7 +160,7 @@ it("keeps movement, retry and cancellation in the same inspector and guards pend
   };
   panel.draw({ ...state, placement });
   const original = f.rect();
-  expect(original.x).toBe(464);
+  expect(original.x).toBe(98);
   f.buttons.get("object-action-placement-left")!.action();
   expect(action).toHaveBeenLastCalledWith("placement-left");
   panel.draw({ ...state, placement: { ...placement, pending: true } });
@@ -193,4 +193,36 @@ it("keeps movement, retry and cancellation in the same inspector and guards pend
   expect(action).toHaveBeenCalledTimes(2);
   panel.close();
   expect(close).toHaveBeenCalledOnce();
+});
+it("keeps the group assignment independent from authorized barrel control", () => {
+  const f = fixture(),
+    fireMode = vi.fn(),
+    assignGroup = vi.fn();
+  const panel = createObjectDetailsUI(f.ui, {
+    fireMode,
+    assignGroup,
+    action: vi.fn(),
+    close: vi.fn(),
+  });
+  const gun = {
+    ...state,
+    placementId: "prefab:mount:guns",
+    fireGroup: 1,
+    barrelMode: "rotating" as const,
+    actions: [],
+  };
+  panel.draw(gun);
+  expect(f.buttons.get("fire-mode-salvo")?.disabled).toBe(true);
+  f.buttons.get("assign-group-6")!.action();
+  expect(assignGroup).toHaveBeenCalledWith(gun.placementId, 6);
+  panel.draw({ ...gun, canChangeMode: true });
+  const salvo = f.buttons.get("fire-mode-salvo")!;
+  expect(salvo.rect.y + salvo.rect.h).toBeLessThanOrEqual(
+    f.rect().y + f.rect().h,
+  );
+  salvo.action();
+  expect(fireMode).toHaveBeenCalledWith(gun.placementId, "salvo");
+  panel.draw(state);
+  salvo.action();
+  expect(fireMode).toHaveBeenCalledTimes(1);
 });

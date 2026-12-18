@@ -63,6 +63,12 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
     ],
     ownConstructionInstances: [],
     ownShipCargoContainers: [{ ...hold }],
+    ownReachableCargoSlotPolicies: [] as {
+      containerId: string;
+      fixtureKind: string;
+      revision: bigint;
+    }[],
+    ownInventoryState: [{ revision: 11n }],
     ownInventoryItems: [{ ...stack }],
     ownInventoryContainers: [{ ...bag }],
     ownCarriedInventoryRevisions: [
@@ -88,6 +94,7 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
     ],
   };
   const reducers = {
+    exchangeSuitLocker: vi.fn().mockResolvedValue(undefined),
     placeCargoContainer: vi.fn().mockResolvedValue(undefined),
     moveCargoContainer: vi.fn().mockResolvedValue(undefined),
     transferBetweenContainers: vi.fn().mockResolvedValue(undefined),
@@ -804,3 +811,43 @@ it("keeps a rejected fifth case on the top lid with confirmation disabled", () =
   );
   dispose();
 });
+
+it.each(["suit-locker-glass", "suit-locker-open", "suit-mannequin"])(
+  "confirms a complete exchange with both inventory revisions for %s",
+  (fixtureKind) => {
+    const { data, press, reducers, paint } = setup();
+    expect(paint().buttons.has("locker-hold")).toBe(false);
+    data.ownReachableCargoSlotPolicies.push({
+      fixtureKind,
+      containerId: "hold",
+      revision: 3n,
+    });
+    data.ownReachableCargoItems[0].definitionId = "crew-marine-helmet";
+    press("locker-hold");
+    press("submit");
+    expect(reducers.exchangeSuitLocker).toHaveBeenCalledWith({
+      operationId: expect.any(String),
+      expectedCharacterRevision: 11n,
+      expectedSourceRevision: 8n,
+      sourceContainerId: "hold",
+    });
+  },
+);
+it.each(["policy", "inventory", "reach"])(
+  "rejects an outdated suit swap after a change to %s",
+  (kind) => {
+    const { data, press, reducers, paint } = setup();
+    data.ownReachableCargoSlotPolicies.push({
+      fixtureKind: "suit-mannequin",
+      containerId: "hold",
+      revision: 3n,
+    });
+    press("locker-hold");
+    const submit = paint().buttons.get("submit")!;
+    if (kind === "policy") data.ownReachableCargoSlotPolicies.length = 0;
+    if (kind === "inventory") data.ownInventoryState[0].revision++;
+    if (kind === "reach") data.ownReachableCargoContainers.length = 0;
+    submit.run();
+    expect(reducers.exchangeSuitLocker).not.toHaveBeenCalled();
+  },
+);

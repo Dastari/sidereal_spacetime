@@ -1,3 +1,5 @@
+import type { FireActions, FireControl } from "./fire-control";
+import type { ShipRearm } from "./ship-rearm";
 import { drawGauge, drawReadout, drawResourceMeter } from "./glass-controls";
 import {
   drawEvaLockerHint,
@@ -6,12 +8,37 @@ import {
   type EvaReserves,
 } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
-import { drawHudIcon } from "./hud-icons";
+import { drawActionKey, drawActionWell } from "./action-bar";
+import { drawHudIcon, type HudIcon } from "./hud-icons";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
 
+export type HelmAim = "Tracking" | "In arc" | "Out of arc";
+export type ShipWeaponGroup = "guns" | "missiles";
+type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
+  shields?: readonly {
+    sector: number;
+    chargeHp: number;
+    capacityHp: number;
+    powered: boolean;
+  }[];
+  propellant?: { remainingL: number; capacityL: number };
+  grid?: { generationW: number; demandW: number; brownout: boolean };
+  rearm?: ShipRearm;
+  fire?: FireControl;
+  weapons?: {
+    selected: ShipWeaponGroup;
+    guns: WeaponBank;
+    missiles: WeaponBank;
+  };
+  defense?: {
+    enabled: boolean;
+    status: string;
+    lastDamage: number;
+    shotsLeft: number;
+  };
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
   flight: string;
   cruiseAvailable: boolean;
@@ -139,7 +166,77 @@ function drawShipStatus(
   state: ShipHudState,
   mass?: number,
 ) {
-  const { integrity } = state;
+  const { integrity, shields, propellant, grid } = state;
+  if (shields?.length || propellant || grid) {
+    const rows = [shields?.length, propellant, grid].filter(Boolean).length;
+    const rail = { x: r.x, y: r.y, w: r.w, h: Math.floor(r.h / (rows + 1)) };
+    const read = (
+      label: string,
+      value: string,
+      tone: string = palette.text,
+    ) => {
+      drawReadout(ui, rail, label, value, tone);
+      rail.y += rail.h;
+    };
+    read(
+      "Hull",
+      integrity?.maxHp
+        ? Math.round((100 * integrity.hp) / integrity.maxHp) +
+            "% · " +
+            (mass !== undefined
+              ? (mass / 1000).toFixed(1) + " t"
+              : integrity.hp + " HP")
+        : "—",
+      integrity?.damaged ? palette.gold : palette.text,
+    );
+    if (shields?.length) {
+      const weakest = shields.reduce((a, b) =>
+        a.chargeHp / a.capacityHp <= b.chargeHp / b.capacityHp ? a : b,
+      );
+      const fraction = weakest.chargeHp / weakest.capacityHp;
+      const face = [
+        "Bow",
+        "Port bow",
+        "Port",
+        "Port aft",
+        "Stern",
+        "Stbd aft",
+        "Stbd",
+        "Stbd bow",
+      ][weakest.sector];
+      read(
+        "Shields",
+        weakest.powered
+          ? (fraction < 1 ? face + " · " : "") +
+              Math.round(100 * fraction) +
+              "%"
+          : "Offline",
+        !weakest.powered || fraction < 0.3
+          ? palette.red
+          : fraction < 0.6
+            ? palette.gold
+            : palette.blue,
+      );
+    }
+    if (grid)
+      read(
+        "Grid",
+        Math.round(grid.demandW / 1000) +
+          " / " +
+          Math.round(grid.generationW / 1000) +
+          " kW",
+        grid.brownout ? palette.gold : palette.text,
+      );
+    if (propellant)
+      read(
+        "Fuel",
+        propellant.remainingL.toFixed(1) + " / " + propellant.capacityL + " L",
+        propellant.remainingL < propellant.capacityL * 0.15
+          ? palette.gold
+          : palette.text,
+      );
+    return;
+  }
   const known =
     integrity &&
     integrity.maxHp > 0 &&
@@ -176,81 +273,281 @@ function drawShipStatus(
   );
 }
 
-/** Only present installed/implemented operations. Disabled slots disclose absence;
- * no character inventory binding is invoked from this ship action bar. */
+type ShipActions = FireActions & {
+  aim?: HelmAim;
+  selectShipWeapon?: (group: ShipWeaponGroup) => void;
+  defense?: () => void;
+  cruise?: () => void;
+  systems?: () => void;
+  factions?: () => void;
+  navigation: () => void;
+  map?: () => void;
+  autopilot?: () => void;
+  pilotActive?: boolean;
+  navigationOpen?: boolean;
+};
+
+/** Selecting a bank never fires a weapon or grants control. Installed but
+ * inhibited banks can still be inspected, including while in cruise. */
+export function selectShipWeapon(
+  ui: CanvasUI,
+  state: ShipHudState,
+  group: ShipWeaponGroup,
+  select: ShipActions["selectShipWeapon"],
+) {
+  if (state.weapons && state.weapons[group].count > 0 && select)
+    helmAction(ui, () => select(group));
+}
+
+function helmAction(ui: CanvasUI, action: () => void) {
+  if (ui.modal || ui.hits.some((hit) => hit.id === ui.focus && hit.edit))
+    return;
+  // Deliberate keyboard activation hands input back to the helm.
+  ui.keyboard = false;
+  ui.focus = "";
+  action();
+}
+
+type Slot = {
+  id: string;
+  key?: string;
+  label: string;
+  icon: HudIcon;
+  active?: boolean;
+  note?: string;
+  action?: () => void;
+};
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
   state: ShipHudState,
-  actions: {
-    cruise?: () => void;
-    systems?: () => void;
-    navigation: () => void;
-  },
+  actions: ShipActions,
 ) {
-  ui.panel(r, true);
-  ui.text(
-    state.cruiseActive
-      ? `Cruise ${state.cruiseSpeed?.toFixed(1) ?? "—"} m/s · X cancels`
-      : "Ship controls · X cruise · W/S overrides",
-    r.x + 10,
-    r.y + 6,
-    14,
-    palette.blue,
-    r.w - 20,
-  );
-  const gap = 6;
-  const entries = [
+  const { weapons, defense, cruiseActive } = state;
+  const fire = state.fire;
+  const bank = fire
+    ? { ...fire.active, shotsLeft: undefined }
+    : weapons?.[weapons.selected];
+  const tight = r.w < 515;
+  const packed = fire && actions.factions;
+  const pad = tight ? 5 : packed ? 6 : 9,
+    gap = tight ? 2 : packed ? 3 : 5,
+    split = tight ? 6 : 10;
+  const weaponCount = fire ? 7 : 3;
+  const slotsCount = weaponCount + (actions.factions ? 6 : 5);
+  const size = (r.w - 4 * pad - (slotsCount - 2) * gap - split) / slotsCount;
+  const width = weaponCount * size + (weaponCount - 1) * gap + 2 * pad;
+  const weaponsRect = { ...r, w: width };
+  const flightRect = { ...r, x: r.x + width + split, w: r.w - width - split };
+  const bankName = fire
+    ? "Group " + fire.number
+    : weapons?.selected === "guns"
+      ? "Guns"
+      : "Missiles";
+  const aim = bank?.count && !bank.blocked ? actions.aim : undefined;
+  let bankLabel = "Weapons";
+  if (bank) {
+    if (!bank.count) bankLabel = "No " + bankName.toLowerCase();
+    else if (aim) {
+      const count = r.w >= 450 ? " ×" + bank.count : "";
+      bankLabel = r.w < 350 ? aim : bankName + count + " · " + aim;
+    } else {
+      const supply =
+        bank.shotsLeft !== undefined && bank.shotsLeft >= 0
+          ? bank.shotsLeft + " shots"
+          : bank.count + " " + (bank.count === 1 ? "mount" : "mounts");
+      bankLabel = bankName + " · " + (bank.blocked || supply);
+    }
+  }
+  const feedback = defense
+    ? [
+        defense.enabled ? defense.status : undefined,
+        // A defense report describes its last shot, possibly from another bank.
+        !weapons && defense.shotsLeft >= 0 && defense.shotsLeft + " shots",
+        defense.lastDamage > 0 &&
+          defense.lastDamage + (r.w < 350 ? " dmg" : " damage"),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const flightLabel = cruiseActive
+    ? "Cruise " + (state.cruiseSpeed?.toFixed(1) ?? "—") + " m/s · X cancels"
+    : actions.pilotActive
+      ? "Autopilot · P cancels"
+      : feedback ||
+        (bank?.count && !bank.blocked
+          ? tight
+            ? "Aim · LMB / Space fire"
+            : "Cursor aim · LMB / Space fire"
+          : "Flight controls");
+  ui.panel(weaponsRect, true);
+  ui.panel(flightRect, true);
+  const header = (box: Rect, label: string, color: string) =>
+    ui.text(
+      label,
+      box.x + pad + 1,
+      box.y + 6,
+      tight ? 12 : 14,
+      color,
+      box.w - 2 * pad - 2,
+    );
+  const aimColor =
+    aim === "Out of arc"
+      ? palette.red
+      : aim === "In arc"
+        ? palette.green
+        : aim === "Tracking" || bank?.blocked
+          ? palette.gold
+          : palette.blue;
+  header(weaponsRect, bankLabel, aimColor);
+  header(flightRect, flightLabel, palette.blue);
+  const weapon = (group: ShipWeaponGroup): Slot => {
+    const info = weapons?.[group];
+    const guns = group === "guns";
+    return {
+      id: "ship-" + group,
+      key: guns ? "1" : "2",
+      label: guns ? "Guns" : "Missiles",
+      icon: guns ? "guns" : "missile",
+      active: !!info?.count && weapons?.selected === group,
+      note: info?.count
+        ? info.blocked || info.count + " mounted"
+        : "Not installed",
+      action:
+        info?.count && actions.selectShipWeapon
+          ? () => actions.selectShipWeapon?.(group)
+          : undefined,
+    };
+  };
+  const slots: Slot[] = [
+    ...(fire
+      ? fire.groups.map(({ number, guns, missiles }): Slot => ({
+          id: "fire-group-" + number,
+          key: String(number),
+          label:
+            guns && missiles
+              ? "Mixed"
+              : missiles
+                ? "Missiles"
+                : guns
+                  ? "Guns"
+                  : "Empty",
+          icon: missiles && !guns ? "missile" : "guns",
+          active: number === fire.number,
+          note: guns + " guns · " + missiles + " launchers",
+          action:
+            guns + missiles && actions.selectGroup
+              ? () => actions.selectGroup?.(number)
+              : undefined,
+        }))
+      : [weapon("guns"), weapon("missiles")]),
+    {
+      id: "ship-defense",
+      key: "T",
+      label: "Auto",
+      icon: "crosshair",
+      active: defense?.enabled,
+      note: defense?.enabled ? defense.status : "Return fire",
+      action: defense ? actions.defense : undefined,
+    },
     {
       id: "ship-cruise",
-      label: state.cruiseActive
-        ? r.w < 465
-          ? "Cancel"
-          : "Cancel cruise"
-        : "Cruise",
-      action: actions.cruise
-        ? () => {
-            if (
-              ui.modal ||
-              ui.hits.some((hit) => hit.id === ui.focus && hit.edit)
-            )
-              return;
-            // Deliberate engagement returns keyboard control to gameplay;
-            // otherwise the paused interface mode would reject its own button.
-            ui.keyboard = false;
-            ui.focus = "";
-            actions.cruise?.();
-          }
-        : undefined,
-      disabled: !state.cruiseAvailable || !actions.cruise,
-      selected: state.cruiseActive,
+      key: "X",
+      label: "Cruise",
+      icon: "dash",
+      active: cruiseActive,
+      action: state.cruiseAvailable ? actions.cruise : undefined,
+    },
+    {
+      id: "ship-autopilot",
+      key: "P",
+      label: size >= 60 ? "Autopilot" : "Pilot",
+      icon: "ship",
+      active: actions.pilotActive,
+      note: "Autopilot to waypoint",
+      action: actions.autopilot,
+    },
+    {
+      id: "ship-map",
+      key: "M",
+      label: "Map",
+      icon: "grid",
+      action: actions.map,
+    },
+    {
+      id: "ship-navigation",
+      key: "N",
+      label: size >= 76 ? "Navigation" : "Nav",
+      icon: "heading",
+      active: actions.navigationOpen,
+      action: actions.navigation,
     },
     {
       id: "ship-systems",
       label: "Systems",
+      icon: "gear",
       action: actions.systems,
-      disabled: !actions.systems,
     },
-    {
-      id: "ship-navigation",
-      label: r.w < 376 ? "Nav" : "Navigation",
-      action: actions.navigation,
-      disabled: false,
-    },
-    { id: "ship-shields", label: "No shields", disabled: true },
-    { id: "ship-boost", label: "No travel drive", disabled: true },
   ];
-  // Compact screens keep the three real ship commands legible. The two
-  // disabled equipment placeholders only fit on the full action bar.
-  const visible = r.w >= 570 ? entries : entries.slice(0, 3);
-  const width = (r.w - 20 - gap * (visible.length - 1)) / visible.length;
-  visible.forEach((entry, i) =>
-    ui.button(
-      entry.id,
-      entry.label,
-      { x: r.x + 10 + i * (width + gap), y: r.y + 26, w: width, h: 47 },
-      entry.action ?? (() => {}),
-      { disabled: entry.disabled, selected: entry.selected },
-    ),
-  );
+  if (actions.factions)
+    slots.push({
+      id: "ship-factions",
+      key: "F",
+      label: "Factions",
+      icon: "flag",
+      action: actions.factions,
+    });
+  for (const [i, slot] of slots.entries()) {
+    const panel = i < weaponCount ? weaponsRect : flightRect;
+    const box = {
+      x: panel.x + pad + (i < weaponCount ? i : i - weaponCount) * (size + gap),
+      y: r.y + 24,
+      w: size,
+      h: r.h - 30,
+    };
+    const disabled = !slot.action;
+    drawActionWell(ui, box, slot.id, {
+      disabled,
+      occupied: !!slot.active,
+      selected: !!slot.active,
+    });
+    const centered = size < 49;
+    if (slot.key) drawActionKey(ui, box, slot.key, disabled, centered);
+    const caption = !centered;
+    const glyph = Math.min(size - 5, centered ? 24 : 28);
+    const cx = box.x + size / 2;
+    const cy = box.y + (centered ? 35 : 21);
+    const tone = disabled ? "#6280a0" : slot.active ? palette.blue : "#9bceef";
+    drawHudIcon(
+      ui,
+      { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
+      slot.icon,
+      { color: tone, glow: slot.active },
+    );
+    if (caption) {
+      ui.ctx.save();
+      ui.ctx.textAlign = "center";
+      ui.text(
+        slot.label,
+        cx,
+        box.y + 37,
+        size < 65 ? 11 : 12,
+        disabled ? palette.muted : slot.active ? palette.blue : palette.text,
+        size - 4,
+      );
+      ui.ctx.restore();
+    }
+    ui.hits.push({
+      id: slot.id,
+      rect: box,
+      label: [slot.key, slot.label, slot.active ? "active" : "", slot.note]
+        .filter(Boolean)
+        .join(" · "),
+      disabled,
+      action: () => {
+        if (slot.action) helmAction(ui, slot.action);
+      },
+    });
+  }
 }

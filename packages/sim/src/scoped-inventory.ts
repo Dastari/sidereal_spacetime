@@ -10,6 +10,8 @@ import {
 import {
   checkDefinitionCompatibleWithSlot,
   fitDefinitionInSlot,
+  isSuitLockerKind,
+  planSlotPolicyStock,
   validateContainerAgainstSlotPolicy,
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
@@ -123,6 +125,13 @@ export interface ScopedEquipRequest {
   expectedSourceRevision: bigint;
   expectedCharacterRevision: bigint;
 }
+export type SuitLockerRequest = Omit<
+  ScopedEquipRequest,
+  "itemId" | "expectedItemRevision"
+>;
+/** The exchange discriminator is set by the dedicated server reducer. */
+export type ScopedEquipIntent =
+  ScopedEquipRequest | (SuitLockerRequest & { exchangeSuit: true });
 export type ScopedInventoryErrorCode =
   | "invalid-request"
   | "invalid-state"
@@ -182,7 +191,7 @@ export interface ScopedEquipPlan {
   clearCombatAim: boolean;
   characterRoot: InventoryRootScope;
   sourceRoot: InventoryRootScope;
-  /** Resolved slot of the equipped item (empty string on replay). */
+  /** Resolved body slot, "suit" for an outfit exchange, or empty on replay. */
   equippedSlot: string;
 }
 class Reject extends Error {
@@ -706,16 +715,24 @@ export function planScopedInventoryTransfer(
   }
 }
 
-const equipRequestKey = (r: ScopedEquipRequest) =>
-  JSON.stringify([
-    "scoped-inventory-equip-v1",
-    r.operationId,
-    r.itemId,
-    String(r.expectedItemRevision),
-    r.sourceContainerId,
-    String(r.expectedSourceRevision),
-    String(r.expectedCharacterRevision),
-  ]);
+const equipRequestKey = (r: ScopedEquipIntent) =>
+  "exchangeSuit" in r
+    ? JSON.stringify([
+        "scoped-suit-exchange-v1",
+        r.operationId,
+        r.sourceContainerId,
+        String(r.expectedSourceRevision),
+        String(r.expectedCharacterRevision),
+      ])
+    : JSON.stringify([
+        "scoped-inventory-equip-v1",
+        r.operationId,
+        r.itemId,
+        String(r.expectedItemRevision),
+        r.sourceContainerId,
+        String(r.expectedSourceRevision),
+        String(r.expectedCharacterRevision),
+      ]);
 
 /**
  * Pure validated atomic equip/swap plan from a reachable ship/instance cargo container
@@ -725,7 +742,7 @@ const equipRequestKey = (r: ScopedEquipRequest) =>
  */
 export function planScopedCargoEquip(
   state: ScopedInventoryState,
-  request: ScopedEquipRequest,
+  request: ScopedEquipIntent,
   access: InventoryActorAccess,
   definitions: GridDefinitions,
   liquidDensity: Readonly<Record<string, number>>,
@@ -747,10 +764,11 @@ export function planScopedCargoEquip(
     );
     demand(
       validId(request.operationId) &&
-        validId(request.itemId) &&
+        ("exchangeSuit" in request ||
+          (validId(request.itemId) &&
+            validRevision(request.expectedItemRevision))) &&
         validId(request.sourceContainerId) &&
         [
-          request.expectedItemRevision,
           request.expectedSourceRevision,
           request.expectedCharacterRevision,
         ].every(validRevision),
@@ -914,6 +932,24 @@ export function planScopedCargoEquip(
       "revision-conflict",
       "Inventory changed; refresh before retrying",
     );
+    const changedContainers = new Map<string, ScopedContainer>();
+    for (const c of [...sourcePath, ...pocketsPath])
+      changedContainers.set(c.id, c);
+    if ("exchangeSuit" in request) {
+      const exchange = suitLockerLayout(
+        state,
+        source,
+        definitions,
+        liquidDensity,
+      );
+      return finish(
+        exchange.items,
+        exchange.incoming,
+        exchange.outgoing,
+        "suit",
+      );
+    }
+
     const incoming = items.get(request.itemId);
     demand(incoming, "missing-item", "Item unavailable");
     demand(
@@ -1250,114 +1286,132 @@ export function planScopedCargoEquip(
       plannedItems = chosen;
     }
 
-    // Collect post-swap subtrees for root membership updates without pulling transferred contents.
-    const descendPost = (rootItemId: string) => {
-      const itemIds: string[] = [];
-      const containerIds: string[] = [];
-      const walk = (id: string, depth: number) => {
-        demand(
-          depth <= SCOPED_INVENTORY_LIMITS.depth && !itemIds.includes(id),
-          "inventory-invalid",
-          "Container cycle or nesting limit",
-        );
-        itemIds.push(id);
-        for (const child of state.containers.filter(
-          (c) => c.parentItemId === id,
-        )) {
-          demand(
-            child.lifecycle === "active" && !child.scope,
-            "invalid-state",
-            "Moved nested container is inactive or overrides root ownership",
-          );
-          containerIds.push(child.id);
-          for (const member of plannedItems.filter(
-            (i) => i.containerId === child.id,
-          ))
-            walk(member.id, depth + 1);
-        }
-      };
-      walk(rootItemId, 0);
-      return { itemIds, containerIds };
-    };
-
-    const equippedSubtree = descendPost(incoming.id);
-    const displacedToSource =
-      previous && previousContainerId === source.id
-        ? descendPost(previous.id)
-        : { itemIds: [] as string[], containerIds: [] as string[] };
-
-    const itemUpdates: ScopedItem[] = [];
-    for (const next of plannedItems) {
-      const prev = items.get(next.id)!;
-      if (
-        prev.containerId === next.containerId &&
-        prev.equipmentSlot === next.equipmentSlot &&
-        prev.x === next.x &&
-        prev.y === next.y &&
-        prev.rotated === next.rotated
-      )
-        continue;
-      itemUpdates.push({
-        ...prev,
-        containerId: next.containerId,
-        equipmentSlot: next.equipmentSlot,
-        equippedByCharacterId: next.equipmentSlot ? access.actorId : undefined,
-        x: next.x,
-        y: next.y,
-        rotated: next.rotated,
-        revision: prev.revision + 1n,
-      });
-    }
-
-    const changedContainers = new Map<string, ScopedContainer>();
-    for (const c of [...sourcePath, ...pocketsPath])
-      changedContainers.set(c.id, c);
     if (previousContainerId && previousContainerId !== source.id) {
       for (const c of pathToRoot(previousContainerId))
         changedContainers.set(c.id, c);
     }
-    for (const cid of [
-      ...equippedSubtree.containerIds,
-      ...displacedToSource.containerIds,
-    ]) {
-      const c = containers.get(cid);
-      if (c) changedContainers.set(c.id, c);
+    return finish(
+      plannedItems,
+      [incoming],
+      previous && previousContainerId === source.id ? [previous] : [],
+      slot,
+      previous?.equipmentSlot === "hand",
+    );
+
+    function finish(
+      plannedItems: GridItem[],
+      incoming: ScopedItem[],
+      outgoing: ScopedItem[],
+      equippedSlot: string,
+      clearCombatAim = false,
+    ): ScopedEquipPlan {
+      // Collect post-swap subtrees for root membership updates without pulling transferred contents.
+      const descendPost = (roots: ScopedItem[]) => {
+        const itemIds: string[] = [];
+        const containerIds: string[] = [];
+        const walk = (id: string, depth: number) => {
+          demand(
+            depth <= SCOPED_INVENTORY_LIMITS.depth && !itemIds.includes(id),
+            "inventory-invalid",
+            "Container cycle or nesting limit",
+          );
+          itemIds.push(id);
+          for (const child of state.containers.filter(
+            (c) => c.parentItemId === id,
+          )) {
+            demand(
+              child.lifecycle === "active" && !child.scope,
+              "invalid-state",
+              "Moved nested container is inactive or overrides root ownership",
+            );
+            containerIds.push(child.id);
+            for (const member of plannedItems.filter(
+              (i) => i.containerId === child.id,
+            ))
+              walk(member.id, depth + 1);
+          }
+        };
+        for (const item of roots) walk(item.id, 0);
+        return { itemIds, containerIds };
+      };
+
+      const equippedSubtree = descendPost(incoming);
+      const displacedToSource = descendPost(outgoing);
+
+      const itemUpdates: ScopedItem[] = [];
+      for (const next of plannedItems) {
+        const prev = items.get(next.id)!;
+        if (
+          prev.containerId === next.containerId &&
+          prev.equipmentSlot === next.equipmentSlot &&
+          prev.x === next.x &&
+          prev.y === next.y &&
+          prev.rotated === next.rotated
+        )
+          continue;
+        itemUpdates.push({
+          ...prev,
+          containerId: next.containerId,
+          equipmentSlot: next.equipmentSlot,
+          equippedByCharacterId: next.equipmentSlot
+            ? access.actorId
+            : undefined,
+          x: next.x,
+          y: next.y,
+          rotated: next.rotated,
+          revision: prev.revision + 1n,
+        });
+      }
+
+      for (const cid of [
+        ...equippedSubtree.containerIds,
+        ...displacedToSource.containerIds,
+      ]) {
+        const c = containers.get(cid);
+        if (c) changedContainers.set(c.id, c);
+      }
+      const containerUpdates = [...changedContainers.values()].map((c) => ({
+        ...c,
+        revision: c.revision + 1n,
+      }));
+      const characterUpdate: ScopedCharacterInventory = {
+        ...state.character,
+        revision: state.character.revision + 1n,
+      };
+      // One receipt covers the whole set. Use the first moving UUID as its
+      // representative, reversing direction for a deposit into an empty display.
+      const first = incoming[0] ?? outgoing[0];
+      const receipt: TransferReceipt = {
+        actorId: access.actorId,
+        operationId: request.operationId,
+        request: key,
+        itemId: first.id,
+        sourceContainerId: incoming.length
+          ? source.id
+          : state.character.pocketsId,
+        destinationContainerId: incoming.length
+          ? state.character.pocketsId
+          : source.id,
+        resultingItemRevision: first.revision + 1n,
+      };
+      return {
+        ok: true,
+        replay: false,
+        receipt,
+        itemUpdates,
+        containerUpdates,
+        characterUpdate,
+        equippedItemIds: equippedSubtree.itemIds,
+        equippedContainerIds: equippedSubtree.containerIds,
+        displacedToSourceItemIds: displacedToSource.itemIds,
+        displacedToSourceContainerIds: displacedToSource.containerIds,
+        clearHotbarItemIds: displacedToSource.itemIds,
+        clearCombatAim,
+        characterRoot,
+        sourceRoot,
+        equippedSlot,
+      };
     }
-    const containerUpdates = [...changedContainers.values()].map((c) => ({
-      ...c,
-      revision: c.revision + 1n,
-    }));
-    const characterUpdate: ScopedCharacterInventory = {
-      ...state.character,
-      revision: state.character.revision + 1n,
-    };
-    const nextIncoming = itemUpdates.find((i) => i.id === incoming.id)!;
-    const receipt: TransferReceipt = {
-      actorId: access.actorId,
-      operationId: request.operationId,
-      request: key,
-      itemId: incoming.id,
-      sourceContainerId: source.id,
-      destinationContainerId: state.character.pocketsId,
-      resultingItemRevision: nextIncoming.revision,
-    };
-    return {
-      ok: true,
-      replay: false,
-      receipt,
-      itemUpdates,
-      containerUpdates,
-      characterUpdate,
-      equippedItemIds: equippedSubtree.itemIds,
-      equippedContainerIds: equippedSubtree.containerIds,
-      displacedToSourceItemIds: displacedToSource.itemIds,
-      displacedToSourceContainerIds: displacedToSource.containerIds,
-      clearHotbarItemIds: displacedToSource.itemIds,
-      clearCombatAim: previous?.equipmentSlot === "hand",
-      characterRoot,
-      sourceRoot,
-      equippedSlot: slot,
-    };
   } catch (error) {
     if (error instanceof Reject)
       return { ok: false, error: { code: error.code, message: error.message } };
@@ -1369,4 +1423,121 @@ export function planScopedCargoEquip(
       },
     };
   }
+}
+
+/** Exchange every body slot, including vacancies. Backpacks travel with their
+ * full subtrees. Nothing is first staged in pockets or spilled to the deck. */
+function suitLockerLayout(
+  state: ScopedInventoryState,
+  source: ScopedContainer,
+  definitions: GridDefinitions,
+  liquidDensity: Readonly<Record<string, number>>,
+) {
+  const policy = source.slotPolicy;
+  demand(
+    !source.parentItemId && policy && isSuitLockerKind(policy.fixtureKind),
+    "slot-incompatible",
+    "Select a suit locker or mannequin",
+  );
+  const resolve = definitionResolver(definitions);
+  const incoming = state.items.filter((i) => i.containerId === source.id);
+  const outgoing = state.items.filter(
+    (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
+  );
+  const parents = new Set(state.containers.map((c) => c.parentItemId));
+  demand(
+    incoming.length || outgoing.length,
+    "missing-item",
+    "No suit pieces to exchange",
+  );
+  demand(
+    incoming.every((i) => !i.equipmentSlot && !i.equippedByCharacterId) &&
+      outgoing.every(
+        (i) =>
+          !i.containerId &&
+          i.equippedByCharacterId === state.character.characterId,
+      ),
+    "wrong-owner",
+    "Equipped gear belongs to another character",
+  );
+  const checkDisplay = (items: GridItem[]) => {
+    const check = validateContainerAgainstSlotPolicy(
+      source,
+      policy,
+      items,
+      resolve,
+      parents,
+    );
+    if (!check.ok)
+      throw new Reject(
+        check.code === "slot-policy-invalid" ? "invalid-state" : check.code,
+        check.message,
+      );
+  };
+  checkDisplay(incoming);
+  for (const i of [...incoming, ...outgoing]) {
+    const def = resolve(i);
+    const storage = state.containers.filter((c) => c.parentItemId === i.id);
+    demand(
+      def?.equipSlot &&
+        def.equipSlot !== "hand" &&
+        !def.reservoir &&
+        (!i.equipmentSlot || i.equipmentSlot === def.equipSlot) &&
+        (def.equipSlot === "back"
+          ? !!def.storage && storage.length === 1 && storage[0].kind === "grid"
+          : !def.storage && !storage.length),
+      "slot-incompatible",
+      "Invalid wearable or backpack storage",
+    );
+  }
+  const stock = planSlotPolicyStock(
+    source,
+    policy,
+    [],
+    outgoing.map((i) => resolve(i)!),
+    resolve,
+  );
+  if (!stock.ok)
+    throw new Reject(
+      stock.code === "slot-policy-invalid" ? "invalid-state" : stock.code,
+      stock.message,
+    );
+  const stored = outgoing.map((item, index) => {
+    const { x, y, rotated } = stock.placements[index];
+    return {
+      ...item,
+      containerId: source.id,
+      equipmentSlot: "",
+      x,
+      y,
+      rotated,
+    };
+  });
+  checkDisplay(stored);
+  const moves = new Map<string, GridItem>(stored.map((i) => [i.id, i]));
+  for (const item of incoming)
+    moves.set(item.id, {
+      ...item,
+      containerId: "",
+      equipmentSlot: resolve(item)!.equipSlot!,
+      x: 0,
+      y: 0,
+      rotated: false,
+    });
+  const items = state.items.map((i) => moves.get(i.id) ?? i);
+  try {
+    validateInventory(
+      { items, containers: state.containers },
+      definitions,
+      liquidDensity,
+      state.character.pocketsId,
+      state.character.carryLimitKg,
+    );
+  } catch (error) {
+    throw new Reject(
+      "inventory-invalid",
+      error instanceof Error ? error.message : "Invalid suit exchange",
+    );
+  }
+  return { items, incoming, outgoing };
 }

@@ -1,3 +1,4 @@
+import { configureShipBatches } from "./ship-palette";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -214,6 +215,59 @@ describe("authored access door pack", () => {
     doors.dispose();
     expect(meshes.every((m) => m.isDisposed())).toBe(true);
     env.dispose();
+  });
+  it("batches opaque door paint once while keeping full geometry and moving seals", async () => {
+    const reference = scene(),
+      runtime = scene();
+    try {
+      configureShipBatches(runtime.scene);
+      const make = (env: typeof runtime, instanceMeshes = false) =>
+        loadAuthoredAccessDoors(
+          env.scene,
+          env.root,
+          [{ ...place, id: "eva", variant: "personnel" }],
+          { fetchBytes: read, instanceMeshes },
+        );
+      const original = await make(reference),
+        own = await make(runtime),
+        remote = await make(runtime, true);
+      for (const part of ["frame", "leaf"]) {
+        const meshes = (door: typeof original) =>
+          door
+            .meshes()
+            .filter(
+              (m) =>
+                m.getTotalIndices() &&
+                m.metadata.authoredAccessDoor.part === part,
+            );
+        const count = (door: typeof original) =>
+          meshes(door).reduce((n, m) => n + m.getTotalIndices(), 0);
+        for (const door of [own, remote]) {
+          expect(count(door)).toBe(count(original));
+          expect(
+            meshes(door).reduce((n, m) => n + m.subMeshes[0].indexCount, 0),
+          ).toBe(count(original));
+          expect(meshes(door).length).toBeLessThan(meshes(original).length);
+          expect(
+            meshes(door)
+              .find((m) => m.material?.name === "access.paint")
+              ?.isVerticesDataPresent("color"),
+          ).toBe(true);
+          expect(
+            meshes(door).some((m) => m.material?.name === "access.navy"),
+          ).toBe(true);
+        }
+      }
+      own.update(new Map([["eva", { open: true }]]), 1);
+      expect(own.states()[0].open).toBe(1);
+      expect(remote.states()[0].open).toBe(0);
+      own.dispose();
+      remote.dispose();
+      original.dispose();
+    } finally {
+      reference.dispose();
+      runtime.dispose();
+    }
   });
   it("animates one personnel seal independently of split cargo leaves", async () => {
     const env = scene();
