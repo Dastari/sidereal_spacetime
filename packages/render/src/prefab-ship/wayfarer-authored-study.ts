@@ -695,8 +695,23 @@ export async function loadAuthoredStudy(
             row.object.startsWith("propulsion:") &&
             piece.id.startsWith("drive.") &&
             original.name.startsWith("emit_");
+          // The orbital pigment and ORM maps set the finish for these
+          // coated paints. Colour is per vertex. Keep each moving joint,
+          // mount, receiver region and uncoated surface independent.
+          const mapped =
+            familyKey &&
+            options.paintKit?.has(piece.id) &&
+            data.uvs &&
+            /^(primary|secondary|trim|accent)(~(yaw|scan|recoil))?$/.test(
+              original.name,
+            ) &&
+            family.startsWith("plastic-");
           const surfaceKey = familyKey
-            ? canonical([familyKey, family, row.role])
+            ? canonical([
+                familyKey,
+                mapped ? "orbital-paint" : family,
+                row.role,
+              ])
             : key;
           const compatibleKey = drive
             ? canonical([key, row.object])
@@ -740,7 +755,7 @@ export async function loadAuthoredStudy(
               drive || familyKey ? pooled.clone(pooled.name) : pooled;
             if (familyKey) {
               material.albedoColor.set(1, 1, 1);
-              materials.set(compatibleKey, material);
+              materials.set(batchKey, material);
             }
             if (drive) {
               materials.set(compatibleKey, material);
@@ -787,7 +802,7 @@ export async function loadAuthoredStudy(
           }
           if (joint) {
             group.joint = joint;
-            group.frame = transform;
+            group.frame ??= transform;
           }
           const start = group.geometry.indices.length;
           group.paintSpans?.push({

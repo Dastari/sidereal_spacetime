@@ -17,9 +17,10 @@ export interface PaintSpan {
 /** Accept only known opaque paint, with identical surface response. Coated
  * pieces receive the same orbital finish after assembly. Keep their UVs. */
 export function paintFamily(material: PBRMaterial, coated: boolean) {
+  const slot = material.name.replace(/~(yaw|scan|recoil)$/, "");
   if (
     !/^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
-      material.name,
+      slot,
     ) ||
     material.alpha !== 1 ||
     material.needAlphaBlending() ||
@@ -37,7 +38,7 @@ export function paintFamily(material: PBRMaterial, coated: boolean) {
     material.subSurface.isRefractionEnabled
   )
     return;
-  const finish = coated && material.name !== "dark";
+  const finish = coated && slot !== "dark";
   return JSON.stringify([
     "paint",
     coated,

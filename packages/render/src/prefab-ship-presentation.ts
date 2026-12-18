@@ -1,3 +1,4 @@
+import { batchDriveLights } from "./prefab-ship/formation-lights";
 import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
@@ -274,7 +275,11 @@ export async function loadPrefabShipPresentation(
     const adapt = () => {
       const meshes = view.root
         .getChildMeshes()
-        .filter((mesh) => !glowBatches.proxies.includes(mesh as Mesh));
+        .filter(
+          (mesh) =>
+            !mesh.metadata?.drivePalette &&
+            !glowBatches.proxies.includes(mesh as Mesh),
+        );
       rig.include(meshes);
       for (const mesh of meshes) {
         const m = mesh.material;
@@ -290,12 +295,21 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
       occluders.set(opaque);
-      glowBatches.set(opaque, [...emissive]);
+      // Match the black-mask owner. Transparent non-emitters (decals,
+      // lenses) must not re-enter as retained draws on the second list.
+      glowBatches.set(
+        opaque.filter((m) => m.material && !m.material.needAlphaBlending()),
+        [...emissive],
+      );
       // A previously hidden cohort can have been owned by the black-mask set.
       // Re-admit its emitters after those owners release their old memberships.
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
+    if (!local && !visualVariant) {
+      const release = batchDriveLights(view.root);
+      if (release) cleanups.push(release);
+    }
     // Draw-cost evidence: one line per presentation after its first rendered frame.
     const logMetrics = () => {
       const observer = scene.onAfterRenderObservable.addOnce(() => {

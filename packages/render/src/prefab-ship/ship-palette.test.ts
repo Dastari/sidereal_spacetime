@@ -26,6 +26,13 @@ it("retains separate finishes, placement identities and repaints disjoint vertic
     expect(paintFamily(a, true)).not.toEqual(paintFamily(b, false));
     b.roughness = 0.2;
     expect(paintFamily(a, false)).not.toEqual(paintFamily(b, false));
+    b.name = "accent~yaw";
+    expect(paintFamily(a, true)).toEqual(paintFamily(b, true));
+    b.name = "dark~recoil";
+    expect(paintFamily(a, true)).not.toEqual(paintFamily(b, true));
+    b.name = "trim~unknown";
+    expect(paintFamily(b, true)).toBeUndefined();
+    b.name = "secondary";
     b.alpha = 0.5;
     expect(paintFamily(b, false)).toBeUndefined();
     b.alpha = 1;

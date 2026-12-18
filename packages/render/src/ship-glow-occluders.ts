@@ -327,7 +327,11 @@ export function createShipGlowOccluders(
           maskParent(mesh) === root)) ||
       (mesh.metadata?.orbitalJoint &&
         (!batchMask ||
-          mesh.metadata?.authoredStudy?.placementRanges?.length !== 1 ||
+          !placements?.length ||
+          !mesh.metadata.authoredStudy?.placementRanges?.length ||
+          mesh.metadata.authoredStudy.placementRanges.some(
+            (p: { object: string }) => p.object !== placements[0].placementId,
+          ) ||
           mesh.material?.clipPlane)) ||
       mesh.material?.name === "rotor" ||
       !placements?.length ||
@@ -471,7 +475,11 @@ export function createShipGlowOccluders(
         batchMask
           ? null
           : (source.metadata.authoredStudy?.receiverRegion ?? null),
-        emitters.has(source),
+        // A joint's solid finishes and lamps share one transform. Use
+        // black texels for the solid parts in the same glow mask.
+        joint && sources.length <= caps.maxTextureSize
+          ? null
+          : emitters.has(source),
         detail?.sources.has(source),
         source.renderingGroupId,
         source.sideOrientation,
@@ -523,7 +531,7 @@ export function createShipGlowOccluders(
       data.positions = [];
       data.indices = [];
       const ranges: GlowPlacementRange[] = [];
-      const luminous = emitters.has(group[0]);
+      const luminous = group.some((source) => emitters.has(source));
       const uv: number[] = [];
       let slot = 0;
       for (const source of group) {
@@ -556,6 +564,7 @@ export function createShipGlowOccluders(
         black.depthFunction = mat.depthFunction;
         materials.set(key, black);
       }
+      black.emissiveColor.set(0, 0, 0);
       const proxy = new Mesh("ship-glow-occluder", scene);
       proxy.metadata = {
         role: "proxy",
