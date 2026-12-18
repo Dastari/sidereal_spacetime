@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { createPractice, practiceItems, racks } from "./arena-practice";
-import { cover, dummies, EDGE, spawn } from "./crew-arena";
+import { cover, dummies, EDGE, spawn, stepArena } from "./crew-arena";
 
 const start = spawn("Range");
 const north = { x: 0, y: 1 };
@@ -112,4 +112,66 @@ it("keeps batteries separate from rounds, limits crate stock and isolates sessio
   expect(session.take(id, 1)).toBe(false);
   expect(session.status(id, 62600)?.reserve).toBe(count);
   expect(createPractice([], []).crates[1]).toBe(count);
+});
+
+it("shares live positions across walking and hits without moving other sessions", () => {
+  const session = createPractice(dummies, cover);
+  const other = createPractice(dummies, cover);
+  for (let n = 0; n < 60; n++) session.advanceTargets(1 / 60, 1, start);
+  const { x, y } = session.targets[1];
+  expect(x).toBeLessThan(-0.9);
+  expect(other.targets[1].x).toBe(0);
+  expect(dummy.x).toBe(0);
+  expect(session.fire("rifle", 0, start, north)[0].target).toBeUndefined();
+  expect(
+    session.fire("rifle", 500, start, { x, y: y - start.y })[0].target,
+  ).toBe(1);
+  function approach(fromX: number) {
+    let p = { x: fromX, y: start.y };
+    for (let n = 0; n < 20; n++)
+      p = stepArena(p, 0, 1, true, false, 0.1, session.obstacles);
+    return p;
+  }
+  expect(approach(x).y).toBeLessThan(y - dummy.depth / 2);
+  expect(approach(0).y).toBeGreaterThan(y);
+  session.resetTargets();
+  expect(session.targets[1].x).toBe(0);
+  expect(session.hp[1]).toBe(100);
+  expect(session.clearTargets(dummy).y).toBeLessThan(y - dummy.depth / 2 - 0.3);
+  expect(session.clearTargets(start)).toEqual(start);
+  expect(approach(0).y).toBeLessThan(y);
+});
+
+it("scales target movement with elapsed time, pauses in place and respects each lane", () => {
+  const fast = createPractice(dummies, cover),
+    normal = createPractice(dummies, cover);
+  for (let n = 0; n < 120; n++) {
+    fast.advanceTargets(1 / 24, 2, start);
+    for (let f = 0; f < 5; f++) normal.advanceTargets(1 / 60, 1, start);
+    fast.targets.forEach(({ x }, i) => {
+      expect(x).toBeCloseTo(normal.targets[i].x, 8);
+      expect(Math.abs(x - dummies[i].x)).toBeLessThanOrEqual(1);
+    });
+  }
+  const paused = fast.targets.map(({ x }) => x);
+  fast.advanceTargets(0.1, 0, start);
+  expect(fast.targets.map(({ x }) => x)).toEqual(paused);
+  fast.advanceTargets(0.1, 1, start);
+  expect(fast.targets.map(({ x }) => x)).not.toEqual(paused);
+});
+
+it("stops a moving base before it overlaps crew and freezes lowered targets", () => {
+  const session = createPractice(dummies, cover);
+  const crew = { x: -0.8, y: dummy.y };
+  for (let n = 0; n < 20; n++) {
+    session.advanceTargets(0.1, 2, crew);
+    expect(session.targets[1].x - crew.x).toBeGreaterThanOrEqual(
+      dummy.width / 2 + 0.3,
+    );
+  }
+  for (let n = 0; n < 5; n++) session.fire("rifle", n * 500, start, north);
+  expect(session.hp[1]).toBe(0);
+  const { x } = session.targets[1];
+  session.advanceTargets(0.1, 2, start);
+  expect(session.targets[1].x).toBe(x);
 });

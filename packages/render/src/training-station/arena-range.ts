@@ -1,13 +1,17 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreateLines } from "@babylonjs/core/Meshes/Builders/linesBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { crewItem } from "@sidereal/content/crew-items";
+import { createVoxelFxPlayer } from "../equipment/voxel-item-fx";
+import { createLocalLightBudget } from "../local-light-budget";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
-import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
-import { createArenaCrew } from "@sidereal/render/crew-arena";
-import { createCrewDisplay } from "@sidereal/render/crew-displays";
+import { CHARACTER_MAX_HEALTH } from "@sidereal/sim/combat-damage";
+import { arenaOutfit, arenaOutfits } from "./arena-outfits";
+import type { CharacterPreviewAppearance } from "../character-preview";
+import { createArenaCrew } from "../crew-arena";
+import { createCrewDisplay } from "../crew-displays";
 import {
   fitPracticeOutfit,
   cover,
@@ -28,17 +32,8 @@ export type Reading = {
   count: number;
   notice: string;
   outfit: string;
+  worn: string;
 };
-const practiceSuit = (
-  outfit: "marine" | "engineer" | "medic",
-): CharacterPreviewAppearance => ({
-  outfit,
-  equippedComponents:
-    outfit === "medic"
-      ? { uniform: "wardrobe-uniform-medical" }
-      : CHARACTER_COMPONENT_SETS[outfit],
-  civilianBase: true,
-});
 export function storeItems(store: (typeof stores)[number]) {
   if (!("index" in store)) return [];
   const list = racks[store.index];
@@ -52,14 +47,10 @@ export function createRange(
   report: (reading: Reading) => void,
 ) {
   let state = createPractice(dummies, cover);
-  const suits = [
-    practiceSuit("marine"),
-    practiceSuit("engineer"),
-    practiceSuit("medic"),
-  ];
-  let worn: CharacterPreviewAppearance = initial;
+  const suits = ["marine", "engineer", "uniform-medical"];
+  let worn = "original";
   function layer(next: CharacterPreviewAppearance) {
-    return fitPracticeOutfit(next, worn);
+    return fitPracticeOutfit(next, arenaOutfit(worn, initial));
   }
   const mannequins: Actor[] = [];
   const props: NonNullable<Awaited<ReturnType<typeof createCrewDisplay>>>[] =
@@ -72,7 +63,7 @@ export function createRange(
     actor.setAppearance({
       ...fitPracticeOutfit(
         { skin: "#617382", hairStyle: "none" },
-        suits[index],
+        arenaOutfit(suits[index], initial),
       ),
       equipmentItem: undefined,
     });
@@ -101,7 +92,7 @@ export function createRange(
     );
     mesh.position.set(x, 2.05, -y);
     mesh.material = mat;
-    return { mesh, mat };
+    return { mesh, mat, hp: CHARACTER_MAX_HEALTH };
   });
   const ready = Promise.allSettled([
     ...[...dummies, ...stores].map(async (s, i) => {
@@ -121,7 +112,11 @@ export function createRange(
       if (prop) props[i] = prop;
     }),
     ...suits.map(async (suit, index) => {
-      mannequins[index] = await createArenaCrew(scene, suit);
+      mannequins[index] = await createArenaCrew(
+        scene,
+        arenaOutfit(suit, initial),
+        { mannequin: true },
+      );
       if (!closed) place(index);
     }),
   ]).then((results) => results.every((r) => r.status === "fulfilled"));
@@ -135,18 +130,48 @@ export function createRange(
   }
   let lastPoll = -Infinity,
     lastNear = -1;
-  const lines = new Map<ReturnType<typeof CreateLines>, number>();
+  const effectsRoot = new TransformNode("practice effects", scene);
+  const effects = createVoxelFxPlayer(scene, effectsRoot, {
+    maxLive: 48,
+    maxIdle: 24,
+  });
+  const lights = createLocalLightBudget();
   return {
     ready,
     layer,
+    wear(
+      actor: Actor | undefined,
+      look: CharacterPreviewAppearance,
+      id: string,
+    ) {
+      if (!arenaOutfits.some((o) => o.id === id)) return;
+      worn = id;
+      actor?.setAppearance(layer(look));
+    },
+    advance(p: Point, dt: number, rate: number) {
+      state.advanceTargets(dt, rate, p);
+      return state.obstacles;
+    },
     update(p: Point, id: string, time: number) {
+      // Geometry follows every simulation step, independently of the slower
+      // HUD readout and even if a display finishes loading while paused.
+      state.targets.forEach(({ x, y }, i) => {
+        const bar = bars[i];
+        bar.mesh.position.set(x, 2.05, -y);
+        props[i]?.root.position.set(x, state.hp[i] ? 0 : -1.65, -y);
+        if (bar.hp !== state.hp[i]) {
+          bar.hp = state.hp[i];
+          bar.mesh.scaling.x = Math.max(0.04, bar.hp / CHARACTER_MAX_HEALTH);
+          bar.mat.emissiveColor = Color3.FromHexString(
+            bar.hp > CHARACTER_MAX_HEALTH / 2 ? "#74e5bd" : "#ff8758",
+          );
+        }
+      });
       near = nearestStore(p.x, p.y);
       const store = stores[near];
-      for (const [l, expiry] of lines)
-        if (time > expiry) {
-          l.dispose();
-          lines.delete(l);
-        }
+      lights.update(effects.getLocalLightSources(scene.lightsEnabled), {
+        focus: { x: p.x, y: 1.08, z: -p.y },
+      });
       if (time - lastPoll < 50 && near === lastNear) return;
       lastPoll = time;
       lastNear = near;
@@ -156,24 +181,13 @@ export function createRange(
         supply: state.status(id, time),
         count: store?.model === "supply-crate" ? state.crates[store.index] : 0,
         notice: time < until ? notice : "",
-        outfit: suits[near]?.outfit ?? "Custom",
+        outfit: arenaOutfits.find((o) => o.id === suits[near])?.label ?? "",
+        worn,
       };
       const stamp = JSON.stringify(reading);
       if (stamp === last) return;
       last = stamp;
       report(reading);
-      bars.forEach(({ mesh, mat }, i) => {
-        const health = state.hp[i] / 100;
-        mesh.scaling.x = Math.max(0.04, health);
-        mat.emissiveColor = Color3.FromHexString(
-          health > 0.5 ? "#74e5bd" : "#ff8758",
-        );
-        props[i]?.root.position.set(
-          dummies[i].x,
-          health ? 0 : -1.65,
-          -dummies[i].y,
-        );
-      });
     },
     use(
       actor: Actor | undefined,
@@ -193,7 +207,7 @@ export function createRange(
         suits[i] = old;
         actor.setAppearance(layer(look));
         place(i);
-        announce("Wearing " + (worn.outfit ?? "custom outfit"));
+        announce("Wearing " + arenaOutfits.find((o) => o.id === worn)!.label);
       } else if (store.model === "supply-crate" && mode === "supply") {
         announce(
           state.take(id, store.index)
@@ -235,17 +249,17 @@ export function createRange(
         return;
       }
       const origin = actor.fire() ?? new Vector3(p.x, height + 1.08, -p.y);
-      for (const hit of result) {
-        const line = CreateLines(
-          "practice trace",
-          { points: [origin, new Vector3(hit.x, 1.08, -hit.y)] },
-          scene,
-        );
-        line.color = Color3.FromHexString(
-          supply.supply === "ammo" ? "#ffc970" : "#56efff",
-        );
-        lines.set(line, time + 105);
-      }
+      effects.shot(
+        crewItem(practiceItems.get(id)!.crewItemId!),
+        {
+          position: origin,
+          direction: new Vector3(dir.x, 0, -dir.y).normalize(),
+        },
+        result.map(({ x, y, struck }) => ({
+          end: new Vector3(x, 1.08, -y),
+          struck,
+        })),
+      );
       const hit = result.find((r) => r.target !== undefined);
       if (hit?.target !== undefined)
         announce(
@@ -257,13 +271,17 @@ export function createRange(
         );
       else announce("Miss");
     },
-    reset(full: boolean) {
+    reset(full: boolean, p: Point) {
       if (full) state = createPractice(dummies, cover);
       else state.resetTargets();
       announce(full ? "Range restocked" : "Targets reset");
+      return state.clearTargets(p);
     },
     dispose() {
       closed = true;
+      lights.dispose();
+      effects.dispose();
+      effectsRoot.dispose();
       for (const actor of mannequins) actor?.dispose();
       for (const prop of props) prop?.dispose();
     },

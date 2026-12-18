@@ -1,4 +1,5 @@
-import { ArrowLeft, Orbit } from "lucide-react";
+import { AtlasBar } from "./AtlasShell";
+
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ReviewedPlanetStudio } from "../planet-studio/ReviewedPlanetStudio";
@@ -17,18 +18,12 @@ export default function AtlasWorlds({ close }: { close: () => void }) {
     <dialog
       ref={dialog}
       className="atlas-worlds"
-      aria-labelledby="atlas-worlds-title"
+      aria-label="Planets, moons and stars"
       onCancel={close}
     >
-      <header>
-        <button type="button" onClick={close}>
-          <ArrowLeft aria-hidden size={18} /> Atlas
-        </button>
-        <h1 id="atlas-worlds-title">
-          <Orbit aria-hidden size={23} /> Planets, moons and stars
-        </h1>
+      <AtlasBar>
         <span>Drag to orbit · Scroll to zoom</span>
-      </header>
+      </AtlasBar>
       <ReviewedPlanetStudio />
     </dialog>,
     document.body,

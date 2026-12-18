@@ -1,3 +1,4 @@
+import { startStudioPrefilter } from "./studio-prefilter";
 /**
  * Molded miniature plastic (studless construction-brick) finish: ONE shared material and lighting
  * language for prefab ships (kit, components, interior objects), the voxel crew (body, heads,
@@ -390,6 +391,7 @@ function base64(bytes: Uint8Array) {
 export function moldedStudioEnvironment(scene: Scene) {
   const r = sceneResources(scene);
   if (r.studio === undefined) {
+    const settled = startStudioPrefilter(scene);
     try {
       r.studio = new HDRCubeTexture(
         `data:application/octet-stream;base64,${base64(studioEnvironmentHdr())}`,
@@ -399,9 +401,12 @@ export function moldedStudioEnvironment(scene: Scene) {
         true,
         false,
         true,
+        settled,
+        settled,
       );
       r.studio.name = "molded-studio-environment";
     } catch {
+      settled();
       r.studio = null;
     }
   }

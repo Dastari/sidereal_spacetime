@@ -128,9 +128,11 @@ test("cancelled taps and weapon switches cannot replay a pending shot", async ()
       },
     };
     const fire = vi.fn(async () => {});
+    const presentStance = vi.fn();
     const input = createCombatInput({
       state: () => state,
       aim: () => 0.5,
+      presentStance,
       sendAim: () => new Promise<void>((resolve) => (release = resolve)),
       fire,
       error: () => {},
@@ -138,7 +140,14 @@ test("cancelled taps and weapon switches cannot replay a pending shot", async ()
     input.trigger(true);
     input.trigger(false);
     if (cancel) input.cancel();
-    else state.weapon = { ...state.weapon!, itemId: "other" };
+    else {
+      const previous = state.weapon!;
+      state.weapon = undefined;
+      await input.tick();
+      state.weapon = { ...previous, itemId: "other" };
+      await input.tick();
+      expect(presentStance.mock.calls).toEqual([[true]]);
+    }
     release();
     await Promise.resolve();
     await Promise.resolve();

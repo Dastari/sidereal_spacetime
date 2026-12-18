@@ -10,10 +10,18 @@ import {
   CHARACTER_MAX_HEALTH,
 } from "@sidereal/sim/combat-damage";
 import { castSegmentBeam } from "@sidereal/sim/prefab-beam";
-import { EDGE } from "./crew-arena";
+import { dummySize, EDGE } from "./crew-arena";
 
 type Point = { x: number; y: number };
 type Block = Point & { width: number; depth: number };
+
+// Match the 0.3 m crew radius used by walk. Targets move horizontally only.
+function occupied(x: number, y: number, crew: Point) {
+  return (
+    Math.abs(crew.x - x) < dummySize.width / 2 + 0.3 &&
+    Math.abs(crew.y - y) < dummySize.depth / 2 + 0.3
+  );
+}
 
 // Keep the original inventory IDs even where two loadouts share one crew model.
 const ids = Object.keys(LAB_WEAPONS).filter((id) => LAB_WEAPONS[id].reloadMs);
@@ -58,13 +66,22 @@ function initialStock(id: string, crate: number) {
   };
 }
 
-// One isolated Atlas session. The caller supplies monotonic milliseconds and
+// One isolated practice session. The caller supplies monotonic milliseconds and
 // deck-space coordinates, and decides when a crate is within reach.
 export function createPractice(
   dummies: readonly Point[],
   blocks: readonly Block[],
 ) {
-  const targets = dummies.map(({ x, y }, i) => ({ id: String(i), x, y }));
+  const targets = dummies.map(({ x, y }, i) => ({
+    ...dummySize,
+    id: String(i),
+    x,
+    y,
+    phase: 0,
+  }));
+  // The lowered base remains on the floor. Keep one obstacle per target,
+  // sharing its live coordinates with the hit test and the scene.
+  const obstacles = [...blocks, ...targets];
   const hp = targets.map(() => CHARACTER_MAX_HEALTH);
   const walls = [
     ...blocks,
@@ -92,8 +109,35 @@ export function createPractice(
   return {
     hp,
     crates,
+    targets,
+    obstacles,
+    advanceTargets(dt: number, rate: number, crew: Point) {
+      if (rate <= 0 || dt <= 0) return;
+      targets.forEach((target, i) => {
+        if (!hp[i]) return;
+        // Each rail spans two metres. Vary the period and initial direction
+        // while keeping neighbouring targets in their own lanes.
+        const phase = target.phase + dt * rate * (1.2 + 0.3 * i);
+        const x = dummies[i].x + (i % 2 ? -1 : 1) * Math.sin(phase);
+        if (occupied(x, target.y, crew)) return;
+        target.phase = phase;
+        target.x = x;
+      });
+    },
     resetTargets() {
       hp.fill(CHARACTER_MAX_HEALTH);
+      targets.forEach((target, i) => {
+        target.phase = 0;
+        target.x = dummies[i].x;
+      });
+    },
+    // A reset may put a base under the crew. Clear the nearest edge
+    // so the next walk step cannot start inside an obstacle.
+    clearTargets(crew: Point) {
+      const overlap = targets.find(({ x, y }) => occupied(x, y, crew));
+      if (!overlap) return crew;
+      const side = crew.y > overlap.y ? 1 : -1;
+      return { x: crew.x, y: overlap.y + side * (dummySize.depth / 2 + 0.31) };
     },
     status(id: string, nowMs: number) {
       const item = current(id, nowMs);
@@ -153,11 +197,19 @@ export function createPractice(
         const wall = castSegmentBeam(walls, start, angle, profile.rangeMeters);
         const hit = castCharacterBeam(start, angle, wall.distanceM, standing);
         const [x, y] = hit?.point ?? wall.point;
-        if (!hit) return { x, y, target: undefined, damage: 0 };
+        if (!hit)
+          return {
+            x,
+            y,
+            target: undefined,
+            damage: 0,
+            struck:
+              wall.kind !== "none" && wall.targetId !== String(blocks.length),
+          };
         const target = Number(hit.id);
         const damage = Math.min(hp[target], profile.damage);
         hp[target] -= damage;
-        return { x, y, target, damage };
+        return { x, y, target, damage, struck: true };
       });
     },
   };

@@ -170,6 +170,8 @@ export async function createVoxelCrewVisual(
      * Requires a URL; an in-memory asset always loads its own copy.
      */
     shared?: boolean;
+    /** Hold the first standing pose even as new outfits bind to this rig. */
+    mannequin?: boolean;
     /** In-memory test/review animation bytes; URL loads share a scene cache. */
     studyAnimation?: ArrayBufferView;
   } = {},
@@ -307,15 +309,19 @@ export async function createVoxelCrewVisual(
   let gripWeight = 0,
     proneWeight = 0;
   const followThrough = study ? flightlineMotion(joints) : undefined;
-  const seatResetObserver = scene.onBeforeAnimationsObservable.add(() => {
-    heldMotion?.restore();
-    followThrough?.restore();
-    const spine = joints.get("spine");
-    if (spine && seatSpineOriginal)
-      spine.rotationQuaternion = seatSpineOriginal;
-    seatSpineOriginal = undefined;
-  });
-  const ikObserver = scene.onAfterAnimationsObservable.add(() => {
+  // A display has no frame callbacks, including procedural sway, IK and blinking.
+  const animationScene = options.mannequin ? undefined : scene;
+  const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
+    () => {
+      heldMotion?.restore();
+      followThrough?.restore();
+      const spine = joints.get("spine");
+      if (spine && seatSpineOriginal)
+        spine.rotationQuaternion = seatSpineOriginal;
+      seatSpineOriginal = undefined;
+    },
+  );
+  const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
     const m = lastMotion;
     followThrough?.update(
       m,
@@ -372,7 +378,7 @@ export async function createVoxelCrewVisual(
     }
     heldMotion?.update(
       m,
-      armedClass,
+      poseClass(m),
       gripClip,
       scene.getEngine().getDeltaTime() / 1000,
     );
@@ -635,7 +641,7 @@ export async function createVoxelCrewVisual(
       }
     }
   };
-  const blendObserver = scene.onBeforeRenderObservable.add(() => {
+  const blendObserver = animationScene?.onBeforeRenderObservable.add(() => {
     if (blendElapsed >= blendDuration) return;
     // Keep pace with the clips, which advance by wall time: with the old 0.1 s cap, a slow frame
     // let a short hold clip (death) finish while still fading in and freeze the body in a partial
@@ -660,6 +666,11 @@ export async function createVoxelCrewVisual(
   let layers: VoxelCrewLayers | undefined;
   let variant: VoxelCrewVariant = "male";
   let armedClass: string | null = null;
+  // Only the compact study props have an authored alternate arm track.
+  const poseClass = (motion: VoxelCrewMotion) =>
+    study && motion.secondaryHandOccupied && armedClass === "pistol"
+      ? "pistol1h"
+      : armedClass;
   const armedLoops = (clip: string) =>
     /\.(idle_armed|walk_armed|run_armed|aim)$/.test(clip);
   const loops = (clip: VoxelCrewAction) =>
@@ -762,7 +773,7 @@ export async function createVoxelCrewVisual(
     );
   };
   // face: the driving clip's expression track each frame, plus the blink timer
-  const faceObserver = scene.onBeforeRenderObservable.add(() => {
+  const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const driver =
       oneShot?.clip ??
@@ -802,10 +813,10 @@ export async function createVoxelCrewVisual(
   let override: Partial<VoxelCrewMotion> | undefined;
   let lastInput: VoxelCrewMotion = { moving: false, seated: false };
   const update = (input: VoxelCrewMotion) => {
+    if (options.mannequin || disposed) return;
     const motion = override ? { ...input, ...override } : input;
     lastInput = input;
     lastMotion = motion;
-    if (disposed) return;
     const fallback = resolveCrewAppearance(appearance).weapon;
     const weapon = voxelCrewWeapon(
       motion,
@@ -822,8 +833,9 @@ export async function createVoxelCrewVisual(
         layers.speedRatio = voxelCrewSpeedRatio(travel, motion);
       }
     }
+    const activeClass = poseClass(motion);
     if (
-      armedClass &&
+      activeClass &&
       !motion.eva?.cycling &&
       !motion.seated &&
       !motion.dead &&
@@ -832,12 +844,9 @@ export async function createVoxelCrewVisual(
       !motion.carrying &&
       !motion.hovering
     ) {
-      const has = (c: string) => hasClip(`${armedClass}.${c}`);
-      const name = (c: string) => `${armedClass}.${c}` as VoxelCrewAction;
-      const aimClip =
-        motion.combat && (motion.eva || !motion.sprinting) && has("aim")
-          ? name("aim")
-          : undefined;
+      const has = (c: string) => hasClip(`${activeClass}.${c}`);
+      const name = (c: string) => `${activeClass}.${c}` as VoxelCrewAction;
+      const aimClip = motion.combat && has("aim") ? name("aim") : undefined;
       if (motion.eva) {
         // Keep the zero-g or maglock root and legs, even when drifting at rest.
         const upper =
@@ -914,8 +923,8 @@ export async function createVoxelCrewVisual(
       !locked
     )
       startOneShot(
-        armedClass && hasClip(`${armedClass}.shoot`)
-          ? (`${armedClass}.shoot` as VoxelCrewAction)
+        activeClass && hasClip(`${activeClass}.shoot`)
+          ? (`${activeClass}.shoot` as VoxelCrewAction)
           : weapon === "rifle"
             ? "shoot_rifle"
             : "shoot_pistol",
@@ -934,6 +943,8 @@ export async function createVoxelCrewVisual(
   };
 
   const startOneShot = (clip: VoxelCrewAction, motion: VoxelCrewMotion) => {
+    if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
+      clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
     const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
@@ -1020,7 +1031,11 @@ export async function createVoxelCrewVisual(
   };
 
   customize(appearance);
-  update({ moving: false, seated: false });
+  if (options.mannequin) {
+    // Sample the actor's own retargeted clip once, leaving no running tracks.
+    const idle = ensureClip("idle");
+    idle?.start(false).goToFrame(idle.from).stop(true);
+  } else update({ moving: false, seated: false });
   visual.setEnabled(true);
   return {
     /** Presentation choices used by linked held-item colours. */
@@ -1132,7 +1147,8 @@ export async function createVoxelCrewVisual(
     /** A single visual state for the live and preview versions of a held prop. */
     get raisedSight() {
       return (
-        lastMotion.holdPose === "scoped" &&
+        lastMotion.combat === true &&
+        (lastMotion.holdPose ?? "scoped") === "scoped" &&
         !!gripClip &&
         CREW_STUDY.clips[gripClip]?.sight === "deployed"
       );
@@ -1176,11 +1192,14 @@ export async function createVoxelCrewVisual(
     },
     /** Armed class ("rifle", "pistol", ...) whose `<class>.<clip>` clips drive idle/walk/run/aim/shoot; null = base set. */
     setArmedClass(cls: string | null) {
+      // An old prop's action must not survive a stow or replacement.
+      if (armedClass !== cls && oneShot?.clip.includes("."))
+        oneShot = undefined;
       armedClass = cls;
       update(lastInput);
     },
     play(action: VoxelCrewAction) {
-      startOneShot(action, lastMotion);
+      if (!options.mannequin) startOneShot(action, lastMotion);
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
     createPoseController: undefined,
@@ -1190,10 +1209,10 @@ export async function createVoxelCrewVisual(
     dispose() {
       if (disposed) return;
       disposed = true;
-      scene.onBeforeRenderObservable.remove(blendObserver);
-      scene.onBeforeRenderObservable.remove(faceObserver);
-      scene.onBeforeAnimationsObservable.remove(seatResetObserver);
-      scene.onAfterAnimationsObservable.remove(ikObserver);
+      blendObserver?.remove();
+      faceObserver?.remove();
+      seatResetObserver?.remove();
+      ikObserver?.remove();
       face.dispose();
       for (const g of owned) g.dispose();
       if (options.studyAnimation) studyAnimationSource?.dispose();

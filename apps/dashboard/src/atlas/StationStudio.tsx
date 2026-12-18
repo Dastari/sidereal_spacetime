@@ -1,3 +1,4 @@
+import { AtlasBar } from "./AtlasShell";
 import {
   stationAssembly,
   stationAssemblyFamilies,
@@ -16,7 +17,7 @@ import {
 } from "@sidereal/content/station-display";
 import { stationSpace } from "@sidereal/content/station-space";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Dice5, Download, Upload } from "lucide-react";
+import { Dice5, Download, Upload } from "lucide-react";
 import {
   stationPrograms,
   stationLayout,
@@ -179,6 +180,15 @@ export default function StationStudio({
     [linked, terminal, program, seed],
   );
   const activePlan = whole ? undefined : plan;
+  const previousWhole = useRef(whole);
+  useEffect(() => {
+    setRack(undefined);
+    if (previousWhole.current && !whole) {
+      setLinked(true);
+      setView("Concourse");
+    }
+    previousWhole.current = whole;
+  }, [whole]);
   function openTerminal() {
     setRack(undefined);
     setLinked(true);
@@ -345,12 +355,7 @@ export default function StationStudio({
       }}
       aria-label="Station studio"
     >
-      <header>
-        <button onClick={close}>
-          <ArrowLeft />
-          Atlas
-        </button>
-        <h2>Station studio</h2>
+      <AtlasBar>
         <button onClick={load}>
           <Upload />
           Load kit or palette
@@ -359,25 +364,9 @@ export default function StationStudio({
           <Download />
           Export layout
         </button>
-      </header>
+      </AtlasBar>
       <div className="station-body">
         <aside>
-          <div className="station-switch">
-            {[true, false].map((full) => (
-              <button
-                key={String(full)}
-                aria-pressed={whole === full}
-                onClick={() => {
-                  if (whole === full) return;
-                  if (!full) return openTerminal();
-                  setRack(undefined);
-                  setWhole(full);
-                }}
-              >
-                {full ? "Whole station" : "Terminal"}
-              </button>
-            ))}
-          </div>
           {whole ? (
             <>
               <h3>Station shape</h3>

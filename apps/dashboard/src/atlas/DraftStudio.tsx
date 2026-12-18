@@ -1,3 +1,4 @@
+import { AtlasBar, useDraftGuard } from "./AtlasShell";
 import {
   useEffect,
   lazy,
@@ -7,17 +8,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  ArrowLeft,
-  Plus,
-  Download,
-  Save,
-  Trash2,
-  BookOpen,
-  Footprints,
-  Shirt,
-  Copy,
-} from "lucide-react";
+import { Plus, Download, Save, Trash2, BookOpen, Copy } from "lucide-react";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import "./workbench.css";
 const CrewStudio = lazy(() => import("./CrewStudio"));
@@ -114,6 +105,7 @@ export default function DraftStudio({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  useDraftGuard(dirty);
   const allow = () => !dirty || confirm("Discard unsaved changes?");
   function open(next: Draft) {
     if (allow()) {
@@ -178,32 +170,10 @@ export default function DraftStudio({
       onCancel={(e) => {
         e.preventDefault();
         if (arena) setArena(false);
-        else if (allow()) close();
+        else close();
       }}
     >
-      <div className="wb-head">
-        <button
-          onClick={() => {
-            if (allow()) close();
-          }}
-        >
-          <ArrowLeft />
-          Atlas
-        </button>
-        <h2>{arena ? "Motion arena" : modes[mode]}</h2>
-        {mode === "crew" && (
-          <button onClick={() => setArena(!arena)}>
-            {arena ? (
-              <>
-                <Shirt /> Crew wardrobe
-              </>
-            ) : (
-              <>
-                <Footprints /> Motion arena
-              </>
-            )}
-          </button>
-        )}
+      <AtlasBar>
         {arena ? (
           <span>1 m grid · Local preview · Live character unchanged</span>
         ) : (
@@ -226,7 +196,7 @@ export default function DraftStudio({
             </button>
           </>
         )}
-      </div>
+      </AtlasBar>
       <div className="wb-list">
         <label>
           {quest ? "Quest title" : "Name"}

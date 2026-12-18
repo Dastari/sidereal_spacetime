@@ -1,6 +1,7 @@
+import { AtlasBar } from "./AtlasShell";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft } from "lucide-react";
+
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -156,10 +157,7 @@ export default function AtlasShips({
   }, [ship, mode, kit, finish, faction]);
   return createPortal(
     <dialog className="at-ships" ref={pane} aria-label="Ships" onCancel={close}>
-      <header>
-        <button onClick={close}>
-          <ArrowLeft size={18} /> Atlas
-        </button>
+      <AtlasBar>
         <select
           aria-label="Ship"
           value={ship.id}
@@ -201,7 +199,7 @@ export default function AtlasShips({
           <option value="overload">Overcharged</option>
           <option value="damaged">Damaged</option>
         </select>
-      </header>
+      </AtlasBar>
       <canvas ref={canvas} aria-label="Orbit assembled ship" />
       <footer role="status">
         {mode !== "services" && (

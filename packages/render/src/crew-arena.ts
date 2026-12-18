@@ -1,11 +1,12 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { CharacterPreviewAppearance } from "./character-preview";
 import { crewCursorYaw } from "./combat-aim";
 import { createCrewLocomotion } from "./crew/crew-locomotion";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import { createVoxelCrewOutfit } from "./crew/voxel-crew-outfit";
+import { createVoxelItemVisual } from "./equipment/voxel-items";
 import { createVoxelHeldItem } from "./crew/voxel-held-item";
 
 export interface ArenaFrame {
@@ -22,6 +23,7 @@ export interface ArenaFrame {
   sprinting: boolean;
   crouching: boolean;
   combat: boolean;
+  secondaryHandOccupied?: boolean;
   holdPose?: "hip" | "aim" | "scoped";
   aimPoint?: { x: number; y: number; z: number };
 }
@@ -64,56 +66,92 @@ export function createArenaMotion() {
   };
 }
 
+/** Only these practice props have a matching one-hand pose. */
+export function supportsArenaFlashlight(model: string | null | undefined) {
+  return model === "pistol" || model === "stun-gun";
+}
+
 export async function createArenaCrew(
   scene: Scene,
   appearance: CharacterPreviewAppearance,
+  { mannequin = false }: { mannequin?: boolean } = {},
 ) {
   const parent = new TransformNode("arena placement", scene);
+  parent.setEnabled(false);
   const crew = await createVoxelCrewVisual(scene, parent, undefined, {
     shared: true,
+    mannequin,
   }).catch((err: unknown) => {
     parent.dispose();
     throw err;
   });
+  // Load one local display prop with the actor so leaving during loading
+  // follows the same lifetime as the rest of the training scene.
+  const left = !mannequin && crew.joints.get("prop.L");
+  const flashlight = left
+    ? await createVoxelItemVisual(scene, left, "flashlight", {
+        study: true,
+        // The authored cylinder runs along +Y. Turn its lens away from the belt.
+        localRotation: Quaternion.RotationYawPitchRoll(0, -0.5, 0.63),
+      }).catch((error: unknown) => {
+        console.warn("Training flashlight unavailable", error);
+        return undefined;
+      })
+    : undefined;
+  flashlight?.root.scaling.setAll(0.68);
+  flashlight?.root.setEnabled(false);
   let combat = false,
-    timeMs = 0,
     disposed = false;
   let shotSequence = 0;
   const advance = createArenaMotion();
   const outfit = createVoxelCrewOutfit(scene, crew);
-  const held = createVoxelHeldItem(scene, crew, {
-    resting: () => !combat,
-    now: () => timeMs,
-  });
+  const held = mannequin
+    ? undefined
+    : createVoxelHeldItem(scene, crew, {
+        resting: () => !combat,
+      });
   function setAppearance(next: CharacterPreviewAppearance) {
     if (disposed) return;
     const { equipmentItem, equipmentAsset: _retired, ...look } = next;
     crew.customize(look);
     outfit.apply(look);
-    held.set(equipmentItem ?? null);
+    held?.set(equipmentItem ?? null);
+    if (!supportsArenaFlashlight(equipmentItem))
+      flashlight?.root.setEnabled(false);
   }
   setAppearance(appearance);
+  parent.setEnabled(true);
   return {
     setAppearance,
     fire() {
       shotSequence++;
-      held.playItem("fire");
-      return held.muzzle()?.position;
+      held?.playItem("fire");
+      return held?.muzzle()?.position;
     },
-    reload: held.reload,
+    reload: () => held?.reload() ?? false,
     update(frame: ArenaFrame) {
       if (disposed) return;
-      timeMs = frame.time * 1000;
+      crew.root.position.set(frame.x, frame.y, frame.z);
+      if (mannequin) {
+        crew.root.rotation.y = frame.yaw;
+        return;
+      }
       combat = frame.combat;
       const { facing, motion } = advance(frame);
-      crew.root.position.set(frame.x, frame.y, frame.z);
       crew.root.rotation.y = facing;
-      crew.update({ ...motion, shotSequence });
+      const secondaryHandOccupied =
+        !!flashlight &&
+        combat &&
+        !!frame.secondaryHandOccupied &&
+        supportsArenaFlashlight(held?.itemId);
+      flashlight?.root.setEnabled(secondaryHandOccupied);
+      crew.update({ ...motion, shotSequence, secondaryHandOccupied });
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      held.dispose();
+      flashlight?.dispose();
+      held?.dispose();
       outfit.dispose();
       crew.dispose();
       parent.dispose();

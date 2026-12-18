@@ -123,6 +123,7 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
   engine.getDeltaTime = () => 16;
   const scene = new Scene(engine);
   scene.useConstantAnimationDeltaTime = true;
+  scene.useRightHandedSystem = true;
   scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
   const crew = await createVoxelCrewVisual(
     scene,
@@ -131,7 +132,6 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
     { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
   );
   const held = createVoxelHeldItem(scene, crew, {
-    instant: () => true,
     loadVisual: (s, parent, id, options) =>
       createVoxelItemVisual(s, parent, id, {
         ...options,
@@ -165,12 +165,16 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
       held.set(id);
       await vi.waitFor(() => expect(held.itemId).toBe(id));
       held.setStowed(true);
+      expect(held.phase).toBe("stowed");
+      expect(crew.activeClips).toEqual(["idle"]);
       frames(24);
       const tip = held.visual!.getMuzzleWorld()!;
       expect(tip.direction.y).toBeLessThan(-0.7);
       if (CREW_STUDY.items["item." + id].holster === "back")
         expect(tip.position.z).toBeGreaterThan(0.15);
       held.setStowed(false);
+      expect(held.phase).toBe("held");
+      expect(held.visual!.root.parent).toBe(crew.joints.get("prop.R"));
       frames(20);
       const carry = position("prop.R");
       const heights = [];
@@ -228,11 +232,30 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
         seated: false,
         combat: true,
         sprinting: true,
-        holdPose: "scoped",
       });
       frames(22);
       expect(crew.activeClips).toContain("run:lower");
-      expect(crew.activeClips).toContain(id + ".run_armed:upper");
+      expect(crew.activeClips).toContain(id + ".aim:upper");
+      expect(crew.supportActive).toBe(true);
+      if (id === "pistol") {
+        for (const secondaryHandOccupied of [true, false]) {
+          crew.update({ ...idle, combat: true, secondaryHandOccupied });
+          frames(24);
+          expect(crew.activeClips).toEqual([
+            secondaryHandOccupied ? "pistol1h.aim" : "pistol.aim",
+          ]);
+          expect(crew.supportActive).toBe(!secondaryHandOccupied);
+          const gap = Vector3.Distance(position("hand.R"), position("hand.L"));
+          if (secondaryHandOccupied) {
+            expect(gap).toBeGreaterThan(0.4);
+            held.reload();
+            expect(crew.activeClips).toEqual(["pistol1h.reload"]);
+            held.setStowed(true);
+            expect(crew.activeClips).toEqual(["idle"]);
+            held.setStowed(false);
+          } else expect(gap).toBeLessThan(0.2);
+        }
+      }
       const eva = {
         phase: "free",
         forward: 0,

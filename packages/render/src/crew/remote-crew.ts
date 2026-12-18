@@ -55,6 +55,7 @@ export interface RemoteCrewState {
   appearance: CrewAppearance;
   /** r001 item in hand (the inventory definition's crewItemId), or null for an empty hand. */
   heldItem: string | null;
+  secondaryHandOccupied?: boolean;
   /** Outside a ship (EVA, `visible_eva_bodies`): zero-g / maglock pose and heading. */
   eva?: VoxelCrewEva & { localHeading: number };
 }
@@ -83,7 +84,7 @@ interface Entry {
   generation: number;
   crew?: VoxelCrew;
   outfit?: ReturnType<typeof createVoxelCrewOutfit>;
-  /** Draws and holsters the held item like the local character. */
+  /** Shares the local character’s held item attachments. */
   held?: VoxelHeldItem;
   appearanceKey: string;
   /** Name label; absent where no 2D canvas exists (headless tests). */
@@ -91,7 +92,6 @@ interface Entry {
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
-  lookApplied?: boolean;
   disposed: boolean;
 }
 
@@ -246,14 +246,10 @@ export function createRemoteCrew(
     }
     entry.held ??= createVoxelHeldItem(scene, crew, {
       onChange: changed,
-      reducedMotion: () => reducedMotion,
-      // A body first seen already holds its item (no draw replayed on arrival).
-      instant: () => !entry.lookApplied,
       resting: () =>
         entry.state.seated || (!entry.state.aimActive && !entry.state.eva),
     });
     entry.held.set(entry.state.heldItem);
-    entry.lookApplied = true;
   };
 
   /** Full tier: load the skinned body, outfit, held item and name label. */
@@ -304,7 +300,6 @@ export function createRemoteCrew(
     entry.crew?.dispose();
     entry.crew = undefined;
     entry.appearanceKey = "";
-    entry.lookApplied = false;
     if (hadBody) changed();
   };
 
@@ -485,6 +480,7 @@ export function createRemoteCrew(
           seated: state.seated,
           sprinting: state.sprinting && d.moving,
           combat: state.aimActive,
+          secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
           shotSequence: state.shotSequence,

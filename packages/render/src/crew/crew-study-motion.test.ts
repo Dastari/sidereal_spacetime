@@ -195,11 +195,12 @@ describe("study rig movement", () => {
       { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
     );
     const held = createVoxelHeldItem(scene, crew, {
-      instant: () => true,
       loadVisual: (s, parent, id, options) =>
         createVoxelItemVisual(s, parent, id, {
           ...options,
-          source: bytes(CREW_STUDY.items["item." + id].files.lod0.file),
+          source: bytes(
+            CREW_STUDY.items["item." + id.replaceAll("-", "_")].files.lod0.file,
+          ),
         }),
     });
     const frames = (n: number) => {
@@ -207,6 +208,91 @@ describe("study rig movement", () => {
     };
     return { engine, scene, crew, held, frames };
   }
+
+  it("keeps the scoped prop silhouettes clear of the moving study head", async () => {
+    const { engine, scene, crew, held, frames } = await loadArmedStudy();
+    try {
+      // Compare the actual posed vertices in head space. The skinned head
+      // is rigid on this joint, so its bounds need computing only once.
+      const head = crew.joints.get("head")!;
+      const point = Vector3.Zero(),
+        lo = new Vector3(Infinity, Infinity, Infinity),
+        hi = lo.scale(-1);
+      function inspect(body: boolean) {
+        const inv = head.computeWorldMatrix(true).clone().invert();
+        const meshes = body
+          ? crew.root
+              .getChildMeshes()
+              .filter(
+                (m) => m.name.startsWith("GEO-crew-head-") && m.isEnabled(),
+              )
+          : held.visual!.root.getChildMeshes();
+        let clearance = Infinity;
+        for (const mesh of meshes) {
+          const matrix = mesh.computeWorldMatrix(true).multiply(inv);
+          const vertices = mesh.getPositionData(true);
+          if (!vertices) continue;
+          for (let i = 0; i < vertices.length; i += 3) {
+            Vector3.TransformCoordinatesFromFloatsToRef(
+              vertices[i],
+              vertices[i + 1],
+              vertices[i + 2],
+              matrix,
+              point,
+            );
+            if (body) {
+              lo.minimizeInPlace(point);
+              hi.maximizeInPlace(point);
+            } else {
+              clearance = Math.min(
+                clearance,
+                Math.max(
+                  lo.x - point.x,
+                  point.x - hi.x,
+                  lo.y - point.y,
+                  point.y - hi.y,
+                  lo.z - point.z,
+                  point.z - hi.z,
+                ),
+              );
+            }
+          }
+        }
+        return clearance;
+      }
+      frames(1);
+      inspect(true);
+      expect(hi.y - lo.y).toBeGreaterThan(0.4);
+      for (const id of [
+        "rifle",
+        "shotgun",
+        "pistol",
+        "smg",
+        "compact-carbine",
+        "rail-rifle",
+        "beam-rifle",
+        "heavy-gun",
+        "stun-gun",
+      ]) {
+        held.set(id);
+        await vi.waitFor(() => expect(held.itemId).toBe(id), { interval: 5 });
+        for (const sprinting of [false, true]) {
+          crew.update({ ...move, moving: sprinting, sprinting });
+          frames(30);
+          const clearance = inspect(false);
+          expect(Number.isFinite(clearance)).toBe(true);
+          expect(clearance, id).toBeGreaterThan(0);
+          expect(crew.supportActive, id).toBe(true);
+          expect(crew.supportError, id).toBeLessThan(0.002);
+        }
+      }
+    } finally {
+      held.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  }, 30000);
 
   it("keeps a planted combat pose continuous as a close cursor sweeps past the turning body", async () => {
     const { engine, scene, crew, held, frames } = await loadArmedStudy();
@@ -337,7 +423,10 @@ describe("study rig movement", () => {
       const socket = held.visual!.supportTarget!;
       socket.position.x += 0.012;
       frames(2);
-      expect(relative().x - original.x).toBeCloseTo(0.012, 3);
+      expect(relative().x - original.x).toBeCloseTo(
+        0.012 * held.visual!.root.scaling.x,
+        3,
+      );
       expect(crew.supportError).toBeLessThan(0.002);
       socket.position.x -= 0.012;
       expect(held.reload()).toBe(true);

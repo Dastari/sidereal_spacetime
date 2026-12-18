@@ -1,3 +1,4 @@
+import { afterStudioPrefilter } from "./studio-prefilter";
 import type { VoxelCrewMotion } from "./crew/voxel-crew-clips";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import { characterPresentationStatus } from "./character-preview-state";
@@ -69,6 +70,7 @@ function buildCharacterPreview(
     preserveDrawingBuffer: true,
     stencil: false,
     powerPreference: "low-power",
+    loseContextOnDispose: true,
     // Matrix precision is process-wide, even though this portrait has its own engine.
     useHighPrecisionMatrix: true,
   });
@@ -173,10 +175,12 @@ function buildCharacterPreview(
     outfit?.dispose();
     crew?.dispose();
     disc.dispose();
-    withSceneCoordinateContext(scene, () => {
-      scene.dispose();
-      engine.dispose();
-    });
+    afterStudioPrefilter(scene, () =>
+      withSceneCoordinateContext(scene, () => {
+        scene.dispose();
+        engine.dispose();
+      }),
+    );
   }
   function subjects() {
     disc.setSubjects(placement.getChildMeshes());

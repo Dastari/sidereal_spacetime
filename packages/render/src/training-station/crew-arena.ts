@@ -1,6 +1,6 @@
 import { CHARACTER_PERSONAL_APPEARANCE_KEYS } from "@sidereal/content/appearance";
-import { resolveCrewAppearance } from "@sidereal/render/crew/appearance";
-import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
+import { resolveCrewAppearance } from "../crew/appearance";
+import type { CharacterPreviewAppearance } from "../character-preview";
 import { DT, walk } from "@sidereal/sim";
 
 // In deck metres. The rendering boundary converts north (+Y) to Babylon -Z.
@@ -53,7 +53,8 @@ export const barriers = [
     ),
   ),
 ];
-export const dummies = [-3, 0, 3].map((x) => block(x, 12.5, 0.8, 0.7, 1.88));
+export const dummySize = { width: 0.8, depth: 0.7, height: 1.88 };
+export const dummies = [-3, 0, 3].map((x) => ({ x, y: 12.5, ...dummySize }));
 export const displays = [
   {
     ...block(-5, -8, 1.25, 1, 2.25),
@@ -100,7 +101,7 @@ export function nearestStore(x: number, y: number) {
   return best;
 }
 export const cover = [...barriers, ...stores];
-export const blocks = [...cover, ...dummies];
+const blocks = [...cover, ...dummies];
 export const spawn = (lane: Lane) => ({
   x: LANES[lane],
   y:
@@ -129,6 +130,7 @@ export function stepArena(
   sprint: boolean,
   crouch: boolean,
   dt: number,
+  obstacles: Parameters<typeof walk>[4] = blocks,
 ) {
   const norm = Math.max(1, Math.hypot(dx, dy));
   let pos = start;
@@ -141,7 +143,7 @@ export function stepArena(
       pos.y,
       dx * scale,
       dy * scale,
-      blocks,
+      obstacles,
       sprint && !crouch,
       constrain,
     );
@@ -162,6 +164,23 @@ export function stepArena(
 export function cursorOffset(x: number, y: number, pitch: number) {
   const z = y / Math.sin(pitch);
   return { x, z, yaw: Math.hypot(x, z) < 0.1 ? undefined : -Math.atan2(x, -z) };
+}
+
+// Only the cursor target moves. Combat has one hold pose, including while
+// turning, crossing a ramp or changing the selected item.
+export function arenaAim(
+  combat: boolean,
+  { x, y, height }: { x: number; y: number; height: number },
+  offset?: ReturnType<typeof cursorOffset>,
+) {
+  return {
+    combat,
+    holdPose: combat ? ("scoped" as const) : undefined,
+    aimPoint:
+      combat && offset
+        ? { x: x + offset.x, y: height + 1.08, z: -y + offset.z }
+        : undefined,
+  };
 }
 
 // Keep the person's resolved features, including defaults from the original preset.

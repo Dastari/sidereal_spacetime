@@ -1,5 +1,5 @@
+import { AtlasBar } from "./AtlasShell";
 import {
-  ArrowLeft,
   Dices,
   Pickaxe,
   RotateCcw,
@@ -136,16 +136,12 @@ export default function AtlasAsteroids({ close }: { close: () => void }) {
     <dialog
       ref={dialog}
       className="atlas-asteroids"
-      aria-labelledby="asteroid-title"
+      aria-label="Asteroid field"
       onCancel={close}
     >
-      <header>
-        <button type="button" onClick={close}>
-          <ArrowLeft aria-hidden size={18} /> Atlas
-        </button>
-        <h1 id="asteroid-title">Asteroid field</h1>
+      <AtlasBar>
         <span>Local preview</span>
-      </header>
+      </AtlasBar>
       <div className="rock-stage">
         <canvas
           ref={canvas}

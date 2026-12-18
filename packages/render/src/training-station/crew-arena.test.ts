@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
-import { cursorOffset, elevation, spawn, stepArena } from "./crew-arena";
+import {
+  arenaAim,
+  cursorOffset,
+  elevation,
+  spawn,
+  stepArena,
+} from "./crew-arena";
 
 it("matches deck speeds and diagonal normalization at different frame rates", () => {
   for (const fps of [24, 60, 144]) {
@@ -90,5 +96,26 @@ it("changes apparel without replacing the character or taking the display's held
     ...person,
     outfit: "marine",
     equippedComponents: { helmet: "marine-helmet" },
+  });
+});
+
+it("keeps scoped combat through movement and turns, releasing the pose on exit", () => {
+  const start = stepArena(spawn("Ramps"), 0, 0, false, false, 0);
+  expect(arenaAim(true, start).holdPose).toBe("scoped");
+  let p = start;
+  for (let i = 0; i < 24; i++) {
+    p = stepArena(p, 0, 1, i < 12, i >= 12, 0.1);
+    const offset = cursorOffset(Math.sin(i), Math.cos(i), 0.82);
+    expect(arenaAim(true, p, offset)).toEqual({
+      combat: true,
+      holdPose: "scoped",
+      aimPoint: { x: p.x + offset.x, y: p.height + 1.08, z: -p.y + offset.z },
+    });
+  }
+  expect(p.height).toBeGreaterThan(0);
+  expect(arenaAim(false, p, cursorOffset(1, 1, 0.82))).toEqual({
+    combat: false,
+    holdPose: undefined,
+    aimPoint: undefined,
   });
 });

@@ -147,6 +147,7 @@ export function createCombatFx(
     const rays: FxRay[] = action.points.map((p) => ({
       end: at(p),
       struck: p[2] === 1,
+      deckY: body?.root.position.y,
     }));
     if (action.mode === "melee") {
       if (rays[0]?.struck) fx.melee(item, muzzle.position, rays[0].end);

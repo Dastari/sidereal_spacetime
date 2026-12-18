@@ -8,7 +8,7 @@
   height: 100dvh;
   display: grid;
   grid-template-columns: 215px minmax(0, 1fr) clamp(330px, 30vw, 550px);
-  grid-template-rows: 70px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   background: #0b121f;
   color: var(--ink);
   font:
@@ -742,7 +742,7 @@
 }
 .at-expanded .at-stage {
   grid-row: 1/3;
-  height: calc(100dvh - 72px);
+  height: calc(100dvh - 96px);
   position: sticky;
   top: 0;
 }
@@ -952,91 +952,6 @@
   --secondary: #9eafc5;
   background: #080f19;
 }
-.atlas .at-workbar {
-  padding: 0 16px;
-  gap: 14px;
-  background: #0c1725;
-  position: relative;
-  z-index: 5;
-}
-.at-brand,
-.at-studios {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.at-brand {
-  padding-right: 16px;
-  border-right: 1px solid var(--edge);
-  gap: 9px;
-}
-.at-brand svg {
-  width: 27px;
-  height: 27px;
-  color: var(--blue);
-}
-.atlas .at-brand h1 {
-  font:
-    600 23px "Barlow Condensed",
-    sans-serif;
-  margin: 0;
-}
-.at-brand strong {
-  color: var(--blue);
-  font-weight: 600;
-}
-.at-studios {
-  gap: 2px;
-  flex-wrap: wrap;
-}
-.atlas .at-workbar .at-load {
-  margin-left: auto;
-  flex: none;
-}
-.atlas .at-workbar button {
-  border-radius: 4px;
-  font-size: 14px;
-  padding: 9px 10px;
-  color: #c8d8e9;
-  gap: 6px;
-  white-space: nowrap;
-}
-.atlas .at-workbar :is(.at-active, [aria-expanded="true"]) {
-  background: #133149;
-  color: var(--blue);
-  box-shadow: inset 0 -2px var(--blue);
-}
-.at-menu {
-  position: relative;
-}
-.at-menu > button svg:last-child {
-  width: 12px;
-}
-.at-flyout {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 5px);
-  z-index: 5;
-  padding: 5px;
-  display: grid;
-  gap: 2px;
-  min-width: 198px;
-  background: #102236;
-  border: 1px solid #395269;
-  box-shadow: 0 10px 28px #0009;
-  border-radius: 5px;
-}
-.at-menu:last-child .at-flyout {
-  right: 0;
-  left: auto;
-}
-.atlas .at-flyout a {
-  padding: 10px 9px;
-  font-size: 14px;
-}
-.at-flyout a svg:last-child {
-  margin-left: auto;
-}
 .atlas .at-library .at-search {
   order: 0;
   flex: none;
@@ -1132,62 +1047,6 @@
   display: grid;
   place-items: center;
 }
-@media (max-width: 1470px) {
-  .atlas .at-workbar {
-    gap: 7px;
-    padding-inline: 10px;
-  }
-  .atlas .at-workbar button {
-    padding: 8px 7px;
-  }
-  .atlas .at-load span {
-    display: none;
-  }
-}
-@media (max-width: 1290px) {
-  .atlas .at-studios button svg:first-child {
-    display: none;
-  }
-  .atlas .at-workbar .at-load svg,
-  .atlas .at-flyout button svg:first-child {
-    display: block;
-  }
-}
-@media (max-width: 1050px) {
-  .atlas .at-workbar {
-    padding: 10px;
-    flex-wrap: nowrap;
-  }
-  .at-brand {
-    border: none;
-    padding-right: 0;
-  }
-  .at-studios {
-    gap: 0;
-  }
-  .at-menu:nth-last-child(-n + 4) .at-flyout {
-    left: auto;
-    right: 0;
-  }
-}
-@media (max-width: 940px) {
-  .atlas .at-workbar {
-    flex-wrap: wrap;
-  }
-  .at-studios {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .at-menu {
-    position: static;
-  }
-  .atlas .at-flyout,
-  .atlas .at-menu .at-flyout {
-    left: 8px;
-    right: 8px;
-    top: 100%;
-  }
-}
 .at-interface[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -1230,4 +1089,21 @@
 .at-preview-window canvas {
   margin: auto;
   background: #07182a;
+}
+
+.atlas .at-textures[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  place-items: center stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+}
+.at-textures p {
+  text-align: center;
 }

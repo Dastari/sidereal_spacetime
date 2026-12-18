@@ -1,3 +1,4 @@
+import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
@@ -68,6 +69,7 @@ export const galleryPages = [
   "Media & Focus",
   "Stock",
   "Routing",
+  "Training",
   "Placement",
 ] as const;
 
@@ -100,6 +102,27 @@ export function galleryLayout(width: number, height: number) {
 
 /** Developer specimens only: interactions mutate local gallery state, never game actions. */
 export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
+  const training = {
+    lane: "Range",
+    lanes: ["Range", "Corridor", "Ramps"],
+    groups: trainingGroups([
+      { id: "crew", group: "Uniform", label: "Crew" },
+      { id: "pilot", group: "Uniform", label: "Pilot" },
+    ]),
+    kit: [
+      { id: "scanner", label: "Scanner" },
+      { id: "tool", label: "Multi-tool" },
+    ],
+    rate: 1,
+    selected: "scanner",
+    worn: "crew",
+    combat: true,
+    crouch: false,
+    feedback: "",
+    status: "",
+    nearby: "",
+    targets: [],
+  };
   const drawPaint = createGearPaintControls("gallery-paint");
   let paint: GearPaint = {};
   const picker = createAppearancePicker("gallery-create");
@@ -272,6 +295,35 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
         },
         { variant: "ghost" },
       );
+      if (galleryPages[page] === "Training") {
+        if (content.h >= 260)
+          drawTrainingSelectors(
+            ui,
+            { ...content, w: Math.min(320, content.w) },
+            training,
+            (key, value) => {
+              if (key === "combat") training.combat = !training.combat;
+              if (key === "crouch") training.crouch = !training.crouch;
+              if (key === "wear" && value) training.worn = value;
+              if (key === "gear" && value) training.selected = value;
+              if (key === "speed") training.rate = Number(value);
+              if (key === "lane" && value) training.lane = value;
+              if (key === "reset") training.rate = 1;
+              if (key === "restock") training.selected = "scanner";
+              change();
+            },
+          );
+        else
+          ui.text(
+            "Enlarge the gallery to preview training controls.",
+            content.x,
+            content.y,
+            14,
+            palette.muted,
+            content.w,
+          );
+        return true;
+      }
       if (galleryPages[page] === "Stock") {
         if (content.w >= 278 && content.h >= 428) {
           const w = Math.min(content.w, 376);

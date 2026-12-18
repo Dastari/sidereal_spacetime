@@ -1,6 +1,7 @@
+import { AtlasBar } from "./AtlasShell";
 import { useEffect, useRef, useState } from "react";
 import { mountComponentGallery } from "@sidereal/canvas-ui";
-import { ArrowLeft, ArrowUpRight, RotateCcw } from "lucide-react";
+import { ArrowUpRight, RotateCcw } from "lucide-react";
 
 export default function InterfaceGallery({
   close,
@@ -37,12 +38,7 @@ export default function InterfaceGallery({
       ref={dialog}
       onCancel={close}
     >
-      <div className="at-screen-checks">
-        <button onClick={close}>
-          <ArrowLeft />
-          Atlas
-        </button>
-        <h3>UI kit</h3>
+      <AtlasBar>
         <label>
           Viewport
           <select value={width} onChange={(e) => setWidth(e.target.value)}>
@@ -88,7 +84,7 @@ export default function InterfaceGallery({
             <ArrowUpRight />
           </a>
         )}
-      </div>
+      </AtlasBar>
       <div className="at-preview-window">
         <canvas
           ref={canvas}

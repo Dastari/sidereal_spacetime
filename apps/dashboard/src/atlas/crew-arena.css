@@ -168,3 +168,10 @@
   border-color: #8de4ff;
   background: #093852;
 }
+.wb-arena .arena-motion label {
+  display: flex;
+  align-items: center;
+}
+.wb-arena .arena-motion select {
+  min-width: 70px;
+}
