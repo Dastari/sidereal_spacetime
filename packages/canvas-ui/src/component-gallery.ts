@@ -1,5 +1,6 @@
 import { drawChartGrid } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
+import { drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
@@ -105,7 +106,13 @@ export function galleryLayout(width: number, height: number) {
 }
 
 /** Developer specimens only: interactions mutate local gallery state, never game actions. */
-export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
+export function createComponentGallery(
+  ui: CanvasUI,
+  onClose?: () => void,
+  reducedMotion = () =>
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+    false,
+) {
   const training = {
     lane: "Range",
     lanes: ["Range", "Corridor", "Ramps"],
@@ -132,6 +139,8 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
   const picker = createAppearancePicker("gallery-create");
   let draft: CrewAppearance = {};
   let visible = false;
+  let chairMenu: { x: number; y: number } | undefined;
+  let sitting = false;
   let page = 0,
     scrollY = 0,
     maximumScroll = 0;
@@ -182,6 +191,7 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const close = () => {
+    chairMenu = undefined;
     inspect = false;
     visible = false;
     ui.focus = "";
@@ -877,17 +887,24 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           );
         });
       } else if (galleryPages[page] === "Ship HUD") {
+        add(52, (r) =>
+          ui.button("gallery-chair", "Seat actions", { ...r, h: 40 }, () => {
+            chairMenu = { x: r.x * ui.scale, y: r.y * ui.scale };
+            change();
+          }),
+        );
         add(108, (r) => {
           ui.panel(r);
           drawHatchGuidance(
             ui,
-            ["Locked", "Closed · Unlocked", "Open"].map((status, i) => ({
+            ["Closed · Unlocked", "Open", "Locked"].map((status, i) => ({
               x: (r.x + ((i + 0.5) * r.w) / 3) * ui.scale,
               y: (r.y + 14) * ui.scale,
               dx: 0,
               dy: 22,
               status,
             })),
+            reducedMotion(),
           );
         });
         add(150, (r) => {
@@ -1730,6 +1747,38 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
           ? [{ ...hit, rect: { x, y, w: right - x, h: bottom - y } }]
           : [];
       });
+      if (chairMenu && galleryPages[page] === "Ship HUD") {
+        const dismiss = () => {
+          chairMenu = undefined;
+          change();
+        };
+        drawObjectActions(
+          ui,
+          {
+            placementId: "gallery-seat",
+            name: "Crew seat",
+            category: "Seat",
+            stats: [],
+            actions: [
+              {
+                id: sitting ? "stand" : "sit",
+                label: sitting ? "Stand up" : "Sit down",
+                enabled: true,
+              },
+            ],
+          },
+          chairMenu,
+          false,
+          {
+            action: () => {
+              sitting = !sitting;
+              dismiss();
+            },
+            close: dismiss,
+            inspect: dismiss,
+          },
+        );
+      }
       ui.text(
         message,
         content.x,

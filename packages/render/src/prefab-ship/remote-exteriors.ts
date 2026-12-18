@@ -1,3 +1,5 @@
+import { createFlightMotion } from "../flight-motion";
+import { formationBank } from "./compact-exterior";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
 import {
@@ -104,7 +106,17 @@ export interface RemoteShipStore {
     id: string,
     atMs?: number,
     delayMs?: number,
-  ): { x: number; y: number; heading: number } | undefined;
+  ):
+    | {
+        x: number;
+        y: number;
+        heading: number;
+        vx?: number;
+        vy?: number;
+        systemId?: string;
+        serverTick?: bigint;
+      }
+    | undefined;
 }
 
 export interface ResolvedExterior {
@@ -174,7 +186,7 @@ export interface RemoteExteriorPrototype {
     full: TransformNode;
     proxy: TransformNode;
     /** Allocate the expensive native instances only when selected for full detail. */
-    prepareFull?: () => void;
+    prepareFull?: (px?: number) => void;
     releaseFull?: () => void;
   };
   dispose(): void;
@@ -315,6 +327,7 @@ export async function loadRemoteExteriorPrototype(
       };
     }
   };
+  const bank = formationBank(root, () => fullParts, part, instanceParts);
   let nozzles: Omit<ExhaustJet, "throttle">[] = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
@@ -326,7 +339,9 @@ export async function loadRemoteExteriorPrototype(
     key: resolved.key,
     exact: resolved.exact,
     radius,
-    sources,
+    get sources() {
+      return bank.sources.length ? [...sources, ...bank.sources] : sources;
+    },
     theme: resolved.doc.theme,
     nozzles,
     mapExhaust: view.mapExhaust,
@@ -342,24 +357,12 @@ export async function loadRemoteExteriorPrototype(
       full.parent = parent;
       coarse.parent = parent;
       instanceParts(proxyParts, coarse, shipId);
-      let ready = false;
-      return {
-        full,
-        proxy: coarse,
-        prepareFull() {
-          if (ready) return;
-          instanceParts(fullParts, full, shipId);
-          ready = true;
-        },
-        releaseFull() {
-          for (const mesh of full.getChildMeshes()) mesh.dispose();
-          ready = false;
-        },
-      };
+      return { full, proxy: coarse, ...bank.instance(full, shipId) };
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      bank.dispose();
       view.dispose();
       root.dispose();
     },
@@ -467,11 +470,13 @@ async function createExteriorAccess(
   );
 }
 interface Entry {
+  flight?: ReturnType<typeof createFlightMotion>;
+  displayed?: { x: number; y: number; heading: number };
   pinLifetime?: AbortController;
   accessCompletion?: Promise<void>;
   accessRoot?: TransformNode;
   accessNeedsSync?: boolean;
-  prepareFull?: () => void;
+  prepareFull?: (px?: number) => void;
   releaseFull?: () => void;
   lastFullAt?: number;
   detailed?: boolean;
@@ -700,11 +705,11 @@ export function createRemoteShipExteriors(
       accessRoot.onDisposeObservable.remove(cancelObserver),
     );
   };
-  const demandFull = (entry: Entry) => {
+  const demandFull = (entry: Entry, px?: number) => {
     const prototype = entry.prototype;
     if (prototype?.ensureFull && !prototype.fullReady?.())
       void prototype.ensureFull();
-    entry.prepareFull?.();
+    entry.prepareFull?.(px);
   };
   const prepareWarm = (entry: Entry) => {
     demandFull(entry);
@@ -874,6 +879,12 @@ export function createRemoteShipExteriors(
 
   return {
     group,
+    activationTarget(id: string) {
+      const entry = entries.get(id);
+      const binding = entry?.prototype?.nativeAccess;
+      if (entry?.full?.isEnabled() && binding)
+        return { root: entry.root, ...binding };
+    },
     /** Per frame: pose every root from the accepted store and pick its LOD tier. */
     update(
       origin: { x: number; y: number },
@@ -923,14 +934,30 @@ export function createRemoteShipExteriors(
       for (const [id, entry] of entries) {
         const failed = entry.key ? prototypeFailures.get(entry.key) : undefined;
         if (failed) request(failed.resolved);
-        const sample = store.sampleShip(id, nowMs, delayMs);
+        // Sample the accepted endpoint once. The same gradual clock correction
+        // as the helm replaces the arrival-relative delay, never stacking two
+        // buffers of latency. Keep custom sampling delays for review callers.
+        const smooth = delayMs === 100;
+        let sample = store.sampleShip(id, nowMs, smooth ? 0 : delayMs);
         if (
           !sample ||
           ![sample.x, sample.y, sample.heading].every(Number.isFinite)
         ) {
           entry.root.setEnabled(false);
+          entry.flight = undefined;
           continue;
         }
+        if (smooth && sample.serverTick !== undefined && sample.systemId) {
+          const flight = (entry.flight ??= createFlightMotion());
+          const displayed = (entry.displayed ??= { x: 0, y: 0, heading: 0 });
+          flight.receive(
+            { scope: sample.systemId, tick: sample.serverTick },
+            sample,
+            nowMs,
+          );
+          flight.sample(displayed, nowMs);
+          sample = displayed;
+        } else entry.flight = undefined;
         entry.root.setEnabled(id !== local);
         // Compare in render space: rebasing must move stationary ships too.
         // Babylon dirties descendants even when assigning identical values.
@@ -1041,7 +1068,7 @@ export function createRemoteShipExteriors(
         const promoted = tier === 0 && !entry.detailed;
         entry.tier = entry.prototype ? tier : undefined;
         if (tier === 0) {
-          demandFull(entry);
+          demandFull(entry, id === warm ? undefined : px);
           requestAccess(entry);
           entry.lastFullAt = nowMs;
         }

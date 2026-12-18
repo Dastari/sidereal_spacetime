@@ -20,6 +20,7 @@ import {
   airlockNotice,
   logicButtonAction,
   logicDoorStates,
+  doorPanelAction,
   logicPanelLights,
   screenToShipTopDown,
   screenToWorldTopDown,
@@ -245,7 +246,9 @@ describe("EVA client input (jetpack, screen relative)", () => {
 
 describe("same-plane scene", () => {
   it("a body in the loaded ship's frame keeps its accepted local point, floating at deck height", () => {
-    const s = evaScene(body(), ship);
+    const thrust = { forward: -0.8, strafe: 0.3, turn: -0.4 };
+    const s = evaScene(body(thrust), ship);
+    expect(s).toMatchObject(thrust);
     expect(s.local).toBe(true);
     expect([s.localX, s.localY]).toEqual([7, 1]);
     expect(s.localHeading).toBe(0.2);
@@ -315,6 +318,16 @@ describe("wall buttons (E)", () => {
     expect(
       logicButtonAction({ shipId: "wren", logic, aboard: [0, 0] }),
     ).toBeUndefined();
+  });
+  it("only offers the panel for the selected wired door", () => {
+    const action = logicButtonAction({
+      shipId: "wren",
+      logic,
+      aboard: panel("btn-hall").front,
+    });
+    expect(doorPanelAction(logic, action, "d-hold")?.deviceId).toBe("btn-hall");
+    expect(doorPanelAction(logic, action, "d-bridge")).toBeUndefined();
+    expect(doorPanelAction(logic, undefined, "d-hold")).toBeUndefined();
   });
   it("guides the player through an interlocked exit without offering repeated cycles", () => {
     const at = panel("btn-lock-in").front;
@@ -456,7 +469,7 @@ describe("remote spacewalkers and aim", () => {
         shotStruck: false,
       },
       {
-        ...body({ localX: 9, localY: 2 }),
+        ...body({ localX: 9, localY: 2, forward: -1, strafe: -0.2, turn: 0.1 }),
         characterId: "mate",
         name: "Mate",
         cycling: false,
@@ -478,6 +491,7 @@ describe("remote spacewalkers and aim", () => {
     }));
     expect(out.map((r) => r.id)).toEqual(["mate"]);
     expect([out[0].localX, out[0].localY]).toEqual([9, 2]);
+    expect(out[0].eva).toMatchObject({ forward: -1, strafe: -0.2, turn: 0.1 });
   });
   it("converts aim between the ship frame and the world", () => {
     expect(localAimAngle(worldAimAngle(0.3, 1.1), 1.1)).toBeCloseTo(0.3, 9);
@@ -595,6 +609,9 @@ it("labels only a visible exterior hatch in the player's reference frame, includ
   expect(projected[1]).toBeCloseTo(world[1]);
   expect(Math.hypot(marker.nx, marker.ny)).toBeCloseTo(1);
   expect(exteriorHatches({ ...input, body: undefined })).toEqual([]);
+  const home = { ...input, reference: { ...target, id: target.shipId } };
+  expect(exteriorHatches(home)).toHaveLength(1);
+  expect(exteriorHatches({ ...home, body: undefined })).toEqual([]);
   expect(exteriorHatches({ ...input, rows: [] })).toEqual([]);
   expect(
     exteriorHatches({ ...input, rows: [{ ...row, deviceId: "door-inner" }] }),

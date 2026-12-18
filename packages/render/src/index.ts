@@ -1,3 +1,4 @@
+import { createMountEffects, type MountEvent } from "./ship-activation";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
@@ -218,6 +219,8 @@ export type SceneState = {
   objectLights?: readonly { placementId: string; enabled: boolean }[];
   vx?: number;
   vy?: number;
+  mountShipId?: string;
+  mountEvents?: readonly MountEvent[];
   flightActuators?: readonly FlightEffectActuator[];
   /** Retired r008 equipment asset in hand; ignored (the voxel crew draws `heldItem`). */
   equippedAsset?: EquipmentAsset | null;
@@ -306,7 +309,10 @@ export interface WorldOptions {
   evaReturnShipId?: string;
   /** Allow known authored exhaust geometry; accepted telemetry still drives it. */
   authoredFlightEffects?: boolean;
-  onObjectSelected?: (placementId?: string) => void;
+  onObjectSelected?: (
+    placementId?: string,
+    menu?: { x: number; y: number },
+  ) => void;
   onScene?: (scene: Scene) => void;
   /** Opt-in completed-frame samples for the no-database performance harness.
    * Raw timings use the same boundaries as diagnostics, without HUD smoothing. */
@@ -849,6 +855,7 @@ async function buildWorld(
           },
         )
       : undefined;
+  const mountEffects = createMountEffects(scene);
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
   let objects = createObjectPresentation(
@@ -923,10 +930,28 @@ async function buildWorld(
   let temporalAppearance = "";
   let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
-  let combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
+  // Vessel installation replaces the pointer. Always resolve the current
+  // deck, animated doors and crew, including after EVA and furnishing edits.
+  function createVesselAim(meshes: AbstractMesh[]) {
+    const aim = createCombatAim(scene, canvas, shipRoot, meshes);
+    for (const mesh of aim.meshes) includeLocalGlowMesh(mesh);
+    aim.setClip((origin, direction, range) => {
+      const structure = prefabBeamClip?.(
+        origin,
+        direction,
+        range,
+        prefabView?.doors(),
+      );
+      const body = remoteCrew?.beamClip(origin, direction, structure ?? range);
+      return body === undefined
+        ? structure
+        : Math.min(body, structure ?? range);
+    });
+    return aim;
+  }
+  let combatAim = createVesselAim(imported.meshes);
   /** Last pointer position (client pixels) for the EVA facing. */
   let pointerClient: { x: number; y: number } | undefined;
-  for (const mesh of combatAim.meshes) includeLocalGlowMesh(mesh);
   let prefabBeamClip = prefabBinding
     ? createPrefabBeamClip(shipRoot, prefabBinding)
     : undefined;
@@ -977,17 +1002,6 @@ async function buildWorld(
           : undefined;
       })
     : undefined;
-  // The laser sight stops at structure (prefab ships) and at crewmates, as the server shot does.
-  if (prefabBeamClip || remoteCrew)
-    combatAim.setClip((origin, direction, range) => {
-      const structure = prefabBeamClip?.(origin, direction, range),
-        body = remoteCrew?.beamClip(origin, direction, range);
-      return structure === undefined
-        ? body
-        : body === undefined
-          ? structure
-          : Math.min(structure, body);
-    });
   let state: SceneState = {
     heading: 0,
     x: 0,
@@ -1065,7 +1079,7 @@ async function buildWorld(
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
-  let drag: { id: number; x: number; y: number } | undefined;
+  let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
   const down = (e: PointerEvent) => {
     if (
       (!state.interior && !focusedBodyId) ||
@@ -1075,19 +1089,45 @@ async function buildWorld(
       return;
     e.preventDefault();
     canvas.focus({ preventScroll: true });
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
     if (!drag || drag.id !== e.pointerId) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)
+      return;
     if (focusedBodyId) observation.drag(e.clientX - drag.x, e.clientY - drag.y);
     else orbit = dragOrbit(orbit, e.clientX - drag.x);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
   };
-  const up = () => {
-    if (drag && canvas.hasPointerCapture(drag.id))
-      canvas.releasePointerCapture(drag.id);
+  const up = (event?: Event) => {
+    if (!drag || (event && "pointerId" in event && event.pointerId !== drag.id))
+      return;
+    const held = drag;
     drag = undefined;
+    if (canvas.hasPointerCapture(held.id))
+      canvas.releasePointerCapture(held.id);
+    if (
+      event?.type !== "pointerup" ||
+      held.moved ||
+      !state.interior ||
+      focusedBodyId ||
+      !vesselPresented
+    )
+      return;
+    const e = event as PointerEvent;
+    if (
+      e.button !== 2 ||
+      Math.hypot(e.clientX - held.x, e.clientY - held.y) >= 5
+    )
+      return;
+    const id = objects.pick(e);
+    if (!id) return;
+    const rect = canvas.getBoundingClientRect();
+    options.onObjectSelected?.(id, {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
   };
   const wheel = (e: WheelEvent) => {
     if (options.blocksCameraInput?.()) return;
@@ -1612,6 +1652,24 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      mountEffects.update(
+        state.mountEvents ?? [],
+        state.mountShipId,
+        (id) =>
+          id === state.mountShipId
+            ? prefabBinding && vesselPresented && !state.interior
+              ? { root: shipRoot, ...prefabBinding }
+              : undefined
+            : remoteShips?.activationTarget(id),
+        frameStarted,
+        !!state.reducedMotion,
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
+    prefabView?.activeMounts?.(mountEffects.active);
     const updateCpuMs = performance.now() - frameStarted;
     staticMaterials.prepare();
     const snapshotCandidate =
@@ -1812,7 +1870,7 @@ async function buildWorld(
       () => true,
       options.onObjectSelected,
     );
-    combatAim = createCombatAim(scene, canvas, shipRoot, []);
+    combatAim = createVesselAim([]);
     refreshCrewPresentation();
     invalidateStaticMaterials(scene);
     scene.resetCachedMaterial();
@@ -2012,8 +2070,7 @@ async function buildWorld(
           ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
           : undefined,
       );
-      combatAim = createCombatAim(scene, canvas, shipRoot, imported.meshes);
-      for (const mesh of combatAim.meshes) includeLocalGlowMesh(mesh);
+      combatAim = createVesselAim(imported.meshes);
       root.setEnabled(false);
       refreshCrewPresentation();
       invalidateStaticMaterials(scene);

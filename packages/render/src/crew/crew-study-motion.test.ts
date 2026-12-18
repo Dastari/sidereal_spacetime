@@ -437,9 +437,9 @@ describe("study rig movement", () => {
       frames(30);
       expect(crew.supportError).toBeLessThan(0.002);
       for (const [strafe, forward, clip] of [
-        [1, 0, "ZeroG_Thrust_Left"],
-        [-1, 0, "ZeroG_Thrust_Right"],
-        [0, -1, "ZeroG_Thrust_Back"],
+        [1, 0, "ZeroG_Locomotion_Prone"],
+        [-1, 0, "ZeroG_Locomotion_Prone"],
+        [0, -1, "ZeroG_Locomotion_Prone"],
         [0, 1, "ZeroG_Flight"],
       ] as const) {
         crew.update({ ...move, eva: { ...eva, strafe, forward } });

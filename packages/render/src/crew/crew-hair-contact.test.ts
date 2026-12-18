@@ -20,32 +20,131 @@ const bytes = (url: string) =>
     ),
   );
 
+// Exercise the same cloned skeleton as the in-game local and remote crew.
+const bodyUrl =
+  "data:model/gltf-binary;base64," +
+  Buffer.from(bytes(crewStudyUrl(CREW_STUDY.body.file))).toString("base64");
+
+async function reviewCrew() {
+  const engine = new NullEngine();
+  engine.getDeltaTime = () => 16;
+  const scene = new Scene(engine);
+  scene.useConstantAnimationDeltaTime = true;
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("deck", scene),
+    bodyUrl,
+    {
+      shared: true,
+      faceAtlas: false,
+      studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
+    },
+  );
+  const outfit = createStudyCrewOutfit(scene, crew, { face: false });
+  vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
+  return {
+    crew,
+    scene,
+    outfit,
+    dispose() {
+      vi.unstubAllGlobals();
+      outfit.dispose();
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    },
+  };
+}
+
+it("keeps the braid tails animated under open caps and hides them under hardhats and full helmets", async () => {
+  const { crew, outfit, scene, dispose } = await reviewCrew();
+  try {
+    const hair = () =>
+      crew.root
+        .getChildMeshes()
+        .filter(
+          (mesh) => mesh.name.includes("hair.braids") && mesh.isEnabled(),
+        );
+    const wear = async (helmet?: string) => {
+      outfit.apply({
+        hairStyle: "hair.braids",
+        equippedComponents: helmet ? { helmet, visor: "engineer-visor" } : {},
+      });
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), {
+        interval: 5,
+        timeout: 5000,
+      });
+    };
+    for (const hat of [
+      "captain-helmet",
+      "security-helmet",
+      "mechanic-helmet",
+    ]) {
+      await wear(hat);
+      const mesh = hair()[0];
+      const vertices = mesh.getVerticesData("position")!;
+      let bottom = Infinity,
+        top = -Infinity;
+      for (let i = 0; i < vertices.length; i += 3) {
+        if (vertices[i + 2] > 5 / 32)
+          bottom = Math.min(bottom, vertices[i + 1]);
+        top = Math.max(top, vertices[i + 1]);
+      }
+      expect(bottom).toBeLessThan(35 / 32);
+      expect(top).toBeLessThan(52 / 32);
+      // Measure the skinned tips in model space while the wearer turns in place.
+      crew.update({ moving: false, seated: false, reducedMotion: true });
+      scene.render();
+      const before = Float32Array.from(mesh.getPositionData(true)!);
+      crew.update({ moving: false, seated: false });
+      for (let i = 0; i < 10; i++) {
+        crew.root.rotation.y += 0.05;
+        scene.render();
+      }
+      const after = mesh.getPositionData(true)!;
+      let swing = 0;
+      for (let i = 0; i < vertices.length; i += 3)
+        if (vertices[i + 1] < 35 / 32)
+          swing = Math.max(swing, Math.abs(before[i] - after[i]));
+      expect(swing, hat).toBeGreaterThan(0.025);
+    }
+    for (const helmet of [
+      "engineer-helmet",
+      "salvage-helmet",
+      "pilot-helmet",
+    ]) {
+      await wear(helmet);
+      expect(hair(), helmet).toHaveLength(0);
+      await wear("captain-helmet");
+      expect(hair().length).toBeGreaterThan(0);
+    }
+    await wear();
+    expect(hair().length).toBeGreaterThan(0);
+  } finally {
+    dispose();
+  }
+});
+
 it.each([
-  ["hair.long_ponytail", "medic-back"],
-  ["hair.high_ponytail", "pilot-back"],
-  ["groom.high_ponytail", "engineer-back"],
+  ["hair.braids", "medic-back", undefined],
+  ["hair.braids", "medic-back", "captain-helmet"],
+  ["hair.braids", "engineer-back", "mechanic-helmet"],
+  ["hair.braids", "engineer-back", undefined],
+  ["hair.long_ponytail", "medic-back", undefined],
+  ["hair.high_ponytail", "pilot-back", undefined],
+  ["groom.high_ponytail", "engineer-back", undefined],
 ] as const)(
-  "drapes %s outside %s during motion and restores its exact loose cut after gear swaps",
-  async (hairStyle, back) => {
-    const engine = new NullEngine();
-    engine.getDeltaTime = () => 16;
-    const scene = new Scene(engine);
-    scene.useConstantAnimationDeltaTime = true;
-    scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
-    const crew = await createVoxelCrewVisual(
-      scene,
-      new TransformNode("deck", scene),
-      bytes(crewStudyUrl(CREW_STUDY.body.file)),
-      {
-        faceAtlas: false,
-        studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
-      },
-    );
-    const outfit = createStudyCrewOutfit(scene, crew, { face: false });
-    vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
+  "drapes %s outside %s with headwear %s during motion and restores its exact loose cut after gear swaps",
+  async (hairStyle, back, helmet) => {
+    const { crew, scene, outfit, dispose } = await reviewCrew();
     try {
       const wear = async (equippedComponents: Record<string, string>) => {
-        outfit.apply({ bodyType: "female", hairStyle, equippedComponents });
+        outfit.apply({
+          bodyType: "female",
+          hairStyle,
+          equippedComponents: { helmet, ...equippedComponents },
+        });
         await vi.waitFor(() => expect(outfit.pending).toBe(0), {
           interval: 5,
           timeout: 5000,
@@ -58,11 +157,43 @@ it.each([
       const positions = () =>
         Float32Array.from(hair.getVerticesData("position")!);
       const normals = () => Float32Array.from(hair.getVerticesData("normal")!);
+      const weights = () =>
+        Float32Array.from(hair.getVerticesData("matricesWeights")!);
+      const indices = () =>
+        Float32Array.from(hair.getVerticesData("matricesIndices")!);
+      const originalWeights = weights(),
+        originalIndices = indices();
       const loose = positions(),
         light = normals();
       await wear({ back });
       const fitted = positions();
       expect(fitted).not.toEqual(loose);
+      if (hairStyle === "hair.braids") {
+        // An arc that clears the pack can still pull the roots through a cap.
+        // Preserve the binding and require a hanging section below the rim.
+        let rootDrift = 0,
+          bottom = Infinity,
+          backEdge = -Infinity;
+        for (let i = 0; i < fitted.length; i += 3) {
+          if (loose[i + 1] >= 46 / 32) {
+            for (let j = 0; j < 3; j++)
+              rootDrift = Math.max(
+                rootDrift,
+                Math.abs(loose[i + j] - fitted[i + j]),
+              );
+          }
+          if (loose[i + 1] < 32 / 32 && loose[i + 2] > 9 / 32) {
+            bottom = Math.min(bottom, fitted[i + 1]);
+            backEdge = Math.max(backEdge, fitted[i + 2]);
+          }
+        }
+        expect(rootDrift).toBe(0);
+        expect(bottom).toBeLessThan((back === "engineer-back" ? 38 : 30) / 32);
+        expect(backEdge).toBeLessThan(
+          (back === "engineer-back" ? 25 : 21) / 32,
+        );
+        expect(weights()).not.toEqual(originalWeights);
+      }
       const pack = crew.root
         .getChildMeshes()
         .filter((m) => m.name.includes("GEO-back.") && m.isEnabled());
@@ -82,7 +213,10 @@ it.each([
           sprinting: moving,
           reducedMotion: frame === 0,
         });
-        if (moving) crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
+        if (moving) {
+          crew.root.position.z -= SPRINT_SPEED_MPS * 0.016;
+          crew.root.rotation.y += 0.05;
+        }
         scene.render();
         const inv = chest.computeWorldMatrix(true).clone().invert();
         for (const mesh of frame === 0 ? [...pack, hair] : [hair]) {
@@ -99,6 +233,7 @@ it.each([
             if (mesh === hair) {
               // The field pack's full box includes empty space at the nape.
               // Check the sculpted tail, excluding the scalp and side locks.
+              if (back === "engineer-back" && loose[i + 2] <= 9 / 32) continue;
               if (
                 hairStyle === "groom.high_ponytail" &&
                 loose[i + 2] <= 10 / 32
@@ -127,12 +262,10 @@ it.each([
       await wear({});
       expect(positions()).toEqual(loose);
       expect(normals()).toEqual(light);
+      expect(weights()).toEqual(originalWeights);
+      expect(indices()).toEqual(originalIndices);
     } finally {
-      vi.unstubAllGlobals();
-      outfit.dispose();
-      crew.dispose();
-      scene.dispose();
-      engine.dispose();
+      dispose();
     }
   },
 );

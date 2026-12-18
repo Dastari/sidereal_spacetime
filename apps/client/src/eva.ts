@@ -310,8 +310,8 @@ export function evaScene(
       : wrapAngle(body.heading - ship.heading),
     elevation: DECK_FLOOR_M + EVA.floatElevationM,
     forward: body.forward,
-    strafe: 0,
-    turn: 0,
+    strafe: body.strafe,
+    turn: body.turn,
     walking: false,
     cycling: false,
   };
@@ -341,8 +341,40 @@ export type EvaAction =
       deviceId: string;
       label: string;
       cycle?: boolean;
+      cycleSide?: "inner" | "outer";
     }
   | undefined;
+
+/** A context action must lead from the reachable panel to this door.
+ * A cycle reverses direction with chamber pressure. Never substitute a nearby button. */
+export function doorPanelAction(
+  logic: ShipLogicModel | null,
+  action: EvaAction,
+  doorId: string,
+): EvaAction {
+  if (!logic || !action) return;
+  const door = logic.doors.find((d) => d.doorId === doorId);
+  if (!door) return;
+  for (const wire of logic.graph.wires.get(action.deviceId + ".pressed") ??
+    []) {
+    if (wire.device === door.deviceId) return action;
+    const target =
+      wire.port === "cycle"
+        ? action.cycleSide
+        : wire.port === "open_inner"
+          ? "inner"
+          : wire.port === "open_outer"
+            ? "outer"
+            : undefined;
+    if (
+      target &&
+      logic.graph.wires
+        .get(wire.device + "." + target)
+        ?.some((w) => w.device === door.deviceId)
+    )
+      return action;
+  }
+}
 
 const BUTTON_LABELS: Record<string, string> = {
   cycle: "Cycle airlock",
@@ -407,7 +439,16 @@ export function logicButtonAction(input: {
     kind: "button",
     shipId,
     deviceId: panel.deviceId,
-    ...(port === "cycle" ? { cycle: true } : {}),
+    ...(port === "cycle"
+      ? {
+          cycle: true,
+          cycleSide: controller
+            ? controller.state === "vacuum"
+              ? ("inner" as const)
+              : ("outer" as const)
+            : undefined,
+        }
+      : {}),
     label: nextDoor || (port && BUTTON_LABELS[port]) || "Press button",
   };
 }
@@ -545,6 +586,7 @@ export function exteriorHatches(input: {
   rows: readonly ShipLogicRow[];
 }) {
   const { body, reference, rows } = input;
+  if (!body) return [];
   const out: {
     x: number;
     y: number;
@@ -558,7 +600,7 @@ export function exteriorHatches(input: {
   const motions = new Map(Array.from(input.motions, (m) => [m.shipId, m]));
   for (const desc of input.descriptions) {
     const id = desc.shipId;
-    if (!visible.has(id) || (!body && id !== reference.id)) continue;
+    if (!visible.has(id)) continue;
     const pose = id === reference.id ? reference : motions.get(id);
     if (!pose) continue;
     const model = publishedExteriorModels(
@@ -572,8 +614,7 @@ export function exteriorHatches(input: {
       const status = states.get(entry.id);
       if (!status || status === "Unknown") continue;
       const world = shipToWorld(pose, entry.hatch);
-      if (body && Math.hypot(world[0] - body.x, world[1] - body.y) > 45)
-        continue;
+      if (Math.hypot(world[0] - body.x, world[1] - body.y) > 45) continue;
       const [x, y] = worldToShip(reference, world);
       const [nx, ny] = rotate(entry.normal, pose.heading - reference.heading);
       out.push({ x, y, nx, ny, status });

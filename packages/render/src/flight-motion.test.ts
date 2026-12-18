@@ -55,3 +55,59 @@ it("smooths 90m/s travel under uneven packet arrivals and repeated state updates
   }
   expect(newError).toBeLessThan(oldError * 0.1);
 });
+
+it("repairs a pending same-tick correction without discarding the trail or playing an older tick", () => {
+  const motion = createFlightMotion(),
+    out = pose(0);
+  for (let i = 0; i <= 3; i++) motion.receive(stamp(i), pose(i), 50 * i);
+  motion.sample(out, 150);
+  expect(out.x).toBeCloseTo(1);
+  motion.receive(stamp(3), pose(3.1), 155);
+  motion.receive(stamp(2), pose(-15), 160);
+  motion.sample(out, 165);
+  expect(out.x).toBeCloseTo(1.3, 1);
+  motion.sample(out, 225);
+  const before = out.x;
+  motion.receive(stamp(3), pose(3.3), 225);
+  motion.sample(out, 225);
+  expect(out.x).toBeCloseTo(before);
+  motion.sample(out, 350);
+  expect(out.x).toBe(3.3);
+  motion.receive(stamp(3), pose(3.5), 350);
+  motion.sample(out, 370);
+  expect(out.x).toBeGreaterThan(3.3);
+  expect(out.x).toBeLessThan(3.5);
+  motion.sample(out, 450);
+  expect(out.x).toBe(3.5);
+});
+
+it("keeps cruise speed through skipped wall-clock buckets and coalesced packets at 59 Hz", () => {
+  const motion = createFlightMotion(),
+    out = pose(0);
+  const dt = 1000 / 59;
+  let tick = -1,
+    steps = -1,
+    x = 0,
+    worst = 0;
+  for (let i = 0; i < 59 * 12; i++) {
+    const now = i * dt;
+    while (now >= (tick + 1) * 50) {
+      tick++;
+      // A server wakeup is missed once every 2s. Another tick reaches
+      // the client in the following packet, after both steps ran.
+      if (tick % 40 === 20) continue;
+      steps++;
+      if (tick % 40 === 10) continue;
+      motion.receive(
+        stamp(tick),
+        { x: steps * 4.5, y: 0, heading: 0, vx: 90, vy: 0 },
+        now,
+      );
+    }
+    motion.sample(out, now);
+    if (i > 59) worst = Math.max(worst, Math.abs((out.x - x) / (90 / 59) - 1));
+    x = out.x;
+    expect(x).toBeLessThanOrEqual(steps * 4.5);
+  }
+  expect(worst).toBeLessThan(0.09);
+});

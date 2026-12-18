@@ -15,6 +15,9 @@ export const uiTheme = {
     warning: "#ffd26d",
     success: "#74dcbb",
     glow: "#169bff",
+    signalRed: "#ff534f",
+    signalGreen: "#55ff85",
+    signalYellow: "#ffda48",
   },
   fonts: {
     body: 'Barlow, "Segoe UI", sans-serif',

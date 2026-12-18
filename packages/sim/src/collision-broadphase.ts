@@ -1,3 +1,4 @@
+import { sweptOutlineBounds } from "./collision-outline";
 import type { RigidBody } from "./collision";
 
 export interface SweptBounds {
@@ -45,7 +46,12 @@ export function sweptContactCandidates(
   dt: number,
 ) {
   const sorted = bodies
-    .map((body, index) => ({ index, ...sweptCapsuleBounds(body, dt) }))
+    .map((body, index) => ({
+      index,
+      ...(body.outline
+        ? sweptOutlineBounds(body, body.outline, dt)
+        : sweptCapsuleBounds(body, dt)),
+    }))
     .sort((a, b) => a.minX - b.minX || a.index - b.index);
   const pairs: [number, number][] = [];
   let axisChecks = 0;

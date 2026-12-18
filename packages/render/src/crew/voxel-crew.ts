@@ -66,6 +66,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { createHairMotion } from "./crew-hair-motion";
 import { flightlineMotion } from "./crew-flightline-motion";
 import { createHeldMotion } from "./crew-held-motion";
 import { studyGripWorld } from "./crew-study-grip";
@@ -308,12 +309,15 @@ export async function createVoxelCrewVisual(
     : undefined;
   let gripWeight = 0,
     proneWeight = 0;
+  const hairMotion =
+    study && !options.mannequin ? createHairMotion(joints, root) : undefined;
   const followThrough = study ? flightlineMotion(joints) : undefined;
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
       heldMotion?.restore();
+      hairMotion?.restore();
       followThrough?.restore();
       const spine = joints.get("spine");
       if (spine && seatSpineOriginal)
@@ -323,6 +327,7 @@ export async function createVoxelCrewVisual(
   );
   const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
     const m = lastMotion;
+    hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
       m,
       scene.getEngine().getDeltaTime() / 1000,
@@ -1112,6 +1117,9 @@ export async function createVoxelCrewVisual(
       seatContact = contact;
       // Source pelvis rests within the authored chair pan. The accepted actor root stays put.
       if (study) visual.position.z = -(contact?.forward ?? 0);
+    },
+    setHairMotion(style: string | undefined, packed: boolean) {
+      hairMotion?.fit(style, packed);
     },
     /** Foot planting on the deck (default on; review harnesses compare with it off). */
     setFootIk(enabled: boolean) {

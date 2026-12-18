@@ -55,6 +55,7 @@ export interface ObjectDetailsState {
   actions: readonly { id: string; label: string; enabled: boolean }[];
 }
 export interface ObjectDetailsActions {
+  inspect?(): void;
   action(actionId: string): void;
   close(): void;
 }
@@ -69,7 +70,53 @@ export function objectActionEnabled(
     state.actions.some((action) => action.id === actionId && action.enabled)
   );
 }
-/** Shared layout leaves interaction controls visible while long inspection data scroll. */
+export function drawObjectActions(
+  ui: CanvasUI,
+  state: ObjectDetailsState,
+  anchor: { x: number; y: number },
+  pending: boolean,
+  actions: ObjectDetailsActions,
+) {
+  const w = Math.min(252, ui.width - 12),
+    h = 84 + state.actions.length * 38;
+  const x = Math.max(6, Math.min(ui.width - w - 6, anchor.x / ui.scale + 6));
+  const y = Math.max(6, Math.min(ui.height - h - 6, anchor.y / ui.scale + 6));
+  const rect = { x, y, w, h };
+  ui.panel(rect, true);
+  ui.text(state.name, x + 12, y + 10, 16, palette.blue, w - 24);
+  const start = ui.hits.length;
+  const dismiss = () => {
+    ui.releaseActionMenu();
+    actions.close();
+  };
+  state.actions.forEach((entry, i) => {
+    const enabled = objectActionEnabled(state, entry.id, pending);
+    ui.button(
+      "object-context-" + entry.id,
+      entry.label,
+      { x: x + 10, y: y + 36 + i * 38, w: w - 20, h: 33 },
+      () => {
+        if (!enabled) return;
+        ui.releaseActionMenu();
+        actions.action(entry.id);
+      },
+      { disabled: !enabled, variant: i === 0 ? "primary" : "secondary" },
+    );
+  });
+  ui.button(
+    "object-context-inspect",
+    "Inspect",
+    { x: x + 10, y: y + h - 46, w: w - 20, h: 34 },
+    () => {
+      ui.releaseActionMenu();
+      actions.inspect?.();
+    },
+    { variant: "ghost" },
+  );
+  ui.captureActionMenu(rect, start, dismiss);
+}
+
+/** Keep actions visible while long inspection data scrolls. */
 export function objectDetailsLayout(
   r: Rect,
   stats: number,

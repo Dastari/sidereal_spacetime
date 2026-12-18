@@ -48,6 +48,12 @@ test("a real click ray selects equipment but cannot select through an opaque wal
   scene.render();
   click();
   expect(picked.at(-1)).toBe("sofa");
+  const contextPoint = {
+    clientX: engine.getRenderWidth() / 2,
+    clientY: engine.getRenderHeight() / 2,
+  } as PointerEvent;
+  expect(visual.pick(contextPoint)).toBe("sofa");
+  expect(picked).toHaveLength(2);
   expect(
     scene.customRenderTargets.some((t) => t.name === "object-selection-mask"),
   ).toBe(true);
