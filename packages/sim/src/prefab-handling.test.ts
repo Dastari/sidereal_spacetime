@@ -76,3 +76,14 @@ describe("prefab handling envelope (catalog revision 4, proposed)", () => {
     }
   });
 });
+
+it("Bastion r4 hauls its full dry mass and has counter-thrust on both yaw axes", () => {
+  const h = handling.get("fed.l.bastion")!;
+  expect(h.massKg).toBe(131475);
+  expect(h.zeroToCruiseS).toBeLessThan(6.5);
+  expect(h.stopS).toBeLessThan(12);
+  expect(h.stopDistanceM).toBeLessThan(180);
+  expect(h.turn90S).toBeLessThan(4);
+  expect(h.envelope.angularPositive).toBeGreaterThan(0.2);
+  expect(h.envelope.angularNegative).toBeGreaterThan(0.2);
+});

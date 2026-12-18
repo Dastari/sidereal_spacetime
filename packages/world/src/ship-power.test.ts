@@ -46,6 +46,7 @@ import {
   ownShipPowerDevices,
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
+import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 const OWNER = Identity.fromString("1".repeat(64)),
   GUEST = Identity.fromString("2".repeat(64)),
@@ -406,9 +407,11 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   expect(ownShipPowerDevices(guest)).toEqual([]);
   expect(ownShipPower({ ...f.ctx, sender: STRANGER })).toEqual([]);
 });
-test("flight reads allocated fraction independently of physical fitting damage, dirty compile zeros thrust and core", () => {
-  const f = fixture(),
-    model = prefabFlightModel(prefabById("fed.s.wren")!, CATALOG);
+function installFlight(
+  f: ReturnType<typeof fixture>,
+  model: ReturnType<typeof prefabFlightModel>,
+  availability = 1,
+) {
   f.db.constructionFlightBinding.insert({
     shipId: "ship",
     definitionId: PREFAB_FLIGHT_DEFINITION,
@@ -424,9 +427,14 @@ test("flight reads allocated fraction independently of physical fitting damage, 
       kind: fit.role,
       installed: true,
       powered: true,
-      availability: 0.8,
+      availability,
       revision: 1n,
     });
+}
+test("flight reads allocated fraction independently of physical fitting damage, dirty compile zeros thrust and core", () => {
+  const f = fixture(),
+    model = prefabFlightModel(prefabById("fed.s.wren")!, CATALOG);
+  installFlight(f, model, 0.8);
   installPrefabPower(f.ctx, "ship");
   f.compile();
   f.tick();
@@ -1020,4 +1028,93 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
   f.compile();
   f.tick();
   expect(tank().remainingL).toBe(0);
+});
+
+test("Bastion RCS uses its installed 48 kN rating to meter a half-load burn", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const tank = () => f.db.shipPropellant.rows[0].remainingL;
+  const before = tank();
+  f.db.constructionFlightFitting.insert({
+    id: "jet",
+    shipId: "ship",
+    sourceDeviceId: "mount-rcs-bow-p#starboard",
+  });
+  f.db.constructionFlightConsumption.rows.splice(0, 1, {
+    shipId: "ship",
+    sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+    actuatorsJson: JSON.stringify([
+      { id: "jet", newtonSeconds: 24_000 * 0.05 },
+    ]),
+  });
+  f.tick();
+  expect(before - tank()).toBeCloseTo(0.5 * 0.04 * 0.05, 8);
+});
+
+test("a saved Bastion with a stale propulsion report backfills installed ratings through the normal power and flight queues", () => {
+  const doc = prefabById("fed.l.bastion")!;
+  const f = fixture(doc);
+  installFlight(f, prefabFlightModel(doc, CATALOG));
+  const failed = f.db.constructionFlightFitting.id.find("mount-xl-p");
+  f.db.constructionFlightFitting.id.update({ ...failed, availability: 0 });
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const input = () => readConstructionFlightInput(f.ctx, "ship");
+  // Prior saves used the common engine ratings at the same hardware pin.
+  compileDirtyFlights(f.db, () => {
+    const old = input();
+    return { ...old, parts: old.parts.map(({ thrustScale, ...part }) => part) };
+  });
+  const old = f.db.constructionFlightCompiled.shipId.find("ship");
+  expect(old.status).toBe("ready");
+  const saved = () => [
+    f.db.constructionInstance.rows,
+    f.db.constructionFlightBinding.rows,
+    f.db.constructionFlightFitting.rows,
+  ];
+  const before = structuredClone(saved());
+  const report = f.db.shipSystemsState.shipId.find("ship");
+  // Bastion r4, ship-components-v1@4 before installation ratings entered the systems hash.
+  const priorHash =
+    "995db7a33eab929083abac8525bc8f04e982710153bfde24c46c2af444eb7456";
+  expect(report.inputHash).not.toBe(priorHash);
+  for (const table of [f.db.shipSystemsState, f.db.shipPowerState]) {
+    table.shipId.update({ ...table.shipId.find("ship"), inputHash: priorHash });
+  }
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")).toBeUndefined();
+  // The first tick sees the stale report and cuts actuation. Next tick
+  // updates the systems report, restores supply and queues flight again.
+  expect(compileDirtyFlights(f.db, input).attempted).toBe(1);
+  const pending = f.db.constructionFlightCompiled.shipId.find("ship");
+  expect(JSON.parse(pending.envelopeJson).forward).toBe(0);
+  expect(stepShipSystems(f.ctx).changed).toBe(1n);
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.inputHash).toBe(report.inputHash);
+  expect(compileDirtyFlights(f.db, input)).toMatchObject({
+    changed: 1,
+    rejected: 0,
+  });
+  const current = f.db.constructionFlightCompiled.shipId.find("ship");
+  expect(current.definitionHash).toBe(old.definitionHash);
+  expect(current.inputHash).not.toBe(old.inputHash);
+  expect(current.contributionsJson).toBe(old.contributionsJson);
+  expect(JSON.parse(current.actuatorsJson)).toContainEqual(
+    expect.objectContaining({
+      id: failed.id,
+      maxThrustN: 142500,
+      availability: 0,
+    }),
+  );
+  expect(JSON.parse(current.envelopeJson).reverse).toBeGreaterThan(
+    4 * JSON.parse(old.envelopeJson).reverse,
+  );
+  expect(saved()).toEqual(before);
+  f.tick();
+  expect(compileDirtyFlights(f.db, input).attempted).toBe(0);
 });

@@ -369,6 +369,18 @@ describe("compileFlightDefinition", () => {
       },
     ],
     [
+      "invalid installed thrust",
+      (i: FlightDefinitionInput) => {
+        i.parts[1].thrustScale = -2;
+      },
+    ],
+    [
+      "thrust on an inert part",
+      (i: FlightDefinitionInput) => {
+        i.parts[0].thrustScale = 1;
+      },
+    ],
+    [
       "invalid supply",
       (i: FlightDefinitionInput) => {
         i.supply = { "fit-port": NaN };

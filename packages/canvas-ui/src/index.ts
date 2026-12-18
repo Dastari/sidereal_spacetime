@@ -1,3 +1,7 @@
+import { flightHudPixels } from "./flight-diagnostics-hud";
+import { createFlightDiagnostics } from "./flight-diagnostics";
+import type { FlightReading } from "./flight-diagnostics-model";
+export type { FlightReading } from "./flight-diagnostics-model";
 import { drawAudioMenu, type AudioMix } from "./audio-menu";
 import {
   createFactionWindow,
@@ -235,6 +239,7 @@ export type GameUIState = {
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
   suit?: CrewStatus["suit"];
+  flightTelemetry?: { id: string; read(): FlightReading };
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
@@ -362,6 +367,7 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["Esc → Vessel", "Docking & rescue · EVA tethers"],
   ["Vessel → EVA suit", "Mag boots · aboard only"],
   ["Esc", "Menu · close windows"],
+  ["F2", "Ship diagnostics"],
   ["F3 · F6", "Diagnostics · interface focus"],
 ];
 const CONTROLS_TAB_HEIGHT = 198 + CONTROL_KEYS.length * 26 + 56;
@@ -499,6 +505,7 @@ export function createGameUI(
     scrollY = 0,
     maxScroll = 0;
   let showGroundLabels = true;
+  const flightInfo = createFlightDiagnostics(ui);
   const tactical = createTacticalMap(ui, actions);
   const factions = createFactionWindow(ui, actions);
   const factionState = () =>
@@ -546,6 +553,15 @@ export function createGameUI(
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
     if (componentGallery.isOpen()) return false;
+    if (
+      code === "F2" &&
+      !menu &&
+      !inventory?.isOpen() &&
+      !factions.open &&
+      !tactical.open
+    )
+      return flightInfo.toggle(state);
+    if (flightInfo.open) return false;
     if (factions.open) {
       if (code !== "KeyF") return false;
       factions.close();
@@ -716,6 +732,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (flightInfo.open) return flightInfo.close();
     if (factions.open) return factions.close();
     if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
@@ -769,6 +786,8 @@ export function createGameUI(
   ui.frameRevision = () => {
     helmAim = undefined;
     overlay = undefined;
+    const revision = flightInfo.revision(state);
+    if (revision) return revision;
     if (factions.open) return "";
     if (tactical.open) return tactical.revision();
     if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
@@ -825,6 +844,7 @@ export function createGameUI(
     lastService = service;
     if (service) {
       tactical.close();
+      if (flightInfo.open) flightInfo.close();
       if (factions.open) factions.close();
       ui.modal = true;
       service.draw(ui);
@@ -835,6 +855,7 @@ export function createGameUI(
       if (live) return factions.draw(live, state.pending, state.error);
       factions.close();
     }
+    if (flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
     if (overlay && !menu && !inventory?.isOpen())
       drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
@@ -2087,7 +2108,23 @@ export function createGameUI(
       const prev = state;
       const prevActions = currentActions;
       const activeActions = nextActions ?? currentActions;
-      const stateEqual = visualStateEqual(prev, next);
+      const normalFlight =
+        !navVisible &&
+        !menu &&
+        !tactical.open &&
+        !factions.open &&
+        !componentGallery.isOpen() &&
+        !inventory?.isOpen() &&
+        !activeActions.readService?.() &&
+        next.hasActor &&
+        prev.hasActor &&
+        next.connected &&
+        prev.connected &&
+        next.status === "ready" &&
+        prev.status === "ready";
+      const stateEqual = normalFlight
+        ? visualStateEqual(flightHudPixels(prev), flightHudPixels(next))
+        : visualStateEqual(prev, next);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
@@ -2105,7 +2142,14 @@ export function createGameUI(
       state = next;
       if (nextActions !== undefined) currentActions = nextActions;
       if (
-        stateEqual &&
+        (stateEqual ||
+          (flightInfo.open &&
+            prev.shipName === next.shipName &&
+            prev.flightTelemetry?.id === next.flightTelemetry?.id &&
+            prev.status === next.status &&
+            prev.hasActor === next.hasActor &&
+            prev.connected === next.connected &&
+            prev.vitals?.state === next.vitals?.state)) &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -2143,17 +2187,23 @@ export function createGameUI(
       componentGallery.isOpen() ||
       menu ||
       tactical.open ||
+      flightInfo.open ||
       factions.open ||
       ui.blocked(),
     blocked: () =>
       !!actions.readService?.() ||
       componentGallery.isOpen() ||
       !!inventory?.isOpen() ||
+      flightInfo.open ||
       factions.open ||
       menu ||
       ui.blocked(),
     pointerBlocked: () =>
-      componentGallery.isOpen() || factions.open || menu || ui.pointerBlocked(),
+      flightInfo.open ||
+      componentGallery.isOpen() ||
+      factions.open ||
+      menu ||
+      ui.pointerBlocked(),
     dispose: () => {
       releaseCharacterPreview?.();
       tactical.close();

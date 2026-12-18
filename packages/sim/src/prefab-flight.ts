@@ -25,6 +25,7 @@ import {
 import { mountTileSpec } from "@sidereal/content/ship-mount-tiles";
 import {
   deriveInterior,
+  installedPropulsion,
   placeMount,
   placeMountTile,
   prefabBounds,
@@ -324,6 +325,11 @@ export function prefabFlightModel(
     });
   }
   const fittings: PrefabFlightModel["fittings"] = [];
+  const propulsion = installedPropulsion(doc);
+  const rating = (componentId: string, reverse = false) => {
+    const thrustScale = propulsion?.scale(componentId, reverse) ?? 1;
+    return thrustScale === 1 ? {} : { thrustScale };
+  };
   for (const m of doc.mounts) {
     const spec = components.get(m.component);
     if (!spec) throw Error(`Unknown component ${m.component}`);
@@ -343,6 +349,7 @@ export function prefabFlightModel(
       sourceId,
       id: sourceId,
       definitionId: def.id,
+      ...(role === "actuator" ? rating(spec.id) : {}),
       revision: PREFAB_FLIGHT_REVISION,
       position: [sx, sy, mp.anchorZ / 16],
       rotation: (mp.quarterTurns * Math.PI) / 2,
@@ -387,6 +394,7 @@ export function prefabFlightModel(
         sourceId: id,
         id,
         definitionId: reverser.id,
+        ...rating(spec.id, true),
         revision: PREFAB_FLIGHT_REVISION,
         position: [sx, sy, mp.anchorZ / 16],
         rotation: ((mp.quarterTurns + 2) * Math.PI) / 2,
@@ -443,6 +451,7 @@ export function prefabFlightModel(
           sourceId: id,
           id,
           definitionId: nozzle.id,
+          ...rating(spec.id),
           revision: PREFAB_FLIGHT_REVISION,
           position: [r6(nx), r6(ny), mp.anchorZ / 16],
           rotation: (quarter * Math.PI) / 2,
@@ -479,6 +488,7 @@ export function prefabFlightModel(
           sourceId: id,
           id,
           definitionId: nozzle.id,
+          ...rating(spec.id),
           revision: PREFAB_FLIGHT_REVISION,
           position: [sx, sy, mp.anchorZ / 16],
           rotation: (quarter * Math.PI) / 2,
