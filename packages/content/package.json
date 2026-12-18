@@ -104,6 +104,7 @@
     "./wayfarer-authored-flight": "./src/wayfarer-authored-flight.ts",
     "./wayfarer-furnishings": "./src/wayfarer-furnishings.ts",
     "./authored-template-kit": "./src/authored-template-kit.ts",
+    "./authored-template-lod": "./src/authored-template-lod.ts",
     "./ship-access-doors": "./src/ship-access-doors.ts",
     "./fleet-access-physical": "./src/fleet-access-physical.ts",
     "./wayfarer-access-profile": "./src/wayfarer-access-profile.ts",
