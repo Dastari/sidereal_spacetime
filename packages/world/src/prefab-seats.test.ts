@@ -263,6 +263,27 @@ test("back/belt equip and swap refuse on either bed; stale source fails closed a
       expect(() => requireBedEquipmentClearance(f.ctx, "actor")).not.toThrow();
     }
 });
+test("warm seat geometry still reflects current gear and document replacements", () => {
+  const f = fixture();
+  const bed = () =>
+    constructionInteractionView(f.ctx).find(
+      (row) => row.id === f.args.objectId,
+    );
+  expect(bed()?.enabled).toBe(true);
+  f.db.inventoryItem.insert({
+    id: "pack",
+    characterId: "actor",
+    equipmentSlot: "back",
+  });
+  expect(bed()?.enabled).toBe(false);
+  const instance = f.db.constructionInstance.rows[0];
+  const original = instance.documentJson;
+  instance.documentJson = "{}";
+  expect(bed()).toBeUndefined();
+  instance.documentJson = original;
+  expect(bed()?.enabled).toBe(false);
+});
+
 test("bed descriptors are read-only; first sit uses existing exclusive seat, clears input and safe exit", () => {
   const f = fixture();
   const rows = constructionInteractionView(f.ctx);

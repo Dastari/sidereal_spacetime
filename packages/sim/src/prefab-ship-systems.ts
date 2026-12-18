@@ -308,6 +308,8 @@ export function prefabShipSystemsInput(
 }
 
 export interface PrefabShipSystemsCompile {
+  /** Side jet thrust relative to the axial nozzle at equal throttle. */
+  lateralRcsMultiplier?: number;
   input: ShipSystemsInput;
   report: ShipSystemsReport;
   /** sha256 of everything the report depends on (dirty detection, not authority). */
@@ -547,6 +549,7 @@ export function compilePrefabShipSystems(
     input,
     report,
     inputHash,
+    lateralRcsMultiplier: installedPropulsion(doc)?.lateralRcsMultiplier,
     damaged: values.filter((v) => v < 1).length,
     destroyed: values.filter((v) => v <= 0).length,
   };

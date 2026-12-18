@@ -10,7 +10,12 @@ type Tank = NonNullable<ReturnType<Db["shipPropellant"]["id"]["find"]>>;
 
 /** IFCS reports delivered impulse by fitting, including reversers and RCS nozzles.
  * Fold back onto the physical drive before applying its rated load curve. */
-function delivered(db: Db, shipId: string, lastSolve: bigint) {
+function delivered(
+  db: Db,
+  shipId: string,
+  lastSolve: bigint,
+  lateralRcsMultiplier = 1,
+) {
   const sample = db.constructionFlightConsumption.shipId.find(shipId);
   const impulses = new Map<string, number>();
   if (!sample || sample.sampleTick < lastSolve || !lastSolve) return impulses;
@@ -26,7 +31,14 @@ function delivered(db: Db, shipId: string, lastSolve: bigint) {
     const id = prefabSourceMountId(fitting.sourceDeviceId);
     if (!id) continue;
     const key = "mount:" + id;
-    impulses.set(key, (impulses.get(key) ?? 0) + impulse);
+    // Convert the side nozzle to equivalent axial impulse before summing
+    // cluster load. A half-throttle side burn must not saturate the meter.
+    const scale =
+      fitting.sourceDeviceId.endsWith("#port") ||
+      fitting.sourceDeviceId.endsWith("#starboard")
+        ? lateralRcsMultiplier
+        : 1;
+    impulses.set(key, (impulses.get(key) ?? 0) + impulse / scale);
   }
   return impulses;
 }
@@ -40,7 +52,12 @@ export function applyPropulsionLoad(
   lastSolve: bigint,
   tick: bigint,
 ) {
-  const impulses = delivered(db, shipId, lastSolve);
+  const impulses = delivered(
+    db,
+    shipId,
+    lastSolve,
+    compiled.lateralRcsMultiplier,
+  );
   const tanks = new Map<string, Tank>();
   const rates = new Map<string, { used: number; budget: number }>();
   const defs = new Map(compiled.input.catalog.components.map((d) => [d.id, d]));

@@ -217,3 +217,79 @@ it.each([30, 59, 120, 144])(
     }
   },
 );
+
+it.each([59, 120])(
+  "absorbs repeated runs of late packets at %i Hz even when no ticks are skipped",
+  (hz) => {
+    const motion = createFlightMotion(),
+      out = pose(0);
+    let tick = 0,
+      min = Infinity,
+      max = 0;
+    // Each gap is below the normal 100 ms reserve, but the delivery delay
+    // builds across several frames before the transport catches up.
+    const lateness = [0, 20, 40, 60, 90, 120, 90, 60, 30, 0];
+    for (let i = 0; i < 14 * hz; i++) {
+      const now = (1000 * i) / hz,
+        before = out.x;
+      while (tick * 50 + (lateness[tick % 40] ?? 0) <= now) {
+        motion.receive(
+          stamp(tick),
+          { x: 4.5 * tick, y: 0, heading: 0, vx: 90, vy: 0 },
+          now,
+        );
+        tick++;
+      }
+      motion.sample(out, now);
+      expect(out.x).toBeLessThanOrEqual((tick - 1) * 4.5);
+      if (i > 4 * hz) {
+        const speed = ((out.x - before) * hz) / 90;
+        min = Math.min(min, speed);
+        max = Math.max(max, speed);
+      }
+    }
+    expect(min).toBeGreaterThan(0.919);
+    expect(max).toBeLessThan(1.081);
+  },
+);
+
+it.each([-1, 1])(
+  "tracks sustained missed steps in a pure turn (%i), then resumes full speed",
+  (omega) => {
+    const motion = createFlightMotion(),
+      out = pose(0);
+    let steps = 0,
+      previous = 0;
+    for (let i = 0; i < 18 * 120; i++) {
+      const now = (i * 1000) / 120;
+      if (i % 6 === 0) {
+        const tick = i / 6;
+        // First 12 s at half cadence, then full steps coalesced in pairs.
+        if (tick > 240 || tick % 2 === 0) steps++;
+        if (tick % 2 === 0) {
+          const angle = 3 + steps * omega * 0.05;
+          motion.receive(
+            stamp(tick),
+            {
+              ...pose(0, Math.atan2(Math.sin(angle), Math.cos(angle))),
+              omega,
+            },
+            now,
+          );
+        }
+      }
+      motion.sample(out, now);
+      const delta = out.heading - previous;
+      previous = out.heading;
+      const speed = 120 * omega * Math.atan2(Math.sin(delta), Math.cos(delta));
+      if (now > 2000 && now < 12000) {
+        expect(speed).toBeGreaterThan(0.45);
+        expect(speed).toBeLessThan(0.55);
+      }
+      if (now > 15000) expect(speed).toBeCloseTo(1, 1);
+    }
+    expect(motion.metrics(18000)?.bufferMs).toBeLessThan(170);
+    motion.sample(out, 18500);
+    expect(motion.metrics(18500)?.held).toBe(true);
+  },
+);

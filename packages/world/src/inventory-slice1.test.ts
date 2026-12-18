@@ -1149,6 +1149,12 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
     });
     expect(f.db.inventoryItem.id.find(crateCell.id).characterId).toBe(crewId);
 
+    // No placement yet. A subsequent drop must become visible immediately.
+    f.as(CREW);
+    const furnishings = vi.spyOn(f.db.shipFurnishingState.shipId, "find");
+    expect(visibleGroundItemsView(f.ctx)).toEqual([]);
+    expect(furnishings).not.toHaveBeenCalled();
+    furnishings.mockRestore();
     // Owner drops their equipped backpack (containing nested pistol/carbine/etc.) onto the deck
     f.as(OWNER);
     const ownerPack = f.db.inventoryItem.rows.find(

@@ -1030,29 +1030,37 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
   expect(tank().remainingL).toBe(0);
 });
 
-test("Bastion RCS uses its installed 48 kN rating to meter a half-load burn", () => {
-  const f = fixture(prefabById("fed.l.bastion")!);
-  installPrefabPower(f.ctx, "ship");
-  f.compile();
-  f.tick();
-  f.tick();
-  const tank = () => f.db.shipPropellant.rows[0].remainingL;
-  const before = tank();
-  f.db.constructionFlightFitting.insert({
-    id: "jet",
-    shipId: "ship",
-    sourceDeviceId: "mount-rcs-bow-p#starboard",
-  });
-  f.db.constructionFlightConsumption.rows.splice(0, 1, {
-    shipId: "ship",
-    sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
-    actuatorsJson: JSON.stringify([
-      { id: "jet", newtonSeconds: 24_000 * 0.05 },
-    ]),
-  });
-  f.tick();
-  expect(before - tank()).toBeCloseTo(0.5 * 0.04 * 0.05, 8);
-});
+test.each([
+  ["starboard", 288_000],
+  ["port", 288_000],
+  ["fore", 48_000],
+  ["aft", 48_000],
+] as const)(
+  "Bastion RCS meters a half-load burn on the %s nozzle",
+  (direction, rating) => {
+    const f = fixture(prefabById("fed.l.bastion")!);
+    installPrefabPower(f.ctx, "ship");
+    f.compile();
+    f.tick();
+    f.tick();
+    const tank = () => f.db.shipPropellant.rows[0].remainingL;
+    const before = tank();
+    f.db.constructionFlightFitting.insert({
+      id: "jet",
+      shipId: "ship",
+      sourceDeviceId: `mount-rcs-bow-p#${direction}`,
+    });
+    f.db.constructionFlightConsumption.rows.splice(0, 1, {
+      shipId: "ship",
+      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+      actuatorsJson: JSON.stringify([
+        { id: "jet", newtonSeconds: rating * 0.5 * 0.05 },
+      ]),
+    });
+    f.tick();
+    expect(before - tank()).toBeCloseTo(0.5 * 0.04 * 0.05, 8);
+  },
+);
 
 test("a saved Bastion with a stale propulsion report backfills installed ratings through the normal power and flight queues", () => {
   const doc = prefabById("fed.l.bastion")!;

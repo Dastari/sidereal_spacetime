@@ -336,3 +336,37 @@ it.each([30, 59, 120, 144])(
     }
   },
 );
+
+it.each([59, 120])(
+  "plays a three-step packet at walking speed after a recurring gap at %i Hz",
+  (fps) => {
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 },
+      target = { ...shown };
+    let tick = 0,
+      min = Infinity,
+      max = 0;
+    for (let frame = 0; frame < 12 * fps; frame++) {
+      const now = frame / fps;
+      // Once every two seconds, the transport only delivers the last of three updates.
+      while (tick <= now * 20) {
+        if (tick % 40 < 18 || tick % 40 > 19)
+          target.localX = (tick * WALK_SPEED_MPS) / 20;
+        tick++;
+      }
+      const before = shown.localX;
+      advance(shown, target, 1 / fps, true);
+      expect(shown.localX).toBeLessThanOrEqual(target.localX);
+      if (now >= 4) {
+        const speed = ((shown.localX - before) * fps) / WALK_SPEED_MPS;
+        min = Math.min(min, speed);
+        max = Math.max(max, speed);
+      }
+    }
+    expect(min).toBeGreaterThanOrEqual(0.92 - 1e-6);
+    expect(max).toBeLessThanOrEqual(1.08 + 1e-6);
+    for (let i = 0; i < Math.ceil(fps * 0.25); i++)
+      advance(shown, target, 1 / fps, true);
+    expect(shown).toEqual(target);
+  },
+);

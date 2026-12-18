@@ -183,3 +183,59 @@ test("independent volumes retain depth and world positions through orbital camer
   scene.dispose();
   engine.dispose();
 });
+
+test("cruising across a near cell keeps distant layers resident through camera rebases", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("space", scene);
+  const camera = new Vector3(0, 128, 0),
+    target = Vector3.Zero();
+  const field = createDustField(scene, root);
+  const options = {
+    x: 0,
+    y: 0,
+    reducedMotion: false,
+    dustParallax: true,
+    aspect: 2,
+  };
+  field.update(camera, target, options);
+  const [near, mid] = field.mesh.metadata.depthLayers;
+  expect(near.spacing).toBeLessThan(mid.spacing);
+  const partial = vi.spyOn(field.mesh, "thinInstancePartialBufferUpdate");
+  field.update(camera, target, { ...options, x: near.spacing + 0.1 });
+  expect(partial.mock.calls).toEqual([
+    ["matrix", near.instances, 0],
+    ["dustGrain", near.instances, 0],
+  ]);
+  // Compare to a full reseed after each change, including an aspect change
+  // that shifts offsets in a shared buffer and an in-place camera mutation.
+  for (const [x, y, aspect, height] of [
+    [near.spacing + 0.1, 0, 2, 128],
+    [45, 91, 2, 128],
+    [-83, -100, 0.65, 90],
+    [1000000, 2000000, 1.3, 200],
+  ]) {
+    camera.y = height;
+    const fresh = createDustField(scene, root),
+      next = { ...options, x, y, aspect };
+    field.update(camera, target, next);
+    fresh.update(camera, target, next);
+    const a = field.snapshot(),
+      b = fresh.snapshot();
+    expect(field.mesh.thinInstanceCount).toBe(fresh.mesh.thinInstanceCount);
+    for (let i = 0; i < field.mesh.thinInstanceCount; i++) {
+      const layer = b.grains[i * 4 + 1];
+      for (const axis of [0, 1, 2]) {
+        expect(
+          a.matrices[i * 16 + 12 + axis] + a.uniforms[layer][axis],
+        ).toBeCloseTo(
+          b.matrices[i * 16 + 12 + axis] + b.uniforms[layer][axis],
+          3,
+        );
+        expect(a.grains[i * 4 + axis]).toEqual(b.grains[i * 4 + axis]);
+      }
+    }
+  }
+  scene.dispose();
+  engine.dispose();
+});
