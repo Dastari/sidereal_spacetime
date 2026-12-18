@@ -252,3 +252,44 @@ it.each([59, 120])(
     expect(max).toBeLessThan(1.081);
   },
 );
+
+it.each([-1, 1])(
+  "tracks sustained missed steps in a pure turn (%i), then resumes full speed",
+  (omega) => {
+    const motion = createFlightMotion(),
+      out = pose(0);
+    let steps = 0,
+      previous = 0;
+    for (let i = 0; i < 18 * 120; i++) {
+      const now = (i * 1000) / 120;
+      if (i % 6 === 0) {
+        const tick = i / 6;
+        // First 12 s at half cadence, then full steps coalesced in pairs.
+        if (tick > 240 || tick % 2 === 0) steps++;
+        if (tick % 2 === 0) {
+          const angle = 3 + steps * omega * 0.05;
+          motion.receive(
+            stamp(tick),
+            {
+              ...pose(0, Math.atan2(Math.sin(angle), Math.cos(angle))),
+              omega,
+            },
+            now,
+          );
+        }
+      }
+      motion.sample(out, now);
+      const delta = out.heading - previous;
+      previous = out.heading;
+      const speed = 120 * omega * Math.atan2(Math.sin(delta), Math.cos(delta));
+      if (now > 2000 && now < 12000) {
+        expect(speed).toBeGreaterThan(0.45);
+        expect(speed).toBeLessThan(0.55);
+      }
+      if (now > 15000) expect(speed).toBeCloseTo(1, 1);
+    }
+    expect(motion.metrics(18000)?.bufferMs).toBeLessThan(170);
+    motion.sample(out, 18500);
+    expect(motion.metrics(18500)?.held).toBe(true);
+  },
+);
