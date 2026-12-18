@@ -1369,6 +1369,34 @@ describe("death, respawn and stranding in EVA", () => {
     );
   });
 
+  it("allows a cancellable emergency return beside the ship only once the suit runs dry", () => {
+    goOutside();
+    const suit = ctx.db.evaSuit.characterId.find("cap");
+    ctx.db.evaSuit.characterId.update({ ...suit, propellantKg: 0.0001 });
+    expect(ownEvaBody(ctx)[0].stranded).toBe(false);
+    expect(() => emergencyReturn(ctx)).toThrow("within reach");
+
+    ctx.db.evaSuit.characterId.update({ ...suit, propellantKg: 0 });
+    expect(ownEvaBody(ctx)[0].stranded).toBe(true);
+    emergencyReturn(ctx);
+    expect(ownEvaBody(ctx)[0].returnEndsMicros).toBe(
+      now + EVA.emergencyReturnMicros,
+    );
+    emergencyReturn(ctx);
+    expect(ownEvaBody(ctx)[0].returnEndsMicros).toBe(0n);
+
+    emergencyReturn(ctx);
+    now += EVA.emergencyReturnMicros - 100_000n;
+    tick();
+    expect(ownEvaBody(ctx)).toHaveLength(1);
+    tick();
+    expect(ownEvaBody(ctx)).toHaveLength(0);
+    expect(ctx.db.constructionLocation.characterId.find("cap").instanceId).toBe(
+      "wren",
+    );
+    expect(ctx.db.evaSuit.characterId.find("cap").propellantKg).toBe(0);
+  });
+
   it("offers an emergency return only when stranded, then returns aboard", () => {
     goOutside();
     expect(() => emergencyReturn(ctx)).toThrow("within reach");
