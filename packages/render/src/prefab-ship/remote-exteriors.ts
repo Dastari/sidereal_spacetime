@@ -1,3 +1,4 @@
+import { proxySurface } from "./hull-proxy";
 import { createFlightMotion } from "../flight-motion";
 import { formationBank } from "./compact-exterior";
 import { loadDeferredExterior } from "./deferred-exteriors";
@@ -34,15 +35,12 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { SHIP_KIT_SLOTS } from "@sidereal/content/ship-kit";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
-  volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { rasterOutline } from "@sidereal/sim/ship-dresser";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -53,7 +51,6 @@ import {
   SHIP_LOD,
   type ShipLodTier,
 } from "../presentation-lod";
-import { meshBoxes } from "./box-mesher";
 import {
   createShipExhaust,
   jetsFromLayout,
@@ -61,7 +58,6 @@ import {
   type ExhaustJet,
   type ShipExhaust,
 } from "./exhaust";
-import { roleSlotMaterial } from "./materials";
 import { createPrefabShipView } from "./ship-view";
 import {
   createFederationFleetAccessDoors,
@@ -160,6 +156,7 @@ interface SourcePart {
 export interface RemoteExteriorPrototype {
   /** Immutable public template access slots; never a remote instance document. */
   readonly nativeAccess?: ResolvedExterior;
+  prepareProxy?: () => boolean;
   readonly key: string;
   readonly exact: boolean;
   /** Plan radius of the hull around the ship pivot (m). */
@@ -202,31 +199,24 @@ export function buildProxy(
   doc: ShipPrefabDocumentV1,
   frame: TransformNode,
   name: string,
+  catalog = defaultPrefabComponentCatalog(),
 ): Mesh[] {
-  const boxes = doc.volumes.flatMap((v) => {
-    const g = volumeGeometry(v);
-    return g.outline ? rasterOutline(g.outline, g.z, () => "primary", 64) : [];
-  });
-  if (!boxes.length) return [];
-  return meshBoxes(boxes, { chamfer: 0 }).slots.map((s) => {
-    const mesh = new Mesh(`${name}:proxy:${SHIP_KIT_SLOTS[s.slot]}`, scene);
-    const vd = new VertexData();
-    vd.positions = Float32Array.from(s.positions);
-    vd.normals = Float32Array.from(s.normals);
-    vd.indices = Uint32Array.from(s.indices);
-    vd.applyToMesh(mesh, false);
-    // Box-mesher geometry is counter-clockwise outward (ship-view.ts makeMesh).
-    mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
-    mesh.parent = frame;
-    mesh.material = roleSlotMaterial(
-      scene,
-      doc.theme,
-      SHIP_KIT_SLOTS[s.slot],
-      "hull",
-    );
-    setMeshRole(mesh, "remote");
-    return mesh;
-  });
+  const surface = proxySurface(doc, catalog);
+  if (!surface) return [];
+  const mesh = new Mesh(name + ":proxy:hull", scene);
+  const data = new VertexData();
+  Object.assign(data, surface);
+  data.applyToMesh(mesh);
+  mesh.hasVertexAlpha = false;
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+  mesh.parent = frame;
+  const paint = new PBRMaterial("proxy-paint", scene);
+  paint.metallic = 0.24;
+  paint.roughness = 0.62;
+  mesh.material = paint;
+  mesh.onDisposeObservable.addOnce(() => paint.dispose());
+  setMeshRole(mesh, "remote");
+  return [mesh];
 }
 
 /** Build one exterior prototype: never deck geometry, interior modules, furniture or lights. */
@@ -271,7 +261,13 @@ export async function loadRemoteExteriorPrototype(
         !m.hasThinInstances,
     );
   const proxy = frame
-    ? buildProxy(scene, resolved.doc, frame, `remote-exterior:${resolved.key}`)
+    ? buildProxy(
+        scene,
+        resolved.doc,
+        frame,
+        `remote-exterior:${resolved.key}`,
+        resolved.catalog,
+      )
     : [];
   root.computeWorldMatrix(true);
   const part = (mesh: Mesh): SourcePart => {
@@ -327,7 +323,13 @@ export async function loadRemoteExteriorPrototype(
       };
     }
   };
-  const bank = formationBank(root, () => fullParts, part, instanceParts);
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    part,
+    instanceParts,
+    proxy[0],
+  );
   let nozzles: Omit<ExhaustJet, "throttle">[] = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
@@ -336,6 +338,7 @@ export async function loadRemoteExteriorPrototype(
   }
   return {
     nativeAccess: resolved,
+    prepareProxy: bank.prepareProxy,
     key: resolved.key,
     exact: resolved.exact,
     radius,
@@ -1022,6 +1025,25 @@ export function createRemoteShipExteriors(
             break;
           }
         }
+      }
+      // Below this size painted proxies retain roof detail in a single draw.
+      // Keep live open doors, active fields and the EVA hand-off independent.
+      for (const { id, px } of sized) {
+        const entry = entries.get(id)!;
+        if (
+          id === warm ||
+          tiers.get(id) !== 0 ||
+          px >= (entry.detailed ? 80 : 96)
+        )
+          continue;
+        const logic = exteriorLogic?.get(id);
+        if (
+          logic?.fields?.size ||
+          (logic && Array.from(logic.doors.values()).some(Boolean)) ||
+          !entry.prototype?.prepareProxy?.()
+        )
+          continue;
+        tiers.set(id, 1);
       }
       const retireDetail = (entry: Entry) => {
         entry.accessCompletion = undefined;
