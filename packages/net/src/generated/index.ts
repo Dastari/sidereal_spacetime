@@ -144,6 +144,7 @@ import SetConstructionDoorReducer from "./set_construction_door_reducer";
 import SetConstructionEnginePowerReducer from "./set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
+import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
@@ -213,6 +214,7 @@ import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
 import OwnEvaSuitRow from "./own_eva_suit_table";
 import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
+import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnIdentityLinksRow from "./own_identity_links_table";
@@ -565,6 +567,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnEvaTetherLinksRow),
+  ownExplorationChunks: __table({
+    name: 'own_exploration_chunks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnExplorationChunksRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -1099,6 +1108,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_construction_engine_power", SetConstructionEnginePowerReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
+  __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),

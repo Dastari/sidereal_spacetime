@@ -1,4 +1,12 @@
 import {
+  explorationAnchor,
+  explorationChunk,
+  explorationCursor,
+  explorationFocus,
+  explorationProjection,
+} from "./exploration-tables";
+import * as exploration from "./exploration";
+import {
   classifyPilotIntentRejection,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
@@ -522,6 +530,10 @@ const db = schema({
   shipWorldMotion,
   systemBody,
   bodyWorldMotion,
+  explorationAnchor,
+  explorationChunk,
+  explorationCursor,
+  explorationFocus,
   worldAdmission,
   worldJoinReceipt,
   legacyBodyAlias,
@@ -945,12 +957,18 @@ export const setIntent = db.reducer(
     ctx.db.input.characterId.update({
       ...command,
       ...args,
+      // A seated pilot's speed modifier requests straight cruise. Never carry it
+      // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
-        !controlled &&
         !onStair &&
         !evaBody &&
-        (args.dx !== 0 || args.dy !== 0),
+        (controlled
+          ? args.throttle > 0 &&
+            args.turn === 0 &&
+            args.dx === 0 &&
+            args.dy === 0
+          : args.dx !== 0 || args.dy !== 0),
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
@@ -1159,9 +1177,15 @@ export const stepWorld = db.reducer(
     for (const actor of ctx.db.character.iter()) {
       const seat = ctx.db.station.shipId.find(actor.shipId);
       const command = ctx.db.input.characterId.find(actor.id);
+      const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
+      if (
+        admitted &&
+        !combatDamage.isDead(ctx, actor.id) &&
+        !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+      )
+        exploration.stepExploration(ctx, actor);
       const active =
-        actor.connected &&
-        auth.canConsume(ctx, actor.owner) &&
+        admitted &&
         inputControl.consumeInputControl(ctx, actor.id) &&
         seat?.occupantId !== actor.id &&
         !ctx.db.couchSeat.characterId.find(actor.id) &&
@@ -2050,6 +2074,15 @@ export const joinSharedSystem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(sharedWorld.joinSharedSystem),
+);
+export const ownExplorationChunks = db.view(
+  { name: "own_exploration_chunks", public: true },
+  t.array(explorationProjection),
+  auth.gameView(exploration.ownExplorationChunks),
+);
+export const setExplorationFocus = db.reducer(
+  { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },
+  auth.gameAction(exploration.setExplorationFocus),
 );
 export const ownWorldAdmission = db.view(
   { name: "own_world_admission", public: true },

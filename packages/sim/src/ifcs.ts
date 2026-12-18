@@ -596,3 +596,23 @@ export function solveFlight(
     motion: integrateWrench(state, mass, allocation.achieved),
   };
 }
+
+/** Extra commanded forward speed only. The ordinary allocator, mass, thrust and collision limits remain in effect. */
+export const CRUISE_SPEED_FACTOR = 3;
+export function straightCruise(
+  motion: { heading: number; vx: number; vy: number; omega: number },
+  input: { sprint: boolean; throttle: number; turn: number },
+) {
+  if (
+    !input.sprint ||
+    input.throttle <= 0 ||
+    input.turn !== 0 ||
+    Math.abs(motion.omega) > 0.035
+  )
+    return false;
+  const c = Math.cos(motion.heading),
+    s = Math.sin(motion.heading);
+  const forward = motion.vy * c - motion.vx * s;
+  const lateral = motion.vx * c + motion.vy * s;
+  return forward >= -0.25 && Math.abs(lateral) <= Math.max(0.5, forward * 0.04);
+}

@@ -1,3 +1,5 @@
+import { straightCruise } from "@sidereal/sim/ifcs";
+import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
 import {
   SHARED_SYSTEM_MAX_SHIPS,
@@ -415,10 +417,30 @@ export function stepShipPower(ctx: Context) {
     initializeLegacy(ctx, shipId, compiled);
     const marker = ctx.db.shipPowerInstallation.shipId.find(shipId)!;
     if (marker.lastSolvedTick >= tick) continue;
-    const fuel = shipSystemsAvailability(compiled, "combat");
+    const station = ctx.db.station?.shipId.find(shipId);
+    const actor =
+      station?.operational && station.occupantId
+        ? ctx.db.character.id.find(station.occupantId)
+        : undefined;
+    const command =
+      actor?.connected && actor.shipId === shipId
+        ? ctx.db.input.characterId.find(actor.id)
+        : undefined;
+    const motion = admitted.find((m) => m.shipId === shipId);
+    const mode =
+      actor &&
+      command &&
+      motion &&
+      straightCruise(motion, command) &&
+      command.updatedMicros <= now &&
+      now - command.updatedMicros < 300000n &&
+      consumeInputControl(ctx, actor.id)
+        ? "cruise"
+        : "combat";
+    const fuel = shipSystemsAvailability(compiled, mode);
     // Connectivity is a prerequisite to output/startup, not a reservoir simulation.
     // An intact but starved source is stopped without damaging any installed store.
-    const devices = powerDevices(compiled.input).map((d) =>
+    const devices = powerDevices(compiled.input, mode).map((d) =>
       d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
         ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
         : d,

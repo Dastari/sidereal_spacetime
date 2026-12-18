@@ -1,3 +1,4 @@
+import { drawChartGrid } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { drawHatchGuidance } from "./hatch-guidance";
 import { drawTrainingSelectors, trainingGroups } from "./training";
@@ -71,6 +72,7 @@ export const galleryPages = [
   "Media & Focus",
   "Stock",
   "Routing",
+  "Chart",
   "Training",
   "Placement",
 ] as const;
@@ -345,6 +347,15 @@ export function createComponentGallery(ui: CanvasUI, onClose?: () => void) {
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Chart") {
+        ui.ctx.save();
+        ui.ctx.beginPath();
+        ui.ctx.rect(content.x, content.y, content.w, content.h);
+        ui.ctx.clip();
+        drawChartGrid(ui, content, { x: 0, y: 0, scale: 4 });
+        ui.ctx.restore();
         return true;
       }
       if (galleryPages[page] === "Routing") {
