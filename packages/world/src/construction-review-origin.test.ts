@@ -15,6 +15,7 @@ vi.mock("./auth", () => ({
   },
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
+import { hasAcceptedAuthoredFlight } from "./construction-flight-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { onboardNewCharacter } from "./ship-policy";
@@ -196,6 +197,18 @@ function review() {
   };
   return { ...f, actor, original, ctx, depart };
 }
+test("flight membership loads the hull once per read and observes revocation immediately", () => {
+  const { ctx, db, actor } = review();
+  const instances = db.constructionInstance;
+  const find = vi.fn(instances.id.find);
+  instances.id = { ...instances.id, find };
+  expect(hasAcceptedAuthoredFlight(ctx, actor)).toBe(true);
+  expect(find).toHaveBeenCalledTimes(1);
+  const binding = db.gameShipAccess.shipId.find(actor.shipId);
+  db.gameShipAccess.shipId.update({ ...binding, lifecycle: "suspended" });
+  expect(hasAcceptedAuthoredFlight(ctx, actor)).toBe(false);
+  expect(find).toHaveBeenCalledTimes(2);
+});
 test("native review returns original visit/deck/character and kit without rolling ship motion or grants back", () => {
   const f = review();
   const inventory = JSON.stringify(f.db.inventoryItem.rows);

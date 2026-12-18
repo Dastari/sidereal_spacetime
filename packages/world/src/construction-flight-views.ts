@@ -3,7 +3,7 @@ import {
   type ActiveCharacterReadDb,
 } from "./active-character";
 import {
-  ownedGameShipAccess,
+  readGameShipInstance,
   GAME_OWNED_TEMPLATE_NAMESPACE,
   type GameShipAccessDatabase,
 } from "./game-ship-access-authority";
@@ -128,10 +128,8 @@ export function hasAcceptedAuthoredFlight(
   a: { id: string; shipId: string },
 ) {
   const visit = ctx.db.constructionLocation.characterId.find(a.id),
-    review = ctx.db.constructionFlightReview.characterId.find(a.id),
-    admission = ctx.db.worldAdmission.characterId.find(a.id),
     binding = ctx.db.constructionFlightBinding.shipId.find(a.shipId),
-    instance = ctx.db.constructionInstance.id.find(a.shipId);
+    { instance, access } = readGameShipInstance(ctx, a.shipId);
   if (instance?.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE) {
     return !!(
       visit &&
@@ -140,9 +138,11 @@ export function hasAcceptedAuthoredFlight(
       binding.instanceId === a.shipId &&
       binding.deckId === visit.deckId &&
       binding.instanceRevision === instance.revision &&
-      ownedGameShipAccess(ctx, a.shipId, visit.deckId).readInterior
+      access(visit.deckId).readInterior
     );
   }
+  const review = ctx.db.constructionFlightReview.characterId.find(a.id),
+    admission = ctx.db.worldAdmission.characterId.find(a.id);
   return !!(
     visit &&
     review &&
