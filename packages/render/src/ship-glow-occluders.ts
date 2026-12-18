@@ -101,6 +101,51 @@ function placementRangesEqual(
   return true;
 }
 
+/** The black mask only reads position. Share corners split for UVs and normals
+ * in the lit mesh. Keep the index stream in triangle order for placement lookup.
+ * Compare the actual float32 coordinates, with no rounding tolerance at seams. */
+function compactMask(data: VertexData) {
+  const positions = Float32Array.from(data.positions!);
+  const bits = new Uint32Array(positions.buffer);
+  const count = positions.length / 3;
+  const slots = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
+  const mask = slots.length - 1;
+  const remap = new Uint32Array(count);
+  let used = 0;
+  for (let i = 0; i < count; i++) {
+    const k = i * 3,
+      x = bits[k],
+      y = bits[k + 1],
+      z = bits[k + 2];
+    const hash =
+      Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    // Mix the exponent and high mantissa bits of grid-aligned coordinates.
+    const mixed = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    let slot = (mixed ^ (mixed >>> 13)) & mask;
+    while (slots[slot]) {
+      const a = (slots[slot] - 1) * 3;
+      if (bits[a] === x && bits[a + 1] === y && bits[a + 2] === z) break;
+      slot = (slot + 1) & mask;
+    }
+    if (!slots[slot]) {
+      const a = used * 3;
+      bits[a] = x;
+      bits[a + 1] = y;
+      bits[a + 2] = z;
+      slots[slot] = ++used;
+    }
+    remap[i] = slots[slot] - 1;
+  }
+  const indices = data.indices!;
+  const packed =
+    used < 65536
+      ? new Uint16Array(indices.length)
+      : new Uint32Array(indices.length);
+  for (let i = 0; i < indices.length; i++) packed[i] = remap[indices[i]];
+  data.indices = packed;
+  data.positions = positions.slice(0, used * 3);
+}
+
 /** Offscreen-only copies. Original surfaces, materials and picking stay untouched. */
 export function createShipGlowOccluders(
   scene: Scene,
@@ -367,6 +412,7 @@ export function createShipGlowOccluders(
         deckId: source.metadata.deckId,
         trianglePlacements: ranges,
       };
+      compactMask(data);
       data.applyToMesh(proxy);
       proxy.parent = root;
       proxy.material = black;

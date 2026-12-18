@@ -52,6 +52,7 @@ export function authoredProfilePoint(
   };
 }
 type Vertex = {
+  outputIndex?: number;
   p: number[];
   n: number[];
   uv?: number[];
@@ -143,13 +144,17 @@ export function clipAuthoredGeometry(
     ...(native.uvs2 ? { uvs2: [] } : {}),
     ...(native.tangents ? { tangents: [] } : {}),
   };
-  const vertex = (i: number): Vertex => ({
-    p: native.positions.slice(i * 3, i * 3 + 3),
-    n: native.normals.slice(i * 3, i * 3 + 3),
-    uv: native.uvs?.slice(i * 2, i * 2 + 2),
-    uv2: native.uvs2?.slice(i * 2, i * 2 + 2),
-    t: native.tangents?.slice(i * 4, i * 4 + 4),
-  });
+  // One vertex per source index, scoped to this placement. Equal positions
+  // across a UV seam or hard edge may have different surface frames.
+  const vertices = new Array<Vertex | undefined>(native.positions.length / 3);
+  const vertex = (i: number): Vertex =>
+    (vertices[i] ??= {
+      p: native.positions.slice(i * 3, i * 3 + 3),
+      n: native.normals.slice(i * 3, i * 3 + 3),
+      uv: native.uvs?.slice(i * 2, i * 2 + 2),
+      uv2: native.uvs2?.slice(i * 2, i * 2 + 2),
+      t: native.tangents?.slice(i * 4, i * 4 + 4),
+    });
   for (let i = 0; i < native.indices.length; i += 3) {
     let polygon = native.indices.slice(i, i + 3).map(vertex);
     for (const plane of planes) {
@@ -180,7 +185,13 @@ export function clipAuthoredGeometry(
       )
         continue;
       for (const v of tri) {
-        out.indices.push(out.positions.length / 3);
+        // The fan can also reuse an intersection that exists only in this polygon.
+        if (v.outputIndex !== undefined) {
+          out.indices.push(v.outputIndex);
+          continue;
+        }
+        v.outputIndex = out.positions.length / 3;
+        out.indices.push(v.outputIndex);
         out.positions.push(...v.p);
         out.normals.push(...v.n);
         if (out.uvs && v.uv) out.uvs.push(...v.uv);

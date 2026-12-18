@@ -172,10 +172,24 @@ test("authored ranges batch exact transformed triangles while receiver cohorts a
       expectedPositions.push(...part.positions);
       expectedIndices.push(...part.indices.map((i) => i + offset));
     }
-    expect(Array.from(deck.getVerticesData("position")!)).toEqual(
-      expectedPositions,
+    const maskPositions = deck.getVerticesData("position")!;
+    const maskIndices = deck.getIndices()!;
+    expect(maskPositions.length).toBeLessThan(expectedPositions.length);
+    expect(maskIndices.length).toBe(expectedIndices.length);
+    // The mirrored mesh and original box must cover exactly the same triangles
+    // in the same order after dropping normal/UV splits from this depth mask.
+    const corners = (
+      positions: ArrayLike<number>,
+      indices: ArrayLike<number>,
+    ) =>
+      Array.from(indices).flatMap((i) => [
+        positions[i * 3],
+        positions[i * 3 + 1],
+        positions[i * 3 + 2],
+      ]);
+    expect(corners(maskPositions, maskIndices)).toEqual(
+      corners(Float32Array.from(expectedPositions), expectedIndices),
     );
-    expect(Array.from(deck.getIndices()!)).toEqual(expectedIndices);
     expect(deck.material!.backFaceCulling).toBe(material.backFaceCulling);
     expect(deck.material!.cullBackFaces).toBe(material.cullBackFaces);
     expect(deck.material!.depthFunction).toBe(material.depthFunction);
