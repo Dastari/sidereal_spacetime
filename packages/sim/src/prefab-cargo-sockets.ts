@@ -40,6 +40,7 @@ export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
 
 export interface PrefabCargoSocket {
   /** `<room>/<designId>` plus `#<n>` for the second and later socket of a design in a room. */
+  sourceId?: string;
   key: string;
   designId: string;
   room: string;
@@ -116,13 +117,21 @@ export function prefabCargoSockets(
       : [];
   const seen = new Map<string, number>();
   const out: PrefabCargoSocket[] = [];
+  const counts = new Map<string, number>();
   for (const s of deriveInterior(doc, deck, catalog).sockets) {
+    const index = counts.get(s.room) ?? 0,
+      sourceId = s.room + ":" + index;
+    counts.set(s.room, index + 1);
+    const offset =
+      s.designId === "cargo.standard.medium"
+        ? furnishings[sourceId]
+        : undefined;
     if (!PREFAB_STORAGE_DESIGNS.includes(s.designId)) continue;
     const base = `${s.room}/${s.designId}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    const cx = s.at[0] + s.size[0] / 2,
-      cy = s.at[1] + s.size[1] / 2;
+    const cx = s.at[0] + s.size[0] / 2 + (offset?.dx ?? 0),
+      cy = s.at[1] + s.size[1] / 2 + (offset?.dy ?? 0);
     const sides: FaceNormal[] = [
       s.facing,
       ...(["fore", "aft", "port", "starboard"] as const).filter(
@@ -138,6 +147,7 @@ export function prefabCargoSockets(
         approachesM.push(local(cx + nx * (half + gap), cy + ny * (half + gap)));
     }
     out.push({
+      sourceId,
       key: n ? `${base}#${n}` : base,
       designId: s.designId,
       room: s.room,

@@ -57,11 +57,16 @@ import { furnishingState } from "./ship-furnishings-tables";
 import {
   PREFAB_DECK_ID,
   isPrefabConstruction,
+  prefabToShipMetres,
   prefabWalkFrame,
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
-import { prefabConstructionSpawnPreference } from "@sidereal/sim/prefab-deck-objects";
+import {
+  prefabConstructionSpawnPreference,
+  prefabShipObjects,
+  prefabDeckBlockers,
+} from "@sidereal/sim/prefab-deck-objects";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
@@ -257,6 +262,35 @@ function migrateFurnishingOverrides(
   const relocatedKeys: string[] = [];
   const audit: { sourceObjectId: string; reason: string }[] = [];
   if (
+    source.id === "fed.l.bastion" &&
+    source.revision === 4 &&
+    target.id === source.id &&
+    target.revision === 5 &&
+    Object.keys(overrides).length
+  ) {
+    // The new wing door moves default cargo sockets to a different wall.
+    // Preserve player placements in ship metres, including both crates of a stack.
+    const before = prefabCargoSockets(source, 0, catalog, state.overrides);
+    const after = prefabCargoSockets(target, 0, catalog);
+    for (const [id, pose] of Object.entries(state.overrides)) {
+      const old = before.find(
+        (s) => s.sourceId === id && s.designId === "cargo.standard.medium",
+      );
+      const next = after.find((s) => s.sourceId === id && s.key === old?.key);
+      if (!old || !next) continue;
+      overrides[id] = {
+        ...pose,
+        dx: round(old.centreM[1] - next.centreM[1]),
+        dy: round(next.centreM[0] - old.centreM[0]),
+      };
+      rebasedKeys.push(id);
+      audit.push({
+        sourceObjectId: id,
+        reason: "preserve-crate-absolute-placement",
+      });
+    }
+  }
+  if (
     source.authoredGameplay?.revision === 1 &&
     (isWayfarerAccessProfile(target) || isWayfarerHullAccessProfile(target))
   ) {
@@ -403,7 +437,31 @@ function qualifyFurnishingCarryOver(
   frame: DeckCollisionFrame,
   spawn: Point,
 ) {
-  qualifyFurnishingGeometry(doc, overrides, frame);
+  if (doc.id === "fed.l.bastion" && doc.revision === 5) {
+    const crates = prefabShipObjects(doc, catalog, overrides).filter(
+      (o) => o.kind === "furniture" && o.designId === "cargo.standard.medium",
+    );
+    const blockers = prefabDeckBlockers(doc, catalog, 0, overrides);
+    for (const [id, pose] of Object.entries(overrides)) {
+      const crate = crates.find((o) => o.sourceId === id);
+      if (!crate || pose.deleted) throw Error("Missing deck crate");
+      if (pose.lift) {
+        if (
+          !crates.some(
+            (c) =>
+              c !== crate &&
+              Math.abs(c.max[2] - crate.min[2]) < 1e-6 &&
+              Math.hypot(c.min[0] - crate.min[0], c.min[1] - crate.min[1]) <
+                1e-6,
+          )
+        )
+          throw Error("Missing stacked crate support");
+      } else if (!blockers.some((b) => b.objectId === crate.id && !b.trimmed)) {
+        throw Error("Crate blocks a door approach");
+      }
+      validateFurnishingPlacement(id, overrides, frame, [], doc, catalog);
+    }
+  } else qualifyFurnishingGeometry(doc, overrides, frame);
   const sockets = prefabCargoSockets(doc, 0, catalog, overrides);
   const beds = prefabBedSeats(doc, catalog, overrides);
   for (const bed of beds)
@@ -425,6 +483,7 @@ function qualifyFurnishingCarryOver(
     )
   )
     throw Error("Furnishing blocks the pilot seat/approach sweep");
+  const toShip = prefabToShipMetres(doc);
   const rooms = doc.rooms
     .filter(
       (r) =>
@@ -434,7 +493,7 @@ function qualifyFurnishingCarryOver(
       const points: Point[] = [];
       for (let x = room.rect[0] + 0.125; x < room.rect[2]; x += 0.25)
         for (let y = room.rect[1] + 0.125; y < room.rect[3]; y += 0.25)
-          points.push([-y, x]);
+          points.push(toShip([x, y]));
       return { id: room.id, points };
     });
   const points = [

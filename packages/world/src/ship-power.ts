@@ -808,6 +808,25 @@ function readableShips(ctx: ReadContext) {
   }
   return ids;
 }
+export const tankProjection = t.row("ShipTankStatus", {
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  mountId: t.string(),
+  remainingL: t.f64(),
+  capacityL: t.f64(),
+});
+export function ownShipTanks(ctx: ReadContext) {
+  return [...readableShips(ctx)].flatMap((shipId) =>
+    [...ctx.db.shipPropellant.by_ship.filter(shipId)].flatMap(
+      ({ id, remainingL, capacityL }) => {
+        const device = ctx.db.shipPowerDevice.id.find(id);
+        return device?.shipId === shipId
+          ? [{ id, shipId, mountId: device.mountId, remainingL, capacityL }]
+          : [];
+      },
+    ),
+  );
+}
 export const propellantProjection = t.row("ShipPropellantStatus", {
   shipId: t.string().primaryKey(),
   remainingL: t.f64(),

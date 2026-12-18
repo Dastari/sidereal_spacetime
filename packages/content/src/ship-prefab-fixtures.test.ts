@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FED_WREN } from "./prefabs/federation";
+import { FED_BASTION, FED_WREN } from "./prefabs/federation";
 import { PREFAB_SHIPS } from "./prefabs";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import {
   canonicalShipPrefabJson,
   deriveInterior,
   fixtureSize,
+  prefabCargoGrids,
   readShipPrefab,
   validatePrefabFixtures,
   validateShipPrefab,
@@ -16,6 +17,57 @@ const catalog = defaultPrefabComponentCatalog();
 const locker = FED_WREN.fixtures![0];
 const withFixtures = (fixtures: unknown) =>
   JSON.parse(JSON.stringify({ ...FED_WREN, fixtures })) as unknown;
+
+describe("prefab cargo grids", () => {
+  it("keeps both wing grids empty and preserves the separate cargo store", () => {
+    const doc = readShipPrefab(
+      JSON.parse(canonicalShipPrefabJson(FED_BASTION)),
+    );
+    expect(prefabCargoGrids(doc)).toEqual(prefabCargoGrids(FED_BASTION));
+    expect(prefabCargoGrids(doc, 1)).toEqual([]);
+    expect(validateShipPrefab(doc, catalog)).toEqual([]);
+    const stores = deriveInterior(doc, 0, catalog).sockets.filter((s) =>
+      s.room.startsWith("cargo"),
+    );
+    expect(stores.map((s) => [s.room, s.designId])).toEqual([
+      ["cargo", "cargo.standard.medium"],
+      ["cargo", "cargo.standard.medium"],
+      ["cargo", "cargo.fluid.medium"],
+    ]);
+  });
+
+  it("accepts half-metre rectangles only inside cargo rooms with supported floor", () => {
+    const doc = structuredClone(FED_BASTION);
+    const room = doc.rooms.find((r) => r.id === "cargo-s")!;
+    room.cargoGrid = [7.1, -3, 17, -2];
+    expect(() => readShipPrefab(doc)).toThrow("0.5 m grid");
+    room.cargoGrid = [4, -3, 17, -2];
+    expect(() => readShipPrefab(doc)).toThrow("inside a cargo room");
+    room.cargoGrid = [7, -3, 21, -2];
+    expect(validateShipPrefab(doc, catalog)).toContainEqual(
+      expect.objectContaining({ code: "room.cargo-grid" }),
+    );
+    room.type = "engineering";
+    expect(() => readShipPrefab(doc)).toThrow("inside a cargo room");
+  });
+
+  it("keeps door approaches, mounted modules and storage fixtures clear", () => {
+    const doc = structuredClone(FED_BASTION);
+    const room = doc.rooms.find((r) => r.id === "cargo-s")!;
+    const blocked = () =>
+      expect(validateShipPrefab(doc, catalog)).toContainEqual(
+        expect.objectContaining({ code: "room.cargo-obstruction" }),
+      );
+    room.cargoGrid = [7, -3, 17, -0.5];
+    blocked();
+    room.cargoGrid = [7, -3, 17, -1.5];
+    doc.fixtures = [{ ...locker, at: [9, -2.5] }];
+    blocked();
+    delete doc.fixtures;
+    doc.mounts.find((m) => m.id === "bunk-1")!.at = [9, -2.5];
+    blocked();
+  });
+});
 
 describe("prefab storage fixtures (hand-placed storage sockets)", () => {
   it("current Wren and the six fleet designs carry fixtures; documents without them keep no key", () => {

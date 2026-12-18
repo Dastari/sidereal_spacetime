@@ -18,6 +18,7 @@ import {
   combatView,
   fire,
   fireWithAim,
+  fireAt,
   reload,
   setAim,
   stepCombat,
@@ -979,4 +980,49 @@ test("#312: distinct fictional calibres apply distinct armour penetration agains
   expect(dartDamage).toBeLessThan(40);
   expect(railDamage).toBeLessThan(40);
   expect(railDamage).toBeGreaterThan(dartDamage);
+});
+
+test("deck intent stops at the cursor, clips earlier bodies and binds the operation to the requested elevation and reach", () => {
+  const { ctx, db, health, at } = fixture("pistol");
+  const args = {
+    itemId: "item-shooter",
+    expectedRevision: 0n,
+    operationId: "point",
+    aimAngle: 0,
+    aimHeight: 0,
+    aimDistance: 0.65,
+  };
+  for (const invalid of [
+    { aimDistance: -1 },
+    { aimDistance: Infinity },
+    { aimHeight: NaN },
+    { aimHeight: 5 },
+  ])
+    expect(() => fireAt(ctx, { ...args, ...invalid })).toThrow(
+      "Invalid deck aim",
+    );
+  fireAt(ctx, args);
+  fireAt(ctx, args);
+  expect(() => fireAt(ctx, { ...args, aimDistance: 3 })).toThrow(
+    "Operation ID already used",
+  );
+  expect(health("mate")).toBe(100);
+  expect(
+    JSON.parse(db.combatAction.characterId.find("shooter").pointsJson),
+  ).toEqual([[0, 0.65, 1, 0]]);
+  at(12_000_000n);
+  fireAt(ctx, {
+    ...args,
+    operationId: "far",
+    expectedRevision: 1n,
+    aimDistance: 7,
+  });
+  expect(health("mate")).toBe(100 - LAB_WEAPONS.pistol.damage);
+  const [x, y, hit, h] = JSON.parse(
+    db.combatAction.characterId.find("shooter").pointsJson,
+  )[0];
+  expect(x).toBe(0);
+  expect(y).toBeLessThan(3);
+  expect(hit).toBe(1);
+  expect(h).toBeCloseTo(1.3 * (1 - y / 7));
 });

@@ -1,3 +1,4 @@
+import { stellarPull, type StellarWell } from "./stellar-gravity";
 import { stepContacts, type RigidBody, type MotionSegment } from "./collision";
 import { DT, type Intent } from "./index";
 import {
@@ -125,6 +126,7 @@ export function stepSystemSpace(
   controls: readonly SystemFlightControl[] = [],
   traceIds?: ReadonlySet<string>,
   tracePoint?: (body: RigidBody) => { x: number; y: number },
+  stars: readonly StellarWell[] = [],
 ): SystemSpaceStep {
   const budgetResult = (
     reason: "body-budget" | "actuator-budget",
@@ -280,6 +282,13 @@ export function stepSystemSpace(
         omega: stopAngular ? 0 : flight.motion.omega,
       };
     });
+    // The same field affects powered and drifting ships and loose rocks.
+    if (stars.length)
+      for (const b of kicked) {
+        const { ax, ay } = stellarPull(b, stars);
+        b.vx += ax * DT;
+        b.vy += ay * DT;
+      }
     // Reject an out-of-domain drift atomically at this substep; never clamp away
     // momentum. World migration/admission must keep bodies away from domain edge.
     try {

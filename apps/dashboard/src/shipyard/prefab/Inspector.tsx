@@ -33,6 +33,7 @@ import {
   removeSelection,
   replaceTile,
   setTileItems,
+  setCargoGrid,
   updateMountTile,
   updateEdge,
   updateMount,
@@ -44,7 +45,13 @@ import {
   type PrefabSelection,
 } from "./commands";
 import { geometriesOf } from "./derive";
-import { labelFilter, NumberField, SelectField, TextField } from "./fields";
+import {
+  CheckField,
+  labelFilter,
+  NumberField,
+  SelectField,
+  TextField,
+} from "./fields";
 import { LogicInspector } from "./LogicPanels";
 import { TilePreview } from "./ToolPanel";
 
@@ -243,6 +250,7 @@ export function Inspector({
         if (rect[2] <= rect[0] || rect[3] <= rect[1]) return;
         commit("Resize room", updateRoom(doc, r.id, { rect }));
       };
+      const grid = r.cargoGrid;
       return (
         <section className="layout-section">
           <h2>Room {r.label}</h2>
@@ -277,24 +285,28 @@ export function Inspector({
               label="From X"
               unit="m"
               value={r.rect[0]}
+              max={grid && Math.floor(grid[0])}
               onCommit={(v) => setRect(0, v)}
             />
             <NumberField
               label="From Y"
               unit="m"
               value={r.rect[1]}
+              max={grid && Math.floor(grid[1])}
               onCommit={(v) => setRect(1, v)}
             />
             <NumberField
               label="To X"
               unit="m"
               value={r.rect[2]}
+              min={grid && Math.ceil(grid[2])}
               onCommit={(v) => setRect(2, v)}
             />
             <NumberField
               label="To Y"
               unit="m"
               value={r.rect[3]}
+              min={grid && Math.ceil(grid[3])}
               onCommit={(v) => setRect(3, v)}
             />
           </div>
@@ -302,6 +314,38 @@ export function Inspector({
             {r.rect[2] - r.rect[0]} x {r.rect[3] - r.rect[1]} m; cells outside
             the deck hull are clipped. Arrow keys nudge.
           </p>
+          {r.type === "cargo" && !doc.authoredGameplay && (
+            <CheckField
+              label="Cargo grid instead of default furniture"
+              checked={!!grid}
+              onChange={(enabled) =>
+                commit("Toggle cargo grid", setCargoGrid(doc, r.id, enabled))
+              }
+            />
+          )}
+          {grid && (
+            <div className="pf-grid2">
+              {["Grid from X", "Grid from Y", "Grid to X", "Grid to Y"].map(
+                (label, corner) => (
+                  <NumberField
+                    key={label}
+                    label={label}
+                    unit="m"
+                    step={0.5}
+                    min={corner < 2 ? r.rect[corner] : grid[corner - 2] + 0.5}
+                    max={corner < 2 ? grid[corner + 2] - 0.5 : r.rect[corner]}
+                    value={grid[corner]}
+                    onCommit={(value) =>
+                      commit(
+                        "Resize cargo grid",
+                        setCargoGrid(doc, r.id, { corner, value }),
+                      )
+                    }
+                  />
+                ),
+              )}
+            </div>
+          )}
           {remove}
           <IssuesFor issues={own} />
         </section>

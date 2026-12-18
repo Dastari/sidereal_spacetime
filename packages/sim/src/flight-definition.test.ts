@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   compileFlightDefinition,
+  compiledCruiseSpeed,
   flightDefinitionHash,
   transformFlightVector,
   type FlightDefinitionInput,
@@ -160,7 +161,28 @@ describe("compileFlightDefinition", () => {
     const absent = ready(compileFlightDefinition({ ...initial, fittings: [] }));
     expect(absent.mass.massKg).toBe(120);
     expect(absent.actuators).toEqual([]);
-    expect(Object.values(absent.envelope)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Object.values(absent.envelope).every((n) => n === 0)).toBe(true);
+  });
+  it("rates only powered forward mains for supercruise and scales their headroom with supply", () => {
+    const a = ready(compileFlightDefinition(fixture())).actuators[0];
+    const xl = { ...a, definitionId: "prefab-component:ion-drive.xl" };
+    const lg = { ...a, definitionId: "prefab-component:thrust-block.lg" };
+    expect(compiledCruiseSpeed([a])).toBe(90);
+    expect(compiledCruiseSpeed([lg, xl])).toBe(200);
+    expect(compiledCruiseSpeed([{ ...xl, availability: 0.5 }])).toBe(145);
+    expect(compiledCruiseSpeed([lg, { ...xl, availability: 0 }])).toBe(150);
+    expect(
+      compiledCruiseSpeed([
+        { ...xl, rotation: Math.PI / 2 },
+        { ...lg, rotation: Math.PI },
+      ]),
+    ).toBe(0);
+    expect(
+      compiledCruiseSpeed([
+        a,
+        { ...xl, definitionId: xl.definitionId + "#reverser" },
+      ]),
+    ).toBe(90);
   });
   it("installed false removes the same physical element, while damage/unpowered/detached retain mass", () => {
     for (const flag of [

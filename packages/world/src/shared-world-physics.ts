@@ -21,11 +21,8 @@ import {
   toCenterOfMassMotion,
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
-import {
-  CRUISE_SPEED_FACTOR,
-  straightCruise,
-  type MassProperties,
-} from "@sidereal/sim/ifcs";
+import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import { straightCruise, type MassProperties } from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
 import type {
   SharedWorldDatabase,
@@ -233,13 +230,26 @@ export function stepSharedWorld(
         profile: definition.profile,
         envelope: definition.envelope,
         maxForwardSpeed:
-          definition.speed.forward *
-          (enabled && straightCruise(ship, input!) ? CRUISE_SPEED_FACTOR : 1),
+          enabled && straightCruise(ship, input!)
+            ? compiledCruiseSpeed(definition.actuators)
+            : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
       });
   }
+  const stars: { x: number; y: number; radius: number }[] = [];
   for (const body of descriptions) {
     if (body.systemId !== systemId) return rejectIsland("invalid-system-body");
+    if (body.kind === "star" && system.seedRevision >= 2n) {
+      const star = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+      if (
+        !star ||
+        star.systemId !== systemId ||
+        !Number.isFinite(star.x + star.y + body.radius) ||
+        body.radius <= 0
+      )
+        return rejectIsland("invalid-system-body");
+      stars.push({ x: star.x, y: star.y, radius: body.radius });
+    }
     if (body.kind !== "asteroid") continue;
     const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
     if (!motion || motion.systemId !== systemId)
@@ -261,6 +271,8 @@ export function stepSharedWorld(
     bodies,
     controls,
     hooks?.zones ? new Set(shipRows.keys()) : undefined,
+    undefined,
+    stars,
   );
   hooks.recordConsumption(sampleTick, result.consumption);
   const consumed = result.consumption.some((s) =>

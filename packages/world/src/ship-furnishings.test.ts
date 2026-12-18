@@ -176,14 +176,14 @@ function fixture() {
 const OWNER = "04".repeat(32);
 const STRANGER = "07".repeat(32);
 
-async function wayfarerOwner() {
+async function wayfarerOwner(prefabId = "fed.m.wayfarer") {
   await import("./prefab-ship-spawners");
   const f = fixture();
   f.as(OWNER);
   ensureCanonicalSystem(f.db as never);
   const characterId = onboardNewCharacter(f.ctx, "Furniture owner");
   f.as(SHIP_OPERATOR);
-  const pin = prefabShipSpawner("fed.m.wayfarer")!;
+  const pin = prefabShipSpawner(prefabId)!;
   assignPrefabShip(f.ctx, {
     operationId: "assign-furniture",
     characterId,
@@ -609,4 +609,93 @@ test("an owner may move furniture over a formerly reserved helm approach without
   ).toBe(false);
   expect(furnishingState(w.f.db, w.shipId).revision).toBe(1n);
   expect(w.f.db.constructionInstance.id.find(w.shipId)).toEqual(w.instance);
+});
+
+test("Bastion physical lockers and crates open once from a clear adjacent approach", async () => {
+  const w = await wayfarerOwner("fed.l.bastion");
+  const sockets = prefabCargoSockets(w.doc, 0, w.catalog);
+  const frame = constructionCollision(w.f.ctx, w.instance, w.visit.deckId);
+  const actor = w.f.db.character.id.find(w.characterId);
+  const containers = w.f.db.inventoryContainer.rows;
+  const start = containers.length;
+  let opened = 0;
+  for (const s of sockets) {
+    const spot = s.approachesM.find((position) =>
+      canOccupyDeck(
+        frame,
+        { shipId: w.shipId, deckId: w.visit.deckId, position },
+        0.3,
+      ),
+    );
+    expect(spot, s.key).toBeDefined();
+    w.f.db.character.id.update({
+      ...actor,
+      localX: spot![0],
+      localY: spot![1],
+    });
+    const args = request(w, s.sourceId, {
+      action: "open",
+      operationId: "storage-" + opened,
+    });
+    editShipFurnishing(w.f.ctx, args);
+    editShipFurnishing(w.f.ctx, args);
+    expect(
+      w.f.db.instanceInventoryBinding.placedObjectId.find(
+        w.shipId + ":" + w.visit.deckId + ":" + s.key,
+      ),
+    ).toBeDefined();
+    opened++;
+  }
+  expect(opened).toBeGreaterThan(2);
+  expect(containers.length - start).toBeLessThanOrEqual(opened);
+});
+
+test("Bastion crates stack at the support centre with distinct inventory bindings and unwrap from the top", async () => {
+  const w = await wayfarerOwner("fed.l.bastion");
+  const [a, b] = prefabCargoSockets(w.doc, 0, w.catalog).filter(
+    (s) => s.designId === "cargo.standard.medium",
+  );
+  const args = request(w, a.sourceId, {
+    action: "move",
+    dx: b.centreM[1] - a.centreM[1],
+    dy: a.centreM[0] - b.centreM[0],
+    yaw: Math.PI / 2,
+    snap: true,
+  });
+  const step = furnishingRules.planCrateEdit(w.doc, w.catalog, {}, args);
+  expect(step[a.sourceId!].lift).toBeCloseTo(0.522);
+  expect(() =>
+    furnishingRules.planCrateEdit(w.doc, w.catalog, {}, { ...args, yaw: 0.2 }),
+  ).toThrow(/quarter/);
+  expect(() =>
+    furnishingRules.planCrateEdit(w.doc, w.catalog, step, {
+      ...args,
+      sourceObjectId: b.sourceId!,
+    }),
+  ).toThrow(/top/);
+  const frame = constructionCollision(w.f.ctx, w.instance, w.visit.deckId);
+  const position = a.approachesM.find((p) =>
+    canOccupyDeck(
+      frame,
+      { shipId: w.shipId, deckId: w.visit.deckId, position: p },
+      0.3,
+    ),
+  )!;
+  w.f.db.character.id.update({
+    ...w.f.db.character.id.find(w.characterId),
+    localX: position[0],
+    localY: position[1],
+  });
+  editShipFurnishing(w.f.ctx, {
+    ...args,
+    action: "open",
+    operationId: "open-crate",
+  });
+  const binding = w.f.db.instanceInventoryBinding.placedObjectId.find(
+    w.shipId + ":" + w.visit.deckId + ":" + a.key,
+  );
+  editShipFurnishing(w.f.ctx, args);
+  const moved = w.f.db.inventoryContainer.id.find(binding.containerId);
+  expect([moved.localX, moved.localY]).toEqual(b.centreM);
+  expect(furnishingState(w.f.db, w.shipId).overrides).toEqual(step);
 });

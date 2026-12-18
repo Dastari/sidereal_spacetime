@@ -32,7 +32,7 @@ import { resolveShipStrike } from "./ship-shields";
 import { rotate, worldToShip } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { impactedMount } from "@sidereal/sim/ship-defense";
-import { shipPrefabBinding } from "./ship-logic";
+import { shipPrefabBinding, logicDoorOpen } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import type { LifecycleCause } from "./lifecycle";
 
@@ -82,8 +82,9 @@ export function resolveShotImpact(
   actor: { id: string; shipId: string; localX: number; localY: number },
   angle: number,
   rangeM: number,
+  slope = 0,
 ): ShotHit {
-  const structure = resolveStructureImpact(ctx, actor, angle, rangeM);
+  const structure = resolveStructureImpact(ctx, actor, angle, rangeM, slope);
   const body = castCharacterBeam(
     [actor.localX, actor.localY],
     angle,
@@ -105,6 +106,7 @@ function resolveStructureImpact(
   actor: { id: string; shipId: string; localX: number; localY: number },
   angle: number,
   rangeM: number,
+  slope: number,
 ): BeamHit {
   const origin: [number, number] = [actor.localX, actor.localY];
   const none = (): BeamHit => ({
@@ -118,10 +120,23 @@ function resolveStructureImpact(
   });
   const instance = ctx.db.constructionInstance.id.find(actor.shipId);
   if (!instance) return none();
-  const model = beamModelFor(ctx, instance);
-  if (model) {
+  const base = beamModelFor(ctx, instance);
+  if (base) {
+    // Use current logic state for each shot, never cache door positions in the prefab.
+    const binding = base.interiorDoors?.length
+      ? shipPrefabBinding(ctx.db, actor.shipId)
+      : null;
+    const closed = binding
+      ? base.interiorDoors?.filter(
+          (d) => logicDoorOpen(ctx.db, binding, d.id) === false,
+        )
+      : undefined;
+    const model = closed?.length
+      ? { ...base, segments: base.segments.concat(closed) }
+      : base;
     const own = ctx.db.ship.id.find(actor.shipId);
-    if (!own) return castPrefabBeam(model, origin, angle, rangeM);
+    if (!own)
+      return castPrefabBeam(model, origin, angle, rangeM, undefined, slope);
     const others: BeamShipTarget[] = [];
     for (const ship of ctx.db.ship.iter()) {
       if (ship.id === own.id) continue;
@@ -147,6 +162,8 @@ function resolveStructureImpact(
       angle,
       rangeM,
       others,
+      undefined,
+      slope,
     );
   }
   const location = ctx.db.constructionLocation.characterId.find(actor.id);

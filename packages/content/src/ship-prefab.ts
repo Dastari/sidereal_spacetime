@@ -150,12 +150,26 @@ export interface PrefabRoom {
   deck: number;
   /** Cell rectangle [x0, y0, x1, y1), whole cells. Clipped to the hull outline. */
   rect: [number, number, number, number];
+  /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
+  cargoGrid?: [number, number, number, number];
   /**
    * Optional cosmetic dressing choice: omitted = default/inherit, null = disabled (bare),
    * integer 0..2147483647 = locked deterministic seed. Purely cosmetic; never creates
    * furnishings or affects layout, collision, or flight.
    */
   dressingSeed?: number | null;
+}
+
+/** Shared footprint for crate placement and deck markings, in prefab plan metres. */
+export function prefabCargoGrids(
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  deck = 0,
+) {
+  return doc.rooms.flatMap((room) =>
+    room.deck === deck && room.type === "cargo" && room.cargoGrid
+      ? [{ room: room.id, deck, rect: room.cargoGrid }]
+      : [],
+  );
 }
 
 /** Read the persisted cosmetic dressing choice for a room (`undefined` = default/inherit). */
@@ -616,7 +630,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         v,
         p,
         ["id", "label", "type", "deck", "rect"],
-        ["dressingSeed"],
+        ["dressingSeed", "cargoGrid"],
       );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
@@ -630,6 +644,23 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         deck: int(r.deck, `${p}.deck`, 0, 7),
         rect: rect as [number, number, number, number],
       };
+      if (r.cargoGrid !== undefined) {
+        const grid = arr(r.cargoGrid, `${p}.cargoGrid`, 4).map((n, k) =>
+          half(n, `${p}.cargoGrid[${k}]`),
+        );
+        if (
+          room.type !== "cargo" ||
+          grid.length !== 4 ||
+          grid[0] >= grid[2] ||
+          grid[1] >= grid[3] ||
+          grid[0] < rect[0] ||
+          grid[1] < rect[1] ||
+          grid[2] > rect[2] ||
+          grid[3] > rect[3]
+        )
+          fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
+        room.cargoGrid = grid as PrefabRoom["rect"];
+      }
       if (r.dressingSeed !== undefined) {
         room.dressingSeed =
           r.dressingSeed === null
@@ -1872,6 +1903,7 @@ export function deriveInterior(
       text: room.label,
       at: [(x0 + x1) / 2, (y0 + y1) / 2],
     });
+    if (room.cargoGrid) continue;
     if (spec.control) {
       // Control rooms: the pilot seat faces fore on the room's centre line near the bow end;
       // consoles sit ahead of it (their operator looks fore) and banks behind it (worked from the
@@ -2801,6 +2833,51 @@ export function validateShipPrefab(
     const deck = deckVols.get(d.index);
     const interior = deriveInterior(doc, d.index, catalog);
     interiorsByDeck.set(d.index, interior);
+    const grids = prefabCargoGrids(doc, d.index);
+    if (grids.length) {
+      const { zones, modules, buttons } = storageExclusions(
+        doc,
+        interior,
+        d.index,
+        catalog,
+      );
+      const blocked = [...zones, ...modules, ...buttons];
+      for (const { room, rect } of grids) {
+        const ref = { kind: "room" as const, id: room };
+        const [x0, y0, x1, y1] = rect;
+        const covered = interior.floors.filter(
+          ({ room: id, partial, cell: [x, y] }) =>
+            room === id &&
+            !partial &&
+            x + 1 > x0 &&
+            x < x1 &&
+            y + 1 > y0 &&
+            y < y1,
+        );
+        if (
+          covered.length !==
+          (Math.ceil(x1) - Math.floor(x0)) * (Math.ceil(y1) - Math.floor(y0))
+        )
+          push(
+            "error",
+            "room.cargo-grid",
+            `${room} cargo grid needs full floor cells`,
+            ref,
+          );
+        if (
+          blocked.some((b) => planRectsOverlap(b.rect, rect)) ||
+          interior.sockets.some(({ at: [x, y], size: [w, h] }) =>
+            planRectsOverlap([x, y, x + w, y + h], rect),
+          )
+        )
+          push(
+            "error",
+            "room.cargo-obstruction",
+            `${room} cargo grid overlaps equipment or an approach`,
+            ref,
+          );
+      }
+    }
     const partitionKeys = new Set(
       interior.partitions.map((p) => ekey(p.a, p.b)),
     );
@@ -3114,6 +3191,45 @@ export function buttonApproachRect(
   ];
 }
 
+/** Fixtures and cargo grids must leave the same equipment and approaches clear. */
+function storageExclusions(
+  doc: ShipPrefabDocumentV1,
+  interior: DerivedInterior,
+  deck: number,
+  catalog?: PrefabComponentCatalog,
+) {
+  const zones = deckApproachZones(
+    interior.doors,
+    interior.station?.at ?? null,
+    (x, y) =>
+      interior.floors.some(
+        (f) => f.cell[0] === Math.floor(x) && f.cell[1] === Math.floor(y),
+      ),
+  );
+  const modules =
+    deck === 0 && catalog
+      ? doc.mounts
+          .filter((m) => m.attach === "interior" && catalog.get(m.component))
+          .flatMap((m) => {
+            const placed = placeMount(m, catalog.get(m.component), [], doc);
+            return [
+              ...mountOccupiedRects(placed),
+              ...mountClearanceRects(placed),
+            ].map((rect) => ({ id: m.id, rect: rect as Rect4 }));
+          })
+      : [];
+  const buttons = (deck === 0 ? (doc.logic?.devices ?? []) : []).flatMap(
+    (d) => {
+      if (d.kind !== "button") return [];
+      const place = logicWallPlacement(doc, d, catalog);
+      return "error" in place || place.side !== "interior"
+        ? []
+        : [{ id: d.id, rect: buttonApproachRect(place) }];
+    },
+  );
+  return { zones, modules, buttons };
+}
+
 /**
  * Fixture issues: each hand-placed storage object stands on full floor inside one room, clear of
  * its walls, and never in a door or pilot approach, a wall button's standing zone, an interior
@@ -3134,32 +3250,12 @@ export function validatePrefabFixtures(
   const push = (code: string, message: string, id: string) =>
     out.push({ severity: "error", code, message, id });
   const interior = deriveInterior(doc, 0, catalog);
-  const zones = deckApproachZones(
-    interior.doors,
-    interior.station?.at ?? null,
-    (x, y) =>
-      interior.floors.some(
-        (f) => f.cell[0] === Math.floor(x) && f.cell[1] === Math.floor(y),
-      ),
+  const { zones, modules, buttons } = storageExclusions(
+    doc,
+    interior,
+    0,
+    catalog,
   );
-  const modules = catalog
-    ? doc.mounts
-        .filter((m) => m.attach === "interior" && catalog.get(m.component))
-        .flatMap((m) => {
-          const placed = placeMount(m, catalog.get(m.component), [], doc);
-          return [
-            ...mountOccupiedRects(placed),
-            ...mountClearanceRects(placed),
-          ].map((rect) => ({ id: m.id, rect: rect as Rect4 }));
-        })
-    : [];
-  const buttons = (doc.logic?.devices ?? []).flatMap((d) => {
-    if (d.kind !== "button") return [];
-    const place = logicWallPlacement(doc, d, catalog);
-    return "error" in place || place.side !== "interior"
-      ? []
-      : [{ id: d.id, rect: buttonApproachRect(place) }];
-  });
   const rects = new Map<string, Rect4>();
   for (const f of fixtures) {
     const socket = interior.sockets.find((s) => s.fixture === f.id);
@@ -3507,23 +3603,31 @@ export interface PrefabStats {
 const FLOOR_KG_PER_M2 = 40;
 const WALL_KG_PER_M = 60;
 
-/** Installed propulsion ratings relative to the common component catalogue.
- * Bastion r4's paired XL drives deliver 142.5 kN ahead / 60.8 kN astern each.
- * The four corner clusters deliver 48 kN fore/aft and 288 kN laterally.
+/** Installed ratings relative to the component catalogue. Full-height cargo
+ * bays add mass at the ends of both wings, requiring stronger corner jets.
  * The same mounts, power, propellant and damage gates still apply. */
-const BASTION_PROPULSION = {
-  revision: "bastion-propulsion-v2",
-  lateralRcsMultiplier: 6,
-  scale(componentId: string, reverse = false) {
-    if (componentId === "ion-drive.xl") return reverse ? 8 : 1.5;
-    if (componentId === "rcs.sm") return 6;
-    return 1;
-  },
-} as const;
+function bastionPropulsion(
+  revision: string,
+  ahead: number,
+  astern: number,
+  rcs: number,
+) {
+  return {
+    revision,
+    lateralRcsMultiplier: 6,
+    scale(componentId: string, reverse = false) {
+      if (componentId === "ion-drive.xl") return reverse ? astern : ahead;
+      if (componentId === "rcs.sm") return rcs;
+      return 1;
+    },
+  };
+}
+const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
+const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
-  return doc.id === "fed.l.bastion" && doc.revision === 4
-    ? BASTION_PROPULSION
-    : undefined;
+  if (doc.id !== "fed.l.bastion") return;
+  if (doc.revision === 4) return BASTION_R4;
+  if (doc.revision === 5) return BASTION_R5;
 }
 
 export function prefabStats(

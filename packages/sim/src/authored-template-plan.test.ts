@@ -236,6 +236,33 @@ function nativeSweepIntersection(
 }
 
 describe("authored template presentation", () => {
+  it("keeps pod armour out of both cabin edges down to the deck surface", () => {
+    // Reproduce the original Bastion pod profile on a short cabin with
+    // swept returns. New Bastions incorporate the bays into the main deck.
+    const doc = structuredClone(prefabById("fed.s.wren")!);
+    for (const wing of doc.volumes.slice(1)) {
+      wing.kind = "hull";
+      wing.height = "pod";
+    }
+    const plan = compileAuthoredTemplatePlan(doc, {
+      catalog,
+      nativeAccess: true,
+    });
+    for (const region of ["wing-s", "wing-p"]) {
+      const panels = plan.instances.filter((row) => row.region === region);
+      expect(panels.length).toBeGreaterThan(0);
+      for (const row of panels)
+        expect(
+          nativeSweepIntersection(
+            row,
+            [0.001, 0.001, 0.1875],
+            [6, 6.999, 2.4375],
+          ),
+          row.object,
+        ).toBeLessThan(1e-8);
+    }
+  });
+
   it("removes actual native structural triangles from all ten outer leaf strokes, including pod/roof corners", () => {
     let proved = 0;
     let cargoRegressions = 0;

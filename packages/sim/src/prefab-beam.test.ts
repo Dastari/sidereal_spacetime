@@ -162,3 +162,29 @@ describe("prefab beam", () => {
       }
     });
 });
+
+it("stops an inclined ray on top of a low crate or on the earlier vertical face", () => {
+  const low = {
+    ...model,
+    bow: [],
+    segments: [],
+    objects: [
+      {
+        id: "box",
+        polygon: [
+          [-1, 1],
+          [1, 1],
+          [1, 3],
+          [-1, 3],
+        ] as [number, number][],
+        z: [0, 0.8] as [number, number],
+      },
+    ],
+  };
+  expect(castPrefabBeam(low, [0, 0], 0, 4, 1.3, 0).kind).toBe("none");
+  const top = castPrefabBeam(low, [0, 0], 0, 4, 1.3, -0.35);
+  expect(top.kind).toBe("object");
+  expect(top.distanceM).toBeGreaterThan(1);
+  expect(top.distanceM).toBeLessThan(3);
+  expect(castPrefabBeam(low, [0, 0], 0, 4, 1.3, -0.9).distanceM).toBe(1);
+});

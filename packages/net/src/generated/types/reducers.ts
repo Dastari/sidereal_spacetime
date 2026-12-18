@@ -59,6 +59,7 @@ import ExchangeSuitLockerReducer from "../exchange_suit_locker_reducer";
 import FireLockedMissileReducer from "../fire_locked_missile_reducer";
 import FireShipMountAtReducer from "../fire_ship_mount_at_reducer";
 import FireWeaponReducer from "../fire_weapon_reducer";
+import FireWeaponAtReducer from "../fire_weapon_at_reducer";
 import FireWeaponWithAimReducer from "../fire_weapon_with_aim_reducer";
 import GrantShipPassengerReducer from "../grant_ship_passenger_reducer";
 import GrantStationCreditsReducer from "../grant_station_credits_reducer";
@@ -215,6 +216,7 @@ export type ExchangeSuitLockerParams = __Infer<typeof ExchangeSuitLockerReducer>
 export type FireLockedMissileParams = __Infer<typeof FireLockedMissileReducer>;
 export type FireShipMountAtParams = __Infer<typeof FireShipMountAtReducer>;
 export type FireWeaponParams = __Infer<typeof FireWeaponReducer>;
+export type FireWeaponAtParams = __Infer<typeof FireWeaponAtReducer>;
 export type FireWeaponWithAimParams = __Infer<typeof FireWeaponWithAimReducer>;
 export type GrantShipPassengerParams = __Infer<typeof GrantShipPassengerReducer>;
 export type GrantStationCreditsParams = __Infer<typeof GrantStationCreditsReducer>;

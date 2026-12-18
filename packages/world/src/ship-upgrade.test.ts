@@ -16,12 +16,28 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 import { readFileSync } from "node:fs";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import {
+  prefabCargoGrids,
+  readShipPrefab,
+} from "@sidereal/content/ship-prefab";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
-import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { polygonTiles, volume } from "@sidereal/content/prefabs/builders";
+import { evaBodyBlocked, evaExitThrough } from "@sidereal/sim/eva";
+import {
+  pressShipButton,
+  openExteriorDoors,
+  shipPrefabBinding,
+  stepShipLogic,
+} from "./ship-logic";
+import {
+  canOccupyDeck,
+  sweepDeckCircle,
+} from "@sidereal/sim/construction-collision";
+import { tryStepOut } from "./eva";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { PRESERVED_MAP_TABLES, WIPED_SHIP_TABLES } from "./ship-wipe";
 import { onboardNewCharacter } from "./ship-policy";
@@ -39,6 +55,8 @@ import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import {
   FED_WREN_PIN,
+  FED_BASTION_PIN,
+  FED_BASTION_R4_PIN,
   FED_WAYFARER_PIN,
   FED_WAYFARER_R1_PIN,
   FED_WAYFARER_R2_PIN,
@@ -67,6 +85,8 @@ import { stepShipSystems } from "./ship-systems";
 const HEAVY = { timeout: 120_000 };
 type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
+  shipLogicState: "key",
+  shipLogicTimer: "key",
   shipPowerInstallation: "shipId",
   shipFurnishingState: "shipId",
   shipPowerState: "shipId",
@@ -111,7 +131,7 @@ const FIELD: Record<string, string> = {
 };
 
 /** In-memory tables with the SpacetimeDB accessor shape (copied from ship-wipe.test.ts). */
-function fixture() {
+function fixture(sequence = 1) {
   const tables = new Map<string, Row[]>();
   const key = (v: unknown) => String(v);
   const db = new Proxy({} as Record<string, any>, {
@@ -175,7 +195,6 @@ function fixture() {
       return target[name];
     },
   });
-  let sequence = 1;
   const raw = {
     db,
     sender: Identity.fromString("04".repeat(32)),
@@ -297,6 +316,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
   for (const t of listed) expect(WIPED_SHIP_TABLES, t).toContain(t);
 
   expect(PREFAB_UPGRADE_SOURCES).toEqual([
+    FED_BASTION_R4_PIN,
     FED_WAYFARER_R1_PIN,
     FED_WAYFARER_R2_PIN,
     FED_WREN_R2_PIN,
@@ -1403,5 +1423,270 @@ test(
       motion.y,
       motion.heading,
     ]);
+  },
+);
+
+test.each([false, true])(
+  "Bastion r4 upgrades with both cargo wings and a clear EVA exit (moved crate %s)",
+  HEAVY,
+  (moved) => {
+    clearConstructionCollisionCache();
+    // Keep this instance distinct from the Wren/Wayfarer logic binding cache.
+    const f = fixture(moved ? 110_000 : 100_000);
+    f.as(OWNER);
+    const characterId = onboardNewCharacter(f.ctx, "Bastion qualification");
+    f.as(SHIP_OPERATOR);
+    const source = structuredClone(
+      trustedPrefabTemplate(FED_BASTION_PIN.prefabId).prefab,
+    );
+    source.revision = 4;
+    delete source.logic;
+    source.volumes.splice(
+      0,
+      1,
+      volume(
+        "hull",
+        "hull",
+        "deck",
+        polygonTiles([
+          [0, 0],
+          [30, 0],
+          [36, 3],
+          [36, 9],
+          [30, 12],
+          [0, 12],
+        ]),
+        { spine: true },
+      ),
+      volume(
+        "pod-s",
+        "hull",
+        "pod",
+        polygonTiles([
+          [6, -4],
+          [21, -4],
+          [25, 0],
+          [6, 0],
+        ]),
+        { logo: false },
+      ),
+      volume(
+        "pod-p",
+        "hull",
+        "pod",
+        polygonTiles([
+          [6, 12],
+          [25, 12],
+          [21, 16],
+          [6, 16],
+        ]),
+        { logo: false },
+      ),
+    );
+    source.rooms = source.rooms.filter((r) => !r.cargoGrid);
+    source.edges = source.edges.filter((e) => !e.id.startsWith("d-cargo-"));
+    const quarters = source.edges.find((e) => e.id === "d-q1")!;
+    quarters.a = [7, 7];
+    quarters.b = [9, 7];
+    source.mounts.find((m) => m.id === "bunk-1")!.at = [6.5, 10.5];
+    const hydro = source.edges.find((e) => e.id === "d-hydro")!;
+    hydro.a = [18, 7];
+    hydro.b = [20, 7];
+    expect(prefabCargoGrids(source)).toEqual([]);
+    const catalog = prefabComponentCatalogFor(
+      FED_BASTION_R4_PIN.catalogRevision,
+    );
+    const template = trustedPrefabTemplateFor(source, catalog);
+    expect(template.snapshot.sha256).toBe(FED_BASTION_R4_PIN.blueprintSha256);
+    const { shipId, deckId } = installPrefabShip(
+      f.ctx,
+      f.db.character.id.find(characterId),
+      { prefabId: source.id, pose: { kind: "berth" } },
+      { template },
+    );
+    for (const c of f.db.inventoryContainer.rows)
+      if (c.characterId === characterId) c.shipId = shipId;
+    const previous: FurnishingOverrides = moved
+      ? {
+          "cargo:1": {
+            dx: 2.5,
+            dy: 1.5,
+            yaw: 0,
+            snap: true,
+            deleted: false,
+            lift: 0,
+          },
+        }
+      : {};
+    if (moved)
+      f.db.shipFurnishingState.insert({
+        shipId,
+        revision: 1n,
+        overridesJson: JSON.stringify(previous),
+      });
+    const beforeSockets = prefabCargoSockets(source, 0, catalog, previous);
+    for (const socket of beforeSockets)
+      issueEmptySocketStorage(f.ctx, shipId, socket.key, socket.designId);
+    const inventory = heldInventory(f, shipId);
+    const args = upgradeArgs(shipId, FED_BASTION_R4_PIN, {
+      operationId: "bastion-r5-dryrun",
+      dryRun: true,
+      targetPrefabId: source.id,
+      expectedTargetBlueprintSha256: FED_BASTION_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, args);
+    const summary = JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(args.operationId).summaryJson,
+    );
+    expect(summary.refusals).toEqual([]);
+    upgradePrefabShip(f.ctx, {
+      ...args,
+      dryRun: false,
+      operationId: "bastion-r5-apply",
+      fromDryRunOperationId: args.operationId,
+    });
+    expect(heldInventory(f, shipId)).toEqual(inventory);
+    const instance = f.db.constructionInstance.id.find(shipId);
+    expect(instance).toMatchObject({
+      revision: 2n,
+      blueprintSha256: FED_BASTION_PIN.blueprintSha256,
+    });
+    expect(f.db.constructionDeck.id.find(deckId).instanceId).toBe(shipId);
+    const binding = shipPrefabBinding(f.ctx.db, shipId)!;
+    if (moved) {
+      const saved = f.db.shipFurnishingState.shipId.find(shipId);
+      const afterSockets = prefabCargoSockets(
+        binding.doc,
+        0,
+        catalog,
+        JSON.parse(saved.overridesJson),
+      );
+      const original = beforeSockets.find((s) => s.sourceId === "cargo:1")!;
+      const current = afterSockets.find((s) => s.key === original.key)!;
+      expect(current.centreM[0]).toBeCloseTo(original.centreM[0], 6);
+      expect(current.centreM[1]).toBeCloseTo(original.centreM[1], 6);
+    }
+    const floor = constructionCollision(f.ctx, instance, deckId);
+    const toShip = prefabToShipMetres(binding.doc);
+    const grids = prefabCargoGrids(binding.doc);
+    expect(grids).toEqual([
+      { room: "cargo-s", deck: 0, rect: [7, -3.5, 17, -1.5] },
+      { room: "cargo-p", deck: 0, rect: [7, 13.5, 20, 15.5] },
+    ]);
+    for (const {
+      rect: [x0, y0, x1, y1],
+    } of grids) {
+      for (let x = x0 + 0.25; x < x1; x += 0.5)
+        for (let y = y0 + 0.25; y < y1; y += 0.5)
+          expect(
+            canOccupyDeck(
+              floor,
+              { shipId, deckId, position: toShip([x, y]) },
+              0.3,
+            ),
+            `grid ${x},${y}`,
+          ).toBe(true);
+    }
+    // Walk from the central corridor through both doors, along each aisle and onto its grid.
+    const follow = (
+      start: [number, number],
+      ...waypoints: [number, number][]
+    ) => {
+      let position = toShip(start);
+      for (const point of waypoints) {
+        const target = toShip(point);
+        const step = sweepDeckCircle(
+          floor,
+          { shipId, deckId, position },
+          [target[0] - position[0], target[1] - position[1]],
+          0.3,
+        );
+        expect(step.position[0], JSON.stringify(point)).toBeCloseTo(
+          target[0],
+          4,
+        );
+        expect(step.position[1], JSON.stringify(point)).toBeCloseTo(
+          target[1],
+          4,
+        );
+        position = [...step.position];
+      }
+    };
+    follow([14, 6], [14, -0.75], [7.5, -0.75], [7.5, -3], [16.5, -3]);
+    follow([20, 6], [20, 12.75], [7.5, 12.75], [7.5, 15], [19.5, 15]);
+    // The aft cabin's new approach passes between the fuel tank and the bulkhead.
+    follow([9.4, 6], [9.4, 10.55], [7.5, 10.55]);
+    const hatch = binding.eva.entries.find((e) => e.id === "lock")!;
+    const walk = () =>
+      sweepDeckCircle(
+        constructionCollision(f.ctx, instance, deckId),
+        { shipId, deckId, position: [0, hatch.hatch[1]] },
+        [7, 0],
+        0.3,
+      ).position;
+    const threshold = walk();
+    expect(threshold[0]).toBeCloseTo(hatch.hatch[0] - 0.3, 4);
+    expect(
+      evaExitThrough(
+        binding.eva,
+        threshold,
+        hatch.normal,
+        openExteriorDoors(f.ctx.db, binding),
+      ),
+    ).toBeUndefined();
+    for (const panel of binding.logic!.panels) {
+      if (panel.side === "exterior")
+        expect(evaBodyBlocked(binding.eva, panel.front, new Set())).toBe(false);
+      else
+        expect(
+          canOccupyDeck(
+            constructionCollision(f.ctx, instance, deckId),
+            { shipId, deckId, position: panel.front },
+            0.3,
+          ),
+        ).toBe(true);
+    }
+    const actor = () => f.db.character.id.find(characterId);
+    f.as(OWNER);
+    const panel = binding.logic!.panels.find(
+      (p) => p.deviceId === "btn-lock-in",
+    )!;
+    f.db.character.id.update({
+      ...actor(),
+      connected: true,
+      localX: panel.front[0],
+      localY: panel.front[1],
+    });
+    pressShipButton(f.ctx, { shipId, deviceId: panel.deviceId }, () => false);
+    expect(walk()[0]).toBeLessThan(1);
+    f.ctx.timestamp.microsSinceUnixEpoch += 3_000_000n;
+    stepShipLogic(f.ctx);
+    const open = openExteriorDoors(f.ctx.db, binding);
+    expect(evaExitThrough(binding.eva, threshold, hatch.normal, open)?.id).toBe(
+      "lock",
+    );
+    f.db.character.id.update({
+      ...actor(),
+      localX: threshold[0],
+      localY: threshold[1],
+    });
+    expect(tryStepOut(f.ctx, actor(), { dx: 1, dy: 0 })).toBe(true);
+    expect(
+      f.db.constructionLocation.characterId.find(characterId),
+    ).toBeUndefined();
+    expect(f.db.evaBody.characterId.find(characterId)).toMatchObject({
+      phase: "local",
+      anchorShipId: shipId,
+      localX: threshold[0],
+      localY: threshold[1],
+    });
+    for (let i = 0; i <= 60; i++)
+      expect(
+        evaBodyBlocked(
+          binding.eva,
+          [threshold[0] + i / 10, threshold[1]],
+          open,
+        ),
+      ).toBe(false);
   },
 );

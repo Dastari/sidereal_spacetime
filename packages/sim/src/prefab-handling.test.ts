@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
-import { prefabStats } from "@sidereal/content/ship-prefab";
+import {
+  installedPropulsion,
+  prefabStats,
+} from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabHandling } from "./prefab-handling";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
@@ -77,16 +80,25 @@ describe("prefab handling envelope (catalog revision 4, proposed)", () => {
   });
 });
 
-it("Bastion r4 hauls its full dry mass and has counter-thrust on both yaw axes", () => {
+it("preserves the installed drive and RCS ratings of saved Bastion r4 hulls", () => {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!;
+  const rating = installedPropulsion({ ...doc, revision: 4 })!;
+  expect(rating.revision).toBe("bastion-propulsion-v2");
+  expect(rating.scale("ion-drive.xl")).toBe(1.5);
+  expect(rating.scale("ion-drive.xl", true)).toBe(8);
+  expect(rating.scale("rcs.sm")).toBe(6);
+});
+
+it("Bastion hauls its full dry mass and has counter-thrust on both yaw axes", () => {
   const h = handling.get("fed.l.bastion")!;
-  expect(h.massKg).toBe(131475);
+  expect(h.massKg).toBe(139695);
   expect(h.zeroToCruiseS).toBeLessThan(6.5);
   expect(h.stopS).toBeLessThan(12);
   expect(h.stopDistanceM).toBeLessThan(180);
   expect(h.turn90S).toBeLessThan(2.5);
   expect(h.envelope.left).toBeGreaterThan(4);
   expect(h.envelope.right).toBeGreaterThan(4);
-  expect(h.envelope.forward).toBeCloseTo(4.526, 2);
+  expect(h.envelope.forward).toBeCloseTo(4.624, 2);
   expect(h.envelope.angularPositive).toBeGreaterThan(0.6);
   expect(h.envelope.angularNegative).toBeGreaterThan(0.6);
 });

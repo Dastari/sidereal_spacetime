@@ -56,6 +56,7 @@ export interface BeamSegment {
 export interface PrefabBeamModel {
   prefabId: string;
   segments: BeamSegment[];
+  interiorDoors?: BeamSegment[];
   /** Hull outlines only (what another ship's beam can hit from outside). */
   hull: BeamSegment[];
   /** Bow tiles in ship-local metres, with plan-space profile sampling. */
@@ -138,9 +139,19 @@ export function prefabBeamModel(
       halfM: PARTITION_HALF_M,
     });
   });
-  // Exterior hatches (airlocks, cargo doors) are sealed; interior doors are open passages.
+  const interiorDoors: BeamSegment[] = [];
   interior.doors.forEach((d) => {
-    if (!d.exterior) return;
+    if (!d.exterior) {
+      if (d.type !== "door.forcefield")
+        interiorDoors.push({
+          id: d.id,
+          kind: "wall",
+          a: toShip(d.a),
+          b: toShip(d.b),
+          halfM: 0.035,
+        });
+      return;
+    }
     const [a, b] = inset(d.a, d.b);
     segments.push({
       id: `hatch-${d.id}`,
@@ -202,6 +213,7 @@ export function prefabBeamModel(
   const model: PrefabBeamModel = {
     prefabId: doc.id,
     segments,
+    interiorDoors,
     hull,
     bow,
     objects,
@@ -234,7 +246,7 @@ export const beamDirection = (angle: number): P2 => [
 ];
 
 /**
- * First hit of a horizontal beam from ship-local `origin` along `angle`, within `rangeM`.
+ * First hit of a beam with vertical rise per horizontal metre (default horizontal) from ship-local `origin` along `angle`, within `rangeM`.
  * `heightM` is above the deck floor top (default chest height).
  */
 export function castPrefabBeam(
@@ -243,9 +255,12 @@ export function castPrefabBeam(
   angle: number,
   rangeM: number,
   heightM = BEAM_HEIGHT_M,
+  slope = 0,
 ): BeamHit {
   if (
-    ![origin[0], origin[1], angle, rangeM, heightM].every(Number.isFinite) ||
+    ![origin[0], origin[1], angle, rangeM, heightM, slope].every(
+      Number.isFinite,
+    ) ||
     rangeM <= 0
   )
     throw Error("Invalid beam");
@@ -264,7 +279,16 @@ export function castPrefabBeam(
       best = { t, kind: s.kind, id: s.id, halfM: s.halfM };
   }
   for (const obj of model.objects) {
-    if (!(obj.z[0] < z && obj.z[1] > z)) continue;
+    if (!slope && !(obj.z[0] < z && obj.z[1] > z)) continue;
+    if (slope) {
+      const t = ((slope < 0 ? obj.z[1] : obj.z[0]) - z) / slope;
+      if (
+        t > 0 &&
+        t < best.t &&
+        insidePolygon(obj.polygon, o[0] + d[0] * t, o[1] + d[1] * t)
+      )
+        best = { t, kind: "object", id: obj.id, halfM: 0 };
+    }
     for (let i = 0; i < obj.polygon.length; i++) {
       const t = raySegment(
         o,
@@ -272,7 +296,12 @@ export function castPrefabBeam(
         obj.polygon[i],
         obj.polygon[(i + 1) % obj.polygon.length],
       );
-      if (t !== undefined && t < best.t)
+      if (
+        t !== undefined &&
+        t < best.t &&
+        z + t * slope >= obj.z[0] &&
+        z + t * slope <= obj.z[1]
+      )
         best = { t, kind: "object", id: obj.id, halfM: 0 };
     }
   }
@@ -283,7 +312,7 @@ export function castPrefabBeam(
       const p: P2 = [o[0] + d[0] * t, o[1] + d[1] * t];
       if (!insidePolygon(tile.polygon, p[0], p[1])) continue;
       const [lo, hi] = tile.heights(p);
-      if (z >= hi || z <= lo) {
+      if (z + t * slope >= hi || z + t * slope <= lo) {
         best = { t, kind: "hull", id: tile.id, halfM: 0 };
         break;
       }
@@ -326,8 +355,16 @@ export function castBeamWithShips(
   rangeM: number,
   others: readonly BeamShipTarget[],
   heightM = BEAM_HEIGHT_M,
+  slope = 0,
 ): BeamHit {
-  const first = castPrefabBeam(own.model, origin, angle, rangeM, heightM);
+  const first = castPrefabBeam(
+    own.model,
+    origin,
+    angle,
+    rangeM,
+    heightM,
+    slope,
+  );
   if (first.kind !== "none" || !others.length) return first;
   const c = Math.cos(own.heading);
   const s = Math.sin(own.heading);

@@ -1031,10 +1031,10 @@ test("Marauder meters delivered main impulse exactly once, other drives retain p
 });
 
 test.each([
-  ["starboard", 288_000],
-  ["port", 288_000],
-  ["fore", 48_000],
-  ["aft", 48_000],
+  ["starboard", 336_000],
+  ["port", 336_000],
+  ["fore", 56_000],
+  ["aft", 56_000],
 ] as const)(
   "Bastion RCS meters a half-load burn on the %s nozzle",
   (direction, rating) => {
@@ -1115,7 +1115,7 @@ test("a saved Bastion with a stale propulsion report backfills installed ratings
   expect(JSON.parse(current.actuatorsJson)).toContainEqual(
     expect.objectContaining({
       id: failed.id,
-      maxThrustN: 142500,
+      maxThrustN: 152000,
       availability: 0,
     }),
   );

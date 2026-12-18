@@ -11,7 +11,16 @@ import {
   isWayfarerGameplay,
   WAYFARER_GAMEPLAY_OBJECTS,
 } from "@sidereal/content/wayfarer-authored-gameplay";
-import { type ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  prefabShipObjects,
+  prefabDeckBlockers,
+  planRectToShip,
+} from "./prefab-deck-objects";
+import {
+  prefabCargoGrids,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import {
   isWayfarerAccessProfile,
   wayfarerAccessObjects,
@@ -31,6 +40,97 @@ export interface FurnishingEdit {
   dy: number;
   yaw: number;
   snap: boolean;
+}
+/** Resolve a crate drop against accepted poses. Only the server derives stack height. */
+export function planCrateEdit(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  previous: FurnishingOverrides,
+  edit: FurnishingEdit,
+): FurnishingOverrides {
+  const id = edit.sourceObjectId,
+    quarter = Math.PI / 2,
+    turns = Math.round(edit.yaw / quarter);
+  if (
+    edit.action !== "move" ||
+    ![edit.dx, edit.dy, edit.yaw].every(Number.isFinite) ||
+    Math.abs(edit.yaw - turns * quarter) > 1e-6 ||
+    Math.abs(turns) > 4
+  )
+    throw Error("Use quarter turns to move crates");
+  const crates = prefabShipObjects(doc, catalog, previous).filter(
+    (o) => o.kind === "furniture" && o.designId === "cargo.standard.medium",
+  );
+  const crate = crates.find((o) => o.sourceId === id);
+  if (!crate) throw Error("Select a deck crate");
+  const old = previous[id] ?? FURNISHING_DEFAULT;
+  const center = (o: typeof crate, i: number) => (o.min[i] + o.max[i]) / 2;
+  const x = center(crate, 0),
+    y = center(crate, 1),
+    base = crate.min[2] - (old.lift ?? 0);
+  let dx = Math.round(edit.dx * 4) / 4,
+    dy = Math.round(edit.dy * 4) / 4,
+    lift = 0;
+  const others = crates.filter((o) => o !== crate);
+  for (const {
+    rect: [a, b, c, d],
+  } of prefabCargoGrids(doc)) {
+    const tx = x + dx - old.dx,
+      ty = y + dy - old.dy;
+    if (tx < a || ty < b || tx > c || ty > d) continue;
+    const lock = (v: number, min: number, max: number) =>
+      Math.max(
+        min + 0.5,
+        Math.min(max - 0.5, min + Math.round((v - min) * 2) / 2),
+      );
+    dx = lock(tx, a, c) - x + old.dx;
+    dy = lock(ty, b, d) - y + old.dy;
+  }
+  for (const o of others) {
+    if (
+      Math.hypot(center(o, 0) - x, center(o, 1) - y) < 0.001 &&
+      o.min[2] > crate.min[2] + 0.001
+    )
+      throw Error("Move the top crate first");
+    if (
+      Math.hypot(
+        center(o, 0) - x + old.dx - dx,
+        center(o, 1) - y + old.dy - dy,
+      ) < 0.32
+    ) {
+      if (!o.sourceId.startsWith("Cargo_crate_") && isWayfarerGameplay(doc))
+        throw Error("Choose a supporting crate");
+      if (
+        [0, 1].some(
+          (i) => o.max[i] - o.min[i] + 0.001 < crate.max[i] - crate.min[i],
+        )
+      )
+        throw Error("Choose a larger supporting crate");
+      dx = center(o, 0) - x + old.dx;
+      dy = center(o, 1) - y + old.dy;
+      lift = Math.max(lift, o.max[2] - base);
+    }
+  }
+  if (
+    Math.max(Math.abs(dx), Math.abs(dy)) > 32 ||
+    Math.hypot(dx - old.dx, dy - old.dy) > 3.01
+  )
+    throw Error("Move the crate in smaller steps");
+  if (lift + crate.max[2] - crate.min[2] > 2.2)
+    throw Error("Stack exceeds overhead clearance");
+  const result = {
+    ...previous,
+    [id]: { dx, dy, yaw: turns * quarter, snap: true, deleted: false, lift },
+  };
+  if (
+    !isWayfarerGameplay(doc) &&
+    !lift &&
+    !prefabDeckBlockers(doc, catalog, 0, result).some(
+      (b) => b.objectId === crate.id && !b.trimmed,
+    )
+  )
+    throw Error("Keep door approaches clear");
+  return result;
 }
 export function planFurnishingEdit(
   doc: ShipPrefabDocumentV1,
@@ -114,13 +214,7 @@ export function deckRouteGroups(
     if (!nodes.has(key)) {
       if (nodes.size >= (resolution === 0.1 ? 65536 : 8192))
         throw Error("Furnishing route validation budget exceeded");
-      nodes.set(
-        key,
-        Math.abs(x * step) <= 6.75 &&
-          y * step >= -11.5 &&
-          y * step <= 13.5 &&
-          clear(frame, point(x, y)),
-      );
+      nodes.set(key, clear(frame, point(x, y)));
     }
     return nodes.get(key)!;
   };
@@ -253,23 +347,39 @@ export function validateFurnishingPlacement(
   after: DeckCollisionFrame,
   crew: readonly (readonly number[])[],
   doc?: ShipPrefabDocumentV1,
+  crateCatalog?: PrefabComponentCatalog,
 ) {
+  const crate =
+    doc &&
+    crateCatalog &&
+    prefabShipObjects(doc, crateCatalog, overrides).find(
+      (o) =>
+        o.sourceId === sourceObjectId && o.designId === "cargo.standard.medium",
+    );
+  // A raised crate exactly covers its support, which already owns the deck collision.
+  if (crate && overrides[sourceObjectId]?.lift) return;
   const objects = effectiveWayfarerObjects(overrides);
   const moved = (
     doc && (isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc))
       ? wayfarerAccessObjects(objects)
       : objects
   ).find((row) => row.object === sourceObjectId);
-  if (moved) {
+  if (moved || crate) {
     const pose = overrides[sourceObjectId] ?? FURNISHING_DEFAULT,
       originalWallPose =
         furnishingMountKind(sourceObjectId) === "wall" &&
         !pose.dx &&
         !pose.dy &&
         !pose.yaw;
-    const polygon = moved.footprint.map(
-      ([x, y]) => [-y, x] as [number, number],
-    );
+    const polygon =
+      crate && doc && !isWayfarerGameplay(doc)
+        ? planRectToShip(doc, [
+            crate.min[0],
+            crate.min[1],
+            crate.max[0],
+            crate.max[1],
+          ])
+        : moved!.footprint.map(([x, y]) => [-y, x] as [number, number]);
     for (const obstacle of after.obstacles)
       if (
         obstacle.id !== `prefab-socket:${sourceObjectId}` &&
