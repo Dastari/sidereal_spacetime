@@ -738,11 +738,11 @@ export async function buildAuthoredTemplateView(
     }
     const deck = banks.find((b) => b.tag === "deck");
     const footings =
-      review && !review.services && deck
+      !review?.services && deck
         ? bakeOrbitalDeckLighting(deck.loaded.meshes, options.theme, {
             plan,
             origin,
-            controls: review.playback ?? playback(),
+            controls: review?.playback ?? options.playback ?? playback(),
           })
         : [];
     const applyTheme = (theme: ShipThemeId, initial = false) => {
@@ -763,9 +763,9 @@ export async function buildAuthoredTemplateView(
             material.emissiveColor.set(0.01, 0.06, 0.18);
             material.albedoColor.set(0.018, 0.088, 0.23);
           }
+          if (b === deck)
+            tintCabinBounce(material, emit_b.colour, emit_a.colour);
           if (review) {
-            if (b === deck)
-              tintCabinBounce(material, emit_b.colour, emit_a.colour);
             const dye = berthDye(
               material.name,
               SHIP_THEMES[theme].slots.emit_a.colour,

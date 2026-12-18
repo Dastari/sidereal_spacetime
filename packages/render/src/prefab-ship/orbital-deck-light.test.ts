@@ -1,3 +1,5 @@
+import { cabinLighting } from "../cabin-lighting";
+import { tintShipPaint } from "./ship-palette";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { playback } from "../orbital-motion";
 import { type CabinBounce, tintCabinBounce } from "./orbital-bounce";
@@ -312,3 +314,60 @@ it.each([-1, 1])(
     }
   },
 );
+
+it("keeps painted decks lit through palette writes and separation from flight paint", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const floor = fixtures(scene)(
+      "floor.panel",
+      "floor",
+      "deck",
+      [0, 0, 0, 1, 0, 0, 1, 0, 1],
+    );
+    const outer = new Mesh("hull", scene);
+    const paint = new PBRMaterial("deck", scene);
+    floor.material = outer.material = paint;
+    floor.metadata.paintSpans = [
+      { name: "deck", start: 0, colour: [0.1, 0.2, 0.3] },
+    ];
+    const controls = playback();
+    bakeOrbitalDeckLighting([floor], "federation", {
+      plan: { instances: [] },
+      origin: [0, 0],
+      controls,
+    });
+    const bake = floor.getVerticesData("cabinWeights")!;
+    expect(bake[3]).toBeCloseTo(0.91);
+    tintShipPaint(floor, () => [0.5, 0.7, 1]);
+    expect(floor.getVerticesData("color")![0]).toBe(0.5);
+    expect(floor.getVerticesData("cabinWeights")).toBe(bake);
+    const lighting = cabinLighting(scene, []);
+    lighting.structure([floor]);
+    lighting.update(true);
+    expect(floor.material).not.toBe(outer.material);
+    const plugin = floor.material.pluginManager!.getPlugin(
+      "CabinBounce",
+    ) as CabinBounce;
+    expect(plugin.controls).toBe(controls);
+    const attrs: string[] = [];
+    plugin.getAttributes(attrs, scene, floor);
+    expect(attrs).toEqual(["cabinWeights"]);
+    const uniforms = {
+      updateFloat: (name: string, value: number) => {
+        if (name === "cabinCeiling") ceiling = value;
+      },
+      updateFloat3: () => {},
+    };
+    let ceiling = 0;
+    plugin.bindForSubMesh(uniforms as never);
+    expect(ceiling).toBeGreaterThan(1);
+    controls.state = "off";
+    plugin.bindForSubMesh(uniforms as never);
+    expect(ceiling).toBeGreaterThan(0);
+    expect(ceiling).toBeLessThan(0.3);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

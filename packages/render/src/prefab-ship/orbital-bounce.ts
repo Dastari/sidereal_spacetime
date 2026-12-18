@@ -7,7 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Playback } from "../orbital-motion";
 
 const receivers = new WeakSet<AbstractMesh>();
-// Use the existing four vertex colour channels for cool, warm, monitor and
+// Pack four channels for cool, warm, monitor and
 // ambient visibility. The independent supply/display envelopes are uniforms.
 // This keeps the bake valid across a hit, brownout or dark computer.
 export class CabinBounce extends MaterialPluginBase {
@@ -15,7 +15,14 @@ export class CabinBounce extends MaterialPluginBase {
     material: PBRMaterial,
     readonly controls: Playback,
   ) {
-    super(material, "CabinBounce", 186, { CABIN_BOUNCE: false }, true, true);
+    super(
+      material,
+      "CabinBounce",
+      186,
+      { CABIN_BOUNCE: false, CABIN_PAINT: false },
+      true,
+      true,
+    );
     this.doNotSerialize = true;
     material.metadata = { ...material.metadata, mutableMaterial: true };
   }
@@ -26,22 +33,36 @@ export class CabinBounce extends MaterialPluginBase {
     return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
   }
   override prepareDefines(
-    defines: MaterialDefines & { CABIN_BOUNCE?: boolean },
+    defines: MaterialDefines & {
+      CABIN_BOUNCE?: boolean;
+      CABIN_PAINT?: boolean;
+    },
     _scene: unknown,
     mesh: AbstractMesh,
   ) {
     defines.CABIN_BOUNCE = receivers.has(mesh);
+    defines.CABIN_PAINT =
+      defines.CABIN_BOUNCE && mesh.isVerticesDataPresent("cabinWeights");
+  }
+  override getAttributes(
+    attributes: string[],
+    _scene: unknown,
+    mesh: AbstractMesh,
+  ) {
+    if (receivers.has(mesh) && mesh.isVerticesDataPresent("cabinWeights"))
+      attributes.push("cabinWeights");
   }
   override getUniforms(language = ShaderLanguage.GLSL) {
     return {
       ubo: [
         { name: "cabinWarm", size: 3, type: "vec3" },
         { name: "cabinCool", size: 3, type: "vec3" },
+        { name: "cabinCeiling", size: 1, type: "float" },
         { name: "cabinDisplay", size: 1, type: "float" },
       ],
       vertex:
         language === ShaderLanguage.GLSL
-          ? "uniform vec3 cabinWarm, cabinCool; uniform float cabinDisplay;"
+          ? "uniform vec3 cabinWarm, cabinCool; uniform float cabinDisplay, cabinCeiling;"
           : "",
     };
   }
@@ -50,6 +71,9 @@ export class CabinBounce extends MaterialPluginBase {
   override bindForSubMesh(buffer: UniformBuffer) {
     const c = this.controls;
     const power = c.state === "off" ? 0 : (c.supply ?? 1);
+    // Diffuse ceiling panels and emergency floor lights share the ship's
+    // supply envelope. The bake already carries contact and normal shading.
+    buffer.updateFloat("cabinCeiling", 0.19 + 0.89 * power);
     buffer.updateFloat3(
       "cabinWarm",
       this.warm[0] * power,
@@ -82,11 +106,25 @@ export class CabinBounce extends MaterialPluginBase {
       `#if defined(CABIN_BOUNCE) && defined(VERTEXCOLOR)\n${code}\n#endif\n`;
     if (type === "vertex")
       return {
-        CUSTOM_VERTEX_DEFINITIONS: guard(varying),
+        CUSTOM_VERTEX_DEFINITIONS: guard(
+          varying +
+            "\n#ifdef CABIN_PAINT\n" +
+            (wgsl
+              ? "attribute cabinWeights: vec4f;"
+              : "attribute vec4 cabinWeights;") +
+            "\n#endif",
+        ),
         CUSTOM_VERTEX_MAIN_END: guard(`
-        ${v}vColor = ${wgsl ? "vec4f" : "vec4"}(colorUpdated.aaa,1.0);
-        ${v}vCabinLight = colorUpdated.r * ${u}cabinCool + colorUpdated.g * ${u}cabinWarm +
-          colorUpdated.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0);`),
+        #ifdef CABIN_PAINT
+        ${wgsl ? "let cabin = vertexInputs.cabinWeights" : "vec4 cabin = cabinWeights"};
+        ${v}vColor = ${wgsl ? "vec4f" : "vec4"}(colorUpdated.rgb * cabin.a,1.0);
+        #else
+        ${wgsl ? "let" : "vec4"} cabin = colorUpdated;
+        ${v}vColor = ${wgsl ? "vec4f" : "vec4"}(cabin.aaa,1.0);
+        #endif
+        ${v}vCabinLight = (1.0 - step(0.99, cabin.a)) * ${u}cabinCeiling * ${wgsl ? "vec3f" : "vec3"}(0.89,0.94,1.0) +
+          cabin.r * ${u}cabinCool + cabin.g * ${u}cabinWarm +
+          cabin.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0);`),
       };
     if (type === "fragment")
       return {
@@ -128,4 +166,16 @@ export function tintCabinBounce(
     plugin.warm = warm;
     plugin.cool = cool;
   }
+}
+
+// Material cloning deliberately skips non-serializable plugins. Preserve the
+// colour decoding and shared power controls on the separated cabin paint.
+export function copyCabinBounce(
+  mesh: AbstractMesh,
+  source: PBRMaterial,
+  copy: PBRMaterial,
+) {
+  const plugin = plugins.get(source);
+  if (plugin && receivers.has(mesh))
+    bindCabinBounce(mesh, copy, plugin.controls, plugin.warm, plugin.cool);
 }

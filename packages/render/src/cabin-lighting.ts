@@ -1,3 +1,4 @@
+import { copyCabinBounce } from "./prefab-ship/orbital-bounce";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import type { Light } from "@babylonjs/core/Lights/light";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -59,6 +60,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         copy.emissiveColor = source.emissiveColor;
         copies.set(source, copy);
       }
+      copyCabinBounce(mesh, source, copy);
       originals.set(mesh, source);
       mesh.material = copy;
     }
