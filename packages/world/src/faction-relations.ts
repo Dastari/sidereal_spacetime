@@ -125,3 +125,28 @@ export function enemyShip(ctx: Context, source: string, shipId: string) {
     return false;
   return relation(ctx.db, faction(source), person(actor.id)).hostile;
 }
+
+// A manufacturer is not an allegiance. Only registered platforms currently
+// represent a faction. Independent pilots can still trigger return fire.
+export function scannerDisposition(
+  ctx: Reader,
+  actorId: string,
+  shipId: string,
+  attacked: boolean,
+) {
+  const platform = ctx.db.defensePlatform.shipId.find(shipId);
+  if (!platform)
+    return {
+      faction: "Independent",
+      hostile: attacked,
+      atWar: false,
+      platform: false,
+    };
+  const stance = relation(ctx.db, person(actorId), faction(platform.factionId));
+  return {
+    faction: factions.get(platform.factionId) ?? "Unknown",
+    hostile: stance.hostile,
+    atWar: stance.yourWar || stance.theirWar,
+    platform: true,
+  };
+}

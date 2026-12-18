@@ -2038,6 +2038,9 @@ export type OwnReachableCargoSlotPolicies = __Infer<typeof OwnReachableCargoSlot
 export const OwnRearmStation = __t.object("OwnRearmStation", {});
 export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 
+export const OwnScannerContacts = __t.object("OwnScannerContacts", {});
+export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -2289,6 +2292,16 @@ export const SalvageReceipt = __t.object("SalvageReceipt", {
   revision: __t.u64(),
 });
 export type SalvageReceipt = __Infer<typeof SalvageReceipt>;
+
+export const ScannerContact = __t.object("ScannerContact", {
+  shipId: __t.string(),
+  sourceId: __t.string(),
+  faction: __t.string(),
+  hostile: __t.bool(),
+  atWar: __t.bool(),
+  platform: __t.bool(),
+});
+export type ScannerContact = __Infer<typeof ScannerContact>;
 
 export const ScopedCargoContainerStatus = __t.object("ScopedCargoContainerStatus", {
   capacityLitres: __t.f64(),

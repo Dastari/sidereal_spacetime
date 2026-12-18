@@ -1,3 +1,4 @@
+import { scannerDisposition } from "./faction-relations";
 import {
   Range,
   SenderError,
@@ -1216,4 +1217,56 @@ export function setShipFireMode(
   };
   if (prev) table.key.update(next);
   else table.insert(next);
+}
+
+// This view only annotates existing spatial contacts. Keep motion in the
+// existing stream and never publish owner, attacker or private fitting IDs.
+export function ownScannerContacts(ctx: ReadContext) {
+  const [access] = ownGameShipAccess(ctx);
+  if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return [];
+  const { shipId, characterId } = access;
+  const rows = visibleShipMotion(ctx);
+  const source = rows.find((m) => m.shipId === shipId);
+  if (!source || rows.length < 2) return [];
+  const power = currentShipPower(ctx, shipId);
+  if (!power?.corePowered) return [];
+  const rig = readShipArmament(ctx, shipId);
+  if (!rig || isShipDestroyed(ctx, shipId)) return [];
+  const supply = JSON.parse(power.supplyJson);
+  const now = power.solvedMicros;
+  const damaged = new Set(
+    [...ctx.db.shipComponentDamage.by_ship.filter(shipId)]
+      .filter((d) => d.hp <= 0 || d.performance <= 0)
+      .map((d) => d.objectId),
+  );
+  const scan = rig.arcs.filter(
+    (a) =>
+      a.rangeM > 0 &&
+      rig.installed(a.mount)?.sensor &&
+      supply["mount:" + a.mount] >= 1 &&
+      !damaged.has("mount:" + a.mount) &&
+      (ctx.db.shipDisruption.key.find(shipId + "|" + a.mount)?.untilMicros ??
+        0n) <= now,
+  );
+  if (!scan.length) return [];
+  const defense = ctx.db.shipDefense.shipId.find(shipId);
+  return rows.flatMap((row) => {
+    if (
+      row.shipId === shipId ||
+      row.systemId !== source.systemId ||
+      Math.hypot(row.x - source.x, row.y - source.y) >
+        SPACE_DISCOVERY_RADIUS_METERS ||
+      !scan.some((s) => scanBearing(source, rig.doc, s, row) !== undefined)
+    )
+      return [];
+    const attacked =
+      defense?.attacker === row.shipId && defense.untilMicros > now;
+    return [
+      {
+        shipId: row.shipId,
+        sourceId: shipId,
+        ...scannerDisposition(ctx, characterId, row.shipId, attacked),
+      },
+    ];
+  });
 }

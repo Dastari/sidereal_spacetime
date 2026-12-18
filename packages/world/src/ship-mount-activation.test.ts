@@ -21,6 +21,7 @@ import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
   activateShipMount,
   ownShipWeapons,
+  ownScannerContacts,
   setShipFireMode,
   visibleShipBarrels,
   readShipArmament,
@@ -1535,4 +1536,61 @@ test("the remaining Sentinel turrets defend aft using the backup magazine", () =
   expect(
     visibleShipMountTraces(ctx).every((t) => Math.abs(t.localHeading) > 3),
   ).toBe(true);
+});
+
+test("the chart filters admitted ships by powered scanner arc and current return-fire threat", () => {
+  const { ctx, power, advance } = fixture();
+  const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  const other = { ...local, shipId: "near", y: 80 };
+  ctx.contacts = [
+    local,
+    other,
+    { ...other, shipId: "far", y: 401 },
+    { ...other, shipId: "away", systemId: "away" },
+  ];
+  ctx.db.defensePlatform = rows("shipId");
+  ctx.db.factionStance = rows("key");
+  const view = () => ownScannerContacts(ctx);
+  expect(view()).toEqual([
+    {
+      shipId: "near",
+      sourceId: shipId,
+      faction: "Independent",
+      hostile: false,
+      atWar: false,
+      platform: false,
+    },
+  ]);
+  ctx.db.shipDefense.insert({
+    shipId,
+    attacker: "near",
+    untilMicros: power.solvedMicros + 100000n,
+  });
+  expect(view()[0].hostile).toBe(true);
+  advance();
+  expect(view()[0].hostile).toBe(false);
+  ctx.db.defensePlatform.insert({ shipId: "near", factionId: "federation" });
+  ctx.db.factionStance.insert({
+    key: "f:federation/p:pilot",
+    standing: 0,
+    atWar: true,
+  });
+  expect(view()[0]).toMatchObject({
+    faction: "Federation",
+    hostile: true,
+    atWar: true,
+    platform: true,
+  });
+  ctx.sender = "stranger";
+  expect(view()).toEqual([]);
+  ctx.sender = "owner";
+  ctx.db.shipDisruption.insert({
+    key: shipId + "|sensor",
+    untilMicros: power.solvedMicros + 100000n,
+  });
+  expect(view()).toEqual([]);
+  advance();
+  expect(view()).toHaveLength(1);
+  power.supplyJson = "{}";
+  expect(view()).toEqual([]);
 });

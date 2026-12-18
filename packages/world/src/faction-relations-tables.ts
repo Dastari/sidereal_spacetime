@@ -30,3 +30,12 @@ export const factionProjection = t.row("FactionRelationship", {
   beaconX: t.f64(),
   beaconY: t.f64(),
 });
+
+export const scannerContactProjection = t.row("ScannerContact", {
+  shipId: t.string().primaryKey(),
+  sourceId: t.string(),
+  faction: t.string(),
+  hostile: t.bool(),
+  atWar: t.bool(),
+  platform: t.bool(),
+});
