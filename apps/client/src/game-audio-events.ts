@@ -17,7 +17,9 @@ function battery(id: string): SoundCue {
   if (/laser|beam/.test(id)) return "ship-laser";
   if (/plasma/.test(id)) return "plasma";
   if (/rail/.test(id)) return "railgun";
-  return /flak|pdc|gatling|autocannon\.(sm|xs)/.test(id) ? "pdc" : "cannon";
+  return /point-defense|flak|pdc|gatling|autocannon\.(sm|xs|md)/.test(id)
+    ? "pdc"
+    : "cannon";
 }
 type Feedback = {
   cruise: boolean;
@@ -84,11 +86,12 @@ export function createWorldSound(audio = gameAudio) {
       if (
         fresh("gun:" + e.key, e.activatedMicros, baseline) &&
         timely(e.activatedMicros)
-      )
-        play(
-          battery(e.componentId ?? e.mountId),
-          e.shipId === s.mountShipId ? 1 : 0.3,
-        );
+      ) {
+        const cue = battery(e.componentId ?? e.mountId);
+        // The render clock follows each muzzle release, including hidden roof guns.
+        if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
+        play(cue, e.shipId === s.mountShipId ? 1 : 0.3);
+      }
     }
     for (const e of s.shieldImpacts ?? []) {
       if (

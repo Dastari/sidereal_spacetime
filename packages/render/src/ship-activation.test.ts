@@ -108,6 +108,98 @@ it("presents only new accepted events and reuses one bounded, light-free batch",
   expect(scene.lights).toHaveLength(0);
 });
 
+it.each([false, true])(
+  "sounds every release from both sockets once, reduced motion %s",
+  (reduced) => {
+    const { show, event } = setup("flak-cannon.sm", 0, true, false, true);
+    event.mountId = "flak";
+    const round = vi.fn();
+    const frame = { x: 100, y: 25, round };
+    for (const ms of [
+      0, 45, 45, 75, 110, 145, 180, 210, 260, 310, 350, 390, 700,
+    ])
+      show(ms, frame, reduced);
+    expect(round).toHaveBeenCalledTimes(11);
+    for (const [
+      i,
+      [path, travel, age, own, heavy],
+    ] of round.mock.calls.entries()) {
+      expect(path.x).toBeCloseTo(100.5 + (i % 2 ? 0.117 : -0.117));
+      expect(path.z).toBeLessThan(-25);
+      expect(path.z + path.dz * path.length).toBeCloseTo(
+        -25 - 4 - event.distanceM,
+      );
+      expect(travel).toBeCloseTo(125 + 54 * 1.45);
+      expect(own).toBe(true);
+      expect(heavy).toBe(false);
+      if (i === 1) expect(age).toBe(10);
+    }
+  },
+);
+
+it("voices roof guns in the cabin without drawing streaks or enabling roof controls", () => {
+  const { fx, event, binding, scene } = setup();
+  const round = vi.fn();
+  for (let t = 0; t < 420; t += 35) {
+    fx.update([event], "w", () => undefined, t, false, 5000, {
+      x: 0,
+      y: 0,
+      cabin: binding,
+      round,
+    });
+  }
+  expect(round).toHaveBeenCalledTimes(11);
+  expect(scene.meshes).toHaveLength(0);
+  expect(fx.active.size).toBe(0);
+});
+
+it("voices the admitted heavy barrel mask, never beams or stale traces", () => {
+  const round = vi.fn(),
+    frame = { x: 0, y: 0, round };
+  const { event, show } = setup("autocannon.lg", 0, true, true, true);
+  event.barrelMask = 7;
+  show(0, frame);
+  show(400, frame);
+  expect(round).toHaveBeenCalledTimes(3);
+  expect(round.mock.calls[0].slice(3)).toEqual([false, true]);
+  setup("laser-cannon.sm").show(0, frame);
+  event.sequence++;
+  event.activatedMicros = 1n;
+  show(800, frame);
+  expect(round).toHaveBeenCalledTimes(3);
+});
+
+it("releases simultaneous ship mounts once even across a visibility gap", () => {
+  const { fx, event, binding } = setup();
+  const round = vi.fn(),
+    frame = { x: 0, y: 0, round };
+  const traces = [
+    event,
+    { ...event, key: "w/guns-a", mountId: "guns-a" },
+    { ...event, key: "w/guns-b", mountId: "guns-b" },
+  ];
+  const update = (ms: number, visible: boolean) =>
+    fx.update(
+      visible ? traces : [],
+      "w",
+      () => binding,
+      ms,
+      false,
+      5000 + ms,
+      frame,
+    );
+  update(0, true);
+  expect(round).toHaveBeenCalledTimes(3);
+  expect(round.mock.calls[0][0].x).not.toEqual(round.mock.calls[1][0].x);
+  update(40, true);
+  expect(round).toHaveBeenCalledTimes(6);
+  for (let ms = 70; ms <= 350; ms += 35) update(ms, true);
+  expect(round).toHaveBeenCalledTimes(33);
+  update(800, false);
+  update(850, true);
+  expect(round).toHaveBeenCalledTimes(33);
+});
+
 it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
   "aligns the Wren muzzle, streaks and endpoint to the accepted bearing %s",
   (a) => {

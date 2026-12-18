@@ -6,6 +6,7 @@ import {
 } from "./fire-envelope";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { createHelmAim, type PilotMount } from "./helm-aim";
+import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
   type MountEvent,
@@ -245,6 +246,7 @@ export type SceneState = {
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
   mountEvents?: readonly MountEvent[];
+  mountAudio?: MountAudio;
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
   shieldImpacts?: readonly ShieldImpactEvent[];
@@ -1761,6 +1763,14 @@ async function buildWorld(
           x: displayed.x,
           y: displayed.y,
           aim: trackHelm(dt),
+          round: state.mountAudio?.(displayed.x, displayed.y, camera),
+          cabin:
+            state.interior &&
+            vesselPresented &&
+            prefabBinding &&
+            state.mountEvents?.length
+              ? { root: shipRoot, ...prefabBinding }
+              : undefined,
           missiles: state.missiles ?? [],
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           shieldImpacts: state.shieldImpacts ?? [],

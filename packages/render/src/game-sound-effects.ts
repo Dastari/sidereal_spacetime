@@ -209,10 +209,20 @@ export const effects = {
     air(460, 8000, 0.57, 0.091, 0.11),
     air(420, 2300, 0.86, 0.064, 0.21),
   ],
+  // One rotary discharge. Leave a dip before the next 35 ms pressure
+  // front, with the action and the low barrel resonance bridging that gap.
   pdc: [
-    ...blast(115, 0.62),
-    ...blast(127, 0.51, 0.045),
-    ...blast(115, 0.44, 0.087),
+    air(1250, 9800, 0.024, 0.27, 0, 0.00025),
+    pitch(370, 84, 0.072, 0.19, 0, 0.0006),
+    air(180, 3400, 0.067, 0.18, 0.001, 0.0007),
+    air(44, 280, 0.113, 0.086, 0.003),
+    air(1900, 6200, 0.023, 0.094, 0.016, 0.0004),
+    tap(1710, 0.039, 0.025, 0.017),
+  ],
+  flyby: [
+    air(550, 4200, 0.28, 0.087, 0, 0.012),
+    air(2200, 8100, 0.2, 0.046, 0, 0.009),
+    pitch(1450, 490, 0.23, 0.028, 0, 0.015),
   ],
   cannon: [
     ...blast(64, 1.13),
