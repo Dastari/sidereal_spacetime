@@ -157,7 +157,11 @@ import {
   worldJoinReceipt,
   legacyBodyAlias,
 } from "./shared-world-tables";
-import { shipDockingLink, shipDockingReceipt } from "./eva-docking-tables";
+import {
+  shipDockingBoardingRequest,
+  shipDockingLink,
+  shipDockingReceipt,
+} from "./eva-docking-tables";
 import * as evaDocking from "./eva-docking";
 import { evaTetherLink, evaTetherReceipt } from "./eva-tether-tables";
 import * as evaTether from "./eva-tether";
@@ -730,6 +734,7 @@ const db = schema({
   combatActionPin,
   componentCatalogSnapshot,
   interactionObjectPin,
+  shipDockingBoardingRequest,
   shipDockingLink,
   shipDockingReceipt,
   evaTetherLink,
@@ -2938,10 +2943,42 @@ export const ownShipDockingLinks = db.view(
   t.array(evaDocking.shipDockingLinkProjection),
   auth.gameView(evaDocking.ownShipDockingLinks),
 );
+export const ownDockedBoardingRequests = db.view(
+  { name: "own_docked_boarding_requests", public: true },
+  t.array(evaDocking.dockedBoardingRequestProjection),
+  auth.gameView(evaDocking.ownDockedBoardingRequests),
+);
 export const visibleShipDockingLinks = db.view(
   { name: "visible_ship_docking_links", public: true },
   t.array(evaDocking.shipDockingLinkProjection),
   auth.gameView(evaDocking.visibleShipDockingLinks),
+);
+export const requestDockedBoarding = db.reducer(
+  {
+    linkId: t.string(),
+    targetShipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.requestDockedBoarding), true),
+);
+export const cancelDockedBoardingRequest = db.reducer(
+  {
+    requestId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.cancelDockedBoardingRequest), true),
+);
+export const acceptDockedBoardingRequest = db.reducer(
+  {
+    requestId: t.string(),
+    expectedRevision: t.u64(),
+    expectedInstanceRevision: t.u64(),
+    expectedFlightRevision: t.u64(),
+    durationSeconds: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(evaDocking.acceptDockedBoardingRequest), true),
 );
 export const requestShipDock = db.reducer(
   {

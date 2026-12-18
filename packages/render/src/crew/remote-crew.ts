@@ -13,6 +13,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { setMeshRole } from "../mesh-roles";
+import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
@@ -513,6 +514,13 @@ export function createRemoteCrew(
     body(id: string) {
       const e = entries.get(id);
       return e?.crew ? { crew: e.crew, held: e.held } : undefined;
+    },
+    tetherMount(id: string, out: Vector3) {
+      const entry = entries.get(id);
+      if (!entry?.state.eva) return false;
+      return entry.marker
+        ? evaTetherMount(entry.marker, out, 0.8)
+        : evaTetherMount(entry.crew?.socketNodes["socket.belt"], out);
     },
     tracerMeshes(): AbstractMesh[] {
       return tracers.map((t) => t.mesh);

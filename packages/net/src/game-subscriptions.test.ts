@@ -24,12 +24,21 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(tables.ownShipManifest).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownShipManifest");
   expect(GAME_VIEW_KEYS).toContain("ownShipMountSlots");
-  expect(GAME_VIEW_KEYS.length).toBe(75);
-  expect(new Set(GAME_VIEW_KEYS).size).toBe(75);
+  expect(GAME_VIEW_KEYS.length).toBe(80);
+  expect(new Set(GAME_VIEW_KEYS).size).toBe(80);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
-  expect(review.length).toBe(76);
+  expect(review.length).toBe(81);
+  expect(GAME_VIEW_KEYS).toEqual(
+    expect.arrayContaining([
+      "ownShipDockingLinks",
+      "ownDockedBoardingRequests",
+      "visibleShipDockingLinks",
+      "ownEvaTetherLinks",
+      "visibleEvaTetherLinks",
+    ]),
+  );
   expect(review.filter((k) => k !== "ownConstructionGrants")).toEqual(
     gameViewKeys(),
   );

@@ -1015,3 +1015,25 @@ test("zoom keeps painted articulated shells in spare slots and never requests di
   expect(ensureFull).not.toHaveBeenCalled();
   remote.dispose();
 });
+
+test("a coupled hull follows the rendered deck through rotation and releases to interpolation", () => {
+  const scene = headless();
+  const store = fakeStore([
+    { id: "mate", x: 7001, y: 8002, exterior: "unknown" },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => "home",
+  });
+  const origin = { x: 7000, y: 8000, heading: Math.PI / 2 };
+  const coupled = new Map([["mate", { x: 9.4, y: 0, heading: Math.PI }]]);
+  remote.update({ ...origin, coupled }, 1, null, 800);
+  const root = scene.getTransformNodeByName("remote-ship-mate")!;
+  expect(root.position.x).toBeCloseTo(0);
+  expect(root.position.z).toBeCloseTo(-9.4);
+  expect(root.rotation.y).toBeCloseTo(1.5 * Math.PI);
+  remote.update(origin, 2, null, 800);
+  expect(root.position.asArray()).toEqual([1, 0, -2]);
+  expect(root.rotation.y).toBe(0.5);
+  remote.dispose();
+  scene.dispose();
+});

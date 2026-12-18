@@ -61,6 +61,7 @@ import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawHudStatus, drawShipActions } from "./ship-hud";
+import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -1121,6 +1122,40 @@ export function createComponentGallery(
             },
             health: telemetry ? { health: 96, maxHealth: 100 } : undefined,
           });
+        });
+        add(150, (r) => {
+          // Frozen sample deadlines keep review independent of wall time.
+          const cycle = { endsMicros: 2400000n, cycleMicros: 3000000 };
+          drawAirlockStatus(
+            ui,
+            { ...r, h: 46 },
+            {
+              phase: "Depressurising",
+              warning: true,
+              cycle,
+              pressureKpa: telemetry ? 71.4 : undefined,
+            },
+            airlockCountdown(cycle, 0),
+          );
+          drawAirlockStatus(
+            ui,
+            { ...r, y: r.y + 52, h: 46 },
+            {
+              phase: "Vacuum",
+              warning: true,
+              pressureKpa: telemetry ? 0 : undefined,
+              unsafe: telemetry,
+            },
+          );
+          drawAirlockStatus(
+            ui,
+            { ...r, y: r.y + 104, h: 46 },
+            {
+              phase: "Pressurising",
+              warning: true,
+              cycle: { endsMicros: 0n },
+            },
+          );
         });
         add(168, (r) => {
           ui.panel(r);

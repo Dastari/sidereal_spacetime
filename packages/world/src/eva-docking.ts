@@ -26,17 +26,24 @@ import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
+import { grantShipPassenger } from "./construction-passenger-authority";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Context["db"];
+type ReadDb = ReadContext["db"];
 type DockingLinkRow = NonNullable<
   ReturnType<Db["shipDockingLink"]["id"]["find"]>
+>;
+type BoardingRequestRow = NonNullable<
+  ReturnType<Db["shipDockingBoardingRequest"]["id"]["find"]>
 >;
 
 const OPERATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$/;
 const MAX_RECEIPTS_PER_ACTOR = 128;
+const MAX_BOARDING_REQUESTS_PER_LINK = 32;
+const BOARDING_REQUEST_TTL_MICROS = 300_000_000n;
 
 export const shipDockingLinkProjection = t.row("ShipDockingLinkStatus", {
   id: t.string().primaryKey(),
@@ -50,6 +57,21 @@ export const shipDockingLinkProjection = t.row("ShipDockingLinkStatus", {
   revision: t.u64(),
   updatedMicros: t.u64(),
 });
+
+export const dockedBoardingRequestProjection = t.row(
+  "DockedBoardingRequestStatus",
+  {
+    id: t.string().primaryKey(),
+    linkId: t.string(),
+    sourceShipId: t.string(),
+    targetShipId: t.string(),
+    requesterCharacterId: t.string(),
+    requesterName: t.string(),
+    isIncoming: t.bool(),
+    revision: t.u64(),
+    expiresMicros: t.u64(),
+  },
+);
 
 function requireActor(ctx: Context) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -453,6 +475,7 @@ export function undockShip(
 
   const wasDocked = link.state === "docked";
   ctx.db.shipDockingLink.id.delete(link.id);
+  clearDockedBoardingRequestsForLink(ctx, link.id);
 
   if (wasDocked) {
     const motionA = ctx.db.shipWorldMotion.shipId.find(link.shipAId);
@@ -528,6 +551,7 @@ export function stepDockedShips(ctx: Context) {
     const motionB = ctx.db.shipWorldMotion.shipId.find(link.shipBId);
     if (!motionA || !motionB || motionA.systemId !== motionB.systemId) {
       ctx.db.shipDockingLink.id.delete(link.id);
+      clearDockedBoardingRequestsForLink(ctx, link.id);
       continue;
     }
     if (link.state !== "docked") continue;
@@ -537,6 +561,7 @@ export function stepDockedShips(ctx: Context) {
     const entryB = bindingB?.eva.entries.find((e) => e.id === link.entryBId);
     if (!entryA || !entryB) {
       ctx.db.shipDockingLink.id.delete(link.id);
+      clearDockedBoardingRequestsForLink(ctx, link.id);
       continue;
     }
     const coupledB = computeDockedPoseB(
@@ -554,6 +579,287 @@ export function stepDockedShips(ctx: Context) {
     updateShipWorldPose(ctx, motionB, coupledB);
     zeroShipPilotInputs(ctx, link.shipBId);
   }
+  pruneDockedBoardingRequests(ctx);
+}
+
+function clearDockedBoardingRequestsForLink(ctx: Context, linkId: string) {
+  if (!ctx.db.shipDockingBoardingRequest) return;
+  const rows = [...ctx.db.shipDockingBoardingRequest.by_link.filter(linkId)];
+  for (const row of rows) {
+    ctx.db.shipDockingBoardingRequest.id.delete(row.id);
+  }
+}
+
+function isBoardingRequestActive(
+  db: Db | ReadDb,
+  row: BoardingRequestRow,
+  nowMicros?: bigint,
+): boolean {
+  if (nowMicros !== undefined && row.expiresMicros <= nowMicros) return false;
+  const link = db.shipDockingLink?.id.find(row.linkId);
+  if (!link || link.state !== "docked") return false;
+  const validPair =
+    (link.shipAId === row.sourceShipId && link.shipBId === row.targetShipId) ||
+    (link.shipBId === row.sourceShipId && link.shipAId === row.targetShipId);
+  if (!validPair) return false;
+  const targetShip = db.ship.id.find(row.targetShipId);
+  if (!targetShip || !targetShip.owner.isEqual(row.targetOwner)) return false;
+  const requester = db.character.id.find(row.requesterCharacterId);
+  if (
+    !requester ||
+    !requester.connected ||
+    !requester.owner.isEqual(row.requesterOwner) ||
+    requester.shipId !== row.sourceShipId
+  ) {
+    return false;
+  }
+  if (db.evaBody?.characterId.find(requester.id)) return false;
+  const loc = db.constructionLocation?.characterId.find(requester.id);
+  if (!loc || loc.instanceId !== row.sourceShipId) return false;
+  return true;
+}
+
+function pruneDockedBoardingRequests(ctx: Context) {
+  if (!ctx.db.shipDockingBoardingRequest) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const staleIds: string[] = [];
+  let examined = 0;
+  for (const row of ctx.db.shipDockingBoardingRequest.iter()) {
+    if (++examined > 64) break;
+    if (
+      !isBoardingRequestActive(ctx.db, row, now) ||
+      isDead(ctx, row.requesterCharacterId)
+    ) {
+      staleIds.push(row.id);
+    }
+  }
+  for (const id of staleIds) {
+    if (ctx.db.shipDockingBoardingRequest.id.find(id)) {
+      ctx.db.shipDockingBoardingRequest.id.delete(id);
+    }
+  }
+}
+
+/**
+ * Explicit opt-in consent from a willing character aboard an actively docked ship requesting a
+ * passenger boarding pass onto the docked partner ship (#270). Surfaces the requester's character
+ * ID and name strictly to the target ship's owner via `own_docked_boarding_requests`.
+ */
+export function requestDockedBoarding(
+  ctx: Context,
+  args: {
+    linkId: string;
+    targetShipId: string;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "request_docked_boarding",
+    linkId: args.linkId,
+    targetShipId: args.targetShipId,
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  const link = ctx.db.shipDockingLink.id.find(args.linkId);
+  if (!link || link.state !== "docked") {
+    throw new SenderError("Active docked collar link required");
+  }
+  let sourceShipId: string;
+  if (args.targetShipId === link.shipAId) {
+    sourceShipId = link.shipBId;
+  } else if (args.targetShipId === link.shipBId) {
+    sourceShipId = link.shipAId;
+  } else {
+    throw new SenderError("Target ship is not part of this docking link");
+  }
+  if (ctx.db.evaBody?.characterId.find(actor.id)) {
+    throw new SenderError(
+      "Docked boarding request is only for crew currently aboard the docked partner ship",
+    );
+  }
+  const location = ctx.db.constructionLocation.characterId.find(actor.id);
+  if (
+    actor.shipId !== sourceShipId ||
+    !location ||
+    location.instanceId !== sourceShipId
+  ) {
+    throw new SenderError(
+      "Must be aboard the actively docked partner ship to request boarding",
+    );
+  }
+  const admission = ctx.db.worldAdmission.characterId.find(actor.id);
+  if (!admission || admission.systemId !== link.systemId) {
+    throw new SenderError("Character is not admitted in this docking system");
+  }
+  const targetShip = ctx.db.ship.id.find(args.targetShipId);
+  if (!targetShip) throw new SenderError("Target ship not found");
+  if (targetShip.owner.isEqual(actor.owner)) {
+    throw new SenderError("Cannot request a passenger pass for your own ship");
+  }
+
+  let existing: BoardingRequestRow | undefined;
+  let linkCount = 0;
+  for (const candidate of ctx.db.shipDockingBoardingRequest.by_link.filter(
+    link.id,
+  )) {
+    if (candidate.requesterCharacterId === actor.id) {
+      existing = candidate;
+      break;
+    }
+    linkCount++;
+  }
+  if (!existing && linkCount >= MAX_BOARDING_REQUESTS_PER_LINK) {
+    throw new SenderError(
+      "Too many pending boarding requests on this docking link",
+    );
+  }
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const requestId = existing ? existing.id : ctx.newUuidV4().toString();
+  const nextRevision = (existing?.revision ?? 0n) + 1n;
+  const row = {
+    id: requestId,
+    linkId: link.id,
+    sourceShipId,
+    targetShipId: targetShip.id,
+    targetOwner: targetShip.owner,
+    requesterCharacterId: actor.id,
+    requesterOwner: actor.owner,
+    requesterName: actor.name,
+    revision: nextRevision,
+    createdMicros: existing?.createdMicros ?? now,
+    updatedMicros: now,
+    expiresMicros: now + BOARDING_REQUEST_TTL_MICROS,
+  };
+  if (existing) ctx.db.shipDockingBoardingRequest.id.update(row);
+  else ctx.db.shipDockingBoardingRequest.insert(row);
+
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+    requestId,
+    nextRevision,
+  );
+}
+
+/**
+ * Withdraw or dismiss a docked boarding request (#270). Permitted only for the willing requester
+ * or the target ship's owner, with CAS revision validation.
+ */
+export function cancelDockedBoardingRequest(
+  ctx: Context,
+  args: {
+    requestId: string;
+    expectedRevision: bigint;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "cancel_docked_boarding_request",
+    requestId: args.requestId,
+    expectedRevision: args.expectedRevision.toString(),
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  const row = ctx.db.shipDockingBoardingRequest.id.find(args.requestId);
+  if (!row) throw new SenderError("Docked boarding request not found");
+  if (row.revision !== args.expectedRevision) {
+    throw new SenderError("Docked boarding request revision mismatch");
+  }
+  const isRequester =
+    row.requesterOwner.isEqual(ctx.sender) &&
+    row.requesterCharacterId === actor.id;
+  const targetShip = ctx.db.ship.id.find(row.targetShipId);
+  const isTargetOwner = !!targetShip && targetShip.owner.isEqual(ctx.sender);
+  if (!isRequester && !isTargetOwner) {
+    throw new SenderError(
+      "Only the requester or target ship owner may cancel this boarding request",
+    );
+  }
+  ctx.db.shipDockingBoardingRequest.id.delete(row.id);
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+    row.id,
+    row.revision + 1n,
+  );
+}
+
+/**
+ * Atomically accept an active docked boarding request (#270): re-verifies that the docking link
+ * and requester consent are still active (eliminating cancel/undock races), issues a validated
+ * `constructionPassengerGrant` via `grantShipPassenger`, and consumes the request in one transaction.
+ */
+export function acceptDockedBoardingRequest(
+  ctx: Context,
+  args: {
+    requestId: string;
+    expectedRevision: bigint;
+    expectedInstanceRevision: bigint;
+    expectedFlightRevision: bigint;
+    durationSeconds: number;
+    operationId: string;
+  },
+) {
+  requireOpId(args.operationId);
+  const actor = requireActor(ctx);
+  const requestJson = JSON.stringify({
+    kind: "accept_docked_boarding_request",
+    requestId: args.requestId,
+    expectedRevision: args.expectedRevision.toString(),
+    expectedInstanceRevision: args.expectedInstanceRevision.toString(),
+    expectedFlightRevision: args.expectedFlightRevision.toString(),
+    durationSeconds: args.durationSeconds,
+  });
+  if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
+
+  const row = ctx.db.shipDockingBoardingRequest.id.find(args.requestId);
+  if (!row) throw new SenderError("Docked boarding request not found");
+  if (row.revision !== args.expectedRevision) {
+    throw new SenderError("Docked boarding request revision mismatch");
+  }
+  const targetShip = ctx.db.ship.id.find(row.targetShipId);
+  if (!targetShip || !targetShip.owner.isEqual(ctx.sender)) {
+    throw new SenderError(
+      "Target ship ownership required to accept this boarding request",
+    );
+  }
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    !isBoardingRequestActive(ctx.db, row, now) ||
+    isDead(ctx, row.requesterCharacterId)
+  ) {
+    throw new SenderError("Docked boarding request is no longer active");
+  }
+
+  grantShipPassenger(ctx, {
+    shipId: row.targetShipId,
+    granteeId: row.requesterCharacterId,
+    expectedInstanceRevision: args.expectedInstanceRevision,
+    expectedFlightRevision: args.expectedFlightRevision,
+    durationSeconds: args.durationSeconds,
+    operationId: args.operationId,
+  });
+
+  if (ctx.db.shipDockingBoardingRequest.id.find(row.id)) {
+    ctx.db.shipDockingBoardingRequest.id.delete(row.id);
+  }
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    requestJson,
+    row.id,
+    row.revision + 1n,
+  );
 }
 
 /** True when both paired exterior collar doors are physically open for direct walk-through. */
@@ -614,6 +920,73 @@ export function ownShipDockingLinks(ctx: ReadContext) {
     }
   }
   return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * Private consent-based docked boarding requests visible ONLY to the willing requester (outgoing)
+ * and the actively docked target ship's owner (incoming) (#270). Never leaks private IDs to third
+ * parties or inactive/undocked ships.
+ */
+export function ownDockedBoardingRequests(ctx: ReadContext) {
+  if (!ctx.db.shipDockingBoardingRequest) return [];
+  const actor = [...ctx.db.character.by_owner.filter(ctx.sender)][0];
+  if (!actor?.connected) return [];
+  const out = new Map<
+    string,
+    {
+      id: string;
+      linkId: string;
+      sourceShipId: string;
+      targetShipId: string;
+      requesterCharacterId: string;
+      requesterName: string;
+      isIncoming: boolean;
+      revision: bigint;
+      expiresMicros: bigint;
+    }
+  >();
+  let examined = 0;
+  for (const row of ctx.db.shipDockingBoardingRequest.by_requester.filter(
+    ctx.sender,
+  )) {
+    if (++examined > 64) break;
+    if (row.requesterCharacterId !== actor.id) continue;
+    if (!isBoardingRequestActive(ctx.db, row)) continue;
+    if (isDead(ctx as unknown as Context, row.requesterCharacterId)) continue;
+    out.set(row.id, {
+      id: row.id,
+      linkId: row.linkId,
+      sourceShipId: row.sourceShipId,
+      targetShipId: row.targetShipId,
+      requesterCharacterId: row.requesterCharacterId,
+      requesterName: row.requesterName,
+      isIncoming: false,
+      revision: row.revision,
+      expiresMicros: row.expiresMicros,
+    });
+  }
+  for (const row of ctx.db.shipDockingBoardingRequest.by_target_owner.filter(
+    ctx.sender,
+  )) {
+    if (++examined > 128) break;
+    if (out.has(row.id)) continue;
+    if (!isBoardingRequestActive(ctx.db, row)) continue;
+    if (isDead(ctx as unknown as Context, row.requesterCharacterId)) continue;
+    out.set(row.id, {
+      id: row.id,
+      linkId: row.linkId,
+      sourceShipId: row.sourceShipId,
+      targetShipId: row.targetShipId,
+      requesterCharacterId: row.requesterCharacterId,
+      requesterName: row.requesterName,
+      isIncoming: true,
+      revision: row.revision,
+      expiresMicros: row.expiresMicros,
+    });
+  }
+  return [...out.values()].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
 }
 
 /** Active `"docked"` links in the observer's admitted system within space discovery distance. */

@@ -16,6 +16,7 @@ import { activeCharacterFor } from "./active-character";
 import { localToWorld, worldToLocal, type ShipPose } from "@sidereal/sim/eva";
 import {
   EVA_TETHER_LIMITS,
+  evaluateShipTetherRange,
   isEvaTetherMode,
   normalizeTetherConfig,
   stepEvaTetherConstraint,
@@ -28,7 +29,11 @@ import { freeDeckSpot } from "./character-death";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
-import { boardRescuedEvaActor, evaEntryAllowed } from "./eva";
+import {
+  boardRescuedEvaActor,
+  evaEntryAllowed,
+  resolveBoardingAuthority,
+} from "./eva";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -244,43 +249,20 @@ export function attachEvaTether(
     if (!shipMotion || shipMotion.systemId !== sourceBody.systemId) {
       throw new SenderError("Target ship is not in the same system");
     }
-    const dist = Math.hypot(
-      shipMotion.x - sourceBody.x,
-      shipMotion.y - sourceBody.y,
+    const binding = shipPrefabBinding(ctx.db, args.targetId);
+    const resolved = evaluateShipTetherRange(
+      shipPoseOf(shipMotion),
+      [sourceBody.x, sourceBody.y],
+      binding?.eva ?? null,
+      config.maxLengthM,
     );
-    if (dist > config.maxLengthM + 20) {
-      throw new SenderError("Target ship is out of tether range");
-    }
-    const local = worldToLocal(shipPoseOf(shipMotion), {
-      x: sourceBody.x,
-      y: sourceBody.y,
-      vx: 0,
-      vy: 0,
-      heading: 0,
-      omega: 0,
-    });
-    // Clamp anchor point near the hull direction toward the spacewalker:
-    const len = Math.hypot(local.x, local.y);
-    const clampedLen = Math.min(len, 12);
-    anchorLocalX = len > 1e-6 ? (local.x / len) * clampedLen : 0;
-    anchorLocalY = len > 1e-6 ? (local.y / len) * clampedLen : 0;
-    const worldAnchor = localToWorld(shipPoseOf(shipMotion), {
-      x: anchorLocalX,
-      y: anchorLocalY,
-      vx: 0,
-      vy: 0,
-      heading: 0,
-      omega: 0,
-    });
-    const anchorDist = Math.hypot(
-      worldAnchor.x - sourceBody.x,
-      worldAnchor.y - sourceBody.y,
-    );
-    if (anchorDist > config.maxLengthM) {
+    if (!resolved.inRange) {
       throw new SenderError(
-        `Ship hull anchor is ${anchorDist.toFixed(1)} m away (max tether length ${config.maxLengthM} m)`,
+        `Ship hull anchor is ${resolved.distanceM.toFixed(1)} m away (max tether length ${config.maxLengthM} m)`,
       );
     }
+    anchorLocalX = resolved.anchorLocalX;
+    anchorLocalY = resolved.anchorLocalY;
   }
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -440,10 +422,19 @@ export function boardTetheredRescue(
   if (!access) {
     throw new SenderError("Ship entry access required for tethered rescue");
   }
+  const targetBoarding = resolveBoardingAuthority(
+    ctx,
+    targetActor,
+    args.shipId,
+    targetBody.exitShipId || targetActor.shipId,
+  );
+  if (!targetBoarding.ok) {
+    throw new SenderError(targetBoarding.reason);
+  }
   const binding = shipPrefabBinding(ctx.db, args.shipId);
   if (!binding) throw new SenderError("Ship has no exterior airlock doors");
   const open = openExteriorDoors(ctx.db, binding);
-  const shipPose = shipPoseOf(access.motion);
+  const shipPose = shipPoseOf(targetBoarding.access.motion);
   let nearestDoor: (typeof binding.eva.entries)[number] | null = null;
   let bestDist = Infinity;
   for (const entry of binding.eva.entries) {
@@ -480,7 +471,7 @@ export function boardTetheredRescue(
     characterId: targetActor.id,
     visitId: targetBody.visitId || ctx.newUuidV4().toString(),
     instanceId: args.shipId,
-    deckId: access.deck.id,
+    deckId: targetBoarding.access.deck.id,
     returnShipId: "",
     returnX: 0,
     returnY: 0,
@@ -489,8 +480,8 @@ export function boardTetheredRescue(
   const spot = freeDeckSpot(
     ctx,
     targetActor,
-    access.instance,
-    access.deck,
+    targetBoarding.access.instance,
+    targetBoarding.access.deck,
     probeLocation,
     [nearestDoor.inside[0], nearestDoor.inside[1]],
   );
@@ -498,14 +489,17 @@ export function boardTetheredRescue(
     throw new SenderError("No free standing space inside airlock for rescue");
   }
 
-  // Board the rescued character onto the ship's deck & detach the tether.
+  // Board the rescued character onto the ship's deck & clear tethers (commitAboard already
+  // invokes clearAllEvaTethersFor, so guard the link delete against duplicate removal).
   boardRescuedEvaActor(
     ctx,
     targetActor,
     targetBody,
     args.shipId,
-    access.deck.id,
+    targetBoarding.access.deck.id,
     [spot.x, spot.y],
+    targetBoarding.access,
+    targetBoarding.homeAccess,
   );
   // Stabilize emergency baseline suit oxygen if alive.
   if (!isDead(ctx, targetActor.id)) {
@@ -518,7 +512,9 @@ export function boardTetheredRescue(
       });
     }
   }
-  ctx.db.evaTetherLink.id.delete(link.id);
+  if (ctx.db.evaTetherLink.id.find(link.id)) {
+    ctx.db.evaTetherLink.id.delete(link.id);
+  }
   recordLifecycleEvent(
     ctx,
     { objectId: targetActor.id, objectKind: "character" },
@@ -643,8 +639,8 @@ export function stepEvaTethers(ctx: Context) {
         {
           x: worldAnchor.x,
           y: worldAnchor.y,
-          vx: shipMotion.vx,
-          vy: shipMotion.vy,
+          vx: worldAnchor.vx,
+          vy: worldAnchor.vy,
           massKg: Number.POSITIVE_INFINITY,
         },
         config,

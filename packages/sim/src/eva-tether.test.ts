@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
+import { shipToWorld, type EvaShipModel } from "./eva";
 import {
   EVA_TETHER_LIMITS,
+  evaluateShipTetherRange,
   normalizeTetherConfig,
+  resolveShipTetherAnchor,
   stepEvaTetherConstraint,
 } from "./eva-tether";
 
@@ -92,5 +95,109 @@ describe("eva-tether pure physics & constraints", () => {
       0.05,
     );
     expect(fastSnap.broken).toBe(true);
+  });
+
+  test("resolves closest authoritative hull or entry anchor inside/outside 12 m and for rotated ships (#264)", () => {
+    const hullModel: Pick<EvaShipModel, "hull" | "entries" | "radiusM"> = {
+      radiusM: 8.14,
+      entries: [
+        {
+          id: "airlock",
+          componentId: "airlock",
+          airlock: true,
+          hatch: [3.5, 0],
+          normal: [1, 0],
+          along: [0, 1],
+          inside: [2.7, 0],
+          outside: [4.5, 0],
+          room: "airlock",
+        },
+      ],
+      hull: [
+        {
+          id: "hull",
+          roofM: 3,
+          outline: {
+            outer: [
+              [-3.5, -6],
+              [3.5, -6],
+              [3.5, 6],
+              [-3.5, 6],
+            ],
+            holes: [],
+          },
+        },
+      ],
+    };
+
+    const unrotated = { x: 0, y: 0, heading: 0 };
+    // Inside old 12 m radius near starboard hatch: must land on hull line, never at body XY.
+    const nearHatch = resolveShipTetherAnchor(
+      unrotated,
+      [4.2721, -0.3434],
+      hullModel,
+    );
+    expect(nearHatch.source).toBe("hull");
+    expect(nearHatch.anchorLocalX).toBeCloseTo(3.5, 6);
+    expect(nearHatch.anchorLocalY).toBeCloseTo(-0.3434, 6);
+    expect(nearHatch.distanceM).toBeCloseTo(0.7721, 4);
+
+    // Straight outside entry hatch and beyond 12 m from ship origin (15 m from origin, 11.5 m from hatch).
+    const beyond12 = evaluateShipTetherRange(unrotated, [15, 0], hullModel, 12);
+    expect(beyond12.source).toBe("entry");
+    expect(beyond12.anchorLocalX).toBeCloseTo(3.5, 6);
+    expect(beyond12.anchorLocalY).toBeCloseTo(0, 6);
+    expect(beyond12.distanceM).toBeCloseTo(11.5, 6);
+    expect(beyond12.inRange).toBe(true);
+    expect(
+      evaluateShipTetherRange(unrotated, [15, 0], hullModel, 10).inRange,
+    ).toBe(false);
+
+    // Rotated & translated ship: same ship-local anchor and distance preserved.
+    const rotated = { x: 120, y: -45, heading: Math.PI / 3 };
+    const bodyWorld = shipToWorld(
+      { ...rotated, vx: 0, vy: 0, omega: 0 },
+      [4.2721, -0.3434],
+    );
+    const rotResolved = resolveShipTetherAnchor(rotated, bodyWorld, hullModel);
+    expect(rotResolved.anchorLocalX).toBeCloseTo(3.5, 6);
+    expect(rotResolved.anchorLocalY).toBeCloseTo(-0.3434, 6);
+    expect(rotResolved.distanceM).toBeCloseTo(0.7721, 4);
+
+    // Large hull (> 20 m radius): in range when close to hull even if origin is far away.
+    const largeHull: Pick<EvaShipModel, "hull" | "entries" | "radiusM"> = {
+      radiusM: 40,
+      entries: [],
+      hull: [
+        {
+          id: "barge",
+          roofM: 4,
+          outline: {
+            outer: [
+              [-10, -40],
+              [10, -40],
+              [10, 40],
+              [-10, 40],
+            ],
+            holes: [],
+          },
+        },
+      ],
+    };
+    const nearBow = evaluateShipTetherRange(unrotated, [0, 45], largeHull, 10);
+    expect(nearBow.anchorLocalX).toBeCloseTo(0, 6);
+    expect(nearBow.anchorLocalY).toBeCloseTo(40, 6);
+    expect(nearBow.distanceM).toBeCloseTo(5, 6);
+    expect(nearBow.inRange).toBe(true);
+
+    // Fallback with no model never echoes the floating body coordinate inside the radius.
+    const fallback = resolveShipTetherAnchor(
+      unrotated,
+      [4.2721, -0.3434],
+      null,
+    );
+    expect(fallback.source).toBe("fallback");
+    expect(fallback.anchorLocalX).toBe(0);
+    expect(fallback.anchorLocalY).toBe(0);
   });
 });

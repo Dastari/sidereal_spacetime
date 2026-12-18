@@ -81,6 +81,10 @@ import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
 import { openCargoService, shipCargoRows } from "./cargo-service";
 import { openAtmosphereService } from "./atmosphere-service";
+import { openEvaLinksService } from "./eva-links-service";
+import { createEvaSuitInput } from "./eva-suit-input";
+import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
+import { airlockReadout } from "./airlock-readout";
 import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
@@ -493,6 +497,8 @@ export default function App({
             closeServicePanel,
             invalidate,
           );
+        case "eva-links":
+          return openEvaLinksService(connection, closeServicePanel, invalidate);
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
@@ -806,7 +812,7 @@ export default function App({
     actor && constructionVisit && !evaBody
       ? ([actor.localX, actor.localY] as const)
       : undefined;
-  const evaAction =
+  const nearbyButton =
     exteriorButtonAction({
       body: evaBody,
       motions: c?.db.visibleShipMotion.iter() ?? [],
@@ -831,7 +837,6 @@ export default function App({
         beacon: evaBody.returnEndsMicros > 0n,
       }
     : undefined;
-  const evaLocal = !!evaView?.local;
   useLayoutEffect(() => {
     const restore = deckViewRestoration.current(
       acceptedInterior ? sceneKey : undefined,
@@ -960,6 +965,27 @@ export default function App({
             !row.parentItemId && row.kind === "grid" && row.placedObjectId,
         )
       : undefined;
+  const airlock =
+    c?.isActive &&
+    actor?.connected &&
+    ready &&
+    !assignment.notice &&
+    (acceptedInterior || evaBody)
+      ? airlockReadout({
+          visit: constructionVisit,
+          actor,
+          body: evaBody,
+          action: nearbyButton,
+          logic: logicModel,
+          rows: logicRows,
+          atmosphere: c.db.ownShipAtmosphere.iter(),
+          native: c.db.ownNativeAirlocks.iter(),
+        })
+      : undefined;
+  const evaAction =
+    nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
+      ? undefined
+      : nearbyButton;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -969,9 +995,7 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : reachableStorage
-              ? `Open ${reachableStorage.name.toLowerCase()}`
-              : undefined;
+            : reachableStorage?.name;
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -1282,6 +1306,9 @@ export default function App({
         ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
+        ...(actor?.shipId
+          ? [{ id: "eva-links", label: "Docking & rescue" }]
+          : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
@@ -1470,6 +1497,7 @@ export default function App({
             canPilot: !!cruiseRelation && brake > 0,
           }
         : undefined,
+    airlock,
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
@@ -1798,11 +1826,12 @@ export default function App({
     return current.reducers.editShipFurnishing(request);
   }, []);
   const actionPending = useRef(false);
-  /** EVA suit controls last sent (facing throttle) and the local stabiliser toggle. */
-  const suitSent = useRef<
-    { facing: number; mode: string; active: boolean; at: number } | undefined
-  >(undefined);
-  const suitMode = useRef<string | undefined>(undefined);
+  const [suitInput] = useState(createEvaSuitInput);
+  const suitVisit = evaBody?.visitId;
+  useLayoutEffect(() => {
+    suitInput.reset();
+    return () => suitInput.reset();
+  }, [suitInput, c, actor?.id, actor?.connected, ready, suitVisit]);
   const toggleVesselView = () => {
     if (!live.current.canDeck || loadingRef.current || entryBlocked.current)
       return;
@@ -3069,6 +3098,27 @@ export default function App({
             panels: logicPanelLights(logicRows, logicShipId),
           }
         : undefined,
+      evaDocking:
+        ready && c && actor?.connected && evaShipPose && sharedAdmission
+          ? evaDockingForScene(
+              evaShipPose,
+              sharedAdmission.systemId,
+              c.db.visibleShipDockingLinks.iter(),
+              c.db.ownShipDockingLinks.iter(),
+              c.db.visibleShipMotion.iter(),
+              c.db.visibleShipDescriptions.iter(),
+            )
+          : undefined,
+      evaTethers:
+        ready && c && actor?.connected && evaShipPose
+          ? evaTethersForScene(
+              evaShipPose,
+              sharedAdmission?.systemId ?? evaBody?.systemId,
+              c.db.visibleEvaTetherLinks.iter(),
+              c.db.ownEvaTetherLinks.iter(),
+              c.db.visibleShipMotion.iter(),
+            )
+          : [],
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(
@@ -3249,7 +3299,7 @@ export default function App({
       if (evaPhase) {
         cruise.cancel();
         autopilot.cancel();
-        const mode = suitMode.current ?? live.current.evaSuitMode;
+        const mode = suitInput.mode(live.current.evaSuitMode);
         const steering = evaSteering(
           keys,
           mode,
@@ -3258,36 +3308,14 @@ export default function App({
         );
         const { facing, active: facingActive } = steering;
         transmitter.offer(c, steering.intent, false);
-        const now = performance.now();
-        const last = suitSent.current;
-        const turned =
-          !last ||
-          Math.abs(
-            Math.atan2(
-              Math.sin(facing - last.facing),
-              Math.cos(facing - last.facing),
-            ),
-          ) > 0.02;
-        if (
-          !last ||
-          last.mode !== mode ||
-          last.active !== facingActive ||
-          (facingActive && turned && now - last.at > 100)
-        ) {
-          suitSent.current = {
-            facing,
-            mode,
-            active: facingActive,
-            at: now,
-          };
-          void c.reducers
-            .evaSetSuit({ mode, facing, facingActive })
-            .catch(() => undefined);
-        }
+        void suitInput.offer(
+          { mode, facing, facingActive },
+          performance.now(),
+          (input) => c.reducers.evaSetSuit(input),
+          setError,
+        );
         return;
       }
-      suitSent.current = undefined;
-      suitMode.current = undefined;
       const wasCruising = cruise.active;
       const previous = autopilot.stage;
       const auto = autopilot.step(
@@ -3482,10 +3510,7 @@ export default function App({
       if (e.code === "KeyX" && !e.repeat && live.current.evaPhase) {
         // Suit stabiliser: hold (kill rotation and relative drift) or free (pure momentum).
         e.preventDefault();
-        suitMode.current =
-          (suitMode.current ?? live.current.evaSuitMode) === "free"
-            ? "hold"
-            : "free";
+        suitInput.toggle(live.current.evaSuitMode);
         send();
         return;
       }
