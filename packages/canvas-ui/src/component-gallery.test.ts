@@ -65,6 +65,7 @@ function fixture() {
       stroke() {},
       arc() {},
       fill() {},
+      setLineDash() {},
     },
     scrollRegion(_rect: Rect, paint: () => void) {
       paint();

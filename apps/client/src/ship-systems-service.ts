@@ -1,3 +1,4 @@
+import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
 import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 import {
@@ -68,7 +69,9 @@ export function openShipSystemsService(
       : undefined;
     return { actor, owned, binding, instance };
   }
+  let map: ReturnType<typeof systemsMap> | undefined;
   function closeInspection() {
+    map = undefined;
     inspection?.dispose();
     inspection = undefined;
     inspectionJson = undefined;
@@ -153,6 +156,7 @@ export function openShipSystemsService(
         instance?.documentJson !== inspectionJson)
     )
       closeInspection();
+    map = undefined;
     if (documentJson !== instance?.documentJson) {
       documentJson = instance?.documentJson;
       source = systemsDesignSource(documentJson);
@@ -253,7 +257,76 @@ export function openShipSystemsService(
       refresh();
     }
   }
+  function readMap() {
+    if (map) return map;
+    const { actor, instance } = context();
+    if (
+      !ready ||
+      disposed ||
+      !source ||
+      !actor ||
+      !instance ||
+      instance.documentJson !== documentJson
+    )
+      return;
+    let storage: Storage | undefined;
+    try {
+      storage = window.localStorage;
+    } catch {
+      /* Session-only plans remain available. */
+    }
+    try {
+      map = systemsMap(
+        source,
+        { actorId: actor.id, shipId: instance.id },
+        connection.db.ownShipServiceRoutes.iter(),
+        connection.db.ownShipCargoContainers.iter(),
+        storage,
+      );
+      return map;
+    } catch {
+      error = "Map unavailable for this installation.";
+      state.error = error;
+      callbacks.invalidate();
+      return;
+    }
+  }
+  async function press(deviceId: string) {
+    const { actor, instance } = context();
+    if (
+      disposed ||
+      !ready ||
+      pending ||
+      !connection.isActive ||
+      !actor ||
+      !instance ||
+      !state.directory?.some((d) => d.buttonId === deviceId)
+    )
+      return;
+    const actorId = actor.id;
+    pending = "panel:" + deviceId;
+    error = "";
+    refresh();
+    try {
+      await connection.reducers.pressShipButton({
+        shipId: instance.id,
+        deviceId,
+      });
+    } catch (e) {
+      if (
+        !disposed &&
+        context().actor?.id === actorId &&
+        context().instance?.id === instance.id
+      )
+        error = String(e);
+    } finally {
+      pending = "";
+      refresh();
+    }
+  }
   const display = createShipSystemsWindow(() => state, {
+    map: readMap,
+    press: (id) => void press(id),
     close: callbacks.close,
     power: (id, connected) => void power(id, connected),
     inspect: () => {
@@ -330,12 +403,23 @@ export function openShipSystemsService(
       refreshDirectory();
     });
   }
-  const readings = [
-    connection.db.ownShipMountSlots,
+  const topology = [
     connection.db.ownShipServiceRoutes,
+    connection.db.ownShipCargoContainers,
+    connection.db.ownShipMountSlots,
+  ];
+  function topologyChanged() {
+    map = undefined;
+    scheduleDirectory();
+  }
+  for (const table of topology) {
+    table.onInsert(topologyChanged);
+    table.onDelete(topologyChanged);
+    table.onUpdate(topologyChanged);
+  }
+  const readings = [
     connection.db.ownShipPowerDevices,
     connection.db.visibleShipLogic,
-    connection.db.ownShipCargoContainers,
     connection.db.visibleActuatorExhaust,
   ];
   for (const table of readings) {
@@ -389,6 +473,11 @@ export function openShipSystemsService(
         table.removeOnInsert(scheduleDirectory);
         table.removeOnUpdate(scheduleDirectory);
         table.removeOnDelete(scheduleDirectory);
+      }
+      for (const table of topology) {
+        table.removeOnInsert(topologyChanged);
+        table.removeOnDelete(topologyChanged);
+        table.removeOnUpdate(topologyChanged);
       }
       grid.removeOnInsert(refreshPower);
       grid.removeOnUpdate(refreshPower);

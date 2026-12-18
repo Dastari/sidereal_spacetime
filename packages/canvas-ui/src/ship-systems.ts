@@ -1,3 +1,5 @@
+import { createSystemsMapView, type SystemsMap } from "./systems-map";
+export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import { contains, type Rect } from "./layout";
@@ -8,6 +10,8 @@ export type CanvasServiceView = {
 };
 export type ComponentDirectory = readonly {
   id: string;
+  definition?: string;
+  buttonId?: string;
   group: "Mounts" | "Logic" | "Cargo";
   name: string;
   status: string;
@@ -40,6 +44,8 @@ export function createShipSystemsWindow(
   actions: {
     close: () => void;
     inspect: () => void;
+    map?: () => SystemsMap | undefined;
+    press?: (deviceId: string) => void;
     power: (id: string, connected: boolean) => void;
   },
 ): CanvasServiceView {
@@ -49,8 +55,20 @@ export function createShipSystemsWindow(
   let selected = "";
   let key: string | undefined;
   const pageSize = 5;
+  const mapView = createSystemsMapView();
+  let showingMap = false;
+  function back() {
+    showingMap = false;
+  }
+
   return {
+    close() {
+      if (!showingMap) return false;
+      back();
+      return true;
+    },
     scroll(delta, x, y) {
+      if (showingMap) return mapView.scroll(delta, x, y);
       const window = stack.windows[0];
       if (!window || (x !== undefined && !contains(window.rect, x, y ?? 0)))
         return false;
@@ -62,6 +80,25 @@ export function createShipSystemsWindow(
     },
     draw(ui) {
       const state = read();
+      if (showingMap) {
+        const map =
+          key === state.directoryKey && state.ready && state.directory?.length
+            ? actions.map?.()
+            : undefined;
+        if (map && state.directory) {
+          mapView.draw(
+            ui,
+            state,
+            map,
+            state.directory,
+            back,
+            (id) => actions.press?.(id),
+            actions.inspect,
+          );
+          return;
+        }
+        back();
+      }
       if (!stack.windows.length)
         stack.open("ship-systems", {
           x: 8,
@@ -93,6 +130,21 @@ export function createShipSystemsWindow(
         y += 28;
         const { x, w } = content!;
         const directory = state.directory;
+        if (directory?.length && state.ready && actions.map) {
+          ui.button(
+            "systems-map-open",
+            "Systems map",
+            { x, y, w, h: 36 },
+            () => {
+              if (actions.map?.()) {
+                mapView.reset();
+                showingMap = true;
+              }
+            },
+            { variant: "primary" },
+          );
+          y += 44;
+        }
         if (directory?.length && state.ready) {
           const tabs = ["Overview", "Mounts", "Logic", "Cargo"] as const;
           const width = (w - 15) / 4;
