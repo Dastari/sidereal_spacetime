@@ -1,4 +1,9 @@
-import { enterNativePilot, leaveNativePilot } from "./native-starter-smoke";
+import {
+  leaveNativePilot,
+  STARTER_PILOT_POSE,
+  walkStarterTo,
+} from "./native-starter-smoke";
+import { enterNativePilotSeatFresh } from "./smoke-phase";
 import assert from "node:assert/strict";
 import type { DbConnection } from "../packages/net/src/generated";
 export async function combatSmoke(
@@ -10,7 +15,11 @@ export async function combatSmoke(
   await a.reducers.enterLab({ name: "Combat Smoke" });
   await a.reducers.claimStarterKit({});
   await a.reducers.claimInputControl({});
-  await enterNativePilot(a);
+  await enterNativePilotSeatFresh({
+    phase: "combat:initial:enter-pilot",
+    conn: a,
+    walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+  });
   const state = () => [...a.db.ownCombat.iter()][0];
   const inventory = () => [...a.db.ownInventoryState.iter()][0];
   const item = (definitionId: string) =>
@@ -153,7 +162,11 @@ export async function combatSmoke(
   });
   await wait(() => state().energy === 92, "fires again after the reload");
   await a.reducers.setCombatAim({ active: true, angle: 0 });
-  await enterNativePilot(a);
+  await enterNativePilotSeatFresh({
+    phase: "combat:helm-clears-aim:enter-pilot",
+    conn: a,
+    walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+  });
   assert.equal(state().aimActive, false, "helm clears aim");
   await leaveNativePilot(a);
   // Keep a fresh intent across disconnect so reconnect must prove authority clears it.

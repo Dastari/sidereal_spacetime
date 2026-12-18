@@ -1,17 +1,47 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  enterNativePilotSeatFresh,
   runSmokePhase,
   sendSeatedPilotIntent,
   STALE_SHIP_POWER_MESSAGE,
   waitForFreshShipPowerTick,
 } from "./smoke-phase";
 
-function makeConn(initialTick = 10n) {
+function makeConn(
+  initialTick = 10n,
+  options?: {
+    seatState?: string;
+    physicsStatus?: string;
+    powerInstanceRevision?: bigint;
+    accessInstanceRevision?: bigint;
+  },
+) {
   let tick = initialTick;
   let corePowered = true;
+  let powerInstanceRevision = options?.powerInstanceRevision ?? 1n;
+  let accessInstanceRevision = options?.accessInstanceRevision ?? 1n;
+  let powerPresent = true;
+  const flight = {
+    shipId: "ship-1",
+    stationId: "station-1",
+    seatState: options?.seatState ?? "seated",
+    active: true,
+    flightAdmitted: true,
+    stationRevision: 3n,
+  };
+  const physics = {
+    shipId: "ship-1",
+    status: options?.physicsStatus ?? "ready",
+  };
   const insertCbs = new Set<() => void>();
   const updateCbs = new Set<() => void>();
+  const flightUpdateCbs = new Set<() => void>();
+  const physicsUpdateCbs = new Set<() => void>();
   const setIntent = vi.fn(async (_args: Record<string, unknown>) => {});
+  const enterAuthoredPilot = vi.fn(async (_args: Record<string, unknown>) => {
+    flight.seatState = "seated";
+    for (const cb of [...flightUpdateCbs]) cb();
+  });
 
   const conn = {
     db: {
@@ -19,20 +49,23 @@ function makeConn(initialTick = 10n) {
         iter: () => [{ id: "char-1", shipId: "ship-1" }],
       },
       ownAuthoredFlights: {
-        iter: () => [
-          {
-            shipId: "ship-1",
-            seatState: "seated",
-            active: true,
-            flightAdmitted: true,
-            stationRevision: 3n,
-          },
-        ],
+        iter: () => [flight],
+        onInsert: (cb: () => void) => flightUpdateCbs.add(cb),
+        removeOnInsert: (cb: () => void) => flightUpdateCbs.delete(cb),
+        onUpdate: (cb: () => void) => flightUpdateCbs.add(cb),
+        removeOnUpdate: (cb: () => void) => flightUpdateCbs.delete(cb),
       },
       ownShipPower: {
         shipId: {
           find: (id: string) =>
-            id === "ship-1" ? { shipId: id, tick, corePowered } : undefined,
+            id === "ship-1" && powerPresent
+              ? {
+                  shipId: id,
+                  tick,
+                  corePowered,
+                  instanceRevision: powerInstanceRevision,
+                }
+              : undefined,
         },
         onInsert: (cb: () => void) => insertCbs.add(cb),
         removeOnInsert: (cb: () => void) => insertCbs.delete(cb),
@@ -41,25 +74,58 @@ function makeConn(initialTick = 10n) {
       },
       ownAuthoredFlightPhysics: {
         shipId: {
+          find: (id: string) => (id === "ship-1" ? physics : undefined),
+        },
+        onInsert: (cb: () => void) => physicsUpdateCbs.add(cb),
+        removeOnInsert: (cb: () => void) => physicsUpdateCbs.delete(cb),
+        onUpdate: (cb: () => void) => physicsUpdateCbs.add(cb),
+        removeOnUpdate: (cb: () => void) => physicsUpdateCbs.delete(cb),
+      },
+      ownGameShipAccess: {
+        shipId: {
           find: (id: string) =>
-            id === "ship-1" ? { shipId: id, status: "ready" } : undefined,
+            id === "ship-1"
+              ? { shipId: id, revision: accessInstanceRevision }
+              : undefined,
         },
       },
     },
     reducers: {
       setIntent,
+      enterAuthoredPilot,
     },
   } as any;
 
   return {
     conn,
+    flight,
+    physics,
     setIntent,
+    enterAuthoredPilot,
     insertCbs,
     updateCbs,
-    advanceTick(nextTick: bigint, powered = true) {
+    flightUpdateCbs,
+    physicsUpdateCbs,
+    advanceTick(
+      nextTick: bigint,
+      powered = true,
+      instanceRevision = powerInstanceRevision,
+    ) {
+      powerPresent = true;
       tick = nextTick;
       corePowered = powered;
+      powerInstanceRevision = instanceRevision;
       for (const cb of [...updateCbs]) cb();
+    },
+    clearPowerRow() {
+      powerPresent = false;
+    },
+    setAccessRevision(rev: bigint) {
+      accessInstanceRevision = rev;
+    },
+    setPhysicsStatus(status: string) {
+      physics.status = status;
+      for (const cb of [...physicsUpdateCbs]) cb();
     },
   };
 }
@@ -163,4 +229,166 @@ describe("smoke-phase (#230)", () => {
     );
     expect(f.setIntent).toHaveBeenCalledTimes(1);
   });
+
+  it("waitForFreshShipPowerTick ignores mismatched instanceRevision and honors minTick", async () => {
+    const f = makeConn(20n, {
+      powerInstanceRevision: 1n,
+      accessInstanceRevision: 2n,
+    });
+    const pending = waitForFreshShipPowerTick(f.conn, {
+      phase: "test-rev",
+      minTickDelta: 1n,
+      minTick: 22n,
+      timeoutMs: 2000,
+    });
+
+    // Tick 21 is below minTick and has wrong instanceRevision.
+    f.advanceTick(21n, true, 1n);
+    // Tick 22 has wrong instanceRevision.
+    f.advanceTick(22n, true, 1n);
+    // Tick 23 matches instanceRevision === 2n and >= 22n.
+    f.advanceTick(23n, true, 2n);
+
+    await expect(pending).resolves.toBe(23n);
+    expect(f.insertCbs.size).toBe(0);
+    expect(f.updateCbs.size).toBe(0);
+  });
+
+  it("enterNativePilotSeatFresh waits for flight/physics readiness before observing a new live power tick", async () => {
+    const f = makeConn(50n, { seatState: "none", physicsStatus: "pending" });
+    const pending = enterNativePilotSeatFresh({
+      phase: "alpha:hull-collision:enter-pilot",
+      conn: f.conn,
+      timeoutMs: 2000,
+    });
+
+    // Power ticks while physics is still pending must NOT satisfy the post-readiness freshness gate.
+    f.advanceTick(51n, true);
+    await Promise.resolve();
+    expect(f.enterAuthoredPilot).not.toHaveBeenCalled();
+
+    // Physics becomes ready: helper must still wait for a brand-new power tick (> 51n), not dispatch on cached 51n!
+    f.setPhysicsStatus("ready");
+    await Promise.resolve();
+    expect(f.enterAuthoredPilot).not.toHaveBeenCalled();
+
+    // Live power tick 52n arrives -> immediately dispatches enterAuthoredPilot and seats.
+    f.advanceTick(52n, true);
+    await pending;
+
+    expect(f.enterAuthoredPilot).toHaveBeenCalledTimes(1);
+    expect(f.enterAuthoredPilot).toHaveBeenCalledWith({
+      stationId: "station-1",
+      expectedStationRevision: 3n,
+      operationId: expect.any(String),
+    });
+    expect(f.flight.seatState).toBe("seated");
+    expect(f.insertCbs.size).toBe(0);
+    expect(f.updateCbs.size).toBe(0);
+    expect(f.flightUpdateCbs.size).toBe(0);
+    expect(f.physicsUpdateCbs.size).toBe(0);
+  });
+
+  it("enterNativePilotSeatFresh retries strictly on exact stale-power with fresh operationId and next tick without re-walking", async () => {
+    const f = makeConn(200n, { seatState: "none" });
+    const walkToApproach = vi.fn(async () => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let calls = 0;
+    f.enterAuthoredPilot.mockImplementation(async () => {
+      calls++;
+      if (calls === 1) {
+        // Simulate server deleting ownShipPower row transiently during stale window before next tick arrives.
+        f.clearPowerRow();
+        setTimeout(() => {
+          // Even if an old tick 201 somehow reappeared, minTick=202 must skip it until 202 arrives.
+          f.advanceTick(201n, true);
+          f.advanceTick(202n, true);
+        }, 5);
+        throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
+          name: "SenderError",
+        });
+      }
+      f.flight.seatState = "seated";
+      for (const cb of [...f.flightUpdateCbs]) cb();
+    });
+
+    setTimeout(() => f.advanceTick(201n, true), 5);
+    await enterNativePilotSeatFresh({
+      phase: "alpha:hull-collision:enter-pilot",
+      conn: f.conn,
+      walkToApproach,
+      maxAttempts: 4,
+      timeoutMs: 2000,
+    });
+
+    expect(walkToApproach).toHaveBeenCalledTimes(1);
+    expect(f.enterAuthoredPilot).toHaveBeenCalledTimes(2);
+    const op1 = f.enterAuthoredPilot.mock.calls[0]?.[0]?.operationId;
+    const op2 = f.enterAuthoredPilot.mock.calls[1]?.[0]?.operationId;
+    expect(typeof op1).toBe("string");
+    expect(typeof op2).toBe("string");
+    expect(op1).not.toBe(op2);
+    expect(f.flight.seatState).toBe("seated");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("enterNativePilotSeatFresh bounds stale-power retries to maxAttempts and surfaces phase diagnostics", async () => {
+    const f = makeConn(300n, { seatState: "none" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let nextTick = 301n;
+    f.enterAuthoredPilot.mockImplementation(async () => {
+      const tickToEmit = ++nextTick;
+      setTimeout(() => f.advanceTick(tickToEmit, true), 2);
+      throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
+        name: "SenderError",
+      });
+    });
+
+    setTimeout(() => f.advanceTick(301n, true), 2);
+    await expect(
+      enterNativePilotSeatFresh({
+        phase: "alpha:hull-collision:enter-pilot",
+        conn: f.conn,
+        maxAttempts: 4,
+        timeoutMs: 2000,
+      }),
+    ).rejects.toThrow(
+      /\[smoke phase=alpha:hull-collision:enter-pilot\] Ship power state is stale; wait for the next server power tick/,
+    );
+    expect(f.enterAuthoredPilot).toHaveBeenCalledTimes(4);
+    expect(f.insertCbs.size).toBe(0);
+    expect(f.updateCbs.size).toBe(0);
+    warn.mockRestore();
+  });
+
+  it.each([
+    "Ship flight computer is unpowered",
+    "Current pilot instance/deck permission required",
+    "Pilot station is not operational",
+    "Current input lease required",
+    "Unoccupied station and standing actor required",
+    "Move to supported pilot approach",
+    "Pilot station revision conflict",
+  ])(
+    "enterNativePilotSeatFresh immediately rethrows non-stale authority rejection %s without retry",
+    async (message) => {
+      const f = makeConn(400n, { seatState: "none" });
+      f.enterAuthoredPilot.mockRejectedValueOnce(
+        Object.assign(new Error(message), { name: "SenderError" }),
+      );
+      setTimeout(() => f.advanceTick(401n, true), 2);
+      await expect(
+        enterNativePilotSeatFresh({
+          phase: "alpha:hull-collision:enter-pilot",
+          conn: f.conn,
+          maxAttempts: 4,
+          timeoutMs: 2000,
+        }),
+      ).rejects.toThrow(message);
+      expect(f.enterAuthoredPilot).toHaveBeenCalledTimes(1);
+      expect(f.insertCbs.size).toBe(0);
+      expect(f.updateCbs.size).toBe(0);
+    },
+  );
 });
