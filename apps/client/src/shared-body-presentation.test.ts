@@ -60,7 +60,7 @@ describe("accepted shared body presentation", () => {
     });
     expect(
       bodyDestinations(sharedBodyPresentation(store, 1000, false))[0],
-    ).toMatchObject({ id: canonical.id, x: 456, y: -321 });
+    ).toMatchObject({ id: canonical.id, x: 456, y: -321, appearance: "ice" });
   });
   it("samples interpolated render motion separately from accepted navigation position", () => {
     const store = new SharedWorldStore(() => 1000);

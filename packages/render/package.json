@@ -22,6 +22,7 @@
     "./graphics-settings-data": "./src/graphics-settings-data.ts",
     "./render-quality": "./src/render-quality.ts",
     "./ship-glow-profile": "./src/ship-glow-profile.ts",
+    "./chart-hull": "./src/prefab-ship/chart-hull.ts",
     "./local-light-budget": "./src/local-light-budget.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./mesh-roles": "./src/mesh-roles.ts",

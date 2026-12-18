@@ -39,7 +39,7 @@ def main():
                 raise ValueError(f'Portrait requires actual transparent coverage: {asset_id}')
             if any(image.getpixel(p)[3] for p in [(0,0), (image.width-1,0), (0,image.height-1), (image.width-1,image.height-1)]):
                 raise ValueError(f'Portrait has an opaque/clipped background: {asset_id}')
-    output = ROOT/'apps/dashboard/public/map-snapshots'
+    output = ROOT/'assets/reviewed-celestials/map-snapshots'
     output.mkdir(parents=True, exist_ok=True)
     entries = {}
     for asset_id, (asset_hash, seed) in pins.items():

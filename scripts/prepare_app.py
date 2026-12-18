@@ -1616,7 +1616,7 @@ def prepare(app: str, root: Path = ROOT) -> None:
         desired.update(_fleet_assets(root, Path(scratch)))
         _sync_tree(public_assets, desired)
     check_references(public_assets)
-    for name in ("reviewed-planets", "reviewed-stars"):
+    for name in ("reviewed-planets", "reviewed-stars", "map-snapshots"):
         source = root / "assets/reviewed-celestials" / name
         _sync_tree(public / name, _collect_directory_files(source))
     help_desired: dict[str, Path] = {}

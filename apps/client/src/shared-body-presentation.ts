@@ -74,13 +74,15 @@ export function bodyDestinations(
     id: string;
     key: string;
     kind: string;
+    appearance?: string;
     x: number;
     y: number;
   }[],
 ) {
   return bodies
     .filter((body) => body.kind === "planet" || body.kind === "star")
-    .map(({ id, key, kind, x, y }) => ({
+    .map(({ id, key, kind, appearance, x, y }) => ({
+      ...(appearance ? { appearance } : {}),
       id,
       kind,
       x,
