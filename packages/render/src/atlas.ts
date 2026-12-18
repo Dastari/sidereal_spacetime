@@ -159,7 +159,6 @@ export function createAtlasStage(
       footprint?: [number, number, number][],
       floorCentered = false,
       kitId?: string,
-    },
     ) {
       if (stopped) return;
       panels = undefined;
