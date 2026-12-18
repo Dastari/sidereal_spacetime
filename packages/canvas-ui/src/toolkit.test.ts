@@ -210,6 +210,22 @@ function createToolkitFixture() {
 }
 
 describe("CanvasUI paintMetrics and idle invalidation avoidance", () => {
+  test("passive HUD regions repaint on entry and exit without taking input", () => {
+    const f = createToolkitFixture();
+    const seen: boolean[] = [];
+    f.ui.draw = () => {
+      seen.push(f.ui.passiveHover({ x: 20, y: 20, w: 180, h: 50 }));
+    };
+    f.ui.paint();
+    for (const x of [50, 60, 80, 320]) {
+      f.emitPointer("pointermove", x, 30);
+      f.step();
+    }
+    expect(seen).toEqual([false, true, false]);
+    expect(f.ui.hits).toHaveLength(0);
+    expect(f.ui.panels).toHaveLength(0);
+    f.dispose();
+  });
   test("reports exact repaint, texture upload, and skipped-unchanged counts", () => {
     const f = createToolkitFixture();
     const onClick = vi.fn();
@@ -423,12 +439,12 @@ describe("CanvasUI paintMetrics and idle invalidation avoidance", () => {
     measureSpy.mockClear();
     const copy =
       "A versatile frontier carbine with a stabilized receiver and compact stock.";
-    const linesA = f.ui.wrap(copy, 140, 13);
+    const linesA = f.ui.wrap(copy, 140, 13, "body");
     const firstWrapCalls = measureSpy.mock.calls.length;
     expect(linesA.length).toBeGreaterThan(1);
     expect(firstWrapCalls).toBeGreaterThan(0);
 
-    const linesB = f.ui.wrap(copy, 140, 13);
+    const linesB = f.ui.wrap(copy, 140, 13, "body");
     expect(linesB).toEqual(linesA);
     f.ui.paragraph(copy, { x: 10, y: 80, w: 140, h: 120 }, 13);
     expect(measureSpy).toHaveBeenCalledTimes(firstWrapCalls);
@@ -437,7 +453,7 @@ describe("CanvasUI paintMetrics and idle invalidation avoidance", () => {
     const wideMeasure = vi.fn((text: string) => ({ width: text.length * 14 }));
     f.ui.ctx.measureText =
       wideMeasure as unknown as CanvasRenderingContext2D["measureText"];
-    const widerLines = f.ui.wrap(copy, 140, 13);
+    const widerLines = f.ui.wrap(copy, 140, 13, "body");
     expect(wideMeasure).toHaveBeenCalled();
     expect(widerLines.length).toBeGreaterThan(linesA.length);
 

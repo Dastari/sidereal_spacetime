@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { createFlightMotion } from "./flight-motion";
-import { DUST_SIDE, dustCell } from "./environment/dust";
+import { DUST_SIDE, dustAnchor, dustCell } from "./environment/dust";
 const pose = (x: number, heading = 0) => ({ x, y: -x, heading });
 const stamp = (tick: number, scope = "wren") => ({ scope, tick: BigInt(tick) });
 it("interpolates across the heading seam and holds at the last accepted pose", () => {
@@ -200,7 +200,8 @@ it.each([30, 59, 120, 144])(
         if (out.x > steps * 4.5) throw Error("extrapolated");
         // Track the same world cell on both frames, including a rebase.
         const center = DUST_SIDE / 2;
-        const crossed = Math.floor(out.x / 32) - Math.floor(before / 32);
+        const crossed =
+          dustAnchor(out.x, 32, DUST_SIDE) - dustAnchor(before, 32, DUST_SIDE);
         const drift =
           dustCell(center, before, 0, 32).x -
           dustCell(center - crossed, out.x, 0, 32).x;

@@ -251,6 +251,7 @@ export type SceneState = {
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  engineRedline?: boolean;
   flightActuators?: readonly FlightEffectActuator[];
   /** Retired r008 equipment asset in hand; ignored (the voxel crew draws `heldItem`). */
   equippedAsset?: EquipmentAsset | null;
@@ -999,7 +1000,19 @@ async function buildWorld(
   // Vessel installation replaces the pointer. Always resolve the current
   // deck, animated doors and crew, including after EVA and furnishing edits.
   function createVesselAim(meshes: AbstractMesh[]) {
-    const aim = createCombatAim(scene, canvas, shipRoot, meshes);
+    const aim = createCombatAim(
+      scene,
+      canvas,
+      shipRoot,
+      meshes,
+      (mesh) =>
+        mesh.metadata?.role !== "proxy" &&
+        mesh.metadata?.role !== "effect" &&
+        ((!!prefabView && mesh.isDescendantOf(vesselRoot)) ||
+          (mesh.metadata?.role === "crew" &&
+            mesh.isDescendantOf(shipRoot) &&
+            !mesh.isDescendantOf(avatar))),
+    );
     for (const mesh of aim.meshes) includeLocalGlowMesh(mesh);
     aim.setClip((origin, direction, range) => {
       const structure = prefabBeamClip?.(
@@ -1091,25 +1104,38 @@ async function buildWorld(
   };
   // The server casts from the body on a 2D plane. Deriving yaw from a moving
   // hand feeds animation back into input and can flip the body on near targets.
+  let laserTarget: Vector3 | undefined;
+  let lastPick:
+    | {
+        frame: number;
+        pointer: typeof pointerClient;
+        result: ReturnType<typeof combatAim.aim>;
+      }
+    | undefined;
   function pointerTarget() {
     if (focusedBodyId || (!state.interior && !state.eva) || !pointerClient)
       return;
+    const frame = scene.getFrameId();
+    if (lastPick?.frame === frame && lastPick.pointer === pointerClient)
+      return lastPick.result;
     combatAim.pointer(pointerClient.x, pointerClient.y);
     const planeHeight =
       avatar.position.y +
       (state.eva && state.eva.phase !== "maglocked" ? 0.82 : 1.08);
-    return combatAim.aim(
+    const result = combatAim.aim(
       displayed.localX,
       displayed.localY,
       state.combat?.range ?? 60,
       {
-        deckHeight: planeHeight,
+        deckHeight: state.eva ? planeHeight : walkingElevation,
         origin: Vector3.TransformCoordinates(
           new Vector3(displayed.localX, planeHeight, -displayed.localY),
           shipRoot.computeWorldMatrix(true),
         ),
       },
     );
+    lastPick = { frame, pointer: pointerClient, result };
+    return result;
   }
   const locomotion = createCrewLocomotion();
   const advanceDeckMotion = createDeckMotion();
@@ -1445,6 +1471,7 @@ async function buildWorld(
     });
     const aiming = state.combat?.active && !state.seated;
     const cursor = aiming ? pointerTarget() : undefined;
+    laserTarget = cursor?.target;
     // Travel and cursor must never compete for the same root in one frame.
     // Only the visual body eases. Input still uses the current pointer ray.
     if (state.seated) avatar.rotation.y = state.seatFacing ?? 0;
@@ -1660,7 +1687,11 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
-    prefabView?.updateExhaust(state.flightActuators ?? [], performance.now());
+    prefabView?.updateExhaust(
+      state.flightActuators ?? [],
+      performance.now(),
+      state.engineRedline,
+    );
     // Door leaves (presentation only): the airlock outer door follows the EVA cycle; interior
     // doors slide open for nearby characters.
     prefabView?.updateDoors({
@@ -1897,13 +1928,15 @@ async function buildWorld(
         !state.sprinting &&
         state.interior &&
         !focusedBodyId &&
-        heldItem?.visual?.item.animationSet === "rifle" &&
+        !!laserTarget &&
+        !!heldItem?.visual &&
         heldItem.phase === "held",
       heldItem?.muzzle(),
       displayed.localX,
       displayed.localY,
       Math.min(engine.getDeltaTime() / 1000, 0.1),
       state.combat?.range ?? 60,
+      laserTarget,
     );
     localGlow.sync();
   });
@@ -2444,6 +2477,16 @@ async function buildWorld(
     refreshHelmAim() {
       trackHelm(0);
     },
+    deckAim() {
+      if (state.eva) return;
+      const cursor = pointerTarget();
+      if (!cursor) return;
+      return {
+        aimAngle: cursor.angle,
+        aimDistance: cursor.horizontal,
+        aimHeight: Math.max(0, Math.min(4, cursor.height)),
+      };
+    },
     aimDirection() {
       return pointerTarget()?.angle;
     },
@@ -2491,6 +2534,15 @@ async function buildWorld(
       evaCrew: evaCrew?.tiers(),
     }),
     doorTravel: () => (vesselPresented ? prefabView?.doors() : undefined),
+    markerBasis() {
+      return focusedBodyId
+        ? undefined
+        : {
+            alpha: camera.alpha,
+            scale: Math.cos(camera.beta),
+            heading: displayed.heading,
+          };
+    },
     hatchGuidance() {
       if (
         !state.hatchAnchors?.length ||

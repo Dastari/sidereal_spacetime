@@ -1,6 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { WALK_SPEED_MPS } from "@sidereal/sim";
 import { blendProgress } from "./animation";
 
 /**
@@ -240,8 +241,8 @@ export function createFootPlanting(
 ) {
   const band = options.stanceBand ?? 0.012;
   const maxDrift = options.maxDrift ?? 0.12;
-  // Release within 0.256 m at deck walking speed so a swinging leg can reach its target.
-  const release = options.releaseSeconds ?? 0.064;
+  // Release within 0.25 m at deck walking speed so a swinging leg can reach its target.
+  const release = options.releaseSeconds ?? 0.25 / WALK_SPEED_MPS;
   const feet: FootState[] = legs.map(() => ({ weight: 0 }));
   let maxSlip = 0;
   let transfer: DeckTransfer | undefined,

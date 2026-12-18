@@ -1,9 +1,5 @@
 import { gameAudio } from "./game-audio";
 import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
-import "@fontsource/barlow/400.css";
-import "@fontsource/barlow/500.css";
-import "@fontsource/barlow/600.css";
-import "@fontsource/barlow-condensed/600.css";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 import { createTrainingRetry } from "@sidereal/canvas-ui/training";
 import { startCanvasClient } from "./canvas-entry";

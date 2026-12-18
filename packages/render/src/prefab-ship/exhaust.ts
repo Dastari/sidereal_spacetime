@@ -30,7 +30,7 @@ import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { advanceIonHeat, ionColour } from "./ion-colour";
 import { isWayfarerDisabledActuator } from "@sidereal/content/wayfarer-authored-gameplay";
 import type {
   PrefabComponentCatalog,
@@ -410,9 +410,7 @@ export const jetsFromLayout = (
  * white-hot throat and a slower, translucent falloff along the outside.
  * 120 triangles like the stepped plume, but only 73 vertices per template.
  * Keep the unit bounds for glow admission, sort order and instancing. */
-function ionPlume(tint: Color3) {
-  // The stock emissive material multiplies vertex RGB by the faction colour.
-  const hot = (channel: number) => 1 + 0.36 * (1 / Math.max(0.15, channel) - 1);
+function ionPlume() {
   const positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
@@ -427,8 +425,8 @@ function ionPlume(tint: Color3) {
           y = Math.sin(theta);
         positions.push(x * r, y * r, z);
         normals.push(x, y, 0);
-        if (core) colors.push(hot(tint.r), hot(tint.g), hot(tint.b), a);
-        else colors.push(tint.r, tint.g, tint.b, a);
+        // The live emissive colour provides the hue, including the glow mask.
+        colors.push(1, 1, 1, a);
         if (row === start) continue;
         const u = row + j,
           v = row + ((j + 1) % 8);
@@ -439,22 +437,22 @@ function ionPlume(tint: Color3) {
       const cap = positions.length / 3;
       positions.push(0, 0, 0);
       normals.push(0, 0, -1);
-      colors.push(hot(tint.r), hot(tint.g), hot(tint.b), 0.98);
+      colors.push(1, 1, 1, 0.98);
       for (let j = 0; j < 8; j++)
         indices.push(cap, start + ((j + 1) % 8), start + j);
     }
   };
   shell(false, [
-    [0, 1, 0.23],
-    [0.18, 0.91, 0.155],
-    [0.49, 0.64, 0.063],
+    [0, 1, 0.47],
+    [0.18, 0.91, 0.28],
+    [0.49, 0.64, 0.102],
     [1, 0.06, 0],
   ]);
   shell(true, [
-    [0, 0.68, 0.66],
-    [0.09, 0.46, 0.48],
-    [0.24, 0.55, 0.36],
-    [0.4, 0.32, 0.21],
+    [0, 0.68, 0.95],
+    [0.09, 0.46, 0.78],
+    [0.24, 0.55, 0.48],
+    [0.4, 0.32, 0.26],
     [0.76, 0.025, 0],
   ]);
   const data = new VertexData();
@@ -470,7 +468,11 @@ class IonFlow extends MaterialPluginBase {
   phase = 0;
   constructor(material: StandardMaterial) {
     super(material, "IonFlow", 187, {}, true, true);
-    material.metadata = { ...material.metadata, mutableMaterial: true };
+    material.metadata = {
+      ...material.metadata,
+      mutableMaterial: true,
+      ionExhaust: true,
+    };
     this.doNotSerialize = true;
   }
   override getClassName() {
@@ -493,16 +495,18 @@ class IonFlow extends MaterialPluginBase {
     language = ShaderLanguage.GLSL,
   ): Record<string, string> | null {
     const wgsl = language === ShaderLanguage.WGSL;
+    const vector = wgsl ? "vec4f" : "vec4";
     const varying = wgsl ? "varying vJetRim: vec3f;" : "varying vec3 vJetRim;";
     if (type === "fragment") {
       const rim = wgsl ? "fragmentInputs.vJetRim" : "vJetRim";
       return {
         CUSTOM_FRAGMENT_DEFINITIONS: varying,
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: `alpha *= 0.08 + 1.08 * smoothstep(0.0,0.78,abs(dot(viewDirectionW, ${rim})));`,
+        // Add white only at the dense throat, leaving saturated, translucent edges.
+        CUSTOM_FRAGMENT_BEFORE_FOG: `color = ${vector}(mix(color.rgb, ${wgsl ? "vec3f" : "vec3"}(1.0), 0.72 * smoothstep(0.50, 1.02, color.a)), color.a);`,
       };
     }
     if (type !== "vertex") return null;
-    const vector = wgsl ? "vec4f" : "vec4";
     const color = wgsl ? "vertexOutputs.vColor" : "vColor";
     const phase = wgsl ? "uniforms.ionPhase" : "ionPhase";
     return {
@@ -565,7 +569,7 @@ function jetMaterial(scene: Scene, name: string, colour: Color3) {
 
 export interface ShipExhaust {
   /** Apply the latest achieved outputs (call every frame; `nowMs` drives a small flicker). */
-  update(jets: readonly ExhaustJet[], nowMs: number): void;
+  update(jets: readonly ExhaustJet[], nowMs: number, redline?: boolean): void;
   /** Jet meshes created so far (emissive; add to a glow layer). */
   meshes(): AbstractMesh[];
   /** Hidden render owners plus placed handles for both stock and custom glow admission. */
@@ -592,12 +596,12 @@ export function createShipExhaust(
   const hot = jetMaterial(
     scene,
     `ship-exhaust-${theme}`,
-    new Color3(...SHIP_THEMES[theme].plume),
+    ionColour(new Color3(), 0),
   );
   const cold = jetMaterial(scene, "ship-rcs-puff", new Color3(0.85, 0.95, 1));
   const flow = new IonFlow(hot);
   const templates = {
-    hot: unitPlume(scene, "ship-exhaust:hot", hot, ionPlume(hot.emissiveColor)),
+    hot: unitPlume(scene, "ship-exhaust:hot", hot, ionPlume()),
     cold: unitPlume(scene, "ship-exhaust:cold", cold, coldPlume()),
   };
   templates.hot.parent = root;
@@ -763,9 +767,21 @@ export function createShipExhaust(
     activeLitCount = 0;
   }
 
+  let lastMs: number | undefined,
+    heat = 0;
   return {
-    update(jets, nowMs) {
+    update(jets, nowMs, redline = false) {
       if (disposed) return;
+      const next = advanceIonHeat(
+        heat,
+        redline,
+        (nowMs - (lastMs ?? nowMs)) / 1000,
+      );
+      lastMs = nowMs;
+      if (next !== heat) {
+        heat = next;
+        ionColour(hot.emissiveColor, heat);
+      }
       flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       const stamp = ++updateStamp;
       const previousSize = entries.size;

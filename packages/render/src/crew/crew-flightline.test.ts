@@ -706,7 +706,8 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
   engine.getDeltaTime = () => 16;
   const scene = new Scene(engine);
   scene.useConstantAnimationDeltaTime = true;
-  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  // Keep the runner in view so Babylon continues refreshing the skinned vertices.
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -12), scene);
   const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
   const crew = await createVoxelCrewVisual(
     scene,
@@ -791,7 +792,8 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
   engine.getDeltaTime = () => 16;
   const scene = new Scene(engine);
   scene.useConstantAnimationDeltaTime = true;
-  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -4), scene);
+  // Keep the runner in view so Babylon continues refreshing the skinned vertices.
+  scene.activeCamera = new FreeCamera("review", new Vector3(0, 1, -12), scene);
   const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
   const ship = new TransformNode("moving-deck", scene);
   const crew = await createVoxelCrewVisual(
@@ -824,7 +826,7 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
     let slip = 0,
       contacts = 0;
     for (let i = 0; i < 86; i++) {
-      const moving = (i > 7 && i <= 29) || (i > 47 && i <= 63);
+      const moving = (i > 7 && i <= 23) || (i > 47 && i <= 69);
       ship.position.x += 0.03;
       ship.rotation.y += 0.008;
       crew.update({
@@ -856,7 +858,10 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
         ),
         height: heights[idx],
       }));
-      if ([8, 30, 48, 64].includes(i)) {
+      // At 6.72 m/s the first burst ends on stance, the second during flight.
+      if (i === 23) expect(Math.min(...heights)).toBeLessThan(0.009);
+      if (i === 69) expect(Math.min(...heights)).toBeGreaterThan(0.04);
+      if ([8, 24, 48, 70].includes(i)) {
         slip = contacts = 0;
       }
       for (const [idx, { p, height }] of now.entries()) {
@@ -867,11 +872,12 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
           contacts++;
         }
       }
-      if ([20, 42, 60, 76].includes(i)) {
+      if ([23, 36, 63, 82].includes(i)) {
         expect(contacts).toBeGreaterThan(0);
-        expect(slip, "deck slide over 13 frames ending at " + i).toBeLessThan(
-          moving ? 0.015 : 0.16,
-        );
+        expect(
+          slip,
+          "deck slide in contact window ending at " + i,
+        ).toBeLessThan(moving ? 0.015 : 0.16);
       }
       previous = now;
     }

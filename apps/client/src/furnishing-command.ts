@@ -21,7 +21,7 @@ export function furnishingRequest(
     furnishingRevision?: bigint;
   },
   placementId: string,
-  action: "move" | "delete" | "snap",
+  action: "open" | "move" | "delete" | "snap",
   proposal?: { dx: number; dy: number; yaw: number; snap: boolean },
 ): FurnishingRequest {
   if (!placementId.startsWith("prefab:socket:"))

@@ -66,6 +66,7 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 export interface PrefabLiveState {
+  tanks?: readonly { mountId: string; remainingL: number; capacityL: number }[];
   weaponRows?: readonly { mountId: string; component: string }[];
   doorReadings?: ReadonlyMap<string, string>;
   travel?: readonly { id: string; open: number }[];
@@ -156,6 +157,12 @@ export function prefabObjectDetails(
         actor.localY - ((object.min[0] + object.max[0]) / 2 - ox),
       )
     : undefined;
+  const relativePosition = actor
+    ? {
+        x: oy - (object.min[1] + object.max[1]) / 2 - actor.localX,
+        y: (object.min[0] + object.max[0]) / 2 - ox - actor.localY,
+      }
+    : undefined;
   const owner = access === "owner";
   const restricted = "Crew systems are visible to the ship's owner";
   if (object.kind === "door") {
@@ -191,6 +198,7 @@ export function prefabObjectDetails(
           value: state,
         },
       ],
+      relativePosition,
       distance,
       status:
         state === "Unknown"
@@ -206,12 +214,17 @@ export function prefabObjectDetails(
     };
   }
   if (object.kind === "furniture") {
-    const restriction = isWayfarerGameplay(doc)
-      ? furnishingRestriction(object.sourceId)
-      : "Furniture editing is not available for this ship";
+    const crate =
+      object.designId === "cargo.standard.medium" &&
+      (!isWayfarerGameplay(doc) || object.sourceId.startsWith("Cargo_crate_"));
+    const restriction = crate
+      ? undefined
+      : isWayfarerGameplay(doc)
+        ? furnishingRestriction(object.sourceId)
+        : "Furniture editing is not available for this ship";
     const state = furnishings[object.sourceId] ?? FURNISHING_DEFAULT;
-    const px = actor?.localY ?? Infinity,
-      py = -(actor?.localX ?? Infinity);
+    const px = (actor?.localY ?? Infinity) + ox,
+      py = -(actor?.localX ?? Infinity) + oy;
     const reach = Math.hypot(
       Math.max(object.min[0] - px, 0, px - object.max[0]),
       Math.max(object.min[1] - py, 0, py - object.max[1]),
@@ -230,9 +243,14 @@ export function prefabObjectDetails(
         ...objectSize(object),
         {
           label: "Collision",
-          value: object.blocks ? "Solid" : "Walk-through seat",
+          value: state.lift
+            ? "Stacked"
+            : object.blocks
+              ? "Solid"
+              : "Walk-through seat",
         },
       ],
+      relativePosition,
       distance,
       status:
         restriction ??
@@ -248,12 +266,20 @@ export function prefabObjectDetails(
               label: "Move / rotate",
               enabled: reach <= 3,
             },
-            { id: "furnishing-delete", label: "Delete", enabled: reach <= 3 },
-            {
-              id: "furnishing-snap",
-              label: `Snapping: ${state.snap ? "on" : "off"}`,
-              enabled: reach <= 3,
-            },
+            ...(crate
+              ? []
+              : [
+                  {
+                    id: "furnishing-delete",
+                    label: "Delete",
+                    enabled: reach <= 3,
+                  },
+                  {
+                    id: "furnishing-snap",
+                    label: `Snapping: ${state.snap ? "on" : "off"}`,
+                    enabled: reach <= 3,
+                  },
+                ]),
           ]
         : [],
     };
@@ -289,6 +315,7 @@ export function prefabObjectDetails(
         { label: "Size class", value: sizeClass },
         { label: "Location", value: where },
       ],
+      relativePosition,
       distance,
       status: owner ? "Catalog entry unavailable" : restricted,
       actions: [],
@@ -302,7 +329,7 @@ export function prefabObjectDetails(
       t.actuatorId === `${live.shipId}:${sourceDeviceId}` ||
       t.actuatorId === sourceDeviceId,
   );
-  const stats: { label: string; value: string }[] = [
+  const stats: { label: string; value: string; meter?: number }[] = [
     { label: "Size class", value: sizeClass },
     { label: "Location", value: where },
     { label: "Mass", value: mass(def.massKg) },
@@ -380,8 +407,18 @@ export function prefabObjectDetails(
     });
   const damage = live.damage?.find((d) => d.objectId === object.id);
   const hp = damage ? Math.ceil(damage.hp) : def.integrity.hp;
-  stats.push({
+  const tank = live.tanks?.find(
+    (t) => t.mountId === object.id || t.mountId === object.sourceId,
+  );
+  if (tank && tank.capacityL > 0)
+    stats.unshift({
+      label: "Fuel",
+      value: Math.floor(tank.remainingL) + " / " + tank.capacityL + " L",
+      meter: tank.remainingL / tank.capacityL,
+    });
+  stats.unshift({
     label: "Integrity",
+    meter: hp / def.integrity.hp,
     value: `${hp} / ${def.integrity.hp} hp${def.integrity.armor ? ` · armour ${def.integrity.armor}` : ""}`,
   });
   stats.push({
@@ -412,6 +449,7 @@ export function prefabObjectDetails(
     name,
     category,
     stats,
+    relativePosition,
     distance,
     status:
       object.station === "pilot"

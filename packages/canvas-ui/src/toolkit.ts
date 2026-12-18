@@ -1,3 +1,4 @@
+import { canvasFont, loadCanvasFonts, type CanvasTypeface } from "./typography";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Layer } from "@babylonjs/core/Layers/layer";
@@ -434,6 +435,14 @@ export class CanvasUI {
                     ? cursors.interact
                     : cursors.default;
   }
+  private passiveRegions?: Rect[];
+  /** Hover-only information may react to entry or exit without consuming
+   * clicks, changing the cursor, or invalidating every world pointer move. */
+  passiveHover(r: Rect): boolean {
+    (this.passiveRegions ??= []).push(r);
+    const p = this.pointerPosition();
+    return contains(r, p.x, p.y);
+  }
   pointerPosition() {
     return this.pointer ?? { x: -1, y: -1 };
   }
@@ -546,7 +555,7 @@ export class CanvasUI {
     // re-evaluate once the move has finished propagating.
     window.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
-    document.fonts.ready.then(() => {
+    loadCanvasFonts().then(() => {
       this.measureCache?.clear();
       this.invalidate();
     });
@@ -669,6 +678,7 @@ export class CanvasUI {
     this.invalidate();
   };
   private move = (e: PointerEvent) => {
+    const before = this.pointer;
     this.pointer = this.point(e);
     const hit = [...this.hits]
       .reverse()
@@ -698,6 +708,11 @@ export class CanvasUI {
     }
     this.updateCursor();
     if (
+      this.passiveRegions?.some(
+        (r) =>
+          contains(r, before.x, before.y) !==
+          contains(r, this.pointer.x, this.pointer.y),
+      ) ||
       this.hover !== previousHover ||
       this.hover !== "" ||
       !!this.active ||
@@ -1208,6 +1223,7 @@ export class CanvasUI {
     );
     this.hits = [];
     this.panels = [];
+    this.passiveRegions = undefined;
     this.allowScenePointer = false;
     this.sceneKeyCodes = undefined;
     this.fluid = false;
@@ -1406,7 +1422,7 @@ export class CanvasUI {
     c.lineTo(x, y + cut);
     c.closePath();
   }
-  panel(r: Rect, strong = false) {
+  panel(r: Rect, strong = false, accent: string = palette.blue) {
     this.panels.push(r);
     const c = this.ctx;
     c.save();
@@ -1418,24 +1434,27 @@ export class CanvasUI {
     });
     c.closePath();
     const gradient = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-    gradient.addColorStop(0, rgba("#103566", strong ? 0.99 : this.opacity));
+    gradient.addColorStop(
+      0,
+      rgba(strong ? "#143669" : "#09284d", strong ? 0.99 : this.opacity),
+    );
     gradient.addColorStop(
       Math.min(0.58, 52 / Math.max(1, r.h)),
-      rgba(uiTheme.colors.panel, strong ? 0.97 : this.opacity),
+      rgba("#031b3c", strong ? 0.97 : this.opacity),
     );
     gradient.addColorStop(
       1,
-      rgba("#030d26", strong ? 0.96 : this.opacity * 0.9),
+      rgba("#020f28", strong ? 0.96 : this.opacity * 0.9),
     );
     c.fillStyle = gradient;
     c.fill();
-    c.strokeStyle = strong ? "#439ee4" : palette.line;
+    c.strokeStyle = strong ? rgba(accent, 0.75) : palette.line;
     c.lineWidth = uiTheme.frame.borderWidth;
     c.stroke();
     // Glow is confined to two small edge segments, never the whole window.
-    c.strokeStyle = palette.blue;
+    c.strokeStyle = accent;
     c.lineWidth = uiTheme.frame.focusWidth;
-    c.shadowColor = uiTheme.colors.glow;
+    c.shadowColor = accent;
     c.shadowBlur = strong ? 6 : 3;
     c.beginPath();
     frame.accents.forEach((vertices) =>
@@ -1446,16 +1465,13 @@ export class CanvasUI {
     );
     c.stroke();
     c.shadowBlur = 0;
-    c.strokeStyle = "#94cdff66";
+    c.strokeStyle = rgba(accent, 0.38);
     c.lineWidth = 1;
     c.beginPath();
     c.moveTo(r.x + 12, r.y + 3);
-    c.lineTo(r.x + r.w - 14, r.y + 3);
+    c.lineTo(r.x + Math.max(12, r.w - 14), r.y + 3);
     c.stroke();
     c.restore();
-  }
-  private fontFor(size: number): string {
-    return `${size >= 24 ? "600" : "500"} ${size}px ${size >= 24 ? uiTheme.fonts.title : uiTheme.fonts.body}`;
   }
   /** Bounded LRU text width lookup so repeated text/wrapping avoids redundant measureText calls. */
   measureWidth(font: string, text: string): number {
@@ -1487,8 +1503,13 @@ export class CanvasUI {
     return width;
   }
   /** Wrap text into lines fitting `maxWidth`, reusing cached text metrics. */
-  wrap(text: string, maxWidth: number, size = 15): string[] {
-    const font = this.fontFor(size);
+  wrap(
+    text: string,
+    maxWidth: number,
+    size = 15,
+    face: CanvasTypeface = "label",
+  ): string[] {
+    const font = canvasFont(size, face);
     const lines: string[] = [];
     let line = "";
     for (const word of text.split(" ")) {
@@ -1508,9 +1529,11 @@ export class CanvasUI {
     size = 16,
     color = palette.text,
     maxWidth?: number,
+    outline = false,
+    face: CanvasTypeface = "label",
   ) {
     const c = this.ctx;
-    const font = this.fontFor(size);
+    const font = canvasFont(size, face);
     if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
@@ -1528,12 +1551,20 @@ export class CanvasUI {
       if (lo && /[\uD800-\uDBFF]/.test(text[lo - 1])) lo--;
       text = text.slice(0, lo) + "…";
     }
+    if (outline) {
+      c.save();
+      c.strokeStyle = "#020916";
+      c.lineJoin = "round";
+      c.lineWidth = Math.max(2, size * 0.135);
+      c.strokeText(text, x, y);
+      c.restore();
+    }
     c.fillText(text, x, y);
   }
   paragraph(text: string, r: Rect, size = 15, color = palette.muted) {
     let y = r.y;
-    for (const line of this.wrap(text, r.w, size)) {
-      this.text(line, r.x, y, size, color);
+    for (const line of this.wrap(text, r.w, size, "body")) {
+      this.text(line, r.x, y, size, color, undefined, false, "body");
       y += size + 6;
     }
   }
@@ -1585,45 +1616,60 @@ export class CanvasUI {
       : down
         ? style.fill
         : prominent
-          ? "#094dc2"
+          ? "#064cdb"
           : variant === "danger"
-            ? "#901738"
+            ? "#a80f3d"
             : variant === "success"
-              ? "#086455"
+              ? "#096943"
               : variant === "warning"
                 ? "#55351a"
                 : active
                   ? "#12416c"
                   : variant === "ghost"
                     ? "#061532"
-                    : "#0b2449";
+                    : "#0a2244";
     c.fillStyle = background;
     c.fill();
+    const bright =
+      prominent ||
+      active ||
+      variant === "danger" ||
+      variant === "success" ||
+      variant === "warning";
+    const edge = prominent
+      ? palette.blue
+      : variant === "success"
+        ? uiTheme.colors.signalGreen
+        : variant === "danger"
+          ? "#ff516d"
+          : style.accent;
     const rim = !style.interactive
       ? "#275079"
-      : active || prominent || down
-        ? style.accent
+      : bright || down
+        ? edge
         : variant === "secondary" || variant === "ghost"
           ? palette.line
           : style.border;
-    if (
-      style.interactive &&
-      (prominent || active || variant === "danger" || variant === "success")
-    ) {
+    if (style.interactive && !down && (bright || variant === "secondary")) {
       const glaze = c.createLinearGradient?.(0, r.y, 0, r.y + r.h);
       if (glaze) {
-        glaze.addColorStop(0, rgba(style.accent, 0.35));
-        glaze.addColorStop(0.55, rgba(style.accent, 0));
-        glaze.addColorStop(1, rgba(style.accent, 0.22));
+        glaze.addColorStop(0, rgba(edge, bright ? 0.44 : 0.13));
+        glaze.addColorStop(0.46, rgba(edge, 0));
+        glaze.addColorStop(1, rgba(edge, bright ? 0.21 : 0.04));
         c.fillStyle = glaze;
         c.fill();
       }
     }
+    if (bright && style.interactive && !down) {
+      c.shadowColor = edge;
+      c.shadowBlur = active || options.selected ? 7 : 4;
+    }
     c.strokeStyle = rim;
     c.lineWidth = uiTheme.frame.borderWidth;
     c.stroke();
+    c.shadowBlur = 0;
     if (r.w > 29 && r.h > 23 && style.interactive) {
-      c.fillStyle = prominent || active ? "#d6faffaa" : "#b2daff35";
+      c.fillStyle = bright ? "#f2fbffb0" : "#b2daff35";
       c.fillRect(r.x + 9, r.y + 2, r.w - 18, 1);
       if (options.selected) {
         c.fillStyle = palette.blue;
@@ -1637,8 +1683,8 @@ export class CanvasUI {
       c.stroke();
     }
     if (style.glow) {
-      c.strokeStyle = style.accent;
-      c.shadowColor = style.accent;
+      c.strokeStyle = edge;
+      c.shadowColor = edge;
       c.shadowBlur = style.glow;
       c.beginPath();
       c.moveTo(r.x + 12, r.y + 1);
@@ -1694,7 +1740,7 @@ export class CanvasUI {
       (keycap?.[2] ?? label);
     const size =
       r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
-    const buttonFont = this.fontFor(size);
+    const buttonFont = canvasFont(size);
     if (c.font !== buttonFont) c.font = buttonFont;
     const hasIcon = !!options.icon && !keycap;
     const centered =
@@ -1765,14 +1811,19 @@ export class CanvasUI {
     const w =
       Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) *
       (r.w - 4);
-    const fill = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-    fill.addColorStop(0, palette.text);
-    fill.addColorStop(0.3, color);
+    const fill = c.createLinearGradient(r.x, 0, r.x + w, 0);
+    fill.addColorStop(
+      0,
+      color === palette.blue ? "#097afb" : rgba(color, 0.72),
+    );
     fill.addColorStop(1, color);
     c.fillStyle = fill;
     c.shadowColor = color;
     c.shadowBlur = 3;
     c.fillRect(r.x + 2, r.y + 2, w, Math.max(1, r.h - 4));
+    c.shadowBlur = 0;
+    c.fillStyle = "#efffff74";
+    if (r.h > 6) c.fillRect(r.x + 2, r.y + 2, w, 1);
     c.restore();
   }
   windowFrame(
@@ -1791,24 +1842,34 @@ export class CanvasUI {
       action: () => {},
     });
     const c = this.ctx;
+    const heading = title.toUpperCase();
+    const lettered =
+      this.measureWidth(canvasFont(19, "title"), heading) <= r.w - 76;
+    const edge = focused ? palette.blue : palette.line;
     c.save();
-    c.fillStyle = focused ? "#1c66b233" : "#00091c66";
-    c.fillRect(r.x + 4, r.y + 10, 4, 24);
-    c.fillStyle = focused ? palette.blue : palette.line;
-    c.fillRect(r.x + 6, r.y + 11, 3, 21);
-    c.strokeStyle = focused ? palette.blue : palette.line;
+    // Thin raised header, with a recessed seam and three short status lights.
+    const seam = Math.min(196, Math.floor(r.w * 0.38));
+    c.strokeStyle = edge;
     c.beginPath();
-    c.moveTo(r.x + 12, r.y + 43);
-    c.lineTo(r.x + r.w - 12, r.y + 43);
+    c.moveTo(r.x + 1, r.y + 43.5);
+    c.lineTo(r.x + seam, r.y + 43.5);
+    c.lineTo(r.x + seam + 6, r.y + 37.5);
+    c.lineTo(r.x + r.w - 48, r.y + 37.5);
     c.stroke();
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = rgba(edge, 1 - i * 0.23);
+      c.fillRect(r.x + 9, r.y + 12 + i * 7, 4, 5);
+    }
     c.restore();
     this.text(
-      title,
-      r.x + 19,
-      r.y + 11,
-      25,
+      lettered ? heading : title,
+      r.x + 23,
+      r.y + (lettered ? 11 : 9),
+      lettered ? 19 : 22,
       focused ? palette.text : palette.muted,
-      r.w - 64,
+      r.w - 70,
+      false,
+      lettered ? "title" : "label",
     );
     this.drag(
       id + "-title",
@@ -1947,7 +2008,8 @@ export class CanvasUI {
       disabled ? uiTheme.colors.textMuted : palette.text,
       Math.max(0, r.w - 62),
     );
-    this.framePath({ x, y, w: 36, h: 18 }, 0.5);
+    c.beginPath();
+    c.roundRect(x + 0.5, y + 0.5, 35, 17, 9);
     c.fillStyle = disabled
       ? uiTheme.colors.input
       : value
@@ -1960,7 +2022,12 @@ export class CanvasUI {
         ? palette.blue
         : palette.line;
     c.stroke();
-    this.framePath({ x: x + (value ? 20 : 4), y: y + 3, w: 12, h: 12 });
+    c.beginPath();
+    c.arc(x + (value ? 27 : 9), y + 9, 6.5, 0, 2 * Math.PI);
+    if (value && !disabled) {
+      c.shadowBlur = 6;
+      c.shadowColor = palette.blue;
+    }
     c.fillStyle = disabled
       ? uiTheme.colors.textMuted
       : value
@@ -1998,6 +2065,7 @@ export class CanvasUI {
     );
     const track = { ...r, y: r.y + 23, h: 30 },
       c = this.ctx;
+    c.save();
     c.fillStyle = uiTheme.colors.input;
     c.fillRect(track.x + 12, track.y + 12, Math.max(0, track.w - 24), 5);
     c.fillStyle = disabled ? uiTheme.colors.textMuted : palette.blue;
@@ -2012,12 +2080,16 @@ export class CanvasUI {
       : this.focus === id
         ? palette.text
         : palette.blue;
-    c.fillRect(
-      track.x + 8 + Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value)),
-      track.y + 4,
-      8,
-      21,
-    );
+    const thumb =
+      track.x + 8 + Math.max(0, track.w - 24) * Math.max(0, Math.min(1, value));
+    c.beginPath();
+    c.roundRect(thumb, track.y + 5, 8, 19, 3);
+    c.fill();
+    c.strokeStyle = disabled ? palette.line : palette.text;
+    c.shadowColor = palette.blue;
+    c.shadowBlur = disabled ? 0 : 5;
+    c.stroke();
+    c.restore();
     this.hits.push({
       id,
       label: disabled ? `${label}, ${displayValue}, disabled` : label,

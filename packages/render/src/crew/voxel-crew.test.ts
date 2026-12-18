@@ -110,8 +110,8 @@ describe("voxel crew clip mapping", () => {
   it("scales in-place locomotion toward gameplay speed within readable bounds", () => {
     const walk = voxelCrewSpeedRatio("walk", { moving: true, seated: false });
     const run = voxelCrewSpeedRatio("run", { moving: true, seated: false });
-    expect(walk).toBeCloseTo(4 / 1.791);
-    expect(run).toBeCloseTo(5.6 / 6.124);
+    expect(walk).toBeCloseTo(4.8 / 1.791);
+    expect(run).toBeCloseTo(6.72 / 6.124);
     expect(voxelCrewSpeedRatio("idle", { moving: false, seated: false })).toBe(
       1,
     );

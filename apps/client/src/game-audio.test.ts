@@ -2,6 +2,7 @@ import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, firearm } from "./game-audio-events";
 import type { SceneState } from "@sidereal/render";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 
 const deck: SceneState = {
   heading: 0,
@@ -81,11 +82,136 @@ it("plays one step on accepted travel and never for a teleport or standing still
       { cruise: false },
     );
   expect(play.mock.calls.map((c) => c[0])).toEqual(["step"]);
-  expect(
-    ["compact-pistol", "beam-rifle", "long-rifle", "carbine", "shotgun"].map(
-      firearm,
-    ),
-  ).toEqual(["pistol", "laser", "sniper", "rifle", "shotgun"]);
+});
+it("selects a separate report for every personal weapon, including shared art", () => {
+  const ids = Object.keys(LAB_WEAPONS);
+  expect(ids.map(firearm)).toEqual(ids);
+});
+
+const shot = {
+  characterId: "me",
+  definitionId: "heavy-handgun",
+  crewItemId: "pistol",
+  mode: "beam",
+  shotSequence: 9n,
+  shotMicros: 1000n,
+  points: [],
+  originX: 0,
+  originY: 0,
+  landX: 0,
+  landY: 0,
+  detonated: false,
+  blastRadiusM: 0,
+  reloadSequence: 0n,
+  stunSequence: 0n,
+};
+it("tracks accepted shot times through item swaps, repeat snapshots, and a fresh item counter", () => {
+  const play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play });
+  const emit = (a: typeof shot) =>
+    tick(
+      { ...deck, selfCharacterId: "me", combatActions: [a] },
+      { cruise: false },
+    );
+  emit(shot);
+  emit({ ...shot, shotSequence: 10n, shotMicros: 1100n });
+  emit({
+    ...shot,
+    definitionId: "compact-pistol",
+    shotSequence: 1n,
+    shotMicros: 1200n,
+  });
+  emit({
+    ...shot,
+    definitionId: "compact-pistol",
+    shotSequence: 1n,
+    shotMicros: 1200n,
+  });
+  emit({ ...shot, shotSequence: 1n, shotMicros: 1300n });
+  emit({ ...shot, shotSequence: 0n, shotMicros: 1400n });
+  expect(play.mock.calls.map((c) => c[0])).toEqual([
+    "heavy-handgun",
+    "compact-pistol",
+    "heavy-handgun",
+  ]);
+});
+it("uses the shooter and struck point separately, follows camera orbit and only detonates at the confirmed landing", () => {
+  const play = vi.fn(),
+    audio = { ...createGameAudio(), play },
+    tick = createWorldSound(audio);
+  const state = { ...deck, selfCharacterId: "me", heading: Math.PI / 2 };
+  const other = {
+    ...shot,
+    characterId: "other",
+    originX: -5,
+    definitionId: "shotgun",
+    mode: "pellets",
+    points: [
+      [5, 0, 1],
+      [7, 0, 1],
+    ] as const,
+  };
+  const feedback = { cruise: false };
+  const orbit = (alpha: number) =>
+    audio.mountAudio(0, 0, { alpha, radius: 20, target: { x: 0, y: 0, z: 0 } });
+  orbit(0);
+  tick(state, feedback);
+  tick({ ...state, combatActions: [other] }, feedback);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(play.mock.calls[0][0]).toBe("shotgun");
+  expect(play.mock.calls[0][1]).toBeLessThan(0.83);
+  expect(play.mock.calls[0][2]).toBeLessThan(0);
+  expect(play.mock.calls[1][0]).toBe("impact");
+  expect(play.mock.calls[1][2]).toBeGreaterThan(0);
+  expect(play.mock.calls[1][3]).toBeGreaterThan(0);
+  orbit(Math.PI);
+  const charge = {
+    ...other,
+    definitionId: "grenade",
+    mode: "thrown",
+    shotMicros: 1100n,
+    landX: 7,
+    points: [],
+  };
+  tick({ ...state, combatActions: [charge] }, feedback);
+  expect(play).toHaveBeenCalledTimes(3);
+  expect(play.mock.calls[2][0]).toBe("grenade");
+  expect(play.mock.calls[2][2]).toBeGreaterThan(0);
+  for (let i = 0; i < 2; i++)
+    tick(
+      { ...state, combatActions: [{ ...charge, detonated: true }] },
+      feedback,
+    );
+  expect(play).toHaveBeenCalledTimes(4);
+  expect(play.mock.calls[3][0]).toBe("charge-blast");
+  expect(play.mock.calls[3][2]).toBeLessThan(0);
+});
+it("uses the equipped definition outside the deck action view without playing shots on equip", () => {
+  const play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play });
+  function send(itemId: string, shotSequence: bigint) {
+    tick(
+      {
+        ...deck,
+        selfCharacterId: "me",
+        interior: false,
+        combat: {
+          active: true,
+          angle: 0,
+          range: 90,
+          itemId,
+          shotSequence,
+          presentation: "scoped",
+        },
+      },
+      { cruise: false, weaponDefinitionId: "rail-rifle" },
+    );
+  }
+  send("inventory-a", 8n);
+  send("inventory-b", 11n);
+  send("inventory-b", 12n);
+  send("inventory-b", 12n);
+  expect(play).toHaveBeenCalledExactlyOnceWith("rail-rifle");
 });
 it("follows individual hatches across row reordering and skips view arrivals", () => {
   const play = vi.fn(),
@@ -148,4 +274,65 @@ it("leaves exterior and cabin ballistics to the render clock without doubling re
     { cruise: false },
   );
   expect(play).not.toHaveBeenCalled();
+});
+
+it("positions medium and large main engines using achieved thrust and the current ship's mounted components", () => {
+  const update = vi.fn();
+  const tick = createWorldSound({ ...createGameAudio(), update });
+  const jet = (id: string, throttle = 1, ship = "ship") => ({
+    id,
+    placedObjectId: ship + ":mount-" + id,
+    throttle,
+    nozzleX: 2,
+    nozzleY: -6,
+    height: 1,
+    exhaustX: 0,
+    exhaustY: -1,
+  });
+  const state = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "ship",
+    seated: true,
+    heading: Math.PI / 2,
+    flightActuators: [
+      jet("port#reverser", 0.47),
+      jet("starboard", 2),
+      jet("trim"),
+      jet("small"),
+      jet("idle", 0),
+      jet("bad", NaN),
+      jet("port", 1, "other"),
+      jet("absent"),
+      jet("removed"),
+    ],
+  };
+  const feedback = {
+    cruise: false,
+    engineMounts: [
+      { id: "port", component: "ion-drive.salvaged.md" },
+      { id: "starboard", component: "ion-drive.sm" },
+      { id: "trim", component: "rcs.md" },
+      { id: "small", component: "ion-drive.sm" },
+      { id: "idle", component: "thrust-block.lg" },
+      { id: "removed", component: "thrust-block.md" },
+      { id: "bad", component: "thrust-block.lg" },
+    ],
+    engineSlots: [
+      { mountId: "starboard", componentDefinitionId: "thrust-block.lg" },
+      { mountId: "removed", componentDefinitionId: "" },
+    ],
+  };
+  tick(state, feedback);
+  const drives = update.mock.lastCall![0].drives;
+  expect(drives).toMatchObject([
+    { size: "MD", throttle: 0.47 },
+    { size: "LG", throttle: 1 },
+  ]);
+  expect(drives[0].x).toBeCloseTo(6);
+  expect(drives[0].z).toBeCloseTo(-2);
+  tick(state, { ...feedback, powered: false });
+  expect(update.mock.lastCall![0].drives).toBeUndefined();
+  tick({ ...state, flightActuators: [] }, feedback);
+  expect(update.mock.lastCall![0].drives).toBeUndefined();
 });

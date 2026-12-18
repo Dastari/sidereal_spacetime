@@ -127,7 +127,13 @@ export function createHeldMotion(
         const drop = !bulky ? 0.035 : cls === "smg" ? 0.05 : 0.12;
         position.y += (visor.y - drop - position.y) * scoped;
         if (bulky) {
-          const depth = /^(beam|rail|carbine|heavy)$/.test(cls) ? 0.48 : 0.42;
+          // The longer rail stock needs 15 mm more visor clearance during a sprint.
+          const depth =
+            cls === "rail"
+              ? 0.495
+              : /^(beam|carbine|heavy)$/.test(cls)
+                ? 0.48
+                : 0.42;
           position.x += (visor.x + handed * 0.05 - position.x) * scoped;
           position.z += (visor.z - depth - position.z) * scoped;
         }

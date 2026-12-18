@@ -26,6 +26,7 @@ export function createFurnishingPreview(
 ) {
   const origin = prefabOrigin(binding.doc);
   let selected: string | undefined;
+  const sources = furnishingSources(binding.doc, binding.catalog);
   let pivot: TransformNode | undefined;
   let ghosts: Mesh[] = [];
   let restore: (() => void)[] = [];
@@ -66,7 +67,7 @@ export function createFurnishingPreview(
   const begin = (id: string) => {
     if (selected === id) return true;
     clear();
-    const source = furnishingSources(binding.doc).find((o) => o.object === id);
+    const source = sources.find((o) => o.object === id);
     if (!source) return false;
     baseline = binding.furnishings?.[id] ?? FURNISHING_DEFAULT;
     const center = new Vector3(
@@ -77,7 +78,7 @@ export function createFurnishingPreview(
     pivot = new TransformNode("furnishing-placement-preview", scene);
     pivot.parent = shipRoot;
     for (const mesh of [...scene.meshes]) {
-      if (!(mesh instanceof Mesh)) continue;
+      if (!(mesh instanceof Mesh) || !mesh.isDescendantOf(shipRoot)) continue;
       const ranges = (mesh.metadata?.authoredStudy?.placementRanges ?? []) as {
         object: string;
         indexStart: number;
@@ -229,12 +230,10 @@ export function createFurnishingPreview(
     },
     show(id: string, pose: FurnishingOverride, valid = true) {
       if (!begin(id) || !pivot) return false;
-      const source = furnishingSources(binding.doc).find(
-        (o) => o.object === id,
-      )!;
+      const source = sources.find((o) => o.object === id)!;
       pivot.position.set(
         -((source.min[1] + source.max[1]) / 2 + pose.dy - origin[1]),
-        0,
+        (pose.lift ?? 0) - (baseline.lift ?? 0),
         -((source.min[0] + source.max[0]) / 2 + pose.dx - origin[0]),
       );
       pivot.rotation.y = pose.yaw - baseline.yaw;

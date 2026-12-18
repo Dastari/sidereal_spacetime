@@ -94,11 +94,16 @@ export function createGameAudio() {
       ? graph.sound
       : undefined;
   }
-  function play(cue: SoundCue, level?: number, pan?: number) {
-    audible()?.play(cue, level, pan);
+  function play(cue: SoundCue, level?: number, pan?: number, delay?: number) {
+    audible()?.play(cue, level, pan, delay);
   }
-  const mountAudio: MountAudio = (x, y, camera) =>
-    mix.effects > 0 ? audible()?.mountAudio(x, y, camera) : undefined;
+  let cameraAlpha = Math.PI / 2;
+  const mountAudio: MountAudio = (x, y, camera) => {
+    cameraAlpha = camera.alpha;
+    // The listener also positions engines on the independent ambience bus.
+    const emit = audible()?.mountAudio(x, y, camera);
+    return mix.effects > 0 ? emit : undefined;
+  };
   return {
     install() {
       try {
@@ -130,6 +135,7 @@ export function createGameAudio() {
       if (patch.muted === false) play("confirm");
     },
     play,
+    cameraAlpha: () => cameraAlpha,
     mountAudio,
     update(next: SoundState = menu) {
       state = next;

@@ -1,11 +1,24 @@
 import { expect, test, vi } from "vitest";
-import { drawShipActions, shipHudContext, type ShipHudState } from "./ship-hud";
+import {
+  drawHudStatus,
+  drawShipActions,
+  drawShipNavigation,
+  shipActionRects,
+  shipHudContext,
+  type ShipHudState,
+} from "./ship-hud";
+import { playerStatusRect, contextHudRects } from "./action-bar";
+import * as readouts from "./flight-readouts";
 import type { CanvasUI } from "./toolkit";
 test("ship HUD follows view context while EVA retains character controls", () => {
   expect(shipHudContext(true, undefined, true)).toBe(false);
   expect(shipHudContext(false, undefined, true)).toBe(true);
   expect(shipHudContext(false, {}, true)).toBe(false);
   expect(shipHudContext(false, undefined, false)).toBe(false);
+});
+test("helm stays compact and keeps the full crew status separate", () => {
+  expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 134 });
+  expect(playerStatusRect(1280, 720, false)).toMatchObject({ w: 320, h: 232 });
 });
 const ship: ShipHudState = {
   flight: "Core powered",
@@ -26,13 +39,17 @@ function paint(
     ctx,
     hits: [],
     panel: vi.fn(),
+    passiveHover: vi.fn(() => false),
     text,
     focus: "",
     keyboard: true,
   } as unknown as CanvasUI;
-  drawShipActions(ui, { x: 0, y: 0, w, h: 87 }, state, actions);
+  const rects = shipActionRects(w + 24, 720);
+  drawShipNavigation(ui, rects.navigation, "Bastion", state, actions);
+  drawShipActions(ui, rects.weapons, state, actions);
   return {
     ui,
+    rects,
     text,
     hit: (name: string) => ui.hits.find((h) => h.id === "ship-" + name)!,
   };
@@ -97,9 +114,9 @@ test("compact helm displays confirmed return-fire status and toggles without ste
     { navigation: vi.fn(), defense },
     370,
   );
-  expect(text.mock.calls.map(([label]) => label)).toContain(
-    "Tracking · 34 shots · 42 damage",
-  );
+  const labels = text.mock.calls.map(([label]) => label);
+  expect(labels).toContain("Tracking");
+  expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB/i);
   hit("defense").action?.();
   expect(defense).toHaveBeenCalledOnce();
   expect(ui.keyboard).toBe(false);
@@ -126,35 +143,99 @@ test("only installed banks can be selected, and cruise inhibition stays visible"
   hit("guns").action?.();
   expect(selectShipWeapon).toHaveBeenCalledExactlyOnceWith("guns");
 });
-test.each([296, 370, 500, 515, 560, 710])(
-  "all eight helm slots fit and remain distinct at %d px",
-  (w) => {
-    const { ui, text } = paint(
-      {
-        ...ship,
-        weapons: {
-          selected: "missiles",
-          guns: { count: 1 },
-          missiles: { count: 2, shotsLeft: 5 },
-        },
-      },
-      { navigation: vi.fn(), selectShipWeapon: vi.fn() },
-      w,
+const fire = {
+  number: 1,
+  active: { count: 1 },
+  groups: Array.from({ length: 6 }, (_, i) => ({
+    number: i + 1,
+    guns: i === 0 ? 1 : 0,
+    missiles: i === 1 ? 1 : 0,
+  })),
+};
+test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
+  "six flight actions and seven weapons controls fit their respective panels at %d px",
+  (width) => {
+    const { ui, text, rects } = paint(
+      { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
+      { navigation: vi.fn(), selectGroup: vi.fn() },
+      width - 24,
     );
-    expect(text.mock.calls.map(([label]) => label)).toContain(
-      "Missiles · 5 shots",
+    expect(ui.panel).toHaveBeenCalledTimes(2);
+    expect(ui.panel).toHaveBeenCalledWith(rects.navigation, true);
+    expect(ui.panel).toHaveBeenCalledWith(rects.weapons, true);
+    expect(rects.navigation.x + rects.navigation.w).toBeLessThan(
+      width - 12 - 66,
     );
-    expect(ui.hits).toHaveLength(8);
-    let end = 0;
-    for (const { rect } of ui.hits) {
-      expect(rect.x).toBeGreaterThan(end);
-      expect(rect.w).toBeGreaterThan(30);
-      expect(rect.y + rect.h).toBeLessThanOrEqual(87);
-      end = rect.x + rect.w;
+    expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
+    expect(rects.weapons.y + rects.weapons.h).toBe(710);
+    expect(ui.hits).toHaveLength(13);
+    expect(ui.hits.slice(0, 6).map((h) => h.id)).toEqual(
+      ["cruise", "autopilot", "map", "navigation", "systems", "factions"].map(
+        (x) => "ship-" + x,
+      ),
+    );
+    expect(ui.hits.slice(6).map((h) => h.id)).toEqual([
+      ...fire.groups.map((g) => "fire-group-" + g.number),
+      "ship-defense",
+    ]);
+    const labels = text.mock.calls.map(([label]) => label);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Bastion",
+        "X",
+        "P",
+        "M",
+        "N",
+        "Y",
+        "F",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "T",
+        rects.navigation.w < 340 ? "1301 m/s" : "Cruise · 1300.5 m/s",
+      ]),
+    );
+    expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
+    for (const [panel, hits] of [
+      [rects.navigation, ui.hits.slice(0, 6)],
+      [rects.weapons, ui.hits.slice(6)],
+    ] as const) {
+      let end = panel.x;
+      for (const { rect } of hits) {
+        expect(rect.x).toBeGreaterThan(end);
+        expect(rect.w).toBeGreaterThan(30);
+        expect(rect.y).toBeGreaterThan(panel.y);
+        expect(rect.y + rect.h).toBeLessThanOrEqual(panel.y + panel.h);
+        end = rect.x + rect.w;
+      }
+      expect(end).toBeLessThanOrEqual(panel.x + panel.w);
     }
-    expect(end).toBeLessThanOrEqual(w);
   },
 );
+test("clicking a highlighted group reaches the same selection action, and deselection clears the highlight", () => {
+  const selectGroup = vi.fn();
+  const { ui } = paint({ ...ship, fire }, { selectGroup });
+  const group = ui.hits.find((h) => h.id === "fire-group-1")!;
+  expect(group.label).toContain("active");
+  group.action?.();
+  ui.hits.find((h) => h.id === "fire-group-3")!.action?.();
+  expect(selectGroup).toHaveBeenCalledExactlyOnceWith(1);
+  const off = paint(
+    { ...ship, fire: { ...fire, number: 0, active: { count: 0 } } },
+    { selectGroup, aim: "Tracking" },
+  );
+  expect(
+    off.ui.hits.filter(
+      (h) => h.id.startsWith("fire-group-") && h.label.includes("active"),
+    ),
+  ).toHaveLength(0);
+  const labels = off.text.mock.calls.map(([label]) => label);
+  expect(labels).toContain("No group selected");
+  expect(labels).not.toContain("Tracking");
+});
 test.each(["Tracking", "In arc", "Out of arc"] as const)(
   "selected bank shows %s in compact and wide layouts",
   (aim) => {
@@ -174,9 +255,7 @@ test.each(["Tracking", "In arc", "Out of arc"] as const)(
             ? "Missiles · " + aim
             : "Missiles ×2 · " + aim,
       );
-      expect(labels).toContain(
-        w < 515 ? "Aim · LMB / Space fire" : "Cursor aim · LMB / Space fire",
-      );
+      expect(labels.join(" ")).not.toMatch(/Cursor aim|LMB|Space fire/);
     }
     const { text } = paint(
       {
@@ -190,29 +269,155 @@ test.each(["Tracking", "In arc", "Out of arc"] as const)(
     );
   },
 );
-test.each([296, 370, 710])(
-  "Factions fits beside all six fire groups at %d pixels",
-  (w) => {
-    const factions = vi.fn();
-    const fire = {
-      number: 1,
-      active: { count: 1 },
-      groups: Array.from({ length: 6 }, (_, i) => ({
-        number: i + 1,
-        guns: 1,
-        missiles: 0,
-      })),
-    };
-    const { ui, hit } = paint(
-      { ...ship, fire },
-      { navigation: vi.fn(), factions },
-      w,
-    );
-    expect(ui.hits).toHaveLength(13);
-    expect(hit("factions").label).toBe("F · Factions");
-    const { rect } = hit("factions");
-    expect(rect.x + rect.w).toBeLessThanOrEqual(w);
-    hit("factions").action?.();
-    expect(factions).toHaveBeenCalledOnce();
+test("the flight panel mirrors cruise and autopilot state and opens each action", () => {
+  const actions = {
+    cruise: vi.fn(),
+    autopilot: vi.fn(),
+    map: vi.fn(),
+    navigation: vi.fn(),
+    systems: vi.fn(),
+    factions: vi.fn(),
+  };
+  const { hit, text } = paint(
+    { ...ship, cruiseActive: true },
+    { ...actions, pilotActive: true },
+  );
+  expect(hit("cruise").label).toContain("active");
+  expect(hit("autopilot").label).toContain("active");
+  expect(hit("factions").label).toBe("F · Factions");
+  expect(text.mock.calls.map(([v]) => v)).toEqual(
+    expect.arrayContaining([
+      "Cruising",
+      "Cruise",
+      "Pilot",
+      "Map",
+      "Nav",
+      "Systems",
+      "Factions",
+    ]),
+  );
+  for (const [name, action] of Object.entries(actions)) {
+    hit(name).action?.();
+    expect(action).toHaveBeenCalledOnce();
+  }
+  const off = paint(ship, actions);
+  expect(off.text.mock.calls.map(([v]) => v)).toContain("Cruise off");
+  expect(off.hit("cruise").label).not.toContain("active");
+});
+
+test.each([
+  [320, 568],
+  [390, 700],
+  [480, 320],
+  [640, 480],
+  [960, 540],
+  [1024, 768],
+  [1280, 720],
+  [1920, 1080],
+])(
+  "outlined helm readings clear navigation, the centered guns and the seat at %i × %i",
+  (width, height) => {
+    const r = playerStatusRect(width, height, true);
+    const { navigation, weapons } = shipActionRects(width, height);
+    const { interaction } = contextHudRects(width, height, false, true);
+    for (const other of [navigation, weapons, interaction]) {
+      expect(
+        r.x + r.w <= other.x ||
+          r.y + r.h <= other.y ||
+          other.y + other.h <= r.y,
+      ).toBe(true);
+    }
+    const { ui, text } = paint(ship, {});
+    vi.mocked(ui.panel).mockClear();
+    text.mockClear();
+    const segments = vi.spyOn(readouts, "drawSegments");
+    try {
+      drawHudStatus(ui, r, {
+        name: "Aster",
+        mode: "Helm",
+        speed: 0,
+        heading: 359.9,
+        mass: 85000,
+        ship: {
+          ...ship,
+          integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
+          shields: [
+            { sector: 0, chargeHp: 80, capacityHp: 100, powered: true },
+            { sector: 1, chargeHp: 10, capacityHp: 40, powered: true },
+          ],
+          grid: { generationW: 200000, demandW: 150000, brownout: false },
+          propellant: { remainingL: 0, capacityL: 1200 },
+        },
+      });
+      expect(ui.panel).not.toHaveBeenCalled();
+      expect(text.mock.calls.every((args) => args[6] === true)).toBe(true);
+      expect(text.mock.calls.map((args) => args[0])).toEqual(
+        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
+      );
+      expect(segments.mock.calls.map((args) => args[2])).toEqual([
+        0.8, 0.25, 0.75, 0,
+      ]);
+      expect(text.mock.calls.map(([s]) => s)).not.toContain("Core powered");
+      let bottom = r.y;
+      for (const [, rect] of segments.mock.calls) {
+        expect(rect.w).toBeGreaterThanOrEqual(110);
+        expect(rect.y).toBeGreaterThan(bottom);
+        expect(rect.x + rect.w).toBeLessThanOrEqual(r.x + r.w);
+        bottom = rect.y + rect.h;
+      }
+      expect(bottom).toBeLessThanOrEqual(r.y + r.h);
+    } finally {
+      segments.mockRestore();
+    }
   },
 );
+
+test("passive hover reveals exact units and weakest sector, including saturation", () => {
+  const { ui, text } = paint(ship, {});
+  vi.mocked(ui.passiveHover).mockReturnValue(true);
+  text.mockClear();
+  drawHudStatus(ui, playerStatusRect(1280, 720, true), {
+    name: "Aster",
+    mode: "Helm",
+    mass: 85000,
+    ship: {
+      ...ship,
+      integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
+      shields: [{ sector: 1, chargeHp: 10, capacityHp: 40, powered: true }],
+      grid: { generationW: 100000, demandW: 150000, brownout: true },
+      propellant: { remainingL: 0, capacityL: 1200 },
+    },
+  });
+  expect(text.mock.calls.map(([s]) => s)).toEqual(
+    expect.arrayContaining([
+      "Core powered",
+      "Helm",
+      "80% · 85.0 t",
+      "Port bow · 25%",
+      "150 / 100 kW",
+      "0.0 / 1200 L",
+    ]),
+  );
+});
+test("an unknown reading stays undisclosed and a known offline shield has no charge", () => {
+  const { ui, text } = paint(ship, {});
+  const segments = vi.spyOn(readouts, "drawSegments");
+  try {
+    drawHudStatus(ui, playerStatusRect(1280, 720, true), {
+      mode: "Helm",
+      name: "Pilot",
+      ship: {
+        ...ship,
+        shields: [{ sector: 2, chargeHp: 40, capacityHp: 40, powered: false }],
+        grid: { generationW: 100000, demandW: 150000, brownout: true },
+        propellant: { remainingL: 0, capacityL: 0 },
+      },
+    });
+    expect(segments.mock.calls.map((args) => args[2])).toEqual([0, 1]);
+    const labels = text.mock.calls.map(([s]) => s);
+    expect(labels).toEqual(expect.arrayContaining(["Offline", "150%", "—"]));
+    expect(labels.join(" ")).not.toMatch(/NaN|Infinity/);
+  } finally {
+    segments.mockRestore();
+  }
+});

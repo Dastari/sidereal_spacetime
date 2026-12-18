@@ -1,3 +1,5 @@
+import { drawReticle, reticleTone } from "./targeting";
+import { drawMarker } from "./edge-markers";
 import { drawTraces, drawMetrics } from "./telemetry";
 import { createDiplomacy } from "./factions";
 import {
@@ -41,7 +43,7 @@ import { drawInventoryIcon } from "./inventory";
 import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
 import { itemRarity } from "./character-data";
-import { drawActionBar } from "./action-bar";
+import { drawActionBar, HELM_STATUS } from "./action-bar";
 import { drawItemActions } from "./item-actions";
 import {
   drawServiceAction,
@@ -62,7 +64,7 @@ import { createGlassFocusRing, type GlassFocusItem } from "./glass-focus";
 import type { GlassMediaSource, GlassMediaStatus } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
-import { drawHudStatus, drawShipActions } from "./ship-hud";
+import { drawHudStatus, drawShipActions, drawShipNavigation } from "./ship-hud";
 import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
 import {
   drawStackBadge,
@@ -193,7 +195,10 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
-  let unlimited = false;
+  let unlimited = false,
+    cruiseActive = false,
+    autoDefense = false,
+    activeGroup = 1;
   let groupNumber = 1,
     payload: Payload = "standard",
     warhead: Warhead = "he";
@@ -422,13 +427,20 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Telemetry") {
         const rows = Math.min(76, content.h * 0.35);
-        drawMetrics(ui, { ...content, h: rows }, [
+        const width = content.w >= 560 ? (content.w - 16) / 2 : content.w;
+        const graph = {
+          ...content,
+          w: width,
+          y: content.y + rows + 10,
+          h: content.h - rows - 10,
+        };
+        drawMetrics(ui, { ...content, w: width, h: rows }, [
           ["Generation", "104 kW", palette.blue],
           ["Load", "61 kW", palette.gold],
         ]);
         drawTraces(
           ui,
-          { ...content, y: content.y + rows + 10, h: content.h - rows - 10 },
+          graph,
           ["Generation", "Load"].map((label, i) => ({
             label,
             color: i ? palette.gold : palette.blue,
@@ -439,6 +451,30 @@ export function createComponentGallery(
           })),
           { start: -60, end: 0, unit: "kW" },
         );
+        if (width < content.w) {
+          const x = content.x + width + 16;
+          drawMetrics(ui, { ...content, x, w: width, h: rows }, [
+            ["Motion delivery", "53 ms", palette.blue],
+            ["Expected per tick", "50 ms", palette.green],
+          ]);
+          drawTraces(
+            ui,
+            { ...graph, x },
+            ["Delivery", "Expected"].map((label, i) => ({
+              label,
+              color: i ? palette.green : palette.blue,
+              points: Array.from({ length: 61 }, (_, j) => ({
+                x: j - 60,
+                y: i
+                  ? 50
+                  : j >= 29 && j < 32
+                    ? NaN
+                    : 53 + 4 * Math.sin((j * Math.PI) / 3),
+              })),
+            })),
+            { start: -60, end: 0, unit: "ms", gap: 1.5 },
+          );
+        }
         return true;
       }
       if (galleryPages[page] === "Chart") {
@@ -997,45 +1033,73 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
-        add(150, (r) => {
-          drawHudStatus(ui, r, {
-            name: "Wayfarer",
-            mode: "Helm",
-            speed: telemetry ? 22.4 : undefined,
-            heading: telemetry ? heading : undefined,
-            mass: telemetry ? 85000 : undefined,
-            ship: {
-              integrity: telemetry
-                ? {
-                    hp: Math.round(960 * amount),
-                    maxHp: 960,
-                    damaged: amount < 1 ? 2 : 0,
-                    count: 18,
-                  }
-                : undefined,
-              shields: telemetry
-                ? [
-                    {
-                      sector: 1,
-                      chargeHp: amount * 300,
-                      capacityHp: 300,
-                      powered: true,
-                    },
-                  ]
-                : undefined,
-              grid: telemetry
-                ? { demandW: 376000, generationW: 480000, brownout: false }
-                : undefined,
-              propellant: telemetry
-                ? { remainingL: amount * 1200, capacityL: 1200 }
-                : undefined,
-              flight: telemetry
-                ? "Core powered"
-                : "Flight telemetry unavailable",
+        add(104, (r) =>
+          drawShipNavigation(
+            ui,
+            r,
+            "Wayfarer",
+            {
+              flight: "Core powered",
               cruiseAvailable: true,
-              cruiseActive: false,
+              cruiseActive,
+              cruiseSpeed: 1250,
             },
-          });
+            {
+              cruise: () => {
+                cruiseActive = !cruiseActive;
+                change();
+              },
+              navigation: example,
+              map: example,
+              systems: example,
+              autopilot: example,
+              factions: example,
+            },
+          ),
+        );
+        add(HELM_STATUS.h, (r) => {
+          drawHudStatus(
+            ui,
+            { ...r, w: Math.min(r.w, HELM_STATUS.w) },
+            {
+              name: "Wayfarer",
+              mode: "Helm",
+              speed: telemetry ? 22.4 : undefined,
+              heading: telemetry ? heading : undefined,
+              mass: telemetry ? 85000 : undefined,
+              ship: {
+                integrity: telemetry
+                  ? {
+                      hp: Math.round(960 * amount),
+                      maxHp: 960,
+                      damaged: amount < 1 ? 2 : 0,
+                      count: 18,
+                    }
+                  : undefined,
+                shields: telemetry
+                  ? [
+                      {
+                        sector: 1,
+                        chargeHp: amount * 300,
+                        capacityHp: 300,
+                        powered: true,
+                      },
+                    ]
+                  : undefined,
+                grid: telemetry
+                  ? { demandW: 376000, generationW: 480000, brownout: false }
+                  : undefined,
+                propellant: telemetry
+                  ? { remainingL: amount * 1200, capacityL: 1200 }
+                  : undefined,
+                flight: telemetry
+                  ? "Core powered"
+                  : "Flight telemetry unavailable",
+                cruiseAvailable: true,
+                cruiseActive: false,
+              },
+            },
+          );
         });
         add(34, (r) =>
           drawGroupPicker(ui, r, groupNumber, (n) => {
@@ -1087,6 +1151,17 @@ export function createComponentGallery(
             },
           ),
         );
+        add(50, (r) => {
+          (["waypoint", "selection", "objective", "target"] as const).forEach(
+            (kind, i) =>
+              drawMarker(
+                ui,
+                { kind, dx: 0, dy: 1, distance: 1320 * (i + 1) },
+                r.x + ((i + 0.5) * r.w) / 4,
+                r.y + 19,
+              ),
+          );
+        });
         add(87, (r) =>
           drawShipActions(
             ui,
@@ -1095,13 +1170,19 @@ export function createComponentGallery(
               flight: "Core powered",
               cruiseAvailable: true,
               cruiseActive: false,
-              weapons: {
-                selected: weaponGroup,
-                guns: { count: 2, shotsLeft: 250 },
-                missiles: { count: 1, shotsLeft: 4 },
+              fire: {
+                number: activeGroup,
+                groups: Array.from({ length: 6 }, (_, i) => ({
+                  number: i + 1,
+                  guns: i === 0 ? 2 : 0,
+                  missiles: i === 1 ? 1 : 0,
+                })),
+                active: {
+                  count: activeGroup === 1 ? 2 : activeGroup === 2 ? 1 : 0,
+                },
               },
               defense: {
-                enabled: telemetry,
+                enabled: autoDefense,
                 status: "Scanning",
                 shotsLeft: 250,
                 lastDamage: 0,
@@ -1109,12 +1190,14 @@ export function createComponentGallery(
             },
             {
               aim: weaponGroup === "guns" ? "In arc" : "Tracking",
-              selectShipWeapon: (group) => {
-                weaponGroup = group;
+              selectGroup: (group) => {
+                activeGroup = activeGroup === group ? 0 : group;
+                weaponGroup = group === 1 ? "guns" : "missiles";
+                change();
               },
-              navigation: () => {},
               defense: () => {
-                telemetry = !telemetry;
+                autoDefense = !autoDefense;
+                change();
               },
             },
           ),
@@ -1130,22 +1213,26 @@ export function createComponentGallery(
               : undefined,
           });
         });
-        add(150, (r) => {
-          drawHudStatus(ui, r, {
-            name: "Ada Vale",
-            mode: "EVA",
-            eva: {
-              label: "Stabilised · 0.0 m/s",
-              reserves: telemetry
-                ? {
-                    oxygenLitres: { current: 81.1, max: 100 },
-                    batteryKJ: { current: 104, max: 180 },
-                    propellantKg: { current: 1.6, max: 10 },
-                  }
-                : undefined,
+        add(HELM_STATUS.h, (r) => {
+          drawHudStatus(
+            ui,
+            { ...r, w: Math.min(r.w, HELM_STATUS.w) },
+            {
+              name: "Ada Vale",
+              mode: "EVA",
+              eva: {
+                label: "Stabilised · 0.0 m/s",
+                reserves: telemetry
+                  ? {
+                      oxygenLitres: { current: 81.1, max: 100 },
+                      batteryKJ: { current: 104, max: 180 },
+                      propellantKg: { current: 1.6, max: 10 },
+                    }
+                  : undefined,
+              },
+              health: telemetry ? { health: 96, maxHealth: 100 } : undefined,
             },
-            health: telemetry ? { health: 96, maxHealth: 100 } : undefined,
-          });
+          );
         });
         add(150, (r) => {
           // Frozen sample deadlines keep review independent of wall time.
@@ -1317,6 +1404,32 @@ export function createComponentGallery(
             },
             { label: "bearing" },
           );
+        });
+        add(110, (r) => {
+          ui.panel(r);
+          const samples = [
+            "aim",
+            "contact",
+            "candidate",
+            "acquiring",
+            "locked",
+          ] as const;
+          const step = (r.w - 12) / samples.length;
+          ui.ctx.save();
+          ui.ctx.textAlign = "center";
+          samples.forEach((kind, i) => {
+            const x = r.x + 6 + (i + 0.5) * step;
+            drawReticle(ui, x, r.y + 42, Math.min(25, step * 0.34), kind);
+            ui.text(
+              kind.toUpperCase(),
+              x,
+              r.y + 80,
+              12,
+              reticleTone[kind],
+              step - 2,
+            );
+          });
+          ui.ctx.restore();
         });
         add(110, (r) => {
           drawImpact(

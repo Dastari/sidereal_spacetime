@@ -667,6 +667,7 @@ async function createPrefabShipViewImpl(
             installations,
             standinComponents: options.standinComponents,
             nativeAccess: out.separateAccess,
+            furnishings: options.furnishings,
           },
         );
       }
@@ -2113,6 +2114,12 @@ async function createPrefabShipViewImpl(
             .reduce((sum, r) => sum + r.indexCount / 3, 0);
           glbTriangles += nativeTriangles;
           meshes += bank.loaded.meshes.length;
+          if (view === "deck" && b.authored.cargoFloor) {
+            meshes++;
+            const count = b.authored.cargoFloor.getTotalIndices() / 3;
+            triangles += count;
+            effectTriangles += count;
+          }
           if (bank.prints) {
             meshes++;
             triangles += bank.prints.triangles;

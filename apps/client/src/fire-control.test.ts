@@ -1,8 +1,14 @@
 import { expect, test, vi } from "vitest";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { helmLayout } from "./helm-mounts";
-import { controls, readBindings, weaponReadings } from "./fire-control";
+import { helmLayout, helmTrigger } from "./helm-mounts";
+import {
+  controls,
+  readBindings,
+  toggleGroup,
+  validGroup,
+  weaponReadings,
+} from "./fire-control";
 const mounts = helmLayout({
   doc: PREFAB_SHIPS.find((p) => p.id === "rj.m.marauder")!,
   catalog: defaultPrefabComponentCatalog(),
@@ -60,4 +66,43 @@ test("invalid saved bindings cannot select forged groups", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+test.each(["key", "mouse"] as const)(
+  "selecting the active group again leaves %s fire disarmed",
+  (source) => {
+    const trigger = helmTrigger();
+    const fire = vi.fn(async () => {});
+    const selected = controls(mounts, {}, 2, undefined, []);
+    const number = toggleGroup(selected.number, 2);
+    expect(validGroup(number)).toBe(false);
+    expect(number).toBe(0);
+    const off = controls(mounts, {}, number, "missiles", []);
+    expect(off.number).toBe(0);
+    expect(off.groups).toEqual(selected.groups);
+    expect(off.active.count).toBe(0);
+    expect(off.active.enabled).toEqual([]);
+    trigger.hold(source, true);
+    trigger.offer("m", 100, off.active.enabled, () => 0, fire, vi.fn());
+    expect(fire).not.toHaveBeenCalled();
+    const reselected = controls(
+      mounts,
+      {},
+      toggleGroup(number, 2),
+      undefined,
+      [],
+    );
+    trigger.offer("m", 110, reselected.active.enabled, () => 0, fire, vi.fn());
+    expect(fire).toHaveBeenCalledOnce();
+    expect(toggleGroup(reselected.number, 1)).toBe(1);
+    expect(toggleGroup(reselected.number, -1)).toBe(2);
+  },
+);
+test("toggles the displayed fallback group and stays disarmed across refits", () => {
+  const fallback = controls(mounts, {}, 6, undefined, []);
+  expect(fallback.number).toBe(1);
+  const off = toggleGroup(fallback.number, 1);
+  const changed = controls(mounts, { flak: 6 }, off, undefined, []);
+  expect(changed.active.enabled).toEqual([]);
+  expect(changed.number).toBe(0);
+  expect(changed.groups[5].guns).toBe(1);
 });

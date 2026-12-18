@@ -8,6 +8,11 @@ import {
 export type Bindings = Record<string, number>;
 export const validGroup = (n: number) =>
   Number.isInteger(n) && n >= 1 && n <= 6;
+// Zero is a local trigger state only. Saved mount assignments stay in 1–6.
+export function toggleGroup(current: number, pressed: number) {
+  if (!validGroup(pressed)) return current;
+  return current === pressed ? 0 : pressed;
+}
 export function readBindings(key: string): Bindings {
   try {
     const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
@@ -40,13 +45,14 @@ export function controls(
       missiles: fits.filter((m) => m.group === "missiles").length,
     };
   });
-  const number = mounts.some((m) => assignment(m, bindings) === requested)
-    ? requested
-    : (groups.find((g) => g.guns + g.missiles)?.number ?? 1);
+  const number =
+    requested === 0 || mounts.some((m) => assignment(m, bindings) === requested)
+      ? requested
+      : (groups.find((g) => g.guns + g.missiles)?.number ?? 1);
   const chosen = mounts.filter((m) => assignment(m, bindings) === number);
   const service =
     chosen.find((m) => m.mount === inspected)?.group ??
-    (groups[number - 1].missiles ? "missiles" : "guns");
+    (chosen.some((m) => m.group === "missiles") ? "missiles" : "guns");
   const banks = batteries(chosen, service, disabled, blocked);
   const enabled = [...banks.guns.enabled, ...banks.missiles.enabled];
   const active = {

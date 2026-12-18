@@ -8,6 +8,7 @@ import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { setMeshRole } from "../mesh-roles";
 import {
+  dustAnchor,
   dustCell,
   dustDepthLayers,
   dustLayout,
@@ -220,8 +221,8 @@ export function createDustField(scene: Scene, root: TransformNode) {
           layout = layouts[layerIndex];
         const anchorX = options.x + layer.center.x,
           anchorY = options.y - layer.center.z,
-          cellX = Math.floor(anchorX / layout.spacing),
-          cellY = Math.floor(anchorY / layout.spacing);
+          cellX = dustAnchor(anchorX, layout.spacing, layout.columns),
+          cellY = dustAnchor(anchorY, layout.spacing, layout.rows);
         const old = anchors[layerIndex];
         if (
           old &&

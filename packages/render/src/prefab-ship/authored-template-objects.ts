@@ -87,26 +87,42 @@ export function authoredTemplateObjects(
   dressed: DressedShip,
   pieces: ReadonlyMap<string, AuthoredStudyPiece>,
   orbital = false,
+  furnishings: import("@sidereal/content/wayfarer-furnishings").FurnishingOverrides = {},
 ): TemplateObjectInstance[] {
+  const rooms = new Map<string, number>();
   return dressed.objects.flatMap((o, index) => {
+    const n = rooms.get(o.room) ?? 0,
+      sourceId = o.room + ":" + n;
+    rooms.set(o.room, n + 1);
+    const crate = o.designId === "cargo.standard.medium",
+      pose = crate ? furnishings[sourceId] : undefined;
     const id = authoredTemplateObjectPiece(o, orbital);
     if (!id) return [];
     const piece = pieces.get(id);
     if (!piece) throw Error(`Missing authored furnishing source: ${id}`);
     return [
       {
-        object: `furnishing:${o.fixture ?? `${o.room}:${index}`}`,
+        object: crate
+          ? sourceId
+          : `furnishing:${o.fixture ?? `${o.room}:${index}`}`,
         piece: id,
         role: "equipment",
         view: "deck" as const,
         region: o.room,
         matrix: fittedObjectMatrix(
           piece,
-          [o.at[0] + o.size[0] / 2, o.at[1] + o.size[1] / 2],
+          [
+            o.at[0] + o.size[0] / 2 + (pose?.dx ?? 0),
+            o.at[1] + o.size[1] / 2 + (pose?.dy ?? 0),
+          ],
           o.size,
           o.heightTexels * TEXEL,
-          (FACING[o.facing] + interiorArtQuarterTurns(o.designId)) % 4,
-          G.deck.floorTopTexels * TEXEL,
+          (FACING[o.facing] +
+            interiorArtQuarterTurns(o.designId) +
+            4 +
+            Math.round(((pose?.yaw ?? 0) * 2) / Math.PI)) %
+            4,
+          G.deck.floorTopTexels * TEXEL + (pose?.lift ?? 0),
         ),
       },
     ];

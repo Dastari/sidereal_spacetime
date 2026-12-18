@@ -11,15 +11,16 @@ import {
 } from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 
+export const HELM_STATUS = { w: 244, h: 134 } as const;
 const STATUS_EDGE = 16,
-  STATUS_WIDTH = 284,
+  STATUS_WIDTH = 320,
   STATUS_GAP = 12,
   /** Narrowest action bar kept beside the status panel (47 px slots). */
   MIN_BESIDE_BAR = 560;
 // On short landscape screens, keep a second column for context prompts.
 const statusWidth = (width: number, height: number) =>
   Math.min(
-    STATUS_WIDTH,
+    width >= 1150 ? STATUS_WIDTH : 284,
     width - 2 * STATUS_EDGE,
     height < 450
       ? Math.max(228, width - 2 * STATUS_EDGE - STATUS_GAP - 200)
@@ -37,25 +38,45 @@ export function actionBarRect(width: number, height: number): Rect {
     return { x: centred, y: height - 97, w: full, h: 87 };
   return { x: reserve, y: height - 97, w: beside, h: 87 };
 }
-export const PLAYER_STATUS_HEIGHT = 150;
+/** The smaller seven-slot helm row never shifts off the centreline. */
+export function helmBarRect(width: number, height: number): Rect {
+  const minSide = 228 + STATUS_EDGE + STATUS_GAP;
+  const idealSide =
+    Math.min(HELM_STATUS.w, statusWidth(width, height)) +
+    STATUS_EDGE +
+    STATUS_GAP;
+  const w =
+    width < 2 * minSide + 390
+      ? Math.min(width - 24, 484)
+      : Math.min(484, Math.max(390, width - 2 * idealSide));
+  return { x: (width - w) / 2, y: height - 97, w, h: 87 };
+}
+export const PLAYER_STATUS_HEIGHT = 232;
 /** Player status (name, vitals) sits bottom-left beside the action bar, sharing
  * its bottom edge; on narrow screens it stacks above the bar instead. */
-export function playerStatusRect(width: number, height: number): Rect {
-  const bar = actionBarRect(width, height),
-    w = statusWidth(width, height);
-  return bar.x >= STATUS_EDGE + w + STATUS_GAP
-    ? {
-        x: STATUS_EDGE,
-        y: bar.y + bar.h - PLAYER_STATUS_HEIGHT,
-        w,
-        h: PLAYER_STATUS_HEIGHT,
-      }
-    : {
-        x: STATUS_EDGE,
-        y: Math.max(70, bar.y - STATUS_GAP - PLAYER_STATUS_HEIGHT),
-        w,
-        h: PLAYER_STATUS_HEIGHT,
-      };
+export function playerStatusRect(
+  width: number,
+  height: number,
+  helm = false,
+): Rect {
+  const bar = helm ? helmBarRect(width, height) : actionBarRect(width, height);
+  const beside = bar.x - STATUS_EDGE - STATUS_GAP;
+  const full = Math.min(
+    helm ? HELM_STATUS.w : STATUS_WIDTH,
+    statusWidth(width, height),
+  );
+  const stacked = beside < (helm ? 228 : full);
+  const w = stacked ? full : Math.min(full, beside);
+  const bottom = stacked ? bar.y - STATUS_GAP : bar.y + bar.h;
+  // Leave room above stacked readings for either the helm navigation panel
+  // or the crew interaction, airlock and combat prompts on portrait screens.
+  const portrait = width < w + STATUS_EDGE + STATUS_GAP + 200;
+  const top = helm ? (portrait ? 338 : 124) : portrait ? 270 : 70;
+  const h = Math.min(
+    helm ? HELM_STATUS.h : PLAYER_STATUS_HEIGHT,
+    Math.max(helm ? 86 : 120, bottom - top),
+  );
+  return { x: STATUS_EDGE, y: bottom - h, w, h };
 }
 /** Keep context actions beside the lower instruments if possible. A full
  * control bar can force the instruments to stack at compact widths. */
@@ -63,9 +84,10 @@ export function contextHudRects(
   width: number,
   height: number,
   combat: boolean,
+  helm = false,
 ) {
-  const status = playerStatusRect(width, height);
-  const bar = actionBarRect(width, height);
+  const status = playerStatusRect(width, height, helm);
+  const bar = helm ? helmBarRect(width, height) : actionBarRect(width, height);
   const available = status.x + status.w + STATUS_GAP;
   const stacked = width < available + 200 + STATUS_EDGE;
   const weapon = {
@@ -147,10 +169,11 @@ export function drawActionKey(
   const keyX = narrow ? box.x + box.w / 2 : box.x + 11;
   c.save();
   c.textAlign = "center";
-  c.fillStyle = disabled ? "#0a1c31" : "#123456";
+  c.fillStyle = disabled ? "#0a1c31" : "#061d38";
   c.fillRect(keyX - 8, box.y + 2, 16, 16);
-  c.fillStyle = disabled ? "#325174" : "#4484ad";
-  c.fillRect(keyX - 7, box.y + 17, 14, 1);
+  c.strokeStyle = disabled ? "#325174" : "#558ec6";
+  c.lineWidth = 1;
+  c.strokeRect(keyX - 7.5, box.y + 2.5, 15, 15);
   ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
   c.restore();
 }

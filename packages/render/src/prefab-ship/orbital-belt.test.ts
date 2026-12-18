@@ -97,8 +97,13 @@ it("seals both low Wren wing roots in the cabin without closing the hatch or cha
   }
 });
 
-it("closes both tall Bastion pod roots up to the pod roofs and preserves the airlock and mounts", () => {
-  const plan = compileAuthoredTemplatePlan(prefabById("fed.l.bastion")!, {
+it("closes tall side pod roots up to their roofs and preserves adjacent airlock openings", () => {
+  const doc = structuredClone(prefabById("fed.s.wren")!);
+  for (const wing of doc.volumes.slice(1)) {
+    wing.kind = "hull";
+    wing.height = "pod";
+  }
+  const plan = compileAuthoredTemplatePlan(doc, {
     catalog,
     nativeAccess: true,
   });
@@ -106,7 +111,7 @@ it("closes both tall Bastion pod roots up to the pod roofs and preserves the air
   const flight = structuredClone(exterior());
   lineCabins(plan);
   expect(exterior()).toEqual(flight);
-  for (const y of [0, 12]) {
+  for (const y of [0, 7]) {
     const panels = plan.instances.filter(
       (r) =>
         r.region === "hull" &&
@@ -115,14 +120,14 @@ it("closes both tall Bastion pod roots up to the pod roofs and preserves the air
         r.matrix[1][3] === y &&
         r.matrix[0][0] !== 0,
     );
-    for (let x = 6; x < 25; x++) {
+    for (let x = 0; x < 7; x++) {
       const at = panels.filter(
-        ({ matrix: [a] }) => a[3] + a[0] * 0.5 === x + 0.5,
+        ({ matrix: [a] }) => Math.floor(a[3] + a[0] * 0.5) === x,
       );
-      if (y === 0 && (x === 22 || x === 23)) expect(at).toHaveLength(0);
+      if (y === 0 && x >= 5) expect(at).toHaveLength(0);
       else {
         expect(at).toHaveLength(1);
-        expect(at[0].matrix[2]).toEqual([0, 0, 2.4375, 0]);
+        expect(at[0].matrix[2]).toEqual([0, 0, x >= 5 ? 2 : 2.4375, 0]);
       }
     }
   }

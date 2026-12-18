@@ -142,7 +142,7 @@ export function drawStackBadge(ui: CanvasUI, r: Rect, quantity?: number) {
   c.fillStyle = palette.blue;
   c.fillRect(x, y, w, 1);
   c.textAlign = "center";
-  ui.text(caption, x + w / 2, y + 3, 12, palette.text, w - 3);
+  ui.text(caption, x + w / 2, y + 3, 12, palette.text, w - 3, false, "number");
   c.restore();
 }
 

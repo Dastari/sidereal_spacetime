@@ -148,7 +148,13 @@ describe("study rig movement", () => {
       crew.update({ ...rest, reducedMotion: true });
       frame(false);
       crew.update(run);
-      for (let i = 0; i < 26; i++) frame(true);
+      // Sample the same airborne stop and left-foot gesture phases at any run speed.
+      const clip = CREW_STUDY.clips.run;
+      const cycle =
+        ((clip.frames / clip.fps) * clip.nominalSpeed! * crew.modelScale) /
+        (SPRINT_SPEED_MPS * 0.016);
+      const stopFrame = Math.round(cycle * 0.85);
+      for (let i = 0; i < stopFrame; i++) frame(true);
       crew.update(rest);
       const landing = Array.from({ length: 75 }, () => frame(false));
       const ground = VOXEL_CREW_ANKLE_HEIGHT_M * crew.modelScale;
@@ -158,7 +164,7 @@ describe("study rig movement", () => {
         expect(Vector3.Distance(right, planted)).toBeLessThan(0.001);
       }
       expect(crew.root.position.z).toBeCloseTo(
-        -26 * SPRINT_SPEED_MPS * 0.016,
+        -stopFrame * SPRINT_SPEED_MPS * 0.016,
         5,
       );
       expect(crew.footError).toBeLessThan(0.005);
@@ -166,7 +172,7 @@ describe("study rig movement", () => {
         for (const ankle of feet)
           expect(ankle.y).toBeGreaterThan(ground - 0.001);
       crew.update(run);
-      for (let i = 0; i < 15; i++) frame(true);
+      for (let i = 0; i < Math.round(cycle / 2); i++) frame(true);
       const [before] = frame(true);
       crew.play("wave");
       const [during] = frame(true);

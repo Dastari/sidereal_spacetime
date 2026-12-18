@@ -100,6 +100,7 @@ it("holds the preview pulse when paused and resumes from the same phase after su
       controls,
     )!;
     const phase = vi.spyOn(mesh.material as ShaderMaterial, "setFloat");
+    const tint = vi.spyOn(mesh.material as ShaderMaterial, "setColor3");
     vi.spyOn(engine, "getDeltaTime").mockReturnValue(50);
     const tick = () => {
       phase.mockClear();
@@ -107,6 +108,7 @@ it("holds the preview pulse when paused and resumes from the same phase after su
     };
     tick();
     expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(0.55));
+    expect(tint.mock.lastCall![1].b).toBe(1);
     controls.paused = true;
     controls.supply = 0.38;
     tick();
@@ -123,6 +125,9 @@ it("holds the preview pulse when paused and resumes from the same phase after su
     expect(mesh.isVisible).toBe(true);
     expect(phase).toHaveBeenCalledWith("ionPhase", expect.closeTo(1.5));
     expect(phase).toHaveBeenCalledWith("overload", 1);
+    const warming = tint.mock.lastCall![1].r;
+    expect(warming).toBeGreaterThan(0.045);
+    expect(warming).toBeLessThan(0.3);
     controls.thrust = 0;
     tick();
     expect(mesh.isVisible).toBe(false);
@@ -135,6 +140,11 @@ it("holds the preview pulse when paused and resumes from the same phase after su
       "ionPhase",
       expect.closeTo(1.5 + 0.05 * (4 + 7 * 0.25)),
     );
+    expect(tint.mock.lastCall![1].r).toBeLessThan(warming);
+    controls.state = "overload";
+    for (let i = 0; i < 8; i++) tick();
+    expect(tint.mock.lastCall![1].r).toBe(1);
+    expect(tint.mock.lastCall![1].b).toBeLessThan(0.05);
     parent.dispose();
     tick();
     expect(phase).not.toHaveBeenCalled();

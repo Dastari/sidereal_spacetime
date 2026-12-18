@@ -5,6 +5,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import type { RenderBackendSnapshot } from "@sidereal/render/render-backend";
+import { CanvasUI } from "./toolkit";
 import { createGameUI, type GameUIActions, type GameUIState } from "./index";
 
 afterEach(() => {
@@ -753,8 +754,12 @@ test("helm reload and station purchase respect focus, the displayed quote and se
     shipHud,
   });
   const f = createGameUIFixture(state, actions);
-  // Buy button in the 1280 × 720 canvas, next to Reload.
-  const buy = (event: string) => f.emitPointer(event, 830, 587);
+  const buttons = vi.spyOn(CanvasUI.prototype, "button");
+  const click = (prefix: string, event?: string) => {
+    const [, , r] = buttons.mock.calls.find(([id]) => id.startsWith(prefix))!;
+    for (const type of event ? [event] : ["pointerdown", "pointerup"])
+      f.emitPointer(type, r.x + r.w / 2, r.y + r.h / 2);
+  };
   try {
     f.renderFrame();
     f.emitKey("r", "KeyR", true);
@@ -767,17 +772,25 @@ test("helm reload and station purchase respect focus, the displayed quote and se
       stationId: "",
       expectedPrice: 0,
     });
-    buy("pointerdown");
+    expect(
+      buttons.mock.calls.some(([id]) => id.startsWith("ship-refill:")),
+    ).toBe(false);
+    f.emitKey("Escape", "Escape");
+    f.renderFrame();
+    click("tab-Vessel");
+    f.renderFrame();
+    f.emitKey("r", "KeyR");
+    expect(rearmShip).toHaveBeenCalledTimes(1);
+    click("ship-refill:", "pointerdown");
     expect(f.game.pointerBlocked()).toBe(true);
     f.game.update({
       ...state,
       shipHud: { ...shipHud, rearm: { ...offer, price: 450 } },
     });
     f.renderFrame();
-    buy("pointerup");
+    click("ship-refill:", "pointerup");
     expect(rearmShip).toHaveBeenCalledTimes(1);
-    buy("pointerdown");
-    buy("pointerup");
+    click("ship-refill:");
     expect(rearmShip).toHaveBeenLastCalledWith({
       source: "station",
       shipId: "wren",
@@ -785,21 +798,20 @@ test("helm reload and station purchase respect focus, the displayed quote and se
       stationId: "depot",
       expectedPrice: 450,
     });
-    f.emitPointer("pointerdown", 960, 587);
-    f.emitPointer("pointerup", 960, 587);
+    click("ship-ammo-test:");
     expect(rearmShip).toHaveBeenLastCalledWith({
       source: "test",
       shipId: "wren",
       enabled: true,
     });
+    f.emitKey("Escape", "Escape");
+    f.renderFrame();
     f.emitKey("i", "KeyI");
     f.renderFrame();
     f.emitKey("r", "KeyR");
     f.emitKey("i", "KeyI");
     f.renderFrame();
-    buy("pointerdown");
     f.game.update({ ...state, seated: false });
-    buy("pointerup");
     f.emitKey("r", "KeyR");
     expect(rearmShip).toHaveBeenCalledTimes(3);
   } finally {
@@ -879,10 +891,14 @@ test("firing group keys select populated groups and L locks the highlighted cont
     f.emitKey("6", "Digit6");
     f.emitKey("l", "KeyL");
     expect(selectGroup).toHaveBeenCalledExactlyOnceWith(6);
+    // A click on the active sixth slot sends the identical toggle as Digit6.
+    f.emitPointer("pointerdown", 774, 673);
+    f.emitPointer("pointerup", 774, 673);
+    expect(selectGroup.mock.calls).toEqual([[6], [6]]);
     // Payload changes do not release an acquired guidance lock.
-    for (const x of [800, 885, 966]) {
-      f.emitPointer("pointerdown", x, 532);
-      f.emitPointer("pointerup", x, 532);
+    for (const x of [482, 640, 798]) {
+      f.emitPointer("pointerdown", x, 596);
+      f.emitPointer("pointerup", x, 596);
       f.renderFrame();
     }
     expect(warhead.mock.calls).toEqual([["he"], ["emp"], ["cluster"]]);
@@ -928,6 +944,39 @@ test("F toggles diplomacy, blocks helm input and releases focus on Escape or los
     f.game.update({ ...state, factions: undefined });
     f.renderFrame();
     expect(f.game.blocked()).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("F4 owns focus, blocks gameplay and closes on Escape, toggle or disconnect", () => {
+  const state = makeState({
+    networkTelemetry: () => ({
+      id: 1,
+      source: "ship",
+      slotMs: 50,
+      gaps: 0,
+      stalls: 0,
+      regressions: 0,
+      pending: 0,
+      accepted: 0,
+      rejected: 0,
+    }),
+  });
+  const f = createGameUIFixture(state);
+  try {
+    f.renderFrame();
+    for (const key of ["Escape", "F4", "disconnect"]) {
+      f.emitKey("F4", "F4");
+      f.renderFrame(40);
+      expect(f.game.pointerBlocked()).toBe(true);
+      expect(f.game.movementBlocked()).toBe(true);
+      f.emitKey("i", "KeyI");
+      if (key === "disconnect") f.game.update({ ...state, connected: false });
+      else f.emitKey(key, key);
+      f.renderFrame(40);
+      expect(f.game.blocked()).toBe(false);
+    }
   } finally {
     f.dispose();
   }

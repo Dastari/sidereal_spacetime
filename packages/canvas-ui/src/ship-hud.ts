@@ -1,14 +1,9 @@
 import type { FireActions, FireControl } from "./fire-control";
 import type { ShipRearm } from "./ship-rearm";
-import { drawGauge, drawReadout, drawResourceMeter } from "./glass-controls";
-import {
-  drawEvaLockerHint,
-  drawEvaReserves,
-  evaMeters,
-  type EvaReserves,
-} from "./eva-reserves";
+import { drawSegments, outlinedText } from "./flight-readouts";
+import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
-import { drawActionKey, drawActionWell } from "./action-bar";
+import { drawActionKey, drawActionWell, helmBarRect } from "./action-bar";
 import { drawHudIcon, type HudIcon } from "./hud-icons";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
@@ -63,214 +58,369 @@ type HudStatus = {
   openLocker?: () => void;
 };
 
-/** Speed and heading belong to the vessel, even while walking on deck.
- * A suit's relative motion is supplied separately in its own status label. */
+type StatusMeter = {
+  label: string;
+  icon: HudIcon;
+  value: string;
+  color: string;
+  fraction?: number;
+  summary?: string;
+};
+
+function ratio(value?: number, maximum?: number) {
+  if (
+    value === undefined ||
+    maximum === undefined ||
+    !Number.isFinite(value) ||
+    !Number.isFinite(maximum) ||
+    maximum <= 0
+  )
+    return;
+  return Math.max(0, Math.min(1, value / maximum));
+}
+
+function suitMeters(state: HudStatus): StatusMeter[] {
+  const readings = evaMeters(state.eva?.reserves, state.health);
+  return (state.eva ? readings : readings.slice(0, 1)).map(
+    ({ label, icon, color, current, max, unit }) => {
+      const fraction = ratio(current, max);
+      const value =
+        current === undefined || fraction === undefined
+          ? "—"
+          : unit
+            ? (current > 0 && current < 0.1 ? "<0.1" : current.toFixed(1)) +
+              " " +
+              unit
+            : current + " / " + max;
+      return { label, icon, color, value, fraction };
+    },
+  );
+}
+
+function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
+  const { integrity, shields, grid, propellant } = ship;
+  const hull = ratio(integrity?.hp, integrity?.maxHp);
+  const tons =
+    mass !== undefined && Number.isFinite(mass)
+      ? (mass / 1000).toFixed(1) + " t"
+      : undefined;
+  const hullTone =
+    hull !== undefined && hull < 0.3
+      ? "#ff526c"
+      : integrity?.damaged
+        ? palette.gold
+        : "#56ff99";
+  if (!shields?.length && !grid && !propellant)
+    return [
+      {
+        label: "Integrity",
+        icon: "ship",
+        color: hullTone,
+        fraction: hull,
+        value:
+          integrity && hull !== undefined
+            ? Math.round(integrity.hp) + " / " + Math.round(integrity.maxHp)
+            : "—",
+      },
+      {
+        label: "Damaged",
+        icon: "gear",
+        color: hullTone,
+        value: integrity ? integrity.damaged + " / " + integrity.count : "—",
+      },
+      { label: "Mass", icon: "cargo", color: palette.blue, value: tons ?? "—" },
+    ];
+  const rows: StatusMeter[] = [
+    {
+      label: "Hull",
+      icon: "ship",
+      color: hullTone,
+      fraction: hull,
+      summary: hull === undefined ? undefined : Math.round(hull * 100) + "%",
+      value:
+        hull === undefined
+          ? "—"
+          : Math.round(hull * 100) + "% · " + (tons ?? integrity!.hp + " HP"),
+    },
+  ];
+  if (shields?.length) {
+    const charge = (s: (typeof shields)[number]) =>
+      s.powered ? ratio(s.chargeHp, s.capacityHp) : 0;
+    const weakest = shields.reduce((a, b) =>
+      (charge(a) ?? Infinity) <= (charge(b) ?? Infinity) ? a : b,
+    );
+    const fraction = charge(weakest);
+    const face = [
+      "Bow",
+      "Port bow",
+      "Port",
+      "Port aft",
+      "Stern",
+      "Stbd aft",
+      "Stbd",
+      "Stbd bow",
+    ][weakest.sector];
+    rows.push({
+      label: "Shields",
+      icon: "shield",
+      fraction,
+      summary:
+        !weakest.powered || fraction === undefined
+          ? undefined
+          : Math.round(fraction * 100) + "%",
+      value: !weakest.powered
+        ? "Offline"
+        : fraction === undefined
+          ? "—"
+          : (fraction < 1 && face ? face + " · " : "") +
+            Math.round(100 * fraction) +
+            "%",
+      color:
+        fraction !== undefined && fraction < 0.3
+          ? palette.red
+          : fraction !== undefined && fraction < 0.6
+            ? palette.gold
+            : "#23d4ff",
+    });
+  }
+  if (grid) {
+    // A power bar is load relative to available generation. Preserve the
+    // actual demand in the text when the meter saturates during a brownout.
+    const known =
+      Number.isFinite(grid.demandW) && Number.isFinite(grid.generationW);
+    rows.push({
+      label: "Grid",
+      icon: "bolt",
+      fraction:
+        known && grid.generationW === 0
+          ? 0
+          : ratio(grid.demandW, grid.generationW),
+      summary: !known
+        ? undefined
+        : grid.generationW > 0
+          ? Math.round((grid.demandW * 100) / grid.generationW) + "%"
+          : "Offline",
+      color: grid.brownout ? "#ff526c" : "#ffdd48",
+      value: known
+        ? Math.round(grid.demandW / 1000) +
+          " / " +
+          Math.round(grid.generationW / 1000) +
+          " kW"
+        : "—",
+    });
+  }
+  if (propellant) {
+    const fraction = ratio(propellant.remainingL, propellant.capacityL);
+    rows.push({
+      label: "Fuel",
+      icon: "flame",
+      fraction,
+      summary:
+        fraction === undefined ? undefined : Math.round(fraction * 100) + "%",
+      value:
+        fraction === undefined
+          ? "—"
+          : propellant.remainingL.toFixed(1) +
+            " / " +
+            propellant.capacityL +
+            " L",
+      color: fraction !== undefined && fraction < 0.15 ? "#ff526c" : "#c780ff",
+    });
+  }
+  return rows;
+}
+
+function drawMeter(
+  ui: CanvasUI,
+  r: Rect,
+  meter: StatusMeter,
+  labelChars: number,
+  compact = false,
+) {
+  const { label, icon, color, fraction } = meter;
+  const value = compact ? (meter.summary ?? meter.value) : meter.value;
+  const inline = compact || r.h < 32;
+  const font = inline
+    ? Math.min(15, Math.floor(r.h) - 1)
+    : r.w < 270 || r.h < 37
+      ? 16
+      : 18;
+  const glyph = font + 1;
+  const gap = inline ? 4 : 6;
+  const labelWidth = Math.ceil(font * labelChars * 0.47) + 5;
+  const start = r.x + glyph + gap;
+  const end = r.x + r.w;
+  const side =
+    inline && fraction !== undefined
+      ? Math.max(34, r.w - glyph - labelWidth - 3 * gap - (compact ? 42 : 107))
+      : 0;
+  drawHudIcon(ui, { x: r.x, y: r.y, w: glyph, h: glyph }, icon, {
+    color,
+    glow: true,
+  });
+  outlinedText(ui, label, start, r.y, font, palette.text, labelWidth);
+  outlinedText(
+    ui,
+    value,
+    end,
+    r.y,
+    font,
+    palette.text,
+    end - start - labelWidth - side - 2 * gap,
+    "right",
+  );
+  if (fraction !== undefined)
+    drawSegments(
+      ui,
+      inline
+        ? { x: start + labelWidth + gap, y: r.y + 2, w: side, h: font - 4 }
+        : {
+            x: r.x,
+            y: r.y + font + 3,
+            w: r.w,
+            h: Math.min(14, r.h - font - 7),
+          },
+      fraction,
+      color,
+    );
+}
+
+/** Keep the vessel and the suit's relative velocity distinct. The status
+ * floats above the world and must remain readable over illuminated hulls. */
 export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
   const { ship, eva, speed, heading, openLocker } = state;
-  ui.panel(r);
-  const x = r.x + 12,
-    w = r.w - 24;
-  const c = ui.ctx;
+  const rows = ship ? shipMeters(ship, state.mass) : suitMeters(state);
+  const tight = r.h < 190;
+  const tiny = r.h < 132;
+  const compact = !!ship && !ui.passiveHover(r);
+  const showTitle = !(
+    compact &&
+    ship?.flight === "Core powered" &&
+    state.mode === "Helm"
+  );
+  const topH = !showTitle ? 0 : tiny ? 18 : ship ? 21 : tight ? 23 : 29;
+  const motionH = ship
+    ? tiny
+      ? 18
+      : 26
+    : eva
+      ? tight
+        ? 20
+        : 28
+      : tiny
+        ? 18
+        : tight
+          ? 40
+          : 55;
+  const lockerH = openLocker ? 43 : 0;
+  const rowH = Math.min(
+    compact ? 21 : 46,
+    (r.h - topH - motionH - lockerH) / rows.length,
+  );
+  const y = r.y + r.h - lockerH - topH - motionH - rowH * rows.length;
   const flight =
     ship?.flight === "Flight telemetry unavailable"
       ? "No flight data"
       : ship?.flight;
-  c.save();
-  ui.text(
-    flight ?? state.name,
-    x,
-    r.y + 8,
-    ship && w < 204 ? 15 : 22,
-    palette.text,
-    w - 76,
-  );
-  c.textAlign = "right";
-  ui.text(state.mode, x + w, r.y + 11, 16, palette.blue, 70);
-  c.restore();
-  if (eva) {
-    ui.text(eva.label.replace(/^EVA · /, ""), x, r.y + 34, 15, palette.blue, w);
-    drawEvaReserves(
+  if (showTitle) {
+    const modeW = state.mode.length * 9 + 8;
+    outlinedText(
       ui,
-      { x, y: r.y + 53, w, h: r.h - 60 },
-      eva.reserves,
-      state.health,
+      flight ?? state.name,
+      r.x,
+      y,
+      tiny ? 15 : tight ? 18 : 22,
+      ship && ship.flight !== "Core powered" ? palette.gold : palette.text,
+      r.w - modeW,
     );
-    return;
+    outlinedText(
+      ui,
+      state.mode,
+      r.x + r.w,
+      y + (tiny ? 1 : 3),
+      tiny ? 13 : tight ? 15 : 17,
+      palette.blue,
+      modeW,
+      "right",
+    );
   }
-  const roomy = !ship && !openLocker;
-  const top = r.y + (roomy ? 42 : 34);
-  const column = w * 0.59;
-  const reading = (
-    left: number,
-    width: number,
-    icon: "dash" | "heading",
-    label: string,
-    value: string,
-  ) => {
-    const size = roomy ? 26 : 20;
-    const inset = w >= 232 ? size + 7 : 0;
-    if (inset)
-      drawHudIcon(ui, { x: left, y: top + 3, w: size, h: size }, icon, {
-        color: palette.blue,
-        glow: true,
-      });
-    ui.text(
-      value,
-      left + inset,
+  const top = y + topH;
+  if (eva)
+    outlinedText(
+      ui,
+      eva.label.replace(/^EVA · /, ""),
+      r.x,
       top,
-      roomy && w >= 235 ? 32 : 24,
-      palette.text,
-      width - inset,
+      tight ? 15 : 18,
+      palette.blue,
+      r.w,
     );
-    ui.text(
-      label,
-      left + inset,
-      top + (roomy ? 34 : 25),
-      14,
-      palette.muted,
-      width - inset,
-    );
-  };
-  reading(
-    x,
-    column - 8,
-    "dash",
-    w >= 250 ? "Ship speed (m/s)" : "Speed (m/s)",
-    speed !== undefined && Number.isFinite(speed) ? speed.toFixed(1) : "—",
-  );
-  reading(
-    x + column,
-    w - column,
-    "heading",
-    "Heading",
-    heading !== undefined && Number.isFinite(heading)
-      ? (((Math.round(heading) % 360) + 360) % 360) + "°"
-      : "—",
-  );
-  if (ship) {
-    drawShipStatus(ui, { x, y: r.y + 80, w, h: 63 }, ship, state.mass);
-  } else {
-    drawResourceMeter(
-      ui,
-      { x, y: r.y + (roomy ? 104 : 78), w, h: roomy ? 34 : 25 },
-      evaMeters(undefined, state.health)[0],
-      { inlineLabelWidth: 55 },
-    );
-    if (openLocker) drawEvaLockerHint(ui, r, openLocker);
-  }
-}
-
-function drawShipStatus(
-  ui: CanvasUI,
-  r: Rect,
-  state: ShipHudState,
-  mass?: number,
-) {
-  const { integrity, shields, propellant, grid } = state;
-  if (shields?.length || propellant || grid) {
-    const rows = [shields?.length, propellant, grid].filter(Boolean).length;
-    const rail = { x: r.x, y: r.y, w: r.w, h: Math.floor(r.h / (rows + 1)) };
-    const read = (
-      label: string,
-      value: string,
-      tone: string = palette.text,
-    ) => {
-      drawReadout(ui, rail, label, value, tone);
-      rail.y += rail.h;
-    };
-    read(
-      "Hull",
-      integrity?.maxHp
-        ? Math.round((100 * integrity.hp) / integrity.maxHp) +
-            "% · " +
-            (mass !== undefined
-              ? (mass / 1000).toFixed(1) + " t"
-              : integrity.hp + " HP")
-        : "—",
-      integrity?.damaged ? palette.gold : palette.text,
-    );
-    if (shields?.length) {
-      const weakest = shields.reduce((a, b) =>
-        a.chargeHp / a.capacityHp <= b.chargeHp / b.capacityHp ? a : b,
+  else {
+    const reading =
+      speed !== undefined && Number.isFinite(speed) ? speed.toFixed(1) : "—";
+    const facing =
+      heading !== undefined && Number.isFinite(heading)
+        ? (((Math.round(heading) % 360) + 360) % 360) + "°"
+        : "—";
+    const split = r.w * 0.58;
+    const velocity =
+      (tiny || ship) && reading !== "—" ? reading + " m/s" : reading;
+    const size = tiny ? 14 : tight ? 21 : 29;
+    outlinedText(ui, velocity, r.x, top, size, palette.text, split - 6);
+    if (ship) {
+      outlinedText(
+        ui,
+        "Heading",
+        r.x + split,
+        top + (tiny ? 0 : 4),
+        14,
+        palette.blue,
+        r.w - split - 46,
       );
-      const fraction = weakest.chargeHp / weakest.capacityHp;
-      const face = [
-        "Bow",
-        "Port bow",
-        "Port",
-        "Port aft",
-        "Stern",
-        "Stbd aft",
-        "Stbd",
-        "Stbd bow",
-      ][weakest.sector];
-      read(
-        "Shields",
-        weakest.powered
-          ? (fraction < 1 ? face + " · " : "") +
-              Math.round(100 * fraction) +
-              "%"
-          : "Offline",
-        !weakest.powered || fraction < 0.3
-          ? palette.red
-          : fraction < 0.6
-            ? palette.gold
-            : palette.blue,
+      outlinedText(ui, facing, r.x + r.w, top, size, palette.text, 46, "right");
+    } else
+      outlinedText(
+        ui,
+        facing,
+        r.x + split,
+        top,
+        size,
+        palette.text,
+        r.w - split,
+      );
+    if (!ship && !tiny) {
+      const labelSize = tight || r.w < 255 ? 14 : 16;
+      outlinedText(
+        ui,
+        "Ship speed (m/s)",
+        r.x,
+        top + size + 1,
+        labelSize,
+        palette.blue,
+        split - 5,
+      );
+      outlinedText(
+        ui,
+        "Heading",
+        r.x + split,
+        top + size + 1,
+        labelSize,
+        palette.blue,
+        r.w - split,
       );
     }
-    if (grid)
-      read(
-        "Grid",
-        Math.round(grid.demandW / 1000) +
-          " / " +
-          Math.round(grid.generationW / 1000) +
-          " kW",
-        grid.brownout ? palette.gold : palette.text,
-      );
-    if (propellant)
-      read(
-        "Fuel",
-        propellant.remainingL.toFixed(1) + " / " + propellant.capacityL + " L",
-        propellant.remainingL < propellant.capacityL * 0.15
-          ? palette.gold
-          : palette.text,
-      );
-    return;
   }
-  const known =
-    integrity &&
-    integrity.maxHp > 0 &&
-    Number.isFinite(integrity.maxHp) &&
-    Number.isFinite(integrity.hp);
-  const tone = integrity?.damaged ? palette.gold : palette.blue;
-  const dial = r.w >= 220 ? 64 : 0;
-  if (dial)
-    drawGauge(ui, { ...r, w: dial }, integrity?.hp, integrity?.maxHp, tone);
-  const offset = dial ? dial + 8 : 0;
-  const rail = { x: r.x + offset, y: r.y, w: r.w - offset, h: 21 };
-  drawReadout(
-    ui,
-    rail,
-    "Integrity",
-    known
-      ? Math.round(integrity.hp) + " / " + Math.round(integrity.maxHp)
-      : "—",
+  const labelChars = Math.max(...rows.map((row) => row.label.length));
+  rows.forEach((row, i) =>
+    drawMeter(
+      ui,
+      { x: r.x, y: Math.round(top + motionH + i * rowH), w: r.w, h: rowH },
+      row,
+      labelChars,
+      compact,
+    ),
   );
-  drawReadout(
-    ui,
-    { ...rail, y: r.y + 21 },
-    "Damaged",
-    integrity ? integrity.damaged + " / " + integrity.count : "—",
-    tone,
-  );
-  drawReadout(
-    ui,
-    { ...rail, y: r.y + 42 },
-    "Mass",
-    mass !== undefined && Number.isFinite(mass)
-      ? (mass / 1000).toFixed(2) + " t"
-      : "—",
-  );
+  if (openLocker) drawEvaLockerHint(ui, r, openLocker);
 }
 
 type ShipActions = FireActions & {
@@ -280,7 +430,7 @@ type ShipActions = FireActions & {
   cruise?: () => void;
   systems?: () => void;
   factions?: () => void;
-  navigation: () => void;
+  navigation?: () => void;
   map?: () => void;
   autopilot?: () => void;
   pilotActive?: boolean;
@@ -318,90 +468,159 @@ type Slot = {
   action?: () => void;
 };
 
+/** Keep flight commands by the ship identity, clear of the Menu button.
+ * The weapons stay on the screen centreline independent of the status HUD. */
+export function shipActionRects(width: number, height: number) {
+  return {
+    navigation: { x: 12, y: 12, w: Math.min(430, width - 102), h: 104 },
+    weapons: helmBarRect(width, height),
+  };
+}
+
+export function drawShipNavigation(
+  ui: CanvasUI,
+  r: Rect,
+  name: string,
+  state: ShipHudState,
+  actions: ShipActions,
+) {
+  const { cruiseActive, cruiseAvailable, cruiseSpeed } = state;
+  const compact = r.w < 340;
+  ui.panel(r, true);
+  drawHudIcon(ui, { x: r.x + 10, y: r.y + 8, w: 24, h: 24 }, "ship", {
+    color: palette.blue,
+    glow: true,
+  });
+  const cruise = cruiseActive
+    ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
+      ? (compact ? "" : "Cruise · ") +
+        cruiseSpeed.toFixed(compact ? 0 : 1) +
+        " m/s"
+      : "Cruising"
+    : cruiseAvailable
+      ? "Cruise off"
+      : compact
+        ? "Offline"
+        : "Cruise offline";
+  const statusWidth = compact ? 82 : 158;
+  ui.text(
+    name,
+    r.x + 41,
+    r.y + 9,
+    compact ? 17 : 18,
+    palette.text,
+    r.w - statusWidth - 54,
+    false,
+    !compact && name.length <= 12 ? "title" : "label",
+  );
+  ui.ctx.save();
+  ui.ctx.textAlign = "right";
+  ui.text(
+    cruise,
+    r.x + r.w - 11,
+    r.y + 12,
+    compact ? 12 : 15,
+    cruiseActive ? palette.green : palette.muted,
+    statusWidth,
+  );
+  ui.ctx.restore();
+  const slots: Slot[] = [
+    {
+      id: "ship-cruise",
+      key: "X",
+      label: "Cruise",
+      icon: "dash",
+      active: cruiseActive,
+      action: state.cruiseAvailable ? actions.cruise : undefined,
+    },
+    {
+      id: "ship-autopilot",
+      key: "P",
+      label: "Pilot",
+      icon: "ship",
+      active: actions.pilotActive,
+      note: "Autopilot to waypoint",
+      action: actions.autopilot,
+    },
+    {
+      id: "ship-map",
+      key: "M",
+      label: "Map",
+      icon: "grid",
+      action: actions.map,
+    },
+    {
+      id: "ship-navigation",
+      key: "N",
+      label: "Nav",
+      icon: "heading",
+      active: actions.navigationOpen,
+      action: actions.navigation,
+    },
+    {
+      id: "ship-systems",
+      key: "Y",
+      label: "Systems",
+      icon: "gear",
+      action: actions.systems,
+    },
+    {
+      id: "ship-factions",
+      key: "F",
+      label: "Factions",
+      icon: "flag",
+      action: actions.factions,
+    },
+  ];
+  drawSlots(ui, r, slots);
+}
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
 ) {
-  const { weapons, defense, cruiseActive } = state;
-  const fire = state.fire;
-  const bank = fire
-    ? { ...fire.active, shotsLeft: undefined }
-    : weapons?.[weapons.selected];
-  const tight = r.w < 515;
-  const packed = fire && actions.factions;
-  const pad = tight ? 5 : packed ? 6 : 9,
-    gap = tight ? 2 : packed ? 3 : 5,
-    split = tight ? 6 : 10;
-  const weaponCount = fire ? 7 : 3;
-  const slotsCount = weaponCount + (actions.factions ? 6 : 5);
-  const size = (r.w - 4 * pad - (slotsCount - 2) * gap - split) / slotsCount;
-  const width = weaponCount * size + (weaponCount - 1) * gap + 2 * pad;
-  const weaponsRect = { ...r, w: width };
-  const flightRect = { ...r, x: r.x + width + split, w: r.w - width - split };
+  const { weapons, defense, fire } = state;
+  const bank = fire?.active ?? weapons?.[weapons.selected];
   const bankName = fire
-    ? "Group " + fire.number
+    ? fire.number
+      ? "Group " + fire.number
+      : "No group selected"
     : weapons?.selected === "guns"
       ? "Guns"
       : "Missiles";
   const aim = bank?.count && !bank.blocked ? actions.aim : undefined;
   let bankLabel = "Weapons";
-  if (bank) {
+  if (fire?.number === 0) bankLabel = bankName;
+  else if (bank) {
     if (!bank.count) bankLabel = "No " + bankName.toLowerCase();
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
       bankLabel = r.w < 350 ? aim : bankName + count + " · " + aim;
     } else {
-      const supply =
-        bank.shotsLeft !== undefined && bank.shotsLeft >= 0
-          ? bank.shotsLeft + " shots"
-          : bank.count + " " + (bank.count === 1 ? "mount" : "mounts");
+      const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
     }
   }
-  const feedback = defense
-    ? [
-        defense.enabled ? defense.status : undefined,
-        // A defense report describes its last shot, possibly from another bank.
-        !weapons && defense.shotsLeft >= 0 && defense.shotsLeft + " shots",
-        defense.lastDamage > 0 &&
-          defense.lastDamage + (r.w < 350 ? " dmg" : " damage"),
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-  const flightLabel = cruiseActive
-    ? "Cruise " + (state.cruiseSpeed?.toFixed(1) ?? "—") + " m/s · X cancels"
-    : actions.pilotActive
-      ? "Autopilot · P cancels"
-      : feedback ||
-        (bank?.count && !bank.blocked
-          ? tight
-            ? "Aim · LMB / Space fire"
-            : "Cursor aim · LMB / Space fire"
-          : "Flight controls");
-  ui.panel(weaponsRect, true);
-  ui.panel(flightRect, true);
-  const header = (box: Rect, label: string, color: string) =>
-    ui.text(
-      label,
-      box.x + pad + 1,
-      box.y + 6,
-      tight ? 12 : 14,
-      color,
-      box.w - 2 * pad - 2,
-    );
   const aimColor =
     aim === "Out of arc"
       ? palette.red
       : aim === "In arc"
         ? palette.green
-        : aim === "Tracking" || bank?.blocked
+        : aim === "Tracking" || (bank?.count && bank.blocked)
           ? palette.gold
           : palette.blue;
-  header(weaponsRect, bankLabel, aimColor);
-  header(flightRect, flightLabel, palette.blue);
+  ui.panel(r, true);
+  const status = defense?.enabled ? defense.status : "";
+  const statusWidth = status ? Math.min(145, r.w * 0.35) : 0;
+  ui.text(bankLabel, r.x + 10, r.y + 6, 14, aimColor, r.w - statusWidth - 24);
+  if (status) {
+    ui.ctx.save();
+    ui.ctx.textAlign = "right";
+    ui.text(status, r.x + r.w - 10, r.y + 6, 14, palette.blue, statusWidth);
+    ui.ctx.restore();
+  }
   const weapon = (group: ShipWeaponGroup): Slot => {
     const info = weapons?.[group];
     const guns = group === "guns";
@@ -451,60 +670,21 @@ export function drawShipActions(
       note: defense?.enabled ? defense.status : "Return fire",
       action: defense ? actions.defense : undefined,
     },
-    {
-      id: "ship-cruise",
-      key: "X",
-      label: "Cruise",
-      icon: "dash",
-      active: cruiseActive,
-      action: state.cruiseAvailable ? actions.cruise : undefined,
-    },
-    {
-      id: "ship-autopilot",
-      key: "P",
-      label: size >= 60 ? "Autopilot" : "Pilot",
-      icon: "ship",
-      active: actions.pilotActive,
-      note: "Autopilot to waypoint",
-      action: actions.autopilot,
-    },
-    {
-      id: "ship-map",
-      key: "M",
-      label: "Map",
-      icon: "grid",
-      action: actions.map,
-    },
-    {
-      id: "ship-navigation",
-      key: "N",
-      label: size >= 76 ? "Navigation" : "Nav",
-      icon: "heading",
-      active: actions.navigationOpen,
-      action: actions.navigation,
-    },
-    {
-      id: "ship-systems",
-      label: "Systems",
-      icon: "gear",
-      action: actions.systems,
-    },
   ];
-  if (actions.factions)
-    slots.push({
-      id: "ship-factions",
-      key: "F",
-      label: "Factions",
-      icon: "flag",
-      action: actions.factions,
-    });
+  drawSlots(ui, r, slots);
+}
+
+function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
+  const tight = r.w < 380;
+  const pad = tight ? 5 : 8,
+    gap = tight ? 2 : 5;
+  const size = (r.w - 2 * pad - (slots.length - 1) * gap) / slots.length;
   for (const [i, slot] of slots.entries()) {
-    const panel = i < weaponCount ? weaponsRect : flightRect;
     const box = {
-      x: panel.x + pad + (i < weaponCount ? i : i - weaponCount) * (size + gap),
-      y: r.y + 24,
+      x: r.x + pad + i * (size + gap),
+      y: r.y + r.h - 63,
       w: size,
-      h: r.h - 30,
+      h: 57,
     };
     const disabled = !slot.action;
     drawActionWell(ui, box, slot.id, {
@@ -512,18 +692,23 @@ export function drawShipActions(
       occupied: !!slot.active,
       selected: !!slot.active,
     });
-    const centered = size < 49;
+    const centered = size < 48;
     if (slot.key) drawActionKey(ui, box, slot.key, disabled, centered);
     const caption = !centered;
-    const glyph = Math.min(size - 5, centered ? 24 : 28);
+    const glyph = Math.min(size - 5, centered ? 24 : 26);
     const cx = box.x + size / 2;
     const cy = box.y + (centered ? 35 : 21);
-    const tone = disabled ? "#6280a0" : slot.active ? palette.blue : "#9bceef";
+    const tone = disabled ? "#6788a9" : slot.active ? "#c4f9ff" : "#53d9ff";
     drawHudIcon(
       ui,
-      { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
+      {
+        x: cx - glyph / 2 + (centered ? 0 : 4),
+        y: cy - glyph / 2,
+        w: glyph,
+        h: glyph,
+      },
       slot.icon,
-      { color: tone, glow: slot.active },
+      { color: tone, glow: !disabled && (slot.active || ui.hover === slot.id) },
     );
     if (caption) {
       ui.ctx.save();
@@ -532,7 +717,7 @@ export function drawShipActions(
         slot.label,
         cx,
         box.y + 37,
-        size < 65 ? 11 : 12,
+        size < 56 ? 11 : 13,
         disabled ? palette.muted : slot.active ? palette.blue : palette.text,
         size - 4,
       );
