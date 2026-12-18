@@ -260,6 +260,7 @@ export type GameUIState = {
   vistaId: string;
   reducedMotion: boolean;
   destinations: {
+    appearance?: string;
     id: string;
     name: string;
     kind: string;
@@ -271,6 +272,7 @@ export type GameUIActions = FireActions &
   FactionActions & {
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
+    chartHull?(kind: "ship" | "sentinel"): HTMLCanvasElement | undefined;
     chart?(
       characterId: string,
       systemId: string,

@@ -128,7 +128,7 @@ it("tracks the broadcast station and the saved bilateral verdict through Fit, wa
   expect(
     ui.ctx.arc.mock.calls.some(
       ([x, , radius]) =>
-        x > 450 && Math.abs(radius - (400 * 900) / (6000 * 1.18)) < 0.01,
+        x > 450 && Math.abs(radius - (400 * (900 - 132)) / 6000) < 0.01,
     ),
   ).toBe(true);
   for (const war of [{ theirWar: true }, { yourWar: true }])
@@ -138,4 +138,87 @@ it("tracks the broadcast station and the saved bilateral verdict through Fit, wa
   expect(render({ ...state, factions: undefined })).not.toContain(
     "Sentinel  ·  6 km",
   );
+});
+
+it("uses the full canvas, fits offscreen contacts, and resolves context choices against coordinates or the station approach", () => {
+  const ui = {
+    ctx: new Proxy({}, { get: () => vi.fn() }),
+    width: 1000,
+    height: 640,
+    hits: [] as {
+      id: string;
+      rect: typeof r;
+      context: (p: { x: number; y: number }) => void;
+      action: (p: { x: number; y: number }) => void;
+    }[],
+    invalidate: vi.fn(),
+    panel: vi.fn(),
+    text: vi.fn(),
+    button: vi.fn(),
+    captureActionMenu: vi.fn(),
+    releaseActionMenu: vi.fn(),
+  };
+  const waypoint = vi.fn(),
+    sentinelWaypoint = vi.fn();
+  const chart = createTacticalMap(
+    ui as unknown as CanvasUI,
+    { waypoint, sentinelWaypoint } as unknown as GameUIActions,
+  );
+  const state: Partial<GameUIState> = {
+    x: 0,
+    y: 0,
+    shipName: "Bastion",
+    tactical: {
+      scope: "a",
+      characterId: "a",
+      systemId: "sys",
+      canPilot: true,
+      active: false,
+    },
+    destinations: [
+      { id: "planet", name: "Dunes", x: 1e6, y: 0, kind: "planet" },
+    ],
+    reducedMotion: true,
+    status: "ready",
+    connected: true,
+    factions: {
+      rows: [
+        {
+          id: "fed",
+          name: "Federation",
+          yourWar: false,
+          theirWar: false,
+          yours: 0,
+          theirs: 0,
+        },
+      ],
+      sentinel: { factionId: "fed", distanceM: 850, x: 850, y: 0 },
+    },
+  };
+  const draw = () => {
+    ui.hits.length = 0;
+    ui.button.mockClear();
+    ui.text.mockClear();
+    chart.draw(state as GameUIState);
+    return ui.hits[0];
+  };
+  const choose = (label: string) =>
+    ui.button.mock.calls.find(([, text]) => text === label)![3]();
+  chart.show(state as GameUIState);
+  const plot = draw();
+  expect(plot.rect).toEqual({ x: 0, y: 0, w: 1000, h: 640 });
+  expect(ui.panel).not.toHaveBeenCalled();
+  plot.context({ x: 300, y: 250 });
+  expect(waypoint).not.toHaveBeenCalled();
+  draw();
+  choose("Set waypoint");
+  expect(waypoint).toHaveBeenCalledWith({ x: -800, y: 280 });
+  draw().action({ x: 712.5, y: 320 });
+  draw();
+  choose("Set approach waypoint");
+  expect(sentinelWaypoint).toHaveBeenCalledOnce();
+  draw();
+  choose("System");
+  draw();
+  expect(ui.text.mock.calls.some(([s]) => s === "Dunes")).toBe(true);
 });

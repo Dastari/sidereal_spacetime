@@ -5,6 +5,7 @@ import {
   readBindings,
   weaponReadings,
 } from "./fire-control";
+import { chartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -1711,6 +1712,7 @@ export default function App({
     ready,
     pending,
     uiState,
+    prefabShip,
     weapons,
     helmMounts,
     weaponRows,
@@ -1744,6 +1746,7 @@ export default function App({
     ready,
     pending,
     uiState,
+    prefabShip,
     weapons,
     helmMounts,
     weaponRows,
@@ -2317,6 +2320,7 @@ export default function App({
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
                   },
+                  chartHull: (kind) => chartHull(kind, live.current.prefabShip),
                   chart: (characterId, systemId, invalidate) => {
                     const conn = connection.current;
                     return conn?.isActive

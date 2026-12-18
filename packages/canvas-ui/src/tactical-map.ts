@@ -1,3 +1,9 @@
+import {
+  chartPortraits,
+  layoutBodies,
+  drawBodies,
+  type ChartTarget,
+} from "./tactical-map-bodies";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
 import { drawHudIcon } from "./hud-icons";
@@ -132,6 +138,16 @@ export function drawChartGrid(
         }
       }
     }
+  // Sparse chart paper, fixed to the grid so a pan never shimmers.
+  const tile = 310;
+  const dx = (((r.w / 2 - v.x / v.scale) % tile) + tile) % tile;
+  const dy = (((r.h / 2 + v.y / v.scale) % tile) + tile) % tile;
+  for (let i = 1; i <= 23; i++) {
+    c.fillStyle = i % 5 ? "#7dabc344" : "#9dd4ff84";
+    for (let x = (dx + i * 107.13) % tile; x < r.w; x += tile)
+      for (let y = (dy + i * i * 42.73) % tile; y < r.h; y += tile)
+        c.fillRect(r.x + Math.round(x), r.y + Math.round(y), 1, 1);
+  }
   const tl = chartPoint(v, r, r);
   for (const horizontal of [false, true]) {
     const start = (horizontal ? -tl.y : tl.x) / step;
@@ -139,16 +155,21 @@ export function drawChartGrid(
     for (let i = 0; i <= Math.ceil(((span * v.scale) / step) * 4); i++) {
       const k = Math.ceil(start * 4) + i;
       const p = Math.round(((k / 4 - start) * step) / v.scale);
-      c.fillStyle = k === 0 ? "#2f647c" : k % 4 === 0 ? "#18354c" : "#11243a";
+      c.fillStyle = k === 0 ? "#19394e" : k % 4 === 0 ? "#132c41" : "#0a1a2e";
       if (horizontal) c.fillRect(r.x, r.y + p, r.w, 1);
       else c.fillRect(r.x + p, r.y, 1, r.h);
-      if (k % 4 === 0 && p > 65 && p < span - 52)
+      if (
+        k % 4 === 0 &&
+        p > (horizontal ? 100 : 210) &&
+        p < span - 120 &&
+        v.scale <= 100
+      )
         ui.text(
           units((((horizontal ? -1 : 1) * k) / 4) * step),
           r.x + (horizontal ? 8 : p + 6),
           r.y + (horizontal ? p + 4 : 7),
           11,
-          "#7495ab",
+          "#587289",
           78,
         );
     }
@@ -163,6 +184,7 @@ export function drawStationBeacon(
   station: Point & { distanceM: number },
   faction: FactionRow,
   occupied: Point[] = [],
+  hull?: HTMLCanvasElement,
 ) {
   const p = projectChart(v, r, station);
   if (!Number.isFinite(p.x + p.y)) return;
@@ -219,7 +241,12 @@ export function drawStationBeacon(
   c.moveTo(p.x, p.y);
   c.lineTo(clamp(p.x, x + 12, x + w - 12), y < p.y ? y + h : y);
   c.stroke();
-  if (!close) {
+  if (!close && hull) {
+    c.drawImage(hull, p.x - 15, p.y - 15, 30, 30);
+    c.beginPath();
+    c.arc(p.x, p.y, 18, 0, Math.PI * 2);
+    c.stroke();
+  } else if (!close) {
     c.beginPath();
     c.arc(p.x, p.y, 12, 0, Math.PI * 2);
     c.fillStyle = ink;
@@ -230,7 +257,9 @@ export function drawStationBeacon(
     });
   }
   c.restore();
-  ui.panel({ x, y, w, h });
+  c.save();
+  c.shadowColor = ink;
+  c.shadowBlur = 4;
   drawHudIcon(ui, { x: x + 8, y: y + 5, w: 17, h: 17 }, "flag", {
     color: tone,
   });
@@ -243,6 +272,7 @@ export function drawStationBeacon(
     w - 36,
   );
   ui.text(faction.name + "  ·  " + status, x + 10, y + 26, 13, tone, w - 18);
+  c.restore();
   return { x, y, w, h };
 }
 
@@ -253,11 +283,19 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   let view: ChartCamera = { x: 0, y: 0, scale: 4 };
   const area = () => ({
     x: 0,
-    y: 54,
+    y: 0,
     w: ui.width,
-    h: Math.max(1, ui.height - 112),
+    h: ui.height,
   });
+  const portrait = chartPortraits(ui);
+  let menu: { anchor: Point; point: Point; id?: string } | undefined;
+  function dismiss() {
+    if (!menu) return;
+    menu = undefined;
+    ui.releaseActionMenu();
+  }
   function close() {
+    dismiss();
     if (!scope) return;
     scope = "";
     survey?.dispose();
@@ -342,25 +380,56 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.lineWidth = 1;
       for (let i = 1; i <= 4; i++)
         circle(pixel, (i * step) / view.scale, "#51bacd42");
-      for (const d of state.destinations) {
-        const p = project(d);
-        if (
-          p.x < 0 ||
-          p.y < r.y ||
-          p.x > w ||
-          p.y > h - 58 ||
-          !Number.isFinite(p.x + p.y)
-        )
-          continue;
-        circle(p, 6, "#a3c4ea");
-        c.fillStyle = "#a3c4ea";
-        c.fillRect(p.x - 2, p.y - 2, 4, 4);
-        ui.text(d.name, p.x + 12, p.y - 9, 13, palette.text, 145);
-      }
+      const marks = layoutBodies(state.destinations, project, w, h);
+      // Separate the helm glyph from a planet directly below it, keeping
+      // navigation, bearing and the line endpoint at the real world position.
+      const docked = marks.some(
+        (m) =>
+          Math.hypot(m.pixel.x - pixel.x, m.pixel.y - pixel.y) < m.radius + 25,
+      );
+      const helm = docked
+        ? {
+            x: pixel.x + (pixel.x < w - 195 ? 44 : -44),
+            y: pixel.y + (pixel.y < h - 100 ? 49 : -49),
+          }
+        : pixel;
       const station = state.factions?.sentinel;
       const faction =
         station &&
         state.factions?.rows.find((row) => row.id === station.factionId);
+      const targets: ChartTarget[] = marks.map((m) => ({
+        ...m,
+        id: "body:" + m.id,
+      }));
+      if (station && faction)
+        targets.push({
+          id: "station",
+          name: "Sentinel",
+          point: station,
+          pixel: project(station),
+          radius: 19,
+        });
+      targets.push({
+        id: "ship",
+        name: state.shipName,
+        point: ship,
+        pixel: helm,
+        radius: 23,
+      });
+      if (goal)
+        targets.push({
+          id: "goal",
+          name: "Waypoint",
+          point: goal,
+          pixel: project(goal),
+          radius: 14,
+        });
+      drawBodies(
+        ui,
+        marks,
+        portrait,
+        targets.slice(marks.length).map((m) => m.pixel),
+      );
       if (goal) {
         const p = project(goal);
         c.beginPath();
@@ -380,7 +449,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               cam,
               station,
               faction,
-              goal ? [pixel, project(goal)] : [pixel],
+              goal ? [pixel, helm, project(goal)] : [pixel, helm],
+              actions.chartHull?.("sentinel"),
             )
           : undefined;
       const marker = station && beacon && project(station);
@@ -413,36 +483,83 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           palette.text,
         );
       }
+      if (docked) {
+        c.beginPath();
+        c.moveTo(pixel.x, pixel.y);
+        c.lineTo(helm.x, helm.y);
+        c.strokeStyle = sea;
+        c.lineWidth = 1;
+        c.stroke();
+        c.fillStyle = sea;
+        c.fillRect(pixel.x - 2, pixel.y - 2, 4, 4);
+      }
       c.save();
-      c.translate(pixel.x, pixel.y);
+      c.translate(helm.x, helm.y);
+      c.fillStyle = ink;
+      c.beginPath();
+      c.arc(0, 0, 19, 0, 2 * Math.PI);
+      c.fill();
       c.rotate((-(state.heading ?? 0) * Math.PI) / 180);
       circle({ x: 0, y: 0 }, 19, sea);
+      const hull = actions.chartHull?.("ship");
+      if (hull) c.drawImage(hull, -15, -15, 30, 30);
       c.beginPath();
-      c.moveTo(0, -14);
-      c.lineTo(9, 10);
-      c.lineTo(0, 6);
-      c.lineTo(-9, 10);
+      if (hull) {
+        c.moveTo(0, -26);
+        c.lineTo(5, -20);
+        c.lineTo(-5, -20);
+      } else {
+        c.moveTo(0, -14);
+        c.lineTo(9, 10);
+        c.lineTo(0, 6);
+        c.lineTo(-9, 10);
+      }
       c.closePath();
       c.fillStyle = sea;
       c.fill();
       c.restore();
       const toRight = (q: Point) =>
-        q.x > pixel.x && q.x - pixel.x < 180 && Math.abs(q.y - pixel.y) < 30;
+        q.x > helm.x && q.x - helm.x < 180 && Math.abs(q.y - helm.y) < 30;
       const left =
-        pixel.x > 170 &&
-        (pixel.x > w - 170 ||
-          (marker && toRight(marker)) ||
+        helm.x > 170 &&
+        (helm.x > w - 170 ||
+          (!docked && marker && toRight(marker)) ||
           (goal && toRight(project(goal))));
       c.textAlign = left ? "right" : "left";
       ui.text(
         state.shipName,
-        pixel.x + (left ? -25 : 25),
-        pixel.y - 10,
+        helm.x + (left ? -25 : 25),
+        helm.y - 10,
         15,
         sea,
         142,
       );
       c.restore();
+      const select = (anchor: Point, anywhere: boolean) => {
+        const onBeacon =
+          beacon &&
+          anchor.x >= beacon.x &&
+          anchor.y >= beacon.y &&
+          anchor.x <= beacon.x + beacon.w &&
+          anchor.y <= beacon.y + beacon.h;
+        const hit = onBeacon
+          ? targets.find((t) => t.id === "station")
+          : targets
+              .filter(
+                (t) =>
+                  Math.hypot(t.pixel.x - anchor.x, t.pixel.y - anchor.y) <=
+                  t.radius + 5,
+              )
+              .sort(
+                (a, b) =>
+                  Math.hypot(a.pixel.x - anchor.x, a.pixel.y - anchor.y) -
+                  Math.hypot(b.pixel.x - anchor.x, b.pixel.y - anchor.y),
+              )[0];
+        if (!hit && !anywhere) return;
+        started = 0;
+        menu = { anchor, point: chartPoint(cam, r, anchor), id: hit?.id };
+        ui.invalidate();
+      };
       ui.hits.push({
         id: "chart-plot",
         label: "Tactical map",
@@ -453,126 +570,162 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           view.y += dy * view.scale;
           ui.invalidate();
         },
+        drop() {
+          /* A pan must never also activate the marker under the pointer. */
+        },
+        action(event) {
+          if (event) select(event, false);
+        },
         context(event) {
-          started = 0;
-          actions.waypoint?.(chartPoint(cam, r, event));
-          ui.invalidate();
+          select(event, true);
         },
       });
-      ui.panel({ x: 0, y: 0, w, h: 54 }, true);
-      ui.panel({ x: 0, y: h - 58, w, h: 58 }, true);
-      const wide = w >= 760;
-      ui.text("TACTICAL MAP", 15, 8, 17, sea, Math.min(185, w - 108));
-      ui.text(
-        !survey?.ready
-          ? "Survey pending"
-          : view.scale > 100
-            ? "Regional survey"
-            : "Explored space",
-        16,
-        30,
-        12,
-        palette.muted,
-        w - 112,
-      );
-      if (wide)
-        ui.text(
-          goal ? routeLabel(nav, ship) : "Right-click to set waypoint",
-          205,
-          17,
-          16,
-          goal ? amber : palette.muted,
-          w - 421,
+      const focus = (point: Point, scale = 4) => {
+        started = 0;
+        view = { x: point.x, y: point.y, scale: clamp(scale, 0.08, 4e6) };
+        ui.invalidate();
+      };
+      const fit = () => {
+        let left = ship.x,
+          right = ship.x,
+          bottom = ship.y,
+          top = ship.y;
+        for (const { x, y } of [
+          ...state.destinations,
+          ...targets.slice(marks.length).map((t) => t.point),
+        ]) {
+          if (!Number.isFinite(x + y)) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.max(top, y);
+          bottom = Math.min(bottom, y);
+        }
+        focus(
+          { x: (left + right) / 2, y: (top + bottom) / 2 },
+          Math.max(
+            4,
+            (right - left) / Math.max(1, w - 132),
+            (top - bottom) / Math.max(1, h - 160),
+          ),
         );
-      const btn = (
+      };
+      const button = (
         id: string,
         label: string,
         x: number,
         y: number,
         width: number,
-        fn: () => void,
-        disabled = false,
+        run: () => void,
+        description: string = label,
       ) =>
-        ui.button("chart-" + id, label, { x, y, w: width, h: 34 }, fn, {
-          disabled,
+        ui.button("chart-" + id, label, { x, y, w: width, h: 36 }, run, {
+          variant: "ghost",
+          description,
         });
-      btn("exit", "M   Close", w - 102, 10, 92, close);
-      if (goal && w >= 466)
-        btn("clear", "Clear", w - 190, 10, 80, () => actions.waypoint?.());
-      btn("out", "−", 12, h - 46, 36, () => zoom(2));
-      btn("in", "+", 52, h - 46, 36, () => zoom(0.5));
-      if (w >= 425)
-        btn("center", "Ship", 96, h - 46, 68, () => {
-          started = 0;
-          view = { ...ship, scale: 4 };
-          ui.invalidate();
-        });
-      if (w >= 515)
-        btn("fit", "Fit", 170, h - 46, 60, () => {
-          started = 0;
-          let left = ship.x,
-            right = ship.x,
-            bottom = ship.y,
-            top = ship.y;
-          for (const d of [
-            ...state.destinations,
-            ...(goal ? [goal] : []),
-            ...(station && faction ? [station] : []),
-          ])
-            if (Number.isFinite(d.x + d.y)) {
-              left = Math.min(left, d.x);
-              right = Math.max(right, d.x);
-              top = Math.max(top, d.y);
-              bottom = Math.min(bottom, d.y);
-            }
-          view = {
-            x: (left + right) / 2,
-            y: (top + bottom) / 2,
-            scale: clamp(
-              1.18 * Math.max((right - left) / w, (top - bottom) / r.h),
-              4,
-              4e6,
-            ),
-          };
-          ui.invalidate();
-        });
-      if (w > 605) {
-        const cursor = chartPoint(cam, r, ui.pointerPosition());
-        ui.text(
-          "Grid " +
-            units(step) +
-            "    ·    X " +
-            units(cursor.x) +
-            "    Y " +
-            units(cursor.y),
-          251,
-          h - 49,
-          14,
-          sea,
-          w - 441,
-        );
-        ui.text(
-          "Drag to pan    /    Scroll to zoom    /    Right-click to mark",
-          251,
-          h - 28,
-          13,
-          palette.muted,
-          w - 441,
+      button("exit", "×", w - 52, 14, 38, close, "Close map (M)");
+      button("center", "My ship", 14, 14, 84, () => focus(ship));
+      button("fit", "System", 104, 14, 82, fit, "Fit known system");
+      button("in", "+", w - 52, h - 92, 38, () => zoom(0.5), "Zoom in");
+      button("out", "−", w - 52, h - 50, 38, () => zoom(2), "Zoom out");
+      const bar = step / view.scale;
+      c.fillStyle = palette.muted;
+      c.fillRect(17, h - 19, bar, 1);
+      c.fillRect(17, h - 24, 1, 6);
+      c.fillRect(17 + bar, h - 24, 1, 6);
+      ui.text(units(step), 17, h - 41, 13, palette.text);
+      if (!survey?.ready && w > 510)
+        ui.text("Survey pending", bar + 32, h - 36, 12, palette.muted);
+      if (goal) {
+        const x = w / 2 - 91,
+          y = w < 660 ? 60 : h - 55;
+        if (nav.canPilot)
+          button(
+            "pilot",
+            nav.active ? "P  Cancel pilot" : "P  Autopilot",
+            x,
+            y,
+            132,
+            togglePilot,
+          );
+        button(
+          "clear",
+          "×",
+          nav.canPilot ? x + 138 : w / 2 - 20,
+          y,
+          38,
+          () => actions.waypoint?.(),
+          "Clear waypoint",
         );
       }
-      btn(
-        "pilot",
-        nav.active
-          ? "P   Cancel"
-          : nav.canPilot
-            ? "P   Autopilot"
-            : "Helm required",
-        w - 166,
-        h - 46,
-        154,
-        togglePilot,
-        !goal || !nav.canPilot,
-      );
+      if (menu) {
+        const { anchor, id } = menu;
+        const target = targets.find((t) => t.id === id);
+        if (id && !target) {
+          dismiss();
+          return true;
+        }
+        const point = target?.point ?? menu.point;
+        const entries: { label: string; run: () => void }[] = [];
+        if (id === "station" && actions.sentinelWaypoint)
+          entries.push({
+            label: "Set approach waypoint",
+            run: actions.sentinelWaypoint,
+          });
+        else if (id === "goal") {
+          if (nav.canPilot)
+            entries.push({
+              label: nav.active ? "Cancel autopilot" : "Autopilot",
+              run: togglePilot,
+            });
+          entries.push({
+            label: "Clear waypoint",
+            run: () => actions.waypoint?.(),
+          });
+        } else if (id !== "ship")
+          entries.push({
+            label: "Set waypoint",
+            run: () => actions.waypoint?.({ x: point.x, y: point.y }),
+          });
+        entries.push({
+          label: target?.nearby ? "Show nearby bodies" : "Zoom here",
+          run: () => focus(point, view.scale / 5),
+        });
+        entries.push({
+          label: "Center here",
+          run: () => focus(point, view.scale),
+        });
+        const width = Math.min(222, w - 12),
+          height = 62 + entries.length * 38;
+        const x = clamp(anchor.x + 8, 6, w - width - 6),
+          y = clamp(anchor.y + 8, 6, h - height - 6);
+        const rect = { x, y, w: width, h: height };
+        ui.panel(rect, true);
+        const title = target?.name ?? units(point.x) + "  /  " + units(point.y);
+        ui.text(title, x + 12, y + 9, 16, palette.text, width - 24);
+        ui.text(
+          range(ship, point) + "   ·   " + bearing(ship, point),
+          x + 12,
+          y + 30,
+          13,
+          palette.muted,
+          width - 24,
+        );
+        const start = ui.hits.length;
+        entries.forEach(({ label, run }, i) =>
+          button(
+            "action-" + i,
+            label,
+            x + 8,
+            y + 52 + i * 38,
+            width - 16,
+            () => {
+              dismiss();
+              run();
+            },
+          ),
+        );
+        ui.captureActionMenu(rect, start, dismiss);
+      }
       return true;
     },
   };
