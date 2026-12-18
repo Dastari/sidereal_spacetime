@@ -1,3 +1,5 @@
+import { gameAudio } from "./game-audio";
+import { firearm } from "./game-audio-events";
 import {
   createTrainingStation,
   canCarryFlashlight,
@@ -24,6 +26,13 @@ const kit = Array.from(practiceItems, ([id, item]) => ({
 }));
 const lanes = Object.keys(LANES) as Lane[];
 export function startPractice(parent: HTMLElement) {
+  gameAudio.update({
+    scene: "training",
+    speed: 0,
+    thrust: 0,
+    cruise: false,
+    powered: true,
+  });
   document.title = "Training station · Sidereal";
   const canvas = document.createElement("canvas");
   canvas.style.cssText =
@@ -58,9 +67,12 @@ export function startPractice(parent: HTMLElement) {
     ui.invalidate();
   }
   function equip(id: string) {
+    gameAudio.play("equip");
+    reading = undefined;
     change({ selected: id, combat: true });
   }
   function choose(action: TrainingAction, value = "") {
+    gameAudio.play("click");
     switch (action) {
       case "lane": {
         const lane = lanes.find((l) => l === value);
@@ -157,11 +169,23 @@ export function startPractice(parent: HTMLElement) {
   );
   try {
     stage = createTrainingStation(canvas, appearance, {
+      footstep: () => gameAudio.play("step", 0.64),
       report: (text) => {
         message = text;
         ui.invalidate();
       },
       reportRange: (next) => {
+        const old = reading;
+        if (next.supply && old?.supply) {
+          if (next.supply.loaded < old.supply.loaded)
+            gameAudio.play(firearm(settings.selected));
+          if (next.supply.reloading && !old.supply.reloading)
+            gameAudio.play("reload");
+          if (next.supply.reserve > old.supply.reserve)
+            gameAudio.play("pickup");
+          if (next.hp.some((hp, i) => hp < old.hp[i]))
+            gameAudio.play("impact", 0.55);
+        }
         reading = next;
         ui.invalidate();
       },
@@ -235,6 +259,7 @@ export function startPractice(parent: HTMLElement) {
   );
   return {
     dispose() {
+      gameAudio.update();
       events.abort();
       ui.diagnostics.dispose();
       ui.dispose();

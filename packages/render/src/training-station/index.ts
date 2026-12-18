@@ -52,6 +52,7 @@ export function createTrainingStation(
     variant?: "studio" | "station";
     report: (message: string) => void;
     reportRange: (reading: Reading) => void;
+    footstep?: () => void;
     readout?: (text: string) => void;
   },
 ) {
@@ -101,6 +102,7 @@ export function createTrainingStation(
   sky.intensity = 0.6;
   sky.groundColor = new Color3(0.32, 0.35, 0.44);
   const shadow = course(scene, variant);
+  let stride = 0;
   const range = createRange(scene, appearance, reportRange);
   let firing = false,
     click = false;
@@ -154,6 +156,12 @@ export function createTrainingStation(
       dt,
       obstacles,
     );
+    stride += Math.hypot(next.x - position.x, next.y - position.y);
+    const stepLength = sprinting ? 0.91 : 0.67;
+    if (stride >= stepLength) {
+      stride %= stepLength;
+      options.footstep?.();
+    }
     position = next;
     const { x, y, height, speed } = next;
     travelYaw = next.travelYaw ?? travelYaw;

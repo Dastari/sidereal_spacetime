@@ -1,3 +1,5 @@
+import { gameAudio } from "./game-audio";
+import { createWorldSound } from "./game-audio-events";
 import {
   controls,
   assignment as assignedGroup,
@@ -244,6 +246,8 @@ export default function App({
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
+  const [worldSound] = useState(() => createWorldSound());
+  useEffect(() => () => gameAudio.update(), []);
   const [cruise] = useState(createCruiseControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
@@ -1504,6 +1508,7 @@ export default function App({
     ],
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
+    audio: gameAudio.mix(),
     graphics: view.current?.getGraphicsSettings(),
     antialiasing: view.current?.getAntialiasing(),
     localLightLimit: view.current?.getLocalLightBudget().limit,
@@ -2504,6 +2509,11 @@ export default function App({
                     view.current?.setRenderQuality(patch),
                   focusDestination: (id) => view.current?.focusBody(id),
                   crew: saveAppearance,
+                  sound: gameAudio.play,
+                  audio: (patch) => {
+                    gameAudio.set(patch);
+                    refresh((v) => v + 1);
+                  },
                   graphics: (patch) => {
                     view.current?.setGraphicsSettings(patch);
                     refresh((v) => v + 1);
@@ -3120,6 +3130,15 @@ export default function App({
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
+    worldSound(sceneState.current, {
+      cruise: cruise.active || autopilot.stage === "Cruising",
+      locked: lock?.ready,
+      contacts: sharedEntry.state.contactCount,
+      health: ownVitals?.health,
+      error,
+      mass: uiState.inventory?.carriedMassKg,
+      powered: shipPower?.corePowered,
+    });
     gui.current?.update(uiState);
   }, [
     revision,

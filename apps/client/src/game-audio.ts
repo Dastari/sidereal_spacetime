@@ -1,0 +1,131 @@
+import {
+  createSoundscape,
+  type SoundCue,
+  type SoundState,
+} from "@sidereal/render/game-sound";
+
+const key = "sidereal.audio.v1";
+const defaults = {
+  master: 0.75,
+  music: 0.85,
+  ambience: 0.6,
+  effects: 0.95,
+  ui: 0.8,
+  muted: false,
+};
+type Mix = typeof defaults;
+const channels = ["music", "ambience", "effects", "ui"] as const;
+export function normalizeMix(value: unknown, base = defaults) {
+  const mix = { ...base };
+  if (!value || typeof value !== "object") return mix;
+  const patch = value as Partial<Mix>;
+  if (typeof patch.muted === "boolean") mix.muted = patch.muted;
+  for (const id of ["master", ...channels] as const) {
+    const n = patch[id];
+    if (typeof n === "number" && Number.isFinite(n))
+      mix[id] = Math.max(0, Math.min(1, n));
+  }
+  return mix;
+}
+const menu: SoundState = {
+  scene: "menu",
+  powered: false,
+  thrust: 0,
+  speed: 0,
+  cruise: false,
+};
+export function createGameAudio() {
+  let mix = defaults,
+    state = menu;
+  let graph: ReturnType<typeof connect> | undefined;
+  function connect(ctx: AudioContext) {
+    const master = ctx.createGain(),
+      limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.ratio.value = 10;
+    limiter.knee.value = 5;
+    master.connect(limiter).connect(ctx.destination);
+    const bus = () => {
+      const gain = ctx.createGain();
+      gain.connect(master);
+      return gain;
+    };
+    const buses = { music: bus(), ambience: bus(), effects: bus(), ui: bus() };
+    const sound = createSoundscape(ctx, buses);
+    function apply() {
+      const t = ctx.currentTime;
+      master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);
+      for (const id of channels)
+        buses[id].gain.setTargetAtTime(mix[id], t, 0.018);
+    }
+    master.gain.value = 0;
+    apply();
+    sound.update(state);
+    return { ctx, sound, apply };
+  }
+  function wake() {
+    if (document.hidden || mix.muted || typeof AudioContext === "undefined")
+      return;
+    if (!graph) {
+      let ctx: AudioContext | undefined;
+      try {
+        ctx = new AudioContext();
+        graph = connect(ctx);
+      } catch {
+        void ctx?.close().catch(() => {});
+        return;
+      }
+    }
+    if (graph.ctx.state !== "running") void graph.ctx.resume().catch(() => {});
+  }
+  function visibility() {
+    if (!graph) return;
+    if (document.hidden) void graph.ctx.suspend().catch(() => {});
+    else wake();
+  }
+  function play(cue: SoundCue, level?: number, pan?: number) {
+    if (
+      graph &&
+      !mix.muted &&
+      !document.hidden &&
+      graph.ctx.state === "running"
+    )
+      graph.sound.play(cue, level, pan);
+  }
+  return {
+    install() {
+      try {
+        mix = normalizeMix(JSON.parse(localStorage.getItem(key) ?? "null"));
+      } catch {}
+      const events = new AbortController(),
+        options = { capture: true, signal: events.signal };
+      window.addEventListener("pointerdown", wake, options);
+      window.addEventListener("keydown", wake, options);
+      window.addEventListener("pointerup", wake, options);
+      document.addEventListener("visibilitychange", visibility, options);
+      return () => {
+        events.abort();
+        graph?.sound.dispose();
+        void graph?.ctx.close().catch(() => {});
+        graph = undefined;
+        state = menu;
+      };
+    },
+    mix: () => mix,
+    set(patch: Partial<Mix>) {
+      mix = normalizeMix(patch, mix);
+      try {
+        localStorage.setItem(key, JSON.stringify(mix));
+      } catch {}
+      if (!graph && !mix.muted) wake();
+      graph?.apply();
+      if (patch.muted === false) play("confirm");
+    },
+    play,
+    update(next: SoundState = menu) {
+      state = next;
+      graph?.sound.update(next);
+    },
+  };
+}
+export const gameAudio = createGameAudio();

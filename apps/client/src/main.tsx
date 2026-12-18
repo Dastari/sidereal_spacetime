@@ -1,3 +1,4 @@
+import { gameAudio } from "./game-audio";
 import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
@@ -8,6 +9,7 @@ import { createTrainingRetry } from "@sidereal/canvas-ui/training";
 import { startCanvasClient } from "./canvas-entry";
 document.body.style.margin = "0";
 installCursorTheme();
+const removeAudio = gameAudio.install();
 const root = document.getElementById("root")!;
 let client: { dispose(): void } | undefined;
 let disposed = false;
@@ -39,4 +41,5 @@ if (import.meta.hot)
   import.meta.hot.dispose(() => {
     disposed = true;
     client?.dispose();
+    removeAudio();
   });

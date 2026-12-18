@@ -1,3 +1,4 @@
+import { drawAudioMenu, type AudioMix } from "./audio-menu";
 import {
   createFactionWindow,
   type Factions,
@@ -187,6 +188,7 @@ export const MENU_TABS = [
   "Controls",
   "Display",
   "Graphics",
+  "Audio",
   "Vessel",
   "Crew",
   "Account",
@@ -204,6 +206,7 @@ export type GameUIState = {
   vesselServices?: readonly MenuService[];
   sharedEntry?: SharedEntryState;
   characterAppearance?: CrewAppearance;
+  audio?: AudioMix;
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
@@ -283,6 +286,8 @@ export type GameUIActions = FireActions &
     sharedEntry?: SharedEntryActions;
     groundItems?: () => readonly GroundItemLabel[];
     hatchGuidance?: () => readonly HatchCue[];
+    audio?: (patch: Partial<AudioMix>) => void;
+    sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
     graphicsReset?: () => void;
     antialiasing?: (patch: Partial<AntialiasingSettings>) => void;
@@ -563,6 +568,7 @@ export function createGameUI(
       state.status === "ready"
     ) {
       if (code === "KeyM") {
+        actions.sound?.("scan");
         tactical.show(state);
         return true;
       }
@@ -629,6 +635,7 @@ export function createGameUI(
     }
     if (code === "KeyN" && state.hasActor && state.connected && !menu) {
       navVisible = !navVisible;
+      actions.sound?.(navVisible ? "scan" : "close");
       ui.invalidate();
       return true;
     }
@@ -636,6 +643,7 @@ export function createGameUI(
       return false;
     if ((code === "KeyI" || code === "KeyC") && !menu) {
       inventory.toggle(code === "KeyI" ? "inventory" : "character");
+      actions.sound?.(inventory.isOpen() ? "open" : "close");
       return true;
     }
     if (!menu && inventory.isOpen() && code === "KeyR")
@@ -709,10 +717,12 @@ export function createGameUI(
     else if (inventory?.isOpen()) inventory.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
     else menu = !menu;
+    actions.sound?.(menu ? "open" : "close");
     change();
   };
   const setMenu = () => {
     menu = !menu;
+    actions.sound?.(menu ? "open" : "close");
     ui.focus = "";
     change();
   };
@@ -1419,6 +1429,7 @@ export function createGameUI(
             h: Math.min(38, tabStride - 4),
           },
           () => {
+            actions.sound?.("click");
             tab = value;
             scrollY = 0;
             ui.focus = "";
@@ -1428,7 +1439,7 @@ export function createGameUI(
         ),
       );
       const left = horizontalTabs ? 14 : tabWidth + 28;
-      const top = horizontalTabs ? 137 : 70;
+      const top = horizontalTabs ? 174 : 70;
       const viewport = {
         x: r.x + left,
         y: r.y + top,
@@ -1491,6 +1502,8 @@ export function createGameUI(
               }
             : undefined,
         );
+      } else if (tab === "Audio") {
+        drawAudioMenu(ui, inner, state.audio, actions.audio);
       } else if (tab === "Display") {
         ui.slider(
           "opacity",
@@ -1899,6 +1912,7 @@ export function createGameUI(
           navigationOpen: navVisible,
           navigation: () => {
             navVisible = !navVisible;
+            actions.sound?.(navVisible ? "scan" : "close");
             ui.invalidate();
           },
         });
