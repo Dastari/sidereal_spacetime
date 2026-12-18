@@ -22,6 +22,7 @@ import {
   activateShipMount,
   ownShipWeapons,
   ownScannerContacts,
+  ownScannerPlot,
   setShipFireMode,
   visibleShipBarrels,
   readShipArmament,
@@ -58,7 +59,8 @@ vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
 }));
-vi.mock("./shared-world-views", () => ({
+vi.mock("./shared-world-views", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./shared-world-views")>()),
   spaceObserver: (ctx: any) => ctx.observer,
   visibleBodyMotion: (ctx: any) => ctx.db.bodies ?? [],
   visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
@@ -1593,4 +1595,155 @@ test("the chart filters admitted ships by powered scanner arc and current return
   expect(view()).toHaveLength(1);
   power.supplyJson = "{}";
   expect(view()).toEqual([]);
+});
+
+function scannerFixture(id = "fed.l.bastion") {
+  const f = fixture(prefabById(id)!);
+  const { ctx } = f;
+  const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  ctx.contacts = [local];
+  ctx.db.contacts = [local];
+  ctx.db.defensePlatform = rows("shipId");
+  ctx.db.factionStance = rows("key");
+  ctx.db.systemBody = rows("id");
+  ctx.db.bodyWorldMotion = rows("bodyId");
+  ctx.db.stationInstance = rows("stationId");
+  ctx.db.constructionFlightCompiled = rows("shipId");
+  const plot = () => ownScannerPlot(ctx)[0];
+  return { ...f, local, plot };
+}
+
+test("the Bastion plots signals outside discovery without extending visual motion, across only its fitted sector", () => {
+  const { ctx, power, local, plot } = scannerFixture();
+  expect(plot().arcs).toEqual([
+    { x: -8, y: 1, rangeM: 6000, arcDeg: 120, boresightRad: 0 },
+  ]);
+  const other = { ...local, x: -8, y: 6000, shipId: "hot" };
+  ctx.db.contacts.push(
+    other,
+    { ...other, shipId: "beyond", y: 6002 },
+    { ...other, shipId: "rear", y: -850 },
+    { ...other, shipId: "local", y: 85 },
+    { ...other, shipId: "foreign", systemId: "away", y: 800 },
+  );
+  ctx.db.shipWeaponCycle.insert({
+    key: "hot/turret",
+    shipId: "hot",
+    mountId: "turret",
+    component: "autocannon.sm",
+    updatedMicros: power.solvedMicros,
+    heatJ: 4000000,
+  });
+  expect(plot().echoes).toEqual([
+    {
+      contactId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      x: 0,
+      y: 6000,
+      channel: "Thermal",
+      station: false,
+      hostile: false,
+      atWar: false,
+      platform: false,
+      faction: "Independent",
+    },
+  ]);
+  expect(ownScannerContacts(ctx)).toEqual([]);
+  const key = plot().echoes[0].contactId;
+  expect(plot().echoes[0].contactId).toBe(key);
+  local.heading = Math.PI;
+  expect(plot().echoes).toHaveLength(1);
+  expect(plot().echoes[0].contactId).not.toBe(key);
+  ctx.db.shipDisruption.insert({
+    key: shipId + "|dish",
+    untilMicros: power.solvedMicros + 100000n,
+  });
+  expect(plot()).toBeUndefined();
+  expect(scannerFixture("fed.s.wren").plot().arcs[0].rangeM).toBe(3000);
+});
+test("offline, EVA and unowned sensors return no plot, gravity is passive and active stations share the signature test", () => {
+  const { ctx, power, local, plot } = scannerFixture();
+  ctx.db.stationInstance.insert({
+    stationId: "dock",
+    constructionInstanceId: "platform",
+    systemId: "home",
+    x: 0,
+    y: 1800,
+    lifecycle: "active",
+    factionId: "federation",
+  });
+  for (const [id, kind, x] of [
+    ["sun", "star", 1e8],
+    ["rock", "planet", 1e8],
+    ["planet", "planet", 1e6],
+    ["foreign", "star", 500],
+  ] as const) {
+    ctx.db.systemBody.insert({
+      id,
+      kind,
+      systemId: "home",
+      radius: 20,
+      massKg: 0,
+    });
+    ctx.db.bodyWorldMotion.insert({
+      bodyId: id,
+      x,
+      y: 0,
+      systemId: id === "foreign" ? "away" : "home",
+    });
+  }
+  expect(plot().gravity.map((b) => b.bodyId)).toEqual(["sun", "planet"]);
+  expect(plot().echoes[0]).toMatchObject({
+    station: true,
+    faction: "Federation",
+  });
+  local.heading = Math.PI;
+  expect(plot().echoes).toEqual([]);
+  expect(plot().gravity).toHaveLength(2);
+  power.corePowered = false;
+  expect(plot()).toBeUndefined();
+  power.corePowered = true;
+  ctx.sender = "stranger";
+  expect(plot()).toBeUndefined();
+  ctx.sender = "owner";
+  ctx.db.evaBody.characterId.find = () => ({});
+  expect(plot()).toBeUndefined();
+});
+
+test("a Wren running its drives lights up beyond the parked signature and goes dark again when it coasts", () => {
+  const { ctx, power, plot, local } = scannerFixture();
+  const id = "drive-test";
+  const target = { ...local, shipId: id, x: -8, y: 5700 };
+  ctx.db.contacts.push(target);
+  const running = {
+    ...power,
+    instanceRevision: 1n,
+    supplyJson: JSON.stringify(runtime.supply),
+    generationW: 200000,
+    demandW: 200000,
+  };
+  ctx.db.shipPowerState.shipId.find = (key: string) =>
+    key === id ? running : power;
+  ctx.db.shipSystemsState.shipId.find = ctx.db.shipPowerState.shipId.find;
+  const drives = document.mounts.map((m) => ({
+    id: m.id,
+    placedObjectId: id + ":mount-" + m.id,
+  }));
+  ctx.db.constructionFlightCompiled.insert({
+    shipId: id,
+    status: "ready",
+    actuatorsJson: JSON.stringify(drives),
+  });
+  let throttle = 0;
+  ctx.db.actuatorOutput = { id: { find: () => ({ throttle }) } };
+  expect(plot().echoes).toEqual([]);
+  throttle = 1;
+  expect(plot().echoes[0]).toMatchObject({ channel: "EM", y: 5700 });
+  throttle = 0;
+  expect(plot().echoes).toEqual([]);
+  target.y = 4500;
+  expect(plot().echoes[0]).toMatchObject({ channel: "Thermal" });
+  running.corePowered = false;
+  expect(plot().echoes).toEqual([]);
+  target.y = 1400;
+  expect(plot().echoes[0]).toMatchObject({ channel: "Mass" });
 });

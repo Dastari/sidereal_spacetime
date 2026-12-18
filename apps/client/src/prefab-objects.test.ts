@@ -36,6 +36,16 @@ describe("prefab object details", () => {
     expect(stat(reactor, "Power output")).toMatch(/MW|kW/);
     expect(stat(reactor, "Mass")).toMatch(/t$/);
     expect(stat(reactor, "Location")).toBe("ENGINE");
+    expect(stat(reactor, "Signature grade")).toBe("Civilian");
+    const dish = prefabObjectDetails(
+      PREFAB_OBJECT_PREFIX + "mount:sensor",
+      FED_WREN,
+      catalog,
+      "owner",
+      { shipId: "ship-1" },
+    );
+    expect(stat(dish, "Scan limit")).toBe("3000 m · 90°");
+    expect(stat(dish, "Sensitivity")).toBe("100%");
     expect(stat(reactor, "State")).toBe("Installed");
     expect(reactor.distance).toBeGreaterThan(0);
     const drive = prefabObjectDetails(

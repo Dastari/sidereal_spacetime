@@ -142,9 +142,16 @@ export function scannerDisposition(
       atWar: false,
       platform: false,
     };
-  const stance = relation(ctx.db, person(actorId), faction(platform.factionId));
+  return stationDisposition(ctx, actorId, platform.factionId);
+}
+export function stationDisposition(
+  ctx: Reader,
+  actorId: string,
+  factionId: string,
+) {
+  const stance = relation(ctx.db, person(actorId), faction(factionId));
   return {
-    faction: factions.get(platform.factionId) ?? "Unknown",
+    faction: factions.get(factionId) ?? "Unknown",
     hostile: stance.hostile,
     atWar: stance.yourWar || stance.theirWar,
     platform: true,

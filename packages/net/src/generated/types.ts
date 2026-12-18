@@ -1514,6 +1514,14 @@ export const GameShipAccessStatus = __t.object("GameShipAccessStatus", {
 });
 export type GameShipAccessStatus = __Infer<typeof GameShipAccessStatus>;
 
+export const GravityEcho = __t.object("GravityEcho", {
+  bodyId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  kind: __t.string(),
+});
+export type GravityEcho = __Infer<typeof GravityEcho>;
+
 export const IdentityLink = __t.object("IdentityLink", {
   id: __t.string(),
   operationKey: __t.string(),
@@ -2041,6 +2049,9 @@ export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 export const OwnScannerContacts = __t.object("OwnScannerContacts", {});
 export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
 
+export const OwnScannerPlot = __t.object("OwnScannerPlot", {});
+export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
+
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
@@ -2302,6 +2313,43 @@ export const ScannerContact = __t.object("ScannerContact", {
   platform: __t.bool(),
 });
 export type ScannerContact = __Infer<typeof ScannerContact>;
+
+export const ScannerEcho = __t.object("ScannerEcho", {
+  channel: __t.string(),
+  station: __t.bool(),
+  contactId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  faction: __t.string(),
+  hostile: __t.bool(),
+  atWar: __t.bool(),
+  platform: __t.bool(),
+});
+export type ScannerEcho = __Infer<typeof ScannerEcho>;
+
+export const ScannerPlot = __t.object("ScannerPlot", {
+  sourceId: __t.string(),
+  systemId: __t.string(),
+  get arcs() {
+    return __t.array(ScannerSector);
+  },
+  get gravity() {
+    return __t.array(GravityEcho);
+  },
+  get echoes() {
+    return __t.array(ScannerEcho);
+  },
+});
+export type ScannerPlot = __Infer<typeof ScannerPlot>;
+
+export const ScannerSector = __t.object("ScannerSector", {
+  x: __t.f64(),
+  y: __t.f64(),
+  boresightRad: __t.f64(),
+  arcDeg: __t.f64(),
+  rangeM: __t.f64(),
+});
+export type ScannerSector = __Infer<typeof ScannerSector>;
 
 export const ScopedCargoContainerStatus = __t.object("ScopedCargoContainerStatus", {
   capacityLitres: __t.f64(),

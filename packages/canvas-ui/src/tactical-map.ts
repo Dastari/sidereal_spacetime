@@ -24,6 +24,7 @@ export type ChartContact = Point & {
   hostile: boolean;
   atWar: boolean;
   heading: number;
+  distant?: boolean;
   hull?: HTMLCanvasElement;
 };
 export type Navigation = {
@@ -36,6 +37,16 @@ export type Navigation = {
   stage?: string;
 };
 export type Survey = {
+  scanner?: {
+    arcs: (Point & { arcDeg: number; boresightRad: number; rangeM: number })[];
+    echoes: (Omit<ChartContact, "name" | "heading" | "shipId"> & {
+      contactId: string;
+      platform: boolean;
+      station: boolean;
+      channel: string;
+    })[];
+    gravity: (Point & { bodyId: string; kind: string })[];
+  };
   detail: Map<string, Uint8Array>;
   overview: Map<string, Uint8Array>;
   ready: boolean;
@@ -393,7 +404,63 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.lineWidth = 1;
       for (let i = 1; i <= 4; i++)
         circle(pixel, (i * step) / view.scale, "#51bacd42");
-      const marks = layoutBodies(state.destinations, project, w, h);
+      const scanner = survey?.scanner;
+      const gravity = new Set(scanner?.gravity.map((body) => body.bodyId));
+      const destinations = [...state.destinations];
+      for (const body of scanner?.gravity ?? []) {
+        if (!destinations.some((d) => d.id === body.bodyId))
+          destinations.push({
+            ...body,
+            id: body.bodyId,
+            name: body.kind === "star" ? "Stellar signal" : "Gravity well",
+          });
+      }
+      const heading = ((state.heading ?? 0) * Math.PI) / 180;
+      const visual = SPACE_DISCOVERY_RADIUS_METERS / view.scale;
+      c.save();
+      let reach = 0;
+      for (const a of scanner?.arcs ?? []) {
+        reach = Math.max(reach, a.rangeM);
+        const center = project({
+          x: ship.x + Math.cos(heading) * a.x - Math.sin(heading) * a.y,
+          y: ship.y + Math.sin(heading) * a.x + Math.cos(heading) * a.y,
+        });
+        const angle = -Math.PI / 2 - heading - a.boresightRad,
+          half = (a.arcDeg * Math.PI) / 360;
+        if (a.rangeM / view.scale < 6) continue;
+        c.beginPath();
+        if (a.arcDeg < 360) c.moveTo(center.x, center.y);
+        c.arc(
+          center.x,
+          center.y,
+          a.rangeM / view.scale,
+          angle - half,
+          angle + half,
+        );
+        c.closePath();
+        c.fillStyle = "#39ebcb13";
+        c.fill();
+        c.strokeStyle = "#53e9cfaa";
+        c.stroke();
+      }
+      if (visual > 6) {
+        c.setLineDash([4, 5]);
+        circle(pixel, visual, "#a7dbffac");
+        if (visual > 65 && pixel.y - visual > 72)
+          ui.text(
+            "Visual · " + units(SPACE_DISCOVERY_RADIUS_METERS),
+            pixel.x - 42,
+            pixel.y - visual - 19,
+            12,
+            "#a7dbff",
+          );
+      }
+      c.restore();
+      const marks = layoutBodies(destinations, project, w, h);
+      for (const mark of marks) {
+        if (gravity.has(mark.id))
+          circle(mark.pixel, mark.radius + 4, "#53e9cfba");
+      }
       // Separate the helm glyph from a planet directly below it, keeping
       // navigation, bearing and the line endpoint at the real world position.
       const docked = marks.some(
@@ -441,7 +508,24 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       const labels = new Map<string, Rect>();
       // Resolve crowded markers in screen space. Navigation always uses
       // the actual contact position, even for a ship tied to a leader.
-      const scanned = actions.chartContacts?.() ?? [];
+      const scanned = [...(actions.chartContacts?.() ?? [])];
+      for (const echo of scanner?.echoes ?? []) {
+        if (echo.platform && station) continue;
+        scanned.push({
+          ...echo,
+          shipId: "echo:" + echo.contactId,
+          distant: true,
+          heading: 0,
+          name:
+            (echo.station ? "Station · " : "") +
+            echo.channel +
+            " · ~" +
+            units(
+              Math.round(Math.hypot(ship.x - echo.x, ship.y - echo.y) / 100) *
+                100,
+            ),
+        });
+      }
       for (const contact of scanned.sort(
         (a, b) =>
           Number(b.hostile) - Number(a.hostile) ||
@@ -543,17 +627,26 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           c.stroke();
         }
         c.translate(at.x, at.y);
-        c.rotate(-q.heading);
-        c.fillStyle = ink;
-        circle({ x: 0, y: 0 }, 14, tone(q));
-        c.fill();
-        if (q.hull) c.drawImage(q.hull, -12, -12, 24, 24);
-        c.beginPath();
-        c.moveTo(0, -19);
-        c.lineTo(4, q.hull ? -14 : 6);
-        c.lineTo(-4, q.hull ? -14 : 6);
-        c.fillStyle = tone(q);
-        c.fill();
+        if (q.distant) {
+          c.rotate(Math.PI / 4);
+          c.fillStyle = ink;
+          c.fillRect(-8, -8, 16, 16);
+          c.strokeRect(-8, -8, 16, 16);
+          c.fillStyle = tone(q);
+          c.fillRect(-3, -3, 6, 6);
+        } else {
+          c.rotate(-q.heading);
+          c.fillStyle = ink;
+          circle({ x: 0, y: 0 }, 14, tone(q));
+          c.fill();
+          if (q.hull) c.drawImage(q.hull, -12, -12, 24, 24);
+          c.beginPath();
+          c.moveTo(0, -19);
+          c.lineTo(4, q.hull ? -14 : 6);
+          c.lineTo(-4, q.hull ? -14 : 6);
+          c.fillStyle = tone(q);
+          c.fill();
+        }
         c.restore();
         const width = 164;
         const label = [at.x + 21, at.x - 21 - width]
@@ -735,7 +828,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           bottom = ship.y,
           top = ship.y;
         for (const { x, y } of [
-          ...state.destinations,
+          ...destinations,
           ...targets.slice(marks.length).map((t) => t.point),
         ]) {
           if (!Number.isFinite(x + y)) continue;
@@ -769,6 +862,20 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       button("exit", "×", w - 52, 14, 38, close, "Close map (M)");
       button("center", "My ship", 14, 14, 84, () => focus(ship));
       button("fit", "System", 104, 14, 82, fit, "Fit known system");
+      if (reach > 0)
+        button(
+          "scan",
+          "Scan · " + units(reach),
+          w >= 370 ? 192 : 14,
+          w >= 370 ? 14 : 56,
+          118,
+          () =>
+            focus(
+              ship,
+              (2 * (reach + 32)) / Math.max(1, Math.min(w - 100, h - 132)),
+            ),
+          "Fit maximum scanner range. Dashed ring shows visual range.",
+        );
       button("in", "+", w - 52, h - 92, 38, () => zoom(0.5), "Zoom in");
       button("out", "−", w - 52, h - 50, 38, () => zoom(2), "Zoom out");
       const bar = step / view.scale;
@@ -846,7 +953,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           y = clamp(anchor.y + 8, 6, h - height - 6);
         const rect = { x, y, w: width, h: height };
         ui.panel(rect, true);
-        const title = target?.name ?? units(point.x) + "  /  " + units(point.y);
+        const title =
+          (target?.name ?? units(point.x) + "  /  " + units(point.y)) +
+          (id?.startsWith("body:") && gravity.has(id.slice(5))
+            ? " · Gravity"
+            : "");
         ui.text(title, x + 12, y + 9, 16, palette.text, width - 24);
         ui.text(
           range(ship, point) + "   ·   " + bearing(ship, point),

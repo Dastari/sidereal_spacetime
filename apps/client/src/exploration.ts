@@ -12,6 +12,7 @@ export function openExploration(
   characterId: string,
   systemId: string,
   invalidate: () => void,
+  sourceId?: string,
 ) {
   const detail = new Map<string, Uint8Array>(),
     overview = new Map<string, Uint8Array>();
@@ -64,10 +65,16 @@ export function openExploration(
       ready = false;
       rebuild();
     })
-    .subscribe([tables.ownExplorationChunks]);
+    .subscribe([tables.ownExplorationChunks, tables.ownScannerPlot]);
   return {
     detail,
     overview,
+    get scanner() {
+      if (ready && !closed && sourceId) {
+        const row = c.db.ownScannerPlot.sourceId.find(sourceId);
+        if (row?.systemId === systemId) return row;
+      }
+    },
     get ready() {
       return ready;
     },

@@ -171,9 +171,36 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
     atWar: false,
   };
   const chartContacts = vi.fn(() => [contact]);
+  const survey = {
+    detail: new Map(),
+    overview: new Map(),
+    focus: vi.fn(),
+    dispose: vi.fn(),
+    ready: true,
+    scanner: {
+      arcs: [{ x: 0, y: 0, arcDeg: 120, boresightRad: 0, rangeM: 6000 }],
+      gravity: [],
+      echoes: [
+        {
+          ...contact,
+          contactId: "far",
+          x: 0,
+          y: 4500,
+          channel: "EM",
+          platform: false,
+          station: false,
+        },
+      ],
+    },
+  };
   const chart = createTacticalMap(
     ui as unknown as CanvasUI,
-    { waypoint, sentinelWaypoint, chartContacts } as unknown as GameUIActions,
+    {
+      waypoint,
+      sentinelWaypoint,
+      chartContacts,
+      chart: () => survey,
+    } as unknown as GameUIActions,
   );
   const state: Partial<GameUIState> = {
     x: 0,
@@ -242,6 +269,16 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
   expect(ui.releaseActionMenu).toHaveBeenCalled();
   expect(ui.text.mock.calls.some(([s]) => s === "Marauder")).toBe(false);
   draw();
+  choose("Scan · 6 km");
+  draw();
+  expect(ui.text.mock.calls.some(([s]) => s === "EM · ~4.5 km")).toBe(true);
+  draw().context({ x: 500, y: 130 });
+  draw();
+  choose("Set waypoint");
+  expect(waypoint).toHaveBeenLastCalledWith({ x: 0, y: 4500 });
+  survey.scanner.echoes = [];
+  draw();
+  expect(ui.text.mock.calls.some(([s]) => s === "EM · ~4.5 km")).toBe(false);
   choose("System");
   draw();
   expect(ui.text.mock.calls.some(([s]) => s === "Dunes")).toBe(true);
