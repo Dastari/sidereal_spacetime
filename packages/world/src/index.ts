@@ -30,6 +30,7 @@ import {
   shipWipeArchive,
 } from "./ship-operator-tables";
 import { wipePlayerShips } from "./ship-wipe";
+import { issuePrefabShip } from "./ship-issue";
 import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
 import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
@@ -2459,6 +2460,18 @@ export const operatorAssignPrefabShip = db.reducer(
     allowLegacy: t.bool(),
   },
   withComponentSnapshots(assignPrefabShip),
+);
+export const operatorIssuePrefabShip = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    expectedShipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    prefabId: t.string(),
+    expectedCatalogRevision: t.string(),
+    expectedBlueprintSha256: t.string(),
+  },
+  withComponentSnapshots(issuePrefabShip),
 );
 export const operatorInstallFactionFleet = db.reducer(
   {
