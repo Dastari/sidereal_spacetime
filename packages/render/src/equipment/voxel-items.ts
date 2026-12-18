@@ -107,10 +107,12 @@ export async function createVoxelItemVisual(
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
   const container = await SceneLoader.LoadAssetContainerAsync(
     options.verifiedSource || options.source || studyItem ? "" : base,
-    options.verifiedSource ? verifiedCrewSourceBytes(options.verifiedSource) : options.source ??
-      (studyItem
-        ? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file)
-        : item.files[options.lod ?? "lod0"]),
+    options.verifiedSource
+      ? verifiedCrewSourceBytes(options.verifiedSource)
+      : (options.source ??
+          (studyItem
+            ? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file)
+            : item.files[options.lod ?? "lod0"])),
     scene,
     undefined,
     ".glb",

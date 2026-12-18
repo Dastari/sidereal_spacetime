@@ -375,7 +375,14 @@ function resolveRays(
             cause,
             weaponDefinitionId,
           )
-        : applyShotDamage(ctx, actor, hit, definition.damage, cause, ballistics);
+        : applyShotDamage(
+            ctx,
+            actor,
+            hit,
+            definition.damage,
+            cause,
+            ballistics,
+          );
     if (result) applied = merge(applied, result);
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);

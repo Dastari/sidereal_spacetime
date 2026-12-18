@@ -704,7 +704,8 @@ export async function prepareOperatorEnsemble(
       instant: () => true,
     });
     held.set(request.heldItem);
-    if (!("whenComplete" in outfit)) throw new Error("Unverified operator outfit");
+    if (!("whenComplete" in outfit))
+      throw new Error("Unverified operator outfit");
     const results = await Promise.allSettled([
       outfit.whenComplete(),
       held.whenComplete(),

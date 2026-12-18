@@ -1010,9 +1010,12 @@ export function createRemoteShipExteriors(
         // A coupled hull and the sleeve share one rigid frame. Independent
         // remote interpolation leaves a gap during motion and camera catch-up.
         const mate = origin.coupled?.get(id);
-        let x = sample.x - origin.x, z = origin.y - sample.y, heading = sample.heading;
+        let x = sample.x - origin.x,
+          z = origin.y - sample.y,
+          heading = sample.heading;
         if (mate && origin.heading !== undefined) {
-          const c = Math.cos(origin.heading), s = Math.sin(origin.heading);
+          const c = Math.cos(origin.heading),
+            s = Math.sin(origin.heading);
           x = c * mate.x - s * mate.y;
           z = -(s * mate.x + c * mate.y);
           heading = origin.heading + mate.heading;

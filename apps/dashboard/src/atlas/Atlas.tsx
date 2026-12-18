@@ -725,7 +725,8 @@ export default function Atlas({
         {station && (
           <Suspense fallback={<span>Opening studio…</span>}>
             <StationStudio
-              panels={panels} setPanels={setPanels}
+              panels={panels}
+              setPanels={setPanels}
               whole={whole}
               setWhole={(on) => go(on ? "assembly" : "station")}
               exteriorMaps={exteriorMaps}
@@ -1412,7 +1413,9 @@ export default function Atlas({
                 <Download />
               </a>
             </div>
-            {model.supportsPanels && !model.loading && <PanelControls value={panels} change={setPanels} />}
+            {model.supportsPanels && !model.loading && (
+              <PanelControls value={panels} change={setPanels} />
+            )}
             {docs && (
               <article>
                 <strong>

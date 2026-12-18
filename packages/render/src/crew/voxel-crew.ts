@@ -163,7 +163,9 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
 export async function createVoxelCrewVisual(
   scene: Scene,
   parent: TransformNode,
-  assetUrl: string | ArrayBufferView | VerifiedCrewSource = crewStudyUrl(CREW_STUDY.body.file),
+  assetUrl: string | ArrayBufferView | VerifiedCrewSource = crewStudyUrl(
+    CREW_STUDY.body.file,
+  ),
   options: {
     /** Face atlas; omitted = fetch the default atlas (browser); false = keep the GLB's baked face. */
     faceAtlas?: { atlas: FaceAtlas; image: FaceAtlasImage } | false;

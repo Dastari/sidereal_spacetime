@@ -773,7 +773,10 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
-    const ground = state.interior && showGroundLabels ? groundLootRevision(actions.groundItems?.() ?? []) : "";
+    const ground =
+      state.interior && showGroundLabels
+        ? groundLootRevision(actions.groundItems?.() ?? [])
+        : "";
     const cycle = airlockStatus()?.cycle;
     if (cycle) return ground + "|" + airlockCountdown(cycle);
     if (ground) return ground;

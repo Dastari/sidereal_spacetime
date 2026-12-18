@@ -1730,7 +1730,13 @@ async function buildWorld(
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
     remoteShips?.update(
-      { x: displayed.x, y: displayed.y, formationMs: flightMotion.targetDelay, heading: displayed.heading, coupled: state.evaDocking?.coupled },
+      {
+        x: displayed.x,
+        y: displayed.y,
+        formationMs: flightMotion.targetDelay,
+        heading: displayed.heading,
+        coupled: state.evaDocking?.coupled,
+      },
       frameStarted,
       camera,
       engine.getRenderHeight(),
