@@ -785,3 +785,66 @@ test("Wren keeps its public outer leaf through EVA and drops only the field on s
     remote.dispose();
   }
 });
+
+test("single-view fleets skip offscreen detail without promoting more distant ships after a pan and rebase", async () => {
+  const scene = headless();
+  const camera = new FreeCamera("camera", new Vector3(0, 0, 0), scene);
+  const store = fakeStore([
+    { id: "behind", x: 5000, y: 9060 },
+    { id: "ahead", x: 5000, y: 8900 },
+    { id: "far", x: 5000, y: 8870 },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    fullDetailBudget: 2,
+    viewDependentDetail: true,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  });
+  await remote.settled();
+  function look(z: number, now: number) {
+    camera.setTarget(new Vector3(0, 0, z));
+    remote.update({ x: 5000, y: 9000 }, now, camera, 1800);
+    return Object.fromEntries(
+      remote.diagnostics().ships.map((s) => [s.shipId, s.desiredTier]),
+    );
+  }
+  expect(look(100, 0)).toEqual({ ahead: 0, behind: 1, far: 1 });
+  expect(look(-100, 16)).toEqual({ ahead: 1, behind: 0, far: 1 });
+  camera.setTarget(new Vector3(100, 0, 0));
+  remote.update({ x: 5000, y: 9000 }, 32, camera, 1800);
+  expect(
+    remote.diagnostics().ships.every((s) => s.tier === "proxy" && s.enabled),
+  ).toBe(true);
+  remote.dispose();
+});
+
+test("stationary fleet roots reuse transforms but follow even small origin shifts", () => {
+  const scene = headless();
+  const store = fakeStore([
+    { id: "fixed", x: 12000, y: -6000, exterior: "unknown" },
+  ]);
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+  });
+  const root = scene.getTransformNodeByName("remote-ship-fixed")!;
+  const updates = vi.fn();
+  root.onAfterWorldMatrixUpdateObservable.add(updates);
+  function tick(offset: number) {
+    scene.incrementRenderId();
+    remote.update(
+      { x: 12000 + offset, y: -6000 + offset },
+      scene.getRenderId(),
+      null,
+      800,
+    );
+    return root.computeWorldMatrix().getTranslation().asArray();
+  }
+  expect(tick(0)).toEqual([0, 0, 0]);
+  updates.mockClear();
+  tick(0);
+  expect(updates).not.toHaveBeenCalled();
+  expect(tick(0.125)).toEqual([-0.125, 0, 0.125]);
+  expect(updates).toHaveBeenCalledTimes(1);
+  remote.dispose();
+});

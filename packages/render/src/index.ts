@@ -490,6 +490,7 @@ async function buildWorld(
     ? await import("./prefab-ship/remote-exteriors").then(
         ({ createRemoteShipExteriors }) =>
           createRemoteShipExteriors(scene, sharedShips.store, {
+            viewDependentDetail: true,
             localShipId: () =>
               vesselPresented ? sharedShips.localShipId() : undefined,
             warmShipId: sharedShips.warmShipId,
@@ -1240,7 +1241,9 @@ async function buildWorld(
     displayedZoom = state.reducedMotion
       ? zoom
       : easeCameraZoom(displayedZoom, zoom, dt);
-    shipRoot.rotation.y = displayed.heading;
+    // Even an identical Babylon vector write dirties the entire ship hierarchy.
+    if (shipRoot.rotation.y !== displayed.heading)
+      shipRoot.rotation.y = displayed.heading;
     const traversalFrame = updateConstructionTraversal?.(
       state.constructionDeckId,
       state.constructionTraversal,

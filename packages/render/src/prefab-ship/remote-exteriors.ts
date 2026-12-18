@@ -25,6 +25,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -65,7 +66,7 @@ import {
   isFederationFleet,
   usesFleetAccessDoors,
 } from "./federation-fleet-access";
-import { createLogicPanels } from "./logic-panels";
+import { createExteriorPanelLibrary } from "./logic-panels";
 import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import {
   WAYFARER_ACCESS_DOORS,
@@ -474,8 +475,9 @@ interface Entry {
   releaseFull?: () => void;
   lastFullAt?: number;
   detailed?: boolean;
+  rankedTier?: ShipLodTier;
   access?: ExteriorAccessHandle;
-  panels?: ReturnType<typeof createLogicPanels>;
+  panels?: ReturnType<ReturnType<typeof createExteriorPanelLibrary>["attach"]>;
   accessToken?: object;
   accessPending?: boolean;
   accessUnavailable?: boolean;
@@ -512,6 +514,8 @@ export interface RemoteShipExteriorsOptions {
     resolved: ResolvedExterior,
   ) => Promise<RemoteExteriorPrototype>;
   fullDetailBudget?: number;
+  /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
+  viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
 }
 
@@ -534,9 +538,11 @@ export function createRemoteShipExteriors(
       loadDeferredExterior(s, r, {
         accessResolver: options.accessResolver,
       }));
+  let planes: ReturnType<typeof Frustum.GetPlanes> | undefined;
   const budget = options.fullDetailBudget ?? SHIP_LOD.fullDetailBudget;
   const group = new TransformNode("remote-ships", scene);
   const markerSource = createMarkerSource(scene);
+  const panelLibrary = createExteriorPanelLibrary(scene);
   markerSource.parent = group;
   const prototypes = new Map<
     string,
@@ -598,6 +604,7 @@ export function createRemoteShipExteriors(
     entry.exhaust?.dispose();
     entry.full?.dispose();
     entry.proxy?.dispose();
+    entry.rankedTier = undefined;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
     entry.prepareFull = entry.releaseFull = undefined;
     entry.lastFullAt = undefined;
@@ -662,13 +669,11 @@ export function createRemoteShipExteriors(
         entry.accessUnavailable = false;
         entry.accessFailures = 0;
         access.setView("flight");
-        entry.panels = createLogicPanels(
-          scene,
+        entry.panels = panelLibrary.attach(
           full,
           resolved.doc,
           resolved.catalog,
         );
-        entry.panels.setView("flight");
         moldedLightRig(scene).include(full.getChildMeshes());
         for (const mesh of full.getChildMeshes())
           if (mesh.material instanceof PBRMaterial)
@@ -859,6 +864,7 @@ export function createRemoteShipExteriors(
     for (const p of loaded.values()) p.dispose();
     loaded.clear();
     prototypeFailures.clear();
+    panelLibrary.dispose();
     markerSource.material?.dispose();
     markerSource.dispose();
     group.dispose();
@@ -901,6 +907,16 @@ export function createRemoteShipExteriors(
           ? 0
           : Math.max(0, Math.min(1, (nowMs - lastUpdateMs) / 1000));
       lastUpdateMs = nowMs;
+      // The world camera can turn or rebase since the previous scene.render().
+      // Refresh once before ranking. Never cull against last frame's matrices.
+      const useView = options.viewDependentDetail && camera && entries.size > 0;
+      if (useView) {
+        camera.getViewMatrix();
+        camera.getProjectionMatrix();
+        const transform = camera.getTransformationMatrix();
+        if (planes) Frustum.GetPlanesToRef(transform, planes);
+        else planes = Frustum.GetPlanes(transform);
+      }
       const eye = camera?.globalPosition;
       const fov = camera?.fov ?? 0.8;
       const sized: { id: string; px: number; previous?: ShipLodTier }[] = [];
@@ -916,8 +932,14 @@ export function createRemoteShipExteriors(
           continue;
         }
         entry.root.setEnabled(id !== local);
-        entry.root.position.set(sample.x - origin.x, 0, -(sample.y - origin.y));
-        entry.root.rotation.y = sample.heading;
+        // Compare in render space: rebasing must move stationary ships too.
+        // Babylon dirties descendants even when assigning identical values.
+        const x = sample.x - origin.x,
+          z = origin.y - sample.y;
+        if (!entry.root.position.equalsToFloats(x, 0, z))
+          entry.root.position.set(x, 0, z);
+        if (entry.root.rotation.y !== sample.heading)
+          entry.root.rotation.y = sample.heading;
         if (id === local) {
           prepareWarm(entry);
           const logic = exteriorLogic?.get(id);
@@ -929,28 +951,15 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
           if (entry.access) entry.accessNeedsSync = false;
-          entry.panels?.update(
-            logic
-              ? new Map(
-                  [...logic.panels].map(([slot, value]) => [
-                    slot,
-                    { light: value.light, pressedMicros: 0 },
-                  ]),
-                )
-              : undefined,
-            nowMs,
-          );
+          entry.panels?.update(logic?.panels);
           continue;
         }
         const radius = entry.prototype?.radius ?? DEFAULT_RADIUS_M;
         const distance = eye
           ? Vector3.Distance(eye, entry.root.position)
           : Number.POSITIVE_INFINITY;
-        sized.push({
-          id,
-          px: projectedRadiusPx(radius, distance, fov, viewportHeightPx),
-          previous: entry.tier,
-        });
+        const px = projectedRadiusPx(radius, distance, fov, viewportHeightPx);
+        sized.push({ id, px, previous: entry.rankedTier });
       }
       const reservedWarm = warm && entries.get(warm)?.prototype ? 1 : 0;
       const tiers = assignShipTiers(
@@ -963,6 +972,30 @@ export function createRemoteShipExteriors(
           warmSize.id,
           assignShipTiers([warmSize], 1).get(warmSize.id)!,
         );
+      // Apply the view test *after* ranking. Backfilling all offscreen slots
+      // with farther ships can double visible triangles in a close formation.
+      // Keep hysteresis independent of camera direction and preserve the EVA bank.
+      for (const [id, tier] of tiers) {
+        const entry = entries.get(id)!;
+        entry.rankedTier = entry.prototype ? tier : undefined;
+        if (
+          !useView ||
+          !planes ||
+          id === warm ||
+          tier !== 0 ||
+          !entry.prototype
+        )
+          continue;
+        // Admission radii describe the plan. Pad for height and approach;
+        // keep existing detail a little farther out to avoid edge cycling.
+        const margin = entry.prototype.radius * (entry.detailed ? 1.75 : 1.4);
+        for (const plane of planes) {
+          if (plane.dotCoordinate(entry.root.position) < -margin) {
+            tiers.set(id, 1);
+            break;
+          }
+        }
+      }
       const retireDetail = (entry: Entry) => {
         entry.accessCompletion = undefined;
         entry.accessToken = undefined;
@@ -1029,18 +1062,7 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
-        if (tier === 0)
-          entry.panels?.update(
-            logic
-              ? new Map(
-                  [...logic.panels].map(([slot, value]) => [
-                    slot,
-                    { light: value.light, pressedMicros: 0 },
-                  ]),
-                )
-              : undefined,
-            nowMs,
-          );
+        if (tier === 0) entry.panels?.update(logic?.panels);
         entry.full?.setEnabled(tier === 0 && !safeProxy);
         entry.proxy?.setEnabled(tier === 1 || (tier === 0 && !!safeProxy));
         entry.marker.setEnabled(tier === 2);
@@ -1065,10 +1087,10 @@ export function createRemoteShipExteriors(
           // A constant on-screen size: scale by metres per pixel at this distance.
           const radius = entry.prototype?.radius ?? DEFAULT_RADIUS_M;
           const metresPerPx = px > 0 ? radius / px : 1;
-          entry.marker.scaling.setAll(
-            Math.max(1, SHIP_LOD.markerPx * metresPerPx),
-          );
-          entry.marker.position.y = 2;
+          const scale = Math.max(1, SHIP_LOD.markerPx * metresPerPx);
+          if (entry.marker.scaling.x !== scale)
+            entry.marker.scaling.setAll(scale);
+          if (entry.marker.position.y !== 2) entry.marker.position.y = 2;
         }
       }
     },
@@ -1179,17 +1201,7 @@ export function createRemoteShipExteriors(
           logic: logic?.doors,
           fields: logic?.fields,
         });
-        entry.panels?.update(
-          logic
-            ? new Map(
-                [...logic.panels].map(([slot, value]) => [
-                  slot,
-                  { light: value.light, pressedMicros: 0 },
-                ]),
-              )
-            : undefined,
-          Date.now(),
-        );
+        entry.panels?.update(logic?.panels);
         if (entry.access) entry.accessNeedsSync = false;
         moldedLightRig(scene).include(root.getChildMeshes());
         for (const mesh of renderRootMeshes(root, true))

@@ -10,7 +10,9 @@
  * Frame: the view `root` (ship-local game frame: Babylon X = game x, Y up, Z = -game y).
  */
 import type { Scene } from "@babylonjs/core/scene";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import "@babylonjs/core/Meshes/instancedMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -75,24 +77,18 @@ export function panelMatrix(panel: LogicPanel, pushIn = 0): Mat {
   return [...X, 0, 0, 1, 0, 0, ...Z, 0, ...t, 1];
 }
 
-export function createLogicPanels(
+/** The local thin-instance buffers and the shared exterior geometry have
+ * separate owners. Only vertex/material construction is common. */
+function buildPanelParts(
   scene: Scene,
-  parent: TransformNode,
   doc: ShipPrefabDocumentV1,
-  catalog: PrefabComponentCatalog,
-  theme: ShipThemeId = doc.theme,
-  options: { url?: string | null } = {},
+  theme: ShipThemeId,
+  geom: GlbGeometry | null,
+  finish: (mesh: Mesh) => void,
 ) {
-  const model = shipLogicModel(doc, catalog);
-  const panels = model?.panels ?? [];
-  let view: "deck" | "flight" = "deck";
-  let lights = new Map<string, { light: string; pressedMicros: number }>();
-  /** Meshes: body parts (drawn per panel) and one light mesh per colour. */
-  const bodies: { mesh: Mesh; part?: Part; button: boolean }[] = [];
+  const bodies: { mesh: Mesh; button: boolean }[] = [];
   const lightMeshes = new Map<string, Mesh>();
   let lightPart: Part | GlbGeometry["primitives"][number] | undefined;
-  let disposed = false;
-
   const lightMaterial = (key: string) => {
     const m = new StandardMaterial(`logic-light:${doc.id}:${key}`, scene);
     const c = LIGHT_COLOURS[key] ?? LIGHT_COLOURS.off;
@@ -128,6 +124,62 @@ export function createLogicPanels(
     mesh.bakeTransformIntoVertices(Matrix.Translation(p.c[0], p.c[2], -p.c[1]));
     return mesh;
   };
+  if (geom) {
+    geom.primitives.forEach((p, i) => {
+      if (/status_light/i.test(p.material)) {
+        lightPart = p;
+        return;
+      }
+      const mesh = geometryMesh(`logic-panel:${doc.id}:${p.material || i}`, p);
+      mesh.material = slotMaterial(
+        scene,
+        theme,
+        slotOfMaterialName(p.material) ?? "primary",
+      );
+      finish(mesh);
+      bodies.push({ mesh, button: /accent/.test(p.material) });
+    });
+  } else
+    for (const p of STANDIN) {
+      if (p.slot === "light") {
+        lightPart = p;
+        continue;
+      }
+      const mesh = boxMesh(`logic-panel:${doc.id}:${p.slot}`, p);
+      mesh.material = slotMaterial(scene, theme, p.slot);
+      finish(mesh);
+      bodies.push({ mesh, button: p.slot === "accent" });
+    }
+  for (const key of Object.keys(LIGHT_COLOURS)) {
+    if (!lightPart) break;
+    const mesh =
+      "positions" in lightPart
+        ? geometryMesh(`logic-light:${doc.id}:${key}`, lightPart)
+        : boxMesh(`logic-light:${doc.id}:${key}`, lightPart);
+    mesh.material = lightMaterial(key);
+    finish(mesh);
+    lightMeshes.set(key, mesh);
+  }
+
+  return { bodies, lightMeshes };
+}
+
+export function createLogicPanels(
+  scene: Scene,
+  parent: TransformNode,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  theme: ShipThemeId = doc.theme,
+  options: { url?: string | null } = {},
+) {
+  const model = shipLogicModel(doc, catalog);
+  const panels = model?.panels ?? [];
+  let view: "deck" | "flight" = "deck";
+  let lights = new Map<string, { light: string; pressedMicros: number }>();
+  /** Meshes: body parts (drawn per panel) and one light mesh per colour. */
+  const bodies: { mesh: Mesh; button: boolean }[] = [];
+  const lightMeshes = new Map<string, Mesh>();
+  let disposed = false;
   const finish = (mesh: Mesh) => {
     mesh.parent = parent;
     mesh.isPickable = false;
@@ -138,45 +190,9 @@ export function createLogicPanels(
 
   function build(geom: GlbGeometry | null) {
     if (disposed) return;
-    if (geom) {
-      geom.primitives.forEach((p, i) => {
-        if (/status_light/i.test(p.material)) {
-          lightPart = p;
-          return;
-        }
-        const mesh = geometryMesh(
-          `logic-panel:${doc.id}:${p.material || i}`,
-          p,
-        );
-        mesh.material = slotMaterial(
-          scene,
-          theme,
-          slotOfMaterialName(p.material) ?? "primary",
-        );
-        finish(mesh);
-        bodies.push({ mesh, button: /accent/.test(p.material) });
-      });
-    } else
-      for (const p of STANDIN) {
-        if (p.slot === "light") {
-          lightPart = p;
-          continue;
-        }
-        const mesh = boxMesh(`logic-panel:${doc.id}:${p.slot}`, p);
-        mesh.material = slotMaterial(scene, theme, p.slot);
-        finish(mesh);
-        bodies.push({ mesh, part: p, button: p.slot === "accent" });
-      }
-    for (const key of Object.keys(LIGHT_COLOURS)) {
-      if (!lightPart) break;
-      const mesh =
-        "positions" in lightPart
-          ? geometryMesh(`logic-light:${doc.id}:${key}`, lightPart)
-          : boxMesh(`logic-light:${doc.id}:${key}`, lightPart);
-      mesh.material = lightMaterial(key);
-      finish(mesh);
-      lightMeshes.set(key, mesh);
-    }
+    const parts = buildPanelParts(scene, doc, theme, geom, finish);
+    bodies.push(...parts.bodies);
+    for (const [key, mesh] of parts.lightMeshes) lightMeshes.set(key, mesh);
     rebuild(Date.now());
   }
 
@@ -285,3 +301,101 @@ export function createLogicPanels(
   };
 }
 export type LogicPanels = ReturnType<typeof createLogicPanels>;
+
+/** Fleet panels have no private cabin or press animation. All ships of a
+ * theme can submit their exterior wall controls in one draw per material.
+ * Per-ship parents keep motion, culling and revocation independent. */
+export function createExteriorPanelLibrary(
+  scene: Scene,
+  url: string | null = LOGIC_PANEL_GLB,
+) {
+  const banks = new Map<ShipThemeId, ReturnType<typeof buildPanelParts>>();
+  let closed = false;
+  function attach(
+    parent: TransformNode,
+    doc: ShipPrefabDocumentV1,
+    catalog: PrefabComponentCatalog,
+  ) {
+    const panels =
+      shipLogicModel(doc, catalog)?.panels.filter(
+        (p) => p.side === "exterior",
+      ) ?? [];
+    const controls: {
+      root: TransformNode;
+      deviceId: string;
+      lights: Map<string, InstancedMesh>;
+      current?: string;
+    }[] = [];
+    let disposed = false;
+    let status: ReadonlyMap<string, { light: string }> | undefined;
+    function update(next: typeof status) {
+      status = next;
+      for (const control of controls) {
+        const value = next?.get(control.deviceId)?.light;
+        const key = value && control.lights.has(value) ? value : "off";
+        if (control.current === key) continue;
+        control.current = key;
+        for (const [name, light] of control.lights)
+          light.setEnabled(key === name);
+      }
+    }
+    function mount(geom: GlbGeometry | null) {
+      if (disposed || closed || scene.isDisposed || parent.isDisposed()) return;
+      let bank = banks.get(doc.theme);
+      if (!bank) {
+        bank = buildPanelParts(scene, doc, doc.theme, geom, (mesh) => {
+          mesh.isPickable = false;
+          mesh.isVisible = false;
+          setMeshRole(mesh, "equipment");
+        });
+        banks.set(doc.theme, bank);
+      }
+      for (const panel of panels) {
+        const root = new TransformNode("remote-panel:" + panel.deviceId, scene);
+        root.parent = parent;
+        root.setPreTransformMatrix(Matrix.FromArray(panelMatrix(panel)));
+        function instance(source: Mesh) {
+          const mesh = source.createInstance(source.name);
+          mesh.parent = root;
+          mesh.isPickable = false;
+          mesh.isVisible = true;
+          setMeshRole(mesh, "equipment");
+          return mesh;
+        }
+        for (const { mesh } of bank.bodies) instance(mesh);
+        const lights = new Map(
+          [...bank.lightMeshes].map(([key, source]) => [key, instance(source)]),
+        );
+        controls.push({ root, deviceId: panel.deviceId, lights });
+      }
+      update(status);
+    }
+    if (panels.length) {
+      if (url) void loadGlbGeometry(scene, url).then(mount);
+      else mount(null);
+    }
+    return {
+      update,
+      dispose() {
+        disposed = true;
+        for (const c of controls) c.root.dispose();
+        controls.length = 0;
+        status = undefined;
+      },
+    };
+  }
+  return {
+    attach,
+    dispose() {
+      closed = true;
+      for (const bank of banks.values()) {
+        for (const { mesh } of bank.bodies) mesh.dispose();
+        for (const mesh of bank.lightMeshes.values()) {
+          mesh.material?.dispose();
+          mesh.dispose();
+        }
+      }
+      banks.clear();
+    },
+  };
+}
