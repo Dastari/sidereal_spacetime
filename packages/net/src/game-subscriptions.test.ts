@@ -4,6 +4,7 @@ import { tables } from "./generated";
 it("keeps the complete production actor baseline and conditional review view", () => {
   expect(GAME_VIEW_KEYS).toContain("visibleGroundItems");
   expect(GAME_VIEW_KEYS).toContain("ownShipCargoContainers");
+  expect(GAME_VIEW_KEYS).toContain("ownReachableCargoSlotPolicies");
   expect(GAME_VIEW_KEYS).toContain("ownShipAtmosphere");
   expect(GAME_VIEW_KEYS).toContain("ownReachableCargoSlotPolicies");
   expect(GAME_VIEW_KEYS).not.toContain("ownGroundItems");

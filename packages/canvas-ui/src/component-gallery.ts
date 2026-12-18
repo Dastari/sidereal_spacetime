@@ -35,6 +35,7 @@ import {
   freightPaintKey,
   freightPaintWeights,
 } from "@sidereal/content/freight-paint";
+import { compartmentInterior, drawCompartment } from "./inventory-slots";
 import { drawInventoryIcon } from "./inventory";
 import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
@@ -1326,6 +1327,35 @@ export function createComponentGallery(
           );
         });
       } else if (galleryPages[page] === "Inventory") {
+        add(124, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Display compartments",
+            r.x + 12,
+            r.y + 9,
+            14,
+            palette.blue,
+            r.w - 24,
+          );
+          const boxes = grid(
+            { x: r.x + 8, y: r.y + 30, w: r.w - 16, h: 86 },
+            3,
+            3,
+            2,
+          );
+          (["Occupied", "Fits", "Incompatible"] as const).forEach(
+            (status, i) => {
+              const box = boxes[i];
+              drawCompartment(ui, box, i, i === 2 ? "long" : "compact", status);
+              if (i === 0)
+                drawInventoryIcon(
+                  ui,
+                  inventoryDefinition("scanner"),
+                  compartmentInterior(box),
+                );
+            },
+          );
+        });
         add(151, (r) => {
           ui.panel(r);
           ui.text(

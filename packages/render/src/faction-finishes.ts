@@ -26,6 +26,7 @@ export interface AtlasPalette {
   id: string;
   dye: Dye;
   mapping?: Finish["mapping"];
+  panels?: Finish["panels"];
 }
 /** Invert the Atlas swatches' linear-to-display conversion. A finish overlays
  * the six paint slots for any base theme, leaving its lighting and glass intact. */
@@ -44,6 +45,7 @@ export function withPalette(
   );
   return {
     ...kit,
+    panels: palette.panels,
     colours: Object.fromEntries(
       Object.keys(SHIP_THEMES).map((theme) => [theme, paint]),
     ),

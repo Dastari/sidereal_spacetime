@@ -1,6 +1,7 @@
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { expect, test } from "vitest";
-import { inventoryAppearance } from "./inventory";
-import type { InventoryState } from "../../../packages/canvas-ui/src";
+import { inventoryAppearance, inventoryView } from "./inventory";
+import type { InventoryState } from "@sidereal/canvas-ui";
 const empty: InventoryState = {
   revision: "1",
   items: [],
@@ -60,8 +61,7 @@ test("same-pose weapons keep their distinct actual asset and backpack equipment 
   }
 });
 
-test("reachable cargo preserves actual nested liquid payload and drops revoked contents", async () => {
-  const { inventoryView } = await import("./inventory");
+test("reachable cargo preserves actual nested liquid payload and drops revoked contents", () => {
   const table = (rows: unknown[]) => ({ iter: () => rows.values() });
   const cargo = [
     {
@@ -96,6 +96,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
       ownInventoryItems: table([]),
       ownInventoryContainers: table([]),
       ownInventoryHotbar: table([]),
+      ownReachableCargoSlotPolicies: table([]),
       ownReachableCargoContainers: table(cargo),
       ownShipCargoContainers: table([
         { id: "cargo-root", baseZm: 1.5, x: 8, y: 2 },
@@ -125,5 +126,49 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
   cargo.length = 0;
   contents.length = 0;
   expect(inventoryView(connection, true).items).toEqual([]);
+  expect(inventoryView(connection, true).containers).toEqual([]);
+});
+
+test("only current reachable rows expose compartments, including layout changes and invalid data", () => {
+  const { width, height, policy } = buildHandheldDisplayPolicy("display-case", [
+    "scanner",
+  ]);
+  const row = {
+    containerId: "case",
+    fixtureKind: policy.fixtureKind,
+    policyJson: JSON.stringify(policy),
+  };
+  const cargo = [{ id: "case", kind: "grid", width, height }];
+  const policies = [row];
+  const table = (rows: unknown[] = []) => ({ iter: () => rows.values() });
+  const connection = {
+    db: {
+      ownInventoryState: table(),
+      ownInventoryItems: table(),
+      ownInventoryContainers: table(),
+      ownInventoryHotbar: table(),
+      ownShipCargoContainers: table(),
+      ownReachableCargoItems: table(),
+      ownReachableCargoContainers: table(cargo),
+      ownReachableCargoSlotPolicies: table(policies),
+    },
+  } as unknown as import("@sidereal/net").DbConnection;
+  const current = () =>
+    inventoryView(connection, true).containers[0]?.slotPolicy;
+  expect(inventoryView(connection, false).containers).toHaveLength(0);
+  expect(current()).toEqual(policy);
+  expect(current()).toBe(current());
+  cargo[0].width--;
+  expect(current()).toBeNull();
+  cargo[0].width++;
+  row.fixtureKind = "equipment-locker";
+  expect(current()).toBeNull();
+  row.fixtureKind = policy.fixtureKind;
+  row.policyJson = "{";
+  expect(current()).toBeNull();
+  policies.length = 0;
+  expect(current()).toBeUndefined();
+  policies.push({ ...row, policyJson: JSON.stringify(policy) });
+  cargo.length = 0;
   expect(inventoryView(connection, true).containers).toEqual([]);
 });

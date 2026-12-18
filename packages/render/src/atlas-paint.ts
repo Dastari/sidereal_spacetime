@@ -8,7 +8,11 @@ export const channels = [
 ] as const;
 export type Channel = (typeof channels)[number];
 export type Dye = Record<Channel, string>;
+export { PANEL_FLOORS, PANEL_WALLS } from "./prefab-ship/panel-patterns";
+export type PanelFinish = { floor: number; wall: number; wear: number };
+export const cleanPanels: PanelFinish = { floor: 0, wall: 0, wear: 0 };
 export type Finish = {
+  panels?: PanelFinish;
   dye: Dye;
   mapping: Record<string, Channel | "original">;
   original: boolean;

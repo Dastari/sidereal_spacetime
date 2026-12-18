@@ -1,11 +1,12 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
-import type { InventoryState } from "../../../packages/canvas-ui/src";
+import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   characterEquipmentFromInventory,
-} from "../../../packages/content/src/inventory";
-import type { CrewAppearance } from "../../../packages/render/src/crew/appearance";
+} from "@sidereal/content/inventory";
+import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import {
   EQUIPMENT_ASSETS,
   type EquipmentAsset,
@@ -24,6 +25,13 @@ export function inventoryView(
     ready && connection
       ? [...connection.db.ownReachableCargoContainers.iter()]
       : [];
+  const policies = new Map(
+    cargo.length && connection
+      ? [...connection.db.ownReachableCargoSlotPolicies.iter()].map(
+          (row) => [row.containerId, row] as const,
+        )
+      : [],
+  );
   // Only enrich already reachable roots. A placement alone never grants access.
   const locations = new Map<string, string>();
   if (connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")) {
@@ -55,6 +63,7 @@ export function inventoryView(
                 !container.parentItemId && locations.has(container.id)
                   ? locations.get(container.id) + " · " + container.name
                   : container.name,
+              slotPolicy: readSlotPolicy(policies.get(container.id), container),
               placementId: container.placedObjectId,
               scopedCargo: true,
               carried: false,

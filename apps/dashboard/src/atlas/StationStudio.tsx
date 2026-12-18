@@ -34,8 +34,9 @@ import {
 } from "@sidereal/render/station-preview";
 import { channels, type Finish } from "@sidereal/render/atlas-paint";
 import type { LocalTemplate } from "@sidereal/render/prefab-ship";
+import { PanelControls } from "./PanelControls";
+import type { PanelFinish } from "@sidereal/render/atlas-paint";
 import { styles } from "./finishes";
-import "./station.css";
 
 const forms = {
   spine: "Freight spine",
@@ -120,6 +121,8 @@ export default function StationStudio({
   finish,
   faction,
   choose,
+  panels,
+  setPanels,
   load,
   close,
   notice,
@@ -130,6 +133,8 @@ export default function StationStudio({
   exteriorMaps?: Uint8Array;
   finish: Finish;
   faction: string;
+  panels: PanelFinish;
+  setPanels: (panels: PanelFinish) => void;
   choose: (style: (typeof styles)[number]) => void;
   close: () => void;
   load: () => void;
@@ -278,8 +283,8 @@ export default function StationStudio({
     );
   }, [angle, layout, whole, kit, exteriorMaps, cutaway, zoom, terminal]);
   useEffect(() => {
-    stage?.paint(finish, light);
-  }, [stage, finish, light]);
+    stage?.paint({ ...finish, panels }, light);
+  }, [stage, finish, light, panels]);
   useEffect(() => {
     if (stage) setStats(stage.focus(view, rack, ceiling, room));
   }, [stage, view, rack, ceiling, room]);
@@ -320,7 +325,7 @@ export default function StationStudio({
               seed,
               light,
               faction,
-              finish,
+              finish: { ...finish, panels },
               ...(whole
                 ? { assembly: layout, powered }
                 : {
@@ -635,6 +640,7 @@ export default function StationStudio({
               </dl>
             </>
           )}
+          <PanelControls value={panels} change={setPanels} />
         </aside>
         <section>
           <div className="station-views">

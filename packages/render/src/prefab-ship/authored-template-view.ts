@@ -66,6 +66,7 @@ import { orbitalServiceRoutes, orbitalServices } from "./orbital-services";
 import { tintCabinBounce } from "./orbital-bounce";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
+import { panelLayer } from "./panel-coating";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
@@ -381,6 +382,7 @@ export async function buildAuthoredTemplateView(
       });
       local.set(id, p.bytes);
     }
+  const panels = review?.panels && panelLayer(scene, review.panels);
   const finish = equipment ? orbitalSurface(scene, equipment.maps) : undefined;
   const origin = prefabOrigin(doc),
     rows = [...plan.instances, ...objectRows, ...propulsion.instances];
@@ -543,6 +545,7 @@ export async function buildAuthoredTemplateView(
             )
           ) {
             finish(mesh, mesh.material, tag);
+            panels?.apply(mesh, mesh.material);
           }
           if (review?.services && options.installations?.servicePipes?.length) {
             const indices = mesh.getIndices();

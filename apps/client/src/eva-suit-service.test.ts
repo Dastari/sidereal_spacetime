@@ -87,6 +87,7 @@ function setup() {
     ownReachableCargoItems: [
       { containerId: "locker", definitionId: "wardrobe-suit-pack" },
     ],
+    ownReachableCargoSlotPolicies: [],
     ownReachableCargoContainers: [{ id: "locker", name: "EVA suit locker" }],
   };
   const reducers = { evaSetHelmetSeal: vi.fn(), evaToggleMaglock: vi.fn() };
