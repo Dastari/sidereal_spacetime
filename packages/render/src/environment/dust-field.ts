@@ -98,6 +98,48 @@ export interface DustFieldOptions {
   aspect?: number;
   viewHalfExtent?: number;
 }
+function dustView(
+  camera: Vector3,
+  target: Vector3,
+  options: DustFieldOptions,
+  aspect: number,
+  fov: number,
+) {
+  const depthLayers = options.dustParallax
+    ? dustDepthLayers(camera, target, fov, aspect)
+    : [];
+  const layers = depthLayers.length
+    ? depthLayers
+    : [
+        {
+          height: null,
+          center: { x: target.x, z: target.z },
+          halfX: (options.viewHalfExtent ?? 55) * aspect,
+          halfZ: options.viewHalfExtent ?? 55,
+          thickness: 0,
+          sizeScale: 1,
+          depthDistance: 0,
+        },
+      ];
+  const layouts = layers.map((layer) =>
+    dustLayout(
+      layer.halfZ,
+      layer.halfX / Math.max(1, layer.halfZ),
+      Math.floor(DUST_COUNT / layers.length),
+    ),
+  );
+  return {
+    layers,
+    layouts,
+    depthLayers,
+    aspect,
+    fov,
+    camera: camera.clone(),
+    target: target.clone(),
+    parallax: options.dustParallax,
+    half: options.viewHalfExtent,
+  };
+}
 /** Rebuild seeded cells only when the world cell or quantized layout changes.
  * Fractional origin motion and streak response remain live in shader uniforms. */
 export function createDustField(scene: Scene, root: TransformNode) {
@@ -113,10 +155,22 @@ export function createDustField(scene: Scene, root: TransformNode) {
   const plugin = new DustMotionPlugin(material);
   const matrices = new Float32Array(DUST_COUNT * 16),
     grains = new Float32Array(DUST_COUNT * 4);
-  const previous: number[] = [],
-    current: number[] = [];
-  const anchors: { x: number; y: number; centerX: number; centerZ: number }[] =
-    [];
+  let view: ReturnType<typeof dustView> | undefined;
+  const anchors: {
+    x: number;
+    y: number;
+    centerX: number;
+    centerZ: number;
+    cellX: number;
+    cellY: number;
+    start: number;
+    spacing: number;
+    columns: number;
+    rows: number;
+    height: number | null;
+    thickness: number;
+    scale: number;
+  }[] = [];
   const forward = Vector3.Zero();
   let rebuilds = 0;
   let snapshotRevision = 0;
@@ -138,99 +192,102 @@ export function createDustField(scene: Scene, root: TransformNode) {
         (scene.activeCamera
           ? scene.getEngine().getAspectRatio(scene.activeCamera)
           : 1);
-      const depthLayers = options.dustParallax
-        ? dustDepthLayers(
-            camera,
-            target,
-            scene.activeCamera?.fov ?? 0.5,
-            aspect,
-          )
-        : [];
-      const layers = depthLayers.length
-        ? depthLayers
-        : [
-            {
-              height: null,
-              center: { x: target.x, z: target.z },
-              halfX: (options.viewHalfExtent ?? 55) * aspect,
-              halfZ: options.viewHalfExtent ?? 55,
-              thickness: 0,
-              sizeScale: 1,
-              depthDistance: 0,
-            },
-          ];
+      const fov = scene.activeCamera?.fov ?? 0.5;
+      if (
+        !view ||
+        view.aspect !== aspect ||
+        view.fov !== fov ||
+        view.parallax !== options.dustParallax ||
+        view.half !== options.viewHalfExtent ||
+        !view.camera.equals(camera) ||
+        !view.target.equals(target)
+      ) {
+        view = dustView(camera, target, options, aspect, fov);
+      }
+      const { layers, layouts, depthLayers } = view;
       if (depthLayers.length && scene.activeCamera)
         scene.activeCamera.maxZ = Math.max(
           scene.activeCamera.maxZ,
           depthLayers[2].depthDistance * 1.7,
         );
-      const layouts = layers.map((layer) =>
-        dustLayout(
-          layer.halfZ,
-          layer.halfX / Math.max(1, layer.halfZ),
-          Math.floor(DUST_COUNT / layers.length),
-        ),
-      );
-      current.length = 0;
-      current.push(layers.length);
-      layers.forEach((layer, i) => {
-        const layout = layouts[i];
-        current.push(
-          Math.floor((options.x + layer.center.x) / layout.spacing),
-          Math.floor((options.y - layer.center.z) / layout.spacing),
-          layout.spacing,
-          layout.columns,
-          layout.rows,
-          layer.height ?? Infinity,
-          layer.thickness,
-          layer.sizeScale,
-        );
-      });
-      const rebuild =
-        previous.length !== current.length ||
-        current.some((v, i) => v !== previous[i]);
-      let count = 0;
+      // Layers are contiguous in all three buffers. If the layout changes,
+      // subsequent layers can move even when their own cells haven't changed.
+      let count = 0,
+        first = DUST_COUNT,
+        end = 0;
+      for (let layerIndex = 0; layerIndex < layers.length; layerIndex++) {
+        const layer = layers[layerIndex],
+          layout = layouts[layerIndex];
+        const anchorX = options.x + layer.center.x,
+          anchorY = options.y - layer.center.z,
+          cellX = Math.floor(anchorX / layout.spacing),
+          cellY = Math.floor(anchorY / layout.spacing);
+        const old = anchors[layerIndex];
+        if (
+          old &&
+          old.start === count &&
+          old.cellX === cellX &&
+          old.cellY === cellY &&
+          old.spacing === layout.spacing &&
+          old.columns === layout.columns &&
+          old.rows === layout.rows &&
+          old.height === layer.height &&
+          old.thickness === layer.thickness &&
+          old.scale === layer.sizeScale
+        ) {
+          count += layout.count;
+          continue;
+        }
+        first = Math.min(first, count);
+        const anchor = {
+          x: anchorX,
+          y: anchorY,
+          centerX: layer.center.x,
+          centerZ: layer.center.z,
+          cellX,
+          cellY,
+          start: count,
+          spacing: layout.spacing,
+          columns: layout.columns,
+          rows: layout.rows,
+          height: layer.height,
+          thickness: layer.thickness,
+          scale: layer.sizeScale,
+        };
+        anchors[layerIndex] = anchor;
+        for (let i = 0; i < layout.count; i++) {
+          const cell = dustCell(
+            i,
+            anchor.x,
+            anchor.y,
+            layout.spacing,
+            layout.columns,
+            layout.rows,
+            layerIndex,
+          );
+          const m = count * 16,
+            g = count * 4;
+          matrices[m] =
+            matrices[m + 5] =
+            matrices[m + 10] =
+            matrices[m + 15] =
+              1;
+          matrices[m + 12] = cell.x + layer.center.x;
+          matrices[m + 13] =
+            layer.height === null
+              ? cell.height
+              : layer.height + ((cell.height + 33) / 42) * layer.thickness;
+          matrices[m + 14] = -cell.y + layer.center.z;
+          grains[g] = cell.lengthVariation;
+          grains[g + 1] = layerIndex;
+          grains[g + 2] = cell.size * layer.sizeScale;
+          count++;
+        }
+        end = count;
+      }
+      anchors.length = layers.length;
+      const rebuild = end > first;
       if (rebuild) {
-        previous.length = current.length;
-        for (let i = 0; i < current.length; i++) previous[i] = current[i];
-        layers.forEach((layer, layerIndex) => {
-          const layout = layouts[layerIndex];
-          const anchor = {
-            x: options.x + layer.center.x,
-            y: options.y - layer.center.z,
-            centerX: layer.center.x,
-            centerZ: layer.center.z,
-          };
-          anchors[layerIndex] = anchor;
-          for (let i = 0; i < layout.count; i++) {
-            const cell = dustCell(
-              i,
-              anchor.x,
-              anchor.y,
-              layout.spacing,
-              layout.columns,
-              layout.rows,
-              layerIndex,
-            );
-            const m = count * 16,
-              g = count * 4;
-            matrices[m] =
-              matrices[m + 5] =
-              matrices[m + 10] =
-              matrices[m + 15] =
-                1;
-            matrices[m + 12] = cell.x + layer.center.x;
-            matrices[m + 13] =
-              layer.height === null
-                ? cell.height
-                : layer.height + ((cell.height + 33) / 42) * layer.thickness;
-            matrices[m + 14] = -cell.y + layer.center.z;
-            grains[g] = cell.lengthVariation;
-            grains[g + 1] = layerIndex;
-            grains[g + 2] = cell.size * layer.sizeScale;
-            count++;
-          }
-        });
         // Recycle all three GPU buffers as cruise crosses cell boundaries.
         // Seed previousWorld as well, so a reseeded point never trails from
         // an unrelated cell during temporal antialiasing.
@@ -241,9 +298,11 @@ export function createDustField(scene: Scene, root: TransformNode) {
         }
         mesh.thinInstanceCount = count;
         if (rebuilds) {
-          mesh.thinInstanceBufferUpdated("matrix");
+          // Numeric arguments are instance counts and offsets. Babylon
+          // only supports full updates for the previous matrix buffer.
+          mesh.thinInstancePartialBufferUpdate("matrix", end - first, first);
           mesh.thinInstanceBufferUpdated("previousMatrix");
-          mesh.thinInstanceBufferUpdated("dustGrain");
+          mesh.thinInstancePartialBufferUpdate("dustGrain", end - first, first);
         }
         rebuilds++;
         mesh.metadata.depthLayers = layers.map((layer, i) => ({
