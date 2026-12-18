@@ -61,3 +61,33 @@ test("the same paint remains reflective on other ships and follows cabin power",
   scene.dispose();
   e.dispose();
 });
+test("sheltered surfaces use the base finish while the exterior keeps its clear coat", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const paint = new PBRMaterial("polymer", scene);
+  paint.clearCoat.isEnabled = true;
+  paint.metadata = { moldedFinish: "plastic-light" };
+  const floor = CreateBox("GEO-deck", {}, scene),
+    hull = CreateBox("exterior", {}, scene);
+  floor.material = hull.material = paint;
+  const lights = cabinLighting(scene, []);
+  lights.structure([floor, hull]);
+  lights.update(true);
+  const inside = floor.material as PBRMaterial;
+  expect(inside.clearCoat.isEnabled).toBe(false);
+  expect(paint.clearCoat.isEnabled).toBe(true);
+  lights.actors([]);
+  lights.update(true);
+  lights.update(false);
+  expect(inside.clearCoat.isEnabled).toBe(true);
+  lights.update(true);
+  inside.clearCoat.isEnabled = false;
+  inside.environmentIntensity = 0.6;
+  lights.refresh();
+  lights.update(true);
+  lights.update(false);
+  expect(inside.clearCoat.isEnabled).toBe(false);
+  expect(inside.environmentIntensity).toBe(0.6);
+  scene.dispose();
+  engine.dispose();
+});

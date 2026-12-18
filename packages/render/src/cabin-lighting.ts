@@ -92,7 +92,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       }
     }
   });
-  const intensity = new Map<PBRMaterial, number>();
+  const finish = new Map<PBRMaterial, { environment: number; coat: boolean }>();
   let visible = false,
     dirty = true;
   function update(next: boolean) {
@@ -125,19 +125,30 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         }
         covered.delete(m);
       }
-    for (const [m, base] of intensity)
+    for (const [m, base] of finish)
       if (!materials.has(m)) {
         if (scene.materials.includes(m)) {
           if (m.isFrozen) m.unfreeze();
-          m.environmentIntensity = base;
+          m.environmentIntensity = base.environment;
+          m.clearCoat.isEnabled = base.coat;
         }
-        intensity.delete(m);
+        finish.delete(m);
       }
     for (const m of materials) {
-      if (!intensity.has(m) || m.environmentIntensity !== 0)
-        intensity.set(m, m.environmentIntensity);
+      if (
+        !finish.has(m) ||
+        m.environmentIntensity !== 0 ||
+        m.clearCoat.isEnabled
+      )
+        finish.set(m, {
+          environment: m.environmentIntensity,
+          coat: m.clearCoat.isEnabled,
+        });
       if (m.isFrozen) m.unfreeze();
       m.environmentIntensity = 0;
+      // The studio clear-coat pass blacks out covered PBR surfaces on
+      // both backends. Keep the underlying polymer and its local highlights.
+      m.clearCoat.isEnabled = false;
     }
   }
   return {
@@ -151,6 +162,9 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       dirty = true;
     },
     refresh() {
+      // F3 just reapplied the preferred finish, including an explicit OFF.
+      for (const m of finish.keys())
+        if (m.metadata?.moldedFinish) finish.delete(m);
       dirty = true;
     },
     update,

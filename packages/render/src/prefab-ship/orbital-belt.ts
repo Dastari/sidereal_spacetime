@@ -1,3 +1,4 @@
+import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 
@@ -76,10 +77,16 @@ function lineDeck(
   );
   type Row = AuthoredTemplatePlan["instances"][number];
   const lower = new Map<string, Row>();
+  // A tall pod can extend beyond the cutaway. Its upper band then
+  // exists only in flight. Use that band's base as the pod roof height
+  // so the lining meets its underside even at a low camera angle.
+  const cut = (G.deck.shellCutTexels + deck.deck * G.deck.pitchTexels) * TEXEL;
+  const podTop = new Map<string, number>();
   const removed = new Set<Row>();
   for (const row of plan.instances) {
     if (
-      row.view !== "deck" ||
+      row.view === "both" ||
+      (row.view === "flight" && row.matrix[2][3] < cut) ||
       row.region !== deck.volume ||
       row.verticalProfile ||
       !(row.piece.startsWith("belt.") || row.piece.startsWith("hull.straight."))
@@ -96,6 +103,10 @@ function lineDeck(
     )
       continue;
     const key = JSON.stringify([a, b, row.piece, row.clipPlanes]);
+    if (row.view === "flight") {
+      podTop.set(key, c[3]);
+      continue;
+    }
     const first = lower.get(key);
     // exposedBands yields the bands in ascending height order.
     if (!first) lower.set(key, row);
@@ -103,6 +114,10 @@ function lineDeck(
       first.matrix[2][2] = c[3] + c[2] - first.matrix[2][3];
       removed.add(row);
     }
+  }
+  for (const [key, top] of podTop) {
+    const band = lower.get(key)?.matrix[2];
+    if (band) band[2] = top - band[3];
   }
   if (removed.size)
     plan.instances = plan.instances.filter((row) => !removed.has(row));

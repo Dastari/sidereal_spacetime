@@ -237,11 +237,15 @@ export function bakeOrbitalDeckLighting(
   for (const { mesh, wall, deck, cabinSide } of targets) {
     const material = mesh.material;
     const dynamic = cabin && material instanceof PBRMaterial;
-    // The game batches several paints in one material. Its palette writes
-    // vertex colours after this bake and again whenever a livery changes.
-    const buffer =
-      dynamic && mesh.metadata.paintSpans ? "cabinWeights" : "color";
-    if (mesh.isVerticesDataPresent(buffer) && !ours.has(mesh)) continue;
+    // The lamp coefficients can be exactly zero away from a wall. They
+    // must never be interpreted as black pigment by another material pass.
+    const buffer = dynamic ? "cabinWeights" : "color";
+    if (
+      !ours.has(mesh) &&
+      (mesh.isVerticesDataPresent(buffer) ||
+        (!mesh.metadata.paintSpans && mesh.isVerticesDataPresent("color")))
+    )
+      continue;
     if (dynamic)
       bindCabinBounce(
         mesh,

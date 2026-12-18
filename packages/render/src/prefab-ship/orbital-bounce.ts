@@ -15,14 +15,7 @@ export class CabinBounce extends MaterialPluginBase {
     material: PBRMaterial,
     readonly controls: Playback,
   ) {
-    super(
-      material,
-      "CabinBounce",
-      186,
-      { CABIN_BOUNCE: false, CABIN_PAINT: false },
-      true,
-      true,
-    );
+    super(material, "CabinBounce", 186, { CABIN_BOUNCE: false }, true, true);
     this.doNotSerialize = true;
     material.metadata = { ...material.metadata, mutableMaterial: true };
   }
@@ -35,14 +28,12 @@ export class CabinBounce extends MaterialPluginBase {
   override prepareDefines(
     defines: MaterialDefines & {
       CABIN_BOUNCE?: boolean;
-      CABIN_PAINT?: boolean;
     },
     _scene: unknown,
     mesh: AbstractMesh,
   ) {
-    defines.CABIN_BOUNCE = receivers.has(mesh);
-    defines.CABIN_PAINT =
-      defines.CABIN_BOUNCE && mesh.isVerticesDataPresent("cabinWeights");
+    defines.CABIN_BOUNCE =
+      receivers.has(mesh) && mesh.isVerticesDataPresent("cabinWeights");
   }
   override getAttributes(
     attributes: string[],
@@ -100,37 +91,39 @@ export class CabinBounce extends MaterialPluginBase {
       v = wgsl ? "vertexOutputs." : "",
       f = wgsl ? "fragmentInputs." : "";
     const varying = wgsl
-      ? "varying vCabinLight: vec3f;"
-      : "varying vec3 vCabinLight;";
+      ? "varying vCabinLight: vec4f;"
+      : "varying vec4 vCabinLight;";
     const guard = (code: string) =>
-      `#if defined(CABIN_BOUNCE) && defined(VERTEXCOLOR)\n${code}\n#endif\n`;
+      `#ifdef CABIN_BOUNCE
+${code}
+#endif
+`;
     if (type === "vertex")
       return {
         CUSTOM_VERTEX_DEFINITIONS: guard(
           varying +
-            "\n#ifdef CABIN_PAINT\n" +
+            "\n" +
             (wgsl
               ? "attribute cabinWeights: vec4f;"
-              : "attribute vec4 cabinWeights;") +
-            "\n#endif",
+              : "attribute vec4 cabinWeights;"),
         ),
         CUSTOM_VERTEX_MAIN_END: guard(`
-        #ifdef CABIN_PAINT
         ${wgsl ? "let cabin = vertexInputs.cabinWeights" : "vec4 cabin = cabinWeights"};
-        ${v}vColor = ${wgsl ? "vec4f" : "vec4"}(colorUpdated.rgb * cabin.a,1.0);
-        #else
-        ${wgsl ? "let" : "vec4"} cabin = colorUpdated;
-        ${v}vColor = ${wgsl ? "vec4f" : "vec4"}(cabin.aaa,1.0);
-        #endif
-        ${v}vCabinLight = (1.0 - step(0.99, cabin.a)) * ${u}cabinCeiling * ${wgsl ? "vec3f" : "vec3"}(0.89,0.94,1.0) +
+        ${v}vCabinLight = ${wgsl ? "vec4f" : "vec4"}(
+          (1.0 - step(0.99, cabin.a)) * ${u}cabinCeiling * ${wgsl ? "vec3f" : "vec3"}(0.89,0.94,1.0) +
           cabin.r * ${u}cabinCool + cabin.g * ${u}cabinWarm +
-          cabin.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0);`),
+          cabin.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0), cabin.a);`),
       };
     if (type === "fragment")
       return {
         CUSTOM_FRAGMENT_DEFINITIONS: guard(varying),
+        // Leave Babylon's vertex colour, alpha and palette path untouched.
+        // Sample pigment before the metallic workflow removes specular energy.
+        CUSTOM_FRAGMENT_BEFORE_LIGHTS: guard(`
+          surfaceAlbedo *= ${f}vCabinLight.a;
+          ${wgsl ? "let" : "vec3"} cabinDiffuse = ${f}vCabinLight.rgb * surfaceAlbedo;`),
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: guard(
-          `finalEmissive += ${f}vCabinLight * surfaceAlbedo;`,
+          `finalEmissive += cabinDiffuse;`,
         ),
       };
     return null;

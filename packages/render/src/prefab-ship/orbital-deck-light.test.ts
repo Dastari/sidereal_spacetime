@@ -295,7 +295,8 @@ it.each([-1, 1])(
         origin: [3, 8],
         controls,
       });
-      const weights = floor.getVerticesData("color")!;
+      expect(floor.isVerticesDataPresent("color")).toBe(false);
+      const weights = floor.getVerticesData("cabinWeights")!;
       expect(weights[1]).toBeGreaterThan(0.3);
       expect(weights[5]).toBe(0);
       expect(weights[9]).toBe(0);
@@ -306,7 +307,7 @@ it.each([-1, 1])(
       expect(plugin.controls).toBe(controls);
       tintCabinBounce(mat, [1, 0.1, 0.2], [0.9, 0.5, 0]);
       expect(plugin.warm).toEqual([1, 0.1, 0.2]);
-      expect(floor.getVerticesData("color")).toBe(weights);
+      expect(floor.getVerticesData("cabinWeights")).toBe(weights);
       expect(scene.lights.length).toBe(0);
     } finally {
       scene.dispose();
