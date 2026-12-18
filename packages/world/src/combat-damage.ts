@@ -109,6 +109,15 @@ const NO_DAMAGE: AppliedDamage = {
 export interface DamageCharacterOptions {
   /** Bypass equipped combat armor mitigation (e.g. vacuum/hypoxia environmental exposure). */
   bypassArmor?: boolean;
+  /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
+  armorPenetration?: number;
+}
+
+export interface ShotBallistics {
+  /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
+  characterArmorPenetration?: number;
+  /** Multiplier on flat ship-component armour (default `1`). */
+  componentArmorMultiplier?: number;
 }
 
 const MAX_EQUIPPED_ARMOR_SCAN = 256;
@@ -160,8 +169,14 @@ export function damageCharacter(
     !bypassArmor && damage > 0
       ? equippedArmorMitigationFor(ctx, characterId)
       : 0;
+  const armorPenetration =
+    !bypassArmor && options?.armorPenetration !== undefined
+      ? options.armorPenetration
+      : 0;
   const effectiveDamage =
-    damage > 0 ? mitigateCharacterDamage(damage, mitigation) : damage;
+    damage > 0
+      ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
+      : damage;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -187,6 +202,7 @@ export function damageCharacter(
         damage: result.applied,
         rawDamage: damage,
         mitigation,
+        ...(armorPenetration > 0 ? { armorPenetration } : {}),
         health: result.vitals.health,
       },
     );
@@ -360,6 +376,7 @@ export function damageComponent(
   damage: number,
   disclose: boolean,
   cause: LifecycleCause = { causationId: "damage:" + shipId },
+  armorMultiplier = 1,
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -376,7 +393,8 @@ export function damageComponent(
   const before = row?.hp ?? maxHp;
   const hp = Math.max(
     0,
-    before - componentHitDamage(damage, definition.integrity.armor),
+    before -
+      componentHitDamage(damage, definition.integrity.armor, armorMultiplier),
   );
   const applied = before - hp;
   const state = componentDamageState(
@@ -456,10 +474,13 @@ export function applyShotDamage(
     causationId: "shot:" + actor.id,
     actorId: actor.id,
   },
+  ballistics?: ShotBallistics,
 ): AppliedDamage {
   if (!(damage > 0)) return NO_DAMAGE;
   if (hit.kind === "character")
-    return damageCharacter(ctx, hit.targetId, damage, cause);
+    return damageCharacter(ctx, hit.targetId, damage, cause, {
+      armorPenetration: ballistics?.characterArmorPenetration,
+    });
   if (hit.kind === "object") {
     const ship = ctx.db.ship.id.find(actor.shipId);
     return damageComponent(
@@ -469,6 +490,7 @@ export function applyShotDamage(
       damage,
       !!ship && actor.owner.isEqual(ship.owner),
       cause,
+      ballistics?.componentArmorMultiplier ?? 1,
     );
   }
   return NO_DAMAGE;

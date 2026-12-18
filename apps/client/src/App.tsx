@@ -166,6 +166,7 @@ import {
 } from "./eva";
 import {
   createGameUI,
+  carriedRefills,
   isEditableTarget,
   type GameUIState,
   type MenuService,
@@ -1515,6 +1516,8 @@ export default function App({
     combat: {
       enabled: combatEnabled,
       active: !!combat?.aimActive,
+      definitionId: combat?.weaponDefinitionId,
+      spares: carriedRefills(combat?.weaponDefinitionId, inventory),
       weaponName:
         itemDefinitionOf(
           combat?.weaponDefinitionId
@@ -3610,10 +3613,12 @@ export default function App({
                 shotCost: row.shotCost,
                 cooldownMs: row.cooldownMs,
                 capacity: row.capacity,
-                canReload: !!weaponDefinitionOf({
-                  id: row.weaponItemId,
-                  definitionId: row.weaponDefinitionId,
-                })?.reloadMs,
+                canReload:
+                  liveState.uiState.combat?.spares !== 0 &&
+                  !!weaponDefinitionOf({
+                    id: row.weaponItemId,
+                    definitionId: row.weaponDefinitionId,
+                  })?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
                 reloading: reloadingUntil.current > performance.now(),
               }

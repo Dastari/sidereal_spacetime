@@ -461,7 +461,7 @@ test("new players are shipless with the personal kit by default", () => {
   expect(f.db.constructionInstance.rows).toEqual([]);
   expect(
     f.db.inventoryItem.rows.filter((r: Row) => r.characterId === id),
-  ).toHaveLength(7);
+  ).toHaveLength(9);
   expect(f.db.inventoryContainer.rows.every((c: Row) => c.shipId === "")).toBe(
     true,
   );
@@ -515,7 +515,7 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
     ships: 2,
     instances: 3,
     characters: 2,
-    personalItemsPreserved: 14,
+    personalItemsPreserved: 18,
     personalContainersPreserved: 6,
   });
   expect(summary.expectedCountsMatch).toBe(false);
@@ -605,7 +605,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
       .map((r: Row) => r.id)
       .sort(),
   ).toEqual(personalA);
-  expect(f.db.inventoryItem.rows).toHaveLength(14);
+  expect(f.db.inventoryItem.rows).toHaveLength(18);
   expect(f.db.inventoryContainer.rows).toHaveLength(6);
   expect(f.db.inventoryContainer.rows.every((c: Row) => c.shipId === "")).toBe(
     true,
@@ -615,7 +615,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
   ).toBe(false);
   expect(f.db.storageBinding.rows).toEqual([]);
   expect(f.db.weaponEnergy.rows).toEqual([]);
-  expect(f.db.inventoryItemMembership.rows).toHaveLength(14);
+  expect(f.db.inventoryItemMembership.rows).toHaveLength(18);
   expect(f.db.inventoryContainerScope.rows).toHaveLength(6);
   // Seeding (operator assignment) archives its own rows; inspect only this wipe.
   const archived = f.db.shipWipeArchive.rows.filter(
@@ -776,7 +776,7 @@ test("a legacy spawner is reachable only with an explicit operator opt-in", () =
   expect(actor.shipId).toMatch(/^probe-ship-/);
   expect(
     f.db.inventoryItem.rows.filter((r: Row) => r.characterId === a.actor.id),
-  ).toHaveLength(7);
+  ).toHaveLength(9);
 });
 
 test("a spawner that ignores the requested pose is rolled back by the reducer checks", () => {

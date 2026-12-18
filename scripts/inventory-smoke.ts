@@ -39,8 +39,8 @@ export async function inventorySmoke(
   const original = items()
     .map((i) => i.id)
     .sort();
-  assert.equal(original.length, 7);
-  assert(Math.abs(state().carriedMassKg - 9.7) < 1e-8);
+  assert.equal(original.length, 9);
+  assert(Math.abs(state().carriedMassKg - 11.1) < 1e-8);
   await a.reducers.claimStarterKit({});
   assert.deepEqual(
     items()
@@ -513,7 +513,7 @@ export async function inventorySmoke(
       .map((i) => i.id)
       .sort(),
     original,
-    "all seven starter UUIDs survive scoped storage",
+    "all nine starter UUIDs survive scoped storage",
   );
   // Ground loot uses server-derived positions, persistent UUIDs and ordinary access.
   const dropCommand = { ...mutation(), itemId: scanner.id };

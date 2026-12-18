@@ -36,6 +36,7 @@ import {
   freightPaintWeights,
 } from "@sidereal/content/freight-paint";
 import { drawInventoryIcon } from "./inventory";
+import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
 import { itemRarity } from "./character-data";
 import { drawActionBar } from "./action-bar";
@@ -1367,6 +1368,24 @@ export function createComponentGallery(
             });
             if (i) drawPlacementTarget(ui, box, i === 1);
           });
+        });
+        add(92, (r) => {
+          ui.panel(r);
+          ui.text(
+            "Sealed supplies",
+            r.x + 10,
+            r.y + 9,
+            14,
+            palette.text,
+            r.w - 20,
+          );
+          const boxes = grid(
+            { x: r.x + 10, y: r.y + 32, w: r.w - 20, h: 50 },
+            supplyIconIds.length,
+            supplyIconIds.length,
+            4,
+          );
+          supplyIconIds.forEach((id, i) => drawSupplyIcon(ui, boxes[i], id));
         });
         if (cellWidth >= 248)
           add(87, (r) =>

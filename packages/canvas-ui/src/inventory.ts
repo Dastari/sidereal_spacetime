@@ -1,3 +1,4 @@
+import { drawSupplyIcon } from "./supply-icons";
 import { paintedIcon, paintKey, type GearPaint } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { drawNotice, drawServiceAction } from "./glass-controls";
@@ -400,6 +401,7 @@ function icon(
   paint?: GearPaint,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
+  if (drawSupplyIcon(ui, r, d.id)) return;
   const garment = garments.get(d.id);
   const crop =
     garment && (!d.iconUrl || d.iconUrl === garment.source)
@@ -2001,7 +2003,11 @@ export function createInventoryUI(
       entries.push({
         id: "use-supply",
         label:
-          effect.kind === "heal_self" ? "Use medkit…" : "Recharge equipment…",
+          effect.kind === "heal_self"
+            ? "Use medkit…"
+            : effect.kind === "reload_magazine"
+              ? "Reload equipment…"
+              : "Recharge equipment…",
         action: () => actions.openSupply?.(item.id),
       });
     if (d.equipSlot)

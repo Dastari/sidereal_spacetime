@@ -1,3 +1,10 @@
+import {
+  weaponMaxWholeShots,
+  weaponSupplyKind,
+  weaponSupportsPassiveRecovery,
+  weaponWholeShots,
+} from "@sidereal/content/weapon-ammunition";
+
 export const AIM_TIMEOUT_MICROS = 300_000n;
 export const RECOVERY_DELAY_MICROS = 1_500_000n;
 export function normalizedAim(angle: number): number {
@@ -40,6 +47,75 @@ export function validateShot(
   if (hasFired && now - lastShot < BigInt(cooldownMs) * 1000n)
     throw new Error("Weapon cooling down");
   if (energy < cost) throw new Error("Insufficient weapon energy");
+}
+
+/**
+ * Settle stored weapon energy up to `now`.
+ * Finite projectile magazines (`magazine`) and finite battery cells (`battery`) NEVER passively
+ * recover from thin air; only self-recovering charges (`charge`, e.g. baton/grenade) regenerate.
+ */
+export function settledWeaponEnergy(
+  weaponDefinitionId: string,
+  energy: number,
+  capacity: number,
+  checkpoint: bigint,
+  lastShot: bigint,
+  now: bigint,
+): number {
+  if (!weaponSupportsPassiveRecovery(weaponDefinitionId)) {
+    return Math.min(capacity, Math.max(0, energy));
+  }
+  return recoveredEnergy(energy, capacity, checkpoint, lastShot, now);
+}
+
+/** Whole shots represented by `(energy, shotCost)`: `floor(energy / shotCost)`. */
+export function remainingShots(energy: number, shotCost: number): number {
+  return weaponWholeShots(energy, shotCost);
+}
+
+export function magazineCapacityShots(
+  capacity: number,
+  shotCost: number,
+): number {
+  return weaponMaxWholeShots(capacity, shotCost);
+}
+
+/** Whether the weapon has spent capacity and can accept a reload/refill. */
+export function canReloadWeapon(
+  weaponDefinitionId: string,
+  energy: number,
+  capacity: number,
+  shotCost: number,
+): boolean {
+  if (weaponSupplyKind(weaponDefinitionId) === "magazine") {
+    return (
+      remainingShots(energy, shotCost) <
+      magazineCapacityShots(capacity, shotCost)
+    );
+  }
+  return energy < capacity;
+}
+
+/** Validate shot cooldown and finite supply, reporting distinct ballistic vs battery exhaustion. */
+export function validateWeaponShot(
+  weaponDefinitionId: string,
+  energy: number,
+  cost: number,
+  cooldownMs: number,
+  lastShot: bigint,
+  now: bigint,
+  hasFired: boolean,
+): void {
+  if (hasFired && now - lastShot < BigInt(cooldownMs) * 1000n)
+    throw new Error("Weapon cooling down");
+  if (energy < cost) {
+    const kind = weaponSupplyKind(weaponDefinitionId);
+    if (kind === "magazine")
+      throw new Error("Magazine empty — reload required");
+    if (kind === "battery")
+      throw new Error("Battery depleted — replace power cell");
+    throw new Error("Insufficient weapon energy");
+  }
 }
 
 /** Pellet directions: `count` rays spread evenly over a `spreadRad` cone centred on the aim.

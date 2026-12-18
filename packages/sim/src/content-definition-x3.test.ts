@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import { INTERACTION_SEED } from "@sidereal/content/content-definition-seed";
 import {
+  LAB_KIT_DEFINITION_IDS,
   STARTER_KIT_DEFINITION_IDS,
   protectedDefinitionUses,
 } from "@sidereal/content/definition-references";
@@ -194,10 +195,11 @@ describe("retire guard", () => {
       const issued = [...source.matchAll(/\bitem\("([a-z0-9-]+)"/g)].map(
         (m) => m[1],
       );
-      for (const id of issued.filter(
-        (i) => i !== "long-rifle" && i !== "heavy-handgun",
-      ))
-        expect(STARTER_KIT_DEFINITION_IDS).toContain(id);
+      const expected =
+        file === "personal-kit.ts"
+          ? STARTER_KIT_DEFINITION_IDS
+          : LAB_KIT_DEFINITION_IDS;
+      for (const id of issued) expect(expected).toContain(id);
       if (file === "personal-kit.ts")
         expect([...new Set(issued)].sort()).toEqual(
           [...STARTER_KIT_DEFINITION_IDS].sort(),

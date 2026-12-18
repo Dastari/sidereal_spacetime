@@ -1,3 +1,4 @@
+import { activeCharacterFor } from "./active-character";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
@@ -6,12 +7,21 @@ import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
-import { validateInventory } from "@sidereal/sim/inventory";
-import { activeCharacterFor } from "./active-character";
+import {
+  AMMO_ITEM_IDS,
+  compatibleAmmoItemIds,
+  weaponSupplyKind,
+} from "@sidereal/content/weapon-ammunition";
+import {
+  firstInventoryPlacement,
+  validateInventory,
+} from "@sidereal/sim/inventory";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { recordLifecycleEvent } from "./lifecycle";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Container = Infer<typeof inventoryContainer.rowType>;
 type Item = Infer<typeof inventoryItem.rowType>;
@@ -81,6 +91,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
     x: number,
     y: number,
     equipmentSlot = "",
+    quantity = 1,
   ) => {
     const id = uuid();
     defs.stage(id, definitionId);
@@ -93,7 +104,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
       y,
       equipmentSlot,
       rotated: false,
-      quantity: 1,
+      quantity,
     });
     return id;
   };
@@ -116,6 +127,8 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
   item("medkit", backpack, 5, 0);
   item("power-cell", backpack, 7, 0);
   const canister = item("resource-canister", backpack, 0, 2);
+  item("ammo-mag-sidearm", backpack, 0, 4, "", 2);
+  item("ammo-mag-carbine", backpack, 1, 2, "", 2);
   const reservoir = defs.item({
     id: canister,
     definitionId: "resource-canister",
@@ -178,5 +191,169 @@ export function preserveShipKit(ctx: Context): boolean {
     access.lifecycle !== "active"
   )
     throw Error("Ship inventory requires explicit recovery");
+  return true;
+}
+
+const STARTER_AMMO_MARKER_PREFIX = "starter-ammo-v1:";
+const STARTER_AMMO_STACK_QTY = 2;
+
+/**
+ * Idempotent, zero-schema-change one-time compatible magazine grant for existing starter
+ * characters onboarded before #312. Preserves all existing item UUIDs, positions, and revisions;
+ * defers cleanly without failing if carried bags are temporarily full.
+ */
+export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
+  if (
+    !ctx.db.inventoryState ||
+    !ctx.db.inventoryContainer ||
+    !ctx.db.inventoryItem ||
+    !ctx.db.objectLifecycle ||
+    typeof ctx.newUuidV4 !== "function"
+  )
+    return false;
+  const markerId = STARTER_AMMO_MARKER_PREFIX + characterId;
+  if (ctx.db.objectLifecycle.objectId.find(markerId)) return false;
+  const actor = ctx.db.character.id.find(characterId);
+  const state = ctx.db.inventoryState.characterId.find(characterId);
+  if (!actor || !state?.kitGranted) return false;
+  const before = legacyInventorySnapshot(ctx, characterId);
+  const markDone = (granted: string[]) => {
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: markerId,
+        objectKind: "character",
+        frameId: actor.shipId,
+      },
+      "object.created",
+      { causationId: markerId, actorId: characterId },
+      { reason: "starter-ammo-v1", granted },
+    );
+  };
+  if (before.items.some((i) => AMMO_ITEM_IDS.includes(i.definitionId))) {
+    markDone([]);
+    return false;
+  }
+  const needed = new Set<string>();
+  for (const owned of before.items) {
+    if (weaponSupplyKind(owned.definitionId) !== "magazine") continue;
+    const firstCompat = compatibleAmmoItemIds(owned.definitionId)[0];
+    if (firstCompat) needed.add(firstCompat);
+  }
+  if (!needed.size) {
+    markDone([]);
+    return false;
+  }
+  const pockets = before.containers.find(
+    (c) => c.carried && !c.parentItemId && c.kind === "grid",
+  );
+  if (!pockets) return false;
+  const carriedContainer = (id: string, path: string[] = []): boolean => {
+    if (path.length > 6 || path.includes(id)) return false;
+    const c = before.containers.find((x) => x.id === id);
+    if (!c) return false;
+    if (!c.parentItemId) return c.carried;
+    const parent = before.items.find((i) => i.id === c.parentItemId);
+    return (
+      !!parent &&
+      (!!parent.equipmentSlot ||
+        carriedContainer(parent.containerId, [...path, id]))
+    );
+  };
+  const equippedPack = before.items.find((i) => i.equipmentSlot === "back");
+  const targets = before.containers
+    .filter((c) => c.kind === "grid" && carriedContainer(c.id))
+    .sort(
+      (a, b) =>
+        Number(b.parentItemId === equippedPack?.id) -
+          Number(a.parentItemId === equippedPack?.id) ||
+        Number(b.id === pockets.id) - Number(a.id === pockets.id),
+    )
+    .map((c) => c.id);
+  if (!targets.length) return false;
+
+  const defs = itemDefinitions(ctx);
+  const used = new Set<string>();
+  const freshUuid = () => {
+    for (let i = 0; i < 8; i++) {
+      const id = ctx.newUuidV4().toString();
+      if (
+        !used.has(id) &&
+        !ctx.db.inventoryItem.id.find(id) &&
+        !ctx.db.inventoryContainer.id.find(id)
+      ) {
+        used.add(id);
+        return id;
+      }
+    }
+    return "";
+  };
+
+  let workingItems = [...before.items];
+  const created: Item[] = [];
+  for (const definitionId of needed) {
+    const id = freshUuid();
+    if (!id) continue;
+    const preview = defs.stage(id, definitionId);
+    const maxStack = preview.maxStack ?? 1;
+    const qty = Math.min(maxStack, STARTER_AMMO_STACK_QTY);
+    const candidate: Item = {
+      id,
+      characterId,
+      definitionId,
+      containerId: "",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: qty,
+    };
+    const stagedData = {
+      containers: before.containers,
+      items: [...workingItems, candidate],
+    };
+    let placed: ReturnType<typeof firstInventoryPlacement>;
+    for (const containerId of targets) {
+      placed = firstInventoryPlacement(
+        stagedData,
+        defs.grid,
+        LIQUID_DENSITY_KG_PER_LITRE,
+        pockets.id,
+        CHARACTER_CARRY_LIMIT_KG,
+        id,
+        containerId,
+      );
+      if (placed) break;
+    }
+    if (!placed) continue;
+    const committed: Item = { ...candidate, ...placed };
+    workingItems = [...workingItems, committed];
+    created.push(committed);
+  }
+  if (!created.length) return false;
+  try {
+    validateInventory(
+      { containers: before.containers, items: workingItems },
+      defs.grid,
+      LIQUID_DENSITY_KG_PER_LITRE,
+      pockets.id,
+      CHARACTER_CARRY_LIMIT_KG,
+    );
+  } catch {
+    return false;
+  }
+  for (const row of created) {
+    ctx.db.inventoryItem.insert(row);
+    commitPin(ctx, defs, row.id);
+  }
+  ctx.db.inventoryState.characterId.update({
+    ...state,
+    revision: state.revision + 1n,
+  });
+  synchronizeLegacyInventory(ctx, characterId, before);
+  if (actor.shipId && ctx.db.constructionFlightDirty) {
+    markShipFlightDirty(ctx, actor.shipId);
+  }
+  markDone(created.map((r) => r.definitionId));
   return true;
 }

@@ -75,7 +75,9 @@ function setup(initialSupplyId?: string) {
     }[],
     ownReachableCargoContainers: [] as (typeof grid & { revision: bigint })[],
     ownCharacterVitals: [{ health: 20, maxHealth: 100, state: "alive" }],
-    ownCombat: [{ weaponItemId: "device", energy: 80, capacity: 100 }],
+    ownCombat: [
+      { weaponItemId: "device", energy: 80, capacity: 100, shotCost: 8 },
+    ],
   };
   const reducers = {
     splitInventoryStack: vi.fn().mockResolvedValue(undefined),
@@ -322,7 +324,7 @@ it("requires a compatible target to confirm the requested power cell", () => {
   );
   expect(paint().messages.join(" ")).toMatch(/No compatible/);
   expect(paint().buttons.has("use-kit-")).toBe(false);
-  data.ownInventoryItems.push(item("device", "compact-pistol", 3));
+  data.ownInventoryItems.push(item("device", "beam-rifle", 3));
   data.ownCombat[0].energy = 100;
   expect(paint().buttons.get("use-cell-device")?.disabled).toBe(true);
   data.ownCombat[0].energy = 0;
@@ -340,7 +342,7 @@ it("requires missing health or energy and only uses a carried supply", () => {
     item("kit", "medkit"),
     item("cell", "power-cell"),
     {
-      ...item("device", "compact-pistol"),
+      ...item("device", "beam-rifle"),
       containerId: "",
       equipmentSlot: "hand",
     },
@@ -471,4 +473,27 @@ it("preserves server rejection feedback and allows a deliberate new attempt", as
   press("pickup-drop");
   const [a, b] = reducers.pickupGroundItem.mock.calls;
   expect(a[0].operationId).not.toBe(b[0].operationId);
+});
+
+it("only offers carried equipment compatible with this supply and counts whole rounds", () => {
+  const { paint, press, data, reducers } = setup("pack");
+  data.ownInventoryItems.push(
+    item("pack", "ammo-mag-sidearm"),
+    item("device", "compact-pistol"),
+    item("cell-device", "beam-rifle"),
+    item("other", "rifle"),
+  );
+  const buttons = paint().buttons;
+  expect(buttons.has("use-pack-cell-device")).toBe(false);
+  expect(buttons.has("use-pack-other")).toBe(false);
+  data.ownCombat[0].energy = 96;
+  expect(paint().buttons.get("use-pack-device")?.disabled).toBe(true);
+  data.ownCombat[0].energy = 0;
+  press("use-pack-device");
+  expect(reducers.useInventoryItem).toHaveBeenCalledWith({
+    itemId: "pack",
+    targetItemId: "device",
+    expectedRevision: 7n,
+    operationId: expect.any(String),
+  });
 });

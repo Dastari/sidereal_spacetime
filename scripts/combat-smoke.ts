@@ -123,18 +123,27 @@ export async function combatSmoke(
   assert.equal(state().revision, revision);
   assert.equal(state().energy, spent);
   assert.equal(state().weaponItemId, pistol.id);
-  await new Promise((r) => setTimeout(r, 1900));
-  await wait(
-    () => state().energy > spent,
-    "authoritative passive energy recovery",
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(
+    state().energy,
+    spent,
+    "ballistic magazines do not passively regenerate",
   );
   assert.equal(
     state().revision,
     revision,
-    "passive energy must not churn action CAS",
+    "idle ballistic magazine must not churn action CAS",
   );
-  // Manual reload (items batch A): refills to capacity after the reload time; fire is refused
-  // meanwhile; a replay is a no-op; a full weapon refuses another reload.
+  // Manual reload (#312): consumes exactly 1 compatible carried magazine; exact replay does not
+  // double-consume; refills to capacity after reload time; fire is refused meanwhile; missing
+  // compatible magazines refuse reload cleanly.
+  const sidearmMagsBefore = item("ammo-mag-sidearm");
+  assert.equal(
+    sidearmMagsBefore.quantity,
+    2,
+    "starter kit includes 2 spare sidearm magazines",
+  );
+  const invRevBeforeReload = inventory().revision;
   const reloadOp = {
     itemId: pistol.id,
     expectedRevision: state().revision,
@@ -144,6 +153,11 @@ export async function combatSmoke(
   await a.reducers.reloadWeapon(reloadOp);
   await wait(() => state().energy === 100, "reload refills to capacity");
   assert.equal(state().revision, reloadOp.expectedRevision + 1n);
+  await wait(
+    () => item("ammo-mag-sidearm")?.quantity === 1,
+    "reload consumes exactly one compatible magazine (replay does not double-consume)",
+  );
+  assert.equal(inventory().revision, invRevBeforeReload + 1n);
   await a.reducers.setCombatAim({ active: true, angle: 0.25 });
   await assert.rejects(
     a.reducers.fireWeapon({
@@ -161,6 +175,36 @@ export async function combatSmoke(
     operationId: crypto.randomUUID(),
   });
   await wait(() => state().energy === 92, "fires again after the reload");
+  // Drop the last remaining compatible magazine and prove empty-bag reload is refused cleanly.
+  const lastSidearmMag = item("ammo-mag-sidearm");
+  await a.reducers.dropInventoryItem({
+    itemId: lastSidearmMag.id,
+    expectedRevision: inventory().revision,
+    operationId: crypto.randomUUID(),
+  });
+  await wait(
+    () =>
+      [...a.db.ownGroundItems.iter()].some((i) => i.id === lastSidearmMag.id) &&
+      (() => {
+        const dropped = [...a.db.ownInventoryItems.iter()].find(
+          (i) => i.id === lastSidearmMag.id,
+        );
+        if (!dropped) return true;
+        const container = [...a.db.ownInventoryContainers.iter()].find(
+          (c) => c.id === dropped.containerId,
+        );
+        return !!container && !container.carried && !container.parentItemId;
+      })(),
+    "last sidearm magazine dropped to uncarried ground container",
+  );
+  await assert.rejects(
+    a.reducers.reloadWeapon({
+      itemId: pistol.id,
+      expectedRevision: state().revision,
+      operationId: crypto.randomUUID(),
+    }),
+    /No compatible .* magazine/,
+  );
   await a.reducers.setCombatAim({ active: true, angle: 0 });
   await enterNativePilotSeatFresh({
     phase: "combat:helm-clears-aim:enter-pilot",
