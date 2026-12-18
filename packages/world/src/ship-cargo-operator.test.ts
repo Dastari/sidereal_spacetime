@@ -19,7 +19,12 @@ import { SHIP_OPERATOR } from "./ship-operator";
 import { onboardNewCharacter } from "./ship-policy";
 import { ensureCanonicalSystem } from "./shared-world";
 import { assignPrefabShip, prefabShipSpawner } from "./ship-assign";
-import { stockShipCargo, STOCKED_CARGO_GRID } from "./ship-cargo-operator";
+import {
+  issueEmptySocketStorage,
+  stockShipCargo,
+  stockSlottedShipCargo,
+  STOCKED_CARGO_GRID,
+} from "./ship-cargo-operator";
 import { FED_WREN_PIN, WREN_SUIT_LOCKER_SOCKET } from "./prefab-ship-pins";
 import { setStarterPrefab } from "./ship-policy";
 import {
@@ -27,6 +32,8 @@ import {
   protectedDefinitionUses,
 } from "@sidereal/content/definition-references";
 import {
+  exchangeSuitLocker,
+  reachableCargoSlotPolicies,
   moveScopedCargo,
   reachableCargoContainers,
   reachableCargoItems,
@@ -51,6 +58,8 @@ import { readFileSync } from "node:fs";
 type Row = Record<string, any>;
 let fixtureSequence = 0;
 const PRIMARY: Record<string, string> = {
+  lifecycleEvent: "eventId",
+  objectLifecycle: "objectId",
   personalStarterReceipt: "owner",
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
@@ -64,6 +73,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -801,3 +811,176 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
     .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
   expect(evaSuitCheck(worn)).toEqual({ ready: true, missing: [] });
 });
+
+test.each([
+  {
+    fixtureKind: "suit-locker-glass",
+    outfit: [...CREW_WARDROBE_KITS["eva-suit"]],
+  },
+  {
+    fixtureKind: "suit-locker-open",
+    outfit: [
+      "wardrobe-uniform-command",
+      "wardrobe-t1-chest",
+      "wardrobe-t1-back",
+      "wardrobe-t1-belt",
+      "wardrobe-t1-boots",
+      "wardrobe-t1-shoulders",
+      "wardrobe-t1-gloves",
+      "wardrobe-t1-legs",
+      "crew-captain-helmet",
+      "crew-engineer-visor",
+    ],
+  },
+  { fixtureKind: "suit-mannequin", outfit: ["wardrobe-uniform-command"] },
+])(
+  "$fixtureKind exchanges every body slot and preserves a loaded backpack and nested items",
+  async ({ fixtureKind, outfit }) => {
+    const { f, characterId, shipId } = await wrenOwner();
+    const { db, ctx } = f;
+    const stock = (ids: string[], operationId: string) => ({
+      ...stockArgs(characterId, shipId, ids, { operationId }),
+      fixtureKind,
+    });
+    f.as(OWNER);
+    expect(() =>
+      stockSlottedShipCargo(ctx, stock(outfit, "owner-stock-suit")),
+    ).toThrow("Deployment operator");
+    f.as(SHIP_OPERATOR);
+    // No conversion of the issued stock. Empty existing sockets can opt in.
+    expect(() =>
+      stockSlottedShipCargo(ctx, {
+        ...stock([], "reject-occupied-socket"),
+        socketKey: WREN_SUIT_LOCKER_SOCKET,
+      }),
+    ).toThrow("empty storage socket");
+    const bound =
+      fixtureKind === "suit-mannequin"
+        ? issueEmptySocketStorage(
+            ctx,
+            shipId,
+            "hold/cargo.standard.medium",
+            "Storage crate",
+          )
+        : undefined;
+    expect(() =>
+      stockSlottedShipCargo(ctx, stock(["medkit"], "reject-suit-stock")),
+    ).toThrow("slot-incompatible");
+    expect(() =>
+      stockSlottedShipCargo(
+        ctx,
+        stock([...outfit, outfit[0]], "reject-suit-duplicates"),
+      ),
+    ).toThrow("slot-capacity");
+    stockSlottedShipCargo(ctx, stock(outfit, "stock-suit-outfit"));
+    const lockerId = crateBinding(f).containerId as string;
+    if (bound) expect(lockerId).toBe(bound);
+    const scope = db.inventoryContainerScope.containerId.find(lockerId);
+    f.as(OWNER);
+    db.authSession.insert({
+      id: "owner-game",
+      owner: Identity.fromString(OWNER),
+      game: true,
+      expiresMicros: 10n ** 18n,
+    });
+    const actor = db.character.id.find(characterId);
+    const request = (operationId: string) => ({
+      operationId,
+      sourceContainerId: lockerId,
+      expectedSourceRevision: db.inventoryContainerScope.containerId.find(
+        lockerId,
+      ).revision as bigint,
+      expectedCharacterRevision: db.inventoryState.characterId.find(characterId)
+        .revision as bigint,
+    });
+    const exchange = request("swap-suit-001");
+    db.character.id.update({ ...actor, localX: 4, localY: 4 });
+    expect(() => exchangeSuitLocker(ctx, exchange)).toThrow();
+    expect(reachableCargoSlotPolicies(ctx)).toEqual([]);
+    db.character.id.update({
+      ...actor,
+      localX: scope.accessX,
+      localY: scope.accessY,
+    });
+    expect(reachableCargoSlotPolicies(ctx)).toMatchObject([
+      { containerId: lockerId, fixtureKind },
+    ]);
+    const carried = () =>
+      db.inventoryItem.rows.filter((i: Row) => i.characterId === characterId);
+    const oldPack = carried().find((i: Row) => i.equipmentSlot === "back");
+    const canister = carried().find(
+      (i: Row) => i.definitionId === "resource-canister",
+    );
+    const reservoir = db.inventoryContainer.rows.find(
+      (c: Row) => c.parentItemId === canister.id,
+    );
+    const hotbar = db.inventoryHotbar.rows[0];
+    db.inventoryHotbar.id.update({ ...hotbar, itemId: canister.id });
+    const identity = () =>
+      db.inventoryItem.rows.map((i: Row) => [i.id, i.definitionId, i.quantity]);
+    const before = identity();
+    exchangeSuitLocker(ctx, exchange);
+    expect(
+      carried()
+        .filter((i: Row) => i.equipmentSlot)
+        .map((i: Row) => i.definitionId)
+        .sort(),
+    ).toEqual([...outfit].sort());
+    const moves = db.lifecycleEvent.rows.filter(
+      (e: Row) => e.causationId === characterId + ":swap-suit-001",
+    );
+    const deposited = moves.find((e: Row) => e.objectId === oldPack.id);
+    expect(JSON.parse(deposited.payloadJson)).toMatchObject({
+      from: { characterId },
+      to: { characterId: "", containerId: lockerId },
+    });
+    expect(
+      moves.some(
+        (e: Row) => JSON.parse(e.payloadJson).to.characterId === characterId,
+      ),
+    ).toBe(true);
+    expect(db.inventoryItem.id.find(oldPack.id)).toMatchObject({
+      containerId: lockerId,
+      characterId: "",
+      equipmentSlot: "",
+    });
+    expect(db.inventoryItemMembership.itemId.find(canister.id)).toMatchObject({
+      rootContainerId: lockerId,
+      rootCharacterId: "",
+    });
+    expect(db.inventoryContainer.id.find(reservoir.id)).toMatchObject({
+      characterId: "",
+      amountLitres: reservoir.amountLitres,
+    });
+    expect(db.inventoryHotbar.id.find(hotbar.id).itemId).toBe("");
+    expect(request("next")).toMatchObject({
+      expectedSourceRevision: exchange.expectedSourceRevision + 1n,
+      expectedCharacterRevision: exchange.expectedCharacterRevision + 1n,
+    });
+    const after = f.snapshot();
+    exchangeSuitLocker(ctx, exchange);
+    expect(() =>
+      exchangeSuitLocker(ctx, request(exchange.operationId)),
+    ).toThrow("replay-conflict");
+    for (const field of [
+      "expectedSourceRevision",
+      "expectedCharacterRevision",
+    ] as const) {
+      expect(() =>
+        exchangeSuitLocker(ctx, {
+          ...request("stale-suit-swap"),
+          [field]: exchange[field],
+        }),
+      ).toThrow("revision-conflict");
+    }
+    expect(f.snapshot()).toEqual(after);
+    const restore = request("swap-suit-002");
+    exchangeSuitLocker(ctx, restore);
+    expect(db.inventoryItem.id.find(oldPack.id)).toEqual(oldPack);
+    expect(db.inventoryItem.id.find(canister.id)).toEqual(canister);
+    expect(db.inventoryContainer.id.find(reservoir.id)).toEqual(reservoir);
+    expect(identity()).toEqual(before);
+    db.authSession.rows.splice(0);
+    expect(() => exchangeSuitLocker(ctx, restore)).toThrow();
+  },
+);

@@ -2135,6 +2135,15 @@ export const equipScopedCargoItem = db.reducer(
   },
   auth.gameAction(alive(scopedCargo.equipScopedCargoItem), true),
 );
+export const exchangeSuitLocker = db.reducer(
+  {
+    operationId: t.string(),
+    sourceContainerId: t.string(),
+    expectedSourceRevision: t.u64(),
+    expectedCharacterRevision: t.u64(),
+  },
+  auth.gameAction(alive(scopedCargo.exchangeSuitLocker), true),
+);
 export const setShipInventoryGrant = db.reducer(
   {
     shipId: t.string(),

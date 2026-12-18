@@ -29,6 +29,8 @@ import {
 import type {
   ScopedContainer,
   ScopedEquipRequest,
+  ScopedEquipIntent,
+  SuitLockerRequest,
   ScopedItem,
   ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
@@ -567,10 +569,21 @@ function buildCargoRepo(
         rotated: item.rotated,
       };
       ctx.db.inventoryItem.id.update(moved);
-      recordItemMove(ctx, old, moved, {
-        causationId: `${mover ?? "cargo"}:${operationId}`,
-        actorId: mover,
-      });
+      // Membership is written after placement. Record the planned destination
+      // now so deposits and withdrawals describe the correct holder.
+      const destinationOwner =
+        item.equippedByCharacterId ??
+        ctx.db.inventoryContainerScope.containerId.find(item.containerId)
+          ?.rootCharacterId;
+      recordItemMove(
+        ctx,
+        old,
+        { ...moved, characterId: destinationOwner ?? old.characterId },
+        {
+          causationId: `${mover ?? "cargo"}:${operationId}`,
+          actorId: mover,
+        },
+      );
       ctx.db.inventoryItemMembership.itemId.update({
         ...m,
         revision: item.revision,
@@ -694,6 +707,14 @@ export function equipScopedCargoItem(
   ctx: Context,
   request: ScopedEquipRequest,
 ) {
+  executeScopedEquip(ctx, request);
+}
+
+export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
+  executeScopedEquip(ctx, { ...request, exchangeSuit: true });
+}
+
+function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
   const actor = actorFor(ctx);
   const repo = buildCargoRepo(ctx, reader, actor?.id, request.operationId);
@@ -709,7 +730,9 @@ export function equipScopedCargoItem(
   if (!result.replay) {
     if (
       actor &&
-      (result.equippedSlot === "back" || result.equippedSlot === "belt")
+      (result.equippedSlot === "back" ||
+        result.equippedSlot === "belt" ||
+        result.equippedSlot === "suit")
     )
       requireBedEquipmentClearance(ctx, actor.id);
     assertCargoStackMass(ctx, affectedRoots);

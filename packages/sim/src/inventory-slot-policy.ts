@@ -5,6 +5,7 @@
  * Policy-backed containers enforce per-slot compatibility, 1 item UUID per slot, quantity 1 per
  * slot, and non-straddling slot placement across stocking, take, return, and equip-swap paths.
  */
+import { CHARACTER_EQUIPMENT_SLOTS } from "@sidereal/content/character-components";
 import { itemSize, type GridDefinition, type GridItem } from "./inventory";
 
 export const CONTAINER_SLOT_POLICY_SCHEMA =
@@ -64,6 +65,44 @@ export interface DisplayFixturePreset {
   readonly height: number;
   readonly maxMassKg: number;
   readonly policy: ContainerSlotPolicy;
+}
+
+export const SUIT_LOCKER_KINDS = [
+  "suit-locker-glass",
+  "suit-locker-open",
+  "suit-mannequin",
+] as const;
+export type SuitLockerKind = (typeof SUIT_LOCKER_KINDS)[number];
+
+export function isSuitLockerKind(value: string): value is SuitLockerKind {
+  return SUIT_LOCKER_KINDS.some((kind) => kind === value);
+}
+
+/** One matching place per body slot. Only the back slot can hold a storage tree. */
+export function buildSuitLockerPolicy(
+  fixtureKind: SuitLockerKind,
+): DisplayFixturePreset {
+  const slots = CHARACTER_EQUIPMENT_SLOTS.map((slotId, index) => ({
+    slotId,
+    x: (index % 4) * 3,
+    y: Math.floor(index / 4) * 4,
+    width: 3,
+    height: 4,
+    allowedEquipSlots: [slotId],
+    allowNestedStorage: slotId === "back",
+  }));
+  return {
+    width: 12,
+    height: 12,
+    maxMassKg: 100,
+    policy: {
+      schema: CONTAINER_SLOT_POLICY_SCHEMA,
+      fixtureKind,
+      maxItemsPerSlot: 1,
+      maxQuantityPerSlot: 1,
+      slots,
+    },
+  };
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9:._-]{1,80}$/;

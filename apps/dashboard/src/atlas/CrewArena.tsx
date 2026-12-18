@@ -20,7 +20,8 @@ import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
 import {
-  blocks,
+  barriers,
+  stores,
   cursorOffset,
   EDGE,
   LANES,
@@ -29,6 +30,8 @@ import {
   stepArena,
   type Lane,
 } from "./crew-arena";
+import { practiceItems } from "./arena-practice";
+import { createRange, storeItems, type Reading } from "./arena-range";
 import "./crew-arena.css";
 
 function course(scene: Scene) {
@@ -66,7 +69,7 @@ function course(scene: Scene) {
     box(side * EDGE, 0, 0.07, 0.08, span, 0.14, cap);
     box(0, side * EDGE, 0.07, span, 0.08, 0.14, cap);
   }
-  for (const { x, y, width, depth, height } of blocks) {
+  for (const { x, y, width, depth, height } of barriers) {
     box(x, y, (height - 0.06) / 2, width, depth, height - 0.06, wall);
     box(x, y, height - 0.03, width, depth, 0.06, cap);
     box(x, y, -0.006, width + 0.09, depth + 0.09, 0.035, seam);
@@ -97,6 +100,7 @@ function course(scene: Scene) {
 
 type Pose = "hip" | "aim" | "scoped";
 type Settings = {
+  selected: string;
   combat: boolean;
   crouching: boolean;
   pose: Pose;
@@ -109,6 +113,7 @@ function createStage(
   appearance: CharacterPreviewAppearance,
   report: (message: string) => void,
   readout: HTMLElement,
+  reportRange: (reading: Reading) => void,
 ) {
   const engine = new Engine(canvas, true, { useHighPrecisionMatrix: true });
   const scene = new Scene(engine);
@@ -134,10 +139,14 @@ function createStage(
   sky.intensity = 0.6;
   sky.groundColor = new Color3(0.32, 0.35, 0.44);
   const shadow = course(scene);
+  const range = createRange(scene, appearance, reportRange);
+  let firing = false,
+    click = false;
   let pending = true,
     closed = false;
   let crew: Awaited<ReturnType<typeof createArenaCrew>> | undefined;
   const release = () => {
+    range.dispose();
     crew?.dispose();
     scene.dispose();
     engine.dispose();
@@ -193,6 +202,16 @@ function createStage(
         ? { x: x + offset.x, y: height + 1.08, z: -y + offset.z }
         : undefined,
     });
+    if (combat && (click || firing) && offset?.yaw !== undefined)
+      range.fire(
+        crew,
+        position,
+        controls.selected,
+        { x: offset.x, y: -offset.z },
+        height,
+      );
+    click = false;
+    range.update(position, controls.selected, time * 1000);
     shadow.position.set(x, height + 0.01, -y);
     const slope =
       height > 0 && height < ramp.rise
@@ -234,13 +253,16 @@ function createStage(
     );
   };
   canvas.addEventListener("wheel", zoom, { passive: false });
-  const blur = () => keys.clear();
+  const blur = () => {
+    keys.clear();
+    firing = click = false;
+  };
   window.addEventListener("blur", blur);
   void createArenaCrew(scene, appearance)
     .then((result) => {
       crew = result;
       if (closed) return;
-      if (look !== appearance) crew.setAppearance(look);
+      if (look !== appearance) crew.setAppearance(range.layer(look));
       report("");
       engine.runRenderLoop(render);
     })
@@ -248,12 +270,34 @@ function createStage(
       if (!closed)
         report("The crew model could not load. Reopen the arena to retry.");
     })
-    .finally(() => {
+    .finally(async () => {
+      if (!(await range.ready) && !closed && crew)
+        report("A display asset could not load. Reopen to retry.");
       pending = false;
       if (closed) release();
     });
   return {
     keys,
+    blur,
+    trigger(on: boolean) {
+      firing = on;
+      if (on) click = true;
+    },
+    use(choose: (id: string) => void, choice?: string, supply = false) {
+      range.use(
+        crew,
+        position,
+        controls.selected,
+        look,
+        supply ? "supply" : "use",
+        choose,
+        choice,
+      );
+    },
+    reset: range.reset,
+    reload() {
+      range.reload(crew, controls.selected);
+    },
     pointer(x: number, y: number) {
       const r = canvas.getBoundingClientRect();
       point = {
@@ -264,15 +308,15 @@ function createStage(
     configure(next: Settings, nextLook: CharacterPreviewAppearance) {
       if (!controls || controls.revision !== next.revision) {
         position = spawn(next.lane);
-        yaw = travelYaw = Math.PI;
+        yaw = travelYaw = next.lane === "Range" ? 0 : Math.PI;
         point = undefined;
-        halfHeight = defaultHalfHeight;
-        keys.clear();
+        halfHeight = next.lane === "Range" ? 4.85 : defaultHalfHeight;
+        blur();
       }
       controls = next;
       if (nextLook !== look) {
         look = nextLook;
-        crew?.setAppearance(look);
+        crew?.setAppearance(range.layer(look));
       }
     },
     dispose() {
@@ -306,8 +350,22 @@ export default function CrewArena({
   const [{ lane, revision }, jump] = useState<{ lane: Lane; revision: number }>(
     { lane: "Corridor", revision: 0 },
   );
-  const item = HANDHELD_DEFINITIONS.find((o) => o.id === selected);
+  const [reading, reportRange] = useState<Reading>();
+  const store = stores[reading?.near ?? -1];
+  function choose(id: string) {
+    changeItem(id);
+    setCombat(true);
+    setPose("aim");
+    canvas.current?.focus();
+  }
+  const item =
+    practiceItems.get(selected) ??
+    HANDHELD_DEFINITIONS.find((o) => o.id === selected);
   function reset(to: Lane) {
+    if (to === "Range") {
+      setCombat(true);
+      if (!practiceItems.has(selected)) choose("compact-carbine");
+    }
     jump((s) => ({ lane: to, revision: s.revision + 1 }));
     canvas.current?.focus();
   }
@@ -320,6 +378,7 @@ export default function CrewArena({
         initial.current,
         report,
         readout.current!,
+        reportRange,
       );
     } catch {
       report("WebGL is unavailable.");
@@ -333,10 +392,10 @@ export default function CrewArena({
   }, []);
   useEffect(() => {
     stage.current?.configure(
-      { combat, crouching, pose, pitch, lane, revision },
+      { selected, combat, crouching, pose, pitch, lane, revision },
       appearance,
     );
-  }, [combat, crouching, pose, pitch, lane, revision, appearance]);
+  }, [selected, combat, crouching, pose, pitch, lane, revision, appearance]);
   return (
     <>
       <div className="arena-stage">
@@ -344,7 +403,17 @@ export default function CrewArena({
           ref={canvas}
           tabIndex={0}
           aria-label="Motion arena. WASD to move, Shift to sprint, V to switch combat stance."
-          onPointerDown={(e) => e.currentTarget.focus()}
+          onPointerDown={(e) => {
+            e.currentTarget.focus();
+            stage.current?.pointer(e.clientX, e.clientY);
+            if (e.button === 0 && combat) {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              stage.current?.trigger(true);
+            }
+          }}
+          onPointerUp={() => stage.current?.trigger(false)}
+          onLostPointerCapture={() => stage.current?.trigger(false)}
+          onPointerCancel={() => stage.current?.blur()}
           onPointerMove={(e) => stage.current?.pointer(e.clientX, e.clientY)}
           onKeyDown={(e) => {
             if (
@@ -361,6 +430,7 @@ export default function CrewArena({
                 "KeyC",
                 "KeyV",
                 "KeyR",
+                "KeyE",
               ].includes(e.code)
             )
               return;
@@ -368,17 +438,72 @@ export default function CrewArena({
             if (e.repeat) return;
             if (e.code === "KeyC") setCrouch((v) => !v);
             else if (e.code === "KeyV") setCombat((v) => !v);
-            else if (e.code === "KeyR") reset(lane);
-            else stage.current?.keys.add(e.code);
+            else if (e.code === "KeyE")
+              stage.current?.use(
+                choose,
+                undefined,
+                store?.model === "supply-crate",
+              );
+            else if (e.code === "KeyR") {
+              if (combat && reading?.supply) stage.current?.reload();
+              else reset(lane);
+            } else stage.current?.keys.add(e.code);
           }}
           onKeyUp={(e) => stage.current?.keys.delete(e.code)}
-          onBlur={() => stage.current?.keys.clear()}
+          onBlur={() => stage.current?.blur()}
         />
         {message && <p role="status">{message}</p>}
         <div className="arena-stats">
           <Activity />
           <span ref={readout} />
         </div>
+        {reading && (
+          <div
+            className="arena-actions"
+            onClick={() => canvas.current?.focus()}
+          >
+            {reading.notice && <strong role="status">{reading.notice}</strong>}
+            {store && (
+              <div className="arena-store">
+                <b>{store.label}</b>
+                {store.model === "supply-crate" && (
+                  <button
+                    onClick={() => stage.current?.use(choose, undefined, true)}
+                  >
+                    E · Take spare ({reading.count})
+                  </button>
+                )}
+                {"index" in store ? (
+                  storeItems(store).map((id) => (
+                    <button
+                      key={id}
+                      aria-pressed={selected === id}
+                      onClick={() => stage.current?.use(choose, id)}
+                    >
+                      {practiceItems.get(id)!.name}
+                    </button>
+                  ))
+                ) : (
+                  <button onClick={() => stage.current?.use(choose)}>
+                    E · Swap with {reading.outfit}
+                  </button>
+                )}
+              </div>
+            )}
+            {combat && reading.supply && (
+              <span>
+                {item?.name} ·{" "}
+                {reading.supply.reloading
+                  ? "Reloading…"
+                  : reading.supply.loaded +
+                    " / " +
+                    reading.supply.capacity}{" "}
+                {reading.supply.supply === "ammo" ? "rounds" : "charge"} ·{" "}
+                {reading.supply.reserve} spare
+              </span>
+            )}
+          </div>
+        )}
         <div className="arena-focus">
           Click the floor to resume keyboard controls
         </div>
@@ -393,7 +518,7 @@ export default function CrewArena({
           <Footprints />
           Start point
         </h3>
-        <div className="wb-row">
+        <div className="wb-row arena-lanes">
           {(Object.keys(LANES) as Lane[]).map((name) => (
             <button
               key={name}
@@ -407,6 +532,24 @@ export default function CrewArena({
         <button onClick={() => reset(lane)}>
           <RotateCcw /> Reset position
         </button>
+        <h3>Practice range</h3>
+        <div className="arena-hp">
+          {reading?.hp.map((hp, i) => (
+            <span key={i}>
+              T{i + 1} · {hp} <meter min={0} max={100} value={hp} />
+            </span>
+          ))}
+        </div>
+        <div className="wb-row">
+          <button onClick={() => stage.current?.reset(false)}>
+            Reset targets
+          </button>
+          <button onClick={() => stage.current?.reset(true)}>Restock</button>
+        </div>
+        <small>
+          Walk up to a rack, crate or suit display to use it. Gear changes last
+          for this session.
+        </small>
         <h3>
           <SlidersHorizontal />
           Pose preview
@@ -422,7 +565,12 @@ export default function CrewArena({
             }}
           >
             <option value="">None</option>
-            {HANDHELD_DEFINITIONS.filter((d) => d.crewItemId).map((d) => (
+            {[
+              ...practiceItems.values(),
+              ...HANDHELD_DEFINITIONS.filter(
+                (d) => d.crewItemId && !practiceItems.has(d.id),
+              ),
+            ].map((d) => (
               <option value={d.id} key={d.id}>
                 {d.name}
               </option>
@@ -479,7 +627,9 @@ export default function CrewArena({
             ["V", "Toggle combat"],
             ["Cursor", "Turn in combat"],
             ["Wheel", "Zoom"],
-            ["R", "Reset position"],
+            ["Click", "Fire in combat"],
+            ["E", "Use nearby display"],
+            ["R", combat && reading?.supply ? "Reload" : "Reset position"],
           ].map(([key, label]) => (
             <div key={key}>
               <dt>{label}</dt>

@@ -55,3 +55,40 @@ it("keeps the last heading at cursor centre and follows a complete orbit through
     }
   }
 });
+
+import { fitPracticeOutfit, stores, nearestStore, dummies } from "./crew-arena";
+it("keeps all practice displays reachable and solid from the front", () => {
+  for (const [index, store] of stores.entries()) {
+    let p = { x: store.x, y: store.y - 1.5 };
+    for (let i = 0; i < 10; i++) p = stepArena(p, 0, 1, true, false, 0.1);
+    expect(nearestStore(p.x, p.y)).toBe(index);
+    expect(p.y).toBeLessThan(store.y - store.depth / 2);
+  }
+  const p = spawn("Lockers");
+  expect(nearestStore(p.x, p.y)).toBe(1);
+  expect(nearestStore(0, 0)).toBe(-1);
+  let r = spawn("Range");
+  for (let i = 0; i < 20; i++) r = stepArena(r, 0, 1, true, false, 0.1);
+  expect(r.y).toBeLessThan(dummies[1].y - 0.35);
+});
+
+it("changes apparel without replacing the character or taking the display's held item", () => {
+  const person = {
+    bodyType: "female" as const,
+    skin: "#d8a07d",
+    faceVariant: "f_classic" as const,
+    equipmentItem: "scanner",
+  };
+  expect(
+    fitPracticeOutfit(person, {
+      outfit: "marine",
+      bodyType: "male",
+      equipmentItem: "wrench",
+      equippedComponents: { helmet: "marine-helmet" },
+    }),
+  ).toMatchObject({
+    ...person,
+    outfit: "marine",
+    equippedComponents: { helmet: "marine-helmet" },
+  });
+});
