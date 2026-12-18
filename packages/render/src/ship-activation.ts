@@ -159,9 +159,14 @@ type Burst = {
   hit: boolean;
   travel: number;
   release: number;
+  reach: number;
   sockets: Vector3[];
   launched: number;
   pulses: Pulse[];
+  sampleMs: number;
+  sampleX: number;
+  sampleZ: number;
+  sampleBearing: number;
   endX: number;
   endZ: number;
 };
@@ -305,8 +310,7 @@ function drawBurst(
   const x = frame.x + root.position.x + c * origin.x + s * origin.z;
   const z = -frame.y + root.position.z - s * origin.x + c * origin.z;
   const y = b.sockets.length === 1 ? b.sockets[0].y : origin.y;
-  // The endpoint stays in space when the camera rebases or the ship
-  // turns. New streaks start at the live muzzle; older ones coast.
+  // Server contacts stay fixed through camera rebases and hull turns.
   const range = Math.hypot(b.endX - x, b.endZ - z);
   // Local tracking is already slew-limited by the helm. A delayed
   // acknowledgement must never rewind the player's turret to an old
@@ -387,12 +391,37 @@ function drawBurst(
     }
     if (k >= b.launched || b.type === "beam") {
       const p = (b.pulses[k] ??= { x: 0, y: 0, z: 0, dx: 0, dz: 0, length: 0 });
-      p.x = mx;
       p.y = barrel.y;
+      p.x = mx;
       p.z = mz;
-      p.length = Math.hypot(b.endX - mx, b.endZ - mz);
-      p.dx = p.length ? (b.endX - mx) / p.length : 0;
-      p.dz = p.length ? (b.endZ - mz) / p.length : 0;
+      let endX = b.endX,
+        endZ = b.endZ;
+      // The first round carries a confirmed contact. Cosmetic rounds take
+      // the live bearing once at release, then coast without cursor steering.
+      if (burst && tracking && !(hit && k === 0)) {
+        // Several releases can fall between frames. Interpolate world pivots
+        // and take the short arc through +/-pi, even across a camera rebase.
+        let px = x,
+          pz = z,
+          angle = bearing;
+        if (b.sampleMs >= 0 && elapsed > b.sampleMs && age > 0) {
+          const back = Math.min(1, age / (elapsed - b.sampleMs));
+          const delta = b.sampleBearing - bearing;
+          angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * back;
+          px += (b.sampleX - x) * back;
+          pz += (b.sampleZ - z) * back;
+        }
+        const dx = -Math.sin(angle),
+          dz = -Math.cos(angle);
+        const offset = Math.min(b.reach, -barrel.z);
+        p.x = px + dx * offset - dz * barrel.x;
+        p.z = pz + dz * offset + dx * barrel.x;
+        endX = px + dx * b.reach;
+        endZ = pz + dz * b.reach;
+      }
+      p.length = Math.hypot(endX - p.x, endZ - p.z);
+      p.dx = p.length ? (endX - p.x) / p.length : 0;
+      p.dz = p.length ? (endZ - p.z) / p.length : 0;
       b.launched = k + 1;
     }
     if (age < b.travel)
@@ -404,6 +433,12 @@ function drawBurst(
         age / b.travel,
         heavy && b.sockets.length > 1 ? Math.min(2, scale) : scale,
       );
+  }
+  if (burst && b.launched < BURST_STREAKS) {
+    b.sampleMs = tracking && !reduced ? elapsed : -1;
+    b.sampleX = x;
+    b.sampleZ = z;
+    b.sampleBearing = bearing;
   }
   if (reduced) {
     if (hit)
@@ -543,6 +578,8 @@ export function createMountEffects(scene: Scene) {
           event.hit === true &&
           event.distanceM !== undefined;
         b.launched = 0;
+        b.sampleMs = -1;
+        b.reach = range;
         b.release =
           type === "burst" ? (BURST_STREAKS - 1) * BURST_SPACING_MS : 0;
         b.travel =
