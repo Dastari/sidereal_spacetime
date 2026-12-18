@@ -177,6 +177,7 @@ export function createComponentGallery(
     pending: false,
     note: "Sample only. No ship changes.",
   };
+  let weaponGroup: "guns" | "missiles" = "guns";
   let telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
@@ -939,6 +940,11 @@ export function createComponentGallery(
               flight: "Core powered",
               cruiseAvailable: true,
               cruiseActive: false,
+              weapons: {
+                selected: weaponGroup,
+                guns: { count: 2, shotsLeft: 250 },
+                missiles: { count: 1, shotsLeft: 4 },
+              },
               defense: {
                 enabled: telemetry,
                 status: "Scanning",
@@ -947,6 +953,10 @@ export function createComponentGallery(
               },
             },
             {
+              aim: weaponGroup === "guns" ? "In arc" : "Tracking",
+              selectShipWeapon: (group) => {
+                weaponGroup = group;
+              },
               navigation: () => {},
               defense: () => {
                 telemetry = !telemetry;

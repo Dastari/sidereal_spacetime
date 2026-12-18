@@ -247,10 +247,21 @@ export const FED_WAYFARER_PIN: PinnedPrefabShip = {
   description: "Wayfarer (Federation explorer, hull-access profile3)",
 };
 
+export const RJ_MARAUDER_PIN: PinnedPrefabShip = {
+  prefabId: "rj.m.marauder",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "a886243d92058eaf27369153365cde59fed4362cb14f4a73976fb64958004bba",
+  flightDefinitionSha256:
+    "596f91b428958967c9e5e354f506b22138b7c7b30a0a430d771df4b55233eb1e",
+  description: "Marauder (Riftjack missile ship, size M)",
+};
+
 export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   FED_WREN_PIN,
   FED_WAYFARER_PIN,
   ...FEDERATION_FLEET_PINS,
+  RJ_MARAUDER_PIN,
 ];
 
 /**

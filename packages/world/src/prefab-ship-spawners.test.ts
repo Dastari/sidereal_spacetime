@@ -26,6 +26,7 @@ import { prefabShipSpawner, prefabShipSpawners } from "./ship-assign";
 import { FED_WREN_PIN, REGISTERED_PREFAB_PINS } from "./prefab-ship-spawners";
 import {
   FED_WAYFARER_PIN,
+  RJ_MARAUDER_PIN,
   FED_WREN_R2_PIN,
   FED_WREN_R3_PIN,
   FED_WREN_R4_PIN,
@@ -42,6 +43,27 @@ import { trustedPrefabTemplate } from "./prefab-ship-authority";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
 
 const HEAVY = { timeout: 60_000 };
+
+test(
+  "operator-issued Marauder has a pinned flight definition and blueprint",
+  HEAVY,
+  () => {
+    const pin = RJ_MARAUDER_PIN;
+    const template = trustedPrefabTemplate(pin.prefabId);
+    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+    expect(template.catalogRevision).toBe(pin.catalogRevision);
+    expect(
+      flightDefinitionCatalogHash(
+        prefabFlightModel(template.prefab, defaultPrefabComponentCatalog())
+          .catalog,
+      ),
+    ).toBe(pin.flightDefinitionSha256);
+    expect(prefabShipSpawner(pin.prefabId)).toMatchObject({
+      blueprintSha256: pin.blueprintSha256,
+      legacy: false,
+    });
+  },
+);
 
 test.each(FEDERATION_FLEET_PINS)(
   "$prefabId exact blueprint/flight pins and occupied instance payload stay qualified",
@@ -95,12 +117,14 @@ test(
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
+      "rj.m.marauder",
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
     expect(nonLegacy.map((s) => s.prefabId)).toEqual([
       "fed.s.wren",
       "fed.m.wayfarer",
       ...FEDERATION_FLEET_PINS.map((p) => p.prefabId),
+      "rj.m.marauder",
     ]);
     expect(prefabShipSpawner("fed.s.wren")).toMatchObject({
       catalogRevision: FED_WREN_PIN.catalogRevision,

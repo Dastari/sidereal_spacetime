@@ -5,6 +5,7 @@ import { prefabMountArcs } from "@sidereal/content/ship-prefab";
 import { prefabEvaModel } from "./eva";
 import { prefabShipObjects } from "./prefab-deck-objects";
 import {
+  canTraverseMount,
   traceMount,
   scanBearing,
   turnMount,
@@ -59,4 +60,16 @@ test("rotated ships resolve bearings and effects in the same frame", () => {
   expect(
     traceMount(source, doc, turret, bearing, [target], []).hit?.shipId,
   ).toBe("attacker");
+});
+
+test("manual slew follows the legal sector across angle wrap and respects elapsed time", () => {
+  const stop = (3 * Math.PI) / 4;
+  expect(canTraverseMount(turret, -stop, stop, 1.5)).toBe(false);
+  expect(canTraverseMount(turret, -stop, stop, 4.5)).toBe(true);
+  expect(canTraverseMount({ ...turret, arcDeg: 360 }, -stop, stop, 1.5)).toBe(
+    true,
+  );
+  const aft = { ...turret, boresightRad: Math.PI };
+  expect(canTraverseMount(aft, Math.PI - 0.1, -Math.PI + 0.1, 0.2)).toBe(true);
+  expect(canTraverseMount(aft, Math.PI - 0.1, -Math.PI + 0.1, 0.1)).toBe(false);
 });

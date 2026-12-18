@@ -18,6 +18,7 @@ it("preserves paint and positions, switches with hysteresis and releases both ti
       mesh.position.x = i * 2;
       mesh.parent = root;
       const m = new PBRMaterial("h" + i, scene);
+      m.directIntensity = 0.6;
       m.albedoColor.r = 0.4;
       if (i === 8) m.alpha = 0.5;
       if (i === 9) m.emissiveColor.g = 1;
@@ -45,6 +46,7 @@ it("preserves paint and positions, switches with hysteresis and releases both ti
     expect(sizes).toEqual([10, 3]);
     const compact = bank.sources[0];
     expect(compact.getTotalIndices()).toBe(8 * 36);
+    expect((compact.material as PBRMaterial).directIntensity).toBe(0.6);
     expect(compact.getBoundingInfo().boundingBox.maximum.x).toBeCloseTo(14.5);
     expect(compact.getVerticesData("color")?.[0]).toBeCloseTo(0.4);
     tier.prepareFull(240);
@@ -103,7 +105,10 @@ it("shares one worker and painted proxy, switches with hysteresis and cancels ab
       next = create(),
       abandoned = create();
     const ship = new TransformNode("hull", scene);
-    const a = bank.instance(ship, "a");
+    const coarse = new TransformNode("coarse", scene);
+    const proxy = CreateBox("distant", {}, scene);
+    proxy.parent = coarse;
+    const a = bank.instance(ship, "a", coarse);
     a.prepareFull(125);
     bank.instance(new TransformNode("b", scene), "b").prepareFull(110);
     next.instance(new TransformNode("c", scene), "c").prepareFull(120);
@@ -111,8 +116,11 @@ it("shares one worker and painted proxy, switches with hysteresis and cancels ab
     await Promise.resolve();
     expect(jobs).toHaveLength(1);
     abandoned.dispose();
-    expect(bank.prepareProxy()).toBe(true);
+    expect(bank.prepareProxy()).toBe(false);
     expect(bank.sources).toHaveLength(1);
+    expect(bank.hasShell()).toBe(false);
+    a.updateMotion(0.016, 80, "proxy");
+    expect(proxy.isEnabled()).toBe(true);
     // Only one box needs covering. Skip synthetic copies used to cross the scheduling threshold.
     const surface = jobs[0].data!;
     surface.indices.fill(0, 36);
@@ -121,6 +129,17 @@ it("shares one worker and painted proxy, switches with hysteresis and cancels ab
     await Promise.resolve();
     expect(bank.prepareProxy()).toBe(true);
     expect(jobs).toHaveLength(2);
+    expect(bank.hasShell()).toBe(true);
+    for (const px of [72, 43, 39, 47, 55]) {
+      a.updateMotion(0.016, px, "proxy");
+      expect(proxy.isEnabled()).toBe(false);
+      expect(coarse.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(
+        1,
+      );
+    }
+    a.updateMotion(0.016, 68, "hidden");
+    expect(proxy.isEnabled()).toBe(true);
+    a.updateMotion(0.016, 125, "full");
     expect(jobs[0].terminate).toHaveBeenCalledOnce();
     const visible = () =>
       ship

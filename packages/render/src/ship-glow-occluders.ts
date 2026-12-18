@@ -1,3 +1,4 @@
+import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
 import { glowPalette } from "./ship-glow-palette";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -43,8 +44,14 @@ function placementRanges(
   prior?: readonly GlowPlacementRange[],
 ): readonly GlowPlacementRange[] | undefined {
   const sourceMeshId = mesh.uniqueId;
+  // Generated ship surfaces have role ranges but no single placement.
+  // Their mesh ID identifies the complete generated batch in this mask.
   const placementId =
-    mesh.metadata?.partId ?? mesh.metadata?.authoredAccessDoor?.id;
+    mesh.metadata?.partId ??
+    mesh.metadata?.authoredAccessDoor?.id ??
+    (mesh.metadata?.shipSurfaceCharts && mesh.metadata.roleRanges?.length
+      ? mesh.id
+      : undefined);
   if (typeof placementId === "string" && placementId) {
     const count = mesh.getTotalIndices() / 3;
     if (
@@ -235,6 +242,7 @@ export function createShipGlowOccluders(
     );
   }
   const retainedSet = new Set<AbstractMesh>();
+  const movingMasks: (() => void)[] = [];
   const rigidGroups: Mesh[][] = [];
   const geometryCallbacks = new Map<
     import("@babylonjs/core/Meshes/geometry").Geometry,
@@ -248,6 +256,7 @@ export function createShipGlowOccluders(
     {
       enabled: boolean;
       joint: unknown;
+      jointParent: unknown;
       eligible: boolean;
       material: unknown;
       geometry: unknown;
@@ -295,12 +304,19 @@ export function createShipGlowOccluders(
     for (let i = 0; i < count; i++) {
       const mesh = candidates[i];
       if (
+        !mesh.metadata?.helmBatch &&
         !batched.has(mesh) &&
         !proxies.includes(mesh as Mesh) &&
         (retainedSet.has(mesh) || layer.hasMesh(mesh))
       )
         renderList.push(mesh);
     }
+    // Sources hidden from the camera are absent from its active mesh list.
+    // Preserve their independent mask draws unless a glow proxy owns them.
+    if (detail)
+      for (const source of retained)
+        if (inHelmBatch(source) && !renderList.includes(source))
+          renderList.push(source);
     for (const proxy of proxies)
       if (!parked || !fullHullMasks.has(proxy)) renderList.push(proxy);
     return renderList;
@@ -402,6 +418,7 @@ export function createShipGlowOccluders(
     proxies = [];
     batched.clear();
     rigidGroups.length = 0;
+    movingMasks.length = 0;
   }
   function rememberTransforms() {
     transforms.clear();
@@ -446,6 +463,15 @@ export function createShipGlowOccluders(
     for (const group of rigidGroups) if (!sameJointPose(group)) return true;
     return changed;
   }
+  function sharedJoint(m: Mesh) {
+    return (
+      detail &&
+      batchMask &&
+      m.metadata.orbitalJoint &&
+      m.parent instanceof TransformNode &&
+      sources.length <= caps.maxTextureSize
+    );
+  }
   function rebuild() {
     clear();
     retained = [];
@@ -462,13 +488,15 @@ export function createShipGlowOccluders(
       const mat = source.material!;
       const joint = source.metadata.orbitalJoint;
       const key = JSON.stringify([
-        joint
-          ? [
-              source.parent?.uniqueId,
-              source.metadata.authoredStudy.placementRanges[0].object,
-              joint,
-            ]
-          : maskParent(source).uniqueId,
+        sharedJoint(source)
+          ? ["joints", source.parent!.uniqueId]
+          : joint
+            ? [
+                source.parent?.uniqueId,
+                source.metadata.authoredStudy.placementRanges[0].object,
+                joint,
+              ]
+            : maskParent(source).uniqueId,
         source.metadata.role,
         source.metadata.deckId ?? null,
         // Mask shading has no local light receivers. Main pass links are unchanged.
@@ -510,7 +538,8 @@ export function createShipGlowOccluders(
       }
     for (const [key, group] of groups) {
       const joint = group[0].metadata.orbitalJoint;
-      if (joint) {
+      const moving = sharedJoint(group[0]);
+      if (joint && !moving) {
         if (group.length < 2 || !sameJointPose(group)) {
           for (const source of group) {
             retained.push(source);
@@ -521,12 +550,16 @@ export function createShipGlowOccluders(
         }
         rigidGroups.push(group);
       }
-      // Sibling finishes already share joint-local space. Inherit the live
-      // transform from one finish, avoiding inverse drift and per-frame uploads.
-      const parent = joint ? group[0] : maskParent(group[0]);
+      // Helm masks span multiple independent pivots in their common bank.
+      // Elsewhere a rigid group inherits the pose of its first finish.
+      const parent = moving
+        ? group[0].parent
+        : joint
+          ? group[0]
+          : maskParent(group[0]);
       const inverse = joint
         ? undefined
-        : Matrix.Invert(parent.computeWorldMatrix(true));
+        : Matrix.Invert(parent!.computeWorldMatrix(true));
       const data = new VertexData();
       data.positions = [];
       data.indices = [];
@@ -581,9 +614,10 @@ export function createShipGlowOccluders(
         black.emissiveTexture = palette.texture;
         black.emissiveColor.set(1, 1, 1);
         data.uvs = uv;
-      } else compactMask(data);
+      } else if (!moving) compactMask(data);
       data.applyToMesh(proxy);
       proxy.parent = parent;
+      if (moving) movingMasks.push(jointVertices(proxy, group, false));
       proxy.material = black;
       proxy.layerMask = 0;
       proxy.isPickable = false;
@@ -653,6 +687,8 @@ export function createShipGlowOccluders(
         previous.eligible !== canMerge ||
         ((canMerge || previous.eligible) &&
           (previous.joint !== source.metadata?.orbitalJoint ||
+            previous.jointParent !==
+              (source.metadata?.orbitalJoint ? source.parent : null) ||
             previous.material !== source.material ||
             previous.geometry !== geometry ||
             previous.indices !== indices ||
@@ -675,6 +711,7 @@ export function createShipGlowOccluders(
           enabled,
           eligible: canMerge,
           joint: source.metadata?.orbitalJoint,
+          jointParent: source.metadata?.orbitalJoint ? source.parent : null,
           material: source.material,
           geometry,
           indices,
@@ -697,6 +734,7 @@ export function createShipGlowOccluders(
       rebuild();
       lastMask = -Infinity;
     }
+    for (const move of movingMasks) move();
   }
   const observer = scene.onBeforeRenderObservable.add(update);
   const beforeCamera = batchMask

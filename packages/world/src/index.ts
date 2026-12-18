@@ -1752,6 +1752,15 @@ export const activateShipMount = db.reducer(
   { shipId: t.string(), mountId: t.string(), operationId: t.string() },
   auth.gameAction(alive(shipMountActivations.activateShipMount), true),
 );
+export const fireShipMountAt = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.fireShipMountAt), true),
+);
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },
   t.array(shipMountSlotProjection),

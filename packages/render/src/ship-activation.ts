@@ -1,6 +1,3 @@
-import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -10,6 +7,12 @@ import {
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+
+import {
+  createCombatBatch,
+  Shape,
+  type CombatBatch,
+} from "./ship-activation-batch";
 
 export type MountEvent = {
   key: string;
@@ -21,15 +24,40 @@ export type MountEvent = {
   localHeading?: number;
   distanceM?: number;
   hit?: boolean;
+  componentId?: string;
 };
 type Target = {
   root: TransformNode;
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
+  activeMounts?(
+    ids: ReadonlySet<string>,
+    headings: ReadonlyMap<string, number>,
+  ): void;
+};
+export type MountFrame = {
+  /** World XY at the render origin. */
+  x: number;
+  y: number;
+  aim?: ReadonlyMap<string, number>;
+  pixelsPerM?: number;
+};
+type Origin = {
+  x: number;
+  y: number;
+  z: number;
+  rest: number;
+  tip: number;
+  component: string;
+  id: string;
 };
 
-const TRAVEL_MS = 180;
-const FLASH_MS = 105;
+const BURST_SPACING_MS = 35;
+const BURST_STREAKS = 11;
+const MAX_BURSTS = 48;
+const FLASH_MS = 135;
+const AMBER = 0xff8019;
+const CYAN = 0x22ceff;
 
 function mountOrigins(
   doc: ShipPrefabDocumentV1,
@@ -39,12 +67,9 @@ function mountOrigins(
   const arcs = new Map(
     prefabMountArcs(doc, catalog).map((arc) => [arc.mount, arc]),
   );
-  const origins = new Map<
-    string,
-    { x: number; y: number; z: number; rest: number; tip: number }
-  >();
+  const origins = new Map<string, Origin>();
   for (const obj of prefabShipObjects(doc, catalog)) {
-    if (obj.attach !== "top") continue;
+    if (obj.attach !== "top" || !obj.componentId) continue;
     const arc = arcs.get(obj.sourceId);
     // The asymmetric envelope is offset from the authored yaw pivot.
     const [fore, port] = arc?.at ?? [
@@ -62,56 +87,300 @@ function mountOrigins(
       z: ox - fore,
       rest,
       tip,
+      component: obj.componentId,
+      id: obj.id,
     });
   }
   return { catalog, origins };
 }
 
-// Use accepted events only. Keep one short-lived pool across pilot/view changes.
-// There are no scene light allocations or simulated impacts in this effect.
+function pattern(id: string) {
+  if (/missile|torpedo/.test(id)) return "missile";
+  if (/laser|beam/.test(id)) return "beam";
+  if (/railgun|plasma/.test(id)) return "bolt";
+  return "burst";
+}
+type Pulse = { x: number; z: number; dx: number; dz: number; length: number };
+type Burst = {
+  event: MountEvent;
+  origin: Origin;
+  root: TransformNode | undefined;
+  type: ReturnType<typeof pattern>;
+  start: number;
+  hit: boolean;
+  travel: number;
+  release: number;
+  tip: number;
+  launched: number;
+  pulses: Pulse[];
+  endX: number;
+  endZ: number;
+};
+function rig() {
+  return { active: new Set<string>(), headings: new Map<string, number>() };
+}
+function impact(
+  batch: CombatBatch,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  colour: number,
+  t: number,
+) {
+  const intensity = 1 - t;
+  batch.flash(x, y, z, radius * (1.2 + 0.55 * t), colour, 1.7 * intensity);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + t * 0.28,
+      dx = Math.sin(a),
+      dz = Math.cos(a);
+    const span = radius * (0.6 + (i % 3) * 0.28);
+    batch.strip(
+      Shape.Tracer,
+      x + dx * t * span,
+      y,
+      z + dz * t * span,
+      dx,
+      dz,
+      span * (0.35 + t) * intensity,
+      0.085 * radius,
+      colour,
+      intensity,
+    );
+  }
+}
+
+function flight(
+  batch: CombatBatch,
+  burst: Burst,
+  p: Pulse,
+  frame: MountFrame,
+  t: number,
+  scale: number,
+) {
+  const { dx, dz, length } = p,
+    x = p.x - frame.x,
+    z = p.z + frame.y,
+    y = burst.origin.y;
+  if (burst.type === "beam") {
+    batch.strip(
+      Shape.Beam,
+      x,
+      y,
+      z,
+      dx,
+      dz,
+      length,
+      0.43 * scale,
+      CYAN,
+      1.35 * (1 - t * t),
+    );
+    batch.strip(
+      Shape.Beam,
+      x,
+      y,
+      z,
+      dx,
+      dz,
+      length,
+      0.98 * scale,
+      0x0368ff,
+      0.25 * (1 - t),
+    );
+    return;
+  }
+  if (burst.type === "missile") {
+    const body = Math.min(length, 0.9 * scale);
+    const travelled = (length - body) * t * (0.28 + 0.72 * t);
+    const bx = x + dx * travelled,
+      bz = z + dz * travelled;
+    const trail = Math.min(travelled, 12 * scale);
+    batch.strip(
+      Shape.Trail,
+      bx - dx * trail,
+      y,
+      bz - dz * trail,
+      dx,
+      dz,
+      trail,
+      0.52 * scale,
+      0x679ceb,
+      0.6,
+    );
+    batch.flash(bx, y, bz, 0.54 * scale, AMBER, 1.35);
+    batch.strip(Shape.Missile, bx, y, bz, dx, dz, body, 0.25 * scale, 0xff7244);
+    return;
+  }
+  const bolt = burst.type === "bolt";
+  const size = Math.min(
+    length,
+    Math.max(0.55, Math.min(length * 0.15, (bolt ? 8 : 4.5) * scale)),
+  );
+  const tail = (length - size) * t;
+  batch.strip(
+    Shape.Tracer,
+    x + dx * tail,
+    y,
+    z + dz * tail,
+    dx,
+    dz,
+    size,
+    (bolt ? 0.28 : 0.155) * scale,
+    bolt ? 0x66aeff : 0xffa135,
+    1.7,
+  );
+}
+
+interface BurstFrame {
+  frame: MountFrame;
+  own?: string;
+  scale: number;
+  reduced: boolean;
+  local: ReturnType<typeof rig>;
+  remotes: Map<string, ReturnType<typeof rig>>;
+}
+
+function drawBurst(
+  batch: CombatBatch,
+  b: Burst,
+  root: TransformNode,
+  elapsed: number,
+  pass: BurstFrame,
+) {
+  const { frame, own, scale, reduced, local, remotes } = pass;
+  const { event, origin, hit } = b;
+  const yaw = root.rotation.y,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const x = frame.x + root.position.x + c * origin.x + s * origin.z;
+  const z = -frame.y + root.position.z - s * origin.x + c * origin.z;
+  const y = origin.y;
+  // The endpoint stays in space when the camera rebases or the ship
+  // turns. New streaks start at the live muzzle; older ones coast.
+  const range = Math.hypot(b.endX - x, b.endZ - z);
+  // Local tracking is already slew-limited by the helm. A delayed
+  // acknowledgement must never rewind the player's turret to an old
+  // angle. Keep its accepted endpoint independent of cursor movement.
+  const aim = event.shipId === own ? frame.aim?.get(origin.id) : undefined;
+  const tracking = aim !== undefined && Number.isFinite(aim);
+  const bearing = tracking
+    ? yaw + aim
+    : range
+      ? Math.atan2(x - b.endX, z - b.endZ)
+      : yaw + (event.localHeading ?? origin.rest);
+  const tip = Math.min(range, b.tip);
+  const mx = x - Math.sin(bearing) * tip,
+    mz = z - Math.cos(bearing) * tip;
+  const colour = b.type === "beam" ? CYAN : AMBER;
+  if (reduced) {
+    batch.flash(mx - frame.x, y, mz + frame.y, 0.42 * scale, colour, 0.7);
+    if (hit)
+      batch.flash(
+        b.endX - frame.x,
+        y,
+        b.endZ + frame.y,
+        0.6 * scale,
+        colour,
+        0.8,
+      );
+    return;
+  }
+  const held = b.type === "beam" ? b.travel : b.release + 65;
+  if (elapsed < held) {
+    let controls = local;
+    if (event.shipId !== own) {
+      controls = remotes.get(event.shipId) ?? rig();
+      remotes.set(event.shipId, controls);
+    }
+    if (!controls.active.has(origin.id)) {
+      controls.active.add(origin.id);
+      if (!tracking)
+        controls.headings.set(origin.id, bearing - yaw - origin.rest);
+    }
+    const intensity =
+      b.type === "beam"
+        ? 1 - elapsed / b.travel
+        : 0.42 + 0.58 * (1 - (elapsed % BURST_SPACING_MS) / BURST_SPACING_MS);
+    batch.flash(
+      mx - frame.x,
+      y,
+      mz + frame.y,
+      0.84 * scale,
+      colour,
+      intensity * 1.5,
+    );
+  }
+  const count = 1 + Math.floor(Math.min(elapsed, b.release) / BURST_SPACING_MS);
+  for (let k = 0; k < count; k++) {
+    const age = elapsed - k * BURST_SPACING_MS;
+    if (k >= b.launched || b.type === "beam") {
+      const p = (b.pulses[k] ??= { x: 0, z: 0, dx: 0, dz: 0, length: 0 });
+      p.x = mx;
+      p.z = mz;
+      p.length = Math.hypot(b.endX - mx, b.endZ - mz);
+      p.dx = p.length ? (b.endX - mx) / p.length : 0;
+      p.dz = p.length ? (b.endZ - mz) / p.length : 0;
+      b.launched = k + 1;
+    }
+    if (age < b.travel)
+      flight(batch, b, b.pulses[k], frame, age / b.travel, scale);
+  }
+  if (hit) {
+    const since = elapsed - (b.type === "beam" ? 0 : b.travel);
+    if (since >= 0) {
+      const t =
+        b.type === "beam"
+          ? elapsed / b.travel
+          : since < b.release
+            ? (since % (BURST_SPACING_MS * 3)) / FLASH_MS
+            : (since - b.release) / FLASH_MS;
+      impact(
+        batch,
+        b.endX - frame.x,
+        y,
+        b.endZ + frame.y,
+        (b.type === "missile" ? 2.4 : 1.05) * scale,
+        colour,
+        t,
+      );
+    }
+  }
+}
+
+// One authoritative event can present a whole burst. Cosmetic streaks never
+// submit commands, consume ammo, choose a hit or extend the accepted range.
 export function createMountEffects(scene: Scene) {
   const seen = new Map<string, bigint>();
-  const active = new Set<string>();
-  const headings = new Map<string, number>();
+  const local = rig();
+  const remotes = new Map<string, ReturnType<typeof rig>>();
   const origins = new WeakMap<
     ShipPrefabDocumentV1,
     ReturnType<typeof mountOrigins>
   >();
-  let previousOwn: string | undefined;
-  let initialized = false;
-  let material: StandardMaterial | undefined;
-  function make() {
-    if (!material) {
-      material = new StandardMaterial("mount-pulse", scene);
-      material.disableLighting = true;
-      material.emissiveColor = new Color3(1, 0.72, 0.28);
+  const pass: BurstFrame = {
+    frame: { x: 0, y: 0 },
+    scale: 1,
+    reduced: false,
+    local,
+    remotes,
+  };
+  const pool: Burst[] = [];
+  const idle: Burst[] = [];
+  let previousOwn: string | undefined,
+    initialized = false;
+  let batch: CombatBatch | undefined;
+  function layout(target: Target) {
+    const { doc, catalog } = target;
+    let entry = origins.get(doc);
+    if (entry?.catalog !== catalog) {
+      entry = mountOrigins(doc, catalog);
+      origins.set(doc, entry);
     }
-    const mesh = CreateSphere(
-      "mount-pulse",
-      { segments: 4, diameter: 1 },
-      scene,
-    );
-    mesh.isPickable = false;
-    mesh.metadata = { role: "effect" };
-    mesh.material = material;
-    return {
-      mesh,
-      start: 0,
-      event: undefined as MountEvent | undefined,
-      x: 0,
-      y: 0,
-      z: 0,
-      dx: 0,
-      dz: 0,
-      tip: 0,
-      range: 0,
-      impact: false,
-    };
+    return entry.origins;
   }
-  const pool: ReturnType<typeof make>[] = [];
   return {
-    active,
-    headings,
+    active: local.active,
+    headings: local.headings,
     update(
       events: readonly MountEvent[],
       own: string | undefined,
@@ -119,13 +388,29 @@ export function createMountEffects(scene: Scene) {
       now: number,
       reduced: boolean,
       wallMs = Date.now(),
+      frame: MountFrame = { x: 0, y: 0 },
     ) {
-      let changed = false;
-      active.clear();
-      if (previousOwn !== own || reduced) {
+      local.active.clear();
+      if (own !== previousOwn || reduced) {
+        local.headings.clear();
         previousOwn = own;
-        headings.clear();
       }
+      for (const remote of remotes.values()) remote.active.clear();
+      if (own && frame.aim?.size) {
+        const self = resolve(own);
+        if (self) {
+          batch ??= createCombatBatch(scene);
+          for (const obj of layout(self).values()) {
+            const aim = frame.aim.get(obj.id);
+            if (aim !== undefined && Number.isFinite(aim))
+              local.headings.set(obj.id, aim - obj.rest);
+          }
+        }
+      }
+      pass.frame = frame;
+      pass.own = own;
+      pass.reduced = reduced;
+      pass.scale = Math.min(5, Math.max(1, 22 / (frame.pixelsPerM || 22)));
       for (const event of events) {
         if ((seen.get(event.key) ?? -1n) >= event.sequence) continue;
         seen.set(event.key, event.sequence);
@@ -135,88 +420,86 @@ export function createMountEffects(scene: Scene) {
         )
           continue;
         const target = resolve(event.shipId);
-        if (!target) continue;
-        const { doc, catalog, root } = target;
-        let layout = origins.get(doc);
-        if (layout?.catalog !== catalog) {
-          layout = mountOrigins(doc, catalog);
-          origins.set(doc, layout);
-        }
-        const origin = layout.origins.get(event.mountId);
-        if (!origin) continue;
+        const origin = target && layout(target).get(event.mountId);
+        if (!target || !origin) continue;
         const heading = event.localHeading ?? origin.rest;
         const range = event.distanceM ?? 18.65;
         if (!Number.isFinite(heading) || !Number.isFinite(range) || range < 0)
           continue;
-        if (own === event.shipId && !reduced)
-          headings.set("mount:" + event.mountId, heading - origin.rest);
-        let slot = pool.find((p) => !p.event);
-        if (!slot && pool.length < 24) pool.push((slot = make()));
-        if (!slot) continue;
-        slot.start = now;
-        slot.event = event;
-        slot.dx = -Math.sin(heading);
-        slot.dz = -Math.cos(heading);
-        slot.x = origin.x;
-        slot.y = origin.y;
-        slot.z = origin.z;
-        slot.mesh.rotation.y = heading;
-        slot.tip = Math.min(origin.tip, range);
-        slot.range = range;
-        slot.impact = event.hit === true && event.distanceM !== undefined;
-        slot.mesh.parent = root;
-        slot.mesh.setEnabled(true);
-        changed = true;
+        // Reserve room for the local player even during a dense encounter.
+        if (
+          pool.length >= (event.shipId === own ? MAX_BURSTS : MAX_BURSTS - 12)
+        )
+          continue;
+        const root = target.root,
+          yaw = root.rotation.y,
+          c = Math.cos(yaw),
+          s = Math.sin(yaw);
+        const type = pattern(event.componentId ?? origin.component);
+        const b = idle.pop() ?? ({ pulses: [] as Pulse[] } as Burst);
+        b.event = event;
+        b.origin = origin;
+        b.root = root;
+        b.type = type;
+        b.start = now;
+        b.hit = event.hit === true && event.distanceM !== undefined;
+        b.launched = 0;
+        b.release =
+          type === "burst" ? (BURST_STREAKS - 1) * BURST_SPACING_MS : 0;
+        b.travel =
+          type === "beam"
+            ? 220
+            : type === "missile"
+              ? Math.min(2150, 360 + range * 4)
+              : Math.min(1600, 125 + range * 1.45);
+        b.tip = Math.min(origin.tip, range);
+        b.endX =
+          frame.x +
+          root.position.x +
+          c * origin.x +
+          s * origin.z -
+          Math.sin(yaw + heading) * range;
+        b.endZ =
+          -frame.y +
+          root.position.z -
+          s * origin.x +
+          c * origin.z -
+          Math.cos(yaw + heading) * range;
+        pool.push(b);
+        batch ??= createCombatBatch(scene);
       }
       initialized = true;
       if (seen.size > events.length)
         for (const key of seen.keys())
           if (!events.some((e) => e.key === key)) seen.delete(key);
-      for (const p of pool) {
-        if (!p.event) continue;
-        const elapsed = Math.max(0, now - p.start);
-        const lifetime = TRAVEL_MS + (p.impact ? FLASH_MS : 0);
+      for (let i = pool.length - 1; i >= 0; i--) {
+        const b = pool[i],
+          { event, root } = b;
+        const elapsed = Math.max(0, now - b.start);
+        const target = resolve(event.shipId);
+        const arrival = b.release + b.travel;
+        const lifetime = reduced
+          ? 160
+          : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
         if (
-          elapsed >= lifetime ||
-          resolve(p.event.shipId)?.root !== p.mesh.parent ||
-          p.mesh.isDisposed()
+          !target ||
+          target.root !== root ||
+          root.isDisposed() ||
+          elapsed >= lifetime
         ) {
-          p.event = undefined;
-          if (!p.mesh.isDisposed()) {
-            p.mesh.setEnabled(false);
-            p.mesh.parent = null;
-          }
-          changed = true;
+          // Keep pulse storage, never a retired ship scene graph.
+          b.root = undefined;
+          idle.push(b);
+          pool.splice(i, 1);
           continue;
         }
-        if (own === p.event.shipId && !reduced)
-          active.add("mount:" + p.event.mountId);
-        // Reuse the pulse mesh for the terminal flash. Only a confirmed
-        // contact may flash, and the streak never extends past its range.
-        const impact = elapsed >= TRAVEL_MS;
-        const t = Math.min(1, elapsed / TRAVEL_MS);
-        let distance: number, width: number, length: number;
-        if (impact) {
-          distance = p.range;
-          width = length = reduced
-            ? 0.3
-            : 1.4 * (1 - (elapsed - TRAVEL_MS) / FLASH_MS);
-        } else if (reduced) {
-          distance = p.tip;
-          width = length = 0.35;
-        } else {
-          const first = Math.min(p.range, p.tip + 0.45);
-          const head = first + (p.range - first) * t;
-          length = Math.min(head, 0.45 + Math.min(6, p.range * 0.06) * t);
-          distance = head - length * 0.5;
-          width = 0.095 + 0.48 * Math.max(0, 1 - t * 5);
-        }
-        p.mesh.position.set(p.x + p.dx * distance, p.y, p.z + p.dz * distance);
-        p.mesh.scaling.set(width, width, Math.max(0.001, length));
+        drawBurst(batch!, b, root, elapsed, pass);
       }
-      for (let i = pool.length - 1; i >= 0; i--)
-        if (pool[i].mesh.isDisposed()) pool.splice(i, 1);
-      return changed;
+      for (const [id, remote] of remotes) {
+        resolve(id)?.activeMounts?.(remote.active, remote.headings);
+        if (!remote.active.size) remotes.delete(id);
+      }
+      return batch?.flush() ?? false;
     },
   };
 }

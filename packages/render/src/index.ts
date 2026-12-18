@@ -1,3 +1,4 @@
+import { createHelmAim, type PilotMount } from "./helm-aim";
 import { createMountEffects, type MountEvent } from "./ship-activation";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
@@ -219,6 +220,7 @@ export type SceneState = {
   objectLights?: readonly { placementId: string; enabled: boolean }[];
   vx?: number;
   vy?: number;
+  pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
   mountEvents?: readonly MountEvent[];
   flightActuators?: readonly FlightEffectActuator[];
@@ -856,6 +858,23 @@ async function buildWorld(
         )
       : undefined;
   const mountEffects = createMountEffects(scene);
+  const helmAim = createHelmAim();
+  const trackHelm = (dt: number) =>
+    helmAim.track(
+      scene,
+      canvas,
+      shipRoot,
+      pointerClient,
+      state.mountShipId,
+      state.seated &&
+        !state.interior &&
+        !focusedBodyId &&
+        !state.eva &&
+        vesselPresented
+        ? state.pilotMounts
+        : undefined,
+      dt,
+    );
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
   let objects = createObjectPresentation(
@@ -1691,6 +1710,15 @@ async function buildWorld(
             : remoteShips?.activationTarget(id),
         frameStarted,
         !!state.reducedMotion,
+        Date.now(),
+        {
+          x: displayed.x,
+          y: displayed.y,
+          aim: trackHelm(dt),
+          pixelsPerM:
+            engine.getRenderHeight() /
+            (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),
+        },
       )
     ) {
       flightActiveSet.invalidate();
@@ -2302,6 +2330,12 @@ async function buildWorld(
       if (!Number.isFinite(len) || len < 4) return;
       const d = screenToDeck(sx / len, -sy / len, camera.alpha, state.heading);
       return [d.dx, d.dy];
+    },
+    helmBearing(shipId: string, mountId: string) {
+      return helmAim.fire(shipId, mountId);
+    },
+    refreshHelmAim() {
+      trackHelm(0);
     },
     aimDirection() {
       return pointerTarget()?.angle;

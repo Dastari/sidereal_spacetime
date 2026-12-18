@@ -137,7 +137,9 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       }
       if (recoil) {
         if (spin) turn(roll, time * 1.35 + cycle * 10.1);
-        const t = (cycle / salvoPeriod) % 1;
+        // Live burst recoil follows the alternating visual pulses. The
+        // slower standalone cycle remains useful for Atlas inspection.
+        const t = (cycle / (heading === undefined ? salvoPeriod : 0.14)) % 1;
         const kick = active
           ? Math.min(1, t * 18) * Math.max(0, 1 - t * 2.65)
           : 0;
@@ -244,7 +246,10 @@ export function articulateParts(
       else if (!damage || Math.sin(bank.fault * 9) > -0.25)
         bank.time += dt * (damage ? 0.23 : 1);
       bank.cycle = active ? bank.cycle + dt : 0;
-      const heading = controls.mountHeadings?.get(bank.id);
+      const heading =
+        controls.mountHeadings && bank.id.startsWith("mount:")
+          ? (controls.mountHeadings.get(bank.id) ?? 0)
+          : undefined;
       for (const update of bank.updates)
         update(bank.time, bank.cycle, active, damage, off, heading);
     }

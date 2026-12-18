@@ -201,6 +201,7 @@ export async function loadDeferredExterior(
       mesh.isVisible = true;
       mesh.isPickable = false;
       mesh.metadata = {
+        ...(part.mesh.metadata?.orbitalJoint ? part.mesh.metadata : undefined),
         role: "remote",
         remoteShipId: shipId,
         publishedExterior: resolved.key,
@@ -247,6 +248,7 @@ export async function loadDeferredExterior(
     ensureFull,
     fullReady: () => !!fullParts,
     prepareProxy: bank.prepareProxy,
+    hasShell: bank.hasShell,
     settleFull: () => pending ?? Promise.resolve(),
     instantiate(parent, shipId) {
       if (disposed) throw Error("Remote exterior prototype disposed");
@@ -254,7 +256,7 @@ export async function loadDeferredExterior(
         coarse = new TransformNode(`remote-ship-${shipId}:proxy`, scene);
       full.parent = coarse.parent = parent;
       instanceParts(proxyParts, coarse, shipId);
-      return { full, proxy: coarse, ...bank.instance(full, shipId) };
+      return { full, proxy: coarse, ...bank.instance(full, shipId, coarse) };
     },
     dispose() {
       if (disposed) return;

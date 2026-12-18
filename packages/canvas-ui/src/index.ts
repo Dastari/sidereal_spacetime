@@ -97,6 +97,9 @@ import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import {
   drawHudStatus,
   drawShipActions,
+  selectShipWeapon,
+  type ShipWeaponGroup,
+  type HelmAim,
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
@@ -263,6 +266,8 @@ export type GameUIActions = {
   applyRenderBackend?: () => void;
   localLightLimit?: (limit: LocalLightLimit) => void;
   combat?: () => void;
+  readHelmAim?: () => HelmAim | undefined;
+  selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   cruise?: () => void;
   /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -300,6 +305,8 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["W S · A D", "Helm: thrust · turn"],
   ["M", "Tactical map · right-click for waypoint"],
   ["P", "Helm autopilot · WASD overrides"],
+  ["1 · 2", "Helm guns · missiles"],
+  ["LMB · Space", "Helm fire · aim with cursor"],
   ["T", "Return fire · recent attackers in scanner view"],
   ["X", "Helm cruise · WASD overrides"],
   ["Mouse", "Aim · left click fire · R reload"],
@@ -446,6 +453,8 @@ export function createGameUI(
     maxScroll = 0;
   let showGroundLabels = true;
   const tactical = createTacticalMap(ui, actions);
+  const atHelm = () =>
+    state.seated && state.connected && state.vitals?.state !== "dead";
   ui.shortcut = (code) => {
     if (actions.readService?.()) return false;
     if (componentGallery.isOpen()) return false;
@@ -479,6 +488,24 @@ export function createGameUI(
         tactical.togglePilot();
         return true;
       }
+    }
+    if (
+      (code === "Digit1" || code === "Digit2") &&
+      !menu &&
+      !inventory?.isOpen() &&
+      state.hasActor &&
+      state.status === "ready" &&
+      atHelm() &&
+      state.shipHud &&
+      shipHudContext(state.interior, state.eva, true)
+    ) {
+      selectShipWeapon(
+        ui,
+        state.shipHud,
+        code === "Digit1" ? "guns" : "missiles",
+        actions.selectShipWeapon,
+      );
+      return true;
     }
     if (code === "KeyZ" && state.hasActor && !menu) {
       showGroundLabels = !showGroundLabels;
@@ -600,18 +627,29 @@ export function createGameUI(
     !menu &&
     !componentGallery.isOpen() &&
     !actions.readService?.();
-  ui.frameRevision = () =>
-    tactical.open
-      ? tactical.revision()
-      : showHatches()
-        ? hatchRevision(actions.hatchGuidance?.() ?? [])
-        : showGroundLabels &&
-            !menu &&
-            state.interior &&
-            !componentGallery.isOpen() &&
-            !actions.readService?.()
-          ? groundLootRevision(actions.groundItems?.() ?? [])
-          : "";
+  // Tracking changes between network updates. Repaint on a label change,
+  // never for each cursor sample or intermediate turret angle.
+  let helmAim: HelmAim | undefined;
+  ui.frameRevision = () => {
+    helmAim = undefined;
+    if (tactical.open) return tactical.revision();
+    if (showHatches()) return hatchRevision(actions.hatchGuidance?.() ?? []);
+    if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
+    if (state.interior && showGroundLabels)
+      return groundLootRevision(actions.groundItems?.() ?? []);
+    const banks = state.shipHud?.weapons;
+    if (
+      banks &&
+      atHelm() &&
+      !state.interior &&
+      !state.eva &&
+      !inventory?.isOpen()
+    ) {
+      const bank = banks[banks.selected];
+      if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
+    }
+    return helmAim ?? "";
+  };
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -837,7 +875,7 @@ export function createGameUI(
                 : state.seated
                   ? state.shipHud?.cruiseActive
                     ? "WASD overrides cruise · M map · X cancels"
-                    : "W / S thrust · A / D turn · Space fire · X cruise · M map · Release to brake"
+                    : "W/S thrust · A/D turn · 1 guns · 2 missiles · Cursor aim · LMB / Space fire · X cruise · M map"
                   : state.combat?.enabled
                     ? "Mouse aim · Left click fire · R reload · Right-drag orbit · V leave combat"
                     : "WASD walk · Shift sprint · E use · C character · I inventory · M map · V combat · Esc menu",
@@ -1664,37 +1702,56 @@ export function createGameUI(
       ui.hits = ui.hits.slice(start);
     }
     if (
+      state.hasActor &&
+      state.status === "ready" &&
+      !menu &&
+      !inventory?.isOpen()
+    ) {
+      if (shipContext && state.shipHud)
+        drawShipActions(ui, actionBarRect(w, h), state.shipHud, {
+          aim: helmAim,
+          selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
+          defense: atHelm() ? actions.defense : undefined,
+          cruise: atHelm() ? actions.cruise : undefined,
+          map:
+            state.tactical && state.connected
+              ? () => tactical.show(state)
+              : undefined,
+          pilotActive: state.tactical?.active,
+          autopilot:
+            atHelm() &&
+            state.tactical?.canPilot &&
+            state.tactical.waypoint &&
+            actions.autopilot
+              ? tactical.togglePilot
+              : undefined,
+          systems:
+            actions.openService &&
+            state.vesselServices?.some(
+              (service) => service.id === "ship-systems",
+            )
+              ? () => actions.openService?.("ship-systems")
+              : undefined,
+          navigationOpen: navVisible,
+          navigation: () => {
+            navVisible = !navVisible;
+            ui.invalidate();
+          },
+        });
+      else if (inventory && state.inventory)
+        inventory.hotbar(
+          state.inventory,
+          actionBarRect(w, h),
+          false,
+          state.pending,
+        );
+    }
+    if (
       inventory &&
       state.inventory &&
       state.hasActor &&
       state.status === "ready"
     ) {
-      if (!menu && !inventory.isOpen()) {
-        if (
-          shipHudContext(state.interior, state.eva, !!state.shipHud) &&
-          state.shipHud
-        )
-          drawShipActions(ui, actionBarRect(w, h), state.shipHud, {
-            defense: actions.defense,
-            cruise: actions.cruise,
-            systems: state.vesselServices?.some(
-              (service) => service.id === "ship-systems",
-            )
-              ? () => actions.openService?.("ship-systems")
-              : undefined,
-            navigation: () => {
-              navVisible = !navVisible;
-              ui.invalidate();
-            },
-          });
-        else
-          inventory.hotbar(
-            state.inventory,
-            actionBarRect(w, h),
-            false,
-            state.pending,
-          );
-      }
       if (inventory.isOpen() && !menu)
         inventory.draw(
           state.inventory,

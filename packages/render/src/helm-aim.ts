@@ -1,0 +1,110 @@
+import type { Scene } from "@babylonjs/core/scene";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Ray } from "@babylonjs/core/Culling/ray";
+import type { PrefabMountArc } from "@sidereal/content/ship-prefab";
+import { arcAllows } from "@sidereal/content/ship-mount-tiles";
+import { turnMount } from "@sidereal/sim/ship-defense";
+
+export type PilotMount = PrefabMountArc & {
+  x: number;
+  y: number;
+  height: number;
+};
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Picking rays are in the displayed ship's frame. Intersect the barrel plane
+// separately for each pivot so a pitched camera and offset twin guns converge.
+export function mountBearing(
+  m: PilotMount,
+  ray: Pick<Ray, "origin" | "direction">,
+) {
+  const { origin, direction } = ray;
+  if (Math.abs(direction.y) < 1e-6) return;
+  const t = (m.height - origin.y) / direction.y;
+  if (!Number.isFinite(t) || t < 0) return;
+  const dx = origin.x + t * direction.x - m.x;
+  const dy = -origin.z - t * direction.z - m.y;
+  if (!(dx * dx + dy * dy > 0.01)) return;
+  return Math.atan2(-dx, dy);
+}
+
+export function createHelmAim() {
+  const aim = new Map<string, number>();
+  const aligned = new Map<string, number>();
+  const allowed = new Set<string>();
+  let lastScope: string | undefined,
+    lastMounts: readonly PilotMount[] | undefined;
+  function step(
+    scope: string | undefined,
+    mounts: readonly PilotMount[] | undefined,
+    ray: Pick<Ray, "origin" | "direction"> | undefined,
+    dt: number,
+  ) {
+    if (scope !== lastScope || !mounts?.length) aim.clear();
+    else if (lastMounts !== mounts) {
+      for (const key of aim.keys())
+        if (!mounts.some((m) => "mount:" + m.mount === key)) aim.delete(key);
+    }
+    lastScope = scope;
+    lastMounts = mounts;
+    aligned.clear();
+    allowed.clear();
+    if (!mounts?.length) return;
+    for (const m of mounts) {
+      const key = "mount:" + m.mount;
+      const target = ray ? mountBearing(m, ray) : m.boresightRad;
+      if (target === undefined) continue;
+      const inside = arcAllows(m, target);
+      const limit = (m.arcDeg * Math.PI) / 360;
+      const wanted = inside
+        ? target
+        : wrap(
+            m.boresightRad + Math.sign(wrap(target - m.boresightRad)) * limit,
+          );
+      const prev = aim.get(key) ?? m.boresightRad;
+      const heading =
+        m.traverseDegPerS > 0 ? turnMount(m, prev, wanted, dt) : m.boresightRad;
+      aim.set(key, heading);
+      if (!inside) continue;
+      allowed.add(m.mount);
+      if (Math.abs(wrap(heading - target)) < 0.002)
+        aligned.set(m.mount, heading);
+    }
+    return aim;
+  }
+  return {
+    step,
+    track(
+      scene: Scene,
+      canvas: HTMLCanvasElement,
+      root: TransformNode,
+      pointer: { x: number; y: number } | undefined,
+      scope: string | undefined,
+      mounts: readonly PilotMount[] | undefined,
+      dt: number,
+    ) {
+      if (!mounts?.length || !pointer || !scene.activeCamera)
+        return step(scope, mounts, undefined, dt);
+      const bounds = canvas.getBoundingClientRect(),
+        engine = scene.getEngine(),
+        scale = engine.getHardwareScalingLevel();
+      if (bounds.width <= 0 || bounds.height <= 0)
+        return step(scope, undefined, undefined, dt);
+      const ray = scene.createPickingRay(
+        ((pointer.x - bounds.left) / bounds.width) *
+          engine.getRenderWidth() *
+          scale,
+        ((pointer.y - bounds.top) / bounds.height) *
+          engine.getRenderHeight() *
+          scale,
+        root.computeWorldMatrix(true),
+        scene.activeCamera,
+      );
+      return step(scope, mounts, ray, dt);
+    },
+    fire(scope: string, mount: string) {
+      if (scope !== lastScope || !allowed.has(mount)) return;
+      return aligned.get(mount) ?? "turning";
+    },
+  };
+}

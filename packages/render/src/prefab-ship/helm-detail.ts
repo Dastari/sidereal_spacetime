@@ -1,3 +1,4 @@
+import { helmBatches } from "./helm-detail-batches";
 import { applySurfaceFinish } from "../molded-plastic";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -91,6 +92,11 @@ export function helmDetail(
   )
     return;
   const extent = Math.max(hiX - loX, hiZ - loZ);
+  let finishes: ReturnType<typeof helmBatches>;
+  // Pump after shipSystems has updated independent bearings, recoil and lamps.
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    if (active) finishes?.update(true);
+  });
   let reduced: Mesh | undefined,
     active = false,
     cancel: (() => void) | undefined,
@@ -129,10 +135,14 @@ export function helmDetail(
       for (const source of sources) source.setEnabled(!small);
       reduced.setEnabled(small);
       active = small;
+      if (small) finishes ??= helmBatches(root, bank);
+      else finishes?.update(false);
       return true;
     },
     dispose() {
       disposed = true;
+      scene.onBeforeRenderObservable.remove(observer);
+      finishes?.dispose();
       cancel?.();
       if (active)
         for (const source of sources)

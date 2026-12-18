@@ -96,6 +96,64 @@ export function contextHudRects(
     interaction.y = weapon.y - interaction.h - 8;
   return { interaction, weapon };
 }
+/** Shared character and helm action surfaces. */
+export function drawActionWell(
+  ui: CanvasUI,
+  box: Rect,
+  id: string,
+  {
+    disabled,
+    occupied,
+    selected,
+    binding = false,
+    rarity = "common",
+  }: {
+    disabled: boolean;
+    occupied: boolean;
+    selected: boolean;
+    binding?: boolean;
+    rarity?: ReturnType<typeof itemRarity>;
+  },
+) {
+  const focus = ui.focus === id,
+    hover = ui.hover === id;
+  if (occupied)
+    drawOccupiedSlot(ui, box, {
+      rarity,
+      selected,
+      hovered: hover,
+      focused: focus,
+      disabled,
+    });
+  else if (!disabled && (focus || hover))
+    drawItemFrame(ui, box, {
+      rarity: "common",
+      hovered: hover,
+      focused: focus,
+      empty: true,
+    });
+  else drawSlotWell(ui, box, !disabled && binding);
+}
+
+export function drawActionKey(
+  ui: CanvasUI,
+  box: Rect,
+  key: string,
+  disabled: boolean,
+  narrow: boolean,
+) {
+  const c = ui.ctx;
+  const keyX = narrow ? box.x + box.w / 2 : box.x + 11;
+  c.save();
+  c.textAlign = "center";
+  c.fillStyle = disabled ? "#0a1c31" : "#123456";
+  c.fillRect(keyX - 8, box.y + 2, 16, 16);
+  c.fillStyle = disabled ? "#325174" : "#4484ad";
+  c.fillRect(keyX - 7, box.y + 17, 14, 1);
+  ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
+  c.restore();
+}
+
 type Entry =
   | {
       id: string;
@@ -171,24 +229,13 @@ export function drawActionBar(
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
     const disabled = options.pending || (!isQuick && index >= 5);
     const c = ui.ctx;
-    const focus = ui.focus === id,
-      hover = ui.hover === id;
-    if (entry)
-      drawOccupiedSlot(ui, box, {
-        rarity: itemRarity(entry.definition.id),
-        selected: entry.equipped,
-        hovered: hover,
-        focused: focus,
-        disabled,
-      });
-    else if (!disabled && (focus || hover))
-      drawItemFrame(ui, box, {
-        rarity: "common",
-        hovered: hover,
-        focused: focus,
-        empty: true,
-      });
-    else drawSlotWell(ui, box, !disabled && !!options.binding);
+    drawActionWell(ui, box, id, {
+      disabled,
+      occupied: !!entry,
+      selected: !!entry?.equipped,
+      binding: !!options.binding,
+      rarity: entry ? itemRarity(entry.definition.id) : "common",
+    });
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2 + (narrow ? 8 : 4);
     const side = Math.max(1, Math.min(box.w - 5, box.h - (narrow ? 22 : 10)));
@@ -221,15 +268,7 @@ export function drawActionBar(
       c.fillRect(cx - 6, cy - 1, 12, 9);
       c.restore();
     }
-    const keyX = narrow ? cx : box.x + 11;
-    c.save();
-    c.textAlign = "center";
-    c.fillStyle = disabled ? "#0a1c31" : "#123456";
-    c.fillRect(keyX - 8, box.y + 2, 16, 16);
-    c.fillStyle = disabled ? "#325174" : "#4484ad";
-    c.fillRect(keyX - 7, box.y + 17, 14, 1);
-    ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
-    c.restore();
+    drawActionKey(ui, box, key, disabled, narrow);
     if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
       drawStackBadge(ui, box, entry?.quantity);
     else if (entry?.equipped && !options.assign)

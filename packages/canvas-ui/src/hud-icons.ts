@@ -2,6 +2,8 @@ import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
 export type HudIcon =
+  | "guns"
+  | "missile"
   | "ship"
   | "heading"
   | "oxygen"
@@ -66,6 +68,62 @@ export function drawHudIcon(
     fill ? c.fill() : c.stroke();
   };
   switch (kind) {
+    case "guns":
+      line(
+        [
+          [-9, 7],
+          [-9, 3],
+          [-5, 0],
+          [5, 0],
+          [9, 3],
+          [9, 7],
+        ],
+        true,
+      );
+      line([
+        [-11, 10],
+        [11, 10],
+      ]);
+      for (const x of [-4, 4]) {
+        line([
+          [x - 1.5, 0],
+          [x - 1.5, -9],
+          [x + 1.5, -9],
+          [x + 1.5, 0],
+        ]);
+        line([
+          [x - 2, -6],
+          [x + 2, -6],
+        ]);
+      }
+      break;
+    case "missile":
+      c.rotate(Math.PI / 4);
+      line(
+        [
+          [0, -11],
+          [3, -6],
+          [3, 3],
+          [6, 7],
+          [6, 9],
+          [2, 7],
+          [-2, 7],
+          [-6, 9],
+          [-6, 7],
+          [-3, 3],
+          [-3, -6],
+        ],
+        true,
+      );
+      line([
+        [-3, -4],
+        [3, -4],
+      ]);
+      line([
+        [0, 9],
+        [0, 11],
+      ]);
+      break;
     case "ship":
       line(
         [
