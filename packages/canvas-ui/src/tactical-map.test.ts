@@ -160,9 +160,20 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
   };
   const waypoint = vi.fn(),
     sentinelWaypoint = vi.fn();
+  const contact = {
+    shipId: "other",
+    heading: 0,
+    name: "Marauder",
+    x: -320,
+    y: 240,
+    faction: "Independent",
+    hostile: true,
+    atWar: false,
+  };
+  const chartContacts = vi.fn(() => [contact]);
   const chart = createTacticalMap(
     ui as unknown as CanvasUI,
-    { waypoint, sentinelWaypoint } as unknown as GameUIActions,
+    { waypoint, sentinelWaypoint, chartContacts } as unknown as GameUIActions,
   );
   const state: Partial<GameUIState> = {
     x: 0,
@@ -217,6 +228,19 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
   draw();
   choose("Set approach waypoint");
   expect(sentinelWaypoint).toHaveBeenCalledOnce();
+  draw().action({ x: 420, y: 260 });
+  draw();
+  expect(
+    ui.text.mock.calls.some(([s]) => s === "Independent  ·  Hostile"),
+  ).toBe(true);
+  choose("Set waypoint");
+  expect(waypoint).toHaveBeenLastCalledWith({ x: -320, y: 240 });
+  draw().context({ x: 420, y: 260 });
+  draw();
+  chartContacts.mockReturnValue([]);
+  draw();
+  expect(ui.releaseActionMenu).toHaveBeenCalled();
+  expect(ui.text.mock.calls.some(([s]) => s === "Marauder")).toBe(false);
   draw();
   choose("System");
   draw();

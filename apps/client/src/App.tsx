@@ -5,7 +5,7 @@ import {
   readBindings,
   weaponReadings,
 } from "./fire-control";
-import { chartHull } from "@sidereal/render/chart-hull";
+import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -2319,6 +2319,44 @@ export default function App({
                     if (!nav) return;
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
+                  },
+                  chartContacts: () => {
+                    const conn = connection.current;
+                    const { ship, uiState } = live.current;
+                    const nav = uiState.tactical;
+                    if (!conn?.isActive || !ship || !nav) return [];
+                    const { db } = conn;
+                    return [...db.ownScannerContacts.iter()].flatMap((row) => {
+                      if (row.sourceId !== ship.id || row.shipId === ship.id)
+                        return [];
+                      const pose = db.visibleShipMotion.shipId.find(row.shipId);
+                      if (!pose || pose.systemId !== nav.systemId) return [];
+                      const info = db.visibleShipDescriptions.shipId.find(
+                        row.shipId,
+                      );
+                      if (
+                        row.platform &&
+                        uiState.factions?.sentinel &&
+                        info?.publishedExteriorAssetId ===
+                          "prefab:fed.s.sentinel"
+                      )
+                        return [];
+                      return [
+                        {
+                          ...row,
+                          x: pose.x,
+                          y: pose.y,
+                          heading: pose.heading,
+                          name: info?.displayName || "Unknown ship",
+                          hull: info
+                            ? publishedChartHull(
+                                info.publishedExteriorAssetId,
+                                info.appearanceRevision,
+                              )
+                            : undefined,
+                        },
+                      ];
+                    });
                   },
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
                   chart: (characterId, systemId, invalidate) => {

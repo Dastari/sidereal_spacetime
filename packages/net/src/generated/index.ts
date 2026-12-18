@@ -249,6 +249,7 @@ import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_tab
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
+import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
@@ -737,6 +738,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRearmStationRow),
+  ownScannerContacts: __table({
+    name: 'own_scanner_contacts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScannerContactsRow),
   ownShipAtmosphere: __table({
     name: 'own_ship_atmosphere',
     indexes: [

@@ -1,4 +1,5 @@
-import { FED_SENTINEL } from "@sidereal/content/prefabs";
+import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import { FED_SENTINEL, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type {
   PrefabComponentCatalog,
@@ -8,7 +9,16 @@ import { proxySurface } from "./hull-proxy";
 
 type Design = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
 const images = new WeakMap<ShipPrefabDocumentV1, HTMLCanvasElement>();
-let platform: Design | undefined;
+let chartCatalog: PrefabComponentCatalog | undefined;
+export function publishedChartHull(asset: string, revision: bigint) {
+  const id = prefabIdOfExterior(asset);
+  const doc = id && prefabById(id);
+  if (doc && BigInt(doc.revision) === revision)
+    return chartHull("ship", {
+      doc,
+      catalog: (chartCatalog ??= defaultPrefabComponentCatalog()),
+    });
+}
 
 // Reuse the distant fleet's public hull and mount paint. Project only upward
 // faces, once per immutable design, with fore at the top and port at left.
@@ -16,10 +26,10 @@ export function chartHull(kind: "ship" | "sentinel", ship?: Design) {
   const design =
     kind === "ship"
       ? ship
-      : (platform ??= {
+      : {
           doc: FED_SENTINEL,
-          catalog: defaultPrefabComponentCatalog(),
-        });
+          catalog: (chartCatalog ??= defaultPrefabComponentCatalog()),
+        };
   if (!design) return;
   const { doc, catalog } = design;
   const existing = images.get(doc);

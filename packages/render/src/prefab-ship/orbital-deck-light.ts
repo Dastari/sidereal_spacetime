@@ -235,9 +235,13 @@ export function bakeOrbitalDeckLighting(
     nearby(l.x - 1.75, l.z - 1.75, l.x + 1.75, l.z + 1.75, l);
   const slots = SHIP_THEMES[theme].slots;
   for (const { mesh, wall, deck, cabinSide } of targets) {
-    if (mesh.isVerticesDataPresent("color") && !ours.has(mesh)) continue;
     const material = mesh.material;
     const dynamic = cabin && material instanceof PBRMaterial;
+    // The game batches several paints in one material. Its palette writes
+    // vertex colours after this bake and again whenever a livery changes.
+    const buffer =
+      dynamic && mesh.metadata.paintSpans ? "cabinWeights" : "color";
+    if (mesh.isVerticesDataPresent(buffer) && !ours.has(mesh)) continue;
     if (dynamic)
       bindCabinBounce(
         mesh,
@@ -329,9 +333,9 @@ export function bakeOrbitalDeckLighting(
                 warm * 4.55 * slots.emit_b.colour[c]));
       colours[j + 3] = 1;
     }
-    if (ours.has(mesh)) mesh.updateVerticesData("color", colours);
+    if (ours.has(mesh)) mesh.updateVerticesData(buffer, colours);
     else {
-      mesh.setVerticesData("color", colours, true);
+      mesh.setVerticesData(buffer, colours, true, 4);
       ours.add(mesh);
     }
   }
