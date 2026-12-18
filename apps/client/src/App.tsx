@@ -2362,7 +2362,13 @@ export default function App({
                   chart: (characterId, systemId, invalidate) => {
                     const conn = connection.current;
                     return conn?.isActive
-                      ? openExploration(conn, characterId, systemId, invalidate)
+                      ? openExploration(
+                          conn,
+                          characterId,
+                          systemId,
+                          invalidate,
+                          live.current.ship?.id,
+                        )
                       : undefined;
                   },
                   autopilot: () => {

@@ -1,4 +1,8 @@
 import {
+  componentGrade,
+  SIGNATURE_GRADES,
+} from "@sidereal/content/component-grades";
+import {
   readFurnishingOverrides,
   furnishingRestriction,
   FURNISHING_DEFAULT,
@@ -333,8 +337,30 @@ export function prefabObjectDetails(
       { label: "Rate", value: `${def.weapon.shotsPerMinute}/min` },
       { label: "Range", value: `${def.weapon.rangeM} m` },
     );
-  if (def.sensor)
-    stats.push({ label: "Sensor range", value: `${def.sensor.rangeM} m` });
+  const grade = componentGrade(def);
+  const signal = SIGNATURE_GRADES[grade];
+  stats.push(
+    { label: "Signature grade", value: title(grade) },
+    {
+      label: "Thermal / EM",
+      value:
+        Math.round(signal.thermal * 100) +
+        "% / " +
+        Math.round(signal.em * 100) +
+        "%",
+    },
+  );
+  if (def.sensor && def.sensor.rangeM > 0)
+    stats.push(
+      {
+        label: "Scan limit",
+        value: def.sensor.rangeM + " m · " + def.sensor.arcDeg + "°",
+      },
+      {
+        label: "Sensitivity",
+        value: Math.round(signal.sensitivity * 100) + "%",
+      },
+    );
   if (def.access)
     stats.push({
       label: "Opening",
