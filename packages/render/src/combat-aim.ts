@@ -1,3 +1,4 @@
+import { createCombatPicker } from "./combat-pick";
 import { setMeshRole } from "./mesh-roles";
 import { tracePhysicalBeam } from "./equipment/physical-beam";
 import type { Scene } from "@babylonjs/core/scene";
@@ -78,6 +79,7 @@ export function createCombatAim(
   visibleSurface?: (mesh: AbstractMesh) => boolean,
 ) {
   let pointer: { x: number; y: number } | undefined;
+  const pick = createCombatPicker(scene);
   const blockers = new Set(occluders);
   /** Extra geometry-free clip (prefab ships: the compiled structure the server also tests). */
   let clip:
@@ -147,7 +149,7 @@ export function createCombatAim(
     );
     const hit =
       blockers.size || visibleSurface
-        ? scene.pickWithRay(
+        ? pick(
             ray,
             (mesh) =>
               mesh.isEnabled() &&
@@ -158,10 +160,8 @@ export function createCombatAim(
         : undefined;
     const shipWorld = ship.computeWorldMatrix(true);
     const deckHeight = options.deckHeight ?? 0;
-    const surface = !!(hit?.hit && hit.pickedPoint);
-    const target = surface
-      ? hit!.pickedPoint!.clone()
-      : deckTarget(ray, shipWorld, deckHeight);
+    const surface = !!hit;
+    const target = surface ? hit! : deckTarget(ray, shipWorld, deckHeight);
     if (!target) return;
     const origin =
       options.origin ??

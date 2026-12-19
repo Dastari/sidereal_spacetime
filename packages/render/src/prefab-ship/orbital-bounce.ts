@@ -112,7 +112,13 @@ ${code}
         ${v}vCabinLight = ${wgsl ? "vec4f" : "vec4"}(
           (1.0 - step(0.99, cabin.a)) * ${u}cabinCeiling * ${wgsl ? "vec3f" : "vec3"}(0.89,0.94,1.0) +
           cabin.r * ${u}cabinCool + cabin.g * ${u}cabinWarm +
-          cabin.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0), cabin.a);`),
+          cabin.b * ${u}cabinDisplay * ${wgsl ? "vec3f" : "vec3"}(0.02,0.56,1.0), cabin.a);
+        if (cabin.a < 0.0) {
+          ${v}vCabinLight = ${wgsl ? "vec4f" : "vec4"}(
+            (1.0-step(0.99,-cabin.a)) * ${u}cabinCeiling *
+            (${wgsl ? "vec3f" : "vec3"}(1.85,0.15,0.13) +
+             (cabin.r+cabin.g)*${wgsl ? "vec3f" : "vec3"}(2.8,0.08,0.02)),cabin.a);
+        }`),
       };
     if (type === "fragment")
       return {
@@ -120,10 +126,14 @@ ${code}
         // Leave Babylon's vertex colour, alpha and palette path untouched.
         // Sample pigment before the metallic workflow removes specular energy.
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: guard(`
-          surfaceAlbedo *= ${f}vCabinLight.a;
+          surfaceAlbedo *= abs(${f}vCabinLight.a);
           ${wgsl ? "let" : "vec3"} cabinDiffuse = ${f}vCabinLight.rgb * surfaceAlbedo;`),
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: guard(
-          `finalEmissive += cabinDiffuse;`,
+          `if (${f}vCabinLight.a < -0.99) {
+            finalEmissive = ${wgsl ? "vec3f" : "vec3"}(1.0,0.012,0.003) *
+              max(max(finalEmissive.r,finalEmissive.g),finalEmissive.b);
+          }
+          finalEmissive += cabinDiffuse;`,
         ),
       };
     return null;

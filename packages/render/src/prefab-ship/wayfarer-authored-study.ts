@@ -1,3 +1,4 @@
+import { primeCombatPick } from "../combat-pick";
 import { paintFamily, type PaintSpan } from "./ship-palette";
 import { registerOwnedShadowCasterBank } from "../shadow-transform-refresh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -858,6 +859,7 @@ export async function loadAuthoredStudy(
       if (group.geometry.tangents)
         data.tangents = Float32Array.from(group.geometry.tangents);
       data.applyToMesh(mesh);
+      primeCombatPick(mesh);
       mesh.material = group.material;
       mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
       mesh.receiveShadows = true;

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -73,6 +73,8 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   lightNode.position.set(-cy + 0.2, 1.2, -cx - 0.4);
   light.parent = lightNode;
   const originalLightPosition = lightNode.position.clone();
+  const invalidate = vi.fn(),
+    outline = vi.fn();
   const preview = createFurnishingPreview(
     scene,
     {} as HTMLCanvasElement,
@@ -82,7 +84,8 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
       catalog: defaultPrefabComponentCatalog(),
       furnishings: { [source.object]: accepted },
     },
-    () => {},
+    invalidate,
+    outline,
   );
   const next = { ...accepted, dx: 1, dy: 2, yaw: Math.PI };
   expect(preview.show(source.object, next)).toBe(true);
@@ -90,11 +93,11 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   const ghost = scene.meshes.find((m) =>
     m.name.startsWith("furnishing-preview:"),
   )!;
-  expect(ghost.renderOutline).toBe(true);
-  expect(ghost.outlineColor.b).toBe(1);
+  expect(ghost.renderOutline).toBeFalsy();
+  expect(outline).toHaveBeenLastCalledWith([ghost], true);
   expect(preview.show(source.object, next, false)).toBe(true);
-  expect(ghost.outlineColor.r).toBe(1);
-  expect(ghost.outlineColor.b).toBeLessThan(0.1);
+  expect(outline).toHaveBeenLastCalledWith([ghost], false);
+  expect(invalidate).toHaveBeenCalledTimes(1);
   expect(ghost.edgesRenderer).toBeFalsy();
   const witness = Vector3.TransformCoordinates(
     new Vector3(-0.1, 1, 0),
@@ -110,6 +113,8 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   expect(movedLight.x).toBeCloseTo(-cy - 2);
   expect(movedLight.z).toBeCloseTo(-cx - 1);
   preview.clear();
+  expect(outline).toHaveBeenLastCalledWith();
+  expect(invalidate).toHaveBeenCalledTimes(2);
   expect(lightNode.parent).toBe(root);
   expect(lightNode.position.equals(originalLightPosition)).toBe(true);
   expect([...light.includedOnlyMeshes]).toEqual([batch]);
@@ -156,6 +161,7 @@ test("pointer rays retain source-plan meaning through ship heading, canvas CSS s
     canvas,
     root,
     { doc, catalog: defaultPrefabComponentCatalog() },
+    () => {},
     () => {},
   );
   for (const scaling of [1, 2]) {

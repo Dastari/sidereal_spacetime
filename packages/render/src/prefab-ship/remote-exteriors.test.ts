@@ -613,9 +613,13 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
       );
     expect(outerDoors.length).toBeGreaterThan(0);
     const matrices = () =>
-      outerDoors.map((m) =>
-        m.thinInstanceGetWorldMatrices().flatMap((matrix) => [...matrix.m]),
-      );
+      // A pocketed door has no active instances. Babylon retains the last
+      // matrices on its disabled meshes, even with thinInstanceCount zero.
+      outerDoors
+        .filter((m) => m.isEnabled(false))
+        .map((m) =>
+          m.thinInstanceGetWorldMatrices().flatMap((matrix) => [...matrix.m]),
+        );
     const closed = matrices();
     remote.update(
       { x: 0, y: 0 },
@@ -628,7 +632,8 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
         ["near", { doors: new Map([["airlock", true]]), panels: new Map() }],
       ]),
     );
-    expect(matrices()).not.toEqual(closed);
+    expect(closed.length).toBeGreaterThan(0);
+    expect(matrices()).toEqual([]);
     remote.update({ x: 0, y: 0 }, 2016, camera, 1000);
     expect(matrices()).toEqual(closed);
     // Remote plumes: the server's coarse throttle per blueprint mount lights that jet only.

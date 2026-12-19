@@ -44,6 +44,8 @@ export type CrewAppearance = {
   trim?: string;
   insignia?: string;
   visor?: string;
+  /** Transient EVA projection. Absent for catalogue previews and remote actors without telemetry. */
+  visorOpen?: boolean;
   light?: string;
   skin?: string;
   hair?: string;
@@ -128,6 +130,7 @@ export function resolveCrewAppearance(
     trim: "#CBD4DF",
     insignia: "#EDB443",
     visor: "#102441",
+    visorOpen: false,
     light: "#50D7F0",
     skin: "#bb805e",
     hair: "#47312c",

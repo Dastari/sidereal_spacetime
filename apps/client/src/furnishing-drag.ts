@@ -231,3 +231,32 @@ export function crateDropPreview(
     }
   };
 }
+
+// Pointer devices can outpace the renderer by an order of magnitude.
+// Defer spatial checks, but always resolve the last sample before drop/turn.
+export function dragSamples(apply: (x: number, y: number) => void) {
+  let frame: number | undefined,
+    x = 0,
+    y = 0;
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  };
+  const flush = () => {
+    if (frame === undefined) return;
+    cancel();
+    apply(x, y);
+  };
+  return {
+    move(nextX: number, nextY: number) {
+      x = nextX;
+      y = nextY;
+      frame ??= requestAnimationFrame(() => {
+        frame = undefined;
+        apply(x, y);
+      });
+    },
+    cancel,
+    flush,
+  };
+}

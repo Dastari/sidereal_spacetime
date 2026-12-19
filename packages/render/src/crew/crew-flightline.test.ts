@@ -214,6 +214,22 @@ it("loads real compressed equipment through the default path and repaints withou
     const shaded = highlights();
     expect(Math.max(...shaded)).toBeGreaterThan(1);
     const reads = fetchFile.mock.calls.length;
+    const count = helmet.getTotalIndices();
+    const head = () =>
+      crew.root
+        .getChildMeshes()
+        .some((m) => m.name.startsWith("GEO-crew-head") && m.isEnabled());
+    expect(head()).toBe(false);
+    outfit.apply({ ...eva, visorOpen: true });
+    expect(helmet.isEnabled()).toBe(true);
+    expect(lens.isEnabled()).toBe(false);
+    expect(head()).toBe(true);
+    expect(helmet.getTotalIndices()).toBeLessThan(count);
+    outfit.apply(eva);
+    expect(lens.isEnabled()).toBe(true);
+    expect(helmet.getTotalIndices()).toBe(count);
+    expect(head()).toBe(false);
+    expect(fetchFile).toHaveBeenCalledTimes(reads);
     const bootPaint = () =>
       Array.from(boots.getVerticesData(VertexBuffer.ColorKind)!);
     const ceramic = bootPaint();

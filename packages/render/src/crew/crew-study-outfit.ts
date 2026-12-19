@@ -1,3 +1,5 @@
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   fitStudyGoggles,
@@ -33,12 +35,54 @@ import {
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 
+/** The Flightline EVA helmet has separate glass, with small reflection flecks
+ * baked into its opaque paint mesh. Retract both without replacing the rig. */
+function fitPressureVisor(meshes: AbstractMesh[]) {
+  const glass = meshes.filter((m) => m.material?.name === "crew.visor");
+  const shell = meshes.find(
+    (m): m is Mesh =>
+      m instanceof Mesh && m.material?.name === "crew.flightline",
+  );
+  const sealed = shell?.getIndices();
+  const positions = shell?.getVerticesData(VertexBuffer.PositionKind);
+  let raised: number[] | undefined;
+  let open = false;
+  return (next: boolean) => {
+    if (next === open) return;
+    open = next;
+    glass.forEach((m) => m.setEnabled(!open));
+    if (!shell || !sealed || !positions) return;
+    if (!raised) {
+      raised = [];
+      // Local rest-space bounds of the glass decals, inside the cheek rails.
+      const onLens = (index: number) => {
+        const i = 3 * index;
+        return (
+          Math.abs(positions[i]) < 0.194 &&
+          positions[i + 1] > 1.53 &&
+          positions[i + 1] < 1.6 &&
+          positions[i + 2] < -0.26
+        );
+      };
+      for (let i = 0; i < sealed.length; i += 3) {
+        const a = sealed[i],
+          b = sealed[i + 1],
+          c = sealed[i + 2];
+        if (!(onLens(a) && onLens(b) && onLens(c))) raised.push(a, b, c);
+      }
+      shell.makeGeometryUnique();
+    }
+    shell.setIndices(open ? raised : sealed);
+  };
+}
+
 type Crew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 type Attachment = {
   id: string;
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
+  setVisor?(open: boolean): void;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
@@ -127,6 +171,15 @@ export function createStudyCrewOutfit(
         ),
       );
     const covers = new Set([...active.values()].flatMap((part) => part.covers));
+    const helmet = active.get("helmet");
+    if (helmet?.setVisor) {
+      const open = !!appearance.visorOpen;
+      helmet.setVisor(open);
+      if (open) {
+        covers.delete("head");
+        covers.add("scalp");
+      }
+    }
     crew.setStudyCoverage(covers);
     crew.setHiddenRegions(
       [...covers].filter(
@@ -296,7 +349,12 @@ export function createStudyCrewOutfit(
               )
             : [];
         let occlusionKey = "";
+        const setVisor =
+          request.id === "headwear.eva_helmet"
+            ? fitPressureVisor(meshes)
+            : undefined;
         const attachment = {
+          setVisor,
           id: request.id,
           covers,
           pack: slot === "back" ? fitStudyPack(meshes) : undefined,
@@ -350,6 +408,7 @@ export function createStudyCrewOutfit(
   }
   function apply(next: CrewAppearance) {
     if (disposed) return;
+    const visorChanged = !!appearance.visorOpen !== !!next.visorOpen;
     appearance = next;
     const look = resolveCrewAppearance(next);
     const female = look.bodyType === "female";
@@ -476,7 +535,8 @@ export function createStudyCrewOutfit(
     paletteKey = nextPaletteKey;
     for (const slot of new Set([...wanted.keys(), ...requests.keys()]))
       sync(slot, requests.get(slot), female, recolor);
-    if (recolor) options.onChange?.();
+    if (visorChanged && active.get("helmet")?.setVisor) changed();
+    else if (recolor) options.onChange?.();
     if (options.face !== false) {
       const variant = look.faceVariant;
       const key = JSON.stringify([

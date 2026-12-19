@@ -258,6 +258,113 @@ function leafWidth(spec: PrefabDoorSpec, height: number) {
       : AIRLOCK_LEAF_M
     : Math.max(0.3, (spec.span - 2 * INTERIOR_JAMB_M) / 2);
 }
+/** Mirrored pressure doors on modern hulls. Relief runs through both
+ * faces so the inner and outer seals move together in the same five batches. */
+function pressureLeaf(w: number, height: number): Part[] {
+  const parts: Part[] = [
+    // Recessed graphite slab, centre seal and sill plate.
+    {
+      slot: "dark",
+      u: 0,
+      v: height / 2 - 0.01,
+      w,
+      h: height + 0.045,
+      t: 0.172,
+    },
+    {
+      slot: "metal",
+      u: -w * 0.4,
+      v: height / 2,
+      w: w * 0.13,
+      h: height * 0.96,
+      t: 0.224,
+    },
+    {
+      slot: "trim",
+      u: w * 0.066,
+      v: height * 0.075,
+      w: w * 0.8,
+      h: height * 0.09,
+      t: 0.222,
+    },
+  ];
+  // Three armoured courses, each with a raised rib and edge fasteners.
+  for (const y of [0.265, 0.535, 0.805]) {
+    parts.push(
+      {
+        slot: "primary",
+        u: w * 0.067,
+        v: height * y,
+        w: w * 0.776,
+        h: height * 0.243,
+        t: 0.212,
+      },
+      {
+        slot: "metal",
+        u: w * 0.066,
+        v: height * (y - 0.05),
+        w: w * 0.55,
+        h: 0.04,
+        t: 0.222,
+      },
+      {
+        slot: "dark",
+        u: -w * 0.2,
+        v: height * (y + 0.04),
+        w: 0.035,
+        h: 0.035,
+        t: 0.226,
+      },
+      {
+        slot: "dark",
+        u: w * 0.33,
+        v: height * (y + 0.04),
+        w: 0.035,
+        h: 0.035,
+        t: 0.226,
+      },
+    );
+  }
+  // Locking dogs and paired amber tabs at the meeting edge.
+  for (const y of [0.4, 0.67]) {
+    parts.push(
+      {
+        slot: "dark",
+        u: -w * 0.1,
+        v: height * y,
+        w: w * 0.26,
+        h: height * 0.116,
+        t: 0.232,
+      },
+      {
+        slot: "trim",
+        u: -w * 0.23,
+        v: height * y,
+        w: w * 0.51,
+        h: height * 0.078,
+        t: 0.246,
+      },
+      {
+        slot: "metal",
+        u: -w * 0.1,
+        v: height * y,
+        w: w * 0.105,
+        h: height * 0.09,
+        t: 0.268,
+      },
+      {
+        slot: "emit_b",
+        u: -w * 0.325,
+        v: height * y,
+        w: w * 0.19,
+        h: height * 0.032,
+        t: 0.258,
+      },
+    );
+  }
+  return parts;
+}
+
 function leafParts(
   spec: PrefabDoorSpec,
   height: number,
@@ -371,6 +478,7 @@ export function doorInstancePoses(mesh: Mesh, id: string) {
 interface DoorState {
   spec: PrefabDoorSpec;
   poses: Matrix[];
+  parts?: Part[];
   open: number;
   target: number;
 }
@@ -430,12 +538,22 @@ export function createPrefabDoors(
       const Z = [ay, 0, ax]; // X × (0, 1, 0)
       const cx = spec.center[0] + spec.normal[0] * offset;
       const cz = -(spec.center[1] + spec.normal[1] * offset);
-      const leafW = leafWidth(spec, height);
-      const parts = leafParts(spec, height, referenceStyle);
-      const travel = spec.exterior ? leafW * 0.95 : leafW;
+      const pressure = referenceStyle && spec.airlock;
+      // Extend under the jambs with no daylight at the meeting seal. Keep
+      // the original narrow travel and glass on historical studies.
+      const leafW = pressure
+        ? Math.min(spec.span / 2, view === "flight" ? 0.82 : 0.69)
+        : leafWidth(spec, height);
+      // Geometry changes only on view switches. Reuse the parts throughout
+      // every stroke, including while other doors move.
+      const parts = (d.parts ??= pressure
+        ? pressureLeaf(leafW, height)
+        : leafParts(spec, height, referenceStyle));
+      const travel = spec.exterior && !pressure ? leafW * 0.95 : leafW;
       let poseIndex = 0;
       for (const side of [-1, 1]) {
-        const center = side * (leafW / 2 + 0.005 + d.open * travel);
+        const center =
+          side * (leafW / 2 + (pressure ? 0 : 0.005) + d.open * travel);
         for (const p of parts) {
           let pose = d.poses[poseIndex++];
           if (!pose) {
@@ -448,9 +566,9 @@ export function createPrefabDoors(
             pieces.push(pose);
             byDoor.set(spec.id, pieces);
           }
-          let u = center + p.u;
+          let u = center + (pressure ? side * p.u : p.u);
           let width = p.w;
-          if (!spec.exterior) {
+          if (!spec.exterior || pressure) {
             // The wall pocket starts at the inner face of each jamb. Intersect
             // each box separately so the panel, handle and lights translate at
             // full speed until concealed, even beside glazing or a short return.
@@ -522,6 +640,7 @@ export function createPrefabDoors(
     setView(next: View) {
       if (next === view) return;
       view = next;
+      for (const d of doors) d.parts = undefined;
       dirty = true;
       rebuild();
     },

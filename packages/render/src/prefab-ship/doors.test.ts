@@ -281,3 +281,78 @@ describe("door leaves", () => {
     engine.dispose();
   });
 });
+
+it("seals the full Bastion airlock in both views and pockets all its moving hardware", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("root", scene);
+    const doc = prefabById("fed.l.bastion")!;
+    const spec = prefabDoorSpecs(doc, catalog).find((d) => d.airlock)!;
+    const doors = createPrefabDoors(
+      scene,
+      root,
+      doc,
+      catalog,
+      doc.theme,
+      true,
+      new Set(),
+      true,
+    );
+    const move = (open: boolean, amount: number) =>
+      doors.update({
+        actors: [],
+        dt: DOOR_TRAVEL_S * amount,
+        nowMs: 0,
+        logic: new Map([[spec.id, open]]),
+      });
+    const pieces = () =>
+      doors
+        .meshes()
+        .filter((m) => m.isEnabled())
+        .flatMap((m) => m.thinInstanceGetWorldMatrices())
+        .map(({ m }) => {
+          const center =
+            (m[12] - spec.center[0]) * spec.along[0] +
+            (-m[14] - spec.center[1]) * spec.along[1];
+          const radius = Math.hypot(m[0], m[2]) / 2;
+          return {
+            left: center - radius,
+            right: center + radius,
+            depth: Math.hypot(m[8], m[10]),
+            bottom: m[13] - m[5] / 2,
+            top: m[13] + m[5] / 2,
+          };
+        });
+    for (const view of ["deck", "flight"] as const) {
+      doors.setView(view);
+      expect(doors.meshes()).toHaveLength(5);
+      const half = view === "flight" ? 0.79 : 0.625;
+      const closed = pieces();
+      const slabs = closed.filter(
+        (p) =>
+          p.bottom < 0.1875 && p.top >= (view === "flight" ? 2.3125 : 1.75),
+      );
+      expect(slabs).toHaveLength(2);
+      expect(slabs[0].left).toBeLessThan(-half);
+      expect(slabs[0].right).toBeCloseTo(0, 5);
+      expect(slabs[1].left).toBeCloseTo(0, 5);
+      expect(slabs[1].right).toBeGreaterThan(half);
+      expect(slabs.every((p) => p.depth > 0.16)).toBe(true);
+      move(true, 0.5);
+      for (const p of pieces()) {
+        expect(p.right <= -half / 2 || p.left >= half / 2).toBe(true);
+        expect(p.left).toBeGreaterThanOrEqual(slabs[0].left - 1e-6);
+        expect(p.right).toBeLessThanOrEqual(slabs[1].right + 1e-6);
+      }
+      move(true, 0.5);
+      expect(pieces()).toHaveLength(0);
+      move(false, 1);
+      expect(pieces()).toEqual(closed);
+    }
+    doors.dispose();
+    scene.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
