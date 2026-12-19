@@ -1,6 +1,6 @@
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
-import { PREFAB_SHIPS } from "./prefabs/index";
+import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
 // Proposed industrial revision. A unit of bulk stock weighs 1 kg. Finished
 // articles use the mass of their live definition. Existing prices stay intact.
@@ -263,18 +263,21 @@ function personalParts(item: InventoryDefinition) {
       ? "armor-liner titanium-ceramic-plate"
       : "armor-liner pressure-seal";
   }
-  if (/med/.test(id)) return "med-gel polymer-resin";
+  if (id === "medgun") return "med-gel valve receiver";
+  if (id === "medkit") return "med-gel polymer-resin";
+  if (id === "grapple") return "servo wire receiver";
   if (/rail/.test(id)) return "receiver magnetic-rail";
   if (/beam|plasma|welder|cutter|repair-tool/.test(id))
     return "weld-head battery-cell optics";
   if (/stun|shield|baton/.test(id)) return "coil battery-cell";
-  if (item.category === "weapon" || item.pose) return "receiver barrel";
   if (/drone/.test(id)) return "drone-frame flight-controller microdrive";
   if (/scanner|data-pad|flashlight/.test(id)) return "sensor-head battery-cell";
   if (/power-cell/.test(id)) return "battery-cell pressure-seal";
   if (/pack|box|canister/.test(id))
     return "pressure-bladder reinforced-polymer";
-  return "servo tungsten-steel";
+  if (/multi-tool|mining-drill|wrench/.test(id)) return "servo tungsten-steel";
+  if (item.category === "weapon") return "receiver barrel";
+  throw Error("Missing personal equipment recipe " + id);
 }
 const title = (id: string) =>
   id.replace(/[-_]/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
@@ -426,15 +429,30 @@ export function manufacturingCatalog() {
       title(facility),
     );
   }
-  for (const item of INVENTORY_DEFINITIONS)
+  for (const item of INVENTORY_DEFINITIONS) {
+    // A production run makes a box of ammunition. The item itself is still
+    // a single round or magazine so counts match the inventory catalogue.
+    const ammo = item.id.includes("ammo");
+    const output = ammo && item.massKg < 10 ? 10 : 1;
+    const facility =
+      item.massKg >= 300
+        ? "fabricator_lg"
+        : item.massKg >= 40
+          ? "fabricator_md"
+          : "fabricator_sm";
+    const kg = item.massKg * output;
     recipe(
       "item:" + item.id,
-      "fabricator_sm",
-      bill(personalParts(item), item.massKg),
+      facility,
+      bill(personalParts(item), kg),
       "inventory:" + item.assetId,
       item.massKg,
       item.name,
+      0,
+      Math.ceil(Math.sqrt(Math.max(1, kg)) * FACILITIES[facility][1]),
+      output,
     );
+  }
   for (const c of buildShipComponentCatalog().components) {
     const facility = (
       {
@@ -471,7 +489,7 @@ export function manufacturingCatalog() {
       c.economy.buildTimeS,
     );
   }
-  for (const hull of PREFAB_SHIPS) {
+  for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
     const n = hull.volumes.reduce((sum, v) => sum + v.tiles.length, 0);
     const inputs: Bill = { "deck-tile": n, "roof-tile": n, "hull-tile": n };
     for (const mount of hull.mounts) {

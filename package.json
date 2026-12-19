@@ -23,6 +23,7 @@
     "world:generate": "python3 scripts/dev.py generate",
     "world:publish": "python3 scripts/dev.py publish",
     "ship:reset-test": "python3 scripts/ship_test_reset.py",
+    "industry:plan": "tsx scripts/manufacturing-plan.ts",
     "smoke": "python3 scripts/dev.py smoke",
     "smoke:ship-wipe": "python3 scripts/ship_wipe_rehearsal.py",
     "smoke:ship-upgrade": "python3 scripts/ship_wipe_rehearsal.py --smoke upgrade",

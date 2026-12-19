@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
-import { PREFAB_SHIPS } from "./prefabs/index";
+import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 import {
   manufacturingCatalog,
   productionPlan,
@@ -15,7 +15,7 @@ describe("industrial catalogue", () => {
     for (const [prefix, items] of [
       ["item", INVENTORY_DEFINITIONS],
       ["component", buildShipComponentCatalog().components],
-      ["ship", PREFAB_SHIPS],
+      ["ship", [...PREFAB_SHIPS, FED_SENTINEL]],
     ] as const)
       for (const item of items) {
         const product = catalog.get(prefix + ":" + item.id)!;
@@ -83,4 +83,24 @@ describe("industrial catalogue", () => {
       productionPlan(catalog, "repair-drone", Number.MAX_SAFE_INTEGER),
     ).toThrow();
   });
+});
+
+it("batches cartridges, sizes heavy ordnance to the plant and separates tools from guns", () => {
+  expect(catalog.get("item:scanner")!.recipe!.inputs).toEqual({
+    "sensor-head": 1,
+    "battery-cell": 1,
+  });
+  expect(catalog.get("item:ship-ammo-torpedo-hvy")!.recipe!.facility).toBe(
+    "fabricator_lg",
+  );
+  expect(catalog.get("item:ship-ammo-missile-std")!.recipe!.facility).toBe(
+    "fabricator_md",
+  );
+  const ammo = "item:ship-ammo-ac-30mm";
+  expect(productionPlan(catalog, ammo, 11).surplus[ammo]).toBe(9);
+  for (const { recipe } of catalog.values())
+    if (recipe)
+      expect(recipe.seconds).toBeGreaterThanOrEqual(
+        FACILITIES[recipe.facility][1],
+      );
 });
