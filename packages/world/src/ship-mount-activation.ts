@@ -1116,7 +1116,10 @@ export function ownShipWeapons(ctx: ReadContext) {
   const rig = readShipArmament(ctx, shipId);
   if (!rig) return [];
   const power = currentShipPower(ctx, shipId);
-  const supply = power?.corePowered ? JSON.parse(power.supplyJson) : {};
+  const supply =
+    power?.corePowered && ctx.db.shipTransit?.shipId.find(shipId)?.reason !== ""
+      ? JSON.parse(power.supplyJson)
+      : {};
   const test = ctx.db.shipAmmoTest.shipId.find(shipId);
   const infinite = !!test?.enabled && test.characterId === access.characterId;
   const mags = rig.doc.mounts.flatMap((m) => {

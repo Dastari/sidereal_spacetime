@@ -51,6 +51,25 @@ const linen = new Set([
   "x_lounge_can_red",
 ]);
 
+export function bindCabinLens(
+  mesh: Mesh,
+  material: PBRMaterial,
+  controls: Playback,
+  theme: ShipThemeId,
+) {
+  const slots = SHIP_THEMES[theme].slots;
+  bindCabinBounce(
+    mesh,
+    material,
+    controls,
+    slots.emit_b.colour,
+    slots.emit_a.colour,
+  );
+  const weights = new Float32Array(mesh.getTotalVertices() * 4);
+  for (let j = 3; j < weights.length; j += 4) weights[j] = 1;
+  mesh.setVerticesData("cabinWeights", weights, true, 4);
+}
+
 // Authored batches are already in ship-local metres, including all clipping and
 // rotations. Record only nearby contacts and lamp faces, never the exterior,
 // moving machinery or service overlays. Work is paid once at build/theme change.
@@ -225,16 +244,7 @@ export function bakeOrbitalDeckLighting(
       } else surfaces.set(r.object, { x0, x1, z0, z1, top: y1, wall });
     }
     if (lens && mesh.material instanceof PBRMaterial) {
-      bindCabinBounce(
-        mesh,
-        mesh.material,
-        cabin.controls,
-        slots.emit_b.colour,
-        slots.emit_a.colour,
-      );
-      const weights = new Float32Array(mesh.getTotalVertices() * 4);
-      for (let j = 3; j < weights.length; j += 4) weights[j] = 1;
-      mesh.setVerticesData("cabinWeights", weights, true, 4);
+      bindCabinLens(mesh, mesh.material, cabin.controls, theme);
       register(mesh, cabinSide);
     }
   }

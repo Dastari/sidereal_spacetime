@@ -1,6 +1,6 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { PrefabRoom } from "@sidereal/content/ship-prefab";
+import type { PrefabRoom, DerivedDoor } from "@sidereal/content/ship-prefab";
 
 // One authored batch may contain many rooms and both sides of each partition.
 // Store runs of consecutive weights per room so cycling one hatch touches
@@ -45,6 +45,52 @@ export function roomLightingIndex(
     current?.push(mesh.getTotalVertices() * 4 + 3);
     if (runs.size) bindings.set(mesh, { mesh, runs });
   };
+}
+
+// The generated jambs and threshold straddle the hull, so a room-cell
+// lookup would leave the outside half lit blue. Match each complete wall
+// placement to its exterior opening in the kit's original Z-up coordinates.
+export function registerHatchLamps(
+  mesh: Mesh,
+  ranges: readonly { role: string; first: number; count: number }[],
+  doors: readonly DerivedDoor[],
+) {
+  const openings = doors.filter((d) => d.exterior);
+  if (!openings.length) return false;
+  const pos = mesh.getVerticesData("position")!,
+    indices = mesh.getIndices()!;
+  const runs = new Map<string, number[]>();
+  for (const { role, first, count } of ranges) {
+    if (role !== "wall" || !count) continue;
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let j = first; j < first + count; j++) {
+      lo = Math.min(lo, indices[j]);
+      hi = Math.max(hi, indices[j]);
+    }
+    let x = 0,
+      y = 0;
+    for (let v = lo; v <= hi; v++) {
+      x += pos[v * 3];
+      y += pos[v * 3 + 1];
+    }
+    x /= hi - lo + 1;
+    y /= hi - lo + 1;
+    const door = openings.find(
+      ({ a, b }) =>
+        x >= Math.min(a[0], b[0]) - 0.35 &&
+        x <= Math.max(a[0], b[0]) + 0.35 &&
+        y >= Math.min(a[1], b[1]) - 0.35 &&
+        y <= Math.max(a[1], b[1]) + 0.35,
+    );
+    const id = door?.rooms[0] ?? door?.rooms[1];
+    if (!id) continue;
+    if (!runs.has(id)) runs.set(id, []);
+    runs.get(id)!.push(lo * 4 + 3, (hi + 1) * 4 + 3);
+  }
+  if (!runs.size) return false;
+  bindings.set(mesh, { mesh, runs });
+  return true;
 }
 
 /** Flip the sign of the existing nonnegative ambient coefficient only on

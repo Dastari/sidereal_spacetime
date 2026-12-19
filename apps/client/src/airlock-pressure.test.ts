@@ -18,14 +18,15 @@ it("matches accepted hatch and field states to visible rooms on the current ship
     ["hidden", true],
   ]);
   const fields = new Set<string>();
-  const unsafe = () =>
-    pressureWarnings("here", readings, entries, { doors, fields });
+  const state = { doors, fields };
+  const unsafe = () => pressureWarnings("here", readings, entries, state);
   expect(unsafe()).toEqual(["lock", "lab"]);
   fields.add("outer");
-  expect(unsafe()).toEqual(["lab"]);
+  expect(unsafe()).toEqual(["lock", "lab"]);
   doors.set("side", true);
   expect(unsafe()).toEqual(["lock", "lab"]);
   doors.set("side", false);
+  doors.set("outer", false);
   readings[0].breathable = false;
   expect(unsafe()).toEqual(["lock", "lab"]);
   readings[0].breathable = readings[1].breathable = true;

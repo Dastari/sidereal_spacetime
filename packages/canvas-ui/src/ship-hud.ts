@@ -68,6 +68,12 @@ type StatusMeter = {
   summary?: string;
 };
 
+function transitReading(speed: number) {
+  return speed < 1000
+    ? Math.round(speed) + " m/s"
+    : (speed / 1000).toFixed(1) + " km/s";
+}
+
 function ratio(value?: number, maximum?: number) {
   if (
     value === undefined ||
@@ -366,7 +372,7 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
     const split = r.w * 0.58;
     const velocity =
       ship?.transitSpeed !== undefined
-        ? (ship.transitSpeed / 1000).toFixed(1) + " km/s"
+        ? transitReading(ship.transitSpeed)
         : (tiny || ship) && reading !== "—"
           ? reading + " m/s"
           : reading;
@@ -503,9 +509,7 @@ export function drawShipNavigation(
           ? ""
           : state.transitSpeed < 200000
             ? "Spooling · "
-            : "Transit · ") +
-        (state.transitSpeed / 1000).toFixed(1) +
-        " km/s"
+            : "Transit · ") + transitReading(state.transitSpeed)
       : cruiseActive
         ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
           ? (compact ? "" : "Cruise · ") +

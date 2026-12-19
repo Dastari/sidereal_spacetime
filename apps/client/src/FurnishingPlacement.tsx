@@ -9,12 +9,11 @@ import {
 import {
   FURNISHING_DEFAULT,
   furnishingMountKind,
-  readFurnishingOverrides,
   type FurnishingOverride,
 } from "@sidereal/content/wayfarer-furnishings";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
-import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import type { prefabShipOf } from "./prefab-objects";
+
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
@@ -25,6 +24,7 @@ import {
   dragSamples,
   crateTurn,
   crateDropPreview,
+  crateApproaches,
   floorPreviewIssue,
   furnishingPlanePoint,
   wallDragPose,
@@ -45,7 +45,20 @@ export interface FurnishingPlacementView {
   pickFurnishingPreview(x: number, y: number): boolean;
   furnishingRay(x: number, y: number): FurnishingRay | undefined;
 }
+// Prepare collision and doorway geometry once per accepted layout. Never parse
+// the ship document or compile its walk mesh in a pointer event.
+export function preparePlacement(
+  ship: NonNullable<ReturnType<typeof prefabShipOf>>,
+) {
+  const { doc, catalog, furnishings } = ship;
+  return {
+    ...ship,
+    frame: prefabWalkFrame(doc, catalog, furnishings),
+    zones: crateApproaches(doc, catalog),
+  };
+}
 interface Props {
+  binding: ReturnType<typeof preparePlacement>;
   actor?: { localX: number; localY: number };
   onRejected: (message: string) => void;
   instance: {
@@ -66,6 +79,7 @@ interface Props {
 }
 /** Pointer samples are transient presentation; only an intentional drop sends a revisioned intent. */
 export function FurnishingPlacement({
+  binding,
   instance,
   placementId,
   drag: initialDrag,
@@ -82,18 +96,8 @@ export function FurnishingPlacement({
   const id = placementId.slice("prefab:socket:".length);
 
   const wall = furnishingMountKind(id) === "wall";
-  const overrides = useMemo(
-    () => readFurnishingOverrides(instance.furnishingsJson),
-    [instance.furnishingsJson],
-  );
+  const { furnishings: overrides, frame, zones } = binding;
   const accepted = overrides[id] ?? FURNISHING_DEFAULT;
-  const binding = useMemo(() => {
-    const p = JSON.parse(instance.documentJson).prefab;
-    return {
-      doc: readShipPrefab(p.document),
-      catalog: prefabComponentCatalogFor(p.catalog),
-    };
-  }, [instance.documentJson]);
   const source = useMemo(
     () =>
       WAYFARER_GAMEPLAY_OBJECTS.find((o) => o.object === id) ??
@@ -110,16 +114,19 @@ export function FurnishingPlacement({
         : undefined,
     [crate, binding, overrides],
   );
-  const frame = useMemo(
-    () => prefabWalkFrame(binding.doc, binding.catalog, overrides),
-    [binding, overrides],
-  );
   const dropIssue = useMemo(
     () =>
       crate
-        ? crateDropPreview(binding.doc, binding.catalog, overrides, frame, id)
+        ? crateDropPreview(
+            binding.doc,
+            binding.catalog,
+            overrides,
+            frame,
+            id,
+            zones,
+          )
         : undefined,
-    [binding, crate, overrides, frame, id],
+    [binding, crate, overrides, frame, id, zones],
   );
   const [pose, setPose] = useState<FurnishingOverride>(() => ({ ...accepted }));
   const [pending, setPending] = useState(false),
@@ -205,10 +212,13 @@ export function FurnishingPlacement({
       !message,
     );
   };
+  // Keep the snapped proposal separate from the cursor-following render pose.
+  const planned = useRef(false);
   const apply = async (retry = false) => {
     if (
       current.current.pending ||
-      (!retry && (current.current.issue || current.current.error))
+      (!retry &&
+        ((!initialDrag && current.current.issue) || current.current.error))
     )
       return;
     const request =
@@ -264,6 +274,7 @@ export function FurnishingPlacement({
   // app state path and reuse the accepted collision frame until drop.
   const previewCrate = (next: FurnishingOverride) => {
     const state = latest.current;
+    planned.current = true;
     preview(next, state.dropIssue!(next, state.actor));
   };
   const rotate = (direction: number) => {
@@ -285,6 +296,7 @@ export function FurnishingPlacement({
           snap: old.snap,
         })[id];
       } catch {
+        planned.current = false;
         preview(next, "Leave room to rotate this crate.");
         return;
       }
@@ -422,18 +434,34 @@ export function FurnishingPlacement({
             };
             if (crate) {
               next = latest.current.planCrate!(edit)[id];
+              if (!initialDrag) return previewCrate(next);
               if (
-                next.dx === old.dx &&
-                next.dy === old.dy &&
-                next.lift === old.lift &&
-                !current.current.issue
-              )
-                return;
-              return previewCrate(next);
+                !planned.current ||
+                next.dx !== old.dx ||
+                next.dy !== old.dy ||
+                next.lift !== old.lift
+              ) {
+                current.current.issue = latest.current.dropIssue!(
+                  next,
+                  latest.current.actor,
+                );
+              }
+              planned.current = true;
+              current.current.pose = next;
+              // One local render sample even before we cross a grid boundary.
+              view.previewFurnishing(
+                id,
+                { ...next, dx: edit.dx, dy: edit.dy },
+                !current.current.issue,
+              );
+              return;
             }
             next = planFurnishingEdit(activeBinding.doc, {}, edit)[id];
           } catch (e) {
-            if (crate) return preview(old, String(e));
+            if (crate) {
+              planned.current = false;
+              return preview(old, String(e));
+            }
           }
         }
       }
@@ -466,8 +494,9 @@ export function FurnishingPlacement({
       e.preventDefault();
       e.stopImmediatePropagation();
       if (moved) {
-        if (initialDrag && current.current.issue) latest.current.close();
-        else void apply();
+        if (initialDrag && !planned.current) return latest.current.close();
+        if (initialDrag) preview(current.current.pose, current.current.issue);
+        void apply();
       }
     };
     const cancel = () => {
@@ -523,6 +552,7 @@ export function FurnishingPlacement({
       direct.current = undefined;
       down(initialDrag.press);
       move(initialDrag.current);
+      samples.flush();
     }
     canvas.addEventListener("pointerdown", down, true);
     canvas.addEventListener("pointermove", move, true);

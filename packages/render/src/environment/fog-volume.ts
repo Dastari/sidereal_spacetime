@@ -92,7 +92,7 @@ function createBank(scene: Scene, parent: TransformNode) {
   material.backFaceCulling = false;
   mesh.material = material;
   const eye = new Vector3();
-  return { mesh, material, eye };
+  return { mesh, material, eye, radii: new Vector3(), hue: new Vector3() };
 }
 export function createFogVolume(scene: Scene, parent: TransformNode) {
   let candidates: BackgroundField[] = [];
@@ -126,7 +126,7 @@ export function createFogVolume(scene: Scene, parent: TransformNode) {
         return;
       }
       bank ??= createBank(scene, parent);
-      const { mesh, material, eye } = bank;
+      const { mesh, material, eye, radii, hue } = bank;
       mesh.setEnabled(true);
       mesh.position.set(field.x - x, field.height, y - field.y);
       eye
@@ -134,17 +134,13 @@ export function createFogVolume(scene: Scene, parent: TransformNode) {
         .subtractInPlace(mesh.position);
       material.setVector3("eye", eye);
       material.setFloat("age", age);
-      material.setArray3("radii", [
-        field.width * 0.5,
-        field.depth * 0.5,
-        field.length * 0.5,
-      ]);
-      material.setArray3(
-        "hue",
-        field.backgroundId === "ash-belt"
-          ? [0.41, 0.37, 0.25]
-          : [0.29, 0.54, 0.63],
-      );
+      // Both uniforms are single vec3s. WebGPU requires stride metadata
+      // only for actual uniform arrays, which these shaders never declare.
+      radii.set(field.width * 0.5, field.depth * 0.5, field.length * 0.5);
+      if (field.backgroundId === "ash-belt") hue.set(0.41, 0.37, 0.25);
+      else hue.set(0.29, 0.54, 0.63);
+      material.setVector3("radii", radii);
+      material.setVector3("hue", hue);
     },
     dispose() {
       bank?.mesh.dispose(false, true);
