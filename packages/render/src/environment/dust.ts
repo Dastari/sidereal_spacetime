@@ -198,9 +198,15 @@ export function createTransitDust() {
   >(
     input: T,
   ) => {
-    if (input.transitSpeed === undefined) {
+    if (input.transitSpeed === undefined || input.transitSpeed <= 200) {
       eye = undefined;
-      return input;
+      if (input.transitSpeed === undefined || input.reducedMotion) return input;
+      const heading = input.heading ?? 0;
+      return {
+        ...input,
+        vx: -Math.sin(heading) * input.transitSpeed,
+        vy: Math.cos(heading) * input.transitSpeed,
+      };
     }
     eye ??= { x: input.x, y: input.y };
     const strength = Math.min(
@@ -215,7 +221,13 @@ export function createTransitDust() {
       : Math.min(1, strength * 10) * 52 * Math.min(0.1, input.dt);
     eye.x += ux * drift;
     eye.y += uy * drift;
-    const stretch = input.reducedMotion ? 0 : 3000 * Math.sqrt(strength);
+    const stretch = input.reducedMotion
+      ? 0
+      : 200 +
+        2800 *
+          Math.sqrt(
+            Math.max(0, (input.transitSpeed - 200) / (TRANSIT_SPEED - 200)),
+          );
     return { ...input, ...eye, vx: ux * stretch, vy: uy * stretch };
   };
 }

@@ -1072,11 +1072,16 @@ export const setSupercruise = db.reducer(
       initialHeading: motion.heading,
       goalX,
       goalY,
-      speed: 0,
+      speed: Math.max(
+        0,
+        motion.vy * Math.cos(motion.heading) -
+          motion.vx * Math.sin(motion.heading),
+      ),
       reason: "",
     };
     if (current) ctx.db.shipTransit.shipId.update(row);
     else ctx.db.shipTransit.insert(row);
+    shields.suspendShipShields(ctx, shipId);
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) throw new SenderError("No helm input");
     ctx.db.input.characterId.update({

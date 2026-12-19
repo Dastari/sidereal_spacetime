@@ -227,6 +227,10 @@ it("keeps warp streaks stable across field jumps and respects reduced motion", (
     reducedMotion: false,
     transitSpeed: 200000,
   };
+  expect(advance({ ...a, transitSpeed: 145, y: 50 })).toMatchObject({
+    y: 50,
+    vy: 145,
+  });
   const start = advance(a),
     next = advance({ ...a, y: 10000 });
   expect(next.y - start.y).toBeCloseTo(52 / 60);

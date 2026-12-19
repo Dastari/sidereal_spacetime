@@ -457,13 +457,14 @@ export function stepShipPower(ctx: Context) {
     const motion = admitted.find((m) => m.shipId === shipId);
     const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
     const mode =
-      actor &&
-      command &&
-      motion &&
-      (fieldActive || straightCruise(motion, command)) &&
-      command.updatedMicros <= now &&
-      now - command.updatedMicros < (fieldActive ? 2500000n : 300000n) &&
-      consumeInputControl(ctx, actor.id)
+      fieldActive ||
+      (actor &&
+        command &&
+        motion &&
+        straightCruise(motion, command) &&
+        command.updatedMicros <= now &&
+        now - command.updatedMicros < 300000n &&
+        consumeInputControl(ctx, actor.id))
         ? "cruise"
         : "combat";
     const fuel = shipSystemsAvailability(compiled, mode);
@@ -478,6 +479,16 @@ export function stepShipPower(ctx: Context) {
     // Settle the previous flight impulse even if a switch just opened.
     // Do not simulate destruction or discharge storage when a device is isolated.
     const isolated = new Set<string>();
+    // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
+    if (fieldActive) {
+      const combat = new Set(
+        compiled.input.catalog.components
+          .filter((c) => c.weapon || c.id.startsWith("shield-"))
+          .map((c) => c.id),
+      );
+      for (const p of compiled.input.components)
+        if (combat.has(p.componentId)) isolated.add(p.id);
+    }
     for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
       if (!sw.enabled) {
         const device = installed.find((d) => d.id === sw.deviceId);
@@ -520,6 +531,7 @@ export function stepShipPower(ctx: Context) {
       [];
     for (const d of devices) {
       if (
+        isolated.has(d.id) ||
         !d.definition.startsWith("laser-cannon.") ||
         !d.id.startsWith("mount:")
       )

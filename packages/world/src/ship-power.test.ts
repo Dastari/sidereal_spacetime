@@ -79,6 +79,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     constructionFlightReceipt: "id",
     constructionFlightDamageEvent: "id",
     input: "characterId",
+    shipTransit: "shipId",
     constructionPassengerVisit: "characterId",
   };
   const columns: Record<string, string> = {
@@ -973,6 +974,28 @@ test("a replacement laser cannot inherit the old installed device's charge", () 
   const next = f.db.shipWeaponCharge.key.find("ship/laser");
   expect(next.deviceId).not.toBe(old.id);
   expect(next.energyJ).toBeLessThanOrEqual(4125);
+});
+
+test("supercruise isolates weapons and shields even during spool-up without fresh helm input", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const sectors = f.db.shieldSector.rows;
+  const power = () => JSON.parse(currentShipPower(f.ctx, "ship")!.supplyJson);
+  expect(sectors).toHaveLength(8);
+  expect(power()["mount:flak"]).toBe(1);
+  const transit = { shipId: "ship", speed: 0, reason: "" };
+  f.db.shipTransit.insert(transit);
+  f.tick();
+  expect(sectors.every((s: any) => !s.powered && !s.rechargePerS)).toBe(true);
+  for (const mount of ["flak", "pd", "missiles-p", "shield", "shieldgen"])
+    expect(power()["mount:" + mount], mount).toBe(0);
+  f.db.shipTransit.shipId.update({ ...transit, reason: "Arrived" });
+  f.tick();
+  expect(sectors.every((s: any) => s.powered)).toBe(true);
+  expect(power()["mount:flak"]).toBe(1);
 });
 
 test("Bastion qualifies all eight sectors, pays for recovery and loses protection with the emitter", () => {

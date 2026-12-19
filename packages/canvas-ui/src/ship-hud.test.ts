@@ -430,6 +430,8 @@ test("an unknown reading stays undisclosed and a known offline shield has no cha
 });
 test("helm has a separate transit toggle and shows server field velocity", () => {
   const supercruise = vi.fn();
+  const ramp = paint({ ...ship, transitSpeed: 125 }, { supercruise });
+  expect(ramp.text.mock.calls.map(([v]) => v)).toContain("Spooling · 125 m/s");
   const { text, hit } = paint(
     { ...ship, cruiseActive: true, transitSpeed: 200000 },
     { supercruise },
