@@ -102,3 +102,18 @@ it("travels in both directions from the contact, follows the rotating root and v
     engine.dispose();
   }
 });
+
+it("bridges the Bastion's wing notches with one convex rim for the roof and the deck", () => {
+  const model = prefabEvaModel(prefabById("fed.l.bastion")!, catalog);
+  const loops = shieldLoops(model, 0.45);
+  expect(loops).toHaveLength(1);
+  const { rim } = loops[0];
+  for (let i = 0; i < rim.length; i++) {
+    const [x, y] = rim[i],
+      [u, v] = rim[(i + 1) % rim.length];
+    for (const [a, b] of rim)
+      expect((u - x) * (b - y) - (v - y) * (a - x)).toBeGreaterThanOrEqual(
+        -1e-8,
+      );
+  }
+});
