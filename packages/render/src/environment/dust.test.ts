@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dustMotion,
+  createTransitDust,
   dustAnchor,
   dustCell,
   dustLayout,
@@ -24,9 +25,10 @@ describe("velocity-driven voxel dust", () => {
         throw Error("Discontinuous streak at " + speed);
       prev = next;
     }
+    expect(dustMotion(200, 0, false).streakRatio).toBeGreaterThan(12);
     expect(dustMotion(1500, 0, false).streakRatio).toBeGreaterThan(10);
-    expect(dustMotion(3000, 0, false).streakRatio).toBe(48);
-    expect(dustMotion(1e12, 0, false).streakRatio).toBe(48);
+    expect(dustMotion(3000, 0, false).streakRatio).toBe(54);
+    expect(dustMotion(1e12, 0, false).streakRatio).toBe(54);
     expect(dustMotion(30, 40, false).speed).toBe(50);
   });
   it("suppresses long exposure under reduced motion and rejects nonfinite velocity", () => {
@@ -53,7 +55,7 @@ function edgeMargin(delta: number, spacing: number, dimension: number) {
   return margin;
 }
 describe("perspective dust parallax", () => {
-  it.each([0.4, 16 / 9, 32 / 9, 48 / 9])(
+  it.each([0.4, 16 / 9, 2000 / 720, 32 / 9, 48 / 9])(
     "covers all corners of a %f:1 viewport with a streak margin through cell rebases",
     (aspect) => {
       const target = new Vector3(2, 0, -7);
@@ -71,6 +73,7 @@ describe("perspective dust parallax", () => {
           [0, 0.015],
           [Math.PI / 2, 0.015],
           [0.65, 0.6],
+          [1.39, 0.955],
         ]) {
           const lateral = radius * Math.sin(beta);
           const camera = target.add(
@@ -91,25 +94,34 @@ describe("perspective dust parallax", () => {
               projection,
             ).subtract(camera),
           );
-          for (const layer of dustDepthLayers(camera, target, 0.5, aspect)) {
-            const { spacing, columns, rows } = dustLayout(
-              layer.halfZ,
-              layer.halfX / layer.halfZ,
-              DUST_COUNT / 3,
-            );
-            for (const side of [-0.5, 0.5]) {
-              const dy = layer.height + side * layer.thickness - camera.y;
-              for (const ray of rays) {
-                const p = camera.add(ray.scale(dy / ray.y));
-                expect(
-                  edgeMargin(p.x - layer.center.x, spacing, columns),
-                ).toBeGreaterThan(0.98);
-                expect(
-                  edgeMargin(layer.center.z - p.z, spacing, rows),
-                ).toBeGreaterThan(0.98);
+          for (const deck of [false, true])
+            for (const layer of dustDepthLayers(
+              camera,
+              target,
+              0.5,
+              aspect,
+              deck,
+            )) {
+              if (deck)
+                expect(layer.height + layer.thickness / 2).toBeLessThan(0);
+              const { spacing, columns, rows } = dustLayout(
+                layer.halfZ,
+                layer.halfX / layer.halfZ,
+                DUST_COUNT / 3,
+              );
+              for (const side of [-0.5, 0.5]) {
+                const dy = layer.height + side * layer.thickness - camera.y;
+                for (const ray of rays) {
+                  const p = camera.add(ray.scale(dy / ray.y));
+                  expect(
+                    edgeMargin(p.x - layer.center.x, spacing, columns),
+                  ).toBeGreaterThan(0.98);
+                  expect(
+                    edgeMargin(layer.center.z - p.z, spacing, rows),
+                  ).toBeGreaterThan(0.98);
+                }
               }
             }
-          }
         }
       }
     },
@@ -202,4 +214,26 @@ describe("bounded viewport-sized anchored dust cells", () => {
     const wide = dustCell(7 * 40 + 20, 123, 456, 32, 40, 14);
     expect(wide).toEqual(square);
   });
+});
+it("keeps warp streaks stable across field jumps and respects reduced motion", () => {
+  const advance = createTransitDust();
+  const a = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    dt: 1 / 60,
+    reducedMotion: false,
+    transitSpeed: 200000,
+  };
+  const start = advance(a),
+    next = advance({ ...a, y: 10000 });
+  expect(next.y - start.y).toBeCloseTo(52 / 60);
+  expect(dustMotion(next.vx, next.vy, false).warpBlend).toBeCloseTo(1);
+  expect(advance({ ...a, y: 20000, reducedMotion: true })).toMatchObject({
+    y: next.y,
+    vy: 0,
+  });
+  expect(advance({ ...a, y: 30000, transitSpeed: undefined }).y).toBe(30000);
 });

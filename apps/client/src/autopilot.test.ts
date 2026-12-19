@@ -251,3 +251,15 @@ it("keeps guidance through modal windows, clears held keys and yields on fresh m
   expect(step(true, true)).toBeUndefined();
   expect(pilot.active).toBe(false);
 });
+it("requests transit once after aligning, and keeps short routes local", () => {
+  const a = createAutopilot();
+  for (const y of [5000, 1000000]) {
+    a.set("s", { x: 0, y });
+    a.toggle("s", "seat");
+    a.step("s", "seat", { ...ship, heading: 1 }, envelope, false);
+    expect(a.takeTransit(ship)).toBeUndefined();
+    a.step("s", "seat", ship, envelope, false);
+    expect(a.takeTransit(ship)?.y).toBe(y === 5000 ? undefined : y);
+    expect(a.takeTransit(ship)).toBeUndefined();
+  }
+});

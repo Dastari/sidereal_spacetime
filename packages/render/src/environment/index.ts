@@ -21,6 +21,7 @@ import {
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
 import { createAsteroidField } from "./asteroid-field";
+import { createTransitDust } from "./dust";
 import { createDustField } from "./dust-field";
 import { createDistantStarfield } from "./starfield";
 import { setMeshRole } from "../mesh-roles";
@@ -232,6 +233,7 @@ export function createSpaceEnvironment(
   const fog = workshop ? undefined : createFogVolume(scene, root);
   let region: SpaceRegion | undefined,
     resolve = prepareSpaceBackground(undefined);
+  const transitDust = createTransitDust();
   const dustField = createDustField(scene, root);
   const rocks = createAsteroidField(
     root,
@@ -738,7 +740,10 @@ export function createSpaceEnvironment(
       vx?: number;
       vy?: number;
       viewHalfExtent?: number;
+      transitSpeed?: number;
+      heading?: number;
       dustParallax?: boolean;
+      deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
     }) {
@@ -938,7 +943,7 @@ export function createSpaceEnvironment(
       );
       dustField.mesh.setEnabled(dust > 0);
       dustField.mesh.visibility = dust;
-      if (dust > 0) dustField.update(camera, target, options);
+      if (dust > 0) dustField.update(camera, target, transitDust(options));
     },
     dispose() {
       disposed = true;

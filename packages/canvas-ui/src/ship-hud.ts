@@ -39,6 +39,7 @@ export type ShipHudState = {
   cruiseAvailable: boolean;
   cruiseActive: boolean;
   cruiseSpeed?: number;
+  transitSpeed?: number;
 };
 export const shipHudContext = (
   interior: boolean,
@@ -364,7 +365,11 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
         : "—";
     const split = r.w * 0.58;
     const velocity =
-      (tiny || ship) && reading !== "—" ? reading + " m/s" : reading;
+      ship?.transitSpeed !== undefined
+        ? (ship.transitSpeed / 1000).toFixed(1) + " km/s"
+        : (tiny || ship) && reading !== "—"
+          ? reading + " m/s"
+          : reading;
     const size = tiny ? 14 : tight ? 21 : 29;
     outlinedText(ui, velocity, r.x, top, size, palette.text, split - 6);
     if (ship) {
@@ -428,6 +433,7 @@ type ShipActions = FireActions & {
   selectShipWeapon?: (group: ShipWeaponGroup) => void;
   defense?: () => void;
   cruise?: () => void;
+  supercruise?: () => void;
   systems?: () => void;
   factions?: () => void;
   navigation?: () => void;
@@ -472,7 +478,7 @@ type Slot = {
  * The weapons stay on the screen centreline independent of the status HUD. */
 export function shipActionRects(width: number, height: number) {
   return {
-    navigation: { x: 12, y: 12, w: Math.min(430, width - 102), h: 104 },
+    navigation: { x: 12, y: 12, w: Math.min(430, width - 91), h: 104 },
     weapons: helmBarRect(width, height),
   };
 }
@@ -491,17 +497,26 @@ export function drawShipNavigation(
     color: palette.blue,
     glow: true,
   });
-  const cruise = cruiseActive
-    ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
-      ? (compact ? "" : "Cruise · ") +
-        cruiseSpeed.toFixed(compact ? 0 : 1) +
-        " m/s"
-      : "Cruising"
-    : cruiseAvailable
-      ? "Cruise off"
-      : compact
-        ? "Offline"
-        : "Cruise offline";
+  const cruise =
+    state.transitSpeed !== undefined
+      ? (compact
+          ? ""
+          : state.transitSpeed < 200000
+            ? "Spooling · "
+            : "Transit · ") +
+        (state.transitSpeed / 1000).toFixed(1) +
+        " km/s"
+      : cruiseActive
+        ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
+          ? (compact ? "" : "Cruise · ") +
+            cruiseSpeed.toFixed(compact ? 0 : 1) +
+            " m/s"
+          : "Cruising"
+        : cruiseAvailable
+          ? "Cruise off"
+          : compact
+            ? "Offline"
+            : "Cruise offline";
   const statusWidth = compact ? 82 : 158;
   ui.text(
     name,
@@ -532,6 +547,18 @@ export function drawShipNavigation(
       icon: "dash",
       active: cruiseActive,
       action: state.cruiseAvailable ? actions.cruise : undefined,
+    },
+    {
+      id: "ship-supercruise",
+      key: "J",
+      label: state.transitSpeed === undefined ? "Transit" : "Drop",
+      icon: "dash",
+      note: "Supercruise · A/D trim · J to drop",
+      active: state.transitSpeed !== undefined,
+      action:
+        state.cruiseAvailable || state.transitSpeed !== undefined
+          ? actions.supercruise
+          : undefined,
     },
     {
       id: "ship-autopilot",
@@ -676,8 +703,8 @@ export function drawShipActions(
 
 function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
   const tight = r.w < 380;
-  const pad = tight ? 5 : 8,
-    gap = tight ? 2 : 5;
+  const pad = r.w < 245 ? 2 : tight ? 5 : 8,
+    gap = r.w < 245 ? 1 : tight ? 2 : 5;
   const size = (r.w - 2 * pad - (slots.length - 1) * gap) / slots.length;
   for (const [i, slot] of slots.entries()) {
     const box = {
