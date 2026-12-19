@@ -387,3 +387,34 @@ test("Genesis rejects unapproved/type-mismatched assets and radius growth into a
   expect(f.db.systemBody.id.find("planet")).toEqual(f.body);
   expect(f.db.bodyWorldMotion.bodyId.find("planet")).toEqual(f.motion);
 });
+
+test("admits the original Orion backdrop without a map row only in the seeded system", async () => {
+  const {
+    SHARED_SYSTEM_SEED: { systemId },
+  } = await import("@sidereal/content/shared-system");
+  const { admittedSystemScapes } = await import("./system-map");
+  const { ctx, db } = fixture();
+  db.worldAdmission.insert({
+    characterId: "c",
+    owner: ctx.sender,
+    shipId: "ship",
+    systemId,
+  });
+  db.character.insert({
+    id: "c",
+    owner: ctx.sender,
+    shipId: "ship",
+    connected: true,
+  });
+  db.shipWorldMotion.insert({ shipId: "ship", systemId, x: 0, y: 0 });
+  const [row] = admittedSystemScapes(ctx);
+  expect(row.backgroundId).toBe("orion-veil");
+  expect(JSON.parse(row.regionsJson)).not.toHaveProperty("bodies");
+  db.shipWorldMotion.shipId.update({
+    shipId: "ship",
+    systemId: "away",
+    x: 0,
+    y: 0,
+  });
+  expect(admittedSystemScapes(ctx)).toEqual([]);
+});

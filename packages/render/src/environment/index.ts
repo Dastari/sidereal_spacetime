@@ -1,6 +1,7 @@
+import { createFogVolume } from "./fog-volume";
 import { sessionTemplate } from "../orbital-session";
 import {
-  resolveSpaceBackground,
+  prepareSpaceBackground,
   type SpaceRegion,
 } from "@sidereal/sim/space-background";
 import {
@@ -82,7 +83,7 @@ import {
   ringFragment,
   coronaFragment,
 } from "./shaders";
-import { createBakedSky, quantizeVistaKey } from "./baked-sky";
+import { createBakedSky } from "./baked-sky";
 export interface SpaceBodyState {
   id: string;
   kind: string;
@@ -135,7 +136,7 @@ export function material(
       ],
       samplers:
         fragmentSource === skyCubeFragment
-          ? ["skyCube"]
+          ? ["skyCube", "nebula", "nebula2"]
           : ["nebula", "nebula2"],
       needAlphaBlending: alpha,
     },
@@ -228,6 +229,9 @@ export function createSpaceEnvironment(
     ? undefined
     : createBakedSky(scene, sky, nebula, violet);
   if (skyMat) skyMat.setTexture("orion", violet);
+  const fog = workshop ? undefined : createFogVolume(scene, root);
+  let region: SpaceRegion | undefined,
+    resolve = prepareSpaceBackground(undefined);
   const dustField = createDustField(scene, root);
   const rocks = createAsteroidField(
     root,
@@ -752,14 +756,19 @@ export function createSpaceEnvironment(
         heroShadows.update([]);
         return;
       }
+      if (region !== options.region) {
+        region = options.region;
+        resolve = prepareSpaceBackground(region);
+        fog?.setRegion(region);
+      }
       const weights = options.region
-        ? resolveSpaceBackground(options.region, {
+        ? resolve({
             x: options.x,
             y: options.y,
             height: 0,
           })
         : [{ id: options.id, weight: 1 }];
-      const key = quantizeVistaKey(weights);
+      const key = weights.map((w) => w.id + ":" + w.weight).join("|");
       if (active !== key) {
         active = key;
         const tint: [number, number, number] = [0, 0, 0],
@@ -776,6 +785,7 @@ export function createSpaceEnvironment(
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
+      fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
       starfield.update(camera);
       visibleBodyIds.clear();
@@ -946,6 +956,7 @@ export function createSpaceEnvironment(
       planetOccluders.dispose();
       planetGlow.dispose();
       starfield.dispose();
+      fog?.dispose();
       bakedSky?.dispose();
       root.dispose(false, true);
       nebula.dispose();

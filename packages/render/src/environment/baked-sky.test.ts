@@ -10,7 +10,6 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import {
   BAKED_SKY_FACE_SIZE,
   createBakedSky,
-  quantizeVistaKey,
   supportsBakedSkyCube,
 } from "./baked-sky";
 
@@ -32,21 +31,6 @@ function createFixture() {
   return { engine, scene, sky, nebula, violet };
 }
 
-test("quantizeVistaKey rounds vista weights to two decimals", () => {
-  expect(
-    quantizeVistaKey([
-      { id: "deep-space", weight: 0.751 },
-      { id: "veil", weight: 0.249 },
-    ]),
-  ).toBe("deep-space:0.75|veil:0.25");
-  expect(
-    quantizeVistaKey([
-      { id: "deep-space", weight: 0.754 },
-      { id: "veil", weight: 0.246 },
-    ]),
-  ).toBe("deep-space:0.75|veil:0.25");
-});
-
 test("falls back cleanly to live skyFragment on NullEngine and engines without cube RTT support", () => {
   const { engine, scene, sky, nebula, violet } = createFixture();
   try {
@@ -58,7 +42,7 @@ test("falls back cleanly to live skyFragment on NullEngine and engines without c
     expect(scene.customRenderTargets).toHaveLength(0);
     expect(
       baked.update({
-        key: quantizeVistaKey([{ id: "a", weight: 1 }]),
+        key: "a:1",
         tint: [0.2, 0.3, 0.4],
         tint2: [0, 0, 0],
         gasStrength: 1,
@@ -67,7 +51,7 @@ test("falls back cleanly to live skyFragment on NullEngine and engines without c
     ).toBe(true);
     expect(
       baked.update({
-        key: quantizeVistaKey([{ id: "a", weight: 1 }]),
+        key: "a:1",
         tint: [0.2, 0.3, 0.4],
         tint2: [0, 0, 0],
         gasStrength: 1,
@@ -101,7 +85,7 @@ test("falls back cleanly to live skyFragment on NullEngine and engines without c
   }
 });
 
-test("bakes sky into 512px RENDER_ONCE cubemap and rebakes only on quantized vista change or texture load", () => {
+test("bakes sky into 512px RENDER_ONCE cubemap and blends plates without further bakes", () => {
   const { engine, scene, sky, nebula, violet } = createFixture();
   vi.spyOn(engine, "getRenderingCanvas").mockReturnValue(
     {} as HTMLCanvasElement,
@@ -130,7 +114,7 @@ test("bakes sky into 512px RENDER_ONCE cubemap and rebakes only on quantized vis
     const resetSpy = vi.spyOn(cube, "resetRefreshCounter");
 
     // Initial vista triggers one bake.
-    const key1 = quantizeVistaKey([{ id: "veil", weight: 0.501 }]);
+    const key1 = "veil:0.501";
     expect(
       baked.update({
         key: key1,
@@ -142,22 +126,22 @@ test("bakes sky into 512px RENDER_ONCE cubemap and rebakes only on quantized vis
     ).toBe(true);
     expect(resetSpy).toHaveBeenCalledTimes(1);
 
-    // Sub-0.01 weight change produces the same quantized key and does NOT rebake.
-    const key1Near = quantizeVistaKey([{ id: "veil", weight: 0.504 }]);
-    expect(key1Near).toBe(key1);
+    // A sub-percent fade still updates the displayed tint without rebaking.
+    const key1Near = "veil:0.504";
+
     expect(
       baked.update({
         key: key1Near,
-        tint: [0.5, 0.2, 0.8],
+        tint: [0.504, 0.2, 0.8],
         tint2: [0, 0, 0],
         gasStrength: 0.5,
         seed: 17,
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(resetSpy).toHaveBeenCalledTimes(1);
 
-    // Quantized vista change triggers a rebake.
-    const key2 = quantizeVistaKey([{ id: "veil", weight: 0.52 }]);
+    // Vista changes only update the display uniforms.
+    const key2 = "veil:0.52";
     expect(
       baked.update({
         key: key2,
@@ -167,20 +151,20 @@ test("bakes sky into 512px RENDER_ONCE cubemap and rebakes only on quantized vis
         seed: 17,
       }),
     ).toBe(true);
-    expect(resetSpy).toHaveBeenCalledTimes(2);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
 
-    // Nebula and violet texture load completions each trigger a rebake.
+    // Texture readiness is independent of procedural noise.
     nebula.onLoadObservable.notifyObservers(nebula);
-    expect(resetSpy).toHaveBeenCalledTimes(3);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
     violet.onLoadObservable.notifyObservers(violet);
-    expect(resetSpy).toHaveBeenCalledTimes(4);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
 
     // Clean disposal removes the cube RTT from scene.customRenderTargets and detaches load hooks.
     baked.dispose();
     expect(scene.customRenderTargets).not.toContain(cube);
     nebula.onLoadObservable.notifyObservers(nebula);
     violet.onLoadObservable.notifyObservers(violet);
-    expect(resetSpy).toHaveBeenCalledTimes(4);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
   } finally {
     baked.dispose();
     nebula.dispose();

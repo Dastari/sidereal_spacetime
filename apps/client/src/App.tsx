@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
@@ -234,6 +236,7 @@ export default function App({
     getAdmission,
   )[0];
   const localShipId = useRef<string | undefined>(undefined);
+  const lastPicked = useRef<string | undefined>(undefined);
   const [selectedObject, setSelectedObject] = useState<string>();
   const [objectMenuAt, setObjectMenuAt] =
     useState<GameUIState["objectMenuAt"]>();
@@ -242,6 +245,7 @@ export default function App({
     placementId: string;
     name: string;
     mode: "move" | "delete";
+    drag?: { press: PointerEvent; current: PointerEvent };
   }>();
   const [placementState, setPlacementState] = useState<ObjectPlacementState>();
   const placementAction = useRef<((action: string) => void) | undefined>(
@@ -1161,7 +1165,7 @@ export default function App({
     constructionInstance?.id,
     constructionInstance?.revision,
     constructionInstance?.blueprintSha256,
-    selectedObject,
+
     ownsCurrentShip,
     c,
     interior,
@@ -2813,10 +2817,11 @@ export default function App({
             blocksObjectSelection: () =>
               entryBlocked.current ||
               loadingRef.current ||
-              live.current.combatEnabled ||
+              (live.current.combatEnabled && !live.current.uiState.seated) ||
               !!servicePanelOpen.current,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
+              lastPicked.current = id;
               const { helmMounts, bindings, uiState } = live.current;
               const selected = helmMounts.find(
                 (m) => id === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
@@ -3988,6 +3993,61 @@ export default function App({
     canvasElement,
   ]);
   // No React/DOM player interface: this child owns pointer/SDK lifecycles only.
+  useEffect(() => {
+    const element = canvas.current;
+    if (
+      !element ||
+      !ownsCurrentShip ||
+      !interior ||
+      seated ||
+      !ready ||
+      !constructionInstance
+    )
+      return;
+    return observeCrateDrag(
+      element,
+      () =>
+        !!live.current.actor?.connected &&
+        !entryBlocked.current &&
+        !loadingRef.current &&
+        !live.current.combatEnabled &&
+        !servicePanelOpen.current &&
+        !gui.current?.pointerBlocked(),
+      (press, current) => {
+        const id = lastPicked.current;
+        if (id !== view.current?.shipObjectAt(press)) return;
+        if (!id?.startsWith("prefab:socket:")) return;
+        const { prefabShip: ship, actor } = live.current;
+        const details = prefabObjectDetails(
+          id,
+          ship?.doc,
+          ship?.catalog,
+          "owner",
+          {},
+          actor,
+          ship?.furnishings,
+        );
+        if (
+          !details?.actions.some(
+            (a) => a.id === "furnishing-move" && a.enabled,
+          ) ||
+          details.actions.some((a) => a.id === "furnishing-delete")
+        )
+          return;
+        // Install pointer capture before another move or the release can arrive.
+        flushSync(() => {
+          setSelectedObject(id);
+          setObjectMenuAt(undefined);
+          setFurnishingEdit({
+            placementId: id,
+            name: details.name,
+            mode: "move",
+            drag: { press, current },
+          });
+        });
+      },
+    );
+  }, [ownsCurrentShip, interior, seated, ready, constructionInstance?.id]);
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&
     c?.isActive &&
@@ -3996,6 +4056,7 @@ export default function App({
       key={`${constructionInstance.id}:${furnishingEdit.placementId}`}
       instance={constructionInstance}
       placementId={furnishingEdit.placementId}
+      drag={furnishingEdit.drag}
       canvas={canvas.current}
       renderer={view.current ?? undefined}
       cancelRef={furnishingCancel}

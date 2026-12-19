@@ -1,3 +1,4 @@
+import { SUPERCRUISE_SPEED } from "@sidereal/sim/flight-definition";
 type Pose = { x: number; y: number; heading: number };
 type Observation = Pose & { vx?: number; vy?: number; omega?: number };
 type Sample = Observation & { at: number };
@@ -114,7 +115,10 @@ export function createFlightMotion() {
         scope !== stamp.scope ||
         ticks > 10 ||
         now - received > 500 ||
-        Math.hypot(p.x - prev.x, p.y - prev.y) > 10 + ticks * 6
+        Math.hypot(p.x - prev.x, p.y - prev.y) >
+          // Coalesced XL cruise packets cover 10 m per tick. Retain the
+          // original 10 m margin for contact corrections and COM motion.
+          10 + ticks * (SUPERCRUISE_SPEED * 0.05)
       ) {
         queue.length = 0;
         latest = 0;

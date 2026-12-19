@@ -82,11 +82,17 @@ void main(){
     float d=r-0.94;
     core=0.5*exp(-2800.0*d*d);
     aura=exp(-300.0*d*d)+0.42*exp(-100.0*(r-0.83)*(r-0.83))+0.15*(1.0-smoothstep(0.4,0.98,r));
-  } else {
+  } else if(shape<8.5){
     aura=exp(-4.5*u*u);
     core=0.45*exp(-52.0*u*u);
+  } else {
+    vec2 p=vec2(coord.x,2.0*t-1.0);
+    float d=length(p)+.09*sin(p.x*9.+p.y*5.)*cos(p.y*11.);
+    float opacity=tint.a*(1.-smoothstep(.02,.98,d));
+    gl_FragColor=vec4(tint.rgb*opacity,opacity);
+    return;
   }
-  gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,1.0);
+  gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,0.0);
 }`;
 
 export const enum Shape {
@@ -99,9 +105,10 @@ export const enum Shape {
   Shield,
   Shock,
   Wake,
+  Smoke,
 }
 const STRIDE = 10;
-const MAX_STRIPS = 4096;
+const MAX_STRIPS = 4096 + 1024;
 
 export type RibbonPoint = {
   x: number;
@@ -125,7 +132,7 @@ export function createCombatBatch(scene: Scene) {
   );
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
-  material.alphaMode = Constants.ALPHA_ADD;
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
   mesh.material = material;
   mesh.isPickable = false;
   mesh.alwaysSelectAsActiveMesh = true;

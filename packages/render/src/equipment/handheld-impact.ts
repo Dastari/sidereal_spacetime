@@ -1,15 +1,15 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ManagedLocalLight } from "../local-light-budget";
 import { setMeshRole } from "../mesh-roles";
-import { registerLocalPbrLight } from "../pbr-light-budget";
 
 // One deck-local batch for fading, irregular scorch prints. Events contain
 // planar endpoints, not a receiver mesh or surface normal. Do not pick the
@@ -113,55 +113,56 @@ function createMarks(scene: Scene, parent: TransformNode) {
   };
 }
 
-// Range attenuates a point light in the shader, but does not keep Babylon
-// from changing the shader layout on every visible and hidden mesh. Limit
-// each flash to nearby visible geometry. A merged deck can span a whole
-// vessel, so use distance to the box, not to its centre.
-const MAX_FLASH_RECEIVERS = 12;
-function flashReceivers(scene: Scene, position: Vector3, range: number) {
-  const nearby: { mesh: AbstractMesh; distance: number }[] = [];
-  const closest = Vector3.Zero();
-  for (const mesh of scene.meshes) {
-    if (
-      !mesh.isEnabled() ||
-      !mesh.isVisible ||
-      mesh.visibility <= 0 ||
-      !mesh.getTotalVertices() ||
-      mesh.metadata?.role === "effect" ||
-      mesh.metadata?.role === "proxy" ||
-      mesh.metadata?.role === "environment" ||
-      mesh.metadata?.role === "planet"
-    )
-      continue;
-    const box = mesh.getBoundingInfo().boundingBox;
-    Vector3.ClampToRef(position, box.minimumWorld, box.maximumWorld, closest);
-    const distance = Vector3.DistanceSquared(position, closest);
-    if (distance <= range * range) nearby.push({ mesh, distance });
-  }
-  nearby.sort((a, b) => a.distance - b.distance);
-  return nearby.slice(0, MAX_FLASH_RECEIVERS).map(({ mesh }) => mesh);
-}
-
+// The flash is a depth-tested radiance sprite. Toggling a real point light
+// dirties the receiver shaders on every shot, even with a small inclusion list.
 function createFlash(scene: Scene, parent: TransformNode, slot: string) {
-  const id = `crew-fx:${parent.uniqueId}:${slot}`;
-  const light = new PointLight(id, Vector3.Zero(), scene);
-  light.parent = parent;
-  light.shadowEnabled = false;
-  light.setEnabled(false);
-  registerLocalPbrLight(light, id);
+  const id = `crew-glint:${parent.uniqueId}:${slot}`;
+  const quad = setMeshRole(CreatePlane(id, { size: 2 }, scene), "effect");
+  quad.parent = parent;
+  quad.isPickable = false;
+  quad.setEnabled(false);
+  const mat = new ShaderMaterial(
+    id,
+    scene,
+    {
+      vertexSource: `precision highp float;
+ attribute vec3 position;
+ uniform mat4 worldView;
+ uniform mat4 projection;
+ uniform float radius;
+ varying vec2 uvFlash;
+ void main(){
+   uvFlash=position.xy;
+   vec4 center=worldView*vec4(0.,0.,0.,1.);
+   gl_Position=projection*(center+vec4(position.xy*radius,0.,0.));
+ }`,
+      fragmentSource: `precision highp float;
+ varying vec2 uvFlash;
+ uniform vec3 tint;
+ uniform float power;
+ void main(){
+   float r=dot(uvFlash,uvFlash);
+   gl_FragColor=vec4(power*(tint*exp(-5.8*r)+vec3(0.64)*exp(-42.*r)),1.);
+ }`,
+    },
+    {
+      attributes: ["position"],
+      uniforms: ["worldView", "projection", "radius", "tint", "power"],
+      needAlphaBlending: true,
+    },
+  );
+  mat.alphaMode = Constants.ALPHA_ADD;
+  mat.disableDepthWrite = true;
+  mat.backFaceCulling = false;
+  quad.material = mat;
   let follow: (() => Vector3 | undefined) | undefined;
   let age = Infinity,
     peak = 0,
-    lifetime = 0;
-  let refresh = true;
+    lifetime = 0,
+    range = 0;
   const apply: ManagedLocalLight["apply"] = ({ enabled }) => {
-    if (light.isDisposed()) return;
-    const next =
-      enabled &&
-      age < lifetime &&
-      parent.isEnabled() &&
-      light.includedOnlyMeshes.length > 0;
-    if (next !== light.isEnabled(false)) light.setEnabled(next);
+    if (!quad.isDisposed())
+      quad.setEnabled(enabled && age < lifetime && parent.isEnabled());
   };
   return {
     play(
@@ -172,69 +173,50 @@ function createFlash(scene: Scene, parent: TransformNode, slot: string) {
       position?: () => Vector3 | undefined,
     ) {
       follow = position;
-      refresh = true;
-      light.position.copyFrom(at);
-      light.diffuse.copyFrom(tint);
-      light.specular.copyFrom(tint);
-      light.range = Math.min(2.4, 1.25 + strength * 0.35);
-      light.intensity = peak = strength;
+      quad.position.copyFrom(at);
+      range = Math.min(2.4, 1.25 + strength * 0.35);
+      peak = Math.min(1.8, strength * 0.55);
+      mat.setColor3("tint", tint);
+      mat.setFloat("radius", range * 0.38);
+      mat.setFloat("power", peak);
       lifetime = duration;
       age = 0;
     },
     tick(dt: number) {
       if (age >= lifetime) return;
       age += dt;
-      light.intensity = peak * Math.max(0, 1 - age / lifetime) ** 2;
       if (follow) {
         const point = follow();
-        if (point) light.position.copyFrom(point);
+        if (point) quad.position.copyFrom(point);
         else age = lifetime;
       }
       if (age >= lifetime) {
         follow = undefined;
-        light.setEnabled(false);
-      }
+        quad.setEnabled(false);
+      } else mat.setFloat("power", peak * (1 - age / lifetime) ** 2);
     },
     source(allowed: boolean): ManagedLocalLight | undefined {
-      if (age >= lifetime || light.isDisposed()) return;
-      const position = Vector3.TransformCoordinates(
-        light.position,
-        parent.computeWorldMatrix(true),
-      );
-      // Resolve once per burst, after all simultaneous pellet contacts.
-      if (refresh && allowed && parent.isEnabled()) {
-        refresh = false;
-        const receivers = flashReceivers(scene, position, light.range);
-        const old = light.includedOnlyMeshes;
-        if (!receivers.length) {
-          // In Babylon an empty inclusion list means every mesh.
-          if (light.isEnabled(false)) light.setEnabled(false);
-          if (old.length) light.includedOnlyMeshes = [];
-        } else if (
-          receivers.length !== old.length ||
-          receivers.some((mesh) => !old.includes(mesh))
-        ) {
-          light.includedOnlyMeshes = receivers;
-        }
-      }
+      if (age >= lifetime || quad.isDisposed()) return;
       return {
         id,
-        position,
-        range: light.range,
-        eligible:
-          allowed && parent.isEnabled() && light.includedOnlyMeshes.length > 0,
+        position: Vector3.TransformCoordinates(
+          quad.position,
+          parent.computeWorldMatrix(),
+        ),
+        range,
+        eligible: allowed && parent.isEnabled(),
         requiresShadow: false,
         shadowEligible: false,
         apply,
       };
     },
-    dispose: () => light.dispose(),
+    dispose() {
+      quad.dispose();
+      mat.dispose();
+    },
   };
 }
 
-/** Allocate both disabled lights during scene setup. Babylon adding even
- * one new light during a shot resynchronises the entire scene. Only the
- * mark geometry and material wait for the first visible contact. */
 export function createHandheldFeedback(scene: Scene, parent: TransformNode) {
   let marks: ReturnType<typeof createMarks> | undefined;
   const start = createFlash(scene, parent, "launch");

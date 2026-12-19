@@ -9,8 +9,13 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
-import type { Observer } from "@babylonjs/core/Misc/observable";
-import { skyCubeFragment, skyFragment, skyVertex } from "./shaders";
+
+import {
+  skyCubeFragment,
+  skyFragment,
+  skyGasFragment,
+  skyVertex,
+} from "./shaders";
 
 export const BAKED_SKY_FACE_SIZE = 512;
 
@@ -20,14 +25,6 @@ export interface SkyVistaParams {
   tint2: readonly [number, number, number];
   gasStrength: number;
   seed: number;
-}
-
-/** Quantizes vista blend weights to 2 decimals so smooth movement does not
- * rebake the static sky cubemap every frame. */
-export function quantizeVistaKey(
-  weights: readonly { id: string; weight: number }[],
-): string {
-  return weights.map((w) => `${w.id}:${w.weight.toFixed(2)}`).join("|");
 }
 
 /** Cube RTT baking requires a real GPU engine with cube render target support. */
@@ -50,47 +47,44 @@ const CUBE_FACES: readonly [Vector3, Vector3][] = [
   [new Vector3(0, 0, -1), new Vector3(0, -1, 0)],
 ];
 
-/** Bakes the procedural + nebula `skyFragment` into a 512px cube RTT rendered
- * only when the quantized vista key changes or nebula textures finish loading.
- * Falls back cleanly to live `skyFragment` on NullEngine or unsupported GPUs. */
+/** Cache only procedural gas. Blend original plates at display resolution. */
 export function createBakedSky(
   scene: Scene,
   sky: Mesh,
   nebula: Texture,
   violet: Texture,
 ) {
-  const sourceMat = new ShaderMaterial(
-    "directional-galaxy-material",
-    scene,
-    { vertexSource: skyVertex, fragmentSource: skyFragment },
-    {
-      attributes: ["position"],
-      uniforms: [
-        "world",
-        "viewProjection",
-        "tint",
-        "tint2",
-        "gasStrength",
-        "seed",
-      ],
-      samplers: ["nebula", "nebula2"],
-      needAlphaBlending: false,
-    },
-  );
+  const supported = supportsBakedSkyCube(scene);
+  const createSource = (bake: boolean) =>
+    new ShaderMaterial(
+      "directional-galaxy-material",
+      scene,
+      {
+        vertexSource: skyVertex,
+        fragmentSource: bake ? skyGasFragment : skyFragment,
+      },
+      {
+        attributes: ["position"],
+        uniforms: [
+          "world",
+          "viewProjection",
+          "tint",
+          "tint2",
+          "gasStrength",
+          "seed",
+        ],
+        samplers: bake ? [] : ["nebula", "nebula2"],
+        needAlphaBlending: false,
+      },
+    );
+  let sourceMat = createSource(supported);
   sourceMat.disableDepthWrite = true;
-  sourceMat.setTexture("nebula", nebula);
-  sourceMat.setTexture("nebula2", violet);
-  sourceMat.setVector3("tint", Vector3.Zero());
-  sourceMat.setVector3("tint2", Vector3.Zero());
-  sourceMat.setFloat("gasStrength", 0);
   sourceMat.setFloat("seed", 17);
-
+  let bakedSeed: number | undefined;
   let cube: RenderTargetTexture | undefined;
   let bakeSphere: Mesh | undefined;
   let displayMat: ShaderMaterial | undefined;
   let faceUbos: UniformBuffer[] | undefined;
-  let nebulaObserver: Observer<Texture> | null = null;
-  let violetObserver: Observer<Texture> | null = null;
   let activeKey = "";
   let bakeRequests = 0;
   let disposed = false;
@@ -101,7 +95,7 @@ export function createBakedSky(
     cube.resetRefreshCounter();
   };
 
-  if (supportsBakedSkyCube(scene)) {
+  if (supported) {
     try {
       const engine = scene.getEngine();
       const target = new RenderTargetTexture(
@@ -115,6 +109,7 @@ export function createBakedSky(
         Texture.BILINEAR_SAMPLINGMODE,
         false,
       );
+      cube = target;
       target.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
       target.clearColor = new Color4(0.005, 0.008, 0.028, 1);
       target.useCameraPostProcesses = false;
@@ -124,6 +119,7 @@ export function createBakedSky(
         { diameter: 2, segments: 24, sideOrientation: Mesh.BACKSIDE },
         scene,
       );
+      bakeSphere = sphere;
       sphere.layerMask = 0;
       sphere.isPickable = false;
       sphere.alwaysSelectAsActiveMesh = true;
@@ -179,8 +175,8 @@ export function createBakedSky(
         { vertexSource: skyVertex, fragmentSource: skyCubeFragment },
         {
           attributes: ["position"],
-          uniforms: ["world", "viewProjection"],
-          samplers: ["skyCube"],
+          uniforms: ["world", "viewProjection", "tint", "tint2", "gasStrength"],
+          samplers: ["skyCube", "nebula", "nebula2"],
           needAlphaBlending: false,
         },
       );
@@ -188,11 +184,7 @@ export function createBakedSky(
       sampled.setTexture("skyCube", target);
 
       scene.customRenderTargets.push(target);
-      nebulaObserver = nebula.onLoadObservable.add(triggerBake);
-      violetObserver = violet.onLoadObservable.add(triggerBake);
 
-      cube = target;
-      bakeSphere = sphere;
       displayMat = sampled;
       sky.material = sampled;
     } catch {
@@ -204,12 +196,18 @@ export function createBakedSky(
       bakeSphere = undefined;
       displayMat = undefined;
       faceUbos = undefined;
+      sourceMat.dispose();
+      sourceMat = createSource(false);
+      sourceMat.disableDepthWrite = true;
       sky.material = sourceMat;
     }
   } else {
     sky.material = sourceMat;
   }
 
+  const live = displayMat ?? sourceMat;
+  live.setTexture("nebula", nebula);
+  live.setTexture("nebula2", violet);
   return {
     get baked() {
       return !!cube;
@@ -221,28 +219,22 @@ export function createBakedSky(
       return bakeRequests;
     },
     update(params: SkyVistaParams) {
-      if (disposed || activeKey === params.key) return false;
+      if (disposed || (activeKey === params.key && params.seed === bakedSeed))
+        return false;
       activeKey = params.key;
-      sourceMat.setTexture("nebula", nebula);
-      sourceMat.setTexture("nebula2", violet);
-      sourceMat.setVector3("tint", Vector3.FromArray(params.tint));
-      sourceMat.setVector3("tint2", Vector3.FromArray(params.tint2));
-      sourceMat.setFloat("gasStrength", params.gasStrength);
-      sourceMat.setFloat("seed", params.seed);
-      triggerBake();
+      live.setVector3("tint", Vector3.FromArray(params.tint));
+      live.setVector3("tint2", Vector3.FromArray(params.tint2));
+      live.setFloat("gasStrength", params.gasStrength);
+      if (bakedSeed !== params.seed) {
+        bakedSeed = params.seed;
+        sourceMat.setFloat("seed", params.seed);
+        triggerBake();
+      }
       return true;
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (nebulaObserver) {
-        nebula.onLoadObservable.remove(nebulaObserver);
-        nebulaObserver = null;
-      }
-      if (violetObserver) {
-        violet.onLoadObservable.remove(violetObserver);
-        violetObserver = null;
-      }
       if (cube) {
         const index = scene.customRenderTargets.indexOf(cube);
         if (index !== -1) scene.customRenderTargets.splice(index, 1);

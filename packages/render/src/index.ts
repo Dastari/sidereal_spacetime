@@ -936,6 +936,7 @@ async function buildWorld(
     prefabPicker
       ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
       : undefined,
+    () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
@@ -1174,7 +1175,9 @@ async function buildWorld(
   let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
   const down = (e: PointerEvent) => {
     if (
-      (!state.interior && !focusedBodyId) ||
+      (!state.interior &&
+        !focusedBodyId &&
+        (!prefabPicker || !vesselPresented || state.eva)) ||
       e.button !== 2 ||
       options.blocksCameraInput?.()
     )
@@ -1188,6 +1191,10 @@ async function buildWorld(
     if (!drag || drag.id !== e.pointerId) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)
       return;
+    if (!state.interior && !focusedBodyId) {
+      drag.moved = true;
+      return;
+    }
     if (focusedBodyId) observation.drag(e.clientX - drag.x, e.clientY - drag.y);
     else orbit = dragOrbit(orbit, e.clientX - drag.x);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
@@ -1202,7 +1209,7 @@ async function buildWorld(
     if (
       event?.type !== "pointerup" ||
       held.moved ||
-      !state.interior ||
+      !!state.eva ||
       focusedBodyId ||
       !vesselPresented
     )
@@ -1376,8 +1383,8 @@ async function buildWorld(
       ? zoom
       : easeCameraZoom(displayedZoom, zoom, dt);
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
-    if (shipRoot.rotation.y !== displayed.heading)
-      shipRoot.rotation.y = displayed.heading;
+    const turning = shipRoot.rotation.y !== displayed.heading;
+    if (turning) shipRoot.rotation.y = displayed.heading;
     const traversalFrame = updateConstructionTraversal?.(
       state.constructionDeckId,
       state.constructionTraversal,
@@ -1830,8 +1837,11 @@ async function buildWorld(
         temporal: antialiasing.snapshot().effective.mode === "taa",
         displayRevision: 0,
       }) ?? false;
+    // A turning root changes every hull matrix. Avoid periodically
+    // scanning the whole ship just to prove it cannot be frozen.
     flightActiveSet.prepare(
-      !snapshotCandidate &&
+      !turning &&
+        !snapshotCandidate &&
         !firstFrame &&
         !!state.seated &&
         !state.interior &&
@@ -2229,6 +2239,8 @@ async function buildWorld(
         prefabPicker
           ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
           : undefined,
+        () =>
+          !state.interior && vesselPresented && !state.eva && !focusedBodyId,
       );
       combatAim = createVesselAim(imported.meshes);
       root.setEnabled(false);
@@ -2613,7 +2625,14 @@ async function buildWorld(
       objects.select(selection);
       // A selection can arrive in the same update as a deck switch, before
       // the next render switches which authored geometry bank is enabled.
-      if (selection && prefabPicker) prefabView?.setInterior(state.interior);
+      if (selection && prefabPicker) {
+        if (prefabView?.setFlightScale?.(Infinity)) {
+          flightActiveSet.invalidate();
+          fastSnapshot?.invalidate();
+          antialiasing.resetHistory();
+        }
+        prefabView?.setInterior(state.interior);
+      }
       prefabPicker?.select(selection);
       combatFx?.sync(
         next.combatActions ?? [],

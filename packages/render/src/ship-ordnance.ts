@@ -1,3 +1,4 @@
+import { createSmoke } from "./ship-smoke";
 import {
   Shape,
   type CombatBatch,
@@ -37,6 +38,7 @@ type Flight = {
   x: number;
   y: number;
   seen: number;
+  remainder: number;
   history: ({ at: number } & XY)[];
 };
 type Blast = { row: OrdnanceImpactEvent; start: number; last?: XY };
@@ -255,7 +257,7 @@ function drawImpact(
       energy,
     );
   };
-  pressure(front, fade * (emp ? 1.4 : 0.72), tint);
+  pressure(front, fade * (emp ? 1.4 : 0.42), tint);
   if (emp) pressure(radius * (1 - (1 - t) ** 1.6), fade * 0.92, 0x60faff);
   batch.flash(
     x,
@@ -304,7 +306,7 @@ function drawImpact(
     } else {
       const fraction = cluster ? Math.min(1, t * 2.6) : 1 - (1 - t) ** 2;
       const distance = extent * fraction;
-      const tail = Math.min(distance, (cluster ? 0.95 : 0.43) * scale * fade);
+      const tail = Math.min(distance, (cluster ? 1.28 : 1.88) * scale * fade);
       batch.strip(
         Shape.Tracer,
         x + dx * (distance - tail),
@@ -313,9 +315,9 @@ function drawImpact(
         dx,
         dz,
         tail,
-        0.105 * scale,
+        0.155 * scale,
         cluster ? 0xffb640 : gold,
-        fade * 1.7,
+        fade * 2.5,
       );
       if (cluster) {
         const age = t - 0.32 - (i % 3) * 0.049;
@@ -337,6 +339,7 @@ function drawImpact(
 }
 
 export function createOrdnance() {
+  const smoke = createSmoke();
   const tracks = new Map<string, Flight>();
   const impacts = new Map<string, bigint>();
   const blasts: Blast[] = [];
@@ -375,6 +378,8 @@ export function createOrdnance() {
       )
         continue;
       if (blasts.length >= 24) blasts.shift();
+      if (!reduced && event.payload !== "emp")
+        smoke.burst(event, event.radiusM, now);
       blasts.push({
         row: event,
         start: now,
@@ -394,6 +399,7 @@ export function createOrdnance() {
           row,
           start: now,
           seen: now,
+          remainder: 0,
           interval: 50,
           x: row.x,
           y: row.y,
@@ -411,12 +417,15 @@ export function createOrdnance() {
         };
         tracks.set(row.id, flight);
       }
+      const { x, y } = flight;
       update(flight, row, now);
+      if (!reduced) smoke.trail(flight, x, y, now, size);
       drawMissile(batch, flight, now, frame, size, reduced, a, b);
     }
     for (const [id, f] of tracks) if (f.seen !== now) tracks.delete(id);
     for (let i = blasts.length - 1; i >= 0; i--)
       if (!drawImpact(batch, blasts[i], now, frame, size, reduced))
         blasts.splice(i, 1);
+    smoke.draw(batch, frame, now, HEIGHT, reduced);
   };
 }

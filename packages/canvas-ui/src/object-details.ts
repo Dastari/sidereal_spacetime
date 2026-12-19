@@ -18,8 +18,16 @@ export function placementActionRows(state: ObjectPlacementState) {
   const rows = [];
   if (!state.wall)
     rows.push([
-      { id: "placement-left", label: "Rotate left", enabled: editable },
-      { id: "placement-right", label: "Rotate right", enabled: editable },
+      {
+        id: "placement-left",
+        label: state.crate ? "Q · Left" : "Rotate left",
+        enabled: editable,
+      },
+      {
+        id: "placement-right",
+        label: state.crate ? "E · Right" : "Rotate right",
+        enabled: editable,
+      },
     ]);
   if (!state.crate)
     rows.push([

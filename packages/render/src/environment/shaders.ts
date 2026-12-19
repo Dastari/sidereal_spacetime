@@ -22,16 +22,15 @@ float hash31(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.
 float noise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash31(i),hash31(i+vec3(1,0,0)),f.x),mix(hash31(i+vec3(0,1,0)),hash31(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash31(i+vec3(0,0,1)),hash31(i+vec3(1,0,1)),f.x),mix(hash31(i+vec3(0,1,1)),hash31(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float f=0.,a=.5;for(int i=0;i<5;i++){f+=a*noise3(p);p=p*2.03+vec3(7.2,3.7,1.4);a*=.5;}return f;}
 `;
-export const skyFragment = /* glsl */ `
+const skyPlates = /* glsl */ `
 precision highp float;varying vec3 vLocal;
-uniform sampler2D nebula;uniform sampler2D nebula2;uniform vec3 tint2;uniform float gasStrength;uniform vec3 tint;uniform float seed;
-${noise}
+uniform sampler2D nebula;uniform sampler2D nebula2;uniform vec3 tint2;uniform float gasStrength;uniform vec3 tint;
 // Returns the plate UV (xy) and its seam/pole weight (z). Sampling stays at the call site:
 // WebGPU GLSL (glslang) rejects sampler2D function parameters built from split texture/sampler.
 vec3 skyPlate(vec3 p,vec3 core){
  vec3 right=normalize(cross(core,vec3(0.,1.,0.)));vec3 up=cross(right,core);
  float forward=dot(p,core);
- vec2 uv=vec2(dot(p,right),dot(p,up))/max(.1,forward)*1.3+.5;
+ vec2 uv=vec2(dot(p,right),dot(p,up))/max(.1,forward)*.78+.5;
  uv=(floor(uv*vec2(1536.,1024.))+.5)/vec2(1536.,1024.);
  float seam=smoothstep(0.,.15,uv.x)*smoothstep(0.,.15,1.-uv.x)*smoothstep(.1,.5,forward);
  float poles=smoothstep(0.,.15,uv.y)*smoothstep(0.,.15,1.-uv.y);
@@ -49,24 +48,41 @@ void main(){
  vec4 rpg2=vec4(texture2D(nebula2,rpgPlate.xy).rgb,rpgPlate.z);
  vec4 downward2=vec4(texture2D(nebula2,downPlate.xy).rgb,downPlate.z);
  vec3 image2=mix(rpg2.rgb*rpg2.a,downward2.rgb*downward2.a,smoothstep(.78,.97,-p.y));
+`;
+const skyOutput = /* glsl */ `
+ vec3 color=vec3(.005,.008,.028)+gas*gasStrength+(image*tint+image2*tint2)*.65;
+ gl_FragColor=vec4(color,1.);
+}
+`;
+const skyGas = /* glsl */ `
  float cloud=fbm(p*4.5+seed);
  float overhead=smoothstep(.25,.85,-p.y);
  float ribbon=max(exp(-pow((p.y+.15+p.x*.45)/.36,2.))*.38, exp(-pow((p.x*.55+p.z-.05)/.38,2.))*overhead);
  vec3 gas=mix(vec3(.03,.06,.18),vec3(.24,.035,.31),smoothstep(.35,.7,cloud));
  gas*=smoothstep(.2,.72,cloud)*(.4+.6*ribbon);
- vec3 color=vec3(.005,.008,.028)+gas*.55*gasStrength+(image*tint+image2*tint2)*.65;
- // Small, deliberate palette steps retain the voxel/pixel character.
- color=floor(color*192.+.5)/192.;
- gl_FragColor=vec4(color,1.);
-}
+ gas*=.55;
 `;
-export const skyCubeFragment = /* glsl */ `
-precision highp float;varying vec3 vLocal;
-uniform samplerCube skyCube;
+export const skyFragment = /* glsl */ `
+precision highp float;
+uniform float seed;
+${noise}
+${skyPlates}
+${skyGas}
+${skyOutput}`;
+export const skyGasFragment = /* glsl */ `
+precision highp float;varying vec3 vLocal;uniform float seed;
+${noise}
 void main(){
- gl_FragColor=vec4(textureCube(skyCube,normalize(vLocal)).rgb,1.);
-}
-`;
+ vec3 p=normalize(vLocal);
+ ${skyGas}
+ gl_FragColor=vec4(gas,1.);
+}`;
+export const skyCubeFragment = /* glsl */ `
+precision highp float;
+uniform samplerCube skyCube;
+${skyPlates}
+ vec3 gas=textureCube(skyCube,direction).rgb;
+${skyOutput}`;
 export const planetFragment = /* glsl */ `
 precision highp float; varying vec3 vLocal;varying vec3 vNormal;varying vec3 vWorld;
 uniform float time;uniform float seed;uniform float kind;uniform float sunIntensity;uniform vec3 primary;uniform vec3 secondary;uniform vec3 lightDirection;uniform vec3 cameraPosition;

@@ -406,10 +406,10 @@ export const jetsFromLayout = (
 ): ExhaustJet[] =>
   layout.map((n) => ({ ...n, throttle: throttleBySource.get(n.id) ?? 0 }));
 
-/** Two octagonal shells share the same stationary nozzle, with an inner
+/** Three octagonal shells share the same stationary nozzle, with an inner
  * white-hot throat and a slower, translucent falloff along the outside.
- * 120 triangles like the stepped plume, but only 73 vertices per template.
- * Keep the unit bounds for glow admission, sort order and instancing. */
+ * A short diffuse shell widens the bloom without shortening the jet.
+ * Keep the unit length for glow admission, sort order and instancing. */
 function ionPlume() {
   const positions: number[] = [],
     normals: number[] = [],
@@ -443,7 +443,12 @@ function ionPlume() {
     }
   };
   shell(false, [
-    [0, 1, 0.47],
+    [0, 1.75, 0.09],
+    [0.085, 1.53, 0.13],
+    [0.34, 1.04, 0],
+  ]);
+  shell(false, [
+    [0, 1, 0.62],
     [0.18, 0.91, 0.28],
     [0.49, 0.64, 0.102],
     [1, 0.06, 0],

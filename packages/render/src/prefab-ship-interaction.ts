@@ -621,6 +621,7 @@ export function createPrefabObjectPicker(
     clientX: number,
     clientY: number,
     maxDistance = Infinity,
+    precise = false,
   ): string | undefined {
     const camera = scene.activeCamera;
     if (!camera) return;
@@ -639,6 +640,33 @@ export function createPrefabObjectPicker(
     Vector3.TransformNormalToRef(pickRay.direction, inverse, localDir);
     localDir.normalize();
     const deck = isDeckView() || isWayfarerGameplay(binding.doc);
+    if (!deck && precise) {
+      // Only inspect triangles on clicks. An articulated barrel can extend
+      // far outside its socket bounds. Match the live, transformed face.
+      const hit = scene.pickWithRay(
+        pickRay,
+        (mesh) =>
+          !!mesh.metadata?.authoredStudy?.placementRanges &&
+          mesh.isEnabled() &&
+          mesh.isVisible &&
+          mesh.visibility > 0 &&
+          (mesh.layerMask !== 0 || inHelmBatch(mesh)) &&
+          mesh.isDescendantOf(shipRoot),
+      );
+      if (hit?.pickedMesh && hit.distance < maxDistance) {
+        const index = hit.faceId * 3;
+        const range =
+          hit.pickedMesh.metadata.authoredStudy.placementRanges.find(
+            (r: { indexStart: number; indexCount: number }) =>
+              index >= r.indexStart && index < r.indexStart + r.indexCount,
+          );
+        const id = range?.object?.replace(/^(propulsion|core):/, "mount:");
+        const match = objects.find(
+          (o) => o.object.id === id && inView(o.object, false),
+        );
+        if (match) return match.prefixedId;
+      }
+    }
     let bestT = maxDistance;
     let bestIndex = -1;
     for (let i = 0; i < objects.length; i++) {
@@ -668,7 +696,7 @@ export function createPrefabObjectPicker(
   canvas.addEventListener("pointercancel", leave);
   return {
     pick: (event: { clientX: number; clientY: number }, maxDistance?: number) =>
-      pickAt(event.clientX, event.clientY, maxDistance),
+      pickAt(event.clientX, event.clientY, maxDistance, true),
     select(id: string | undefined) {
       if (id === selectedId && (!id || isDeckView() === selectedDeck)) return;
       selectedDeck = isDeckView();

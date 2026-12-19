@@ -103,3 +103,44 @@ export function floorPreviewIssue(
       return "Keep the object clear of walls and doorways.";
   }
 }
+
+// Defer the pick until a real drag so clicks still reach ordinary selection.
+export function observeCrateDrag(
+  canvas: HTMLCanvasElement,
+  allowed: () => boolean,
+  start: (press: PointerEvent, current: PointerEvent) => void,
+) {
+  let press: PointerEvent | undefined;
+  function clear() {
+    press = undefined;
+  }
+  function down(e: PointerEvent) {
+    if (e.isPrimary) press = e.button === 0 && allowed() ? e : undefined;
+  }
+  function move(e: PointerEvent) {
+    const p = press;
+    if (!p || e.pointerId !== p.pointerId) return;
+    if (!(e.buttons & 1) || !allowed()) {
+      clear();
+      return;
+    }
+    if (Math.hypot(e.clientX - p.clientX, e.clientY - p.clientY) < 4) return;
+    clear();
+    start(p, e);
+  }
+  canvas.addEventListener("pointerdown", down, true);
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", clear, true);
+  window.addEventListener("pointercancel", clear, true);
+  window.addEventListener("blur", clear);
+  return () => {
+    canvas.removeEventListener("pointerdown", down, true);
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", clear, true);
+    window.removeEventListener("pointercancel", clear, true);
+    window.removeEventListener("blur", clear);
+  };
+}
+export function crateTurn(code: string) {
+  return code === "KeyQ" ? -1 : code === "KeyE" ? 1 : 0;
+}
