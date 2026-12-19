@@ -510,3 +510,34 @@ it("uses one rotating lens for older traces without barrel metadata", () => {
     event.sequence++;
   }
 });
+
+it("sweeps a hit across the roof in flight and leaves the cabin clear on deck", () => {
+  const { fx, binding, strips, scene } = setup();
+  const hit = {
+    key: "w|0",
+    shipId: "w",
+    sequence: 1n,
+    activatedMicros: 5000000n,
+    localX: 0,
+    localY: 6,
+    strength: 0.75,
+    absorbed: 40,
+    kind: "energy",
+    sector: 0,
+    offsetM: 0.45,
+  };
+  const frame = { x: 0, y: 0, shieldImpacts: [hit] };
+  fx.update([], "w", () => undefined, 0, false, 5000, {
+    ...frame,
+    cabin: binding,
+  });
+  expect(strips(Shape.Shield).length).toBeGreaterThan(0);
+  expect(strips(Shape.ShieldSurface)).toHaveLength(0);
+  fx.update([], "w", () => binding, 350, false, 5350, frame);
+  expect(strips(Shape.ShieldSurface).length).toBeGreaterThan(0);
+  expect(scene.meshes).toHaveLength(1);
+  fx.update([], "w", () => binding, 450, true, 5450, frame);
+  expect(strips(Shape.ShieldSurface)).toHaveLength(0);
+  fx.update([], "w", () => binding, 1550, false, 6550, frame);
+  expect(scene.meshes[0].isEnabled()).toBe(false);
+});

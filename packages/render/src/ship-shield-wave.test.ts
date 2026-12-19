@@ -93,8 +93,10 @@ it("travels in both directions from the contact, follows the rotating root and v
     expect(points.some((p) => p.energy > 0.6 && p.z < -2)).toBe(true);
     expect(points.every((p) => p.x > 3 && p.x < 17)).toBe(true);
     draw(960, [contact]);
+    expect(points.length).toBeGreaterThan(0);
+    draw(1460, [contact]);
     expect(points).toHaveLength(0);
-    draw(975, [{ ...contact, sequence: 2n }]);
+    draw(1475, [{ ...contact, sequence: 2n, activatedMicros: 2475000n }]);
     expect(points.length).toBeGreaterThan(0);
   } finally {
     engine.dispose();

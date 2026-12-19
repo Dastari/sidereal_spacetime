@@ -68,11 +68,11 @@ void main(){
   else if(shape<6.5) {
     // Ionized perimeter. Arc-length coordinates keep the faint interrupted
     // scales fixed to a rotating ship as the light races over its facets.
-    float line=exp(-155.0*u*u);
+    float line=exp(-68.0*u*u);
     float cell=abs(fract(1.65*t+0.32*abs(coord.x))-0.5);
     float tiles=1.0-smoothstep(0.025,0.075,cell);
-    core=0.32*line*(0.2+tint.a*tint.a);
-    aura=0.68*line+(0.62+0.38*tiles)*exp(-5.2*u*u);
+    core=0.48*line;
+    aura=0.85*line+(0.72+0.48*tiles)*exp(-4.8*u*u);
     aura+=0.27*exp(-260.0*(u-0.36)*(u-0.36));
   }
   else if(shape<7.5) {
@@ -85,11 +85,30 @@ void main(){
   } else if(shape<8.5){
     aura=exp(-4.5*u*u);
     core=0.45*exp(-52.0*u*u);
-  } else {
+  } else if(shape<9.5) {
     vec2 p=vec2(coord.x,2.0*t-1.0);
     float d=length(p)+.09*sin(p.x*9.+p.y*5.)*cos(p.y*11.);
     float opacity=tint.a*(1.-smoothstep(.02,.98,d));
     gl_FragColor=vec4(tint.rgb*opacity,opacity);
+    return;
+  } else {
+    // A wave in ship space. UV is relative to the strike, measured in hull
+    // diameters. Alpha carries normalized time for this profile only.
+    float d=length(coord);
+    float age=tint.a;
+    float delta=d-age*1.17;
+    float front=exp(-550.0*delta*delta);
+    float wake=exp(-9.0*abs(delta))*(1.0-smoothstep(0.0,0.08,delta));
+    float echo=exp(-920.0*(delta+0.15)*(delta+0.15));
+    vec2 cells=coord*26.0;
+    vec2 grid=vec2(1.73205,1.0);
+    vec2 a=mod(cells,grid)-grid*0.5;
+    vec2 b=mod(cells+grid*0.5,grid)-grid*0.5;
+    vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
+    float edge=smoothstep(0.43,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
+    float energy=(0.32*front+0.44*wake+0.2*echo)*(0.55+edge);
+    float fade=1.0-smoothstep(0.62,1.0,age);
+    gl_FragColor=vec4((tint.rgb*energy+vec3(0.13*front*edge))*fade,0.0);
     return;
   }
   gl_FragColor=vec4((tint.rgb*aura+vec3(1.0)*core)*tint.a,0.0);
@@ -106,6 +125,7 @@ export const enum Shape {
   Shock,
   Wake,
   Smoke,
+  ShieldSurface,
 }
 const STRIDE = 10;
 const MAX_STRIPS = 4096 + 1024;
@@ -190,6 +210,34 @@ export function createCombatBatch(scene: Scene) {
   }
   return {
     strip,
+    shieldSurface(
+      corners: readonly (readonly [number, number])[],
+      y: number,
+      x: number,
+      z: number,
+      c: number,
+      s: number,
+      hitX: number,
+      hitY: number,
+      diameter: number,
+      colour: number,
+      age: number,
+    ) {
+      if (count >= MAX_STRIPS) return;
+      let cursor = count++ * 4 * STRIDE;
+      for (const [u, v] of corners) {
+        vertices[cursor++] = x + c * u - s * v;
+        vertices[cursor++] = y;
+        vertices[cursor++] = z - s * u - c * v;
+        vertices[cursor++] = (u - hitX) / diameter;
+        vertices[cursor++] = (v - hitY) / diameter;
+        vertices[cursor++] = (colour >> 16) / 255;
+        vertices[cursor++] = ((colour >> 8) & 255) / 255;
+        vertices[cursor++] = (colour & 255) / 255;
+        vertices[cursor++] = age;
+        vertices[cursor++] = Shape.ShieldSurface;
+      }
+    },
     // Joined quad whose normals, brightness and distance vary along the
     // ribbon. Shared end vertices prevent additive hot spots at corners.
     ribbon(
