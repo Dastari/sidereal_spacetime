@@ -727,9 +727,10 @@ test("Bastion crate collision uses the authored body inside the metre socket", a
     );
     return next[id];
   }
-  // Centres 0.8 m apart, then 0.51 m apart on a diagonal.
+  // Adjacent 0.5 m cells fit. A closer overlap still fails.
   expect(check(0, 0.5).lift).toBe(0);
-  expect(() => check(0.5, 1.25)).toThrow(/overlaps cargo 1/);
+  expect(check(0.5, 1.25).lift).toBe(0);
+  expect(() => check(0.25, 1.0)).toThrow(/overlaps cargo 1/);
   // A clear wing grid slot over three metres from the source.
   expect(check(2.25, -3.5).dy).toBeCloseTo(-3.35);
 });
@@ -749,4 +750,35 @@ test("Bastion accepts a clear drag next to cargo 1 and still refuses a distant d
   expect(() => edit(-4)).toThrow(/reach/);
   edit(0.5);
   expect(furnishingState(w.f.db, w.shipId).overrides[id].dy).toBe(0.5);
+});
+
+test("the Bastion accepts two independently rotated crates in neighbouring wing grid cells", async () => {
+  const w = await wayfarerOwner("fed.l.bastion");
+  w.f.db.character.id.update({
+    ...w.f.db.character.id.find(w.characterId),
+    localX: 5.6,
+    localY: -4,
+  });
+  for (const index of [0, 1]) {
+    editShipFurnishing(
+      w.f.ctx,
+      request(w, "cargo:" + index, {
+        action: "move",
+        dx: 2.2 + index * 0.5,
+        dy: -2.85 - index * 1.3,
+        yaw: (index * Math.PI) / 2,
+        snap: true,
+        operationId: "grid-adjacent-" + index,
+        expectedRevision: BigInt(index),
+      }),
+    );
+  }
+  const { overrides } = furnishingState(w.f.db, w.shipId);
+  const [a, b] = prefabCargoSockets(w.doc, 0, w.catalog, overrides).filter(
+    (s) => s.designId === "cargo.standard.medium",
+  );
+  expect(a.centreM[0]).toBeCloseTo(8);
+  expect(b.centreM[0]).toBeCloseTo(8);
+  expect(b.centreM[1] - a.centreM[1]).toBeCloseTo(0.5);
+  expect(overrides["cargo:1"].lift).toBe(0);
 });

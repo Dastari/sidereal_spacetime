@@ -1,3 +1,4 @@
+import { DECK_CRATE_WIDTH } from "@sidereal/sim/prefab-deck-objects";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
@@ -58,6 +59,7 @@ export function fittedObjectMatrix(
   height: number,
   turns: number,
   floor: number,
+  footprintLimit = Infinity,
 ): number[][] {
   const min = piece.boundsMin,
     max = piece.boundsMax;
@@ -70,13 +72,15 @@ export function fittedObjectMatrix(
   const targetW = turns % 2 ? size[0] : size[1],
     targetD = turns % 2 ? size[1] : size[0];
   const scale = Math.min(1, targetW / w, targetD / d, height / h);
+  // Preserve the original stacking height and centre while fitting cargo cells.
+  const planarScale = Math.min(scale, footprintLimit / Math.max(w, d));
   const m = componentMatrix(anchor, floor, turns),
     center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]];
   const rows = Array.from({ length: 4 }, (_, r) =>
     Array.from({ length: 4 }, (_, c) => m[c * 4 + r]),
   );
   for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 3; c++) rows[r][c] *= scale;
+    for (let c = 0; c < 3; c++) rows[r][c] *= c === 2 ? scale : planarScale;
     rows[r][3] -=
       rows[r][0] * center[0] + rows[r][1] * center[1] + rows[r][2] * center[2];
   }
@@ -123,6 +127,7 @@ export function authoredTemplateObjects(
             Math.round(((pose?.yaw ?? 0) * 2) / Math.PI)) %
             4,
           G.deck.floorTopTexels * TEXEL + (pose?.lift ?? 0),
+          crate ? DECK_CRATE_WIDTH : undefined,
         ),
       },
     ];

@@ -157,6 +157,21 @@ export function crateTurn(code: string) {
   return code === "KeyQ" ? -1 : code === "KeyE" ? 1 : 0;
 }
 
+export function crateApproaches(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const interior = isWayfarerGameplay(doc)
+    ? undefined
+    : deriveInterior(doc, 0, catalog);
+  const cells = new Set(interior?.floors.map((f) => f.cell.join(",")));
+  return interior
+    ? deckApproachZones(interior.doors, interior.station?.at ?? null, (x, y) =>
+        cells.has(Math.floor(x) + "," + Math.floor(y)),
+      )
+    : [];
+}
+
 /** The preview can check static deck geometry and the local actor. Other
  * crew and live door state are rechecked on the server when released. */
 export function crateDropPreview(
@@ -165,6 +180,7 @@ export function crateDropPreview(
   overrides: FurnishingOverrides,
   frame: DeckCollisionFrame,
   id: string,
+  zones = crateApproaches(doc, catalog),
 ) {
   const source = prefabShipObjects(doc, catalog).find(
     (o) => o.sourceId === id && o.designId === "cargo.standard.medium",
@@ -173,15 +189,6 @@ export function crateDropPreview(
   const supports = prefabShipObjects(doc, catalog, overrides).filter(
     (o) => o.designId === "cargo.standard.medium",
   );
-  const interior = isWayfarerGameplay(doc)
-    ? undefined
-    : deriveInterior(doc, 0, catalog);
-  const cells = new Set(interior?.floors.map((f) => f.cell.join(",")));
-  const zones = interior
-    ? deckApproachZones(interior.doors, interior.station?.at ?? null, (x, y) =>
-        cells.has(Math.floor(x) + "," + Math.floor(y)),
-      )
-    : [];
   return (
     pose: FurnishingOverride,
     actor?: { localX: number; localY: number },

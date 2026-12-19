@@ -41,7 +41,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
-import { FurnishingPlacement } from "./FurnishingPlacement";
+import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
 import {
   furnishingRequest,
   type FurnishingRequest,
@@ -1087,6 +1087,11 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const placementBinding = useMemo(
+    () =>
+      ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
+    [ownsCurrentShip, prefabShip],
+  );
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
       ? [...c.db.ownShipComponentDamage.iter()].filter(
@@ -4273,8 +4278,10 @@ export default function App({
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&
     c?.isActive &&
-    ownsCurrentShip ? (
+    ownsCurrentShip &&
+    placementBinding ? (
     <FurnishingPlacement
+      binding={placementBinding}
       key={`${constructionInstance.id}:${furnishingEdit.placementId}`}
       instance={constructionInstance}
       placementId={furnishingEdit.placementId}

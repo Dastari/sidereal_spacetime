@@ -80,6 +80,8 @@ type Rect = [number, number, number, number];
 export type PrefabObjectKind = "component" | "furniture" | "door";
 export type PrefabObjectView = "deck" | "flight" | "both";
 
+// A centimetre of clearance between adjacent 0.5 m cargo grid cells.
+export const DECK_CRATE_WIDTH = 0.49;
 export interface PrefabShipObject {
   /** Stable placed-object id within the ship: `mount:<id>`, `socket:<room>:<n>` or `door:<id>`. */
   id: string;
@@ -324,12 +326,11 @@ export function prefabShipObjects(
       s.at[0] + s.size[0],
       s.at[1] + s.size[1],
     ];
-    // The room socket reserves a square metre for dressing. The authored
-    // crate_small_white is 0.516 x 0.526 m. Enclose either quarter turn.
+    // Match the fitted crate at every quarter turn. Keep the socket centre.
     if (s.designId === "cargo.standard.medium") {
       for (const axis of [0, 1]) {
         const c = (r[axis] + r[axis + 2]) / 2;
-        const half = Math.min(0.263, s.size[axis] / 2);
+        const half = Math.min(DECK_CRATE_WIDTH, s.size[axis]) / 2;
         r[axis] = c - half;
         r[axis + 2] = c + half;
       }

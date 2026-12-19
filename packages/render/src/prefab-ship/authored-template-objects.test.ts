@@ -117,6 +117,22 @@ describe("template furnishing socket fit", () => {
       }
     },
   );
+  it.each([0, 1, 2, 3])(
+    "fits a cargo cell without changing stack height at turn %i",
+    (turn) => {
+      const box = {
+        boundsMin: [0, 0, 0],
+        boundsMax: [0.516, 0.526, 0.522],
+      } as const;
+      const m = fittedObjectMatrix(box, [0, 0], [1, 1], 1, turn, 0, 0.49);
+      const a = point(m, [...box.boundsMin]),
+        b = point(m, [...box.boundsMax]);
+      expect(
+        Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])),
+      ).toBeCloseTo(0.49);
+      expect(b[2] - a[2]).toBeCloseTo(0.522);
+    },
+  );
   it("keeps the smaller native crate at source size in a larger reserved socket", () => {
     const m = fittedObjectMatrix(piece, [0, 0], [2, 2], 2, 0, 0.1875);
     const a = point(m, piece.boundsMin as unknown as number[]),
