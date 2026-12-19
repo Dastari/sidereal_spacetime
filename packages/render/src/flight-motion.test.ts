@@ -113,9 +113,14 @@ it("keeps cruise speed through skipped wall-clock buckets and coalesced packets 
   expect(worst).toBeLessThan(0.09);
 });
 
-it.each([59, 120])(
-  "absorbs repeated 200 ms delivery gaps at %i Hz without predicting past the server",
-  (hz) => {
+it.each([
+  [59, 90],
+  [120, 90],
+  [59, 200],
+  [120, 200],
+])(
+  "absorbs repeated 200 ms delivery gaps at %i Hz at %i m/s without predicting past the server",
+  (hz, cruise) => {
     const motion = createFlightMotion(),
       out = pose(0);
     let tick = -1,
@@ -129,12 +134,12 @@ it.each([59, 120])(
         tick = next;
         motion.receive(
           stamp(tick),
-          { x: 4.5 * tick, y: 0, heading: 0, vx: 90, vy: 0 },
+          { x: (cruise * tick) / 20, y: 0, heading: 0, vx: cruise, vy: 0 },
           now,
         );
       }
       if (!motion.sample(out, now)) continue;
-      if (out.x > 4.5 * tick) throw new Error("extrapolated");
+      if (out.x > (cruise * tick) / 20) throw new Error("extrapolated");
       if (i >= 4 * hz) {
         const speed = (out.x - prev) * hz;
         min = Math.min(speed, min);
@@ -142,8 +147,8 @@ it.each([59, 120])(
       }
       prev = out.x;
     }
-    expect(min).toBeGreaterThan(86);
-    expect(max).toBeLessThan(94);
+    expect(min).toBeGreaterThan(cruise * 0.955);
+    expect(max).toBeLessThan(cruise * 1.045);
   },
 );
 it("distinguishes a render suspension from packet loss and drains the reserve", () => {
