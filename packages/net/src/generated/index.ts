@@ -170,6 +170,7 @@ import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetStationConveyorControlReducer from "./set_station_conveyor_control_reducer";
+import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
@@ -290,6 +291,7 @@ import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
 import OwnStationsRow from "./own_stations_table";
+import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
 import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
@@ -996,6 +998,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationsRow),
+  ownSupercruise: __table({
+    name: 'own_supercruise',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSupercruiseRow),
   ownSystemMaps: __table({
     name: 'own_system_maps',
     indexes: [
@@ -1339,6 +1348,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_station_conveyor_control", SetStationConveyorControlReducer),
+  __reducerSchema("set_supercruise", SetSupercruiseReducer),
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),

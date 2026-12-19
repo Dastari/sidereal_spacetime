@@ -64,6 +64,10 @@ export function bindSharedWorld(options: {
   const evaTable: AggregateTable<AcceptedEvaObserver> =
     connection.db.ownEvaBody;
   const subscriptions = createWorldSubscriptions({
+    inTransit: (id) =>
+      [...(connection.db.ownSupercruise?.iter() ?? [])].some(
+        (r) => r.shipId === id && !r.reason,
+      ),
     store,
     resources,
     onError: options.onError,

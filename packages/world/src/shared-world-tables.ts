@@ -123,3 +123,19 @@ export const celestialMigrationReceipt = table(
     createdMicros: t.u64(),
   },
 );
+
+/** Local motion never stores field velocity. Only project the onboard readout. */
+export const shipTransit = table(
+  { name: "ship_transit" },
+  {
+    shipId: t.string().primaryKey(),
+    systemId: t.string(),
+    characterId: t.string(),
+    connectionId: t.string(),
+    initialHeading: t.f64(),
+    goalX: t.option(t.f64()),
+    goalY: t.option(t.f64()),
+    speed: t.f64(),
+    reason: t.string(),
+  },
+);

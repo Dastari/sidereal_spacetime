@@ -37,7 +37,7 @@ const flush = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
-function fixture() {
+function fixture(inTransit?: () => boolean) {
   const queries: {
     sql: string[];
     apply(): void;
@@ -86,6 +86,7 @@ function fixture() {
     onError = vi.fn(),
     onEpoch = vi.fn();
   const adapter = createWorldSubscriptions({
+    inTransit,
     transport,
     resources,
     store,
@@ -343,4 +344,21 @@ it("rejects invalid/stale/foreign EVA inputs without changing accepted coverage"
   f.adapter.revoke();
   expect(f.adapter.acceptEvaObserver(eva(8000, 20n, 20n))).toBe(false);
   expect(f.adapter.getState().desiredCell).toBeUndefined();
+});
+it("preserves the own motion feed and requests nearby cells only on re-entry", async () => {
+  let active = true;
+  const f = fixture(() => active);
+  f.queries[0].apply();
+  await flush();
+  f.adapter.acceptObserver(admission, motion());
+  f.queries[1].apply();
+  await flush();
+  for (let i = 2; i < 12; i++)
+    f.adapter.acceptObserver(admission, motion(i * 10000, 0, BigInt(i)));
+  expect(f.queries).toHaveLength(2);
+  active = false;
+  f.adapter.acceptObserver(admission, motion(120000, 0, 12n));
+  expect(f.queries[2].sql).toEqual(
+    sharedCellQueries(systemId, { x: 120000, y: 0 }),
+  );
 });

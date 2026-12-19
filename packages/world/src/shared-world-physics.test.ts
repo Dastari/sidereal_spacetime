@@ -650,3 +650,72 @@ it("integrates the admitted top-down outline in the shared ship contact island",
   expect(result.impacts).toBe(1);
   expect(f.db.shipWorldMotion.shipId.find("ship1").vy).toBeLessThan(0);
 });
+
+it("keeps field momentum outside contacts, bills installed drives, traces zones and drops on power loss", () => {
+  const f = setup();
+  rest(f);
+  pilot(f);
+  const ctx = f.physics();
+  const start = {
+    ...f.db.shipWorldMotion.shipId.find("ship1"),
+    x: 1e6,
+    y: 1e6,
+    heading: 0,
+  };
+  f.db.shipWorldMotion.shipId.update(start);
+  const row = {
+    shipId: "ship1",
+    systemId: start.systemId,
+    characterId: "actor1",
+    connectionId: "c1",
+    speed: 200000,
+    initialHeading: 0,
+    goalX: undefined,
+    goalY: undefined,
+    reason: "",
+  };
+  const write = vi.fn(),
+    record = vi.fn(),
+    zones = vi.fn(() => false);
+  const transit = {
+    read: (id: string) => (id === "ship1" ? row : undefined),
+    write,
+    ready: () => true,
+  };
+  const report = stepSharedWorld(ctx, record, { transit, zones });
+  expect(report.status).toBe("stepped");
+  const next = f.db.shipWorldMotion.shipId.find("ship1");
+  expect(next).toMatchObject({
+    x: start.x,
+    y: start.y + 10000,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+    cellY: 2525n,
+  });
+  expect(
+    record.mock.calls[0][1]
+      .find((r: { bodyId: string }) => r.bodyId === "ship1")
+      .actuators.some((a: { newtonSeconds: number }) => a.newtonSeconds > 0),
+  ).toBe(true);
+  expect(zones).toHaveBeenCalledWith(
+    start.systemId,
+    expect.anything(),
+    expect.arrayContaining([
+      expect.objectContaining({
+        bodyId: "ship1",
+        to: { x: start.x, y: start.y + 10000 },
+      }),
+    ]),
+    2n,
+  );
+  expect(write).not.toHaveBeenCalled();
+  ctx.timestamp.microsSinceUnixEpoch += 50000n;
+  stepSharedWorld(ctx, record, { transit: { ...transit, ready: () => false } });
+  expect(write).toHaveBeenCalledWith({
+    ...row,
+    speed: 0,
+    reason: "Drive offline",
+  });
+  expect(f.db.shipWorldMotion.shipId.find("ship1").y).toBeCloseTo(next.y, 1);
+});

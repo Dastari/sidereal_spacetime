@@ -96,6 +96,8 @@ export function stepExploration(
   const { x, y } = point;
   const eva =
     ctx.db.evaBody.characterId.find(characterId)?.systemId === systemId;
+  // A field jump does not grant visual discovery along an unseen path.
+  if (!eva && ctx.db.shipTransit?.shipId.find(shipId)?.reason === "") return;
   const cursors = ctx.db.explorationCursor;
   const last = cursors.characterId.find(characterId);
   const same =

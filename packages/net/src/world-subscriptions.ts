@@ -83,6 +83,7 @@ export function createWorldSubscriptions(options: {
   onEpoch?: (epoch: number) => void;
   /** An empty applied admission view still establishes absence authoritatively. */
   onBaselineApplied?: () => void;
+  inTransit?: (shipId: string) => boolean;
 }) {
   const { store, resources, transport } = options;
   const prefix = `shared-world-${++nextAdapterId}-`;
@@ -98,6 +99,12 @@ export function createWorldSubscriptions(options: {
   const selectObserver = () => {
     const point = ownEva ?? ownMotion;
     if (!admission || !point) {
+      desiredCell = undefined;
+      return;
+    }
+    // Own motion stays subscribed. Never churn nine nearby queries every 50 ms
+    // or feed interest from a predicted route. EVA has its own observer.
+    if (!ownEva && options.inTransit?.(admission.shipId)) {
       desiredCell = undefined;
       return;
     }

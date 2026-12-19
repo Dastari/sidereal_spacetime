@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./supercruise": "./src/supercruise.ts",
     "./navigation-operator-context": "./src/navigation-operator-context.ts",
     ".": "./src/index.ts",
     "./prefab-flight": "./src/prefab-flight.ts",
