@@ -148,9 +148,9 @@ export function airlockReadout({
   return status;
 }
 
-/** Only rooms visible in this visit can alarm. The nominal placeholder for
- * an unmeasured room must not mask an unshielded opening to space. A field
- * prevents further loss but does not restore air that has already escaped. */
+/** Warn a visible room whenever its outer hatch opens, including when a
+ * pressure field temporarily retains air. Only measured breathability drives
+ * the separate suit warning. Closing cannot clear an actual vacuum. */
 export function pressureWarnings(
   shipId: string,
   readings: Iterable<{
@@ -159,20 +159,14 @@ export function pressureWarnings(
     breathable: boolean;
   }>,
   entries: readonly { id: string; room: string | null }[],
-  {
-    doors,
-    fields,
-  }: { doors: ReadonlyMap<string, boolean>; fields: ReadonlySet<string> },
+  { doors }: { doors: ReadonlyMap<string, boolean> },
 ): string[] {
   const unsafe: string[] = [];
   for (const row of readings) {
     if (row.shipId !== shipId) continue;
     if (
       !row.breathable ||
-      entries.some(
-        (e) =>
-          e.room === row.compartmentId && doors.get(e.id) && !fields.has(e.id),
-      )
+      entries.some((e) => e.room === row.compartmentId && doors.get(e.id))
     )
       unsafe.push(row.compartmentId);
   }

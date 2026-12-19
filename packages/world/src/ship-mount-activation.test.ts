@@ -830,6 +830,21 @@ function lockFixture() {
   f.ctx.db.contacts = [source, target];
   return { ...f, source, target };
 }
+test("supercruise blocks weapons before the first power solve even without a sprint input", () => {
+  const { ctx, events } = lockFixture();
+  const online = () => ownShipWeapons(ctx).some((w) => w.powered);
+  expect(online()).toBe(true);
+  ctx.db.shipTransit = { shipId: { find: () => ({ reason: "", speed: 0 }) } };
+  expect(online()).toBe(false);
+  expect(() => activateShipMount(ctx, { ...cmd, mountId: "guns" })).toThrow(
+    /Leave cruise before firing/,
+  );
+  expect(() => setMissileLock(ctx, designation)).toThrow(
+    /Leave cruise before locking/,
+  );
+  expect(events.size).toBe(0);
+});
+
 test("seeker acquires over server time, follows target motion, and honours replay, cooldown and privacy", () => {
   const { ctx, target, advance, events } = lockFixture();
   setMissileLock(ctx, designation);

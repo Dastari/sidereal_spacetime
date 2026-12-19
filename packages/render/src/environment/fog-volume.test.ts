@@ -1,4 +1,5 @@
-import { test, expect } from "vitest";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { test, expect, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -33,6 +34,18 @@ test("fog follows authored ellipsoids, rebases accurately and skips deep space",
   expect(scene.meshes[0].position.asArray()).toEqual([-0.25, 2, 3]);
   fog.update(0, 0, 2);
   expect(scene.meshes[0].isEnabled()).toBe(false);
+  const material = scene.meshes[0].material as ShaderMaterial;
+  const vector = vi.spyOn(material, "setVector3");
+  const array = vi.spyOn(material, "setArray3");
+  fog.update(1e8, 7, 3);
+  expect(scene.meshes[0].isEnabled()).toBe(true);
+  expect(array).not.toHaveBeenCalled();
+  expect(
+    vector.mock.calls.map(([name, v]) => [name, [v.x, v.y, v.z]]),
+  ).toContainEqual(["radii", [250, 100, 150]]);
+  expect(
+    vector.mock.calls.map(([name, v]) => [name, [v.x, v.y, v.z]]),
+  ).toContainEqual(["hue", [0.29, 0.54, 0.63]]);
   fog.dispose();
   expect(scene.meshes).toHaveLength(0);
   engine.dispose();

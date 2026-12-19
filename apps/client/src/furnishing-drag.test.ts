@@ -104,7 +104,8 @@ test("Bastion drag preview distinguishes clear neighbours, overlaps, doorways an
     );
   const actor = { localX: 5, localY: -5.15 };
   expect(issue(0, 0.5, actor)).toBe("");
-  expect(issue(0.5, 1.25)).toMatch(/overlaps/);
+  expect(issue(0.5, 1.25)).toBe("");
+  expect(issue(0.25, 1.0)).toMatch(/overlaps/);
   expect(issue(0, 1.25, actor)).toBe("");
   expect(issue(2.25, -0.75)).toMatch(/door/);
   expect(issue(2.25, -3.5, actor)).toMatch(/reach/);

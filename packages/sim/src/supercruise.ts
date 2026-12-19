@@ -4,8 +4,25 @@ export const TRANSIT_SPEED = 200_000;
 export const AUTO_TRANSIT_DISTANCE = 10_000;
 const trim = Math.PI / 60;
 const dt = 0.05;
+const THRUST_SECONDS = 3;
 export const spoolSeconds = (cruise: number) =>
-  cruise >= 199.99 ? 3 : cruise >= 149.99 ? 4 : 6;
+  cruise >= 199.99 ? 6 : cruise >= 149.99 ? 6.5 : 7;
+
+// Use velocity as the phase clock, so a ship already cruising keeps its
+// head start. The field starts gently at the powered drive's local ceiling.
+function rampSpeed(speed: number, ceiling: number) {
+  if (speed >= TRANSIT_SPEED) return TRANSIT_SPEED;
+  if (ceiling <= 0) return 0;
+  if (speed < ceiling) {
+    const next = speed + (ceiling * dt) / THRUST_SECONDS;
+    return next >= ceiling - 1e-8 ? ceiling : next;
+  }
+  const span = TRANSIT_SPEED - ceiling;
+  const progress =
+    Math.sqrt((speed - ceiling) / span) +
+    dt / (spoolSeconds(ceiling) - THRUST_SECONDS);
+  return progress >= 1 - 1e-10 ? TRANSIT_SPEED : ceiling + span * progress ** 2;
+}
 export type TransitObstacle = SpacePoint & { radius: number; kind: string };
 export type TransitCourse = {
   initialHeading: number;
@@ -28,10 +45,7 @@ export function transitStep(
   obstacles: readonly TransitObstacle[],
 ) {
   const { x, y } = position;
-  const speed = Math.min(
-    TRANSIT_SPEED,
-    course.speed + (TRANSIT_SPEED * dt) / spoolSeconds(ceiling),
-  );
+  const speed = rampSpeed(course.speed, ceiling);
   let distance = ((speed + course.speed) * dt) / 2;
   let reason = "";
   const limit = (d: number, r: string) => {
