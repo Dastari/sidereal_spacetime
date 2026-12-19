@@ -2144,6 +2144,10 @@ export const setShipAmmoTest = db.reducer(
   },
   auth.gameAction(alive(rearm.setShipAmmoTest), true),
 );
+export const operatorResetTestShip = db.reducer(
+  { characterId: t.string(), shipId: t.string(), operationId: t.string() },
+  rearm.resetTestShip,
+);
 export const operatorSetShipAmmoTestAccess = db.reducer(
   {
     characterId: t.string(),

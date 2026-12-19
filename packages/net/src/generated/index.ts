@@ -113,6 +113,7 @@ import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer"
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
+import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
@@ -1308,6 +1309,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
+  __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
