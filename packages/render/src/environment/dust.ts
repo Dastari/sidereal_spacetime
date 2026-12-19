@@ -2,16 +2,14 @@
 export function dustMotion(vx: number, vy: number, reducedMotion: boolean) {
   const speed =
     Number.isFinite(vx) && Number.isFinite(vy) ? Math.hypot(vx, vy) : 0;
-  // Ordinary maneuvering reads as grains. Longer exposure begins beyond 40 m/s;
-  // the distinctly long-streak treatment is reserved for 600–3000 m/s travel.
-  const shortTrail = reducedMotion
-    ? 0
-    : Math.min(1, Math.max(0, (speed - 40) / 120));
-  const fast = reducedMotion
-    ? 0
-    : Math.min(1, Math.max(0, (speed - 600) / 2400));
+  // Ease into visible trails just above 80 m/s, then leave headroom for
+  // cruise. Both curves flatten at their endpoints to avoid jumps in length.
+  const exposure = reducedMotion ? 0 : Math.max(0, Math.min(3000, speed) - 80);
+  const onset = Math.min(1, exposure / 100);
+  const shortTrail = onset * onset * (3 - 2 * onset);
+  const fast = Math.log1p(exposure / 450) / Math.log1p(2920 / 450);
   const warpBlend = fast * fast * (3 - 2 * fast);
-  const streakRatio = 1 + Math.floor((shortTrail * 2 + warpBlend * 45) * 4) / 4;
+  const streakRatio = 1 + shortTrail * 6 + warpBlend * 41;
   return {
     speed,
     length: 0.16 * streakRatio,
@@ -30,20 +28,25 @@ export function dustLayout(
   aspect: number,
   budget = DUST_COUNT,
 ) {
-  const half = Number.isFinite(halfExtent)
-    ? Math.max(8, Math.min(4000, halfExtent))
-    : 55;
-  const ratio = Number.isFinite(aspect)
-    ? Math.max(0.25, Math.min(4, aspect))
-    : 1;
+  const half = Number.isFinite(halfExtent) ? Math.max(1, halfExtent) : 55;
+  const ratio = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
   const count = Math.max(16, Math.min(DUST_COUNT, Math.floor(budget)));
-  const columns = Math.round(Math.sqrt(count) * Math.sqrt(ratio));
-  const rows = Math.floor(count / columns);
-  const required = Math.max(
-    (half * ratio * 2 + 32) / columns,
-    (half * 2 + 32) / rows,
-  );
-  const spacing = Math.max(8, 2 ** Math.ceil(Math.log2(required)));
+  // Allow half a cell of anchor travel and a full cell for the longest
+  // flight streak at each edge. Fit the densest complete rectangle after
+  // that margin, including on screens wider than 4:1.
+  let columns = 4,
+    rows = 4,
+    required = Infinity;
+  for (let c = 4; c <= count / 4; c++) {
+    const r = Math.floor(count / c);
+    const step = Math.max((half * ratio * 2) / (c - 3), (half * 2) / (r - 3));
+    if (step < required || (step === required && c * r > columns * rows)) {
+      required = step;
+      columns = c;
+      rows = r;
+    }
+  }
+  const spacing = Math.max(1, 2 ** (Math.ceil(Math.log2(required) * 2) / 2));
   return { spacing, columns, rows, count: columns * rows };
 }
 
@@ -86,12 +89,13 @@ export function dustDepthLayers(
   return [0.64, -1.1, -4.1].map((depth, index) => {
     const height = depth * level;
     const depthDistance = (height - camera.y) / forward.y;
-    const center = {
-      x: camera.x + forward.x * depthDistance,
-      z: camera.z + forward.z * depthDistance,
-    };
-    let halfX = 0,
-      halfZ = 0;
+    const band = level * thickness[index];
+    // Bound the whole volume. At a wide FOV a ray through the lower
+    // face of the band can land well outside the mid-plane footprint.
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
     for (const sx of [-1, 1])
       for (const sy of [-1, 1]) {
         const ray = {
@@ -99,22 +103,33 @@ export function dustDepthLayers(
           y: forward.y + up.y * sy * tangent,
           z: forward.z + right.z * sx * tangent * aspect + up.z * sy * tangent,
         };
-        const travel = (height - camera.y) / Math.min(-0.05, ray.y);
-        halfX = Math.max(halfX, Math.abs(camera.x + ray.x * travel - center.x));
-        halfZ = Math.max(halfZ, Math.abs(camera.z + ray.z * travel - center.z));
+        for (const side of [-0.5, 0.5]) {
+          const travel =
+            (height + side * band - camera.y) / Math.min(-0.05, ray.y);
+          const x = camera.x + ray.x * travel,
+            z = camera.z + ray.z * travel;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z);
+          maxZ = Math.max(maxZ, z);
+        }
       }
     return {
       height,
-      center,
+      center: { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 },
       depthDistance,
-      halfX: halfX * 1.1,
-      halfZ: halfZ * 1.1,
-      thickness: level * thickness[index],
+      halfX: (maxX - minX) / 2,
+      halfZ: (maxZ - minZ) / 2,
+      thickness: band,
       // Nearby flight strata magnify grains; keep them small in top-down view.
       // The separate angled/deck background field retains its existing size.
       sizeScale: [1.35, 1, 0.75][index] * 0.42,
     };
   });
+}
+/** Even grids centre on a cell boundary, odd grids on a cell centre. */
+export function dustAnchor(origin: number, spacing: number, dimension: number) {
+  return Math.floor(origin / spacing + (dimension % 2 === 0 ? 0.5 : 0));
 }
 export function dustSpacing(halfExtent: number, aspect: number) {
   return dustLayout(halfExtent, aspect).spacing;
@@ -139,8 +154,8 @@ export function dustCell(
 ) {
   const offsetX = (index % columns) - Math.floor(columns / 2);
   const offsetY = Math.floor(index / columns) - Math.floor(rows / 2);
-  const centerX = Math.floor(originX / spacing),
-    centerY = Math.floor(originY / spacing);
+  const centerX = dustAnchor(originX, spacing, columns),
+    centerY = dustAnchor(originY, spacing, rows);
   const cellX = centerX + offsetX,
     cellY = centerY + offsetY;
   return {

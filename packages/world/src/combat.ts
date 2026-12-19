@@ -178,6 +178,7 @@ export type WeaponArgs = {
   expectedRevision: bigint;
   operationId: string;
 };
+type DeckAim = { aimDistance: number; aimHeight: number };
 export type FireWithAimArgs = WeaponArgs & { aimAngle: number };
 
 /** Shared intent checks of fire/reload: alive, standing, the item in hand is a weapon, a fresh
@@ -187,6 +188,7 @@ function weaponIntent(
   args: WeaponArgs,
   kind: string,
   aimAngle?: number,
+  deckAim?: DeckAim,
 ) {
   const actor = actorFor(ctx);
   if (actor && isDead(ctx, actor.id)) throw new SenderError("You are dead");
@@ -210,6 +212,7 @@ function weaponIntent(
       expectedRevision: args.expectedRevision.toString(),
       operationId: args.operationId,
       ...(aimAngle === undefined ? {} : { aimAngle }),
+      ...deckAim,
     }),
     id = actor.id + ":" + args.operationId,
     previous = ctx.db.combatReceipt.id.find(id);
@@ -348,6 +351,8 @@ function resolveRays(
   now: bigint,
   evaBody: EvaBodyRow | null | undefined,
   causationId: string,
+  reach: number,
+  slope: number,
 ) {
   const angles =
     weaponMode(definition) === "pellets"
@@ -360,7 +365,7 @@ function resolveRays(
     // EVA shooters fire in the world frame: the ray stops at the first other EVA body.
     const hit: ShotHit = evaBody
       ? resolveEvaShot(ctx, evaBody, a, definition.rangeMeters)
-      : resolveShotImpact(ctx, actor, a, definition.rangeMeters);
+      : resolveShotImpact(ctx, actor, a, reach, slope);
     hits.push(hit);
     const cause = { causationId, actorId: actor.id };
     // A deck hit remains inside its frame. Only an incoming EVA ray can
@@ -399,6 +404,7 @@ function executeShot(
   intent: WeaponIntent,
   angle: number,
   writeAim: boolean,
+  target?: DeckAim,
 ) {
   const {
     actor,
@@ -448,11 +454,21 @@ function executeShot(
     distanceM: number,
     targetId: string;
   let applied = NO_DAMAGE;
-  let points: [number, number, number][];
+  let points: [number, number, number, number?][];
+  // An aim point caps the beam. Earlier bodies and structure still win.
+  const horizontal = Math.max(
+    0.0001,
+    target?.aimDistance ?? definition.rangeMeters,
+  );
+  const slope = target ? (target.aimHeight - 1.3) / horizontal : 0;
+  const reach = Math.min(
+    horizontal,
+    definition.rangeMeters / Math.hypot(1, slope),
+  );
   let landing: { x: number; y: number } | undefined;
   if (mode === "thrown") {
     // Lands at the first obstacle (body or structure) along the aim, detonates after the fuse.
-    const hit = resolveShotImpact(ctx, actor, angle, definition.rangeMeters);
+    const hit = resolveShotImpact(ctx, actor, angle, reach, slope);
     const land = throwLanding(
       [actor.localX, actor.localY],
       angle,
@@ -475,6 +491,8 @@ function executeShot(
       now,
       evaBody,
       id,
+      reach,
+      slope,
     );
     applied = rays.applied;
     point = rays.main.point;
@@ -488,11 +506,21 @@ function executeShot(
       rays.main.kind === "asteroid"
         ? ""
         : rays.main.targetId;
-    points = rays.hits.map((h) => [
-      h.point[0],
-      h.point[1],
-      h.kind === "none" ? 0 : 1,
-    ]);
+    points = rays.hits.map((h) => {
+      const deckContact =
+        target &&
+        h.kind === "none" &&
+        reach === horizontal &&
+        target.aimHeight < 0.02;
+      const p: [number, number, number, number?] = [
+        h.point[0],
+        h.point[1],
+        h.kind !== "none" || deckContact ? 1 : 0,
+      ];
+      if (target)
+        p.push(round6(Math.max(0, 1.3 + slope * Math.min(h.distanceM, reach))));
+      return p;
+    });
     if (evaBody) {
       const impulseNs = evaWeaponRecoilImpulseNs(definition);
       if (impulseNs > 0) applyEvaRecoil(ctx, evaBody, angle, impulseNs);
@@ -552,6 +580,24 @@ export function fire(ctx: Context, args: WeaponArgs) {
   if (!aim || !aimIsFresh(aim.active, aim.updatedMicros, intent.now))
     throw new SenderError("Aim intent expired");
   executeShot(ctx, intent, aim.angle, false);
+}
+
+export function fireAt(ctx: Context, args: FireWithAimArgs & DeckAim) {
+  const { aimDistance, aimHeight, aimAngle } = args;
+  if (
+    ![aimDistance, aimHeight, aimAngle].every(Number.isFinite) ||
+    aimDistance < 0 ||
+    aimHeight < 0 ||
+    aimHeight > 4
+  )
+    throw new SenderError("Invalid deck aim");
+  const angle = normalizedAim(aimAngle);
+  const target = { aimDistance, aimHeight };
+  const intent = weaponIntent(ctx, args, "fireAt", angle, target);
+  if (!intent) return;
+  if (ctx.db.evaBody.characterId.find(intent.actor.id))
+    throw new SenderError("Deck aim requires a deck");
+  executeShot(ctx, intent, angle, true, target);
 }
 
 export function fireWithAim(ctx: Context, args: FireWithAimArgs) {

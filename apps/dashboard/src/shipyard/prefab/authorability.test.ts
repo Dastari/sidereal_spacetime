@@ -40,10 +40,13 @@ import {
   addLogicDoor,
   addLogicWire,
   addVolume,
+  nudgeSelection,
   removeSelection,
   renameElement,
   updateMarkings,
   updateMeta,
+  updateRoom,
+  setCargoGrid,
   setTileItems,
   updateMount,
   updateVolume,
@@ -51,6 +54,7 @@ import {
   type PrefabSelection,
 } from "./commands";
 import { labelFilter, markingFilter } from "./fields";
+import { setRoomDressing } from "./room-dressing";
 import { SKYLIGHT_SIZES, type ToolState } from "./keymap";
 import { mountExtent, mountModes } from "./snapping";
 import {
@@ -246,6 +250,22 @@ function rebuild(t: Doc): Doc {
       ),
     );
     doc = rename(res.doc, res.select, r.id, `room ${r.id}`);
+    if (r.dressingSeed !== undefined)
+      doc = act(
+        doc,
+        "room décor",
+        setRoomDressing(doc, r.id, r.dressingSeed),
+      ).doc;
+    if (r.cargoGrid) {
+      doc = act(doc, "enable cargo grid", setCargoGrid(doc, r.id, true)).doc;
+      for (const [corner, value] of r.cargoGrid.entries())
+        if (value !== r.rect[corner])
+          doc = act(
+            doc,
+            "resize cargo grid",
+            setCargoGrid(doc, r.id, { corner, value }),
+          ).doc;
+    }
   }
 
   // Edge tool: doors are clicked at their centre; other edges are dragged along their run.
@@ -453,6 +473,27 @@ describe("every grammar construct is reachable from the tools", () => {
     ).doc;
     return doc;
   };
+
+  it("keeps an inset cargo grid with a moved room, and removes it when disabled or repurposed", () => {
+    const base = deckDoc();
+    const hold = roomDrag(
+      base,
+      tools(base, { tool: "room", roomType: "cargo" }),
+      [9.5, 1.5],
+      [14.5, 4.5],
+    ).doc;
+    const id = hold.rooms.at(-1)!.id;
+    const enabled = setCargoGrid(hold, id, true);
+    const inset = setCargoGrid(enabled, id, { corner: 0, value: 9.5 });
+    expect(setCargoGrid(inset, id, { corner: 0, value: 8 })).toBe(inset);
+    expect(setCargoGrid(inset, id, { corner: 1, value: 2.1 })).toBe(inset);
+    const moved = nudgeSelection(inset, { kind: "room", id }, 1, -1).doc;
+    expect(moved.rooms.at(-1)?.cargoGrid).toEqual([10.5, 0, 16, 4]);
+    expect(setCargoGrid(inset, id, false)).toStrictEqual(hold);
+    expect(
+      updateRoom(inset, id, { type: "quarters" }).rooms.at(-1),
+    ).not.toHaveProperty("cargoGrid");
+  });
 
   it("paints all shape tiles in every turn and mirror", () => {
     let doc = blankShipPrefab("test.m.tiles", "Tiles", "M");

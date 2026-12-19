@@ -1,8 +1,54 @@
 import { describe, it, expect } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { gunzipSync } from "node:zlib";
+import { findCoplanarOverlaps } from "./coplanar";
+import { fleetAsset } from "./fleet-test-assets";
+import { fleetUrl } from "./fleet-components";
+import { loadVerifiedGlbGeometry } from "./glb-library";
+import { manifest } from "./orbital-kit";
 import { transformPoint } from "./frames";
-import { machineFit, headroom, wallAllowance } from "./orbital-fit";
+import { fitBedEnds, machineFit, headroom, wallAllowance } from "./orbital-fit";
 import catalogue from "../../../../assets/runtime/ship-components/r004/manifest.json";
 import content from "@sidereal/content/ship-components.v1.json";
+
+it.each([
+  "module.crew-bunk.sm",
+  "prop.props_quarters.bunk_bed",
+  "prop.props_quarters.bed_single",
+])("separates the actual end boards and corner posts on %s", async (id) => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    const { sha256 } = manifest.pieces.find((p) => p.id === id)!;
+    const bytes = gunzipSync(
+      new Uint8Array(await fleetAsset(fleetUrl(sha256)).arrayBuffer()),
+    );
+    const { primitives } = await loadVerifiedGlbGeometry(
+      scene,
+      id,
+      bytes,
+      sha256,
+    );
+    const panels = primitives
+      .filter((p) => p.material === "primary" || p.material === "trim")
+      .map((p) => ({
+        ...p,
+        source: p.material,
+        positions: Array.from(p.positions),
+      }));
+    const conflicts = () =>
+      findCoplanarOverlaps(panels, { exposedOnly: false });
+    expect(conflicts().length).toBeGreaterThan(0);
+    const board = panels.find((p) => p.material === "primary")!;
+    board.positions = fitBedEnds(id, board.positions);
+    expect(conflicts()).toEqual([]);
+  } finally {
+    engine.dispose();
+  }
+});
+
 describe("Orbital machinery sockets", () => {
   it("retains the floor datum, both wall setbacks and the ceiling for every published interior machine", () => {
     expect(headroom).toBe(2.3125);

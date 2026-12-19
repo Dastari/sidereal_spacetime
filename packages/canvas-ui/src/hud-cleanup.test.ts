@@ -1,4 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
+import * as readouts from "./flight-readouts";
+import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
 
@@ -29,7 +31,10 @@ import {
   type GameUIState,
 } from "./index";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 const overlaps = (a: Rect, b: Rect) =>
   !(
     a.x + a.w <= b.x ||
@@ -310,7 +315,7 @@ test("The vessel menu reflows to two columns on a short landscape phone", () => 
   expect(air.rect.y + air.rect.h).toBeLessThanOrEqual(ui.height);
   expect(air.rect.w).toBe(last.rect.w);
 });
-test("the combat readout cannot cover the movement hints", () => {
+test("the combat readout stays visible without control hints", () => {
   const { ui, draw } = hud({
     combat: {
       enabled: true,
@@ -323,14 +328,14 @@ test("the combat readout cannot cover the movement hints", () => {
   });
   ui.width = 1280;
   ui.height = 784;
-  const text = vi.spyOn(ui, "paragraph");
+  const text = vi.spyOn(ui, "text");
+  const paragraphs = vi.spyOn(ui, "paragraph");
   draw();
-  const hint = text.mock.calls.find(([s]) => s.startsWith("Mouse aim"));
-  expect(hint?.[0]).toContain("V leave combat");
-  expect(hint?.[0]).not.toContain("G pose");
-  const rect = hint![1];
-  expect(rect.x + rect.w).toBeLessThan((ui.width - 300) / 2);
-  expect(rect.y + rect.h).toBeLessThan(actionBarRect(ui.width, ui.height).y);
+  const labels = [...text.mock.calls, ...paragraphs.mock.calls]
+    .map(([s]) => s)
+    .join(" ");
+  expect(labels).toContain("Tool");
+  expect(labels).not.toMatch(/Mouse aim|V leave combat|WASD walk/);
 });
 
 test.each([
@@ -385,7 +390,7 @@ const vitals = {
 test("deck labels identify vessel motion and preserve zero readings", () => {
   const { ui, draw } = hud({ speed: 0, heading: 359.9, vitals });
   const text = vi.spyOn(ui, "text");
-  const bars = vi.spyOn(ui, "bar");
+  const bars = vi.spyOn(readouts, "drawSegments");
   draw();
   const labels = text.mock.calls.map(([s]) => s);
   expect(labels).toEqual(
@@ -398,8 +403,8 @@ test("deck labels identify vessel motion and preserve zero readings", () => {
       "75 / 120",
     ]),
   );
-  expect(bars.mock.calls[0][1]).toBe(75 / 120);
-  expect(bars.mock.calls[0][0].h).toBeGreaterThanOrEqual(12);
+  expect(bars.mock.calls[0][2]).toBe(75 / 120);
+  expect(bars.mock.calls[0][1].h).toBeGreaterThanOrEqual(12);
 });
 
 test("EVA shows suit velocity and four aligned reserve readings in a compact viewport", () => {
@@ -424,7 +429,7 @@ test("EVA shows suit velocity and four aligned reserve readings in a compact vie
   ui.width = 320;
   ui.height = 568;
   const text = vi.spyOn(ui, "text");
-  const bars = vi.spyOn(ui, "bar");
+  const bars = vi.spyOn(readouts, "drawSegments");
   draw();
   const labels = text.mock.calls.map(([s]) => s);
   expect(labels).toEqual(
@@ -440,11 +445,11 @@ test("EVA shows suit velocity and four aligned reserve readings in a compact vie
   expect(labels).not.toContain("Heading");
   const status = playerStatusRect(ui.width, ui.height);
   expect(bars).toHaveBeenCalledTimes(4);
-  for (const [i, [r]] of bars.mock.calls.entries()) {
+  for (const [i, [, r]] of bars.mock.calls.entries()) {
     expect(r.h).toBeGreaterThanOrEqual(12);
-    expect(r.x).toBe(bars.mock.calls[0][0].x);
+    expect(r.x).toBe(bars.mock.calls[0][1].x);
     expect(r.y + r.h).toBeLessThan(status.y + status.h);
-    if (i) expect(overlaps(r, bars.mock.calls[i - 1][0])).toBe(false);
+    if (i) expect(overlaps(r, bars.mock.calls[i - 1][1])).toBe(false);
   }
 });
 
@@ -473,7 +478,7 @@ test("flight HUD and destination view keep undisclosed readings empty", () => {
       "Ship position unavailable",
     ]),
   );
-  expect(labels.filter((s) => s === "—")).toHaveLength(6);
+  expect(labels.filter((s) => s === "—")).toHaveLength(5);
   expect(labels).not.toContain("Aligned · W thrust");
   expect(labels).not.toContain("Health");
 });
@@ -517,8 +522,8 @@ test.each([
     for (const hit of ui.hits.filter((h) => h.id.startsWith("destination"))) {
       for (const other of [
         station,
-        actionBarRect(width, height),
-        playerStatusRect(width, height),
+        shipActionRects(width, height).weapons,
+        playerStatusRect(width, height, true),
       ])
         expect(overlaps(hit.rect, other)).toBe(false);
     }
@@ -561,26 +566,28 @@ test.each([
   [1280, 720],
   [1920, 1080],
 ])(
-  "helm rearming stays clear of the flight controls at %i × %i",
+  "helm actions stay clear of the status and the world has no reload strip or flight hints at %i × %i",
   (width, height) => {
     const { ui, draw } = hud({ interior: false, seated: true, shipHud: helm });
     ui.width = width;
     ui.height = height;
     const labels = vi.spyOn(ui, "text");
-    draw();
+    const ids = draw();
     const text = labels.mock.calls.map(([label]) => label).join(" ");
-    expect(text).toContain("2 salvos · 3 spare missiles");
-    expect(text).toContain("Wallet 800 cr");
-    expect(text).toContain("400 cr");
-    expect(text).not.toContain("70 shots");
-    const controls = ui.hits.filter((h) =>
-      /^ship-(reload|refill|ammo-test):/.test(h.id),
+    expect(text).not.toMatch(
+      /salvos|spare missiles|Wallet|400 cr|70 shots|W.S thrust|LMB|Space fire/,
     );
-    expect(controls).toHaveLength(3);
-    for (const hit of controls) {
-      expect(hit.rect.x + hit.rect.w).toBeLessThanOrEqual(width);
-      expect(hit.rect.y).toBeGreaterThanOrEqual(0);
-      expect(overlaps(hit.rect, playerStatusRect(width, height))).toBe(false);
+    expect(ids.some((id) => /^ship-(reload|refill|ammo-test):/.test(id))).toBe(
+      false,
+    );
+    const { navigation, weapons } = shipActionRects(width, height);
+    expect(ui.panels).toContainEqual(navigation);
+    expect(ui.panels).toContainEqual(weapons);
+    expect(labels.mock.calls.filter(([s]) => s === "Wren")).toHaveLength(1);
+    for (const hit of ui.hits.filter((h) => h.id.startsWith("ship-"))) {
+      expect(overlaps(hit.rect, playerStatusRect(width, height, true))).toBe(
+        false,
+      );
       expect(
         ui.hits.some(
           (other) => other !== hit && overlaps(hit.rect, other.rect),
@@ -589,7 +596,28 @@ test.each([
     }
   },
 );
-
+test("Y opens the same systems service as the helm control and respects menu and availability", () => {
+  const { ui, draw, actions, game, state } = hud({
+    interior: false,
+    seated: true,
+    shipHud: helm,
+  });
+  draw();
+  expect(ui.shortcut("KeyY")).toBe(true);
+  ui.hits.find((h) => h.id === "ship-systems")!.action!();
+  expect(actions.openService.mock.calls).toEqual([
+    ["ship-systems"],
+    ["ship-systems"],
+  ]);
+  ui.escape();
+  draw();
+  expect(ui.shortcut("KeyY")).toBe(false);
+  ui.escape();
+  game.update({ ...state, vesselServices: [] }, actions);
+  draw();
+  expect(ui.shortcut("KeyY")).toBe(false);
+  expect(ui.hits.find((h) => h.id === "ship-systems")!.disabled).toBe(true);
+});
 test("bank service controls follow available stores, wallet, proximity and tester access", () => {
   const {
     ui,
@@ -602,6 +630,9 @@ test("bank service controls follow available stores, wallet, proximity and teste
     interior: false,
     shipHud: helm,
   });
+  ui.escape();
+  draw();
+  ui.hits.find((h) => h.id === "tab-Vessel")!.action!();
   const state = (patch: Partial<typeof magazines>) => {
     const next: GameUIState = {
       ...initial,

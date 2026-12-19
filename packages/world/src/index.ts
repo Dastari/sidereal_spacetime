@@ -168,6 +168,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import { sampleSchedule } from "./simulation-stats";
 import { stepSharedWorld } from "./shared-world-physics";
 import * as stairs from "./construction-stairs-authority";
 import {
@@ -520,6 +521,35 @@ const editReceipt = table(
     createdMicros: t.u64(),
   },
 );
+const simulationWindow = table(
+  { name: "simulation_window" },
+  {
+    id: t.u8().primaryKey(),
+    last: t.u64(),
+    elapsed: t.f64(),
+    count: t.u32(),
+    peak: t.f64(),
+    missed: t.f64(),
+    overloads: t.u32(),
+    steps: t.u32(),
+    impacts: t.u32(),
+  },
+);
+const simulationSample = table(
+  { name: "simulation_sample" },
+  {
+    id: t.u8().primaryKey(),
+    tick: t.u64(),
+    tickHz: t.f64(),
+    physicsHz: t.f64(),
+    meanMs: t.f64(),
+    peakMs: t.f64(),
+    missedTicks: t.f64(),
+    overloadedSteps: t.u32(),
+    bodies: t.u32(),
+    impacts: t.u32(),
+  },
+);
 const movementTimer = table(
   { name: "movement_timer" },
   { scheduledId: t.u64().primaryKey().autoInc(), scheduledAt: t.scheduleAt() },
@@ -716,6 +746,8 @@ const db = schema({
   station,
   input,
   editReceipt,
+  simulationWindow,
+  simulationSample,
   movementTimer,
   spaceBody,
   actuatorOutput,
@@ -1162,7 +1194,7 @@ export const stepWorld = db.reducer(
     stationConveyor.stepStationConveyorLanesTick(ctx);
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
-    stepSharedWorld(ctx, undefined, {
+    const physics = stepSharedWorld(ctx, undefined, {
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       compileDirty: () => {
         let count = 0;
@@ -1216,6 +1248,19 @@ export const stepWorld = db.reducer(
         );
       },
     });
+    const previous = ctx.db.simulationWindow.id.find(0);
+    const { window, sample } = sampleSchedule(
+      previous,
+      ctx.timestamp.microsSinceUnixEpoch,
+      physics,
+    );
+    if (previous) ctx.db.simulationWindow.id.update(window);
+    else ctx.db.simulationWindow.insert(window);
+    if (sample) {
+      if (ctx.db.simulationSample.id.find(0))
+        ctx.db.simulationSample.id.update(sample);
+      else ctx.db.simulationSample.insert(sample);
+    }
     // Ship logic timers (airlock stages, door close retries), then docked ship coupling, then
     // modular transit gates (#248), then EVA: ride-along, jetpack flight, hull contact, tethers
     // and doorway hand-offs (eva.ts).
@@ -1558,6 +1603,18 @@ export const fireWeaponWithAim = db.reducer(
   },
   auth.gameAction(combat.fireWithAim, true),
 );
+/** Cursor intent only. The server reconstructs the ray from the actor. */
+export const fireWeaponAt = db.reducer(
+  {
+    itemId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+    aimAngle: t.f64(),
+    aimDistance: t.f64(),
+    aimHeight: t.f64(),
+  },
+  auth.gameAction(combat.fireAt, true),
+);
 /** Additive (items batch A, 2026-09-29): manual reload of the equipped weapon. */
 export const reloadWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
@@ -1840,6 +1897,16 @@ export const ownShipShields = db.view(
   { name: "own_ship_shields", public: true },
   t.array(ownShipShieldsProjection),
   auth.gameView(shields.ownShipShields),
+);
+export const ownSimulationStats = db.view(
+  { name: "own_simulation_stats", public: true },
+  t.array(simulationSample.rowType),
+  auth.gameView((ctx) => Array.from(ctx.db.simulationSample.iter())),
+);
+export const ownShipTanks = db.view(
+  { name: "own_ship_tanks", public: true },
+  t.array(shipPower.tankProjection),
+  auth.gameView(shipPower.ownShipTanks),
 );
 export const ownShipPropellant = db.view(
   { name: "own_ship_propellant", public: true },

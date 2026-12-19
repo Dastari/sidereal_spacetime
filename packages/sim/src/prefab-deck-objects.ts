@@ -256,6 +256,17 @@ export function prefabShipObjects(
         o.object !== "Cockpit_pilot_chair",
       station: o.object === "Cockpit_command_station" ? "pilot" : null,
     }));
+  if (Object.keys(furnishings).length)
+    return prefabShipObjects(doc, catalog).map((o) => {
+      const p = furnishings[o.sourceId];
+      if (!p || o.designId !== "cargo.standard.medium") return o;
+      const offset = (v: readonly number[]): [number, number, number] => [
+        v[0] + p.dx,
+        v[1] + p.dy,
+        v[2] + (p.lift ?? 0),
+      ];
+      return { ...o, min: offset(o.min), max: offset(o.max), blocks: !p.lift };
+    });
   const hit = cache.get(doc);
   if (hit) return hit;
   const interior = deriveInterior(doc, 0, catalog);
@@ -325,7 +336,14 @@ export function prefabShipObjects(
       room: s.room,
       view: "deck",
       min: [r[0], r[1], floor],
-      max: [r[2], r[3], floor + s.heightTexels * TEXEL],
+      max: [
+        r[2],
+        r[3],
+        floor +
+          (s.designId === "cargo.standard.medium"
+            ? 0.522
+            : s.heightTexels * TEXEL),
+      ],
       blocks: !s.control,
       station: s.control ? "pilot" : null,
     });
@@ -383,6 +401,7 @@ export function prefabDeckBlockers(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   deck = 0,
+  furnishings: FurnishingOverrides = {},
 ): PrefabDeckBlocker[] {
   if (deck > 0) {
     const interior = deriveInterior(doc, deck, catalog);
@@ -445,7 +464,7 @@ export function prefabDeckBlockers(
   const geoms = doc.volumes.map(volumeGeometry);
   const mountsById = new Map(doc.mounts.map((m) => [m.id, m]));
   const out: PrefabDeckBlocker[] = [];
-  for (const o of prefabShipObjects(doc, catalog)) {
+  for (const o of prefabShipObjects(doc, catalog, furnishings)) {
     if (!o.blocks) continue;
     const mount =
       o.kind === "component" && o.attach === "interior"
@@ -656,11 +675,13 @@ export function prefabDeckObstacles(
       });
     return obstacles;
   }
-  const obstacles = prefabDeckBlockers(doc, catalog).map((b) => ({
-    id: `prefab-${b.objectId}`,
-    definitionId: b.definitionId.slice(0, 128),
-    vertices: planRectToShip(doc, b.rect),
-  }));
+  const obstacles = prefabDeckBlockers(doc, catalog, 0, furnishings).map(
+    (b) => ({
+      id: `prefab-${b.objectId}`,
+      definitionId: b.definitionId.slice(0, 128),
+      vertices: planRectToShip(doc, b.rect),
+    }),
+  );
   const [ox, oy] = prefabOrigin(doc);
   for (const access of fleetAccessPhysicalGeometry(doc))
     for (const solid of [...access.frame, ...access.pockets]) {

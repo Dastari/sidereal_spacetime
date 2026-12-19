@@ -262,10 +262,20 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
   prefabId: "fed.l.bastion",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "8c1f556643c6e5eac9422acf5e40a4a85d07a937b75d501d5cf82cecc7df38c1",
+    "b3e6c9babed3522d3bc8837e01f63104fc6210de37ef4a64750401c4f445aee9",
+  flightDefinitionSha256:
+    "349b1d4d24f9188f0f29c60cf37306cb4a2406aca77ad2e077ee8d071e10c057",
+  description: "Bastion (Federation shielded frigate, size L)",
+};
+
+/** Original starboard pod and unconnected airlock. Upgrade explicitly in place. */
+export const FED_BASTION_R4_PIN: PinnedPrefabShip = {
+  ...FED_BASTION_PIN,
   flightDefinitionSha256:
     "3b814dd21915a0b73f875720aed42a2af59415213e1f1e47e3f3fd629338e57f",
-  description: "Bastion (Federation shielded frigate, size L)",
+  blueprintSha256:
+    "8c1f556643c6e5eac9422acf5e40a4a85d07a937b75d501d5cf82cecc7df38c1",
+  description: "Bastion (Federation shielded frigate, size L, prefab r4)",
 };
 
 /** Dedicated range installation only. Never register as a player ship spawner. */
@@ -292,6 +302,7 @@ export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
  * registered pin of the same prefab (containers, items and the ship id are kept).
  */
 export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
+  FED_BASTION_R4_PIN,
   FED_WAYFARER_R1_PIN,
   FED_WAYFARER_R2_PIN,
   FED_WREN_R2_PIN,

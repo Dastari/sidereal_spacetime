@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dustMotion,
+  dustAnchor,
   dustCell,
   dustLayout,
   dustDepthLayers,
@@ -9,10 +10,20 @@ import {
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 describe("velocity-driven voxel dust", () => {
-  it("keeps ordinary ship speed as grains and reserves long streaks for high speed", () => {
+  it("starts streaks smoothly above 80 m/s and preserves headroom through cruise", () => {
     expect(dustMotion(27.7, 0, false).streakRatio).toBe(1);
+    expect(dustMotion(48, 64, false).streakRatio).toBe(1);
+    expect(dustMotion(80.01, 0, false).streakRatio).toBeCloseTo(1, 5);
+    expect(dustMotion(81, 0, false).warpBlend).toBeGreaterThan(0);
     expect(dustMotion(100, 0, false).streakRatio).toBeLessThanOrEqual(2);
-    expect(dustMotion(600, 0, false).warpBlend).toBe(0);
+    expect(dustMotion(120, 0, false).streakRatio).toBeGreaterThan(3);
+    let prev = 1;
+    for (let speed = 81; speed <= 3000; speed++) {
+      const next = dustMotion(speed, 0, false).streakRatio;
+      if (next <= prev || next - prev > 0.15)
+        throw Error("Discontinuous streak at " + speed);
+      prev = next;
+    }
     expect(dustMotion(1500, 0, false).streakRatio).toBeGreaterThan(10);
     expect(dustMotion(3000, 0, false).streakRatio).toBe(48);
     expect(dustMotion(1e12, 0, false).streakRatio).toBe(48);
@@ -28,7 +39,81 @@ describe("velocity-driven voxel dust", () => {
     expect(dustMotion(10, 0, false).heading).toBe(Math.PI / 2);
   });
 });
+// Nearest grid edge in cells, immediately before and after each anchor
+// transition for odd and even dimensions.
+function edgeMargin(delta: number, spacing: number, dimension: number) {
+  let margin = Infinity;
+  for (const fraction of [-0.501, -0.001, 0.001, 0.499, 0.999]) {
+    const origin = fraction * spacing;
+    const first =
+      dustAnchor(origin, spacing, dimension) - Math.floor(dimension / 2);
+    const cell = (origin + delta) / spacing - first;
+    margin = Math.min(margin, cell, dimension - cell);
+  }
+  return margin;
+}
 describe("perspective dust parallax", () => {
+  it.each([0.4, 16 / 9, 32 / 9, 48 / 9])(
+    "covers all corners of a %f:1 viewport with a streak margin through cell rebases",
+    (aspect) => {
+      const target = new Vector3(2, 0, -7);
+      const width = aspect * 900;
+      const corners = [
+        [0, 0],
+        [0, 900],
+        [width, 0],
+        [width, 900],
+      ];
+      for (const half of [18, 55, 650]) {
+        const radius = half / Math.tan(0.25);
+        const projection = Matrix.PerspectiveFovRH(0.5, aspect, 1, radius * 16);
+        for (const [alpha, beta] of [
+          [0, 0.015],
+          [Math.PI / 2, 0.015],
+          [0.65, 0.6],
+        ]) {
+          const lateral = radius * Math.sin(beta);
+          const camera = target.add(
+            new Vector3(
+              lateral * Math.cos(alpha),
+              radius * Math.cos(beta),
+              lateral * Math.sin(alpha),
+            ),
+          );
+          const view = Matrix.LookAtRH(camera, target, Vector3.Up());
+          const rays = corners.map(([x, y]) =>
+            Vector3.Unproject(
+              new Vector3(x, y, 0.5),
+              width,
+              900,
+              Matrix.Identity(),
+              view,
+              projection,
+            ).subtract(camera),
+          );
+          for (const layer of dustDepthLayers(camera, target, 0.5, aspect)) {
+            const { spacing, columns, rows } = dustLayout(
+              layer.halfZ,
+              layer.halfX / layer.halfZ,
+              DUST_COUNT / 3,
+            );
+            for (const side of [-0.5, 0.5]) {
+              const dy = layer.height + side * layer.thickness - camera.y;
+              for (const ray of rays) {
+                const p = camera.add(ray.scale(dy / ray.y));
+                expect(
+                  edgeMargin(p.x - layer.center.x, spacing, columns),
+                ).toBeGreaterThan(0.98);
+                expect(
+                  edgeMargin(layer.center.z - p.z, spacing, rows),
+                ).toBeGreaterThan(0.98);
+              }
+            }
+          }
+        }
+      }
+    },
+  );
   it("projects nearby grains faster than planets and distant dust at both zoom extremes", () => {
     const viewport = new Viewport(0, 0, 1440, 900);
     for (const halfExtent of [18, 55, 650]) {

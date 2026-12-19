@@ -124,6 +124,7 @@ export function createPrefabBeamClip(
         Math.atan2(d.x, -d.z),
         range * horizontal,
         Math.max(0.05, o.y - FLOOR_TOP),
+        d.y / horizontal,
       );
       if (hit.kind !== "none") best = hit.distanceM / horizontal;
     }

@@ -50,6 +50,7 @@ export function combatTargetDirection(
   const horizontal = Math.hypot(delta.x, delta.z);
   if (delta.lengthSquared() < 1e-10) return;
   return {
+    horizontal,
     angle: Math.atan2(delta.x, -delta.z),
     pitch: Math.atan2(delta.y, horizontal),
     distance: Vector3.Distance(origin, target),
@@ -74,6 +75,7 @@ export function createCombatAim(
   canvas: HTMLCanvasElement,
   ship: TransformNode,
   occluders: AbstractMesh[],
+  visibleSurface?: (mesh: AbstractMesh) => boolean,
 ) {
   let pointer: { x: number; y: number } | undefined;
   const blockers = new Set(occluders);
@@ -143,16 +145,17 @@ export function createCombatAim(
       Matrix.Identity(),
       scene.activeCamera,
     );
-    const hit = blockers.size
-      ? scene.pickWithRay(
-          ray,
-          (mesh) =>
-            blockers.has(mesh) &&
-            mesh.isEnabled() &&
-            mesh.isVisible &&
-            mesh.visibility >= 0.995,
-        )
-      : undefined;
+    const hit =
+      blockers.size || visibleSurface
+        ? scene.pickWithRay(
+            ray,
+            (mesh) =>
+              mesh.isEnabled() &&
+              (blockers.has(mesh) || !!visibleSurface?.(mesh)) &&
+              mesh.isVisible &&
+              mesh.visibility >= 0.995,
+          )
+        : undefined;
     const shipWorld = ship.computeWorldMatrix(true);
     const deckHeight = options.deckHeight ?? 0;
     const surface = !!(hit?.hit && hit.pickedPoint);
@@ -170,7 +173,10 @@ export function createCombatAim(
     if (!direction) return;
     // Do not clamp the target towards the actor: that moves it off the cursor.
     // Weapon range limits the actual physical beam independently below.
-    return { ...direction, target, surface };
+    const height =
+      Vector3.TransformCoordinates(target, Matrix.Invert(shipWorld)).y -
+      deckHeight;
+    return { ...direction, target, surface, height };
   }
 
   return {
@@ -189,17 +195,31 @@ export function createCombatAim(
       _localY: number,
       _dt: number,
       range = 60,
+      target?: Vector3,
     ) {
+      // The rig can lag or reach a joint limit. Keep the socket origin, never
+      // let its orientation steer a shot past the cursor.
+      const direction =
+        target && muzzle ? target.subtract(muzzle.position) : undefined;
+      const reach = direction ? Math.min(range, direction.length()) : range;
       const ray =
         active && muzzle
-          ? tracePhysicalBeam(scene, muzzle, range, blockers)
+          ? tracePhysicalBeam(
+              scene,
+              {
+                position: muzzle.position,
+                direction: direction ?? muzzle.direction,
+              },
+              reach,
+              blockers,
+            )
           : undefined;
       if (!ray) {
         beam.setEnabled(false);
         dot.setEnabled(false);
         return;
       }
-      const limit = clip?.(ray.origin, ray.direction, range);
+      const limit = clip?.(ray.origin, ray.direction, reach);
       const length = Math.min(
         range,
         limit ?? range,

@@ -3,7 +3,9 @@ import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import type { Rect } from "./layout";
 
+import { drawSegments } from "./flight-readouts";
 export interface ObjectPlacementState {
+  crate?: boolean;
   pending: boolean;
   snap: boolean;
   wall: boolean;
@@ -19,13 +21,14 @@ export function placementActionRows(state: ObjectPlacementState) {
       { id: "placement-left", label: "Rotate left", enabled: editable },
       { id: "placement-right", label: "Rotate right", enabled: editable },
     ]);
-  rows.push([
-    {
-      id: "placement-snap",
-      label: `Snapping: ${state.snap ? "on" : "off"}`,
-      enabled: editable,
-    },
-  ]);
+  if (!state.crate)
+    rows.push([
+      {
+        id: "placement-snap",
+        label: `Snapping: ${state.snap ? "on" : "off"}`,
+        enabled: editable,
+      },
+    ]);
   rows.push([
     {
       id: "placement-place",
@@ -52,7 +55,8 @@ export interface ObjectDetailsState {
   /** Measured bounds (metres) drawn as a schematic when there is no rendered image. */
   schematic?: { widthM: number; depthM: number; heightM: number };
   category: string;
-  stats: readonly { label: string; value: string }[];
+  stats: readonly { label: string; value: string; meter?: number }[];
+  relativePosition?: { x: number; y: number };
   distance?: number;
   reachable?: boolean;
   status?: string;
@@ -330,6 +334,17 @@ export function createObjectDetailsUI(
       );
       state.stats.forEach((row, i) => {
         const top = y + layout.imageHeight + 43 + i * 29;
+        if (row.meter !== undefined)
+          drawSegments(
+            ui,
+            { x: v.x, y: top + 18, w: v.w, h: 6 },
+            row.meter,
+            row.meter < 0.2
+              ? "#ff6580"
+              : row.meter < 0.45
+                ? palette.gold
+                : palette.blue,
+          );
         ui.text(row.label, v.x, top, 13, palette.muted, v.w * 0.48);
         ui.text(row.value, v.x + v.w * 0.5, top, 14, palette.text, v.w * 0.5);
       });

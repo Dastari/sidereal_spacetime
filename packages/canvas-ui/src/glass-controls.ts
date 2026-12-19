@@ -1,3 +1,5 @@
+import { drawTargetBrackets } from "./targeting";
+import { canvasFont } from "./typography";
 import { uiTheme } from "@sidereal/ui/theme";
 import {
   controlAction,
@@ -107,11 +109,22 @@ export function drawReadout(
   const size = r.h >= 26 ? 15 : r.h >= 21 ? 14 : 12;
   const c = ui.ctx;
   c.save();
-  c.font = `500 ${size}px ${uiTheme.fonts.body}`;
+  c.font = canvasFont(size);
   const left = Math.min(r.w * 0.44, c.measureText(label).width + 1);
   ui.text(label, r.x, r.y + (r.h - size) / 2, size, colors.textSecondary, left);
   c.textAlign = "right";
-  ui.text(value, r.x + r.w, r.y + (r.h - size) / 2, size, tone, r.w - left - 8);
+  const numeric = /^[-+<>~]?[0-9]/.test(value);
+  const valueSize = numeric ? Math.max(11, size - 2) : size;
+  ui.text(
+    value,
+    r.x + r.w,
+    r.y + (r.h - valueSize) / 2,
+    valueSize,
+    tone,
+    r.w - left - 8,
+    false,
+    numeric ? "number" : "label",
+  );
   c.restore();
 }
 
@@ -167,7 +180,7 @@ export function drawMasthead(
   c.letterSpacing = Math.max(1, size * 0.065) + "px";
   // Fit the entire wordmark even during the initial fallback-font frame.
   // Unlike a content label, the brand must never be ellipsized.
-  c.font = `600 ${size}px ${uiTheme.fonts.title}`;
+  c.font = canvasFont(size, "title");
   c.textBaseline = "top";
   c.fillStyle = colors.text;
   c.fillText("SIDEREAL", x + size * 1.2, y - size * 0.035, width - size * 1.2);
@@ -406,7 +419,7 @@ export function drawNotice(
   tone: "danger" | "warning" | "success" | "primary",
   dismiss: () => void,
 ) {
-  ui.panel(r, true);
+  ui.panel(r, true, colors[tone]);
   const c = ui.ctx;
   c.save();
   c.fillStyle = colors[tone];
@@ -488,16 +501,11 @@ export function drawImpact(
   c.save();
   c.fillStyle = colors.input;
   c.fillRect(r.x, r.y, r.w, r.h);
+  drawTargetBrackets(ui, r, tone);
   c.strokeStyle = tone;
   c.lineWidth = 2;
-  c.beginPath();
-  for (const x of [r.x + 1, r.x + r.w - 1])
-    for (const y of [r.y + 1, r.y + r.h - 1]) {
-      c.moveTo(x + (x < r.x + r.w / 2 ? 7 : -7), y);
-      c.lineTo(x, y);
-      c.lineTo(x, y + (y < r.y + r.h / 2 ? 7 : -7));
-    }
-  c.stroke();
+  c.shadowBlur = 4;
+  c.shadowColor = tone;
   if (result === "absorbed") {
     drawHudIcon(
       ui,
@@ -519,6 +527,7 @@ export function drawImpact(
       }
     c.stroke();
   }
+  c.shadowBlur = 0;
   ui.text(text, r.x + 38, r.y + (r.h - 15) / 2, 15, tone, r.w - 50);
   c.restore();
 }

@@ -1,6 +1,8 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import {
+  CRUISE_SPEED_FACTOR,
   compileMass,
   deriveEnvelope,
   type Actuator,
@@ -103,6 +105,43 @@ export type CompiledFlightActuator = Actuator & {
   exhaustX: number;
   exhaustY: number;
 };
+
+export const STANDARD_CRUISE_SPEED =
+  SHIP_FLIGHT_SPEED.forward * CRUISE_SPEED_FACTOR;
+export const SUPERCRUISE_SPEED = 200;
+/** Highest available forward main drive sets the straight cruise ceiling.
+ * The compiled catalogue ID ends in the drive size. Nozzle and reverser IDs
+ * carry a # suffix and never count. Reduced supply derates the extra speed. */
+export function compiledCruiseSpeed(
+  actuators: readonly CompiledFlightActuator[],
+) {
+  let speed = 0;
+  for (const a of actuators) {
+    if (!(
+      a.maxThrustN > 0 &&
+      a.availability > 0 &&
+      a.availability <= 1 &&
+      Math.cos(a.rotation) > 0.999999
+    ))
+      continue;
+    speed = Math.max(speed, STANDARD_CRUISE_SPEED);
+    if (
+      !a.definitionId.startsWith("prefab-component:") ||
+      a.definitionId.includes("#")
+    )
+      continue;
+    const limit = a.definitionId.endsWith(".xl")
+      ? SUPERCRUISE_SPEED
+      : a.definitionId.endsWith(".lg")
+        ? 150
+        : STANDARD_CRUISE_SPEED;
+    speed = Math.max(
+      speed,
+      STANDARD_CRUISE_SPEED + (limit - STANDARD_CRUISE_SPEED) * a.availability,
+    );
+  }
+  return speed;
+}
 export interface CompiledFlightComputer {
   id: string;
   placedObjectId: string;
@@ -507,7 +546,10 @@ export function compileFlightDefinition(
       mass,
       actuators: sortedActuators,
       computers: byId(computers),
-      envelope: deriveEnvelope(sortedActuators, mass),
+      envelope: {
+        ...deriveEnvelope(sortedActuators, mass),
+        cruiseSpeed: compiledCruiseSpeed(sortedActuators),
+      },
       hull: {
         id: h.id,
         revision: h.revision,

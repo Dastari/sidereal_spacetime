@@ -351,11 +351,53 @@ export function updateRoom(
   id: string,
   patch: Partial<Omit<PrefabRoom, "id">>,
 ): Doc {
-  if (!doc.rooms.some((r) => r.id === id)) return doc;
+  const room = doc.rooms.find((r) => r.id === id);
+  if (!room) return doc;
+  const updated = { ...room, ...patch };
+  if (updated.type !== "cargo" || !updated.cargoGrid) delete updated.cargoGrid;
   return {
     ...doc,
-    rooms: doc.rooms.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    rooms: doc.rooms.map((r) => (r === room ? updated : r)),
   };
+}
+
+/** Grid corners use the same plan coordinates as the room inspector, in half metres. */
+export function setCargoGrid(
+  doc: Doc,
+  id: string,
+  edit: boolean | { corner: number; value: number },
+): Doc {
+  const room = doc.rooms.find((r) => r.id === id);
+  if (doc.authoredGameplay || room?.type !== "cargo") return doc;
+  if (typeof edit === "boolean") {
+    if (edit === !!room.cargoGrid) return doc;
+    return updateRoom(doc, id, {
+      cargoGrid: edit ? [...room.rect] : undefined,
+    });
+  }
+  if (!room.cargoGrid) return doc;
+  const { corner, value } = edit;
+  const grid: PrefabRoom["rect"] = [...room.cargoGrid];
+  if (
+    !Number.isInteger(corner) ||
+    corner < 0 ||
+    corner > 3 ||
+    !Number.isInteger(value * 2) ||
+    value === grid[corner]
+  )
+    return doc;
+  grid[corner] = value;
+  const [x0, y0, x1, y1] = room.rect;
+  if (
+    grid[0] < x0 ||
+    grid[1] < y0 ||
+    grid[2] > x1 ||
+    grid[3] > y1 ||
+    grid[0] >= grid[2] ||
+    grid[1] >= grid[3]
+  )
+    return doc;
+  return updateRoom(doc, id, { cargoGrid: grid });
 }
 
 // ------------------------------------------------------------------ edges
@@ -1159,7 +1201,22 @@ export function nudgeSelection(
         (o) => o.id !== r.id && roomRectsOverlap(o.rect, rect),
       );
       if (clash) return { doc, error: `Would overlap room ${clash.label}` };
-      return { doc: updateRoom(doc, r.id, { rect }) };
+      const g = r.cargoGrid;
+      return {
+        doc: updateRoom(doc, r.id, {
+          rect,
+          ...(g
+            ? {
+                cargoGrid: [
+                  g[0] + dx,
+                  g[1] + dy,
+                  g[2] + dx,
+                  g[3] + dy,
+                ] as PrefabRoom["rect"],
+              }
+            : {}),
+        }),
+      };
     }
     case "mounttile": {
       const t = doc.mountTiles?.find((x) => x.id === sel.id);

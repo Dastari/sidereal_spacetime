@@ -1,5 +1,6 @@
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
+import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -35,6 +36,8 @@ export type Playback = {
   load?: number;
   thrust?: number;
   thrustByMount?: ReadonlyMap<string, number>;
+  /** Live cruise or overload. Changes engine colour only. */
+  redline?: boolean;
   display?: number;
   supply?: number;
 };
@@ -193,6 +196,7 @@ export function machineryMotion(
     previousLoad = -1,
     previousThrust = -1;
   let clock = 0,
+    driveHeat = 0,
     previous: MachineryState | undefined,
     previousSupply = 1;
   return (delta: number) => {
@@ -217,6 +221,11 @@ export function machineryMotion(
     previousSupply = supply;
     previous = state;
     const dt = controls.paused || state === "off" ? 0 : Math.min(0.1, delta);
+    driveHeat = advanceIonHeat(
+      driveHeat,
+      !!controls.redline || state === "overload",
+      dt,
+    );
     clock += dt;
     // Integrate angular velocity. Scrubbing power must never rewind the cycle.
     if (!cold) wave = (wave + dt * (2.6 + 10.6 * load * load)) % (2 * Math.PI);
@@ -250,6 +259,7 @@ export function machineryMotion(
         lamp.albedoColor,
       );
       if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
+      else if (drive) ionColour(lamp.emissiveColor, driveHeat);
       else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
       lamp.emissiveIntensity =

@@ -87,6 +87,7 @@ import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
 import FireLockedMissileReducer from "./fire_locked_missile_reducer";
 import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
+import FireWeaponAtReducer from "./fire_weapon_at_reducer";
 import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
 import GrantStationCreditsReducer from "./grant_station_credits_reducer";
@@ -278,10 +279,12 @@ import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
+import OwnShipTanksRow from "./own_ship_tanks_table";
 import OwnShipVoxelDamageRow from "./own_ship_voxel_damage_table";
 import OwnShipWeaponsRow from "./own_ship_weapons_table";
 import OwnShipZonesRow from "./own_ship_zones_table";
 import OwnShipsRow from "./own_ships_table";
+import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
@@ -916,6 +919,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipSystemsReportRow),
+  ownShipTanks: __table({
+    name: 'own_ship_tanks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipTanksRow),
   ownShipVoxelDamage: __table({
     name: 'own_ship_voxel_damage',
     indexes: [
@@ -944,6 +954,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipsRow),
+  ownSimulationStats: __table({
+    name: 'own_simulation_stats',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSimulationStatsRow),
   ownSpaceBodies: __table({
     name: 'own_space_bodies',
     indexes: [
@@ -1239,6 +1256,7 @@ const reducersSchema = __reducers(
   __reducerSchema("fire_locked_missile", FireLockedMissileReducer),
   __reducerSchema("fire_ship_mount_at", FireShipMountAtReducer),
   __reducerSchema("fire_weapon", FireWeaponReducer),
+  __reducerSchema("fire_weapon_at", FireWeaponAtReducer),
   __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
   __reducerSchema("grant_station_credits", GrantStationCreditsReducer),

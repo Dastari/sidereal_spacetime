@@ -9,7 +9,11 @@ import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-g
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
-import { planFurnishingEdit } from "@sidereal/sim/ship-furnishings";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  planCrateEdit,
+  planFurnishingEdit,
+} from "@sidereal/sim/ship-furnishings";
 import {
   floorPreviewIssue,
   furnishingPlanePoint,
@@ -60,7 +64,7 @@ export function FurnishingPlacement({
   onState,
 }: Props) {
   const id = placementId.slice("prefab:socket:".length);
-  const source = WAYFARER_GAMEPLAY_OBJECTS.find((o) => o.object === id)!;
+
   const wall = furnishingMountKind(id) === "wall";
   const overrides = useMemo(
     () => readFurnishingOverrides(instance.furnishingsJson),
@@ -74,6 +78,15 @@ export function FurnishingPlacement({
       catalog: prefabComponentCatalogFor(p.catalog),
     };
   }, [instance.documentJson]);
+  const source = useMemo(
+    () =>
+      WAYFARER_GAMEPLAY_OBJECTS.find((o) => o.object === id) ??
+      prefabShipObjects(binding.doc, binding.catalog).find(
+        (o) => o.kind === "furniture" && o.sourceId === id,
+      )!,
+    [binding, id],
+  );
+  const crate = !("object" in source) || id.startsWith("Cargo_crate_");
   const frame = useMemo(
     () => prefabWalkFrame(binding.doc, binding.catalog, overrides),
     [binding, overrides],
@@ -206,18 +219,20 @@ export function FurnishingPlacement({
   const rotate = (direction: number) => {
     const old = current.current.pose;
     const yaw = Math.atan2(
-      Math.sin(old.yaw + (direction * Math.PI) / 12),
-      Math.cos(old.yaw + (direction * Math.PI) / 12),
+      Math.sin(old.yaw + (direction * Math.PI) / (crate ? 2 : 12)),
+      Math.cos(old.yaw + (direction * Math.PI) / (crate ? 2 : 12)),
     );
     const next = { ...old, yaw };
     preview(
       next,
-      floorPreviewIssue(
-        latest.current.source,
-        next,
-        latest.current.frame,
-        latest.current.binding.doc,
-      ),
+      crate || !("object" in latest.current.source)
+        ? ""
+        : floorPreviewIssue(
+            latest.current.source,
+            next,
+            latest.current.frame,
+            latest.current.binding.doc,
+          ),
     );
   };
   useEffect(() => {
@@ -315,23 +330,29 @@ export function FurnishingPlacement({
         );
         if (point) {
           try {
-            next = planFurnishingEdit(
-              activeBinding.doc,
-              {},
-              {
-                sourceObjectId: id,
-                action: "move",
-                dx:
-                  point[0] -
-                  drag.offset[0] -
-                  (activeSource.min[0] + activeSource.max[0]) / 2,
-                dy:
-                  point[1] -
-                  drag.offset[1] -
-                  (activeSource.min[1] + activeSource.max[1]) / 2,
-                yaw: old.yaw,
-                snap: old.snap,
-              },
+            const edit = {
+              sourceObjectId: id,
+              action: "move",
+              dx:
+                point[0] -
+                drag.offset[0] -
+                (activeSource.min[0] + activeSource.max[0]) / 2,
+              dy:
+                point[1] -
+                drag.offset[1] -
+                (activeSource.min[1] + activeSource.max[1]) / 2,
+              yaw: old.yaw,
+              snap: old.snap,
+            };
+            next = (
+              crate
+                ? planCrateEdit(
+                    activeBinding.doc,
+                    activeBinding.catalog,
+                    latest.current.overrides,
+                    edit,
+                  )
+                : planFurnishingEdit(activeBinding.doc, {}, edit)
             )[id];
           } catch {
             /* Out-of-bounds proposal is not committed. */
@@ -349,7 +370,7 @@ export function FurnishingPlacement({
       }
       preview(
         next,
-        wall
+        wall || crate || !("object" in activeSource)
           ? ""
           : floorPreviewIssue(
               activeSource,
@@ -424,8 +445,8 @@ export function FurnishingPlacement({
     instance.furnishingRevision,
   ]);
   useEffect(() => {
-    onState({ pending, snap: pose.snap, wall, issue, error });
-  }, [pending, pose.snap, wall, issue, error, onState]);
+    onState({ pending, snap: pose.snap, wall, issue, error, crate });
+  }, [pending, pose.snap, wall, issue, error, onState, crate]);
   useEffect(() => {
     const action = (actionId: string) => {
       if (current.current.pending) return;

@@ -1,4 +1,5 @@
 import type { SoundState } from "./game-sound";
+import { createDriveRumble } from "./game-sound-drive";
 
 type Source = AudioBufferSourceNode | OscillatorNode;
 
@@ -191,8 +192,11 @@ export function createBeds(
   };
   const quantize = (v: number) =>
     Number.isFinite(v) ? Math.round(Math.min(1, Math.abs(v)) * 48) / 48 : 0;
+  const engines = createDriveRumble(ctx, ambience, target);
   return {
+    listener: engines.listener,
     update(state: SoundState) {
+      engines.update(state);
       const { scene, powered } = state;
       const eva = scene === "eva",
         deck = scene === "deck",
@@ -234,6 +238,7 @@ export function createBeds(
       target(cruise.gain, helm && powered && state.cruise ? 0.094 : 0, 0.54);
     },
     dispose() {
+      engines.dispose();
       for (const node of sources) {
         node.stop();
         node.disconnect();

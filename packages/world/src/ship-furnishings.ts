@@ -15,6 +15,7 @@ import { operation, receipt } from "./construction";
 import { constructionCollision } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
+  planCrateEdit,
   planFurnishingEdit,
   validateFurnishingPlacement,
   furnishingAccessPoint,
@@ -24,7 +25,11 @@ import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { issueEmptySocketStorage } from "./ship-cargo-operator";
+import { hasClearCargoApproachToFootprint } from "@sidereal/sim/cargo-containers";
+import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
+import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
 import {
   assertWayfarerPrefabContract,
   isWayfarerGameplay,
@@ -81,9 +86,7 @@ export function editShipFurnishing(
   if (!document.prefab?.catalog)
     fail("Trusted authored furniture source required");
   const doc = readShipPrefab(document.prefab.document);
-  if (!isWayfarerGameplay(doc))
-    fail("Furniture editing is not available for this ship");
-  assertWayfarerPrefabContract(doc);
+  if (isWayfarerGameplay(doc)) assertWayfarerPrefabContract(doc);
   const catalog = prefabComponentCatalogFor(document.prefab.catalog),
     state = furnishingState(ctx.db, instance.id);
   if (
@@ -92,7 +95,7 @@ export function editShipFurnishing(
     Math.abs(args.dy) > 32 ||
     Math.abs(args.yaw) > Math.PI * 2 ||
     typeof args.snap !== "boolean" ||
-    !["move", "delete", "snap"].includes(args.action)
+    !["move", "delete", "snap", "open"].includes(args.action)
   )
     fail("Invalid furnishing edit");
   const op = operation(
@@ -128,14 +131,37 @@ export function editShipFurnishing(
     ctx.db.evaBody.characterId.find(actor.id)
   )
     fail("A living standing crew member is required");
-  const restriction = furnishingRestriction(args.sourceObjectId);
-  if (restriction) fail(restriction);
-  const object = prefabShipObjects(doc, catalog, state.overrides).find(
-    (row) => row.sourceId === args.sourceObjectId,
+  const objects = prefabShipObjects(doc, catalog, state.overrides);
+  const object = objects.find(
+    (row) => row.sourceId === args.sourceObjectId && row.kind === "furniture",
   );
+  const crate =
+    (args.action === "move" || !isWayfarerGameplay(doc)) &&
+    object?.designId === "cargo.standard.medium" &&
+    (!isWayfarerGameplay(doc) ||
+      args.sourceObjectId.startsWith("Cargo_crate_"));
+  const restriction = furnishingRestriction(args.sourceObjectId);
+  if (args.action !== "open" && !crate && restriction) fail(restriction);
+  if (!isWayfarerGameplay(doc) && args.action !== "open" && !crate)
+    fail("Only deck crates can be moved");
   if (!object) fail("This furniture has been deleted");
-  const px = actor.localY,
-    py = -actor.localX,
+  if (
+    args.action === "delete" &&
+    object.designId === "cargo.standard.medium" &&
+    objects.some(
+      (o) =>
+        o.designId === object.designId &&
+        o.min[2] > object.min[2] + 0.001 &&
+        Math.hypot(
+          o.min[0] + o.max[0] - object.min[0] - object.max[0],
+          o.min[1] + o.max[1] - object.min[1] - object.max[1],
+        ) < 0.002,
+    )
+  )
+    fail("Move the top crate first");
+  const [ox, oy] = prefabOrigin(doc);
+  const px = actor.localY + ox,
+    py = -actor.localX + oy,
     dx = Math.max(object.min[0] - px, 0, px - object.max[0]),
     dy = Math.max(object.min[1] - py, 0, py - object.max[1]);
   if (Math.hypot(dx, dy) > 3) fail("Move within 3 m of this furniture");
@@ -152,9 +178,98 @@ export function editShipFurnishing(
     )
   )
     fail("Stand on clear supported deck before editing");
+  const keyFor = (s: { sourceId?: string; key: string }) =>
+    (s.sourceId ?? s.key) === args.sourceObjectId;
+  const currentSocket = prefabCargoSockets(
+    doc,
+    0,
+    catalog,
+    state.overrides,
+  ).find(keyFor);
+  if (crate || args.action === "open") {
+    if (!currentSocket) fail("Select a storage socket");
+    const ignored = objects
+      .filter(
+        (o) =>
+          o.id === object.id ||
+          (crate &&
+            o.designId === object.designId &&
+            Math.hypot(o.min[0] - object.min[0], o.min[1] - object.min[1]) <
+              0.001),
+      )
+      .map((o) => "prefab-" + o.id);
+    if (
+      !hasClearCargoApproachToFootprint(
+        before,
+        [actor.localX, actor.localY],
+        currentSocket.centreM,
+        ignored,
+      )
+    )
+      fail("Move to the clear side of the storage");
+    if (args.action === "open") {
+      if (Math.hypot(dx, dy) > SCOPED_INVENTORY_LIMITS.reachM)
+        fail("Move within reach of storage");
+      const id = issueEmptySocketStorage(
+        ctx,
+        instance.id,
+        currentSocket.key,
+        crate ? "Cargo crate" : "Storage locker",
+      );
+      const access = ctx.db.inventoryContainerScope.containerId.find(id);
+      if (
+        !access ||
+        access.instanceId !== instance.id ||
+        access.deckId !== visit.deckId ||
+        access.instanceRevision !== instance.revision ||
+        access.lifecycle !== "active"
+      )
+        fail("Current storage binding required");
+      const approach = currentSocket.approachesM
+        .filter(
+          ([x, y]) =>
+            Math.hypot(x - actor.localX, y - actor.localY) <=
+              SCOPED_INVENTORY_LIMITS.reachM &&
+            canOccupyDeck(
+              before,
+              { shipId: instance.id, deckId: visit.deckId, position: [x, y] },
+              0.3,
+            ) &&
+            hasClearCargoApproachToFootprint(
+              before,
+              [x, y],
+              currentSocket.centreM,
+              ignored,
+            ) &&
+            hasClearCargoApproachToFootprint(
+              before,
+              [actor.localX, actor.localY],
+              [x, y],
+            ),
+        )
+        .sort(
+          ([x, y], [u, v]) =>
+            Math.hypot(x - actor.localX, y - actor.localY) -
+            Math.hypot(u - actor.localX, v - actor.localY),
+        )[0];
+      if (!approach) fail("No clear approach to this storage");
+      if (access.accessX !== approach[0] || access.accessY !== approach[1])
+        ctx.db.inventoryContainerScope.containerId.update({
+          ...access,
+          accessX: approach[0],
+          accessY: approach[1],
+          revision: access.revision + 1n,
+        });
+      receipt(ctx, op.key, op.request, id, state.revision);
+      return;
+    }
+  }
   const overrides = qualify(() =>
-    planFurnishingEdit(doc, state.overrides, args),
+    crate
+      ? planCrateEdit(doc, catalog, state.overrides, args)
+      : planFurnishingEdit(doc, state.overrides, args),
   );
+  qualify(() => readFurnishingOverrides(JSON.stringify(overrides)));
   const seatId = `${instance.id}:seat:prefab:socket:${args.sourceObjectId}`,
     seatBinding = ctx.db.constructionInteractionBinding.objectId.find(seatId);
   if (
@@ -162,7 +277,7 @@ export function editShipFurnishing(
     (ctx.db.couchSeat.objectId.find(seatId) || seatBinding?.recoveryRequested)
   )
     fail("Stand from this occupied seat before moving or deleting it");
-  const placedObjectId = `${instance.id}:${visit.deckId}:${args.sourceObjectId}`,
+  const placedObjectId = `${instance.id}:${visit.deckId}:${currentSocket?.key ?? args.sourceObjectId}`,
     binding =
       ctx.db.instanceInventoryBinding.placedObjectId.find(placedObjectId);
   const root =
@@ -213,9 +328,35 @@ export function editShipFurnishing(
         after,
         crew,
         doc,
+        crate ? catalog : undefined,
       ),
     );
-  const socket = newSockets.find((s) => s.key === args.sourceObjectId);
+  const socket = newSockets.find(keyFor);
+  if (crate && socket) {
+    const ignored = newSockets
+      .filter(
+        (s) =>
+          s.designId === socket.designId &&
+          Math.hypot(
+            s.centreM[0] - socket.centreM[0],
+            s.centreM[1] - socket.centreM[1],
+          ) < 0.001,
+      )
+      .map((s) => "prefab-socket:" + (s.sourceId ?? s.key));
+    if (
+      Math.hypot(
+        actor.localX - socket.centreM[0],
+        actor.localY - socket.centreM[1],
+      ) > 3.75 ||
+      !hasClearCargoApproachToFootprint(
+        after,
+        [actor.localX, actor.localY],
+        socket.centreM,
+        ignored,
+      )
+    )
+      fail("Keep the destination within clear reach");
+  }
   let approach: [number, number] | undefined;
   if (binding && args.action !== "delete") {
     if (!socket) fail("Current furnishing storage socket required");

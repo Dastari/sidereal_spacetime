@@ -59,6 +59,7 @@ export interface PrefabShipViewHandle {
   updateExhaust(
     actuators: Parameters<typeof prefabExhaustJets>[2],
     nowMs: number,
+    redline?: boolean,
   ): void;
   /** Lit jets (review diagnostics). */
   exhaust(): ReturnType<ShipExhaust["lit"]>;
@@ -265,6 +266,9 @@ export async function loadPrefabShipPresentation(
       glow.addIncludedOnlyMesh(mesh as Mesh);
       if (trackedGlow.has(mesh)) return;
       trackedGlow.add(mesh);
+      // Raise the plume mask without increasing bloom on the hull or RCS.
+      if (mesh.material?.metadata?.ionExhaust)
+        glow.setEffectIntensity(mesh, 2.2);
       mesh.onDisposeObservable.addOnce(() => {
         trackedGlow.delete(mesh);
         glowing.delete(mesh);
@@ -358,7 +362,8 @@ export async function loadPrefabShipPresentation(
         controls.activeMounts = ids;
         controls.mountHeadings = headings;
       },
-      updateExhaust(actuators, nowMs) {
+      updateExhaust(actuators, nowMs, redline = false) {
+        controls.redline = redline || controls.state === "overload";
         const jets = exhaustBuffer
           ? exhaustBuffer.update(actuators, view.mapExhaust)
           : (() => {
@@ -374,7 +379,7 @@ export async function loadPrefabShipPresentation(
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))
             thrustByMount.set(mount, jet.throttle);
         }
-        exhaust.update(jets, nowMs);
+        exhaust.update(jets, nowMs, controls.redline);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =
           typeof exhaust.litCount === "function"

@@ -423,6 +423,16 @@ const horizontalMatrix = (
 };
 const constant = (h: number): [number, number, number] => [0, 0, h];
 
+// The backing skirt is part of the visible shell. Use the same datum for
+// placement and occlusion, including the return where a pod meets a cabin.
+const shellBase = (g: VolumeGeometry) =>
+  Math.max(
+    0,
+    g.z[0] - (g.volume.kind === "hull" ? G.tierRule.skirtTexels : 0),
+  ) *
+    TEXEL +
+  g.volume.deck * G.deck.pitchTexels * TEXEL;
+
 /** Visible Z bands at a point just outside a volume. Other volumes occlude only their own Z. */
 function exposedBands(
   g: VolumeGeometry,
@@ -456,17 +466,9 @@ function exposedBands(
         );
       if (!inside && !coincident) return [];
       // Exterior samples cannot distinguish coincident surfaces. The earlier
-      // volume owns only its actual visible height, including its backing skirt.
+      // volume owns only its actual visible height.
       const offset = w.volume.deck * G.deck.pitchTexels * TEXEL;
-      const low = coincident
-        ? Math.max(
-            0,
-            w.z[0] - (w.volume.kind === "hull" ? G.tierRule.skirtTexels : 0),
-          )
-        : w.z[0];
-      return [
-        [low * TEXEL + offset, w.z[1] * TEXEL + offset] as [number, number],
-      ];
+      return [[shellBase(w), w.z[1] * TEXEL + offset] as [number, number]];
     })
     .sort((a, b) => a[0] - b[0]);
   let bands: [number, number][] = [[lo, hi]];
@@ -602,10 +604,7 @@ export function compileAuthoredTemplatePlan(
         )
       : [];
     const deckOffset = v.deck * G.deck.pitchTexels * TEXEL;
-    const zbase =
-      Math.max(0, g.z[0] - (v.kind === "hull" ? G.tierRule.skirtTexels : 0)) *
-        TEXEL +
-      deckOffset;
+    const zbase = shellBase(g);
     const ztop = g.z[1] * TEXEL + deckOffset;
     const roofView = inhabited ? "flight" : "both";
     const loops = [g.outline!.outer, ...g.outline!.holes];

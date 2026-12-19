@@ -25,7 +25,11 @@ const kinds = [
   VertexBuffer.TangentKind,
 ];
 const sameGeometry = (a: FurnishingOverride, b: FurnishingOverride) =>
-  a.dx === b.dx && a.dy === b.dy && a.yaw === b.yaw && a.deleted === b.deleted;
+  (a.lift ?? 0) === (b.lift ?? 0) &&
+  a.dx === b.dx &&
+  a.dy === b.dy &&
+  a.yaw === b.yaw &&
+  a.deleted === b.deleted;
 
 /** Accepted overlays change the existing source batches, never the world or asset loader.
  * Keep an immutable loaded baseline so repeated rotations cannot accumulate mesh drift. */
@@ -37,6 +41,7 @@ export function createAcceptedFurnishings(
   beforeChange: () => void,
   invalidate: (meshes: readonly Mesh[]) => void,
 ) {
+  const sources = furnishingSources(binding.doc, binding.catalog);
   let revision = initial.revision;
   const baseline = binding.furnishings ?? {};
   const origin = prefabOrigin(binding.doc);
@@ -61,7 +66,7 @@ export function createAcceptedFurnishings(
       if (!(mesh instanceof Mesh) || !mesh.isDescendantOf(shipRoot)) return [];
       const ranges = (
         (mesh.metadata?.authoredStudy?.placementRanges ?? []) as Range[]
-      ).filter((r) => WAYFARER_MOVABLE_FURNISHINGS.has(r.object));
+      ).filter((r) => sources.some((s) => s.object === r.object));
       const indices = mesh.getIndices();
       if (!ranges.length || !indices) return [];
       return [
@@ -102,13 +107,13 @@ export function createAcceptedFurnishings(
     });
   };
   const transform = (id: string, pose: FurnishingOverride) => {
-    const source = furnishingSources(binding.doc).find((s) => s.object === id)!;
+    const source = sources.find((s) => s.object === id)!;
     const loaded = baseline[id] ?? FURNISHING_DEFAULT;
     const x = (source.min[0] + source.max[0]) / 2 - origin[0];
     const y = (source.min[1] + source.max[1]) / 2 - origin[1];
-    return Matrix.Translation(y + loaded.dy, 0, x + loaded.dx)
+    return Matrix.Translation(y + loaded.dy, -(loaded.lift ?? 0), x + loaded.dx)
       .multiply(Matrix.RotationY(pose.yaw - loaded.yaw))
-      .multiply(Matrix.Translation(-y - pose.dy, 0, -x - pose.dx));
+      .multiply(Matrix.Translation(-y - pose.dy, pose.lift ?? 0, -x - pose.dx));
   };
   return {
     apply(next: AcceptedFurnishings): boolean {

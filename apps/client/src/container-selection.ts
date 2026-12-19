@@ -9,18 +9,26 @@ import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 export function storageObjectDetails(
   details: ObjectDetailsState | undefined,
   selection: { storage: boolean; containerId?: string },
+  provision = false,
 ): ObjectDetailsState | undefined {
   if (!details || !selection.storage) return details;
+  const available =
+    !!selection.containerId ||
+    (provision &&
+      details.placementId.startsWith("prefab:socket:") &&
+      (details.distance ?? Infinity) <= 1.8);
   return {
     ...details,
-    status: selection.containerId
-      ? details.status
+    status: available
+      ? selection.containerId
+        ? details.status
+        : "Storage within reach"
       : `Move within reach to open inventory. ${details.status ?? ""}`.trim(),
     actions: [
       {
         id: "open-storage",
         label: "Open inventory",
-        enabled: !!selection.containerId,
+        enabled: available,
       },
       ...details.actions.filter((action) => action.id !== "open-storage"),
     ],
@@ -63,6 +71,7 @@ export function prefabStorageSocketKey(
       ship.furnishings,
     ).find(
       (s) =>
+        (s.sourceId ?? s.key) === object.sourceId &&
         s.designId === object.designId &&
         s.room === object.room &&
         Math.hypot(s.centreM[0] - x, s.centreM[1] - y) < 1e-6,

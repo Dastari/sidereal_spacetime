@@ -5,6 +5,36 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { machineryMotion, playback, signalLevel } from "./orbital-motion";
 
+it("tints only the nozzle with the jet and respects achieved thrust at redline", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const nozzle = CreateBox("nozzle", {}, scene);
+    nozzle.metadata = { driveSource: "bank" };
+    const lamp = new PBRMaterial("emit_a", scene);
+    nozzle.material = lamp;
+    const controls = playback();
+    const thrust = new Map([["bank", 1]]);
+    controls.thrustByMount = thrust;
+    const tick = machineryMotion([nozzle], controls)!;
+    tick(0.05);
+    expect(lamp.emissiveColor.b).toBe(1);
+    controls.redline = true;
+    tick(0.05);
+    expect(lamp.emissiveColor.r).toBeGreaterThan(0.045);
+    expect(lamp.emissiveColor.r).toBeLessThan(lamp.emissiveColor.b);
+    for (let i = 0; i < 8; i++) tick(0.05);
+    expect(lamp.emissiveColor.r).toBe(1);
+    expect(lamp.emissiveColor.b).toBeLessThan(0.05);
+    thrust.clear();
+    tick(0.05);
+    expect(lamp.emissiveIntensity).toBe(0);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it("stops rotors, cooling bounce and telemetry together without changing other lamps", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);

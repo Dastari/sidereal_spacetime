@@ -116,7 +116,7 @@ export function createFlightDiagnostics(ui: CanvasUI) {
         "Length × beam",
         fmt(d.plan.length, "", 1) + " × " + fmt(d.plan.beam, "m"),
       ],
-      ["Speed limit", fmt(f?.speed, "m/s")],
+      ["Cruise limit", fmt(f?.speed, "m/s")],
       ["Forward", fmt(f?.acceleration[0], "m/s²", 2), p.blue],
       ["Reverse", fmt(f?.acceleration[1], "m/s²", 2), p.gold],
       ["Port", fmt(f?.acceleration[2], "m/s²", 2)],

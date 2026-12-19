@@ -305,7 +305,7 @@ export const FED_CREST = prefab({
 // blocks join the stern pair: with RCS only at the stern the IFCS had no pure yaw couple.
 FED_CREST.revision = 4;
 
-/** Large: side-pod frigate with a long spine, XL drives and heavy turrets. */
+/** Large: cargo-wing frigate with a long spine, XL drives and heavy turrets. */
 export const FED_BASTION = prefab({
   id: "fed.l.bastion",
   name: "Bastion",
@@ -322,37 +322,22 @@ export const FED_BASTION = prefab({
       "deck",
       polygonTiles([
         [0, 0],
+        [6, 0],
+        [6, -4],
+        [18, -4],
+        [21, -1],
+        [21, 0],
         [30, 0],
         [36, 3],
         [36, 9],
         [30, 12],
-        [0, 12],
-      ]),
-      { spine: true },
-    ),
-    volume(
-      "pod-s",
-      "hull",
-      "pod",
-      polygonTiles([
-        [6, -4],
-        [21, -4],
-        [25, 0],
-        [6, 0],
-      ]),
-      { logo: false },
-    ),
-    volume(
-      "pod-p",
-      "hull",
-      "pod",
-      polygonTiles([
-        [6, 12],
         [25, 12],
         [21, 16],
         [6, 16],
+        [6, 12],
+        [0, 12],
       ]),
-      { logo: false },
+      { spine: true },
     ),
     volume(
       "fin-s",
@@ -392,6 +377,17 @@ export const FED_BASTION = prefab({
     room("galley", "GALLEY", "galley", [21, 7, 25, 12]),
     room("lounge", "LOUNGE", "lounge", [25, 7, 30, 12]),
     room("bridge", "BRIDGE", "bridge", [30, 0, 36, 12]),
+    // The two full-height wings keep a 1.5 m loading aisle on the inboard side.
+    {
+      ...room("cargo-s", "STARBOARD CARGO", "cargo", [6, -4, 21, 0]),
+      cargoGrid: [7, -3.5, 17, -1.5],
+      dressingSeed: null,
+    },
+    {
+      ...room("cargo-p", "PORT CARGO", "cargo", [6, 12, 25, 16]),
+      cargoGrid: [7, 13.5, 20, 15.5],
+      dressingSeed: null,
+    },
   ],
   edges: [
     door("d-eng", [6, 5], [6, 7], "door.blast"),
@@ -400,10 +396,10 @@ export const FED_BASTION = prefab({
     door("d-med", [18, 5], [20, 5], "door.sliding"),
     door("d-lock", [22, 5], [24, 5], "door.airlock"),
     door("d-shop", [27, 5], [29, 5]),
-    door("d-q1", [7, 7], [9, 7]),
+    door("d-q1", [8, 7], [10, 7]),
     door("d-q2", [11, 7], [13, 7]),
     door("d-q3", [15, 7], [17, 7]),
-    door("d-hydro", [18, 7], [20, 7], "door.sliding"),
+    door("d-hydro", [19, 7], [21, 7], "door.sliding"),
     door("d-galley", [22, 7], [24, 7]),
     door("d-lounge", [26, 7], [28, 7], "door.sliding"),
     door("d-bridge", [30, 5], [30, 7], "door.forcefield"),
@@ -411,6 +407,8 @@ export const FED_BASTION = prefab({
     edge("g-bridge-p", [30, 7], [30, 12], "wall.glazed"),
     edge("g-lounge", [28, 7], [30, 7], "wall.glazed"),
     edge("h-galley", [25, 7], [25, 12], "wall.half"),
+    door("d-cargo-s", [13, 0], [15, 0], "door.blast"),
+    door("d-cargo-p", [19, 12], [21, 12], "door.blast"),
   ],
   mounts: [
     face("rcs-bow-p", "rcs.sm", "port", [27.5, 14]),
@@ -441,7 +439,7 @@ export const FED_BASTION = prefab({
     module("life", "life-support.lg", [4, 1], "fore"),
     module("shieldgen", "shield-generator.md", [4, 8], "fore"),
     module("mag", "magazine.missile.lg", [6.5, 0.5], "port"),
-    module("bunk-1", "crew-bunk.sm", [6.5, 10.5], "starboard"),
+    module("bunk-1", "crew-bunk.sm", [6.5, 11], "starboard"),
     module("bunk-2", "crew-bunk.sm", [10.5, 10.5], "starboard"),
     module("bunk-3", "crew-bunk.sm", [14.5, 10.5], "starboard"),
     // S4-2: connected utility stores, cooling and charged black-start battery.
@@ -463,13 +461,35 @@ export const FED_BASTION = prefab({
     armed("dish", "fixed", "MD", [18, 13], "fore", "sensor-dish.md"),
     armed("beacon", "fixed", "SM", [21, 2], "fore", "relay-beacon.sm"),
   ],
+  logic: (() => {
+    const inside = button("btn-lock-in", [24.5, 0], "port");
+    const outside = button("btn-lock-out", [24.5, 0], "starboard");
+    const hall = button("btn-hall", [24.5, 5], "port");
+    return {
+      devices: [
+        airlockController("lock", 3),
+        doorActuator("door-inner", "d-lock"),
+        doorActuator("door-outer", "lock"),
+        inside,
+        outside,
+        hall,
+      ],
+      links: airlockLogic("lock", "door-inner", "door-outer", [
+        [inside, "cycle"],
+        [outside, "cycle"],
+        [hall, "open_inner"],
+      ]),
+    };
+  })(),
   markings: { name: "BASTION", number: "OC-77", emblem: "planet" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.
 // Revision 3 (2026-09-29, FLIGHT-IFCS; owner: "The side cannons on the ships need to go"): the
 // port/starboard-boresight fixed roof guns (broadside side cannons) are removed.
-FED_BASTION.revision = 4;
+// Revision 5: full-height cargo bays in both wings. The shorter starboard bay
+// clears the interlocked EVA hatch, with cycle controls inside and outside.
+FED_BASTION.revision = 5;
 
 /**
  * Art-calibration ship: the approved reference silhouette (3d-rpg-after / top-down-after) as a

@@ -10,13 +10,70 @@ type DeckTarget = DeckPoint & {
 const TICK_S = 0.05;
 const START_RESERVE_S = 0.02;
 
+type StepInterval = { elapsed: number; integrated: number };
+
+/** Infer the sustained simulation rate from elapsed time and accepted steps.
+ * At 10 Hz a single step per update needs twice as long to play. Two steps
+ * delivered together at the same frequency still play at the full 20 Hz. */
+function acceptedCadence(
+  history: StepInterval[],
+  elapsed: number,
+  integrated: number,
+  cadence: number,
+  depleted: boolean,
+) {
+  const previous = history.at(-1);
+  // Two consecutive overruns during a walk outweigh an older fast stream.
+  if (
+    depleted &&
+    previous &&
+    elapsed * cadence > 1.5 * integrated &&
+    previous.elapsed * cadence > 1.5 * previous.integrated
+  ) {
+    history.splice(0, history.length - 1);
+    cadence = 1;
+  }
+  history.push({ elapsed, integrated });
+  if (history.length > 10) history.shift();
+
+  let wall = 0,
+    simulated = 0,
+    recentLag = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const sample = history[i];
+    wall += sample.elapsed;
+    simulated += sample.integrated;
+    if (i >= history.length - 3) recentLag = wall - simulated;
+  }
+  // Ignore ordinary frame quantisation and small arrival jitter. On the
+  // first single-step gap, start adapting before the next step arrives.
+  const slowStart =
+    history.length === 1 && integrated === TICK_S && elapsed > 0.085;
+  if (
+    cadence === 1 &&
+    !slowStart &&
+    wall - simulated <= TICK_S + START_RESERVE_S
+  )
+    return 1;
+  const measured = Math.min(1, simulated / wall);
+  const next = cadence === 1 ? measured : cadence + (measured - cadence) * 0.25;
+  // Once three timely samples follow a slow stream, stop accumulating lag.
+  if (next < 0.8 && history.length >= 3 && recentLag < START_RESERVE_S) {
+    history.length = 0;
+    return 1;
+  }
+  return next > 0.98 ? 1 : next;
+}
+
 /** Consume only accepted on-foot positions. Chasing each new target with exponential
  * damping makes every 20 Hz update a speed spike, including in the follow camera.
  * Start moving on the first accepted step, keeping a short reserve for jitter.
  * Keep corners in order and stop exactly at the last received position. */
 export function createDeckMotion() {
   const path: (DeckPoint & { remaining: number })[] = [];
-  let age = Infinity,
+  const history: StepInterval[] = [];
+  let cadence = 1,
+    age = Infinity,
     late = 0,
     reserve = 0,
     rate = 1;
@@ -61,21 +118,32 @@ export function createDeckMotion() {
       // actual restart. Reserve at most the duration of three extra steps.
       const starting = age > (ticks + 3) * TICK_S;
       if (starting) {
-        rate = 1;
+        history.length = 0;
+        cadence = rate = 1;
         reserve = late = 0;
       } else {
+        const previousCadence = cadence;
+        cadence = acceptedCadence(
+          history,
+          age,
+          ticks * TICK_S,
+          cadence,
+          !path.length,
+        );
+        if (previousCadence < 1 && cadence === 1) late = 0;
         // Ignore up to 2 ms of regular cadence drift. Keep the learned
         // reserve until the walk ends so periodic gaps do not drain it.
         late = Math.max(
           0,
-          Math.min(3 * TICK_S, late + age - TICK_S * ticks - 0.002),
+          Math.min(3 * TICK_S, late + age * cadence - TICK_S * ticks - 0.002),
         );
         if (!path.length || reserve > 0)
           reserve = Math.min(
-            3 * TICK_S,
+            // At half cadence each buffered step already costs 100 ms.
+            cadence < 1 ? TICK_S : 3 * TICK_S,
             Math.max(
               reserve,
-              age - TICK_S + START_RESERVE_S,
+              age * cadence - TICK_S + START_RESERVE_S,
               late + START_RESERVE_S,
             ),
           );
@@ -95,7 +163,7 @@ export function createDeckMotion() {
       }
     }
     age += dt;
-    let budget = dt * rate;
+    let budget = dt * rate * cadence;
     while (budget > 0 && path.length) {
       const step = path[0];
       if (step.remaining <= budget + 1e-8) {
@@ -135,7 +203,7 @@ export function createCrewLocomotion() {
     const ratio = pace / nominal;
     return {
       moving: pace > 0.3,
-      speed: Math.abs(ratio - 1) < 0.12 ? 1 : Math.min(1.12, ratio),
+      speed: Math.min(1.12, ratio),
     };
   };
 }

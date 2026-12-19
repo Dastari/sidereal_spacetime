@@ -298,7 +298,10 @@ export function ownAuthoredFlightPowerFittings(ctx: FlightViewContext) {
 }
 
 import type { CompiledFlightRow } from "./construction-flight-compilation";
-import type { CompiledFlightActuator } from "@sidereal/sim/flight-definition";
+import {
+  compiledCruiseSpeed,
+  type CompiledFlightActuator,
+} from "@sidereal/sim/flight-definition";
 type PhysicalViewContext = FlightViewContext & {
   db: {
     constructionFlightCompiled: { shipId: Find<CompiledFlightRow> };
@@ -317,6 +320,23 @@ export const authoredFlightPhysicsProjection = t.row("AuthoredFlightPhysics", {
   envelopeJson: t.string(),
   definitionHash: t.string(),
 });
+/** Existing ships retain their cached flight rows until physical inputs
+ * change. Derive the same limit for those rows without rewriting a pin. */
+function ownerEnvelope(c: CompiledFlightRow | null | undefined) {
+  if (c?.status !== "ready") return "null";
+  try {
+    const envelope = JSON.parse(c.envelopeJson);
+    if (envelope.cruiseSpeed !== undefined) return c.envelopeJson;
+    const actuators = JSON.parse(c.actuatorsJson);
+    if (!Array.isArray(actuators) || actuators.length > 256) return "null";
+    return JSON.stringify({
+      ...envelope,
+      cruiseSpeed: compiledCruiseSpeed(actuators),
+    });
+  } catch {
+    return "null";
+  }
+}
 /** Owner-visible even before successful admission, so invalid definitions have
  * a visible reason. This is not a passenger or exterior telemetry projection. */
 export function ownAuthoredFlightPhysics(ctx: PhysicalViewContext) {
@@ -340,7 +360,7 @@ export function ownAuthoredFlightPhysics(ctx: PhysicalViewContext) {
         centerX: c?.centerX ?? 0,
         centerY: c?.centerY ?? 0,
         inertiaKgM2: c?.inertiaKgM2 ?? 0,
-        envelopeJson: c?.envelopeJson ?? "null",
+        envelopeJson: ownerEnvelope(c),
         definitionHash: c?.definitionHash ?? "",
       };
     });

@@ -1,3 +1,4 @@
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { effects, renderEffect, type SoundCue } from "./game-sound-effects";
@@ -12,7 +13,10 @@ function graph() {
   const nodes: NodeStub[] = [];
   const targets = vi.fn();
   function param() {
-    return { value: 1, setTargetAtTime: vi.fn(targets) };
+    return {
+      value: 1,
+      setTargetAtTime: vi.fn((...args: number[]) => targets(...args)),
+    };
   }
   class NodeStub {
     numberOfInputs = 1;
@@ -220,4 +224,119 @@ describe("game soundscape", () => {
       expect(source.disconnect).toHaveBeenCalledOnce();
     }
   });
+});
+
+it("mixes at most two smooth drive voices, with a deeper large drive, camera-relative position and power fade", () => {
+  const { sound, starts, targets, buses } = graph();
+  const idle = starts.length;
+  const state: SoundState = {
+    scene: "helm",
+    powered: true,
+    speed: 0,
+    thrust: 1,
+    cruise: false,
+    drives: [
+      { size: "MD", x: -8, z: 2, throttle: 1 },
+      { size: "LG", x: 8, z: 2, throttle: 1 },
+    ],
+  };
+  sound.mountAudio(0, 0, camera);
+  sound.update(state);
+  expect(starts.length).toBe(idle + 2);
+  const [md, lg] = starts.slice(idle);
+  expect(md.buffer).toBe(lg.buffer);
+  expect(md.loop && lg.loop).toBe(true);
+  // A one-pole crossover should find a dominant low bed with audible cracks.
+  const pcm = md.buffer!.getChannelData(0);
+  let low = 0,
+    bass = 0,
+    crackle = 0;
+  for (const sample of pcm) {
+    low += 0.075 * (sample - low);
+    bass += low * low;
+    crackle += (sample - low) ** 2;
+  }
+  expect(Math.sqrt(bass / pcm.length)).toBeGreaterThan(0.08);
+  expect(Math.sqrt(crackle / pcm.length)).toBeGreaterThan(0.025);
+  expect(bass).toBeGreaterThan(crackle);
+  const mdGain = md.outputs[0].gain;
+  const lgGain = lg.outputs[0].gain;
+  const left = md.outputs[0].outputs[0];
+  const right = lg.outputs[0].outputs[0];
+  expect(left.outputs[0]).toBe(buses.ambience);
+  const full = mdGain.setTargetAtTime.mock.lastCall![0];
+  expect(full).toBeGreaterThan(0);
+  expect(lgGain.setTargetAtTime.mock.lastCall![0]).toBeGreaterThan(full);
+  expect(md.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeGreaterThan(
+    lg.playbackRate.setTargetAtTime.mock.lastCall![0],
+  );
+  expect(left.pan.setTargetAtTime.mock.lastCall![0]).toBeLessThan(0);
+  expect(right.pan.setTargetAtTime.mock.lastCall![0]).toBeGreaterThan(0);
+  targets.mockClear();
+  for (let i = 0; i < 120; i++) {
+    sound.update(state);
+    sound.mountAudio(i, -i, camera);
+  }
+  expect(targets).not.toHaveBeenCalled();
+  sound.mountAudio(0, 0, { ...camera, alpha: -Math.PI / 2, radius: 520 });
+  expect(left.pan.setTargetAtTime.mock.lastCall![0]).toBeGreaterThan(0);
+  expect(right.pan.setTargetAtTime.mock.lastCall![0]).toBeLessThan(0);
+  expect(mdGain.setTargetAtTime.mock.lastCall![0]).toBeLessThan(full);
+  sound.mountAudio(0, 0, camera);
+  sound.update({
+    ...state,
+    drives: [{ size: "MD", x: -8, z: 2, throttle: 0.4 }],
+  });
+  expect(mdGain.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(full * 0.4, 2);
+  expect(lgGain.setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.18);
+  sound.update({ ...state, drives: Array(32).fill(state.drives![0]) });
+  expect(mdGain.setTargetAtTime.mock.lastCall![0]).toBeLessThan(full * 1.31);
+  expect(starts.length).toBe(idle + 2);
+  sound.update({ ...state, powered: false });
+  expect(mdGain.setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.18);
+  sound.update({ ...state, scene: "eva" });
+  expect(mdGain.setTargetAtTime.mock.lastCall![0]).toBe(0);
+  sound.dispose();
+  expect(md.stop).toHaveBeenCalledOnce();
+  expect(lg.disconnect).toHaveBeenCalledOnce();
+});
+
+it("keeps simultaneous shooters distinct and reserves room for the player under load", () => {
+  const { sound, voices } = graph();
+  for (let i = 0; i < 12; i++) sound.play("smg", 0.5, i % 2 ? -0.7 : 0.7);
+  expect(voices()).toHaveLength(4);
+  sound.play("smg");
+  expect(voices()).toHaveLength(5);
+  const [one, two] = voices();
+  expect(one.buffer).toBe(two.buffer);
+  expect(one.outputs[0].outputs[0].pan.value).toBe(0.7);
+  expect(two.outputs[0].outputs[0].pan.value).toBe(-0.7);
+  sound.play("arc-impact", 0.7, 0.2, 0.055);
+  expect(voices().at(-1)?.when).toBe(0.055);
+  sound.play("impact", 0.7, -0.2, 12);
+  expect(voices().at(-1)?.when).toBe(0.09);
+});
+
+it("gives automatic weapons a clear attack and trough at their authored cadence", () => {
+  const ctx = { createBuffer: mono } as unknown as BaseAudioContext;
+  for (const cue of [
+    "heavy-gun",
+    "smg",
+    "compact-carbine",
+    "carbine",
+  ] as const) {
+    const buffer = renderEffect(ctx, cue);
+    const pcm = buffer.getChannelData(0);
+    const framesPerMs = buffer.sampleRate / 1000;
+    const energy = (start: number) => {
+      let sum = 0;
+      for (let i = start * framesPerMs; i < (start + 8) * framesPerMs; i++)
+        sum += pcm[i] ** 2;
+      return Math.sqrt(sum / (8 * framesPerMs));
+    };
+    const cadence = LAB_WEAPONS[cue].cooldownMs;
+    expect(energy(0), cue).toBeGreaterThan(0.1);
+    expect(energy(cadence - 8), cue).toBeLessThan(energy(0) * 0.2);
+    expect(pcm.length / framesPerMs, cue).toBeLessThan(cadence * 3);
+  }
 });

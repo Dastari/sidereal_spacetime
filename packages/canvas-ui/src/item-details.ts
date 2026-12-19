@@ -1,3 +1,4 @@
+import { canvasFont } from "./typography";
 import {
   ammoRefillSpec,
   WEAPON_CALIBRES,
@@ -299,7 +300,7 @@ export function wrapDetailLines(
   if (typeof ui.wrap === "function") return ui.wrap(text, width, size);
   const lines: string[] = [];
   let line = "";
-  ui.ctx.font = `500 ${size}px Barlow, sans-serif`;
+  ui.ctx.font = canvasFont(size);
   for (const word of text.split(" ")) {
     if (line && ui.ctx.measureText(line + word).width > width) {
       lines.push(line);

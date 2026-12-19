@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { canvasFont } from "./typography";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   fitDefinitionInSlot,
@@ -141,7 +141,7 @@ export function drawCompartment(
       // Wrap long names once in multi-column bays without displacing
       // the footprint and mass row. The hit label keeps the full name.
       const titleSize = wide ? 19 : width < 110 ? 14 : 15;
-      c.font = `500 ${titleSize}px ${uiTheme.fonts.body}`;
+      c.font = canvasFont(titleSize);
       if (
         !wide &&
         item.name.includes(" ") &&

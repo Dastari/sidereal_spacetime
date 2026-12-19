@@ -317,6 +317,10 @@ test("compiled physics rejection is owner-visible before admission; actuator mou
     actuatorsJson: JSON.stringify([
       {
         id: "device1",
+        definitionId: "prefab-component:ion-drive.xl",
+        rotation: 0,
+        availability: 1,
+        maxThrustN: 142_500,
         placedObjectId: "part1",
         x: 3,
         y: 4,
@@ -345,6 +349,12 @@ test("compiled physics rejection is owner-visible before admission; actuator mou
     centerY: 2,
     status: "ready",
   });
+  // Legacy compiled envelopes gain the same limit without exposing fittings
+  // or mutating the saved row.
+  expect(JSON.parse(ownAuthoredFlightPhysics(ctx)[0].envelopeJson)).toEqual({
+    cruiseSpeed: 200,
+  });
+  expect(compiled.envelopeJson).toBe("{}");
   expect(ownAuthoredFlightActuators(ctx)).toEqual([
     {
       id: "device1",

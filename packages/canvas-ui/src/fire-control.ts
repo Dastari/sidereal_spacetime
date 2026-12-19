@@ -1,3 +1,4 @@
+import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -137,7 +138,8 @@ export function drawEnvelope(
   if (f.pointer && f.distance > 1) {
     stroke([f.origin, f.pointer], tone, 0.56);
     c.setLineDash([]);
-    c.globalAlpha = 0.95;
+    c.globalAlpha = 1;
+    drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
     const label =
       Math.round(f.distance) +
       " m · " +
@@ -146,10 +148,24 @@ export function drawEnvelope(
         : f.distance > f.range
           ? "Out of range"
           : Math.round(100 * f.damage) + "% dmg");
-    const px = Math.max(8, Math.min(w - 167, x(f.pointer) + 17)),
-      py = Math.max(8, Math.min(h - 56, y(f.pointer) - 45));
-    c.fillStyle = palette.well;
+    // Give the lock brackets and their two labels room when aiming
+    // directly at a contact. Flip the readout at the viewport edges.
+    const lockable = missile && missile.variant !== "standard";
+    const offset = lockable ? 44 : 18;
+    const px = Math.max(
+      8,
+      x(f.pointer) + offset + 165 > w
+        ? x(f.pointer) - 157 - offset
+        : x(f.pointer) + offset,
+    );
+    const py = Math.max(
+      8,
+      Math.min(h - 48, y(f.pointer) - (lockable ? 20 : 45)),
+    );
+    c.fillStyle = "#03152de8";
     c.fillRect(px, py, 157, 40);
+    c.fillStyle = tone;
+    c.fillRect(px, py, 2, 40);
     ui.text(label, px + 7, py + 4, 13, tone, 144);
     ui.text(
       Math.round(f.effective) + " m full · " + Math.round(f.range) + " m max",
@@ -166,44 +182,36 @@ export function drawEnvelope(
     const candidate = missile.target ?? nearestContact(f, w, h);
     for (const t of f.contacts) {
       const hot = t.id === candidate;
-      const color = hot
-        ? missile.ready
-          ? palette.green
-          : palette.gold
-        : palette.blue;
-      c.lineWidth = hot ? 2 : 1;
-      c.strokeStyle = color;
-      for (let i = 0; i < 4; i++) {
-        c.beginPath();
-        c.arc(
-          x(t),
-          y(t),
-          hot ? 30 : 18,
-          (0.09 + i / 2) * Math.PI,
-          (0.41 + i / 2) * Math.PI,
-        );
-        c.stroke();
-      }
+      const kind: Reticle = !hot
+        ? "contact"
+        : !missile.target
+          ? "candidate"
+          : missile.ready
+            ? "locked"
+            : "acquiring";
+      const color = reticleTone[kind];
+      drawReticle(ui, x(t), y(t), hot ? 30 : 17, kind);
       if (hot) {
-        const name =
-          (missile.target
-            ? missile.ready
-              ? "LOCKED"
-              : "ACQUIRING"
-            : "L · LOCK") +
-          "   " +
-          t.name +
-          " · " +
-          Math.round(t.distance) +
-          " m";
+        const caption =
+          kind === "locked"
+            ? "LOCKED"
+            : kind === "acquiring"
+              ? "ACQUIRING"
+              : "L · LOCK";
+        const center = Math.min(w - 98, Math.max(98, x(t)));
+        c.save();
+        c.textAlign = "center";
+        ui.text(caption, center, Math.max(5, y(t) - 52), 15, color, 190, true);
         ui.text(
-          name,
-          Math.min(w - 198, Math.max(6, x(t) - 94)),
-          y(t) + 34,
-          13,
-          color,
-          193,
+          t.name + " · " + Math.round(t.distance) + " m",
+          center,
+          Math.min(h - 20, y(t) + 35),
+          14,
+          palette.text,
+          190,
+          true,
         );
+        c.restore();
       }
     }
   }
@@ -274,6 +282,7 @@ export function drawPayload(
     w,
     h: 31,
   });
+  const micro = w < 65;
   const short = w < 104;
   for (const [i, id] of (
     ["standard", "seeker", "breaker"] as const
@@ -281,11 +290,16 @@ export function drawPayload(
     const label = ["Standard", "Seeker", "Breaker"][i];
     ui.button(
       "missile-" + id,
-      short ? label : label + [" · free", " · 0.8 s", " · 1.8 s"][i],
+      micro
+        ? ["Std", "Seek", "Brk"][i]
+        : short
+          ? label
+          : label + [" · free", " · 0.8s", " · 1.8s"][i],
       slot(i),
       () => actions.payload?.(id),
       {
         selected: s.variant === id,
+        a11y: { label },
         description: [
           "Standard · manual fire",
           "Seeker · long effective range",
@@ -294,21 +308,32 @@ export function drawPayload(
       },
     );
   }
+  const lockLabel = s.target
+    ? s.ready
+      ? "Unlock"
+      : "Cancel"
+    : s.variant === "standard"
+      ? "Manual"
+      : target
+        ? "L · Lock"
+        : "No target";
+  const compactLabel = s.target
+    ? s.ready
+      ? "Free"
+      : "Stop"
+    : s.variant === "standard"
+      ? "Man"
+      : target
+        ? "Lock"
+        : "None";
   ui.button(
     "missile-lock",
-    s.target
-      ? s.ready
-        ? "Unlock"
-        : "Cancel"
-      : s.variant === "standard"
-        ? "Manual"
-        : target
-          ? "L · Lock"
-          : "No target",
+    micro ? compactLabel : lockLabel,
     slot(3),
     () => actions.lock?.(s.target ? "" : target!),
     {
       disabled: s.variant === "standard" || !target,
+      a11y: { label: lockLabel },
       selected: !!s.ready,
       description: s.target ? "Release " + s.name : "Lock highlighted ship",
     },

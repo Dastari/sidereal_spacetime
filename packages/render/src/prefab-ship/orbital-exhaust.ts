@@ -11,7 +11,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { advanceIonHeat, ionColour } from "./ion-colour";
 import { setMeshRole } from "../mesh-roles";
 import { driveOutput, fraction, type Playback } from "../orbital-motion";
 import {
@@ -178,7 +178,7 @@ void main() {
                (1. - smoothstep(.36, 1.75, travel)) *
                (1. - smoothstep(.1 * tailWidth, tailWidth, across));
   float lip = (1. - profile) * (1. - smoothstep(.02, .19, abs(radius2 - .57)));
-  vec3 tint = mix(plume, vec3(1.,.51,.15), overload);
+  vec3 tint = plume;
   vec3 ion = tint * tint;
   vec3 corona = ion * ion * flare * (1.32 + .12 * sin(phase));
   vec3 core = profile * collar * (ion * 1.85 + tint * (.35 + band * .92));
@@ -198,12 +198,7 @@ export function orbitalExhaust(
   controls?: Playback,
 ) {
   const nozzles = orbitalNozzles(doc, catalog, plan, view);
-  return previewPlumes(
-    parent,
-    nozzles,
-    new Color3(...SHIP_THEMES[doc.theme].plume),
-    controls,
-  );
+  return previewPlumes(parent, nozzles, ionColour(new Color3(), 0), controls);
 }
 
 export function previewPlumes(
@@ -269,7 +264,8 @@ export function previewPlumes(
       needAlphaBlending: true,
     },
   );
-  material.setColor3("plume", colour);
+  const tint = colour.clone();
+  material.setColor3("plume", tint);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_ADD;
@@ -284,7 +280,8 @@ export function previewPlumes(
   mesh.parent = parent;
   mesh.isPickable = false;
   mesh.material = material;
-  let phase = 0;
+  let phase = 0,
+    heat = 0;
   const update = (dt: number) => {
     if (!parent.isEnabled() && dt > 0) return;
     const thrust = controls ? driveOutput(controls) : 1;
@@ -296,6 +293,12 @@ export function previewPlumes(
     mesh.isVisible = supply > 0 && controls?.effects !== false;
     if (!mesh.isVisible) return;
     if (!controls?.paused) {
+      heat = advanceIonHeat(
+        heat,
+        overload || !!controls?.redline,
+        Math.min(0.1, dt),
+      );
+      material.setColor3("plume", ionColour(tint, heat, colour));
       phase =
         (phase + Math.min(0.1, dt) * (4 + 7 * thrust + (overload ? 8 : 0))) %
         (2 * Math.PI);

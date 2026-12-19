@@ -73,6 +73,7 @@ it("reads directional limits and disarms on missing or lost counter-torque", () 
     "{}",
     "bad",
     JSON.stringify({ ...envelope, left: -1 }),
+    JSON.stringify({ ...envelope, cruiseSpeed: 201 }),
   ])
     expect(parseFlightEnvelope(json)).toBeUndefined();
   const pilot = createAutopilot();
@@ -110,18 +111,19 @@ it("limits yaw by the opposite jets and leaves room for stopping", () => {
 });
 
 it.each([
-  ["fed.s.wren", 0, 50],
-  ["fed.l.bastion", 2, 66],
-  ["fed.l.bastion", 4, 66],
-  ["fed.l.albatross-fleet", 2, 120],
+  ["fed.s.wren", 0, 1500, 50],
+  ["fed.l.bastion", 2, 1500, 66],
+  ["fed.l.bastion", 4, 1500, 66],
+  ["fed.l.albatross-fleet", 2, 1500, 120],
+  ["fed.l.bastion", 4, 25_000, 230],
 ] as const)(
-  "flies %s to a 1.5 km off-axis fix with %i ticks of delay",
-  (id, lag, limit) => {
+  "flies %s with %i ticks of delay to a %i m off-axis fix",
+  (id, lag, distance, limit) => {
     const d = compilePrefabFlight(
       prefabById(id)!,
       defaultPrefabComponentCatalog(),
     );
-    const goal = { x: 900, y: -1200 };
+    const goal = { x: distance * 0.6, y: -distance * 0.8 };
     const bearing = Math.atan2(-goal.x, goal.y);
     const history = [ship];
     let m = ship,
@@ -139,7 +141,7 @@ it.each([
       // The shared world consumes a command for three 60 Hz substeps at
       // the centre of mass, then publishes the authored frame to the helm.
       const speed = straightCruise(m, cmd)
-        ? cruiseSpeed
+        ? cruiseSpeed(d.envelope)
         : SHIP_FLIGHT_SPEED.forward;
       let body = toCenterOfMassMotion(m, d.mass);
       for (let j = 0; j < 3; j++) {
@@ -175,12 +177,42 @@ it.each([
     expect(aligned).toBeLessThan(id === "fed.l.albatross-fleet" ? 16 : 10);
     if (id !== "fed.l.albatross-fleet")
       expect(peak).toBeGreaterThan(SHIP_FLIGHT_SPEED.forward);
+    if (distance === 25_000) {
+      expect(peak).toBeCloseTo(200, 5);
+      // Braking completes on the near side of the fix even with stale poses.
+      expect(
+        Math.max(...history.map((p) => 0.6 * p.x - 0.8 * p.y)),
+      ).toBeLessThan(distance);
+    }
     expect(arrived).toBeLessThan(limit);
     expect(Math.hypot(goal.x - m.x, goal.y - m.y)).toBeLessThan(4);
     expect(Math.hypot(m.vx, m.vy)).toBeLessThan(0.45);
   },
   15000,
 );
+
+it("scales autopilot demand against the same cruise ceiling at full speed and on approach", () => {
+  const pilot = createAutopilot();
+  pilot.set("s", { x: 0, y: 25_000 });
+  pilot.toggle("s", "helm");
+  const bastion = { ...envelope, reverse: 2.56, cruiseSpeed: 200 };
+  expect(pilot.step("s", "helm", ship, bastion, false)).toMatchObject({
+    sprint: true,
+    throttle: 1,
+  });
+  expect(pilot.requestedSpeed).toBe(200);
+  const braking = pilot.step(
+    "s",
+    "helm",
+    { ...ship, y: 17_000, vy: 200 },
+    bastion,
+    false,
+  )!;
+  expect(braking.sprint).toBe(true);
+  expect(pilot.requestedSpeed).toBeCloseTo(braking.throttle * 200);
+  expect(pilot.requestedSpeed).toBeLessThan(180);
+  expect(pilot.requestedSpeed).toBeGreaterThan(90);
+});
 
 it("eases down through cruise without dropping the speed modifier at every braking sample", () => {
   const goal = { x: 0, y: 370 };

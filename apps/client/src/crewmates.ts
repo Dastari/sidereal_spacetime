@@ -154,6 +154,7 @@ export interface CombatActionRow {
   definitionId: string;
   mode: string;
   shotSequence: bigint;
+  shotMicros?: bigint;
   originX: number;
   originY: number;
   pointsJson: string;
@@ -165,15 +166,15 @@ export interface CombatActionRow {
   stunSequence: bigint;
 }
 
-function parsePoints(json: string): [number, number, number][] {
+function parsePoints(json: string): [number, number, number, number?][] {
   try {
     const value: unknown = JSON.parse(json);
     if (!Array.isArray(value)) return [];
     return value
       .filter(
-        (p): p is [number, number, number] =>
+        (p): p is [number, number, number, number?] =>
           Array.isArray(p) &&
-          p.length === 3 &&
+          (p.length === 3 || p.length === 4) &&
           p.every((n) => typeof n === "number" && Number.isFinite(n)),
       )
       .slice(0, 32);
@@ -190,6 +191,8 @@ export function combatActionsFromView(
   for (const row of rows)
     out.push({
       characterId: row.characterId,
+      definitionId: row.definitionId,
+      shotMicros: row.shotMicros,
       crewItemId:
         itemDefinitionOf({ definitionId: row.definitionId })?.crewItemId ??
         null,

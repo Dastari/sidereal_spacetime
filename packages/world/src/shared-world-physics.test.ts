@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabEvaModel } from "@sidereal/sim/eva";
+import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
 import { joinSharedSystem, ensureCanonicalSystem } from "./shared-world";
@@ -535,6 +537,58 @@ it("zone work exhaustion preserves pre-step motions", () => {
   expect(report.status).toBe("exhausted");
   expect([...f.db.shipWorldMotion.rows.values()]).toEqual(before);
 });
+
+it.each([
+  ["fed.l.bastion", true, 180, 1],
+  ["fed.l.bastion", true, 200, 0],
+  ["fed.l.bastion", false, 180, -1],
+  ["fed.s.wren", true, 180, -1],
+] as const)(
+  "applies installed cruise limits to %s (cruise %s, entry %i m/s)",
+  (id, sprint, vy, direction) => {
+    const f = setup();
+    rest(f);
+    pilot(f);
+    f.db.input.characterId.update({
+      ...f.db.input.characterId.find("actor1"),
+      sprint,
+    });
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship1"),
+      x: 15000,
+      y: 0,
+      heading: 0,
+      vy,
+    });
+    const d = compilePrefabFlight(
+      prefabById(id)!,
+      defaultPrefabComponentCatalog(),
+    );
+    const result = stepSharedWorld(f.physics(), undefined, {
+      definitionForShip: () => ({
+        ...d,
+        kind: "construction",
+        reason: "",
+        stationId: "helm",
+        deckId: "deck",
+        profile: PREFAB_FLIGHT_PROFILE,
+        speed: SHIP_FLIGHT_SPEED,
+        computer: d.computers[0],
+        // An older compiled row lacks the new speed field. Authority can always
+        // derive it from the current fitted, powered and available actuators.
+        envelope: deriveEnvelope(d.actuators, d.mass),
+        actuators: d.actuators.map((a) => ({ ...a, sourceDeviceId: a.id })),
+      }),
+    });
+    expect(result.reason).toBeUndefined();
+    const delta = f.db.shipWorldMotion.shipId.find("ship1").vy - vy;
+    if (direction) expect(delta * direction).toBeGreaterThan(0);
+    else expect(delta).toBeCloseTo(0, 6);
+    expect(Math.abs(delta)).toBeLessThanOrEqual(
+      PREFAB_FLIGHT_PROFILE.maxAcceleration * 0.05 + 1e-6,
+    );
+  },
+);
 
 it("permits a straight cruise target only for fresh authorized and aligned pilot intent", () => {
   const solve = vi.spyOn(systemSpace, "stepSystemSpace");

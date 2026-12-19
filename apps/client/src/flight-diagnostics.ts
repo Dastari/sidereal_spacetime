@@ -6,7 +6,7 @@ import {
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
-import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
+import { cruiseSpeed } from "./autopilot";
 import {
   prefabFlightModel,
   PREFAB_FLIGHT_PROFILE as profile,
@@ -208,7 +208,7 @@ export function flightReading(
           ccw: e.angularPositive * physics.inertiaKgM2,
           half: turnTime(Math.PI, e.angularPositive, e.angularNegative),
           full: turnTime(2 * Math.PI, e.angularPositive, e.angularNegative),
-          speed: SHIP_FLIGHT_SPEED.forward,
+          speed: cruiseSpeed(e),
         }
       : undefined;
   return {

@@ -76,7 +76,7 @@ import {
   visibleEvaBodies,
 } from "./eva";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
-import { SPRINT_SPEED_MPS } from "@sidereal/sim";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { fire, setAim } from "./combat";
 import { stepActor } from "./construction-instances";
 import {
@@ -1878,6 +1878,19 @@ describe("EVA authority gaps slice 1: runtime deck gravity & live maglock boots"
       expectedRevision: 1n,
       operationId: "grav-1g",
     });
+    place("cap", [0, 0]);
+    stepActor(
+      ctx,
+      ctx.db.character.id.find("cap"),
+      { dx: 1, dy: 1, sprint: false },
+      stairHooks,
+    );
+    const walkStep = ctx.db.character.id.find("cap");
+    expect(walkStep.sprinting).toBe(false);
+    expect(Math.hypot(walkStep.localX, walkStep.localY)).toBeCloseTo(
+      WALK_SPEED_MPS * 0.05,
+      9,
+    );
     place("cap", [0, 0]);
     stepActor(
       ctx,

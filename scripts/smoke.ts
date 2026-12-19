@@ -807,7 +807,9 @@ if (restore) {
       sequence: nextSequence(a),
       throttle: 0,
       turn: 0,
-      dx: 1,
+      // Keep a live sprint inside pilot reach while waiting for the next
+      // power sample. Full lateral sprint now clears that radius in two ticks.
+      dx: 0.15,
       dy: 0,
       sprint: true,
     });

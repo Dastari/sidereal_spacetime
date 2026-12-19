@@ -51,6 +51,8 @@ export type FlightEnvelope = {
   right: number;
   angularPositive: number;
   angularNegative: number;
+  /** Forward speed request ceiling under straight cruise (m/s). Older saves omit it. */
+  cruiseSpeed?: number;
 };
 export const DEFAULT_EFFORT_WEIGHT = 1e-6;
 export const STANDARD_FLIGHT: FlightProfile = {

@@ -1,0 +1,127 @@
+import type { CanvasUI } from "./toolkit";
+import { outlinedText } from "./flight-readouts";
+
+export type BearingMarker = {
+  kind: "waypoint" | "target" | "selection" | "objective";
+  dx: number;
+  dy: number;
+  distance: number;
+};
+const colors = {
+  waypoint: "#ffc654",
+  target: "#ff6779",
+  selection: "#64eaff",
+  objective: "#ca99ff",
+};
+export function rangeLabel(m: number) {
+  return m < 1000
+    ? (m < 10 ? m.toFixed(1) : Math.round(m)) + " m"
+    : m < 1e6
+      ? (m / 1000).toFixed(1) + " km"
+      : (m / 1e6).toFixed(2) + " Mm";
+}
+/** Intersect the projected bearing with the viewport and stagger coincident labels. */
+export function edgeLayout(
+  w: number,
+  h: number,
+  points: readonly BearingMarker[],
+) {
+  const placed: (BearingMarker & { x: number; y: number })[] = [];
+  const a = w / 2 - 48,
+    b = h / 2 - 32;
+  if (a < 1 || b < 1) return placed;
+  for (const p of points) {
+    if (
+      !Number.isFinite(p.dx + p.dy + p.distance) ||
+      p.distance <= 0 ||
+      (!p.dx && !p.dy)
+    )
+      continue;
+    const t = 1 / Math.max(Math.abs(p.dx) / a, Math.abs(p.dy) / b);
+    let x = w / 2 + t * p.dx,
+      y = h / 2 + t * p.dy;
+    const side = Math.abs(p.dx) * b >= Math.abs(p.dy) * a;
+    // At very small sizes the helm occupies the entire upper border.
+    // Use the opening between the Menu/Exit buttons and the weapon strip.
+    const narrowTop = w < 600 && y < 130;
+    if (y < 130 && x < 488) {
+      if (side) y = Math.min(h / 2, 144);
+      else x = Math.min(w - 100, 488);
+    }
+    if (y < 64 && x > w - 132) y = 90;
+    if (y > h - 225 && x < 285) x = Math.min(w / 2, 300);
+    if (y > h - 115 && Math.abs(x - w / 2) < 288) y = Math.max(h / 2, h - 135);
+    if (narrowTop) {
+      if (h >= 460) y = 145;
+      else {
+        x = w - 47;
+        y = 115;
+      }
+    }
+    for (
+      let n = 0;
+      n < placed.length &&
+      placed.some((q) => Math.abs(q.x - x) < 88 && Math.abs(q.y - y) < 46);
+      n++
+    ) {
+      if (side) y += y < h / 2 ? 47 : -47;
+      else x += x < w / 2 ? 90 : -90;
+    }
+    placed.push({
+      ...p,
+      x: Math.max(44, Math.min(w - 44, x)),
+      y: Math.max(24, Math.min(h - 24, y)),
+    });
+  }
+  return placed;
+}
+export function drawMarker(
+  ui: CanvasUI,
+  p: BearingMarker,
+  x: number,
+  y: number,
+) {
+  const c = ui.ctx,
+    color = colors[p.kind];
+  c.save();
+  c.translate(x, y - 7);
+  c.lineJoin = "round";
+  c.beginPath();
+  if (p.kind === "target") {
+    c.arc(0, 0, 7, 0, 2 * Math.PI);
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(4, 0);
+      c.lineTo(11, 0);
+      c.rotate(Math.PI / 2);
+    }
+  } else if (p.kind === "selection") {
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(3, 8);
+      c.lineTo(8, 8);
+      c.lineTo(8, 3);
+      c.rotate(Math.PI / 2);
+    }
+    c.rect(-1, -1, 2, 2);
+  } else if (p.kind === "objective") {
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5,
+        r = i % 2 ? 4.5 : 10;
+      c.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+    }
+    c.closePath();
+  } else {
+    c.moveTo(0, 10);
+    c.bezierCurveTo(-20, -12, 20, -12, 0, 10);
+    c.closePath();
+    c.moveTo(2, -2);
+    c.arc(0, -2, 2, 0, Math.PI * 2);
+  }
+  c.strokeStyle = "#020916";
+  c.lineWidth = 5;
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
+  outlinedText(ui, rangeLabel(p.distance), x, y + 6, 14, color, 90, "center");
+}

@@ -5,6 +5,7 @@ import {
 
 /** Instance state only: immutable source object names identify the furniture. */
 export interface FurnishingOverride {
+  lift?: number;
   dx: number;
   dy: number;
   yaw: number;
@@ -107,6 +108,7 @@ export function furnishingRestriction(object: string): string | undefined {
     return "Fixed ship structure";
   return "Fixed ship fixture or physical system";
 }
+export const isRoomSocket = (id: string) => /^[a-zA-Z0-9._-]+:\d+$/.test(id);
 export function readFurnishingOverrides(raw = "{}"): FurnishingOverrides {
   if (raw.length > 16384) throw Error("Furnishing state exceeds budget");
   const rows: unknown = JSON.parse(raw);
@@ -119,15 +121,22 @@ export function readFurnishingOverrides(raw = "{}"): FurnishingOverrides {
     throw Error("Invalid furnishing state");
   for (const [id, v] of Object.entries(rows)) {
     if (
-      !WAYFARER_MOVABLE_FURNISHINGS.has(id) ||
+      (!WAYFARER_MOVABLE_FURNISHINGS.has(id) && !isRoomSocket(id)) ||
       !v ||
       typeof v !== "object" ||
       Array.isArray(v) ||
-      Object.keys(v).sort().join(",") !== "deleted,dx,dy,snap,yaw"
+      !["deleted,dx,dy,snap,yaw", "deleted,dx,dy,lift,snap,yaw"].includes(
+        Object.keys(v).sort().join(","),
+      )
     )
       throw Error("Invalid furnishing override");
     const p = v as FurnishingOverride;
     if (
+      (p.lift !== undefined &&
+        ((!isRoomSocket(id) && !id.startsWith("Cargo_crate_")) ||
+          !Number.isFinite(p.lift) ||
+          p.lift < 0 ||
+          p.lift > 2.2)) ||
       ![p.dx, p.dy, p.yaw].every(Number.isFinite) ||
       Math.abs(p.dx) > 32 ||
       Math.abs(p.dy) > 32 ||
@@ -163,7 +172,7 @@ export function effectiveWayfarerObjects(
   return WAYFARER_GAMEPLAY_OBJECTS.flatMap((source) => {
     const p = overrides[source.object];
     if (p?.deleted) return [];
-    if (!p || (!p.dx && !p.dy && !p.yaw)) return [source];
+    if (!p || (!p.dx && !p.dy && !p.yaw && !p.lift)) return [source];
     const footprint = source.footprint.map((point) =>
       transformFurnishingPoint(source, point, p),
     );
@@ -174,12 +183,12 @@ export function effectiveWayfarerObjects(
         min: [
           Math.min(...footprint.map((p) => p[0])),
           Math.min(...footprint.map((p) => p[1])),
-          source.min[2],
+          source.min[2] + (p.lift ?? 0),
         ],
         max: [
           Math.max(...footprint.map((p) => p[0])),
           Math.max(...footprint.map((p) => p[1])),
-          source.max[2],
+          source.max[2] + (p.lift ?? 0),
         ],
       },
     ];
@@ -194,6 +203,7 @@ export function applyFurnishingMatrix(
   const state = overrides[object];
   if (state?.deleted) return;
   const matrix = input.map((row) => [...row]);
+  matrix[2][3] += state?.lift ?? 0;
   if (!state || (!state.dx && !state.dy && !state.yaw)) return matrix;
   const source = WAYFARER_GAMEPLAY_OBJECTS.find((row) => row.object === object);
   if (!source) throw Error("Unknown furniture source");

@@ -2172,6 +2172,9 @@ export type OwnShipShields = __Infer<typeof OwnShipShields>;
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
 
+export const OwnShipTanks = __t.object("OwnShipTanks", {});
+export type OwnShipTanks = __Infer<typeof OwnShipTanks>;
+
 export const OwnShipVoxelDamage = __t.object("OwnShipVoxelDamage", {});
 export type OwnShipVoxelDamage = __Infer<typeof OwnShipVoxelDamage>;
 
@@ -2183,6 +2186,9 @@ export type OwnShipZones = __Infer<typeof OwnShipZones>;
 
 export const OwnShips = __t.object("OwnShips", {});
 export type OwnShips = __Infer<typeof OwnShips>;
+
+export const OwnSimulationStats = __t.object("OwnSimulationStats", {});
+export type OwnSimulationStats = __Infer<typeof OwnSimulationStats>;
 
 export const OwnSpaceBodies = __t.object("OwnSpaceBodies", {});
 export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
@@ -3373,6 +3379,15 @@ export const ShipSystemsState = __t.object("ShipSystemsState", {
 });
 export type ShipSystemsState = __Infer<typeof ShipSystemsState>;
 
+export const ShipTankStatus = __t.object("ShipTankStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  remainingL: __t.f64(),
+  capacityL: __t.f64(),
+});
+export type ShipTankStatus = __Infer<typeof ShipTankStatus>;
+
 export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3502,6 +3517,33 @@ export const ShipZoneState = __t.object("ShipZoneState", {
   transitionsJson: __t.string(),
 });
 export type ShipZoneState = __Infer<typeof ShipZoneState>;
+
+export const SimulationSample = __t.object("SimulationSample", {
+  id: __t.u8(),
+  tick: __t.u64(),
+  tickHz: __t.f64(),
+  physicsHz: __t.f64(),
+  meanMs: __t.f64(),
+  peakMs: __t.f64(),
+  missedTicks: __t.f64(),
+  overloadedSteps: __t.u32(),
+  bodies: __t.u32(),
+  impacts: __t.u32(),
+});
+export type SimulationSample = __Infer<typeof SimulationSample>;
+
+export const SimulationWindow = __t.object("SimulationWindow", {
+  id: __t.u8(),
+  last: __t.u64(),
+  elapsed: __t.f64(),
+  count: __t.u32(),
+  peak: __t.f64(),
+  missed: __t.f64(),
+  overloads: __t.u32(),
+  steps: __t.u32(),
+  impacts: __t.u32(),
+});
+export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
 export const SpaceBody = __t.object("SpaceBody", {
   id: __t.string(),

@@ -1,3 +1,4 @@
+import { chartWells, orbits, drawOrbits, gridStroke } from "./chart-gravity";
 import {
   chartPortraits,
   layoutBodies,
@@ -112,6 +113,24 @@ export function routeLabel(nav: Navigation, ship: Point) {
       ].join("   ·   ")
     : "";
 }
+export function easeCamera(
+  from: ChartCamera,
+  to: ChartCamera,
+  progress: number,
+) {
+  const t = 1 - (1 - clamp(progress, 0, 1)) ** 3;
+  if (t === 1) return { ...to };
+  const scale = from.scale * (to.scale / from.scale) ** t;
+  const k =
+    to.scale === from.scale
+      ? t
+      : (scale - from.scale) / (to.scale - from.scale);
+  return {
+    scale,
+    x: from.x + k * (to.x - from.x),
+    y: from.y + k * (to.y - from.y),
+  };
+}
 function spacing(target: number) {
   const base = 10 ** Math.floor(Math.log10(target));
   return ([1, 2, 5, 10].find((n) => n * base >= target) ?? 10) * base;
@@ -122,6 +141,7 @@ export function drawChartGrid(
   r: Rect,
   v: ChartCamera,
   survey?: Survey,
+  wells: ReturnType<typeof chartWells> = [],
 ) {
   const c = ui.ctx,
     step = spacing(v.scale * 105);
@@ -175,9 +195,14 @@ export function drawChartGrid(
     for (let i = 0; i <= Math.ceil(((span * v.scale) / step) * 4); i++) {
       const k = Math.ceil(start * 4) + i;
       const p = Math.round(((k / 4 - start) * step) / v.scale);
-      c.fillStyle = k === 0 ? "#19394e" : k % 4 === 0 ? "#132c41" : "#0a1a2e";
-      if (horizontal) c.fillRect(r.x, r.y + p, r.w, 1);
-      else c.fillRect(r.x + p, r.y, 1, r.h);
+      gridStroke(
+        c,
+        r,
+        horizontal,
+        p,
+        wells,
+        k === 0 ? "#265472" : k % 4 === 0 ? "#1c415d" : "#0d2338",
+      );
       if (
         k % 4 === 0 &&
         p > (horizontal ? 100 : 210) &&
@@ -301,6 +326,19 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     survey: Survey | undefined,
     started = 0;
   let view: ChartCamera = { x: 0, y: 0, scale: 4 };
+  let reduced = false;
+  let transition:
+    | { at: number; from: ChartCamera; to: ChartCamera; duration: number }
+    | undefined;
+  function animate(to: ChartCamera, duration = 180) {
+    started = 0;
+    if (reduced) {
+      view = to;
+      transition = undefined;
+    } else
+      transition = { at: performance.now(), from: { ...view }, to, duration };
+    ui.invalidate();
+  }
   const area = () => ({
     x: 0,
     y: 0,
@@ -325,9 +363,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     ui.invalidate();
   }
   function zoom(ratio: number, x = ui.width / 2, y = ui.height / 2) {
-    started = 0;
-    view = zoomChart(view, area(), { x, y }, ratio);
-    ui.invalidate();
+    const target = (transition?.to.scale ?? view.scale) * ratio;
+    animate(zoomChart(view, area(), { x, y }, target / view.scale));
   }
   function togglePilot() {
     close();
@@ -339,8 +376,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     },
     close,
     revision: () =>
-      started
-        ? String(Math.floor(performance.now() / 25))
+      started || transition
+        ? String(performance.now())
         : actions.chartContacts
           ? "scan" + Math.floor(performance.now() / 100)
           : "map",
@@ -349,6 +386,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       const nav = state.tactical;
       if (!nav || state.x === undefined || state.y === undefined) return;
       scope = nav.scope;
+      reduced = state.reducedMotion;
+      transition = undefined;
       started = state.reducedMotion ? 0 : performance.now();
       view = { x: state.x, y: state.y, scale: state.reducedMotion ? 4 : 0.12 };
       survey = actions.chart?.(nav.characterId, nav.systemId, () =>
@@ -358,7 +397,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ui.invalidate();
     },
     scroll(delta: number, x: number, y: number) {
-      if (delta) zoom(delta > 0 ? 1.4 : 1 / 1.4, x, y);
+      if (delta && Number.isFinite(delta))
+        zoom(1.4 ** clamp(delta / 100, -2, 2), x, y);
     },
     draw(state: GameUIState) {
       const nav = state.tactical;
@@ -375,6 +415,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         return false;
       }
       ui.modal = true;
+      if (transition) {
+        const t = (performance.now() - transition.at) / transition.duration;
+        view = easeCamera(transition.from, transition.to, t);
+        if (t >= 1) transition = undefined;
+      }
       if (started) {
         const t = clamp((performance.now() - started) / 440, 0, 1);
         view.scale = 0.12 * (4 / 0.12) ** (1 - (1 - t) ** 3);
@@ -394,16 +439,6 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.beginPath();
       c.rect(r.x, r.y, r.w, r.h);
       c.clip();
-      const step = drawChartGrid(ui, r, cam, survey);
-      const circle = (p: Point, radius: number, color: string) => {
-        c.beginPath();
-        c.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        c.strokeStyle = color;
-        c.stroke();
-      };
-      c.lineWidth = 1;
-      for (let i = 1; i <= 4; i++)
-        circle(pixel, (i * step) / view.scale, "#51bacd42");
       const scanner = survey?.scanner;
       const gravity = new Set(scanner?.gravity.map((body) => body.bodyId));
       const destinations = [...state.destinations];
@@ -415,6 +450,20 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             name: body.kind === "star" ? "Stellar signal" : "Gravity well",
           });
       }
+      const wells = chartWells(destinations, project, r, cam.scale);
+      const step = drawChartGrid(ui, r, cam, survey, wells);
+      const paths = orbits(destinations, project, r, cam.scale);
+      drawOrbits(c, paths, wells);
+      const circle = (p: Point, radius: number, color: string) => {
+        c.beginPath();
+        c.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        c.strokeStyle = color;
+        c.stroke();
+      };
+      c.lineWidth = 1;
+      if (!paths.length)
+        for (let i = 1; i <= 4; i++)
+          circle(pixel, (i * step) / view.scale, "#51bacd42");
       const heading = ((state.heading ?? 0) * Math.PI) / 180;
       const visual = SPACE_DISCOVERY_RADIUS_METERS / view.scale;
       c.save();
@@ -688,7 +737,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.fillRect(-5, -5, 10, 10);
         c.restore();
         const near = (q: Point) =>
-          Math.abs(p.x - q.x) < 180 && Math.abs(p.y - q.y) < 42;
+          Math.abs(p.x - q.x) < 180 && Math.abs(p.y - q.y) < 80;
         const crowded = near(pixel) || (marker && near(marker));
         const lx = crowded
           ? clamp(p.x - 42, 6, w - 135)
@@ -696,7 +745,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             ? p.x - 156
             : p.x + 18;
         const above =
-          p.y + 65 > r.y + r.h || (beacon && beacon.y > p.y && p.y > r.y + 65);
+          p.y + 65 > r.y + r.h ||
+          (p.y > r.y + 65 &&
+            ((crowded && pixel.y > p.y) || (beacon && beacon.y > p.y)));
         const ly = crowded ? p.y + (above ? -62 : 26) : p.y - 18;
         ui.text("WAYPOINT", lx, ly, 13, amber);
         ui.text(
@@ -794,6 +845,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 )[0]);
         if (!hit && !anywhere) return;
         started = 0;
+        transition = undefined;
         menu = { anchor, point: chartPoint(cam, r, anchor), id: hit?.id };
         ui.invalidate();
       };
@@ -803,6 +855,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         rect: r,
         drag(dx, dy) {
           started = 0;
+          transition = undefined;
           view.x -= dx * view.scale;
           view.y += dy * view.scale;
           ui.invalidate();
@@ -818,9 +871,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         },
       });
       const focus = (point: Point, scale = 4) => {
-        started = 0;
-        view = { x: point.x, y: point.y, scale: clamp(scale, 0.08, 4e6) };
-        ui.invalidate();
+        animate(
+          { x: point.x, y: point.y, scale: clamp(scale, 0.08, 4e6) },
+          340,
+        );
       };
       const fit = () => {
         let left = ship.x,

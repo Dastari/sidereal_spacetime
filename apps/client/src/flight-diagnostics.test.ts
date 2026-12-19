@@ -37,6 +37,8 @@ test("every supported hull yields a ship-local plan, mass and independent forces
     expect(reading.flight?.cw).toBeCloseTo(
       envelope.angularNegative * mass.inertiaKgM2,
     );
+    if (doc.id === "fed.l.bastion") expect(reading.flight?.speed).toBe(200);
+    if (doc.sizeClass === "S") expect(reading.flight?.speed).toBe(90);
     expect(reading.power?.stored).toBe(1);
     expect(reading.signal?.mass).toBeGreaterThan(0.04);
   }

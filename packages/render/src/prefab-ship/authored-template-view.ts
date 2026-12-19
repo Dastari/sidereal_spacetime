@@ -55,7 +55,8 @@ import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
 import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
-import { headroom, wallAllowance } from "./orbital-fit";
+import { fitBedEnds, headroom, wallAllowance } from "./orbital-fit";
+import { attachCargoFloor } from "./cargo-floor";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { applyOrbitalBelt, lineCabins } from "./orbital-belt";
 import { applyOrbitalRoof } from "./orbital-roof";
@@ -80,6 +81,7 @@ export async function buildAuthoredTemplateView(
     catalog: PrefabComponentCatalog;
     exteriorOnly?: boolean;
     nativeAccess?: boolean;
+    furnishings?: import("@sidereal/content/wayfarer-furnishings").FurnishingOverrides;
     theme: ShipThemeId;
     standinComponents?: boolean;
     playback?: import("../orbital-motion").Playback;
@@ -165,7 +167,12 @@ export async function buildAuthoredTemplateView(
     options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
-          ...authoredTemplateObjects(dressed, propMap, !!review),
+          ...authoredTemplateObjects(
+            dressed,
+            propMap,
+            !!review,
+            options.furnishings,
+          ),
           ...authoredTemplateComponents(dressed, propMap, !!review).filter(
             (row) =>
               !propulsion.replacedMounts.has(row.object.slice("mount:".length)),
@@ -481,6 +488,11 @@ export async function buildAuthoredTemplateView(
                   ),
                 };
               }
+              if (materialName === "primary" && local.has(row.piece)) {
+                const positions = fitBedEnds(row.piece, geometry.positions);
+                if (positions !== geometry.positions)
+                  geometry = { ...geometry, positions };
+              }
               if (
                 row.object.startsWith("portal:") &&
                 materialName === "secondary"
@@ -740,13 +752,23 @@ export async function buildAuthoredTemplateView(
       }
     }
     const deck = banks.find((b) => b.tag === "deck");
+    const cargoFloor =
+      deck && !review?.services
+        ? attachCargoFloor(deck.parent, doc, level, origin)
+        : undefined;
     const footings =
       !review?.services && deck
-        ? bakeOrbitalDeckLighting(deck.loaded.meshes, options.theme, {
-            plan,
-            origin,
-            controls: review?.playback ?? options.playback ?? playback(),
-          })
+        ? bakeOrbitalDeckLighting(
+            cargoFloor
+              ? [...deck.loaded.meshes, cargoFloor]
+              : deck.loaded.meshes,
+            options.theme,
+            {
+              plan,
+              origin,
+              controls: review?.playback ?? options.playback ?? playback(),
+            },
+          )
         : [];
     const applyTheme = (theme: ShipThemeId, initial = false) => {
       const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
@@ -754,6 +776,8 @@ export async function buildAuthoredTemplateView(
         (v, i) => v * 0.25 + secondary.colour[i] * 0.75,
       );
       for (const b of banks) b.prints?.paint(theme);
+      if (cargoFloor?.material instanceof PBRMaterial)
+        tintCabinBounce(cargoFloor.material, emit_b.colour, emit_a.colour);
       for (const b of banks)
         for (const mesh of b.loaded.meshes) {
           const material = mesh.material;
@@ -828,6 +852,7 @@ export async function buildAuthoredTemplateView(
     return {
       plan,
       footings,
+      cargoFloor,
       mapExhaust: mountExhaust(doc, options.catalog, propulsion),
       replacedMounts: propulsion.replacedMounts,
       replacedReactorObjects,

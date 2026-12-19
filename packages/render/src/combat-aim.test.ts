@@ -146,7 +146,7 @@ describe("physical combat target intent", () => {
     expect(aim.aim(0, 0)!.surface).toBe(false);
   });
 
-  it("keeps beam and dot on the final physical muzzle direction despite cursor movement", () => {
+  it("aims from the animated socket even when the barrel cannot align and stops at the first blocker", () => {
     const f = fixture();
     const box = CreateBox("blocking wall", { size: 1 }, f.scene);
     box.position.set(0, 1, -3);
@@ -159,11 +159,17 @@ describe("physical combat target intent", () => {
     for (const target of [new Vector3(4, 0, -3), new Vector3(-4, 0, 3)]) {
       const pointer = f.screen(target);
       aim.pointer(pointer.x, pointer.y);
-      aim.aim(0, 0);
-      aim.update(true, muzzle, 0, 0, 1 / 60, 30);
-      expect(aim.meshes[1].position.asArray()).toEqual([0, 1, -2.5]);
-      expect(aim.meshes[0].scaling.z).toBeCloseTo(2.5);
+      const resolved = aim.aim(0, 0)!;
+      aim.update(true, muzzle, 0, 0, 1 / 60, 30, resolved.target);
+      expect(Vector3.Distance(aim.meshes[1].position, target)).toBeLessThan(
+        0.001,
+      );
+      expect(aim.meshes[0].scaling.z).toBeCloseTo(
+        Vector3.Distance(muzzle.position, target),
+      );
     }
+    aim.update(true, muzzle, 0, 0, 1 / 60, 30, new Vector3(0, 1, -9));
+    expect(aim.meshes[1].position.asArray()).toEqual([0, 1, -2.5]);
     aim.update(false, muzzle, 0, 0, 1 / 60);
     expect(aim.meshes.every((mesh) => !mesh.isEnabled())).toBe(true);
     aim.dispose();

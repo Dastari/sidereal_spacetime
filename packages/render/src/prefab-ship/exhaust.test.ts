@@ -206,6 +206,38 @@ it("travels through the hot shell without changing the source geometry or animat
   }
 });
 
+it.each([false, true])(
+  "changes ion glow smoothly and reversibly while retaining the long jet and cold gas (instances %s)",
+  async (instances) => {
+    const h = exhaustScene(instances);
+    try {
+      await h.ready();
+      const [jet, puff] = h.exhaust.meshes();
+      const colour = (jet.material as StandardMaterial).emissiveColor;
+      const cold = (puff.material as StandardMaterial).emissiveColor.clone();
+      const positions = jet.getVerticesData("position");
+      expect(colour.b).toBeGreaterThan(colour.r * 10);
+      h.exhaust.update(h.jets, 450, true);
+      const first = colour.r;
+      expect(first).toBeGreaterThan(0.045);
+      expect(first).toBeLessThan(0.3);
+      h.exhaust.update(h.jets, 475, false);
+      expect(colour.r).toBeLessThan(first);
+      for (let t = 500; t <= 900; t += 25) h.exhaust.update(h.jets, t, true);
+      expect(colour.r).toBeGreaterThan(colour.b * 10);
+      expect(jet.getVerticesData("position")).toBe(positions);
+      expect(jet.scaling.z).toBeGreaterThan(4);
+      expect((puff.material as StandardMaterial).emissiveColor).toEqual(cold);
+      h.exhaust.update([], 925, true);
+      expect(h.exhaust.litCount()).toBe(0);
+      for (let t = 950; t <= 1350; t += 25) h.exhaust.update(h.jets, t);
+      expect(colour.b).toBeGreaterThan(colour.r * 10);
+    } finally {
+      h.dispose();
+    }
+  },
+);
+
 it("applies the F3 experiment to current and later owners and restores clones immediately", async () => {
   const h = exhaustScene(false);
   const debug = createDebugFeatures(h.scene, []);

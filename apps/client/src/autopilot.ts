@@ -1,6 +1,9 @@
 import { gameplayIntent } from "@sidereal/canvas-ui";
 import {
-  CRUISE_SPEED_FACTOR,
+  STANDARD_CRUISE_SPEED,
+  SUPERCRUISE_SPEED,
+} from "@sidereal/sim/flight-definition";
+import {
   headingCaptureRate,
   straightCruise,
   type FlightEnvelope,
@@ -12,13 +15,22 @@ type Fix = { x: number; y: number };
 type Motion = Fix & { heading: number; omega: number; vx: number; vy: number };
 export type RouteStage =
   "Aligning" | "Cruising" | "Approach" | "Braking" | "Arrived";
-export const cruiseSpeed = SHIP_FLIGHT_SPEED.forward * CRUISE_SPEED_FACTOR;
+export const cruiseSpeed = (envelope: FlightEnvelope | undefined) =>
+  envelope?.cruiseSpeed ?? STANDARD_CRUISE_SPEED;
 export function parseFlightEnvelope(
   json: string | undefined,
 ): FlightEnvelope | undefined {
   if (!json) return;
   try {
     const e = JSON.parse(json);
+    if (
+      e.cruiseSpeed !== undefined &&
+      e.cruiseSpeed !== 0 &&
+      (!Number.isFinite(e.cruiseSpeed) ||
+        e.cruiseSpeed < STANDARD_CRUISE_SPEED ||
+        e.cruiseSpeed > SUPERCRUISE_SPEED)
+    )
+      return;
     if (
       [
         e.forward,
@@ -40,6 +52,7 @@ export function canNavigate(
 ): e is FlightEnvelope {
   return (
     !!e &&
+    cruiseSpeed(e) > 0 &&
     e.forward > 0 &&
     e.reverse > 0 &&
     e.angularPositive > 0 &&
@@ -94,14 +107,20 @@ export function guidance(ship: Motion, goal: Fix, envelope: FlightEnvelope) {
     ship.omega ** 2 / (2 * braking) > tolerance
   )
     return command("Aligning", turn);
-  // Reserve margin for sampling delay and lateral correction. Throttle is a fraction
-  // of the currently requested velocity envelope, never an impulse.
+  // Keep the ordinary approach curve below 90 m/s. Above it use the extra
+  // distance to brake at 85% of available reverse acceleration, reserving
+  // the whole approach for settling and lateral correction (v² = u² + 2as).
+  const limit = cruiseSpeed(envelope);
+  const reverse = Math.min(profile.maxAcceleration, envelope.reverse);
+  const remaining = distance - 2;
+  const approach = STANDARD_CRUISE_SPEED ** 2 / (0.92 * reverse);
   const wanted = Math.min(
-    cruiseSpeed,
+    limit,
     Math.sqrt(
-      0.92 *
-        Math.min(profile.maxAcceleration, envelope.reverse) *
-        Math.max(0, distance - 2),
+      remaining > approach
+        ? STANDARD_CRUISE_SPEED ** 2 +
+            2 * 0.85 * reverse * (remaining - approach)
+        : 0.92 * reverse * remaining,
     ),
     (distance - 1) * 0.56,
   );
@@ -109,7 +128,7 @@ export function guidance(ship: Motion, goal: Fix, envelope: FlightEnvelope) {
     wanted > SHIP_FLIGHT_SPEED.forward &&
     straightCruise(ship, { sprint: true, turn: 0, throttle: 1 })
   )
-    return command("Cruising", 0, wanted / cruiseSpeed, true);
+    return command("Cruising", 0, wanted / limit, true);
   return command(
     "Approach",
     Math.abs(error) > crossTrack ? turn : 0,
@@ -180,7 +199,7 @@ export function createAutopilot() {
       const result = guidance(ship, target, envelope);
       requestedSpeed =
         result.throttle *
-        (result.sprint ? cruiseSpeed : SHIP_FLIGHT_SPEED.forward);
+        (result.sprint ? cruiseSpeed(envelope) : SHIP_FLIGHT_SPEED.forward);
       stage = result.stage;
       if (stage === "Arrived") lease = undefined;
       return result;

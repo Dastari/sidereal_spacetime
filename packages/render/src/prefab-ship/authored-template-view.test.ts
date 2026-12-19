@@ -153,6 +153,27 @@ it.each(["fed.s.wren", "au.m.crescent", "ind.m.mule"])(
   },
   30000,
 );
+it("lights Bastion's two cargo grids as one deck-only floor batch", async () => {
+  serveAssets();
+  const scene = makeScene();
+  const view = await createPrefabShipView(scene, prefabById("fed.l.bastion")!, {
+    catalog: defaultPrefabComponentCatalog(),
+    view: "deck",
+  });
+  const floors = view.root
+    .getChildMeshes()
+    .filter((m) => m.name === "cargo deck");
+  expect(floors).toHaveLength(1);
+  const [floor] = floors;
+  expect(floor.isVerticesDataPresent("cabinWeights")).toBe(true);
+  expect(floor.isEnabled()).toBe(true);
+  expect(floor.isPickable).toBe(false);
+  view.setView("flight");
+  expect(floor.isEnabled()).toBe(false);
+  view.dispose();
+  expect(floor.isDisposed()).toBe(true);
+}, 30000);
+
 it("fails closed on changed manifest bytes before any native mesh request", async () => {
   // A warm client reuses its verified manifest. Exercise a fresh client
   // against the changed source, independent of any previous test order.

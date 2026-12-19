@@ -1,6 +1,10 @@
 import { createBeds } from "./game-sound-bed";
 import { renderEffect, type SoundCue } from "./game-sound-effects";
-import { createRoundAudio } from "./game-sound-rounds";
+import { isPersonalWeapon } from "./game-sound-personal";
+export { isPersonalWeapon } from "./game-sound-personal";
+import { createRoundAudio, type MountAudio } from "./game-sound-rounds";
+import type { DriveSound } from "./game-sound-drive";
+export type { DriveSound } from "./game-sound-drive";
 export type { MountAudio } from "./game-sound-rounds";
 export type { SoundCue } from "./game-sound-effects";
 
@@ -11,6 +15,7 @@ export type SoundState = {
   speed: number;
   cruise: boolean;
   powered: boolean;
+  drives?: readonly DriveSound[];
 };
 type Buses = {
   music: AudioNode;
@@ -33,6 +38,7 @@ const critical = new Set<SoundCue>([
   "death",
   "shield",
   "explosion",
+  "charge-blast",
   "airlock",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
@@ -88,13 +94,18 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   }
   const buffers = new Map<SoundCue, AudioBuffer>();
   const rounds = createRoundAudio(ctx, filter, buffers);
+  const mountAudio: MountAudio = (x, y, camera) => {
+    if (disposed) return;
+    beds.listener(camera);
+    return rounds.frame(x, y, camera);
+  };
   const last = new Map<SoundCue, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
   beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
 
   return {
-    mountAudio: rounds.frame,
+    mountAudio,
     clearRounds: rounds.clear,
     update(state: SoundState) {
       if (disposed) return;
@@ -107,16 +118,26 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       }
       beds.update(state);
     },
-    play(cue: SoundCue, level = 1, pan = 0) {
+    play(cue: SoundCue, level = 1, pan = 0, delay = 0) {
       if (disposed || !Number.isFinite(level) || level <= 0) return;
       const now = ctx.currentTime,
         ui = uiCues.has(cue);
-      if (now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041))
+      // Accepted shots are already deduplicated per actor. A shared cooldown
+      // would suppress simultaneous shooters or closely spaced automatic fire.
+      const personal = isPersonalWeapon(cue);
+      const ownShot = personal && level >= 1;
+      if (
+        !personal &&
+        now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041)
+      )
         return;
-      if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
+      if (
+        playing.size >= (ui ? 20 : critical.has(cue) ? 18 : ownShot ? 16 : 14)
+      )
+        return;
       let count = 0;
       for (const other of playing.values()) if (other === cue) count++;
-      if (count >= 4) return;
+      if (count >= (ownShot ? 7 : 4)) return;
       last.set(cue, now);
 
       let buffer = buffers.get(cue);
@@ -135,8 +156,10 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       // Multiple hardpoints can emit on one frame. Leave room for warning
       // tones even when all of the simultaneous effects pan to one side.
       const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
-      volume.gain.value =
-        Math.min(1, level) / Math.sqrt(1 + count * 0.74 + crowd * 0.36);
+      const overlap = ownShot
+        ? count * 0.12 + crowd * 0.09
+        : count * 0.74 + crowd * 0.36;
+      volume.gain.value = Math.min(1, level) / Math.sqrt(1 + overlap);
       position.pan.value = Number.isFinite(pan)
         ? Math.max(-1, Math.min(1, pan))
         : 0;
@@ -151,7 +174,9 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
         volume.disconnect();
         position.disconnect();
       };
-      voice.start();
+      voice.start(
+        now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0),
+      );
     },
     dispose() {
       if (disposed) return;

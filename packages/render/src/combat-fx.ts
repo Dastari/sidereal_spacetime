@@ -15,12 +15,14 @@ import type { VoxelHeldItem } from "./crew/voxel-held-item";
  */
 export interface CombatActionState {
   characterId: string;
+  definitionId?: string;
+  shotMicros?: bigint;
   crewItemId: string | null;
   /** beam | pellets | melee | thrown */
   mode: string;
   shotSequence: bigint;
-  /** Ship-local ray end points `[x, y, struck]`. */
-  points: readonly (readonly [number, number, number])[];
+  /** Ship-local ray end points `[x, y, struck, height above support?]`. */
+  points: readonly (readonly [number, number, number, number?])[];
   originX: number;
   originY: number;
   landX: number;
@@ -117,8 +119,14 @@ export function createCombatFx(
     if (!item) return;
     body?.held?.playItem("fire");
     const muzzle = muzzleOf(body, action);
-    const at = (p: readonly [number, number, number]) =>
-      new Vector3(p[0], muzzle.position.y, -p[1]);
+    const at = (p: readonly [number, number, number, number?]) =>
+      new Vector3(
+        p[0],
+        p[3] === undefined
+          ? muzzle.position.y
+          : (body?.root.position.y ?? 0) + p[3],
+        -p[1],
+      );
     if (action.mode === "thrown") {
       body?.play?.("throw");
       entry.thrown?.dispose();
@@ -187,17 +195,18 @@ export function createCombatFx(
       }
       for (const action of actions) {
         const entry = seen.get(action.characterId);
+        const shotId = action.shotMicros ?? action.shotSequence;
         if (!entry) {
           seen.set(action.characterId, {
-            shot: action.shotSequence,
+            shot: shotId,
             reload: action.reloadSequence,
             stun: action.stunSequence,
             detonated: action.detonated,
           });
           continue;
         }
-        if (action.shotSequence !== entry.shot) {
-          entry.shot = action.shotSequence;
+        if (shotId !== entry.shot) {
+          entry.shot = shotId;
           entry.detonated = action.detonated;
           if (action.shotSequence > 0n) shot(action, entry);
         }

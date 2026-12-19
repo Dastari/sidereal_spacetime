@@ -65,26 +65,31 @@ it.each([30, 60, 120, 144])(
   },
 );
 
-it.each(["jitter", "coalesced"])(
-  "keeps actor and follow-camera progress uniform during %s delivery",
-  (mode) => {
+it.each([
+  ["jitter", false],
+  ["coalesced", false],
+  ["jitter", true],
+  ["coalesced", true],
+] as const)(
+  "keeps actor and follow-camera progress uniform during %s delivery (sprint %s)",
+  (mode, sprinting) => {
+    const speed = sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
     const advance = createDeckMotion();
     const shown = { localX: 0, localY: 0 };
-    const target = { localX: 0, localY: 0 };
+    const target = { localX: 0, localY: 0, sprinting };
     for (let frame = 0; frame < 120; frame++) {
       // Alternate 67 and 33 ms between updates, or receive two steps together.
       if (frame % 12 === 0)
-        target.localX += WALK_SPEED_MPS * (mode === "jitter" ? 0.05 : 0.1);
-      if (mode === "jitter" && frame % 12 === 8)
-        target.localX += WALK_SPEED_MPS * 0.05;
+        target.localX += speed * (mode === "jitter" ? 0.05 : 0.1);
+      if (mode === "jitter" && frame % 12 === 8) target.localX += speed * 0.05;
       const before = shown.localX;
       advance(shown, target, 1 / 120, true);
       expect(shown.localX).toBeLessThanOrEqual(target.localX);
       if (frame >= 16)
-        expect((shown.localX - before) * 120).toBeCloseTo(WALK_SPEED_MPS, 5);
+        expect((shown.localX - before) * 120).toBeCloseTo(speed, 5);
     }
     advance(shown, target, 0.1, true);
-    expect(shown).toEqual(target);
+    expect(shown).toEqual({ localX: target.localX, localY: target.localY });
   },
 );
 
@@ -367,6 +372,80 @@ it.each([59, 120])(
     expect(max).toBeLessThanOrEqual(1.08 + 1e-6);
     for (let i = 0; i < Math.ceil(fps * 0.25); i++)
       advance(shown, target, 1 / fps, true);
+    expect(shown).toEqual(target);
+  },
+);
+
+it.each([30, 59, 120, 144])(
+  "plays one accepted step at 10 Hz without pausing between steps and returns to 20 Hz at %i fps",
+  (fps) => {
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 };
+    let accepted = 0;
+    for (let frame = 0; frame < 10 * fps; frame++) {
+      const t = frame / fps;
+      // First two seconds run normally, then the scheduler falls behind
+      // for four seconds. Each wake integrates only one 50 ms step.
+      const steps = Math.floor(
+        t < 2 ? 20 * t : t < 6 ? 40 + (t - 2) * 10 : 80 + (t - 6) * 20,
+      );
+      accepted = (steps * WALK_SPEED_MPS) / 20;
+      const before = shown.localX;
+      advance(shown, { localX: accepted, localY: 0 }, 1 / fps, true);
+      expect(shown.localX).toBeLessThanOrEqual(accepted);
+      const ratio = ((shown.localX - before) * fps) / WALK_SPEED_MPS;
+      if (t >= 2.5 && t < 6) {
+        expect(ratio).toBeGreaterThan(0.43);
+        expect(ratio).toBeLessThan(0.57);
+      } else if (t >= 6.5) {
+        expect(ratio).toBeGreaterThan(0.91);
+        expect(ratio).toBeLessThan(1.09);
+      }
+    }
+    advance(shown, { localX: accepted, localY: 0 }, 0.1, true);
+    expect(shown.localX).toBe(accepted);
+  },
+);
+
+it.each([30, 59, 120, 144])(
+  "smooths uneven 50–150 ms single-step deliveries at %i fps and clears the slow cadence on restart",
+  (fps) => {
+    const advance = createDeckMotion();
+    const shown = { localX: 0, localY: 0 },
+      target = { ...shown };
+    const gaps = [
+      50, 100, 100, 50, 150, 100, 100, 100, 100, 100, 100, 50, 100, 100,
+    ];
+    const jitter = [0, 12, 2, 22, 4, 6, 28, 1];
+    let step = 0,
+      at = gaps[0],
+      min = Infinity,
+      max = 0;
+    for (let frame = 0; frame < 14 * fps; frame++) {
+      const now = (frame * 1000) / fps;
+      while (now >= at + jitter[(step + 1) % jitter.length]) {
+        step++;
+        target.localX = (step * WALK_SPEED_MPS) / 20;
+        at += gaps[step % gaps.length];
+      }
+      const before = shown.localX;
+      advance(shown, target, 1 / fps, true);
+      if (shown.localX > target.localX)
+        throw Error("displayed an unaccepted step");
+      if (frame >= 4 * fps) {
+        const ratio = ((shown.localX - before) * fps) / WALK_SPEED_MPS;
+        min = Math.min(min, ratio);
+        max = Math.max(max, ratio);
+      }
+    }
+    expect(min).toBeGreaterThan(0.42);
+    expect(max).toBeLessThan(0.66);
+    for (let i = 0; i < fps / 2; i++) advance(shown, target, 1 / fps, true);
+    expect(shown).toEqual(target);
+    target.localY = WALK_SPEED_MPS / 20;
+    advance(shown, target, 0.01, true);
+    expect(shown.localY).toBeGreaterThan(0);
+    advance(shown, target, 0.06, true);
     expect(shown).toEqual(target);
   },
 );
