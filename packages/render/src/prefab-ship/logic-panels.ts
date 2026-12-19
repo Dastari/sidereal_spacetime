@@ -70,7 +70,9 @@ export function panelMatrix(panel: LogicPanel, pushIn = 0): Mat {
   const Z = [-nx, 0, ny];
   const t = [
     panel.surface[0] - nx * pushIn,
-    DOOR_FLOOR_M + LOGIC_PANEL_HEIGHT_M,
+    // Partition lamp housings project 125 mm from the wall and start at
+    // 1.16 m. Fit the 360 mm plate below them, on the flat service band.
+    DOOR_FLOOR_M + (panel.wall === "partition" ? 0.95 : LOGIC_PANEL_HEIGHT_M),
     -(panel.surface[1] - ny * pushIn),
   ];
   // glTF panel art: x along, y up, z into the wall (part +Y out of the wall is glTF -Z).
@@ -209,7 +211,8 @@ export function createLogicPanels(
         !!state?.pressedMicros &&
         nowMs - state.pressedMicros / 1000 < PRESS_FLASH_MS;
       body.push(...panelMatrix(p));
-      pressedBody.push(...panelMatrix(p, pressed ? 0.012 : 0));
+      // The button protrudes only 10 mm beyond the authored faceplate.
+      pressedBody.push(...panelMatrix(p, pressed ? 0.006 : 0));
       const key = state && LIGHT_COLOURS[state.light] ? state.light : "off";
       const list = byLight.get(key) ?? [];
       list.push(...panelMatrix(p));

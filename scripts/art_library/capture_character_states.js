@@ -59,9 +59,7 @@ async (page) => {
   evidence.push({ drag: await frame() });
   await shot("character-rotated");
   await click("character-page-1");
-  await shot("suit-vitals");
-  await click("character-page-2");
-  await shot("gear");
+  await shot("stats-vitals");
   await click("character-page-0");
   await click("menu");
   evidence.push({

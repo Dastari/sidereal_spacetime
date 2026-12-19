@@ -299,3 +299,31 @@ it.each([-1, 1])(
     expect(motion.metrics(18500)?.held).toBe(true);
   },
 );
+
+it("plays accepted field travel across packet gaps and drops the reserve on exit", () => {
+  const motion = createFlightMotion(),
+    out = pose(0);
+  const transit = (tick: number) => ({
+    x: tick * 10000,
+    y: 0,
+    heading: -Math.PI / 2,
+    vx: 0,
+    vy: 0,
+    transitSpeed: 200000,
+  });
+  for (let frame = 0; frame <= 120; frame++) {
+    const now = (frame * 1000) / 120,
+      before = out.x;
+    if (frame % 6 === 0 && frame !== 66)
+      motion.receive(stamp(frame / 6), transit(frame / 6), now);
+    motion.sample(out, now);
+    if (frame > 18) expect(((out.x - before) * 120) / 200000).toBeCloseTo(1, 1);
+  }
+  const stopped = { ...transit(20), transitSpeed: undefined };
+  motion.receive(stamp(20), stopped, 1001);
+  motion.sample(out, 1002);
+  expect(out.x).toBe(stopped.x);
+  motion.receive(stamp(21), { ...stopped, x: stopped.x + 200 }, 1050);
+  motion.sample(out, 1050);
+  expect(out.x).toBe(stopped.x + 200);
+});

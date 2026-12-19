@@ -133,21 +133,29 @@ describe("object silhouette proxy", () => {
 });
 
 describe("object outline", () => {
-  it("renders its mask only while something is hovered or selected", () => {
+  it("shares one mask across selection and multi-material drags, restoring selection on cancel", () => {
     const scene = fixture();
     const outline = createObjectOutline(scene);
-    const a = new Mesh("a", scene);
-    const b = new Mesh("b", scene);
-    expect(scene.customRenderTargets.length).toBe(0);
-    outline.set("hover", a);
-    expect(outline.active).toBe(true);
-    expect(scene.customRenderTargets.length).toBe(1);
-    outline.set("selected", b);
-    outline.set("hover", undefined);
-    expect(scene.customRenderTargets.length).toBe(1);
-    outline.set("selected", undefined);
+    const selected = new Mesh("selected", scene);
+    const parts = [new Mesh("crate", scene), new Mesh("trim", scene)];
+    expect(scene.customRenderTargets).toHaveLength(0);
+    outline.select(selected);
+    const mask = scene.customRenderTargets[0];
+    expect([...(mask.renderList ?? [])]).toEqual([selected]);
+    outline.preview(parts);
+    expect([...(mask.renderList ?? [])]).toEqual(parts);
+    const list = mask.renderList;
+    outline.preview(parts, false);
+    expect(mask.renderList).toBe(list);
+    expect([...scene.customRenderTargets]).toEqual([mask]);
+    outline.preview();
+    expect([...(mask.renderList ?? [])]).toEqual([selected]);
+    outline.preview(parts);
+    outline.select();
+    expect([...(mask.renderList ?? [])]).toEqual(parts);
+    outline.preview();
     expect(outline.active).toBe(false);
-    expect(scene.customRenderTargets.length).toBe(0);
+    expect(scene.customRenderTargets).toHaveLength(0);
     outline.dispose();
   });
 });

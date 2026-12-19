@@ -55,3 +55,18 @@ test("fleet panels share exterior geometry but isolate state, transforms and rem
     engine.dispose();
   }
 });
+
+test("Bastion hall switch clears the amber lamp without moving the airlock controls", () => {
+  const doc = prefabById("fed.l.bastion")!;
+  const { panels } = shipLogicModel(doc, defaultPrefabComponentCatalog())!;
+  const hall = panels.find((p) => p.deviceId === "btn-hall")!;
+  const shell = panels.find((p) => p.deviceId === "btn-lock-out")!;
+  // GLB panel half-height and underside of the lamp surround above the deck.
+  expect(panelMatrix(hall)[13] + 0.18).toBeLessThan(0.1875 + 1.16);
+  expect(panelMatrix(shell)[13]).toBeCloseTo(0.1875 + 1.25);
+  expect(panelMatrix(hall).slice(12, 15)).toEqual([
+    hall.surface[0],
+    0.1875 + 0.95,
+    -hall.surface[1],
+  ]);
+});

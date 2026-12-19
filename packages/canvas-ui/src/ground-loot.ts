@@ -1,6 +1,7 @@
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { drawItemActions, type ItemAction } from "./item-actions";
 import { itemRarity } from "./character-data";
 import { ITEM_RARITY_PALETTES } from "./item-frame";
 import type { CanvasUI } from "./toolkit";
@@ -26,7 +27,7 @@ export const groundLootRevision = (rows: readonly GroundItemLabel[]) => {
   return out;
 };
 export function dismissGroundLootMenu(ui: CanvasUI) {
-  menus.delete(ui);
+  if (menus.delete(ui)) ui.releaseActionMenu();
   if (ui.focus.startsWith("ground-menu-")) {
     ui.focus = "";
     ui.keyboard = false;
@@ -40,13 +41,7 @@ export function drawGroundLoot(
   pending: boolean,
   equipment?: { equip?: (id: string) => void; backpackEquipped?: boolean },
 ) {
-  const closeMenu = () => {
-    menus.delete(ui);
-    ui.focus = "";
-    ui.keyboard = false;
-    ui.invalidate();
-  };
-  if (!ui.focus.startsWith("ground-menu-")) menus.delete(ui);
+  const closeMenu = () => dismissGroundLootMenu(ui);
   let layout = layouts.get(ui);
   if (!layout) {
     layout = createGroundLootLayout();
@@ -128,16 +123,16 @@ export function drawGroundLoot(
         closeMenu();
         pickup(row.id);
       },
-      ...(d.equipSlot === "back" && equipment?.equip
-        ? {
-            context: (event: { x: number; y: number }) => {
-              menus.set(ui, { itemId: row.id, x: event.x, y: event.y });
-              ui.focus = "ground-menu-equip";
-              ui.keyboard = true;
-              ui.invalidate();
-            },
-          }
-        : {}),
+      context: (event) => {
+        if (pending || !row.reachable) return;
+        menus.set(ui, { itemId: row.id, x: event.x, y: event.y });
+        ui.focus =
+          d.equipSlot && equipment?.equip
+            ? "ground-menu-equip"
+            : "ground-menu-pickup";
+        ui.keyboard = true;
+        ui.invalidate();
+      },
     });
     if (ui.hover === id) hover = { d, r };
   }
@@ -150,42 +145,33 @@ export function drawGroundLoot(
       "#8cd9ec",
     );
   const menu = menus.get(ui);
-  const target = menu && rows.find((row) => row.id === menu.itemId);
-  if (menu && target && equipment?.equip) {
-    const r = {
-      x: Math.max(8, Math.min(menu.x, ui.width - 226)),
-      y: Math.max(8, Math.min(menu.y, ui.height - 130)),
-      w: 218,
-      h: 122,
-    };
-    ui.panel(r, true);
-    const disabled = pending || !target.reachable;
-    ui.button(
-      "ground-menu-equip",
-      equipment.backpackEquipped ? "Swap backpack" : "Equip backpack",
-      { x: r.x + 8, y: r.y + 8, w: r.w - 16, h: 30 },
-      () => {
-        closeMenu();
-        equipment.equip!(target.id);
-      },
-      { disabled },
-    );
-    ui.button(
-      "ground-menu-pickup",
-      "Pick up",
-      { x: r.x + 8, y: r.y + 46, w: r.w - 16, h: 30 },
-      () => {
-        closeMenu();
-        pickup(target.id);
-      },
-      { disabled },
-    );
-    ui.button(
-      "ground-menu-cancel",
-      "Cancel",
-      { x: r.x + 8, y: r.y + 84, w: r.w - 16, h: 30 },
-      closeMenu,
-    );
+  const target =
+    menu && visible.find(({ row }) => row.id === menu.itemId && row.reachable);
+  if (menu && target) {
+    const entries: ItemAction[] = [];
+    if (target.d.equipSlot && equipment?.equip)
+      entries.push({
+        id: "ground-menu-equip",
+        label:
+          target.d.equipSlot === "back"
+            ? equipment.backpackEquipped
+              ? "Swap backpack"
+              : "Equip backpack"
+            : "Equip",
+        action: () => equipment.equip!(target.row.id),
+      });
+    entries.push({
+      id: "ground-menu-pickup",
+      label: "Pick up",
+      action: () => pickup(target.row.id),
+    });
+    drawItemActions(ui, {
+      id: "ground-menu-surface",
+      anchor: { x: menu.x, y: menu.y, w: 0, h: 0 },
+      entries,
+      pending,
+      close: closeMenu,
+    });
   } else {
     dismissGroundLootMenu(ui);
     if (hover) drawItemTooltip(ui, hover.d, hover.r, drawInventoryIcon);

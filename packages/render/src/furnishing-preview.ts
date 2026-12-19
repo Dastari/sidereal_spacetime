@@ -1,13 +1,13 @@
 import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import "@babylonjs/core/Rendering/outlineRenderer";
+import type { ObjectOutline } from "./object-outline";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+
 import { Ray } from "@babylonjs/core/Culling/ray";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { FURNISHING_DEFAULT } from "@sidereal/content/wayfarer-furnishings";
@@ -23,6 +23,7 @@ export function createFurnishingPreview(
   shipRoot: TransformNode,
   binding: PrefabShipBinding,
   invalidate: () => void,
+  outline: ObjectOutline["preview"],
 ) {
   const origin = prefabOrigin(binding.doc);
   let selected: string | undefined;
@@ -32,6 +33,8 @@ export function createFurnishingPreview(
   let restore: (() => void)[] = [];
   let baseline = FURNISHING_DEFAULT;
   const clear = () => {
+    if (!pivot) return;
+    outline();
     for (const restoreBatch of restore) restoreBatch();
     restore = [];
     for (const ghost of ghosts) ghost.dispose(false, false);
@@ -145,8 +148,7 @@ export function createFurnishingPreview(
       ghost.material = mesh.material;
       ghost.sideOrientation = mesh.sideOrientation;
       ghost.receiveShadows = true;
-      ghost.renderOutline = true;
-      ghost.outlineWidth = 0.022;
+
       setMeshRole(ghost, "effect");
       // Retain the mutable preview's material/occluder policy while letting the
       // Equipment diagnostic suppress its extracted furniture geometry.
@@ -219,6 +221,7 @@ export function createFurnishingPreview(
       });
     }
     selected = id;
+    invalidate();
     return true;
   };
   return {
@@ -236,11 +239,7 @@ export function createFurnishingPreview(
         -((source.min[0] + source.max[0]) / 2 + pose.dx - origin[0]),
       );
       pivot.rotation.y = pose.yaw - baseline.yaw;
-      for (const ghost of ghosts)
-        ghost.outlineColor = valid
-          ? new Color3(0.3, 0.9, 1)
-          : new Color3(1, 0.05, 0.03);
-      invalidate();
+      outline(ghosts, valid);
       return true;
     },
     pick(x: number, y: number) {

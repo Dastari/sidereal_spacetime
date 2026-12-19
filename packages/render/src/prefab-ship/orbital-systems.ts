@@ -1,3 +1,4 @@
+import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -8,6 +9,7 @@ import { fraction, type Playback } from "../orbital-motion";
 export interface ShipSystems {
   shipId: string;
   revision: bigint;
+  pressureWarnings?: readonly string[];
   power?: {
     corePowered: boolean;
     brownout: boolean;
@@ -41,7 +43,9 @@ export function shipSystems(
     PBRMaterial,
     { intensity: number; screen?: PBRMaterial["albedoColor"] }
   >();
-  for (const mesh of root.getChildMeshes()) {
+  const meshes = root.getChildMeshes();
+  const warning = pressureLights(meshes);
+  for (const mesh of meshes) {
     const m = mesh.material;
     if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
       pools.set(m, m.alpha);
@@ -72,7 +76,9 @@ export function shipSystems(
     previousLevel = 1;
   const health = new Map<string, { hp: number; revision: bigint }>();
   return (state: ShipSystems | undefined, now: number, reduced: boolean) => {
+    let warningChanged = false;
     if (previous !== state) {
+      warningChanged = warning(state?.pressureWarnings);
       const changed =
         previous?.shipId !== state?.shipId ||
         previous?.revision !== state?.revision;
@@ -143,7 +149,7 @@ export function shipSystems(
       previousLevel !== level ||
       controls.display !== display ||
       controls.paused !== reduced;
-    if (!changed) return false;
+    if (!changed) return warningChanged;
     previousLevel = level;
     controls.paused = reduced;
     controls.state = offline ? "off" : "running";

@@ -1,7 +1,3 @@
-import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { itemRarity } from "./character-data";
-import { gearPurpose, itemCategory } from "./item-details";
-import { drawItemFrame } from "./item-frame";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 
@@ -19,124 +15,90 @@ export function itemActionLayout(
   anchor: Rect,
   count: number,
 ) {
-  const w = Math.max(1, Math.min(336, width - 16));
-  const header = height < 350 ? 100 : 122;
+  const w = Math.max(1, Math.min(216, width - 16));
   const pitch = Math.max(
     1,
-    Math.min(43, Math.floor((height - 24 - header) / Math.max(1, count))),
+    Math.min(29, Math.floor((height - 24) / Math.max(1, count))),
   );
-  const h = header + count * pitch + 8;
-  const right = anchor.x + anchor.w + 10,
-    left = anchor.x - w - 10;
-  const x =
-    right + w <= width - 8
-      ? right
-      : left >= 8
-        ? left
-        : Math.max(8, (width - w) / 2);
+  const h = count * pitch + 8;
+  const right = anchor.x + anchor.w + 3;
+  const x = Math.max(8, right + w <= width - 8 ? right : anchor.x - w - 3);
   const y = Math.max(8, Math.min(anchor.y, height - h - 8));
-  return { rect: { x, y, w, h }, header, pitch };
+  return { rect: { x, y, w, h }, pitch };
 }
 
-/** Shared item inspection and action surface. Callers supply current projected facts and intents. */
+/** Compact menu for inventory and scene targets. Hosts reproject available intents on each paint. */
 export function drawItemActions(
   ui: CanvasUI,
   options: {
+    id?: string;
     anchor: Rect;
-    item: InventoryDefinition;
-    quantity?: number;
-    rotated?: boolean;
-    equipped?: boolean;
-    source: string;
     pending?: boolean;
     entries: ItemAction[];
-    icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
     close: () => void;
+    /** Scene actions own the selection after the menu closes. */
+    keepSelection?: boolean;
   },
 ) {
-  const { entries, item: d, source, icon, pending, close } = options;
-  const {
-    rect: r,
-    header,
-    pitch,
-  } = itemActionLayout(ui.width, ui.height, options.anchor, entries.length);
-  const count = options.quantity ?? 1;
-  const size = options.rotated ? [d.height, d.width] : [d.width, d.height];
-  const mass = Number((d.massKg * count).toFixed(3));
-  const side = header - 48;
-  const tile = { x: r.x + 11, y: r.y + 10, w: side, h: side };
-  const x = tile.x + tile.w + 10,
-    span = r.x + r.w - x - 12;
-  const c = ui.ctx;
-  ui.panel(r, true);
-  ui.hits.push({
-    id: "item-menu-surface",
-    label: "Item actions",
-    rect: r,
-    disabled: true,
-  });
-  drawItemFrame(ui, tile, { rarity: itemRarity(d.id) });
-  icon(ui, d, { x: tile.x + 4, y: tile.y + 4, w: side - 8, h: side - 8 });
-  ui.text(d.name, x, r.y + 12, 17, palette.text, span - 34);
-  const loc = options.equipped ? "Equipped" : source;
-  ui.text(
-    (count > 1 ? "×" + count + "  ·  " : "") + loc,
-    x,
-    r.y + (side > 60 ? 39 : 33),
-    13,
-    options.equipped ? palette.green : palette.blue,
-    span,
-  );
-  ui.text(
-    size.join(" × ") + " cells   ·   " + mass + " kg",
-    x,
-    r.y + (side > 60 ? 61 : 49),
-    13,
-    palette.muted,
-    span,
-  );
-  c.fillStyle = palette.well;
-  c.fillRect(r.x + 10, r.y + header - 31, r.w - 20, 26);
-  const purpose = gearPurpose(d) ?? itemCategory(d);
-  ui.text(
-    pending ? "Waiting for inventory update…" : purpose,
-    r.x + 17,
-    r.y + header - 25,
-    13,
-    pending ? palette.gold : palette.blue,
-    r.w - 34,
-  );
-  const start = ui.hits.length;
+  const { entries, pending, close } = options;
   const dismiss = () => {
     ui.releaseActionMenu();
     close();
   };
-  entries.forEach((entry, i) =>
-    ui.button(
-      entry.id,
+  if (!entries.length) return dismiss();
+  const { rect: r, pitch } = itemActionLayout(
+    ui.width,
+    ui.height,
+    options.anchor,
+    entries.length,
+  );
+  const c = ui.ctx;
+  ui.panels.push(r);
+  c.fillStyle = palette.well;
+  c.fillRect(r.x, r.y, r.w, r.h);
+  c.strokeStyle = palette.line;
+  c.lineWidth = 1;
+  c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+  ui.hits.push({
+    id: options.id ?? "item-menu-surface",
+    label: "Actions",
+    rect: r,
+    disabled: true,
+  });
+  const start = ui.hits.length;
+  entries.forEach((entry, i) => {
+    const rect = { x: r.x + 4, y: r.y + 4 + i * pitch, w: r.w - 8, h: pitch };
+    const disabled = !!pending || !!entry.disabled;
+    const active =
+      !disabled && (ui.keyboard ? ui.focus : ui.hover) === entry.id;
+    if (active) {
+      c.fillStyle = palette.line;
+      c.fillRect(rect.x, rect.y, rect.w, rect.h);
+      c.fillStyle = entry.danger ? palette.red : palette.blue;
+      c.fillRect(rect.x, rect.y, 2, rect.h);
+    }
+    const size = Math.min(15, Math.max(10, pitch - 5));
+    ui.text(
       entry.label,
-      {
-        x: r.x + 10,
-        y: r.y + header + i * pitch,
-        w: r.w - 20,
-        h: Math.max(1, pitch - 4),
-      },
-      () => {
-        entry.action();
-        dismiss();
-      },
-      {
-        disabled: pending || entry.disabled,
-        variant: entry.danger ? "danger" : i === 0 ? "primary" : "secondary",
-      },
-    ),
-  );
-  ui.button(
-    "item-actions-close",
-    "×",
-    { x: r.x + r.w - 38, y: r.y + 7, w: 30, h: 30 },
-    dismiss,
-    { variant: "ghost", description: "Close item actions" },
-  );
+      rect.x + 9,
+      rect.y + Math.floor((pitch - size) / 2),
+      size,
+      disabled ? palette.muted : entry.danger ? palette.red : palette.text,
+      rect.w - 18,
+    );
+    ui.hits.push({
+      id: entry.id,
+      label: entry.label,
+      rect,
+      disabled,
+      action: disabled
+        ? undefined
+        : () => {
+            if (options.keepSelection) ui.releaseActionMenu();
+            else dismiss();
+            entry.action();
+          },
+    });
+  });
   ui.captureActionMenu(r, start, dismiss);
 }

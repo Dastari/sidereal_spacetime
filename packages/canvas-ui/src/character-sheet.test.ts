@@ -127,7 +127,9 @@ function harness(
       releasePreview = fn;
     },
   };
+  let holding = false;
   const sheet = createCharacterSheet(ui, {
+    holdingItem: () => holding,
     cosmetics,
     icon: noop,
     equipment: noop,
@@ -148,6 +150,9 @@ function harness(
     invalidate,
     actions,
     dragHandlers,
+    hold: (value: boolean) => {
+      holding = value;
+    },
     setReducedMotion: (next: boolean) => {
       reducedMotion = next;
     },
@@ -306,6 +311,11 @@ describe("actual character sheet portrait loading", () => {
     vi.advanceTimersByTime(1);
     expect(h.invalidate).toHaveBeenCalledTimes(1);
 
+    h.hold(true);
+    const renders = fixture.render.mock.calls.length;
+    for (let i = 0; i < 60; i++) h.draw();
+    expect(fixture.render).toHaveBeenCalledTimes(renders);
+    h.hold(false);
     // Schedule another idle timer, then close -> timer must be cancelled.
     h.invalidate.mockClear();
     h.draw();
@@ -335,7 +345,7 @@ it("keeps the sheet usable and can retry when the first GPU frame throws", async
     throw new Error("context lost");
   });
   h.draw();
-  expect(h.actions.has("character-page-2")).toBe(true);
+  expect(h.actions.has("character-page-1")).toBe(true);
   expect(h.dragHandlers.has("character-rotate")).toBe(false);
   expect(fixture.dispose).toHaveBeenCalledOnce();
   h.actions.get("character-retry")!();
@@ -366,14 +376,14 @@ it("times out a stalled portrait without retaining a timer for a closed sheet", 
 it("shows paint only for editable portraits and reuses the worn rig while rotating", async () => {
   const readOnly = harness();
   readOnly.draw();
-  expect(readOnly.actions.has("character-page-3")).toBe(false);
+  expect(readOnly.actions.has("character-page-2")).toBe(false);
   readOnly.sheet.dispose();
   const change = vi.fn();
   const h = harness({ change });
   h.draw();
   await vi.waitFor(() => expect(fixture.create).toHaveBeenCalled());
   fixture.presentation = "ready";
-  h.actions.get("character-page-3")!();
+  h.actions.get("character-page-2")!();
   h.actions.clear();
   h.draw();
   h.actions.get("character-paint-trim")!();

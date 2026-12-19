@@ -151,6 +151,7 @@ test.each(cases)("profile-aware furnishing matrix case %#", (doc, id) => {
     root,
     binding,
     () => {},
+    () => {},
   );
   const fetch = vi.fn(() => {
     throw Error("accepted overlay must reuse loaded assets");

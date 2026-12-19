@@ -1,6 +1,12 @@
 import { SUPERCRUISE_SPEED } from "@sidereal/sim/flight-definition";
+import { TRANSIT_SPEED } from "@sidereal/sim/supercruise";
 type Pose = { x: number; y: number; heading: number };
-type Observation = Pose & { vx?: number; vy?: number; omega?: number };
+type Observation = Pose & {
+  vx?: number;
+  vy?: number;
+  omega?: number;
+  transitSpeed?: number;
+};
 type Sample = Observation & { at: number };
 export type FlightMetrics = {
   ageMs: number;
@@ -16,6 +22,17 @@ export type FlightStamp = { scope: string; tick: bigint };
  * the accepted displacement agree on a whole number of steps. */
 function stepCount(a: Observation, b: Observation, ticks: number) {
   if (ticks < 2) return ticks;
+  // Transit moves the origin outside rigid-body physics (vx/vy are zero).
+  if (a.transitSpeed !== undefined && b.transitSpeed !== undefined) {
+    const stride = (a.transitSpeed + b.transitSpeed) * 0.025;
+    if (stride > 0) {
+      const steps = Math.hypot(b.x - a.x, b.y - a.y) / stride;
+      const rounded = Math.round(steps);
+      if (rounded > 0 && rounded <= ticks && Math.abs(steps - rounded) < 0.1)
+        return rounded;
+    }
+    return ticks;
+  }
   // During a turn the authored origin can describe an arc about the COM.
   // Use the shortest heading delta and measured angular speed instead of
   // relying on linear velocity, including when turning in place.
@@ -53,6 +70,7 @@ function stepCount(a: Observation, b: Observation, ticks: number) {
 
 function isMoving(last: Observation) {
   return (
+    (last.transitSpeed ?? 0) > 0 ||
     Math.hypot(last.vx ?? 0, last.vy ?? 0) > 0.05 ||
     Math.abs(last.omega ?? 0) > 0.01
   );
@@ -106,19 +124,29 @@ export function createFlightMotion() {
           ticks === 0 &&
           prev.x === p.x &&
           prev.y === p.y &&
-          prev.heading === p.heading
+          prev.heading === p.heading &&
+          prev.transitSpeed === p.transitSpeed
         )
           return;
       }
       if (
         !prev ||
         scope !== stamp.scope ||
+        // Drop the kilometre-scale reserve immediately at field exit.
+        (prev.transitSpeed !== undefined && p.transitSpeed === undefined) ||
         ticks > 10 ||
         now - received > 500 ||
         Math.hypot(p.x - prev.x, p.y - prev.y) >
-          // Coalesced XL cruise packets cover 10 m per tick. Retain the
-          // original 10 m margin for contact corrections and COM motion.
-          10 + ticks * (SUPERCRUISE_SPEED * 0.05)
+          // Preserve the normal 10 m/tick discontinuity guard outside transit.
+          10 +
+            ticks *
+              0.05 *
+              (p.transitSpeed === undefined
+                ? SUPERCRUISE_SPEED
+                : Math.min(
+                    TRANSIT_SPEED,
+                    Math.max(SUPERCRUISE_SPEED, p.transitSpeed),
+                  ))
       ) {
         queue.length = 0;
         latest = 0;
@@ -202,6 +230,7 @@ export function createFlightMotion() {
         vx: p.vx,
         vy: p.vy,
         omega: p.omega,
+        transitSpeed: p.transitSpeed,
         at: latest,
       });
       if (queue.length > 12) queue.shift();

@@ -1,17 +1,6 @@
-/**
- * Screen-space silhouette outline for hovered and selected objects (owner live feedback
- * 2026-09-29: "when 'selecting' objects/components etc things we should use silhouette outline
- * selection not box selection"). Presentation only.
- *
- * - One mask render target draws only the given proxy meshes (layerMask 0, never in the main
- *   pass): the selected proxy into the red channel, the hovered one into green. Nothing else is
- *   drawn into it, so the cost is one or two small draws plus one full-screen pass, and zero
- *   while nothing is hovered or selected (the target and the pass are detached).
- * - One post-process dilates each channel and keeps only the ring outside the object:
- *   selected = a strong 3 px cyan edge, hover = a thin 1 px pale edge.
- * - Callers supply per-object proxy geometry, so batched ship meshes outline only the picked
- *   object (see prefab-ship-interaction.ts, which cuts the object's triangles out of the batch).
- */
+/** A single silhouette shared by selected objects and all parts of a moving
+ * furnishing. The mask has its own colour target, independent of the scene's
+ * WebGPU pre-pass attachments. No extra passes while inactive. */
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -20,47 +9,41 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 const vertexSource = `precision highp float;
 attribute vec3 position;
 uniform mat4 worldViewProjection;
 void main() { gl_Position = worldViewProjection * vec4(position, 1.0); }`;
 const fragmentSource = `precision highp float;
-uniform vec3 channel;
-void main() { gl_FragColor = vec4(channel, 1.0); }`;
+void main() { gl_FragColor = vec4(1.0); }`;
 
-/** Outline colours (linear-ish sRGB mixed after grading) and widths. */
-export const OBJECT_OUTLINE = {
-  selected: { colour: [0.494, 0.937, 1.0], radiusPx: 3 },
-  hover: { colour: [0.86, 0.93, 1.0], radiusPx: 1, strength: 0.75 },
-} as const;
+const cyan = [0.494, 0.937, 1.0] as const;
+const red = [1, 0.05, 0.03] as const;
 
 ShaderStore.ShadersStore.siderealObjectOutlineFragmentShader = `precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform sampler2D outlineMask;
 uniform vec2 texel;
+uniform vec3 edgeColor;
 void main() {
   vec4 sceneColor = texture2D(textureSampler, vUV);
-  vec2 center = texture2D(outlineMask, vUV).rg;
-  vec2 near = center;
-  for (int x = -3; x <= 3; x++) {
-    for (int y = -3; y <= 3; y++) {
-      vec2 m = texture2D(outlineMask, vUV + vec2(float(x), float(y)) * texel).rg;
-      float d = float(x * x + y * y);
-      if (d <= 10.0) near.r = max(near.r, m.r);
-      if (d <= 2.0) near.g = max(near.g, m.g);
+  float center = texture2D(outlineMask, vUV).r;
+  float nearby = 0.0;
+  // The binary mask is bilinear. Each half-texel tap covers a 2x2 block.
+  // Four blocks per quadrant cover exactly the offsets with x*x+y*y <= 10.
+  for (int x = -1; x <= 1; x += 2) {
+    for (int y = -1; y <= 1; y += 2) {
+      vec2 stepUV = texel * vec2(float(x), float(y));
+      nearby = max(nearby, texture2D(outlineMask, vUV + stepUV * 0.5).r);
+      nearby = max(nearby, texture2D(outlineMask, vUV + stepUV * vec2(2.5, 0.5)).r);
+      nearby = max(nearby, texture2D(outlineMask, vUV + stepUV * vec2(0.5, 2.5)).r);
+      nearby = max(nearby, texture2D(outlineMask, vUV + stepUV * 2.0).r);
     }
   }
-  float selectedEdge = clamp(near.r - center.r - center.g, 0.0, 1.0);
-  float hoverEdge = clamp(near.g - center.g - center.r, 0.0, 1.0) * ${OBJECT_OUTLINE.hover.strength.toFixed(2)};
-  vec3 c = mix(sceneColor.rgb, vec3(${OBJECT_OUTLINE.hover.colour.map((v) => v.toFixed(3)).join(", ")}), hoverEdge);
-  c = mix(c, vec3(${OBJECT_OUTLINE.selected.colour.map((v) => v.toFixed(3)).join(", ")}), selectedEdge);
-  gl_FragColor = vec4(c, sceneColor.a);
+  float edge = step(0.125, nearby) * (1.0 - step(0.5, center));
+  gl_FragColor = vec4(mix(sceneColor.rgb, edgeColor, edge), sceneColor.a);
 }`;
-
-export type OutlineKind = "selected" | "hover";
 
 export function createObjectOutline(scene: Scene) {
   const engine = scene.getEngine();
@@ -76,41 +59,27 @@ export function createObjectOutline(scene: Scene) {
     true,
     undefined,
     false,
-    Texture.NEAREST_SAMPLINGMODE,
+    Texture.BILINEAR_SAMPLINGMODE,
   );
   mask.clearColor = new Color4(0, 0, 0, 1);
   mask.renderParticles = false;
   mask.renderSprites = false;
   mask.renderList = [];
-  const material = (kind: OutlineKind) => {
-    const m = new ShaderMaterial(
-      `object-outline-${kind}`,
-      scene,
-      { vertexSource, fragmentSource },
-      {
-        attributes: ["position"],
-        uniforms: ["worldViewProjection", "channel"],
-      },
-    );
-    m.setVector3(
-      "channel",
-      new Vector3(kind === "selected" ? 1 : 0, kind === "hover" ? 1 : 0, 0),
-    );
-    m.backFaceCulling = false;
-    return m;
-  };
-  const materials = {
-    selected: material("selected"),
-    hover: material("hover"),
-  };
-  const current: Record<OutlineKind, Mesh | undefined> = {
-    selected: undefined,
-    hover: undefined,
-  };
+  const material = new ShaderMaterial(
+    "object-outline-selected",
+    scene,
+    { vertexSource, fragmentSource },
+    { attributes: ["position"], uniforms: ["worldViewProjection"] },
+  );
+  material.backFaceCulling = false;
+  let selected: Mesh | undefined;
+  let preview: readonly Mesh[] | undefined;
+  let meshes: readonly Mesh[] = [];
+  let valid = true;
   const edge = new PostProcess(
     "object-outline",
     "siderealObjectOutline",
-    ["texel"],
+    ["texel", "edgeColor"],
     ["outlineMask"],
     1,
     null,
@@ -118,6 +87,8 @@ export function createObjectOutline(scene: Scene) {
     engine,
   );
   edge.onApply = (effect) => {
+    const color = preview && !valid ? red : cyan;
+    effect.setFloat3("edgeColor", color[0], color[1], color[2]);
     effect.setTexture("outlineMask", mask);
     effect.setFloat2(
       "texel",
@@ -135,7 +106,7 @@ export function createObjectOutline(scene: Scene) {
     mask.resize(size());
     maskRendered = false;
   });
-  const active = () => !!(current.selected || current.hover);
+  const active = () => meshes.length > 0;
   const detach = () => {
     if (attached) camera?.detachPostProcess(edge);
     attached = false;
@@ -154,32 +125,31 @@ export function createObjectOutline(scene: Scene) {
     }
     mask.activeCamera = camera;
     if (attached || !camera || !maskRendered || !edge.isReady()) return;
-    for (const kind of ["selected", "hover"] as const) {
-      const m = current[kind];
-      if (m && !materials[kind].isReady(m)) return;
-    }
+    if (!meshes.every((mesh) => material.isReady(mesh))) return;
     camera.attachPostProcess(edge);
     attached = true;
   });
-  function set(kind: OutlineKind, mesh: Mesh | undefined) {
-    const previous = current[kind];
-    if (previous === mesh) return;
-    if (previous) {
-      mask.setMaterialForRendering(previous);
-      mask.renderList = (mask.renderList ?? []).filter((m) => m !== previous);
-    }
-    current[kind] = mesh;
-    if (mesh) {
-      mask.renderList = [...(mask.renderList ?? []), mesh];
-      mask.setMaterialForRendering(mesh, materials[kind]);
-    }
-    if (active()) {
-      if (!scene.customRenderTargets.includes(mask))
-        scene.customRenderTargets.push(mask);
-    } else detach();
+  function sync() {
+    for (const mesh of meshes) mask.setMaterialForRendering(mesh);
+    meshes = preview ?? (selected ? [selected] : []);
+    mask.renderList = [...meshes];
+    if (!active()) return detach();
+    for (const mesh of meshes) mask.setMaterialForRendering(mesh, material);
+    if (!scene.customRenderTargets.includes(mask))
+      scene.customRenderTargets.push(mask);
   }
   return {
-    set,
+    select(mesh?: Mesh) {
+      if (mesh === selected) return;
+      selected = mesh;
+      if (!preview) sync();
+    },
+    preview(parts?: readonly Mesh[], allowed = true) {
+      valid = allowed;
+      if (preview === parts) return;
+      preview = parts;
+      sync();
+    },
     /** Whether the outline pass is attached (diagnostics/tests). */
     get attached() {
       return attached;
@@ -188,15 +158,15 @@ export function createObjectOutline(scene: Scene) {
       return active();
     },
     dispose() {
-      set("selected", undefined);
-      set("hover", undefined);
+      selected = undefined;
+      preview = undefined;
+      sync();
       detach();
       scene.onBeforeRenderObservable.remove(frame);
       engine.onResizeObservable.remove(resize);
       edge.dispose(camera ?? undefined);
       mask.dispose();
-      materials.selected.dispose();
-      materials.hover.dispose();
+      material.dispose();
     },
   };
 }

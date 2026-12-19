@@ -46,6 +46,7 @@ import {
   ownShipPowerDevices,
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
+import { ownShipSwitches, setShipDeviceEnabled } from "./ship-switches";
 import { compileDirtyFlights } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 const OWNER = Identity.fromString("1".repeat(64)),
@@ -59,6 +60,12 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipPowerClock: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
+    shipDeviceSwitch: "deviceId",
+    constructionLocation: "characterId",
+    constructionDeck: "id",
+    characterVitals: "characterId",
+    worldAdmission: "characterId",
+    authSession: "owner",
     shipPropellant: "id",
     shieldSector: "key",
     shieldImpact: "key",
@@ -1125,4 +1132,151 @@ test("a saved Bastion with a stale propulsion report backfills installed ratings
   expect(saved()).toEqual(before);
   f.tick();
   expect(compileDirtyFlights(f.db, input).attempted).toBe(0);
+});
+
+function physicalSwitchFixture(prefabId = "fed.s.wren") {
+  const doc = prefabById(prefabId)!;
+  const f = fixture(doc);
+  const { db, ctx } = f;
+  const rev = prefabId === "fed.l.bastion" ? 101n : 102n;
+  const instance = db.constructionInstance.id.find("ship");
+  db.constructionInstance.id.update({
+    ...instance,
+    revision: rev,
+    workspaceId: "trusted-starter-templates",
+    blueprintId: "trusted-prefab:" + prefabId,
+    spawnDeckId: "deck-0",
+  });
+  db.authSession.insert({
+    owner: OWNER,
+    game: true,
+    expiresMicros: 1_000_000_000n,
+  });
+  db.constructionDeck.insert({ id: "deck-0", instanceId: "ship" });
+  const aboard = { characterId: "pilot", instanceId: "ship", deckId: "deck-0" };
+  db.constructionLocation.insert(aboard);
+  db.gameShipAccess.insert({
+    ...aboard,
+    owner: OWNER,
+    shipId: "ship",
+    instanceRevision: rev,
+    templateSha256: instance.blueprintSha256,
+    lifecycle: "active",
+  });
+  db.worldAdmission.insert({
+    owner: OWNER,
+    characterId: "pilot",
+    shipId: "ship",
+    systemId: SHARED_SYSTEM_SEED.systemId,
+  });
+  const stand = (localX: number, localY: number) =>
+    db.character.id.update({
+      ...db.character.id.find("pilot"),
+      connected: true,
+      localX,
+      localY,
+    });
+  stand(0, -4.6);
+  installFlight(f, prefabFlightModel(doc, CATALOG));
+  installPrefabPower(ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const toggle = (mountId: string, enabled: boolean, expectedRevision = 0n) =>
+    setShipDeviceEnabled(ctx, {
+      shipId: "ship",
+      deviceId: f.device(mountId).id,
+      mountId,
+      enabled,
+      expectedRevision,
+    });
+  return { ...f, stand, toggle };
+}
+test("nearby owner shuts off a generator and must black-start it with real stored power", () => {
+  const f = physicalSwitchFixture();
+  const battery = f.device("battery").energyJ;
+  f.toggle("reactor", false);
+  expect(f.device("battery").energyJ).toBe(battery);
+  expect(
+    ownShipSwitches(f.ctx).find((s) => s.mountId === "reactor"),
+  ).toMatchObject({ revision: 1n, enabled: false });
+  expect(() => f.toggle("reactor", true)).toThrow("Switch state changed");
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
+  expect(currentShipPower(f.ctx, "ship")!.generationW).toBe(0);
+  expect(f.device("battery").energyJ).toBeLessThan(battery);
+  f.toggle("reactor", true, 1n);
+  f.tick();
+  expect(f.device("reactor").running).toBe(true);
+  expect(currentShipPower(f.ctx, "ship")!.generationW).toBe(0);
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")!.generationW).toBeGreaterThan(0);
+});
+test("a drive isolator removes actual IFCS authority without consuming fuel or removing fittings", () => {
+  const f = physicalSwitchFixture();
+  const availability = () => {
+    const d = compileFlightDefinition(
+      readConstructionFlightInput(f.ctx, "ship"),
+    );
+    if (d.status !== "ready") throw Error(d.reason);
+    return d.actuators.find((a) => a.id.startsWith("mount-main-c"))!
+      .availability;
+  };
+  const fuel = f.db.shipPropellant.rows.map(
+    (r: { remainingL: number }) => r.remainingL,
+  );
+  expect(availability()).toBeGreaterThan(0);
+  f.toggle("main-c", false);
+  f.tick();
+  expect(availability()).toBe(0);
+  f.toggle("main-c", true, 1n);
+  f.tick();
+  expect(availability()).toBeGreaterThan(0);
+  expect(
+    f.db.shipPropellant.rows.map((r: { remainingL: number }) => r.remainingL),
+  ).toEqual(fuel);
+});
+test("switches check current owner, UUID, seating, health, range and partitions", () => {
+  const f = physicalSwitchFixture();
+  expect(ownShipSwitches({ ...f.ctx, sender: GUEST })).toEqual([]);
+  expect(() => f.toggle("battery", false)).toThrow();
+  expect(() =>
+    setShipDeviceEnabled(f.ctx, {
+      shipId: "ship",
+      deviceId: f.device("main-c").id,
+      mountId: "reactor",
+      enabled: false,
+      expectedRevision: 0n,
+    }),
+  ).toThrow();
+  // On the other side of the engineering partition, 0.6 m from the case.
+  f.stand(-1.25, -2.5);
+  expect(() => f.toggle("reactor", false)).toThrow();
+  f.stand(0, -1);
+  expect(ownShipSwitches(f.ctx)).toEqual([]);
+  expect(() => f.toggle("reactor", false)).toThrow();
+  f.stand(0, -4.6);
+  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  expect(() => f.toggle("reactor", false)).toThrow();
+  f.db.constructionPilotSeat.characterId.delete("pilot");
+  f.db.characterVitals.insert({
+    characterId: "pilot",
+    state: "dead",
+    health: 0,
+    maxHealth: 100,
+  });
+  expect(ownShipSwitches(f.ctx)).toEqual([]);
+  expect(() => f.toggle("reactor", false)).toThrow();
+  expect(f.db.shipDeviceSwitch.rows).toEqual([]);
+});
+test("Bastion uses the casing edge rather than its distant centre and exposes the pod drive inside the hull", () => {
+  const f = physicalSwitchFixture("fed.l.bastion");
+  f.stand(2, -13.5);
+  expect(ownShipSwitches(f.ctx).map((s) => s.mountId)).toEqual(["reactor"]);
+  f.toggle("reactor", false);
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
+  expect(f.device("reactor-2").running).toBe(true);
+  f.stand(8, -11.25);
+  expect(ownShipSwitches(f.ctx).map((s) => s.mountId)).toEqual(["pod-s-drive"]);
 });

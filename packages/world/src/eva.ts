@@ -79,7 +79,7 @@ import {
 import { damageCharacter, isDead } from "./combat-damage";
 import { clearAim } from "./combat";
 import { freeDeckSpot } from "./character-death";
-import { visibleEquipment } from "./crew-presentation";
+import { visibleEquipment, visibleAppearance } from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
 import { spaceObserver } from "./shared-world-views";
 import { constructionCollision } from "./construction-doors";
@@ -669,15 +669,10 @@ export function evaSetHelmetSeal(
     : defaultSuitRow(ctx, actor.id, actor.owner, 0);
   if (base.revision !== args.expectedRevision)
     throw new SenderError("Suit revision conflict");
-  const inEva = !!ctx.db.evaBody.characterId.find(actor.id);
   writeSuit(ctx, {
     ...base,
     helmetSealed: args.sealed,
-    lastExposureMicros: args.sealed
-      ? 0n
-      : inEva
-        ? ctx.timestamp.microsSinceUnixEpoch
-        : base.lastExposureMicros,
+    // Only the environment step can establish that the wearer is breathing again.
     revision: base.revision + 1n,
   });
   writeSuitReceipt(ctx, actor, op.id, op.request);
@@ -1068,7 +1063,7 @@ export function tryStepOut(
     facingActive: false,
     omega: 0,
     massKg: suitedMassKg(ctx, actor.id),
-    lastExposureMicros: ctx.timestamp.microsSinceUnixEpoch,
+    // Crossing a hatch while holding breath preserves the original deadline.
     revision: baseSuit.revision + 1n,
   });
   // The character no longer counts toward the ship's flight mass.
@@ -2199,6 +2194,17 @@ export const ownEvaBodyProjection = t.row("EvaBodyStatus", {
   serverTick: t.u64(),
   revision: t.u64(),
 });
+// Keep the suit wire layout stable across a rolling client release.
+export const exposureProjection = t.row("ExposureStatus", {
+  characterId: t.string().primaryKey(),
+  exposureDueMicros: t.u64(),
+});
+export function ownExposure(ctx: ReadContext) {
+  const actor = ownActor(ctx);
+  if (!actor) return [];
+  const due = ctx.db.evaSuit.characterId.find(actor.id)?.lastExposureMicros;
+  return due ? [{ characterId: actor.id, exposureDueMicros: due }] : [];
+}
 export const ownEvaSuitProjection = t.row("EvaSuitStatus", {
   characterId: t.string().primaryKey(),
   mode: t.string(),
@@ -2447,9 +2453,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
         cycling: false,
         dead,
         connected: character.connected,
-        appearanceJson:
-          ctx.db.characterAppearance.characterId.find(body.characterId)
-            ?.appearanceJson ?? "{}",
+        appearanceJson: visibleAppearance(ctx, body.characterId),
         equipmentJson: JSON.stringify(
           visibleEquipment(
             ctx.db.inventoryItem.by_character.filter(body.characterId),

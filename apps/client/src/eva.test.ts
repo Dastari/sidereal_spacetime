@@ -7,6 +7,7 @@ import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
+  suitWarning,
   evaThrustFromKeys,
   evaControlFrame,
   evaBodiesForScene,
@@ -799,4 +800,27 @@ it("rotates EVA intent into the active anchor without rotating the camera frame"
     heading: 1.45,
     pointerOffset: 1,
   });
+});
+
+it("distinguishes an open visor from seal damage before and after crossing the hatch", () => {
+  const suit = {
+    helmetSealed: false,
+    sealIntegrity: 1,
+    oxygenLitres: 100,
+    powerJ: 180000,
+    exposureDueMicros: 0n,
+  };
+  expect(suitWarning(suit, false)).toMatchObject({
+    danger: false,
+    reason: "Visor open",
+  });
+  expect(suitWarning(suit, true)).toMatchObject({ danger: true });
+  expect(suitWarning({ ...suit, exposureDueMicros: 51n }, false)).toMatchObject(
+    { danger: true, due: 51n },
+  );
+  expect(suitWarning({ ...suit, helmetSealed: true }, false)).toBeUndefined();
+  expect(
+    suitWarning({ ...suit, helmetSealed: true, sealIntegrity: 0 }, true)
+      ?.reason,
+  ).toBe("Seal damaged");
 });

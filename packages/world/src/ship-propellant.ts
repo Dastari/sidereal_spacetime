@@ -51,6 +51,7 @@ export function applyPropulsionLoad(
   installed: readonly { id: string; mountId: string }[],
   lastSolve: bigint,
   tick: bigint,
+  isolated: ReadonlySet<string>,
 ) {
   const impulses = delivered(
     db,
@@ -107,7 +108,10 @@ export function applyPropulsionLoad(
     // installed reservoir on their own fuel island, even during automated burns.
     if (part.kind === "ion-drive" || part.fluids.fuelActiveLps <= 0) continue;
     const budget = part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
-    rates.set(d.id, { used: budget * load, budget: d.alive ? budget : 0 });
+    rates.set(d.id, {
+      used: budget * load,
+      budget: d.alive && !isolated.has(d.id) ? budget : 0,
+    });
   }
   const supply = new Map<string, number>();
   for (const net of compiled.report.networks) {

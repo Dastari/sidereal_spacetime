@@ -766,6 +766,7 @@ export async function buildAuthoredTemplateView(
             {
               plan,
               origin,
+              rooms: doc.rooms.filter((r) => r.deck === level),
               controls: review?.playback ?? options.playback ?? playback(),
             },
           )

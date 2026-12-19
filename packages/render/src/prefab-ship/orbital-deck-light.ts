@@ -1,10 +1,11 @@
+import { roomLightingIndex } from "./pressure-light";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
 import type { Playback } from "../orbital-motion";
 import { bindCabinBounce } from "./orbital-bounce";
 import { prefabToShipLocal } from "./frames";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import type { PrefabRoom, ShipThemeId } from "@sidereal/content/ship-prefab";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { AuthoredRange } from "./wayfarer-authored-study";
@@ -60,8 +61,13 @@ export function bakeOrbitalDeckLighting(
     plan: Pick<AuthoredTemplatePlan, "instances">;
     origin: readonly [number, number];
     controls: Playback;
+    rooms?: readonly PrefabRoom[];
   },
 ) {
+  const register = cabin?.rooms?.length
+    ? roomLightingIndex(cabin.rooms, cabin.origin)
+    : undefined;
+  const slots = SHIP_THEMES[theme].slots;
   const surfaces = new Map<string, Surface>();
   const lamps: Lamp[] = [];
   // Identify the inside of every fitted hull plate in the same coordinate
@@ -127,10 +133,19 @@ export function bakeOrbitalDeckLighting(
       if (shell) cabinSide = new Uint8Array(mesh.getTotalVertices());
       targets.push({ mesh, deck, wall, cabinSide });
     }
-    if (deck) continue;
+    // Lenses share the existing bounce shader. Unit visibility means the
+    // lens receives no diffuse light and can be recoloured independently.
+    const lens =
+      register &&
+      cabin &&
+      (wall || deck) &&
+      (channel === "emit_a" || channel === "emit_b") &&
+      mesh.material instanceof PBRMaterial;
+    if (lens && shell) cabinSide = new Uint8Array(mesh.getTotalVertices());
+    if (deck && !lens) continue;
     const pos = mesh.getVerticesData("position")!,
       idx = mesh.getIndices()!;
-    for (const r of ranges) {
+    for (const r of deck ? [] : ranges) {
       if (!r.indexCount) continue;
       const plane = planes.get(r.object);
       if (shell && !plane) continue;
@@ -209,6 +224,19 @@ export function bakeOrbitalDeckLighting(
         old.top = Math.max(old.top, y1);
       } else surfaces.set(r.object, { x0, x1, z0, z1, top: y1, wall });
     }
+    if (lens && mesh.material instanceof PBRMaterial) {
+      bindCabinBounce(
+        mesh,
+        mesh.material,
+        cabin.controls,
+        slots.emit_b.colour,
+        slots.emit_a.colour,
+      );
+      const weights = new Float32Array(mesh.getTotalVertices() * 4);
+      for (let j = 3; j < weights.length; j += 4) weights[j] = 1;
+      mesh.setVerticesData("cabinWeights", weights, true, 4);
+      register(mesh, cabinSide);
+    }
   }
   const bins = new Map<number, { lights: Lamp[]; solids: Surface[] }>();
   const key = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
@@ -233,7 +261,6 @@ export function bakeOrbitalDeckLighting(
     nearby(s.x0 - 0.6, s.z0 - 0.6, s.x1 + 0.6, s.z1 + 0.6, undefined, s);
   for (const l of lamps)
     nearby(l.x - 1.75, l.z - 1.75, l.x + 1.75, l.z + 1.75, l);
-  const slots = SHIP_THEMES[theme].slots;
   for (const { mesh, wall, deck, cabinSide } of targets) {
     const material = mesh.material;
     const dynamic = cabin && material instanceof PBRMaterial;
@@ -337,6 +364,7 @@ export function bakeOrbitalDeckLighting(
                 warm * 4.55 * slots.emit_b.colour[c]));
       colours[j + 3] = 1;
     }
+    if (dynamic && (wall || deck)) register?.(mesh, cabinSide);
     if (ours.has(mesh)) mesh.updateVerticesData(buffer, colours);
     else {
       mesh.setVerticesData(buffer, colours, true, 4);

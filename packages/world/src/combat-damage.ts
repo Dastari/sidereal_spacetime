@@ -550,130 +550,87 @@ export function stepDamage(ctx: Context) {
     )
       ctx.db.characterVitals.characterId.update({ ...row, ...settled });
   }
-  if (ctx.db.evaBody) {
-    let evaCount = 0;
-    const stepMicros = EVA_SUIT_RESOURCES.exposureStepMicros;
-    const stepSeconds = Number(stepMicros) / 1e6;
-    for (const body of [...ctx.db.evaBody.iter()]) {
-      if (++evaCount > 4096) break;
-      if (isDead(ctx, body.characterId)) continue;
-      const exposure = evaExposureFor(ctx, body.characterId);
-      const suit = ctx.db.evaSuit?.characterId.find(body.characterId);
-      if (exposure === "none") {
-        if (suit && (suit.lastExposureMicros ?? 0n) !== 0n)
-          ctx.db.evaSuit.characterId.update({
-            ...suit,
-            lastExposureMicros: 0n,
-          });
-        continue;
-      }
-      const last = suit?.lastExposureMicros ?? 0n;
-      if (last > 0n && now < last + stepMicros) continue;
-      if (suit) {
-        ctx.db.evaSuit.characterId.update({
-          ...suit,
-          lastExposureMicros: now,
-        });
-      } else if (ctx.db.evaSuit) {
-        ctx.db.evaSuit.insert({
-          characterId: body.characterId,
-          owner: body.owner,
-          mode: "hold",
-          facing: 0,
-          facingActive: false,
-          omega: 0,
-          massKg: 110,
-          oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
-          powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
-          propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
-          helmetSealed: true,
-          sealIntegrity: 1,
-          maglockRequested: true,
-          lastExposureMicros: now,
-          revision: 0n,
-        });
-      }
-      const rate =
-        exposure === "vacuum"
-          ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
-          : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
-      damageCharacter(
-        ctx,
-        body.characterId,
-        rate * stepSeconds,
-        {
-          causationId: `eva-exposure:${exposure}:${body.characterId}@${now}`,
-        },
-        { bypassArmor: true },
-      );
+  // One clock follows a character through an airlock, even when the
+  // exposure changes kind. Zero means safe. Otherwise this is the next
+  // damage deadline, including a single breath reserve on initial exposure.
+  const step = EVA_SUIT_RESOURCES.exposureStepMicros;
+  const exposed = new Set<string>();
+  function applyExposure(
+    characterId: string,
+    owner: Context["sender"],
+    outside: boolean,
+  ) {
+    if (isDead(ctx, characterId)) return;
+    const exposure = outside
+      ? suitExposureFor(ctx, characterId)
+      : interiorExposureFor(ctx, characterId);
+    if (exposure === "none") return;
+    exposed.add(characterId);
+    const suit = ctx.db.evaSuit.characterId.find(characterId);
+    const due = suit?.lastExposureMicros ?? 0n;
+    if (due > now) return;
+    const lastExposureMicros =
+      now + (due === 0n ? EVA_SUIT_RESOURCES.breathReserveMicros : step);
+    if (suit)
+      ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros });
+    else
+      ctx.db.evaSuit.insert({
+        characterId,
+        owner,
+        mode: "hold",
+        facing: 0,
+        facingActive: false,
+        omega: 0,
+        massKg: 110,
+        oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
+        powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
+        propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
+        helmetSealed: true,
+        sealIntegrity: 1,
+        maglockRequested: true,
+        lastExposureMicros,
+        revision: 0n,
+      });
+    if (due === 0n) return;
+    const rate =
+      exposure === "vacuum"
+        ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
+        : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
+    damageCharacter(
+      ctx,
+      characterId,
+      (rate * Number(step)) / 1e6,
+      {
+        causationId: `${outside ? "eva" : "interior"}-exposure:${exposure}:${characterId}@${now}`,
+      },
+      { bypassArmor: true },
+    );
+  }
+  let evaCount = 0;
+  for (const body of ctx.db.evaBody?.iter() ?? []) {
+    if (++evaCount > 4096) break;
+    applyExposure(body.characterId, body.owner, true);
+  }
+  const hazardShips = new Set<string>();
+  let atmCount = 0;
+  for (const row of ctx.db.prefabCompartmentAtmosphere?.iter() ?? []) {
+    if (++atmCount > 4096) break;
+    if (!isBreathablePressure(row.pressureKpa)) hazardShips.add(row.shipId);
+  }
+  for (const shipId of hazardShips) {
+    let charCount = 0;
+    for (const actor of ctx.db.character.by_ship.filter(shipId)) {
+      if (++charCount > 256) break;
+      if (!ctx.db.evaBody?.characterId.find(actor.id))
+        applyExposure(actor.id, actor.owner, false);
     }
   }
-  if (ctx.db.prefabCompartmentAtmosphere) {
-    const hazardShips = new Set<string>();
-    let atmCount = 0;
-    for (const row of ctx.db.prefabCompartmentAtmosphere.iter()) {
-      if (++atmCount > 4096) break;
-      if (!isBreathablePressure(row.pressureKpa)) hazardShips.add(row.shipId);
-    }
-    const stepMicros = EVA_SUIT_RESOURCES.exposureStepMicros;
-    const stepSeconds = Number(stepMicros) / 1e6;
-    for (const shipId of hazardShips) {
-      let charCount = 0;
-      for (const actor of [...ctx.db.character.by_ship.filter(shipId)]) {
-        if (++charCount > 256) break;
-        if (isDead(ctx, actor.id)) continue;
-        if (ctx.db.evaBody?.characterId.find(actor.id)) continue;
-        const exposure = interiorExposureFor(ctx, actor.id);
-        const suit = ctx.db.evaSuit?.characterId.find(actor.id);
-        if (exposure === "none") {
-          if (suit && (suit.lastExposureMicros ?? 0n) !== 0n)
-            ctx.db.evaSuit.characterId.update({
-              ...suit,
-              lastExposureMicros: 0n,
-            });
-          continue;
-        }
-        const last = suit?.lastExposureMicros ?? 0n;
-        if (last > 0n && now < last + stepMicros) continue;
-        if (suit) {
-          ctx.db.evaSuit.characterId.update({
-            ...suit,
-            lastExposureMicros: now,
-          });
-        } else if (ctx.db.evaSuit) {
-          ctx.db.evaSuit.insert({
-            characterId: actor.id,
-            owner: actor.owner,
-            mode: "hold",
-            facing: 0,
-            facingActive: false,
-            omega: 0,
-            massKg: 110,
-            oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
-            powerJ: EVA_SUIT_RESOURCES.maxPowerJ,
-            propellantKg: EVA_SUIT_RESOURCES.maxPropellantKg,
-            helmetSealed: true,
-            sealIntegrity: 1,
-            maglockRequested: true,
-            lastExposureMicros: now,
-            revision: 0n,
-          });
-        }
-        const rate =
-          exposure === "vacuum"
-            ? EVA_SUIT_RESOURCES.vacuumDamagePerSec
-            : EVA_SUIT_RESOURCES.hypoxiaDamagePerSec;
-        damageCharacter(
-          ctx,
-          actor.id,
-          rate * stepSeconds,
-          {
-            causationId: `interior-exposure:${exposure}:${actor.id}@${now}`,
-          },
-          { bypassArmor: true },
-        );
-      }
-    }
+  // A repressurised ship disappears from hazardShips altogether.
+  let suitCount = 0;
+  for (const suit of ctx.db.evaSuit?.iter?.() ?? []) {
+    if (++suitCount > 4096) break;
+    if (suit.lastExposureMicros && !exposed.has(suit.characterId))
+      ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros: 0n });
   }
   count = 0;
   const ships = new Set<string>();

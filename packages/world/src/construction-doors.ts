@@ -62,7 +62,16 @@ type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const REVIEW_DURATION_SECONDS = 1,
   REVIEW_REACH_METRES = 2.5,
   MAX_MOVING_DOORS = 256;
-const baseCache = new Map<string, CompiledDeckCollision>();
+// Walking and nearby interactions use the same immutable plan. Keep its
+// decoded origin with the static collision mesh, never the live door or cargo state.
+const baseCache = new Map<
+  string,
+  {
+    source: string;
+    base: CompiledDeckCollision;
+    origin?: readonly [number, number];
+  }
+>();
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
 export function clearConstructionCollisionCache() {
   baseCache.clear();
@@ -236,16 +245,6 @@ export function constructionCollision(
   deckId: string,
   previewFurnishings?: { revision: bigint; overrides: FurnishingOverrides },
 ) {
-  const parsedDocument = JSON.parse(
-    instance.documentJson,
-  ) as ConstructionDocument;
-  if (parsedDocument.airlockRoom)
-    return acceptedNativeAirlockCollision(
-      ctx,
-      instance,
-      deckId,
-      compilePublishedNativeExternalAirlock,
-    );
   const furnishing = previewFurnishings ?? furnishingState(ctx.db, instance.id);
   const key =
     instance.id +
@@ -255,12 +254,19 @@ export function constructionCollision(
     deckId +
     ":" +
     furnishing.revision;
-  let base = previewFurnishings ? undefined : baseCache.get(key);
-  if (!base) {
+  let cached = previewFurnishings ? undefined : baseCache.get(key);
+  if (cached?.source !== instance.documentJson) {
+    const document = JSON.parse(instance.documentJson) as ConstructionDocument;
+    if (document.airlockRoom)
+      return acceptedNativeAirlockCollision(
+        ctx,
+        instance,
+        deckId,
+        compilePublishedNativeExternalAirlock,
+      );
     if (baseCache.size >= 32) baseCache.clear();
-    const document = parsedDocument;
     const width = document.boundaryKit?.revision === "r001" ? 0.0625 : 0;
-    base = compileDeckCollision(document.layout, deckId, {
+    const base = compileDeckCollision(document.layout, deckId, {
       shipId: instance.id,
       perimeterHalfWidthM: width,
       partitionHalfWidthM: document.pressureRoom ? 0.0625 : width,
@@ -282,8 +288,14 @@ export function constructionCollision(
                     ? pinnedFamilyCollision(document.layout, deckId)
                     : [],
     });
-    if (!previewFurnishings) baseCache.set(key, base);
+    cached = {
+      source: instance.documentJson,
+      base,
+      origin: safePrefabOrigin(document as { prefab?: { document?: unknown } }),
+    };
+    if (!previewFurnishings) baseCache.set(key, cached);
   }
+  const { base, origin } = cached;
   const doors = [...ctx.db.constructionDoor.by_deck.filter(deckId)].filter(
     (d) => d.instanceId === instance.id,
   );
@@ -324,7 +336,7 @@ export function constructionCollision(
     ctx,
     instance.id,
     deckId,
-    safePrefabOrigin(parsedDocument as { prefab?: { document?: unknown } }),
+    origin,
     withCarriers,
   );
 }

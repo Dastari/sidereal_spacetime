@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
-import { furnishingPlanePoint, wallDragPose } from "./furnishing-drag";
+import { expect, test, vi } from "vitest";
+import {
+  dragSamples,
+  furnishingPlanePoint,
+  wallDragPose,
+} from "./furnishing-drag";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { furnishingWallSurfaces } from "@sidereal/sim/furnishing-wall-placement";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
@@ -37,7 +41,6 @@ test("wall dragging uses the camera-facing physical wall, including opposite wal
     expect(pose!.dy).not.toBe(0);
   }
 });
-import { vi } from "vitest";
 import { observeCrateDrag, crateTurn } from "./furnishing-drag";
 test("a held primary gesture starts once after the click threshold, with Q/E opposing quarter turns", () => {
   const win = new EventTarget(),
@@ -106,4 +109,36 @@ test("Bastion drag preview distinguishes clear neighbours, overlaps, doorways an
   expect(issue(2.25, -0.75)).toMatch(/door/);
   expect(issue(2.25, -3.5, actor)).toMatch(/reach/);
   expect(issue(2.25, -3.5, { localX: 7, localY: -4 })).toBe("");
+});
+
+test("rapid drag motion checks only the latest sample per frame and flushes on release", () => {
+  let next: FrameRequestCallback | undefined;
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+    next = fn;
+    return 0;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    next = undefined;
+  });
+  try {
+    const apply = vi.fn(),
+      drag = dragSamples(apply);
+    for (let i = 0; i < 100; i++) drag.move(i, i + 1);
+    expect(apply).not.toHaveBeenCalled();
+    next?.(16);
+    expect(apply.mock.calls).toEqual([[99, 100]]);
+    drag.move(110, 120);
+    drag.flush();
+    expect(apply.mock.calls).toEqual([
+      [99, 100],
+      [110, 120],
+    ]);
+    expect(next).toBeUndefined();
+    drag.move(0, 0);
+    drag.cancel();
+    drag.flush();
+    expect(apply).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -166,6 +166,7 @@ import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
+import SetShipDeviceEnabledReducer from "./set_ship_device_enabled_reducer";
 import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
@@ -239,6 +240,7 @@ import OwnEvaBodyRow from "./own_eva_body_table";
 import OwnEvaSuitRow from "./own_eva_suit_table";
 import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
+import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
@@ -279,6 +281,7 @@ import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
+import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
 import OwnShipVoxelDamageRow from "./own_ship_voxel_damage_table";
@@ -634,6 +637,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnExplorationChunksRow),
+  ownExposure: __table({
+    name: 'own_exposure',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnExposureRow),
   ownFactions: __table({
     name: 'own_factions',
     indexes: [
@@ -914,6 +924,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipShieldsRow),
+  ownShipSwitches: __table({
+    name: 'own_ship_switches',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipSwitchesRow),
   ownShipSystemsReport: __table({
     name: 'own_ship_systems_report',
     indexes: [
@@ -1344,6 +1361,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
+  __reducerSchema("set_ship_device_enabled", SetShipDeviceEnabledReducer),
   __reducerSchema("set_ship_fire_mode", SetShipFireModeReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),

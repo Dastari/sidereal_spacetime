@@ -253,6 +253,7 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
+  suitWarning?: { reason: string; danger: boolean; due: bigint };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
   airlock?: AirlockStatus;
@@ -913,6 +914,7 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -1089,7 +1091,53 @@ export function createGameUI(
     const { vessel } = topHud;
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = topHud.buttons[0].x - zoneLeft - 12;
-    if (state.zones?.length && zoneSpace >= 70)
+    clearTimeout(breathTimer);
+    const warning = state.suitWarning;
+    if (
+      warning &&
+      state.hasActor &&
+      state.vitals?.state !== "dead" &&
+      state.connected &&
+      !menu
+    ) {
+      const left = Number(warning.due) / 1e6 - Date.now() / 1000;
+      // The owner projection stays unchanged while the breath clock runs.
+      // Wake only on a label boundary, including on an otherwise idle deck.
+      if (left > 0.25 && left <= 6) {
+        const next = Math.max(0.25, Math.ceil(left) - 1);
+        breathTimer = setTimeout(
+          () => ui.invalidate(),
+          Math.ceil((left - next) * 1000) + 1,
+        );
+      }
+      const text = warning.danger
+        ? left > 0.25
+          ? "Holding breath · " + Math.min(5, Math.ceil(left)) + " s"
+          : "No air"
+        : "Unsafe for EVA";
+      const wide = zoneSpace >= 252;
+      const width = Math.min(330, wide ? zoneSpace : w - 24);
+      const helmet = state.inventory?.items.find(
+        (item) => item.equipmentSlot === "helmet",
+      );
+      const seal =
+        helmet && !state.suit?.helmetSealed && actions.inventory?.setSuitGear;
+      ui.button(
+        "suit-warning",
+        warning.reason + " · " + text + (seal ? " · Seal" : ""),
+        {
+          x: wide ? zoneLeft + (zoneSpace - width) / 2 : (w - width) / 2,
+          y: wide ? 10 : topHud.bottom + 4,
+          w: width,
+          h: 34,
+        },
+        seal ? () => seal(helmet.id, "helmet", true) : openService("eva-suit"),
+        {
+          variant: warning.danger ? "danger" : "secondary",
+          accent: !warning.danger,
+        },
+      );
+    } else if (state.zones?.length && zoneSpace >= 70)
       ui.text(
         state.zones.join(" / "),
         zoneLeft,
@@ -2027,6 +2075,32 @@ export function createGameUI(
       const start = ui.hits.findIndex((hit) => hit.id === "window-drag");
       ui.hits = ui.hits.slice(start);
     }
+    const inventoryStatus = (): CrewStatus => ({
+      connected: state.connected,
+      health: state.vitals,
+      location: state.eva
+        ? "EVA"
+        : [
+            state.resting
+              ? "Resting"
+              : state.seated
+                ? "Seated"
+                : state.interior
+                  ? "On deck"
+                  : "Aboard",
+            state.shipName,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+      canDrop: !state.eva && !state.seated && !state.resting,
+      suit: state.suit,
+      openSuit:
+        actions.openService &&
+        state.connected &&
+        state.vesselServices?.some((s) => s.id === "eva-suit")
+          ? openService("eva-suit")
+          : undefined,
+    });
     if (
       state.hasActor &&
       state.status === "ready" &&
@@ -2046,6 +2120,7 @@ export function createGameUI(
           actionBarRect(w, h),
           false,
           state.pending,
+          inventoryStatus(),
         );
     }
     if (
@@ -2070,31 +2145,7 @@ export function createGameUI(
             )
             ? openService("inventory-operations")
             : undefined,
-          {
-            connected: state.connected,
-            health: state.vitals,
-            location: state.eva
-              ? "EVA"
-              : [
-                  state.resting
-                    ? "Resting"
-                    : state.seated
-                      ? "Seated"
-                      : state.interior
-                        ? "On deck"
-                        : "Aboard",
-                  state.shipName,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-            suit: state.suit,
-            openSuit:
-              actions.openService &&
-              state.connected &&
-              state.vesselServices?.some((s) => s.id === "eva-suit")
-                ? openService("eva-suit")
-                : undefined,
-          },
+          inventoryStatus(),
         );
     }
     const context =
@@ -2262,15 +2313,19 @@ export function createGameUI(
       }
       return opened;
     },
-    movementBlocked: () =>
-      !!actions.readService?.() ||
-      componentGallery.isOpen() ||
-      menu ||
-      tactical.open ||
-      flightInfo.open ||
-      networkInfo.open ||
-      factions.open ||
-      ui.blocked(),
+    movementBlocked: () => {
+      const service = actions.readService?.();
+      return (
+        (!!service && !service.allowWalking) ||
+        componentGallery.isOpen() ||
+        menu ||
+        tactical.open ||
+        flightInfo.open ||
+        networkInfo.open ||
+        factions.open ||
+        ui.blocked(!!service?.allowWalking)
+      );
+    },
     blocked: () =>
       !!actions.readService?.() ||
       componentGallery.isOpen() ||
@@ -2288,6 +2343,7 @@ export function createGameUI(
       menu ||
       ui.pointerBlocked(),
     dispose: () => {
+      clearTimeout(breathTimer);
       releaseCharacterPreview?.();
       tactical.close();
       inventory?.dispose();

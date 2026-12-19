@@ -731,6 +731,7 @@ export function createRemoteCrew(
           !!state.eva || !d.moving,
         );
         crew.update({
+          weaponPose: entry.held?.phase === "stowed" ? "none" : undefined,
           eva: state.eva,
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,

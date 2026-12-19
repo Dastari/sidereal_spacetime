@@ -59,7 +59,16 @@ export const ITEM_RARITY_PALETTES: Readonly<
   },
 };
 
+const equipHighlight = {
+  edge: "#ffe251",
+  bright: "#fffac3",
+  shade: "#af8313",
+  glow: "rgba(255,215,36,0.85)",
+  wash: "rgba(255,215,36,0.10)",
+};
 export interface ItemFrameOptions {
+  /** A compatible drop temporarily lights the existing bevel, including on empty slots. */
+  compatible?: boolean;
   rarity: ItemRarity;
   selected?: boolean;
   hovered?: boolean;
@@ -173,7 +182,8 @@ function drawItemFrameDirect(
   rect: Rect,
   options: ItemFrameOptions,
 ) {
-  const p = ITEM_RARITY_PALETTES[options.rarity];
+  const compatible = options.compatible && !options.disabled;
+  const p = compatible ? equipHighlight : ITEM_RARITY_PALETTES[options.rarity];
   const unit = Math.min(1.35, Math.max(0.8, Math.min(rect.w, rect.h) / 50));
   const cut = Math.min(9, Math.max(4, Math.min(rect.w, rect.h) * 0.11));
   const x = rect.x + 0.5;
@@ -182,10 +192,10 @@ function drawItemFrameDirect(
   const h = rect.h - 1;
   const inset = 3 * unit;
   const innerCut = Math.max(2, cut - inset * 0.58);
-  const empty = !!options.empty;
+  const empty = !!options.empty && !compatible;
   const active =
     !options.disabled &&
-    (options.selected || options.hovered || options.focused);
+    (compatible || options.selected || options.hovered || options.focused);
 
   c.save();
   // Keep a hotbar halo out of neighbouring slots and numerical labels.
@@ -219,7 +229,7 @@ function drawItemFrameDirect(
     cut - rimInset * 0.5,
   );
   c.strokeStyle = empty ? "#35638e" : p.edge;
-  c.lineWidth = active ? 1.55 : 1.05;
+  c.lineWidth = compatible ? 2.5 : active ? 1.55 : 1.05;
   if (!empty) {
     c.shadowColor = p.glow;
     c.shadowBlur = active ? 7 : 3;
@@ -294,7 +304,7 @@ function drawItemFrameDirect(
         : 0.88 + Math.sin(options.time * 2.5) * 0.12;
     c.fillRect(x + (w - tab) / 2, y + h - 2.4 * unit, tab, 1.5 * unit);
   }
-  if (options.focused && !options.disabled) {
+  if (options.focused && !options.disabled && !compatible) {
     c.globalAlpha = inheritedAlpha;
     c.setLineDash([3, 2]);
     chamfer(c, x - 1.5, y - 1.5, w + 3, h + 3, cut + 0.5);
@@ -338,7 +348,8 @@ export function drawItemFrame(
     const hovered = !!options.hovered;
     const focused = !!options.focused;
     const disabled = !!options.disabled;
-    const key = `${rw}|${rh}|${rarity}|${empty ? 1 : 0}|${selected ? 1 : 0}|${hovered ? 1 : 0}|${focused ? 1 : 0}|${disabled ? 1 : 0}|${cutKey}|${dpr}`;
+    const compatible = !!options.compatible;
+    const key = `${compatible ? 1 : 0}|${rw}|${rh}|${rarity}|${empty ? 1 : 0}|${selected ? 1 : 0}|${hovered ? 1 : 0}|${focused ? 1 : 0}|${disabled ? 1 : 0}|${cutKey}|${dpr}`;
 
     let stamp = itemFrameStampCache.get(key);
     if (stamp) {
@@ -361,7 +372,7 @@ export function drawItemFrame(
         drawItemFrameDirect(
           stampCtx,
           { x: STAMP_PAD, y: STAMP_PAD, w: rw, h: rh },
-          { rarity, empty, selected, hovered, focused, disabled },
+          { rarity, empty, selected, hovered, focused, disabled, compatible },
         );
         stamp = {
           surface,

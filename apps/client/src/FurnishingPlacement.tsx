@@ -22,6 +22,7 @@ import {
   planFurnishingEdit,
 } from "@sidereal/sim/ship-furnishings";
 import {
+  dragSamples,
   crateTurn,
   crateDropPreview,
   floorPreviewIssue,
@@ -385,7 +386,12 @@ export function FurnishingPlacement({
       )
         return;
       drag.moved = true;
-      const ray = view.furnishingRay(e.clientX, e.clientY),
+      samples.move(e.clientX, e.clientY);
+    };
+    const samples = dragSamples((x, y) => {
+      const drag = grab.current;
+      if (!drag) return;
+      const ray = view.furnishingRay(x, y),
         old = current.current.pose;
       const activeSource = latest.current.source;
       const activeBinding = latest.current.binding;
@@ -451,9 +457,10 @@ export function FurnishingPlacement({
               activeBinding.doc,
             ),
       );
-    };
+    });
     const up = (e: PointerEvent) => {
       if (grab.current?.pointer !== e.pointerId) return;
+      samples.flush();
       const moved = grab.current.moved;
       release();
       e.preventDefault();
@@ -464,6 +471,7 @@ export function FurnishingPlacement({
       }
     };
     const cancel = () => {
+      samples.cancel();
       if (!grab.current) return;
       release();
       if (!current.current.pending && !previous.current)
@@ -472,6 +480,7 @@ export function FurnishingPlacement({
           : preview({ ...latest.current.accepted });
     };
     const blur = () => {
+      samples.cancel();
       release();
       if (!current.current.pending && !previous.current)
         initialDrag
@@ -480,6 +489,7 @@ export function FurnishingPlacement({
     };
     const key = (e: KeyboardEvent) => {
       const turn = crateTurn(e.code);
+      if (turn || e.code === "KeyR") samples.flush();
       if (crate && grab.current && turn) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -522,6 +532,7 @@ export function FurnishingPlacement({
     window.addEventListener("blur", blur);
     window.addEventListener("keydown", key, true);
     return () => {
+      samples.cancel();
       release();
       view.clearFurnishingPreview();
       canvas.removeEventListener("pointerdown", down, true);

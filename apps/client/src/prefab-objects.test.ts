@@ -185,3 +185,33 @@ describe("prefab object details", () => {
     ).toBeUndefined();
   });
 });
+
+it("only offers the current nearby isolator on the owning ship and pins its revision", () => {
+  const device = {
+    shipId: "A",
+    mountId: "reactor",
+    deviceId: "D",
+    enabled: true,
+    revision: 1n,
+  };
+  const actions = (
+    switches: (typeof device)[],
+    access: "owner" | "passenger" = "owner",
+  ) =>
+    prefabObjectDetails(
+      PREFAB_OBJECT_PREFIX + "mount:reactor",
+      FED_WREN,
+      catalog,
+      access,
+      { shipId: "A", switches },
+    )!.actions;
+  expect(actions([])).toEqual([]);
+  expect(actions([device], "passenger")).toEqual([]);
+  expect(actions([{ ...device, shipId: "B" }])).toEqual([]);
+  expect(actions([{ ...device, mountId: "drive" }])).toEqual([]);
+  expect(actions([device])[0].label).toBe("Switch off");
+  expect(actions([{ ...device, enabled: false }])[0].label).toBe("Switch on");
+  expect(actions([{ ...device, revision: 2n }])[0].id).not.toBe(
+    actions([device])[0].id,
+  );
+});

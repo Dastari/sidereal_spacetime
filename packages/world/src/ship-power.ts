@@ -173,6 +173,7 @@ function retire(
     ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
   }
   ctx.db.shipPropellant.id.delete(row.id);
+  ctx.db.shipDeviceSwitch.deviceId.delete(row.id);
   ctx.db.shipPowerDevice.id.delete(row.id);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
@@ -474,6 +475,19 @@ export function stepShipPower(ctx: Context) {
         : d,
     );
     const installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
+    // Settle the previous flight impulse even if a switch just opened.
+    // Do not simulate destruction or discharge storage when a device is isolated.
+    const isolated = new Set<string>();
+    for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
+      if (!sw.enabled) {
+        const device = installed.find((d) => d.id === sw.deviceId);
+        if (device) isolated.add(device.mountId);
+      }
+    }
+    for (const d of devices) {
+      if (!isolated.has(d.id)) continue;
+      d.generationW = d.demandW = d.idleW = 0;
+    }
     const driveSupply = applyPropulsionLoad(
       ctx.db,
       shipId,
@@ -482,6 +496,7 @@ export function stepShipPower(ctx: Context) {
       installed,
       marker.lastSolvedTick,
       tick,
+      isolated,
     );
     const disrupted = new Set(
       [...ctx.db.shipDisruption.by_ship.filter(shipId)]
@@ -561,7 +576,9 @@ export function stepShipPower(ctx: Context) {
     const supply = Object.fromEntries(
       devices.map((d) => [
         d.id,
-        (result.supply[d.id] ?? 0) * driveSupply(d, fuel[d.id]?.fuel ?? 1),
+        isolated.has(d.id)
+          ? 0
+          : (result.supply[d.id] ?? 0) * driveSupply(d, fuel[d.id]?.fuel ?? 1),
       ]),
     );
     // When persisted power service routes exist on this ship, route live power delivery

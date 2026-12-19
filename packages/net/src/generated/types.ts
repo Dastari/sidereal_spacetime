@@ -1494,6 +1494,12 @@ export const ExplorationFocus = __t.object("ExplorationFocus", {
 });
 export type ExplorationFocus = __Infer<typeof ExplorationFocus>;
 
+export const ExposureStatus = __t.object("ExposureStatus", {
+  characterId: __t.string(),
+  exposureDueMicros: __t.u64(),
+});
+export type ExposureStatus = __Infer<typeof ExposureStatus>;
+
 export const FactionRelationship = __t.object("FactionRelationship", {
   id: __t.string(),
   name: __t.string(),
@@ -2049,6 +2055,9 @@ export type OwnEvaTetherLinks = __Infer<typeof OwnEvaTetherLinks>;
 export const OwnExplorationChunks = __t.object("OwnExplorationChunks", {});
 export type OwnExplorationChunks = __Infer<typeof OwnExplorationChunks>;
 
+export const OwnExposure = __t.object("OwnExposure", {});
+export type OwnExposure = __Infer<typeof OwnExposure>;
+
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
 
@@ -2168,6 +2177,9 @@ export type OwnShipServiceRoutes = __Infer<typeof OwnShipServiceRoutes>;
 
 export const OwnShipShields = __t.object("OwnShipShields", {});
 export type OwnShipShields = __Infer<typeof OwnShipShields>;
+
+export const OwnShipSwitches = __t.object("OwnShipSwitches", {});
+export type OwnShipSwitches = __Infer<typeof OwnShipSwitches>;
 
 export const OwnShipSystemsReport = __t.object("OwnShipSystemsReport", {});
 export type OwnShipSystemsReport = __Infer<typeof OwnShipSystemsReport>;
@@ -2742,6 +2754,23 @@ export const ShipDefenseStatus = __t.object("ShipDefenseStatus", {
   shotsLeft: __t.i32(),
 });
 export type ShipDefenseStatus = __Infer<typeof ShipDefenseStatus>;
+
+export const ShipDeviceSwitch = __t.object("ShipDeviceSwitch", {
+  deviceId: __t.string(),
+  shipId: __t.string(),
+  enabled: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipDeviceSwitch = __Infer<typeof ShipDeviceSwitch>;
+
+export const ShipDeviceSwitchStatus = __t.object("ShipDeviceSwitchStatus", {
+  shipId: __t.string(),
+  mountId: __t.string(),
+  deviceId: __t.string(),
+  enabled: __t.bool(),
+  revision: __t.u64(),
+});
+export type ShipDeviceSwitchStatus = __Infer<typeof ShipDeviceSwitchStatus>;
 
 export const ShipDisruption = __t.object("ShipDisruption", {
   key: __t.string(),

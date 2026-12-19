@@ -579,7 +579,7 @@ export function createPrefabObjectPicker(
     let mesh: Mesh | undefined;
     return {
       show(id: string | undefined) {
-        silhouette.set("selected", undefined);
+        silhouette.select();
         mesh?.dispose();
         mesh = undefined;
         const hit = objects.find((o) => o.prefixedId === id);
@@ -603,13 +603,13 @@ export function createPrefabObjectPicker(
           ),
           hit.object.id,
         );
-        silhouette.set("selected", mesh);
+        silhouette.select(mesh);
       },
       portrait(refresh: () => void) {
         return mesh && portraits.get(mesh)?.read(refresh);
       },
       dispose() {
-        silhouette.set("selected", undefined);
+        silhouette.select();
         mesh?.dispose();
       },
     };
@@ -695,6 +695,7 @@ export function createPrefabObjectPicker(
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointercancel", leave);
   return {
+    outlinePreview: silhouette.preview,
     pick: (event: { clientX: number; clientY: number }, maxDistance?: number) =>
       pickAt(event.clientX, event.clientY, maxDistance, true),
     select(id: string | undefined) {

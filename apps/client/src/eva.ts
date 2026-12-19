@@ -777,6 +777,35 @@ export function evaReserves(suit: {
 }
 
 /** Keep the critical state first in the compact HUD, even without a ship pose. */
+export function suitWarning(
+  suit:
+    | {
+        helmetSealed: boolean;
+        sealIntegrity: number;
+        exposureDueMicros: bigint;
+        oxygenLitres: number;
+        powerJ: number;
+      }
+    | undefined,
+  outside: boolean,
+) {
+  if (!suit) return;
+  const exposed = suit.exposureDueMicros > 0n;
+  const reason = !suit.helmetSealed
+    ? "Visor open"
+    : suit.sealIntegrity < EVA_SUIT_RESOURCES.minSealIntegrity
+      ? "Seal damaged"
+      : suit.oxygenLitres <= 0
+        ? "Oxygen empty"
+        : suit.powerJ <= 0
+          ? "Suit unpowered"
+          : exposed
+            ? "No breathable air"
+            : undefined;
+  if (!reason) return;
+  return { reason, danger: outside || exposed, due: suit.exposureDueMicros };
+}
+
 export function evaStatusLabel(
   body: EvaBodyRow,
   ship: ShipPose | undefined,
@@ -787,6 +816,7 @@ export function evaStatusLabel(
     const left = Number(body.returnEndsMicros - nowMicros) / 1e6;
     return `Rescue in ${Math.max(0, Math.ceil(left))} s`;
   }
+  if (suit && !suit.helmetSealed) return "EVA · Seal visor now";
   if (body.stranded) return "EVA · Stranded";
   if (
     suit &&

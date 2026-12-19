@@ -19,7 +19,11 @@ import {
 } from "@sidereal/content/crew-voxel-bundle";
 import { composeFace, type FaceAtlas } from "@sidereal/content/crew-voxel-face";
 import { createVoxelCrewVisual } from "./voxel-crew";
-import { selectVoxelCrewLayers, voxelCrewSpeedRatio } from "./voxel-crew-clips";
+import {
+  selectVoxelCrewLayers,
+  voxelCrewSpeedRatio,
+  voxelCrewWeapon,
+} from "./voxel-crew-clips";
 
 const asset = () =>
   new Uint8Array(
@@ -698,3 +702,12 @@ function decodePng(buf: Buffer) {
     rgba.set([px[i * 3], px[i * 3 + 1], px[i * 3 + 2], 255], i * 4);
   return { width, height, data: rgba };
 }
+
+it("uses relaxed idle and walk clips when a rifle rides the backpack", () => {
+  for (const moving of [false, true]) {
+    const m = { moving, seated: false, weaponPose: "none" as const };
+    expect(selectVoxelCrewLayers(m, voxelCrewWeapon(m, "rifle"))).toMatchObject(
+      { full: moving ? "walk" : "idle" },
+    );
+  }
+});

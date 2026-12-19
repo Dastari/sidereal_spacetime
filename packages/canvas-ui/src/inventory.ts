@@ -21,6 +21,7 @@ import {
 import {
   crewWardrobeIconUrl,
   crewWardrobeItem,
+  isMaglockBoots,
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
 import { drawItemActions, type ItemAction } from "./item-actions";
@@ -43,6 +44,7 @@ import {
   drawCompartment,
   UNAVAILABLE,
 } from "./inventory-slots";
+import { isCompatibleAmmoItem } from "@sidereal/content/weapon-ammunition";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import { CanvasUI, palette, type GridNavigation } from "./toolkit";
 import {
@@ -109,6 +111,8 @@ export interface InventoryState {
 }
 export interface InventoryActions {
   openSupply?(itemId: string): void;
+  openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
+  setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
   claimKit(): void;
   claimArmory?(): void;
   moveItem(input: {
@@ -601,7 +605,13 @@ export function createInventoryUI(
   // released, so the item just placed under the pointer does not pop its details over the grid.
   let tooltipQuiet: { x: number; y: number } | undefined;
   let context:
-    | { itemId: string; trigger: string; keyboard: boolean; revision: string }
+    | {
+        itemId: string;
+        trigger: string;
+        anchor?: Rect;
+        keyboard: boolean;
+        revision: string;
+      }
     | undefined;
   let current:
     | { state: InventoryState; pending: boolean; status?: CrewStatus }
@@ -773,6 +783,11 @@ export function createInventoryUI(
     }
     return true;
   }
+  function equipTarget(item: InventoryItem) {
+    if (item.equipmentSlot || (item.quantity ?? 1) !== 1) return;
+    return definition(item)?.equipSlot;
+  }
+  let compatibleSlot: ReturnType<typeof equipTarget>;
   const characterSheet = createCharacterSheet(ui, {
     cosmetics,
     icon,
@@ -798,6 +813,8 @@ export function createInventoryUI(
       const item = current.state.items.find((i) => i.equipmentSlot === slot);
       if (item) select(item);
     },
+    holdingItem: () => !!selected,
+    compatibleSlot: () => compatibleSlot,
     equipmentHit: (slot, box) => {
       const item = current?.state.items.find((i) => i.equipmentSlot === slot);
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
@@ -872,6 +889,7 @@ export function createInventoryUI(
     bind?: boolean;
     /** The item keeps its footprint here (grid placement or equipment slot). */
     holds?: boolean;
+    equipment?: boolean;
     /** Releasing puts a click-held item back where it came from. */
     cancel?: boolean;
     label?: string;
@@ -962,10 +980,11 @@ export function createInventoryUI(
               reason: "Equip a backpack first",
             };
       }
-      if (slot === d?.equipSlot)
+      if (slot === equipTarget(item))
         return {
           rect: overlay.rect,
           valid: true,
+          equipment: true,
           holds: true,
           commit: () => {
             actions.equipItem(item.id);
@@ -1108,7 +1127,8 @@ export function createInventoryUI(
       if (d && from) {
         if (result.cancel) {
           if (origin) glide(d, from, origin);
-        } else if (result.rect) glide(d, from, result.rect, !result.holds);
+        } else if (result.equipment) settle = undefined;
+        else if (result.rect) glide(d, from, result.rect, !result.holds);
         else glide(d, from, from, true);
       }
       result.commit?.();
@@ -1153,6 +1173,22 @@ export function createInventoryUI(
     if (item) dropAt(item, event.x, event.y);
     return true;
   };
+  function wireContext(hit: CanvasUI["hits"][number], item: InventoryItem) {
+    hit.context = (event) => {
+      if (!current || current.pending) return;
+      cancelHeld();
+      context = {
+        itemId: item.id,
+        trigger: hit.id,
+        anchor: ui.keyboard
+          ? undefined
+          : { x: event.x, y: event.y, w: 0, h: 0 },
+        keyboard: ui.keyboard,
+        revision: current.state.revision,
+      };
+      invalidate();
+    };
+  }
   function wireItem(
     hit: CanvasUI["hits"][number],
     item: InventoryItem,
@@ -1167,17 +1203,7 @@ export function createInventoryUI(
       else select(item, box, event?.x, event?.y);
     };
     hit.actionsOnActivate = true;
-    hit.context = () => {
-      if (!current || current.pending) return;
-      cancelHeld();
-      context = {
-        itemId: item.id,
-        trigger: hit.id,
-        keyboard: ui.keyboard,
-        revision: current.state.revision,
-      };
-      invalidate();
-    };
+    wireContext(hit, item);
     hit.cancel = () => {
       dragging = undefined;
     };
@@ -2134,8 +2160,9 @@ export function createInventoryUI(
     r: Rect,
     assign = false,
     pending = false,
+    status?: CrewStatus,
   ) {
-    current = { state, pending, status: current?.status };
+    current = { state, pending, status: assign ? current?.status : status };
     const entry = (id: string | undefined) => {
       const item = state.items.find((i) => i.id === id),
         d = item && definition(item);
@@ -2183,10 +2210,13 @@ export function createInventoryUI(
           ? state.hotbar.find((h) => h.slot === n)?.itemId
           : quickBindings[n],
         item = state.items.find((i) => i.id === id);
-      if (item)
+      if (item) {
         itemHits.set(hit.id, { item, rect: hit.rect, window: "hotbar" });
+        wireContext(hit, item);
+      }
     }
-    if (!assign && tooltipsAllowed()) {
+    if (!assign && context) drawContext(state, pending);
+    else if (!assign && tooltipsAllowed()) {
       const hit = ui.hits.find(
           (h) => h.id === (ui.keyboard ? ui.focus : ui.hover),
         ),
@@ -2202,15 +2232,129 @@ export function createInventoryUI(
     const item = state.items.find((i) => i.id === opened.itemId),
       d = item && definition(item);
     const trigger = ui.hits.find((h) => h.id === opened.trigger);
-    if (!item || !d || !trigger || opened.revision !== state.revision) {
+    if (
+      !item ||
+      !d ||
+      !trigger ||
+      itemHits.get(trigger.id)?.item.id !== item.id ||
+      opened.revision !== state.revision ||
+      current?.status?.connected === false ||
+      current?.status?.health?.health === 0
+    ) {
       context = undefined;
       ui.releaseActionMenu();
       return;
     }
     const child = state.containers.find((c) => c.parentItemId === item.id);
     const entries: ItemAction[] = [];
+    const status = current?.status;
+    const suit = status?.connected ? status.suit : undefined;
+    const source = state.containers.find((c) => c.id === item.containerId);
+    const carried = isCarried(state, item);
+    const gear = crewWardrobeItem(item.definitionId);
+    if (
+      suit &&
+      actions.setSuitGear &&
+      item.equipmentSlot === "helmet" &&
+      gear?.eva === "helmet" &&
+      (!suit.outside || !suit.helmetSealed)
+    )
+      entries.push({
+        id: "helmet-seal",
+        label: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        action: () =>
+          actions.setSuitGear?.(item.id, "helmet", !suit.helmetSealed),
+      });
+    if (
+      suit?.canToggleBoots &&
+      actions.setSuitGear &&
+      item.equipmentSlot === "boots" &&
+      isMaglockBoots(item.definitionId)
+    )
+      entries.push({
+        id: "mag-boots",
+        label: suit.maglockRequested ? "Disable mag boots" : "Enable mag boots",
+        action: () =>
+          actions.setSuitGear?.(item.id, "boots", !suit.maglockRequested),
+      });
+    if (
+      suit &&
+      item.equipmentSlot &&
+      (gear?.eva || gear?.pressureCoverage?.length) &&
+      status?.openSuit
+    )
+      entries.push({
+        id: "inspect-suit",
+        label: "EVA suit controls…",
+        action: status.openSuit,
+      });
+    if (actions.openOperation) {
+      if (
+        weaponDefinitionOf(item) &&
+        carried &&
+        state.items.some(
+          (i) =>
+            isCarried(state, i) &&
+            supplyEffect(i.definitionId) &&
+            isCompatibleAmmoItem(item.definitionId, i.definitionId),
+        )
+      )
+        entries.push({
+          id: "refill-weapon",
+          label: "Reload or recharge…",
+          action: () => actions.openOperation?.("weapon", item.id),
+        });
+      if (
+        !child &&
+        !item.equipmentSlot &&
+        source?.kind === "grid" &&
+        !source.scopedCargo &&
+        !source.placementId?.startsWith("ground:") &&
+        (d.maxStack ?? 1) > 1 &&
+        ((item.quantity ?? 1) > 1 ||
+          state.items.some(
+            (i) =>
+              i.id !== item.id &&
+              i.definitionId === item.definitionId &&
+              !i.equipmentSlot &&
+              (i.quantity ?? 1) < d.maxStack!,
+          ))
+      )
+        entries.push({
+          id: "manage-stack",
+          label: "Split or merge stack…",
+          action: () => actions.openOperation?.("stacks", item.id),
+        });
+      if (
+        child?.kind === "liquid" &&
+        child.amountLitres > 0 &&
+        state.containers.some(
+          (t) =>
+            t.kind === "liquid" &&
+            t.id !== child.id &&
+            t.capacityLitres > t.amountLitres &&
+            (t.liquidType === child.liquidType ||
+              (!t.liquidType && !t.amountLitres)),
+        )
+      )
+        entries.push({
+          id: "transfer-liquid",
+          label: "Transfer liquid…",
+          action: () => actions.openOperation?.("liquids", child.id),
+        });
+    }
     const effect = supplyEffect(item.definitionId);
-    if (effect && actions.openSupply && isCarried(state, item) && !child)
+    if (
+      effect &&
+      actions.openSupply &&
+      carried &&
+      !child &&
+      !(
+        effect.kind === "heal_self" &&
+        status?.health &&
+        status.health.health >= status.health.maxHealth
+      )
+    )
       entries.push({
         id: "use-supply",
         label:
@@ -2221,7 +2365,7 @@ export function createInventoryUI(
               : "Recharge equipment…",
         action: () => actions.openSupply?.(item.id),
       });
-    if (d.equipSlot)
+    if (d.equipSlot && (item.quantity ?? 1) === 1)
       entries.push(
         item.equipmentSlot
           ? {
@@ -2242,12 +2386,13 @@ export function createInventoryUI(
               },
             },
       );
-    entries.push({
-      id: "transfer-item",
-      label: "Quick transfer",
-      action: () => quickTransfer(item),
-    });
-    if (child)
+    if (!item.equipmentSlot || openTransferContainer())
+      entries.push({
+        id: "transfer-item",
+        label: "Quick transfer",
+        action: () => quickTransfer(item),
+      });
+    if (child?.kind === "grid")
       entries.push({
         id: "inspect-item",
         label: "Open storage",
@@ -2257,11 +2402,18 @@ export function createInventoryUI(
       id: "rotate-item",
       label: "Pick up and rotate",
       action: () => {
+        if (!stack.windows.length) open("inventory");
         select(item);
         rotated = !item.rotated;
       },
     });
-    if (actions.dropItem)
+    if (
+      actions.dropItem &&
+      !source?.scopedCargo &&
+      !source?.placementId?.startsWith("ground:") &&
+      !suit?.outside &&
+      status?.canDrop !== false
+    )
       entries.push({
         id: "drop-item",
         label: "Drop on ground",
@@ -2272,17 +2424,9 @@ export function createInventoryUI(
         },
       });
     drawItemActions(ui, {
-      anchor: trigger.rect,
-      item: d,
-      icon,
+      anchor: opened.anchor ?? trigger.rect,
       entries,
       pending,
-      quantity: item.quantity,
-      rotated: item.rotated,
-      equipped: !!item.equipmentSlot,
-      source:
-        state.containers.find((c) => c.id === item.containerId)?.name ??
-        "Inventory",
       close: () => {
         context = undefined;
         ui.focus = opened.trigger;
@@ -2306,7 +2450,12 @@ export function createInventoryUI(
     targets = [];
     panes = [];
     itemHits = new Map();
-    if (selected && !state.items.some((i) => i.id === selected)) cancelHeld();
+    const heldItem = selected && state.items.find((i) => i.id === selected);
+    if (selected && !heldItem) cancelHeld();
+    compatibleSlot =
+      heldItem && !pending && status?.connected !== false
+        ? equipTarget(heldItem)
+        : undefined;
     if (
       inFlight &&
       (state.revision !== inFlight.revision ||
@@ -2331,7 +2480,7 @@ export function createInventoryUI(
       ui.windowFrame(
         window.id,
         window.id === "character"
-          ? "CHARACTER"
+          ? name.toUpperCase()
           : window.id === "inventory"
             ? "INVENTORY"
             : (state.containers
@@ -2362,7 +2511,12 @@ export function createInventoryUI(
           },
         );
       }
-      const viewport = { x: r.x + 16, y: r.y + 58, w: r.w - 40, h: r.h - 76 },
+      const viewport = {
+          x: r.x + 16,
+          y: r.y + 58,
+          w: r.w - (window.id === "character" ? 32 : 40),
+          h: r.h - 76,
+        },
         start = ui.hits.length;
       // Dock the alert below the active sheet. Reserving its height before
       // pagination keeps the tabs and visible Take & equip targets in place.
@@ -2514,8 +2668,13 @@ export function createInventoryUI(
         // outline shows where a release would put it (cyan valid, red refused).
         const box = heldBox(d, p.x, p.y),
           target = landing(item, p.x, p.y);
-        drawHeld(d, box, 0.9);
-        if (target.rect) {
+        // A long inventory footprint can hide the entire compatible bevel.
+        // Preview the item inside that slot while the pointer is over it.
+        if (target.equipment && target.rect) {
+          const { x, y, w, h } = target.rect;
+          icon(ui, d, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 });
+        } else drawHeld(d, box, 0.9);
+        if (target.rect && !target.equipment) {
           if (target.clip) {
             const { x, y, w, h } = target.clip;
             ui.ctx.save();
@@ -2531,14 +2690,15 @@ export function createInventoryUI(
           : target.rect
             ? target.reason
             : undefined;
-        ui.text(
-          note ?? "R rotate · Right-click cancel",
-          Math.max(4, Math.min(box.x, ui.width - 240)),
-          Math.max(4, Math.min(box.y + box.h + 8, ui.height - 18)),
-          11,
-          note && !target.valid ? palette.red : palette.blue,
-          240,
-        );
+        if (!target.equipment)
+          ui.text(
+            note ?? "R rotate · Right-click cancel",
+            Math.max(4, Math.min(box.x, ui.width - 240)),
+            Math.max(4, Math.min(box.y + box.h + 8, ui.height - 18)),
+            11,
+            note && !target.valid ? palette.red : palette.blue,
+            240,
+          );
         ui.fluid = true;
       }
     } else if (!context && tooltipsAllowed()) {

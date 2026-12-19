@@ -877,12 +877,21 @@ async function buildWorld(
         () => state.interior,
       )
     : undefined;
+  const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
+    prefabPicker?.outlinePreview(parts, valid);
   let furnishingPreview = prefabBinding
-    ? createFurnishingPreview(scene, canvas, shipRoot, prefabBinding, () => {
-        fastSnapshot?.invalidate();
-        flightActiveSet.invalidate();
-        antialiasing.resetHistory();
-      })
+    ? createFurnishingPreview(
+        scene,
+        canvas,
+        shipRoot,
+        prefabBinding,
+        () => {
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+        outlinePreview,
+      )
     : undefined;
   let acceptedFurnishings =
     prefabBinding && options.construction
@@ -1533,6 +1542,8 @@ async function buildWorld(
       crew?.update({
         eva,
         moving: walking,
+        // An equipped weapon still appears in the outfit even on the backpack.
+        weaponPose: heldItem?.phase === "stowed" ? "none" : undefined,
         holdPose: state.combat?.presentation,
         secondaryHandOccupied: state.combat?.secondaryHandOccupied,
         aimPoint: cursor?.target,
@@ -2211,6 +2222,7 @@ async function buildWorld(
             flightActiveSet.invalidate();
             antialiasing.resetHistory();
           },
+          outlinePreview,
         );
         acceptedFurnishings = createAcceptedFurnishings(
           scene,
@@ -2705,6 +2717,7 @@ async function buildWorld(
       antialiasing.dispose();
       graphics.dispose();
       transmissionLifecycle.dispose();
+      furnishingPreview?.dispose();
       objects.dispose();
       prefabPicker?.dispose();
       impactFlash.dispose();

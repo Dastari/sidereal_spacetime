@@ -629,8 +629,8 @@ test("right-click actions only invoke a still-available action on the same objec
   const state = makeState({ objectMenuAt: { x: 450, y: 200 }, pending: false });
   const f = createGameUIFixture(state, actions);
   const click = () => {
-    f.emitPointer("pointerdown", 500, 258);
-    f.emitPointer("pointerup", 500, 258);
+    f.emitPointer("pointerdown", 500, 218);
+    f.emitPointer("pointerup", 500, 218);
   };
   try {
     f.renderFrame();
@@ -977,6 +977,26 @@ test("F4 owns focus, blocks gameplay and closes on Escape, toggle or disconnect"
       f.renderFrame(40);
       expect(f.game.blocked()).toBe(false);
     }
+  } finally {
+    f.dispose();
+  }
+});
+
+test("equipment service windows keep walking separate from action capture and explicit keyboard focus", () => {
+  const service = { draw: vi.fn(), scroll: () => false, allowWalking: true };
+  const f = createGameUIFixture(
+    makeState(),
+    makeActions({ readService: () => service }),
+  );
+  try {
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(true);
+    expect(f.game.movementBlocked()).toBe(false);
+    f.emitKey("F6", "F6");
+    expect(f.game.movementBlocked()).toBe(true);
+    f.emitKey("F6", "F6");
+    service.allowWalking = false;
+    expect(f.game.movementBlocked()).toBe(true);
   } finally {
     f.dispose();
   }
