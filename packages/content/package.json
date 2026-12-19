@@ -26,6 +26,7 @@
     "./appearance": "./src/appearance.ts",
     "./consumables": "./src/consumables.ts",
     "./inventory": "./src/inventory.ts",
+    "./manufacturing": "./src/manufacturing.ts",
     "./storage-fixtures": "./src/storage-fixtures.ts",
     "./construction-boundary-family": "./src/construction-boundary-family.ts",
     "./construction-pressure-room": "./src/construction-pressure-room.ts",
