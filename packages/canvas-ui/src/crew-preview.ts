@@ -19,12 +19,13 @@ export function drawCrewPreview(
   r: Rect,
   source: GlassMediaSource,
   reducedMotion = false,
+  framed = true,
 ) {
   const c = ui.ctx;
   const view = crewViewport(r, source.status === "error");
   if (view.w < 2 || view.h < 2) return "empty";
   // Clip the translucent grid and registration marks to this kit panel.
-  ui.panel(r);
+  if (framed) ui.panel(r);
   c.save();
   c.beginPath();
   c.rect(view.x, view.y, view.w, view.h);
@@ -58,7 +59,7 @@ export function drawCrewPreview(
   }
   c.restore();
   const state = drawGlassMedia(ui, view, source, { reducedMotion });
-  if (state === "ready") {
+  if (framed && state === "ready") {
     c.save();
     c.strokeStyle = palette.blue;
     c.lineWidth = 1.5;

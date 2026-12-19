@@ -261,3 +261,20 @@ describe("drawItemFrame offscreen stamp cache", () => {
     expect(target.drawImage).not.toHaveBeenCalled();
   });
 });
+
+test.each([true, false])(
+  "compatible bevel has a separate reusable stamp (empty %s)",
+  (empty) => {
+    const { created } = stubOffscreenCanvas();
+    const target = createRecordingContext();
+    const rect = { x: 2, y: 2, w: 72, h: 72 };
+    for (const compatible of [false, true, true, false]) {
+      drawItemFrame(target, rect, { rarity: "rare", empty, compatible });
+    }
+    expect(created).toHaveLength(2);
+    const stamps = target.drawImage.mock.calls.map((c) => c[0]);
+    expect(stamps[0]).toBe(stamps[3]);
+    expect(stamps[1]).toBe(stamps[2]);
+    expect(stamps[0]).not.toBe(stamps[1]);
+  },
+);

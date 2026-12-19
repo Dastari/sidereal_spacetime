@@ -66,6 +66,13 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 export interface PrefabLiveState {
+  switches?: readonly {
+    shipId: string;
+    mountId: string;
+    deviceId: string;
+    enabled: boolean;
+    revision: bigint;
+  }[];
   tanks?: readonly { mountId: string; remainingL: number; capacityL: number }[];
   weaponRows?: readonly { mountId: string; component: string }[];
   doorReadings?: ReadonlyMap<string, string>;
@@ -315,6 +322,11 @@ export function prefabObjectDetails(
       status: owner ? "Catalog entry unavailable" : restricted,
       actions: [],
     };
+  const control =
+    object.kind === "component" &&
+    live.switches?.find(
+      (row) => row.shipId === live.shipId && row.mountId === object.sourceId,
+    );
   const sourceDeviceId = `mount-${object.sourceId}`;
   const power = live.powerFittings?.find(
     (f) => f.sourceDeviceId === sourceDeviceId,
@@ -452,8 +464,31 @@ export function prefabObjectDetails(
         : def.status === "future"
           ? "Proposed component (stats not approved)"
           : "Stats are proposals, not approved balance",
-    actions: [],
+    actions: control
+      ? [
+          {
+            id: deviceSwitchAction(control),
+            label: control.enabled ? "Switch off" : "Switch on",
+            enabled: true,
+          },
+        ]
+      : [],
   };
+}
+
+export function deviceSwitchAction(control: {
+  deviceId: string;
+  enabled: boolean;
+  revision: bigint;
+}) {
+  return (
+    "switch:" +
+    JSON.stringify([
+      control.deviceId,
+      control.enabled,
+      control.revision.toString(),
+    ])
+  );
 }
 
 /** Display name of a placed prefab object (impact feedback). */

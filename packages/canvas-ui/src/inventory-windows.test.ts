@@ -27,6 +27,26 @@ afterEach(() => {
   clearScaledIconCache();
   vi.unstubAllGlobals();
 });
+test("hotbar keeps the same compact item menu, cancelling if a slot changes", () => {
+  const { board, ui, state, actions, hit } = fixture();
+  const paint = () => {
+    ui.hits = [];
+    board.hotbar(state, { x: 10, y: 640, w: 580, h: 86 }, false, false, {
+      connected: true,
+      location: "Aboard",
+    });
+  };
+  state.hotbar = [{ slot: 0, itemId: "gun" }];
+  paint();
+  hit("tool-0").context!({ x: 20, y: 660, button: 2, shiftKey: false });
+  paint();
+  const stale = hit("equip-item").action!;
+  state.hotbar = [{ slot: 0, itemId: "pack" }];
+  paint();
+  stale();
+  expect(actions.equipItem).not.toHaveBeenCalled();
+  expect(ui.hits.some((h) => h.id === "item-menu-surface")).toBe(false);
+});
 test("a dense ground pile keeps pickup labels separate and inside a compact viewport", () => {
   const { ui } = fixture();
   ui.width = 390;
@@ -170,6 +190,8 @@ function fixture() {
     storeAll: vi.fn(),
     dropItem: vi.fn(),
     openSupply: vi.fn(),
+    openOperation: vi.fn(),
+    setSuitGear: vi.fn(),
     assignHotbar: vi.fn(),
     activateHotbar: vi.fn(),
   };
@@ -275,6 +297,116 @@ test("click picks up without a mutation; context menu equips through authority",
   hit("equip-item").action?.();
   expect(actions.equipItem).toHaveBeenCalledWith("gun");
   expect(JSON.stringify(state)).toBe(before);
+});
+test("equipped EVA gear projects compact, current suit actions without granting equipment", () => {
+  const { board, ui, actions, state, hit } = fixture();
+  const meter = { current: 10, max: 10 };
+  const suit = {
+    reserves: { oxygenLitres: meter, batteryKJ: meter, propellantKg: meter },
+    helmetSealed: true,
+    sealIntegrity: 1,
+    maglockActive: false,
+    maglockRequested: true,
+    outside: false,
+    canToggleBoots: true,
+  };
+  const status = { connected: true, location: "Aboard", suit };
+  state.items.push(
+    ...(["helmet", "boots"] as const).map((slot) => ({
+      ...state.items[1],
+      id: slot,
+      definitionId: "wardrobe-suit-" + slot,
+      equipmentSlot: slot,
+      containerId: "",
+    })),
+  );
+  board.open("character");
+  const draw = () => {
+    ui.hits = [];
+    ui.panels = [];
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1280, h: 800 },
+      "Review",
+      () => {},
+      false,
+      "",
+      () => {},
+      undefined,
+      status,
+    );
+  };
+  draw();
+  const inspect = (slot: string) => {
+    hit("equip-slot-" + slot).context!({
+      x: 100,
+      y: 110,
+      button: 2,
+      shiftKey: false,
+    });
+    draw();
+    expect(hit("item-menu-surface").rect).toMatchObject({
+      x: 103,
+      y: 110,
+      w: 216,
+    });
+  };
+  inspect("helmet");
+  expect(hit("helmet-seal").label).toBe("Open helmet");
+  const old = hit("helmet-seal").action!;
+  suit.outside = true;
+  draw();
+  old();
+  expect(actions.setSuitGear).not.toHaveBeenCalled();
+  expect(ui.hits.some((h) => h.id === "helmet-seal")).toBe(false);
+  suit.helmetSealed = false;
+  draw();
+  expect(hit("helmet-seal").label).toBe("Seal helmet");
+  hit("helmet-seal").action!();
+  expect(actions.setSuitGear).toHaveBeenCalledWith("helmet", "helmet", true);
+  expect(suit.helmetSealed).toBe(false);
+  suit.outside = false;
+  inspect("boots");
+  expect(hit("mag-boots").label).toBe("Disable mag boots");
+  hit("mag-boots").action!();
+  expect(actions.setSuitGear).toHaveBeenCalledWith("boots", "boots", false);
+  suit.canToggleBoots = false;
+  inspect("boots");
+  expect(ui.hits.some((h) => h.id === "mag-boots")).toBe(false);
+});
+test("ground menus dismiss stale actions when a pickup leaves reach", () => {
+  const { ui, hit } = fixture();
+  ui.scale = 1;
+  const rows = [
+    {
+      id: "scanner",
+      definitionId: "scanner",
+      x: 300,
+      y: 200,
+      localX: 1,
+      localY: 1,
+      reachable: true,
+    },
+  ];
+  const pickup = vi.fn();
+  const paint = () => {
+    ui.hits = [];
+    drawGroundLoot(ui, rows, pickup, false);
+  };
+  paint();
+  hit("ground-pickup-scanner").context!({
+    x: 300,
+    y: 200,
+    button: 2,
+    shiftKey: false,
+  });
+  paint();
+  const stale = hit("ground-menu-pickup").action!;
+  rows[0].reachable = false;
+  paint();
+  stale();
+  expect(pickup).not.toHaveBeenCalled();
+  expect(ui.hits.some((h) => h.id === "ground-menu-pickup")).toBe(false);
 });
 test("inventory replacement backpack context action explicitly swaps through authority", () => {
   const { board, draw, hit, actions, state } = fixture();
@@ -573,26 +705,27 @@ test("an invalid drag release returns the item to its origin without sending int
   expect(hit("item-inventory-gun").rect).toEqual(source.rect);
   expect(state.items[1].containerId).toBe("bag");
 });
-test("a valid equipment target outlines the slot in cyan and equips through authority", () => {
+test("a compatible slot lights up in yellow before hover and equips through authority", () => {
   const { board, draw, hit, ui, actions } = fixture();
   board.open("inventory");
   board.open("character");
   draw();
   const hand = hit("equip-slot-hand").rect;
-  vi.spyOn(ui, "pointerPosition").mockReturnValue({
-    x: hand.x + 10,
-    y: hand.y + 10,
-  });
-  const strokes: { rect: number[]; color: string }[] = [];
-  ui.ctx.strokeRect = (...rect) => {
-    strokes.push({ rect, color: String(ui.ctx.strokeStyle) });
-  };
+  const pointer = vi
+    .spyOn(ui, "pointerPosition")
+    .mockReturnValue({ x: 0, y: 0 });
+  const square = vi.fn();
+  ui.ctx.strokeRect = square;
+  const colors: string[] = [];
+  ui.ctx.stroke = () => colors.push(String(ui.ctx.strokeStyle));
   hit("item-inventory-gun").action?.();
   draw();
-  expect(strokes.at(-1)).toEqual({
-    rect: [hand.x, hand.y, hand.w, hand.h],
-    color: uiTheme.colors.primary,
-  });
+  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(1);
+  colors.length = 0;
+  pointer.mockReturnValue({ x: hand.x + 10, y: hand.y + 10 });
+  draw();
+  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(1);
+  expect(square).not.toHaveBeenCalledWith(hand.x, hand.y, hand.w, hand.h);
   expect(
     ui.pointerAction({
       x: hand.x + 10,
@@ -1198,7 +1331,8 @@ test("item actions restore keyboard focus, cancel stale revisions and cannot sub
   };
   inspect();
   expect(ui.focus).toBe("equip-item");
-  hit("item-actions-close").action!();
+  expect(ui.hits.some((h) => h.id === "item-actions-close")).toBe(false);
+  (ui as unknown as { actionMenu: { dismiss(): void } }).actionMenu.dismiss();
   expect(ui.focus).toBe(trigger);
   expect(ui.keyboard).toBe(true);
   draw();
@@ -1293,10 +1427,11 @@ test("live vitals use the actor reading and never render study XP", () => {
   );
   const labels = text.mock.calls.map((call) => call[0]);
   expect(labels).toContain("73 / 125");
-  expect(labels).toContain("Suit readings unavailable");
+  expect(labels).toContain("Armour reduction");
+  expect(labels).toContain("In hand");
+  expect(labels.join(" ")).not.toMatch(/Suit readings|EVA SUIT|Mag boots|Gear/);
   expect(labels.join(" ")).not.toMatch(/LEVEL 12|XP|386|480|RESISTANCES/);
-  hit("character-suit").action?.();
-  expect(openSuit).toHaveBeenCalledOnce();
+  expect(ui.hits.some((h) => h.id === "character-suit")).toBe(false);
 });
 
 test("idle backpack skips empty focus stops until placing an item", () => {
@@ -1579,7 +1714,9 @@ test.each([
     };
     board.open("character");
     draw();
-    hit("character-page-2").action?.();
+    hit("equip-slot-gloves").action?.();
+    draw();
+    hit("gear-clear").action?.();
     draw();
     hit("gear-type-Outfit").action?.();
     draw();

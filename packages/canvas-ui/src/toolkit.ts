@@ -575,12 +575,12 @@ export class CanvasUI {
       textureUploads: this.textureUploadCount ?? 0,
     };
   }
-  blocked() {
+  blocked(allowModalWalking = false) {
     return (
       !!this.actionMenu ||
       !!this.dialog ||
       !!this.picker ||
-      this.modal ||
+      (this.modal && !allowModalWalking) ||
       this.keyboard ||
       !!this.hits.find((h) => h.id === this.focus)?.edit
     );

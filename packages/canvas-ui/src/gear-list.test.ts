@@ -129,7 +129,9 @@ function loadout() {
   };
   const hit = (id: string) => ui.hits.find((h) => h.id === id)!;
   draw();
-  hit("character-page-2").action?.();
+  hit("equip-slot-gloves").action?.();
+  draw();
+  hit("gear-clear").action?.();
   draw();
   return { hit, draw, ui, state, equip };
 }

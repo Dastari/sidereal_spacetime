@@ -1,3 +1,4 @@
+import { drawItemActions } from "./item-actions";
 import { drawGroupPicker } from "./fire-control";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
@@ -99,43 +100,28 @@ export function drawObjectActions(
   pending: boolean,
   actions: ObjectDetailsActions,
 ) {
-  const w = Math.min(252, ui.width - 12),
-    h = 84 + state.actions.length * 38;
-  const x = Math.max(6, Math.min(ui.width - w - 6, anchor.x / ui.scale + 6));
-  const y = Math.max(6, Math.min(ui.height - h - 6, anchor.y / ui.scale + 6));
-  const rect = { x, y, w, h };
-  ui.panel(rect, true);
-  ui.text(state.name, x + 12, y + 10, 16, palette.blue, w - 24);
-  const start = ui.hits.length;
-  const dismiss = () => {
-    ui.releaseActionMenu();
-    actions.close();
-  };
-  state.actions.forEach((entry, i) => {
-    const enabled = objectActionEnabled(state, entry.id, pending);
-    ui.button(
-      "object-context-" + entry.id,
-      entry.label,
-      { x: x + 10, y: y + 36 + i * 38, w: w - 20, h: 33 },
-      () => {
-        if (!enabled) return;
-        ui.releaseActionMenu();
-        actions.action(entry.id);
+  drawItemActions(ui, {
+    id: "object-context-surface",
+    anchor: { x: anchor.x / ui.scale, y: anchor.y / ui.scale, w: 0, h: 0 },
+    close: actions.close,
+    pending,
+    entries: [
+      ...state.actions
+        .filter((row) => objectActionEnabled(state, row.id))
+        .map((entry) => ({
+          id: "object-context-" + entry.id,
+          label: entry.label,
+          danger: entry.id === "furnishing-delete",
+          action: () => actions.action(entry.id),
+        })),
+      {
+        id: "object-context-inspect",
+        label: "Inspect",
+        action: () => actions.inspect?.(),
       },
-      { disabled: !enabled, variant: i === 0 ? "primary" : "secondary" },
-    );
+    ],
+    keepSelection: true,
   });
-  ui.button(
-    "object-context-inspect",
-    "Inspect",
-    { x: x + 10, y: y + h - 46, w: w - 20, h: 34 },
-    () => {
-      ui.releaseActionMenu();
-      actions.inspect?.();
-    },
-    { variant: "ghost" },
-  );
-  ui.captureActionMenu(rect, start, dismiss);
 }
 
 /** Keep actions visible while long inspection data scrolls. */

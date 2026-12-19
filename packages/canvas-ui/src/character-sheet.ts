@@ -8,7 +8,11 @@ import {
   type InventoryDefinition,
   characterEquipmentFromInventory,
 } from "@sidereal/content/inventory";
-import { drawResourceMeter } from "./glass-controls";
+import {
+  characterArmorMitigation,
+  calibreBallisticsForWeapon,
+} from "@sidereal/sim/combat-damage";
+import { drawResourceMeter, drawReadout } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
 
@@ -23,12 +27,7 @@ import { drawAppearanceIcon } from "./appearance-icons";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
 import { drawCountTabs } from "./inventory-controls";
 import { evaMeters, type EvaReserves } from "./eva-reserves";
-import {
-  evaSuitCheck,
-  EVA_SUIT_REQUIRED,
-  EVA_SUIT_NAMES,
-  isMaglockBoots,
-} from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isMaglockBoots } from "@sidereal/content/crew-wardrobe";
 import { evaExposureKind } from "@sidereal/sim/eva-suit";
 import type { createCharacterPreview } from "@sidereal/render/character-preview";
 
@@ -47,9 +46,12 @@ export type CrewStatus = {
   connected: boolean;
   health?: LiveHealth;
   location: string;
+  canDrop?: boolean;
   suit?: {
     reserves: EvaReserves;
     helmetSealed: boolean;
+    outside?: boolean;
+    canToggleBoots?: boolean;
     sealIntegrity: number;
     maglockActive: boolean;
     maglockRequested: boolean;
@@ -77,10 +79,6 @@ export function protectionReport(state: InventoryState, status?: CrewStatus) {
 }
 
 function section(ui: CanvasUI, r: Rect, title: string) {
-  const panelCount = ui.panels.length;
-  ui.panel(r);
-  // The outer floating window owns input; clipped interior sections do not.
-  ui.panels.length = panelCount;
   ui.text(title, r.x + 10, r.y + 7, 16, palette.blue, r.w - 20);
   ui.ctx.fillStyle = "#2676a877";
   ui.ctx.fillRect(r.x + 10, r.y + 29, r.w - 20, 1);
@@ -133,6 +131,8 @@ export function createCharacterSheet(
     equipment: (slot: EquipmentSlot) => void;
     equip?: (id: string, revision: string) => void;
     onPageChange?: () => void;
+    holdingItem?: () => boolean;
+    compatibleSlot?: () => EquipmentSlot | undefined;
     equipmentHit?: (slot: EquipmentSlot, box: Rect) => void;
   },
 ) {
@@ -248,46 +248,27 @@ export function createCharacterSheet(
     options.onPageChange?.();
     ui.invalidate();
   }
-  function vitals(
-    r: Rect,
-    name: string,
-    state: InventoryState,
-    status?: CrewStatus,
-  ) {
-    const { suit, boots, missing, exposure } = protectionReport(state, status);
+  function vitals(r: Rect, state: InventoryState, status?: CrewStatus) {
     const live = status?.connected;
-    const title =
-      exposure === "none"
-        ? "Vacuum protection active"
-        : exposure === "hypoxia"
-          ? "Life support offline"
-          : !suit
-            ? "Suit readings unavailable"
-            : "No vacuum protection";
-    const color =
-      exposure === "none"
-        ? palette.green
-        : exposure === "hypoxia"
-          ? palette.red
-          : palette.gold;
+    const worn = state.items.filter((item) => item.equipmentSlot);
+    const armor = characterArmorMitigation(worn);
+    const held = itemDefinitionOf(worn.find((i) => i.equipmentSlot === "hand"));
+    const calibre = held && calibreBallisticsForWeapon(held.id);
     const { x, y, w } = r;
-    section(ui, { ...r, h: 143 }, name);
-    ui.text(
-      live ? status.location : "Disconnected",
-      x + 12,
-      y + 37,
-      14,
-      palette.blue,
-      w - 24,
-    );
-    const [health, ...resources] = evaMeters(
-      suit?.reserves,
-      live ? status.health : undefined,
-    );
-    drawResourceMeter(ui, { x: x + 12, y: y + 61, w: w - 24, h: 36 }, health);
+    const pitch = Math.min(46, Math.max(32, Math.floor((r.h - 237) / 7)));
+    const row = (top: number, label: string, value: string) =>
+      drawReadout(
+        ui,
+        { x: x + 10, y: y + top, w: w - 20, h: pitch },
+        label,
+        live ? value : "—",
+      );
+    section(ui, r, "VITALS");
+    const [health] = evaMeters(undefined, live ? status.health : undefined);
+    drawResourceMeter(ui, { x: x + 10, y: y + 43, w: w - 20, h: 36 }, health);
     drawResourceMeter(
       ui,
-      { x: x + 12, y: y + 101, w: w - 24, h: 36 },
+      { x: x + 10, y: y + 92, w: w - 20, h: 36 },
       {
         label: "Carried · kg",
         icon: "cargo",
@@ -296,115 +277,53 @@ export function createCharacterSheet(
         max: live ? state.carryLimitKg : undefined,
       },
     );
-    section(ui, { ...r, y: y + 152, h: 336 }, "EVA SUIT");
-    drawHudIcon(ui, { x: x + 11, y: y + 190, w: 22, h: 22 }, "shield", {
-      color,
-      glow: true,
-    });
-    ui.text(title, x + 42, y + 192, 16, color, w - 52);
-    const cw = (w - 32) / 3;
-    EVA_SUIT_REQUIRED.forEach((part, i) => {
-      const ok = live && !missing.includes(part);
-      const left = x + 12 + i * (cw + 4);
-      ui.ctx.fillStyle = ok ? "#114438" : "#182e4a";
-      ui.ctx.fillRect(left, y + 222, cw, 44);
-      ui.text(
-        EVA_SUIT_NAMES[part].toUpperCase(),
-        left + 6,
-        y + 228,
-        w > 360 ? 12 : 10,
-        palette.text,
-        cw - 12,
-      );
-      ui.text(
-        !live ? "Unknown" : ok ? "Equipped" : "Missing",
-        left + 6,
-        y + 245,
-        12,
-        ok ? palette.green : palette.gold,
-        cw - 12,
-      );
-    });
-    ui.text(
-      !suit
-        ? "Helmet seal unknown"
-        : missing.includes("helmet")
-          ? "No helmet"
-          : (suit.helmetSealed ? "Sealed" : "Open") +
-            " · " +
-            Math.round(100 * suit.sealIntegrity) +
-            "% integrity",
-      x + 12,
-      y + 277,
-      12,
-      palette.text,
-      w - 24,
+    row(136, "Location", status?.location ?? "—");
+    const defense = 142 + pitch;
+    section(ui, { ...r, y: y + defense }, "DEFENCE");
+    row(
+      defense + 34,
+      "Armour reduction",
+      Number((armor.mitigation * 100).toFixed(2)) + "%",
     );
-    ui.text(
-      !suit
-        ? "Mag boots unknown"
-        : !boots
-          ? "Mag boots optional"
-          : suit.maglockActive
-            ? "Mag boots engaged"
-            : suit.maglockRequested
-              ? "Mag boots armed"
-              : "Mag boots off",
-      x + 12,
-      y + 295,
-      12,
-      palette.muted,
-      w - 24,
+    row(defense + 34 + pitch, "Armoured pieces", String(armor.pieces));
+    row(
+      defense + 34 + 2 * pitch,
+      "Equipped mass",
+      worn
+        .reduce((kg, i) => kg + (itemDefinitionOf(i)?.massKg ?? 0), 0)
+        .toFixed(1) + " kg",
     );
-    ui.text(
-      missing.length ? "Stored reserves · suit incomplete" : "Suit reserves",
-      x + 12,
-      y + 315,
-      12,
-      palette.blue,
-      w - 24,
+    const attack = defense + 46 + 3 * pitch;
+    section(ui, { ...r, y: y + attack }, "COMBAT");
+    row(attack + 34, "In hand", held?.name ?? "Unarmed");
+    row(attack + 34 + pitch, "Calibre", calibre?.label ?? "—");
+    row(
+      attack + 34 + 2 * pitch,
+      "Armour penetration",
+      calibre ? Math.round(calibre.characterArmorPenetration * 100) + "%" : "—",
     );
-    resources.forEach((v, i) =>
-      drawResourceMeter(
-        ui,
-        { x: x + 12, y: y + 339 + i * 35, w: w - 24, h: 35 },
-        v,
-      ),
-    );
-    const bw = (w - 32) / 2;
-    ui.button(
-      "character-find-gear",
-      "Find gear",
-      { x: x + 12, y: y + 448, w: bw, h: 31 },
-      () => navigate("Gear"),
-    );
-    ui.button(
-      "character-suit",
-      "Suit controls",
-      { x: x + 20 + bw, y: y + 448, w: bw, h: 31 },
-      () => status?.openSuit?.(),
-      { disabled: !live || !status.openSuit, variant: "primary" },
-    );
-    return 496;
+    return attack + 38 + 3 * pitch;
   }
   const drawPaint = createGearPaintControls("character-paint");
   function equipment(
     r: Rect,
     state: InventoryState,
     pending: boolean,
-    name: string,
+    liveStatus?: CrewStatus,
   ) {
     const painting = page === "Paint";
-    const body = { x: r.x + 10, y: r.y + 36, w: r.w - 20, h: 444 };
-    section(ui, { ...r, h: 490 }, painting ? "Suit paint" : name);
-    const cardW = Math.min(59, Math.max(40, Math.floor(r.w * 0.245)));
+    const body = painting
+      ? { ...r, y: r.y + Math.max(0, Math.floor((r.h - 428) / 2)) }
+      : r;
+    const gap = 8;
+    const cardW = Math.floor(Math.min(86, r.w * 0.23, (r.h - gap * 5) / 6));
     const view = painting
       ? paintViewport(body)
       : {
-          x: r.x + cardW + 12,
-          y: r.y + 36,
-          w: r.w - 2 * cardW - 24,
-          h: Math.min(383, Math.max(96, (viewport?.h ?? 546) - 130)),
+          x: r.x + cardW + gap,
+          y: r.y,
+          w: r.w - 2 * (cardW + gap),
+          h: r.h - 36,
         };
     const visible =
       !viewport ||
@@ -414,7 +333,13 @@ export function createCharacterSheet(
     const held = state.items.find((i) => i.equipmentSlot === "hand");
     const heldDef = itemDefinitionOf(held);
     const reducedMotion = options.cosmetics?.reducedMotion?.() ?? false;
-    if (preview && visible) {
+    // Reuse the last complete portrait while the pointer moves an item.
+    // Resume idle animation after drop, and allow a loading rig to finish.
+    const frozen =
+      options.holdingItem?.() &&
+      preview?.presentationStatus === "ready" &&
+      !preview.needsRender;
+    if (preview && visible && !frozen) {
       try {
         const now = performance.now() / 1000;
         const surface = crewViewport(view);
@@ -424,6 +349,7 @@ export function createCharacterSheet(
         );
         preview.setAppearance(preset, {
           ...options.cosmetics?.appearance?.(),
+          visorOpen: liveStatus?.suit?.helmetSealed === false,
           civilianBase: true,
           equippedComponents: characterEquipmentFromInventory(state.items),
           weapon: heldDef?.pose ?? "none",
@@ -469,6 +395,7 @@ export function createCharacterSheet(
             previewFailed,
           ),
           reducedMotion,
+          false,
         )
       : "empty";
     if (status !== "pending") cancelDeadline();
@@ -533,9 +460,8 @@ export function createCharacterSheet(
       ["Belt", "common", "belt"],
       ["Boots", "uncommon", "boots"],
     ];
-    // Two columns of cards in the same 395 px band (six rows since the uniform slot).
-    const rows = Math.ceil(slots.length / 2),
-      step = Math.min(79, Math.floor(395 / rows));
+    const rows = Math.ceil(slots.length / 2);
+    const step = cardW + gap;
     if (painting && options.cosmetics?.change)
       drawPaint(
         ui,
@@ -549,8 +475,13 @@ export function createCharacterSheet(
         const col = i < rows ? 0 : 1,
           row = i % rows;
         const box = {
-          x: col ? r.x + r.w - cardW - 8 : r.x + 8,
-          y: r.y + 36 + row * step,
+          x: col ? r.x + r.w - cardW : r.x,
+          y:
+            r.y +
+            Math.round(
+              (r.h + gap - (col ? slots.length - rows : rows) * step) / 2,
+            ) +
+            row * step,
           w: cardW,
           h: cardW,
         };
@@ -559,8 +490,10 @@ export function createCharacterSheet(
           : undefined;
         const d = itemDefinitionOf(item);
         const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
+        const compatible = slot === options.compatibleSlot?.();
         drawItemFrame(ui, box, {
           rarity: d ? itemRarity(d.id) : rarity,
+          compatible,
           hovered: ui.hover === id,
           focused: ui.focus === id,
           empty: !!slot && !item,
@@ -569,18 +502,21 @@ export function createCharacterSheet(
           ui.hits.push({
             id,
             rect: box,
-            label: `${slot}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
+            label: `${label}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
             disabled: pending,
             action: () =>
               item ? options.equipment(slot) : navigate("Gear", slot),
           });
+
         options.equipmentHit?.(slot, box);
-        const showLabel = box.w >= 50;
+        // Inventory supplies the held icon over the target. Keep the bevel,
+        // but avoid a second icon underneath it.
+        if (compatible && ui.hover === id && !ui.keyboard) return;
         const glyph = {
           x: box.x + 4,
           y: box.y + 3,
           w: box.w - 8,
-          h: box.h - (showLabel ? 19 : 6),
+          h: box.h - 6,
         };
         if (d) {
           ui.ctx.save();
@@ -596,33 +532,20 @@ export function createCharacterSheet(
           else drawAppearanceIcon(ui, glyph, slot);
           ui.ctx.restore();
         }
-        if (showLabel)
-          ui.text(
-            label,
-            box.x + 4,
-            box.y + box.h - 15,
-            10,
-            d ? palette.blue : palette.muted,
-            box.w - 8,
-          );
       });
     if (status !== "ready") return;
-    const compactPreview = view.h < 383;
-    const controlsY = painting
-      ? view.y + view.h + 5
-      : compactPreview
-        ? view.y + view.h + 26
-        : r.y + 450;
-    const controlsX = compactPreview ? view.x + 8 : r.x + 12;
-    const controlsWidth = compactPreview ? view.w - 16 : r.w - 24;
-    ui.text(
-      "Drag to rotate",
-      controlsX + 38,
-      controlsY + 7,
-      12,
-      palette.blue,
-      controlsWidth - 76,
-    );
+    const controlsY = view.y + view.h + 4;
+    const controlsWidth = Math.min(188, view.w);
+    const controlsX = view.x + (view.w - controlsWidth) / 2;
+    if (controlsWidth >= 150)
+      ui.text(
+        "Drag to rotate",
+        controlsX + 40,
+        controlsY + 7,
+        12,
+        palette.blue,
+        controlsWidth - 76,
+      );
     ui.button(
       "character-turn-left",
       "‹",
@@ -765,7 +688,7 @@ export function createCharacterSheet(
     draw(
       state: InventoryState,
       r: Rect,
-      name: string,
+      _name: string,
       pending: boolean,
       visibleViewport?: Rect,
       status?: CrewStatus,
@@ -777,7 +700,7 @@ export function createCharacterSheet(
             h: visibleViewport.h - 40,
           }
         : undefined;
-      const tabs = ["Equipment", "Suit & vitals", "Gear"];
+      const tabs = ["Equipment", "Stats & vitals"];
       if (options.cosmetics?.change) tabs.push("Paint");
       const pitch = (r.w + 6) / tabs.length;
       tabs.forEach((label, i) =>
@@ -788,18 +711,22 @@ export function createCharacterSheet(
           () => {
             navigate(label);
           },
-          { selected: page === label },
+          { selected: page === label || (page === "Gear" && i === 0) },
         ),
       );
-      const body = { ...r, y: r.y + 40 };
+      const body = {
+        ...r,
+        y: r.y + 40,
+        h: Math.max(r.h - 40, page === "Paint" ? 428 : 292),
+      };
       if (page === "Equipment" || page === "Paint") {
         equipment(
-          { ...body, h: 490 },
+          body,
           state,
           pending || (page === "Paint" && !status?.connected),
-          name,
+          status,
         );
-        return 538;
+        return body.h + 40;
       }
       cancelIdleInvalidation();
       cancelDeadline();
@@ -807,7 +734,7 @@ export function createCharacterSheet(
         40 +
         (page === "Gear"
           ? choices(body, state, pending || !status?.connected)
-          : vitals(body, name, state, status))
+          : vitals(body, state, status))
       );
     },
     dispose() {

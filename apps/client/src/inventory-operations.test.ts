@@ -55,7 +55,9 @@ const pin = (itemId: string, itemRevision = 2n) => ({
   itemRevision,
   weaponRevision: 0n,
 });
-function setup(initialSupplyId?: string) {
+function setup(
+  initialSupplyId?: Parameters<typeof openInventoryOperations>[3],
+) {
   const state = {
     revision: 7n,
     pocketsId: "pockets",
@@ -316,6 +318,23 @@ it("never substitutes another stack if a quick supply leaves the character", () 
   expect(paint().buttons.has("use-other-")).toBe(false);
   press("back");
   expect(paint().buttons.has("use-other-")).toBe(true);
+});
+it("keeps weapon actions scoped to the requested instance and compatible supplies", () => {
+  const { paint, data, reducers } = setup({ section: "weapon", id: "device" });
+  data.ownInventoryItems.push(
+    item("device", "beam-rifle"),
+    item("other", "beam-rifle", 1),
+    item("kit", "medkit", 2),
+    item("cell", "power-cell", 3),
+  );
+  const rows = paint().buttons;
+  expect(rows.has("use-cell-other")).toBe(false);
+  expect(rows.has("use-kit-")).toBe(false);
+  const use = rows.get("use-cell-device")!;
+  data.ownInventoryItems.shift();
+  use.run();
+  expect(reducers.useInventoryItem).not.toHaveBeenCalled();
+  expect(paint().messages.join(" ")).toMatch(/no longer carried/);
 });
 it("requires a compatible target to confirm the requested power cell", () => {
   const { press, paint, data, reducers } = setup("cell");

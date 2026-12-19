@@ -160,3 +160,13 @@ describe("crewmates from the two server views", () => {
     });
   });
 });
+
+it("shows the visible open visor of a crewmate on the same deck", () => {
+  expect(
+    crewmatesFromViews(
+      [body("mate")],
+      [look("mate", { appearanceJson: '{"visorOpen":true}' })],
+      "self",
+    )[0].appearance.visorOpen,
+  ).toBe(true);
+});

@@ -75,6 +75,7 @@ import {
 import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectDetails,
+  deviceSwitchAction,
   prefabObjectName,
   prefabShipOf,
 } from "./prefab-objects";
@@ -95,7 +96,7 @@ import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
-import { airlockReadout } from "./airlock-readout";
+import { airlockReadout, pressureWarnings } from "./airlock-readout";
 import { openEvaSuitService } from "./eva-suit-service";
 import { openFurnishingConfirmation } from "./furnishing-service";
 import { createConnectionSession } from "./connection-session";
@@ -167,6 +168,7 @@ import {
   evaScene,
   evaReserves,
   evaStatusLabel,
+  suitWarning,
   localAimAngle,
   airlockNotice,
   logicButtonAction,
@@ -270,7 +272,8 @@ export default function App({
     ? "furnishing-editor"
     : servicePanel;
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
-  const supplyRequest = useRef<string | undefined>(undefined);
+  type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
+  const supplyRequest = useRef<InventoryRequest>(undefined);
   const closeServicePanel = useCallback(() => {
     supplyRequest.current = undefined;
     setServicePanel("");
@@ -279,22 +282,25 @@ export default function App({
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
-  const openServicePanel = useCallback((name: string, supplyId?: string) => {
-    if (name === "training") {
-      window.open(
-        location.pathname + "?training=station&from=game",
-        "_blank",
-        "noopener,noreferrer",
-      );
-      return;
-    }
-    supplyRequest.current = supplyId;
-    furnishingCancel.current?.();
-    setFurnishingEdit(undefined);
-    setPlacementState(undefined);
-    if (name === "cargo") setInterior(true);
-    setServicePanel(name);
-  }, []);
+  const openServicePanel = useCallback(
+    (name: string, supplyId?: InventoryRequest) => {
+      if (name === "training") {
+        window.open(
+          location.pathname + "?training=station&from=game",
+          "_blank",
+          "noopener,noreferrer",
+        );
+        return;
+      }
+      supplyRequest.current = supplyId;
+      furnishingCancel.current?.();
+      setFurnishingEdit(undefined);
+      setPlacementState(undefined);
+      if (name === "cargo") setInterior(true);
+      setServicePanel(name);
+    },
+    [],
+  );
   const onSignOutRef = useRef(onSignOut);
   onSignOutRef.current = onSignOut;
   // Legacy stock-ship inspection catalog is retired with its assets (see below).
@@ -531,7 +537,17 @@ export default function App({
     }
     const service = openService(c);
     if (!service) return;
-    serviceDisplay.current = service.display;
+    serviceDisplay.current = {
+      ...service.display,
+      allowWalking: [
+        "eva-suit",
+        "eva-links",
+        "ship-systems",
+        "atmosphere",
+        "inventory-operations",
+        "cargo",
+      ].includes(servicePanel),
+    };
     invalidate();
     return () => {
       service.dispose();
@@ -902,6 +918,11 @@ export default function App({
     () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
     [appearanceJson],
   );
+  // Suit telemetry is transient. Never include it in a saved paint operation.
+  const wornLook = useMemo(
+    () => ({ ...cosmetics, visorOpen: evaSuitRow?.helmetSealed === false }),
+    [cosmetics, evaSuitRow?.helmetSealed],
+  );
   function saveAppearance(patch: CrewAppearance) {
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
     appearanceWrites.current = appearanceWrites.current
@@ -1096,6 +1117,7 @@ export default function App({
                 tanks: [...c.db.ownShipTanks.iter()].filter(
                   (t) => t.shipId === ship.id,
                 ),
+                switches: [...c.db.ownShipSwitches.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
                 ].filter((f) => f.shipId === ship.id),
@@ -1667,6 +1689,18 @@ export default function App({
       reserves: evaReserves(evaSuitRow),
       helmetSealed: evaSuitRow.helmetSealed,
       sealIntegrity: evaSuitRow.sealIntegrity,
+      outside: !!evaBody,
+      canToggleBoots:
+        !!constructionVisit &&
+        constructionVisit.instanceId === actor?.shipId &&
+        !evaBody &&
+        !seated &&
+        !couch &&
+        !constructionSeat &&
+        !constructionScene.acceptedStair &&
+        ![...(c?.db.ownConstructionTraversals.iter() ?? [])].some(
+          (t) => t.characterId === actor?.id,
+        ),
       maglockActive: evaSuitRow.maglockActive,
       maglockRequested: evaSuitRow.maglockRequested,
     },
@@ -1772,6 +1806,15 @@ export default function App({
               ? "Ground item"
               : "Cargo",
             category: "Storage",
+            reachable:
+              !!actor?.connected &&
+              !seated &&
+              !couch &&
+              !evaBody &&
+              (selectedObject.startsWith("ground:")
+                ? !!c?.db.visibleGroundItems.id.find(selectedObject.slice(7))
+                    ?.reachable
+                : !!storageSelection.containerId),
             stats: [],
             actions: [
               selectedObject.startsWith("ground:")
@@ -1798,6 +1841,15 @@ export default function App({
                 : [],
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
+    suitWarning: suitWarning(
+      evaSuitRow && {
+        ...evaSuitRow,
+        exposureDueMicros:
+          c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
+            ?.exposureDueMicros ?? 0n,
+      },
+      !!evaBody,
+    ),
     eva: evaHud,
     inventory,
     status,
@@ -2112,6 +2164,33 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action.startsWith("switch:")) {
+      const details = live.current.uiState.objectDetails;
+      if (
+        !connectionNow?.isActive ||
+        !details ||
+        details.placementId !== placementId ||
+        !details.actions.some((row) => row.enabled && row.id === action)
+      )
+        return;
+      const control = [...connectionNow.db.ownShipSwitches.iter()].find(
+        (row) =>
+          row.shipId === live.current.actor?.shipId &&
+          PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
+          deviceSwitchAction(row) === action,
+      );
+      if (!control) return;
+      void perform(() =>
+        connectionNow.reducers.setShipDeviceEnabled({
+          shipId: control.shipId,
+          mountId: control.mountId,
+          deviceId: control.deviceId,
+          enabled: !control.enabled,
+          expectedRevision: control.revision,
+        }),
+      );
+      return;
+    }
     if (action.startsWith("panel:")) {
       const { evaAction: panel, uiState } = live.current;
       const details = uiState.objectDetails;
@@ -2737,6 +2816,40 @@ export default function App({
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   inventory: {
+                    openOperation: (section, id) =>
+                      openServicePanel("inventory-operations", { section, id }),
+                    setSuitGear: (itemId, slot, value) =>
+                      void perform(async () => {
+                        const current = connection.current!;
+                        const equipped = [
+                          ...current.db.ownInventoryItems.iter(),
+                        ].some(
+                          (i) => i.id === itemId && i.equipmentSlot === slot,
+                        );
+                        const actorId = [...current.db.ownCharacters.iter()][0]
+                          ?.id;
+                        const suit = [...current.db.ownEvaSuit.iter()].find(
+                          (s) => s.characterId === actorId,
+                        );
+                        if (!equipped || !suit)
+                          throw Error("Equipment changed. Select it again.");
+                        if (slot === "helmet") {
+                          if (suit.helmetSealed === value) return;
+                          if (
+                            !value &&
+                            [...current.db.ownEvaBody.iter()].some(
+                              (b) => b.characterId === actorId,
+                            )
+                          )
+                            throw Error("Keep your helmet sealed during EVA.");
+                          await current.reducers.evaSetHelmetSeal({
+                            sealed: value,
+                            expectedRevision: suit.revision,
+                            operationId: createOperationId(),
+                          });
+                        } else if (suit.maglockRequested !== value)
+                          await current.reducers.evaToggleMaglock({});
+                      }),
                     openSupply: (id) =>
                       openServicePanel("inventory-operations", id),
                     claimKit: () =>
@@ -3078,6 +3191,13 @@ export default function App({
           ? {
               shipId: ship.id,
               revision: constructionInstance.revision,
+              pressureWarnings: pressureWarnings(
+                ship.id,
+                c.db.ownShipAtmosphere.iter(),
+                evaModelOfDocument(constructionInstance.documentJson)
+                  ?.entries ?? [],
+                logicDoors,
+              ),
               power: shipPower && {
                 corePowered: shipPower.corePowered,
                 brownout: shipPower.brownout,
@@ -3183,15 +3303,15 @@ export default function App({
                     ?.enabled ?? false,
               }),
             ),
-      ...inventoryAppearance(inventory, cosmetics),
+      ...inventoryAppearance(inventory, wornLook),
+      // Keep the same world clock while walking on a moving deck. The
+      // passenger projection names the identical motion bucket serverTick.
       flightStamp:
-        !staticConstruction &&
-        seated &&
-        ship &&
-        routeScope &&
-        !evaBody &&
-        "tick" in ship
-          ? { scope: routeScope, tick: ship.tick }
+        !staticConstruction && ship && routeScope && !evaBody
+          ? {
+              scope: routeScope,
+              tick: "tick" in ship ? ship.tick : ship.serverTick,
+            }
           : undefined,
       omega: staticConstruction ? 0 : ship?.omega,
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
@@ -3392,7 +3512,7 @@ export default function App({
     modelStatus,
     loadedSceneKey,
     pending,
-    cosmetics,
+    wornLook,
     selectedObject,
     furnishingEdit,
     placementState,
@@ -3463,7 +3583,7 @@ export default function App({
         entryBlocked.current || loadingRef.current || !!live.current.couch;
       const windowOpen =
         !focused ||
-        !!servicePanelOpen.current ||
+        (seated && !!servicePanelOpen.current) ||
         isEditableTarget(document.activeElement) ||
         (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) !==
           false;
@@ -3696,7 +3816,7 @@ export default function App({
         return;
       }
       if (
-        servicePanelOpen.current ||
+        (servicePanelOpen.current && (!movement || seated)) ||
         entryBlocked.current ||
         loadingRef.current ||
         (movement && !seated
@@ -4013,7 +4133,7 @@ export default function App({
           )
         : [];
     const appearance = !enteredWorld
-      ? equipmentAppearance(equipped, cosmetics)
+      ? equipmentAppearance(equipped, wornLook)
       : undefined;
     const state: EntryState = enteredWorld
       ? { kind: "world" }
@@ -4091,7 +4211,7 @@ export default function App({
     ready,
     revision,
     sharedAdmission,
-    cosmetics,
+    wornLook,
     loadStage,
     loadFailure,
     loadedSceneKey,

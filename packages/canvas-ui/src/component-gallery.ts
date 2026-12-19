@@ -1,3 +1,4 @@
+import { drawItemFrame } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
 import { drawTraces, drawMetrics } from "./telemetry";
@@ -1552,22 +1553,27 @@ export function createComponentGallery(
           ui.panel(r);
           const boxes = grid(
             { x: r.x + 10, y: r.y + 33, w: r.w - 20, h: 55 },
-            3,
-            3,
+            4,
+            4,
             8,
           );
           const d = inventoryDefinition("medkit");
-          ["Occupied", "Fits", "Blocked"].forEach((label, i) => {
+          ["Occupied", "Fits", "Blocked", "Equip"].forEach((label, i) => {
             const box = boxes[i];
             ui.text(label, box.x, r.y + 9, 14, palette.text, box.w);
-            drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id) });
+            if (i === 3)
+              drawItemFrame(ui, box, {
+                rarity: itemRarity(d.id),
+                compatible: true,
+              });
+            else drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id) });
             drawInventoryIcon(ui, d, {
               x: box.x + 4,
               y: box.y + 4,
               w: box.w - 8,
               h: box.h - 8,
             });
-            if (i) drawPlacementTarget(ui, box, i === 1);
+            if (i === 1 || i === 2) drawPlacementTarget(ui, box, i === 1);
           });
         });
         add(92, (r) => {
@@ -2195,11 +2201,7 @@ export function createComponentGallery(
         if (!trigger) inspect = false;
         else
           drawItemActions(ui, {
-            item: inventoryDefinition("wardrobe-suit-helmet"),
             anchor: trigger.rect,
-            source: "EVA suit locker",
-            equipped: helmetOn,
-            icon: drawInventoryIcon,
             entries: [
               {
                 id: "gallery-equip",

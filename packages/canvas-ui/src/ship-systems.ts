@@ -4,6 +4,7 @@ import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import { contains, type Rect } from "./layout";
 export type CanvasServiceView = {
+  allowWalking?: boolean;
   close?: () => boolean;
   draw: (ui: CanvasUI) => void;
   scroll: (delta: number, x?: number, y?: number) => boolean;
