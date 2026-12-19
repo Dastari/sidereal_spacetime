@@ -87,7 +87,11 @@ it("coasts and interpolates actual scoped positions across origin changes and re
   expect(next(Shape.Wake).length).toBeGreaterThan(0);
   // At 20 Hz this frame also receives a new sample. It must not stall.
   expect(at(150)(Shape.Missile)[0].endX).toBeCloseTo(32);
-  expect(draw(200, {})(Shape.Missile)).toHaveLength(0);
+  const retired = draw(200, { x: 1e8 + 100 });
+  expect(retired(Shape.Missile)).toHaveLength(0);
+  expect(retired(Shape.Smoke).length).toBeGreaterThan(10);
+  expect(retired(Shape.Smoke)[0].startX).toBeLessThan(-90);
+  expect(draw(2100, {})(Shape.Smoke)).toHaveLength(0);
 });
 it.each(["he", "cluster", "emp"])(
   "uses actual splash radius and a distinct %s detonation, then retires the event",

@@ -68,7 +68,9 @@ export function spawnMissiles(
     return "Missile capacity reached";
   const [x, y] = shipToWorld(source, mountOrigin(doc, arc));
   const angle = source.heading + heading;
-  const speed = weapon.projectileSpeedMps;
+  // Combat-space motor gearing. Preserve the catalogue ratio between
+  // missiles and torpedoes, including replacements fitted to larger sockets.
+  const speed = weapon.projectileSpeedMps * 0.4;
   if (
     !Number.isInteger(n) ||
     n < 1 ||
@@ -135,8 +137,8 @@ type Field = NonNullable<ReturnType<typeof fieldFor>>;
 // use v² = u² + 2as so a delayed tick cannot skip the acceleration phase.
 function motor(vx: number, vy: number, travelM: number) {
   const top = Math.hypot(vx, vy);
-  const initial = Math.min(top, 24);
-  const acceleration = (top - initial) / 1.5;
+  const initial = Math.min(top, 14);
+  const acceleration = (top - initial) / 2.4;
   const speed = Math.min(
     top,
     Math.sqrt(initial * initial + 2 * acceleration * travelM),
@@ -157,7 +159,7 @@ function steer(
   const distance = Math.hypot(target.x - row.x, target.y - row.y);
   const rampDistance = ((speed + top) * rampSeconds) / 2;
   const lead = Math.min(
-    0.6,
+    1.25,
     distance > rampDistance
       ? rampSeconds + (distance - rampDistance) / top
       : (2 * distance) /
@@ -323,7 +325,10 @@ export function stepMissileFlights(ctx: Context) {
   const systems = new Map<string, Field | undefined>();
   for (const row of [...flights.iter()]) {
     if (now <= row.updatedMicros) continue;
-    if (now - row.launchedMicros > 5000000n) {
+    if (
+      now - row.launchedMicros > 10000000n ||
+      now - row.updatedMicros > 5000000n
+    ) {
       flights.id.delete(row.id);
       continue;
     }

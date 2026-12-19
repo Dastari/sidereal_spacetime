@@ -1097,13 +1097,13 @@ test("ballistic missile salvo moves across several server frames, impacts only o
   advance(50000n);
   stepMissileFlights(ctx);
   stepMissileFlights(ctx);
-  expect(initial.vy).toBeCloseTo(24);
-  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(24 + 296 / 30);
+  expect(initial.vy).toBeCloseTo(14);
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(14 + 114 / 48);
   expect(visibleMissiles(ctx)[0].y).toBeCloseTo(
-    initial.y + 24 * 0.05 + ((296 / 1.5) * 0.05 ** 2) / 2,
+    initial.y + 14 * 0.05 + ((114 / 2.4) * 0.05 ** 2) / 2,
   );
   expect(ctx.db.shipComponentDamage.count()).toBe(0n);
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 40; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
@@ -1170,7 +1170,7 @@ test.each(["emp", "cluster", "he"])(
       { ...target, shipId: "distant", x: first.x + 45 },
       { ...flank, shipId: "foreign", systemId: "away" },
     );
-    for (let i = 0; i < 23; i++) {
+    for (let i = 0; i < 41; i++) {
       advance(50000n);
       stepMissileFlights(ctx);
     }
@@ -1215,7 +1215,7 @@ test("missiles blocked by scenery cannot tunnel or damage a ship behind it", () 
     { x: first.x + 0.56, y: first.y + 8, bodyId: "rock", systemId: "home" },
   ];
   ctx.db.systemBody = { id: { find: () => ({ radius: 1 }) } };
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 9; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
@@ -1228,13 +1228,13 @@ test("a miss expires at range without applying splash, and server restart never 
   launchShipMissile(ctx, rocket);
   ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
   const initial = visibleMissiles(ctx)[0];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 48; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
-  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(320);
-  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(initial.y + 258);
-  for (let i = 0; i < 9; i++) {
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(128);
+  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(initial.y + 170.4);
+  for (let i = 0; i < 36; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
@@ -1256,7 +1256,7 @@ test("a powered sector absorbs incoming salvo and flashes at the offset surface,
   const { ctx, advance } = lockFixture();
   tickShipShields(ctx, "target", 100000, 100, 2, true);
   launchShipMissile(ctx, rocket);
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < 41; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
@@ -1281,7 +1281,7 @@ test("a 45 m berth intercept leaves a visible launch phase before the rocket hit
     { x: first.x + 0.56, y: first.y + 46, bodyId: "rock", systemId: "home" },
   ];
   ctx.db.systemBody = { id: { find: () => ({ radius: 1 }) } };
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 22; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
@@ -1290,7 +1290,7 @@ test("a 45 m berth intercept leaves a visible launch phase before the rocket hit
   stepMissileFlights(ctx);
   expect(ctx.db.shipOrdnanceImpact.count()).toBe(8n);
 });
-test("the slower 180 m/s torpedo motor still covers full range before safety expiry", () => {
+test("the slower 72 m/s torpedo motor still covers full range before safety expiry", () => {
   const { ctx, advance } = lockFixture();
   ctx.db.contacts.length = 1;
   launchShipMissile(ctx, rocket);
@@ -1299,16 +1299,16 @@ test("the slower 180 m/s torpedo motor still covers full range before safety exp
     ctx.db.shipMissileFlight.id.update({
       ...row,
       component: "torpedo-launcher.md",
-      vy: 180,
+      vy: 72,
     });
   ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 48; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }
-  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(180);
-  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(first.y + 153);
-  for (let i = 0; i < 28; i++) {
+  expect(visibleMissiles(ctx)[0].vy).toBeCloseTo(72);
+  expect(visibleMissiles(ctx)[0].y).toBeCloseTo(first.y + 103.2);
+  for (let i = 0; i < 83; i++) {
     advance(50000n);
     stepMissileFlights(ctx);
   }

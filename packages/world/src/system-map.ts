@@ -1,3 +1,4 @@
+import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { activeCharacterFor } from "./active-character";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
@@ -134,6 +135,33 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
+// The original shared system predates editable system maps. Publish only
+// presentation geometry, never seed bodies or undiscovered contacts.
+const starterScape = {
+  id: SHARED_SYSTEM_SEED.systemId,
+  backgroundId: "orion-veil",
+  regionsJson: JSON.stringify({
+    center: { x: -15000120, y: 210, height: 0 },
+    radius: 76000000,
+    feather: 2000000,
+    backgroundId: "orion-veil",
+    fields: [
+      {
+        id: "orion-bank",
+        shape: "ellipsoid",
+        x: 2000,
+        y: 0,
+        height: 0,
+        width: 1800,
+        length: 1200,
+        depth: 480,
+        feather: 175,
+        vertices: [],
+        backgroundId: "veil-expanse",
+      },
+    ],
+  }),
+};
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
@@ -149,7 +177,7 @@ export function admittedSystemScapes(ctx: ReadContext) {
   }
   return [...ids].flatMap((id) => {
     const row = ctx.db.systemMapDefinition.id.find(id);
-    if (!row) return [];
+    if (!row) return id === starterScape.id ? [starterScape] : [];
     const doc = JSON.parse(row.documentJson) as SystemMapDocument;
     // Geometry and public presentation only: no resources, body roster or edit history.
     return [

@@ -54,6 +54,10 @@ import {
 } from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
 
+import { createHandheldFeedback } from "./equipment/handheld-impact";
+import { createCombatBatch } from "./ship-activation-batch";
+import { createFogVolume } from "./environment/fog-volume";
+
 let harness: WebGPUShaderHarness;
 beforeAll(async () => {
   // Fixtures never download textures; readiness must not gate effect creation.
@@ -155,6 +159,39 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     scene.dispose();
   });
 
+  it("compiles handheld radiance, missile smoke and spatial fog", async () => {
+    const scene = sceneWithCamera(),
+      root = new TransformNode("ship", scene);
+    const feedback = createHandheldFeedback(scene, root);
+    createCombatBatch(scene);
+    const fog = createFogVolume(scene, root);
+    fog.setRegion({
+      center: { x: 0, y: 0, height: 0 },
+      radius: 1000,
+      backgroundId: "deep-space",
+      fields: [
+        {
+          id: "bank",
+          shape: "ellipsoid",
+          x: 0,
+          y: 0,
+          height: 0,
+          width: 500,
+          length: 300,
+          depth: 200,
+          vertices: [],
+          backgroundId: "veil-expanse",
+        },
+      ],
+    });
+    fog.update(0, 0, 0);
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "combat and fog shaders");
+    expect(glsl).toBeGreaterThanOrEqual(4);
+    feedback.dispose();
+    fog.dispose();
+    scene.dispose();
+  });
   it("environment surface shaders (sky, planets, rings, corona, halo)", async () => {
     const scene = sceneWithCamera();
     const fragments = Object.entries(environmentShaders).filter(([name]) =>
