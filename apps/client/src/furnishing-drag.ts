@@ -9,7 +9,19 @@ import {
   furnishingWallSurfaces,
   wallFurnishingPlacement,
 } from "@sidereal/sim/furnishing-wall-placement";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  type ShipPrefabDocumentV1,
+  type PrefabComponentCatalog,
+  deckApproachZones,
+  deriveInterior,
+  planRectsOverlap,
+  prefabOrigin,
+} from "@sidereal/content/ship-prefab";
+import { hasClearCargoApproachToFootprint } from "@sidereal/sim/cargo-containers";
+import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { validateFurnishingPlacement } from "@sidereal/sim/ship-furnishings";
+import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { footprintFloorCoverage } from "@sidereal/sim/ship-furnishings";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { effectiveWayfarerObjects } from "@sidereal/content/wayfarer-furnishings";
@@ -143,4 +155,79 @@ export function observeCrateDrag(
 }
 export function crateTurn(code: string) {
   return code === "KeyQ" ? -1 : code === "KeyE" ? 1 : 0;
+}
+
+/** The preview can check static deck geometry and the local actor. Other
+ * crew and live door state are rechecked on the server when released. */
+export function crateDropPreview(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  overrides: FurnishingOverrides,
+  frame: DeckCollisionFrame,
+  id: string,
+) {
+  const source = prefabShipObjects(doc, catalog).find(
+    (o) => o.sourceId === id && o.designId === "cargo.standard.medium",
+  )!;
+  const [ox, oy] = prefabOrigin(doc);
+  const supports = prefabShipObjects(doc, catalog, overrides).filter(
+    (o) => o.designId === "cargo.standard.medium",
+  );
+  const interior = isWayfarerGameplay(doc)
+    ? undefined
+    : deriveInterior(doc, 0, catalog);
+  const cells = new Set(interior?.floors.map((f) => f.cell.join(",")));
+  const zones = interior
+    ? deckApproachZones(interior.doors, interior.station?.at ?? null, (x, y) =>
+        cells.has(Math.floor(x) + "," + Math.floor(y)),
+      )
+    : [];
+  return (
+    pose: FurnishingOverride,
+    actor?: { localX: number; localY: number },
+  ) => {
+    const x = source.min[0] + pose.dx,
+      y = source.min[1] + pose.dy,
+      right = source.max[0] + pose.dx,
+      top = source.max[1] + pose.dy;
+    const target: [number, number] = [oy - (y + top) / 2, (x + right) / 2 - ox];
+    if (
+      !pose.lift &&
+      zones.some((z) => planRectsOverlap([x, y, right, top], z.rect))
+    )
+      return "Keep door approaches clear";
+    const here: [number, number] | undefined = actor
+      ? [actor.localX, actor.localY]
+      : undefined;
+    if (here) {
+      if (Math.hypot(here[0] - target[0], here[1] - target[1]) > 3.75)
+        return "Keep the destination within clear reach";
+      const ignore = ["prefab-socket:" + id];
+      if (pose.lift)
+        for (const o of supports) {
+          if (
+            Math.hypot(
+              o.min[0] + o.max[0] - x - right,
+              o.min[1] + o.max[1] - y - top,
+            ) < 0.002
+          )
+            ignore.push("prefab-" + o.id);
+        }
+      if (!hasClearCargoApproachToFootprint(frame, here, target, ignore))
+        return "Keep the destination within clear reach";
+    }
+    try {
+      validateFurnishingPlacement(
+        id,
+        { ...overrides, [id]: pose },
+        frame,
+        here ? [here] : [],
+        doc,
+        catalog,
+      );
+      return "";
+    } catch (e) {
+      return String(e);
+    }
+  };
 }

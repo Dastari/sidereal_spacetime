@@ -135,7 +135,7 @@ export function prefabObjectDetails(
   live: PrefabLiveState = {},
   actor?: { localX: number; localY: number },
   furnishings: FurnishingOverrides = {},
-): ObjectDetailsState | undefined {
+): (ObjectDetailsState & { draggableCrate?: boolean }) | undefined {
   if (
     !selectedId?.startsWith(PREFAB_OBJECT_PREFIX) ||
     !doc ||
@@ -252,36 +252,31 @@ export function prefabObjectDetails(
       ],
       relativePosition,
       distance,
-      status:
-        restriction ??
-        (!owner
-          ? "Only the ship owner can arrange furniture"
-          : reach > 3
-            ? "Move within 3 m to arrange this furniture"
-            : "Arrange this furnishing"),
-      actions: editable
-        ? [
-            {
-              id: "furnishing-move",
-              label: "Move / rotate",
-              enabled: reach <= 3,
-            },
-            ...(crate
-              ? []
-              : [
-                  {
-                    id: "furnishing-delete",
-                    label: "Delete",
-                    enabled: reach <= 3,
-                  },
-                  {
-                    id: "furnishing-snap",
-                    label: `Snapping: ${state.snap ? "on" : "off"}`,
-                    enabled: reach <= 3,
-                  },
-                ]),
-          ]
-        : [],
+      draggableCrate: crate && editable && reach <= 3,
+      status: crate
+        ? undefined
+        : (restriction ??
+          (!owner
+            ? "Only the ship owner can arrange furniture"
+            : reach > 3
+              ? "Move within 3 m to arrange this furniture"
+              : "Arrange this furnishing")),
+      actions:
+        editable && !crate
+          ? [
+              {
+                id: "furnishing-move",
+                label: "Move / rotate",
+                enabled: reach <= 3,
+              },
+              { id: "furnishing-delete", label: "Delete", enabled: reach <= 3 },
+              {
+                id: "furnishing-snap",
+                label: `Snapping: ${state.snap ? "on" : "off"}`,
+                enabled: reach <= 3,
+              },
+            ]
+          : [],
     };
   }
   const installed =

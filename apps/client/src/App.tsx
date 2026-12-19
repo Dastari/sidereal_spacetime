@@ -4135,16 +4135,10 @@ export default function App({
           actor,
           ship?.furnishings,
         );
-        if (
-          !details?.actions.some(
-            (a) => a.id === "furnishing-move" && a.enabled,
-          ) ||
-          details.actions.some((a) => a.id === "furnishing-delete")
-        )
-          return;
+        if (!details?.draggableCrate) return;
         // Install pointer capture before another move or the release can arrive.
         flushSync(() => {
-          setSelectedObject(id);
+          setSelectedObject(undefined);
           setObjectMenuAt(undefined);
           setFurnishingEdit({
             placementId: id,
@@ -4165,6 +4159,8 @@ export default function App({
       instance={constructionInstance}
       placementId={furnishingEdit.placementId}
       drag={furnishingEdit.drag}
+      actor={actor}
+      onRejected={setError}
       canvas={canvas.current}
       renderer={view.current ?? undefined}
       cancelRef={furnishingCancel}

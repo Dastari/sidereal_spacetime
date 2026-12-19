@@ -77,3 +77,33 @@ test("a held primary gesture starts once after the click threshold, with Q/E opp
     vi.unstubAllGlobals();
   }
 });
+
+import { crateDropPreview } from "./furnishing-drag";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
+import { crateDragPlanner } from "@sidereal/sim/ship-furnishings";
+test("Bastion drag preview distinguishes clear neighbours, overlaps, doorways and reach", () => {
+  const d = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!,
+    c = defaultPrefabComponentCatalog(),
+    id = "cargo:0";
+  const validate = crateDropPreview(d, c, {}, prefabWalkFrame(d, c), id);
+  const plan = crateDragPlanner(d, c, {});
+  const issue = (
+    dx: number,
+    dy: number,
+    actor?: { localX: number; localY: number },
+  ) =>
+    validate(
+      plan({ sourceObjectId: id, dx, dy, action: "move", yaw: 0, snap: true })[
+        id
+      ],
+      actor,
+    );
+  const actor = { localX: 5, localY: -5.15 };
+  expect(issue(0, 0.5, actor)).toBe("");
+  expect(issue(0.5, 1.25)).toMatch(/overlaps/);
+  expect(issue(0, 1.25, actor)).toBe("");
+  expect(issue(2.25, -0.75)).toMatch(/door/);
+  expect(issue(2.25, -3.5, actor)).toMatch(/reach/);
+  expect(issue(2.25, -3.5, { localX: 7, localY: -4 })).toBe("");
+});

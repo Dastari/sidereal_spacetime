@@ -18,11 +18,12 @@ import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
-  planCrateEdit,
+  crateDragPlanner,
   planFurnishingEdit,
 } from "@sidereal/sim/ship-furnishings";
 import {
   crateTurn,
+  crateDropPreview,
   floorPreviewIssue,
   furnishingPlanePoint,
   wallDragPose,
@@ -44,6 +45,8 @@ export interface FurnishingPlacementView {
   furnishingRay(x: number, y: number): FurnishingRay | undefined;
 }
 interface Props {
+  actor?: { localX: number; localY: number };
+  onRejected: (message: string) => void;
   instance: {
     id: string;
     documentJson: string;
@@ -65,6 +68,8 @@ export function FurnishingPlacement({
   instance,
   placementId,
   drag: initialDrag,
+  actor,
+  onRejected,
   canvas,
   renderer,
   submit,
@@ -97,16 +102,30 @@ export function FurnishingPlacement({
     [binding, id],
   );
   const crate = !("object" in source) || id.startsWith("Cargo_crate_");
+  const planCrate = useMemo(
+    () =>
+      crate
+        ? crateDragPlanner(binding.doc, binding.catalog, overrides)
+        : undefined,
+    [crate, binding, overrides],
+  );
   const frame = useMemo(
     () => prefabWalkFrame(binding.doc, binding.catalog, overrides),
     [binding, overrides],
+  );
+  const dropIssue = useMemo(
+    () =>
+      crate
+        ? crateDropPreview(binding.doc, binding.catalog, overrides, frame, id)
+        : undefined,
+    [binding, crate, overrides, frame, id],
   );
   const [pose, setPose] = useState<FurnishingOverride>(() => ({ ...accepted }));
   const [pending, setPending] = useState(false),
     [issue, setIssue] = useState(""),
     [error, setError] = useState("");
   const current = useRef({ pose, pending, issue, error });
-  current.current = { pose, pending, issue, error };
+  if (!initialDrag) current.current = { pose, pending, issue, error };
   const latest = useRef({
     canvas,
     instance,
@@ -117,6 +136,9 @@ export function FurnishingPlacement({
     overrides,
     accepted,
     binding,
+    planCrate,
+    dropIssue,
+    actor,
     frame,
     renderer,
     submit,
@@ -132,6 +154,9 @@ export function FurnishingPlacement({
     overrides,
     accepted,
     binding,
+    planCrate,
+    dropIssue,
+    actor,
     frame,
     renderer,
     submit,
@@ -169,8 +194,10 @@ export function FurnishingPlacement({
   const preview = (next: FurnishingOverride, message = "") => {
     current.current.pose = next;
     current.current.issue = message;
-    setPose(next);
-    setIssue(message);
+    if (!initialDrag) {
+      setPose(next);
+      setIssue(message);
+    }
     latest.current.renderer?.previewFurnishing(
       latest.current.id,
       next,
@@ -205,6 +232,11 @@ export function FurnishingPlacement({
     } catch (e) {
       if (mounted.current && sessionGeneration.current === generation) {
         const message = String(e);
+        if (initialDrag) {
+          latest.current.close();
+          onRejected(message);
+          return;
+        }
         current.current.error = message;
         setError(message);
       }
@@ -227,6 +259,12 @@ export function FurnishingPlacement({
     setError("");
     preview({ ...latest.current.accepted });
   };
+  // Only validate new snapped poses. Keep transient drag samples off the
+  // app state path and reuse the accepted collision frame until drop.
+  const previewCrate = (next: FurnishingOverride) => {
+    const state = latest.current;
+    preview(next, state.dropIssue!(next, state.actor));
+  };
   const rotate = (direction: number) => {
     const old = current.current.pose;
     const yaw = Math.atan2(
@@ -237,27 +275,23 @@ export function FurnishingPlacement({
     if (crate) {
       const state = latest.current;
       try {
-        next = planCrateEdit(
-          state.binding.doc,
-          state.binding.catalog,
-          state.overrides,
-          {
-            sourceObjectId: id,
-            action: "move",
-            dx: old.dx,
-            dy: old.dy,
-            yaw,
-            snap: old.snap,
-          },
-        )[id];
+        next = state.planCrate!({
+          sourceObjectId: id,
+          action: "move",
+          dx: old.dx,
+          dy: old.dy,
+          yaw,
+          snap: old.snap,
+        })[id];
       } catch {
         preview(next, "Leave room to rotate this crate.");
         return;
       }
     }
+    if (crate) return previewCrate(next);
     preview(
       next,
-      crate || !("object" in latest.current.source)
+      !("object" in latest.current.source)
         ? ""
         : floorPreviewIssue(
             latest.current.source,
@@ -291,6 +325,7 @@ export function FurnishingPlacement({
         activeInstance.furnishingRevision
       ) {
         release();
+        if (initialDrag) return latest.current.close();
         draftBase.current = activeInstance;
         current.current.pose = { ...activeAccepted };
         current.current.issue = "";
@@ -379,18 +414,20 @@ export function FurnishingPlacement({
               yaw: old.yaw,
               snap: old.snap,
             };
-            next = (
-              crate
-                ? planCrateEdit(
-                    activeBinding.doc,
-                    activeBinding.catalog,
-                    latest.current.overrides,
-                    edit,
-                  )
-                : planFurnishingEdit(activeBinding.doc, {}, edit)
-            )[id];
-          } catch {
-            /* Out-of-bounds proposal is not committed. */
+            if (crate) {
+              next = latest.current.planCrate!(edit)[id];
+              if (
+                next.dx === old.dx &&
+                next.dy === old.dy &&
+                next.lift === old.lift &&
+                !current.current.issue
+              )
+                return;
+              return previewCrate(next);
+            }
+            next = planFurnishingEdit(activeBinding.doc, {}, edit)[id];
+          } catch (e) {
+            if (crate) return preview(old, String(e));
           }
         }
       }
@@ -505,8 +542,9 @@ export function FurnishingPlacement({
     instance.furnishingRevision,
   ]);
   useEffect(() => {
-    onState({ pending, snap: pose.snap, wall, issue, error, crate });
-  }, [pending, pose.snap, wall, issue, error, onState, crate]);
+    if (!initialDrag)
+      onState({ pending, snap: pose.snap, wall, issue, error, crate });
+  }, [pending, pose.snap, wall, issue, error, onState, crate, initialDrag]);
   useEffect(() => {
     const action = (actionId: string) => {
       if (current.current.pending) return;
