@@ -1,3 +1,6 @@
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabDoorSpecs } from "./prefab-ship/doors";
 import { afterEach, describe, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -221,4 +224,51 @@ it("clips a pointing cue on the sliding leaf until the central passage is clear"
   const clip = createPrefabBeamClip(ship, binding);
   expect(clip(origin, dir, 0.7, [{ id: door.id, open: 0 }])).toBeCloseTo(0.415);
   expect(clip(origin, dir, 0.7, [{ id: door.id, open: 1 }])).toBeUndefined();
+});
+
+it("selects both Bastion launchers and moving barrels in a rotated top-down flight view", () => {
+  const { scene, ship, screen, canvas, camera } = fixture();
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!;
+  const picker = createPrefabObjectPicker(
+    scene,
+    canvas,
+    ship,
+    { doc, catalog },
+    () => false,
+  );
+  cleanup.push(() => picker.dispose());
+  camera.position.copyFrom(ship.position).addInPlaceFromFloats(0, 110, 0.01);
+  camera.setTarget(ship.position);
+  const world = ship.computeWorldMatrix(true);
+  const [ox, oy] = prefabOrigin(doc);
+  for (const id of ["missiles-p", "missiles-s"]) {
+    const mount = prefabShipObjects(doc, catalog).find(
+      (o) => o.id === "mount:" + id,
+    )!;
+    const pos = new Vector3(
+      oy - (mount.min[1] + mount.max[1]) / 2,
+      mount.max[2],
+      ox - (mount.min[0] + mount.max[0]) / 2,
+    );
+    expect(picker.pick(screen(Vector3.TransformCoordinates(pos, world)))).toBe(
+      "prefab:mount:" + id,
+    );
+  }
+  const gun = prefabShipObjects(doc, catalog).find(
+    (o) => o.attach === "top" && o.componentId?.includes("cannon"),
+  )!;
+  const barrel = CreateBox("rotated-barrel", { size: 1 }, scene);
+  barrel.parent = ship;
+  barrel.position.set(17, 4, 2);
+  barrel.isPickable = false;
+  barrel.metadata = {
+    authoredStudy: {
+      placementRanges: [{ indexStart: 0, indexCount: 36, object: gun.id }],
+    },
+  };
+  barrel.computeWorldMatrix(true);
+  const point = screen(barrel.getAbsolutePosition());
+  expect(picker.pick(point)).toBe("prefab:" + gun.id);
+  barrel.setEnabled(false);
+  expect(picker.pick(point)).toBeUndefined();
 });

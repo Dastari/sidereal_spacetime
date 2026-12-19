@@ -37,3 +37,43 @@ test("wall dragging uses the camera-facing physical wall, including opposite wal
     expect(pose!.dy).not.toBe(0);
   }
 });
+import { vi } from "vitest";
+import { observeCrateDrag, crateTurn } from "./furnishing-drag";
+test("a held primary gesture starts once after the click threshold, with Q/E opposing quarter turns", () => {
+  const win = new EventTarget(),
+    canvas = new EventTarget(),
+    start = vi.fn();
+  vi.stubGlobal("window", win);
+  try {
+    const dispose = observeCrateDrag(
+      canvas as HTMLCanvasElement,
+      () => true,
+      start,
+    );
+    function emit(type: string, x: number) {
+      const event = Object.assign(new Event(type), {
+        pointerId: 3,
+        buttons: 1,
+        button: 0,
+        clientX: x,
+        clientY: 3,
+        isPrimary: true,
+      });
+      (type === "pointerdown" ? canvas : win).dispatchEvent(event);
+      return event;
+    }
+    emit("pointerdown", 1);
+    emit("pointermove", 3);
+    emit("pointerup", 3);
+    emit("pointermove", 25);
+    expect(start).not.toHaveBeenCalled();
+    const press = emit("pointerdown", 4),
+      drag = emit("pointermove", 10);
+    emit("pointermove", 21);
+    expect(start).toHaveBeenCalledExactlyOnceWith(press, drag);
+    expect(["KeyQ", "KeyE", "KeyW"].map(crateTurn)).toEqual([-1, 1, 0]);
+    dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

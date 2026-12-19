@@ -25,6 +25,7 @@ export function createObjectPresentation(
     event: PointerEvent,
     maxDistance?: number,
   ) => string | undefined,
+  exteriorView?: () => boolean,
 ) {
   let selected: string | undefined;
   let silhouette: ReturnType<typeof createSelectionSilhouette> | undefined;
@@ -52,6 +53,8 @@ export function createObjectPresentation(
     // Babylon's camera input prevents browser defaults on valid game clicks.
     // CanvasUI consumes its own clicks with stopImmediatePropagation.
     if (blocked()) return;
+    // Tactical hull batches have no gameplay ID and can hide the mounted parts.
+    if (exteriorView?.() && fallbackPick) return fallbackPick(event);
     const rect = canvas.getBoundingClientRect();
     // Pick all visible geometry first: an opaque wall must block objects behind it.
     const engine = scene.getEngine();

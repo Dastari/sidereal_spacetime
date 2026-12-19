@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   FURNISHING_DEFAULT,
   furnishingMountKind,
@@ -15,6 +22,7 @@ import {
   planFurnishingEdit,
 } from "@sidereal/sim/ship-furnishings";
 import {
+  crateTurn,
   floorPreviewIssue,
   furnishingPlanePoint,
   wallDragPose,
@@ -43,6 +51,7 @@ interface Props {
     furnishingRevision?: bigint;
   };
   placementId: string;
+  drag?: { press: PointerEvent; current: PointerEvent };
   canvas: HTMLCanvasElement | null;
   renderer: FurnishingPlacementView | undefined;
   submit: (request: FurnishingRequest) => Promise<unknown>;
@@ -55,6 +64,7 @@ interface Props {
 export function FurnishingPlacement({
   instance,
   placementId,
+  drag: initialDrag,
   canvas,
   renderer,
   submit,
@@ -127,6 +137,7 @@ export function FurnishingPlacement({
     submit,
     close,
   };
+  const direct = useRef(initialDrag);
   const previous = useRef<FurnishingRequest | undefined>(undefined);
   const draftBase = useRef(instance);
   const mounted = useRef(true);
@@ -222,7 +233,28 @@ export function FurnishingPlacement({
       Math.sin(old.yaw + (direction * Math.PI) / (crate ? 2 : 12)),
       Math.cos(old.yaw + (direction * Math.PI) / (crate ? 2 : 12)),
     );
-    const next = { ...old, yaw };
+    let next = { ...old, yaw };
+    if (crate) {
+      const state = latest.current;
+      try {
+        next = planCrateEdit(
+          state.binding.doc,
+          state.binding.catalog,
+          state.overrides,
+          {
+            sourceObjectId: id,
+            action: "move",
+            dx: old.dx,
+            dy: old.dy,
+            yaw,
+            snap: old.snap,
+          },
+        )[id];
+      } catch {
+        preview(next, "Leave room to rotate this crate.");
+        return;
+      }
+    }
     preview(
       next,
       crate || !("object" in latest.current.source)
@@ -244,7 +276,7 @@ export function FurnishingPlacement({
       if (cancelRef.current === cancel) cancelRef.current = undefined;
     };
   }, [cancelRef]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!canvas) return;
     const activeInstance = latest.current.instance;
     const activeOverrides = latest.current.overrides;
@@ -281,13 +313,15 @@ export function FurnishingPlacement({
         e.button !== 0 ||
         current.current.pending ||
         current.current.error ||
-        !view.pickFurnishingPreview(e.clientX, e.clientY)
+        (e !== initialDrag?.press &&
+          !view.pickFurnishingPreview(e.clientX, e.clientY))
       )
         return;
       const activeSource = latest.current.source;
       const point = furnishingPlanePoint(
         view.furnishingRay(e.clientX, e.clientY),
-        (activeSource.min[2] + activeSource.max[2]) / 2,
+        (activeSource.min[2] + activeSource.max[2]) / 2 +
+          (latest.current.accepted.lift ?? 0),
       );
       if (!point) return;
       e.preventDefault();
@@ -326,7 +360,8 @@ export function FurnishingPlacement({
       else {
         const point = furnishingPlanePoint(
           ray,
-          (activeSource.min[2] + activeSource.max[2]) / 2,
+          (activeSource.min[2] + activeSource.max[2]) / 2 +
+            (latest.current.accepted.lift ?? 0),
         );
         if (point) {
           try {
@@ -386,20 +421,35 @@ export function FurnishingPlacement({
       release();
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (moved) void apply();
+      if (moved) {
+        if (initialDrag && current.current.issue) latest.current.close();
+        else void apply();
+      }
     };
     const cancel = () => {
       if (!grab.current) return;
       release();
       if (!current.current.pending && !previous.current)
-        preview({ ...latest.current.accepted });
+        initialDrag
+          ? latest.current.close()
+          : preview({ ...latest.current.accepted });
     };
     const blur = () => {
       release();
       if (!current.current.pending && !previous.current)
-        preview({ ...latest.current.accepted });
+        initialDrag
+          ? latest.current.close()
+          : preview({ ...latest.current.accepted });
     };
     const key = (e: KeyboardEvent) => {
+      const turn = crateTurn(e.code);
+      if (crate && grab.current && turn) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat && !current.current.pending && !current.current.error)
+          rotate(turn);
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -417,6 +467,16 @@ export function FurnishingPlacement({
         rotate(e.shiftKey ? -1 : 1);
       }
     };
+    if (
+      direct.current &&
+      initialDrag &&
+      draftBase.current.furnishingRevision === instance.furnishingRevision &&
+      initialDrag.current.buttons & 1
+    ) {
+      direct.current = undefined;
+      down(initialDrag.press);
+      move(initialDrag.current);
+    }
     canvas.addEventListener("pointerdown", down, true);
     canvas.addEventListener("pointermove", move, true);
     canvas.addEventListener("pointerup", up, true);
