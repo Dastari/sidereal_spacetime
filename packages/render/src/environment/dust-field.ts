@@ -52,17 +52,35 @@ class DustMotionPlugin extends MaterialPluginBase {
       buffer.updateFloat4(name, v[0], v[1], v[2], v[3]);
     });
   }
-  override getCustomCode(type: string, language = ShaderLanguage.GLSL) {
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    // Fade by projected depth relative to the focus plane. Positive local Z
+    // points along the ship velocity, so it trails the apparent grain motion.
+    if (type === "fragment") {
+      const wgsl = language === ShaderLanguage.WGSL;
+      const v = wgsl ? "fragmentInputs.dustFade" : "dustFade";
+      return {
+        CUSTOM_FRAGMENT_DEFINITIONS: wgsl
+          ? "varying dustFade: vec3f;"
+          : "varying vec3 dustFade;",
+        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `color.a *= ${v}.x * mix(1.0, 1.0 - smoothstep(0.02, 1.0, ${v}.y), ${v}.z);`,
+      };
+    }
     if (type === "vertex" && language === ShaderLanguage.WGSL)
       return {
-        CUSTOM_VERTEX_DEFINITIONS: "attribute dustGrain: vec4f;",
+        CUSTOM_VERTEX_DEFINITIONS:
+          "attribute dustGrain: vec4f;\nvarying dustFade: vec3f;",
         CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 var dustOffset: vec3f = uniforms.dustOffset2.xyz;
 if (vertexInputs.dustGrain.y < 0.5) { dustOffset = uniforms.dustOffset0.xyz; }
 else if (vertexInputs.dustGrain.y < 1.5) { dustOffset = uniforms.dustOffset1.xyz; }
 let dustCenter = finalWorld[3].xyz + dustOffset;
+let dustDepth = max(0.0, dot(dustCenter - uniforms.dustCamera.xyz, uniforms.dustForward.xyz));
+vertexOutputs.dustFade = vec3f(vertexInputs.dustGrain.w * (0.18 + 0.82 * smoothstep(0.02, 1.5, dustDepth * uniforms.dustForward.w)), positionUpdated.z + 0.5, smoothstep(1.0, 4.0, uniforms.dustStreak.z));
 var dustSize = vertexInputs.dustGrain.z;
-if (uniforms.dustCamera.w > 0.0) { dustSize = min(dustSize, max(0.0, dot(dustCenter - uniforms.dustCamera.xyz, uniforms.dustForward.xyz)) * uniforms.dustCamera.w); }
+if (uniforms.dustCamera.w > 0.0) { dustSize = min(dustSize, dustDepth * uniforms.dustCamera.w); }
 var dustVertex = positionUpdated * dustSize;
 dustVertex.z *= 1.0 + (uniforms.dustStreak.z - 1.0) * vertexInputs.dustGrain.x;
 let dustRotated = vec2f(uniforms.dustStreak.x * dustVertex.x + uniforms.dustStreak.y * dustVertex.z, -uniforms.dustStreak.y * dustVertex.x + uniforms.dustStreak.x * dustVertex.z);
@@ -73,12 +91,15 @@ worldPos = vec4f(worldPos.xyz + dustOffset, worldPos.w);
       };
     return type === "vertex"
       ? {
-          CUSTOM_VERTEX_DEFINITIONS: "attribute vec4 dustGrain;",
+          CUSTOM_VERTEX_DEFINITIONS:
+            "attribute vec4 dustGrain;\nvarying vec3 dustFade;",
           CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 vec3 dustOffset = dustGrain.y < 0.5 ? dustOffset0.xyz : (dustGrain.y < 1.5 ? dustOffset1.xyz : dustOffset2.xyz);
 vec3 dustCenter = finalWorld[3].xyz + dustOffset;
+float dustDepth = max(0.0, dot(dustCenter - dustCamera.xyz, dustForward.xyz));
+dustFade = vec3(dustGrain.w * (0.18 + 0.82 * smoothstep(0.02, 1.5, dustDepth * dustForward.w)), positionUpdated.z + 0.5, smoothstep(1.0, 4.0, dustStreak.z));
 float dustSize = dustGrain.z;
-if (dustCamera.w > 0.0) dustSize = min(dustSize, max(0.0, dot(dustCenter - dustCamera.xyz, dustForward.xyz)) * dustCamera.w);
+if (dustCamera.w > 0.0) dustSize = min(dustSize, dustDepth * dustCamera.w);
 vec3 dustVertex = positionUpdated * dustSize;
 dustVertex.z *= 1.0 + (dustStreak.z - 1.0) * dustGrain.x;
 dustVertex.xz = vec2(dustStreak.x * dustVertex.x + dustStreak.y * dustVertex.z, -dustStreak.y * dustVertex.x + dustStreak.x * dustVertex.z);
@@ -96,6 +117,7 @@ export interface DustFieldOptions {
   vy?: number;
   reducedMotion: boolean;
   dustParallax?: boolean;
+  deckDust?: boolean;
   aspect?: number;
   viewHalfExtent?: number;
 }
@@ -106,9 +128,10 @@ function dustView(
   aspect: number,
   fov: number,
 ) {
-  const depthLayers = options.dustParallax
-    ? dustDepthLayers(camera, target, fov, aspect)
-    : [];
+  const depthLayers =
+    options.dustParallax || options.deckDust
+      ? dustDepthLayers(camera, target, fov, aspect, options.deckDust)
+      : [];
   const layers = depthLayers.length
     ? depthLayers
     : [
@@ -138,6 +161,7 @@ function dustView(
     camera: camera.clone(),
     target: target.clone(),
     parallax: options.dustParallax,
+    deckDust: options.deckDust,
     half: options.viewHalfExtent,
   };
 }
@@ -152,6 +176,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
   mesh.doNotSyncBoundingInfo = true;
   const material = new StandardMaterial("dust-grains", scene);
   material.disableLighting = true;
+  material.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
   mesh.material = material;
   const plugin = new DustMotionPlugin(material);
   const matrices = new Float32Array(DUST_COUNT * 16),
@@ -199,6 +224,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
         view.aspect !== aspect ||
         view.fov !== fov ||
         view.parallax !== options.dustParallax ||
+        view.deckDust !== options.deckDust ||
         view.half !== options.viewHalfExtent ||
         !view.camera.equals(camera) ||
         !view.target.equals(target)
@@ -282,6 +308,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
           grains[g] = cell.lengthVariation;
           grains[g + 1] = layerIndex;
           grains[g + 2] = cell.size * layer.sizeScale;
+          grains[g + 3] = cell.opacity;
           count++;
         }
         end = count;
@@ -343,6 +370,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
       f[0] = forward.x;
       f[1] = forward.y;
       f[2] = forward.z;
+      f[3] = 1 / Math.max(1, Vector3.Distance(camera, target));
       s[0] = Math.cos(motion.heading);
       s[1] = Math.sin(motion.heading);
       s[2] = motion.streakRatio;

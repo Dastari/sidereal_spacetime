@@ -454,13 +454,14 @@ export function stepShipPower(ctx: Context) {
         ? ctx.db.input.characterId.find(actor.id)
         : undefined;
     const motion = admitted.find((m) => m.shipId === shipId);
+    const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
     const mode =
       actor &&
       command &&
       motion &&
-      straightCruise(motion, command) &&
+      (fieldActive || straightCruise(motion, command)) &&
       command.updatedMicros <= now &&
-      now - command.updatedMicros < 300000n &&
+      now - command.updatedMicros < (fieldActive ? 2500000n : 300000n) &&
       consumeInputControl(ctx, actor.id)
         ? "cruise"
         : "combat";

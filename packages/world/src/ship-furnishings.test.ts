@@ -699,3 +699,54 @@ test("Bastion crates stack at the support centre with distinct inventory binding
   expect([moved.localX, moved.localY]).toEqual(b.centreM);
   expect(furnishingState(w.f.db, w.shipId).overrides).toEqual(step);
 });
+
+test("Bastion crate collision uses the authored body inside the metre socket", async () => {
+  const w = await wayfarerOwner("fed.l.bastion");
+  const id = "cargo:0";
+  const frame = constructionCollision(w.f.ctx, w.instance, w.visit.deckId);
+  const plan = furnishingRules.crateDragPlanner(w.doc, w.catalog, {});
+  function check(dx: number, dy: number) {
+    const args = request(w, id, {
+      action: "move",
+      dx,
+      dy,
+      yaw: Math.PI / 2,
+      snap: true,
+    });
+    const next = plan(args);
+    expect(next).toEqual(
+      furnishingRules.planCrateEdit(w.doc, w.catalog, {}, args),
+    );
+    furnishingRules.validateFurnishingPlacement(
+      id,
+      next,
+      frame,
+      [],
+      w.doc,
+      w.catalog,
+    );
+    return next[id];
+  }
+  // Centres 0.8 m apart, then 0.51 m apart on a diagonal.
+  expect(check(0, 0.5).lift).toBe(0);
+  expect(() => check(0.5, 1.25)).toThrow(/overlaps cargo 1/);
+  // A clear wing grid slot over three metres from the source.
+  expect(check(2.25, -3.5).dy).toBeCloseTo(-3.35);
+});
+test("Bastion accepts a clear drag next to cargo 1 and still refuses a distant drop", async () => {
+  const w = await wayfarerOwner("fed.l.bastion");
+  const id = "cargo:0";
+  w.f.db.character.id.update({
+    ...w.f.db.character.id.find(w.characterId),
+    localX: 5,
+    localY: -5.15,
+  });
+  const edit = (dy: number) =>
+    editShipFurnishing(
+      w.f.ctx,
+      request(w, id, { action: "move", dx: 0, dy, yaw: 0, snap: true }),
+    );
+  expect(() => edit(-4)).toThrow(/reach/);
+  edit(0.5);
+  expect(furnishingState(w.f.db, w.shipId).overrides[id].dy).toBe(0.5);
+});

@@ -1,0 +1,91 @@
+import { MAX_SPACE_COORDINATE_METERS, type SpacePoint } from "./spatial-cells";
+
+export const TRANSIT_SPEED = 200_000;
+export const AUTO_TRANSIT_DISTANCE = 10_000;
+const trim = Math.PI / 60;
+const dt = 0.05;
+export const spoolSeconds = (cruise: number) =>
+  cruise >= 199.99 ? 3 : cruise >= 149.99 ? 4 : 6;
+export type TransitObstacle = SpacePoint & { radius: number; kind: string };
+export type TransitCourse = {
+  initialHeading: number;
+  goalX?: number;
+  goalY?: number;
+  speed: number;
+};
+export function courseError(heading: number, dx: number, dy: number) {
+  const d = Math.atan2(-dx, dy) - heading;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
+/** Integrate one fixed transit step. Field speed is never a rigid body velocity.
+ * The swept segment ends before the first exclusion, even at 10 km per tick. */
+export function transitStep(
+  position: SpacePoint & { heading: number },
+  course: TransitCourse,
+  ceiling: number,
+  turn: number,
+  radius: number,
+  obstacles: readonly TransitObstacle[],
+) {
+  const { x, y } = position;
+  const speed = Math.min(
+    TRANSIT_SPEED,
+    course.speed + (TRANSIT_SPEED * dt) / spoolSeconds(ceiling),
+  );
+  let distance = ((speed + course.speed) * dt) / 2;
+  let reason = "";
+  const limit = (d: number, r: string) => {
+    if (d <= distance) {
+      distance = Math.max(0, d);
+      reason = r;
+    }
+  };
+  let heading =
+    course.initialHeading +
+    Math.max(
+      -trim,
+      Math.min(
+        trim,
+        position.heading - course.initialHeading + turn * trim * dt,
+      ),
+    );
+  if (course.goalX !== undefined && course.goalY !== undefined) {
+    const dx = course.goalX - x,
+      dy = course.goalY - y;
+    const angle = courseError(course.initialHeading, dx, dy);
+    if (Math.abs(angle) > trim) limit(0, "Off course");
+    else {
+      heading = course.initialHeading + angle;
+      limit(Math.hypot(dx, dy), "Arrived");
+    }
+  }
+  const ux = -Math.sin(heading),
+    uy = Math.cos(heading);
+  for (const [p, u] of [
+    [x, ux],
+    [y, uy],
+  ])
+    if (u !== 0)
+      limit(
+        (MAX_SPACE_COORDINATE_METERS - 1000 - Math.sign(u) * p) / Math.abs(u),
+        "System edge",
+      );
+  for (const o of obstacles) {
+    const dx = o.x - x,
+      dy = o.y - y;
+    const along = dx * ux + dy * uy;
+    if (along <= 0) continue; // Always allow leaving a well.
+    const across = dx * uy - dy * ux;
+    const clearance = o.radius + radius;
+    if (Math.abs(across) > clearance) continue;
+    const entry = along - Math.sqrt(Math.max(0, clearance ** 2 - across ** 2));
+    limit(entry - 1, o.kind);
+  }
+  return {
+    x: x + ux * distance,
+    y: y + uy * distance,
+    heading,
+    speed: reason ? 0 : speed,
+    reason,
+  };
+}

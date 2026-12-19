@@ -1,3 +1,6 @@
+import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
+import { straightCruise } from "@sidereal/sim/ifcs";
+import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
 import {
   activeCharacterSession,
@@ -151,6 +154,7 @@ import {
   worldSystem,
   celestialMigrationReceipt,
   shipWorldMotion,
+  shipTransit,
   systemBody,
   bodyWorldMotion,
   worldAdmission,
@@ -627,6 +631,7 @@ const db = schema({
   worldSystem,
   celestialMigrationReceipt,
   shipWorldMotion,
+  shipTransit,
   systemBody,
   bodyWorldMotion,
   explorationAnchor,
@@ -988,6 +993,127 @@ export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
 });
+export const setSupercruise = db.reducer(
+  {
+    enabled: t.bool(),
+    goalX: t.option(t.f64()),
+    goalY: t.option(t.f64()),
+    sequence: t.u64(),
+  },
+  (ctx, { enabled, goalX, goalY, sequence }) => {
+    auth.requireGame(ctx);
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
+      throw new SenderError("Take helm control first");
+    const shipId = actor.shipId,
+      current = ctx.db.shipTransit.shipId.find(shipId);
+    const station = ctx.db.station.shipId.find(shipId);
+    if (station?.occupantId !== actor.id)
+      throw new SenderError("Occupy the helm first");
+    if (!enabled) {
+      if (current) {
+        ctx.db.shipTransit.shipId.delete(shipId);
+        const prior = ctx.db.input.characterId.find(actor.id);
+        if (prior)
+          ctx.db.input.characterId.update({
+            ...prior,
+            sequence,
+            throttle: 0,
+            turn: 0,
+            sprint: false,
+            updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+          });
+      }
+      return;
+    }
+    if (current && !current.reason)
+      throw new SenderError("Disengage before changing course");
+    const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
+    const admission = ctx.db.worldAdmission.characterId.find(actor.id);
+    if (
+      !motion ||
+      !station.operational ||
+      admission?.shipId !== shipId ||
+      admission.systemId !== motion.systemId ||
+      combatDamage.isDead(ctx, actor.id) ||
+      transitGate.isShipLockedInTransit(ctx.db, shipId) ||
+      !canRecordConstructionPilot(ctx, actor.id)
+    )
+      throw new SenderError(
+        "Supercruise requires a powered helm in shared space",
+      );
+    if (!straightCruise(motion, { sprint: true, turn: 0, throttle: 1 }))
+      throw new SenderError("Steady the ship before engaging supercruise");
+    if (goalX !== undefined || goalY !== undefined) {
+      if (
+        goalX === undefined ||
+        goalY === undefined ||
+        ![goalX, goalY].every(
+          (n) =>
+            Number.isFinite(n) && Math.abs(n) <= MAX_SPACE_COORDINATE_METERS,
+        ) ||
+        Math.hypot(goalX - motion.x, goalY - motion.y) <
+          AUTO_TRANSIT_DISTANCE ||
+        Math.abs(
+          courseError(motion.heading, goalX - motion.x, goalY - motion.y),
+        ) >
+          Math.PI / 60
+      )
+        throw new SenderError("Align with a waypoint at least 10 km away");
+    }
+    const row = {
+      shipId,
+      systemId: motion.systemId,
+      characterId: actor.id,
+      connectionId: ctx.connectionId!.toHexString(),
+      initialHeading: motion.heading,
+      goalX,
+      goalY,
+      speed: 0,
+      reason: "",
+    };
+    if (current) ctx.db.shipTransit.shipId.update(row);
+    else ctx.db.shipTransit.insert(row);
+    const input = ctx.db.input.characterId.find(actor.id);
+    if (!input) throw new SenderError("No helm input");
+    ctx.db.input.characterId.update({
+      ...input,
+      sequence,
+      throttle: 1,
+      turn: 0,
+      sprint: true,
+      dx: 0,
+      dy: 0,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  },
+);
+export const ownSupercruise = db.view(
+  { name: "own_supercruise", public: true },
+  t.array(
+    t.object("SupercruiseReading", {
+      shipId: t.string(),
+      speed: t.f64(),
+      reason: t.string(),
+      guided: t.bool(),
+    }),
+  ),
+  auth.gameView((ctx) => {
+    const admitted = sharedViews.ownWorldAdmission(ctx)[0];
+    if (!admitted) return [];
+    const row = ctx.db.shipTransit.shipId.find(admitted.shipId);
+    return row && row.systemId === admitted.systemId
+      ? [
+          {
+            shipId: row.shipId,
+            speed: row.speed,
+            reason: row.reason,
+            guided: row.goalX !== undefined,
+          },
+        ]
+      : [];
+  }),
+);
 export const setIntent = db.reducer(
   {
     sequence: t.u64(),
@@ -1195,6 +1321,34 @@ export const stepWorld = db.reducer(
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
+      transit: {
+        read: (id) => ctx.db.shipTransit.shipId.find(id),
+        write: (row) => {
+          ctx.db.shipTransit.shipId.update(row);
+          if (row.reason) {
+            const prior = ctx.db.input.characterId.find(row.characterId);
+            if (
+              prior &&
+              ctx.db.station.shipId.find(row.shipId)?.occupantId ===
+                row.characterId &&
+              ctx.db.inputControl.characterId.find(row.characterId)
+                ?.connectionId === row.connectionId
+            )
+              ctx.db.input.characterId.update({
+                ...prior,
+                throttle: 0,
+                turn: 0,
+                sprint: false,
+              });
+          }
+        },
+        ready: (id) =>
+          !!shipPower.currentShipPower(ctx, id)?.corePowered &&
+          ![
+            ...ctx.db.shipDockingLink.by_ship_a.filter(id),
+            ...ctx.db.shipDockingLink.by_ship_b.filter(id),
+          ].some((l) => l.state === "docked"),
+      },
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       compileDirty: () => {
         let count = 0;

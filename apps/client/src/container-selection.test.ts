@@ -105,9 +105,13 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
       enabled: false,
     });
     expect(unavailable.actions.slice(1)).toEqual(details.actions);
-    expect(
-      unavailable.actions.find((a) => a.id === "furnishing-move"),
-    ).toMatchObject({ enabled: true });
+    if (socket.key.startsWith("Cargo_crate_")) {
+      expect(details.draggableCrate).toBe(true);
+      expect(unavailable.actions).toHaveLength(1);
+    } else
+      expect(
+        unavailable.actions.find((a) => a.id === "furnishing-move"),
+      ).toMatchObject({ enabled: true });
     expect(unavailable.status).toContain("Move within reach");
     expect(unavailable.stats).toEqual(details.stats);
     const root = {

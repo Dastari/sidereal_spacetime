@@ -509,7 +509,10 @@ function manualFire(
     ctx.db.shipMountActivation.key.find(key)?.recentRequests.includes(request)
   )
     return;
-  if (ctx.db.input.characterId.find(actor.id)?.sprint)
+  if (
+    ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+    ctx.db.input.characterId.find(actor.id)?.sprint
+  )
     throw new SenderError("Leave cruise before firing");
   const rig = loadRig(ctx, shipId);
   if (!rig) throw new SenderError("Mount unavailable");
@@ -643,7 +646,12 @@ function track(ctx: Context, state: State, now: bigint) {
     return "Manual";
   }
   const input = db.input.characterId.find(pilotId);
-  if (!input || now - input.updatedMicros > 300000n || input.sprint)
+  if (
+    !input ||
+    now - input.updatedMicros > 300000n ||
+    input.sprint ||
+    db.shipTransit?.shipId.find(shipId)?.reason === ""
+  )
     return "Standby";
   const rig = loadRig(ctx, shipId);
   if (!rig) return "Power offline";
@@ -971,7 +979,10 @@ export function setMissileLock(
     if (prior) table.shipId.update(released({ ...prior, recentRequests }));
     return;
   }
-  if (ctx.db.input.characterId.find(actor.id)?.sprint)
+  if (
+    ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+    ctx.db.input.characterId.find(actor.id)?.sprint
+  )
     throw new SenderError("Leave cruise before locking");
   const rig = loadRig(ctx, shipId);
   const solution = rig && missileSolution(ctx, rig, actor.id, command);
@@ -1018,6 +1029,7 @@ function validLock(ctx: Context, row: Lock) {
     seat.occupantId !== pilotId ||
     db.inputControl.characterId.find(pilotId)?.connectionId !==
       row.connection ||
+    db.shipTransit?.shipId.find(shipId)?.reason === "" ||
     db.input.characterId.find(pilotId)?.sprint ||
     isDead(ctx, pilotId) ||
     isShipLockedInTransit(db, shipId) ||

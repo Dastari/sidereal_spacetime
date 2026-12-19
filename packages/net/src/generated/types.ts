@@ -2205,6 +2205,9 @@ export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
+export const OwnSupercruise = __t.object("OwnSupercruise", {});
+export type OwnSupercruise = __Infer<typeof OwnSupercruise>;
+
 export const OwnSystemMaps = __t.object("OwnSystemMaps", {});
 export type OwnSystemMaps = __Infer<typeof OwnSystemMaps>;
 
@@ -3388,6 +3391,19 @@ export const ShipTankStatus = __t.object("ShipTankStatus", {
 });
 export type ShipTankStatus = __Infer<typeof ShipTankStatus>;
 
+export const ShipTransit = __t.object("ShipTransit", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  characterId: __t.string(),
+  connectionId: __t.string(),
+  initialHeading: __t.f64(),
+  goalX: __t.option(__t.f64()),
+  goalY: __t.option(__t.f64()),
+  speed: __t.f64(),
+  reason: __t.string(),
+});
+export type ShipTransit = __Infer<typeof ShipTransit>;
+
 export const ShipVoxelDamage = __t.object("ShipVoxelDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3806,6 +3822,14 @@ export const StorageBinding = __t.object("StorageBinding", {
   placementId: __t.string(),
 });
 export type StorageBinding = __Infer<typeof StorageBinding>;
+
+export const SupercruiseReading = __t.object("SupercruiseReading", {
+  shipId: __t.string(),
+  speed: __t.f64(),
+  reason: __t.string(),
+  guided: __t.bool(),
+});
+export type SupercruiseReading = __Infer<typeof SupercruiseReading>;
 
 export const SystemBody = __t.object("SystemBody", {
   id: __t.string(),

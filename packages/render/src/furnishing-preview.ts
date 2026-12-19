@@ -1,13 +1,13 @@
 import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import "@babylonjs/core/Rendering/edgesRenderer";
+import "@babylonjs/core/Rendering/outlineRenderer";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Color4 } from "@babylonjs/core/Maths/math.color";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { FURNISHING_DEFAULT } from "@sidereal/content/wayfarer-furnishings";
@@ -85,10 +85,10 @@ export function createFurnishingPreview(
         indexCount: number;
       }[];
       const owned = ranges.filter((r) => r.object === id);
-      const indices = mesh.getIndices();
-      if (!owned.length || !indices) continue;
-      const original = Array.from(indices),
-        hidden = [...original];
+      if (!owned.length) continue;
+      const original = mesh.getIndices();
+      if (!original) continue;
+      const hidden = original.slice();
       const toRoot = mesh
         .computeWorldMatrix(true)
         .multiply(Matrix.Invert(shipRoot.computeWorldMatrix(true)));
@@ -145,9 +145,8 @@ export function createFurnishingPreview(
       ghost.material = mesh.material;
       ghost.sideOrientation = mesh.sideOrientation;
       ghost.receiveShadows = true;
-      ghost.enableEdgesRendering();
-      ghost.edgesWidth = 1.5;
-      ghost.edgesColor = new Color4(0.3, 0.9, 1, 1);
+      ghost.renderOutline = true;
+      ghost.outlineWidth = 0.022;
       setMeshRole(ghost, "effect");
       // Retain the mutable preview's material/occluder policy while letting the
       // Equipment diagnostic suppress its extracted furniture geometry.
@@ -238,9 +237,9 @@ export function createFurnishingPreview(
       );
       pivot.rotation.y = pose.yaw - baseline.yaw;
       for (const ghost of ghosts)
-        ghost.edgesColor = valid
-          ? new Color4(0.3, 0.9, 1, 1)
-          : new Color4(1, 0.3, 0.25, 1);
+        ghost.outlineColor = valid
+          ? new Color3(0.3, 0.9, 1)
+          : new Color3(1, 0.05, 0.03);
       invalidate();
       return true;
     },

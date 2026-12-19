@@ -330,6 +330,7 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     cruise?: () => void;
+    supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
     openService?: (id: string) => void;
     readService?: () => CanvasServiceView | undefined;
@@ -373,6 +374,7 @@ export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
   ["LMB · Space", "Helm fire · aim with cursor"],
   ["T", "Return fire · recent attackers in scanner view"],
   ["X", "Helm cruise · WASD overrides"],
+  ["J", "Supercruise · A/D trim · J exits"],
   ["Mouse", "Aim · left click fire · R reload"],
   ["1–5 · 9 0", "Action bar · quick slots"],
   ["Right-drag", "Orbit · wheel zooms"],
@@ -1045,6 +1047,7 @@ export function createGameUI(
         state.shipHud,
         {
           cruise: atHelm() ? actions.cruise : undefined,
+          supercruise: atHelm() ? actions.supercruise : undefined,
           map:
             state.tactical && state.connected
               ? () => tactical.show(state)

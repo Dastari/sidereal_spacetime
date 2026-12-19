@@ -168,6 +168,13 @@ test("independent volumes retain depth and world positions through orbital camer
     };
   field.update(new Vector3(0, 80, 30), target, options);
   const initial = field.snapshot();
+  const opacities = initial.grains
+    .slice(0, field.mesh.thinInstanceCount * 4)
+    .filter((_, i) => i % 4 === 3);
+  expect(Math.min(...opacities)).toBeGreaterThanOrEqual(0.519);
+  expect(Math.min(...opacities)).toBeLessThan(0.56);
+  expect(Math.max(...opacities)).toBeGreaterThan(0.95);
+  expect(initial.uniforms[4][3]).toBeCloseTo(1 / Math.hypot(80, 30));
   const depths: Set<number>[] = [new Set(), new Set(), new Set()];
   for (let i = 0; i < field.mesh.thinInstanceCount; i++)
     depths[initial.grains[i * 4 + 1]].add(initial.matrices[i * 16 + 13]);

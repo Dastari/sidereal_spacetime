@@ -1,3 +1,4 @@
+import { AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
 import { gameplayIntent } from "@sidereal/canvas-ui";
 import {
   STANDARD_CRUISE_SPEED,
@@ -140,9 +141,11 @@ export function createAutopilot() {
   let target: (Fix & { scope: string }) | undefined,
     lease: string | undefined,
     stage: RouteStage | undefined,
-    requestedSpeed = 0;
+    requestedSpeed = 0,
+    transitRequested = false;
   function cancel() {
     lease = undefined;
+    transitRequested = false;
     stage = undefined;
     requestedSpeed = 0;
   }
@@ -175,8 +178,22 @@ export function createAutopilot() {
         cancel();
         return;
       }
+      transitRequested = false;
       lease = relation;
       stage = "Aligning";
+    },
+    takeTransit(ship: Fix | undefined) {
+      if (
+        !lease ||
+        !target ||
+        !ship ||
+        transitRequested ||
+        stage !== "Cruising" ||
+        Math.hypot(target.x - ship.x, target.y - ship.y) < AUTO_TRANSIT_DISTANCE
+      )
+        return;
+      transitRequested = true;
+      return target;
     },
     step(
       scope: string,

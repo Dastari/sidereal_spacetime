@@ -324,6 +324,16 @@ export function prefabShipObjects(
       s.at[0] + s.size[0],
       s.at[1] + s.size[1],
     ];
+    // The room socket reserves a square metre for dressing. The authored
+    // crate_small_white is 0.516 x 0.526 m. Enclose either quarter turn.
+    if (s.designId === "cargo.standard.medium") {
+      for (const axis of [0, 1]) {
+        const c = (r[axis] + r[axis + 2]) / 2;
+        const half = Math.min(0.263, s.size[axis] / 2);
+        r[axis] = c - half;
+        r[axis + 2] = c + half;
+      }
+    }
     const n = perRoom.get(s.room) ?? 0;
     perRoom.set(s.room, n + 1);
     out.push({

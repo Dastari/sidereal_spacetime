@@ -153,7 +153,7 @@ const fire = {
   })),
 };
 test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
-  "six flight actions and seven weapons controls fit their respective panels at %d px",
+  "seven flight actions and seven weapons controls fit their respective panels at %d px",
   (width) => {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
@@ -168,13 +168,19 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
     );
     expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
     expect(rects.weapons.y + rects.weapons.h).toBe(710);
-    expect(ui.hits).toHaveLength(13);
-    expect(ui.hits.slice(0, 6).map((h) => h.id)).toEqual(
-      ["cruise", "autopilot", "map", "navigation", "systems", "factions"].map(
-        (x) => "ship-" + x,
-      ),
+    expect(ui.hits).toHaveLength(14);
+    expect(ui.hits.slice(0, 7).map((h) => h.id)).toEqual(
+      [
+        "cruise",
+        "supercruise",
+        "autopilot",
+        "map",
+        "navigation",
+        "systems",
+        "factions",
+      ].map((x) => "ship-" + x),
     );
-    expect(ui.hits.slice(6).map((h) => h.id)).toEqual([
+    expect(ui.hits.slice(7).map((h) => h.id)).toEqual([
       ...fire.groups.map((g) => "fire-group-" + g.number),
       "ship-defense",
     ]);
@@ -183,6 +189,7 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
       expect.arrayContaining([
         "Bastion",
         "X",
+        "J",
         "P",
         "M",
         "N",
@@ -200,8 +207,8 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
     for (const [panel, hits] of [
-      [rects.navigation, ui.hits.slice(0, 6)],
-      [rects.weapons, ui.hits.slice(6)],
+      [rects.navigation, ui.hits.slice(0, 7)],
+      [rects.weapons, ui.hits.slice(7)],
     ] as const) {
       let end = panel.x;
       for (const { rect } of hits) {
@@ -420,4 +427,15 @@ test("an unknown reading stays undisclosed and a known offline shield has no cha
   } finally {
     segments.mockRestore();
   }
+});
+test("helm has a separate transit toggle and shows server field velocity", () => {
+  const supercruise = vi.fn();
+  const { text, hit } = paint(
+    { ...ship, cruiseActive: true, transitSpeed: 200000 },
+    { supercruise },
+  );
+  expect(text.mock.calls.map(([v]) => v)).toContain("Transit · 200.0 km/s");
+  expect(hit("supercruise").label).toContain("Drop");
+  hit("supercruise").action?.();
+  expect(supercruise).toHaveBeenCalledOnce();
 });

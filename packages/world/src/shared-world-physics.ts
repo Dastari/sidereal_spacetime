@@ -1,3 +1,10 @@
+import {
+  advanceTransit,
+  type TransitHooks,
+  type TransitFlight,
+  type TransitRow,
+} from "./supercruise";
+import type { TransitObstacle } from "@sidereal/sim/supercruise";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import type { Identity } from "spacetimedb";
@@ -103,6 +110,7 @@ export function stepSharedWorld(
   ctx: SharedPhysicsContext,
   systemId = SHARED_SYSTEM_SEED.systemId,
   hooks: {
+    transit?: TransitHooks;
     compileDirty(): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
     definitionForShip(
@@ -169,6 +177,9 @@ export function stepSharedWorld(
     }
     return { ...report, status: "exhausted", reason };
   };
+  const flights = new Map<string, TransitFlight>();
+  const updates: TransitRow[] = [];
+  const fixed: TransitObstacle[] = [];
   const bodies: RigidBody[] = [],
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
@@ -201,6 +212,8 @@ export function stepSharedWorld(
     const age = input
       ? ctx.timestamp.microsSinceUnixEpoch - input.updatedMicros
       : -1n;
+    const transit = hooks.transit?.read(ship.shipId);
+    const inField = transit?.reason === "";
     const enabled = !!(
       definition.status === "ready" &&
       station?.operational &&
@@ -212,7 +225,7 @@ export function stepSharedWorld(
       admission.owner.isEqual(actor.owner) &&
       input &&
       age >= 0n &&
-      age < 300000n &&
+      age < (inField ? 2500000n : 300000n) &&
       consumeInputControl(ctx, actor.id) &&
       definition.computer.installed &&
       definition.computer.powered &&
@@ -222,9 +235,10 @@ export function stepSharedWorld(
       controls.push({
         bodyId: ship.shipId,
         enabled,
-        intent: enabled
-          ? { throttle: input!.throttle, turn: input!.turn }
-          : { throttle: 0, turn: 0 },
+        intent:
+          enabled && age < 300000n
+            ? { throttle: input!.throttle, turn: input!.turn }
+            : { throttle: 0, turn: 0 },
         mass: definition.mass,
         actuators: definition.actuators,
         profile: definition.profile,
@@ -235,6 +249,31 @@ export function stepSharedWorld(
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
       });
+    if (transit && inField) {
+      const ceiling =
+        definition.status === "ready"
+          ? compiledCruiseSpeed(definition.actuators)
+          : 0;
+      if (
+        !enabled ||
+        !ceiling ||
+        actor?.id !== transit.characterId ||
+        transit.systemId !== systemId ||
+        ctx.db.inputControl.characterId.find(transit.characterId)
+          ?.connectionId !== transit.connectionId ||
+        !hooks.transit?.ready(ship.shipId)
+      ) {
+        updates.push({ ...transit, speed: 0, reason: "Drive offline" });
+      } else {
+        flights.set(ship.shipId, {
+          ship,
+          row: transit,
+          ceiling,
+          turn: age < 300000n ? input!.turn : 0,
+          control: controls[controls.length - 1],
+        });
+      }
+    }
   }
   const stars: { x: number; y: number; radius: number }[] = [];
   for (const body of descriptions) {
@@ -249,6 +288,22 @@ export function stepSharedWorld(
       )
         return rejectIsland("invalid-system-body");
       stars.push({ x: star.x, y: star.y, radius: body.radius });
+    }
+    if (flights.size && body.kind !== "asteroid") {
+      const pos = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+      if (
+        !pos ||
+        pos.systemId !== systemId ||
+        !Number.isFinite(pos.x + pos.y + body.radius)
+      )
+        return rejectIsland("invalid-system-body");
+      const star = body.kind === "star";
+      fixed.push({
+        x: pos.x,
+        y: pos.y,
+        radius: star ? body.radius * 1000 : body.radius + 100,
+        kind: star ? "Gravity well" : "Orbit",
+      });
     }
     if (body.kind !== "asteroid") continue;
     const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
@@ -268,13 +323,17 @@ export function stepSharedWorld(
   // Do not truncate/partition an over-budget shared island or move a subset of it.
   if (bodies.length > 64) return rejectIsland("body-budget");
   const result = stepSystemSpace(
-    bodies,
-    controls,
+    flights.size ? bodies.filter((b) => !flights.has(b.id)) : bodies,
+    flights.size ? controls.filter((c) => !flights.has(c.bodyId)) : controls,
     hooks?.zones ? new Set(shipRows.keys()) : undefined,
     undefined,
     stars,
   );
-  hooks.recordConsumption(sampleTick, result.consumption);
+  if (flights.size && !result.exhausted) {
+    if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)
+      return rejectIsland("actuator-budget");
+    updates.push(...advanceTransit(flights, bodies, fixed, result));
+  }
   const consumed = result.consumption.some((s) =>
     s.actuators.some((a) => a.newtonSeconds > 0),
   );
@@ -294,6 +353,8 @@ export function stepSharedWorld(
       return { ...report, status: "exhausted", reason: "zone-work-budget" };
     throw error;
   }
+  for (const row of updates) hooks.transit!.write(row);
+  hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
   for (const body of result.bodies) {
     if (!changed.has(body.id)) continue;

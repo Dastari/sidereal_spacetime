@@ -1,3 +1,4 @@
+import { TRANSIT_SPEED } from "@sidereal/sim/supercruise";
 /** Presentation response to replicated velocity, never a warp/control grant. */
 export function dustMotion(vx: number, vy: number, reducedMotion: boolean) {
   const speed =
@@ -5,11 +6,11 @@ export function dustMotion(vx: number, vy: number, reducedMotion: boolean) {
   // Ease into visible trails just above 80 m/s, then leave headroom for
   // cruise. Both curves flatten at their endpoints to avoid jumps in length.
   const exposure = reducedMotion ? 0 : Math.max(0, Math.min(3000, speed) - 80);
-  const onset = Math.min(1, exposure / 100);
+  const onset = Math.min(1, exposure / 120);
   const shortTrail = onset * onset * (3 - 2 * onset);
   const fast = Math.log1p(exposure / 450) / Math.log1p(2920 / 450);
   const warpBlend = fast * fast * (3 - 2 * fast);
-  const streakRatio = 1 + shortTrail * 6 + warpBlend * 41;
+  const streakRatio = 1 + shortTrail * 10 + warpBlend * 43;
   return {
     speed,
     length: 0.16 * streakRatio,
@@ -58,6 +59,7 @@ export function dustDepthLayers(
   target: DustVector,
   fov: number,
   aspect: number,
+  behindDeck = false,
 ) {
   const delta = {
     x: target.x - camera.x,
@@ -84,48 +86,54 @@ export function dustDepthLayers(
   const level = Math.max(8, 2 ** Math.floor(Math.log2(-delta.y)));
   // Keep the volumes fixed to the ship plane as the camera orbits. Each
   // cell picks a depth inside its volume, independently of the other two.
-  const thickness = [0.36, 1.24, 3.15];
+  // Deck cameras can orbit through every azimuth. Keep particles below
+  // the cutaway, then bound each slab with actual frustum corner rays.
+  const thickness = behindDeck ? [0.32, 0.62, 1.2] : [0.36, 1.24, 3.15];
   const tangent = Math.tan(fov / 2);
-  return [0.64, -1.1, -4.1].map((depth, index) => {
-    const height = depth * level;
-    const depthDistance = (height - camera.y) / forward.y;
-    const band = level * thickness[index];
-    // Bound the whole volume. At a wide FOV a ray through the lower
-    // face of the band can land well outside the mid-plane footprint.
-    let minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity;
-    for (const sx of [-1, 1])
-      for (const sy of [-1, 1]) {
-        const ray = {
-          x: forward.x + right.x * sx * tangent * aspect + up.x * sy * tangent,
-          y: forward.y + up.y * sy * tangent,
-          z: forward.z + right.z * sx * tangent * aspect + up.z * sy * tangent,
-        };
-        for (const side of [-0.5, 0.5]) {
-          const travel =
-            (height + side * band - camera.y) / Math.min(-0.05, ray.y);
-          const x = camera.x + ray.x * travel,
-            z = camera.z + ray.z * travel;
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minZ = Math.min(minZ, z);
-          maxZ = Math.max(maxZ, z);
+  return (behindDeck ? [-0.55, -1.4, -2.7] : [0.64, -1.1, -4.1]).map(
+    (depth, index) => {
+      const height = depth * level;
+      const depthDistance = (height - camera.y) / forward.y;
+      const band = level * thickness[index];
+      // Bound the whole volume. At a wide FOV a ray through the lower
+      // face of the band can land well outside the mid-plane footprint.
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity;
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1]) {
+          const ray = {
+            x:
+              forward.x + right.x * sx * tangent * aspect + up.x * sy * tangent,
+            y: forward.y + up.y * sy * tangent,
+            z:
+              forward.z + right.z * sx * tangent * aspect + up.z * sy * tangent,
+          };
+          for (const side of [-0.5, 0.5]) {
+            const travel =
+              (height + side * band - camera.y) / Math.min(-0.05, ray.y);
+            const x = camera.x + ray.x * travel,
+              z = camera.z + ray.z * travel;
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z);
+            maxZ = Math.max(maxZ, z);
+          }
         }
-      }
-    return {
-      height,
-      center: { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 },
-      depthDistance,
-      halfX: (maxX - minX) / 2,
-      halfZ: (maxZ - minZ) / 2,
-      thickness: band,
-      // Nearby flight strata magnify grains; keep them small in top-down view.
-      // The separate angled/deck background field retains its existing size.
-      sizeScale: [1.35, 1, 0.75][index] * 0.42,
-    };
-  });
+      return {
+        height,
+        center: { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 },
+        depthDistance,
+        halfX: (maxX - minX) / 2,
+        halfZ: (maxZ - minZ) / 2,
+        thickness: band,
+        // Nearby flight strata magnify grains; keep them small in top-down view.
+        // The separate angled/deck background field retains its existing size.
+        sizeScale: [1.35, 1, 0.75][index] * (behindDeck ? 0.65 : 0.42),
+      };
+    },
+  );
 }
 /** Even grids centre on a cell boundary, odd grids on a cell centre. */
 export function dustAnchor(origin: number, spacing: number, dimension: number) {
@@ -169,6 +177,45 @@ export function dustCell(
     size:
       ((0.07 + cellHash(cellX, cellY, 4 + volume * 7) * 0.08) * spacing * 2.4) /
       8,
+    opacity: 0.52 + cellHash(cellX, cellY, 6 + volume * 7) * 0.48,
     lengthVariation: 0.75 + cellHash(cellX, cellY, 5 + volume * 7) * 0.4,
+  };
+}
+
+/** A field translation is kilometres per packet. Keep grain travel continuous at
+ * render cadence while using field strength, not optical drift, to stretch it. */
+export function createTransitDust() {
+  let eye: { x: number; y: number } | undefined;
+  return <
+    T extends {
+      x: number;
+      y: number;
+      transitSpeed?: number;
+      heading?: number;
+      dt: number;
+      reducedMotion: boolean;
+    },
+  >(
+    input: T,
+  ) => {
+    if (input.transitSpeed === undefined) {
+      eye = undefined;
+      return input;
+    }
+    eye ??= { x: input.x, y: input.y };
+    const strength = Math.min(
+      1,
+      Math.max(0, input.transitSpeed / TRANSIT_SPEED),
+    );
+    const heading = input.heading ?? 0,
+      ux = -Math.sin(heading),
+      uy = Math.cos(heading);
+    const drift = input.reducedMotion
+      ? 0
+      : Math.min(1, strength * 10) * 52 * Math.min(0.1, input.dt);
+    eye.x += ux * drift;
+    eye.y += uy * drift;
+    const stretch = input.reducedMotion ? 0 : 3000 * Math.sqrt(strength);
+    return { ...input, ...eye, vx: ux * stretch, vy: uy * stretch };
   };
 }

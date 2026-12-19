@@ -1291,6 +1291,25 @@ export default function App({
       : undefined;
   // Presentation eligibility is deliberately narrower than a readable ship view.
   // setIntent and scheduled consumption remain the authoritative validators.
+  const field =
+    ship && c
+      ? [...c.db.ownSupercruise.iter()].find((r) => r.shipId === ship.id)
+      : undefined;
+  const transit = field?.reason === "" ? field : undefined;
+  const fieldRequest = useRef<"enter" | "exit" | undefined>(undefined);
+  const previousField = useRef(false);
+  useEffect(() => {
+    if (previousField.current && !transit && seated) {
+      // Only the accepted final pose may finish an automated arrival.
+      if (field?.reason !== "Arrived") {
+        autopilot.cancel();
+        if (field?.reason) setError("Supercruise ended · " + field.reason);
+      }
+      cruise.cancel();
+      refresh((v) => v + 1);
+    }
+    previousField.current = !!transit;
+  }, [!!transit, field?.reason, seated]);
   const cruiseRelation =
     ready &&
     actor?.connected &&
@@ -1398,7 +1417,7 @@ export default function App({
     weaponGroup,
     inspected?.mount,
     currentShipDamage ?? [],
-    cruise.active || autopilot.active
+    transit || cruise.active || autopilot.active
       ? "Leave cruise and autopilot"
       : shipPower && !shipPower.corePowered
         ? "Core offline"
@@ -1730,9 +1749,10 @@ export default function App({
               : compiledPhysics
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
+          transitSpeed: transit?.speed,
           cruiseAvailable: !!cruiseRelation,
           cruiseActive:
-            (cruise.active || autopilot.stage === "Cruising") &&
+            (!!transit || cruise.active || autopilot.stage === "Cruising") &&
             !!cruiseRelation,
           cruiseSpeed: cruise.active
             ? cruiseSpeed(envelope)
@@ -1795,11 +1815,13 @@ export default function App({
     seated,
     nearStation: !assignment.notice && nearStation,
     interior,
-    speed: staticConstruction
-      ? 0
-      : ship
-        ? Math.hypot(ship.vx, ship.vy)
-        : undefined,
+    speed:
+      transit?.speed ??
+      (staticConstruction
+        ? 0
+        : ship
+          ? Math.hypot(ship.vx, ship.vy)
+          : undefined),
     heading: ship
       ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
       : undefined,
@@ -1834,6 +1856,7 @@ export default function App({
     contacts,
     envelopeMount,
     cruiseRelation,
+    transit,
     envelope,
     evaShipPose,
     contextObject,
@@ -1868,6 +1891,7 @@ export default function App({
     contacts,
     envelopeMount,
     cruiseRelation,
+    transit,
     envelope,
     evaShipPose,
     contextObject,
@@ -1923,7 +1947,47 @@ export default function App({
       }),
     );
   };
+  const requestField = (enabled: boolean, goal?: { x: number; y: number }) => {
+    const conn = connection.current,
+      control = movementControl.current;
+    if (
+      !conn?.isActive ||
+      !control?.canSend(conn) ||
+      (enabled && (!live.current.cruiseRelation || fieldRequest.current)) ||
+      (!enabled && fieldRequest.current === "exit")
+    )
+      return;
+    if (!goal) autopilot.cancel();
+    cruise.cancel();
+    const action = enabled ? "enter" : "exit";
+    fieldRequest.current = action;
+    if (enabled) previousField.current = true;
+    void conn.reducers
+      .setSupercruise({
+        enabled,
+        goalX: goal?.x,
+        goalY: goal?.y,
+        sequence: control.nextSequence(conn),
+      })
+      .catch((e) => {
+        if (conn === connection.current) {
+          autopilot.cancel();
+          setError(String(e));
+        }
+      })
+      .finally(() => {
+        if (fieldRequest.current === action) fieldRequest.current = undefined;
+        refresh((v) => v + 1);
+      });
+    refresh((v) => v + 1);
+  };
+  const stopField = () => {
+    if (!live.current.transit && fieldRequest.current !== "enter") return false;
+    requestField(false);
+    return true;
+  };
   const toggleCruise = () => {
+    if (stopField()) return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -2437,14 +2501,19 @@ export default function App({
                     );
                     const goal = point && sentinelApproach(ship, point);
                     if (!goal) return;
+                    stopField();
                     autopilot.set(nav.scope, goal);
                     refresh((v) => v + 1);
                   },
                   defense: () => toggleDefense(),
                   cruise: () => toggleCruise(),
+                  supercruise: () => {
+                    if (!stopField()) requestField(true);
+                  },
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
+                    stopField();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
                   },
@@ -2502,7 +2571,7 @@ export default function App({
                   autopilot: () => {
                     const current = live.current,
                       nav = current.uiState.tactical;
-                    if (!nav?.canPilot) return;
+                    if (!nav?.canPilot || stopField()) return;
                     cruise.cancel();
                     autopilot.toggle(nav.scope, current.cruiseRelation);
                     refresh((v) => v + 1);
@@ -3156,7 +3225,8 @@ export default function App({
             })
           : [],
       engineRedline:
-        !!cruiseRelation && (cruise.active || autopilot.stage === "Cruising"),
+        !!cruiseRelation &&
+        (!!transit || cruise.active || autopilot.stage === "Cruising"),
       flightActuators:
         ready && c && ship && authoredFlight.admitted
           ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
@@ -3276,13 +3346,14 @@ export default function App({
           : [],
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
+      transitSpeed: transit?.speed,
       reducedMotion,
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
-      cruise: cruise.active || autopilot.stage === "Cruising",
+      cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
       locked: lock?.ready,
       contacts: sharedEntry.state.contactCount,
       health: ownVitals?.health,
@@ -3376,7 +3447,9 @@ export default function App({
         !!c?.isActive &&
         !!actor?.connected &&
         ready &&
-        (focused || (seated && (cruise.active || autopilot.active)));
+        (focused ||
+          (seated &&
+            (live.current.transit || cruise.active || autopilot.active)));
       control?.activate(active ? c : null);
       if (!active || !c || !control?.canSend(c)) {
         if (cruise.active || autopilot.active) {
@@ -3422,6 +3495,32 @@ export default function App({
         );
         return;
       }
+      const field = live.current.transit;
+      if (seated && (field || fieldRequest.current === "enter")) {
+        if (
+          suspended ||
+          !live.current.cruiseRelation ||
+          intent.throttle ||
+          (field?.guided && intent.turn)
+        )
+          stopField();
+        const burn = fieldRequest.current !== "exit";
+        transmitter.offer(
+          c,
+          {
+            throttle: burn ? 1 : 0,
+            turn: burn && !field?.guided ? intent.turn : 0,
+            dx: 0,
+            dy: 0,
+            sprint: burn,
+          },
+          true,
+          live.current.ship
+            ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
+            : undefined,
+        );
+        return;
+      }
       const wasCruising = cruise.active;
       const previous = autopilot.stage;
       const auto = autopilot.step(
@@ -3431,6 +3530,8 @@ export default function App({
         live.current.envelope,
         interrupt,
       );
+      const goal = autopilot.takeTransit(live.current.evaShipPose);
+      if (goal) requestField(true, goal);
       if (intent.turn) cruise.cancel();
       const throttle =
         auto?.throttle ??
@@ -3621,6 +3722,12 @@ export default function App({
         send();
         return;
       }
+      if (e.code === "KeyJ" && !e.repeat && seated) {
+        e.preventDefault();
+        if (!stopField()) requestField(true);
+        send();
+        return;
+      }
       if (e.code === "KeyX" && !e.repeat && live.current.cruiseRelation) {
         e.preventDefault();
         toggleCruise();
@@ -3663,7 +3770,8 @@ export default function App({
     };
     const blur = () => {
       keys.clear();
-      if (seated && (cruise.active || autopilot.active)) send();
+      if (seated && (live.current.transit || cruise.active || autopilot.active))
+        send();
       else movementControl.current?.activate(null);
     };
     const visibility = () => {
@@ -4027,16 +4135,10 @@ export default function App({
           actor,
           ship?.furnishings,
         );
-        if (
-          !details?.actions.some(
-            (a) => a.id === "furnishing-move" && a.enabled,
-          ) ||
-          details.actions.some((a) => a.id === "furnishing-delete")
-        )
-          return;
+        if (!details?.draggableCrate) return;
         // Install pointer capture before another move or the release can arrive.
         flushSync(() => {
-          setSelectedObject(id);
+          setSelectedObject(undefined);
           setObjectMenuAt(undefined);
           setFurnishingEdit({
             placementId: id,
@@ -4057,6 +4159,8 @@ export default function App({
       instance={constructionInstance}
       placementId={furnishingEdit.placementId}
       drag={furnishingEdit.drag}
+      actor={actor}
+      onRejected={setError}
       canvas={canvas.current}
       renderer={view.current ?? undefined}
       cancelRef={furnishingCancel}

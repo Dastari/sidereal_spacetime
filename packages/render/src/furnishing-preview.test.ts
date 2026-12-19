@@ -90,6 +90,12 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   const ghost = scene.meshes.find((m) =>
     m.name.startsWith("furnishing-preview:"),
   )!;
+  expect(ghost.renderOutline).toBe(true);
+  expect(ghost.outlineColor.b).toBe(1);
+  expect(preview.show(source.object, next, false)).toBe(true);
+  expect(ghost.outlineColor.r).toBe(1);
+  expect(ghost.outlineColor.b).toBeLessThan(0.1);
+  expect(ghost.edgesRenderer).toBeFalsy();
   const witness = Vector3.TransformCoordinates(
     new Vector3(-0.1, 1, 0),
     ghost.computeWorldMatrix(true),

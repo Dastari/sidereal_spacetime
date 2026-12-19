@@ -199,6 +199,7 @@ import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
   flightStamp?: FlightStamp;
+  transitSpeed?: number;
   omega?: number;
   shipSystems?: import("./prefab-ship/orbital-systems").ShipSystems;
   /** Server-accepted instance overlay; independent of the immutable ship document. */
@@ -1722,12 +1723,15 @@ async function buildWorld(
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
+      transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
+      heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,
       vx: state.vx ?? 0,
       vy: state.vy ?? 0,
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
-      dustParallax: !focusedBodyId && (!state.interior || !!state.flightStamp),
+      dustParallax: !focusedBodyId && !state.interior,
+      deckDust: !focusedBodyId && state.interior,
       aspect,
       dt,
       enabled: !state.grid,

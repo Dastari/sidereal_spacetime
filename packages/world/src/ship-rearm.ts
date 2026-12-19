@@ -283,7 +283,10 @@ export function rearmShip(
   if (bank !== "guns" && bank !== "missiles")
     throw new SenderError("Invalid weapon bank");
   const db = ctx.db;
-  if (db.input.characterId.find(auth.actor.id)?.sprint)
+  if (
+    db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+    db.input.characterId.find(auth.actor.id)?.sprint
+  )
     throw new SenderError("Leave cruise before rearming");
   const rig = loadRig(ctx, shipId);
   if (!rig) throw new SenderError("Powered equipment required");
