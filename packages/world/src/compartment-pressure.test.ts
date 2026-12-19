@@ -365,6 +365,16 @@ describe("prefab compartment atmosphere pressure (#187)", () => {
       f.advanceMicros(250_000n);
       stepDamage(f.ctx);
     }
+    const deadline =
+      f.db.evaSuit.characterId.find("char-owner").lastExposureMicros;
+    expect(deadline).toBe(f.ctx.timestamp.microsSinceUnixEpoch + 4_250_000n);
+    f.advanceMicros(4_249_999n);
+    stepDamage(f.ctx);
+    expect(
+      f.db.characterVitals.characterId.find("char-owner")?.health ?? 100,
+    ).toBe(100);
+    f.advanceMicros(1n);
+    stepDamage(f.ctx);
     const ownerVitals = f.db.characterVitals.characterId.find("char-owner");
     const crewVitals = f.db.characterVitals.characterId.find("char-crew");
     expect(ownerVitals).toBeDefined();
@@ -388,6 +398,10 @@ describe("prefab compartment atmosphere pressure (#187)", () => {
       COMPARTMENT_PRESSURE.breathableThresholdKpa,
     );
     expect(isCharacterInVacuumInterior(f.ctx, "char-owner")).toBe(false);
+    stepDamage(f.ctx);
+    expect(f.db.evaSuit.characterId.find("char-owner").lastExposureMicros).toBe(
+      0n,
+    );
   });
 });
 

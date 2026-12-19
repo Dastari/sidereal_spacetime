@@ -45,6 +45,7 @@ export const WIPED_SHIP_TABLES = [
   "shipComponentDamage",
   "shipVoxelDamage",
   "shipPowerDevice",
+  "shipDeviceSwitch",
   "shipPowerInstallation",
   "shipPowerState",
   "shipGravityState",

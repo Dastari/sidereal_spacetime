@@ -65,6 +65,7 @@ import {
   exteriorPanelAllowed,
   ownEvaBody,
   ownEvaSuit,
+  ownExposure,
   ownShipGravity,
   resolveEvaShot,
   setShipGravity,
@@ -1552,6 +1553,30 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     expect(ctx.db.evaBody.characterId.find("cap").vx).toBeCloseTo(vxBefore, 6);
   });
 
+  it("gives one breath reserve, keeps it on repeated open and clears it when safe", () => {
+    goOutside();
+    const toggle = (sealed: boolean, id: string) =>
+      evaSetHelmetSeal(ctx, {
+        sealed,
+        expectedRevision: ctx.db.evaSuit.characterId.find("cap").revision,
+        operationId: id,
+      });
+    toggle(false, "open");
+    stepDamage(ctx);
+    expect(ownExposure(ctx)[0].exposureDueMicros).toBe(now + 5_000_000n);
+    now += 4_999_999n;
+    toggle(false, "open-again");
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap")?.health ?? 100).toBe(
+      100,
+    );
+    now += 1n;
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap").health).toBe(96.25);
+    toggle(true, "seal");
+    stepDamage(ctx);
+    expect(ownExposure(ctx)).toEqual([]);
+  });
   it("degrades sealIntegrity on impact damage, applies bounded 4 Hz exposure damage in stepDamage, and restores on respawn", () => {
     goOutside();
     // High-speed ship impact degrades sealIntegrity by damage / 200.

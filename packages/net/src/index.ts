@@ -131,6 +131,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownAuthoredFlightPhysics: "flight",
     ownAuthoredFlightActuators: "flight",
     ownAuthoredFlightPowerFittings: "flight",
+    ownShipSwitches: "flight",
     ownActuatorOutputs: "flight",
     // Ship logic, power, atmosphere, damage, cargo containers & zones
     visibleShipLogic: "shipLogic",
@@ -185,6 +186,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownEvaAirlockCycle: "eva",
     visibleEvaBodies: "eva",
     ownEvaSuit: "eva",
+    ownExposure: "eva",
     ownShipDockingLinks: "eva",
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",

@@ -76,12 +76,12 @@ export function visibleCrewPresentation(ctx: Context) {
     const shot = ctx.db.combatImpact.characterId.find(body.id),
       // An impact recorded aboard another ship is not in this deck's frame.
       sameShip = !!shot && shot.shipId === body.shipId;
-    const appearance = ctx.db.characterAppearance.characterId.find(body.id);
+
     out.push({
       characterId: body.id,
       shipId: body.shipId,
       deckId: visible.deck.id,
-      appearanceJson: appearance?.appearanceJson ?? "{}",
+      appearanceJson: visibleAppearance(ctx, body.id),
       equipmentJson: JSON.stringify(
         visibleEquipment(
           ctx.db.inventoryItem.by_character.filter(body.id),
@@ -99,4 +99,18 @@ export function visibleCrewPresentation(ctx: Context) {
     });
   }
   return out;
+}
+
+// Add only the visible visor pose to the validated cosmetic document. Never
+// project the rest of the wearer's suit, resources or exposure time.
+export function visibleAppearance(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) {
+  const cosmetics =
+    ctx.db.characterAppearance.characterId.find(characterId)?.appearanceJson ??
+    "{}";
+  if (ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false)
+    return cosmetics;
+  return JSON.stringify({ ...JSON.parse(cosmetics), visorOpen: true });
 }

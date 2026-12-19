@@ -350,9 +350,11 @@ import {
 } from "./ship-systems-tables";
 import * as shipSystems from "./ship-systems";
 import * as shipPower from "./ship-power";
+import * as shipSwitches from "./ship-switches";
 import {
   shipPropellant,
   shipPowerDevice,
+  shipDeviceSwitch,
   shipPowerInstallation,
   shipPowerClock,
   shipPowerState,
@@ -707,6 +709,7 @@ const db = schema({
   shipSystemsClock,
   shipPropellant,
   shipPowerDevice,
+  shipDeviceSwitch,
   shipPowerInstallation,
   shipPowerClock,
   shipPowerState,
@@ -1739,6 +1742,21 @@ export const ownShipPowerDevices = db.view(
   t.array(shipPower.powerDeviceProjection),
   auth.gameView(shipPower.ownShipPowerDevices),
 );
+export const ownShipSwitches = db.view(
+  { name: "own_ship_switches", public: true },
+  t.array(shipSwitches.switchProjection),
+  auth.gameView(shipSwitches.ownShipSwitches),
+);
+export const setShipDeviceEnabled = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    deviceId: t.string(),
+    enabled: t.bool(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
+);
 export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
   auth.gameAction(combat.setAim, true),
@@ -1870,6 +1888,11 @@ export const ownShipAtmosphere = db.view(
   { name: "own_ship_atmosphere", public: true },
   t.array(shipAtmosphereProjection),
   auth.gameView(compartmentPressure.ownShipAtmosphere),
+);
+export const ownExposure = db.view(
+  { name: "own_exposure", public: true },
+  t.array(eva.exposureProjection),
+  auth.gameView(eva.ownExposure),
 );
 export const ownEvaSuit = db.view(
   { name: "own_eva_suit", public: true },

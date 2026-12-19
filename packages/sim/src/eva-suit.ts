@@ -83,6 +83,7 @@ export const EVA_SUIT_RESOURCES = {
   minSealIntegrity: 0.25,
   vacuumDamagePerSec: 15,
   hypoxiaDamagePerSec: 6,
+  breathReserveMicros: 5_000_000n,
   exposureStepMicros: 250_000n,
 } as const;
 

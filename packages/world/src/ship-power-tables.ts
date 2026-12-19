@@ -67,3 +67,18 @@ export const shipPropellant = table(
     remainingL: t.f64(),
   },
 );
+
+/** Physical selector state belongs to the installation, not the equipment socket.
+ * No row means a normally closed circuit until its first manual operation. */
+export const shipDeviceSwitch = table(
+  {
+    name: "ship_device_switch",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    deviceId: t.string().primaryKey(),
+    shipId: t.string(),
+    enabled: t.bool(),
+    revision: t.u64(),
+  },
+);

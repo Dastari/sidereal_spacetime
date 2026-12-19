@@ -183,6 +183,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 /** Per-ship rows the upgrade leaves untouched (the ship id and pose are kept). */
 export const UPGRADE_KEPT_SHIP_TABLES = [
   "shipPowerDevice",
+  "shipDeviceSwitch",
   "shipPowerInstallation",
   "shipGravityState",
   "shipZoneState",

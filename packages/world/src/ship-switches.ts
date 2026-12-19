@@ -1,0 +1,193 @@
+import {
+  SenderError,
+  t,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  prefabShipObjects,
+  planRectToShip,
+} from "@sidereal/sim/prefab-deck-objects";
+import {
+  canOccupyDeck,
+  canReachOnDeck,
+} from "@sidereal/sim/construction-collision";
+import { activeCharacterFor } from "./active-character";
+import { prefabBindingOf } from "./combat-damage";
+import { constructionCollision } from "./construction-doors";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
+type Point = [number, number];
+type Switch = {
+  shipId: string;
+  mountId: string;
+  deviceId: string;
+  enabled: boolean;
+  revision: bigint;
+};
+export const switchProjection = t.row("ShipDeviceSwitchStatus", {
+  shipId: t.string(),
+  mountId: t.string(),
+  deviceId: t.string().primaryKey(),
+  enabled: t.bool(),
+  revision: t.u64(),
+});
+const REACH = 1.8;
+const layouts = new WeakMap<Binding, ReturnType<typeof layout>>();
+// Only installed generators and main drive types have a physical isolator.
+// Drives expose the inside of their mounting bulkhead, never the exhaust side.
+function layout({ doc, catalog }: Binding) {
+  const mounts = new Map(doc.mounts.map((m) => [m.id, m]));
+  return prefabShipObjects(doc, prefabComponentCatalogFor(catalog)).flatMap(
+    (o) => {
+      if (o.kind !== "component" || !o.componentId) return [];
+      const mount = mounts.get(o.sourceId);
+      if (!mount) return [];
+      const [min, , max] = planRectToShip(doc, [
+        o.min[0],
+        o.min[1],
+        o.max[0],
+        o.max[1],
+      ]);
+      if (
+        o.attach === "face" &&
+        mount.normal &&
+        /^(ion-drive|thrust-block)\./.test(o.componentId)
+      ) {
+        const [a, b] = NORMAL_VECTOR[mount.normal],
+          normal = [-b, a];
+        // A service panel sits on the inner hull face, clear of the wall collider.
+        for (const axis of [0, 1]) {
+          if (normal[axis] === 0) continue;
+          min[axis] = max[axis] =
+            (normal[axis] > 0 ? min[axis] : max[axis]) - normal[axis] * 0.25;
+        }
+      } else if (
+        o.attach !== "interior" ||
+        !o.componentId.startsWith("reactor.")
+      )
+        return [];
+      return [{ mountId: o.id, componentId: o.componentId, min, max }];
+    },
+  );
+}
+
+function nearby(ctx: Reader, now?: bigint): Switch[] {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return [];
+  const { id, shipId } = actor;
+  const visit = ctx.db.constructionLocation.characterId.find(id);
+  if (
+    !visit ||
+    visit.instanceId !== shipId ||
+    ctx.db.evaBody.characterId.find(id) ||
+    ctx.db.couchSeat.characterId.find(id) ||
+    ctx.db.constructionPilotSeat.characterId.find(id) ||
+    ctx.db.constructionTraversal.characterId.find(id) ||
+    ctx.db.constructionStairWalk.characterId.find(id)
+  )
+    return [];
+  const vitals = ctx.db.characterVitals.characterId.find(id);
+  if (
+    vitals &&
+    (vitals.state !== "active" ||
+      !(vitals.health > 0 && vitals.health <= vitals.maxHealth))
+  )
+    return [];
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  if (
+    !instance ||
+    visit.deckId !== instance.spawnDeckId ||
+    !ownedGameShipAccess(ctx, shipId, visit.deckId, now).useObjects
+  )
+    return [];
+  const binding = prefabBindingOf(instance);
+  if (!binding) return [];
+  let targets = layouts.get(binding);
+  if (!targets) {
+    targets = layout(binding);
+    layouts.set(binding, targets);
+  }
+  const position: Point = [actor.localX, actor.localY];
+  if (!position.every(Number.isFinite)) return [];
+  const from = { shipId, deckId: visit.deckId, position };
+  let frame: ReturnType<typeof constructionCollision> | undefined;
+  let installed:
+    ReturnType<typeof ctx.db.shipPowerDevice.id.find>[] | undefined;
+  const rows: Switch[] = [];
+  for (const { mountId, componentId, min, max } of targets) {
+    const x = Math.max(min[0], Math.min(max[0], position[0])),
+      y = Math.max(min[1], Math.min(max[1], position[1]));
+    const dx = position[0] - x,
+      dy = position[1] - y,
+      distance = Math.hypot(dx, dy);
+    if (distance > REACH) continue;
+    // Check the current door, furniture and cargo state only near a panel.
+    if (!frame) {
+      frame = constructionCollision(ctx, instance, visit.deckId);
+      if (!canOccupyDeck(frame, from, 0.3)) return [];
+      installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
+    }
+    // End just outside the casing, retaining all obstacle and wall tests.
+    const scale = distance > 0.005 ? 0.005 / distance : 1;
+    if (
+      !canReachOnDeck(
+        frame,
+        from,
+        { ...from, position: [x + dx * scale, y + dy * scale] },
+        REACH,
+      )
+    )
+      continue;
+    const device = installed?.find((d) => d?.mountId === mountId);
+    if (
+      !device ||
+      device.definition.split("/").at(-1)?.split("@")[0] !== componentId
+    )
+      continue;
+    const state = ctx.db.shipDeviceSwitch.deviceId.find(device.id);
+    rows.push({
+      shipId,
+      mountId: mountId.slice(6),
+      deviceId: device.id,
+      enabled: state?.enabled ?? true,
+      revision: state?.revision ?? 0n,
+    });
+  }
+  return rows;
+}
+
+export function ownShipSwitches(ctx: Reader) {
+  return nearby(ctx);
+}
+export function setShipDeviceEnabled(
+  ctx: Context,
+  args: Omit<Switch, "revision"> & { expectedRevision: bigint },
+) {
+  const target = nearby(ctx, ctx.timestamp.microsSinceUnixEpoch).find(
+    (s) =>
+      s.shipId === args.shipId &&
+      s.deviceId === args.deviceId &&
+      s.mountId === args.mountId,
+  );
+  if (!target)
+    throw new SenderError("Stand within reach of an installed switch");
+  if (target.revision !== args.expectedRevision)
+    throw new SenderError("Switch state changed");
+  if (target.enabled === args.enabled) return;
+  const row = {
+    shipId: target.shipId,
+    deviceId: target.deviceId,
+    enabled: args.enabled,
+    revision: target.revision + 1n,
+  };
+  if (target.revision) ctx.db.shipDeviceSwitch.deviceId.update(row);
+  else ctx.db.shipDeviceSwitch.insert(row);
+}

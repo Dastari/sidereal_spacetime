@@ -138,6 +138,7 @@ function fixture() {
     shipSystemsDirty: mockTable({ by_revision: "revision" }, "shipId"),
     shipSystemsClock: mockTable({}, "id"),
     shipPowerDevice: mockTable({ by_ship: "shipId" }),
+    shipDeviceSwitch: mockTable({ by_ship: "shipId" }, "deviceId"),
     shipPropellant: mockTable({ by_ship: "shipId" }),
     shipDisruption: mockTable({ by_ship: "shipId" }, "key"),
     shieldSector: mockTable({ by_ship: "shipId" }, "key"),
