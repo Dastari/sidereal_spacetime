@@ -1,3 +1,6 @@
+import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { activeCharacterListFor } from "./active-character";
 import {
   SenderError,
@@ -348,4 +351,110 @@ export function rearmShip(
       ...state,
       shotsLeft: plan(db, rig, bank, new Map()).left,
     });
+}
+
+// Range maintenance deliberately bypasses the helm and power checks. Never
+// grant this through a game identity, including unlimited ammunition testers.
+export function resetTestShip(
+  ctx: Context,
+  args: Command & { characterId: string },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx;
+  const { shipId, characterId, operationId } = args;
+  const kind = "reset-test-ship";
+  const request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, operationId, kind, request)) return;
+  const actor = db.character.id.find(characterId);
+  if (
+    !actor ||
+    actor.shipId !== shipId ||
+    !db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
+    db.gameShipAccess.shipId.find(shipId)?.characterId !== characterId
+  )
+    throw new SenderError("Current owned ship required");
+  if (db.shipTransit.shipId.find(shipId)?.reason === "")
+    throw new SenderError("Drop out of supercruise before range maintenance");
+  const rig = readShipArmament(ctx, shipId);
+  if (!rig) throw new SenderError("Installed prefab required");
+
+  const damage = [...db.shipComponentDamage.by_ship.filter(shipId)];
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
+  for (const row of damage) db.shipComponentDamage.id.delete(row.id);
+  for (const row of voxels) db.shipVoxelDamage.id.delete(row.id);
+  for (const row of [...db.shipDisruption.by_ship.filter(shipId)])
+    db.shipDisruption.key.delete(row.key);
+
+  // Invalidate queued hits even on fittings still at full availability.
+  // The usual damage consumer records their revision mismatch as stale.
+  const binding = db.constructionFlightBinding.shipId.find(shipId);
+  if (binding) {
+    for (const f of [...db.constructionFlightFitting.by_ship.filter(shipId)]) {
+      if (
+        !f.installed ||
+        !f.sourceDeviceId.startsWith("mount-") ||
+        (f.kind !== "actuator" && f.kind !== "computer")
+      )
+        continue;
+      db.constructionFlightFitting.id.update({
+        ...f,
+        availability: 1,
+        revision: f.revision + 1n,
+      });
+    }
+    db.constructionFlightBinding.shipId.update({
+      ...binding,
+      revision: binding.revision + 1n,
+    });
+    markShipFlightDirty(ctx, shipId);
+  }
+  markShipSystemsDirty(ctx, shipId, "damage");
+
+  let restoredGrams = 0n;
+  let capacity = 0;
+  for (const mount of rig.doc.mounts) {
+    const item = rig.installed(mount.id);
+    if (item?.shield?.role === "generator") capacity += item.shield.capacityHp;
+    if (!item?.magazine) continue;
+    const slot = mountSlotKey(shipId, mount.id);
+    const reserve = db.shipReserve.key.find(slot);
+    if (reserve) {
+      restoredGrams += reserve.spentGrams;
+      db.shipReserve.key.update({ ...reserve, spentGrams: 0n });
+    }
+    for (const debt of [...db.shipAmmoSpent.by_slot.filter(slot)])
+      db.shipAmmoSpent.key.delete(debt.key);
+  }
+  const guns = plan(db, rig, "guns", new Map()).left;
+  const missiles = plan(db, rig, "missiles", new Map()).left;
+  const defense = db.shipDefense.shipId.find(shipId);
+  if (defense) db.shipDefense.shipId.update({ ...defense, shotsLeft: guns });
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  // Only the normal power solve can bring the emitters online.
+  const capacityHp = capacity / SHIELD_SECTORS;
+  for (const bank of [...db.shieldSector.by_ship.filter(shipId)])
+    db.shieldSector.key.update({
+      ...bank,
+      capacityHp,
+      chargeHp: capacityHp,
+      rechargeAtMicros: 0n,
+      rechargePerS: 0,
+      updatedMicros: now,
+    });
+  db.shipOperatorOperation.insert({
+    kind,
+    principal: ctx.sender,
+    operationId,
+    request,
+    summaryJson: archiveJson({
+      shipId,
+      components: damage.length,
+      voxels: voxels.length,
+      restoredGrams: Number(restoredGrams),
+      guns,
+      missiles,
+      shieldCapacityHp: capacity,
+    }),
+    createdMicros: now,
+  });
 }

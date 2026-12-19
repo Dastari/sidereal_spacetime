@@ -154,13 +154,57 @@ export function shieldTint(strength: number) {
   const blue = Math.round(42 + 213 * fraction);
   return (red << 16) | (green << 8) | blue;
 }
-const cache = new WeakMap<EvaShipModel, { offset: number; loops: Loop[] }>();
+// Scan between vertex heights once per prefab. Each even/odd span is
+// exactly one trapezoid, including on tapered wings and around holes.
+function roofSpans(model: EvaShipModel) {
+  const spans: P2[][] = [];
+  for (const { outline } of model.hull) {
+    const rings = [outline.outer, ...outline.holes];
+    const heights = [...new Set(rings.flat().map((p) => p[1]))].sort(
+      (a, b) => a - b,
+    );
+    for (let i = 1; i < heights.length; i++) {
+      const lo = heights[i - 1],
+        hi = heights[i];
+      const edges: [number, number][] = [];
+      for (const ring of rings)
+        for (let j = 0; j < ring.length; j++) {
+          const [x, y] = ring[j],
+            [u, v] = ring[(j + 1) % ring.length];
+          if (Math.min(y, v) > lo || Math.max(y, v) < hi) continue;
+          const slope = (u - x) / (v - y);
+          edges.push([x + (lo - y) * slope, x + (hi - y) * slope]);
+        }
+      edges.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+      for (let j = 1; j < edges.length; j += 2) {
+        const [a, b] = edges[j - 1],
+          [c, d] = edges[j];
+        spans.push([
+          [a, lo],
+          [b, hi],
+          [d, hi],
+          [c, lo],
+        ]);
+      }
+    }
+  }
+  return spans;
+}
+const cache = new WeakMap<
+  EvaShipModel,
+  { offset: number; loops: Loop[]; spans: P2[][]; roof: number }
+>();
 function wave(target: Target, row: ShieldImpactEvent, now: number) {
   const model = prefabEvaModel(target.doc, target.catalog);
   const offset = row.offsetM;
   let entry = cache.get(model);
   if (entry?.offset !== offset) {
-    entry = { offset, loops: shieldLoops(model, offset) };
+    entry = {
+      offset,
+      loops: shieldLoops(model, offset),
+      spans: roofSpans(model),
+      roof: Math.max(3.45, ...model.hull.map((h) => h.roofM)) + offset,
+    };
     cache.set(model, entry);
   }
   let d = Infinity,
@@ -182,8 +226,13 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     loop,
     origin,
     start: now,
+    spans: entry.spans,
+    roof: entry.roof,
+    hitX: row.localX,
+    hitY: row.localY,
+    diameter: Math.max(1, 2 * model.radiusM),
     tint: shieldTint(row.strength),
-    power: 0.82 + 0.36 * clamp(row.absorbed / 80),
+    power: 1.15 + 0.45 * clamp(row.absorbed / 80),
   };
 }
 const blank = (): RibbonPoint => ({
@@ -207,6 +256,7 @@ export function createShieldWaves() {
     batch: CombatBatch,
     scale: number,
     reduced: boolean,
+    cabinShip?: string,
   ) => {
     for (const row of rows) {
       if (row.absorbed <= 0 || (seen.get(row.key) ?? -1n) >= row.sequence)
@@ -228,15 +278,30 @@ export function createShieldWaves() {
     for (let k = waves.length - 1; k >= 0; k--) {
       const pulse = waves[k],
         { root, loop, origin, tint } = pulse;
-      const t = (now - pulse.start) / (reduced ? 300 : 930);
+      const t = (now - pulse.start) / (reduced ? 480 : 1450);
       if (t >= 1 || root.isDisposed() || resolve(pulse.ship)?.root !== root) {
         waves.splice(k, 1);
         continue;
       }
       const c = Math.cos(root.rotation.y),
         s = Math.sin(root.rotation.y);
-      const radius = reduced ? 0 : t * loop.length * 0.63;
-      const width = Math.max(1.05, loop.length * 0.041);
+      if (!reduced && pulse.ship !== cabinShip)
+        for (const span of pulse.spans)
+          batch.shieldSurface(
+            span,
+            pulse.roof,
+            root.position.x,
+            root.position.z,
+            c,
+            s,
+            pulse.hitX,
+            pulse.hitY,
+            pulse.diameter,
+            tint,
+            t,
+          );
+      const radius = reduced ? 0 : t * loop.length * 0.57;
+      const width = Math.max(1.05, loop.length * 0.065);
       const fade = (1 - t * t) * pulse.power;
       for (let i = 0; i <= loop.points.length; i++) {
         const p = loop.points[i % loop.points.length];
@@ -252,9 +317,9 @@ export function createShieldWaves() {
           fade *
           (front * front * 0.9 +
             echo * echo * 0.36 +
-            wake * wake * 0.19 +
-            near * near * (1 - t) * 0.42);
-        const span = (0.53 + 0.24 * front) * Math.min(1.65, scale);
+            wake * wake * 0.35 +
+            near * near * (1 - t) * 0.78);
+        const span = (0.87 + 0.46 * front) * Math.min(2, scale);
         b.x = root.position.x + c * p.x - s * p.y;
         b.z = root.position.z - s * p.x - c * p.y;
         b.nx = span * (c * p.nx - s * p.ny);
@@ -262,15 +327,15 @@ export function createShieldWaves() {
         b.energy = intensity;
         b.distance = i === loop.points.length ? loop.length : p.distance;
         if (i && (a.energy > 0.002 || intensity > 0.002))
-          batch.ribbon(Shape.Shield, 3.45, a, b, tint);
+          batch.ribbon(Shape.Shield, pulse.roof, a, b, tint);
         if (!path && i < loop.points.length)
           batch.flash(
             b.x,
-            3.45,
+            pulse.roof,
             b.z,
-            0.89 * Math.min(2, scale),
+            1.85 * Math.min(2, scale),
             tint,
-            (1 - t) ** 5 * (reduced ? 0.36 : 1.7),
+            (1 - t) ** 3 * (reduced ? 0.36 : 1.7),
           );
         const tmp = a;
         a = b;

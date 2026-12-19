@@ -1819,10 +1819,7 @@ async function buildWorld(
           aim: trackHelm(dt),
           round: state.mountAudio?.(displayed.x, displayed.y, camera),
           cabin:
-            state.interior &&
-            vesselPresented &&
-            prefabBinding &&
-            state.mountEvents?.length
+            state.interior && vesselPresented && prefabBinding
               ? { root: shipRoot, ...prefabBinding }
               : undefined,
           missiles: state.missiles ?? [],

@@ -682,7 +682,18 @@ export function createMountEffects(scene: Scene) {
           pass.scale,
           reduced,
         );
-        shields(fields, resolve, now, wallMs, batch, pass.scale, reduced);
+        shields(
+          fields,
+          frame.cabin
+            ? (id) => (id === own ? frame.cabin : resolve(id))
+            : resolve,
+          now,
+          wallMs,
+          batch,
+          pass.scale,
+          reduced,
+          frame.cabin ? own : undefined,
+        );
       }
       return batch?.flush() ?? false;
     },

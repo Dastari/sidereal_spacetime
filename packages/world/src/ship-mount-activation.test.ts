@@ -1,4 +1,5 @@
-import { tickShipShields } from "./ship-shields";
+import { SHIP_OPERATOR } from "./ship-operator";
+import { resolveShipStrike, tickShipShields } from "./ship-shields";
 import {
   stepMissileFlights,
   visibleMissiles,
@@ -8,6 +9,7 @@ import {
   ownShipRearm,
   ownRearmStation,
   rearmShip,
+  resetTestShip,
   setShipAmmoTest,
 } from "./ship-rearm";
 import { expect, test, vi } from "vitest";
@@ -607,8 +609,8 @@ test.each([
   },
 );
 
-function serviceFixture() {
-  const f = fixture(prefabById("rj.m.marauder")!);
+function serviceFixture(prefab = prefabById("rj.m.marauder")!) {
+  const f = fixture(prefab);
   const db = f.ctx.db;
   const owner = { isEqual: (id: unknown) => id === f.actor.owner };
   db.ship = { id: { find: () => ({ owner }) } };
@@ -1761,4 +1763,91 @@ test("a Wren running its drives lights up beyond the parked signature and goes d
   expect(plot().echoes).toEqual([]);
   target.y = 1400;
   expect(plot().echoes[0]).toMatchObject({ channel: "Mass" });
+});
+
+test("Bastion range reset recovers a disabled helm and both banks without a pilot or cargo debit", () => {
+  const { ctx, db, seat, actor, power } = serviceFixture(
+    prefabById("fed.l.bastion")!,
+  );
+  seat.occupantId = "";
+  power.corePowered = false;
+  db.shipOperatorOperation = rows("operationId");
+  db.shipTransit = rows("shipId");
+  db.gameShipAccess = rows("shipId");
+  db.shipComponentDamage = rows("id");
+  db.shipVoxelDamage = rows("id");
+  db.constructionFlightBinding = rows("shipId");
+  db.constructionFlightFitting = rows("id");
+  db.shipSystemsDirty = rows("shipId");
+  db.constructionFlightDirty = rows("shipId");
+  db.constructionFlightBinding.insert({ shipId, revision: 3n });
+  for (const id of ["core", "drive"])
+    db.constructionFlightFitting.insert({
+      id,
+      shipId,
+      sourceDeviceId: "mount-" + id,
+      installed: true,
+      kind: id === "core" ? "computer" : "actuator",
+      availability: id === "core" ? 0 : 1,
+      revision: 2n,
+    });
+  for (const id of ["helm", "core"])
+    db.shipComponentDamage.insert({ id, shipId, hp: 0 });
+  db.shipComponentDamage.insert({ id: "foreign", shipId: "other", hp: 1 });
+  db.shipVoxelDamage.insert({ id: "hole", shipId });
+  for (const slot of [shipId + "/mag", shipId + "/ammo", "other/ammo"]) {
+    db.shipReserve.insert({ key: slot, spentGrams: 1000n });
+    db.shipAmmoSpent.insert({ key: slot + ":debt", slot, grams: 1000n });
+  }
+  tickShipShields(ctx, shipId, 2400, 50, 2, true);
+  const hit = () =>
+    resolveShipStrike(ctx, shipId, [0, 18], 100, "energy", "mount:helm");
+  for (let i = 0; i < 2; i++) expect(hit().physical).toBe(0);
+  expect(hit().physical).toBe(100);
+  expect(db.shieldSector.key.find(shipId + "|4").chargeHp).toBe(300);
+  tickShipShields(ctx, shipId, 2400, 0, 2, false);
+  const args = {
+    characterId: actor.id,
+    shipId,
+    operationId: "test-bastion-001",
+  };
+  const reset = () => resetTestShip(ctx, args);
+  ctx.sender = { toHexString: () => "player" };
+  expect(reset).toThrow(/operator/);
+  ctx.sender = { toHexString: () => SHIP_OPERATOR };
+  expect(reset).toThrow(/owned ship/);
+  db.gameShipAccess.insert({ shipId, characterId: actor.id });
+  db.shipTransit.insert({ shipId, reason: "" });
+  expect(reset).toThrow(/supercruise/);
+  expect(db.shipComponentDamage.count()).toBe(3n);
+  db.shipTransit.shipId.delete(shipId);
+  reset();
+  expect(db.shipComponentDamage.count()).toBe(1n);
+  expect(db.shipComponentDamage.id.find("foreign").hp).toBe(1);
+  expect(db.shipVoxelDamage.count()).toBe(0n);
+  for (const id of ["core", "drive"])
+    expect(db.constructionFlightFitting.id.find(id)).toMatchObject({
+      availability: 1,
+      revision: 3n,
+    });
+  expect(db.shipSystemsDirty.count()).toBe(1n);
+  expect(db.constructionFlightDirty.count()).toBe(1n);
+  expect(db.shipAmmoSpent.count()).toBe(1n);
+  expect(db.shipReserve.key.find("other/ammo").spentGrams).toBe(1000n);
+  for (const slot of ["ammo", "mag"])
+    expect(db.shipReserve.key.find(shipId + "/" + slot).spentGrams).toBe(0n);
+  expect(db.characterWallet.characterId.find(actor.id).credits).toBe(1000n);
+  expect(db.stores.get("ship-ammo-missile-std")).toBe(3);
+  expect(seat.occupantId).toBe("");
+  expect(db.shieldSector.key.find(shipId + "|0")).toMatchObject({
+    chargeHp: 300,
+    powered: false,
+  });
+  tickShipShields(ctx, shipId, 2400, 50, 2, true);
+  expect(hit().physical).toBe(0);
+  reset();
+  expect(db.shieldSector.key.find(shipId + "|0").chargeHp).toBe(150);
+  expect(() => resetTestShip(ctx, { ...args, shipId: "other" })).toThrow(
+    /already|reused/,
+  );
 });

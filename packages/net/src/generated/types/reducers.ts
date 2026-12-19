@@ -85,6 +85,7 @@ import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
+import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
@@ -244,6 +245,7 @@ export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentin
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
+export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
