@@ -82,6 +82,8 @@ import {
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { machineFit } from "./orbital-fit";
+import { registerHatchLamps } from "./pressure-light";
+import { bindCabinLens } from "./orbital-deck-light";
 import { createPrefabDoors, withoutAirlockLeaves } from "./doors";
 import {
   CONTACT_STRIP_OPACITY,
@@ -1022,6 +1024,19 @@ async function createPrefabShipViewImpl(
           .filter((c) => c.group === g)
           .map((c) => ({ role: c.role, first: c.first, count: c.count })),
       );
+      if (
+        g.view === "deck" &&
+        EMISSIVE.has(g.slot) &&
+        options.playback &&
+        mesh.material instanceof PBRMaterial &&
+        registerHatchLamps(
+          mesh,
+          mesh.metadata.roleRanges,
+          out.authored?.plan.interiors[0]?.doors ?? [],
+        )
+      ) {
+        bindCabinLens(mesh, mesh.material, options.playback, theme);
+      }
       // No freezeWorldMatrix: the ship root moves in game, and a frozen world matrix would
       // leave the hull at its spawn pose. Geometry is baked relative to the parent frame.
       kept.push({
