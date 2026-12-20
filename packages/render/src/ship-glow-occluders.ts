@@ -18,8 +18,31 @@ const mergeRoles = new Set([
   "cargo",
 ]);
 
-const transformProperties = ["position", "scaling", "rotation"] as const;
-const axes = ["x", "y", "z"] as const;
+type PreviewPatcher = (source: Mesh, objectId: string, hidden: boolean) => void;
+const previewPatchers = new WeakMap<Mesh, Set<PreviewPatcher>>();
+const previewPatchedGeometries = new WeakSet<
+  import("@babylonjs/core/Meshes/geometry").Geometry
+>();
+
+/** Hide or restore one placement's triangles during a transient drag preview
+ * without invalidating or rebuilding the whole ship's merged glow masks. */
+export function withGlowPreviewIndexPatch(
+  mesh: Mesh,
+  objectId: string,
+  hidden: boolean,
+  apply: () => void,
+) {
+  const geometry = mesh.geometry;
+  if (geometry) previewPatchedGeometries.add(geometry);
+  try {
+    apply();
+  } finally {
+    if (geometry) previewPatchedGeometries.delete(geometry);
+  }
+  const patchers = previewPatchers.get(mesh);
+  if (patchers) for (const patch of patchers) patch(mesh, objectId, hidden);
+}
+
 function changedValue(
   values: (number | undefined)[],
   index: number,
@@ -296,6 +319,96 @@ export function createShipGlowOccluders(
   const materials = new Map<string, StandardMaterial>();
   const renderList: AbstractMesh[] = [];
   const batched = new Set<AbstractMesh>();
+  const proxySet = new Set<AbstractMesh>();
+  const patchedRanges = new Map<string, Uint16Array | Uint32Array>();
+  const proxyIndicesMap = new WeakMap<
+    Mesh,
+    { data: Uint16Array | Uint32Array; updatable: boolean }
+  >();
+  const registeredPatchSources: Mesh[] = [];
+  const patchPreviewPlacement: PreviewPatcher = (source, objectId, hidden) => {
+    if (disposed || dirty) return;
+    const sourceId = source.uniqueId;
+    let patched = false;
+    for (let pi = 0; pi < proxies.length; pi++) {
+      const proxy = proxies[pi];
+      if (proxy.isDisposed()) continue;
+      const ranges = proxy.metadata?.trianglePlacements as
+        GlowPlacementRange[] | undefined;
+      if (!ranges?.length) continue;
+      let matching: GlowPlacementRange[] | undefined;
+      for (let ri = 0; ri < ranges.length; ri++) {
+        const r = ranges[ri];
+        if (r.sourceMeshId === sourceId && r.placementId === objectId) {
+          matching ??= [];
+          matching.push(r);
+        }
+      }
+      if (!matching) continue;
+      let entry = proxyIndicesMap.get(proxy);
+      if (!entry) {
+        const raw = proxy.getIndices();
+        if (!raw) {
+          dirty = true;
+          return;
+        }
+        const data =
+          raw instanceof Uint16Array
+            ? new Uint16Array(raw)
+            : new Uint32Array(raw);
+        entry = { data, updatable: false };
+        proxyIndicesMap.set(proxy, entry);
+      }
+      const data = entry.data;
+      let changed = false;
+      for (let mi = 0; mi < matching.length; mi++) {
+        const r = matching[mi];
+        const start = r.start * 3;
+        const end = start + r.count * 3;
+        if (end > data.length) {
+          dirty = true;
+          return;
+        }
+        const rangeKey = `${proxy.uniqueId}:${r.start}:${r.count}`;
+        if (hidden) {
+          if (!patchedRanges.has(rangeKey))
+            patchedRanges.set(rangeKey, data.slice(start, end));
+          const anchor = data[start];
+          for (let i = start; i < end; i++) data[i] = anchor;
+          changed = true;
+        } else {
+          const saved = patchedRanges.get(rangeKey);
+          if (saved) {
+            data.set(saved, start);
+            patchedRanges.delete(rangeKey);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        if (entry.updatable) {
+          proxy.updateIndices(data);
+        } else {
+          proxy.setIndices(data, null, true);
+          entry.updatable = true;
+        }
+        patched = true;
+      }
+    }
+    if (patched) lastMask = -Infinity;
+  };
+  const unregisterPatchSources = () => {
+    for (let i = 0; i < registeredPatchSources.length; i++) {
+      const mesh = registeredPatchSources[i];
+      const set = previewPatchers.get(mesh);
+      if (set) {
+        set.delete(patchPreviewPlacement);
+        if (!set.size) previewPatchers.delete(mesh);
+      }
+    }
+    registeredPatchSources.length = 0;
+    patchedRanges.clear();
+  };
   const ownedList: AbstractMesh[] = [];
   // Explicit RTT lists bypass the main camera's layer mask. Proxy layer 0 never
   // enters the main pass or its picking/lighting/shadow lists.
@@ -319,7 +432,7 @@ export function createShipGlowOccluders(
       if (
         !mesh.metadata?.helmBatch &&
         !batched.has(mesh) &&
-        !proxies.includes(mesh as Mesh) &&
+        !proxySet.has(mesh) &&
         (retainedSet.has(mesh) || layer.hasMesh(mesh))
       )
         renderList.push(mesh);
@@ -381,9 +494,10 @@ export function createShipGlowOccluders(
     )
       return false;
     const mat = mesh.material;
+    if (!mat) return false;
+    const className = mat.getClassName();
     if (
-      !mat ||
-      !["PBRMaterial", "StandardMaterial"].includes(mat.getClassName()) ||
+      (className !== "PBRMaterial" && className !== "StandardMaterial") ||
       mat.disableDepthWrite ||
       mat.fillMode !== 0 ||
       mat.stencil.enabled ||
@@ -425,6 +539,7 @@ export function createShipGlowOccluders(
     geometryCallbacks.clear();
   }
   function clear() {
+    unregisterPatchSources();
     for (const palette of palettes) palette.dispose();
     palettes.length = 0;
     for (const proxy of proxies) {
@@ -434,6 +549,7 @@ export function createShipGlowOccluders(
       proxy.dispose(false, false);
     }
     fullHullMasks.clear();
+    proxySet.clear();
     proxies = [];
     batched.clear();
     rigidGroups.length = 0;
@@ -468,18 +584,27 @@ export function createShipGlowOccluders(
         reparented = true;
         state.parent = node.parent;
       }
-      let index = 0;
-      for (const property of transformProperties)
-        for (const axis of axes)
-          changed =
-            changedValue(state.values, index++, node[property][axis]) ||
-            changed;
-      for (const axis of axes)
-        changed = changedValue(state.values, index++, q?.[axis]) || changed;
-      changed = changedValue(state.values, index, q?.w) || changed;
+      const v = state.values;
+      const pos = node.position,
+        scl = node.scaling,
+        rot = node.rotation;
+      changed = changedValue(v, 0, pos.x) || changed;
+      changed = changedValue(v, 1, pos.y) || changed;
+      changed = changedValue(v, 2, pos.z) || changed;
+      changed = changedValue(v, 3, scl.x) || changed;
+      changed = changedValue(v, 4, scl.y) || changed;
+      changed = changedValue(v, 5, scl.z) || changed;
+      changed = changedValue(v, 6, rot.x) || changed;
+      changed = changedValue(v, 7, rot.y) || changed;
+      changed = changedValue(v, 8, rot.z) || changed;
+      changed = changedValue(v, 9, q?.x) || changed;
+      changed = changedValue(v, 10, q?.y) || changed;
+      changed = changedValue(v, 11, q?.z) || changed;
+      changed = changedValue(v, 12, q?.w) || changed;
     }
     if (reparented) rememberTransforms();
-    for (const group of rigidGroups) if (!sameJointPose(group)) return true;
+    for (let i = 0; i < rigidGroups.length; i++)
+      if (!sameJointPose(rigidGroups[i])) return true;
     return changed;
   }
   function sharedJoint(m: Mesh) {
@@ -550,7 +675,7 @@ export function createShipGlowOccluders(
           previous = geometry.onGeometryUpdated;
         const callback: typeof previous = (geometry, kind) => {
           previous?.(geometry, kind);
-          dirty = true;
+          if (!previewPatchedGeometries.has(geometry)) dirty = true;
         };
         geometry.onGeometryUpdated = callback;
         geometryCallbacks.set(geometry, { previous, callback });
@@ -662,7 +787,19 @@ export function createShipGlowOccluders(
       proxy.renderingGroupId = source.renderingGroupId;
       if (detail?.sources.has(source)) fullHullMasks.add(proxy);
       proxies.push(proxy);
+      proxySet.add(proxy);
       layer.addIncludedOnlyMesh(proxy);
+    }
+    for (const source of batched) {
+      if (source instanceof Mesh && !source.isDisposed()) {
+        let set = previewPatchers.get(source);
+        if (!set) {
+          set = new Set();
+          previewPatchers.set(source, set);
+        }
+        set.add(patchPreviewPlacement);
+        registeredPatchSources.push(source);
+      }
     }
     rememberTransforms();
     moved();

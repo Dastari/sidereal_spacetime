@@ -15,6 +15,7 @@ import { furnishingSources } from "./furnishing-source";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import type { PrefabShipBinding } from "./prefab-ship-interaction";
 import { setMeshRole } from "./mesh-roles";
+import { withGlowPreviewIndexPatch } from "./ship-glow-occluders";
 
 /** Extract just the selected authored ranges. Restore the immutable batch on cancel/disposal. */
 export function createFurnishingPreview(
@@ -28,10 +29,12 @@ export function createFurnishingPreview(
   const origin = prefabOrigin(binding.doc);
   let selected: string | undefined;
   const sources = furnishingSources(binding.doc, binding.catalog);
+  const sourceById = new Map(sources.map((o) => [o.object, o]));
   let pivot: TransformNode | undefined;
   let ghosts: Mesh[] = [];
   let restore: (() => void)[] = [];
   let baseline = FURNISHING_DEFAULT;
+  const scratchVec = new Vector3();
   const clear = () => {
     if (!pivot) return;
     outline();
@@ -70,7 +73,7 @@ export function createFurnishingPreview(
   const begin = (id: string) => {
     if (selected === id) return true;
     clear();
-    const source = sources.find((o) => o.object === id);
+    const source = sourceById.get(id);
     if (!source) return false;
     baseline = binding.furnishings?.[id] ?? FURNISHING_DEFAULT;
     const center = new Vector3(
@@ -80,31 +83,61 @@ export function createFurnishingPreview(
     );
     pivot = new TransformNode("furnishing-placement-preview", scene);
     pivot.parent = shipRoot;
-    for (const mesh of [...scene.meshes]) {
-      if (!(mesh instanceof Mesh) || !mesh.isDescendantOf(shipRoot)) continue;
+    const invShipRoot = Matrix.Invert(shipRoot.computeWorldMatrix(true));
+    const layer = scene.effectLayers?.find(
+      (layer) => layer.name === "prefab-ship-glow",
+    ) as GlowLayer | undefined;
+    const candidateMeshes = shipRoot.getChildMeshes(false);
+    for (let mi = 0; mi < candidateMeshes.length; mi++) {
+      const mesh = candidateMeshes[mi];
+      if (!(mesh instanceof Mesh)) continue;
       const ranges = (mesh.metadata?.authoredStudy?.placementRanges ?? []) as {
         object: string;
         indexStart: number;
         indexCount: number;
       }[];
-      const owned = ranges.filter((r) => r.object === id);
-      if (!owned.length) continue;
-      const original = mesh.getIndices();
-      if (!original) continue;
-      const hidden = original.slice();
-      const toRoot = mesh
-        .computeWorldMatrix(true)
-        .multiply(Matrix.Invert(shipRoot.computeWorldMatrix(true)));
-      const vertices = new Map<number, number>(),
-        nextIndices: number[] = [];
-      for (const r of owned) {
-        for (let i = r.indexStart; i < r.indexStart + r.indexCount; i++) {
-          const v = original[i];
-          if (!vertices.has(v)) vertices.set(v, vertices.size);
-          nextIndices.push(vertices.get(v)!);
-          hidden[i] = original[r.indexStart];
+      if (!ranges.length) continue;
+      let owned:
+        | { object: string; indexStart: number; indexCount: number }[]
+        | undefined;
+      for (let ri = 0; ri < ranges.length; ri++) {
+        if (ranges[ri].object === id) {
+          owned ??= [];
+          owned.push(ranges[ri]);
         }
       }
+      if (!owned) continue;
+      const original = mesh.getIndices();
+      if (!original) continue;
+      const hidden =
+        original instanceof Uint16Array
+          ? new Uint16Array(original)
+          : new Uint32Array(original);
+      const toRoot = mesh.computeWorldMatrix(true).multiply(invShipRoot);
+      const vertices = new Map<number, number>();
+      let totalIndices = 0;
+      for (let oi = 0; oi < owned.length; oi++)
+        totalIndices += owned[oi].indexCount;
+      const nextIndices = new Uint32Array(totalIndices);
+      let cursor = 0;
+      for (let oi = 0; oi < owned.length; oi++) {
+        const r = owned[oi];
+        const anchor = original[r.indexStart];
+        const end = r.indexStart + r.indexCount;
+        for (let i = r.indexStart; i < end; i++) {
+          const v = original[i];
+          let mapped = vertices.get(v);
+          if (mapped === undefined) {
+            mapped = vertices.size;
+            vertices.set(v, mapped);
+          }
+          nextIndices[cursor++] = mapped;
+          hidden[i] = anchor;
+        }
+      }
+      const vertexOrder = new Uint32Array(vertices.size);
+      let vi = 0;
+      for (const index of vertices.keys()) vertexOrder[vi++] = index;
       const data = new VertexData();
       data.indices = nextIndices;
       for (const [kind, size, field] of [
@@ -115,27 +148,48 @@ export function createFurnishingPreview(
         [VertexBuffer.ColorKind, 4, "colors"],
         [VertexBuffer.TangentKind, 4, "tangents"],
       ] as const) {
-        const values = mesh.getVerticesData(kind);
+        // Read-only slice extraction: avoid copying the full merged ship vertex buffer.
+        const values = mesh.getVerticesData(kind, false, false);
         if (!values) continue;
-        const next: number[] = [];
-        for (const index of vertices.keys()) {
-          if (
-            field === "positions" ||
-            field === "normals" ||
-            field === "tangents"
-          ) {
-            const vector = new Vector3(
-              values[index * size],
-              values[index * size + 1],
-              values[index * size + 2],
+        const next = new Float32Array(vertexOrder.length * size);
+        if (field === "positions") {
+          for (let i = 0; i < vertexOrder.length; i++) {
+            const base = vertexOrder[i] * 3;
+            Vector3.TransformCoordinatesFromFloatsToRef(
+              values[base],
+              values[base + 1],
+              values[base + 2],
+              toRoot,
+              scratchVec,
             );
-            const v =
-              field === "positions"
-                ? Vector3.TransformCoordinates(vector, toRoot).subtract(center)
-                : Vector3.TransformNormal(vector, toRoot).normalize();
-            next.push(v.x, v.y, v.z);
-            if (size === 4) next.push(values[index * size + 3]);
-          } else next.push(...values.slice(index * size, (index + 1) * size));
+            const out = i * 3;
+            next[out] = scratchVec.x - center.x;
+            next[out + 1] = scratchVec.y - center.y;
+            next[out + 2] = scratchVec.z - center.z;
+          }
+        } else if (field === "normals" || field === "tangents") {
+          for (let i = 0; i < vertexOrder.length; i++) {
+            const base = vertexOrder[i] * size;
+            Vector3.TransformNormalFromFloatsToRef(
+              values[base],
+              values[base + 1],
+              values[base + 2],
+              toRoot,
+              scratchVec,
+            );
+            scratchVec.normalize();
+            const out = i * size;
+            next[out] = scratchVec.x;
+            next[out + 1] = scratchVec.y;
+            next[out + 2] = scratchVec.z;
+            if (size === 4) next[out + 3] = values[base + 3];
+          }
+        } else {
+          for (let i = 0; i < vertexOrder.length; i++) {
+            const base = vertexOrder[i] * size;
+            const out = i * size;
+            for (let k = 0; k < size; k++) next[out + k] = values[base + k];
+          }
         }
         data[field] = next;
       }
@@ -180,26 +234,32 @@ export function createFurnishingPreview(
       }
       ghost._resyncLightSources();
       // The ship layer has an explicit emitter list; retain the selected emitter's grading.
-      const layer = scene.effectLayers?.find(
-        (layer) => layer.name === "prefab-ship-glow",
-      ) as GlowLayer | undefined;
       if (layer?.hasMesh(mesh)) {
         layer.addIncludedOnlyMesh(ghost);
         restore.push(() => layer.removeIncludedOnlyMesh(ghost));
       }
-      mesh.setIndices(hidden);
+      withGlowPreviewIndexPatch(mesh, id, true, () => {
+        mesh.setIndices(hidden, null, true);
+      });
       restore.push(() => {
-        if (!mesh.isDisposed()) mesh.setIndices(original);
+        if (!mesh.isDisposed()) {
+          withGlowPreviewIndexPatch(mesh, id, false, () => {
+            mesh.updateIndices(original);
+          });
+        }
       });
     }
     if (!ghosts.length) {
       clear();
       return false;
     }
-    for (const node of [...scene.transformNodes]) {
+    const suffix = `:${id}`;
+    const childNodes = shipRoot.getChildTransformNodes(false);
+    for (let ni = 0; ni < childNodes.length; ni++) {
+      const node = childNodes[ni];
       if (
         !node.name.startsWith("asset-lighting:") ||
-        !node.name.endsWith(`:${id}`)
+        !node.name.endsWith(suffix)
       )
         continue;
       const parent = node.parent,
@@ -207,9 +267,7 @@ export function createFurnishingPreview(
         scaling = node.scaling.clone(),
         rotation = node.rotation.clone(),
         quaternion = node.rotationQuaternion?.clone();
-      const toRoot = node
-        .computeWorldMatrix(true)
-        .multiply(Matrix.Invert(shipRoot.computeWorldMatrix(true)));
+      const toRoot = node.computeWorldMatrix(true).multiply(invShipRoot);
       const localPosition = Vector3.Zero(),
         localScale = Vector3.One(),
         localRotation = Quaternion.Identity();
@@ -239,7 +297,7 @@ export function createFurnishingPreview(
     },
     show(id: string, pose: FurnishingOverride, valid = true) {
       if (!begin(id) || !pivot) return false;
-      const source = sources.find((o) => o.object === id)!;
+      const source = sourceById.get(id)!;
       pivot.position.set(
         -((source.min[1] + source.max[1]) / 2 + pose.dy - origin[1]),
         (pose.lift ?? 0) - (baseline.lift ?? 0),

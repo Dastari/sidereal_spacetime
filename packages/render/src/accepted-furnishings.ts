@@ -42,6 +42,7 @@ export function createAcceptedFurnishings(
   invalidate: (meshes: readonly Mesh[]) => void,
 ) {
   const sources = furnishingSources(binding.doc, binding.catalog);
+  const sourceById = new Map(sources.map((s) => [s.object, s]));
   let revision = initial.revision;
   const baseline = binding.furnishings ?? {};
   const origin = prefabOrigin(binding.doc);
@@ -49,8 +50,8 @@ export function createAcceptedFurnishings(
     | {
         mesh: Mesh;
         ranges: Range[];
-        indices: number[];
-        values: Map<string, number[]>;
+        indices: Uint16Array | Uint32Array;
+        values: Map<string, Float32Array>;
         toRoot: Matrix;
       }[]
     | undefined;
@@ -60,54 +61,55 @@ export function createAcceptedFurnishings(
     toRoot: Matrix;
     enabled: boolean;
   }[] = [];
+  const scratchVec = new Vector3();
   const capture = () => {
     if (batches) return;
-    batches = scene.meshes.flatMap((mesh) => {
-      if (!(mesh instanceof Mesh) || !mesh.isDescendantOf(shipRoot)) return [];
-      const ranges = (
-        (mesh.metadata?.authoredStudy?.placementRanges ?? []) as Range[]
-      ).filter((r) => sources.some((s) => s.object === r.object));
+    const invShipRoot = Matrix.Invert(shipRoot.computeWorldMatrix(true));
+    batches = [];
+    const childMeshes = shipRoot.getChildMeshes(false);
+    for (let mi = 0; mi < childMeshes.length; mi++) {
+      const mesh = childMeshes[mi];
+      if (!(mesh instanceof Mesh)) continue;
+      const allRanges = (mesh.metadata?.authoredStudy?.placementRanges ??
+        []) as Range[];
+      if (!allRanges.length) continue;
+      const ranges = allRanges.filter((r) => sourceById.has(r.object));
       const indices = mesh.getIndices();
-      if (!ranges.length || !indices) return [];
-      return [
-        {
-          mesh,
-          ranges,
-          indices: Array.from(indices),
-          values: new Map(
-            kinds.flatMap((kind) => {
-              const data = mesh.getVerticesData(kind);
-              return data ? [[kind, Array.from(data)] as const] : [];
-            }),
-          ),
-          toRoot: mesh
-            .computeWorldMatrix(true)
-            .multiply(Matrix.Invert(shipRoot.computeWorldMatrix(true))),
-        },
-      ];
-    });
-    lamps = scene.transformNodes.flatMap((node) => {
-      if (
-        !node.name.startsWith("asset-lighting:") ||
-        !node.isDescendantOf(shipRoot)
-      )
-        return [];
+      if (!ranges.length || !indices) continue;
+      const values = new Map<string, Float32Array>();
+      for (let ki = 0; ki < kinds.length; ki++) {
+        const kind = kinds[ki];
+        const data = mesh.getVerticesData(kind, false, false);
+        if (data) values.set(kind, Float32Array.from(data));
+      }
+      batches.push({
+        mesh,
+        ranges,
+        indices:
+          indices instanceof Uint16Array
+            ? new Uint16Array(indices)
+            : new Uint32Array(indices),
+        values,
+        toRoot: mesh.computeWorldMatrix(true).multiply(invShipRoot),
+      });
+    }
+    lamps = [];
+    const childNodes = shipRoot.getChildTransformNodes(false);
+    for (let ni = 0; ni < childNodes.length; ni++) {
+      const node = childNodes[ni];
+      if (!node.name.startsWith("asset-lighting:")) continue;
       const id = node.name.slice(node.name.lastIndexOf(":") + 1);
-      if (!WAYFARER_MOVABLE_FURNISHINGS.has(id)) return [];
-      return [
-        {
-          node,
-          id,
-          toRoot: node
-            .computeWorldMatrix(true)
-            .multiply(Matrix.Invert(shipRoot.computeWorldMatrix(true))),
-          enabled: node.isEnabled(false),
-        },
-      ];
-    });
+      if (!WAYFARER_MOVABLE_FURNISHINGS.has(id)) continue;
+      lamps.push({
+        node,
+        id,
+        toRoot: node.computeWorldMatrix(true).multiply(invShipRoot),
+        enabled: node.isEnabled(false),
+      });
+    }
   };
   const transform = (id: string, pose: FurnishingOverride) => {
-    const source = sources.find((s) => s.object === id)!;
+    const source = sourceById.get(id)!;
     const loaded = baseline[id] ?? FURNISHING_DEFAULT;
     const x = (source.min[0] + source.max[0]) / 2 - origin[0];
     const y = (source.min[1] + source.max[1]) / 2 - origin[1];
@@ -143,41 +145,63 @@ export function createAcceptedFurnishings(
         for (const batch of batches!) {
           const owned = batch.ranges.filter((r) => changed.has(r.object));
           if (!owned.length || batch.mesh.isDisposed()) continue;
-          const indices = Array.from(batch.mesh.getIndices()!);
-          const values = new Map(
-            kinds.flatMap((kind) => {
-              const data = batch.mesh.getVerticesData(kind);
-              return data ? [[kind, Array.from(data)] as const] : [];
-            }),
-          );
+          const rawIndices = batch.mesh.getIndices()!;
+          const indices =
+            rawIndices instanceof Uint16Array
+              ? new Uint16Array(rawIndices)
+              : new Uint32Array(rawIndices);
+          const values = new Map<string, Float32Array>();
+          for (let ki = 0; ki < kinds.length; ki++) {
+            const kind = kinds[ki];
+            const data = batch.mesh.getVerticesData(kind, false, false);
+            if (data) values.set(kind, Float32Array.from(data));
+          }
+          const invToRoot = Matrix.Invert(batch.toRoot);
           for (const range of owned) {
             const pose = furnishings[range.object] ?? FURNISHING_DEFAULT;
             const vertices = new Set<number>();
-            for (
-              let i = range.indexStart;
-              i < range.indexStart + range.indexCount;
-              i++
-            ) {
-              vertices.add(batch.indices[i]);
-              indices[i] = pose.deleted
-                ? batch.indices[range.indexStart]
-                : batch.indices[i];
+            const anchor = batch.indices[range.indexStart];
+            const end = range.indexStart + range.indexCount;
+            for (let i = range.indexStart; i < end; i++) {
+              const v = batch.indices[i];
+              vertices.add(v);
+              indices[i] = pose.deleted ? anchor : v;
             }
             const matrix = batch.toRoot
               .multiply(transform(range.object, pose))
-              .multiply(Matrix.Invert(batch.toRoot));
+              .multiply(invToRoot);
             for (const [kind, data] of values) {
               const original = batch.values.get(kind)!;
               const size = kind === VertexBuffer.TangentKind ? 4 : 3;
-              for (const v of vertices) {
-                const p = Vector3.FromArray(original, v * size);
-                const moved =
-                  kind === VertexBuffer.PositionKind
-                    ? Vector3.TransformCoordinates(p, matrix)
-                    : Vector3.TransformNormal(p, matrix).normalize();
-                data[v * size] = moved.x;
-                data[v * size + 1] = moved.y;
-                data[v * size + 2] = moved.z;
+              if (kind === VertexBuffer.PositionKind) {
+                for (const v of vertices) {
+                  const base = v * 3;
+                  Vector3.TransformCoordinatesFromFloatsToRef(
+                    original[base],
+                    original[base + 1],
+                    original[base + 2],
+                    matrix,
+                    scratchVec,
+                  );
+                  data[base] = scratchVec.x;
+                  data[base + 1] = scratchVec.y;
+                  data[base + 2] = scratchVec.z;
+                }
+              } else {
+                for (const v of vertices) {
+                  const base = v * size;
+                  Vector3.TransformNormalFromFloatsToRef(
+                    original[base],
+                    original[base + 1],
+                    original[base + 2],
+                    matrix,
+                    scratchVec,
+                  );
+                  scratchVec.normalize();
+                  data[base] = scratchVec.x;
+                  data[base + 1] = scratchVec.y;
+                  data[base + 2] = scratchVec.z;
+                }
               }
             }
           }
@@ -188,7 +212,7 @@ export function createAcceptedFurnishings(
               true,
               kind === VertexBuffer.TangentKind ? 4 : 3,
             );
-          batch.mesh.setIndices(indices);
+          batch.mesh.setIndices(indices, null, true);
           batch.mesh.refreshBoundingInfo();
           touched.push(batch.mesh);
         }
