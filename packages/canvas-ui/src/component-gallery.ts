@@ -1,7 +1,4 @@
-import { drawManualProcessor } from "./manual-processor";
-import { stepFactory, type Plant } from "@sidereal/sim/factory";
-import { FACTORY_PROFILES, refineryRuns } from "@sidereal/content/factory";
-import { FACILITIES } from "@sidereal/content/industry-core";
+import { smelterGallery } from "./smelter-gallery";
 import { drawItemFrame } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
@@ -229,38 +226,7 @@ export function createComponentGallery(
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
-  const furnace: Plant = {
-    facility: "smelter",
-    size: "sm",
-    target: "iron-ingot",
-    input: {},
-    output: {},
-  };
-  const [ore, yieldCount, seconds] = refineryRuns[furnace.target];
-  const iron = new Map([
-    [
-      furnace.target,
-      {
-        id: furnace.target,
-        name: "Iron ingot",
-        costCredits: 2,
-        model: "iron-ingot",
-        tier: 1,
-        massKg: 1,
-        recipe: {
-          id: "make:iron-ingot",
-          facility: furnace.facility,
-          seconds,
-          energyKj: FACILITIES.smelter[0] * seconds,
-          inputs: { "iron-ore": ore },
-          output: yieldCount,
-        },
-      },
-    ],
-  ]);
-  let lastStep = 0,
-    collected = 0;
-
+  const smelter = smelterGallery(ui);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -468,80 +434,7 @@ export function createComponentGallery(
         return true;
       }
       if (galleryPages[page] === "Smelter") {
-        const now = performance.now();
-        const active = () => !!furnace.job || !!furnace.input["iron-ore"];
-        while (active() && now - lastStep >= 1000) {
-          const result = stepFactory(iron, { furnace }, [], {
-            furnace: {
-              powerKj: FACILITIES.smelter[0],
-              coolingKj: FACTORY_PROFILES.smelter.heatKw,
-              fuelKj: FACTORY_PROFILES.smelter.fuelKw,
-            },
-          });
-          lastStep += 1000;
-          if (result.furnace !== "working" && result.furnace !== "completed")
-            break;
-        }
-        const ingots = furnace.output[furnace.target] ?? 0;
-        const blocked =
-          ingots + yieldCount > FACTORY_PROFILES.smelter.bufferUnits;
-        const waiting = furnace.input["iron-ore"] ?? 0;
-        const width = Math.min(400, content.w);
-        drawManualProcessor(
-          ui,
-          {
-            x: content.x + (content.w - width) / 2,
-            y: content.y,
-            w: width,
-            h: Math.min(content.h, 200),
-          },
-          {
-            title: "Small smelter",
-            input: {
-              name: "Iron ore",
-              quantity: waiting,
-              enabled: !waiting,
-              action() {
-                if (!active()) lastStep = performance.now();
-                furnace.input["iron-ore"] = ore;
-                change();
-              },
-            },
-            output: {
-              name: "Iron ingot",
-              quantity: ingots,
-              enabled: ingots > 0,
-              action() {
-                collected += ingots;
-                furnace.output = {};
-                if (blocked) lastStep = performance.now();
-                change();
-              },
-            },
-            status: blocked
-              ? "Collect ingots"
-              : active()
-                ? "Casting iron"
-                : ingots
-                  ? "Ready to collect"
-                  : "Load iron ore",
-            progress: furnace.job
-              ? 1 - furnace.job.remainingMs / (seconds * 1000)
-              : ingots
-                ? 1
-                : 0,
-            recipe:
-              ore +
-              " ore  →  " +
-              yieldCount +
-              " ingots    ·    " +
-              seconds +
-              " s    ·    " +
-              collected +
-              " collected",
-          },
-        );
-        if (active() && !blocked) change();
+        smelter(content);
         return true;
       }
       if (galleryPages[page] === "Stock") {
