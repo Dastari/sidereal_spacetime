@@ -152,15 +152,19 @@ export const effects = {
     pitch(169, 65, 0.23, 0.12, 0.001),
     air(940, 7400, 0.124, 0.1, 0.052),
   ],
-  // One rotary discharge. Leave a dip before the next 35 ms pressure
-  // front, with the action and the low barrel resonance bridging that gap.
+  // A short pressure front over a longer motor and barrel resonance.
   pdc: [
-    air(1250, 9800, 0.024, 0.27, 0, 0.00025),
-    pitch(370, 84, 0.072, 0.19, 0, 0.0006),
-    air(180, 3400, 0.067, 0.18, 0.001, 0.0007),
-    air(44, 280, 0.113, 0.086, 0.003),
-    air(1900, 6200, 0.023, 0.094, 0.016, 0.0004),
+    air(1250, 8600, 0.042, 0.19, 0, 0.0006),
+    pitch(345, 80, 0.147, 0.16, 0, 0.001),
+    air(180, 3400, 0.158, 0.15, 0.001, 0.001),
+    air(44, 280, 0.23, 0.11, 0.003),
     tap(1710, 0.039, 0.025, 0.017),
+  ],
+  flak: [
+    air(640, 7400, 0.074, 0.24, 0, 0.0006),
+    pitch(182, 54, 0.26, 0.21, 0, 0.001),
+    air(80, 900, 0.36, 0.14, 0.008),
+    ...latch(0.105, 0.5),
   ],
   flyby: [
     air(550, 4200, 0.28, 0.087, 0, 0.012),

@@ -1,3 +1,4 @@
+import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -40,11 +41,13 @@ import {
   mountSlotKey,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
+import { shipToWorld } from "@sidereal/sim/eva";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
+  interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
   fireControlArc,
@@ -277,7 +280,9 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
   const scenery = visibleBodyMotion(observer).flatMap((b) => {
     if (b.systemId !== source.systemId) return [];
     const body = ctx.db.systemBody.id.find(b.bodyId);
-    return body ? [{ ...b, id: b.bodyId, radius: body.radius }] : [];
+    return body && !isBackdrop(body.kind)
+      ? [{ ...b, id: b.bodyId, radius: body.radius }]
+      : [];
   });
   return { source, contacts, scenery };
 }
@@ -357,8 +362,38 @@ function resolve(
           variant,
         )
       : undefined;
-  const hit = trace?.hit;
-  if (target && hit?.shipId !== target) return "Blocked";
+  const flak = component.kind === "flak-cannon";
+  const pd = component.kind === "point-defense";
+  const intercept =
+    (flak || pd) && field && trace
+      ? interceptOrdnance(
+          shipToWorld(field.source, mountOrigin(rig.doc, arc)),
+          field.source.heading + heading,
+          trace.distanceM,
+          flak ? weapon.areaRadiusM : 0,
+          [
+            ...ctx.db.shipMissileFlight.by_system.filter(field.source.systemId),
+          ].filter((m) => m.shipId !== shipId),
+          (m) => {
+            const bearing = scanBearing(field.source, rig.doc, arc, m);
+            if (bearing === undefined) return false;
+            const [x, y] = shipToWorld(field.source, mountOrigin(rig.doc, arc));
+            return (
+              Math.hypot(m.x - x, m.y - y) <
+              traceMount(
+                field.source,
+                rig.doc,
+                arc,
+                bearing,
+                field.contacts,
+                field.scenery,
+              ).distanceM
+            );
+          },
+        )
+      : undefined;
+  const hit = intercept ? undefined : trace?.hit;
+  if (target && !intercept && hit?.shipId !== target) return "Blocked";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   let damage = 0,
     offsetM = 0;
@@ -377,6 +412,25 @@ function resolve(
       payload ?? "he",
     );
     if (error) return error;
+  } else if (intercept) {
+    // Destroy the motor without detonating its warhead or applying splash.
+    for (const m of intercept.hits) {
+      const { id, shipId, mountId, sequence, systemId, x, y } = m;
+      ctx.db.shipMissileFlight.id.delete(id);
+      ctx.db.shipOrdnanceImpact.insert({
+        id,
+        shipId,
+        mountId,
+        sequence,
+        systemId,
+        x,
+        y,
+        payload: "intercept",
+        radiusM: 1.5,
+        hit: true,
+        impactMicros: now,
+      });
+    }
   } else if (hit) {
     const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
     const direction = field!.source.heading + heading - victim.heading;
@@ -386,7 +440,7 @@ function resolve(
       hit.shipId,
       hit.local,
       shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
-      weapon.damageType,
+      pd ? "pdc" : flak ? "flak" : weapon.damageType,
       "helm:" + key + ":" + sequence,
       [Math.sin(direction), -Math.cos(direction)],
     );
@@ -432,9 +486,9 @@ function resolve(
     localHeading: heading,
     distanceM:
       !launched && trace
-        ? Math.max(0, trace.distanceM - offsetM)
+        ? (intercept?.distanceM ?? Math.max(0, trace.distanceM - offsetM))
         : mountTraceRange(arc, variant),
-    hit: !launched && (!!hit || !!trace?.blocked),
+    hit: !launched && (!!intercept || !!hit || !!trace?.blocked),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
@@ -658,6 +712,52 @@ function track(ctx: Context, state: State, now: bigint) {
   const arc = turret(rig),
     scan = sensors(rig);
   if (!arc || !scan.length) return "Systems offline";
+  // Protect the occupied ship even before the first warhead lands. Keep
+  // regular return fire independent of the dedicated flak mount.
+  const flak = rig.arcs.find(
+    (a) => a.component.startsWith("flak-cannon.") && rig.ready(a.mount),
+  );
+  if (flak && db.shipMissileFlight.count() > 0n) {
+    const field = contactsFor(ctx, rig, pilotId);
+    if (field) {
+      const { source } = field;
+      const incoming = [
+        ...db.shipMissileFlight.by_system.filter(source.systemId),
+      ]
+        .filter(
+          (m) =>
+            m.shipId !== shipId &&
+            (m.targetShipId === shipId ||
+              (m.shipId === state.attacker &&
+                now < state.untilMicros &&
+                (m.x - source.x) * m.vx + (m.y - source.y) * m.vy < 0)),
+        )
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x - source.x, a.y - source.y) -
+            Math.hypot(b.x - source.x, b.y - source.y),
+        );
+      for (const m of incoming) {
+        if (!scan.some((s) => scanBearing(source, rig.doc, s, m) !== undefined))
+          continue;
+        const bearing = scanBearing(source, rig.doc, flak, m);
+        if (bearing === undefined) continue;
+        const obstacle = traceMount(
+          source,
+          rig.doc,
+          flak,
+          bearing,
+          field.contacts,
+          field.scenery,
+        );
+        const [x, y] = shipToWorld(source, mountOrigin(rig.doc, flak));
+        if (Math.hypot(m.x - x, m.y - y) >= obstacle.distanceM) continue;
+        const result = resolve(ctx, rig, state, flak, () => field, bearing, "");
+        if (!result) return "Intercepting";
+        break;
+      }
+    }
+  }
   if (!state.attacker || now >= state.untilMicros) return "Scanning";
   const field = contactsFor(ctx, rig, pilotId);
   const contact = field?.contacts.find((c) => c.shipId === state.attacker);
@@ -777,7 +877,8 @@ export function stepPlatformDefense(
     if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
     const body = db.systemBody.id.find(row.bodyId);
     if (!body) return;
-    scenery.push({ ...row, id: row.bodyId, radius: body.radius });
+    if (!isBackdrop(body.kind))
+      scenery.push({ ...row, id: row.bodyId, radius: body.radius });
   }
   targets.sort(
     (a, b) =>

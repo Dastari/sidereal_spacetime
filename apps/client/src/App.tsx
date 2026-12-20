@@ -1428,7 +1428,12 @@ export default function App({
     )?.map((m) => {
       const telemetry = weaponRows.find((r) => r.mountId === m.mount);
       return telemetry?.cooldownMs
-        ? { ...m, cadenceMs: telemetry.cooldownMs + 20 }
+        ? {
+            ...m,
+            cadenceMs:
+              telemetry.cooldownMs +
+              (m.component.startsWith("point-defense.") ? 5 : 20),
+          }
         : m;
     }) ?? [];
   const bindingsKey =

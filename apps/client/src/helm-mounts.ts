@@ -1,6 +1,10 @@
 import { prefabMountArcs } from "@sidereal/content/ship-prefab";
 import { mountArc, mountTileAccepts } from "@sidereal/content/ship-mount-tiles";
-import { fireControlArc, mountOrigin } from "@sidereal/sim/ship-defense";
+import {
+  fireControlArc,
+  mountOrigin,
+  weaponCycle,
+} from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import type { prefabShipOf } from "./prefab-objects";
@@ -66,7 +70,7 @@ export function helmLayout(binding: Binding) {
           ),
           damageType: item.weapon.damageType,
           rpm: item.weapon.shotsPerMinute,
-          rounds: item.weapon.roundsPerShot,
+          rounds: weaponCycle(item).roundsPerShot,
           component: item.id,
           category: spec.category,
           rangeM: spec.rangeM ?? 0,
@@ -75,7 +79,8 @@ export function helmLayout(binding: Binding) {
           height,
           group,
           cadenceMs:
-            Math.max(400, 60000 / Math.max(1, item.weapon.shotsPerMinute)) + 50,
+            weaponCycle(item).cooldownMs +
+            (item.kind === "point-defense" ? 5 : 50),
         },
       ];
     });
@@ -172,7 +177,7 @@ export function helmTrigger() {
                 String(err),
               )
             ) {
-              due.set(token, now + 400);
+              due.set(token, now + Math.min(400, m.cadenceMs));
               return;
             }
             mouse = key = false;

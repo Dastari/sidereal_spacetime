@@ -76,8 +76,6 @@ type Origin = {
   id: string;
 };
 
-const BURST_SPACING_MS = 35;
-const BURST_STREAKS = 11;
 const MAX_BURSTS = 48;
 const FLASH_MS = 135;
 const AMBER = 0xff8019;
@@ -144,7 +142,8 @@ function pattern(id: string) {
   if (/missile|torpedo/.test(id)) return "launch";
   if (/laser|beam/.test(id)) return "beam";
   if (/railgun|plasma/.test(id)) return "bolt";
-  return "burst";
+  if (id.startsWith("flak-cannon.")) return "flak";
+  return id.startsWith("point-defense.") ? "pdc" : "twin";
 }
 type Pulse = {
   y: number;
@@ -162,15 +161,9 @@ type Burst = {
   start: number;
   hit: boolean;
   travel: number;
-  release: number;
-  reach: number;
   sockets: Vector3[];
   launched: number;
   pulses: Pulse[];
-  sampleMs: number;
-  sampleX: number;
-  sampleZ: number;
-  sampleBearing: number;
   endX: number;
   endZ: number;
 };
@@ -329,7 +322,7 @@ function drawBurst(
   const colour =
     b.type === "beam" ? CYAN : b.type === "bolt" ? 0x82baff : AMBER;
   const heavy = b.type === "heavy";
-  const held = b.type === "beam" ? b.travel : heavy ? 115 : b.release + 65;
+  const held = b.type === "beam" ? b.travel : heavy ? 115 : 65;
   if (batch && !reduced && elapsed < held) {
     let controls = local;
     if (event.shipId !== own) {
@@ -342,30 +335,26 @@ function drawBurst(
         controls.headings.set(origin.id, bearing - yaw - origin.rest);
     }
   }
-  const burst = b.type === "burst";
-  const count = burst
-    ? 1 + Math.floor(Math.min(elapsed, b.release) / BURST_SPACING_MS)
-    : b.sockets.length;
+  const count = b.sockets.length;
   const sin = Math.sin(bearing),
     cos = Math.cos(bearing);
   for (let k = 0; k < count; k++) {
-    const age = burst ? elapsed - k * BURST_SPACING_MS : elapsed;
+    const age = elapsed;
     const barrel = b.sockets[k % b.sockets.length];
     const tip = Math.min(range, -barrel.z);
     const mx = x - sin * tip + cos * barrel.x;
     const mz = z - cos * tip - sin * barrel.x;
     if (batch && reduced && elapsed < 160) {
-      if (!burst || k === count - 1)
-        batch.flash(
-          mx - frame.x,
-          barrel.y,
-          mz + frame.y,
-          0.42 * scale,
-          colour,
-          0.7,
-        );
+      batch.flash(
+        mx - frame.x,
+        barrel.y,
+        mz + frame.y,
+        0.42 * scale,
+        colour,
+        0.7,
+      );
     }
-    const flashTime = burst ? 58 : held;
+    const flashTime = held;
     if (batch && !reduced && age < flashTime) {
       const energy = 1 - age / flashTime;
       // Keep separated optics legible at tactical zoom.
@@ -397,37 +386,20 @@ function drawBurst(
       p.y = barrel.y;
       p.x = mx;
       p.z = mz;
-      let endX = b.endX,
-        endZ = b.endZ;
-      // The first round carries a confirmed contact. Cosmetic rounds take
-      // the live bearing once at release, then coast without cursor steering.
-      if (burst && tracking && !(hit && k === 0)) {
-        // Several releases can fall between frames. Interpolate world pivots
-        // and take the short arc through +/-pi, even across a camera rebase.
-        let px = x,
-          pz = z,
-          angle = bearing;
-        if (b.sampleMs >= 0 && elapsed > b.sampleMs && age > 0) {
-          const back = Math.min(1, age / (elapsed - b.sampleMs));
-          const delta = b.sampleBearing - bearing;
-          angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * back;
-          px += (b.sampleX - x) * back;
-          pz += (b.sampleZ - z) * back;
-        }
-        const dx = -Math.sin(angle),
-          dz = -Math.cos(angle);
-        const offset = Math.min(b.reach, -barrel.z);
-        p.x = px + dx * offset - dz * barrel.x;
-        p.z = pz + dz * offset + dx * barrel.x;
-        endX = px + dx * b.reach;
-        endZ = pz + dz * b.reach;
-      }
+      const { endX, endZ } = b;
       p.length = Math.hypot(endX - p.x, endZ - p.z);
       p.dx = p.length ? (endX - p.x) / p.length : 0;
       p.dz = p.length ? (endZ - p.z) / p.length : 0;
       b.launched = k + 1;
-      if (burst || heavy)
-        frame.round?.(p, b.travel, age, event.shipId === own, heavy);
+      if (b.type === "pdc" || b.type === "twin" || b.type === "flak" || heavy)
+        frame.round?.(
+          p,
+          b.travel,
+          age,
+          event.shipId === own,
+          heavy,
+          b.type === "flak",
+        );
     }
     if (batch && !reduced && age < b.travel)
       flight(
@@ -438,12 +410,6 @@ function drawBurst(
         age / b.travel,
         heavy && b.sockets.length > 1 ? Math.min(2, scale) : scale,
       );
-  }
-  if (burst && b.launched < BURST_STREAKS) {
-    b.sampleMs = tracking ? elapsed : -1;
-    b.sampleX = x;
-    b.sampleZ = z;
-    b.sampleBearing = bearing;
   }
   if (!batch) return;
   if (reduced) {
@@ -461,18 +427,13 @@ function drawBurst(
   if (hit) {
     const since = elapsed - (b.type === "beam" ? 0 : b.travel);
     if (since >= 0) {
-      const t =
-        b.type === "beam"
-          ? elapsed / b.travel
-          : since < b.release
-            ? (since % (BURST_SPACING_MS * 3)) / FLASH_MS
-            : (since - b.release) / FLASH_MS;
+      const t = b.type === "beam" ? elapsed / b.travel : since / FLASH_MS;
       impact(
         batch,
         b.endX - frame.x,
         y,
         b.endZ + frame.y,
-        (heavy ? 1.85 : 1.05) * scale,
+        b.type === "flak" ? 6.5 : (heavy ? 1.85 : 1.05) * scale,
         colour,
         t,
       );
@@ -480,8 +441,7 @@ function drawBurst(
   }
 }
 
-// One authoritative event can present a whole burst. Cosmetic streaks never
-// submit commands, consume ammo, choose a hit or extend the accepted range.
+// Only accepted discharges release tracers, one per firing socket.
 export function createMountEffects(scene: Scene) {
   const seen = new Map<string, bigint>();
   const local = rig();
@@ -515,6 +475,7 @@ export function createMountEffects(scene: Scene) {
     return entry.origins;
   }
   return {
+    missilePosition: ordnance.position,
     active: local.active,
     headings: local.headings,
     update(
@@ -575,7 +536,13 @@ export function createMountEffects(scene: Scene) {
           s = Math.sin(yaw);
         const component = event.componentId ?? origin.component;
         const type = pattern(component);
-        if (cabin && (!frame.round || (type !== "burst" && type !== "heavy")))
+        if (
+          cabin &&
+          (!frame.round ||
+            type === "launch" ||
+            type === "beam" ||
+            type === "bolt")
+        )
           continue;
         const b = idle.pop() ?? ({ pulses: [] as Pulse[] } as Burst);
         b.event = event;
@@ -588,10 +555,6 @@ export function createMountEffects(scene: Scene) {
           event.hit === true &&
           event.distanceM !== undefined;
         b.launched = 0;
-        b.sampleMs = -1;
-        b.reach = range;
-        b.release =
-          type === "burst" ? (BURST_STREAKS - 1) * BURST_SPACING_MS : 0;
         b.travel =
           type === "beam"
             ? 220
@@ -611,6 +574,10 @@ export function createMountEffects(scene: Scene) {
             (event.barrelMask ?? 0) & 7 ||
             1 << Number((event.sequence > 0n ? event.sequence - 1n : 0n) % 3n);
           b.sockets = sockets.filter((_, i) => mask & (1 << i));
+        } else if (type === "flak") {
+          b.sockets = [
+            sockets[Number((event.sequence - 1n) % BigInt(sockets.length))],
+          ];
         } else b.sockets = sockets;
         b.endX =
           frame.x +
@@ -628,7 +595,7 @@ export function createMountEffects(scene: Scene) {
       }
       initialized = true;
       // Retain recent sequences across brief visibility gaps. Removing a
-      // trace from the view must not let its whole burst play a second time.
+      // trace from the view must not let the shot play a second time.
       if (seen.size > Math.max(512, events.length)) {
         const visible = new Set(events.map((event) => event.key));
         for (const key of seen.keys()) {
@@ -642,10 +609,10 @@ export function createMountEffects(scene: Scene) {
         const elapsed = Math.max(0, now - b.start);
         const cabin = event.shipId === own ? frame.cabin : undefined;
         const target = cabin ?? resolve(event.shipId);
-        const arrival = b.release + b.travel;
+        const arrival = b.travel;
         const lifetime =
           reduced || cabin
-            ? Math.max(160, b.release + BURST_SPACING_MS)
+            ? 160
             : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
         if (
           !target ||

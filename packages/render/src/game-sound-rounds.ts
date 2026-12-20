@@ -16,6 +16,7 @@ export type RoundEmitter = (
   ageMs: number,
   local: boolean,
   heavy: boolean,
+  flak?: boolean,
 ) => void;
 export type MountAudio = (
   originX: number,
@@ -81,7 +82,7 @@ export function createRoundAudio(
   }
 
   function play(
-    cue: "pdc" | "cannon" | "flyby",
+    cue: "flak" | "pdc" | "cannon" | "flyby",
     path: Path,
     local: boolean,
     fired: number,
@@ -128,12 +129,12 @@ export function createRoundAudio(
     }
   }
 
-  const emit: RoundEmitter = (path, travelMs, ageMs, local, heavy) => {
+  const emit: RoundEmitter = (path, travelMs, ageMs, local, heavy, flak) => {
     // A short scheduling lead absorbs frame jitter. Discard expired attacks
     // after a stall instead of firing several at the same audio sample.
     if (ageMs > 90 || !Number.isFinite(path.length)) return;
     const fired = ctx.currentTime + Math.max(0, lead - ageMs / 1000);
-    play(heavy ? "cannon" : "pdc", path, local, fired);
+    play(heavy ? "cannon" : flak ? "flak" : "pdc", path, local, fired);
     if (!path.length) return;
     // Put the passing crack just before closest approach, then follow the
     // coasting round. Never play a flyby beyond the confirmed end of a path.
