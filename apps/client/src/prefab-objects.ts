@@ -65,7 +65,26 @@ export function prefabShipOf(
 }
 
 export type PrefabInspectAccess = "owner" | "passenger";
+type BayStatus = {
+  shipId: string;
+  mountId: string;
+  deviceId: string;
+  componentId: string;
+  enabled: boolean;
+  revision: bigint;
+  manufacturing: string;
+  remainingMs: number;
+  patches: number;
+  dronesJson: string;
+};
+export function bayAction(row: BayStatus) {
+  return (
+    "repair-bay:" +
+    JSON.stringify([row.deviceId, row.enabled, String(row.revision)])
+  );
+}
 export interface PrefabLiveState {
+  repairBays?: readonly BayStatus[];
   switches?: readonly {
     shipId: string;
     mountId: string;
@@ -286,12 +305,17 @@ export function prefabObjectDetails(
           : [],
     };
   }
+  const bay = owner
+    ? live.repairBays?.find(
+        (r) => r.shipId === live.shipId && r.mountId === objectId,
+      )
+    : undefined;
   const installed =
     object.attach === "top" && owner
       ? live.weaponRows?.find((r) => r.mountId === object.sourceId)?.component
       : undefined;
   const def = prefabComponentDefinition(
-    installed ?? object.componentId ?? "",
+    bay?.componentId ?? installed ?? object.componentId ?? "",
     catalog.revision,
   );
   const spec = catalog.get(object.componentId ?? "");
@@ -341,6 +365,27 @@ export function prefabObjectDetails(
     { label: "Location", value: where },
     { label: "Mass", value: mass(def.massKg) },
   ];
+  if (bay && def.tool?.kind === "drone-bay") {
+    const drones = JSON.parse(bay.dronesJson) as { phase: string }[];
+    const active = drones.filter((d) => d.phase !== "docked").length;
+    stats.unshift(
+      {
+        label: "Drones",
+        value: drones.length + " / " + def.tool.drones,
+        meter: drones.length / def.tool.drones,
+      },
+      { label: "Deployed", value: String(active) },
+      { label: "Patch kits", value: String(bay.patches) },
+    );
+    if (bay.manufacturing)
+      stats.unshift({
+        label:
+          bay.manufacturing === "repair-drone"
+            ? "Building drone"
+            : "Making patches",
+        value: Math.ceil(bay.remainingMs / 1000) + " s",
+      });
+  }
   if (def.power.generationKw > 0)
     stats.push({ label: "Power output", value: kw(def.power.generationKw) });
   if (def.power.activeKw > 0)
@@ -458,21 +503,37 @@ export function prefabObjectDetails(
     stats,
     relativePosition,
     distance,
-    status:
-      object.station === "pilot"
+    status: bay
+      ? bay.enabled
+        ? "Automatic repairs enabled"
+        : "Launches paused · recall ordered"
+      : object.station === "pilot"
         ? "Pilot station · use the helm to fly"
         : def.status === "future"
           ? "Proposed component (stats not approved)"
           : "Stats are proposals, not approved balance",
-    actions: control
-      ? [
-          {
-            id: deviceSwitchAction(control),
-            label: control.enabled ? "Switch off" : "Switch on",
-            enabled: true,
-          },
-        ]
-      : [],
+    actions: [
+      ...(bay
+        ? [
+            {
+              id: bayAction(bay),
+              label: bay.enabled
+                ? "Recall and pause repairs"
+                : "Resume repairs",
+              enabled: true,
+            },
+          ]
+        : []),
+      ...(control
+        ? [
+            {
+              id: deviceSwitchAction(control),
+              label: control.enabled ? "Switch off" : "Switch on",
+              enabled: true,
+            },
+          ]
+        : []),
+    ],
   };
 }
 

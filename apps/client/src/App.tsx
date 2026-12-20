@@ -75,6 +75,7 @@ import {
 import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectDetails,
+  bayAction,
   deviceSwitchAction,
   prefabObjectName,
   prefabShipOf,
@@ -1123,6 +1124,7 @@ export default function App({
                   (t) => t.shipId === ship.id,
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
+                repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
                 ].filter((f) => f.shipId === ship.id),
@@ -2169,6 +2171,31 @@ export default function App({
       return;
     }
     const connectionNow = connection.current;
+    if (action.startsWith("repair-bay:")) {
+      const details = live.current.uiState.objectDetails;
+      if (
+        !connectionNow?.isActive ||
+        !details ||
+        details.placementId !== placementId ||
+        !details.actions.some((row) => row.enabled && row.id === action)
+      )
+        return;
+      const bay = [...connectionNow.db.ownRepairBays.iter()].find(
+        (row) =>
+          row.shipId === live.current.actor?.shipId &&
+          PREFAB_OBJECT_PREFIX + row.mountId === placementId &&
+          bayAction(row) === action,
+      );
+      if (!bay) return;
+      void perform(() =>
+        connectionNow.reducers.setRepairBay({
+          deviceId: bay.deviceId,
+          enabled: !bay.enabled,
+          expectedRevision: bay.revision,
+        }),
+      );
+      return;
+    }
     if (action.startsWith("switch:")) {
       const details = live.current.uiState.objectDetails;
       if (
@@ -3328,6 +3355,7 @@ export default function App({
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+      repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
       mountAudio: gameAudio.mountAudio,
       mountEvents:
         ready && c
