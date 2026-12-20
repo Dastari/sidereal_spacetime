@@ -2,44 +2,14 @@ import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
-// Proposed industrial revision. A unit of bulk stock weighs 1 kg. Finished
-// articles use the mass of their live definition. Existing prices stay intact.
-export const INDUSTRY_REVISION = 1;
-// [operating power in kW, minimum cycle in seconds]
-export const FACILITIES = {
-  extractor: [10, 2],
-  smelter: [60, 8],
-  chemical_refinery: [48, 12],
-  polymer_plant: [30, 10],
-  composite_fabricator: [55, 16],
-  advanced_alloy_forge: [130, 24],
-  biotech_vat: [35, 32],
-  capital_forge: [350, 45],
-  drydock: [850, 90],
-  fabricator_sm: [12, 6],
-  fabricator_md: [45, 12],
-  fabricator_lg: [140, 24],
-  recycler: [30, 10],
-} as const;
-export type Facility = keyof typeof FACILITIES;
-export type Bill = Record<string, number>;
-export type Product = {
-  id: string;
-  name: string;
-  massKg: number;
-  costCredits: number;
-  tier: number;
-  model: string;
-  source?: string;
-  recipe?: {
-    id: string;
-    facility: Facility;
-    seconds: number;
-    energyKj: number;
-    output: number;
-    inputs: Bill;
-  };
-};
+import {
+  FACILITIES,
+  REPAIR_RECIPES,
+  type Facility,
+  type Bill,
+  type Product,
+} from "./industry-core";
+export * from "./industry-core";
 const raw = {
   "ferric asteroid": ["iron-ore", "nickel-ore", "chromite-ore", "cobalt-ore"],
   "rocky asteroid": [
@@ -167,7 +137,6 @@ microdrive valve nichrome duralumin
 nozzle tungsten-steel ceramic-matrix
 weld-head nozzle power-stage
 alloy-sheet reclaimed-alloy
-patch-kit alloy-sheet pressure-seal
 drone-frame duralumin carbon-fiber
 flight-controller sensor-head logic-board
 barrel tungsten-steel nichrome
@@ -387,22 +356,20 @@ export function manufacturingCatalog() {
       );
     }
   }
-  recipe(
-    "repair-drone",
-    "fabricator_sm",
-    {
-      "drone-frame": 2,
-      "flight-controller": 1,
-      microdrive: 2,
-      "weld-head": 1,
-      "battery-cell": 2,
-    },
-    model("repair-drone"),
-    7,
-    "Hull repair drone",
-    0,
-    42,
-  );
+  for (const [id, r] of Object.entries(REPAIR_RECIPES)) {
+    const drone = id === "repair-drone";
+    recipe(
+      id,
+      "fabricator_sm",
+      { ...r.inputs },
+      model(drone ? "repair-drone" : "parts"),
+      drone ? 7 : 1,
+      drone ? "Hull repair drone" : title(id),
+      0,
+      r.seconds,
+      r.output,
+    );
+  }
   for (const facility of Object.keys(FACILITIES) as Facility[]) {
     const size =
       facility === "fabricator_sm"

@@ -132,6 +132,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownAuthoredFlightActuators: "flight",
     ownAuthoredFlightPowerFittings: "flight",
     ownShipSwitches: "flight",
+    ownRepairBays: "flight",
     ownActuatorOutputs: "flight",
     // Ship logic, power, atmosphere, damage, cargo containers & zones
     visibleShipLogic: "shipLogic",

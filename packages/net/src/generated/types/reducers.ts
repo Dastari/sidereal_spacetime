@@ -93,6 +93,7 @@ import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
+import OperatorSupplyRepairBayReducer from "../operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
@@ -137,6 +138,7 @@ import SetFactionStandingReducer from "../set_faction_standing_reducer";
 import SetFactionWarReducer from "../set_faction_war_reducer";
 import SetIntentReducer from "../set_intent_reducer";
 import SetMissileLockReducer from "../set_missile_lock_reducer";
+import SetRepairBayReducer from "../set_repair_bay_reducer";
 import SetShipAmmoTestReducer from "../set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "../set_ship_defense_reducer";
 import SetShipDeviceEnabledReducer from "../set_ship_device_enabled_reducer";
@@ -253,6 +255,7 @@ export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShip
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
 export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;
+export type OperatorSupplyRepairBayParams = __Infer<typeof OperatorSupplyRepairBayReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;
@@ -297,6 +300,7 @@ export type SetFactionStandingParams = __Infer<typeof SetFactionStandingReducer>
 export type SetFactionWarParams = __Infer<typeof SetFactionWarReducer>;
 export type SetIntentParams = __Infer<typeof SetIntentReducer>;
 export type SetMissileLockParams = __Infer<typeof SetMissileLockReducer>;
+export type SetRepairBayParams = __Infer<typeof SetRepairBayReducer>;
 export type SetShipAmmoTestParams = __Infer<typeof SetShipAmmoTestReducer>;
 export type SetShipDefenseParams = __Infer<typeof SetShipDefenseReducer>;
 export type SetShipDeviceEnabledParams = __Infer<typeof SetShipDeviceEnabledReducer>;

@@ -1,3 +1,4 @@
+import { prepareRepairBays } from "./repair-bay";
 import {
   suspendShipShields,
   tickShipShields,
@@ -172,6 +173,8 @@ function retire(
   ) {
     ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
   }
+  if (row.definition.includes("/drone-bay."))
+    ctx.db.shipRepairBay.deviceId.delete(row.id);
   ctx.db.shipPropellant.id.delete(row.id);
   ctx.db.shipDeviceSwitch.deviceId.delete(row.id);
   ctx.db.shipPowerDevice.id.delete(row.id);
@@ -566,6 +569,14 @@ export function stepShipPower(ctx: Context) {
         else ctx.db.shipWeaponCharge.insert(next);
       });
     }
+    const advanceBays = prepareRepairBays(
+      ctx,
+      shipId,
+      compiled.input,
+      devices,
+      isolated,
+      fieldActive,
+    );
     const result = stepPower(
       devices,
       compiled.report.networks,
@@ -635,6 +646,7 @@ export function stepShipPower(ctx: Context) {
       }
     }
     for (const charge of chargeLasers) charge(supply);
+    advanceBays?.(supply);
     const coreIds = compiled.input.components
       .filter((p) => p.componentId.startsWith("computer-core."))
       .map((p) => p.id);

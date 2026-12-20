@@ -215,3 +215,37 @@ it("only offers the current nearby isolator on the owning ship and pins its revi
     actions([device])[0].id,
   );
 });
+
+it("shows a refitted bay, work, supply and revision-bound recall only to its owner", () => {
+  const bay = {
+    shipId: "ship",
+    deviceId: "dev",
+    mountId: "mount:rad-a",
+    componentId: "drone-bay.md",
+    enabled: true,
+    revision: 1n,
+    manufacturing: "repair-drone",
+    remainingMs: 30100,
+    patches: 4,
+    dronesJson: '[{"phase":"welding"}]',
+  };
+  const read = (access: "owner" | "passenger", row = bay) =>
+    prefabObjectDetails(
+      PREFAB_OBJECT_PREFIX + bay.mountId,
+      FED_WREN,
+      catalog,
+      access,
+      { shipId: "ship", repairBays: [row] },
+    )!;
+  const details = read("owner");
+  expect(details.name).toContain("Drone bay");
+  expect(stat(details, "Building drone")).toBe("31 s");
+  expect(stat(details, "Deployed")).toBe("1");
+  expect(stat(details, "Patch kits")).toBe("4");
+  expect(details.actions[0].label).toContain("Recall");
+  expect(read("owner", { ...bay, revision: 2n }).actions[0].id).not.toBe(
+    details.actions[0].id,
+  );
+  expect(read("passenger").actions).toEqual([]);
+  expect(read("owner", { ...bay, shipId: "other" }).actions).toEqual([]);
+});

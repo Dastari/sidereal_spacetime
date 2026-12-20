@@ -36,115 +36,84 @@ type ArcPoint = {
   ny: number;
   distance: number;
 };
-type Loop = { points: ArcPoint[]; length: number };
+type Loop = { points: ArcPoint[]; length: number; rim: P2[] };
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
-const key = ([x, y]: P2) => x + "," + y;
-
-// Prefab volumes abut along partial edges. Split those edges at each shared
-// vertex and cancel opposing spans so the wave never cuts through a wing root.
-function perimeter(model: EvaShipModel) {
-  const rings = model.hull.map((h) => h.outline.outer);
-  const corners = [...new Map(rings.flat().map((p) => [key(p), p])).values()];
-  const edges = new Map<string, [P2, P2]>();
-  for (const ring of rings)
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i],
-        b = ring[(i + 1) % ring.length];
-      const dx = b[0] - a[0],
-        dy = b[1] - a[1],
-        squared = dx * dx + dy * dy;
-      if (!squared) continue;
-      const along = ([x, y]: P2) => (x - a[0]) * dx + (y - a[1]) * dy;
-      const nodes = corners.filter(
-        (p) =>
-          Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) < 1e-7 &&
-          along(p) > 0 &&
-          along(p) < squared,
-      );
-      nodes.sort((l, r) => along(l) - along(r));
-      let from = a;
-      for (const to of [...nodes, b]) {
-        if (!edges.delete(key(to) + ":" + key(from)))
-          edges.set(key(from) + ":" + key(to), [from, to]);
-        from = to;
+// One taut, counterclockwise wrap around the whole ship. Supporting edges
+// bridge the recesses between pods and wings. EVA and weapons still collide
+// against the detailed hull, including the gaps.
+function envelope(model: EvaShipModel, offset: number): P2[] {
+  const vertices = model.hull
+    .flatMap((h) => h.outline.outer)
+    .sort(([x, y], [u, v]) => x - u || y - v);
+  function chain() {
+    const result: P2[] = [];
+    for (const p of vertices) {
+      while (result.length >= 2) {
+        const a = result[result.length - 2],
+          b = result[result.length - 1];
+        if ((b[0] - a[0]) * (p[1] - a[1]) > (b[1] - a[1]) * (p[0] - a[0]))
+          break;
+        result.pop();
       }
+      result.push(p);
     }
-  const next = new Map<string, P2[]>();
-  for (const [a, b] of edges.values()) {
-    const neighbours = next.get(key(a)) ?? [];
-    neighbours.push(b);
-    next.set(key(a), neighbours);
+    result.pop();
+    return result;
   }
-  const loops: P2[][] = [];
-  for (const [seed] of edges.values()) {
-    if (!next.get(key(seed))?.length) continue;
-    const loop: P2[] = [];
-    let a: P2 | undefined = seed;
-    do {
-      loop.push(a);
-      a = next.get(key(a))?.pop();
-    } while (a && key(a) !== key(seed));
-    if (a && loop.length >= 3) loops.push(loop);
+  const lower = chain();
+  vertices.reverse();
+  const ring = lower.concat(chain());
+  if (ring.length < 3) return [];
+  if (offset <= 0) return ring;
+  const rim: P2[] = [];
+  const normals = ring.map(([x, y], i) => {
+    const [u, v] = ring[(i + 1) % ring.length];
+    return Math.atan2(x - u, v - y);
+  });
+  for (let i = 0; i < ring.length; i++) {
+    const [x, y] = ring[i],
+      a = normals[(i + ring.length - 1) % ring.length];
+    const delta = normals[i] - a;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const steps = Math.max(1, Math.ceil(turn / 0.36));
+    for (let j = 0; j <= steps; j++) {
+      const dir = a + (turn * j) / steps;
+      rim.push([x + Math.cos(dir) * offset, y + Math.sin(dir) * offset]);
+    }
   }
-  return loops;
+  return rim;
 }
 
-// Convex corners roll over a fixed-radius shoulder. Concave corners
-// intersect their parallel offset edges instead of bridging hull notches.
 export function shieldLoops(model: EvaShipModel, offset: number): Loop[] {
-  return perimeter(model).map((ring) => {
-    const rim: P2[] = [];
-    const normals = ring.map(([x, y], i) => {
-      const [u, v] = ring[(i + 1) % ring.length];
-      return Math.atan2(x - u, v - y);
-    });
-    for (let i = 0; i < ring.length; i++) {
-      const [x, y] = ring[i],
-        a = normals[(i + ring.length - 1) % ring.length];
-      const delta = normals[i] - a;
-      const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
-      if (turn > 0.001) {
-        const steps = Math.ceil(turn / 0.48);
-        for (let j = 0; j <= steps; j++) {
-          const dir = a + (turn * j) / steps;
-          rim.push([x + Math.cos(dir) * offset, y + Math.sin(dir) * offset]);
-        }
-      } else {
-        const miter = offset / Math.max(0.4, Math.cos(turn / 2));
-        rim.push([
-          x + miter * Math.cos(a + turn / 2),
-          y + miter * Math.sin(a + turn / 2),
-        ]);
-      }
+  const rim = envelope(model, offset);
+  if (!rim.length) return [];
+  const points: ArcPoint[] = [];
+  let length = 0;
+  for (let i = 0; i < rim.length; i++) {
+    const [x, y] = rim[i],
+      [u, v] = rim[(i + 1) % rim.length];
+    const size = Math.hypot(u - x, v - y),
+      steps = Math.ceil(size / Math.max(0.42, model.radiusM / 48));
+    for (let j = 0; j < steps; j++) {
+      points.push({
+        x: x + ((u - x) * j) / steps,
+        y: y + ((v - y) * j) / steps,
+        nx: 0,
+        ny: 0,
+        distance: length + (size * j) / steps,
+      });
     }
-    const points: ArcPoint[] = [];
-    let length = 0;
-    for (let i = 0; i < rim.length; i++) {
-      const [x, y] = rim[i],
-        [u, v] = rim[(i + 1) % rim.length];
-      const size = Math.hypot(u - x, v - y),
-        steps = Math.ceil(size / Math.max(0.42, model.radiusM / 48));
-      for (let j = 0; j < steps; j++) {
-        points.push({
-          x: x + ((u - x) * j) / steps,
-          y: y + ((v - y) * j) / steps,
-          nx: 0,
-          ny: 0,
-          distance: length + (size * j) / steps,
-        });
-      }
-      length += size;
-    }
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i],
-        prev = points[(i + points.length - 1) % points.length],
-        next = points[(i + 1) % points.length];
-      const norm = Math.hypot(next.x - prev.x, next.y - prev.y) || 1;
-      p.nx = (next.y - prev.y) / norm;
-      p.ny = (prev.x - next.x) / norm;
-    }
-    return { points, length };
-  });
+    length += size;
+  }
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i],
+      prev = points[(i + points.length - 1) % points.length],
+      next = points[(i + 1) % points.length];
+    const norm = Math.hypot(next.x - prev.x, next.y - prev.y) || 1;
+    p.nx = (next.y - prev.y) / norm;
+    p.ny = (prev.x - next.x) / norm;
+  }
+  return [{ points, length, rim }];
 }
 
 export function shieldTint(strength: number) {
@@ -154,40 +123,12 @@ export function shieldTint(strength: number) {
   const blue = Math.round(42 + 213 * fraction);
   return (red << 16) | (green << 8) | blue;
 }
-// Scan between vertex heights once per prefab. Each even/odd span is
-// exactly one trapezoid, including on tapered wings and around holes.
-function roofSpans(model: EvaShipModel) {
+// Fill the same convex boundary as the ribbon, two fan triangles per quad.
+// A repeated last point closes an odd triangle without covering it twice.
+function roofSpans(rim: P2[]) {
   const spans: P2[][] = [];
-  for (const { outline } of model.hull) {
-    const rings = [outline.outer, ...outline.holes];
-    const heights = [...new Set(rings.flat().map((p) => p[1]))].sort(
-      (a, b) => a - b,
-    );
-    for (let i = 1; i < heights.length; i++) {
-      const lo = heights[i - 1],
-        hi = heights[i];
-      const edges: [number, number][] = [];
-      for (const ring of rings)
-        for (let j = 0; j < ring.length; j++) {
-          const [x, y] = ring[j],
-            [u, v] = ring[(j + 1) % ring.length];
-          if (Math.min(y, v) > lo || Math.max(y, v) < hi) continue;
-          const slope = (u - x) / (v - y);
-          edges.push([x + (lo - y) * slope, x + (hi - y) * slope]);
-        }
-      edges.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
-      for (let j = 1; j < edges.length; j += 2) {
-        const [a, b] = edges[j - 1],
-          [c, d] = edges[j];
-        spans.push([
-          [a, lo],
-          [b, hi],
-          [d, hi],
-          [c, lo],
-        ]);
-      }
-    }
-  }
+  for (let i = 1; i + 1 < rim.length; i += 2)
+    spans.push([rim[0], rim[i], rim[i + 1], rim[i + 2] ?? rim[i + 1]]);
   return spans;
 }
 const cache = new WeakMap<
@@ -199,16 +140,19 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
   const offset = row.offsetM;
   let entry = cache.get(model);
   if (entry?.offset !== offset) {
+    const loops = shieldLoops(model, offset);
     entry = {
       offset,
-      loops: shieldLoops(model, offset),
-      spans: roofSpans(model),
+      loops,
+      spans: loops.flatMap((l) => roofSpans(l.rim)),
       roof: Math.max(3.45, ...model.hull.map((h) => h.roofM)) + offset,
     };
     cache.set(model, entry);
   }
   let d = Infinity,
     origin = 0,
+    hitX = row.localX,
+    hitY = row.localY,
     loop: Loop | undefined;
   for (const candidate of entry.loops)
     for (const p of candidate.points) {
@@ -216,6 +160,8 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
       if (error < d) {
         d = error;
         origin = p.distance;
+        hitX = p.x;
+        hitY = p.y;
         loop = candidate;
       }
     }
@@ -228,8 +174,8 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     start: now,
     spans: entry.spans,
     roof: entry.roof,
-    hitX: row.localX,
-    hitY: row.localY,
+    hitX,
+    hitY,
     diameter: Math.max(1, 2 * model.radiusM),
     tint: shieldTint(row.strength),
     power: 1.15 + 0.45 * clamp(row.absorbed / 80),

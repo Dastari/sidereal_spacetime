@@ -72,6 +72,8 @@ export function stepRepairBay(
   ms: number,
   powerKw: number,
   enabled: boolean,
+  assigned = new Set<string>(),
+  dispatch = true,
 ) {
   if (
     !Number.isSafeInteger(ms) ||
@@ -81,11 +83,11 @@ export function stepRepairBay(
   )
     throw Error("Invalid bay step");
   if (powerKw < bay.activeKw) return 0;
-  const assigned = new Set(bay.drones.map((d) => d.target));
+  for (const d of bay.drones) if (d.target) assigned.add(d.target);
   let active = false;
   for (const d of bay.drones) {
     if (d.phase === "docked") {
-      if (!enabled || !(stock["patch-kit"] >= 1)) continue;
+      if (!dispatch || !enabled || !(stock["patch-kit"] >= 1)) continue;
       const candidate = Object.entries(ship.damage)
         .filter(
           ([id, f]) =>

@@ -1,3 +1,4 @@
+import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelope,
@@ -252,6 +253,11 @@ export type SceneState = {
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  repairBays?: readonly {
+    shipId: string;
+    deviceId: string;
+    dronesJson: string;
+  }[];
   engineRedline?: boolean;
   flightActuators?: readonly FlightEffectActuator[];
   /** Retired r008 equipment asset in hand; ignored (the voxel crew draws `heldItem`). */
@@ -949,6 +955,7 @@ async function buildWorld(
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
   const groundItems = createGroundItems(scene, shipRoot);
+  const repairDrones = createRepairDroneView(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
   const antialiasing = createAntialiasing(scene, camera, {
     initialMode: pageUrl?.searchParams.get("aa"),
@@ -1800,6 +1807,12 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    const servicing = repairDrones.update(
+      vesselPresented ? state.repairBays : undefined,
+      state.mountShipId,
+      dt,
+      frameStarted,
+    );
     if (
       mountEffects.update(
         state.mountEvents ?? [],
@@ -1829,7 +1842,8 @@ async function buildWorld(
             engine.getRenderHeight() /
             (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),
         },
-      )
+      ) ||
+      servicing
     ) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -2704,6 +2718,7 @@ async function buildWorld(
       updateConstructionDoors = undefined;
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
+      repairDrones.dispose();
       groundItems.dispose();
       combatAim.dispose();
       pbrLights.dispose();

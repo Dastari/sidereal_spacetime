@@ -121,6 +121,7 @@ import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "./operator_stock_slotted_ship_cargo_reducer";
+import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
@@ -165,6 +166,7 @@ import SetFactionStandingReducer from "./set_faction_standing_reducer";
 import SetFactionWarReducer from "./set_faction_war_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
+import SetRepairBayReducer from "./set_repair_bay_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
 import SetShipDeviceEnabledReducer from "./set_ship_device_enabled_reducer";
@@ -262,6 +264,7 @@ import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_tab
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
+import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
@@ -785,6 +788,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRearmStationRow),
+  ownRepairBays: __table({
+    name: 'own_repair_bays',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRepairBaysRow),
   ownScannerContacts: __table({
     name: 'own_scanner_contacts',
     indexes: [
@@ -1317,6 +1327,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
   __reducerSchema("operator_stock_slotted_ship_cargo", OperatorStockSlottedShipCargoReducer),
+  __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
@@ -1361,6 +1372,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_faction_war", SetFactionWarReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
+  __reducerSchema("set_repair_bay", SetRepairBayReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
   __reducerSchema("set_ship_device_enabled", SetShipDeviceEnabledReducer),

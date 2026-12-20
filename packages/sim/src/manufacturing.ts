@@ -4,7 +4,8 @@ import {
   type Bill,
   type Facility,
   type Product,
-} from "@sidereal/content/manufacturing";
+  REPAIR_RECIPES,
+} from "@sidereal/content/industry-core";
 
 export interface Workcell {
   facility: Facility;
@@ -35,10 +36,29 @@ export function queueBatch(cell: Workcell, stock: Bill, product: Product) {
   const r = product.recipe;
   if (!r || r.facility !== cell.facility) throw Error("Incompatible facility");
   if (cell.job) throw Error("Facility busy");
+  beginBatch(cell, stock, product.id, r);
+}
+
+export function queueRepairBatch(
+  cell: Workcell,
+  stock: Bill,
+  id: keyof typeof REPAIR_RECIPES,
+) {
+  if (cell.facility !== "fabricator_sm" || cell.job)
+    throw Error("Repair fabricator unavailable");
+  beginBatch(cell, stock, id, REPAIR_RECIPES[id]);
+}
+
+function beginBatch(
+  cell: Workcell,
+  stock: Bill,
+  product: string,
+  r: Pick<NonNullable<Product["recipe"]>, "inputs" | "seconds" | "output">,
+) {
   reserveMaterials(stock, r.inputs);
   cell.job = {
     revision: INDUSTRY_REVISION,
-    product: product.id,
+    product,
     remainingMs: r.seconds * 1000,
     escrow: { ...r.inputs },
     output: r.output,
