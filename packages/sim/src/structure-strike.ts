@@ -1,8 +1,13 @@
 import {
+  VOXEL_LATTICE_PER_METRE,
+  VOXEL_Z_MAX,
+  clampVoxelIntegrity,
+  metresToVoxel,
   voxelCellKey,
   type VoxelCoord,
   voxelToMetresCenter,
 } from "./ship-voxel-damage";
+import { hullSurfaceAt, type EvaShipModel } from "./eva";
 import type { Bill } from "@sidereal/content/manufacturing";
 
 // Test-range tuning per struck structural cell. An impact must first be
@@ -100,4 +105,71 @@ export function salvageFragment(
   stock["raw-scrap"] = (stock["raw-scrap"] ?? 0) + piece.scrapKg;
   delete state.fragments[id];
   return true;
+}
+
+/** Lattice search radius (cells) when snapping a beam contact onto the hull. */
+export const STRIKE_SURFACE_SEARCH_CELLS = 6;
+
+export interface SurfaceStrikeCell {
+  cell: VoxelCoord;
+  /** Struck cell centre in ship-local metres (x starboard, y fore, z up). */
+  centre: [number, number, number];
+  /** Planar distance from the contact to the chosen cell centre (m). */
+  snapM: number;
+}
+
+/**
+ * Resolve a ship-local hull contact (beam/edge point) to the occupied 1/16 m
+ * structural cell it struck. A contact sits on the outline, so plain floor
+ * rounding lands outside the silhouette for roughly half of all bearings; this
+ * picks the nearest lattice centre that lies inside the hull instead, with a
+ * deterministic scan-order tie break. Height is the wall mid-plane of the
+ * tallest part covering that cell. Returns undefined off the hull.
+ */
+export function surfaceStrikeCell(
+  model: EvaShipModel,
+  local: readonly [number, number],
+  searchCells: number = STRIKE_SURFACE_SEARCH_CELLS,
+): SurfaceStrikeCell | undefined {
+  const [x, y] = local;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  const ix = metresToVoxel(x),
+    iy = metresToVoxel(y);
+  let best: SurfaceStrikeCell | undefined;
+  for (let dx = -searchCells; dx <= searchCells; dx++)
+    for (let dy = -searchCells; dy <= searchCells; dy++) {
+      const vx = ix + dx,
+        vy = iy + dy;
+      const cx = (vx + 0.5) / VOXEL_LATTICE_PER_METRE,
+        cy = (vy + 0.5) / VOXEL_LATTICE_PER_METRE;
+      const d = Math.hypot(cx - x, cy - y);
+      if (best && d >= best.snapM) continue;
+      const roofM = hullSurfaceAt(model, [cx, cy]);
+      if (roofM === undefined) continue;
+      const vz = Math.max(0, Math.min(VOXEL_Z_MAX, metresToVoxel(roofM / 2)));
+      const cell = { deckIndex: 0, vx, vy, vz };
+      best = { cell, centre: voxelToMetresCenter(cell), snapM: d };
+    }
+  return best;
+}
+
+/**
+ * Post-shield structural absorption at one struck cell, using the hull layer
+ * tuning. `integrity` is the persisted normalized value (absent = intact).
+ * The cell absorbs what it can; the rest penetrates to whatever is behind it.
+ */
+export function structuralAbsorption(
+  integrity: number | undefined,
+  physical: number,
+) {
+  if (!(physical >= 0) || !Number.isFinite(physical))
+    throw Error("Invalid impact");
+  const hp = clampVoxelIntegrity(integrity ?? 1) * ARMOUR_HP.hull;
+  const absorbed = Math.min(hp, physical);
+  return {
+    absorbed,
+    penetration: physical - absorbed,
+    /** Integrity removed from the struck cell, in (0, 1] when absorbed > 0. */
+    delta: absorbed / ARMOUR_HP.hull,
+  };
 }
