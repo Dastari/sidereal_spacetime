@@ -1,6 +1,7 @@
+import { createSlotGallery } from "./slot-gallery";
 import { createProcessorGallery } from "./processor-gallery";
 import { smelterGallery } from "./smelter-gallery";
-import { drawItemFrame } from "./item-frame";
+import { drawSlot } from "./slot-grid";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
 import { drawTargetReticle } from "./target-reticle";
@@ -98,6 +99,7 @@ export const galleryPages = [
   "Contact",
   "Smelter",
   "Recycler",
+  "Slots",
   "Factions",
   "Placement",
 ] as const;
@@ -234,6 +236,7 @@ export function createComponentGallery(
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const smelter = smelterGallery(ui, machineArt, reducedMotion);
+  const slotsDemo = createSlotGallery(ui, machineArt);
   const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
   const close = () => {
     chairMenu = undefined;
@@ -323,13 +326,17 @@ export function createComponentGallery(
           ? "Small smelter"
           : galleryPages[page] === "Recycler"
             ? "Medium recycler"
-            : "Interface components",
+            : galleryPages[page] === "Slots"
+              ? "Inventory"
+              : "Interface components",
         frame,
         true,
         () => {},
         close,
       );
-      const machine = ["Smelter", "Recycler"].includes(galleryPages[page]);
+      const machine = ["Smelter", "Recycler", "Slots"].includes(
+        galleryPages[page],
+      );
       const shortMachine = machine && frame.h < 362 && frame.w >= 500;
       if (machine) {
         if (shortMachine) content.y = frame.y + 52;
@@ -459,6 +466,10 @@ export function createComponentGallery(
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Slots") {
+        slotsDemo(content);
         return true;
       }
       if (galleryPages[page] === "Recycler") {
@@ -1646,7 +1657,7 @@ export function createComponentGallery(
             const box = boxes[i];
             ui.text(label, box.x, r.y + 9, 14, palette.text, box.w);
             if (i === 3)
-              drawItemFrame(ui, box, {
+              drawSlot(ui, box, {
                 rarity: itemRarity(d.id),
                 compatible: true,
               });

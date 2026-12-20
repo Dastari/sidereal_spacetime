@@ -1,8 +1,3 @@
-import {
-  drawItemFrame,
-  ITEM_RARITY_PALETTES,
-  type ItemFrameOptions,
-} from "./item-frame";
 import { drawHudIcon, type HudIcon } from "./hud-icons";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
@@ -146,73 +141,15 @@ export function drawStackBadge(ui: CanvasUI, r: Rect, quantity?: number) {
   c.restore();
 }
 
-/** A low-contrast socket under each physical cell. Keep the grid light
- * enough to read beneath a ghost. Reserve the double metal rim for items.
- * Empty cells are the common case, so draw one path and no gradients. */
-export function drawSlotWell(ui: CanvasUI, r: Rect, active = false) {
-  const c = ui.ctx;
-  const x = r.x + 0.5,
-    y = r.y + 0.5;
-  const right = x + r.w - 1,
-    bottom = y + r.h - 1;
-  const cut = Math.min(5, r.w * 0.16, r.h * 0.16);
-  c.save();
-  c.lineWidth = 1;
-  c.beginPath();
-  c.moveTo(x + cut, y);
-  c.lineTo(right - cut, y);
-  c.lineTo(right, y + cut);
-  c.lineTo(right, bottom - cut);
-  c.lineTo(right - cut, bottom);
-  c.lineTo(x + cut, bottom);
-  c.lineTo(x, bottom - cut);
-  c.lineTo(x, y + cut);
-  c.closePath();
-  c.fillStyle = active ? "#0b2441d1" : "#030f21ce";
-  c.fill();
-  c.strokeStyle = active ? "#387aa3" : "#204566";
-  c.stroke();
-  c.fillStyle = active ? "#72caff85" : "#659bce50";
-  c.fillRect(r.x + r.w / 2 - 4, r.y + r.h - 2, 8, 1);
-  c.restore();
-}
-
-/** Carry the item's rarity into the recessed glass. The narrow lit edge
- * belongs to the item, leaving the outer corners clear for keyboard focus. */
-export function drawOccupiedSlot(
-  ui: CanvasUI,
-  r: Rect,
-  options: Omit<ItemFrameOptions, "empty">,
-) {
-  drawItemFrame(ui, r, options);
-  if (options.disabled || Math.min(r.w, r.h) < 32) return;
-  const p = ITEM_RARITY_PALETTES[options.rarity];
-  const c = ui.ctx;
-  c.save();
-  const w = r.w - 12,
-    h = r.h - 12,
-    x = r.x + 6,
-    y = r.y + 6;
-  const wash = c.createLinearGradient(x, y, x + 0.38 * w, y + h);
-  wash.addColorStop(0, p.glow);
-  wash.addColorStop(0.36, p.wash);
-  wash.addColorStop(0.66, "transparent");
-  wash.addColorStop(1, p.wash);
-  c.globalAlpha *= options.hovered || options.selected ? 0.94 : 0.65;
-  c.fillStyle = wash;
-  c.fillRect(x, y, w, h);
-  c.fillStyle = p.bright;
-  c.fillRect(x + w * 0.27, r.y + 2, w * 0.46, 2);
-  c.restore();
-}
+export { drawSlotWell, drawOccupiedSlot } from "./slot-grid";
 
 /** Mark the predicted landing independently of rarity or focus. A broken
  * outline and an X distinguish a refused footprint without relying on hue. */
 export function drawPlacementTarget(ui: CanvasUI, r: Rect, valid: boolean) {
   const c = ui.ctx,
-    color = valid ? palette.blue : "#ff5a7a";
+    color = valid ? palette.gold : "#ff5a7a";
   c.save();
-  c.fillStyle = valid ? "rgba(54,218,255,0.12)" : "rgba(255,60,98,0.18)";
+  c.fillStyle = valid ? "rgba(255,215,36,0.12)" : "rgba(255,60,98,0.18)";
   c.fillRect(r.x, r.y, r.w, r.h);
   c.strokeStyle = color;
   c.shadowColor = color;

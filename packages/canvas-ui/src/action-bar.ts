@@ -1,14 +1,11 @@
+import { drawSlot, slotGrid, type SlotFeedback } from "./slot-grid";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
-import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
+import { ITEM_RARITY_PALETTES } from "./item-frame";
 import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
-import {
-  drawOccupiedSlot,
-  drawSlotWell,
-  drawStackBadge,
-} from "./inventory-controls";
+import { drawStackBadge } from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 
 export const HELM_STATUS = { w: 244, h: 134 } as const;
@@ -129,33 +126,30 @@ export function drawActionWell(
     occupied,
     selected,
     binding = false,
+    feedback,
     rarity = "common",
   }: {
     disabled: boolean;
     occupied: boolean;
     selected: boolean;
     binding?: boolean;
+    feedback?: SlotFeedback;
     rarity?: ReturnType<typeof itemRarity>;
   },
 ) {
   const focus = ui.focus === id,
     hover = ui.hover === id;
-  if (occupied)
-    drawOccupiedSlot(ui, box, {
-      rarity,
-      selected,
-      hovered: hover,
-      focused: focus,
-      disabled,
-    });
-  else if (!disabled && (focus || hover))
-    drawItemFrame(ui, box, {
-      rarity: "common",
-      hovered: hover,
-      focused: focus,
-      empty: true,
-    });
-  else drawSlotWell(ui, box, !disabled && binding);
+  drawSlot(ui, box, {
+    rarity,
+    disabled,
+    selected,
+    hovered: hover,
+    focused: focus,
+    active: !disabled && binding,
+    feedback,
+    empty: !occupied,
+    well: !occupied && !focus && !hover && !feedback,
+  });
 }
 
 export function drawActionKey(
@@ -197,6 +191,7 @@ export function drawActionBar(
     quick: Entry[];
     pending: boolean;
     assign: boolean;
+    quickAllowed?: boolean;
     binding?: boolean;
     icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
     activate: (index: number) => void;
@@ -258,6 +253,13 @@ export function drawActionBar(
       occupied: !!entry,
       selected: !!entry?.equipped,
       binding: !!options.binding,
+      feedback: !options.binding
+        ? undefined
+        : disabled
+          ? "disabled"
+          : isQuick && options.quickAllowed === false
+            ? "reject"
+            : "accept",
       rarity: entry ? itemRarity(entry.definition.id) : "common",
     });
     const cx = box.x + box.w / 2;
@@ -321,27 +323,24 @@ export function drawActionBar(
         { disabled: options.pending },
       );
   }
-  for (let i = 0; i < 8; i++)
-    cell(
-      options.entries[i],
+  for (const quickRow of [false, true]) {
+    const group = quickRow ? quick : main;
+    const grid = slotGrid(
+      { x: group.x + pad, y: group.y + 24 },
       {
-        x: main.x + pad + i * (size + gap),
-        y: main.y + 24,
-        w: size,
-        h: main.h - 30,
+        columns: quickRow ? 2 : 8,
+        rows: 1,
+        width: size,
+        height: group.h - 30,
+        gap,
       },
-      i,
     );
-  for (let i = 0; i < 2; i++)
-    cell(
-      options.quick[i],
-      {
-        x: quick.x + pad + i * (size + gap),
-        y: quick.y + 24,
-        w: size,
-        h: quick.h - 30,
-      },
-      i,
-      true,
-    );
+    for (let i = 0; i < grid.columns; i++)
+      cell(
+        (quickRow ? options.quick : options.entries)[i],
+        grid.at(i, 0),
+        i,
+        quickRow,
+      );
+  }
 }

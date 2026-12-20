@@ -1,3 +1,4 @@
+import { drawSlot } from "./slot-grid";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawProductionFlow } from "./production-flow";
@@ -61,7 +62,11 @@ export function createProcessorGallery(
       const terminalW = x + w - a;
       const cardH = Math.min(84, row - 8);
       if (cardH > 45)
-        ui.panel({ x: a, y: yy - cardH / 2, w: terminalW, h: cardH });
+        drawSlot(
+          ui,
+          { x: a, y: yy - cardH / 2, w: terminalW, h: cardH },
+          { well: true },
+        );
       const pic = art[["iron-ingot", "copper-cathode", "raw-scrap"][i]];
       const iconSize = large && pic ? Math.min(terminalW * 0.32, cardH - 8) : 0;
       if (iconSize)
@@ -114,7 +119,11 @@ export function createProcessorGallery(
       h: Math.min(row, 80),
     };
     if (row >= 76) {
-      ui.panel({ x, y: source.y - 9, w: source.w, h: source.h + 40 });
+      drawSlot(
+        ui,
+        { x, y: source.y - 9, w: source.w, h: source.h + 40 },
+        { well: true },
+      );
     }
     if (art["raw-scrap"]) drawGlassMedia(ui, source, art["raw-scrap"]);
     else drawHudIcon(ui, source, "cargo", { color: palette.muted });

@@ -3,7 +3,7 @@ import { drawManualProcessor } from "./manual-processor";
 import type { CanvasUI } from "./toolkit";
 test("only the two stacks accept manual input and disabled slots are inert", () => {
   const ui = {
-    ctx: new Proxy({}, { get: () => () => {} }),
+    ctx: new Proxy({}, { get: () => () => ({ addColorStop() {} }) }),
     hits: [],
     bar: vi.fn(),
     panel: vi.fn(),
@@ -35,5 +35,6 @@ test("only the two stacks accept manual input and disabled slots are inert", () 
   ui.hits.length = 0;
   output.enabled = false;
   draw();
-  expect(ui.hits.map((h) => h.id)).toEqual(["processor-input"]);
+  expect(ui.hits[1].disabled).toBe(true);
+  expect(ui.hits[1].action).toBeUndefined();
 });

@@ -1,9 +1,10 @@
+import { drawTransferSlot } from "./slot-grid";
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
-import { uiTheme } from "@sidereal/ui/theme";
+
 import { afterEach, expect, test, vi } from "vitest";
-import { CanvasUI } from "./toolkit";
+import { CanvasUI, palette } from "./toolkit";
 import { dismissGroundLootMenu, drawGroundLoot } from "./ground-loot";
 import {
   clearScaledIconCache,
@@ -182,6 +183,7 @@ function fixture() {
     opacity: 0.94,
   }) as CanvasUI;
   const actions = {
+    receiveStack: vi.fn(),
     claimKit: vi.fn(),
     moveItem: vi.fn(),
     equipItem: vi.fn(),
@@ -638,7 +640,7 @@ test("held item outlines its full landing footprint and rotation changes fit wit
     slot.w * 2 - 4,
     slot.h * 4 - 4,
   ]);
-  expect(strokes.at(-1)?.color).toBe(uiTheme.colors.primary);
+  expect(strokes.at(-1)?.color).toBe(palette.gold);
   board.rotate();
   draw();
   // The turned 4x2 footprint no longer fits at column 5; the outline stays inside the grid
@@ -720,11 +722,15 @@ test("a compatible slot lights up in yellow before hover and equips through auth
   ui.ctx.stroke = () => colors.push(String(ui.ctx.strokeStyle));
   hit("item-inventory-gun").action?.();
   draw();
-  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(1);
+  // The hand, five available actions and two quick bindings accept the carried carbine.
+  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(8);
+  expect(colors).toContain("#ff5a7a");
   colors.length = 0;
   pointer.mockReturnValue({ x: hand.x + 10, y: hand.y + 10 });
   draw();
-  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(1);
+  // The hand, five available actions and two quick bindings accept the carried carbine.
+  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(8);
+  expect(colors).toContain("#ff5a7a");
   expect(square).not.toHaveBeenCalledWith(hand.x, hand.y, hand.w, hand.h);
   expect(
     ui.pointerAction({
@@ -1953,4 +1959,73 @@ test("drawItemTooltip wraps title and description once without duplicate measure
   measureSpy.mockClear();
   drawItemTooltip(ui, carbine, { x: 40, y: 40, w: 80, h: 80 }, () => {});
   expect(measureSpy).not.toHaveBeenCalled();
+});
+
+test("a machine output uses the live, clipped backpack cells and respects the entire footprint", () => {
+  const { board, draw, hit, ui, state, actions } = fixture();
+  const [pack] = state.containers;
+  pack.scale = 0.75;
+  pack.slotFilter = (x, y) =>
+    x === 5 && y === 1 ? { disabled: true } : undefined;
+  board.open("inventory");
+  const output = { id: "ore-output", definitionId: "iron-ore", quantity: 42 };
+  function paint() {
+    draw();
+    drawTransferSlot(
+      ui,
+      { x: 1080, y: 100, w: 72, h: 72 },
+      {
+        id: "smelter-output",
+        label: "Collect",
+        stack: output,
+        draggable: true,
+      },
+    );
+  }
+  function deposit(x: number, y: number, repaint = true) {
+    paint();
+    const item = hit("smelter-output");
+    item.drag!(8, 0);
+    if (repaint) paint();
+    const { rect } = hit("slot-bag-" + x + "-" + y);
+    expect(rect.w).toBe(36);
+    item.drop!(rect.x + 5, rect.y + 5);
+  }
+  deposit(0, 1);
+  deposit(5, 1);
+  expect(actions.receiveStack).not.toHaveBeenCalled();
+  deposit(4, 1, false);
+  expect(actions.receiveStack).toHaveBeenCalledExactlyOnceWith(
+    output,
+    "bag",
+    4,
+    1,
+  );
+  expect(state.items).toHaveLength(2);
+});
+test("a rotated backpack tool can be dropped into a filtered service window without becoming a ground drop", () => {
+  const { board, draw, hit, ui, actions } = fixture();
+  board.open("inventory");
+  draw();
+  const send = vi.fn();
+  const gun = hit("item-inventory-gun");
+  gun.drag!(9, 0);
+  board.rotate();
+  draw();
+  drawTransferSlot(
+    ui,
+    { x: 1080, y: 100, w: 72, h: 72 },
+    { id: "service-input", label: "Tool", allow: ["carbine"], receive: send },
+  );
+  gun.drop!(1090, 110);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      id: "gun",
+      definitionId: "carbine",
+      width: 4,
+      height: 2,
+    }),
+  );
+  expect(actions.dropItem).not.toHaveBeenCalled();
+  expect(ui.holding).toBe(false);
 });

@@ -1,3 +1,17 @@
+import {
+  drawSlot,
+  drawForbidden,
+  slotGrid,
+  slotDestination,
+  holdStack,
+  heldStack,
+  registerGridReceiver,
+  isTransferSlot,
+  slotRefusal,
+  SLOT_SIZE,
+  type SlotFilter,
+  type SlotStack,
+} from "./slot-grid";
 import { drawSupplyIcon } from "./supply-icons";
 import { paintedIcon, paintKey, type GearPaint } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
@@ -5,7 +19,6 @@ import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
 import {
   drawStackBadge,
-  drawSlotWell,
   drawOccupiedSlot,
   drawPlacementTarget,
   drawCapacity,
@@ -84,6 +97,10 @@ export interface InventoryItem {
   rotated: boolean;
 }
 export interface InventoryContainer {
+  /** Presentation only. The server owns the row and column counts. */
+  scale?: number;
+  filter?: SlotFilter;
+  slotFilter?: (x: number, y: number) => SlotFilter | undefined;
   /** Includes nested cargo grids whose own placement ID is empty. */
   scopedCargo?: boolean;
   /** Undefined is a free grid. Null means the policy could not be read. */
@@ -110,6 +127,13 @@ export interface InventoryState {
   carryLimitKg: number;
 }
 export interface InventoryActions {
+  /** Optional bridge for external stack sources such as a production output. */
+  receiveStack?(
+    stack: SlotStack,
+    containerId: string,
+    x: number,
+    y: number,
+  ): void;
   openSupply?(itemId: string): void;
   openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
   setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
@@ -173,7 +197,40 @@ function isCarried(state: InventoryState, item: InventoryItem) {
 }
 const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
-export const INVENTORY_CELL_SIZE = 48;
+export const INVENTORY_CELL_SIZE = SLOT_SIZE;
+function payload(item: InventoryItem, turned = item.rotated): SlotStack {
+  const d = definition(item);
+  return {
+    id: item.id,
+    definitionId: item.definitionId,
+    quantity: item.quantity,
+    width: turned ? d?.height : d?.width,
+    height: turned ? d?.width : d?.height,
+    tags: d ? [itemCategory(d), ...(d.equipSlot ? [d.equipSlot] : [])] : [],
+  };
+}
+function gridRefusal(
+  container: InventoryContainer,
+  stack: SlotStack,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  if (container.filter) {
+    const reason = slotRefusal(stack, container.filter);
+    if (reason) return reason;
+  }
+  if (container.slotFilter)
+    for (let row = y; row < y + h; row++)
+      for (let col = x; col < x + w; col++) {
+        const rule = container.slotFilter(col, row);
+        if (rule) {
+          const reason = slotRefusal(stack, rule);
+          if (reason) return reason;
+        }
+      }
+}
 /** Release glide into the landing spot (or back to the origin). */
 const SETTLE_MS = 100;
 export function inventoryPlacement(
@@ -192,6 +249,10 @@ export function inventoryPlacement(
     return "Liquid storage accepts volume, not item slots";
   if (x < 0 || y < 0 || x + w > container.width || y + h > container.height)
     return "Item extends outside this container";
+  if (container.filter || container.slotFilter) {
+    const reason = gridRefusal(container, payload(item, rotated), x, y, w, h);
+    if (reason) return reason;
+  }
   if (container.slotPolicy !== undefined) {
     const reason = compartmentError(state, container, {
       ...item,
@@ -637,6 +698,7 @@ export function createInventoryUI(
   let restoreSource: (() => void) | undefined;
   const invalidate = () => ui.invalidate();
   const cancelHeld = () => {
+    holdStack(ui, "inventory");
     selected = "";
     restoreSource = undefined;
     dragging = undefined;
@@ -646,6 +708,7 @@ export function createInventoryUI(
   /** Pick up an item held at (px, py) inside its drawn box; no point holds it by the corner. */
   function select(item: InventoryItem, box?: Rect, px?: number, py?: number) {
     selected = item.id;
+    holdStack(ui, "inventory", payload(item));
     rotated = item.rotated;
     context = undefined;
     message = "";
@@ -667,8 +730,13 @@ export function createInventoryUI(
     };
   }
   /** The held item's box: the grabbed point stays exactly under the pointer. */
-  function heldBox(d: InventoryDefinition, px: number, py: number): Rect {
-    const size = footprint(d, rotated, INVENTORY_CELL_SIZE);
+  function heldBox(
+    d: InventoryDefinition,
+    px: number,
+    py: number,
+    cell: number = INVENTORY_CELL_SIZE,
+  ): Rect {
+    const size = footprint(d, rotated, cell);
     return {
       x: px - grab.fx * size.w,
       y: py - grab.fy * size.h,
@@ -700,7 +768,12 @@ export function createInventoryUI(
       message = UNAVAILABLE;
       return;
     }
-    if (actions.transferItem) actions.transferItem(item.id, containerId);
+    if (
+      actions.transferItem &&
+      !destination?.slotFilter &&
+      !destination?.filter
+    )
+      actions.transferItem(item.id, containerId);
     else {
       const pack = current.state.items.find((i) => i.equipmentSlot === "back");
       const containers = containerId
@@ -776,6 +849,8 @@ export function createInventoryUI(
     if (!selected || !current) return false;
     if (!current.pending) {
       rotated = !rotated;
+      const item = current.state.items.find((i) => i.id === selected);
+      if (item) holdStack(ui, "inventory", payload(item, rotated));
       // A quarter turn transposes the footprint; transposing the grab point keeps the
       // pointer on the same part of the item.
       grab = { fx: grab.fy, fy: grab.fx };
@@ -815,6 +890,18 @@ export function createInventoryUI(
     },
     holdingItem: () => !!selected,
     compatibleSlot: () => compatibleSlot,
+    equipmentFeedback: (slot) => {
+      if (!selected || !current) return;
+      if (current.pending || current.status?.connected === false)
+        return "disabled";
+      if (slot === compatibleSlot) return "accept";
+      if (
+        slot === "back" &&
+        current.state.items.some((i) => i.equipmentSlot === "back")
+      )
+        return;
+      return "reject";
+    },
     equipmentHit: (slot, box) => {
       const item = current?.state.items.find((i) => i.equipmentSlot === slot);
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
@@ -890,6 +977,8 @@ export function createInventoryUI(
     /** The item keeps its footprint here (grid placement or equipment slot). */
     holds?: boolean;
     equipment?: boolean;
+    disabled?: boolean;
+    framed?: boolean;
     /** Releasing puts a click-held item back where it came from. */
     cancel?: boolean;
     label?: string;
@@ -901,15 +990,34 @@ export function createInventoryUI(
       .reverse()
       .find((h) => contains(h.rect, px, py));
     const d = definition(item);
+    // Physical grid moves always use grab-relative placement, even before the first drag repaint.
+    const destination = isTransferSlot(overlay)
+      ? slotDestination(overlay, payload(item, rotated))
+      : undefined;
+    if (destination && overlay) {
+      return {
+        rect: overlay.rect,
+        framed: true,
+        valid: !!destination.receive,
+        reason: destination.reason,
+        disabled: destination.disabled,
+        commit: () => {
+          destination.receive?.(payload(item, rotated));
+          cancelHeld();
+        },
+      };
+    }
     if (overlay?.id.startsWith("quick-slot-")) {
       if (!isCarried(state, item))
         return {
           rect: overlay.rect,
+          framed: true,
           valid: false,
           reason: QUICK_REQUIRES_CARRY,
         };
       return {
         rect: overlay.rect,
+        framed: true,
         valid: true,
         bind: true,
         commit: () => {
@@ -922,6 +1030,7 @@ export function createInventoryUI(
       return n < 5
         ? {
             rect: overlay.rect,
+            framed: true,
             valid: true,
             bind: true,
             commit: () => {
@@ -931,7 +1040,9 @@ export function createInventoryUI(
           }
         : {
             rect: overlay.rect,
+            framed: true,
             valid: false,
+            disabled: true,
             reason: "Action slots 6 to 8 cannot hold items",
           };
     }
@@ -994,6 +1105,7 @@ export function createInventoryUI(
       return {
         rect: overlay.rect,
         valid: false,
+        framed: true,
         reason: "This item does not fit that equipment slot",
       };
     }
@@ -1035,7 +1147,7 @@ export function createInventoryUI(
       }
       // The landing cell is the one nearest the held item's top-left corner, kept inside the
       // grid; which grid is chosen still follows the pointer.
-      const box = heldBox(d, px, py),
+      const box = heldBox(d, px, py, grid.cell),
         w = rotated ? d.height : d.width,
         h = rotated ? d.width : d.height;
       const clamp = (v: number, max: number) =>
@@ -1107,7 +1219,8 @@ export function createInventoryUI(
     return true;
   }
   function dropAt(item: InventoryItem, px: number, py: number) {
-    if (!current || current.pending) return;
+    if (!current || current.pending || current.status?.connected === false)
+      return;
     tooltipQuiet = { x: px, y: py };
     const d = definition(item),
       origin = [...itemHits.values()].find((e) => e.item.id === item.id)?.rect,
@@ -1159,6 +1272,7 @@ export function createInventoryUI(
     if (
       hit &&
       !(
+        isTransferSlot(hit) ||
         hit.id.startsWith("slot-") ||
         hit.id.startsWith("item-") ||
         hit.id.startsWith("equip-slot-") ||
@@ -1396,7 +1510,7 @@ export function createInventoryUI(
   ) {
     const f = filterFor(container.id);
     const window = pane.id;
-    const cell = INVENTORY_CELL_SIZE;
+    const cell = INVENTORY_CELL_SIZE * (container.scale ?? 1);
     // A compartment is one target regardless of its stock footprint.
     // Keep two wide bays together on a phone when each still has room
     // for a thumbnail and stats. Larger grids still scroll.
@@ -1638,15 +1752,16 @@ export function createInventoryUI(
       });
     }
     const origin = { x: r.x - f.scrollX, y: r.y + scrollHeight };
+    const layout = slotGrid(origin, {
+      columns: container.width,
+      rows: container.height,
+      width: column,
+      height: cell,
+    });
     const target = {
       window,
       container,
-      rect: {
-        x: origin.x,
-        y: origin.y,
-        w: column * container.width,
-        h: cell * container.height,
-      },
+      rect: layout.rect,
       cell,
       column,
       limitX,
@@ -1834,25 +1949,67 @@ export function createInventoryUI(
       });
       return target.rect.h + scrollHeight;
     }
+    const drag = heldStack(ui);
+    function externalReason(stack: SlotStack, x: number, y: number) {
+      if (
+        !actions.receiveStack ||
+        pending ||
+        current?.status?.connected === false
+      )
+        return "Slot disabled";
+      const { width = 1, height = 1 } = stack;
+      if (
+        !Number.isSafeInteger(width) ||
+        !Number.isSafeInteger(height) ||
+        width < 1 ||
+        height < 1 ||
+        x + width > container.width ||
+        y + height > container.height
+      )
+        return "Outside inventory grid";
+      if (
+        items.some((other) => {
+          const d = definition(other);
+          return (
+            !d ||
+            (other.x < x + width &&
+              other.y < y + height &&
+              other.x + (other.rotated ? d.height : d.width) > x &&
+              other.y + (other.rotated ? d.width : d.height) > y)
+          );
+        })
+      )
+        return "Occupied";
+      return gridRefusal(container, stack, x, y, width, height);
+    }
     for (let y = top; y < bottom; y++)
       for (let x = left; x < right; x++) {
-        const box = {
-          x: origin.x + x * cell,
-          y: origin.y + y * cell,
-          w: cell,
-          h: cell,
-        };
-        drawSlotWell(
+        const box = layout.at(x, y);
+        const rule = container.slotFilter?.(x, y);
+        const disabled =
+          pending || container.filter?.disabled || rule?.disabled;
+        const feedback = disabled
+          ? "disabled"
+          : drag && !held
+            ? externalReason(drag, x, y)
+              ? "reject"
+              : "accept"
+            : held && (container.slotFilter || container.filter)
+              ? inventoryPlacement(state, held, container, x, y, rotated)
+                ? "reject"
+                : "accept"
+              : undefined;
+        drawSlot(
           ui,
           { x: box.x + 2, y: box.y + 2, w: cell - 4, h: cell - 4 },
-          !!selected && !pending,
+          { well: true, active: !!selected && !disabled, feedback },
         );
         ui.hits.push({
           id: `slot-${container.id}-${x}-${y}`,
           grid: held ? navigation : undefined,
           // Keep pointer geometry for drag targets. Empty cells become
           // keyboard/controller stops only while placing a held item.
-          disabled: pending || !selected,
+          disabled: disabled || !selected,
           label: `${container.name} column ${x + 1} row ${y + 1}`,
           rect: box,
           action: () => {
@@ -1869,6 +2026,18 @@ export function createInventoryUI(
             }
           },
         });
+        if (actions.receiveStack && !held) {
+          const hit = ui.hits.at(-1)!;
+          registerGridReceiver(hit, {
+            id: hit.id,
+            label: hit.label,
+            disabled,
+            reason: (stack) => externalReason(stack, x, y),
+            receive: (stack) =>
+              actions.receiveStack?.(stack, container.id, x, y),
+          });
+          if (drag && disabled && ui.hover === hit.id) drawForbidden(ui, box);
+        }
         if (held && ui.keyboard && ui.focus === slotPrefix + x + "-" + y) {
           const d = definition(held);
           if (d)
@@ -2191,6 +2360,9 @@ export function createInventoryUI(
       pending,
       assign,
       binding: assign && !!selected,
+      quickAllowed:
+        !selected ||
+        state.items.some((i) => i.id === selected && isCarried(state, i)),
       icon,
       activate: (n) => {
         if (assign && selected) {
@@ -2404,7 +2576,7 @@ export function createInventoryUI(
       action: () => {
         if (!stack.windows.length) open("inventory");
         select(item);
-        rotated = !item.rotated;
+        rotateSelected();
       },
     });
     if (
@@ -2665,8 +2837,17 @@ export function createInventoryUI(
         p = ui.pointerPosition();
       if (d && item) {
         // The item rides the pointer exactly where it was grabbed and never snaps; a separate
-        // outline shows where a release would put it (cyan valid, red refused).
-        const box = heldBox(d, p.x, p.y),
+        // outline shows where a release would put it (gold valid, red refused).
+        const box = heldBox(
+            d,
+            p.x,
+            p.y,
+            targets.find(
+              (t) =>
+                t.window === stack.at(p.x, p.y)?.id &&
+                contains(t.visible ?? t.rect, p.x, p.y),
+            )?.cell,
+          ),
           target = landing(item, p.x, p.y);
         // A long inventory footprint can hide the entire compatible bevel.
         // Preview the item inside that slot while the pointer is over it.
@@ -2682,7 +2863,10 @@ export function createInventoryUI(
             ui.ctx.rect(x, y, w, h);
             ui.ctx.clip();
           }
-          drawPlacementTarget(ui, target.rect, target.valid);
+          if (target.disabled || target.reason === "Slot disabled")
+            drawForbidden(ui, target.rect);
+          else if (!target.framed)
+            drawPlacementTarget(ui, target.rect, target.valid);
           if (target.clip) ui.ctx.restore();
         }
         const note = target.valid

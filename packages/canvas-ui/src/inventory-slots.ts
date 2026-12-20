@@ -15,7 +15,7 @@ import type {
 import { itemCategory } from "./item-details";
 import { drawHudIcon } from "./hud-icons";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
-import { drawSlotWell } from "./inventory-controls";
+import { drawSlot, drawSlotWell } from "./slot-grid";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -103,17 +103,25 @@ export function drawCompartment(
     status === "Incompatible"
       ? palette.red
       : status === "Fits"
-        ? palette.green
+        ? palette.gold
         : status === "Held"
           ? palette.gold
           : palette.blue;
   const label =
     size === "long" ? "Long" : size === "compact" ? "Compact" : "Universal";
   const number = String(index + 1).padStart(2, "0");
-  drawSlotWell(
+  drawSlot(
     ui,
     { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 4 },
-    status === "Fits",
+    {
+      well: true,
+      feedback:
+        status === "Fits"
+          ? "accept"
+          : status === "Incompatible"
+            ? "reject"
+            : undefined,
+    },
   );
   const c = ui.ctx;
   c.save();

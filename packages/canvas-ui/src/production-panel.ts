@@ -1,3 +1,4 @@
+import { drawTransferSlot, type SlotStack } from "./slot-grid";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import { drawHudIcon } from "./hud-icons";
 import { drawManualProcessor } from "./manual-processor";
@@ -11,6 +12,12 @@ import { palette, type CanvasUI } from "./toolkit";
 export type ProcessorArt = Readonly<Record<string, GlassMediaSource>>;
 export interface ProductionPanel {
   title: string;
+  /** Stable instance key and authoritative endpoints when embedded in a workspace. */
+  transfers?: {
+    id: string;
+    load: (stack: SlotStack) => void;
+    output?: SlotStack;
+  };
   process: string;
   machine: string;
   limit: number;
@@ -69,6 +76,15 @@ export function createProductionPanel(ui: CanvasUI, reduced: () => boolean) {
       ui.invalidate();
     };
     const start = panel.start;
+    const inputSlot = {
+      allow: [s.source],
+      maxUnits: limit - s.loaded,
+      receive: !active && s.loaded < limit ? panel.transfers?.load : undefined,
+    };
+    const outputSlot = {
+      stack: panel.transfers?.output,
+      draggable: !!panel.transfers?.output && s.done > 0,
+    };
     const progress = s.progress;
     const description =
       s.cost +
@@ -89,10 +105,12 @@ export function createProductionPanel(ui: CanvasUI, reduced: () => boolean) {
       if (rect.w >= 190 && rect.h >= 188)
         drawManualProcessor(ui, rect, {
           title: panel.title,
+          instance: panel.transfers?.id,
           status,
           recipe: description,
           progress,
           input: {
+            transfer: inputSlot,
             name: s.input,
             quantity: s.loaded,
             enabled: !active || s.paused,
@@ -105,6 +123,7 @@ export function createProductionPanel(ui: CanvasUI, reduced: () => boolean) {
             }),
           },
           output: {
+            transfer: outputSlot,
             name: s.output,
             quantity: s.done,
             enabled: !!s.done,
@@ -253,7 +272,15 @@ export function createProductionPanel(ui: CanvasUI, reduced: () => boolean) {
         const pad = side < 150 ? 6 : 10;
         const area = side - 2 * pad;
         const title = input ? "Input" : "Output";
-        ui.panel({ x: ax, y: cardY, w: side, h: cardH });
+        drawTransferSlot(
+          ui,
+          { x: ax, y: cardY, w: side, h: cardH },
+          {
+            id: (panel.transfers?.id ?? panel.machine) + "-" + title,
+            label: title + " · " + (input ? s.input : s.output),
+            ...(input ? inputSlot : outputSlot),
+          },
+        );
         const mediaH = cardH - 83;
         if (mediaH >= 60)
           ui.text(

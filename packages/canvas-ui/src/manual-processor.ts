@@ -1,5 +1,5 @@
 import { drawHudIcon } from "./hud-icons";
-import { drawSlotWell } from "./inventory-controls";
+import { drawTransferSlot, type TransferSlot } from "./slot-grid";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -8,9 +8,11 @@ type Stack = {
   quantity: number;
   action: () => void;
   enabled: boolean;
+  transfer?: Partial<TransferSlot>;
 };
 export interface ManualProcessor {
   title: string;
+  instance?: string;
   input: Stack;
   output: Stack;
   progress: number;
@@ -33,7 +35,7 @@ export function drawManualProcessor(
   const left = x + side + 28;
   for (const k of ["input", "output"] as const) {
     const stack = state[k],
-      id = "processor-" + k;
+      id = (state.instance ?? "processor") + "-" + k;
     const r = {
       x: k === "input" ? x + 14 : x + w - 14 - side,
       y: y + 60,
@@ -48,7 +50,13 @@ export function drawManualProcessor(
       palette.blue,
       side,
     );
-    drawSlotWell(ui, r, stack.enabled && (ui.hover === id || ui.focus === id));
+    drawTransferSlot(ui, r, {
+      ...stack.transfer,
+      id,
+      label: (k === "input" ? "Load " : "Collect ") + stack.name,
+      disabled: !stack.enabled,
+      activate: stack.enabled ? stack.action : undefined,
+    });
     if (stack.quantity) {
       ui.text(stack.name, r.x + 6, r.y + 6, 13, palette.text, side - 12);
       ui.text(
@@ -68,13 +76,6 @@ export function drawManualProcessor(
         palette.muted,
         side - 12,
       );
-    if (stack.enabled)
-      ui.hits.push({
-        id,
-        rect: r,
-        label: (k === "input" ? "Load " : "Collect ") + stack.name,
-        action: stack.action,
-      });
   }
   drawHudIcon(
     ui,

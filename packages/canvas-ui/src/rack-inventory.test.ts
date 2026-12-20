@@ -25,7 +25,7 @@ function fixture(slots = 9, w = 312, h = 454) {
       disabled: boolean;
     }[],
     invalidate: vi.fn(),
-    ctx: { save() {}, restore() {} },
+    ctx: new Proxy({}, { get: () => vi.fn() }),
     windowFrame() {},
     bar() {},
     text() {},

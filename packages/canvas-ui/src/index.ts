@@ -2387,3 +2387,14 @@ export function createGameUI(
 }
 export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
 export { mountComponentGallery } from "./component-gallery";
+export {
+  drawSlot,
+  drawSlotInventory,
+  drawTransferSlot,
+  slotGrid,
+  slotRefusal,
+  type SlotFilter,
+  type SlotLayout,
+  type SlotStack,
+  type TransferSlot,
+} from "./slot-grid";

@@ -1,3 +1,4 @@
+import { drawSlot, slotGrid } from "./slot-grid";
 import { createGlassFocusRing } from "./glass-focus";
 import { drawGlassMedia } from "./glass-media";
 import { drawCapacity } from "./inventory-controls";
@@ -73,26 +74,33 @@ export function createRackInventory(
         { wrap: false },
       );
       const top = r.y + 95;
+      const layout = slotGrid(
+        { x, y: top },
+        { columns, rows, width: width - 6, height: height - 6, gap: 6 },
+      );
       slots.forEach((id, i) => {
         const item = items.find((entry) => entry.id === id);
         const active = i === current;
-        const rect = {
-          x: x + (i % columns) * width,
-          y: top + Math.floor(i / columns) * height,
-          w: width - 6,
-          h: height - 6,
-        };
+        const rect = layout.at(i % columns, Math.floor(i / columns));
         const label = item?.name ?? (id === null ? "Empty" : "Unavailable");
-        ui.button(slotId(i), "", rect, () => select(i), {
-          variant: active ? "primary" : "ghost",
-          selected: active,
+        const key = slotId(i);
+        drawSlot(ui, rect, {
+          well: true,
+          active,
+          focused: ui.focus === key,
+          hovered: ui.hover === key,
+        });
+        ui.hits.push({
+          id: key,
+          label: "Slot " + slotNumber(i) + ", " + label,
+          rect,
+          action: () => select(i),
           grid,
           a11y: {
             role: "slot",
             label,
             position: { index: i, total: slots.length },
           },
-          description: "Slot " + slotNumber(i) + ", " + label,
         });
         ui.text(
           slotNumber(i),
