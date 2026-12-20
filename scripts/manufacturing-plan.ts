@@ -1,3 +1,4 @@
+import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
 // Inspect manufacturing without connecting to a game database.
 import {
   FACILITIES,
@@ -7,15 +8,27 @@ import {
 } from "@sidereal/content/manufacturing";
 const products = manufacturingCatalog();
 const [target, quantity] = process.argv.slice(2);
-const meta = { status: "Proposed", revision: INDUSTRY_REVISION };
+const meta = {
+  status: "Proposed",
+  revision: INDUSTRY_REVISION,
+  catalogueRevision: 2,
+};
 if (!target) {
   console.log(
     JSON.stringify(
       {
         ...meta,
-        products: [...products.values()],
+        products: [...products.values()].map((p) => ({
+          ...p,
+          transport: transportFor(p),
+        })),
         facilities: Object.entries(FACILITIES).map(
-          ([id, [powerKw, minimumCycleS]]) => ({ id, powerKw, minimumCycleS }),
+          ([id, [powerKw, minimumCycleS]]) => ({
+            id,
+            powerKw,
+            minimumCycleS,
+            ...FACTORY_PROFILES[id as keyof typeof FACTORY_PROFILES],
+          }),
         ),
       },
       null,
@@ -45,6 +58,10 @@ if (!target) {
               product,
               cycles,
               facility: r.facility,
+              process: FACTORY_PROFILES[r.facility].process,
+              fuelKj: FACTORY_PROFILES[r.facility].fuelKw * r.seconds * cycles,
+              heatKj: FACTORY_PROFILES[r.facility].heatKw * r.seconds * cycles,
+              transport: transportFor(products.get(product)!),
               seconds: r.seconds * cycles,
               output: r.output * cycles,
               inputsPerCycle: r.inputs,

@@ -1,3 +1,4 @@
+import { FACTORY_PROFILES, refineryRuns } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
@@ -251,7 +252,10 @@ function personalParts(item: InventoryDefinition) {
 const title = (id: string) =>
   id.replace(/[-_]/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
 const model = (shape: string) =>
-  "assets/art-library/industry/r001/" + shape + ".glb";
+  "assets/art-library/industry/" +
+  (shape === "repair-drone" ? "r001/" : "r002/") +
+  shape +
+  ".glb";
 function bill(parts: string, kg: number): Bill {
   const ids = parts.split(" ");
   const inputs: Bill = {};
@@ -269,19 +273,11 @@ export function manufacturingCatalog() {
   for (const [source, ids] of Object.entries(raw))
     for (const id of ids) {
       const rare = /rift|reef/.test(source);
-      const shape =
-        id === "raw-scrap"
-          ? "scrap"
-          : /gas|ice|brine|helium|hydrocarbons/.test(id)
-            ? "canister"
-            : rare
-              ? "crystal"
-              : "ore";
       add({
         id,
         name: title(id),
         source,
-        model: model(shape),
+        model: model(id),
         tier: 0,
         massKg: 1,
         costCredits: rare ? 36 : 1 + ids.indexOf(id),
@@ -319,18 +315,13 @@ export function manufacturingCatalog() {
   }
   for (const [station, lines] of Object.entries(chains)) {
     const facility = station as Facility;
-    const shape =
-      facility === "chemical_refinery" || facility === "biotech_vat"
-        ? "canister"
-        : facility.includes("fabricator")
-          ? "parts"
-          : "ingot";
     for (const line of lines.trim().split("\n")) {
       const [id, ...inputs] = line.trim().split(" ");
       // Bulk processing preserves proportions. A ten-unit run has one
       // unit of offcut. Extraction concentrates and salvage lose more.
       const bulk = facility !== "fabricator_sm" && facility !== "fabricator_md";
-      const batch = bulk ? 10 : inputs.length;
+      const run = refineryRuns[id];
+      const batch = run?.[0] ?? (bulk ? 10 : inputs.length);
       const feed: Bill = {};
       for (let i = 0; i < batch; i++) {
         const key = inputs[i % inputs.length];
@@ -347,12 +338,12 @@ export function manufacturingCatalog() {
         id,
         facility,
         feed,
-        model(id.endsWith("-tile") ? "panel" : shape),
+        model(id),
         1,
         title(id),
         0,
-        0,
-        output,
+        run?.[2] ?? 0,
+        run?.[1] ?? output,
       );
     }
   }
@@ -362,7 +353,7 @@ export function manufacturingCatalog() {
       id,
       "fabricator_sm",
       { ...r.inputs },
-      model(drone ? "repair-drone" : "parts"),
+      model(id),
       drone ? 7 : 1,
       drone ? "Hull repair drone" : title(id),
       0,
@@ -379,14 +370,7 @@ export function manufacturingCatalog() {
           : facility === "fabricator_lg"
             ? 3
             : 2;
-    const contents =
-      facility.includes("forge") || facility === "smelter"
-        ? "heat-exchanger pressure-vessel field-coil"
-        : facility === "extractor"
-          ? "servo sensor-head bearing"
-          : facility === "chemical_refinery" || facility === "biotech_vat"
-            ? "valve pressure-vessel filter"
-            : "servo weld-head logic-board";
+    const contents = FACTORY_PROFILES[facility].frame;
     recipe(
       "plant:" + facility,
       "drydock",
@@ -449,7 +433,7 @@ export function manufacturingCatalog() {
       "component:" + c.id,
       facility,
       bill(frame + " " + inputs, c.massKg),
-      c.art.glb ?? model("panel"),
+      c.art.glb ?? model(c.id),
       c.massKg,
       c.name,
       c.economy.costCredits,

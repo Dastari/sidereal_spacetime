@@ -1,3 +1,4 @@
+import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { INVENTORY_DEFINITIONS } from "./inventory";
@@ -62,7 +63,14 @@ describe("industrial catalogue", () => {
       const doc = JSON.parse(
         glb.subarray(20, 20 + glb.readUInt32LE(12)).toString(),
       );
-      expect(doc.meshes.length).toBeGreaterThan(1);
+      const primitives = doc.meshes.flatMap(
+        (m: { primitives: unknown[] }) => m.primitives,
+      );
+      expect(primitives.length, path).toBeGreaterThan(1);
+      for (const part of primitives)
+        expect(doc.accessors[part.attributes.POSITION].count).toBeGreaterThan(
+          2,
+        );
     }
   });
   it("reuses stock before buying more feed and never counts existing drones as new builds", () => {
@@ -103,4 +111,40 @@ it("batches cartridges, sizes heavy ordnance to the plant and separates tools fr
       expect(recipe.seconds).toBeGreaterThanOrEqual(
         FACILITIES[recipe.facility][1],
       );
+});
+
+it("assigns distinct stock and plant models and exposes compatible glTF ports", () => {
+  const assets = [...catalog.values()].filter((p) =>
+    p.model.includes("industry/r002/"),
+  );
+  expect(assets.length).toBe(162);
+  expect(new Set(assets.map((p) => p.model)).size).toBe(assets.length);
+  for (const facility of Object.keys(
+    FACILITIES,
+  ) as (keyof typeof FACILITIES)[]) {
+    const file = catalog.get("plant:" + facility)!.model;
+    const glb = readFileSync(new URL("../../../" + file, import.meta.url));
+    const doc = JSON.parse(
+      glb.subarray(20, 20 + glb.readUInt32LE(12)).toString(),
+    );
+    const ports = new Set(
+      doc.nodes
+        .filter((n: { mesh?: number }) => n.mesh === undefined)
+        .map((n: { name: string }) => n.name),
+    );
+    const expected = new Set(["coolant_in", "coolant_out", "power"]);
+    if (FACTORY_PROFILES[facility].fuelKw) expected.add("fuel_in");
+    const port = (id: string) =>
+      ["gas", "liquid"].includes(transportFor(catalog.get(id)!))
+        ? "fluid"
+        : "solid";
+    for (const p of catalog.values()) {
+      if ((p.recipe?.facility ?? "extractor") !== facility) continue;
+      expected.add(port(p.id) + "_out");
+      for (const id of Object.keys(p.recipe?.inputs ?? {}))
+        expected.add(port(id) + "_in");
+    }
+    for (const name of expected)
+      expect(ports.has(name), facility + " " + name).toBe(true);
+  }
 });
