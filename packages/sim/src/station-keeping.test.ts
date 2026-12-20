@@ -1,45 +1,33 @@
 import { expect, test } from "vitest";
-import { STATION_KEEPING, stationKeepingKick } from "./station-keeping";
+import { STATION_KEEPING, stationKeepingDesired } from "./station-keeping";
 
 const berth = { x: 850, y: 0, heading: 0 };
-function run(
-  start: Partial<Parameters<typeof stationKeepingKick>[0]>,
-  seconds: number,
-) {
-  let m = { ...berth, vx: 0, vy: 0, omega: 0, ...start };
-  let fastest = 0;
-  for (let i = 0; i < seconds * 20; i++) {
-    m = { ...m, ...stationKeepingKick(m, berth) };
-    m.x += m.vx * 0.05;
-    m.y += m.vy * 0.05;
-    m.heading += m.omega * 0.05;
-    fastest = Math.max(fastest, Math.hypot(m.vx, m.vy));
-  }
-  return { ...m, fastest };
-}
-test("a resting platform at its berth needs no correction", () => {
-  expect(
-    stationKeepingKick({ ...berth, vx: 0, vy: 0, omega: 0 }, berth),
-  ).toEqual({ vx: 0, vy: 0, omega: 0 });
+const at = (row: object) => ({ ...berth, vx: 0, vy: 0, omega: 0, ...row });
+test("a resting platform at its berth requests no motion", () => {
+  expect(stationKeepingDesired(at({}), berth)).toEqual({
+    vx: 0,
+    vy: 0,
+    angularVelocity: 0,
+  });
 });
-test("a shoved, spinning platform settles back at the berth", () => {
-  const m = run({ vx: 6, vy: -3, omega: 2 }, 60);
-  expect(Math.hypot(m.x - 850, m.y)).toBeLessThan(0.05);
-  expect(Math.hypot(m.vx, m.vy)).toBeLessThan(0.02);
-  expect(m.omega).toBeCloseTo(0, 2);
-  expect(Math.sin(m.heading)).toBeCloseTo(0, 1);
+test("guidance only requests motion; it never sets velocity", () => {
+  const motion = at({ x: 900, vx: 6, omega: 2 });
+  const before = { ...motion };
+  const desired = stationKeepingDesired(motion, berth);
+  expect(motion).toEqual(before);
+  expect(desired.vx).toBeLessThan(0);
+  expect(desired.vy).toBe(0);
+  expect(Object.keys(desired).sort()).toEqual(["angularVelocity", "vx", "vy"]);
 });
-test("return speed is capped inside the leash", () => {
-  expect(run({ x: 1850 }, 30).fastest).toBeCloseTo(
-    STATION_KEEPING.returnSpeedMps,
+test("return speed and turn rate are capped inside the leash", () => {
+  const d = stationKeepingDesired(at({ x: 1850, heading: 3 }), berth);
+  expect(Math.hypot(d.vx, d.vy)).toBeCloseTo(STATION_KEEPING.returnSpeedMps);
+  expect(Math.abs(d.angularVelocity!)).toBe(STATION_KEEPING.returnTurnRadps);
+});
+test("a distant platform asks only to brake where it is", () => {
+  const d = stationKeepingDesired(
+    at({ x: 600231, y: 554967, vx: 0.5, vy: -20.7 }),
+    berth,
   );
-});
-test("a distant platform stops where it is", () => {
-  const m = run({ x: 600231, y: 554967, vx: 0.5, vy: -20.7, omega: -2.87 }, 30);
-  expect(m).toMatchObject({ vx: 0, vy: 0 });
-  expect(Math.hypot(m.x - 600231, m.y - 554967)).toBeLessThan(120);
-  expect(Math.abs(m.omega)).toBeLessThanOrEqual(
-    STATION_KEEPING.returnTurnRadps,
-  );
-  expect(m.fastest).toBeLessThan(20.8);
+  expect(d).toMatchObject({ vx: 0, vy: 0 });
 });

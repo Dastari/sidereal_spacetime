@@ -11,6 +11,7 @@ import {
   type Actuator,
   type FlightProfile,
   type MassProperties,
+  type DesiredMotion,
 } from "./ifcs";
 import { validateSpacePoint } from "./spatial-cells";
 
@@ -37,6 +38,10 @@ export interface SystemFlightControl {
   /** Already validated occupancy/power/resource authority, rechecked this tick. */
   enabled: boolean;
   intent: Intent;
+  /** Automated guidance (an installed computer flying without a pilot). It
+   * replaces the helm mapping of intent; actuation stays bounded by the same
+   * allocator, actuators and enabled authority. */
+  desired?: Pick<DesiredMotion, "vx" | "vy" | "angularVelocity">;
   mass: MassProperties;
   actuators: readonly Actuator[];
   /** Compiled availability envelope; derive once per tick for older callers. */
@@ -185,7 +190,12 @@ export function stepSystemSpace(
       control.maxReverseSpeed,
       control.profile.maxAngularSpeed,
     );
-    desiredWrench(body, { vx: 0, vy: 0 }, control.mass, control.profile);
+    desiredWrench(
+      body,
+      control.desired ?? { vx: 0, vy: 0 },
+      control.mass,
+      control.profile,
+    );
     if (
       !Number.isFinite(control.mass.centerX) ||
       !Number.isFinite(control.mass.centerY)
@@ -220,13 +230,14 @@ export function stepSystemSpace(
       const flight = solveFlight(
         body,
         {
-          ...pilotDesiredMotion(
-            body,
-            control.intent,
-            control.maxForwardSpeed,
-            control.maxReverseSpeed,
-            control.profile.maxAngularSpeed,
-          ),
+          ...(control.desired ??
+            pilotDesiredMotion(
+              body,
+              control.intent,
+              control.maxForwardSpeed,
+              control.maxReverseSpeed,
+              control.profile.maxAngularSpeed,
+            )),
           pivot: [body.lateralOffset ?? 0, body.longitudinalOffset ?? 0],
         },
         control.mass,
@@ -264,8 +275,11 @@ export function stepSystemSpace(
       // cannot erase momentum. Never apply this to contact results or rocks.
       const zeroDemand =
         control.enabled &&
-        control.intent.throttle === 0 &&
-        control.intent.turn === 0;
+        (control.desired
+          ? control.desired.vx === 0 &&
+            control.desired.vy === 0 &&
+            !control.desired.angularVelocity
+          : control.intent.throttle === 0 && control.intent.turn === 0);
       const priorSpeed = Math.hypot(body.vx, body.vy);
       const nextSpeed = Math.hypot(flight.motion.vx, flight.motion.vy);
       const stopLinear =

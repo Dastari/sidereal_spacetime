@@ -37,8 +37,7 @@ import {
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
 import {
-  STATION_KEEPING,
-  stationKeepingKick,
+  stationKeepingDesired,
   type StationBerth,
 } from "@sidereal/sim/station-keeping";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -201,8 +200,7 @@ export function stepSharedWorld(
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
     rockRows = new Map<string, BodyMotionRow>(),
-    masses = new Map<string, MassProperties>(),
-    kept = new Set<string>();
+    masses = new Map<string, MassProperties>();
   for (const ship of ships) {
     if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
       return rejectIsland("invalid-system-ship");
@@ -213,33 +211,41 @@ export function stepSharedWorld(
     const model = hooks.hullForShip?.(ship.shipId);
     const berth = hooks.stationKeeping?.(ship.shipId);
     const motion = toCenterOfMassMotion(ship, definition.mass);
-    const load = berth ? STATION_KEEPING.massFactor : 1;
-    if (berth) {
-      const kick = stationKeepingKick(
-        motion,
-        toCenterOfMassMotion(
-          { ...berth, vx: 0, vy: 0, omega: 0 },
-          definition.mass,
-        ),
-      );
-      // The solver compares against its input, which already has this kick.
-      if (
-        kick.vx !== motion.vx ||
-        kick.vy !== motion.vy ||
-        kick.omega !== motion.omega
-      )
-        kept.add(ship.shipId);
-      Object.assign(motion, kick);
-    }
     bodies.push({
       ...motion,
       ...definition.hull,
       outline: model ? contactOutline(model) : undefined,
       id: ship.shipId,
-      massKg: definition.mass.massKg * load,
-      inertia: definition.mass.inertiaKgM2 * load,
+      massKg: definition.mass.massKg,
+      inertia: definition.mass.inertiaKgM2,
     });
-    if (berth) continue;
+    if (berth) {
+      // Unmanned platforms accept no helm, transit or overdrive. Their keeper is
+      // the installed flight computer flying the real powered actuators: thrust
+      // is bounded by the allocator, availability already carries power and
+      // propellant supply, and accepted impulse is debited like a pilot's burn.
+      // Without a ready, installed and powered computer the hull simply coasts.
+      if (definition.status === "ready")
+        controls.push({
+          bodyId: ship.shipId,
+          enabled: definition.computer.installed && definition.computer.powered,
+          intent: { throttle: 0, turn: 0 },
+          desired: stationKeepingDesired(
+            motion,
+            toCenterOfMassMotion(
+              { ...berth, vx: 0, vy: 0, omega: 0 },
+              definition.mass,
+            ),
+          ),
+          mass: definition.mass,
+          actuators: definition.actuators,
+          profile: definition.profile,
+          envelope: definition.envelope,
+          maxForwardSpeed: definition.speed.forward,
+          maxReverseSpeed: definition.speed.reverse,
+        });
+      continue;
+    }
     const station = ctx.db.station.shipId.find(ship.shipId);
     const actor = station?.occupantId
       ? ctx.db.character.id.find(station.occupantId)
@@ -421,7 +427,7 @@ export function stepSharedWorld(
   if (hooks.afterburner)
     recordEngineHeat(ships, overdriven, result.commands, hooks.afterburner);
   hooks.recordConsumption(sampleTick, result.consumption);
-  const changed = new Set([...result.changedBodyIds, ...kept]);
+  const changed = new Set(result.changedBodyIds);
   for (const body of result.bodies) {
     if (!changed.has(body.id)) continue;
     const mass = masses.get(body.id);
