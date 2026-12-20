@@ -56,6 +56,21 @@ function fixture() {
     move: (x: number, y: number) => move!(x, y),
   };
 }
+it("fits a text-only inspection without requesting a portrait", () => {
+  const f = fixture(),
+    preview = vi.fn();
+  const details = createObjectDetailsUI(f.ui, {
+    close: vi.fn(),
+    action: vi.fn(),
+    preview,
+  });
+  details.draw({ ...state, actions: [], summary: "Visual contact" });
+  expect(preview).not.toHaveBeenCalled();
+  expect(f.rect().h).toBeLessThan(300);
+  expect(objectDetailsLayout(f.rect(), 1, 0, undefined, true).imageHeight).toBe(
+    0,
+  );
+});
 it("requires supplied permission, proximity and pending state without inventing actions", () => {
   expect(objectActionEnabled(state, "sit")).toBe(true);
   expect(objectActionEnabled(state, "repair")).toBe(false);

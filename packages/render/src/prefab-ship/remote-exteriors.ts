@@ -901,6 +901,17 @@ export function createRemoteShipExteriors(
 
   return {
     group,
+    pickBounds(id: string) {
+      const e = entries.get(id);
+      if (!e?.root.isEnabled() || id === options.localShipId()) return;
+      return {
+        center: e.root.position,
+        radius:
+          e.tier === 2
+            ? e.marker.scaling.x
+            : (e.prototype?.radius ?? DEFAULT_RADIUS_M),
+      };
+    },
     activationTarget(id: string) {
       const entry = entries.get(id);
       const binding = entry?.prototype?.nativeAccess;

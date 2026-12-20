@@ -44,7 +44,7 @@ import {
 import { shipToWorld } from "@sidereal/sim/eva";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { mountDisabled } from "./ship-shields";
-import { spawnMissiles, type Payload } from "./missile-flight";
+import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
   interceptOrdnance,
@@ -1609,4 +1609,76 @@ export function ownScannerPlot(ctx: ReadContext) {
       gravity,
     },
   ];
+}
+
+/** Passive disclosure requires an operative receiver covering the actual
+ * target. A large unit outside its arc cannot promote a smaller unit's hit. */
+export function ownTargetIntel(ctx: ReadContext) {
+  const rig = scannerRig(ctx, true);
+  if (!rig) return [];
+  const { source, doc, scan } = rig;
+  const result: {
+    key: string;
+    sourceId: string;
+    systemId: string;
+    tier: number;
+    condition: string;
+    shieldPercent: number;
+  }[] = [];
+  function identify(
+    kind: string,
+    id: string,
+    target: { x: number; y: number; systemId: string },
+    own = false,
+  ) {
+    if (target.systemId !== source.systemId) return;
+    let tier = own ? 3 : 0;
+    for (const arc of scan) {
+      if (scanBearing(source, doc, arc, target) === undefined) continue;
+      const size = rig!.installed(arc.mount)?.sizeClass;
+      tier = Math.max(tier, size === "LG" ? 3 : size === "MD" ? 2 : 1);
+    }
+    if (!tier) return;
+    let condition = "",
+      shieldPercent = -1;
+    if (kind === "ship" && tier >= 2) {
+      const damaged = [...ctx.db.shipComponentDamage.by_ship.filter(id)].some(
+        (d) => d.hp < d.maxHp,
+      );
+      condition = isShipDestroyed(ctx, id)
+        ? "Disabled"
+        : damaged
+          ? "Damaged"
+          : "Intact";
+      let charge = 0,
+        capacity = 0;
+      for (const s of ctx.db.shieldSector.by_ship.filter(id)) {
+        if (s.powered) charge += s.chargeHp;
+        capacity += s.capacityHp;
+      }
+      shieldPercent = capacity ? Math.round((100 * charge) / capacity) : 0;
+    }
+    result.push({
+      key: "space:" + kind + ":" + id,
+      sourceId: source.shipId,
+      systemId: source.systemId,
+      tier,
+      condition,
+      shieldPercent,
+    });
+  }
+  for (const row of rig.rows) {
+    if (
+      row.shipId === source.shipId ||
+      isShipLockedInTransit(ctx.db, row.shipId) ||
+      Math.hypot(row.x - source.x, row.y - source.y) >
+        SPACE_DISCOVERY_RADIUS_METERS
+    )
+      continue;
+    identify("ship", row.shipId, row);
+  }
+  for (const row of visibleBodyMotion(ctx)) identify("body", row.bodyId, row);
+  for (const row of visibleMissiles(ctx))
+    identify("missile", row.id, row, row.shipId === source.shipId);
+  return result;
 }

@@ -75,3 +75,14 @@ export const scannerPlotProjection = t.row("ScannerPlot", {
     }),
   ),
 });
+
+// Subscribed only while a local contact is being inspected. No fitting,
+// inventory, pilot identity or hidden seeker data crosses this boundary.
+export const targetIntelProjection = t.row("TargetIntel", {
+  key: t.string().primaryKey(),
+  sourceId: t.string(),
+  systemId: t.string(),
+  tier: t.u8(),
+  condition: t.string(),
+  shieldPercent: t.i16(),
+});

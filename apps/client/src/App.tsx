@@ -1,3 +1,4 @@
+import { observeIntel, spaceDetails } from "./space-selection";
 import { flushSync } from "react-dom";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -906,6 +907,27 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const contactKey = selectedObject?.startsWith("space:")
+    ? selectedObject
+    : undefined;
+  const inspectingSpace = !!contactKey && ready && !!sharedAdmission && !!ship;
+  useEffect(() => {
+    if (c && inspectingSpace)
+      return observeIntel(c, () => refresh((v) => v + 1));
+  }, [c, inspectingSpace]);
+  const inspectedContact =
+    c && contactKey && ready && ship && sharedAdmission
+      ? spaceDetails(
+          c,
+          contactKey,
+          ship,
+          sharedAdmission.systemId,
+          navigationBodies,
+        )
+      : undefined;
+  useEffect(() => {
+    if (contactKey && !inspectedContact) setSelectedObject(undefined);
+  }, [contactKey, !!inspectedContact]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -1811,9 +1833,10 @@ export default function App({
       : undefined,
     resting: !!couch || !!constructionSeat,
     objectMenuAt,
-    objectDetails:
-      selectedObject?.startsWith("ground:") ||
-      selectedObject?.startsWith("cargo:")
+    objectDetails: contactKey
+      ? inspectedContact
+      : selectedObject?.startsWith("ground:") ||
+          selectedObject?.startsWith("cargo:")
         ? {
             placementId: selectedObject,
             name: selectedObject.startsWith("ground:")
@@ -3042,6 +3065,11 @@ export default function App({
               !!servicePanelOpen.current,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
+              if (id?.startsWith("space:")) {
+                setObjectMenuAt(undefined);
+                setSelectedObject(id);
+                return;
+              }
               if (!menu && id && crateGesture.current?.defer(id)) return;
               const { helmMounts, bindings, uiState } = live.current;
               const selected = helmMounts.find(

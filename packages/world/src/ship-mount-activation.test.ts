@@ -1,3 +1,4 @@
+import { mountOrigin } from "@sidereal/sim/ship-defense";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { resolveShipStrike, tickShipShields } from "./ship-shields";
 import {
@@ -24,6 +25,7 @@ import {
   activateShipMount,
   ownShipWeapons,
   ownScannerContacts,
+  ownTargetIntel,
   ownScannerPlot,
   setShipFireMode,
   visibleShipBarrels,
@@ -1851,3 +1853,101 @@ test("Bastion range reset recovers a disabled helm and both banks without a pilo
     /already|reused/,
   );
 });
+
+test("a proximity shell breaks up a cluster without detonating payloads, crossing scenery or hitting own missiles", () => {
+  const { ctx, source } = lockFixture();
+  ctx.contacts = [source];
+  const arc = readShipArmament(ctx, shipId)!.arcs.find(
+    (a) => a.mount === "flak",
+  )!;
+  const [x, y] = mountOrigin(prefabById("rj.m.marauder")!, arc);
+  const shots = ctx.db.shipMissileFlight;
+  for (const [id, dx, dy] of [
+    ["first", 1, 80],
+    ["wing", 8, 81],
+    ["far", 22, 80],
+    ["beyond", 0, 86],
+    ["own", 0, 70],
+  ] as const) {
+    shots.insert({
+      id,
+      shipId: id === "own" ? shipId : "enemy",
+      mountId: "pod",
+      sequence: 1n,
+      systemId: "home",
+      x: x + dx,
+      y: y + dy,
+      payload: "he",
+    });
+  }
+  ctx.db.bodies = [{ bodyId: "rock", systemId: "home", x, y: y + 87 }];
+  ctx.db.systemBody = { id: { find: () => ({ radius: 3 }) } };
+  fireShipMountAt(ctx, { ...cmd, mountId: "flak", localHeading: 0 });
+  expect([...shots.iter()].map((m) => m.id)).toEqual(["far", "beyond", "own"]);
+  expect([...ctx.db.shipOrdnanceImpact.iter()].map((m) => m.payload)).toEqual([
+    "intercept",
+    "intercept",
+  ]);
+  expect(ctx.db.shipMountTrace.key.find(shipId + "/flak")).toMatchObject({
+    hit: true,
+    distanceM: 80,
+  });
+});
+
+test("local target intel is tiered, scoped by receiver cone and withdrawn on power or ownership loss", () => {
+  for (const [id, tier] of [
+    ["fed.s.wren", 1],
+    ["fed.l.bastion", 2],
+  ] as const) {
+    const { ctx, power } = fixture(prefabById(id)!);
+    const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+    ctx.contacts = [
+      local,
+      { ...local, shipId: "target", y: 95 },
+      { ...local, shipId: "behind", y: -95 },
+      { ...local, shipId: "off", y: 450 },
+    ];
+    ctx.db.bodies = [{ ...local, bodyId: "planet", y: 180 }];
+    ctx.db.shieldSector.insert({
+      key: "a",
+      shipId: "target",
+      powered: true,
+      chargeHp: 19,
+      capacityHp: 50,
+    });
+    const data = ownTargetIntel(ctx);
+    expect(data.map((row) => row.key)).toEqual([
+      "space:ship:target",
+      "space:body:planet",
+    ]);
+    expect(data[0]).toMatchObject({
+      tier,
+      condition: tier === 1 ? "" : "Intact",
+      shieldPercent: tier === 1 ? -1 : 38,
+    });
+    ctx.sender = "guest";
+    expect(ownTargetIntel(ctx)).toEqual([]);
+    ctx.sender = "owner";
+    power.corePowered = false;
+    expect(ownTargetIntel(ctx)).toEqual([]);
+  }
+});
+test.each(["star", "planet", "moon"])(
+  "%s is never a gun or missile blocker",
+  (kind) => {
+    const { ctx, source, advance } = lockFixture();
+    ctx.contacts = [source];
+    ctx.db.contacts = [source];
+    ctx.db.systemBody = { id: { find: () => ({ radius: 18, kind }) } };
+    ctx.db.bodies = [{ bodyId: "scenery", systemId: "home", x: 0, y: 24 }];
+    fireShipMountAt(ctx, { ...cmd, mountId: "guns", localHeading: 0 });
+    expect(ctx.db.shipMountTrace.key.find(shipId + "/guns").hit).toBe(false);
+    launchShipMissile(ctx, rocket);
+    for (let i = 0; i < 15; i++) {
+      advance(50000n);
+      stepMissileFlights(ctx);
+    }
+    expect(ctx.db.shipMissileFlight.count()).toBe(8n);
+    expect(ctx.db.shipOrdnanceImpact.count()).toBe(0n);
+  },
+);

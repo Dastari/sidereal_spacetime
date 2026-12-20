@@ -152,6 +152,7 @@ import { setGlowOccludingActors } from "./glow-occluders";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
+import { spacePick } from "./space-pick";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -940,6 +941,57 @@ async function buildWorld(
     );
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
+  function pickExterior(event: PointerEvent, maxDistance?: number) {
+    const own = prefabPicker?.pick(event, maxDistance);
+    if (
+      own ||
+      state.interior ||
+      state.eva ||
+      focusedBodyId ||
+      (event.button === 0 && state.pilotMounts?.length)
+    )
+      return own;
+    const rect = canvas.getBoundingClientRect();
+    const ray = scene.createPickingRay(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      Matrix.Identity(),
+      camera,
+    );
+    const pick = spacePick(
+      ray.origin,
+      ray.direction,
+      (2 * Math.tan(camera.fov / 2)) / rect.height,
+    );
+    for (const m of state.missiles ?? []) {
+      const p = mountEffects.missilePosition(m.id);
+      if (p)
+        pick.offer(
+          "space:missile:" + m.id,
+          p.x - displayed.x,
+          p.height,
+          displayed.y - p.y,
+          0.8,
+        );
+    }
+    for (const { shipId } of sharedShips?.store.getSnapshot().shipMotion ??
+      []) {
+      const b = remoteShips?.pickBounds(shipId);
+      if (b)
+        pick.offer(
+          "space:ship:" + shipId,
+          b.center.x,
+          b.center.y + 1.5,
+          b.center.z,
+          b.radius,
+        );
+    }
+    for (const body of visibleBodies(performance.now())) {
+      const p = environment.bodyPosition(body.id);
+      if (p) pick.offer("space:body:" + body.id, p.x, p.y, p.z, body.radius);
+    }
+    return pick.id;
+  }
   let objects = createObjectPresentation(
     canvas,
     scene,
@@ -949,9 +1001,7 @@ async function buildWorld(
       (options.blocksCameraInput?.() ?? false) ||
       (options.blocksObjectSelection?.() ?? false),
     options.onObjectSelected,
-    prefabPicker
-      ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
-      : undefined,
+    prefabPicker ? pickExterior : undefined,
     () => !state.interior && vesselPresented && !state.eva && !focusedBodyId,
   );
   const groundItems = createGroundItems(scene, shipRoot);
@@ -1276,7 +1326,7 @@ async function buildWorld(
     );
   };
   const context = (e: MouseEvent) => {
-    if (state.interior || focusedBodyId) e.preventDefault();
+    if (state.interior || focusedBodyId || vesselPresented) e.preventDefault();
   };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
@@ -2263,9 +2313,7 @@ async function buildWorld(
           (options.blocksCameraInput?.() ?? false) ||
           (options.blocksObjectSelection?.() ?? false),
         options.onObjectSelected,
-        prefabPicker
-          ? (event, maxDistance) => prefabPicker?.pick(event, maxDistance)
-          : undefined,
+        prefabPicker ? pickExterior : undefined,
         () =>
           !state.interior && vesselPresented && !state.eva && !focusedBodyId,
       );

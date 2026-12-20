@@ -2226,6 +2226,9 @@ export type OwnSupercruise = __Infer<typeof OwnSupercruise>;
 export const OwnSystemMaps = __t.object("OwnSystemMaps", {});
 export type OwnSystemMaps = __Infer<typeof OwnSystemMaps>;
 
+export const OwnTargetIntel = __t.object("OwnTargetIntel", {});
+export type OwnTargetIntel = __Infer<typeof OwnTargetIntel>;
+
 export const OwnTractorBeamLinkStatus = __t.object("OwnTractorBeamLinkStatus", {
   characterId: __t.string(),
   systemId: __t.string(),
@@ -3942,6 +3945,16 @@ export const SystemZone = __t.object("SystemZone", {
   definitionJson: __t.string(),
 });
 export type SystemZone = __Infer<typeof SystemZone>;
+
+export const TargetIntel = __t.object("TargetIntel", {
+  key: __t.string(),
+  sourceId: __t.string(),
+  systemId: __t.string(),
+  tier: __t.u8(),
+  condition: __t.string(),
+  shieldPercent: __t.i16(),
+});
+export type TargetIntel = __Infer<typeof TargetIntel>;
 
 export const TractorBeamLink = __t.object("TractorBeamLink", {
   characterId: __t.string(),
