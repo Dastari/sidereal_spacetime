@@ -322,14 +322,16 @@ export function allocateThrust(
   const parts = sorted.map((v) => v.a),
     columns = sorted.map((v) => v.w),
     n = parts.length;
-  const scale = Math.max(
-    1,
-    ...columns.flatMap((w) => [
-      Math.abs(w.fx),
-      Math.abs(w.fy),
-      Math.abs(w.torque / torqueLengthMeters),
-    ]),
-  );
+  let scale = 1;
+  for (let i = 0; i < n; i++) {
+    const w = columns[i];
+    const ax = Math.abs(w.fx),
+      ay = Math.abs(w.fy),
+      at = Math.abs(w.torque / torqueLengthMeters);
+    if (ax > scale) scale = ax;
+    if (ay > scale) scale = ay;
+    if (at > scale) scale = at;
+  }
   const vectors = columns.map((w) => [
     w.fx / scale,
     w.fy / scale,
@@ -347,8 +349,13 @@ export function allocateThrust(
   let commands = solution.values,
     converged = solution.converged;
   if (!solution.feasible) {
-    const minTorque = vectors.reduce((sum, v) => sum + Math.min(0, v[2]), 0);
-    const maxTorque = vectors.reduce((sum, v) => sum + Math.max(0, v[2]), 0);
+    let minTorque = 0,
+      maxTorque = 0;
+    for (let i = 0; i < n; i++) {
+      const t = vectors[i][2];
+      if (t < 0) minTorque += t;
+      else maxTorque += t;
+    }
     const torque = clamp(target[2], minTorque, maxTorque);
     commands = new Array<number>(n).fill(0);
     let remaining = torque;
@@ -357,67 +364,88 @@ export function allocateThrust(
         commands[i] = Math.min(1, remaining / vectors[i][2]);
         remaining -= commands[i] * vectors[i][2];
       }
-    const residual = target.slice(0, 2);
-    for (let i = 0; i < n; i++)
-      for (let k = 0; k < 2; k++) residual[k] -= vectors[i][k] * commands[i];
+    let res0 = target[0],
+      res1 = target[1];
+    for (let i = 0; i < n; i++) {
+      res0 -= vectors[i][0] * commands[i];
+      res1 -= vectors[i][1] * commands[i];
+    }
     // Feasible pair directions span the tangent cone of one torque equality and a box.
     // Exact torque is retained throughout; no final polish can introduce unrequested yaw.
     converged = false;
-    for (let pass = 0; pass < 80 - passes; pass++) {
-      const before = residual[0] ** 2 + residual[1] ** 2;
-      const update = (i: number, j: number, di: number, dj: number) => {
-        const vx = vectors[i][0] * di + (j < 0 ? 0 : vectors[j][0] * dj);
-        const vy = vectors[i][1] * di + (j < 0 ? 0 : vectors[j][1] * dj);
-        const norm = vx * vx + vy * vy;
-        if (norm < 1e-24) return;
-        let lo = -Infinity,
-          hi = Infinity;
-        for (const [index, d] of [
-          [i, di],
-          [j, dj],
-        ])
-          if (index >= 0 && Math.abs(d) > 1e-15) {
-            const a = -commands[index] / d,
-              b = (1 - commands[index]) / d;
-            lo = Math.max(lo, Math.min(a, b));
-            hi = Math.min(hi, Math.max(a, b));
-          }
-        const step = clamp(
-          (vx * residual[0] + vy * residual[1]) / norm,
-          lo,
-          hi,
-        );
-        commands[i] = clamp(commands[i] + di * step, 0, 1);
-        if (j >= 0) commands[j] = clamp(commands[j] + dj * step, 0, 1);
-        residual[0] -= vx * step;
-        residual[1] -= vy * step;
-      };
-      for (let i = 0; i < n; i++) {
-        if (Math.abs(vectors[i][2]) < 1e-12) update(i, -1, 1, 0);
-        else
-          for (let j = i + 1; j < n; j++)
-            if (Math.abs(vectors[j][2]) >= 1e-12) {
-              const normal = Math.max(
-                Math.abs(vectors[i][2]),
-                Math.abs(vectors[j][2]),
-              );
-              update(i, j, vectors[j][2] / normal, -vectors[i][2] / normal);
-            }
+    const update = (i: number, j: number, di: number, dj: number) => {
+      const vi = vectors[i];
+      const vx = vi[0] * di + (j < 0 ? 0 : vectors[j][0] * dj);
+      const vy = vi[1] * di + (j < 0 ? 0 : vectors[j][1] * dj);
+      const norm = vx * vx + vy * vy;
+      if (norm < 1e-24) return;
+      let lo = -Infinity,
+        hi = Infinity;
+      if (Math.abs(di) > 1e-15) {
+        const a = -commands[i] / di,
+          b = (1 - commands[i]) / di;
+        if (a < b) {
+          if (a > lo) lo = a;
+          if (b < hi) hi = b;
+        } else {
+          if (b > lo) lo = b;
+          if (a < hi) hi = a;
+        }
       }
-      if (before - residual[0] ** 2 - residual[1] ** 2 < 1e-14) {
+      if (j >= 0 && Math.abs(dj) > 1e-15) {
+        const a = -commands[j] / dj,
+          b = (1 - commands[j]) / dj;
+        if (a < b) {
+          if (a > lo) lo = a;
+          if (b < hi) hi = b;
+        } else {
+          if (b > lo) lo = b;
+          if (a < hi) hi = a;
+        }
+      }
+      const step = clamp((vx * res0 + vy * res1) / norm, lo, hi);
+      commands[i] = clamp(commands[i] + di * step, 0, 1);
+      if (j >= 0) commands[j] = clamp(commands[j] + dj * step, 0, 1);
+      res0 -= vx * step;
+      res1 -= vy * step;
+    };
+    const maxPasses = 80 - passes;
+    for (let pass = 0; pass < maxPasses; pass++) {
+      const before = res0 * res0 + res1 * res1;
+      for (let i = 0; i < n; i++) {
+        const ti = vectors[i][2];
+        const absTi = Math.abs(ti);
+        if (absTi < 1e-12) update(i, -1, 1, 0);
+        else
+          for (let j = i + 1; j < n; j++) {
+            const tj = vectors[j][2];
+            const absTj = Math.abs(tj);
+            if (absTj >= 1e-12) {
+              const normal = absTi > absTj ? absTi : absTj;
+              update(i, j, tj / normal, -ti / normal);
+            }
+          }
+      }
+      if (before - res0 * res0 - res1 * res1 < 1e-14) {
         passes += pass + 1;
         converged = true;
         break;
       }
-      if (pass === 79 - passes) passes = 80;
+      if (pass === maxPasses - 1) passes = 80;
     }
     if (passes < 80) {
-      const achievedTarget = [0, 1, 2].map((k) =>
-        vectors.reduce((sum, v, i) => sum + v[k] * commands[i], 0),
-      );
+      let at0 = 0,
+        at1 = 0,
+        at2 = 0;
+      for (let i = 0; i < n; i++) {
+        const c = commands[i];
+        at0 += vectors[i][0] * c;
+        at1 += vectors[i][1] * c;
+        at2 += vectors[i][2] * c;
+      }
       solution = minimumNewtonAllocation(
         vectors,
-        achievedTarget,
+        [at0, at1, at2],
         costs,
         80 - passes,
       );
