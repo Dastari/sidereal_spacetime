@@ -73,6 +73,7 @@ export function createHelmContinuity(now = () => performance.now()) {
 export type HeldInputContext = {
   /** Increments on every render, so an unmount (no next render) is detectable. */
   render: number;
+  inEva: boolean;
   seated: boolean;
   interior: boolean;
   ready: boolean;
@@ -90,10 +91,14 @@ export function retainsHeldInput(
 ) {
   return (
     next.render !== previous.render &&
+    previous.ready &&
+    previous.connected &&
+    previous.inEva === next.inEva &&
     next.ready &&
     next.connected &&
     next.seated === previous.seated &&
-    (!next.seated || next.interior === previous.interior)
+    (next.interior === previous.interior ||
+      (!next.seated && !next.inEva && next.interior))
   );
 }
 

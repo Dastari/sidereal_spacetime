@@ -3701,9 +3701,11 @@ export default function App({
     warhead,
   ]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
+  const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
   const heldInput = useRef({
     render: 0,
+    inEva,
     seated,
     interior,
     ready,
@@ -3714,6 +3716,7 @@ export default function App({
   useLayoutEffect(() => {
     heldInput.current = {
       render: heldInput.current.render + 1,
+      inEva,
       seated,
       interior,
       ready,
@@ -3722,7 +3725,7 @@ export default function App({
     return () => {
       heldInput.current = { ...heldInput.current, ready: false };
     };
-  }, [actor?.connected, seated, interior, ready, network]);
+  }, [actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
@@ -3784,17 +3787,17 @@ export default function App({
       const suspended = entryBlocked.current || !!live.current.couch;
       const windowOpen =
         !focused ||
-        loadingRef.current ||
         (seated && !!servicePanelOpen.current) ||
         isEditableTarget(document.activeElement) ||
-        (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) !==
-          false;
+        (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
+          true;
       const { blocked, intent, interrupt } = flightInput(
         keys,
         seated,
         interior,
         suspended,
         windowOpen,
+        loadingRef.current || !gui.current,
       );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
@@ -4130,6 +4133,9 @@ export default function App({
     window.addEventListener("pointercancel", pointerUp);
     window.addEventListener("blur", stop);
     document.addEventListener("visibilitychange", stop);
+    // Send the surviving command or a stop from the new transmitter. A queued
+    // offer from the old effect is cancelled by dispose before dispatch.
+    send();
     const interval = setInterval(() => {
       send();
       fireHelm();
@@ -4147,10 +4153,7 @@ export default function App({
       // The cleanup runs after the next render, so heldInput is the next state.
       // Keep a held walk key when only the deck view or scene settled; stop it
       // on unmount, seat change or an inactive session.
-      if (!retainsHeldInput(context, heldInput.current)) {
-        keys.clear();
-        send();
-      }
+      if (!retainsHeldInput(context, heldInput.current)) keys.clear();
       window.removeEventListener("keydown", down);
       transmitter.dispose();
       window.removeEventListener("keyup", up);
@@ -4158,7 +4161,7 @@ export default function App({
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [actor?.connected, seated, interior, ready, network]);
+  }, [actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const element = canvas.current!;
     let focused = true;

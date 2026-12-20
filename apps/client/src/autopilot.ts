@@ -265,9 +265,11 @@ export function flightInput(
   interior: boolean,
   suspended: boolean,
   windowOpen: boolean,
+  sceneLoading = false,
 ) {
-  const blocked = suspended || windowOpen;
-  if (blocked) keys.clear();
+  // Suppress input during visual restoration, but remember a held walk key.
+  const blocked = suspended || windowOpen || sceneLoading;
+  if (suspended || windowOpen || (sceneLoading && seated)) keys.clear();
   const intent = gameplayIntent(keys, seated, interior, blocked);
   return {
     blocked,

@@ -119,6 +119,7 @@ test("the background ticker runs only while needed", () => {
 test("held walk keys survive an input re-run when only the deck view settles", () => {
   const walking = {
     render: 1,
+    inEva: false,
     seated: false,
     interior: false,
     ready: true,
@@ -128,7 +129,15 @@ test("held walk keys survive an input re-run when only the deck view settles", (
   expect(
     retainsHeldInput(walking, { ...walking, render: 2, interior: true }),
   ).toBe(true);
-  // Unmount: no newer render, so the stop intent is still sent.
+  const deck = { ...walking, interior: true };
+  expect(retainsHeldInput(deck, { ...walking, render: 2 })).toBe(false);
+  expect(retainsHeldInput(deck, { ...deck, render: 2, inEva: true })).toBe(
+    false,
+  );
+  expect(
+    retainsHeldInput({ ...walking, ready: false }, { ...deck, render: 2 }),
+  ).toBe(false);
+  // Unmount releases the movement lease and drops keys.
   expect(retainsHeldInput(walking, walking)).toBe(false);
   // Sitting down, losing readiness or the actor's connection releases keys.
   expect(
