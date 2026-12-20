@@ -26,3 +26,14 @@ test("manual production preserves player material through standby, cancellation 
   expect(m.bag["nickel-ore"]).toBe(120);
   expect(m.state().id).toBe("copper-cathode");
 });
+
+test("rolling minute counts only completed batches and forgets expired samples", () => {
+  const m = createSmelterSample();
+  m.load();
+  m.start();
+  for (let t = 0; t < 8; t++) m.tick();
+  expect(m.history.at(-1)?.minuteOutput).toBe(8);
+  for (let t = 0; t < 60; t++) m.tick();
+  expect(m.history).toHaveLength(60);
+  expect(m.history.at(-1)?.minuteOutput).toBe(0);
+});

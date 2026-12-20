@@ -140,3 +140,142 @@ export function drawMetrics(
   });
   c.restore();
 }
+
+/** A time-aligned step chart for sampled counters and power levels. Unknown
+ * intervals stay blank, and no ramp is invented between discrete samples. */
+export function drawSampleChart(
+  ui: CanvasUI,
+  r: Rect,
+  trace: Trace,
+  unit: string,
+  ceiling: number,
+  seconds = 60,
+) {
+  if (r.w < 160 || r.h < 92 || ceiling <= 0 || seconds <= 0) return;
+  const { x, y, w, h } = r,
+    c = ui.ctx;
+  const left = x + 36,
+    top = y + 36,
+    width = w - 52,
+    height = h - 60;
+  const mapX = (t: number) => left + width * (1 + t / seconds);
+  const mapY = (v: number) => top + height * (1 - v / ceiling);
+  const { points, color, label } = trace;
+  ui.panel(r);
+  c.save();
+  c.fillStyle = color;
+  c.fillRect(x + 13, y + 14, 12, 3);
+  ui.text(label, x + 32, y + 7, 14, palette.text, w - 115);
+  c.textAlign = "right";
+  if (ui.passiveHover(r)) ui.invalidate();
+  const cursor = ui.pointerPosition();
+  const inspecting =
+    cursor.x >= left &&
+    cursor.x <= left + width &&
+    cursor.y >= top &&
+    cursor.y <= top + height;
+  const at = inspecting
+    ? Math.round(((cursor.x - left) / width - 1) * seconds)
+    : 0;
+  const current = points.find((p) => p.x === at);
+  ui.text((current?.y ?? "—") + " " + unit, x + w - 12, y + 7, 15, color, 81);
+  c.lineWidth = 1;
+  c.strokeStyle = palette.line;
+  c.beginPath();
+  const rows = height < 52 ? 1 : height < 96 ? 2 : 4;
+  for (let i = 0; i <= rows; i++) {
+    const y1 = top + height * (i / rows);
+    c.moveTo(left, y1);
+    c.lineTo(left + width, y1);
+    ui.text(
+      String(+(ceiling * (1 - i / rows)).toFixed(1)),
+      left - 6,
+      y1 - 6,
+      11,
+      palette.muted,
+      28,
+    );
+  }
+  const columns = width < 230 ? 2 : 4;
+  for (let i = 0; i <= columns; i++) {
+    const x1 = left + width * (i / columns);
+    c.moveTo(x1, top);
+    c.lineTo(x1, top + height);
+    c.textAlign = i === 0 ? "left" : i === columns ? "right" : "center";
+    ui.text(
+      i === columns
+        ? "Now"
+        : "−" + Math.round(seconds * (1 - i / columns)) + " s",
+      x1,
+      top + height + 5,
+      11,
+      palette.muted,
+      width / columns,
+    );
+  }
+  c.globalAlpha = 0.48;
+  c.stroke();
+  c.globalAlpha = 1;
+  c.beginPath();
+  c.rect(left - 2, top - 3, width + 5, height + 6);
+  c.clip();
+  const fill = c.createLinearGradient(0, top, 0, top + height);
+  fill.addColorStop(0, color + "66");
+  fill.addColorStop(1, color + "08");
+  c.strokeStyle = color;
+  c.lineWidth = 2;
+  c.lineJoin = "round";
+  for (let i = 0; i < points.length;) {
+    const first = points[i++];
+    if (!Number.isFinite(first.x + first.y)) continue;
+    c.beginPath();
+    c.moveTo(mapX(first.x), mapY(first.y));
+    let last = first;
+    while (
+      i < points.length &&
+      points[i].x - last.x === 1 &&
+      Number.isFinite(points[i].y)
+    ) {
+      const next = points[i++];
+      c.lineTo(mapX(next.x), mapY(last.y));
+      c.lineTo(mapX(next.x), mapY(next.y));
+      last = next;
+    }
+    if (last === first) {
+      c.fillStyle = color;
+      c.fillRect(mapX(first.x) - 1, mapY(first.y) - 1, 2, 2);
+      continue;
+    }
+    c.stroke();
+    c.lineTo(mapX(last.x), top + height);
+    c.lineTo(mapX(first.x), top + height);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  }
+  if (current && Number.isFinite(current.y)) {
+    const px = mapX(current.x),
+      py = mapY(current.y);
+    if (inspecting) {
+      c.lineWidth = 1;
+      c.setLineDash([3, 3]);
+      c.beginPath();
+      c.moveTo(px, top);
+      c.lineTo(px, top + height);
+      c.stroke();
+      c.textAlign = px > left + width / 2 ? "right" : "left";
+      ui.text(
+        at === 0 ? "Now" : at + " s",
+        px + (c.textAlign === "left" ? 6 : -6),
+        top + 5,
+        12,
+        palette.text,
+      );
+    }
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(px, py, 3, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}

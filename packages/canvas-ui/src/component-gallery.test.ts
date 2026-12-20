@@ -50,6 +50,13 @@ function fixture() {
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
     invalidate: vi.fn(),
     ctx: {
+      createLinearGradient() {
+        return { addColorStop() {} };
+      },
+      rotate() {},
+      arcTo() {},
+      bezierCurveTo() {},
+      quadraticCurveTo() {},
       save() {},
       restore() {},
       beginPath() {},
@@ -70,7 +77,9 @@ function fixture() {
     scrollRegion(_rect: Rect, paint: () => void) {
       paint();
     },
-    windowFrame() {},
+    windowFrame: vi.fn(),
+    passiveHover: () => false,
+    pointerPosition: () => ({ x: -1, y: -1 }),
     panel() {},
     text() {},
     paragraph() {},
@@ -321,4 +330,54 @@ test("diplomacy specimen has local war and ceasefire actions", () => {
   gallery.draw();
   expect(controls.has("cease-federation")).toBe(true);
   expect(controls.has("sentinel-waypoint")).toBe(true);
+});
+
+test("machine specimens use the machine title and keep touch targets within the rotated window", () => {
+  const { ui, controls, gallery } = fixture();
+  gallery.open("Smelter");
+  for (const [w, h] of [
+    [390, 844],
+    [320, 568],
+    [1280, 810],
+    [844, 390],
+  ]) {
+    ui.width = w;
+    ui.height = h;
+    function draw() {
+      ui.hits = [];
+      controls.clear();
+      gallery.draw();
+      expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Small smelter");
+      for (const { rect } of ui.hits) {
+        expect(rect.x).toBeGreaterThanOrEqual(0);
+        expect(rect.y).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.w).toBeLessThanOrEqual(w + 0.001);
+        expect(rect.y + rect.h).toBeLessThanOrEqual(h + 0.001);
+        expect(rect.h).toBeGreaterThanOrEqual(43);
+      }
+    }
+    draw();
+    expect(controls.has("processor-input")).toBe(true);
+    controls.get("processor-input")!.action();
+    controls.get("machine-tab-Batch")?.action();
+    draw();
+    expect(controls.get("batch-start")?.options.disabled).toBe(false);
+    controls.get("batch-start")!.action();
+    draw();
+    expect(controls.get("batch-hold")?.options.disabled).toBe(false);
+    controls.get("batch-cancel")!.action();
+    controls.get("machine-tab-History")?.action();
+    draw();
+    (
+      controls.get("machine-tab-Stacks") ??
+      controls.get("machine-tab-Production")
+    )?.action();
+  }
+  gallery.open("Recycler");
+  gallery.draw();
+  expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Medium recycler");
+  controls.get("line-jam")!.action();
+  ui.hits = [];
+  gallery.draw();
+  expect(ui.hits.find((h) => h.id === "line-jam")?.label).toBe("Clear jam");
 });

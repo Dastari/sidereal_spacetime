@@ -1,3 +1,4 @@
+import { createProcessorGallery } from "./processor-gallery";
 import { smelterGallery } from "./smelter-gallery";
 import { drawItemFrame } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
@@ -96,20 +97,25 @@ export const galleryPages = [
   "Telemetry",
   "Contact",
   "Smelter",
+  "Recycler",
   "Factions",
   "Placement",
 ] as const;
 
 /** Logical viewport geometry; DPR is owned solely by CanvasUI's texture transform. */
 export function galleryLayout(width: number, height: number) {
-  const margin = Math.min(16, width / 20, height / 20);
+  const margin = Math.min(
+    width < 580 || height < 450 ? 5 : 16,
+    width / 20,
+    height / 20,
+  );
   const frame = {
     x: margin,
     y: margin,
     w: Math.max(0, width - margin * 2),
     h: Math.max(0, height - margin * 2),
   };
-  const padding = Math.min(20, frame.w / 12);
+  const padding = Math.min(width < 580 ? 10 : 20, frame.w / 12);
   const content = {
     x: frame.x + padding,
     y: Math.min(frame.y + 110, frame.y + frame.h),
@@ -134,6 +140,7 @@ export function createComponentGallery(
   reducedMotion = () =>
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false,
+  machineArt: Readonly<Record<string, GlassMediaSource>> = {},
 ) {
   const details = createObjectDetailsUI(ui, {
     action: () => {},
@@ -226,7 +233,8 @@ export function createComponentGallery(
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
-  const smelter = smelterGallery(ui);
+  const smelter = smelterGallery(ui, machineArt, reducedMotion);
+  const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -283,7 +291,8 @@ export function createComponentGallery(
   };
   return {
     isOpen: () => visible,
-    open() {
+    open(initial?: (typeof galleryPages)[number]) {
+      if (initial) page = galleryPages.indexOf(initial);
       visible = true;
       scrollY = 0;
       ui.focus = "";
@@ -310,22 +319,32 @@ export function createComponentGallery(
       );
       ui.windowFrame(
         "component-gallery",
-        "Interface components",
+        galleryPages[page] === "Smelter"
+          ? "Small smelter"
+          : galleryPages[page] === "Recycler"
+            ? "Medium recycler"
+            : "Interface components",
         frame,
         true,
         () => {},
         close,
       );
+      const machine = ["Smelter", "Recycler"].includes(galleryPages[page]);
+      const shortMachine = machine && frame.h < 362 && frame.w >= 500;
+      if (machine) {
+        if (shortMachine) content.y = frame.y + 52;
+        content.h = frame.y + frame.h - content.y - 9;
+      }
       const selector = {
-        x: content.x,
-        y: frame.y + 56,
-        w: content.w * 0.58,
-        h: 38,
+        x: shortMachine ? frame.x + frame.w - 146 : content.x,
+        y: frame.y + (shortMachine ? 0 : 52),
+        w: shortMachine ? 94 : content.w,
+        h: 44,
       };
       ui.button(
         "gallery-previous",
         "‹",
-        { ...selector, w: 34 },
+        { ...selector, w: 44 },
         () => {
           page = (page + galleryPages.length - 1) % galleryPages.length;
           scrollY = 0;
@@ -333,16 +352,34 @@ export function createComponentGallery(
         },
         { variant: "ghost" },
       );
-      if (content.w >= 940)
-        galleryPages.forEach((label, index) => {
-          const width = (content.w - 86) / galleryPages.length;
+      const count = Math.min(
+        galleryPages.length,
+        Math.max(1, Math.floor((content.w - 96) / 112)),
+      );
+      const start = Math.min(
+        galleryPages.length - count,
+        Math.max(0, page - Math.floor(count / 2)),
+      );
+      const width = (content.w - 96) / count;
+      if (!shortMachine && count === 1)
+        ui.text(
+          galleryPages[page],
+          selector.x + 52,
+          selector.y + 11,
+          17,
+          palette.blue,
+          Math.max(0, width - 8),
+        );
+      else if (!shortMachine)
+        for (let j = 0; j < count; j++) {
+          const index = start + j;
           ui.button(
             "gallery-page-" + index,
-            label,
+            galleryPages[index],
             {
-              x: content.x + 43 + index * width,
+              x: content.x + 49 + j * width,
               y: selector.y,
-              w: width - 3,
+              w: width - 4,
               h: selector.h,
             },
             () => {
@@ -352,20 +389,11 @@ export function createComponentGallery(
             },
             { selected: page === index, variant: "ghost" },
           );
-        });
-      else
-        ui.text(
-          galleryPages[page],
-          selector.x + 45,
-          selector.y + 9,
-          17,
-          palette.blue,
-          Math.max(0, content.w - 90),
-        );
+        }
       ui.button(
         "gallery-next",
         "›",
-        { x: frame.x + frame.w - 56, y: selector.y, w: 34, h: 38 },
+        { ...selector, x: selector.x + selector.w - 44, w: 44 },
         () => {
           page = (page + 1) % galleryPages.length;
           scrollY = 0;
@@ -431,6 +459,10 @@ export function createComponentGallery(
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Recycler") {
+        recycler(content);
         return true;
       }
       if (galleryPages[page] === "Smelter") {
@@ -2286,7 +2318,7 @@ export function mountComponentGallery(
   });
   const gallery = createComponentGallery(ui, close);
   const resize = () => {
-    ui.scale = Math.min(1, Math.max(0.55, canvas.clientWidth / 720));
+    ui.scale = 1;
     ui.invalidate();
   };
   const observer = new ResizeObserver(resize);
