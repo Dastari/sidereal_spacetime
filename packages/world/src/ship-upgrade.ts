@@ -34,8 +34,8 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { top } from "@sidereal/content/prefabs/builders";
-import { prefabById } from "@sidereal/content/prefabs";
+
+import { BASTION_REPAIR_FIT, prefabById } from "@sidereal/content/prefabs";
 import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay";
 import {
   isWayfarerAccessProfile,
@@ -617,17 +617,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     refuse("ship already has the target revision");
   const standard = trustedPrefabTemplate(target.prefabId);
   const baseTemplate = repairFit
-    ? trustedPrefabTemplateFor(
-        {
-          ...standard.prefab,
-          revision: 6,
-          mounts: [
-            ...standard.prefab.mounts,
-            top("repair", "drone-bay.lg", [12, 1]),
-          ],
-        },
-        sourceCatalog,
-      )
+    ? trustedPrefabTemplateFor(BASTION_REPAIR_FIT, sourceCatalog)
     : standard;
   if (
     baseTemplate.snapshot.sha256 !== registered!.blueprintSha256 ||

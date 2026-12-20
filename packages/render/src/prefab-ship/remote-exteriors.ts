@@ -130,7 +130,7 @@ export function resolvePublishedExterior(
   revision: bigint,
 ): ResolvedExterior | undefined {
   const prefabId = prefabIdOfExterior(assetId);
-  const bundled = prefabId ? prefabById(prefabId) : undefined;
+  const bundled = prefabId ? prefabById(prefabId, revision) : undefined;
   const doc =
     prefabId === WAYFARER_ACCESS_SOURCE.id &&
     BigInt(WAYFARER_ACCESS_SOURCE.revision) === revision

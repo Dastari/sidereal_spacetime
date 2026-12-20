@@ -34,6 +34,12 @@ from ship_wipe import (  # noqa: E402
 
 # Columns the world step keeps changing on ships that are not being upgraded.
 MOTION_COLUMNS = {'x', 'y', 'vx', 'vy', 'heading', 'omega', 'tick', 'server_tick', 'cell_x', 'cell_y'}
+# Other ships keep solving during export. Ignore only table-specific clocks.
+SOLVER_CLOCKS = {
+    'ship_power_installation': {'last_solved_tick'},
+    'ship_power_state': {'solved_micros'},
+    'prefab_compartment_atmosphere': {'updated_micros'},
+}
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
     'local_x', 'local_y', 'local_heading', 'ref_ship_id', 'ref_vx', 'ref_vy', 'forward', 'strafe',
     'turn', 'walking', 'revision', 'phase', 'anchor_ship_id', 'return_ends_micros', 'ends_micros',
@@ -181,7 +187,7 @@ def verify(args):
             # EVA rows keep simulating (bodies drift and follow hulls); compare identity and state only.
             same(name, keep=lambda r: r.get('character_id') != character_id, drop=EVA_MOVING_COLUMNS)
         else:
-            same(name, keep=lambda r: not _owned(r, ship_id), drop=MOTION_COLUMNS)
+            same(name, keep=lambda r: not _owned(r, ship_id), drop=MOTION_COLUMNS | SOLVER_CLOCKS.get(name, set()))
     # The upgraded ship now carries the target pins at the next instance revision.
     instance = [r for r in after['construction_instance'] if r['id'] == ship_id]
     access = [r for r in after['game_ship_access'] if r['ship_id'] == ship_id]
