@@ -3,7 +3,7 @@ import type { Rect } from "./layout";
 /** Use the logical client area after window chrome, independent of pixel ratio. */
 export function productionLayout({ x, y, w, h }: Rect) {
   const portrait = w < 570;
-  const historyInline = portrait ? h >= 718 : h >= 524;
+  const historyInline = portrait ? h >= 688 : h >= 524;
   const compact = h < 390;
   const gap = 8;
   const tab = historyInline ? 0 : 48;
