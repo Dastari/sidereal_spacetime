@@ -151,7 +151,7 @@ function placementRangesEqual(
  * in the lit mesh. Keep the index stream in triangle order for placement lookup.
  * Compare the actual float32 coordinates, with no rounding tolerance at seams. */
 function compactMask(data: VertexData) {
-  const positions = Float32Array.from(data.positions!);
+  const positions = data.positions as Float32Array;
   const bits = new Uint32Array(positions.buffer);
   const count = positions.length / 3;
   const slots = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
@@ -234,11 +234,24 @@ export function createShipGlowOccluders(
   // Ordinary visibility changes still invalidate individual source ranges.
   const fullHullMasks = new Set<Mesh>();
   let parked = false;
+  // Both authored views are immutable siblings. Keep each mask attached
+  // to its own bank so switching the parent needs no CPU mesh merge, vertex
+  // compaction or GPU allocation. A hidden individual source still invalidates.
+  function viewBank(m: AbstractMesh) {
+    const p = m.parent;
+    return batchMask &&
+      p instanceof TransformNode &&
+      p.name.startsWith("authored-template:") &&
+      p.parent === root
+      ? p
+      : undefined;
+  }
   function visibleForBake(m: AbstractMesh) {
+    const bank = viewBank(m);
     return (
       m.isVisible &&
-      (m.isEnabled() ||
-        (parked && detail?.sources.has(m) && m.parent?.isEnabled()))
+      (m.isEnabled(!bank) ||
+        (parked && detail?.sources.has(m) && (!!bank || m.parent?.isEnabled())))
     );
   }
   const retainedSet = new Set<AbstractMesh>();
@@ -318,7 +331,8 @@ export function createShipGlowOccluders(
         if (inHelmBatch(source) && !renderList.includes(source))
           renderList.push(source);
     for (const proxy of proxies)
-      if (!parked || !fullHullMasks.has(proxy)) renderList.push(proxy);
+      if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
+        renderList.push(proxy);
     return renderList;
   };
   layer.mainTexture.getCustomRenderList = customRenderList;
@@ -328,7 +342,7 @@ export function createShipGlowOccluders(
     return mesh.metadata?.authoredAccessDoor &&
       mesh.parent instanceof TransformNode
       ? mesh.parent
-      : root;
+      : (viewBank(mesh) ?? root);
   }
   function eligible(
     mesh: AbstractMesh,
@@ -336,6 +350,11 @@ export function createShipGlowOccluders(
   ): mesh is Mesh {
     if (
       !(mesh instanceof Mesh) ||
+      // Generated surfaces already form a few large per-view draws. Their
+      // own enabled flags change on each switch, unlike authored banks.
+      (batchMask &&
+        mesh.metadata?.shipSurfaceCharts &&
+        mesh.metadata?.roleRanges) ||
       // Only a single authored placement can share a moving mask.
       (mesh.metadata?.authoredAccessDoor &&
         (!batchMask ||
@@ -561,8 +580,17 @@ export function createShipGlowOccluders(
         ? undefined
         : Matrix.Invert(parent!.computeWorldMatrix(true));
       const data = new VertexData();
-      data.positions = [];
-      data.indices = [];
+      // Pre-size the two immutable banks. Avoid allocating a boxed copy of
+      // every triangle and growing another list while merging the ship.
+      const vertices = group.reduce((sum, m) => sum + m.getTotalVertices(), 0);
+      const positions = new Float32Array(vertices * 3);
+      const indices = new Uint32Array(
+        group.reduce((sum, m) => sum + m.getTotalIndices(), 0),
+      );
+      data.positions = positions;
+      data.indices = indices;
+      let offset = 0,
+        cursor = 0;
       const ranges: GlowPlacementRange[] = [];
       const luminous = group.some((source) => emitters.has(source));
       const uv: number[] = [];
@@ -572,17 +600,26 @@ export function createShipGlowOccluders(
           const u = (slot++ + 0.5) / group.length;
           for (let v = 0; v < source.getTotalVertices(); v++) uv.push(u, 0.5);
         }
-        const part = new VertexData();
-        part.positions = Array.from(source.getVerticesData("position")!);
-        part.indices = Array.from(source.getIndices()!);
-        if (inverse)
+        const points = source.getVerticesData("position")!,
+          triangles = source.getIndices()!;
+        positions.set(points, offset * 3);
+        for (let i = 0; i < triangles.length; i++)
+          indices[cursor + i] = triangles[i] + offset;
+        if (inverse) {
+          // Transform only owned slices. Babylon flips triangle winding for mirrors.
+          const part = new VertexData();
+          part.positions = positions.subarray(
+            offset * 3,
+            offset * 3 + points.length,
+          );
+          part.indices = indices.subarray(cursor, cursor + triangles.length);
           part.transform(source.computeWorldMatrix(true).multiply(inverse));
-        const offset = data.positions.length / 3;
-        const start = data.indices.length / 3;
+        }
+        const start = cursor / 3;
         for (const range of placementRanges(source)!)
           ranges.push({ ...range, start: start + range.start });
-        for (const value of part.positions!) data.positions.push(value);
-        for (const index of part.indices!) data.indices.push(index + offset);
+        cursor += triangles.length;
+        offset += points.length / 3;
       }
       const source = group[0],
         mat = source.material!;

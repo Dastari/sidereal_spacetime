@@ -677,3 +677,64 @@ test("parks only the full-size hull mask during tactical zoom and reuses both bu
     engine.dispose();
   }
 });
+
+test("deck, flight and EVA park switches reuse only the visible bank's glow buffers", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("Bastion", scene);
+  const layer = new GlowLayer("glow", scene);
+  const batch = createShipGlowOccluders(scene, root, layer, true);
+  const opaque = new PBRMaterial("paint", scene);
+  const sources = ["deck", "flight"].map((id) => {
+    const bank = new TransformNode(
+      "authored-template:fed.l.bastion:" + id,
+      scene,
+    );
+    bank.parent = root;
+    bank.setEnabled(id === "deck");
+    const mesh = CreateBox(id, {}, scene);
+    mesh.parent = bank;
+    mesh.metadata = { role: "hull", partId: id };
+    mesh.material = opaque;
+    return mesh;
+  });
+  const shell = CreateBox("merged roof", {}, scene);
+  shell.parent = root;
+  shell.material = opaque;
+  shell.metadata = {
+    role: "roof",
+    shipSurfaceCharts: [],
+    roleRanges: [{ first: 0, count: 36 }],
+  };
+  const all = [...sources, shell];
+  const draw = () =>
+    Array.from(layer.mainTexture.getCustomRenderList!(0, [], 0)!);
+  try {
+    batch.set(all);
+    const [deck, flight] = batch.proxies;
+    expect(batch.retained).toContain(shell);
+    expect(draw()).toEqual([deck]);
+    for (const flightView of [true, false, true]) {
+      sources[0].parent!.setEnabled(!flightView);
+      sources[1].parent!.setEnabled(flightView);
+      shell.setEnabled(flightView);
+      batch.set(all);
+      expect(batch.proxies[0]).toBe(deck);
+      expect(batch.proxies[1]).toBe(flight);
+      expect(draw()).toEqual([flightView ? flight : deck]);
+    }
+    root.setEnabled(false);
+    batch.update();
+    expect(draw()).toEqual([]);
+    root.setEnabled(true);
+    batch.update();
+    expect(batch.proxies[1]).toBe(flight);
+    sources[1].setEnabled(false);
+    batch.update();
+    expect(draw()).toEqual([]);
+  } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
