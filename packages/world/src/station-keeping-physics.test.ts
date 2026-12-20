@@ -134,7 +134,7 @@ for (const [name, supply] of [
     expect(burned.ns).toBe(0);
     expect(outputs().every((o) => o.throttle === 0)).toBe(true);
   });
-test("an unpowered platform is rammed with its real inertia, not a sealed multiplier", () => {
+test("station ballast resists a ram even without active guidance", () => {
   const ram = (supply: Supply) => {
     const r = rig(supply);
     r.place(2, { x: 853, y: 14, vy: -40 });
@@ -143,6 +143,8 @@ test("an unpowered platform is rammed with its real inertia, not a sealed multip
   };
   const dead = ram({ computer: { installed: true, powered: false } });
   const free = ram({ keeping: false });
-  expect(speed(dead.ship())).toBeCloseTo(speed(free.ship()), 6);
-  expect(speed(dead.ship())).toBeGreaterThan(1);
+  expect(speed(free.ship())).toBeGreaterThan(1);
+  expect(speed(dead.ship())).toBeGreaterThan(0);
+  expect(speed(dead.ship())).toBeLessThan(1);
+  expect(dead.burned.ns).toBe(0);
 });

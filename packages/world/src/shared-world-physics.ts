@@ -37,6 +37,7 @@ import {
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
 import {
+  STATION_KEEPING,
   stationKeepingDesired,
   type StationBerth,
 } from "@sidereal/sim/station-keeping";
@@ -210,14 +211,16 @@ export function stepSharedWorld(
     masses.set(ship.shipId, definition.mass);
     const model = hooks.hullForShip?.(ship.shipId);
     const berth = hooks.stationKeeping?.(ship.shipId);
-    const motion = toCenterOfMassMotion(ship, definition.mass);
+    const mass = definition.mass;
+    const motion = toCenterOfMassMotion(ship, mass);
     bodies.push({
       ...motion,
       ...definition.hull,
       outline: model ? contactOutline(model) : undefined,
       id: ship.shipId,
-      massKg: definition.mass.massKg,
-      inertia: definition.mass.inertiaKgM2,
+      massKg: mass.massKg,
+      inertia: mass.inertiaKgM2,
+      ...(berth ? { contactMassFactor: STATION_KEEPING.massFactor } : {}),
     });
     if (berth) {
       // Unmanned platforms accept no helm, transit or overdrive. Their keeper is
@@ -232,12 +235,9 @@ export function stepSharedWorld(
           intent: { throttle: 0, turn: 0 },
           desired: stationKeepingDesired(
             motion,
-            toCenterOfMassMotion(
-              { ...berth, vx: 0, vy: 0, omega: 0 },
-              definition.mass,
-            ),
+            toCenterOfMassMotion({ ...berth, vx: 0, vy: 0, omega: 0 }, mass),
           ),
-          mass: definition.mass,
+          mass,
           actuators: definition.actuators,
           profile: definition.profile,
           envelope: definition.envelope,

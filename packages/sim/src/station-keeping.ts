@@ -6,6 +6,8 @@ import type { Motion } from "./index";
  * the shared flight allocator) decide what is achieved. A missing computer, a
  * dead bus or an empty tank leaves the hull coasting with its real inertia. */
 export const STATION_KEEPING = Object.freeze({
+  /** Effective ballast against ramming, independent of the propulsion budget. */
+  massFactor: 100,
   /** Requested approach acceleration used to shape the return speed. */
   accelerationMps2: 2,
   returnSpeedMps: 12,
