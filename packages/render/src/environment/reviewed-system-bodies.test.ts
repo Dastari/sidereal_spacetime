@@ -348,3 +348,46 @@ it("selects the exact top-3 bodies by descending projected radius with stable ti
     f.dispose();
   }
 });
+
+it("builds a disclosed destination early but shows it only once it is in range", async () => {
+  const f = fixture();
+  try {
+    vi.mocked(createYellowStarRuntime).mockImplementation(
+      async (_scene, options) => f.ready(options.bodyId),
+    );
+    const near = f.body("near"),
+      goal = f.body("goal", 5e6),
+      other = f.body("other", -5e6);
+    const step = (at: { x: number; y: number }, arrival?: typeof at) =>
+      f.manager.update(
+        [near, goal, other],
+        at,
+        Vector3.Zero(),
+        undefined,
+        1,
+        true,
+        1,
+        arrival,
+      );
+    const start = { x: 0, y: 0 };
+    step(start);
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+    step(start, { x: 5e6, y: 0 });
+    await Promise.resolve();
+    step(start, { x: 5e6, y: 0 });
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+    const roots = () =>
+      Object.fromEntries(
+        f.manager
+          .shadowCandidates()
+          .map((c) => [c.node.parent?.name ?? c.node.name, c.node.isEnabled()]),
+      );
+    expect(Object.values(roots()).filter(Boolean)).toHaveLength(1);
+    step({ x: 5e6, y: 0 });
+    // Arrival publishes the prepared result without a second build.
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+    expect(Object.values(roots()).filter(Boolean)).toHaveLength(1);
+  } finally {
+    f.dispose();
+  }
+});

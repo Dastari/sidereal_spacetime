@@ -1,6 +1,7 @@
 import { drawItemFrame } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
+import { drawTargetReticle } from "./target-reticle";
 import { drawTraces, drawMetrics } from "./telemetry";
 import { createDiplomacy } from "./factions";
 import {
@@ -1184,6 +1185,27 @@ export function createComponentGallery(
                 r.x + ((i + 0.5) * r.w) / 4,
                 r.y + 19,
               ),
+          );
+        });
+        // On-screen form: two scanned contacts, an unscanned one and a point.
+        add(112, (r) => {
+          (
+            [
+              ["target", { shield: 64, hull: 22 }, 46],
+              ["selection", { shield: 100, hull: 83 }, 46],
+              ["selection", undefined, 46],
+              ["waypoint", undefined, 0],
+            ] as const
+          ).forEach(([kind, vitals, px], i) =>
+            drawTargetReticle(
+              ui,
+              { kind, dx: 0, dy: 0, distance: 97 * (i + 1), vitals },
+              {
+                x: (r.x + ((i + 0.5) * r.w) / 4) / ui.width,
+                y: (r.y + 52) / ui.height,
+                size: px / ui.height,
+              },
+            ),
           );
         });
         add(87, (r) =>

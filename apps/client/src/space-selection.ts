@@ -10,7 +10,30 @@ type Body = Motion & {
   appearance: string;
   radius: number;
 };
-type Intel = { tier: number; condition: string; shieldPercent: number };
+type Intel = {
+  tier: number;
+  condition: string;
+  shieldPercent: number;
+  hullPercent?: number;
+};
+/** Bars over a ship. Classification (tier 2) is the first level with values. */
+export function contactVitals(key: string, intel?: Intel) {
+  if (!intel || intel.tier < 2 || !key.startsWith("space:ship:")) return;
+  return { shield: intel.shieldPercent, hull: intel.hullPercent };
+}
+/** The passive scan of a contact from this ship, never one left over from
+ * another ship or system. */
+export function targetIntel(
+  { db }: DbConnection,
+  key: string,
+  shipId: string,
+  systemId: string,
+) {
+  const row = db.ownTargetIntel.key.find(key);
+  return row?.sourceId === shipId && row.systemId === systemId
+    ? row
+    : undefined;
+}
 type Iff = { hostile: boolean; atWar: boolean; faction: string };
 export function contactPanel(
   placementId: string,
@@ -72,6 +95,8 @@ export function contactPanel(
     name,
     category,
     stats,
+    position: { x: target.x, y: target.y },
+    vitals: contactVitals(placementId, intel),
     relativePosition: { x: x * c + y * s, y: -x * s + y * c },
     summary: [
       "Bring the contact into scanner coverage.",
@@ -92,9 +117,7 @@ export function spaceDetails(
   bodies: readonly Body[],
 ) {
   const { db } = c;
-  const row = db.ownTargetIntel.key.find(key);
-  const intel =
-    row?.sourceId === ship.id && row.systemId === systemId ? row : undefined;
+  const intel = targetIntel(c, key, ship.id, systemId);
   const id = key.slice(key.indexOf(":", 6) + 1);
   if (key.startsWith("space:ship:")) {
     const pose = db.visibleShipMotion.shipId.find(id);

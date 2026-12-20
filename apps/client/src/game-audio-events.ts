@@ -172,6 +172,16 @@ export function createWorldSound(audio = gameAudio) {
         play(cue, e.shipId === s.mountShipId ? 1 : 0.3);
       }
     }
+    for (const e of s.mountCharges ?? []) {
+      if (
+        fresh("charge:" + e.key, e.startedMicros, baseline) &&
+        timely(e.startedMicros)
+      )
+        play(
+          e.component.endsWith(".lg") ? "rail-charge-heavy" : "rail-charge",
+          e.shipId === s.mountShipId ? 1 : 0.3,
+        );
+    }
     for (const e of s.shieldImpacts ?? []) {
       if (
         fresh("shield:" + e.key, e.activatedMicros, baseline) &&

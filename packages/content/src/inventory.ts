@@ -380,6 +380,7 @@ export const CHARACTER_CARRY_LIMIT_KG = 32;
 export const LIQUID_DENSITY_KG_PER_LITRE: Readonly<Record<string, number>> = {
   fuel: 0.8,
   water: 1,
+  "suit-propellant": 1,
 };
 /** Equipment visuals are derived only from the filtered inventory projection. */
 export function characterEquipmentFromInventory(

@@ -137,5 +137,22 @@ export const shipTransit = table(
     goalY: t.option(t.f64()),
     speed: t.f64(),
     reason: t.string(),
+    holdTicks: t.u32().default(0),
+  },
+);
+
+/** Private engine temperature and held burner request. One row per ship that has
+ * run its engines. `own_afterburner` projects the readout to those aboard. */
+export const shipAfterburner = table(
+  { name: "ship_afterburner" },
+  {
+    shipId: t.string().primaryKey(),
+    characterId: t.string(),
+    connectionId: t.string(),
+    requested: t.bool(),
+    /** "" | burn | brake: what the engines did on the latest tick. */
+    mode: t.string(),
+    heat: t.f64(),
+    locked: t.bool(),
   },
 );

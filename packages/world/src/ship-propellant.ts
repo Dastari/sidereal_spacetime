@@ -4,6 +4,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
+import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Tank = NonNullable<ReturnType<Db["shipPropellant"]["id"]["find"]>>;
@@ -66,6 +67,8 @@ export function applyPropulsionLoad(
     [...db.shipPropellant.by_ship.filter(shipId)].map((t) => [t.id, t]),
   );
   let refilling: boolean | undefined;
+  const mode = (db.shipAfterburner?.shipId.find(shipId)?.mode ??
+    "") as OverdriveMode;
   for (const d of devices) {
     const part = defs.get(d.definition.split("@")[0])!;
     if (part.fluids.fuelCapacityL > 0) {
@@ -98,18 +101,20 @@ export function applyPropulsionLoad(
     }
     const drive = part.propulsion;
     if (!drive || drive.thrustKn <= 0) continue;
-    const load = Math.min(
-      1,
+    const load = overdriveLoad(
       (impulses.get(d.id) ?? 0) / (drive.thrustKn * 1000 * POWER_STEP_SECONDS),
+      mode,
+      d.alive && !isolated.has(d.id) && !d.definition.startsWith("rcs"),
     );
     d.demandW =
-      Math.min(d.idleW, d.demandW) + Math.max(0, d.demandW - d.idleW) * load;
+      Math.min(d.idleW, d.demandW) +
+      Math.max(0, d.demandW - d.idleW) * load.energy;
     // Ion drives use the grid. Chemical blocks and propellant-fed RCS use the
     // installed reservoir on their own fuel island, even during automated burns.
     if (part.kind === "ion-drive" || part.fluids.fuelActiveLps <= 0) continue;
     const budget = part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
     rates.set(d.id, {
-      used: budget * load,
+      used: budget * load.fuel,
       budget: d.alive && !isolated.has(d.id) ? budget : 0,
     });
   }

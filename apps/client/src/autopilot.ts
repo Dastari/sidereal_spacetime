@@ -137,15 +137,26 @@ export function guidance(ship: Motion, goal: Fix, envelope: FlightEnvelope) {
   );
 }
 
-export function createAutopilot() {
+/** Helm steps (50 ms) guidance may reuse its last command without a reading. */
+const MISSING_READINGS = 15;
+const TRANSIT_ATTEMPTS = 3;
+const TRANSIT_RETRY_MS = 1000;
+
+export function createAutopilot(now = () => performance.now()) {
   let target: (Fix & { scope: string }) | undefined,
     lease: string | undefined,
     stage: RouteStage | undefined,
     requestedSpeed = 0,
-    transitRequested = false;
+    transitRequested = false,
+    attempts = 0,
+    retryAt = 0,
+    last: ReturnType<typeof guidance> | undefined,
+    missing = 0;
   function cancel() {
     lease = undefined;
     transitRequested = false;
+    attempts = retryAt = missing = 0;
+    last = undefined;
     stage = undefined;
     requestedSpeed = 0;
   }
@@ -188,12 +199,25 @@ export function createAutopilot() {
         !target ||
         !ship ||
         transitRequested ||
+        now() < retryAt ||
         stage !== "Cruising" ||
         Math.hypot(target.x - ship.x, target.y - ship.y) < AUTO_TRANSIT_DISTANCE
       )
         return;
       transitRequested = true;
+      attempts++;
       return target;
+    },
+    /** The server can refuse a run while the hull settles or power solves. Keep
+     * the route and try again shortly. False means the route is over. */
+    transitRefused() {
+      if (!lease || attempts >= TRANSIT_ATTEMPTS) {
+        cancel();
+        return false;
+      }
+      transitRequested = false;
+      retryAt = now() + TRANSIT_RETRY_MS;
+      return true;
     },
     step(
       scope: string,
@@ -206,18 +230,27 @@ export function createAutopilot() {
       if (
         interrupt ||
         lease !== relation ||
-        target?.scope !== scope ||
-        !ship ||
-        !canNavigate(envelope)
+        !target ||
+        (scope && target.scope !== scope) ||
+        (envelope && !canNavigate(envelope))
       ) {
         cancel();
         return;
       }
+      if (!scope || !ship || !envelope) {
+        if (!last || ++missing > MISSING_READINGS) {
+          cancel();
+          return;
+        }
+        return { ...last, turn: 0 };
+      }
+      missing = 0;
       const result = guidance(ship, target, envelope);
       requestedSpeed =
         result.throttle *
         (result.sprint ? cruiseSpeed(envelope) : SHIP_FLIGHT_SPEED.forward);
       stage = result.stage;
+      last = result;
       if (stage === "Arrived") lease = undefined;
       return result;
     },

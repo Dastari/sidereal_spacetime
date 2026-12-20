@@ -353,31 +353,9 @@ export function rearmShip(
     });
 }
 
-// Range maintenance deliberately bypasses the helm and power checks. Never
-// grant this through a game identity, including unlimited ammunition testers.
-export function resetTestShip(
-  ctx: Context,
-  args: Command & { characterId: string },
-) {
-  requireShipOperator(ctx);
+/** Shared by operator-only range maintenance. Callers authorize and record. */
+export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   const { db } = ctx;
-  const { shipId, characterId, operationId } = args;
-  const kind = "reset-test-ship";
-  const request = archiveJson(args);
-  if (priorOperation(db, ctx.sender, operationId, kind, request)) return;
-  const actor = db.character.id.find(characterId);
-  if (
-    !actor ||
-    actor.shipId !== shipId ||
-    !db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
-    db.gameShipAccess.shipId.find(shipId)?.characterId !== characterId
-  )
-    throw new SenderError("Current owned ship required");
-  if (db.shipTransit.shipId.find(shipId)?.reason === "")
-    throw new SenderError("Drop out of supercruise before range maintenance");
-  const rig = readShipArmament(ctx, shipId);
-  if (!rig) throw new SenderError("Installed prefab required");
-
   const damage = [...db.shipComponentDamage.by_ship.filter(shipId)];
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
   for (const row of damage) db.shipComponentDamage.id.delete(row.id);
@@ -441,6 +419,42 @@ export function resetTestShip(
       rechargePerS: 0,
       updatedMicros: now,
     });
+  return {
+    components: damage.length,
+    voxels: voxels.length,
+    restoredGrams: Number(restoredGrams),
+    guns,
+    missiles,
+    shieldCapacityHp: capacity,
+  };
+}
+
+// Range maintenance deliberately bypasses the helm and power checks. Never
+// grant this through a game identity, including unlimited ammunition testers.
+export function resetTestShip(
+  ctx: Context,
+  args: Command & { characterId: string },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx;
+  const { shipId, characterId, operationId } = args;
+  const kind = "reset-test-ship";
+  const request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, operationId, kind, request)) return;
+  const actor = db.character.id.find(characterId);
+  if (
+    !actor ||
+    actor.shipId !== shipId ||
+    !db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
+    db.gameShipAccess.shipId.find(shipId)?.characterId !== characterId
+  )
+    throw new SenderError("Current owned ship required");
+  if (db.shipTransit.shipId.find(shipId)?.reason === "")
+    throw new SenderError("Drop out of supercruise before range maintenance");
+  const rig = readShipArmament(ctx, shipId);
+  if (!rig) throw new SenderError("Installed prefab required");
+
+  const result = restoreHull(ctx, shipId, rig);
   db.shipOperatorOperation.insert({
     kind,
     principal: ctx.sender,
@@ -448,13 +462,8 @@ export function resetTestShip(
     request,
     summaryJson: archiveJson({
       shipId,
-      components: damage.length,
-      voxels: voxels.length,
-      restoredGrams: Number(restoredGrams),
-      guns,
-      missiles,
-      shieldCapacityHp: capacity,
+      ...result,
     }),
-    createdMicros: now,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }

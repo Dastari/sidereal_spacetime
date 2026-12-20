@@ -46,6 +46,15 @@ export type AdminContentDefinitions = __Infer<typeof AdminContentDefinitions>;
 export const AdmittedSystemScapes = __t.object("AdmittedSystemScapes", {});
 export type AdmittedSystemScapes = __Infer<typeof AdmittedSystemScapes>;
 
+export const AfterburnerReading = __t.object("AfterburnerReading", {
+  shipId: __t.string(),
+  requested: __t.bool(),
+  active: __t.bool(),
+  locked: __t.bool(),
+  heat: __t.f64(),
+});
+export type AfterburnerReading = __Infer<typeof AfterburnerReading>;
+
 export const AppearanceReceipt = __t.object("AppearanceReceipt", {
   id: __t.string(),
   characterId: __t.string(),
@@ -1244,6 +1253,14 @@ export const DefensePlatform = __t.object("DefensePlatform", {
 });
 export type DefensePlatform = __Infer<typeof DefensePlatform>;
 
+export const DefensePlatformBerth = __t.object("DefensePlatformBerth", {
+  shipId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+});
+export type DefensePlatformBerth = __Infer<typeof DefensePlatformBerth>;
+
 export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStatus", {
   id: __t.string(),
   linkId: __t.string(),
@@ -1940,6 +1957,9 @@ export type OwnActiveCharacter = __Infer<typeof OwnActiveCharacter>;
 
 export const OwnActuatorOutputs = __t.object("OwnActuatorOutputs", {});
 export type OwnActuatorOutputs = __Infer<typeof OwnActuatorOutputs>;
+
+export const OwnAfterburner = __t.object("OwnAfterburner", {});
+export type OwnAfterburner = __Infer<typeof OwnAfterburner>;
 
 export const OwnAppearance = __t.object("OwnAppearance", {});
 export type OwnAppearance = __Infer<typeof OwnAppearance>;
@@ -2639,6 +2659,17 @@ export const Ship = __t.object("Ship", {
 });
 export type Ship = __Infer<typeof Ship>;
 
+export const ShipAfterburner = __t.object("ShipAfterburner", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  connectionId: __t.string(),
+  requested: __t.bool(),
+  mode: __t.string(),
+  heat: __t.f64(),
+  locked: __t.bool(),
+});
+export type ShipAfterburner = __Infer<typeof ShipAfterburner>;
+
 export const ShipAmmoSpent = __t.object("ShipAmmoSpent", {
   key: __t.string(),
   slot: __t.string(),
@@ -3230,6 +3261,35 @@ export const ShipPropellantStatus = __t.object("ShipPropellantStatus", {
 });
 export type ShipPropellantStatus = __Infer<typeof ShipPropellantStatus>;
 
+export const ShipRailCharge = __t.object("ShipRailCharge", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  component: __t.string(),
+  sequence: __t.u64(),
+  localHeading: __t.f64(),
+  startedMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  active: __t.bool(),
+  pilotId: __t.string(),
+  expiresMicros: __t.u64(),
+  dueMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipRailCharge = __Infer<typeof ShipRailCharge>;
+
+export const ShipRailChargeStatus = __t.object("ShipRailChargeStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  component: __t.string(),
+  sequence: __t.u64(),
+  localHeading: __t.f64(),
+  startedMicros: __t.u64(),
+  readyMicros: __t.u64(),
+});
+export type ShipRailChargeStatus = __Infer<typeof ShipRailChargeStatus>;
+
 export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),
   stationId: __t.string(),
@@ -3460,6 +3520,7 @@ export const ShipTransit = __t.object("ShipTransit", {
   goalY: __t.option(__t.f64()),
   speed: __t.f64(),
   reason: __t.string(),
+  holdTicks: __t.u32(),
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
@@ -3953,6 +4014,7 @@ export const TargetIntel = __t.object("TargetIntel", {
   tier: __t.u8(),
   condition: __t.string(),
   shieldPercent: __t.i16(),
+  hullPercent: __t.i16(),
 });
 export type TargetIntel = __Infer<typeof TargetIntel>;
 
@@ -4303,6 +4365,9 @@ export type VisibleShipMountActivations = __Infer<typeof VisibleShipMountActivat
 
 export const VisibleShipMountTraces = __t.object("VisibleShipMountTraces", {});
 export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
+
+export const VisibleShipRailCharges = __t.object("VisibleShipRailCharges", {});
+export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;

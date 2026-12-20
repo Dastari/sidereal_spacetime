@@ -1,0 +1,209 @@
+import { palette, type CanvasUI } from "./toolkit";
+import { drawSegments, outlinedText } from "./flight-readouts";
+import { markerColors, rangeLabel, type BearingMarker } from "./edge-markers";
+
+/** Scanner disclosure in percent. A missing or negative value is unknown. */
+export type TargetVitals = { hull?: number; shield?: number };
+/** Centre as fractions of the viewport; size as a fraction of its height. */
+export type TargetFrame = { x: number; y: number; size: number };
+export type TargetTrack = { key?: string; x?: number; y?: number };
+export type ReadTargetFrames = (
+  tracks: readonly TargetTrack[],
+) => readonly (TargetFrame | "gone" | undefined)[] | undefined;
+export type TrackedMarker = BearingMarker & {
+  key?: string;
+  position?: { x: number; y: number };
+  vitals?: TargetVitals;
+};
+export type FramedMarker = TrackedMarker & { frame: TargetFrame };
+
+const rank = { waypoint: 0, selection: 1, objective: 2, target: 3 };
+const MIN_SIDE = 26;
+const EDGE = 6;
+const known = (v?: number): v is number =>
+  v !== undefined && Number.isFinite(v) && v >= 0;
+
+/** Split markers between the object itself and the screen border. Each contact
+ * is drawn once, in its most urgent role. */
+export function resolveMarkers(
+  markers: readonly TrackedMarker[],
+  read: ReadTargetFrames | undefined,
+  w: number,
+  h: number,
+) {
+  const unique: TrackedMarker[] = [];
+  for (const marker of markers) {
+    const i = marker.key ? unique.findIndex((m) => m.key === marker.key) : -1;
+    if (i < 0) unique.push(marker);
+    else {
+      const [low, high] =
+        rank[marker.kind] > rank[unique[i].kind]
+          ? [unique[i], marker]
+          : [marker, unique[i]];
+      unique[i] = {
+        ...high,
+        position: high.position ?? low.position,
+        vitals: high.vitals ?? low.vitals,
+      };
+    }
+  }
+  const frames = unique.length
+    ? read?.(unique.map((m) => ({ key: m.key, ...m.position })))
+    : undefined;
+  const framed: FramedMarker[] = [],
+    edge: TrackedMarker[] = [];
+  unique.forEach((marker, i) => {
+    const frame = frames?.[i];
+    if (frame === "gone") return;
+    if (frame) framed.push({ ...marker, frame });
+    else edge.push(marker);
+  });
+  // A waypoint dropped on a framed contact would only repeat its brackets.
+  return {
+    edge,
+    framed: framed.filter(
+      (m) =>
+        m.kind !== "waypoint" ||
+        !framed.some(
+          (o) =>
+            o !== m &&
+            Math.hypot(
+              (o.frame.x - m.frame.x) * w,
+              (o.frame.y - m.frame.y) * h,
+            ) < 14,
+        ),
+    ),
+  };
+}
+
+/** Square brackets in canvas pixels, with room for the bars and range. */
+export function reticleLayout(
+  w: number,
+  h: number,
+  frame: TargetFrame,
+  rows: number,
+) {
+  const side = Math.max(MIN_SIDE, frame.size * h + 10),
+    cx = frame.x * w,
+    cy = frame.y * h;
+  // A body wider than the view keeps its brackets at the view's border.
+  const left = Math.max(EDGE, cx - side / 2),
+    top = Math.max(EDGE, cy - side / 2),
+    right = Math.min(w - EDGE, cx + side / 2),
+    bottom = Math.min(h - EDGE, cy + side / 2);
+  const box = {
+    x: left,
+    y: top,
+    w: Math.max(0, right - left),
+    h: Math.max(0, bottom - top),
+  };
+  const barWidth = Math.min(96, Math.max(54, box.w)),
+    barsHeight = rows ? rows * 7 - 1 : 0;
+  const center = (half: number) =>
+    Math.max(EDGE + half, Math.min(w - EDGE - half, cx));
+  // Bars above and range below. Each crosses to the other side when the view
+  // ends there, and moves inside an object that fills the view.
+  const below = box.y + box.h,
+    textHeight = 16;
+  let barsY = box.y - barsHeight - 6,
+    labelY = below + 5;
+  if (barsY < EDGE) {
+    barsY = below + 7;
+    labelY = barsY + barsHeight + 3;
+    if (labelY + textHeight > h) {
+      barsY = box.y + 8;
+      labelY = below + 5;
+      if (labelY + textHeight > h) labelY = below - 22;
+    }
+  } else if (labelY + textHeight > h) labelY = barsY - textHeight - 2;
+  if (labelY < 0) labelY = below - 22;
+  return {
+    box,
+    bars: {
+      x: center(barWidth / 2) - barWidth / 2,
+      y: barsY,
+      w: barWidth,
+      h: barsHeight,
+    },
+    label: { x: center(36), y: labelY },
+  };
+}
+
+export const hullTone = (percent: number) =>
+  percent > 50 ? palette.green : percent > 25 ? palette.gold : palette.red;
+
+/** Corner brackets around a visible object. Bars appear only for values the
+ * scanner has disclosed. */
+export function drawTargetReticle(
+  ui: CanvasUI,
+  marker: BearingMarker & { vitals?: TargetVitals },
+  frame: TargetFrame,
+  width = ui.width,
+  height = ui.height,
+) {
+  const c = ui.ctx,
+    color = markerColors[marker.kind];
+  const { shield, hull } = marker.vitals ?? {};
+  const bars = [
+    ...(known(shield) ? [{ value: shield, color: palette.blue }] : []),
+    ...(known(hull) ? [{ value: hull, color: hullTone(hull) }] : []),
+  ];
+  const at = reticleLayout(width, height, frame, bars.length);
+  const { x, y, w, h } = at.box;
+  const leg = Math.max(7, Math.min(22, Math.min(w, h) * 0.26));
+  c.save();
+  c.lineJoin = "miter";
+  c.lineCap = "butt";
+  c.beginPath();
+  for (const [px, py, sx, sy] of [
+    [x, y, 1, 1],
+    [x + w, y, -1, 1],
+    [x + w, y + h, -1, -1],
+    [x, y + h, 1, -1],
+  ]) {
+    c.moveTo(px + sx * leg, py);
+    c.lineTo(px, py);
+    c.lineTo(px, py + sy * leg);
+  }
+  c.strokeStyle = "#020916";
+  c.lineWidth = 5;
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
+  bars.forEach((bar, i) =>
+    drawSegments(
+      ui,
+      { x: at.bars.x, y: at.bars.y + i * 7, w: at.bars.w, h: 5 },
+      bar.value / 100,
+      bar.color,
+    ),
+  );
+  outlinedText(
+    ui,
+    rangeLabel(marker.distance),
+    at.label.x,
+    at.label.y,
+    14,
+    color,
+    90,
+    "center",
+  );
+}
+
+export const reticleRevision = (
+  markers: readonly FramedMarker[],
+  w: number,
+  h: number,
+) =>
+  markers
+    .map(
+      ({ frame }) =>
+        Math.round(frame.x * w) +
+        "," +
+        Math.round(frame.y * h) +
+        "," +
+        Math.round(frame.size * h),
+    )
+    .join("|");

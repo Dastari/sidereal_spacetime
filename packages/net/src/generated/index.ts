@@ -107,6 +107,7 @@ import MoveCargoCarrierReducer from "./move_cargo_carrier_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
+import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
@@ -114,11 +115,13 @@ import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
+import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
+import OperatorShieldRangePulseReducer from "./operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "./operator_stock_slotted_ship_cargo_reducer";
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
@@ -131,6 +134,7 @@ import PublishConstructionBlueprintReducer from "./publish_construction_blueprin
 import PublishDefinitionReducer from "./publish_definition_reducer";
 import PurchaseStationItemReducer from "./purchase_station_item_reducer";
 import RearmShipReducer from "./rearm_ship_reducer";
+import RefillSuitPropellantReducer from "./refill_suit_propellant_reducer";
 import RefitConstructionInstanceReducer from "./refit_construction_instance_reducer";
 import RefreshDefinitionUsageReducer from "./refresh_definition_usage_reducer";
 import RegisterTransitGateReducer from "./register_transit_gate_reducer";
@@ -154,6 +158,7 @@ import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
+import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "./set_construction_computer_power_reducer";
@@ -209,6 +214,7 @@ import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
+import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
@@ -325,6 +331,7 @@ import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
+import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
@@ -404,6 +411,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnActuatorOutputsRow),
+  ownAfterburner: __table({
+    name: 'own_afterburner',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnAfterburnerRow),
   ownAppearance: __table({
     name: 'own_appearance',
     indexes: [
@@ -1216,6 +1230,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipMountTracesRow),
+  visibleShipRailCharges: __table({
+    name: 'visible_ship_rail_charges',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipRailChargesRow),
   visibleShipSystemEffects: __table({
     name: 'visible_ship_system_effects',
     indexes: [
@@ -1321,6 +1342,7 @@ const reducersSchema = __reducers(
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
+  __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
@@ -1328,11 +1350,13 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
+  __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
+  __reducerSchema("operator_shield_range_pulse", OperatorShieldRangePulseReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
   __reducerSchema("operator_stock_slotted_ship_cargo", OperatorStockSlottedShipCargoReducer),
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
@@ -1345,6 +1369,7 @@ const reducersSchema = __reducers(
   __reducerSchema("publish_definition", PublishDefinitionReducer),
   __reducerSchema("purchase_station_item", PurchaseStationItemReducer),
   __reducerSchema("rearm_ship", RearmShipReducer),
+  __reducerSchema("refill_suit_propellant", RefillSuitPropellantReducer),
   __reducerSchema("refit_construction_instance", RefitConstructionInstanceReducer),
   __reducerSchema("refresh_definition_usage", RefreshDefinitionUsageReducer),
   __reducerSchema("register_transit_gate", RegisterTransitGateReducer),
@@ -1368,6 +1393,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
+  __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_computer_power", SetConstructionComputerPowerReducer),

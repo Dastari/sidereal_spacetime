@@ -482,6 +482,40 @@ it("picks only the nearest installed cargo by stable ID after thin-instance comp
   expect(onSelect).toHaveBeenLastCalledWith(undefined);
 });
 
+it("fits the EVA dispenser facing the crew lane and keeps ordinary tanks on freight art", async () => {
+  const { cargo, bounds, meshes, fetchFile } = fixture(true);
+  const dispenser = {
+    ...row,
+    sizeClass: "suit-propellant-tank",
+    quarterTurns: 1,
+  };
+  const freight = { ...row, id: "sealed", x: 3, sizeClass: "cargo-tank-small" };
+  cargo.update([dispenser, freight], "main", true);
+  await vi.waitFor(() =>
+    expect(new Set(meshes().flatMap((m) => m.metadata.shipCargoIds)).size).toBe(
+      2,
+    ),
+  );
+  expect(fetchFile.mock.calls.map(([url]) => url).sort()).toEqual([
+    "/assets/ship-objects/airlock-r001/eva-propellant.glb",
+    "/assets/ship-objects/freight-r001/cargo-tank-small.glb",
+  ]);
+  const { center, size, min } = bounds(dispenser.id);
+  expect(min.y).toBeCloseTo(0.1875);
+  expect(size.x).toBeCloseTo(0.98);
+  expect(size.z).toBeCloseTo(0.98);
+  expect(size.y).toBeCloseTo(1.25);
+  const gauge = meshes().find(
+    (m) =>
+      m.material?.name === "slot6_emit_a" &&
+      m.metadata.shipCargoIds.includes(dispenser.id),
+  );
+  // Prefab -X faces the lane from the forward wall, corresponding to local +Z.
+  expect(gauge?.getBoundingInfo().boundingBox.maximumWorld.z).toBeGreaterThan(
+    center.z + 0.3,
+  );
+});
+
 it("seats a rotated half case on a tank and refreshes a ghost when only its support changes", async () => {
   const { cargo, scene, bounds, meshes } = fixture();
   const tank = { ...row, sizeClass: "cargo-tank-small" };

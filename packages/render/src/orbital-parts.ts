@@ -71,6 +71,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     damage: boolean,
     off: boolean,
     heading?: number,
+    stroke?: number,
   ) => {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
@@ -140,9 +141,9 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         // Live burst recoil follows the alternating visual pulses. The
         // slower standalone cycle remains useful for Atlas inspection.
         const t = (cycle / (heading === undefined ? salvoPeriod : 0.14)) % 1;
-        const kick = active
-          ? Math.min(1, t * 18) * Math.max(0, 1 - t * 2.65)
-          : 0;
+        const kick =
+          stroke ??
+          (active ? Math.min(1, t * 18) * Math.max(0, 1 - t * 2.65) : 0);
         roll.scaleToRef((sideMount ? -1 : 1) * kick * travel, offset);
       }
     }
@@ -159,7 +160,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         heading ?? Math.sin(time * 0.92) * 0.22,
         bearing,
       );
-      if (recoil && active)
+      if (recoil && (active || stroke !== undefined))
         offset.applyRotationQuaternionToRef(bearing, offset);
       arm.applyRotationQuaternionToRef(bearing, translated);
       offset.addInPlace(translated).subtractInPlace(arm);
@@ -250,8 +251,9 @@ export function articulateParts(
         controls.mountHeadings && bank.id.startsWith("mount:")
           ? (controls.mountHeadings.get(bank.id) ?? 0)
           : undefined;
+      const stroke = damage ? undefined : controls.mountKicks?.get(bank.id);
       for (const update of bank.updates)
-        update(bank.time, bank.cycle, active, damage, off, heading);
+        update(bank.time, bank.cycle, active, damage, off, heading, stroke);
     }
   };
 }

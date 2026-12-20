@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { compilePrefabFlight } from "./prefab-handling";
+import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
+import { pilotDesiredMotion, solveFlight } from "./ifcs";
+import {
+  AFTERBURNER,
+  CRUISE_BRAKE,
+  overdrive,
+  overdriveLoad,
+  shouldBrakeCruise,
+  stepEngineHeat,
+  type OverdriveMode,
+} from "./afterburner";
+
+const run = (heat: number, load: number, mode: OverdriveMode, until = 4000) => {
+  let s = { heat, locked: false },
+    ticks = 0;
+  while (!s.locked && ticks < until) {
+    s = stepEngineHeat(s, load, mode);
+    ticks++;
+  }
+  return { ...s, seconds: ticks / 20 };
+};
+describe("engine heat", () => {
+  it("settles under ordinary thrust and trips only under the burner", () => {
+    const normal = run(0, 1, "");
+    expect(normal.locked).toBe(false);
+    expect(normal.heat).toBeGreaterThan(0.4);
+    expect(normal.heat).toBeLessThan(0.46);
+    const cold = run(0, 1, "burn"),
+      warm = run(normal.heat, 1, "burn");
+    expect(cold.seconds).toBeGreaterThan(9);
+    expect(cold.seconds).toBeLessThan(12);
+    expect(warm.seconds).toBeLessThan(cold.seconds);
+  });
+  it("stays locked until cooled, then rests at exactly zero", () => {
+    let s = { heat: 1, locked: true },
+      ticks = 0;
+    while (s.locked) {
+      s = stepEngineHeat(s, 0, "");
+      ticks++;
+    }
+    expect(ticks / 20).toBeGreaterThan(4);
+    expect(s.heat).toBeLessThanOrEqual(0.6);
+    for (let i = 0; i < 2000; i++) s = stepEngineHeat(s, 0, "");
+    expect(s).toEqual({ heat: 0, locked: false });
+  });
+});
+it("charges a lit main drive more than its extra impulse", () => {
+  expect(overdriveLoad(1.8, "", true)).toEqual({ fuel: 1, energy: 1 });
+  expect(overdriveLoad(1.8, "burn", true).fuel).toBeCloseTo(2.88);
+  expect(overdriveLoad(0, "burn", true).fuel).toBeCloseTo(0.8);
+  expect(overdriveLoad(1.8, "burn", true).energy).toBe(AFTERBURNER.energy);
+  expect(overdriveLoad(3, "burn", false)).toEqual({ fuel: 1, energy: 1 });
+  expect(overdriveLoad(6, "brake", false)).toEqual({ fuel: 6, energy: 1 });
+});
+it("brakes only a nose-first ship above its ordinary limit", () => {
+  expect(shouldBrakeCruise({ heading: 0, vx: 0, vy: 90 }, 30)).toBe(true);
+  expect(shouldBrakeCruise({ heading: 0, vx: 0, vy: 31 }, 30)).toBe(false);
+  expect(shouldBrakeCruise({ heading: 0, vx: 90, vy: 40 }, 30)).toBe(false);
+  expect(shouldBrakeCruise({ heading: Math.PI, vx: 0, vy: 90 }, 30)).toBe(
+    false,
+  );
+});
+it.each(["fed.s.wren", "fed.l.bastion", "fed.l.albatross-fleet"])(
+  "%s leaves cruise faster and gains thrust through its own engines",
+  (id) => {
+    const d = compilePrefabFlight(
+      prefabById(id)!,
+      defaultPrefabComponentCatalog(),
+    );
+    const base = {
+      actuators: d.actuators,
+      envelope: d.envelope,
+      profile: PREFAB_FLIGHT_PROFILE,
+      maxForwardSpeed: 30,
+    };
+    const step = (
+      s: Parameters<typeof solveFlight>[0],
+      mode: OverdriveMode,
+      throttle: number,
+      limit: number,
+    ) => {
+      const c = overdrive(base, mode, d.mass.massKg);
+      return solveFlight(
+        s,
+        pilotDesiredMotion(s, { throttle, turn: 0 }, limit, 12, 1.1),
+        d.mass,
+        c.actuators,
+        true,
+        c.profile,
+        c.envelope,
+      ).motion;
+    };
+    const rest = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+    const stop = (assist: boolean) => {
+      let s = { ...rest, vy: d.envelope.cruiseSpeed! },
+        n = 0;
+      while (s.vy > 31.5 && n < 60_000) {
+        s = step(s, assist ? "brake" : "", 0, 30);
+        n++;
+      }
+      expect(Math.abs(s.omega)).toBeLessThan(1e-3);
+      return n / 60;
+    };
+    const before = stop(false),
+      after = stop(true);
+    const expected = Math.min(
+      CRUISE_BRAKE.thrust,
+      CRUISE_BRAKE.acceleration / d.envelope.reverse,
+    );
+    expect(after).toBeLessThan((before / expected) * 1.35);
+    const boosted = step(rest, "burn", 1, 60).vy,
+      plain = step(rest, "", 1, 60).vy;
+    expect(boosted).toBeGreaterThan(plain * 1.3);
+    expect(boosted).toBeLessThan(plain * AFTERBURNER.thrust * 1.001);
+  },
+  20_000,
+);

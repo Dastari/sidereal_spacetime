@@ -23,6 +23,7 @@
     "world:generate": "python3 scripts/dev.py generate",
     "world:publish": "python3 scripts/dev.py publish",
     "ship:reset-test": "python3 scripts/ship_test_reset.py",
+    "ship:shield-range": "python3 scripts/shield_range.py",
     "ship:repair-bay": "python3 scripts/repair_bay.py",
     "industry:plan": "tsx scripts/manufacturing-plan.ts",
     "smoke": "python3 scripts/dev.py smoke",

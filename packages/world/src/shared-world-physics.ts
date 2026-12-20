@@ -4,6 +4,14 @@ import {
   type TransitFlight,
   type TransitRow,
 } from "./supercruise";
+import {
+  applyOverdrive,
+  recordEngineHeat,
+  type AfterburnerHooks,
+  type Overdriven,
+} from "./afterburner";
+import { AFTERBURNER } from "@sidereal/sim/afterburner";
+import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
 
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -28,6 +36,11 @@ import {
   toCenterOfMassMotion,
   toAuthoredFrameMotion,
 } from "@sidereal/sim/flight-frame";
+import {
+  STATION_KEEPING,
+  stationKeepingKick,
+  type StationBerth,
+} from "@sidereal/sim/station-keeping";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import { straightCruise, type MassProperties } from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
@@ -111,8 +124,11 @@ export function stepSharedWorld(
   systemId = SHARED_SYSTEM_SEED.systemId,
   hooks: {
     transit?: TransitHooks;
+    afterburner?: AfterburnerHooks;
     compileDirty(): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
+    /** Unmanned platforms only. They accept no helm or transit control. */
+    stationKeeping?(shipId: string): StationBerth | undefined;
     definitionForShip(
       shipId: string,
     ): ReturnType<typeof resolveShipFlightDefinition>;
@@ -179,12 +195,14 @@ export function stepSharedWorld(
   };
   const flights = new Map<string, TransitFlight>();
   const updates: TransitRow[] = [];
+  const overdriven = new Map<string, Overdriven>();
 
   const bodies: RigidBody[] = [],
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
     rockRows = new Map<string, BodyMotionRow>(),
-    masses = new Map<string, MassProperties>();
+    masses = new Map<string, MassProperties>(),
+    kept = new Set<string>();
   for (const ship of ships) {
     if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
       return rejectIsland("invalid-system-ship");
@@ -193,14 +211,35 @@ export function stepSharedWorld(
     shipRows.set(ship.shipId, ship);
     masses.set(ship.shipId, definition.mass);
     const model = hooks.hullForShip?.(ship.shipId);
+    const berth = hooks.stationKeeping?.(ship.shipId);
+    const motion = toCenterOfMassMotion(ship, definition.mass);
+    const load = berth ? STATION_KEEPING.massFactor : 1;
+    if (berth) {
+      const kick = stationKeepingKick(
+        motion,
+        toCenterOfMassMotion(
+          { ...berth, vx: 0, vy: 0, omega: 0 },
+          definition.mass,
+        ),
+      );
+      // The solver compares against its input, which already has this kick.
+      if (
+        kick.vx !== motion.vx ||
+        kick.vy !== motion.vy ||
+        kick.omega !== motion.omega
+      )
+        kept.add(ship.shipId);
+      Object.assign(motion, kick);
+    }
     bodies.push({
-      ...toCenterOfMassMotion(ship, definition.mass),
+      ...motion,
       ...definition.hull,
       outline: model ? contactOutline(model) : undefined,
       id: ship.shipId,
-      massKg: definition.mass.massKg,
-      inertia: definition.mass.inertiaKgM2,
+      massKg: definition.mass.massKg * load,
+      inertia: definition.mass.inertiaKgM2 * load,
     });
+    if (berth) continue;
     const station = ctx.db.station.shipId.find(ship.shipId);
     const actor = station?.occupantId
       ? ctx.db.character.id.find(station.occupantId)
@@ -214,8 +253,8 @@ export function stepSharedWorld(
       : -1n;
     const transit = hooks.transit?.read(ship.shipId);
     const inField = transit?.reason === "";
-    const enabled = !!(
-      definition.status === "ready" &&
+    // Holding the seat and lease is separate from a drive reading being ready.
+    const helm = !!(
       station?.operational &&
       station.shipId === ship.shipId &&
       actor?.connected &&
@@ -226,13 +265,18 @@ export function stepSharedWorld(
       input &&
       age >= 0n &&
       age < (inField ? 2500000n : 300000n) &&
-      consumeInputControl(ctx, actor.id) &&
+      consumeInputControl(ctx, actor.id)
+    );
+    const enabled = !!(
+      helm &&
+      actor &&
+      definition.status === "ready" &&
       definition.computer.installed &&
       definition.computer.powered &&
       hooks.canPilot(actor.id)
     );
-    if (definition.status === "ready")
-      controls.push({
+    if (definition.status === "ready") {
+      const control: SystemFlightControl = {
         bodyId: ship.shipId,
         enabled,
         intent:
@@ -248,22 +292,58 @@ export function stepSharedWorld(
             ? compiledCruiseSpeed(definition.actuators)
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
-      });
+      };
+      if (hooks.afterburner) {
+        const drive = applyOverdrive(
+          control,
+          ship,
+          definition.speed.forward,
+          definition.speed.forward * AFTERBURNER.speed,
+          { sprint: inField || !!input?.sprint },
+          {
+            characterId: actor?.id ?? "",
+            connectionId: actor
+              ? ctx.db.inputControl.characterId.find(actor.id)?.connectionId
+              : undefined,
+          },
+          hooks.afterburner,
+        );
+        overdriven.set(ship.shipId, {
+          ...drive.overdriven,
+          mode: inField ? "" : drive.overdriven.mode,
+        });
+        controls.push(inField ? control : drive.control);
+      } else controls.push(control);
+    }
     if (transit && inField) {
       const ceiling =
         definition.status === "ready"
           ? compiledCruiseSpeed(definition.actuators)
           : 0;
-      if (
-        !enabled ||
-        !ceiling ||
-        actor?.id !== transit.characterId ||
-        transit.systemId !== systemId ||
+      const held =
+        helm &&
+        actor?.id === transit.characterId &&
+        transit.systemId === systemId &&
         ctx.db.inputControl.characterId.find(transit.characterId)
-          ?.connectionId !== transit.connectionId ||
-        !hooks.transit?.ready(ship.shipId)
-      ) {
-        updates.push({ ...transit, speed: 0, reason: "Drive offline" });
+          ?.connectionId === transit.connectionId;
+      if (!held) {
+        updates.push({ ...transit, speed: 0, reason: "Helm control lost" });
+      } else if (!enabled || !ceiling || !hooks.transit?.ready(ship.shipId)) {
+        // A refit, damage or power solve can leave one tick without a reading.
+        // Coast briefly. A proven loss, or one that persists, ends the run.
+        if (
+          (transit.holdTicks ?? 0) < TRANSIT_HOLD_TICKS &&
+          hooks.transit?.holds?.(ship.shipId, transit.characterId)
+        )
+          flights.set(ship.shipId, {
+            ship,
+            row: transit,
+            ceiling,
+            turn: 0,
+            control: { mass: definition.mass, actuators: [] },
+            hold: true,
+          });
+        else updates.push({ ...transit, speed: 0, reason: "Drive offline" });
       } else {
         flights.set(ship.shipId, {
           ship,
@@ -338,8 +418,10 @@ export function stepSharedWorld(
     throw error;
   }
   for (const row of updates) hooks.transit!.write(row);
+  if (hooks.afterburner)
+    recordEngineHeat(ships, overdriven, result.commands, hooks.afterburner);
   hooks.recordConsumption(sampleTick, result.consumption);
-  const changed = new Set(result.changedBodyIds);
+  const changed = new Set([...result.changedBodyIds, ...kept]);
   for (const body of result.bodies) {
     if (!changed.has(body.id)) continue;
     const mass = masses.get(body.id);

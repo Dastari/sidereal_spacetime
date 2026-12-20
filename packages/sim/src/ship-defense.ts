@@ -205,6 +205,15 @@ export function impactedMount(
   return id;
 }
 
+/** One accepted PDC discharge is a short authoritative burst. Every visible
+ * tracer is a spent round, and back-to-back bursts keep the same spacing. */
+export const PDC_BURST = { rounds: 6, periodMs: 200 } as const;
+/** Bound on how early a PDC burst may arrive. The next deadline still runs
+ * from the previous one, so jitter never raises the sustained rate. */
+export const PDC_GRACE_MS = 60;
+/** A charged rail bank holds this long before its energy dissipates. */
+export const RAIL_HOLD_MS = 2000;
+
 /** Weapons with no published shot heat use their rated thermal load.
  * Triple autocannon dynamics supersede the old paired-round catalogue estimate. */
 export function weaponCycle(
@@ -219,7 +228,7 @@ export function weaponCycle(
   const count = salvo ? 3 : 1;
   const pd = component.kind === "point-defense";
   const cooldownMs = pd
-    ? 90
+    ? PDC_BURST.periodMs
     : triple
       ? 750 * count
       : Math.max(400, Math.ceil(60000 / Math.max(1, weapon.shotsPerMinute)));
@@ -239,12 +248,25 @@ export function weaponCycle(
     barrelMask: triple ? (salvo ? 7 : 1 << nextBarrel) : 0,
     nextBarrel: triple ? (nextBarrel + count) % 3 : 0,
     cooldownMs,
+    // Part of the cooldown, so charging does not change the sustained rate.
+    chargeMs:
+      component.kind === "railgun"
+        ? component.sizeClass === "LG"
+          ? 2400
+          : 1500
+        : 0,
+    graceMs: pd ? PDC_GRACE_MS : 0,
+    // Damage per second is independent of how many rounds share a burst.
     damagePerShot: pd
-      ? weapon.damagePerShot * 0.5
+      ? (weapon.damagePerShot * 0.5 * cooldownMs) / 90
       : triple
         ? 240 * count
         : weapon.damagePerShot * weapon.projectilesPerShot,
-    roundsPerShot: pd ? 1 : triple ? count : weapon.roundsPerShot,
+    roundsPerShot: pd
+      ? PDC_BURST.rounds
+      : triple
+        ? count
+        : weapon.roundsPerShot,
     energyPerShotJ,
     heatPerShotJ,
     heatCapacityJ,

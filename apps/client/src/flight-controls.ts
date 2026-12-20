@@ -49,3 +49,68 @@ export function createCruiseControl() {
     },
   };
 }
+
+/** Longest gap in power or flight readings that keeps an engaged flight. */
+export const HELM_GRACE_MS = 750;
+/** A damage or refit solve can remove one reading for a moment. Ride through it
+ * for the same pilot and seat. Losing the seat, ship or connection ends at once.
+ * This is convenience only. The server checks every command itself. */
+export function createHelmContinuity(now = () => performance.now()) {
+  let held: string | undefined;
+  let readyAt = 0;
+  return (identity: string | undefined, ready: boolean) => {
+    if (identity && ready) {
+      held = identity;
+      readyAt = now();
+      return identity;
+    }
+    if (identity && identity === held && now() - readyAt < HELM_GRACE_MS)
+      return identity;
+    held = undefined;
+  };
+}
+
+/** Keys already down when a flight mode engages are not a takeover. Forget them
+ * until they are released and pressed again, including keyboard auto-repeat. */
+export function createKeyHandover(keys: Set<string>) {
+  let automated = false;
+  return {
+    sync(next: boolean) {
+      if (next && !automated)
+        for (const key of ["KeyW", "KeyA", "KeyS", "KeyD"]) keys.delete(key);
+      automated = next;
+    },
+    press(code: string, repeat: boolean) {
+      if (repeat && automated) return false;
+      keys.add(code);
+      return true;
+    },
+  };
+}
+
+/** Sends only the edges of the held burner key. If the server drops a request,
+ * for example in a brownout, the pilot must release and press again. */
+export function createAfterburnerControl() {
+  let connection: object | undefined;
+  let sent = false;
+  let relation: string | undefined;
+  return {
+    offer(
+      current: object,
+      held: boolean,
+      currentRelation: string | undefined,
+      send: (enabled: boolean) => Promise<unknown>,
+    ) {
+      if (connection !== current || relation !== currentRelation) {
+        // A new socket or seat starts with no request on this client.
+        if (connection !== current) sent = false;
+        connection = current;
+        relation = currentRelation;
+      }
+      const wanted = held && !!currentRelation;
+      if (wanted === sent) return;
+      sent = wanted;
+      void send(wanted).catch(() => {});
+    },
+  };
+}

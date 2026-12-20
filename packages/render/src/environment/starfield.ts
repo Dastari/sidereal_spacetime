@@ -4,10 +4,12 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { setMeshRole } from "../mesh-roles";
 
 export const DISTANT_STAR_COUNT = 8192;
+/** Half-length of a full transit streak on the 600 m star sphere. */
+export const STAR_STREAK_LENGTH = 14;
 export interface DistantStar {
   direction: readonly [number, number, number];
   angularRadius: number;
@@ -65,12 +67,18 @@ export const backgroundDepth = /* glsl */ `
 
 export const starfieldVertex = /* glsl */ `
 precision highp float;
-attribute vec3 position;attribute vec2 uv;attribute vec4 color;
-uniform mat4 world;uniform mat4 viewProjection;
+attribute vec3 position;attribute vec2 uv;attribute vec4 color;attribute vec3 starCenter;
+uniform mat4 world;uniform mat4 viewProjection;uniform vec4 starStreak;
 varying vec2 vUV;varying vec4 vColor;
 void main(){
  vUV=uv;vColor=color;
- gl_Position=viewProjection*world*vec4(position,1.);
+ vec3 p=position;
+ if(starStreak.w>0.){
+  vec3 n=normalize(starCenter);
+  vec3 along=starStreak.xyz-n*dot(starStreak.xyz,n);
+  p+=along*sign(dot(position-starCenter,along))*starStreak.w;
+ }
+ gl_Position=viewProjection*world*vec4(p,1.);
  ${backgroundDepth}
 }
 `;
@@ -90,6 +98,7 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
   const positions: number[] = [],
     uvs: number[] = [],
     colors: number[] = [],
+    centers: number[] = [],
     indices: number[] = [];
   for (const star of distantStarCatalog()) {
     const n = Vector3.FromArray(star.direction);
@@ -109,6 +118,7 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
       positions.push(p.x * 600, p.y * 600, p.z * 600);
       uvs.push((x + 1) / 2, (y + 1) / 2);
       colors.push(...star.color, 1);
+      centers.push(n.x * 600, n.y * 600, n.z * 600);
     }
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -121,6 +131,7 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
     "environment",
   );
   data.applyToMesh(mesh);
+  mesh.setVerticesData("starCenter", centers, false, 3);
   mesh.parent = parent ?? null;
   mesh.isPickable = false;
   mesh.alwaysSelectAsActiveMesh = true;
@@ -130,8 +141,8 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
     scene,
     { vertexSource: starfieldVertex, fragmentSource: starfieldFragment },
     {
-      attributes: ["position", "uv", "color"],
-      uniforms: ["world", "viewProjection"],
+      attributes: ["position", "uv", "color", "starCenter"],
+      uniforms: ["world", "viewProjection", "starStreak"],
       needAlphaBlending: true,
     },
   );
@@ -139,12 +150,20 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_ADD;
   mesh.material = material;
+  const streak = new Vector4(0, 0, 0, 0);
+  material.setVector4("starStreak", streak);
   let disposed = false;
   return {
     mesh,
-    update(camera: Vector3) {
-      if (!disposed && camera.asArray().every(Number.isFinite))
-        mesh.position.copyFrom(camera);
+    update(camera: Vector3, motion?: { x: number; z: number; amount: number }) {
+      if (disposed || !camera.asArray().every(Number.isFinite)) return;
+      mesh.position.copyFrom(camera);
+      const length = (motion?.amount ?? 0) * STAR_STREAK_LENGTH;
+      const x = length ? motion!.x : 0,
+        z = length ? motion!.z : 0;
+      if (streak.x === x && streak.z === z && streak.w === length) return;
+      streak.set(x, 0, z, length);
+      material.setVector4("starStreak", streak);
     },
     dispose() {
       if (disposed) return;

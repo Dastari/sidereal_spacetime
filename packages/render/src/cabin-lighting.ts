@@ -23,6 +23,20 @@ export function cabinReceiver(m: AbstractMesh) {
   );
 }
 
+export interface ParkedCabinLighting {
+  dispose(): void;
+}
+
+type ParkedCabinState = {
+  deck: AbstractMesh[];
+  copies: Map<PBRMaterial, PBRMaterial>;
+  originals: Map<AbstractMesh, PBRMaterial>;
+  covered: Set<AbstractMesh>;
+  finish: Map<PBRMaterial, { environment: number; coat: boolean }>;
+  disposed: boolean;
+  dispose(): void;
+};
+
 export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   const fill = new HemisphericLight("cabin-ceiling", Vector3.Up(), scene);
   fill.includeOnlyWithLayerMask = COVERED;
@@ -33,13 +47,31 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   protectPbrLight(fill, 0);
   for (const light of exterior) light.excludeWithLayerMask |= COVERED;
   let deck: AbstractMesh[] = [],
+    deckSet = new Set<AbstractMesh>(),
     crew: AbstractMesh[] = [];
   const covered = new Set<AbstractMesh>();
   // Trim, emissive inserts and door paints can also belong to a different
   // vessel. Split only shared receivers, once per deck load. Equipment still
   // drives the source colours and power, even while its cabin copy is frozen.
-  const copies = new Map<PBRMaterial, PBRMaterial>();
-  const originals = new Map<AbstractMesh, PBRMaterial>();
+  let copies = new Map<PBRMaterial, PBRMaterial>();
+  let originals = new Map<AbstractMesh, PBRMaterial>();
+  function disposeCopies(
+    targetOriginals: Map<AbstractMesh, PBRMaterial>,
+    targetCopies: Map<PBRMaterial, PBRMaterial>,
+  ) {
+    for (const [mesh, source] of targetOriginals)
+      if (!mesh.isDisposed() && mesh.material === targetCopies.get(source))
+        mesh.material = source;
+    targetOriginals.clear();
+    for (const [source, copy] of targetCopies) {
+      const shared = source.getActiveTextures();
+      for (const texture of copy.getActiveTextures())
+        if (!shared.includes(texture) && texture !== scene.environmentTexture)
+          texture.dispose();
+      copy.dispose(false, false);
+    }
+    targetCopies.clear();
+  }
   function separate(receivers: Set<AbstractMesh>) {
     const outside = new Set(
       scene.meshes.filter((m) => !receivers.has(m)).map((m) => m.material),
@@ -66,18 +98,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     }
   }
   function release() {
-    for (const [mesh, source] of originals)
-      if (!mesh.isDisposed() && mesh.material === copies.get(source))
-        mesh.material = source;
-    originals.clear();
-    for (const [source, copy] of copies) {
-      const shared = source.getActiveTextures();
-      for (const texture of copy.getActiveTextures())
-        if (!shared.includes(texture) && texture !== scene.environmentTexture)
-          texture.dispose();
-      copy.dispose(false, false);
-    }
-    copies.clear();
+    disposeCopies(originals, copies);
   }
   scene.onBeforeRenderObservable.add(() => {
     if (!visible) return;
@@ -117,16 +138,38 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       }
       if (m.material instanceof PBRMaterial) materials.add(m.material);
     }
-    for (const m of covered)
-      if (!receivers.has(m)) {
-        if (!m.isDisposed()) {
-          m.layerMask &= ~COVERED;
-          m._resyncLightSources();
-        }
-        covered.delete(m);
+    // Hidden deck-only meshes stay disabled in flight/EVA view. Keeping their
+    // COVERED mask and non-clearcoat finish avoids unfreezing materials and
+    // triggering a full shader/pipeline recompile storm on every view toggle.
+    const retainedMaterials = new Set<PBRMaterial>();
+    for (const m of covered) {
+      if (receivers.has(m)) continue;
+      if (!next && !m.isDisposed() && deckSet.has(m) && !m.isEnabled()) {
+        if (m.material instanceof PBRMaterial)
+          retainedMaterials.add(m.material);
+        continue;
       }
+      if (!m.isDisposed()) {
+        m.layerMask &= ~COVERED;
+        m._resyncLightSources();
+      }
+      covered.delete(m);
+    }
+    if (retainedMaterials.size) {
+      for (let i = 0; i < scene.meshes.length; i++) {
+        const m = scene.meshes[i];
+        if (
+          !covered.has(m) &&
+          !m.isDisposed() &&
+          m.isEnabled() &&
+          m.material instanceof PBRMaterial &&
+          retainedMaterials.has(m.material)
+        )
+          retainedMaterials.delete(m.material);
+      }
+    }
     for (const [m, base] of finish)
-      if (!materials.has(m)) {
+      if (!materials.has(m) && !retainedMaterials.has(m)) {
         if (scene.materials.includes(m)) {
           if (m.isFrozen) m.unfreeze();
           m.environmentIntensity = base.environment;
@@ -144,17 +187,82 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
           environment: m.environmentIntensity,
           coat: m.clearCoat.isEnabled,
         });
-      if (m.isFrozen) m.unfreeze();
-      m.environmentIntensity = 0;
-      // The studio clear-coat pass blacks out covered PBR surfaces on
-      // both backends. Keep the underlying polymer and its local highlights.
-      m.clearCoat.isEnabled = false;
+      if (m.environmentIntensity !== 0 || m.clearCoat.isEnabled) {
+        if (m.isFrozen) m.unfreeze();
+        m.environmentIntensity = 0;
+        // The studio clear-coat pass blacks out covered PBR surfaces on
+        // both backends. Keep the underlying polymer and its local highlights.
+        m.clearCoat.isEnabled = false;
+      }
     }
   }
   return {
     structure(meshes: AbstractMesh[]) {
       release();
       deck = meshes.filter(cabinReceiver);
+      deckSet = new Set(deck);
+      dirty = true;
+    },
+    /** Preserve cloned cabin materials and compiled shaders across EVA parking. */
+    detachStructure(): ParkedCabinLighting {
+      const parkedCovered = new Set<AbstractMesh>();
+      const parkedMaterials = new Set<PBRMaterial>();
+      for (const m of covered) {
+        if (deckSet.has(m)) {
+          parkedCovered.add(m);
+          covered.delete(m);
+          if (!m.isDisposed() && m.material instanceof PBRMaterial)
+            parkedMaterials.add(m.material);
+        }
+      }
+      const parkedFinish = new Map<
+        PBRMaterial,
+        { environment: number; coat: boolean }
+      >();
+      for (const m of parkedMaterials) {
+        const base = finish.get(m);
+        if (base) {
+          parkedFinish.set(m, base);
+          finish.delete(m);
+        }
+      }
+      const parkedCopies = copies;
+      const parkedOriginals = originals;
+      const parkedDeck = deck;
+      copies = new Map();
+      originals = new Map();
+      deck = [];
+      deckSet = new Set();
+      dirty = true;
+      const state: ParkedCabinState = {
+        deck: parkedDeck,
+        copies: parkedCopies,
+        originals: parkedOriginals,
+        covered: parkedCovered,
+        finish: parkedFinish,
+        disposed: false,
+        dispose() {
+          if (state.disposed) return;
+          state.disposed = true;
+          disposeCopies(state.originals, state.copies);
+          state.covered.clear();
+          state.finish.clear();
+          state.deck.length = 0;
+        },
+      };
+      return state;
+    },
+    attachStructure(parked: ParkedCabinLighting) {
+      const state = parked as ParkedCabinState;
+      release();
+      deck = state.deck;
+      deckSet = new Set(deck);
+      copies = state.copies;
+      originals = state.originals;
+      for (const m of state.covered) if (!m.isDisposed()) covered.add(m);
+      for (const [m, base] of state.finish) finish.set(m, base);
+      state.covered.clear();
+      state.finish.clear();
       dirty = true;
     },
     actors(meshes: AbstractMesh[]) {

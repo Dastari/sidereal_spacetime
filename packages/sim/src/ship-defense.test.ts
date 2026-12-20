@@ -9,6 +9,7 @@ import { prefabShipObjects } from "./prefab-deck-objects";
 import {
   canTraverseMount,
   weaponCycle,
+  PDC_BURST,
   remainingWeaponHeat,
   fireControlArc,
   mountDamageFactor,
@@ -153,20 +154,39 @@ test("triple salvo trades cadence for synchronized barrels at equal ammunition, 
   }
 });
 
-test("PDCs spend one round and do little shield damage per second compared with large guns", () => {
+test("railguns reserve a charge inside an unchanged firing interval", () => {
+  const parts = shipComponentCatalogFor(catalog.revision).components;
+  for (const [id, chargeMs, cooldownMs] of [
+    ["railgun.md", 1500, 6000],
+    ["railgun.lg", 2400, 10000],
+    ["autocannon.lg", 0, 750],
+  ] as const)
+    expect(weaponCycle(parts.find((p) => p.id === id)!)).toMatchObject({
+      chargeMs,
+      cooldownMs,
+    });
+});
+
+test("PDCs pay for every burst round and do little shield damage per second compared with large guns", () => {
   const parts = shipComponentCatalogFor(catalog.revision).components;
   const cycle = (id: string) => weaponCycle(parts.find((p) => p.id === id)!);
   const heavy = cycle("autocannon.lg");
   for (const id of ["point-defense.sm", "point-defense.md"]) {
     const pd = cycle(id);
-    expect(pd.roundsPerShot).toBe(1);
-    expect(pd.cooldownMs).toBeLessThan(100);
+    expect(pd.roundsPerShot).toBe(PDC_BURST.rounds);
+    // At least the older 35 ms cadence, sustained across bursts.
+    expect(pd.cooldownMs / pd.roundsPerShot).toBeLessThanOrEqual(35);
+    // Burst size must not change the settled damage per second.
+    const part = parts.find((p) => p.id === id)!;
+    expect(pd.damagePerShot / pd.cooldownMs).toBeCloseTo(
+      (part.weapon!.damagePerShot * 0.5) / 90,
+    );
     expect(pd.damagePerShot / pd.cooldownMs).toBeLessThan(
       heavy.damagePerShot / heavy.cooldownMs / 5,
     );
     const shield = shieldResponse(pd.damagePerShot, "pdc", 100);
     expect(shield.physical).toBe(0);
-    expect(shield.drained).toBeLessThan(1);
+    expect((shield.drained * 1000) / pd.cooldownMs).toBeLessThan(8);
     expect(shieldResponse(pd.damagePerShot, "pdc", 0).physical).toBe(
       pd.damagePerShot,
     );

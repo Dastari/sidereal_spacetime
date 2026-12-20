@@ -324,15 +324,7 @@ function planSocketStock(
     ) + newDefinitions.reduce((sum, d) => sum + d.massKg * d.quantity, 0);
   if (massKg > maxMassKg + 1e-8) fail("Container mass limit exceeded");
 
-  let items: {
-    definitionId: string;
-    x: number;
-    y: number;
-    rotated: boolean;
-    quantity: number;
-    slotId?: string;
-    id?: string;
-  }[];
+  let items: PlannedStockItem[];
 
   if (activePolicy) {
     const existingTopLevel = existing.filter(
@@ -406,6 +398,81 @@ function planSocketStock(
     items,
     newSlotPolicy: !existingPolicy ? slottedTarget?.policy : undefined,
   };
+}
+
+/** A NEW item planned into a ship root container. `id` is filled in on insertion. */
+export interface PlannedStockItem {
+  definitionId: string;
+  x: number;
+  y: number;
+  rotated: boolean;
+  quantity: number;
+  slotId?: string;
+  id?: string;
+}
+type ContainerRow = NonNullable<
+  ReturnType<Context["db"]["inventoryContainer"]["id"]["find"]>
+>;
+type ScopeRow = NonNullable<
+  ReturnType<Context["db"]["inventoryContainerScope"]["containerId"]["find"]>
+>;
+
+/** Inserts planned items with fresh UUIDs, their definition pins, memberships and nested storage. */
+export function insertShipStock(
+  ctx: Context,
+  defs: PinnedItemDefinitions,
+  container: ContainerRow,
+  scopeBase: Omit<ScopeRow, "containerId" | "rootContainerId" | "revision">,
+  items: PlannedStockItem[],
+) {
+  for (const item of items) {
+    const id = ctx.newUuidV4().toString();
+    if (
+      ctx.db.inventoryItem.id.find(id) ||
+      ctx.db.inventoryContainer.id.find(id)
+    )
+      fail("Item identity exists");
+    item.id = id;
+    const definition = defs.stage(id, item.definitionId);
+    ctx.db.inventoryItem.insert({
+      id,
+      characterId: "",
+      definitionId: item.definitionId,
+      containerId: container.id,
+      equipmentSlot: "",
+      x: item.x,
+      y: item.y,
+      rotated: item.rotated,
+      quantity: item.quantity,
+    });
+    commitPin(ctx, defs, id);
+    ctx.db.inventoryItemMembership.insert({
+      itemId: id,
+      revision: 1n,
+      containerId: container.id,
+      rootContainerId: container.id,
+      rootCharacterId: "",
+    });
+    const storage = definition.storage;
+    if (storage) {
+      const child = ctx.newUuidV4().toString();
+      ctx.db.inventoryContainer.insert({
+        ...container,
+        id: child,
+        parentItemId: id,
+        name: definition.name + " storage",
+        width: storage.width,
+        height: storage.height,
+        maxMassKg: storage.maxMassKg,
+      });
+      ctx.db.inventoryContainerScope.insert({
+        ...scopeBase,
+        containerId: child,
+        rootContainerId: container.id,
+        revision: 1n,
+      });
+    }
+  }
 }
 
 /** Commits a `planSocketStock` plan: container binding (if new), items, nested storage. */
@@ -482,57 +549,9 @@ function commitSocketStock(
       revision: 1n,
     });
   }
-  const container = root;
-  for (const item of plan.items) {
-    const id = ctx.newUuidV4().toString();
-    if (
-      ctx.db.inventoryItem.id.find(id) ||
-      ctx.db.inventoryContainer.id.find(id)
-    )
-      fail("Item identity exists");
-    item.id = id;
-    const definition = defs.stage(id, item.definitionId);
-    ctx.db.inventoryItem.insert({
-      id,
-      characterId: "",
-      definitionId: item.definitionId,
-      containerId: container.id,
-      equipmentSlot: "",
-      x: item.x,
-      y: item.y,
-      rotated: item.rotated,
-      quantity: item.quantity,
-    });
-    commitPin(ctx, defs, id);
-    ctx.db.inventoryItemMembership.insert({
-      itemId: id,
-      revision: 1n,
-      containerId: container.id,
-      rootContainerId: container.id,
-      rootCharacterId: "",
-    });
-    const storage = definition.storage;
-    if (storage) {
-      const child = ctx.newUuidV4().toString();
-      ctx.db.inventoryContainer.insert({
-        ...container,
-        id: child,
-        parentItemId: id,
-        name: definition.name + " storage",
-        width: storage.width,
-        height: storage.height,
-        maxMassKg: storage.maxMassKg,
-      });
-      ctx.db.inventoryContainerScope.insert({
-        ...scopeBase,
-        containerId: child,
-        rootContainerId: container.id,
-        revision: 1n,
-      });
-    }
-  }
+  insertShipStock(ctx, defs, root, scopeBase, plan.items);
   markShipFlightDirty(ctx, instance.id);
-  return container.id;
+  return root.id;
 }
 
 /**

@@ -218,7 +218,7 @@ it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
       );
     }
     show(220);
-    const flash = strips(Shape.Flash)[0];
+    const flash = strips(Shape.Flash).at(-1)!;
     expect((flash.x + flash.endX) * 0.5).toBeCloseTo(dx * event.distanceM);
     expect(flash.z).toBeCloseTo(0.5 + dz * event.distanceM);
   },
@@ -238,34 +238,107 @@ it("keeps tracking through delayed fire and coasts already released streaks duri
   }
   const streaks = strips(Shape.Tracer);
   expect(streaks[0].x).toBeCloseTo(-4.02, 1);
-  expect(streaks).toHaveLength(1);
+  expect(streaks).toHaveLength(4);
   show(220, { x: 4, y: 2, aim });
-  const flash = strips(Shape.Flash)[0];
+  const flash = strips(Shape.Flash).at(-1)!;
   expect((flash.x + flash.endX) / 2).toBeCloseTo(-4);
   expect(flash.z).toBeCloseTo(0.5 - 54 + 2);
 });
 
 it.each([5, 80])(
-  "releases a PDC round only on new accepted sequences at %i ms frame intervals",
+  "releases all six paid PDC rounds evenly at %i ms frame intervals and chains the next burst",
   (step) => {
-    const { show, strips, event } = setup("point-defense.sm", 0, false);
+    const { show, event } = setup("point-defense.sm", 0, false);
     event.distanceM = 400;
-    const round = vi.fn();
+    const released: number[] = [];
+    const round = vi.fn((...args: unknown[]) => {
+      released.push(now - (args[2] as number));
+    });
     const aim = new Map([["mount:turret", 0]]);
-    for (let ms = 0; ms <= 480; ms += step) {
-      if (ms === 160) {
-        event.sequence++;
-        event.localHeading = Math.PI / 2;
-      }
-      aim.set("mount:turret", ms * 0.004);
-      show(ms, { x: 0, y: 0, round, aim });
+    let now = 0;
+    for (; now <= 640; now += step) {
+      // The second acknowledgement arrives 40 ms early.
+      if (now === 160) event.sequence++;
+      aim.set("mount:turret", now * 0.004);
+      show(now, { x: 0, y: 0, round, aim });
     }
-    expect(round).toHaveBeenCalledTimes(2);
-    expect(strips(Shape.Tracer)).toHaveLength(2);
-    expect(round.mock.calls[0][0].dx).toBeCloseTo(0);
-    expect(round.mock.calls[1][0].dx).toBeCloseTo(-1, 2);
+    expect(round).toHaveBeenCalledTimes(12);
+    released.sort((a, b) => a - b);
+    for (let i = 1; i < 12; i++)
+      expect(released[i] - released[i - 1]).toBeCloseTo(200 / 6, 5);
+    // Rounds leave on the live bearing at release and coast from there.
+    const bearings = round.mock.calls.map(([path]) => {
+      const { dx, dz } = path as { dx: number; dz: number };
+      return Math.atan2(-dx, -dz);
+    });
+    expect(Math.min(...bearings)).toBeCloseTo(0);
+    expect(Math.max(...bearings)).toBeGreaterThan(1.1);
   },
 );
+
+const charge = {
+  key: "w/turret",
+  shipId: "w",
+  mountId: "turret",
+  component: "railgun.md",
+  sequence: 3n,
+  localHeading: 0.4,
+  startedMicros: 5_000_000n,
+  readyMicros: 6_500_000n,
+};
+it("builds a visible railgun charge, then recoils hard and leaves a long fading trail", () => {
+  const { fx, show, event, strips, scene } = setup("railgun.md", 0.4);
+  event.sequence = 1n;
+  const frame = { x: 0, y: 0, charges: [charge] };
+  show(0, frame);
+  const size = () => {
+    const flash = strips(Shape.Flash)[0];
+    return flash.endX - flash.x;
+  };
+  const early = size();
+  expect(fx.active.size).toBe(0);
+  expect(fx.headings.get("mount:turret")).toBeCloseTo(0.4);
+  show(1500, frame);
+  expect(size()).toBeGreaterThan(early * 2);
+  expect(strips(Shape.Beam)).toHaveLength(2);
+  expect(fx.kicks.get("mount:turret")).toBeLessThan(0);
+
+  event.sequence = 3n;
+  show(1600);
+  show(1645);
+  expect(fx.kicks.get("mount:turret")).toBeGreaterThan(1.5);
+  show(2200);
+  const settling = fx.kicks.get("mount:turret")!;
+  expect(settling).toBeGreaterThan(0);
+  expect(settling).toBeLessThan(1);
+  // The slug landed long ago. Its wake is still drawn to the impact.
+  expect(strips(Shape.Tracer)).toHaveLength(0);
+  expect(strips(Shape.Wake).length).toBeGreaterThan(10);
+  show(4800);
+  expect(strips(Shape.Wake).length).toBeGreaterThan(0);
+  expect(fx.kicks.size).toBe(0);
+  show(5400);
+  expect(scene.meshes[0].isEnabled()).toBe(false);
+});
+it("shares remote charge and recoil motion, and keeps reduced motion still", () => {
+  const remote = setup("railgun.md", 0.4, true, true);
+  const frame = { x: 0, y: 0, charges: [charge] };
+  remote.event.sequence = 1n;
+  remote.show(0, frame);
+  remote.show(750, frame);
+  const [, headings, kicks] = remote.activeMounts.mock.lastCall!;
+  expect(headings.get("mount:turret")).toBeCloseTo(0.4);
+  expect(kicks.get("mount:turret")).toBeLessThan(0);
+  remote.show(800, { x: 0, y: 0, charges: [] });
+  expect(remote.activeMounts.mock.lastCall![2].size).toBe(0);
+  const still = setup("railgun.md", 0.4);
+  still.event.sequence = 1n;
+  still.show(0, frame, true);
+  still.show(900, frame, true);
+  expect(still.fx.kicks.size).toBe(0);
+  expect(still.strips(Shape.Flash)).toHaveLength(1);
+  expect(still.strips(Shape.Tracer)).toHaveLength(0);
+});
 it("beams connect immediately and misses never get a terminal flash", () => {
   const { show, strips } = setup("laser-cannon.sm", 0, false);
   show(0);

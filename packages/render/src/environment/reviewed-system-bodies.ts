@@ -290,6 +290,7 @@ export function createReviewedSystemBodies(
       time: number,
       planetsEnabled: boolean,
       rotationAge = time,
+      arrival?: { x: number; y: number },
     ) {
       allIds.clear();
       for (let i = 0; i < bodies.length; i++) allIds.add(bodies[i].id);
@@ -443,6 +444,70 @@ export function createReviewedSystemBodies(
           syncEntryGlow(entry, active);
         } else {
           entry.glowActive = false;
+        }
+      }
+      // Spare slots load the largest body at the end of a guided run. Visible
+      // bodies keep priority, and a preloaded one stays disabled until it is
+      // admitted by the ordinary range check above.
+      if (arrival && planetsEnabled && admittedCount < MAX_RETAINED) {
+        let next: SpaceBodyState | undefined,
+          size = 0.25;
+        for (const body of bodies) {
+          if (!isReviewedSystemBody(body) || selectedIds.has(body.id)) continue;
+          tempPosition.set(
+            body.x - arrival.x,
+            body.height,
+            -(body.y - arrival.y),
+          );
+          const projected =
+            (body.radius * projScale) /
+            Math.max(body.radius, Vector3.Distance(camera, tempPosition));
+          if (
+            projected > size &&
+            bodyWithinRenderRange(tempPosition, body.radius, projected, far)
+          ) {
+            next = body;
+            size = projected;
+          }
+        }
+        if (next) {
+          let entry = entries.get(next.id);
+          if (!entry && entries.size >= MAX_RETAINED) {
+            let oldest: Entry | undefined;
+            for (const [id, candidate] of entries)
+              if (
+                !selectedIds.has(id) &&
+                (!oldest || candidate.seen < oldest.seen)
+              )
+                oldest = candidate;
+            if (oldest) {
+              release(oldest);
+              entries.delete(oldest.body.id);
+            }
+          }
+          if (!entry) {
+            entry = {
+              body: next,
+              seen: ++serial,
+              priority: size,
+              glowActive: false,
+              glowDirty: true,
+              glowSyncMeshGen: -1,
+            };
+            entries.set(next.id, entry);
+          }
+          entry.body = next;
+          entry.seen = ++serial;
+          entry.priority = size;
+          const signature = `${next.appearance}:${next.seed}:${next.radius}`;
+          if (
+            !entry.error &&
+            entry.active?.signature !== signature &&
+            entry.pending?.signature !== signature
+          )
+            void start(entry, signature);
+          // Request the detail level needed on arrival. The root is disabled.
+          (entry.pending ?? entry.active)?.runtime?.update(size, time);
         }
       }
       for (let i = 0; i < MAX_RETAINED; i++) topSlots[i].body = undefined;

@@ -1009,6 +1009,11 @@ test("Bastion qualifies all eight sectors, pays for recovery and loses protectio
   f.tick();
   const sectors = f.db.shieldSector.rows;
   expect(sectors).toHaveLength(8);
+  // Cold start: 2400 HP at 60 HP/s through the fitted grid takes 40 seconds.
+  expect(sectors.every((s: any) => s.powered && s.chargeHp < 1)).toBe(true);
+  for (let i = 0; i < 400; i++) f.tick();
+  for (const s of sectors) expect(s.chargeHp).toBeCloseTo(150, 0);
+  for (let i = 0; i < 405; i++) f.tick();
   expect(sectors.every((s: any) => s.powered && s.chargeHp === 300)).toBe(true);
   const idle = currentShipPower(f.ctx, "ship")!.demandW;
   f.db.shieldSector.key.update({ ...sectors[0], chargeHp: 20 });
@@ -1017,8 +1022,7 @@ test("Bastion qualifies all eight sectors, pays for recovery and loses protectio
   expect(currentShipPower(f.ctx, "ship")!.demandW - idle).toBeCloseTo(198000);
   f.damage("shield", 0);
   f.tick();
-  expect(sectors.some((s: any) => s.powered)).toBe(false);
-  expect(sectors[0].chargeHp).toBeCloseTo(23);
+  expect(sectors.some((s: any) => s.powered || s.chargeHp)).toBe(false);
 });
 
 test("Marauder meters delivered main impulse exactly once, other drives retain power on an empty tank", () => {
@@ -1430,3 +1434,45 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   replaceInstalledPowerDevice(ctx, "ship", "mount:rad-a", device.id);
   expect(ownRepairBays(ctx)).toEqual([]);
 }, 20000);
+
+test("a lit burner draws extra propellant and power per impulse, and braking bills every newton", () => {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const tank = () => f.db.shipPropellant.rows[0];
+  const idle = currentShipPower(f.ctx, "ship")!.demandW;
+  f.db.constructionFlightFitting.insert({
+    id: "block",
+    shipId: "ship",
+    sourceDeviceId: "mount-block",
+  });
+  f.db.shipAfterburner.insert({ shipId: "ship", mode: "" });
+  const burn = (next: string, newtonSeconds: number) => {
+    f.db.shipAfterburner.shipId.update({ shipId: "ship", mode: next });
+    const before = tank().remainingL;
+    f.db.constructionFlightConsumption.rows.splice(0, 1, {
+      shipId: "ship",
+      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+      actuatorsJson: JSON.stringify([{ id: "block", newtonSeconds }]),
+    });
+    f.tick();
+    return {
+      fuel: before - tank().remainingL,
+      watts: currentShipPower(f.ctx, "ship")!.demandW - idle,
+    };
+  };
+  // Compare at rated impulse. An oversized sample clips to different caps
+  // for normal thrust, afterburner and the high-authority reverse burn.
+  const drive = shipComponentCatalogFor(CATALOG.revision).components.find(
+    (c) => c.id === "thrust-block.lg",
+  )!;
+  const rated = drive.propulsion!.thrustKn * 1000 * 0.05;
+  const plain = burn("", rated);
+  expect(plain.fuel).toBeGreaterThan(0);
+  const lit = burn("burn", rated * 1.8);
+  expect(lit.fuel / plain.fuel).toBeCloseTo(1.8 * 1.6, 8);
+  expect(lit.watts).toBeGreaterThan(plain.watts);
+  expect(burn("brake", rated * 3).fuel).toBeCloseTo(plain.fuel * 3, 9);
+});

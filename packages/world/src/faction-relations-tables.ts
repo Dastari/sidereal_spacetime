@@ -18,6 +18,16 @@ export const defensePlatform = table(
     nextScanMicros: t.u64(),
   },
 );
+/** Where a platform holds station. The ship row remains the live pose. */
+export const defensePlatformBerth = table(
+  { name: "defense_platform_berth" },
+  {
+    shipId: t.string().primaryKey(),
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+  },
+);
 export const factionProjection = t.row("FactionRelationship", {
   id: t.string().primaryKey(),
   name: t.string(),
@@ -85,4 +95,6 @@ export const targetIntelProjection = t.row("TargetIntel", {
   tier: t.u8(),
   condition: t.string(),
   shieldPercent: t.i16(),
+  /** Remaining integrity of the fitted components; -1 below tier 2. */
+  hullPercent: t.i16(),
 });

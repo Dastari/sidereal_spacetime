@@ -133,6 +133,9 @@ export function weaponReadings(
         " / min" +
         (rounds > 1 ? " · ×" + rounds : ""),
     },
+    ...(m.chargeMs
+      ? [{ label: "Charge", value: m.chargeMs / 1000 + " s / shot" }]
+      : []),
     ...(telemetry?.heatCapacityJ
       ? [
           {

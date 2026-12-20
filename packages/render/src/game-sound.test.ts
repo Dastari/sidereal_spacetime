@@ -340,3 +340,35 @@ it("gives automatic weapons a clear attack and trough at their authored cadence"
     expect(pcm.length / framesPerMs, cue).toBeLessThan(cadence * 3);
   }
 });
+
+it("makes the railgun the deepest and longest gun, and keeps a trough between rotary reports", () => {
+  const ctx = { createBuffer: mono } as unknown as BaseAudioContext;
+  const rms = (pcm: Float32Array, from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += pcm[i] ** 2;
+    return Math.sqrt(sum / (to - from));
+  };
+  // Share of energy below roughly 75 Hz.
+  const depth = (cue: SoundCue) => {
+    const buffer = renderEffect(ctx, cue);
+    const pcm = buffer.getChannelData(0);
+    let low = 0,
+      bass = 0,
+      total = 0;
+    for (const s of pcm) {
+      low += 0.0195 * (s - low);
+      bass += low * low;
+      total += s * s;
+    }
+    return { share: bass / total, seconds: pcm.length / buffer.sampleRate };
+  };
+  const rail = depth("railgun");
+  for (const cue of ["cannon", "flak", "pdc", "plasma"] as const) {
+    expect(rail.share, cue).toBeGreaterThan(depth(cue).share);
+    expect(rail.seconds, cue).toBeGreaterThan(2 * depth(cue).seconds);
+  }
+  const buffer = renderEffect(ctx, "pdc");
+  const ms = buffer.sampleRate / 1000;
+  const pcm = buffer.getChannelData(0);
+  expect(rms(pcm, 0, 8 * ms)).toBeGreaterThan(2 * rms(pcm, 26 * ms, 33 * ms));
+});

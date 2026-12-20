@@ -60,6 +60,9 @@ export function suspendShipShields(ctx: Context, shipId: string) {
 
 /** Called after the authoritative grid solve. Never recover charge for
  * power outages, unsolved intervals or time spent in the recharge delay.
+ * A new or switched-off field starts empty and builds at the generator rate.
+ * Only an unsolved interval (see suspendShipShields) keeps its charge, so a
+ * recompile in the middle of a fight cannot drop the field.
  * Unchanged sectors issue no writes while idle. */
 export function tickShipShields(
   ctx: Context,
@@ -98,7 +101,7 @@ export function tickShipShields(
         : 0;
     const chargeHp = Math.min(
       capacity,
-      (old?.chargeHp ?? (powered ? capacity : 0)) + dt * rate,
+      powered ? (old?.chargeHp ?? 0) + dt * rate : 0,
     );
     if (
       old &&

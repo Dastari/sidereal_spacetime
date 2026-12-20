@@ -57,7 +57,14 @@ type Design = {
 // One digest per authored model. The simulation owns all stacking dimensions.
 // Leave a narrow panel gap on each side, never between vertical stack planes.
 function designFor(kind: CargoContainerSizeClass): Design {
-  if (kind === "cargo-locker-wall")
+  if (kind === "suit-propellant-tank")
+    return {
+      source: "/assets/ship-objects/airlock-r001/eva-propellant.glb",
+      sha256:
+        "8c0d09aad3d857cf80cc81c901ff8055c9cffce236d166c15efaf4ffc1160b9a",
+      size: [0.98, 0.98, 1.25],
+    };
+  if (kind === "cargo-locker-wall" || kind === "suit-locker-wall")
     return {
       source:
         "/assets/ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.locker_lit.glb",

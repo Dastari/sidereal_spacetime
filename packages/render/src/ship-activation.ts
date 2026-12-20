@@ -15,6 +15,7 @@ import {
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PDC_BURST } from "@sidereal/sim/ship-defense";
 import { orbitalSockets } from "./orbital-sockets";
 import {
   prefabShipObjects,
@@ -42,6 +43,17 @@ export type MountEvent = {
    * lower left, lower right and raised centre respectively. */
   barrelMask?: number;
 };
+/** A live server charge. Its sequence is the discharge it will become. */
+export type MountChargeEvent = {
+  key: string;
+  shipId: string;
+  mountId: string;
+  component: string;
+  sequence: bigint;
+  localHeading: number;
+  startedMicros: bigint;
+  readyMicros: bigint;
+};
 type Target = {
   root: TransformNode;
   doc: ShipPrefabDocumentV1;
@@ -49,6 +61,7 @@ type Target = {
   activeMounts?(
     ids: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
+    kicks?: ReadonlyMap<string, number>,
   ): void;
 };
 export type MountFrame = {
@@ -60,6 +73,7 @@ export type MountFrame = {
   /** Hidden roof mounts still have world-space muzzle locations on deck. */
   cabin?: Target;
   pixelsPerM?: number;
+  charges?: readonly MountChargeEvent[];
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
   shieldImpacts?: readonly ShieldImpactEvent[];
@@ -78,6 +92,12 @@ type Origin = {
 
 const MAX_BURSTS = 48;
 const FLASH_MS = 135;
+const BURST_SPACING_MS = PDC_BURST.periodMs / PDC_BURST.rounds;
+const BURST_RELEASE_MS = PDC_BURST.periodMs - BURST_SPACING_MS;
+// The slug is gone in a fraction of a second. Its ionized wake is not.
+const RAIL_TRAIL_MS = 3600;
+const RAIL_RECOIL_MS = 1250;
+const RAIL_BLUE = 0x4f9bff;
 const AMBER = 0xff8019;
 const CYAN = 0x22ceff;
 
@@ -141,7 +161,8 @@ function pattern(id: string) {
   if (id === "autocannon.lg") return "heavy";
   if (/missile|torpedo/.test(id)) return "launch";
   if (/laser|beam/.test(id)) return "beam";
-  if (/railgun|plasma/.test(id)) return "bolt";
+  if (/railgun/.test(id)) return "rail";
+  if (/plasma/.test(id)) return "bolt";
   if (id.startsWith("flak-cannon.")) return "flak";
   return id.startsWith("point-defense.") ? "pdc" : "twin";
 }
@@ -161,6 +182,12 @@ type Burst = {
   start: number;
   hit: boolean;
   travel: number;
+  release: number;
+  reach: number;
+  sampleMs: number;
+  sampleX: number;
+  sampleZ: number;
+  sampleBearing: number;
   sockets: Vector3[];
   launched: number;
   pulses: Pulse[];
@@ -168,7 +195,68 @@ type Burst = {
   endZ: number;
 };
 function rig() {
-  return { active: new Set<string>(), headings: new Map<string, number>() };
+  return {
+    active: new Set<string>(),
+    headings: new Map<string, number>(),
+    kicks: new Map<string, number>(),
+  };
+}
+type Rig = ReturnType<typeof rig>;
+function rigOf(pass: BurstFrame, shipId: string) {
+  if (shipId === pass.own) return pass.local;
+  const controls = pass.remotes.get(shipId) ?? rig();
+  pass.remotes.set(shipId, controls);
+  return controls;
+}
+// A violent stroke, then a slow hydraulic return to battery.
+export function railRecoil(ms: number) {
+  if (ms < 0 || ms >= RAIL_RECOIL_MS) return 0;
+  if (ms < 45) return ms / 45;
+  const t = (ms - 45) / (RAIL_RECOIL_MS - 45);
+  return (1 - t) ** 2 * (1 + 0.5 * t);
+}
+function railTrail(
+  batch: CombatBatch,
+  p: Pulse,
+  frame: MountFrame,
+  elapsed: number,
+  travel: number,
+  scale: number,
+) {
+  const reach = p.length * Math.min(1, elapsed / travel);
+  if (reach <= 0) return;
+  const segments = 10;
+  const at = (i: number, width: number, gain: number, power: number) => {
+    const s = (reach * i) / segments;
+    // Each point ages from the moment the slug passed it.
+    const age = Math.max(0, elapsed - (p.length ? (travel * s) / p.length : 0));
+    const t = Math.min(1, age / RAIL_TRAIL_MS);
+    const radius = width * scale * (0.45 + 1.9 * Math.sqrt(t));
+    return {
+      x: p.x - frame.x + p.dx * s,
+      z: p.z + frame.y + p.dz * s,
+      nx: -p.dz * radius,
+      nz: p.dx * radius,
+      distance: s,
+      energy: gain * (1 - t) ** power,
+    };
+  };
+  for (let i = 0; i < segments; i++) {
+    batch.ribbon(
+      Shape.Wake,
+      p.y,
+      at(i, 0.55, 0.62, 1.4),
+      at(i + 1, 0.55, 0.62, 1.4),
+      RAIL_BLUE,
+    );
+    batch.ribbon(
+      Shape.Wake,
+      p.y,
+      at(i, 0.14, 1.5, 3.2),
+      at(i + 1, 0.14, 1.5, 3.2),
+      0xbfe0ff,
+    );
+  }
 }
 function impact(
   batch: CombatBatch,
@@ -263,7 +351,7 @@ function flight(
     );
     return;
   }
-  const bolt = burst.type === "bolt";
+  const bolt = burst.type === "bolt" || burst.type === "rail";
   const size = Math.min(
     length,
     Math.max(0.55, Math.min(length * 0.15, (bolt ? 8 : 4.5) * scale)),
@@ -288,8 +376,8 @@ interface BurstFrame {
   own?: string;
   scale: number;
   reduced: boolean;
-  local: ReturnType<typeof rig>;
-  remotes: Map<string, ReturnType<typeof rig>>;
+  local: Rig;
+  remotes: Map<string, Rig>;
 }
 
 function drawBurst(
@@ -299,7 +387,7 @@ function drawBurst(
   elapsed: number,
   pass: BurstFrame,
 ) {
-  const { frame, own, scale, reduced, local, remotes } = pass;
+  const { frame, own, scale, reduced } = pass;
   const { event, origin, hit } = b;
   const yaw = root.rotation.y,
     c = Math.cos(yaw),
@@ -320,41 +408,53 @@ function drawBurst(
       ? Math.atan2(x - b.endX, z - b.endZ)
       : yaw + (event.localHeading ?? origin.rest);
   const colour =
-    b.type === "beam" ? CYAN : b.type === "bolt" ? 0x82baff : AMBER;
+    b.type === "beam"
+      ? CYAN
+      : b.type === "bolt" || b.type === "rail"
+        ? 0x82baff
+        : AMBER;
   const heavy = b.type === "heavy";
-  const held = b.type === "beam" ? b.travel : heavy ? 115 : 65;
+  const rail = b.type === "rail";
+  const burst = b.type === "pdc";
+  const held =
+    b.type === "beam" ? b.travel : rail ? 190 : heavy ? 115 : b.release + 65;
+  if (batch && !reduced && rail && elapsed < RAIL_RECOIL_MS)
+    rigOf(pass, event.shipId).kicks.set(origin.id, 1.8 * railRecoil(elapsed));
   if (batch && !reduced && elapsed < held) {
-    let controls = local;
-    if (event.shipId !== own) {
-      controls = remotes.get(event.shipId) ?? rig();
-      remotes.set(event.shipId, controls);
-    }
+    const controls = rigOf(pass, event.shipId);
     if (!controls.active.has(origin.id)) {
       controls.active.add(origin.id);
       if (!tracking)
         controls.headings.set(origin.id, bearing - yaw - origin.rest);
     }
   }
-  const count = b.sockets.length;
+  const count = burst
+    ? 1 +
+      Math.min(
+        PDC_BURST.rounds - 1,
+        Math.floor(elapsed / BURST_SPACING_MS + 1e-6),
+      )
+    : b.sockets.length;
   const sin = Math.sin(bearing),
     cos = Math.cos(bearing);
   for (let k = 0; k < count; k++) {
-    const age = elapsed;
+    const age = burst ? elapsed - k * BURST_SPACING_MS : elapsed;
     const barrel = b.sockets[k % b.sockets.length];
     const tip = Math.min(range, -barrel.z);
     const mx = x - sin * tip + cos * barrel.x;
     const mz = z - cos * tip - sin * barrel.x;
     if (batch && reduced && elapsed < 160) {
-      batch.flash(
-        mx - frame.x,
-        barrel.y,
-        mz + frame.y,
-        0.42 * scale,
-        colour,
-        0.7,
-      );
+      if (!burst || k === count - 1)
+        batch.flash(
+          mx - frame.x,
+          barrel.y,
+          mz + frame.y,
+          0.42 * scale,
+          colour,
+          0.7,
+        );
     }
-    const flashTime = held;
+    const flashTime = burst ? 58 : held;
     if (batch && !reduced && age < flashTime) {
       const energy = 1 - age / flashTime;
       // Keep separated optics legible at tactical zoom.
@@ -363,11 +463,11 @@ function drawBurst(
         mx - frame.x,
         barrel.y,
         mz + frame.y,
-        (heavy ? 1.22 : 0.84) * flashScale,
+        (rail ? 1.9 : heavy ? 1.22 : 0.84) * flashScale,
         colour,
-        energy * (heavy ? 2.05 : 1.5),
+        energy * (rail ? 2.4 : heavy ? 2.05 : 1.5),
       );
-      if (heavy)
+      if (heavy || rail)
         batch.strip(
           Shape.Trail,
           mx - frame.x,
@@ -375,9 +475,12 @@ function drawBurst(
           mz + frame.y,
           -sin,
           -cos,
-          Math.min(2.5 * flashScale * energy, Math.max(0, range - tip)),
+          Math.min(
+            (rail ? 6 : 2.5) * flashScale * energy,
+            Math.max(0, range - tip),
+          ),
           0.55 * flashScale,
-          AMBER,
+          colour,
           energy * 1.6,
         );
     }
@@ -386,7 +489,30 @@ function drawBurst(
       p.y = barrel.y;
       p.x = mx;
       p.z = mz;
-      const { endX, endZ } = b;
+      let { endX, endZ } = b;
+      // The first round carries the confirmed contact. Later rounds take the
+      // live bearing once at release, then coast without cursor steering.
+      if (burst && tracking && !(hit && k === 0)) {
+        // Several releases can fall between frames. Interpolate world pivots
+        // and take the short arc through +/-pi, even across a camera rebase.
+        let px = x,
+          pz = z,
+          angle = bearing;
+        if (b.sampleMs >= 0 && elapsed > b.sampleMs && age > 0) {
+          const back = Math.min(1, age / (elapsed - b.sampleMs));
+          const delta = b.sampleBearing - bearing;
+          angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * back;
+          px += (b.sampleX - x) * back;
+          pz += (b.sampleZ - z) * back;
+        }
+        const dx = -Math.sin(angle),
+          dz = -Math.cos(angle);
+        const offset = Math.min(b.reach, -barrel.z);
+        p.x = px + dx * offset - dz * barrel.x;
+        p.z = pz + dz * offset + dx * barrel.x;
+        endX = px + dx * b.reach;
+        endZ = pz + dz * b.reach;
+      }
       p.length = Math.hypot(endX - p.x, endZ - p.z);
       p.dx = p.length ? (endX - p.x) / p.length : 0;
       p.dz = p.length ? (endZ - p.z) / p.length : 0;
@@ -401,6 +527,8 @@ function drawBurst(
           b.type === "flak",
         );
     }
+    if (batch && !reduced && rail)
+      railTrail(batch, b.pulses[k], frame, elapsed, b.travel, scale);
     if (batch && !reduced && age < b.travel)
       flight(
         batch,
@@ -410,6 +538,12 @@ function drawBurst(
         age / b.travel,
         heavy && b.sockets.length > 1 ? Math.min(2, scale) : scale,
       );
+  }
+  if (burst && b.launched < PDC_BURST.rounds) {
+    b.sampleMs = tracking ? elapsed : -1;
+    b.sampleX = x;
+    b.sampleZ = z;
+    b.sampleBearing = bearing;
   }
   if (!batch) return;
   if (reduced) {
@@ -426,14 +560,20 @@ function drawBurst(
   }
   if (hit) {
     const since = elapsed - (b.type === "beam" ? 0 : b.travel);
-    if (since >= 0) {
-      const t = b.type === "beam" ? elapsed / b.travel : since / FLASH_MS;
+    if (since >= 0 && since < b.release + Math.max(FLASH_MS, b.travel)) {
+      const t =
+        b.type === "beam"
+          ? elapsed / b.travel
+          : since < b.release
+            ? (since % (BURST_SPACING_MS * 3)) / FLASH_MS
+            : (since - b.release) / FLASH_MS;
+      if (t >= 1) return;
       impact(
         batch,
         b.endX - frame.x,
         y,
         b.endZ + frame.y,
-        b.type === "flak" ? 6.5 : (heavy ? 1.85 : 1.05) * scale,
+        b.type === "flak" ? 6.5 : (rail ? 2.5 : heavy ? 1.85 : 1.05) * scale,
         colour,
         t,
       );
@@ -441,11 +581,97 @@ function drawBurst(
   }
 }
 
-// Only accepted discharges release tracers, one per firing socket.
+// Energy climbs the rails and gathers at the muzzle that will fire next.
+function drawCharge(
+  batch: CombatBatch,
+  charge: MountChargeEvent,
+  origin: Origin,
+  sockets: readonly Vector3[],
+  root: TransformNode,
+  now: number,
+  progress: number,
+  pass: BurstFrame,
+) {
+  const { frame, own, scale, reduced } = pass;
+  const aim = charge.shipId === own ? frame.aim?.get(origin.id) : undefined;
+  const tracking = aim !== undefined && Number.isFinite(aim);
+  const local = tracking ? aim : charge.localHeading;
+  const controls = rigOf(pass, charge.shipId);
+  if (!tracking && !reduced)
+    controls.headings.set(origin.id, local - origin.rest);
+  const yaw = root.rotation.y,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const sin = Math.sin(yaw + local),
+    cos = Math.cos(yaw + local);
+  const x = root.position.x + c * origin.x + s * origin.z;
+  const z = root.position.z - s * origin.x + c * origin.z;
+  const power = progress * progress;
+  const live = Number((charge.sequence - 1n) % BigInt(sockets.length));
+  const flicker = reduced ? 1 : 0.86 + 0.14 * Math.sin(now * 0.06);
+  // The carriage runs forward and trembles as the field tightens.
+  if (!reduced)
+    controls.kicks.set(
+      origin.id,
+      -0.5 * progress + 0.09 * power * Math.sin(now * 0.11),
+    );
+  for (const [i, barrel] of sockets.entries()) {
+    const gain = i === live ? 1 : 0.35;
+    const mx = x - sin * -barrel.z + cos * barrel.x;
+    const mz = z - cos * -barrel.z - sin * barrel.x;
+    const rail = -barrel.z * 0.8 * (reduced ? 1 : progress);
+    batch.strip(
+      Shape.Beam,
+      mx + sin * -barrel.z * 0.8,
+      barrel.y,
+      mz + cos * -barrel.z * 0.8,
+      -sin,
+      -cos,
+      rail,
+      0.16 + 0.22 * power,
+      RAIL_BLUE,
+      gain * flicker * (0.25 + 1.1 * power),
+    );
+    if (i !== live) continue;
+    batch.flash(
+      mx,
+      barrel.y,
+      mz,
+      (0.3 + 0.95 * power) * scale,
+      0x82baff,
+      flicker * (0.35 + 1.5 * power),
+    );
+    if (reduced) continue;
+    for (let k = 0; k < 7; k++) {
+      const fall = (now * 0.0019 + k / 7) % 1;
+      const a = k * 2.4;
+      const dx = Math.sin(a),
+        dz = Math.cos(a);
+      const r = (1 - fall) * 2.3 * scale;
+      batch.strip(
+        Shape.Tracer,
+        mx + dx * r,
+        barrel.y,
+        mz + dz * r,
+        -dx,
+        -dz,
+        Math.min(r, 0.7 * scale),
+        0.07 * scale,
+        0x82baff,
+        fall * (0.3 + progress),
+      );
+    }
+  }
+}
+
+// Every tracer is a spent round of an accepted discharge.
 export function createMountEffects(scene: Scene) {
   const seen = new Map<string, bigint>();
   const local = rig();
-  const remotes = new Map<string, ReturnType<typeof rig>>();
+  const remotes = new Map<string, Rig>();
+  // Next release slot per rotary mount, so network jitter keeps the rhythm.
+  const rhythm = new Map<string, number>();
+  const charging = new Map<string, { started: bigint; at: number }>();
   const origins = new WeakMap<
     ShipPrefabDocumentV1,
     ReturnType<typeof mountOrigins>
@@ -478,6 +704,7 @@ export function createMountEffects(scene: Scene) {
     missilePosition: ordnance.position,
     active: local.active,
     headings: local.headings,
+    kicks: local.kicks,
     update(
       events: readonly MountEvent[],
       own: string | undefined,
@@ -488,11 +715,15 @@ export function createMountEffects(scene: Scene) {
       frame: MountFrame = { x: 0, y: 0 },
     ) {
       local.active.clear();
+      local.kicks.clear();
       if (own !== previousOwn || reduced) {
         local.headings.clear();
         previousOwn = own;
       }
-      for (const remote of remotes.values()) remote.active.clear();
+      for (const remote of remotes.values()) {
+        remote.active.clear();
+        remote.kicks.clear();
+      }
       if (own && frame.aim?.size) {
         const self = resolve(own);
         if (self) {
@@ -541,6 +772,7 @@ export function createMountEffects(scene: Scene) {
           (!frame.round ||
             type === "launch" ||
             type === "beam" ||
+            type === "rail" ||
             type === "bolt")
         )
           continue;
@@ -550,19 +782,30 @@ export function createMountEffects(scene: Scene) {
         b.root = root;
         b.type = type;
         b.start = now;
+        if (type === "pdc") {
+          const next = rhythm.get(event.key) ?? now;
+          if (next > now && next - now < PDC_BURST.periodMs * 0.6)
+            b.start = next;
+          rhythm.set(event.key, b.start + PDC_BURST.periodMs);
+        }
         b.hit =
           type !== "launch" &&
           event.hit === true &&
           event.distanceM !== undefined;
         b.launched = 0;
+        b.sampleMs = -1;
+        b.reach = range;
+        b.release = type === "pdc" ? BURST_RELEASE_MS : 0;
         b.travel =
           type === "beam"
             ? 220
             : type === "launch"
               ? 105
-              : type === "heavy"
-                ? Math.min(1800, 205 + range * 3.2)
-                : Math.min(1600, 125 + range * 1.45);
+              : type === "rail"
+                ? 45 + range * 0.4
+                : type === "heavy"
+                  ? Math.min(1800, 205 + range * 3.2)
+                  : Math.min(1600, 125 + range * 1.45);
         const sockets =
           component === origin.component
             ? origin.sockets
@@ -574,7 +817,7 @@ export function createMountEffects(scene: Scene) {
             (event.barrelMask ?? 0) & 7 ||
             1 << Number((event.sequence > 0n ? event.sequence - 1n : 0n) % 3n);
           b.sockets = sockets.filter((_, i) => mask & (1 << i));
-        } else if (type === "flak") {
+        } else if (type === "flak" || type === "rail") {
           b.sockets = [
             sockets[Number((event.sequence - 1n) % BigInt(sockets.length))],
           ];
@@ -599,7 +842,10 @@ export function createMountEffects(scene: Scene) {
       if (seen.size > Math.max(512, events.length)) {
         const visible = new Set(events.map((event) => event.key));
         for (const key of seen.keys()) {
-          if (!visible.has(key)) seen.delete(key);
+          if (!visible.has(key)) {
+            seen.delete(key);
+            rhythm.delete(key);
+          }
           if (seen.size <= Math.max(512, events.length)) break;
         }
       }
@@ -609,11 +855,13 @@ export function createMountEffects(scene: Scene) {
         const elapsed = Math.max(0, now - b.start);
         const cabin = event.shipId === own ? frame.cabin : undefined;
         const target = cabin ?? resolve(event.shipId);
-        const arrival = b.travel;
+        const arrival = b.release + b.travel;
         const lifetime =
           reduced || cabin
-            ? 160
-            : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
+            ? Math.max(160, b.release + BURST_SPACING_MS)
+            : b.type === "rail"
+              ? arrival + RAIL_TRAIL_MS
+              : arrival + (b.hit && b.type !== "beam" ? FLASH_MS : 0);
         if (
           !target ||
           target.root !== root ||
@@ -626,12 +874,58 @@ export function createMountEffects(scene: Scene) {
           pool.splice(i, 1);
           continue;
         }
+        if (now < b.start) continue;
         if (!cabin) batch ??= createCombatBatch(scene);
         drawBurst(cabin ? undefined : batch, b, root, elapsed, pass);
       }
+      const charges = frame.charges ?? empty;
+      for (const charge of charges) {
+        const duration =
+          Number(charge.readyMicros - charge.startedMicros) / 1000;
+        let clock = charging.get(charge.key);
+        if (clock?.started !== charge.startedMicros) {
+          // Run from arrival. Only a late observer skips ahead by wall time.
+          const late = wallMs - Number(charge.startedMicros) / 1000;
+          clock = {
+            started: charge.startedMicros,
+            at: late > 400 ? now - Math.min(late, duration) : now,
+          };
+          charging.set(charge.key, clock);
+        }
+        if (charge.shipId === own && frame.cabin) continue;
+        const target = resolve(charge.shipId);
+        const origin = target && layout(target).get(charge.mountId);
+        if (!target || !origin || !Number.isFinite(charge.localHeading))
+          continue;
+        batch ??= createCombatBatch(scene);
+        drawCharge(
+          batch,
+          charge,
+          origin,
+          charge.component === origin.component
+            ? origin.sockets
+            : muzzleSockets(
+                charge.component,
+                origin.deck,
+                origin.y,
+                origin.tip,
+              ),
+          target.root,
+          now,
+          Math.min(1, Math.max(0, (now - clock.at) / Math.max(1, duration))),
+          pass,
+        );
+      }
+      if (charging.size > charges.length)
+        for (const key of charging.keys())
+          if (!charges.some((c) => c.key === key)) charging.delete(key);
       for (const [id, remote] of remotes) {
-        resolve(id)?.activeMounts?.(remote.active, remote.headings);
-        if (!remote.active.size) remotes.delete(id);
+        resolve(id)?.activeMounts?.(
+          remote.active,
+          remote.headings,
+          remote.kicks,
+        );
+        if (!remote.active.size && !remote.kicks.size) remotes.delete(id);
       }
       const missiles = frame.missiles ?? empty,
         impacts = frame.ordnanceImpacts ?? empty,

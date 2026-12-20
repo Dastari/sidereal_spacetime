@@ -2,6 +2,8 @@ import { MAX_SPACE_COORDINATE_METERS, type SpacePoint } from "./spatial-cells";
 
 export const TRANSIT_SPEED = 200_000;
 export const AUTO_TRANSIT_DISTANCE = 10_000;
+/** Ticks a running field survives a pending flight or power solve (300 ms). */
+export const TRANSIT_HOLD_TICKS = 6;
 const trim = Math.PI / 60;
 const dt = 0.05;
 const THRUST_SECONDS = 3;
@@ -43,9 +45,11 @@ export function transitStep(
   turn: number,
   radius: number,
   obstacles: readonly TransitObstacle[],
+  /** Keep the current field speed while a drive reading is briefly missing. */
+  hold = false,
 ) {
   const { x, y } = position;
-  const speed = rampSpeed(course.speed, ceiling);
+  const speed = hold ? course.speed : rampSpeed(course.speed, ceiling);
   let distance = ((speed + course.speed) * dt) / 2;
   let reason = "";
   const limit = (d: number, r: string) => {

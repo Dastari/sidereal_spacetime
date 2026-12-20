@@ -1216,6 +1216,14 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       inertiaKgM2: 0,
     },
     {
+      id: "liquid:suit-propellant",
+      revision: 1,
+      kind: "liquid",
+      massKg: 1,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    },
+    {
       id: "liquid:water",
       revision: 1,
       kind: "liquid",

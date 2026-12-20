@@ -7,7 +7,7 @@ export type BearingMarker = {
   dy: number;
   distance: number;
 };
-const colors = {
+export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
   selection: "#64eaff",
@@ -21,12 +21,12 @@ export function rangeLabel(m: number) {
       : (m / 1e6).toFixed(2) + " Mm";
 }
 /** Intersect the projected bearing with the viewport and stagger coincident labels. */
-export function edgeLayout(
+export function edgeLayout<T extends BearingMarker>(
   w: number,
   h: number,
-  points: readonly BearingMarker[],
+  points: readonly T[],
 ) {
-  const placed: (BearingMarker & { x: number; y: number })[] = [];
+  const placed: (T & { x: number; y: number })[] = [];
   const a = w / 2 - 48,
     b = h / 2 - 32;
   if (a < 1 || b < 1) return placed;
@@ -82,7 +82,7 @@ export function drawMarker(
   y: number,
 ) {
   const c = ui.ctx,
-    color = colors[p.kind];
+    color = markerColors[p.kind];
   c.save();
   c.translate(x, y - 7);
   c.lineJoin = "round";

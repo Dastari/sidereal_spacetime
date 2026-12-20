@@ -35,6 +35,8 @@ import {
   setMissileLock,
   ownMissileLock,
   stepMissileLocks,
+  stepRailCharges,
+  visibleShipRailCharges,
   fireShipMountAt,
   setShipDefense,
   stepShipDefense,
@@ -169,6 +171,7 @@ function fixture(
       shipMissileLock: rows("shipId"),
       shipWeaponCycle: rows("key"),
       shipWeaponCharge: rows("key"),
+      shipRailCharge: rows("key"),
       shipReserve: rows("key"),
       shipAmmoTest: rows("shipId"),
       shipAmmoSpent: rows("key"),
@@ -1274,6 +1277,8 @@ test("a miss expires at range without applying splash, and server restart never 
 test("a powered sector absorbs incoming salvo and flashes at the offset surface, EMP suppresses subsequent fire", () => {
   const { ctx, advance } = lockFixture();
   tickShipShields(ctx, "target", 100000, 100, 2, true);
+  for (const s of [...ctx.db.shieldSector.by_ship.filter("target")])
+    ctx.db.shieldSector.key.update({ ...s, chargeHp: s.capacityHp });
   launchShipMissile(ctx, rocket);
   for (let i = 0; i < 41; i++) {
     advance(50000n);
@@ -1802,6 +1807,8 @@ test("Bastion range reset recovers a disabled helm and both banks without a pilo
     db.shipAmmoSpent.insert({ key: slot + ":debt", slot, grams: 1000n });
   }
   tickShipShields(ctx, shipId, 2400, 50, 2, true);
+  for (const s of [...db.shieldSector.by_ship.filter(shipId)])
+    db.shieldSector.key.update({ ...s, chargeHp: s.capacityHp });
   const hit = () =>
     resolveShipStrike(ctx, shipId, [0, 18], 100, "energy", "mount:helm");
   for (let i = 0; i < 2; i++) expect(hit().physical).toBe(0);
@@ -1924,6 +1931,7 @@ test("local target intel is tiered, scoped by receiver cone and withdrawn on pow
       tier,
       condition: tier === 1 ? "" : "Intact",
       shieldPercent: tier === 1 ? -1 : 38,
+      hullPercent: tier === 1 ? -1 : 100,
     });
     ctx.sender = "guest";
     expect(ownTargetIntel(ctx)).toEqual([]);
@@ -1951,3 +1959,156 @@ test.each(["star", "planet", "moon"])(
     expect(ctx.db.shipOrdnanceImpact.count()).toBe(0n);
   },
 );
+
+// A frigate with two fixed rail mounts and a hostile hull on the port bore.
+function railFixture() {
+  const prefab = prefabById("fed.l.bastion")!;
+  const f = fixture(prefab);
+  const rail = readShipArmament(f.ctx, shipId)!.arcs.find((a) =>
+    a.component.startsWith("railgun."),
+  )!;
+  const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
+  f.ctx.contacts = f.ctx.db.contacts = [local];
+  let n = 0;
+  const pull = (operationId = "rail-" + ++n) =>
+    fireShipMountAt(f.ctx, {
+      shipId,
+      mountId: rail.mount,
+      operationId,
+      localHeading: rail.boresightRad,
+    });
+  const step = (ms: number) => {
+    for (let t = 0; t < ms; t += 100) {
+      f.advance(100_000n);
+      stepRailCharges(f.ctx);
+    }
+  };
+  const key = shipId + "/" + rail.mount;
+  const spent = () =>
+    [...f.ctx.db.shipReserve.iter()].reduce(
+      (sum: number, r: any) => sum + Number(r.spentGrams),
+      0,
+    );
+  return { ...f, rail, pull, step, key, spent };
+}
+
+test("a railgun charges in public before each shot, then spends exactly one slug", () => {
+  const { ctx, pull, step, key, spent, events } = railFixture();
+  pull("begin");
+  expect(events.size).toBe(0);
+  expect(spent()).toBe(0);
+  ctx.contacts = [{ shipId }];
+  const [charge] = visibleShipRailCharges({ ...ctx, sender: "observer" });
+  expect(charge).toMatchObject({ key, sequence: 1n });
+  expect(charge).not.toHaveProperty("recentRequests");
+  expect(charge).not.toHaveProperty("pilotId");
+  expect(charge.readyMicros - charge.startedMicros).toBe(2_400_000n);
+  expect(
+    visibleShipRailCharges({ ...ctx, contacts: [], sender: "observer" }),
+  ).toEqual([]);
+  ctx.contacts = ctx.db.contacts;
+  step(2300);
+  expect(() => pull()).toThrow(/Rail charging/);
+  // A replayed start is neither an error nor another charge.
+  pull("begin");
+  step(100);
+  pull("fire");
+  expect(events.get(key).sequence).toBe(1n);
+  expect(spent()).toBe(6000);
+  expect(visibleShipRailCharges(ctx)).toEqual([]);
+  // Late replays of either command cannot charge or fire again.
+  step(9000);
+  pull("begin");
+  pull("fire");
+  expect(visibleShipRailCharges(ctx)).toEqual([]);
+  expect(events.get(key).sequence).toBe(1n);
+});
+
+test("the next charge overlaps only the end of the railgun cooldown", () => {
+  const { pull, step, key, events } = railFixture();
+  pull();
+  step(2400);
+  pull();
+  step(7500);
+  expect(() => pull()).toThrow(/cooling down/);
+  step(100);
+  pull();
+  step(2300);
+  expect(() => pull()).toThrow(/Rail charging/);
+  step(100);
+  pull();
+  expect(events.get(key).sequence).toBe(2n);
+});
+
+test("a held charge dissipates free of cost on timeout, power, cruise or helm loss", () => {
+  for (const interrupt of [
+    (f: ReturnType<typeof railFixture>) => f.step(2000 + 400),
+    (f: ReturnType<typeof railFixture>) => {
+      const supply = JSON.parse(f.power.supplyJson);
+      supply["mount:" + f.rail.mount] = 0;
+      f.power.supplyJson = JSON.stringify(supply);
+      f.step(400);
+      supply["mount:" + f.rail.mount] = 1;
+      f.power.supplyJson = JSON.stringify(supply);
+    },
+    (f: ReturnType<typeof railFixture>) => {
+      const find = f.ctx.db.input.characterId.find;
+      f.ctx.db.input.characterId.find = () => ({ ...find(), sprint: true });
+      f.step(400);
+      f.ctx.db.input.characterId.find = find;
+    },
+    (f: ReturnType<typeof railFixture>) => {
+      f.seat.occupantId = "";
+      f.step(400);
+      f.seat.occupantId = f.actor.id;
+    },
+  ]) {
+    const f = railFixture();
+    f.pull();
+    f.step(2400);
+    interrupt(f);
+    expect(visibleShipRailCharges(f.ctx)).toEqual([]);
+    // The next trigger starts over instead of discharging.
+    f.pull();
+    expect(f.events.size).toBe(0);
+    expect(f.spent()).toBe(0);
+    expect(visibleShipRailCharges(f.ctx)).toHaveLength(1);
+  }
+});
+
+test("rotary bursts absorb network jitter without exceeding their sustained rate", () => {
+  const f = fixture(prefabById("rj.l.maw")!);
+  const { ctx, advance, events } = f;
+  const arc = readShipArmament(ctx, shipId)!.arcs.find((a) =>
+    a.component.startsWith("point-defense."),
+  )!;
+  ctx.contacts = ctx.db.contacts;
+  let n = 0;
+  const pull = () =>
+    fireShipMountAt(ctx, {
+      shipId,
+      mountId: arc.mount,
+      operationId: "pd-" + ++n,
+      localHeading: arc.boresightRad,
+    });
+  pull();
+  advance(130_000n);
+  expect(pull).toThrow(/cooling down/);
+  advance(10_000n);
+  pull();
+  // An early burst borrows from the next deadline.
+  advance(150_000n);
+  expect(pull).toThrow(/cooling down/);
+  // Hammering the trigger for two seconds gains only the one grace burst.
+  for (let t = 0; t < 2000; t += 10) {
+    advance(10_000n);
+    try {
+      pull();
+    } catch {}
+  }
+  const shots = Number(events.get(shipId + "/" + arc.mount).sequence);
+  expect(shots).toBeLessThanOrEqual(13);
+  expect(shots).toBeGreaterThanOrEqual(11);
+  const [reserve] = [...ctx.db.shipReserve.iter()];
+  expect(Number(reserve.spentGrams)).toBe(shots * 6 * 120);
+});

@@ -157,6 +157,7 @@ interface ExteriorMotion {
   activeMounts?: (
     active: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
+    kicks?: ReadonlyMap<string, number>,
   ) => void;
   updateMotion?: (
     dt: number,

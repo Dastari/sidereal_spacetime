@@ -4,6 +4,16 @@ import { palette, type CanvasUI } from "./toolkit";
 
 export type BatterySlot = { number: number; guns: number; missiles: number };
 type P = { x: number; y: number };
+export type FireCone = {
+  origin: P;
+  range: number;
+  effective: number;
+  distance: number;
+  inside: boolean;
+  edges: P[];
+  outer: (P | undefined)[];
+  inner: (P | undefined)[];
+};
 export type FireOverlay = {
   origin: P;
   pointer?: P;
@@ -16,6 +26,8 @@ export type FireOverlay = {
   edges: P[];
   outer: (P | undefined)[];
   inner: (P | undefined)[];
+  /** Further selected mounts, each with its own pivot and limits. */
+  others?: FireCone[];
   contacts: (P & { name: string; distance: number; id: string })[];
 };
 export type Warhead = "he" | "emp" | "cluster";
@@ -60,6 +72,13 @@ export function nearestContact(
   return id;
 }
 
+const coneTone = (f: FireCone) =>
+  !f.inside || f.distance > f.range
+    ? palette.red
+    : f.distance > f.effective
+      ? palette.gold
+      : palette.blue;
+
 export function overlayRevision(
   f: FireOverlay | undefined,
   w: number,
@@ -80,6 +99,13 @@ export function overlayRevision(
     f.inside,
     Math.round(f.distance),
     Math.round(f.damage * 100),
+    ...(f.others ?? []).flatMap((o) => [
+      key(o.origin),
+      ...o.edges.map(key),
+      key(o.inner[0]),
+      o.range,
+      coneTone(o),
+    ]),
     ...f.contacts.map((t) => t.id + key(t) + Math.round(t.distance)),
   ].join("/");
 }
@@ -92,12 +118,7 @@ export function drawEnvelope(
   const c = ui.ctx,
     w = ui.width,
     h = ui.height;
-  const tone =
-    !f.inside || f.distance > f.range
-      ? palette.red
-      : f.distance > f.effective
-        ? palette.gold
-        : palette.blue;
+  const tone = coneTone(f);
   const x = (p: P) => p.x * w,
     y = (p: P) => p.y * h;
   c.save();
@@ -122,19 +143,26 @@ export function drawEnvelope(
     }
     c.stroke();
   }
-  if (f.edges.length) {
-    c.globalAlpha = 0.06;
-    c.fillStyle = tone;
-    c.beginPath();
-    c.moveTo(x(f.origin), y(f.origin));
-    for (const p of f.outer) if (p) c.lineTo(x(p), y(p));
-    c.closePath();
-    c.fill();
-    for (const edge of f.edges) stroke([f.origin, edge], tone, 0.72);
+  function cone(f: FireCone, strength: number) {
+    const tone = coneTone(f);
+    c.setLineDash([]);
+    if (f.edges.length) {
+      c.globalAlpha = 0.06 * strength;
+      c.fillStyle = tone;
+      c.beginPath();
+      c.moveTo(x(f.origin), y(f.origin));
+      for (const p of f.outer) if (p) c.lineTo(x(p), y(p));
+      c.closePath();
+      c.fill();
+      for (const edge of f.edges)
+        stroke([f.origin, edge], tone, 0.72 * strength);
+    }
+    stroke(f.outer, palette.gold, 0.7 * strength);
+    c.setLineDash([6, 5]);
+    stroke(f.inner, palette.blue, 0.64 * strength);
   }
-  stroke(f.outer, palette.gold, 0.7);
-  c.setLineDash([6, 5]);
-  stroke(f.inner, palette.blue, 0.64);
+  for (const other of f.others ?? []) cone(other, 0.62);
+  cone(f, 1);
   if (f.pointer && f.distance > 1) {
     stroke([f.origin, f.pointer], tone, 0.56);
     c.setLineDash([]);

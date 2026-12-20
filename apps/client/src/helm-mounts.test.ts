@@ -100,3 +100,76 @@ it.each(["Laser charging", "Weapon overheated"])(
     expect(fail).not.toHaveBeenCalled();
   },
 );
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+it("chains rotary bursts through slow acknowledgements and timer drift", async () => {
+  const trigger = helmTrigger();
+  const gun = {
+    ...layout()[0],
+    rotary: true,
+    chargeMs: 0,
+    cadenceMs: 200,
+  };
+  const pending: (() => void)[] = [];
+  const times: number[] = [];
+  let now = 0;
+  const fire = vi.fn(() => {
+    times.push(now);
+    return new Promise<void>((resolve) => pending.push(resolve));
+  });
+  trigger.hold("mouse", true);
+  for (let i = 0; i <= 12; i++) {
+    now = i * 50 + (i % 2 ? 4 : -3) + 3;
+    trigger.offer("ship", now, [gun], () => 0, fire, vi.fn());
+  }
+  // Nothing was acknowledged, yet the first three bursts stayed on schedule.
+  expect(times).toEqual([0, 200, 400]);
+  for (const done of pending) done();
+  await settle();
+  trigger.offer("ship", 650, [gun], () => 0, fire, vi.fn());
+  expect(fire).toHaveBeenCalledTimes(4);
+});
+it("holds a railgun through charge, discharge and the next charge", async () => {
+  const trigger = helmTrigger();
+  const gun = {
+    ...layout()[0],
+    rotary: false,
+    chargeMs: 1500,
+    cadenceMs: 6050,
+  };
+  let charging = false;
+  const fire = vi.fn(async () => {
+    charging = !charging;
+  });
+  const fail = vi.fn();
+  const times: number[] = [];
+  trigger.hold("key", true);
+  for (let now = 0; now <= 9000; now += 50) {
+    const before = fire.mock.calls.length;
+    trigger.offer(
+      "ship",
+      now,
+      [gun],
+      () => 0,
+      fire,
+      fail,
+      () => charging,
+    );
+    if (fire.mock.calls.length > before) times.push(now);
+    await settle();
+  }
+  expect(times).toEqual([0, 1550, 6150, 7700]);
+  fire.mockRejectedValueOnce(new Error("Rail charging"));
+  trigger.offer(
+    "ship",
+    20000,
+    [gun],
+    () => 0,
+    fire,
+    fail,
+    () => charging,
+  );
+  await settle();
+  expect(trigger.held).toBe(true);
+  expect(fail).not.toHaveBeenCalled();
+});

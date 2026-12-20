@@ -96,15 +96,44 @@ export async function createFederationFleetAccessDoors(
     backers.push(material);
   }
   let deck = false;
+  let lastDeck: boolean | undefined;
+  let lastMatrix: Float32Array | undefined;
+  const localOrigin = new Vector3(0, 1.8, 0);
+  const localUp = Vector3.Up();
+  const worldOrigin = new Vector3();
+  const worldNormal = new Vector3();
+  const cutawayPlane = new Plane(0, 1, 0, 0);
   const updateCutaway = () => {
+    if (!deck) {
+      if (lastDeck !== false) {
+        lastDeck = false;
+        lastMatrix = undefined;
+        for (let i = 0; i < backers.length; i++) backers[i].clipPlane = null;
+      }
+      return;
+    }
     const matrix = root.computeWorldMatrix(true);
-    const plane = deck
-      ? Plane.FromPositionAndNormal(
-          Vector3.TransformCoordinates(new Vector3(0, 1.8, 0), matrix),
-          Vector3.TransformNormal(Vector3.Up(), matrix).normalize(),
-        )
-      : null;
-    for (const material of backers) material.clipPlane = plane;
+    const m = matrix.m;
+    if (lastDeck === true && lastMatrix) {
+      let same = true;
+      for (let i = 0; i < 16; i++) {
+        if (m[i] !== lastMatrix[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    if (!lastMatrix) lastMatrix = new Float32Array(16);
+    lastMatrix.set(m);
+    lastDeck = true;
+    Vector3.TransformCoordinatesToRef(localOrigin, matrix, worldOrigin);
+    Vector3.TransformNormalToRef(localUp, matrix, worldNormal);
+    worldNormal.normalize();
+    cutawayPlane.normal.copyFrom(worldNormal);
+    cutawayPlane.d = -Vector3.Dot(worldOrigin, worldNormal);
+    for (let i = 0; i < backers.length; i++)
+      backers[i].clipPlane = cutawayPlane;
   };
   const cutawayObserver = !backers.length
     ? null

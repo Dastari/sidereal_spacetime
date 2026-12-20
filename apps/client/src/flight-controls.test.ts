@@ -1,5 +1,12 @@
-import { expect, test } from "vitest";
-import { createCruiseControl } from "./flight-controls";
+import { expect, test, vi } from "vitest";
+import {
+  createAfterburnerControl,
+  createCruiseControl,
+  createHelmContinuity,
+  createKeyHandover,
+  HELM_GRACE_MS,
+} from "./flight-controls";
+import { createFlightTicker } from "./flight-ticker";
 
 test("cruise captures forward speed and manual thrust immediately cancels it", () => {
   const c = createCruiseControl();
@@ -45,3 +52,65 @@ test.each([Infinity, NaN])(
     expect(c.demand(0, "helm", false)).toBe(0);
   },
 );
+
+test("helm continuity rides a short reading gap for the same seat only", () => {
+  let now = 0;
+  const read = createHelmContinuity(() => now);
+  expect(read("seat", false)).toBeUndefined();
+  expect(read("seat", true)).toBe("seat");
+  now = HELM_GRACE_MS - 1;
+  expect(read("seat", false)).toBe("seat");
+  now = HELM_GRACE_MS;
+  expect(read("seat", false)).toBeUndefined();
+  expect(read("seat", false)).toBeUndefined();
+  expect(read("seat", true)).toBe("seat");
+  expect(read("other", false)).toBeUndefined();
+  expect(read("seat", false)).toBeUndefined();
+  expect(read("seat", true)).toBe("seat");
+  expect(read(undefined, true)).toBeUndefined();
+});
+test("keys held while engaging are ignored until pressed again", () => {
+  const keys = new Set(["KeyW", "ShiftLeft"]);
+  const handover = createKeyHandover(keys);
+  handover.sync(true);
+  expect([...keys]).toEqual(["ShiftLeft"]);
+  handover.press("KeyW", true);
+  expect(keys.has("KeyW")).toBe(false);
+  handover.sync(true);
+  handover.press("KeyW", false);
+  handover.sync(true);
+  expect(keys.has("KeyW")).toBe(true);
+  handover.sync(false);
+  handover.press("KeyA", true);
+  expect(keys.has("KeyA")).toBe(true);
+});
+test("the burner sends edges and releases when the helm is lost", () => {
+  const burner = createAfterburnerControl(),
+    socket = {},
+    sent: boolean[] = [];
+  const send = async (v: boolean) => void sent.push(v);
+  burner.offer(socket, true, undefined, send);
+  burner.offer(socket, true, "seat", send);
+  burner.offer(socket, true, "seat", send);
+  burner.offer(socket, true, undefined, send);
+  burner.offer(socket, true, "seat", send);
+  burner.offer({}, false, "seat", send);
+  expect(sent).toEqual([true, false, true]);
+});
+test("the background ticker runs only while needed", () => {
+  const step = vi.fn(),
+    worker = { onmessage: null as null | (() => void), terminate: vi.fn() };
+  const ticker = createFlightTicker(step, () => worker as never);
+  ticker.sync(false);
+  expect(ticker.running).toBe(false);
+  ticker.sync(true);
+  worker.onmessage!();
+  expect(step).toHaveBeenCalledOnce();
+  ticker.sync(false);
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  const broken = createFlightTicker(step, () => {
+    throw Error("blocked");
+  });
+  broken.sync(true);
+  expect(broken.running).toBe(false);
+});

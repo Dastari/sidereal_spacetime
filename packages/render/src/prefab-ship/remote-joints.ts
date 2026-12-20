@@ -162,11 +162,13 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
     activeMounts(
       active: ReadonlySet<string>,
       accepted: ReadonlyMap<string, number>,
+      kicks?: ReadonlyMap<string, number>,
     ) {
       for (const [id, angle] of accepted)
         if (Number.isFinite(angle)) headings.set(id, angle);
       individual = active.size > 0 || headings.size > 0;
       controls.activeMounts = active;
+      controls.mountKicks = kicks;
 
       if (node?.isEnabled()) update(0, false);
     },

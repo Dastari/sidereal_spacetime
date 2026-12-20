@@ -22,6 +22,8 @@ import {
 import { createBodyVisualRevision } from "./body-visual-revision";
 import { createAsteroidField } from "./asteroid-field";
 import { createTransitDust } from "./dust";
+import { arrivalPreload } from "./arrival-preload";
+import { createBackgroundMotion } from "./background-motion";
 import { createDustField } from "./dust-field";
 import { createDistantStarfield } from "./starfield";
 import { setMeshRole } from "../mesh-roles";
@@ -234,6 +236,7 @@ export function createSpaceEnvironment(
   let region: SpaceRegion | undefined,
     resolve = prepareSpaceBackground(undefined);
   const transitDust = createTransitDust();
+  const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
   const rocks = createAsteroidField(
     root,
@@ -289,6 +292,7 @@ export function createSpaceEnvironment(
   const visibleBodyIds = new Set<string>();
   const scratchLegacyGlow = new Set<Mesh>();
   const tempCenter = new Vector3();
+  const tempArrival = new Vector3();
   const tempStarPos = new Vector3();
   const entries = new Map<
     string,
@@ -747,6 +751,7 @@ export function createSpaceEnvironment(
       vy?: number;
       viewHalfExtent?: number;
       transitSpeed?: number;
+      transitArrival?: { x: number; y: number };
       heading?: number;
       dustParallax?: boolean;
       deckDust?: boolean;
@@ -798,7 +803,7 @@ export function createSpaceEnvironment(
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
       fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
-      starfield.update(camera);
+      starfield.update(camera, backgroundMotion(options));
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
@@ -818,6 +823,11 @@ export function createSpaceEnvironment(
         orientStellarLight(primaryLight, tempStarPos, camera);
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
+      const arrival = arrivalPreload(
+        options,
+        options.transitArrival,
+        options.transitSpeed,
+      );
       reviewedSystem.update(
         options.bodies,
         options,
@@ -826,6 +836,7 @@ export function createSpaceEnvironment(
         age,
         options.planetsEnabled !== false,
         rotationAge,
+        arrival,
       );
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
@@ -846,6 +857,34 @@ export function createSpaceEnvironment(
         if (
           !bodyWithinRenderRange(tempCenter, body.radius, projected, rangePlane)
         ) {
+          // Build a destination body while it is still hidden. Its mesh and
+          // materials are then ready when the ship drops out beside it.
+          if (arrival && body.kind !== "asteroid") {
+            tempArrival.set(
+              body.x - arrival.x,
+              body.height,
+              -(body.y - arrival.y),
+            );
+            const size =
+              (body.radius * scene.getEngine().getRenderHeight()) /
+              (Math.max(body.radius, Vector3.Distance(camera, tempArrival)) *
+                2 *
+                Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
+            if (
+              size >= 0.25 &&
+              bodyWithinRenderRange(tempArrival, body.radius, size, rangePlane)
+            ) {
+              const lod = planetLOD(size, entry?.lod);
+              entry ??= add(body, lod);
+              entry?.lodRuntime?.updateLOD(lod, size);
+              // The first visible frame must start at the body, not slide to it.
+              if (entry) {
+                entry.x = body.x;
+                entry.y = body.y;
+                entry.heading = body.heading;
+              }
+            }
+          }
           setBodyRenderEnabled(entry?.node, false);
           continue;
         }
