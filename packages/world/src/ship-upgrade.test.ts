@@ -56,6 +56,7 @@ import { readConstructionFlightInput } from "./construction-flight-input";
 import {
   FED_WREN_PIN,
   FED_BASTION_PIN,
+  FED_BASTION_REPAIR_PIN,
   FED_BASTION_R4_PIN,
   FED_WAYFARER_PIN,
   FED_WAYFARER_R1_PIN,
@@ -1688,5 +1689,62 @@ test.each([false, true])(
           open,
         ),
       ).toBe(false);
+  },
+);
+
+test(
+  "explicit Bastion repair refit retains every installed device and adds one powered large roof bay",
+  HEAVY,
+  () => {
+    clearConstructionCollisionCache();
+    const f = fixture(165_000);
+    f.as(OWNER);
+    const characterId = onboardNewCharacter(f.ctx, "Repair trial");
+    f.as(SHIP_OPERATOR);
+    const prefabId = FED_BASTION_PIN.prefabId;
+    const { shipId, deckId } = installPrefabShip(
+      f.ctx,
+      f.db.character.id.find(characterId),
+      { prefabId, pose: { kind: "berth" } },
+    );
+    for (const c of f.db.inventoryContainer.rows)
+      if (c.characterId === characterId) c.shipId = shipId;
+    const original = [...f.db.shipPowerDevice.by_ship.filter(shipId)];
+    expect(original.length).toBeGreaterThan(0);
+    const stock = heldInventory(f, shipId);
+    const args = upgradeArgs(shipId, FED_BASTION_PIN, {
+      operationId: "repair-r6-plan",
+      dryRun: true,
+      targetPrefabId: prefabId,
+      expectedTargetBlueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    upgradePrefabShip(f.ctx, args);
+    expect(
+      JSON.parse(
+        f.db.shipOperatorOperation.operationId.find(args.operationId)
+          .summaryJson,
+      ).refusals,
+    ).toEqual([]);
+    const apply = {
+      ...args,
+      dryRun: false,
+      operationId: "repair-r6-apply",
+      fromDryRunOperationId: args.operationId,
+    };
+    upgradePrefabShip(f.ctx, apply);
+    upgradePrefabShip(f.ctx, apply);
+    expect(heldInventory(f, shipId)).toEqual(stock);
+    expect(f.db.constructionInstance.id.find(shipId)).toMatchObject({
+      revision: 2n,
+      blueprintSha256: FED_BASTION_REPAIR_PIN.blueprintSha256,
+    });
+    expect(f.db.constructionDeck.id.find(deckId).instanceId).toBe(shipId);
+    const devices = [...f.db.shipPowerDevice.by_ship.filter(shipId)];
+    expect(devices).toHaveLength(original.length + 1);
+    expect(devices).toEqual(expect.arrayContaining(original));
+    expect(
+      devices.find((d) => d.mountId === "mount:repair")?.definition,
+    ).toContain("/drone-bay.lg@");
+    expect(trustedPrefabTemplate(prefabId).prefab.revision).toBe(5);
   },
 );

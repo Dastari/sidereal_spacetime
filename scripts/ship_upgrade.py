@@ -46,18 +46,22 @@ def quote(value):
 
 
 def pins():
-    source = ("import { REGISTERED_PREFAB_PINS, PREFAB_UPGRADE_SOURCES } from "
+    source = ("import { REGISTERED_PREFAB_PINS, PREFAB_UPGRADE_SOURCES, FED_BASTION_REPAIR_PIN } from "
               "'./packages/world/src/prefab-ship-pins.ts';"
-              "console.log(JSON.stringify({ registered: REGISTERED_PREFAB_PINS, sources: PREFAB_UPGRADE_SOURCES }));")
+              "console.log(JSON.stringify({ registered: REGISTERED_PREFAB_PINS, sources: PREFAB_UPGRADE_SOURCES, repair: FED_BASTION_REPAIR_PIN }));")
     out = subprocess.run([str(ROOT / 'node_modules/.bin/tsx'), '-e', source], cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout
     return json.loads(out)
 
 
-def target_pin(prefab_id):
+def target_pin(prefab_id, repair_bay=False):
     known = pins()
     for pin in known['registered']:
         if pin['prefabId'] == prefab_id:
+            if repair_bay:
+                if prefab_id != known['repair']['prefabId']:
+                    raise SystemExit('--repair-bay requires --target-prefab-id fed.l.bastion')
+                return known['repair'], [pin]
             return pin, known['sources']
     raise SystemExit(f'{prefab_id} is not a registered prefab; registered: '
                      + ', '.join(p['prefabId'] for p in known['registered']))
@@ -77,7 +81,7 @@ def resolve(args):
     instance = sql(args.server, args.database,
                    'SELECT id, blueprint_id, blueprint_sha_256, revision, workspace_id FROM construction_instance '
                    f'WHERE id = {quote(ship_id)}')
-    pin, sources = target_pin(args.target_prefab_id)
+    pin, sources = target_pin(args.target_prefab_id, getattr(args, "repair_bay", False))
     source = next((s for s in sources if instance and s['blueprintSha256'] == instance[0]['blueprint_sha_256']), None)
     report = {
         'shipId': ship_id,
@@ -101,7 +105,7 @@ def expectations(args):
                f'SELECT blueprint_sha_256, revision FROM construction_instance WHERE id = {quote(ship_id)}')
     if not rows:
         raise SystemExit(f'No construction instance {ship_id}')
-    pin, _ = target_pin(args.target_prefab_id)
+    pin, _ = target_pin(args.target_prefab_id, getattr(args, "repair_bay", False))
     return ship_id, rows[0]['blueprint_sha_256'], int(rows[0]['revision']), pin
 
 
@@ -248,6 +252,7 @@ def main():
         who.add_argument('--ship-id')
         who.add_argument('--character-id')
         p.add_argument('--target-prefab-id', default='fed.s.wren')
+        p.add_argument('--repair-bay', action='store_true', help='Fit the four-drone Bastion r6 roof bay')
 
     p = common(sub.add_parser('resolve', help='read-only ship / pin / socket lookup'))
     which(p)

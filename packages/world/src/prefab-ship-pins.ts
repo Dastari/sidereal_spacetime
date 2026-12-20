@@ -268,6 +268,16 @@ export const FED_BASTION_PIN: PinnedPrefabShip = {
   description: "Bastion (Federation shielded frigate, size L)",
 };
 
+/** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
+export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
+  ...FED_BASTION_PIN,
+  blueprintSha256:
+    "f4c5061ebee565a060df4686c47867c3c6821756a94617358948ab5d2008fbbb",
+  flightDefinitionSha256:
+    "7a19625394e8b323851a3f7f2c8af102c7c6a048e2cd48eacbf5d6c041b6e638",
+  description: "Bastion with a four-cradle roof repair bay (r6)",
+};
+
 /** Original starboard pod and unconnected airlock. Upgrade explicitly in place. */
 export const FED_BASTION_R4_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
