@@ -692,3 +692,35 @@ test("fits around the live ship's moved storage crates", HEAVY, () => {
       ).toBe(false);
   }
 });
+
+test(
+  "a repeat fit previews and upgrades legacy dry grids without duplicating contents",
+  HEAVY,
+  () => {
+    const { f, args, cargo, summary } = bastion();
+    fitShipStores(f.ctx, args("fit-original-001"));
+    const crate = cargo("cargo-crate-large")[0];
+    const root = f.db.inventoryContainer.id.find(crate.id);
+    f.db.inventoryContainer.id.update({
+      ...root,
+      width: 6,
+      height: 6,
+      maxMassKg: 1400,
+    });
+    const before = f.snapshot(LEDGER);
+    fitShipStores(f.ctx, args("preview-update-002", true));
+    expect(f.snapshot(LEDGER)).toBe(before);
+    expect(summary("preview-update-002").capacityChanges).toContainEqual({
+      id: crate.id,
+      before: { width: 6, height: 6, maxMassKg: 1400 },
+      after: { width: 16, height: 12, maxMassKg: 3600 },
+    });
+    fitShipStores(f.ctx, args("apply-update-003"));
+    expect(f.db.inventoryContainer.id.find(crate.id)).toEqual(root);
+    expect(f.db.shipCargoContainer.id.find(crate.id).revision).toBe(
+      crate.revision + 1n,
+    );
+    fitShipStores(f.ctx, args("repeat-update-004"));
+    expect(summary("repeat-update-004").capacityChanges).toEqual([]);
+  },
+);

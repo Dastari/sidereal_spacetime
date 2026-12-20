@@ -84,9 +84,9 @@ describe("cargoContainerSpec", () => {
       footprintCellsX: 1,
       footprintCellsY: 1,
       heightM: 1,
-      slotCount: 8,
-      maxMassKg: 250,
-      volumeM3: 0.5,
+      slotCount: 32,
+      maxMassKg: 600,
+      volumeM3: 1,
       mountKind: "floor",
       freightKind: "dry",
     });
@@ -94,17 +94,17 @@ describe("cargoContainerSpec", () => {
       footprintCellsX: 2,
       footprintCellsY: 1,
       heightM: 1,
-      slotCount: 18,
-      maxMassKg: 600,
-      volumeM3: 1.2,
+      slotCount: 64,
+      maxMassKg: 1200,
+      volumeM3: 2,
     });
     expect(cargoContainerSpec("cargo-crate-large")).toMatchObject({
       footprintCellsX: 2,
       footprintCellsY: 2,
       heightM: 1.5,
-      slotCount: 36,
-      maxMassKg: 1400,
-      volumeM3: 2.8,
+      slotCount: 192,
+      maxMassKg: 3600,
+      volumeM3: 6,
     });
     expect(cargoContainerSpec("cargo-tank-medium")).toMatchObject({
       footprintCellsX: 2,

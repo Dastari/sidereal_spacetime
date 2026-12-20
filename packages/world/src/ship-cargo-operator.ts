@@ -11,6 +11,7 @@
  * `issueSocketStock` runs the same plan and commit inside the prefab spawner's issuing
  * transaction (a pin's `issueStock`, e.g. the EVA suit in a new Wren r8's suit locker).
  */
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { furnishingState } from "./ship-furnishings-tables";
 import {
   SenderError,
@@ -272,12 +273,27 @@ function planSocketStock(
     socket.designId === "cargo.standard.medium" &&
     definitionIds.length > 0 &&
     definitionIds.every((id) => SHIP_AMMO_IDS.has(id));
-  const width = root?.width ?? slottedTarget?.width ?? STOCKED_CARGO_GRID.width,
-    height = root?.height ?? slottedTarget?.height ?? STOCKED_CARGO_GRID.height,
+  // Empty half-metre furnishing crates match the equivalent floor freight.
+  // Stocked mission kits and dedicated ordnance holds keep their issue policy.
+  const quarter = CARGO_CONTAINER_SPECS["cargo-crate-quarter"];
+  const grid =
+    socket.designId === "cargo.standard.medium" && !definitionIds.length
+      ? {
+          width: quarter.gridWidth,
+          height: quarter.gridHeight,
+          maxMassKg: quarter.maxMassKg,
+        }
+      : STOCKED_CARGO_GRID;
+  // An explicit suit-display conversion replaces an empty grid with the
+  // fixed mannequin layout. The checks below reject occupied/nested roots.
+  const shape =
+    slottedTarget && !existingPolicy ? slottedTarget : (root ?? grid);
+  const width = shape.width,
+    height = shape.height,
     maxMassKg =
       root?.maxMassKg ??
       slottedTarget?.maxMassKg ??
-      (ammoHold ? SHIP_AMMO_HOLD_KG : STOCKED_CARGO_GRID.maxMassKg);
+      (ammoHold ? SHIP_AMMO_HOLD_KG : grid.maxMassKg);
 
   // Existing contents: footprints of top-level items, totals for budgets and mass.
   const members = root
@@ -297,7 +313,7 @@ function planSocketStock(
       nestedContainers !== 1
     )
       fail("A suit display requires an empty storage socket");
-    validateContainerSlotPolicy(slottedTarget.policy, root);
+    validateContainerSlotPolicy(slottedTarget.policy, { width, height });
   }
   // Each requested ID is one unit. Pack new rounds by type, without changing
   // existing stacks, and charge one footprint and one UUID per resulting crate.
@@ -541,6 +557,10 @@ function commitSocketStock(
       revision: rootScope!.revision + 1n,
     });
   if (plan.newSlotPolicy) {
+    if (root.width !== plan.width || root.height !== plan.height) {
+      root = { ...root, width: plan.width, height: plan.height };
+      ctx.db.inventoryContainer.id.update(root);
+    }
     ctx.db.inventoryContainerSlotPolicy.insert({
       containerId: root.id,
       instanceId: instance.id,
@@ -725,7 +745,7 @@ export function issueSlottedSocketStock(
 /**
  * Operator-only, opt-in slotted container binding & stocking (#244 Phase 1).
  * Uses server-authored handheld and suit display presets. An empty bound socket
- * can opt into a suit display without changing the container or its identity.
+ * can opt into a suit display with the preset grid while preserving the container identity.
  */
 export function stockSlottedShipCargo(
   ctx: Context,

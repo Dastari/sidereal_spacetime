@@ -1,6 +1,7 @@
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import {
   deckCargoEditor,
+  type DeckCargoDrag,
   type DeckCargoFrame,
   type DeckCargoHost,
 } from "./deck-cargo";
@@ -80,13 +81,21 @@ const clearHeight = (ceiling: number) =>
     ? ceiling - CARGO_STANDING_OFFSET_M
     : undefined;
 const reach = SCOPED_INVENTORY_LIMITS.reachM;
+export type CargoServiceHost = DeckCargoHost & {
+  openStorage?(id: string): boolean;
+  /** Open straight into a held world-view drag of this placed container. */
+  drag?: DeckCargoDrag & { containerId: string };
+  /** Reports why a direct drag could not start or was rejected. */
+  reject?(text: string): void;
+};
+
 /** The ship manifest authorizes metadata only. Transfer endpoints come from
  * the carried and reachable projections; never infer an empty hold from silence. */
 export function openCargoService(
   connection: DbConnection,
   close: () => void,
   invalidate: () => void,
-  host?: DeckCargoHost & { openStorage?(id: string): boolean },
+  host?: CargoServiceHost,
 ) {
   const { db, reducers } = connection;
   let page: Page = "home",
@@ -118,6 +127,9 @@ export function openCargoService(
     cachedFurnishings: string | undefined;
   let retry: { stamp: string; operationId: string } | undefined;
   let editor: ReturnType<typeof deckCargoEditor>;
+  // A direct drag owns the whole panel: it never shows the form and closes
+  // the service when it commits, snaps back or is rejected.
+  let direct = false;
   const form = createServiceWindow(() => read(), close);
   const display: CanvasServiceView & { close(): boolean } = {
     draw: (ui) => (editor?.display ?? form).draw(ui),
@@ -128,27 +140,33 @@ export function openCargoService(
     editor?.dispose();
     editor = undefined;
   }
-  function startPreview(frame: DeckCargoFrame) {
+  function startPreview(frame: DeckCargoFrame, drag?: DeckCargoDrag) {
     if (!host || editor || disposed || pending) return;
     const original = { ...draft };
-    editor = deckCargoEditor(host, frame, {
-      read: () => read().preview,
-      pending: () => pending,
-      invalidate,
-      move(x, y, turn) {
-        draft.x = String(x);
-        draft.y = String(y);
-        draft.turns = turn;
-        error = "";
-        invalidate();
+    editor = deckCargoEditor(
+      host,
+      frame,
+      {
+        read: () => read().preview,
+        pending: () => pending,
+        invalidate,
+        move(x, y, turn) {
+          draft.x = String(x);
+          draft.y = String(y);
+          draft.turns = turn;
+          error = "";
+          invalidate();
+        },
+        submit: (stamp) => void send(stamp),
+        cancel() {
+          endPreview();
+          draft = original;
+          if (direct) close();
+          else navigate("placement");
+        },
       },
-      submit: (stamp) => void send(stamp),
-      cancel() {
-        endPreview();
-        draft = original;
-        navigate("placement");
-      },
-    });
+      drag,
+    );
     if (!editor) error = "Wait for the deck to finish loading and try again.";
     generation++;
     invalidate();
@@ -183,10 +201,17 @@ export function openCargoService(
       endPreview();
       page = "home";
       notice = current.success;
+      if (direct) close();
     } catch (e) {
       if (disposed) return;
       retry = { stamp, operationId };
       error = e instanceof Error ? e.message : String(e);
+      if (direct) {
+        // The server keeps the container where it was. Snap the preview back.
+        endPreview();
+        host?.reject?.(error);
+        close();
+      }
     } finally {
       pending = false;
       if (!disposed) {
@@ -1019,6 +1044,41 @@ export function openCargoService(
     );
     return view;
   }
+  function startDrag(drag: NonNullable<CargoServiceHost["drag"]>) {
+    const row = [...db.ownShipCargoContainers.iter()].find(
+      (r) => r.id === drag.containerId,
+    );
+    const spec = row && cargoContainerSpec(row.sizeClass);
+    direct = true;
+    if (row && spec?.mountKind === "floor") {
+      draft = {
+        containerId: row.id,
+        deckId: row.deckId,
+        sizeClass: row.sizeClass,
+        x: String(row.x),
+        y: String(row.y),
+        turns: row.quarterTurns,
+        label: row.label,
+      };
+      page = "placement";
+      const view = read();
+      if (view.preview) {
+        startPreview(view.preview, drag);
+        if (editor) return;
+      }
+      const reason = view.rows.find(
+        (r) =>
+          r.kind === "text" && (r.tone === "warning" || r.tone === "error"),
+      );
+      host?.reject?.(
+        reason?.kind === "text"
+          ? reason.text
+          : "Wait for the deck to finish loading and try again.",
+      );
+    }
+    close();
+  }
+  if (host?.drag) startDrag(host.drag);
   return {
     display,
     dispose() {

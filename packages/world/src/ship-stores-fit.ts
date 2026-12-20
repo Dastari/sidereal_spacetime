@@ -4,12 +4,12 @@
  * Adds empty cargo crates to the cargo grids, stocked suit lockers along the airlock wall and one
  * finite suit propellant tank to an installed Bastion r6, without a reinstall or pin change. Every
  * piece is an ordinary `ship_cargo_container`, so collision, crew access, mass and moving follow
- * the existing rules. Nothing already aboard is moved, rewritten or deleted.
+ * the existing rules. Existing cargo stays in place. A repeat fit can reconcile legacy dry storage limits.
  *
  * The caller chooses no coordinates. Free space is searched in a fixed order against current
  * collision, including crates the crew has moved, and each piece is rejected if it would close the
  * last standing approach to other cargo or storage, or the front of a door panel. The fit commits
- * completely or not at all. A ship that already has it is left alone, so lockers are not restocked
+ * completely or not at all. A repeat fit only reconciles capacity, so lockers are not restocked
  * and the tank is not refilled under a new operation ID.
  */
 import {
@@ -51,7 +51,9 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { itemDefinitions } from "./item-definitions";
 import { FED_BASTION_REPAIR_PIN } from "./prefab-ship-pins";
-import { insertShipStock } from "./ship-cargo-operator";
+import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { furnishingState } from "./ship-furnishings-tables";
+import { STOCKED_CARGO_GRID, insertShipStock } from "./ship-cargo-operator";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,
@@ -432,6 +434,94 @@ function commitPiece(
   );
 }
 
+/** A fresh operator operation may expand dry grids in place. Never shrink
+ * occupied or special storage. The same operation ID remains a no-op. */
+function reconcileDryStorage(
+  ctx: Context,
+  shipId: string,
+  deckId: string,
+  dryRun: boolean,
+) {
+  const binding = shipPrefabBinding(ctx.db, shipId)!;
+  const changes = [];
+  const targets = new Map<string, CargoRow | null>();
+  for (const c of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
+    if (
+      c.deckId === deckId &&
+      cargoContainerSpec(c.sizeClass)?.freightKind === "dry"
+    )
+      targets.set(c.id, c);
+  }
+  for (const socket of prefabCargoSockets(
+    binding.doc,
+    0,
+    binding.catalog,
+    furnishingState(ctx.db, shipId).overrides,
+  )) {
+    if (socket.designId !== "cargo.standard.medium") continue;
+    const key = shipId + ":" + deckId + ":" + socket.key;
+    const link = ctx.db.instanceInventoryBinding.placedObjectId.find(key);
+    if (link) targets.set(link.containerId, null);
+  }
+  for (const [id, c] of targets) {
+    const root = ctx.db.inventoryContainer.id.find(id);
+    const scope = ctx.db.inventoryContainerScope.containerId.find(id);
+    if (
+      !root ||
+      !scope ||
+      scope.rootKind !== "instance" ||
+      scope.instanceId !== shipId ||
+      scope.deckId !== deckId ||
+      scope.lifecycle !== "active" ||
+      scope.rootContainerId !== id ||
+      ctx.db.inventoryContainerSlotPolicy.containerId.find(id)
+    )
+      continue;
+    const spec = cargoContainerSpec(c?.sizeClass ?? "cargo-crate-quarter")!;
+    const { width, height, maxMassKg } = root;
+    if (!c) {
+      if (
+        width !== STOCKED_CARGO_GRID.width ||
+        height !== STOCKED_CARGO_GRID.height ||
+        maxMassKg !== STOCKED_CARGO_GRID.maxMassKg ||
+        [...ctx.db.inventoryItemMembership.by_root.filter(id)].length ||
+        [...ctx.db.inventoryItem.by_container.filter(id)].length
+      )
+        continue;
+    } else if (
+      width > spec.gridWidth ||
+      height > spec.gridHeight ||
+      maxMassKg > spec.maxMassKg
+    )
+      continue;
+    const after = {
+      width: spec.gridWidth,
+      height: spec.gridHeight,
+      maxMassKg: spec.maxMassKg,
+    };
+    if (
+      width === after.width &&
+      height === after.height &&
+      maxMassKg === after.maxMassKg
+    )
+      continue;
+    changes.push({ id, before: { width, height, maxMassKg }, after });
+    if (dryRun) continue;
+    ctx.db.inventoryContainer.id.update({ ...root, ...after });
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      revision: scope.revision + 1n,
+    });
+    if (c)
+      ctx.db.shipCargoContainer.id.update({
+        ...c,
+        revision: c.revision + 1n,
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
+  }
+  return changes;
+}
+
 /** The operation that already fitted this ship, if any. */
 function priorFit(ctx: Context, shipId: string): string | undefined {
   for (const row of ctx.db.shipOperatorOperation.iter()) {
@@ -504,6 +594,9 @@ export function fitShipStores(ctx: Context, args: FitShipStoresArgs) {
   if (!binding || !deck) fail("Prefab deck not found");
 
   const alreadyFittedBy = priorFit(ctx, instance.id);
+  const capacityChanges = alreadyFittedBy
+    ? reconcileDryStorage(ctx, instance.id, deck.id, args.dryRun)
+    : [];
   const refusals: string[] = [];
   const placed: CargoRow[] = [];
   if (!alreadyFittedBy) {
@@ -539,7 +632,7 @@ export function fitShipStores(ctx: Context, args: FitShipStoresArgs) {
 
   if (args.dryRun)
     for (const row of placed) ctx.db.shipCargoContainer.id.delete(row.id);
-  else if (placed.length) {
+  else if (placed.length || capacityChanges.length) {
     const defs = itemDefinitions(ctx);
     for (const row of placed) commitPiece(ctx, instance, row, defs);
     ctx.db.ship.id.update({ ...ship, revision: ship.revision + 1n });
@@ -558,6 +651,7 @@ export function fitShipStores(ctx: Context, args: FitShipStoresArgs) {
       instanceRevision: instance.revision,
       ...(alreadyFittedBy ? { alreadyFittedBy } : {}),
       refusals,
+      capacityChanges,
       containers: placed.map((r) => ({
         // Dry runs reserve nothing, so their ids are not reported.
         ...(args.dryRun ? {} : { id: r.id }),

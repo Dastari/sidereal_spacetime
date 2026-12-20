@@ -8,8 +8,12 @@ import {
   prefabToShipMetres,
 } from "@sidereal/sim/prefab-construction";
 import { cargoLayout, suggestCargoCell } from "./cargo-service-layout";
-import { snapCargoRay, type DeckCargoHost } from "./deck-cargo";
-import { openCargoService } from "./cargo-service";
+import {
+  cargoDragTarget,
+  snapCargoRay,
+  type DeckCargoHost,
+} from "./deck-cargo";
+import { openCargoService, type CargoServiceHost } from "./cargo-service";
 
 const hold = {
   id: "hold",
@@ -44,7 +48,10 @@ const stack = {
   quantity: 4,
 };
 
-function setup(host?: Parameters<typeof openCargoService>[3]) {
+function setup(
+  host?: Parameters<typeof openCargoService>[3],
+  prepare?: (data: Record<string, unknown[]>) => void,
+) {
   const data = {
     ownCharacters: [
       { id: "ada", shipId: "ship", localX: 2, localY: 1, connected: true },
@@ -93,6 +100,7 @@ function setup(host?: Parameters<typeof openCargoService>[3]) {
       },
     ],
   };
+  prepare?.(data);
   const reducers = {
     exchangeSuitLocker: vi.fn().mockResolvedValue(undefined),
     placeCargoContainer: vi.fn().mockResolvedValue(undefined),
@@ -500,7 +508,10 @@ it("suggests space beside a crew member instead of covering the actor or crossin
 
 afterEach(() => vi.unstubAllGlobals());
 
-function onDeck() {
+function onDeck(
+  extra: Partial<CargoServiceHost> = {},
+  prepare?: Parameters<typeof setup>[1],
+) {
   vi.stubGlobal("window", new EventTarget());
   const canvas = Object.assign(new EventTarget(), {
     focus: vi.fn(),
@@ -523,7 +534,7 @@ function onDeck() {
     renderer: () => view,
   };
   const openStorage = vi.fn(() => true);
-  const service = setup(Object.assign(host, { openStorage }));
+  const service = setup(Object.assign(host, { openStorage }, extra), prepare);
   function pointer(type: string, x: number, y: number, id = 5) {
     canvas.dispatchEvent(
       Object.assign(new Event(type, { cancelable: true }), {
@@ -851,3 +862,186 @@ it.each(["policy", "inventory", "reach"])(
     expect(reducers.exchangeSuitLocker).not.toHaveBeenCalled();
   },
 );
+
+function pointerEvent(type: string, x: number, y: number, id = 5) {
+  return Object.assign(new Event(type, { cancelable: true }), {
+    pointerId: id,
+    clientX: x,
+    clientY: y,
+    button: 0,
+  }) as unknown as PointerEvent;
+}
+function directDrag(
+  x = 7,
+  y = 3.5,
+  prepare?: Parameters<typeof setup>[1],
+  reject = vi.fn(),
+) {
+  const drag = {
+    containerId: "hold",
+    press: pointerEvent("pointerdown", 2.5, 1.5),
+    current: pointerEvent("pointermove", x, y),
+  };
+  return { ...onDeck({ drag, reject }, prepare), reject };
+}
+
+it("drags only coloured floor freight on the viewed deck", () => {
+  const rows = [
+    { id: "a", deckId: "deck", sizeClass: "cargo-crate-medium" },
+    { id: "b", deckId: "upper", sizeClass: "cargo-crate-medium" },
+    { id: "w", deckId: "deck", sizeClass: "cargo-wall-rack" },
+  ];
+  expect(cargoDragTarget(rows, "cargo:a", "deck")).toBe("a");
+  expect(cargoDragTarget(rows, "cargo:b", "deck")).toBeUndefined();
+  expect(cargoDragTarget(rows, "cargo:w", "deck")).toBeUndefined();
+  expect(cargoDragTarget(rows, "prefab:a", "deck")).toBeUndefined();
+  expect(cargoDragTarget(rows, "cargo:a", undefined)).toBeUndefined();
+});
+
+it("opens straight into a held drag, turns with Q/E/R and commits on release", async () => {
+  const { canvas, view, pointer, key, paint, reducers, close } = directDrag();
+  // Capture the held press at once and preview where the pointer already is.
+  expect(canvas.setPointerCapture).toHaveBeenCalledWith(5);
+  // Direct world gestures draw just the preview with no panel or toolbar.
+  const { buttons } = paint();
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hold", x: 6, y: 3 }),
+    true,
+  );
+  expect(buttons.has("move-hold")).toBe(false);
+  expect(buttons.has("deck-confirm")).toBe(false);
+  pointer("pointermove", 8, 2.5);
+  const turns = () => {
+    paint();
+    return (
+      view.previewCargo.mock.lastCall as unknown as [{ quarterTurns: number }]
+    )[0].quarterTurns;
+  };
+  key("KeyE");
+  key("KeyE", true);
+  expect(turns()).toBe(1);
+  key("KeyQ");
+  key("KeyQ");
+  expect(turns()).toBe(3);
+  key("KeyR");
+  expect(turns()).toBe(0);
+  expect(canvas.releasePointerCapture).not.toHaveBeenCalled();
+  paint();
+  expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
+  pointer("pointerup", 8, 2.5);
+  expect(reducers.moveCargoContainer).toHaveBeenCalledTimes(1);
+  expect(reducers.moveCargoContainer).toHaveBeenCalledWith(
+    expect.objectContaining({
+      containerId: "hold",
+      deckId: "deck",
+      x: 7,
+      y: 2,
+      quarterTurns: 0,
+      expectedRevision: 8n,
+    }),
+  );
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(5);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(close).toHaveBeenCalled();
+  expect(view.clearCargoPreview).toHaveBeenCalled();
+});
+
+it("snaps back without writing when released where it started", () => {
+  const { pointer, reducers, close, view, paint } = directDrag(3, 1.5);
+  paint();
+  pointer("pointerup", 3, 1.5);
+  expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(view.clearCargoPreview).toHaveBeenCalled();
+});
+
+it("snaps back on an occupied footprint or a cancelled pointer", () => {
+  const blocked = directDrag(7, 3.5, (data) =>
+    data.ownShipCargoContainers.push({
+      ...hold,
+      id: "other",
+      label: "Other",
+      x: 6.5,
+      y: 3,
+    }),
+  );
+  blocked.paint();
+  expect(blocked.view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 6, y: 3 }),
+    false,
+  );
+  blocked.pointer("pointerup", 7, 3.5);
+  expect(blocked.reducers.moveCargoContainer).not.toHaveBeenCalled();
+  expect(blocked.close).toHaveBeenCalledTimes(1);
+  const lost = directDrag();
+  lost.pointer("pointercancel", 7, 3.5);
+  expect(lost.reducers.moveCargoContainer).not.toHaveBeenCalled();
+  expect(lost.close).toHaveBeenCalledTimes(1);
+});
+
+it("snaps back and reports a server rejection", async () => {
+  const { pointer, reducers, close, reject, view } = directDrag();
+  reducers.moveCargoContainer.mockRejectedValueOnce(
+    new Error("Cargo container revision conflict"),
+  );
+  pointer("pointerup", 7, 3.5);
+  await vi.waitFor(() => expect(close).toHaveBeenCalled());
+  expect(reject).toHaveBeenCalledWith("Cargo container revision conflict");
+  expect(view.clearCargoPreview).toHaveBeenCalled();
+});
+
+it("snaps back when the press ended before the editor opened", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  const { close, reducers, canvas } = (() => {
+    const drag = {
+      containerId: "hold",
+      press: pointerEvent("pointerdown", 2.5, 1.5),
+      current: pointerEvent("pointermove", 7, 3.5),
+    };
+    const canvas = Object.assign(new EventTarget(), {
+      focus: vi.fn(),
+      setPointerCapture: vi.fn(() => {
+        throw new Error("InvalidStateError");
+      }),
+      hasPointerCapture: () => false,
+      releasePointerCapture: vi.fn(),
+    });
+    const service = setup({
+      canvas: canvas as unknown as HTMLCanvasElement,
+      blocked: () => false,
+      renderer: () => ({
+        clearCargoPreview: vi.fn(),
+        previewCargo: vi.fn(() => true),
+        cargoRay: () => undefined,
+      }),
+      drag,
+    });
+    return { ...service, canvas };
+  })();
+  canvas.dispatchEvent(pointerEvent("pointerup", 7, 3.5));
+  await Promise.resolve();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
+});
+
+it("refuses to drag a base carrying a load and explains why", () => {
+  const { reject, close, canvas } = directDrag(7, 3.5, (data) =>
+    data.ownShipCargoContainers.push({
+      ...hold,
+      id: "top",
+      label: "Top",
+      baseZm: 1,
+    }),
+  );
+  expect(canvas.setPointerCapture).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(reject).toHaveBeenCalledWith(expect.any(String));
+});
+
+it("losing window focus cancels a direct cargo drag without writing", () => {
+  const { reducers, close } = directDrag();
+  window.dispatchEvent(new Event("blur"));
+  expect(close).toHaveBeenCalledOnce();
+  expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
+});

@@ -95,6 +95,7 @@ import {
   createCruiseControl,
   createHelmContinuity,
   createKeyHandover,
+  retainsHeldInput,
   createAfterburnerControl,
 } from "./flight-controls";
 import { shipComponentIntegrity } from "./ship-hud";
@@ -104,7 +105,12 @@ import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
-import { openCargoService, shipCargoRows } from "./cargo-service";
+import {
+  openCargoService,
+  shipCargoRows,
+  type CargoServiceHost,
+} from "./cargo-service";
+import { cargoDragTarget } from "./deck-cargo";
 import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import { createEvaSuitInput } from "./eva-suit-input";
@@ -295,8 +301,11 @@ export default function App({
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
+  /** A held world-view press that opens the cargo service straight into a move. */
+  const cargoDrag = useRef<CargoServiceHost["drag"]>(undefined);
   const closeServicePanel = useCallback(() => {
     supplyRequest.current = undefined;
+    cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
   const closeFurnishingPlacement = useCallback(() => {
@@ -314,6 +323,7 @@ export default function App({
         return;
       }
       supplyRequest.current = supplyId;
+      cargoDrag.current = undefined;
       furnishingCancel.current?.();
       setFurnishingEdit(undefined);
       setPlacementState(undefined);
@@ -514,8 +524,12 @@ export default function App({
             invalidate,
             supplyRequest.current,
           );
-        case "cargo":
+        case "cargo": {
+          const drag = cargoDrag.current;
+          cargoDrag.current = undefined;
           return openCargoService(connection, closeServicePanel, invalidate, {
+            drag,
+            reject: setError,
             canvas: canvas.current,
             renderer: () =>
               live.current.canDeck &&
@@ -527,6 +541,7 @@ export default function App({
             blocked: () => gui.current?.pointerBlocked() ?? true,
             openStorage: (id) => gui.current?.openContainer(id) ?? false,
           });
+        }
         case "atmosphere":
           return openAtmosphereService(
             connection,
@@ -3685,8 +3700,32 @@ export default function App({
     variant,
     warhead,
   ]);
+  // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
+  const heldKeys = useRef(new Set<string>());
+  const heldInput = useRef({
+    render: 0,
+    seated,
+    interior,
+    ready,
+    connected: !!actor?.connected,
+  });
+  // Only a committed replacement effect can hand off pressed keys. Clear
+  // the marker before passive cleanup on a real unmount.
+  useLayoutEffect(() => {
+    heldInput.current = {
+      render: heldInput.current.render + 1,
+      seated,
+      interior,
+      ready,
+      connected: !!actor?.connected,
+    };
+    return () => {
+      heldInput.current = { ...heldInput.current, ready: false };
+    };
+  }, [actor?.connected, seated, interior, ready, network]);
   useEffect(() => {
-    const keys = new Set<string>();
+    const keys = heldKeys.current;
+    const context = heldInput.current;
     const handover = createKeyHandover(keys);
     const continuity = createHelmContinuity();
     const transmitter = createIntentTransmitter<DbConnection>({
@@ -4105,8 +4144,13 @@ export default function App({
       window.removeEventListener("blur", stop);
       document.removeEventListener("visibilitychange", stop);
       clearInterval(interval);
-      keys.clear();
-      send();
+      // The cleanup runs after the next render, so heldInput is the next state.
+      // Keep a held walk key when only the deck view or scene settled; stop it
+      // on unmount, seat change or an inactive session.
+      if (!retainsHeldInput(context, heldInput.current)) {
+        keys.clear();
+        send();
+      }
       window.removeEventListener("keydown", down);
       transmitter.dispose();
       window.removeEventListener("keyup", up);
@@ -4404,18 +4448,21 @@ export default function App({
     canvasElement,
   ]);
   // No React/DOM player interface: this child owns pointer/SDK lifecycles only.
+  // One gesture serves both furnishing crates (owner only) and placed coloured
+  // cargo containers, whose move access the server decides on submit.
+  const cargoDeckId = constructionVisit?.deckId;
   useEffect(() => {
     const element = canvas.current;
-    if (
-      !element ||
-      !ownsCurrentShip ||
-      !interior ||
-      seated ||
-      !ready ||
-      !constructionInstance
-    )
+    if (!element || !interior || seated || !ready || !constructionInstance)
       return;
-    if (!placementBinding?.crates.size) return;
+    const crates = ownsCurrentShip ? placementBinding?.crates : undefined;
+    const shipId = constructionInstance.id;
+    const cargo = (id: string) => {
+      const current = connection.current;
+      return current?.isActive
+        ? cargoDragTarget(shipCargoRows(current, shipId), id, cargoDeckId)
+        : undefined;
+    };
     const gesture = observeCrateDrag(
       element,
       () =>
@@ -4426,7 +4473,18 @@ export default function App({
         !servicePanelOpen.current &&
         !gui.current?.pointerBlocked(),
       (id, press, current) => {
-        const crate = placementBinding.crates.get(id);
+        const containerId = cargo(id);
+        if (containerId) {
+          // Open the cargo editor already holding the press. No inspect panel.
+          flushSync(() => {
+            setSelectedObject(undefined);
+            setObjectMenuAt(undefined);
+            openServicePanel("cargo");
+            cargoDrag.current = { containerId, press, current };
+          });
+          return;
+        }
+        const crate = crates?.get(id);
         if (!crate?.reachable(live.current.actor)) return;
         // Install pointer capture before another move or the release can arrive.
         flushSync(() => {
@@ -4442,12 +4500,14 @@ export default function App({
       },
       (id) => {
         setObjectMenuAt(undefined);
-        setSelectedObject(id);
+        // A click keeps its usual meaning: cargo opens storage, crates inspect.
+        if (id.startsWith("cargo:")) objectCommand("open-storage", id);
+        else setSelectedObject(id);
       },
     );
     crateGesture.current = {
       ...gesture,
-      defer: (id) => placementBinding.crates.has(id) && gesture.defer(id),
+      defer: (id) => (!!crates?.has(id) || !!cargo(id)) && gesture.defer(id),
     };
     return () => {
       gesture.dispose();
@@ -4459,6 +4519,7 @@ export default function App({
     seated,
     ready,
     constructionInstance?.id,
+    cargoDeckId,
     placementBinding,
   ]);
   return furnishingEdit?.mode === "move" &&

@@ -824,7 +824,10 @@ export function resolveContainerAccess(
       carried: false,
       revision: effectiveCargoRevision(ctx, cargoRow.id, cargoRow.revision),
       cargoRow,
-      slotCount: spec?.slotCount,
+      slotCount:
+        spec?.freightKind === "dry"
+          ? container.width * container.height
+          : spec?.slotCount,
     };
   }
 
@@ -1459,9 +1462,9 @@ export function ownShipCargoContainers(ctx: ReadContext) {
       if (++emitted > 1024) break;
       const spec = cargoContainerSpec(c.sizeClass);
       if (!spec) continue;
+      const backing = ctx.db.inventoryContainer?.id?.find(c.id);
       if (visitorVisibility) {
         if (visitorDeckId && c.deckId && c.deckId !== visitorDeckId) continue;
-        const backing = ctx.db.inventoryContainer?.id?.find(c.id);
         let cx = backing?.localX;
         let cy = backing?.localY;
         if (
@@ -1494,10 +1497,13 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         baseZM: c.baseZM ?? 0,
         quarterTurns: c.quarterTurns,
         label: c.label,
-        gridWidth: spec.gridWidth,
-        gridHeight: spec.gridHeight,
-        slotCount: spec.slotCount,
-        maxMassKg: spec.maxMassKg,
+        gridWidth: backing?.width ?? spec.gridWidth,
+        gridHeight: backing?.height ?? spec.gridHeight,
+        slotCount:
+          backing && spec.freightKind === "dry"
+            ? backing.width * backing.height
+            : spec.slotCount,
+        maxMassKg: backing?.maxMassKg ?? spec.maxMassKg,
         revision: effectiveCargoRevision(ctx, c.id, c.revision),
         updatedMicros: c.updatedMicros,
       });
