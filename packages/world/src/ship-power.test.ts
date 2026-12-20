@@ -60,6 +60,9 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipPowerClock: "id",
     shipSystemsClock: "id",
     shipPowerDevice: "id",
+    shipRepairBay: "deviceId",
+    shipVoxelDamage: "id",
+    shipOperatorOperation: "operationId",
     shipDeviceSwitch: "deviceId",
     constructionLocation: "characterId",
     constructionDeck: "id",
@@ -1303,3 +1306,127 @@ test("Bastion uses the casing edge rather than its distant centre and exposes th
   f.stand(8, -11.25);
   expect(ownShipSwitches(f.ctx).map((s) => s.mountId)).toEqual(["pod-s-drive"]);
 });
+
+import { ownRepairBays, supplyRepairBay, setRepairBay } from "./repair-bay";
+import { SHIP_OPERATOR } from "./ship-operator";
+test("installed bay escrows parts, pauses on isolation, launches once and repairs only reserved targets", () => {
+  const f = fixture(),
+    { ctx, db } = f;
+  db.character.id.update({ ...db.character.id.find("pilot"), connected: true });
+  db.shipMountSlot.insert({
+    shipId: "ship",
+    mountId: "rad-a",
+    frameKind: "roof.fixed.md",
+    componentDefinitionId: "drone-bay.md",
+    socketedItemId: "bay-1",
+    deckId: "main",
+  });
+  installPrefabPower(ctx, "ship");
+  f.compile();
+  const device = f.device("rad-a");
+  expect(device.definition).toContain("drone-bay.md");
+  const args = { deviceId: device.id, operationId: "test-drone-1" };
+  const op = { ...ctx, sender: Identity.fromString(SHIP_OPERATOR) };
+  expect(() => supplyRepairBay(ctx, args)).toThrow(/operator/);
+  supplyRepairBay(op, args);
+  supplyRepairBay(op, args);
+  expect(() =>
+    supplyRepairBay(op, { ...args, operationId: "duplicate-load" }),
+  ).toThrow(/remaining/);
+  expect(ownRepairBays({ ...ctx, sender: GUEST })).toEqual([]);
+  const report = () => ownRepairBays(ctx)[0];
+  const drones = () => JSON.parse(report().dronesJson);
+  const tick = (n: number) => {
+    for (let i = 0; i < n; i++) f.tick();
+  };
+  tick(4);
+  expect(report().manufacturing).toBe("repair-drone");
+  expect(drones()).toHaveLength(0);
+  const before = report().remainingMs;
+  db.shipDeviceSwitch.insert({
+    deviceId: device.id,
+    shipId: "ship",
+    enabled: false,
+  });
+  tick(5);
+  expect(report().remainingMs).toBe(before);
+  db.shipDeviceSwitch.deviceId.delete(device.id);
+  db.shipTransit.insert({ shipId: "ship", reason: "" });
+  tick(5);
+  db.shipTransit.shipId.delete("ship");
+  expect(report().remainingMs).toBe(before);
+  tick(2180);
+  expect(drones()).toHaveLength(2);
+  expect(report().patches).toBe(8);
+  const settings = {
+    deviceId: device.id,
+    enabled: false,
+    expectedRevision: 1n,
+  };
+  expect(() => setRepairBay({ ...ctx, sender: GUEST }, settings)).toThrow();
+  setRepairBay(ctx, settings);
+  expect(() => setRepairBay(ctx, { ...settings, enabled: true })).toThrow(
+    /changed/,
+  );
+  const voxel = (vx: number) => ({
+    shipId: "ship",
+    id: "ship:0:" + vx + ":0:1",
+    deckIndex: 0,
+    vx,
+    vy: 0,
+    vz: 1,
+    revision: 1n,
+    updatedMicros: 1n,
+    integrity: 0,
+  });
+  db.shipVoxelDamage.insert(voxel(3));
+  db.shipVoxelDamage.insert(voxel(4));
+  tick(12);
+  expect(report().patches).toBe(8);
+  setRepairBay(ctx, { ...settings, enabled: true, expectedRevision: 2n });
+  tick(12);
+  expect(report().patches).toBe(6);
+  expect(drones().every((d: any) => d.carryingPatch)).toBe(true);
+  // Replace a row at the same revision while welding. The old reservation must be refunded.
+  db.shipVoxelDamage.id.update({ ...voxel(4), updatedMicros: 2n });
+  tick(2);
+  db.shipVoxelDamage.id.delete(voxel(4).id);
+  tick(200);
+  expect(db.shipVoxelDamage.rows).toHaveLength(0);
+  expect(report().patches).toBe(7);
+  expect(drones().every((d: any) => d.phase === "docked")).toBe(true);
+  // A component repair restores just the matching fitting, including its revision barrier.
+  db.constructionFlightBinding.insert({ shipId: "ship", revision: 8n });
+  for (const mount of ["main-c", "main-p"])
+    db.constructionFlightFitting.insert({
+      id: mount,
+      shipId: "ship",
+      sourceDeviceId: "mount-" + mount + "#engine",
+      kind: "actuator",
+      revision: 1n,
+      installed: true,
+      availability: 0,
+    });
+  db.shipComponentDamage.insert({
+    shipId: "ship",
+    objectId: "mount:main-c",
+    id: "ship|mount:main-c",
+    hp: 0,
+    maxHp: 180,
+    performance: 0,
+    componentId: "thrust-block.sm",
+    revision: 1n,
+    updatedMicros: 55n,
+  });
+  f.compile();
+  tick(220);
+  expect(db.shipComponentDamage.rows).toHaveLength(0);
+  expect(db.constructionFlightFitting.id.find("main-c")).toMatchObject({
+    availability: 1,
+    revision: 2n,
+  });
+  expect(db.constructionFlightFitting.id.find("main-p").availability).toBe(0);
+  expect(report().patches).toBe(6);
+  replaceInstalledPowerDevice(ctx, "ship", "mount:rad-a", device.id);
+  expect(ownRepairBays(ctx)).toEqual([]);
+}, 20000);

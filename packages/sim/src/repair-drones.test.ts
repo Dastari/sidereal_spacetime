@@ -161,3 +161,48 @@ test("Sentinel at full damage against one 300 HP sector, same hull location, no 
   expect(salvageFragment(ship, "constructor", stock, 0, 1)).toBe(false);
   expect(stock).toEqual({});
 });
+
+test("medium and large bays coordinate dispatch and refund recalled patches independently", () => {
+  const ship = emptyStructure();
+  const second = { ...cell, vx: cell.vx + 1 };
+  strikeStructure(ship, cell, "roof", 120, [0, 0, 1]);
+  strikeStructure(ship, second, "roof", 40, [0, 0, 1]);
+  const bays = ["md", "lg"].map((size) => {
+    const stock = { "repair-drone": 1, "patch-kit": 1 };
+    const bay = bayOf(size);
+    loadDrone(bay, stock);
+    return { bay, stock };
+  });
+  function tick(dispatch: boolean, recallFirst = false) {
+    const claimed = new Set<string>();
+    for (const { bay } of bays)
+      for (const drone of bay.drones)
+        if (drone.target) claimed.add(drone.target);
+    bays.forEach(({ bay, stock }, index) =>
+      stepRepairBay(
+        bay,
+        ship,
+        stock,
+        50,
+        bay.activeKw,
+        index !== 0 || !recallFirst,
+        claimed,
+        dispatch,
+      ),
+    );
+  }
+  tick(false);
+  expect(bays.map(({ stock }) => stock["patch-kit"])).toEqual([1, 1]);
+  tick(true);
+  expect(bays.map(({ bay }) => bay.drones[0].target)).toEqual([
+    key,
+    voxelCellKey(second),
+  ]);
+  for (let i = 0; i < 120; i++) tick(false, true);
+  expect(bays.map(({ stock }) => stock["patch-kit"])).toEqual([1, 0]);
+  expect(Object.keys(ship.damage)).toEqual([key]);
+  expect(bays.map(({ bay }) => bay.drones[0].phase)).toEqual([
+    "docked",
+    "docked",
+  ]);
+});

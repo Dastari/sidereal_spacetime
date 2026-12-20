@@ -2118,6 +2118,9 @@ export type OwnReachableCargoSlotPolicies = __Infer<typeof OwnReachableCargoSlot
 export const OwnRearmStation = __t.object("OwnRearmStation", {});
 export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 
+export const OwnRepairBays = __t.object("OwnRepairBays", {});
+export type OwnRepairBays = __Infer<typeof OwnRepairBays>;
+
 export const OwnScannerContacts = __t.object("OwnScannerContacts", {});
 export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
 
@@ -2344,6 +2347,20 @@ export type PublishedItemDefinitions = __Infer<typeof PublishedItemDefinitions>;
 
 export const ReachableStationContainerPolicies = __t.object("ReachableStationContainerPolicies", {});
 export type ReachableStationContainerPolicies = __Infer<typeof ReachableStationContainerPolicies>;
+
+export const RepairBayStatus = __t.object("RepairBayStatus", {
+  deviceId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  enabled: __t.bool(),
+  revision: __t.u64(),
+  componentId: __t.string(),
+  manufacturing: __t.string(),
+  remainingMs: __t.u32(),
+  patches: __t.u32(),
+  dronesJson: __t.string(),
+});
+export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
 
 export const RetiredIdentity = __t.object("RetiredIdentity", {
   source: __t.identity(),
@@ -3230,6 +3247,16 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   canTest: __t.bool(),
 });
 export type ShipRearmStatus = __Infer<typeof ShipRearmStatus>;
+
+export const ShipRepairBay = __t.object("ShipRepairBay", {
+  deviceId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  enabled: __t.bool(),
+  revision: __t.u64(),
+  stateJson: __t.string(),
+});
+export type ShipRepairBay = __Infer<typeof ShipRepairBay>;
 
 export const ShipReserve = __t.object("ShipReserve", {
   key: __t.string(),

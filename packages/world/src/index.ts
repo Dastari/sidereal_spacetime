@@ -215,6 +215,8 @@ import {
   shipVoxelDamage,
   shipVoxelRepairReceipt,
 } from "./ship-voxel-damage-tables";
+import { shipRepairBay } from "./repair-bay-tables";
+import * as repairBay from "./repair-bay";
 import * as shipVoxelDamageOps from "./ship-voxel-damage";
 import {
   shipMountSlot,
@@ -682,6 +684,7 @@ const db = schema({
   shipComponentDamage,
   shipVoxelDamage,
   shipVoxelRepairReceipt,
+  shipRepairBay,
   shipMountSlot,
   shipMountReceipt,
   shipMissileFlight,
@@ -1994,6 +1997,19 @@ export const applyShipDraftOperation = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(shipDraftOps.applyShipDraftOperation, true),
+);
+export const operatorSupplyRepairBay = db.reducer(
+  { deviceId: t.string(), operationId: t.string() },
+  repairBay.supplyRepairBay,
+);
+export const setRepairBay = db.reducer(
+  { deviceId: t.string(), enabled: t.bool(), expectedRevision: t.u64() },
+  auth.gameAction(alive(repairBay.setRepairBay), true),
+);
+export const ownRepairBays = db.view(
+  { name: "own_repair_bays", public: true },
+  t.array(repairBay.repairBayProjection),
+  auth.gameView(repairBay.ownRepairBays),
 );
 export const ownShipVoxelDamage = db.view(
   { name: "own_ship_voxel_damage", public: true },
