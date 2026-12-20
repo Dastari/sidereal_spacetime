@@ -1,3 +1,5 @@
+import { canSnapProduct, placedPort } from "./factory-connections";
+import { machineLayout } from "@sidereal/content/factory";
 import { expect, test } from "vitest";
 import {
   manufacturingCatalog,
@@ -11,13 +13,18 @@ function machine(target: string): Plant {
   const p = catalog.get(target)!;
   return {
     facility: p.recipe?.facility ?? "extractor",
+    size: "md",
     target,
     input: {},
     output: {},
     deposit: p.source ? { source: p.source, remaining: 10 } : undefined,
   };
 }
-const tap = () => ({ powerKj: 50000000, coolingKj: 50000000, fuelKj: 50000000 });
+const tap = () => ({
+  powerKj: 50000000,
+  coolingKj: 50000000,
+  fuelKj: 50000000,
+});
 test("every catalogue recipe fits, finishes and accounts for its utilities", () => {
   for (const p of catalog.values()) {
     const m = machine(p.id),
@@ -86,7 +93,7 @@ test("pipes, belts and gantries are typed and capped before any stock moves", ()
       taps = { a: tap(), b: { ...tap(), powerKj: 0 } };
     a.output[id] = 12;
     const via = transportFor(catalog.get(id)!);
-    const link = { from: "a", to: "b", product: id, via };
+    const link: Link = { from: "a", to: "b", product: id, via };
     const tick = (routes: Link[]) =>
       stepFactory(catalog, { a, b }, routes, taps);
     expect(() => tick([link, link])).toThrow("Output already connected");
@@ -98,4 +105,70 @@ test("pipes, belts and gantries are typed and capped before any stock moves", ()
     expect(a.output[id]).toBe(12 - n);
     expect(b.input[id]).toBe(n);
   }
+});
+
+test("a small furnace has one stack each way, no conveyor access in either direction", () => {
+  const a = machine("iron-ore"),
+    b = machine("iron-ingot");
+  const taps = { a: tap(), b: tap() };
+  const link: Link = { from: "a", to: "b", product: a.target, via: "belt" };
+  const tick = (links: Link[] = []) =>
+    stepFactory(catalog, { a, b }, links, taps);
+  a.output = { "iron-ore": 10 };
+  for (const size of ["md", "sm"] as const) {
+    a.size = size;
+    b.size = size === "sm" ? "md" : "sm";
+    expect(() => tick([link])).toThrow("Missing transport port");
+    expect(a.output["iron-ore"]).toBe(10);
+  }
+  b.size = "sm";
+  b.input = { "iron-ore": 20, "nickel-ore": 1 };
+  expect(() => tick()).toThrow("one stack");
+  b.input = { "iron-ore": 20 };
+  b.output = { glass: 1 };
+  expect(tick().b).toBe("blocked");
+  expect(b.input["iron-ore"]).toBe(20);
+  b.output = {};
+  for (let i = 0; i < 16; i++) tick();
+  expect(b.output).toEqual({ "iron-ingot": 16 });
+  expect(b.input["iron-ore"]).toBe(0);
+});
+test("every small machine accepts sequential manual ingredients with no material lost", () => {
+  for (const p of catalog.values()) {
+    const m = machine(p.id);
+    m.size = "sm";
+    const supply = { m: tap() };
+    const tick = () => stepFactory(catalog, { m }, [], supply).m;
+    for (const [id, n] of Object.entries(p.recipe?.inputs ?? {})) {
+      m.input = { [id]: n };
+      tick();
+      expect(m.input[id] ?? 0, p.id).toBe(0);
+    }
+    if (!p.recipe) tick();
+    while (m.job) tick();
+    expect(m.output, p.id).toEqual({ [p.id]: p.recipe?.output ?? 1 });
+    expect(m.staged).toBeUndefined();
+  }
+});
+
+test("only opposed and coincident transport endpoints snap, including after turning", () => {
+  const { ports } = machineLayout("smelter", "md");
+  const a = ports.find((p) => p.name === "solid_out")!;
+  const b = ports.find((p) => p.name === "solid_in")!;
+  expect(canSnapProduct(a, placedPort(b, 3, 0, 0, 0))).toBe(true);
+  expect(
+    canSnapProduct(placedPort(a, 0, 0, 0, 1), placedPort(b, 0, 3, 0, 1)),
+  ).toBe(true);
+  expect(canSnapProduct(a, placedPort(b, 3, 0, 0.01, 0))).toBe(false);
+  expect(canSnapProduct(a, placedPort(b, 0, -2, 0, 2))).toBe(false);
+  expect(canSnapProduct(a, { ...b, position: a.position, kind: "fluid" })).toBe(
+    false,
+  );
+  const manual = machineLayout("smelter", "sm").ports.filter(
+    (p) => p.kind === "manual",
+  );
+  expect(manual.map((p) => p.name)).toEqual(["manual_in", "manual_out"]);
+  expect(
+    canSnapProduct(manual[0], { ...manual[1], position: manual[0].position }),
+  ).toBe(false);
 });

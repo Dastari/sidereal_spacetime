@@ -1,4 +1,11 @@
-import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import { SHIP_THEME_IDS } from "@sidereal/content/ship-prefab";
+import {
+  MACHINE_CLIPS,
+  MACHINE_SIZES,
+  machineLayout,
+  FACTORY_PROFILES,
+  transportFor,
+} from "@sidereal/content/factory";
 // Inspect manufacturing without connecting to a game database.
 import {
   FACILITIES,
@@ -28,6 +35,26 @@ if (!target) {
             powerKw,
             minimumCycleS,
             ...FACTORY_PROFILES[id as keyof typeof FACTORY_PROFILES],
+            variants: MACHINE_SIZES.map((size) => ({
+              size,
+              ...machineLayout(id as keyof typeof FACTORY_PROFILES, size),
+              ...(size === "sm"
+                ? { manual: { inputStacks: 1, outputStacks: 1 } }
+                : {}),
+              clips: MACHINE_CLIPS,
+              models: Object.fromEntries(
+                SHIP_THEME_IDS.map((theme) => [
+                  theme,
+                  "assets/art-library/industry/r003/" +
+                    id +
+                    "/" +
+                    theme +
+                    "-" +
+                    size +
+                    ".glb",
+                ]),
+              ),
+            })),
           }),
         ),
       },

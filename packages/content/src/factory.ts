@@ -182,3 +182,78 @@ export const refineryRuns: Record<string, readonly [number, number, number]> = {
   "neutron-paste": [8, 3, 32],
   "reclaimed-alloy": [10, 6, 10],
 };
+
+export const MACHINE_SIZES = ["sm", "md", "lg", "xl"] as const;
+export type MachineSize = (typeof MACHINE_SIZES)[number];
+export const MACHINE_CLIPS = [
+  "off",
+  "on",
+  "idle",
+  "processing",
+  "error",
+] as const;
+export type MachinePort = {
+  name: string;
+  kind: "manual" | "solid" | "fluid" | "power" | "coolant" | "fuel";
+  direction: "in" | "out";
+  position: [number, number, number];
+  normal: [number, number, number];
+};
+
+/** Model coordinates in metres, centred in plan, Z up. SM has two UI interaction points.
+ * Only solid and fluid connectors accept product routes. */
+export function machineLayout(id: Facility, size: MachineSize) {
+  const profile = FACTORY_PROFILES[id];
+  const lanes = MACHINE_SIZES.indexOf(size) + 1;
+  if (!lanes) throw Error("Invalid machine size");
+  const { widthM, depthM } = profile;
+  const ports: MachinePort[] = [];
+  const add = (
+    kind: MachinePort["kind"],
+    direction: MachinePort["direction"],
+    x: number,
+    y: number,
+    z: number,
+    lane = 0,
+  ) => {
+    const name =
+      (kind === "power" ? "power" : kind + "_" + direction) +
+      (lane ? "_" + (lane + 1) : "");
+    const normal: MachinePort["normal"] = !z
+      ? [0, 0, -1]
+      : kind === "fluid"
+        ? [0, 1, 0]
+        : [direction === "in" ? -1 : 1, 0, 0];
+    ports.push({ name, kind, direction, position: [x, y, z], normal });
+  };
+  for (let i = 0; i < lanes; i++) {
+    const y = (i - (lanes - 1) / 2) * depthM;
+    add("power", "in", 0, y, 0, i);
+    add("coolant", "in", -0.36, y, 0, i);
+    add("coolant", "out", 0.36, y, 0, i);
+    if (profile.fuelKw) add("fuel", "in", 0, y + 0.4, 0, i);
+    if (size === "sm") {
+      add("manual", "in", 0.25 - widthM / 2, 0, 0.56);
+      add("manual", "out", widthM / 2 - 0.25, 0, 0.56);
+    } else {
+      if (id !== "extractor") add("solid", "in", -widthM / 2, y, 0.56, i);
+      add("solid", "out", widthM / 2, y, 0.56, i);
+    }
+  }
+  if (size !== "sm") {
+    const rear = (depthM * lanes) / 2;
+    if (!["extractor", "smelter", "recycler", "fabricator_lg"].includes(id))
+      add("fluid", "in", -0.34, rear, 0.41);
+    if (
+      [
+        "extractor",
+        "chemical_refinery",
+        "biotech_vat",
+        "polymer_plant",
+        "fabricator_sm",
+      ].includes(id)
+    )
+      add("fluid", "out", 0.34, rear, 0.41);
+  }
+  return { widthM, depthM: depthM * lanes, lanes, ports };
+}
