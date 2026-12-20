@@ -32,6 +32,8 @@ export type DesiredMotion = {
   vy: number;
   heading?: number;
   angularVelocity?: number;
+  /** Body-frame vector from mass centre to the point the pilot steers. */
+  pivot?: readonly [number, number];
 };
 export type FlightProfile = {
   velocityGain: number;
@@ -192,6 +194,7 @@ export function desiredWrench(
     desired.vy,
     desired.heading ?? 0,
     desired.angularVelocity ?? 0,
+    ...(desired.pivot ?? []),
     mass.massKg,
     mass.inertiaKgM2,
     ...numericProfile,
@@ -241,6 +244,26 @@ export function desiredWrench(
     (desired.vy - state.vy) * profile.velocityGain + feedforward * desired.vx;
   let localX = ax * c + ay * s,
     localY = -ax * s + ay * c;
+  const alpha = clamp(
+    (omega - state.omega) * profile.angularGain,
+    -negative,
+    positive,
+  );
+  if (desired.pivot) {
+    // The contact solver drifts with the new velocity. Cancel the previous
+    // chord from velocity feedback, then request the opposite of the next
+    // chord's acceleration. As DT tends to zero this compensates both
+    // tangential and centripetal acceleration. Saturation still causes slip.
+    const [x, y] = desired.pivot;
+    const a = state.omega * DT,
+      b = (state.omega + alpha * DT) * DT;
+    const prevX = ((1 - Math.cos(a)) * x - Math.sin(a) * y) / DT;
+    const prevY = (Math.sin(a) * x + (1 - Math.cos(a)) * y) / DT;
+    const nextX = ((Math.cos(b) - 1) * x - Math.sin(b) * y) / DT;
+    const nextY = (Math.sin(b) * x + (Math.cos(b) - 1) * y) / DT;
+    localX += (prevX - nextX) / DT - profile.velocityGain * prevX;
+    localY += (prevY - nextY) / DT - profile.velocityGain * prevY;
+  }
   const scale = Math.min(
     1,
     profile.maxAcceleration / Math.max(1e-12, Math.hypot(localX, localY)),
@@ -260,9 +283,7 @@ export function desiredWrench(
   return {
     fx: localX * mass.massKg,
     fy: localY * mass.massKg,
-    torque:
-      clamp((omega - state.omega) * profile.angularGain, -negative, positive) *
-      mass.inertiaKgM2,
+    torque: alpha * mass.inertiaKgM2,
   };
 }
 
