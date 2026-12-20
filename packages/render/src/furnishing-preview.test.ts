@@ -6,6 +6,9 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { createShipGlowOccluders } from "./ship-glow-occluders";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -138,6 +141,91 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   preview.dispose();
   scene.dispose();
   engine.dispose();
+});
+
+test("dragging a furnishing patches ship glow occluder indices in-place without rebuilding masks", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const root = new TransformNode("ship", scene);
+  const deckBank = new TransformNode(
+    "authored-template:fed.m.wayfarer:deck",
+    scene,
+  );
+  deckBank.parent = root;
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.m.wayfarer")!;
+  const catalog = defaultPrefabComponentCatalog();
+  const source = WAYFARER_GAMEPLAY_OBJECTS.find(
+    (o) => o.object === "Lounge_coffee_table",
+  )!;
+  const batch = new Mesh("authored-material-batch", scene);
+  batch.parent = deckBank;
+  batch.material = new PBRMaterial("paint", scene);
+  const data = new VertexData();
+  data.positions = [0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 5, 1, 0];
+  data.indices = [0, 1, 2, 3, 4, 5];
+  data.applyToMesh(batch);
+  batch.metadata = {
+    role: "hull",
+    authoredStudy: {
+      materialKey: "paint",
+      placementRanges: [
+        {
+          object: source.object,
+          piece: "furniture.table",
+          role: "equipment",
+          material: "paint",
+          indexStart: 0,
+          indexCount: 3,
+        },
+        {
+          object: "unrelated",
+          piece: "hull.plate",
+          role: "hull",
+          material: "paint",
+          indexStart: 3,
+          indexCount: 3,
+        },
+      ],
+    },
+  };
+  const layer = new GlowLayer("prefab-ship-glow", scene);
+  const occluders = createShipGlowOccluders(scene, root, layer, true);
+  const preview = createFurnishingPreview(
+    scene,
+    {} as HTMLCanvasElement,
+    root,
+    { doc, catalog, furnishings: {} },
+    vi.fn(),
+    vi.fn(),
+  );
+  try {
+    occluders.set([batch], []);
+    expect(occluders.proxies).toHaveLength(1);
+    const proxyBefore = occluders.proxies[0];
+    const indicesBefore = Array.from(proxyBefore.getIndices()!);
+
+    expect(
+      preview.show(source.object, { ...FURNISHING_DEFAULT, dx: 0.5 }, true),
+    ).toBe(true);
+    occluders.update();
+    // Proxy mesh must be reused without rebuilding or reallocating buffers.
+    expect(occluders.proxies[0]).toBe(proxyBefore);
+    const indicesDuring = Array.from(proxyBefore.getIndices()!);
+    // Dragged object's triangle is collapsed in the glow mask; unrelated triangle stays intact.
+    expect(indicesDuring[0]).toBe(indicesDuring[1]);
+    expect(indicesDuring[1]).toBe(indicesDuring[2]);
+    expect(indicesDuring.slice(3)).toEqual(indicesBefore.slice(3));
+
+    preview.clear();
+    occluders.update();
+    expect(occluders.proxies[0]).toBe(proxyBefore);
+    expect(Array.from(proxyBefore.getIndices()!)).toEqual(indicesBefore);
+  } finally {
+    preview.dispose();
+    occluders.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
 });
 test("pointer rays retain source-plan meaning through ship heading, canvas CSS scaling and render scale", () => {
   const engine = new NullEngine({

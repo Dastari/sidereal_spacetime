@@ -29,8 +29,27 @@ export const CARGO_CONTAINER_SIZE_CLASSES = [
   "cargo-locker-wall",
 ] as const;
 
+/**
+ * Server-fitted ship stores (#186). They share the placed-container footprint, stacking,
+ * access and mass rules, but only a trusted fit creates them. Players cannot place new ones,
+ * so they are not part of `CARGO_CONTAINER_SIZE_CLASSES`.
+ */
+export const SHIP_STORES_SIZE_CLASSES = [
+  "suit-locker-wall",
+  "suit-propellant-tank",
+] as const;
+
 export type CargoContainerSizeClass =
-  (typeof CARGO_CONTAINER_SIZE_CLASSES)[number];
+  | (typeof CARGO_CONTAINER_SIZE_CLASSES)[number]
+  | (typeof SHIP_STORES_SIZE_CLASSES)[number];
+
+/** True for the classes a player may place from the cargo manager. */
+export function isPlayerCargoSizeClass(value: string): boolean {
+  return CARGO_CONTAINER_SIZE_CLASSES.some((c) => c === value);
+}
+
+/** Cold-gas propellant for suit thruster packs. One litre is one kilogram. */
+export const SUIT_PROPELLANT_LIQUID = "suit-propellant";
 
 export type CargoContainerMountKind = "floor" | "wall";
 
@@ -62,6 +81,11 @@ export interface CargoContainerSpec {
   readonly maxMassKg: number;
   readonly volumeM3: number;
   readonly tareMassKg: number;
+  /** A finite liquid reservoir instead of an item grid (the inventory root kind is `liquid`). */
+  readonly reservoir?: {
+    readonly liquidType: string;
+    readonly capacityLitres: number;
+  };
 }
 
 export const CARGO_CONTAINER_SPECS: Readonly<
@@ -274,6 +298,40 @@ export const CARGO_CONTAINER_SPECS: Readonly<
     maxMassKg: 300,
     volumeM3: 0.6,
     tareMassKg: 24,
+  },
+  // Grid and mass limit match `buildSuitLockerPolicy`: one place per body slot.
+  "suit-locker-wall": {
+    sizeClass: "suit-locker-wall",
+    displayName: "Suit Locker",
+    mountKind: "wall",
+    freightKind: "locker",
+    stackable: false,
+    footprintCellsX: 1,
+    footprintCellsY: 1,
+    heightM: 1.75,
+    gridWidth: 12,
+    gridHeight: 12,
+    slotCount: 144,
+    maxMassKg: 100,
+    volumeM3: 0.6,
+    tareMassKg: 24,
+  },
+  "suit-propellant-tank": {
+    sizeClass: "suit-propellant-tank",
+    displayName: "Suit Propellant Tank",
+    mountKind: "floor",
+    freightKind: "sealed-fluid",
+    stackable: false,
+    footprintCellsX: 1,
+    footprintCellsY: 1,
+    heightM: 1.25,
+    gridWidth: 1,
+    gridHeight: 1,
+    slotCount: 1,
+    maxMassKg: 120,
+    volumeM3: 1.25,
+    tareMassKg: 48,
+    reservoir: { liquidType: SUIT_PROPELLANT_LIQUID, capacityLitres: 120 },
   },
 } as const;
 

@@ -29,7 +29,9 @@ export {
   CARGO_CONTAINER_SIZE_CLASSES,
   CARGO_CONTAINER_SPECS,
   CARGO_GRID_STEP_M,
+  SHIP_STORES_SIZE_CLASSES,
   isCargoContainerSizeClass,
+  isPlayerCargoSizeClass,
 } from "@sidereal/content/cargo-containers";
 
 export type CargoValidationErrorCode =
@@ -434,7 +436,7 @@ export function validateCargoGridPlacement(
     if (!spec.stackable)
       return fail(
         "overlap",
-        "Wall lockers cannot stack onto or overlap other cargo containers",
+        `${spec.mountKind === "wall" ? "Wall lockers" : spec.displayName + "s"} cannot stack onto or overlap other cargo containers`,
       );
 
     // Evaluate every covered 0.5 m × 0.5 m sub-cell: find the highest top surface in each cell.
@@ -468,7 +470,7 @@ export function validateCargoGridPlacement(
     if (cellTopContainer.some((c) => c && !c.spec.stackable))
       return fail(
         "overlap",
-        "Cannot stack cargo on top of a wall cargo locker",
+        "Cannot stack cargo on top of a locker or suit propellant tank",
       );
 
     // Every single covered 0.5 m sub-cell must be supported at the exact same level top height.

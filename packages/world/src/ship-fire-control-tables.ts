@@ -73,6 +73,42 @@ export const shipWeaponCycle = table(
   },
 );
 
+// A public row is shown only while its bank is charging or held. Inactive rows
+// keep bounded receipts, so a late replay cannot start another charge.
+const railChargeFields = {
+  key: t.string().primaryKey(),
+  shipId: t.string(),
+  mountId: t.string(),
+  component: t.string(),
+  /** Sequence of the discharge this charge will become. */
+  sequence: t.u64(),
+  localHeading: t.f64(),
+  startedMicros: t.u64(),
+  readyMicros: t.u64(),
+};
+export const railChargeProjection = t.row(
+  "ShipRailChargeStatus",
+  railChargeFields,
+);
+export const shipRailCharge = table(
+  {
+    name: "ship_rail_charge",
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      { accessor: "by_due", algorithm: "btree", columns: ["dueMicros"] },
+    ],
+  },
+  {
+    ...railChargeFields,
+    active: t.bool(),
+    /** Helm occupant at the start. Empty for an unmanned platform. */
+    pilotId: t.string(),
+    expiresMicros: t.u64(),
+    dueMicros: t.u64(),
+    recentRequests: t.array(t.string()),
+  },
+);
+
 // One-shot local laser buffer. Device identity prevents a refit inheriting charge.
 export const shipWeaponCharge = table(
   { name: "ship_weapon_charge" },

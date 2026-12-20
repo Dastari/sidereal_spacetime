@@ -40,6 +40,7 @@ export type ShipHudState = {
   cruiseActive: boolean;
   cruiseSpeed?: number;
   transitSpeed?: number;
+  afterburner?: { active: boolean; locked: boolean; heat: number };
 };
 export const shipHudContext = (
   interior: boolean,
@@ -503,24 +504,33 @@ export function drawShipNavigation(
     color: palette.blue,
     glow: true,
   });
+  const burner = state.afterburner;
+  const engineHeat =
+    burner && Number.isFinite(burner.heat)
+      ? Math.round(Math.max(0, Math.min(1, burner.heat)) * 100) + "%"
+      : undefined;
   const cruise =
-    state.transitSpeed !== undefined
-      ? (compact
-          ? ""
-          : state.transitSpeed < 200000
-            ? "Spooling · "
-            : "Transit · ") + transitReading(state.transitSpeed)
-      : cruiseActive
-        ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
-          ? (compact ? "" : "Cruise · ") +
-            cruiseSpeed.toFixed(compact ? 0 : 1) +
-            " m/s"
-          : "Cruising"
-        : cruiseAvailable
-          ? "Cruise off"
-          : compact
-            ? "Offline"
-            : "Cruise offline";
+    state.transitSpeed === undefined &&
+    engineHeat &&
+    (burner!.active || burner!.locked)
+      ? (burner!.locked ? "Engines hot · " : "Burner · ") + engineHeat
+      : state.transitSpeed !== undefined
+        ? (compact
+            ? ""
+            : state.transitSpeed < 200000
+              ? "Spooling · "
+              : "Transit · ") + transitReading(state.transitSpeed)
+        : cruiseActive
+          ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
+            ? (compact ? "" : "Cruise · ") +
+              cruiseSpeed.toFixed(compact ? 0 : 1) +
+              " m/s"
+            : "Cruising"
+          : cruiseAvailable
+            ? "Cruise off"
+            : compact
+              ? "Offline"
+              : "Cruise offline";
   const statusWidth = compact ? 82 : 158;
   ui.text(
     name,
@@ -539,7 +549,13 @@ export function drawShipNavigation(
     r.x + r.w - 11,
     r.y + 12,
     compact ? 12 : 15,
-    cruiseActive ? palette.green : palette.muted,
+    burner?.locked && state.transitSpeed === undefined
+      ? palette.red
+      : burner?.active
+        ? palette.gold
+        : cruiseActive
+          ? palette.green
+          : palette.muted,
     statusWidth,
   );
   ui.ctx.restore();

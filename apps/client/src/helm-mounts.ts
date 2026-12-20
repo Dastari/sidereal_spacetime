@@ -78,9 +78,12 @@ export function helmLayout(binding: Binding) {
           y,
           height,
           group,
+          chargeMs: weaponCycle(item).chargeMs,
+          // Rotary bursts chain without a gap. The server bounds their rate.
+          rotary: item.kind === "point-defense",
           cadenceMs:
             weaponCycle(item).cooldownMs +
-            (item.kind === "point-defense" ? 5 : 50),
+            (item.kind === "point-defense" ? 0 : 50),
         },
       ];
     });
@@ -123,11 +126,16 @@ export function batteries(
   return { guns, missiles, selected };
 }
 
+// Rotary commands may overlap a slow acknowledgement and arrive slightly early.
+const ROTARY_IN_FLIGHT = 3;
+const ROTARY_EARLY_MS = 25;
+const RETRY_MS = 50;
+
 // Momentary command. All timers are local rate limits. Damage, ammo, arcs,
 // power, seat access and actual fire rate are checked again by the server.
 export function helmTrigger() {
   const due = new Map<string, number>();
-  const busy = new Set<string>();
+  const busy = new Map<string, number>();
   let mouse = false,
     key = false,
     scope = "";
@@ -149,6 +157,8 @@ export function helmTrigger() {
       aim: (mountId: string) => number | "turning" | undefined,
       fire: (m: HelmMount, heading: number) => Promise<unknown>,
       fail: (reason: unknown) => void,
+      /** Whether the server reports a live charge on this mount. */
+      charging: (mountId: string) => boolean = () => false,
     ) {
       if (!mouse && !key) return;
       if (scope !== id) {
@@ -163,15 +173,37 @@ export function helmTrigger() {
         const token = id + ":" + m.mount;
         if (
           heading === "turning" ||
-          busy.has(token) ||
-          now < (due.get(token) ?? 0)
+          (busy.get(token) ?? 0) >= (m.rotary ? ROTARY_IN_FLIGHT : 1) ||
+          now < (due.get(token) ?? 0) - (m.rotary ? ROTARY_EARLY_MS : 0)
         )
           continue;
-        due.set(token, now + m.cadenceMs);
-        busy.add(token);
+        // Run rotary bursts from the last deadline. Timer drift cannot open
+        // a gap, and a real pause starts a new schedule.
+        const from = m.rotary
+          ? Math.max(now - ROTARY_EARLY_MS, due.get(token) ?? now)
+          : now;
+        due.set(token, from + m.cadenceMs);
+        busy.set(token, (busy.get(token) ?? 0) + 1);
         void fire(m, heading)
+          .then(() => {
+            // A rail mount alternates a charge and a discharge command.
+            if (scope !== id || !m.chargeMs) return;
+            due.set(
+              token,
+              now +
+                (charging(m.mount) ? m.chargeMs : m.cadenceMs - m.chargeMs) +
+                RETRY_MS,
+            );
+          })
           .catch((err) => {
             if (scope !== id) return;
+            if (
+              /rail charging/i.test(String(err)) ||
+              ((m.chargeMs || m.rotary) && /cooling down/i.test(String(err)))
+            ) {
+              due.set(token, now + (m.rotary ? RETRY_MS : RETRY_MS * 3));
+              return;
+            }
             if (
               /cooling down|travers|laser charging|weapon overheated/i.test(
                 String(err),
@@ -183,7 +215,7 @@ export function helmTrigger() {
             mouse = key = false;
             fail(err);
           })
-          .finally(() => busy.delete(token));
+          .finally(() => busy.set(token, (busy.get(token) ?? 1) - 1));
       }
       return inside;
     },

@@ -419,19 +419,36 @@ export async function createWayfarerLiveView(
     );
     if (scene.isDisposed || root.isDisposed())
       throw Error("Wayfarer view load cancelled");
-    for (const mesh of allMeshes()) {
-      mesh.parent = root;
+    // Separate bank parents let ship-glow-occluders keep one cached hull mask
+    // per view, matching authored-template-view.ts without rebuilding on toggle.
+    const deckBank = candidate
+      ? new TransformNode(`authored-template:${doc.id}:deck`, scene)
+      : undefined;
+    if (deckBank) deckBank.parent = root;
+    const flightBank = new TransformNode(
+      `authored-template:${doc.id}:flight`,
+      scene,
+    );
+    flightBank.parent = root;
+    for (const mesh of candidate?.meshes ?? []) {
+      mesh.parent = deckBank!;
       if (
         mesh.material instanceof PBRMaterial &&
         mesh.metadata.authoredStudy.placementRanges.every(
           (r: { piece: string }) => coated(r.piece),
         )
       )
-        finish(
-          mesh,
-          mesh.material,
-          flightCandidate.meshes.includes(mesh) ? "flight" : "deck",
-        );
+        finish(mesh, mesh.material, "deck");
+    }
+    for (const mesh of flightCandidate.meshes) {
+      mesh.parent = flightBank;
+      if (
+        mesh.material instanceof PBRMaterial &&
+        mesh.metadata.authoredStudy.placementRanges.every(
+          (r: { piece: string }) => coated(r.piece),
+        )
+      )
+        finish(mesh, mesh.material, "flight");
     }
     moldedLightRig(scene).include(allMeshes());
     const attachLighting = (
@@ -553,11 +570,9 @@ export async function createWayfarerLiveView(
       if (view === resolved) return;
       view = resolved;
       // Separate exact cohorts avoid overlaying the later grid roof on the older bow.
-      // Disabled meshes participate in neither the scene, shadow nor glow passes.
-      for (const mesh of candidate?.meshes ?? [])
-        mesh.setEnabled(view === "deck");
-      for (const mesh of flightCandidate!.meshes)
-        mesh.setEnabled(view === "flight");
+      // Toggling the bank parent keeps both banks' glow masks cached across views.
+      deckBank?.setEnabled(view === "deck");
+      flightBank.setEnabled(view === "flight");
       for (const light of lights) light.setEnabled(view === "deck");
       deckRig?.setEnabled(view === "deck");
       flightRig.setEnabled(view === "flight");

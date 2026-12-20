@@ -16,18 +16,24 @@ export type TransitRow = {
   goalY: number | undefined;
   speed: number;
   reason: string;
+  holdTicks?: number;
 };
 export interface TransitHooks {
   read(shipId: string): TransitRow | null | undefined;
   write(row: TransitRow): void;
   ready(shipId: string): boolean;
+  /** True while nothing has actually been lost: the pilot still holds the seat
+   * and power has not been solved as off. Compiles may be pending. */
+  holds?(shipId: string, characterId: string): boolean;
 }
 export type TransitFlight = {
   row: TransitRow;
   ship: ShipMotionRow;
   ceiling: number;
   turn: number;
-  control: SystemFlightControl;
+  control: Pick<SystemFlightControl, "mass" | "actuators">;
+  /** A reading is missing this tick. Coast the field without burning. */
+  hold?: boolean;
 };
 
 const envelope = (b: RigidBody) =>
@@ -46,7 +52,7 @@ export function advanceTransit(
   const moved: RigidBody[] = [];
   const updates: TransitRow[] = [];
   for (const id of [...flights.keys()].sort()) {
-    const { row, ship, ceiling, turn, control } = flights.get(id)!;
+    const { row, ship, ceiling, turn, control, hold } = flights.get(id)!;
     const body = bodies.find((b) => b.id === id)!;
     const obstacles = fixed.slice();
     for (const other of bodies) {
@@ -73,6 +79,7 @@ export function advanceTransit(
       turn,
       envelope(body) + Math.hypot(control.mass.centerX, control.mass.centerY),
       obstacles,
+      hold,
     );
     const final = {
       ...body,
@@ -90,6 +97,19 @@ export function advanceTransit(
       to: { x: next.x, y: next.y },
       kind: "drift",
     });
+    const holdTicks = hold ? (row.holdTicks ?? 0) + 1 : 0;
+    if (
+      next.reason ||
+      next.speed !== row.speed ||
+      holdTicks !== (row.holdTicks ?? 0)
+    )
+      updates.push({
+        ...row,
+        speed: next.speed,
+        reason: next.reason,
+        ...(row.holdTicks !== undefined || holdTicks ? { holdTicks } : {}),
+      });
+    if (hold) continue;
     const burn = next.x !== ship.x || next.y !== ship.y;
     const actuators = control.actuators.map((a) => ({
       id: a.id,
@@ -107,8 +127,6 @@ export function advanceTransit(
         };
       }),
     });
-    if (next.reason || next.speed !== row.speed)
-      updates.push({ ...row, speed: next.speed, reason: next.reason });
   }
   result.bodies = [...result.bodies, ...moved];
   return updates;

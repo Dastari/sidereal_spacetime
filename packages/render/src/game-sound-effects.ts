@@ -152,12 +152,14 @@ export const effects = {
     pitch(169, 65, 0.23, 0.12, 0.001),
     air(940, 7400, 0.124, 0.1, 0.052),
   ],
-  // A short pressure front over a longer motor and barrel resonance.
+  // One rotary discharge. Leave a dip before the next pressure front, with
+  // the action and the low barrel resonance bridging that gap.
   pdc: [
-    air(1250, 8600, 0.042, 0.19, 0, 0.0006),
-    pitch(345, 80, 0.147, 0.16, 0, 0.001),
-    air(180, 3400, 0.158, 0.15, 0.001, 0.001),
-    air(44, 280, 0.23, 0.11, 0.003),
+    air(1250, 9800, 0.024, 0.27, 0, 0.00025),
+    pitch(370, 84, 0.072, 0.19, 0, 0.0006),
+    air(180, 3400, 0.067, 0.18, 0.001, 0.0007),
+    air(44, 280, 0.113, 0.086, 0.003),
+    air(1900, 6200, 0.023, 0.094, 0.016, 0.0004),
     tap(1710, 0.039, 0.025, 0.017),
   ],
   flak: [
@@ -177,11 +179,29 @@ export const effects = {
     air(95, 850, 0.79, 0.11, 0.06),
     ...latch(0.216, 0.61),
   ],
+  // A hypersonic crack on a falling sub-bass slam, then strained rails and
+  // a long pressure rumble. No other weapon reaches this low or lasts as long.
   railgun: [
-    pitch(220, 1800, 0.28, 0.048, 0, 0.041),
-    ...blast(79, 0.93, 0.09),
-    pitch(2150, 435, 0.39, 0.087, 0.095),
-    air(60, 721, 0.76, 0.129, 0.13),
+    air(1600, 9800, 0.034, 0.17, 0, 0.0003),
+    pitch(176, 27, 1.75, 0.2, 0, 0.002),
+    pitch(92, 22, 2.2, 0.13, 0.012, 0.006),
+    air(28, 190, 2.3, 0.15, 0.008, 0.012),
+    air(130, 1400, 0.52, 0.09, 0.004, 0.002),
+    pitch(620, 118, 0.6, 0.042, 0.018, 0.004),
+    tap(233, 1.3, 0.021, 0.03),
+  ],
+  // Capacitors wind up to the instant the server allows the discharge.
+  "rail-charge": [
+    pitch(41, 92, 1.5, 0.11, 0, 0.9),
+    pitch(138, 620, 1.5, 0.036, 0, 1.2),
+    air(60, 900, 1.48, 0.052, 0, 1.28),
+    air(900, 4200, 0.5, 0.024, 0.98, 0.44),
+  ],
+  "rail-charge-heavy": [
+    pitch(29, 71, 2.4, 0.13, 0, 1.5),
+    pitch(96, 470, 2.4, 0.036, 0, 2),
+    air(45, 700, 2.38, 0.06, 0, 2.1),
+    air(700, 3600, 0.7, 0.024, 1.68, 0.63),
   ],
   "ship-laser": [
     pitch(1140, 417, 0.47, 0.086),

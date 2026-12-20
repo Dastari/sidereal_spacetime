@@ -17,6 +17,7 @@ import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  isPlayerCargoSizeClass,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
 import { isSuitLockerKind } from "@sidereal/sim/inventory-slot-policy";
@@ -45,7 +46,8 @@ export function shipCargoRows(
 }
 
 function freightImage(spec: CargoContainerSpec, key: string) {
-  if (spec.mountKind !== "floor") return {};
+  if (spec.mountKind !== "floor" || !isPlayerCargoSizeClass(spec.sizeClass))
+    return {};
   const asset = "/assets/ship-objects/freight-r001/" + spec.sizeClass;
   return {
     thumbnail: asset + ".png",

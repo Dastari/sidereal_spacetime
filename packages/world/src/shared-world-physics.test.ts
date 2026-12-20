@@ -719,3 +719,191 @@ it("keeps field momentum outside contacts, bills installed drives, traces zones 
   });
   expect(f.db.shipWorldMotion.shipId.find("ship1").y).toBeCloseTo(next.y, 1);
 });
+
+describe("cruise continuity and engine overdrive", () => {
+  function flying(motion: object = {}) {
+    const f = setup();
+    rest(f);
+    pilot(f);
+    f.db.shipWorldMotion.shipId.update({
+      ...f.db.shipWorldMotion.shipId.find("ship1"),
+      x: 1e6,
+      y: 1e6,
+      heading: 0,
+      ...motion,
+    });
+    const ctx = f.physics();
+    const tick = (extra: Parameters<typeof stepSharedWorld>[2]) => {
+      const report = stepSharedWorld(ctx, undefined, extra);
+      expect(["stepped", "idle"]).toContain(report.status);
+      ctx.timestamp.microsSinceUnixEpoch += 50000n;
+      // Keep the ordinary 300 ms lease fresh, as a held key does.
+      f.db.input.characterId.update({
+        ...f.db.input.characterId.find("actor1"),
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch - 1n,
+      });
+      return f.db.shipWorldMotion.shipId.find("ship1");
+    };
+    return { ...f, tick };
+  }
+  function field() {
+    let row = {
+      shipId: "ship1",
+      systemId: SHARED_SYSTEM_SEED.systemId as string,
+      characterId: "actor1",
+      connectionId: "c1",
+      speed: 200000,
+      initialHeading: 0,
+      goalX: undefined,
+      goalY: undefined,
+      reason: "",
+      holdTicks: 0,
+    };
+    return {
+      get row() {
+        return row;
+      },
+      hooks: (ready: boolean, holds = true) => ({
+        read: (id: string) => (id === "ship1" ? row : undefined),
+        write: (next: object) => void (row = { ...row, ...next }),
+        ready: () => ready,
+        holds: () => holds,
+      }),
+    };
+  }
+
+  it("coasts through a short missing reading, then drops if it persists", () => {
+    const f = flying(),
+      t = field();
+    const y = f.db.shipWorldMotion.shipId.find("ship1").y;
+    for (let i = 1; i <= 3; i++)
+      expect(f.tick({ transit: t.hooks(false) }).y).toBe(y + i * 10000);
+    expect(t.row).toMatchObject({ reason: "", speed: 200000, holdTicks: 3 });
+    f.tick({ transit: t.hooks(true) });
+    expect(t.row).toMatchObject({ reason: "", holdTicks: 0 });
+    for (let i = 0; i < 6; i++) f.tick({ transit: t.hooks(false) });
+    expect(t.row).toMatchObject({ reason: "", holdTicks: 6 });
+    f.tick({ transit: t.hooks(false) });
+    expect(t.row).toMatchObject({ reason: "Drive offline", speed: 0 });
+  });
+
+  it("drops at once on proven power loss or a lost helm", () => {
+    const f = flying(),
+      t = field();
+    f.tick({ transit: t.hooks(false, false) });
+    expect(t.row.reason).toBe("Drive offline");
+    const g = flying(),
+      u = field();
+    g.db.station.shipId.update({
+      ...g.db.station.shipId.find("ship1"),
+      occupantId: undefined,
+    });
+    g.tick({ transit: u.hooks(true) });
+    expect(u.row.reason).toBe("Helm control lost");
+  });
+
+  function burner(row?: object) {
+    const rows = new Map<string, any>();
+    if (row)
+      rows.set("ship1", {
+        shipId: "ship1",
+        characterId: "actor1",
+        connectionId: "c1",
+        requested: true,
+        mode: "",
+        heat: 0,
+        locked: false,
+        ...row,
+      });
+    const write = vi.fn((r: any) => void rows.set(r.shipId, r));
+    let power = true;
+    return {
+      write,
+      get row() {
+        return rows.get("ship1");
+      },
+      set power(v: boolean) {
+        power = v;
+      },
+      hooks: {
+        read: (id: string) => rows.get(id),
+        write,
+        supplied: () => power,
+      },
+    };
+  }
+
+  it("adds thrust and heat only for the pilot who lit the burner", () => {
+    const speed = (row?: object) => {
+      const f = flying(),
+        b = burner(row);
+      return { vy: f.tick({ afterburner: b.hooks }).vy, row: b.row };
+    };
+    const plain = speed(),
+      lit = speed({});
+    expect(lit.vy).toBeGreaterThan(plain.vy * 1.2);
+    expect(lit.row).toMatchObject({ mode: "burn" });
+    expect(lit.row.heat).toBeGreaterThan(plain.row.heat);
+    for (const denied of [
+      { connectionId: "old" },
+      { characterId: "actor2" },
+      { requested: false },
+      { heat: 0.9, locked: true },
+    ]) {
+      const r = speed(denied);
+      expect(r.vy).toBeCloseTo(plain.vy, 9);
+      expect(r.row.mode).toBe("");
+    }
+  });
+
+  it("goes out on overheat and on brownout without relighting itself", () => {
+    const f = flying(),
+      hot = burner({ heat: 0.9999 });
+    f.tick({ afterburner: hot.hooks });
+    expect(hot.row).toMatchObject({ locked: true, mode: "burn" });
+    f.tick({ afterburner: hot.hooks });
+    expect(hot.row).toMatchObject({ locked: true, mode: "" });
+    const g = flying(),
+      dark = burner({});
+    g.tick({ afterburner: dark.hooks });
+    dark.power = false;
+    g.tick({ afterburner: dark.hooks });
+    expect(dark.row).toMatchObject({ mode: "", requested: false });
+    dark.power = true;
+    g.tick({ afterburner: dark.hooks });
+    expect(dark.row.mode).toBe("");
+  });
+
+  it("brakes above the ordinary limit only while cruise is released and manned", () => {
+    const loss = (sprint: boolean, hooks: boolean, allowed = true) => {
+      const f = flying({ vx: 0, vy: LAB_FLIGHT_SPEED.forward * 3 }),
+        b = burner();
+      f.db.input.characterId.update({
+        ...f.db.input.characterId.find("actor1"),
+        throttle: sprint ? 1 : 0,
+        sprint,
+      });
+      const start = f.db.shipWorldMotion.shipId.find("ship1").vy;
+      const end = f.tick({
+        canPilot: () => allowed,
+        ...(hooks ? { afterburner: b.hooks } : {}),
+      });
+      return { lost: start - end.vy, mode: b.row?.mode ?? "" };
+    };
+    const ordinary = loss(false, false),
+      braking = loss(false, true);
+    expect(ordinary.lost).toBeGreaterThan(0);
+    expect(braking.lost).toBeGreaterThan(ordinary.lost * 1.5);
+    expect(braking.mode).toBe("brake");
+    expect(loss(true, true).mode).toBe("");
+    expect(loss(false, true, false).mode).toBe("");
+  });
+
+  it("writes nothing for resting cold engines", () => {
+    const f = setup();
+    rest(f);
+    const b = burner();
+    stepSharedWorld(f.physics(), undefined, { afterburner: b.hooks });
+    expect(b.write).not.toHaveBeenCalled();
+  });
+});

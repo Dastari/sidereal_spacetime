@@ -382,7 +382,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
       root.shipId !== shipId ||
       root.parentItemId ||
       root.carried ||
-      root.kind !== "grid" ||
+      root.kind !== (spec.reservoir ? "liquid" : "grid") ||
       !scope ||
       scope.lifecycle !== "active" ||
       scope.rootKind !== "instance" ||

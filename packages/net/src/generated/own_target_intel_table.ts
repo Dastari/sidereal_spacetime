@@ -17,4 +17,5 @@ export default __t.row({
   tier: __t.u8(),
   condition: __t.string(),
   shieldPercent: __t.i16().name("shield_percent"),
+  hullPercent: __t.i16().name("hull_percent"),
 });

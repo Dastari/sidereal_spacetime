@@ -1,16 +1,18 @@
 import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
-  fireEnvelope,
+  fireEnvelopes,
+  type EnvelopeMount,
   projectContacts,
   type RadarContact,
 } from "./fire-envelope";
-import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { projectTracks, type SpaceTrack } from "./space-projection";
 import { createHelmAim, type PilotMount } from "./helm-aim";
 import type { MountAudio } from "./game-sound";
 import {
   createMountEffects,
   type MountEvent,
+  type MountChargeEvent,
   type MissileEvent,
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
@@ -23,7 +25,7 @@ import { renderRootReady } from "./mesh-readiness";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
-import { cabinLighting } from "./cabin-lighting";
+import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -202,6 +204,9 @@ import "@babylonjs/loaders/glTF";
 export type SceneState = {
   flightStamp?: FlightStamp;
   transitSpeed?: number;
+  /** Destination of the pilot's own guided run, for loading bodies already
+   * disclosed to this client. It never requests anything from the server. */
+  transitArrival?: { x: number; y: number };
   omega?: number;
   shipSystems?: import("./prefab-ship/orbital-systems").ShipSystems;
   /** Server-accepted instance overlay; independent of the immutable ship document. */
@@ -250,6 +255,7 @@ export type SceneState = {
   pilotMounts?: readonly PilotMount[];
   mountShipId?: string;
   mountEvents?: readonly MountEvent[];
+  mountCharges?: readonly MountChargeEvent[];
   mountAudio?: MountAudio;
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
@@ -610,6 +616,7 @@ async function buildWorld(
     root: TransformNode;
     loaded: LoadedDeck;
     prefab: PrefabShipViewHandle;
+    cabin: ParkedCabinLighting;
     dispose(): void;
   }>();
   let lastStairPosition: [number, number] | undefined;
@@ -1578,6 +1585,9 @@ async function buildWorld(
       !!focusedBodyId,
     );
     updateConstructionDoors?.(state.constructionDoors ?? []);
+    // Switch authored view banks before cabinLighting so disabled deck-only
+    // meshes keep their COVERED mask and non-clearcoat shaders warm.
+    prefabView?.setInterior(state.interior);
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
     deckLight.update(preparedCabin && !state.eva);
     shipCargo?.update(
@@ -1754,6 +1764,8 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     prefabView?.setInterior(state.interior);
+    if (vesselPresented && !state.awaitingInterior)
+      prefabView?.warmInactiveBank?.(2);
     if (
       prefabView?.updateSystems(
         state.shipSystems,
@@ -1792,6 +1804,7 @@ async function buildWorld(
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
+      transitArrival: focusedBodyId ? undefined : state.transitArrival,
       heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,
@@ -1885,6 +1898,7 @@ async function buildWorld(
             state.interior && vesselPresented && prefabBinding
               ? { root: shipRoot, ...prefabBinding }
               : undefined,
+          charges: state.mountCharges,
           missiles: state.missiles ?? [],
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           shieldImpacts: state.shieldImpacts ?? [],
@@ -1898,7 +1912,11 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    prefabView?.activeMounts?.(mountEffects.active, mountEffects.headings);
+    prefabView?.activeMounts?.(
+      mountEffects.active,
+      mountEffects.headings,
+      mountEffects.kicks,
+    );
     const updateCpuMs = performance.now() - frameStarted;
     staticMaterials.prepare();
     const snapshotCandidate =
@@ -2131,11 +2149,14 @@ async function buildWorld(
         input.ownedVesselId,
       );
       if (cached) {
-        const { root, loaded, prefab } = cached;
+        const { root, loaded, prefab, cabin } = cached;
         // The existing lifecycle checks the generation again before installation.
         return {
-          ready: Promise.resolve({ input, root, loaded, prefab }),
-          cancel: () => root.setEnabled(false),
+          ready: Promise.resolve({ input, root, loaded, prefab, cabin }),
+          cancel: () => {
+            root.setEnabled(false);
+            cabin.dispose();
+          },
         };
       }
       const root = new TransformNode("local-vessel", scene);
@@ -2173,7 +2194,13 @@ async function buildWorld(
             if (prefab)
               for (const mesh of loaded.meshes) mesh.setEnabled(false);
           }
-          return { input, root, loaded, prefab };
+          return {
+            input,
+            root,
+            loaded,
+            prefab,
+            cabin: undefined as ParkedCabinLighting | undefined,
+          };
         } catch (error) {
           prefab?.dispose();
           loaded?.dispose();
@@ -2184,11 +2211,12 @@ async function buildWorld(
       return { ready, cancel: () => root.dispose() };
     },
     discard(value) {
+      value.cabin?.dispose();
       value.prefab?.dispose();
       value.loaded.dispose?.();
       value.root.dispose();
     },
-    install({ input, root, loaded, prefab }) {
+    install({ input, root, loaded, prefab, cabin }) {
       objects.dispose();
       combatAim.dispose();
       Object.assign(options, input);
@@ -2237,9 +2265,11 @@ async function buildWorld(
       );
       prepareCutawayMeshes(roof);
       lighting.replaceStructure(imported.meshes);
-      deckLight.structure(
-        prefabView ? vesselRoot.getChildMeshes() : imported.meshes,
-      );
+      if (cabin) deckLight.attachStructure(cabin);
+      else
+        deckLight.structure(
+          prefabView ? vesselRoot.getChildMeshes() : imported.meshes,
+        );
       avatar.setEnabled(true);
       cabinVisibility = createCabinVisibility(
         imported.meshes,
@@ -2320,9 +2350,11 @@ async function buildWorld(
       combatAim = createVesselAim(imported.meshes);
       root.setEnabled(false);
       refreshCrewPresentation();
-      invalidateStaticMaterials(scene);
+      if (!cabin) {
+        invalidateStaticMaterials(scene);
+        engine.wipeCaches(true);
+      }
       scene.resetCachedMaterial();
-      engine.wipeCaches(true);
     },
   });
   return {
@@ -2347,7 +2379,8 @@ async function buildWorld(
         // pickers, collision, crew, lighting, cargo and interaction bindings.
         const root = vesselRoot,
           loaded = installedDeck,
-          prefab = prefabView;
+          prefab = prefabView,
+          cabin = deckLight.detachStructure();
         root.setEnabled(false);
         root.parent = null;
         prefab.setDormant(true);
@@ -2355,7 +2388,9 @@ async function buildWorld(
           root,
           loaded,
           prefab,
+          cabin,
           dispose() {
+            cabin.dispose();
             prefab.dispose();
             loaded.dispose?.();
             root.dispose();
@@ -2524,8 +2559,8 @@ async function buildWorld(
       return [d.dx, d.dy];
     },
     fireOverlay(
-      mount: PilotMount,
-      variant: MissileVariant,
+      mounts: readonly EnvelopeMount[],
+      pinned: boolean,
       contacts: readonly RadarContact[],
     ) {
       if (
@@ -2538,12 +2573,7 @@ async function buildWorld(
         return;
       const vp = scene.getTransformMatrix();
       const pose = shipRoot.computeWorldMatrix().multiply(vp);
-      const envelope = fireEnvelope(
-        mount,
-        variant,
-        pose,
-        helmAim.cursor(mount.mount),
-      );
+      const envelope = fireEnvelopes(mounts, pinned, pose, helmAim.cursor);
       if (!envelope) return;
       return {
         ...envelope,
@@ -2551,6 +2581,49 @@ async function buildWorld(
           remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
         ),
       };
+    },
+    /** Screen frames of tracked contacts, from the pose drawn this frame. */
+    targetFrames(tracks: readonly SpaceTrack[]) {
+      if (focusedBodyId) return;
+      const bodies = visibleBodies(performance.now());
+      return projectTracks(
+        tracks,
+        displayed,
+        scene.getTransformMatrix(),
+        camera.getProjectionMatrix().m[5],
+        (kind, id) => {
+          if (kind === "ship") {
+            const b = remoteShips?.pickBounds(id);
+            if (b) {
+              const { x, y, z } = b.center;
+              return { x, y: y + 1.5, z, radius: b.radius };
+            }
+            return !sharedShips ||
+              sharedShips.store
+                .getSnapshot()
+                .shipMotion.some((row) => row.shipId === id)
+              ? undefined
+              : "gone";
+          }
+          if (kind === "missile") {
+            const p = mountEffects.missilePosition(id);
+            if (p)
+              return {
+                x: p.x - displayed.x,
+                y: p.height,
+                z: displayed.y - p.y,
+                radius: 0.8,
+              };
+            return state.missiles?.some((m) => m.id === id)
+              ? undefined
+              : "gone";
+          }
+          // Distant bodies stay on the chart without a drawn model.
+          const body = bodies.find((row) => row.id === id);
+          const p = body && environment.bodyPosition(id);
+          return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
+        },
+      );
     },
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return prefabPicker?.pick(point);

@@ -65,3 +65,19 @@ it("sweeps the near edge of the first exclusion, permits escape, protects the wo
     transitStep({ ...origin, y: 1e9 - 3000 }, course, 90, 0, 10, []),
   ).toMatchObject({ reason: "System edge", speed: 0, y: 1e9 - 1000 });
 });
+it("coasts at field speed during a held reading and still respects obstacles", () => {
+  expect(
+    transitStep(origin, { ...course, speed: 5000 }, 0, 0, 20, [], true),
+  ).toMatchObject({ speed: 5000, y: 250, reason: "" });
+  expect(
+    transitStep(
+      origin,
+      course,
+      0,
+      0,
+      10,
+      [{ x: 0, y: 3500, radius: 20, kind: "Traffic" }],
+      true,
+    ),
+  ).toMatchObject({ speed: 0, reason: "Traffic", y: 3469 });
+});

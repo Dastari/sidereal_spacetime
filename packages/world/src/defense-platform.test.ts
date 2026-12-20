@@ -1,0 +1,131 @@
+import { expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("./prefab-ship-authority", () => ({ installPrefabShip: vi.fn() }));
+vi.mock("./ship-mount-activation", () => ({
+  readShipArmament: () => ({}),
+  stepPlatformDefense: vi.fn(),
+}));
+const restoreHull = vi.hoisted(() => vi.fn(() => ({ components: 12 })));
+vi.mock("./ship-rearm", () => ({ restoreHull }));
+import { restoreSentinel, stepDefensePlatforms } from "./defense-platform";
+import { SHIP_OPERATOR } from "./ship-operator";
+
+function table(primary: string, rows: any[]) {
+  const map = new Map(rows.map((r) => [r[primary], r]));
+  const save = (r: any) => map.set(r[primary], r);
+  return {
+    map,
+    insert: save,
+    iter: () => map.values(),
+    [primary]: { find: (k: string) => map.get(k), update: save },
+    by_system: { filter: () => [...map.values()] },
+  } as any;
+}
+/** The deployed platform at the time of the report. */
+const drifted = {
+  shipId: "station",
+  systemId: "space",
+  x: 600231,
+  y: 554967,
+  vx: 0.5,
+  vy: -20.7,
+  heading: 0.47,
+  omega: -2.87,
+  serverTick: 1n,
+  cellX: 1500n,
+  cellY: 1387n,
+};
+function rig(others: any[] = [], receipt = true) {
+  const docked = {
+    by_ship_a: { filter: () => [] as any[] },
+    by_ship_b: { filter: () => [] },
+  };
+  const db = {
+    defensePlatform: table("id", [
+      {
+        id: "sentinel",
+        shipId: "station",
+        factionId: "federation",
+        nextScanMicros: 0n,
+      },
+    ]),
+    defensePlatformBerth: table("shipId", []),
+    shipWorldMotion: table("shipId", [drifted, ...others]),
+    systemBody: table("id", []),
+    bodyWorldMotion: table("bodyId", []),
+    shipDockingLink: docked,
+    shipOperatorOperation: table(
+      "operationId",
+      receipt
+        ? [
+            {
+              operationId: "sentinel-fed-range-374-01",
+              kind: "install-sentinel",
+              summaryJson:
+                '{"shipId":"station","systemId":"space","x":850,"y":0}',
+            },
+          ]
+        : [],
+    ),
+  };
+  const ctx: any = {
+    db,
+    sender: { toHexString: () => SHIP_OPERATOR },
+    timestamp: { microsSinceUnixEpoch: 50_000_000n },
+  };
+  return { ctx, db, docked };
+}
+
+test("an older installation recovers its berth from the receipt without moving", () => {
+  const { ctx, db } = rig();
+  stepDefensePlatforms(ctx);
+  expect(db.defensePlatformBerth.map.get("station")).toEqual({
+    shipId: "station",
+    x: 850,
+    y: 0,
+    heading: 0,
+  });
+  expect(db.shipWorldMotion.map.get("station")).toBe(drifted);
+});
+test("without a receipt it holds the pose it has", () => {
+  const { ctx, db } = rig([], false);
+  stepDefensePlatforms(ctx);
+  expect(db.defensePlatformBerth.map.get("station")).toMatchObject({
+    x: drifted.x,
+    y: drifted.y,
+  });
+});
+test("operator restore repairs and returns it to rest once", () => {
+  const { ctx, db } = rig();
+  const args = { operationId: "restore-0001" };
+  restoreSentinel(ctx, args);
+  expect(db.shipWorldMotion.map.get("station")).toMatchObject({
+    x: 850,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+    cellX: 2n,
+    cellY: 0n,
+  });
+  restoreSentinel(ctx, args);
+  expect(restoreHull).toHaveBeenCalledTimes(1);
+  ctx.sender = { toHexString: () => "player" };
+  expect(() => restoreSentinel(ctx, { operationId: "restore-0002" })).toThrow(
+    "operator required",
+  );
+});
+test("restore refuses an occupied berth or a docked ship before repairing", () => {
+  restoreHull.mockClear();
+  const busy = rig([{ ...drifted, shipId: "visitor", x: 900, y: 0 }]);
+  expect(() =>
+    restoreSentinel(busy.ctx, { operationId: "restore-0003" }),
+  ).toThrow("No safe platform berth");
+  const linked = rig();
+  linked.docked.by_ship_a.filter = () => [{ state: "docked" }];
+  expect(() =>
+    restoreSentinel(linked.ctx, { operationId: "restore-0004" }),
+  ).toThrow("Undock");
+  expect(restoreHull).not.toHaveBeenCalled();
+});

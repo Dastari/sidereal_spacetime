@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   drawEnvelope,
   drawPayload,
+  overlayRevision,
   type FireOverlay,
   type FireControl,
 } from "./fire-control";
@@ -25,9 +26,15 @@ const overlay: FireOverlay = {
     { x: 0.42, y: 0.6, id: "b", name: "Tracked", distance: 90 },
   ],
 };
-function sample(missile?: FireControl["missile"]) {
+function sample(missile?: FireControl["missile"], frame = overlay) {
   const ctx = new Proxy(
-    { save: vi.fn(), restore: vi.fn(), arc: vi.fn(), stroke: vi.fn() },
+    {
+      save: vi.fn(),
+      restore: vi.fn(),
+      arc: vi.fn(),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+    },
     { get: (obj, key) => Reflect.get(obj, key) ?? vi.fn() },
   );
   const text = vi.fn();
@@ -39,7 +46,7 @@ function sample(missile?: FireControl["missile"]) {
     hits: [],
     panels: [],
   } as unknown as CanvasUI;
-  drawEnvelope(ui, overlay, missile);
+  drawEnvelope(ui, frame, missile);
   expect(ui.hits).toHaveLength(0);
   expect(ui.panels).toHaveLength(0);
   expect(ctx.restore.mock.calls.length).toBe(ctx.save.mock.calls.length);
@@ -98,4 +105,34 @@ it("short missile captions retain their accessible names and actions", () => {
   ]);
   missiles[2][3]();
   expect(payload).toHaveBeenCalledWith("breaker");
+});
+
+it("draws one cone per selected mount with a single cursor readout", () => {
+  const cone = {
+    origin: { x: 0.4, y: 0.5 },
+    range: 180,
+    effective: 120,
+    distance: 90,
+    inside: true,
+    edges: [
+      { x: 0.3, y: 0.2 },
+      { x: 0.5, y: 0.2 },
+    ],
+    outer: [{ x: 0.4, y: 0.1 }],
+    inner: [{ x: 0.4, y: 0.2 }],
+  };
+  const one = { ...overlay, ...cone, distance: 100 };
+  const three = { ...one, others: [cone, { ...cone, inside: false }] };
+  const single = sample(undefined, one),
+    many = sample(undefined, three);
+  const cones = (s: typeof single) => s.ctx.fill.mock.calls.length;
+  expect(cones(many) - cones(single)).toBe(2);
+  expect(many.labels).toEqual(single.labels);
+  const turned = {
+    ...three,
+    others: [cone, { ...cone, inside: true }],
+  };
+  expect(overlayRevision(turned, 640, 480)).not.toBe(
+    overlayRevision(three, 640, 480),
+  );
 });

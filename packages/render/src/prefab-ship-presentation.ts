@@ -39,6 +39,8 @@ export interface PrefabShipViewHandle {
   setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
   setDormant(dormant: boolean): void;
+  /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
+  warmInactiveBank?(budget?: number): boolean;
   updateSystems: ReturnType<typeof shipSystems>;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
@@ -54,6 +56,7 @@ export interface PrefabShipViewHandle {
   activeMounts?(
     ids: ReadonlySet<string>,
     headings?: ReadonlyMap<string, number>,
+    kicks?: ReadonlyMap<string, number>,
   ): void;
   /** Per-actuator exhaust from `own_authored_flight_actuators` rows (achieved throttles). */
   updateExhaust(
@@ -276,14 +279,47 @@ export async function loadPrefabShipPresentation(
       });
     };
     for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
+    let adaptedMeshes: AbstractMesh[] = [];
+    const warmedMeshes = new WeakSet<AbstractMesh>();
+    let warmQueue: AbstractMesh[] | undefined;
+    let warmCursor = 0;
+    const isAuthoredEmissive = (mesh: AbstractMesh) => {
+      const m = mesh.material;
+      return (
+        m instanceof PBRMaterial &&
+        (m.emissiveColor.r + m.emissiveColor.g + m.emissiveColor.b > 0 ||
+          !!m.emissiveTexture)
+      );
+    };
     const adapt = () => {
-      const meshes = view.root
-        .getChildMeshes()
-        .filter(
-          (mesh) =>
-            !mesh.metadata?.drivePalette &&
-            !glowBatches.proxies.includes(mesh as Mesh),
-        );
+      const proxies = glowBatches.proxies;
+      const children = view.root.getChildMeshes();
+      const meshes: AbstractMesh[] = [];
+      for (let i = 0; i < children.length; i++) {
+        const mesh = children[i];
+        if (!mesh.metadata?.drivePalette && !proxies.includes(mesh as Mesh))
+          meshes.push(mesh);
+      }
+      const viewEmissive = view.emissiveMeshes();
+      let sameMeshes = meshes.length === adaptedMeshes.length;
+      for (let i = 0; sameMeshes && i < meshes.length; i++)
+        if (meshes[i] !== adaptedMeshes[i]) sameMeshes = false;
+      if (sameMeshes) {
+        let allKnownEmitters = true;
+        for (let i = 0; i < viewEmissive.length; i++) {
+          if (!glowing.has(viewEmissive[i])) {
+            allKnownEmitters = false;
+            break;
+          }
+        }
+        if (allKnownEmitters) {
+          glowBatches.update();
+          return;
+        }
+      }
+      adaptedMeshes = meshes;
+      warmQueue = undefined;
+      warmCursor = 0;
       rig.include(meshes);
       for (const mesh of meshes) {
         const m = mesh.material;
@@ -295,7 +331,21 @@ export async function loadPrefabShipPresentation(
             : GAME_SHIP_DIRECT;
         }
       }
-      const emissive = new Set<AbstractMesh>(view.emissiveMeshes());
+      const emissive = new Set<AbstractMesh>(viewEmissive);
+      // Admit emissive meshes from inactive authored banks up front so switching
+      // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = meshes[i];
+        const parent = mesh.parent;
+        if (
+          parent &&
+          parent.parent === view.root &&
+          parent.name.startsWith("authored-template:") &&
+          !parent.isEnabled(false) &&
+          isAuthoredEmissive(mesh)
+        )
+          emissive.add(mesh);
+      }
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
       occluders.set(opaque);
@@ -351,6 +401,48 @@ export async function loadPrefabShipPresentation(
         // The render target belongs to the scene, outside the disabled ship tree.
         glow.isEnabled = !dormant;
       },
+      warmInactiveBank(budget = 2) {
+        if (disposed || scene.isDisposed || !shipRoot.isEnabled()) return false;
+        if (!warmQueue) {
+          warmQueue = [];
+          const children = view.root.getChildMeshes();
+          for (let i = 0; i < children.length; i++) {
+            const mesh = children[i];
+            const parent = mesh.parent;
+            if (
+              parent &&
+              parent.parent === view.root &&
+              parent.name.startsWith("authored-template:") &&
+              !parent.isEnabled(false) &&
+              mesh.isVisible &&
+              mesh.visibility > 0 &&
+              mesh.getTotalVertices() > 0 &&
+              !warmedMeshes.has(mesh)
+            )
+              warmQueue.push(mesh);
+          }
+          warmCursor = 0;
+        }
+        let checked = 0;
+        let pending = false;
+        while (warmCursor < warmQueue.length && checked < budget) {
+          const mesh = warmQueue[warmCursor];
+          if (mesh.isDisposed() || warmedMeshes.has(mesh)) {
+            warmCursor++;
+            continue;
+          }
+          checked++;
+          if (mesh.isReady(true)) {
+            warmedMeshes.add(mesh);
+            warmCursor++;
+          } else {
+            // Re-check on a later frame once async shader compilation advances.
+            pending = true;
+            break;
+          }
+        }
+        return pending || warmCursor < warmQueue.length;
+      },
       setInterior(next) {
         const enabled = shipRoot.isEnabled();
         if (next === interior && enabled === hierarchyEnabled) return;
@@ -365,8 +457,9 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
-      activeMounts(ids, headings) {
+      activeMounts(ids, headings, kicks) {
         controls.activeMounts = ids;
+        controls.mountKicks = kicks;
         controls.mountHeadings = headings;
       },
       updateExhaust(actuators, nowMs, redline = false) {

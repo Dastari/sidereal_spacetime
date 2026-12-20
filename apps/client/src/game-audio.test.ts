@@ -336,3 +336,42 @@ it("positions medium and large main engines using achieved thrust and the curren
   tick({ ...state, flightActuators: [] }, feedback);
   expect(update.mock.lastCall![0].drives).toBeUndefined();
 });
+
+it("sounds one rail charge per server start and never a beginning it missed", () => {
+  const play = vi.fn();
+  const tick = createWorldSound({
+    ...createGameAudio(),
+    play,
+    update: vi.fn(),
+  });
+  const started = BigInt(Date.now()) * 1000n;
+  const charge = {
+    key: "s/rail",
+    shipId: "s",
+    mountId: "rail",
+    component: "railgun.lg",
+    sequence: 1n,
+    localHeading: 0,
+    startedMicros: started,
+    readyMicros: started + 2_400_000n,
+  };
+  const state = {
+    ...deck,
+    selfCharacterId: "c",
+    mountShipId: "s",
+    interior: false,
+  };
+  const frame = (mountCharges: (typeof charge)[]) =>
+    tick({ ...state, mountCharges }, { cruise: false });
+  frame([charge]);
+  frame([charge]);
+  expect(play).not.toHaveBeenCalled();
+  const next = { ...charge, startedMicros: started + 1n };
+  frame([next]);
+  frame([next]);
+  frame([{ ...next, shipId: "other", key: "o/rail", component: "railgun.md" }]);
+  expect(play.mock.calls).toEqual([
+    ["rail-charge-heavy", 1],
+    ["rail-charge", 0.3],
+  ]);
+});

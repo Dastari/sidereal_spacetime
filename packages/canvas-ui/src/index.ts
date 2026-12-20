@@ -1,4 +1,12 @@
 import { drawMarker, edgeLayout, type BearingMarker } from "./edge-markers";
+import {
+  drawTargetReticle,
+  resolveMarkers,
+  reticleRevision,
+  type ReadTargetFrames,
+  type TargetVitals,
+  type TrackedMarker,
+} from "./target-reticle";
 import { flightHudPixels } from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
 import {
@@ -215,7 +223,7 @@ export const MENU_TABS = [
 export type MenuTab = (typeof MENU_TABS)[number];
 export type GameUIState = {
   tactical?: Navigation;
-  markerTarget?: { x: number; y: number };
+  markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
   objective?: { x: number; y: number };
   factions?: Factions;
   zones?: readonly string[];
@@ -314,6 +322,8 @@ export type GameUIActions = FireActions &
     groundItems?: () => readonly GroundItemLabel[];
     markerBasis?: () =>
       { alpha: number; scale: number; heading: number } | undefined;
+    /** Project tracked contacts and points with the displayed camera. */
+    targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
@@ -821,7 +831,7 @@ export function createGameUI(
           maximumFractionDigits: precision,
         });
   const bearings = () => {
-    const markers: BearingMarker[] = [];
+    const markers: TrackedMarker[] = [];
     const basis = actions.markerBasis?.();
     if (
       !basis ||
@@ -831,11 +841,12 @@ export function createGameUI(
       inspectingDestination ||
       inventory?.isOpen()
     )
-      return [];
+      return { framed: [], edge: [] };
     const add = (
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
       local = false,
+      track?: Pick<TrackedMarker, "key" | "position" | "vitals">,
     ) => {
       if (
         !point ||
@@ -850,18 +861,34 @@ export function createGameUI(
         dx: Math.sin(a) * x + Math.cos(a) * y,
         dy: (Math.cos(a) * x - Math.sin(a) * y) * basis.scale,
         distance: Math.hypot(x, y),
+        ...(local ? undefined : { position: { x: point.x, y: point.y } }),
+        ...track,
       });
     };
     add("waypoint", state.tactical?.waypoint);
-    add("target", state.markerTarget);
-    add("selection", state.objectDetails?.relativePosition, true);
+    const locked = state.markerTarget;
+    add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
+    const details = state.objectDetails;
+    add("selection", details?.relativePosition, true, {
+      key: details?.placementId,
+      position: details?.position,
+      vitals: details?.vitals,
+    });
     if (chosenDestination)
       add(
         "selection",
         state.destinations.find((d) => d.id === chosenDestination),
+        false,
+        { key: "space:body:" + chosenDestination },
       );
     add("objective", state.objective);
-    return edgeLayout(ui.width, ui.height, markers);
+    const { framed, edge } = resolveMarkers(
+      markers,
+      currentActions.targetFrames,
+      ui.width,
+      ui.height,
+    );
+    return { framed, edge: edgeLayout(ui.width, ui.height, edge) };
   };
   const showHatches = () =>
     !!state.eva &&
@@ -885,9 +912,11 @@ export function createGameUI(
     if (revision) return revision;
     if (factions.open) return "";
     if (tactical.open) return tactical.revision();
-    const cue = bearings()
-      .map((p) => Math.round(p.x) + "," + Math.round(p.y))
-      .join("|");
+    const { framed, edge } = bearings();
+    const cue =
+      reticleRevision(framed, ui.width, ui.height) +
+      ";" +
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
     if (showHatches())
       return cue + hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || componentGallery.isOpen() || actions.readService?.()) return "";
@@ -962,7 +991,9 @@ export function createGameUI(
     if (tactical.draw(state)) return;
     if (overlay && !menu && !inventory?.isOpen())
       drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
-    for (const marker of bearings()) drawMarker(ui, marker, marker.x, marker.y);
+    const { framed, edge } = bearings();
+    for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
+    for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;

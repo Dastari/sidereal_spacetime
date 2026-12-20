@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { fireEnvelope, projectContacts } from "./fire-envelope";
+import { fireEnvelope, fireEnvelopes, projectContacts } from "./fire-envelope";
 import type { PilotMount } from "./helm-aim";
 const pod: PilotMount = {
   mount: "pod",
@@ -54,4 +54,17 @@ it("anchors locks to the visible ship, filtering offscreen contacts", () => {
   expect(result).toHaveLength(1);
   expect(result[0].x).toBeCloseTo(0.6);
   expect(result[0].distance).toBe(100);
+});
+it("projects every selected mount from its own pivot and lets the one in arc own the readout", () => {
+  const port = { ...pod, mount: "port", x: -8, boresightRad: Math.PI / 2 };
+  const star = { ...pod, mount: "star", x: 8 };
+  const cursor = () => ({ x: 8, y: 200 });
+  const f = fireEnvelopes([port, star], false, camera, cursor)!;
+  expect(f.inside).toBe(true);
+  expect(f.others).toHaveLength(1);
+  expect(f.others[0]).toMatchObject({ inside: false });
+  expect(f.origin.x).toBeGreaterThan(f.others[0].origin.x);
+  const pinned = fireEnvelopes([port, star], true, camera, cursor)!;
+  expect(pinned.inside).toBe(false);
+  expect(fireEnvelopes([], false, camera, cursor)).toBeUndefined();
 });

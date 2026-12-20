@@ -263,3 +263,35 @@ it("requests transit once after aligning, and keeps short routes local", () => {
     expect(a.takeTransit(ship)).toBeUndefined();
   }
 });
+
+it("keeps the route through a brief reading gap and a refused transit", () => {
+  let now = 0;
+  const a = createAutopilot(() => now);
+  a.set("s", { x: 0, y: 1e6 });
+  a.toggle("s", "seat");
+  const before = a.step("s", "seat", ship, envelope, false)!;
+  for (let i = 0; i < 15; i++)
+    expect(
+      a.step(
+        i % 2 ? "s" : "",
+        "seat",
+        i % 3 ? ship : undefined,
+        undefined,
+        false,
+      ),
+    ).toEqual({ ...before, turn: 0 });
+  expect(a.step("s", "seat", ship, undefined, false)).toBeUndefined();
+  expect(a.active).toBe(false);
+
+  a.toggle("s", "seat");
+  for (let i = 0; i < 2; i++) {
+    a.step("s", "seat", ship, envelope, false);
+    expect(a.takeTransit(ship)).toBeTruthy();
+    expect(a.transitRefused()).toBe(true);
+    expect(a.takeTransit(ship)).toBeUndefined();
+    now += 1000;
+  }
+  expect(a.takeTransit(ship)).toBeTruthy();
+  expect(a.transitRefused()).toBe(false);
+  expect(a.active).toBe(false);
+});

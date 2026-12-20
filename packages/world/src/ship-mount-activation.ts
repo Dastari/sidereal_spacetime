@@ -50,6 +50,7 @@ import {
   interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
+  RAIL_HOLD_MS,
   fireControlArc,
   MISSILE_VARIANTS,
   mountDamageFactor,
@@ -62,7 +63,7 @@ import {
   type Contact,
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
-import { isDead, isShipDestroyed } from "./combat-damage";
+import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
 import {
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
@@ -86,6 +87,8 @@ const NEVER = 0xffffffffffffffffn;
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
 const PLATFORM_PREFAB = "fed.s.sentinel";
+/** Accepted without a discharge. The shot still needs its own command. */
+const RAIL_STARTED = "Charging";
 export function pilot(ctx: Context, shipId: string) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     seat = ctx.db.station.shipId.find(shipId);
@@ -288,6 +291,72 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
 }
 type Field = ReturnType<typeof contactsFor>;
 
+type RailCharge = NonNullable<
+  ReturnType<Context["db"]["shipRailCharge"]["key"]["find"]>
+>;
+const occupantOf = (ctx: Context, shipId: string) =>
+  ctx.db.station.shipId.find(shipId)?.occupantId ?? "";
+function dissipated(row: RailCharge): RailCharge {
+  return { ...row, active: false, pilotId: "", dueMicros: NEVER };
+}
+
+// Charge belongs to the helm occupant and installed weapon that began it.
+// A power, control or cruise interruption loses it. Nothing is debited.
+export function stepRailCharges(ctx: Context) {
+  const { db } = ctx;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const due: RailCharge[] = [];
+  for (const row of db.shipRailCharge.by_due.filter(
+    new Range(null, { tag: "included", value: now }),
+  )) {
+    due.push(row);
+    if (due.length >= MAX_DUE) break;
+  }
+  for (const row of due) {
+    const { shipId, mountId, pilotId } = row;
+    const rig = loadRig(ctx, shipId);
+    const held =
+      now < row.expiresMicros &&
+      occupantOf(ctx, shipId) === pilotId &&
+      (!pilotId ||
+        (!!db.character.id.find(pilotId)?.connected &&
+          !isDead(ctx, pilotId) &&
+          !db.input.characterId.find(pilotId)?.sprint &&
+          canConsumeConstructionPilot(ctx, pilotId))) &&
+      db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
+      !isShipLockedInTransit(db, shipId) &&
+      !isShipDestroyed(ctx, shipId) &&
+      rig?.installed(mountId)?.id === row.component &&
+      rig.ready(mountId) &&
+      !mountDisabled(ctx, shipId, mountId);
+    db.shipRailCharge.key.update(
+      held ? { ...row, dueMicros: now + PERIOD } : dissipated(row),
+    );
+  }
+}
+
+export function visibleShipRailCharges(ctx: ReadContext) {
+  return visibleIds(ctx).flatMap((id) =>
+    [...ctx.db.shipRailCharge.by_ship.filter(id)].flatMap((row) => {
+      if (!row.active) return [];
+      const { key, shipId, mountId, component, sequence } = row;
+      const { localHeading, startedMicros, readyMicros } = row;
+      return [
+        {
+          key,
+          shipId,
+          mountId,
+          component,
+          sequence,
+          localHeading,
+          startedMicros,
+          readyMicros,
+        },
+      ];
+    }),
+  );
+}
+
 function resolve(
   ctx: Context,
   rig: Rig,
@@ -327,7 +396,18 @@ function resolve(
   // The previous shot owns its cooldown even across a mode switch.
   const deadline =
     cycle?.nextFireMicros || (prior ? prior.activatedMicros + interval : 0n);
-  if (now < deadline) return "Mount cooling down";
+  const chargeMicros = BigInt(shot.chargeMs) * 1000n;
+  const bank = chargeMicros ? ctx.db.shipRailCharge.key.find(key) : undefined;
+  const charged =
+    !!bank?.active &&
+    bank.component === component.id &&
+    bank.pilotId === occupantOf(ctx, shipId) &&
+    now < bank.expiresMicros;
+  if (charged && now < bank.readyMicros) return "Rail charging";
+  // A new charge may overlap the end of the cooldown, never shorten it.
+  const lead = charged ? 0n : chargeMicros;
+  if (now + lead + BigInt(shot.graceMs) * 1000n < deadline)
+    return "Mount cooling down";
   const heatJ =
     remainingWeaponHeat(cycle, now, shot.coolingW) + shot.heatPerShotJ;
   if (heatJ > shot.heatCapacityJ) return "Weapon overheated";
@@ -395,6 +475,29 @@ function resolve(
   const hit = intercept ? undefined : trace?.hit;
   if (target && !intercept && hit?.shipId !== target) return "Blocked";
   const sequence = (prior?.sequence ?? 0n) + 1n;
+  if (chargeMicros && !charged) {
+    const readyMicros = now + chargeMicros;
+    const next = {
+      key,
+      shipId,
+      mountId,
+      component: component.id,
+      sequence,
+      localHeading: heading,
+      startedMicros: now,
+      readyMicros,
+      active: true,
+      pilotId: occupantOf(ctx, shipId),
+      expiresMicros: readyMicros + BigInt(RAIL_HOLD_MS) * 1000n,
+      dueMicros: now + PERIOD,
+      recentRequests: request
+        ? [...(bank?.recentRequests ?? []).slice(-15), request]
+        : (bank?.recentRequests ?? []),
+    };
+    if (bank) ctx.db.shipRailCharge.key.update(next);
+    else ctx.db.shipRailCharge.insert(next);
+    return RAIL_STARTED;
+  }
   let damage = 0,
     offsetM = 0;
   if (launched) {
@@ -449,6 +552,7 @@ function resolve(
     offsetM = result.offsetM;
   }
   ammo.commit();
+  if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge)
     ctx.db.shipWeaponCharge.key.update({
       ...charge,
@@ -463,7 +567,7 @@ function resolve(
     barrelMask: shot.barrelMask,
     mode: shot.mode,
     nextBarrel: shot.nextBarrel,
-    nextFireMicros: now + interval,
+    nextFireMicros: (now < deadline ? deadline : now) + interval,
     heatJ,
     updatedMicros: now,
     recentRequests: cycle?.recentRequests ?? [],
@@ -560,7 +664,10 @@ function manualFire(
     throw new SenderError("Invalid mount or operation ID");
   }
   if (
-    ctx.db.shipMountActivation.key.find(key)?.recentRequests.includes(request)
+    ctx.db.shipMountActivation.key
+      .find(key)
+      ?.recentRequests.includes(request) ||
+    ctx.db.shipRailCharge.key.find(key)?.recentRequests.includes(request)
   )
     return;
   if (
@@ -612,7 +719,7 @@ function manualFire(
     solution?.variant,
     payload,
   );
-  if (error) throw new SenderError(error);
+  if (error && error !== RAIL_STARTED) throw new SenderError(error);
   if (localHeading !== undefined || solution) disarm(state);
   save(ctx, state);
 }
@@ -1624,6 +1731,7 @@ export function ownTargetIntel(ctx: ReadContext) {
     tier: number;
     condition: string;
     shieldPercent: number;
+    hullPercent: number;
   }[] = [];
   function identify(
     kind: string,
@@ -1640,7 +1748,8 @@ export function ownTargetIntel(ctx: ReadContext) {
     }
     if (!tier) return;
     let condition = "",
-      shieldPercent = -1;
+      shieldPercent = -1,
+      hullPercent = -1;
     if (kind === "ship" && tier >= 2) {
       const damaged = [...ctx.db.shipComponentDamage.by_ship.filter(id)].some(
         (d) => d.hp < d.maxHp,
@@ -1657,6 +1766,7 @@ export function ownTargetIntel(ctx: ReadContext) {
         capacity += s.capacityHp;
       }
       shieldPercent = capacity ? Math.round((100 * charge) / capacity) : 0;
+      hullPercent = shipHullPercent(ctx, id);
     }
     result.push({
       key: "space:" + kind + ":" + id,
@@ -1665,6 +1775,7 @@ export function ownTargetIntel(ctx: ReadContext) {
       tier,
       condition,
       shieldPercent,
+      hullPercent,
     });
   }
   for (const row of rig.rows) {

@@ -1001,3 +1001,43 @@ test("equipment service windows keep walking separate from action capture and ex
     f.dispose();
   }
 });
+
+test("a selected contact is framed where the camera draws it and repaints as it moves", () => {
+  let frame = { x: 0.5, y: 0.5, size: 0.1 };
+  const targetFrames = vi.fn(() => [frame]);
+  const f = createGameUIFixture(
+    makeState({
+      interior: false,
+      objectDetails: {
+        placementId: "space:ship:sentinel",
+        name: "Sentinel",
+        category: "Defense station",
+        stats: [],
+        actions: [],
+        relativePosition: { x: 0, y: 97 },
+        position: { x: 100, y: 57 },
+        vitals: { shield: 40, hull: 80 },
+      },
+    }),
+    makeActions({
+      markerBasis: () => ({ alpha: 0, scale: 1, heading: 0 }),
+      targetFrames,
+    }),
+  );
+  try {
+    f.renderFrame();
+    expect(targetFrames).toHaveBeenCalledWith([
+      { key: "space:ship:sentinel", x: 100, y: 57 },
+    ]);
+    // Opening the details window repaints once more.
+    f.renderFrame(40);
+    const painted = f.textureUpdateSpy.mock.calls.length;
+    f.renderFrame(40);
+    expect(f.textureUpdateSpy.mock.calls.length).toBe(painted);
+    frame = { ...frame, x: 0.6 };
+    f.renderFrame(40);
+    expect(f.textureUpdateSpy.mock.calls.length).toBe(painted + 1);
+  } finally {
+    f.dispose();
+  }
+});

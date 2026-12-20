@@ -292,6 +292,36 @@ export function isShipDestroyed(
   });
 }
 
+/** Remaining component integrity as a whole percentage: 0 once the ship is
+ * disabled, never 100 with damage, -1 when nothing aboard can be damaged.
+ * Structure voxels have no ship total, so they are not part of it. */
+export function shipHullPercent(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+): number {
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  if (!binding) return -1;
+  let hp = 0,
+    total = 0;
+  for (const mount of binding.doc.mounts) {
+    const pristine =
+      prefabComponentDefinition(mount.component, binding.catalog)?.integrity
+        .hp ?? 0;
+    if (pristine <= 0) continue;
+    const row = ctx.db.shipComponentDamage.id.find(
+      `${shipId}|mount:${mount.id}`,
+    );
+    const max = row?.maxHp ?? pristine;
+    total += max;
+    hp += Math.max(0, Math.min(max, row?.hp ?? max));
+  }
+  if (!total) return -1;
+  if (hp >= total) return 100;
+  if (hp <= 0 || isShipDestroyed(ctx, shipId, binding)) return 0;
+  return Math.max(1, Math.min(99, Math.round((100 * hp) / total)));
+}
+
 /**
  * Authoritative ship-destruction hook (matching `releaseForDeath` -> `spawnCorpseSalvage`):
  * idempotently spawns a space salvage wreck at the ship's current motion coordinates,

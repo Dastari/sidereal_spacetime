@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { contactPanel } from "./space-selection";
+import { contactPanel, contactVitals } from "./space-selection";
 const ship = { x: 1, y: 2, heading: Math.PI / 2, vx: 4, vy: 3 };
 it("shows only granted rows and removes old intel on downgrade", () => {
   const panel = (tier: number) =>
@@ -21,4 +21,13 @@ it("shows only granted rows and removes old intel on downgrade", () => {
   expect(read(1, "Disposition")).toBe("Hostile");
   expect(read(0, "Faction")).toContain("Scan required");
   expect(panel(0).relativePosition?.y).toBeCloseTo(-10);
+});
+it("discloses reticle bars from tier 2 and only for ships", () => {
+  const intel = { condition: "Damaged", shieldPercent: 23, hullPercent: 71 };
+  const at = (tier: number, key = "space:ship:other") =>
+    contactVitals(key, { tier, ...intel });
+  expect(at(1)).toBeUndefined();
+  expect(at(2)).toEqual({ shield: 23, hull: 71 });
+  expect(at(3, "space:missile:m")).toBeUndefined();
+  expect(contactVitals("space:ship:other")).toBeUndefined();
 });

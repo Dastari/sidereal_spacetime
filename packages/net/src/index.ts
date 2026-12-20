@@ -137,6 +137,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     // Ship logic, power, atmosphere, damage, cargo containers & zones
     visibleShipLogic: "shipLogic",
     ownSupercruise: "shipLogic",
+    ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
     ownShipAtmosphere: "shipLogic",
     ownShipComponentDamage: "shipLogic",
@@ -164,6 +165,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleCombatActions: "combat",
     visibleShipMountTraces: "combat",
     visibleShipBarrels: "combat",
+    visibleShipRailCharges: "combat",
     ownShipDefense: "combat",
     ownShipRearm: "combat",
     ownShipWeapons: "combat",

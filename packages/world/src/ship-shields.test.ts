@@ -54,16 +54,25 @@ function rig() {
     tickShipShields(ctx, "home", capacity, 40, 2, powered);
   };
   const front = () => db.shieldSector.key.find("home|0");
-  return { ctx, db, step, front };
+  /** Cold start: 800 HP at 40 HP/s. */
+  const charge = (shipId = "home") => {
+    for (let i = 0; i < 420; i++) {
+      ctx.timestamp.microsSinceUnixEpoch += 50_000n;
+      tickShipShields(ctx, shipId, 800, 40, 2, true);
+    }
+    expect(db.shieldSector.key.find(shipId + "|0").chargeHp).toBe(100);
+    db.shieldSector.key.update.mockClear();
+  };
+  return { ctx, db, step, front, charge };
 }
 
 describe("server shield banks", () => {
-  it("stores only fitted banks, stays write-free at steady state, and never refills on power toggle", () => {
-    const { ctx, db, step, front } = rig();
+  it("stores only fitted banks, stays write-free at steady state, and survives an unsolved interval", () => {
+    const { ctx, db, step, front, charge } = rig();
     step(0, false, 0);
     expect(db.shieldSector.rows.size).toBe(0);
     expect(shieldCharging(ctx, "home")).toBe(true);
-    step(0);
+    charge();
     expect(db.shieldSector.rows.size).toBe(8);
     expect(shieldCharging(ctx, "home")).toBe(false);
     step(0.05);
@@ -98,9 +107,28 @@ describe("server shield banks", () => {
     step(0.05);
     expect(front().chargeHp).toBe(0);
   });
-  it("shares the grid budget across charging sectors, never uses the reserve on the opposite side", () => {
-    const { ctx, db, step, front } = rig();
+  it("charges from empty at the generator rate on activation and after a switch-off", () => {
+    const { ctx, step, front } = rig();
     step(0);
+    expect(front()).toMatchObject({ powered: true, chargeHp: 0 });
+    expect(shieldCharging(ctx, "home")).toBe(true);
+    const hit = () =>
+      resolveShipStrike(ctx, "home", [0, 7], 10, "energy", "gun");
+    for (let i = 0; i < 20; i++) step(0.05);
+    // One second of 40 HP/s shared by eight sectors.
+    expect(front().chargeHp).toBeCloseTo(5);
+    step(0.05, false);
+    expect(front()).toMatchObject({ powered: false, chargeHp: 0 });
+    expect(hit()).toMatchObject({ physical: 10, absorbed: 0 });
+    step(60, false);
+    step(0.05);
+    expect(front()).toMatchObject({ powered: true, chargeHp: 0 });
+    step(0.05);
+    expect(front().chargeHp).toBeCloseTo(0.25);
+  });
+  it("shares the grid budget across charging sectors, never uses the reserve on the opposite side", () => {
+    const { ctx, db, step, front, charge } = rig();
+    charge();
     expect(
       resolveShipStrike(ctx, "home", [0, 3], 100, "plasma", "a").physical,
     ).toBe(20);
@@ -111,8 +139,8 @@ describe("server shield banks", () => {
     expect(db.shieldSector.key.find("home|4").chargeHp).toBe(63.5);
   });
   it("dissipates EMP on charge first and expires interference without touching component health", () => {
-    const { ctx, db, step } = rig();
-    step(0);
+    const { ctx, db, step, charge } = rig();
+    charge();
     const fire = (n: number) =>
       resolveShipStrike(ctx, "home", [0, 6], n, "emp", "mount:weapon");
     expect(fire(50)).toMatchObject({ physical: 0, disabled: false });
@@ -128,8 +156,8 @@ describe("server shield banks", () => {
     expect(db.shipDisruption.rows.size).toBe(0);
   });
   it("cleans up expired feedback and disruption while the grid is invalid", () => {
-    const { ctx, db, step } = rig();
-    step(0);
+    const { ctx, db, step, charge } = rig();
+    charge();
     resolveShipStrike(ctx, "home", [0, 1], 60, "emp", "gun");
     expect(db.shieldImpact.rows.size).toBe(1);
     expect(db.shipDisruption.rows.size).toBe(1);
@@ -140,9 +168,9 @@ describe("server shield banks", () => {
     expect(ownShipShields(ctx).every((r) => !r.powered)).toBe(true);
   });
   it("exposes the arc flash only to observers, with a new sequence per simultaneous shot", () => {
-    const { ctx, db, step } = rig();
-    step(0);
-    tickShipShields(ctx, "other", 800, 40, 2, true);
+    const { ctx, db, step, charge } = rig();
+    charge();
+    charge("other");
     const fire = (id: string) =>
       resolveShipStrike(ctx, id, [0, 5], 10, "thermal", "gun", [3, 4]);
     fire("home");

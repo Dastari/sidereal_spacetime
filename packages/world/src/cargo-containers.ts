@@ -20,6 +20,7 @@ import {
   cargoFootprintForRotation,
   hasClearCargoApproachToFootprint,
   hasClearDeckSightline,
+  isPlayerCargoSizeClass,
   pointToPolygonDistance,
   projectCargoFootprintToShipLocal,
   validateCargoDeckPlacement,
@@ -65,8 +66,8 @@ type ContainerRow = NonNullable<
 >;
 type ItemRow = NonNullable<ReturnType<Db["inventoryItem"]["id"]["find"]>>;
 
-const MAX_CONTAINERS_PER_SHIP = 64;
-const MAX_TOTAL_CONTAINERS = 4096;
+export const MAX_CONTAINERS_PER_SHIP = 64;
+export const MAX_TOTAL_CONTAINERS = 4096;
 const MAX_RECEIPTS_PER_ACTOR = 128;
 const MAX_LABEL_LENGTH = 48;
 const MAX_NESTING_DEPTH = 6;
@@ -81,7 +82,9 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-function connectedActor(ctx: Pick<Context, "db" | "sender">): CharacterRow {
+export function connectedActor(
+  ctx: Pick<Context, "db" | "sender">,
+): CharacterRow {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");
   return actor;
@@ -210,7 +213,7 @@ export function deckCargoGridBounds(
   return { minX, minY, maxX, maxY };
 }
 
-function validateDeckForShip(
+export function validateDeckForShip(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   deckId: string,
@@ -222,7 +225,7 @@ function validateDeckForShip(
     fail("Deck does not belong to target ship");
 }
 
-function deckClearHeightM(
+export function deckClearHeightM(
   ctx: Pick<ReadContext, "db">,
   deckId: string,
 ): number {
@@ -237,7 +240,7 @@ function deckClearHeightM(
   return DEFAULT_DECK_CLEAR_HEIGHT_M;
 }
 
-function resolveShipLocalCargoPlacement(
+export function resolveShipLocalCargoPlacement(
   ctx: Pick<ReadContext, "db">,
   args: {
     containerId?: string;
@@ -327,7 +330,7 @@ function resolveShipLocalCargoPlacement(
   };
 }
 
-function assertPhysicalContainerReachable(
+export function assertPhysicalContainerReachable(
   ctx: Pick<ReadContext, "db">,
   actor: CharacterRow,
   access: ResolvedContainerAccess,
@@ -552,6 +555,8 @@ export function placeCargoContainer(
   if (totalCount >= BigInt(MAX_TOTAL_CONTAINERS))
     fail("Global cargo container capacity reached");
 
+  if (!isPlayerCargoSizeClass(args.sizeClass))
+    fail(`Unknown cargo container size class: ${args.sizeClass}`);
   const bounds = deckCargoGridBounds(ctx, args.shipId, args.deckId);
   const validation = validateCargoGridPlacement({
     deckId: args.deckId,
@@ -797,7 +802,7 @@ function isPersonalContainerCarried(
     : false;
 }
 
-function resolveContainerAccess(
+export function resolveContainerAccess(
   ctx: ReadContext,
   actor: CharacterRow,
   containerId: string,
@@ -988,7 +993,7 @@ function collectNestedSubtree(
   return { itemIds, containerIds };
 }
 
-function bumpContainerRevision(
+export function bumpContainerRevision(
   ctx: Context,
   access: ResolvedContainerAccess,
   nowMicros: bigint,
@@ -1121,6 +1126,14 @@ export function transferBetweenContainers(
 
   assertPhysicalContainerReachable(ctx, actor, sourceAccess);
   assertPhysicalContainerReachable(ctx, actor, destAccess);
+  // This path knows nothing about display slots. `transfer_scoped_cargo_item` and the suit
+  // exchange do, so a slotted container only accepts items through them.
+  if (
+    ctx.db.inventoryContainerSlotPolicy?.containerId.find(
+      destAccess.container.id,
+    )
+  )
+    fail("Place items in this container through its equipment slots");
 
   const sourceItem = ctx.db.inventoryItem.id.find(args.itemId);
   if (

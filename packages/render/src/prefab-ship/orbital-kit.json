@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 12206979,
-  "sha256": "7fdd7488480dfe488b809a07756e04280045d08c1f9654145f30a00a6ec6f5ad",
+  "bytes": 12242153,
+  "sha256": "b682183587a225a2cd2b6b549e3763ee9cb4e8f7ecf95a8d82b07d850a1547ac",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1487,15 +1487,15 @@
     },
     {
       "id": "module.railgun.md",
-      "sha256": "122a1890530d77d8029e564429224c2343d333bccb9b15db9b7b8699be55c5c3",
-      "triangles": 2576,
-      "bytes": 186352
+      "sha256": "bb1f2b971cfe910f15424e5160cd975270b203b9b200b64cb6af7c5122417c48",
+      "triangles": 3656,
+      "bytes": 256112
     },
     {
       "id": "module.railgun.lg",
-      "sha256": "3e3c8ec759d0331930372e58995dd12a35d962e0cdc3d32070840802418f57ef",
-      "triangles": 3496,
-      "bytes": 243656
+      "sha256": "22a0f645ccd157230a779c10e23a1d4acb24f618d24c1456a6b13af6597d5829",
+      "triangles": 4984,
+      "bytes": 342676
     },
     {
       "id": "module.missile-pod.sm",

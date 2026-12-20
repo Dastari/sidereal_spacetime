@@ -12458,6 +12458,25 @@
           "bytes": 172592
         }
       ]
+    },
+    {
+      "path": "assets/ci/bastion-r001-lfs.tar.xz",
+      "bytes": 69292,
+      "sha256": "e0aa44b7cc5fc6833144f345be3f82e6c16923285a95cde46f1c001c3385ecd7",
+      "objects": [
+        {
+          "sha256": "22a0f645ccd157230a779c10e23a1d4acb24f618d24c1456a6b13af6597d5829",
+          "bytes": 342676
+        },
+        {
+          "sha256": "8c0d09aad3d857cf80cc81c901ff8055c9cffce236d166c15efaf4ffc1160b9a",
+          "bytes": 202436
+        },
+        {
+          "sha256": "bb1f2b971cfe910f15424e5160cd975270b203b9b200b64cb6af7c5122417c48",
+          "bytes": 256112
+        }
+      ]
     }
   ]
 }

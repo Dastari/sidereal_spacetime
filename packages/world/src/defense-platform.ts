@@ -16,36 +16,28 @@ import {
   archiveJson,
   priorOperation,
 } from "./ship-operator";
-import { stepPlatformDefense } from "./ship-mount-activation";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { readShipArmament, stepPlatformDefense } from "./ship-mount-activation";
+import { restoreHull } from "./ship-rearm";
 import { enemyShip } from "./faction-relations";
 import type world from "./index";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
-// Explicit operator installation only. The platform starts at rest, subject to
-// ordinary hull contacts. The beacon follows its accepted world motion.
-export function installSentinel(
+/** The common obstruction rules for installing and for returning a platform. */
+function requireClearBerth(
   ctx: Context,
-  args: { operationId: string; x: number; y: number },
+  x: number,
+  y: number,
+  systemId: string,
+  ownId = "",
 ) {
-  requireShipOperator(ctx);
   const { db } = ctx,
-    kind = "install-sentinel",
-    request = archiveJson(args);
-  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  const { x, y } = args,
-    systemId = SHARED_SYSTEM_SEED.systemId;
-  const radius = Math.hypot(x, y);
-  if (
-    !Number.isFinite(radius) ||
-    radius < 700 ||
-    radius > 10000 ||
-    db.defensePlatform.id.find("sentinel")
-  )
-    throw new SenderError(
-      "Sentinel already installed or outside the permitted range",
-    );
+    radius = Math.hypot(x, y);
+  if (!Number.isFinite(radius) || radius < 700 || radius > 10000)
+    throw new SenderError("Sentinel berth outside the permitted range");
   let ships = 0;
   for (const m of db.shipWorldMotion.by_system.filter(systemId)) {
+    if (m.shipId === ownId) continue;
     if (
       ++ships >= SHARED_SYSTEM_MAX_SHIPS ||
       Math.hypot(x - m.x, y - m.y) < 120
@@ -58,6 +50,24 @@ export function installSentinel(
     if (m && Math.hypot(x - m.x, y - m.y) < body.radius + 80)
       throw new SenderError("Platform berth obstructed");
   }
+}
+
+// Explicit operator installation only. The platform starts at rest and holds
+// this berth. The beacon follows its accepted world motion.
+export function installSentinel(
+  ctx: Context,
+  args: { operationId: string; x: number; y: number },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "install-sentinel",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  const { x, y } = args,
+    systemId = SHARED_SYSTEM_SEED.systemId;
+  if (db.defensePlatform.id.find("sentinel"))
+    throw new SenderError("Sentinel already installed");
+  requireClearBerth(ctx, x, y, systemId);
   const pin = FED_SENTINEL_PIN;
   const { shipId } = installPrefabShip(
     ctx,
@@ -82,6 +92,7 @@ export function installSentinel(
     revision: BigInt(prefabById(pin.prefabId)!.revision),
     nextScanMicros: 0n,
   });
+  db.defensePlatformBerth.insert({ shipId, x, y, heading: 0 });
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
@@ -89,6 +100,80 @@ export function installSentinel(
     request,
     summaryJson: archiveJson({ shipId, systemId, x, y }),
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+/** Backfill for a platform installed before station keeping. Its receipt names
+ * the intended berth. Without one, hold the current pose. */
+function ensureBerth(ctx: Context, shipId: string) {
+  const { db } = ctx;
+  if (db.defensePlatformBerth.shipId.find(shipId)) return;
+  const motion = db.shipWorldMotion.shipId.find(shipId);
+  if (!motion) return;
+  let { x, y, heading } = motion;
+  for (const op of db.shipOperatorOperation.iter()) {
+    if (op.kind !== "install-sentinel") continue;
+    const receipt = JSON.parse(op.summaryJson);
+    if (
+      receipt.shipId !== shipId ||
+      receipt.systemId !== motion.systemId ||
+      !Number.isFinite(receipt.x) ||
+      !Number.isFinite(receipt.y)
+    )
+      continue;
+    ({ x, y } = receipt);
+    heading = 0;
+    break;
+  }
+  db.defensePlatformBerth.insert({ shipId, x, y, heading });
+}
+
+/** Explicit maintenance for a wrecked or distant platform: repair, rearm and
+ * return to the recorded berth at rest. Physics never teleports it by itself. */
+export function restoreSentinel(ctx: Context, args: { operationId: string }) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "restore-sentinel",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  const shipId = db.defensePlatform.id.find("sentinel")?.shipId;
+  const rig = shipId && readShipArmament(ctx, shipId);
+  if (!shipId || !rig) throw new SenderError("Sentinel is not installed");
+  ensureBerth(ctx, shipId);
+  const berth = db.defensePlatformBerth.shipId.find(shipId),
+    before = db.shipWorldMotion.shipId.find(shipId);
+  if (!berth || !before) throw new SenderError("Sentinel has no motion");
+  if (
+    [
+      ...db.shipDockingLink.by_ship_a.filter(shipId),
+      ...db.shipDockingLink.by_ship_b.filter(shipId),
+    ].some((link) => link.state === "docked")
+  )
+    throw new SenderError("Undock from Sentinel first");
+  requireClearBerth(ctx, berth.x, berth.y, before.systemId, shipId);
+  const hull = restoreHull(ctx, shipId, rig);
+  const { x, y, heading } = berth,
+    cell = spatialCell(berth),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  db.shipWorldMotion.shipId.update({
+    ...before,
+    x,
+    y,
+    heading,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+    serverTick: now / 50_000n,
+    cellX: BigInt(cell.cellX),
+    cellY: BigInt(cell.cellY),
+  });
+  db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({ shipId, x, y, heading, ...hull, before }),
+    createdMicros: now,
   });
 }
 export function stepDefensePlatforms(ctx: Context) {
@@ -99,6 +184,7 @@ export function stepDefensePlatforms(ctx: Context) {
     ...platform,
     nextScanMicros: now + 200_000n,
   });
+  ensureBerth(ctx, platform.shipId);
   stepPlatformDefense(ctx, platform.shipId, (id) =>
     enemyShip(ctx, platform.factionId, id),
   );

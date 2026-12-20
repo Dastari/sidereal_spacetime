@@ -42,13 +42,19 @@ import {
 import { wipePlayerShips } from "./ship-wipe";
 import {
   defensePlatform,
+  defensePlatformBerth,
   factionStance,
   factionProjection,
   scannerContactProjection,
   targetIntelProjection,
   scannerPlotProjection,
 } from "./faction-relations-tables";
-import { installSentinel, stepDefensePlatforms } from "./defense-platform";
+import {
+  installSentinel,
+  restoreSentinel,
+  stepDefensePlatforms,
+} from "./defense-platform";
+import { shieldRangePulse } from "./shield-range";
 import * as diplomacy from "./faction-relations";
 import { issuePrefabShip } from "./ship-issue";
 import { assignPrefabShip } from "./ship-assign";
@@ -156,6 +162,7 @@ import {
   celestialMigrationReceipt,
   shipWorldMotion,
   shipTransit,
+  shipAfterburner,
   systemBody,
   bodyWorldMotion,
   worldAdmission,
@@ -251,6 +258,8 @@ import {
   shipWeaponCharge,
   shipBarrelProjection,
   missileLockProjection,
+  shipRailCharge,
+  railChargeProjection,
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
 import {
@@ -405,6 +414,8 @@ import {
   shipCargoContainerProjection,
 } from "./cargo-containers-tables";
 import * as cargoContainers from "./cargo-containers";
+import { fitShipStores } from "./ship-stores-fit";
+import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -637,6 +648,7 @@ const db = schema({
   celestialMigrationReceipt,
   shipWorldMotion,
   shipTransit,
+  shipAfterburner,
   systemBody,
   bodyWorldMotion,
   explorationAnchor,
@@ -700,8 +712,10 @@ const db = schema({
   shipMissileLock,
   shipWeaponCycle,
   shipWeaponCharge,
+  shipRailCharge,
   shipReserve,
   defensePlatform,
+  defensePlatformBerth,
   factionStance,
   shipDefense,
   shipServiceRoute,
@@ -1082,6 +1096,7 @@ export const setSupercruise = db.reducer(
           motion.vx * Math.sin(motion.heading),
       ),
       reason: "",
+      holdTicks: 0,
     };
     if (current) ctx.db.shipTransit.shipId.update(row);
     else ctx.db.shipTransit.insert(row);
@@ -1099,6 +1114,68 @@ export const setSupercruise = db.reducer(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
+);
+/** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
+ * power and engine temperature every step; this row grants nothing by itself. */
+export const setAfterburner = db.reducer(
+  { enabled: t.bool(), sequence: t.u64() },
+  (ctx, { enabled, sequence }) => {
+    auth.requireGame(ctx);
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
+      return;
+    const current = ctx.db.shipAfterburner.shipId.find(actor.shipId);
+    if (!enabled) {
+      if (current?.requested && current.characterId === actor.id)
+        ctx.db.shipAfterburner.shipId.update({ ...current, requested: false });
+      return;
+    }
+    if (
+      ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id ||
+      combatDamage.isDead(ctx, actor.id)
+    )
+      throw new SenderError("Occupy the helm first");
+    const row = {
+      mode: "",
+      heat: 0,
+      locked: false,
+      ...current,
+      shipId: actor.shipId,
+      characterId: actor.id,
+      connectionId: ctx.connectionId!.toHexString(),
+      requested: true,
+    };
+    if (current) ctx.db.shipAfterburner.shipId.update(row);
+    else ctx.db.shipAfterburner.insert(row);
+  },
+);
+export const ownAfterburner = db.view(
+  { name: "own_afterburner", public: true },
+  t.array(
+    t.object("AfterburnerReading", {
+      shipId: t.string(),
+      requested: t.bool(),
+      active: t.bool(),
+      locked: t.bool(),
+      /** Engine temperature as a fraction of its limit. */
+      heat: t.f64(),
+    }),
+  ),
+  auth.gameView((ctx) => {
+    const admitted = sharedViews.ownWorldAdmission(ctx)[0];
+    const row = admitted && ctx.db.shipAfterburner.shipId.find(admitted.shipId);
+    return row
+      ? [
+          {
+            shipId: row.shipId,
+            requested: row.requested,
+            active: row.mode === "burn",
+            locked: row.locked,
+            heat: row.heat,
+          },
+        ]
+      : [];
+  }),
 );
 export const ownSupercruise = db.view(
   { name: "own_supercruise", public: true },
@@ -1298,6 +1375,20 @@ export const renameShip = db.reducer(
     });
   },
 );
+type DockLinks = {
+  filter(shipId: string): Iterable<{ state: string }>;
+};
+function shipDocked(
+  ctx: {
+    db: { shipDockingLink: { by_ship_a: DockLinks; by_ship_b: DockLinks } };
+  },
+  shipId: string,
+) {
+  return [
+    ...ctx.db.shipDockingLink.by_ship_a.filter(shipId),
+    ...ctx.db.shipDockingLink.by_ship_b.filter(shipId),
+  ].some((l) => l.state === "docked");
+}
 export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
   { scheduledMessage: movementTimer.rowType },
@@ -1336,7 +1427,10 @@ export const stepWorld = db.reducer(
       transit: {
         read: (id) => ctx.db.shipTransit.shipId.find(id),
         write: (row) => {
-          ctx.db.shipTransit.shipId.update(row);
+          ctx.db.shipTransit.shipId.update({
+            ...row,
+            holdTicks: row.holdTicks ?? 0,
+          });
           if (row.reason) {
             const prior = ctx.db.input.characterId.find(row.characterId);
             if (
@@ -1356,12 +1450,38 @@ export const stepWorld = db.reducer(
         },
         ready: (id) =>
           !!shipPower.currentShipPower(ctx, id)?.corePowered &&
-          ![
-            ...ctx.db.shipDockingLink.by_ship_a.filter(id),
-            ...ctx.db.shipDockingLink.by_ship_b.filter(id),
-          ].some((l) => l.state === "docked"),
+          !shipDocked(ctx, id),
+        // Only a missing solve is transient. A powered-off core, a dock, death
+        // or a vacated seat ends the run on the same tick.
+        holds: (id, characterId) => {
+          const power = shipPower.currentShipPower(ctx, id);
+          const seat =
+            ctx.db.constructionPilotSeat.characterId.find(characterId);
+          return (
+            (!power || power.corePowered) &&
+            !shipDocked(ctx, id) &&
+            !combatDamage.isDead(ctx, characterId) &&
+            !transitGate.isShipLockedInTransit(ctx.db, id) &&
+            (!ctx.db.constructionFlightBinding.shipId.find(id) ||
+              (seat?.shipId === id && !seat.recoveryRequested))
+          );
+        },
+      },
+      afterburner: {
+        read: (id) => ctx.db.shipAfterburner.shipId.find(id),
+        write: (row) => {
+          if (ctx.db.shipAfterburner.shipId.find(row.shipId))
+            ctx.db.shipAfterburner.shipId.update(row);
+          else ctx.db.shipAfterburner.insert(row);
+        },
+        supplied: (id) => {
+          const power = shipPower.currentShipPower(ctx, id);
+          return !!power?.corePowered && !power.brownout;
+        },
       },
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
+      stationKeeping: (shipId) =>
+        ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
       compileDirty: () => {
         let count = 0;
         for (const ship of ctx.db.shipWorldMotion.by_system.filter(
@@ -1436,6 +1556,7 @@ export const stepWorld = db.reducer(
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx);
     shipMountActivations.stepMissileLocks(ctx);
+    shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -1865,6 +1986,16 @@ export const evaServiceSuit = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(eva.evaServiceSuit), true),
 );
+/** Refill suit thruster propellant from a finite tank in reach. See suit-propellant.ts. */
+export const refillSuitPropellant = db.reducer(
+  {
+    containerId: t.string(),
+    expectedContainerRevision: t.u64(),
+    expectedSuitRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(refillSuitPropellantAction), true),
+);
 export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(eva.evaSetHelmetSeal), true),
@@ -2044,6 +2175,11 @@ export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
   t.array(shipBarrelProjection),
   auth.gameView(shipMountActivations.visibleShipBarrels),
+);
+export const visibleShipRailCharges = db.view(
+  { name: "visible_ship_rail_charges", public: true },
+  t.array(railChargeProjection),
+  auth.gameView(shipMountActivations.visibleShipRailCharges),
 );
 export const visibleMissiles = db.view(
   { name: "visible_missiles", public: true },
@@ -2929,6 +3065,21 @@ export const operatorInstallSentinel = db.reducer(
   { operationId: t.string(), x: t.f64(), y: t.f64() },
   withComponentSnapshots(installSentinel),
 );
+export const operatorRestoreSentinel = db.reducer(
+  { operationId: t.string() },
+  restoreSentinel,
+);
+export const operatorShieldRangePulse = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    shipId: t.string(),
+    sector: t.u8(),
+    weapons: t.array(t.string()),
+    compare: t.bool(),
+  },
+  shieldRangePulse,
+);
 export const operatorSetStarterPrefab = db.reducer(
   {
     operationId: t.string(),
@@ -3009,6 +3160,19 @@ export const operatorStockSlottedShipCargo = db.reducer(
     definitionIdsJson: t.string(),
   },
   withComponentSnapshots(stockSlottedShipCargo),
+);
+/** Operator-only, additive crates, suit lockers and propellant tank. See ship-stores-fit.ts. */
+export const operatorFitShipStores = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    characterId: t.string(),
+    shipId: t.string(),
+    fitId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    expectedBlueprintSha256: t.string(),
+  },
+  withComponentSnapshots(fitShipStores),
 );
 /** Operator-only preserving prefab refit: retain ship/deck ids, pose, owner and inventory.
  * Furnishing carry-over binds apply to the exact clean dry-run. See ship-upgrade.ts. */

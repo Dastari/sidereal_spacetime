@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -88,6 +89,84 @@ test("sheltered surfaces use the base finish while the exterior keeps its clear 
   lights.update(false);
   expect(inside.clearCoat.isEnabled).toBe(false);
   expect(inside.environmentIntensity).toBe(0.6);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("disabled deck banks keep their cabin finish across flight/EVA toggles while EVA crew restores exterior lighting", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const deckBank = new TransformNode("authored-template:test:deck", scene);
+  const deckFloor = CreateBox("deck-floor", {}, scene);
+  deckFloor.parent = deckBank;
+  deckFloor.metadata = { sheltered: true, role: "floor" };
+  const deckMat = new PBRMaterial("deck-paint", scene);
+  deckMat.clearCoat.isEnabled = true;
+  deckFloor.material = deckMat;
+
+  const crew = CreateBox("crew", {}, scene);
+  const crewMat = new PBRMaterial("crew-suit", scene);
+  crewMat.clearCoat.isEnabled = true;
+  crewMat.environmentIntensity = 1.4;
+  crew.material = crewMat;
+
+  const scope = cabinLighting(scene, [sun]);
+  scope.structure([deckFloor]);
+  scope.actors([crew]);
+  scope.update(true);
+  expect(deckMat.clearCoat.isEnabled).toBe(false);
+  expect(crewMat.clearCoat.isEnabled).toBe(false);
+  deckMat.freeze();
+
+  // Switching to top-down/EVA disables the deck bank while crew remains enabled outside.
+  deckBank.setEnabled(false);
+  scope.update(false);
+  expect(deckMat.clearCoat.isEnabled).toBe(false);
+  expect(deckMat.isFrozen).toBe(true);
+  expect(crewMat.clearCoat.isEnabled).toBe(true);
+  expect(crewMat.environmentIntensity).toBe(1.4);
+  expect(crew.lightSources).toContain(sun);
+
+  // Returning to interior re-enables deck bank without ever flipping deck clearcoat.
+  deckBank.setEnabled(true);
+  scope.update(true);
+  expect(deckMat.clearCoat.isEnabled).toBe(false);
+  expect(deckMat.isFrozen).toBe(true);
+  expect(crewMat.clearCoat.isEnabled).toBe(false);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("detachStructure and attachStructure preserve cloned cabin materials across EVA return and dispose on discard", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const wall = CreateBox("GEO-partitions", {}, scene),
+    outside = CreateBox("outside", {}, scene);
+  const shared = new PBRMaterial("shared-trim", scene);
+  wall.material = outside.material = shared;
+
+  const scope = cabinLighting(scene, []);
+  scope.structure([wall]);
+  scope.update(true);
+  const cloned = wall.material as PBRMaterial;
+  expect(cloned).not.toBe(shared);
+
+  const parked = scope.detachStructure();
+  scope.update(false);
+  expect(wall.material).toBe(cloned);
+  expect(scene.materials).toContain(cloned);
+
+  // Reattaching on EVA return reuses the exact compiled material clone.
+  scope.attachStructure(parked);
+  scope.update(true);
+  expect(wall.material).toBe(cloned);
+
+  // Detaching and discarding cleans up the clone and restores the source material.
+  const discarded = scope.detachStructure();
+  discarded.dispose();
+  expect(wall.material).toBe(shared);
+  expect(scene.materials).not.toContain(cloned);
   scene.dispose();
   engine.dispose();
 });

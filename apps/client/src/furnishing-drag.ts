@@ -184,19 +184,32 @@ export function crateTurn(code: string) {
   return code === "KeyQ" ? -1 : code === "KeyE" ? 1 : 0;
 }
 
+const approachCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  WeakMap<PrefabComponentCatalog, ReturnType<typeof deckApproachZones>>
+>();
 export function crateApproaches(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ) {
+  let byCatalog = approachCache.get(doc);
+  const cached = byCatalog?.get(catalog);
+  if (cached) return cached;
   const interior = isWayfarerGameplay(doc)
     ? undefined
     : deriveInterior(doc, 0, catalog);
   const cells = new Set(interior?.floors.map((f) => f.cell.join(",")));
-  return interior
+  const result = interior
     ? deckApproachZones(interior.doors, interior.station?.at ?? null, (x, y) =>
         cells.has(Math.floor(x) + "," + Math.floor(y)),
       )
     : [];
+  if (!byCatalog) {
+    byCatalog = new WeakMap();
+    approachCache.set(doc, byCatalog);
+  }
+  byCatalog.set(catalog, result);
+  return result;
 }
 
 /** The preview can check static deck geometry and the local actor. Other

@@ -1,3 +1,4 @@
+import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
 import { drawGroupPicker } from "./fire-control";
 import { CanvasUI, palette } from "./toolkit";
@@ -66,6 +67,9 @@ export interface ObjectDetailsState {
   category: string;
   stats: readonly { label: string; value: string; meter?: number }[];
   relativePosition?: { x: number; y: number };
+  /** World position of a space contact, for its on-screen reticle. */
+  position?: { x: number; y: number };
+  vitals?: TargetVitals;
   distance?: number;
   reachable?: boolean;
   status?: string;

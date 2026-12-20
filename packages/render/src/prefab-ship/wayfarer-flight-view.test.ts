@@ -107,6 +107,20 @@ it("switches whole cohorts, room fixtures and emissive admission together, then 
     flightBank = await flight;
   expect(deckBank.meshes.every((mesh: Mesh) => mesh.isEnabled())).toBe(true);
   expect(flightBank.meshes.every((mesh: Mesh) => !mesh.isEnabled())).toBe(true);
+  expect(
+    deckBank.meshes.every(
+      (mesh: Mesh) =>
+        mesh.parent?.name === `authored-template:${legacyWayfarer.id}:deck` &&
+        mesh.parent.parent === view.root,
+    ),
+  ).toBe(true);
+  expect(
+    flightBank.meshes.every(
+      (mesh: Mesh) =>
+        mesh.parent?.name === `authored-template:${legacyWayfarer.id}:flight` &&
+        mesh.parent.parent === view.root,
+    ),
+  ).toBe(true);
   const fixtures = scene.lights.filter((light) =>
     light.name.startsWith("wayfarer:"),
   );

@@ -441,3 +441,15 @@ test("helm has a separate transit toggle and shows server field velocity", () =>
   hit("supercruise").action?.();
   expect(supercruise).toHaveBeenCalledOnce();
 });
+test("helm reports a lit burner and tripped engines", () => {
+  const burner = { active: true, locked: false, heat: 0.724 };
+  const labels = (state: object) =>
+    paint({ ...ship, ...state }, {}).text.mock.calls.map(([v]) => v);
+  expect(labels({ afterburner: burner })).toContain("Burner · 72%");
+  expect(
+    labels({ afterburner: { active: false, locked: true, heat: 0.9 } }),
+  ).toContain("Engines hot · 90%");
+  expect(
+    labels({ afterburner: { active: false, locked: false, heat: 0.4 } }),
+  ).not.toContain("Burner · 40%");
+});

@@ -77,6 +77,28 @@ export function fireEnvelope(
   };
 }
 
+export type EnvelopeMount = PilotMount & { variant?: MissileVariant };
+/** One cone per selected mount. The first mount in arc owns the cursor
+ * readout unless the caller pins the leading mount. */
+export function fireEnvelopes(
+  mounts: readonly EnvelopeMount[],
+  pinned: boolean,
+  matrix: Matrix,
+  cursor: (mount: string) => Point | undefined,
+) {
+  const all = mounts.flatMap((m) => {
+    const cone = fireEnvelope(
+      m,
+      m.variant ?? "standard",
+      matrix,
+      cursor(m.mount),
+    );
+    return cone ? [cone] : [];
+  });
+  const main = pinned ? all[0] : (all.find((f) => f.inside) ?? all[0]);
+  return main && { ...main, others: all.filter((f) => f !== main) };
+}
+
 export function projectContacts(
   contacts: readonly RadarContact[],
   origin: Point,

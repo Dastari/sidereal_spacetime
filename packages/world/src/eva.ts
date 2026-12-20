@@ -485,7 +485,7 @@ function suitedMassKg(ctx: Pick<ReadContext, "db">, characterId: string) {
   }
 }
 
-function normalizeSuit(row: SuitRow): SuitRow {
+export function normalizeSuit(row: SuitRow): SuitRow {
   return {
     ...row,
     oxygenLitres: row.oxygenLitres ?? EVA_SUIT_RESOURCES.maxOxygenLitres,
@@ -498,7 +498,7 @@ function normalizeSuit(row: SuitRow): SuitRow {
   };
 }
 
-function defaultSuitRow(
+export function defaultSuitRow(
   ctx: Pick<ReadContext, "db">,
   characterId: string,
   owner: CharacterRow["owner"],
@@ -534,7 +534,7 @@ function suitOf(ctx: Context, body: EvaRow): SuitRow {
         inShipFrame(body) ? body.localHeading : body.heading,
       );
 }
-function writeSuit(ctx: Context, row: SuitRow) {
+export function writeSuit(ctx: Context, row: SuitRow) {
   if (ctx.db.evaSuit.characterId.find(row.characterId))
     ctx.db.evaSuit.characterId.update(row);
   else ctx.db.evaSuit.insert(row);
@@ -559,7 +559,7 @@ export function restoreEvaSuitOnRespawn(ctx: Context, characterId: string) {
   });
 }
 
-function checkSuitReceipt(
+export function checkSuitReceipt(
   ctx: Context,
   actor: CharacterRow,
   operationId: string,
@@ -580,7 +580,7 @@ function checkSuitReceipt(
   return { id, request, replay: false as const };
 }
 
-function writeSuitReceipt(
+export function writeSuitReceipt(
   ctx: Context,
   actor: CharacterRow,
   id: string,

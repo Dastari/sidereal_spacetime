@@ -27,6 +27,7 @@ import {
   componentDamageView,
   damageCharacter,
   damageComponent,
+  shipHullPercent,
   isDead,
   requireAlive,
   stepDamage,
@@ -566,7 +567,13 @@ test("incoming physical EVA hits respect ship rotation, system and privacy, deck
     vy: 0,
     omega: 0,
   });
+  // Cold bank, then 20 seconds of 40 HP/s before the EVA shot.
   tickShipShields(ctx, "wren", 800, 40, 5, true);
+  for (let i = 0; i < 400; i++) {
+    ctx.timestamp.microsSinceUnixEpoch += 50_000n;
+    tickShipShields(ctx, "wren", 800, 40, 5, true);
+  }
+  expect(db.shieldSector.key.find("wren|0").chargeHp).toBe(100);
   const surface = {
     kind: "ship" as const,
     targetId: "wren",
@@ -706,6 +713,21 @@ test("component damage reaches flight fittings through the server damage produce
   expect(db.constructionFlightFitting.id.find("rcs-fore").availability).toBe(0);
   expect(db.constructionFlightFitting.id.find("rcs-aft").availability).toBe(0);
   expect(db.constructionFlightFitting.id.find("drive").availability).toBe(1);
+});
+
+test("hull percent follows component integrity and reads zero once disabled", () => {
+  const { ctx } = fixture();
+  expect(shipHullPercent(ctx, "wren")).toBe(100);
+  expect(shipHullPercent(ctx, "unknown")).toBe(-1);
+  damageComponent(ctx, "wren", "mount:core", 10, true);
+  const scratched = shipHullPercent(ctx, "wren");
+  expect(scratched).toBeLessThan(100);
+  damageComponent(ctx, "wren", "mount:core", 1000, true);
+  const damaged = shipHullPercent(ctx, "wren");
+  expect(damaged).toBeLessThan(scratched);
+  expect(damaged).toBeGreaterThan(0);
+  damageComponent(ctx, "wren", "mount:reactor", 5000, true);
+  expect(shipHullPercent(ctx, "wren")).toBe(0);
 });
 
 test("reactor damage never permanently lowers unrelated physical fitting availability", () => {
