@@ -79,6 +79,7 @@ class PrepareAppTests(unittest.TestCase):
             root = Path(folder)
             seed_runtime(root)
             for name in ("assets/runtime/wayfarer.glb",
+                         "assets/runtime/ship-objects/airlock-r001/unreleased.glb",
                          "assets/runtime/construction/boundary-r004/kit.glb",
                          "assets/runtime/construction/complex-preview-r000/join.glb",
                          "assets/runtime/wayfarer-rebuild-r002/hull.glb",
@@ -97,10 +98,12 @@ class PrepareAppTests(unittest.TestCase):
             prepare("client", root)
             assets = root / "apps/client/public/assets"
             for published in ("construction/boundary-r004/kit.glb",
+                              "ship-objects/airlock-r001/eva-propellant.glb",
                               "crew/study-v2-r002/crew-body.glb",
                               "crew/looks/captain.png", "equipment/carbine.glb"):
                 self.assertTrue((assets / published).is_file(), published)
             for private in ("wayfarer.glb", "construction/complex-preview-r000/join.glb", "wayfarer-rebuild-r002",
+                            "ship-objects/airlock-r001/unreleased.glb",
                             "crew/looks/views", "crew/browser-walk.png",
                             "crew/study-v2-r001", "equipment/equipment-review.glb",
                             "equipment/contact-sheet.png", "equipment/icons/contact-sheet.png", "stale"):

@@ -17,6 +17,10 @@ def extra_batteries(Block):
 
 
 def battery(Block, spec):
+    if spec["kind"] == "railgun":
+        from orbital_railgun import railgun
+
+        return railgun(Block, spec)
     return _model(
         Block, "module." + spec["id"], spec["kind"],
         {"SM": 1, "MD": 2, "LG": 3}[spec["sizeClass"]], spec["mount"]["envelopeM"]
@@ -38,7 +42,6 @@ _EYES = {
         _pair(.114, .59) + [(0, .78)],
         _pair(.137, .55) + _pair(.137, .74),
     ],
-    "railgun": [[], _pair(.114, .64), _pair(.134, .56) + _pair(.134, .74)],
     "plasma-turret": [[], [(0, .69)], _pair(.215, .62)],
 }
 
@@ -55,7 +58,6 @@ def _model(Block, name, kind, size, envelope):
         "point-defense": ("primary", "emit_a"),
         "autocannon": ("accent", "emit_b"),
         "laser-cannon": ("white", "emit_a"),
-        "railgun": ("blue", "emit_a"),
         "plasma-turret": ("secondary", "emit_c@mid"),
         "flak-cannon": ("orange", "emit_b"),
     }[kind]
@@ -180,8 +182,8 @@ def _model(Block, name, kind, size, envelope):
     for i, (x, z) in enumerate(eyes):
         if kind == "point-defense":
             _rotor(disc, i, x, z, width/height, reach, size)
-        elif kind in ("laser-cannon", "railgun"):
-            _prism(panel, x, z, reach, kind == "railgun", size)
+        elif kind == "laser-cannon":
+            _prism(panel, x, z, reach, size)
         else:
             _lens(disc, x, z, reach, kind, size, coat, lamp)
     return part
@@ -210,9 +212,9 @@ def _rotor(disc, index, x, z, ratio, reach, size):
         disc("emit_a", u, reach-.004, v, r*.109, .008, tag, 6)
 
 
-def _prism(panel, x, z, reach, rail, size):
-    w = (.316, .166, .139)[size-1] if rail else (.396, .242, .271)[size-1]
-    h = .132 if rail else (.214, .163, .191)[size-1]
+def _prism(panel, x, z, reach, size):
+    w = (.396, .242, .271)[size-1]
+    h = (.214, .163, .191)[size-1]
     tag = "~recoil"
     panel("trim", x, .314, z, w*1.22, .175, h*1.189, w*.14)
     panel("secondary", x, (reach+.255)/2, z, w, reach-.293, h, w*.15, tag)
