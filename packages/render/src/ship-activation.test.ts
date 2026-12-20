@@ -94,7 +94,7 @@ it("presents only new accepted events and reuses one bounded, light-free batch",
   expect(scene.meshes).toHaveLength(1);
   expect(scene.meshes[0].subMeshes[0].getBoundingInfo()).toBeDefined();
   show(145);
-  expect(strips(Shape.Tracer)).toHaveLength(5);
+  expect(strips(Shape.Tracer)).toHaveLength(1);
   expect(show(800)).toBe(true);
   expect(scene.meshes[0].isEnabled()).toBe(false);
   expect(show(900)).toBe(false);
@@ -109,7 +109,7 @@ it("presents only new accepted events and reuses one bounded, light-free batch",
 });
 
 it.each([false, true])(
-  "sounds every release from both sockets once, reduced motion %s",
+  "sounds one flak shell per accepted shot, reduced motion %s",
   (reduced) => {
     const { show, event } = setup("flak-cannon.sm", 0, true, false, true);
     event.mountId = "flak";
@@ -119,12 +119,12 @@ it.each([false, true])(
       0, 45, 45, 75, 110, 145, 180, 210, 260, 310, 350, 390, 700,
     ])
       show(ms, frame, reduced);
-    expect(round).toHaveBeenCalledTimes(11);
+    expect(round).toHaveBeenCalledTimes(1);
     for (const [
-      i,
+      ,
       [path, travel, age, own, heavy],
     ] of round.mock.calls.entries()) {
-      expect(path.x).toBeCloseTo(100.5 + (i % 2 ? 0.117 : -0.117));
+      expect(path.x).toBeCloseTo(100.5 + 0.117);
       expect(path.z).toBeLessThan(-25);
       expect(path.z + path.dz * path.length).toBeCloseTo(
         -25 - 4 - event.distanceM,
@@ -132,7 +132,8 @@ it.each([false, true])(
       expect(travel).toBeCloseTo(125 + 54 * 1.45);
       expect(own).toBe(true);
       expect(heavy).toBe(false);
-      if (i === 1) expect(age).toBe(10);
+      expect(age).toBe(0);
+      expect(round.mock.calls[0][5]).toBe(true);
     }
   },
 );
@@ -148,7 +149,7 @@ it("voices roof guns in the cabin without drawing streaks or enabling roof contr
       round,
     });
   }
-  expect(round).toHaveBeenCalledTimes(11);
+  expect(round).toHaveBeenCalledTimes(1);
   expect(scene.meshes).toHaveLength(0);
   expect(fx.active.size).toBe(0);
 });
@@ -161,7 +162,7 @@ it("voices the admitted heavy barrel mask, never beams or stale traces", () => {
   show(0, frame);
   show(400, frame);
   expect(round).toHaveBeenCalledTimes(3);
-  expect(round.mock.calls[0].slice(3)).toEqual([false, true]);
+  expect(round.mock.calls[0].slice(3, 5)).toEqual([false, true]);
   setup("laser-cannon.sm").show(0, frame);
   event.sequence++;
   event.activatedMicros = 1n;
@@ -189,15 +190,13 @@ it("releases simultaneous ship mounts once even across a visibility gap", () => 
       frame,
     );
   update(0, true);
-  expect(round).toHaveBeenCalledTimes(3);
+  const shots = round.mock.calls.length;
+  expect(shots).toBeGreaterThanOrEqual(3);
   expect(round.mock.calls[0][0].x).not.toEqual(round.mock.calls[1][0].x);
   update(40, true);
-  expect(round).toHaveBeenCalledTimes(6);
-  for (let ms = 70; ms <= 350; ms += 35) update(ms, true);
-  expect(round).toHaveBeenCalledTimes(33);
   update(800, false);
   update(850, true);
-  expect(round).toHaveBeenCalledTimes(33);
+  expect(round).toHaveBeenCalledTimes(shots);
 });
 
 it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
@@ -218,7 +217,7 @@ it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
         event.distanceM,
       );
     }
-    show(600);
+    show(220);
     const flash = strips(Shape.Flash)[0];
     expect((flash.x + flash.endX) * 0.5).toBeCloseTo(dx * event.distanceM);
     expect(flash.z).toBeCloseTo(0.5 + dz * event.distanceM);
@@ -226,7 +225,7 @@ it.each([0, Math.PI / 2, -Math.PI / 2, Math.PI / 4])(
 );
 
 it("keeps tracking through delayed fire and coasts already released streaks during a turn and origin shift", () => {
-  const { fx, show, strips, root } = setup();
+  const { fx, show, strips, root } = setup("point-defense.sm");
   const aim = new Map([["mount:turret", 0.05]]);
   show(0, { x: 0, y: 0, aim });
   expect(fx.headings.get("mount:turret")).toBe(0.05);
@@ -239,91 +238,34 @@ it("keeps tracking through delayed fire and coasts already released streaks duri
   }
   const streaks = strips(Shape.Tracer);
   expect(streaks[0].x).toBeCloseTo(-4.02, 1);
-  const latest = streaks.at(-1)!;
-  expect(Math.abs(latest.x - streaks[0].x)).toBeGreaterThan(0.5);
-  show(600, { x: 4, y: 2, aim });
+  expect(streaks).toHaveLength(1);
+  show(220, { x: 4, y: 2, aim });
   const flash = strips(Shape.Flash)[0];
   expect((flash.x + flash.endX) / 2).toBeCloseTo(-4);
   expect(flash.z).toBeCloseTo(0.5 - 54 + 2);
 });
 
-it("samples each PDC release between frames across the angle seam, even if the accepted miss lags behind", () => {
-  const { show, strips, root } = setup("point-defense.sm", 0, false);
-  const aim = new Map([["mount:turret", Math.PI - 0.28]]);
-  show(0, { x: 0, y: 0, aim });
-  aim.set("mount:turret", -Math.PI + 0.36);
-  // One late frame spans four release times, a moving ship and a camera rebase.
-  root.position.set(-8, 0, 2);
-  show(160, { x: 24, y: 2, aim });
-  const streaks = strips(Shape.Tracer);
-  expect(streaks).toHaveLength(5);
-  for (const [i, r] of streaks.entries()) {
-    const angle = Math.PI - 0.28 + i * 0.14;
-    const dx = -Math.sin(angle),
-      dz = -Math.cos(angle);
-    const length = Math.hypot(r.endX - r.x, r.endZ - r.z);
-    expect((r.endX - r.x) / length).toBeCloseTo(dx, 5);
-    expect((r.endZ - r.z) / length).toBeCloseTo(dz, 5);
-    // Back-project the strip to the pivot at release, in the new camera frame.
-    expect((r.x + 24 - i * 3.5) * dz - (r.z - 2.5) * dx).toBeCloseTo(0, 4);
-  }
-  aim.set("mount:turret", 1);
-  show(175, { x: 24, y: 2, aim });
-  const next = strips(Shape.Tracer);
-  for (const [i, r] of streaks.entries()) {
-    expect(next[i].endX - next[i].x).toBeCloseTo(r.endX - r.x, 4);
-    expect(next[i].endZ - next[i].z).toBeCloseTo(r.endZ - r.z, 4);
-  }
-});
-
-it("keeps a continuous sweep across two accepted bursts at both high and low frame rates", () => {
-  function render(step: number) {
-    const { show, strips, event, root } = setup("point-defense.sm", -1, false);
+it.each([5, 80])(
+  "releases a PDC round only on new accepted sequences at %i ms frame intervals",
+  (step) => {
+    const { show, strips, event } = setup("point-defense.sm", 0, false);
     event.distanceM = 400;
-    const aim = new Map<string, number>();
+    const round = vi.fn();
+    const aim = new Map([["mount:turret", 0]]);
     for (let ms = 0; ms <= 480; ms += step) {
-      if (ms === 400) {
+      if (ms === 160) {
         event.sequence++;
-        event.localHeading = 0.6;
+        event.localHeading = Math.PI / 2;
       }
-      root.rotation.y = ms * 0.001;
-      aim.set("mount:turret", ms * 0.002);
-      show(ms, { x: 0, y: 0, aim });
+      aim.set("mount:turret", ms * 0.004);
+      show(ms, { x: 0, y: 0, round, aim });
     }
-    return strips(Shape.Tracer);
-  }
-  const fast = render(5);
-  const slow = render(80);
-  expect(fast).toHaveLength(14);
-  expect(slow).toHaveLength(fast.length);
-  for (const [i, strip] of slow.entries()) {
-    const released = i < 3 ? 400 + i * 35 : (i - 3) * 35;
-    const heading = Math.atan2(strip.x - strip.endX, strip.z - strip.endZ);
-    expect(heading).toBeCloseTo(released * 0.003, 4);
-    // The offset pivot takes a chord between frames (under 0.5 mm at 80 ms).
-    expect(strip.x).toBeCloseTo(fast[i].x, 3);
-    expect(strip.z).toBeCloseTo(fast[i].z, 3);
-  }
-});
-
-it("pins an accepted hit while the following cosmetic streaks follow the slewing turret", () => {
-  const { show, strips } = setup("point-defense.sm");
-  const aim = new Map([["mount:turret", 0]]);
-  show(0, { x: 0, y: 0, aim });
-  aim.set("mount:turret", Math.PI / 2);
-  show(70, { x: 0, y: 0, aim });
-  const [first, midway, latest] = strips(Shape.Tracer);
-  expect(first.endX).toBeCloseTo(0);
-  expect(midway.endZ - midway.z).toBeCloseTo(midway.endX - midway.x);
-  expect(latest.endZ).toBeCloseTo(latest.z);
-  expect(latest.endX).toBeLessThan(latest.x);
-  show(600, { x: 0, y: 0, aim });
-  const flashes = strips(Shape.Flash);
-  expect(flashes).toHaveLength(1);
-  expect((flashes[0].x + flashes[0].endX) / 2).toBeCloseTo(0);
-  expect(flashes[0].z).toBeCloseTo(0.5 - 54);
-});
-
+    expect(round).toHaveBeenCalledTimes(2);
+    expect(strips(Shape.Tracer)).toHaveLength(2);
+    expect(round.mock.calls[0][0].dx).toBeCloseTo(0);
+    expect(round.mock.calls[1][0].dx).toBeCloseTo(-1, 2);
+  },
+);
 it("beams connect immediately and misses never get a terminal flash", () => {
   const { show, strips } = setup("laser-cannon.sm", 0, false);
   show(0);
@@ -369,8 +311,8 @@ it("batches a crowded scene in one upload and retains space for the local ship",
   upload.mockClear();
   frame(360);
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(strips(Shape.Tracer)).toHaveLength(37 * 11);
-  expect(fx.active.has("mount:turret")).toBe(true);
+  expect(strips(Shape.Tracer)).toHaveLength(37);
+  expect(fx.active.has("mount:turret")).toBe(false);
   expect(scene.meshes).toHaveLength(1);
   expect(scene.meshes[0].subMeshes).toHaveLength(1);
   expect(scene.lights).toHaveLength(0);
@@ -487,10 +429,11 @@ it("alternates flak streaks across the actual two rotating lenses", () => {
   event.mountId = "flak";
   show(0);
   const first = strips(Shape.Tracer)[0];
-  expect(first.x).toBeCloseTo(0.5 - 0.117);
-  show(35);
-  const second = strips(Shape.Tracer)[1];
-  expect(second.x).toBeCloseTo(0.5 + 0.117);
+  expect(first.x).toBeCloseTo(0.5 + 0.117);
+  event.sequence++;
+  show(450);
+  const second = strips(Shape.Tracer)[0];
+  expect(second.x).toBeCloseTo(0.5 - 0.117);
   expect(second.z).toBeCloseTo(first.z);
 });
 it("keeps both large laser channels continuous without firing shell tracers", () => {

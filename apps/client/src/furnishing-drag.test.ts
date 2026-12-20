@@ -45,13 +45,15 @@ import { observeCrateDrag, crateTurn } from "./furnishing-drag";
 test("a held primary gesture starts once after the click threshold, with Q/E opposing quarter turns", () => {
   const win = new EventTarget(),
     canvas = new EventTarget(),
-    start = vi.fn();
+    start = vi.fn(),
+    inspect = vi.fn();
   vi.stubGlobal("window", win);
   try {
-    const dispose = observeCrateDrag(
+    const gesture = observeCrateDrag(
       canvas as HTMLCanvasElement,
       () => true,
       start,
+      inspect,
     );
     function emit(type: string, x: number) {
       const event = Object.assign(new Event(type), {
@@ -65,17 +67,37 @@ test("a held primary gesture starts once after the click threshold, with Q/E opp
       (type === "pointerdown" ? canvas : win).dispatchEvent(event);
       return event;
     }
+    expect(gesture.defer("missing")).toBe(false);
     emit("pointerdown", 1);
+    expect(gesture.defer("picked")).toBe(true);
+    expect(inspect).not.toHaveBeenCalled();
     emit("pointermove", 3);
     emit("pointerup", 3);
     emit("pointermove", 25);
     expect(start).not.toHaveBeenCalled();
-    const press = emit("pointerdown", 4),
-      drag = emit("pointermove", 10);
+    expect(inspect).toHaveBeenCalledExactlyOnceWith("picked");
+    const press = emit("pointerdown", 4);
+    expect(gesture.defer("crate")).toBe(true);
+    const drag = emit("pointermove", 10);
     emit("pointermove", 21);
-    expect(start).toHaveBeenCalledExactlyOnceWith(press, drag);
+    emit("pointerup", 21);
+    expect(start).toHaveBeenCalledExactlyOnceWith("crate", press, drag);
+    for (const cancel of ["pointercancel", "blur"]) {
+      emit("pointerdown", 3);
+      gesture.defer("cancelled");
+      emit(cancel, 3);
+      emit("pointerup", 3);
+    }
+    // No move delivered before a fast release, or a new press with no pick.
+    emit("pointerdown", 0);
+    gesture.defer("too-far");
+    emit("pointerup", 8);
+    emit("pointerdown", 0);
+    emit("pointermove", 20);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(inspect).toHaveBeenCalledTimes(1);
     expect(["KeyQ", "KeyE", "KeyW"].map(crateTurn)).toEqual([-1, 1, 0]);
-    dispose();
+    gesture.dispose();
   } finally {
     vi.unstubAllGlobals();
   }
@@ -141,5 +163,28 @@ test("rapid drag motion checks only the latest sample per frame and flushes on r
     expect(apply).toHaveBeenCalledTimes(2);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+import { deckCrates, prefabObjectDetails } from "./prefab-objects";
+test("Bastion cached crate drag targets match inspection reach after an accepted move", () => {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!,
+    catalog = defaultPrefabComponentCatalog();
+  const furnishings = {
+    "cargo:0": { deleted: false, dx: 0, dy: 1.25, yaw: 0, snap: true },
+  };
+  const crates = deckCrates({ doc, catalog, furnishings });
+  const id = "prefab:socket:cargo:0";
+  const crate = crates.get(id)!;
+  expect(crate.name).toBe("Standard crate");
+  expect(crates.has("prefab:mount:helm")).toBe(false);
+  const near = { localX: 5, localY: -5.15 };
+  expect(crate.reachable(near)).toBe(true);
+  expect(crate.reachable()).toBe(false);
+  for (const actor of [near, { localX: 100, localY: 20 }]) {
+    expect(crate.reachable(actor)).toBe(
+      prefabObjectDetails(id, doc, catalog, "owner", {}, actor, furnishings)
+        ?.draggableCrate,
+    );
   }
 });

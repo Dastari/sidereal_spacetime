@@ -1,3 +1,4 @@
+import { planetAxialAngle } from "./planet-rotation";
 import { createDistantStar } from "./distant-star";
 import { createReviewedUploadLifetime } from "./reviewed-native/upload-lifetime";
 import type { Scene } from "@babylonjs/core/scene";
@@ -288,6 +289,7 @@ export function createReviewedSystemBodies(
       far: Plane | undefined,
       time: number,
       planetsEnabled: boolean,
+      rotationAge = time,
     ) {
       allIds.clear();
       for (let i = 0; i < bodies.length; i++) allIds.add(bodies[i].id);
@@ -403,10 +405,16 @@ export function createReviewedSystemBodies(
           void start(entry, signature);
         if (entry.active?.runtime) {
           entry.active.runtime.root.position.copyFrom(position);
+          if (body.kind === "planet")
+            entry.active.runtime.root.rotation.y =
+              body.heading + planetAxialAngle(body.seed, rotationAge);
           entry.active.runtime.update(projected, time);
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
+          if (body.kind === "planet")
+            entry.pending.runtime.root.rotation.y =
+              body.heading + planetAxialAngle(body.seed, rotationAge);
           entry.pending.runtime.update(projected, time);
         }
         const failure =
@@ -443,6 +451,10 @@ export function createReviewedSystemBodies(
         if (glow.isEnabled !== nextGlowEnabled)
           glow.isEnabled = nextGlowEnabled;
       }
+    },
+    bodyPosition(id: string) {
+      const root = entries.get(id)?.active?.runtime?.root;
+      return root?.isEnabled() ? root.position : undefined;
     },
     activeGlowCount,
     shadowCandidates: () =>

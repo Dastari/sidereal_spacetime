@@ -45,6 +45,7 @@ import {
   factionStance,
   factionProjection,
   scannerContactProjection,
+  targetIntelProjection,
   scannerPlotProjection,
 } from "./faction-relations-tables";
 import { installSentinel, stepDefensePlatforms } from "./defense-platform";
@@ -2063,6 +2064,11 @@ export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
   t.array(scannerPlotProjection),
   auth.gameView(shipMountActivations.ownScannerPlot),
+);
+export const ownTargetIntel = db.view(
+  { name: "own_target_intel", public: true },
+  t.array(targetIntelProjection),
+  auth.gameView(shipMountActivations.ownTargetIntel),
 );
 export const ownScannerContacts = db.view(
   { name: "own_scanner_contacts", public: true },

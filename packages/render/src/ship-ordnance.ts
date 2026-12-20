@@ -345,7 +345,7 @@ export function createOrdnance() {
   const blasts: Blast[] = [];
   const a = scratch(),
     b = scratch();
-  return (
+  const draw = (
     missiles: readonly MissileEvent[],
     events: readonly OrdnanceImpactEvent[],
     frame: XY,
@@ -428,4 +428,10 @@ export function createOrdnance() {
         blasts.splice(i, 1);
     smoke.draw(batch, frame, now, HEIGHT, reduced);
   };
+  return Object.assign(draw, {
+    position(id: string) {
+      const track = tracks.get(id);
+      return track && { x: track.x, y: track.y, height: HEIGHT };
+    },
+  });
 }

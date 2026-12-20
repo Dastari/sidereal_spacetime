@@ -479,3 +479,29 @@ test("roundoff handling preserves real tiny forces and torques rather than impos
   });
   expect(torque.achieved.torque / 2e-18).toBeCloseTo(1, 10);
 });
+
+test("an off-centre pilot pivot stays still through spin-up, steady turn and braking when thrust is available", () => {
+  let state = { x: -1, y: 2, vx: 0, vy: 0, heading: 0, omega: 0 };
+  const pivot = [1, -2] as const;
+  for (let i = 0; i < 260; i++) {
+    const desired = {
+      vx: 0,
+      vy: 0,
+      angularVelocity: i < 160 ? 0.33 : 0,
+      pivot,
+    };
+    const wrench = desiredWrench(state, desired, mass);
+    if (i === 0) {
+      expect(Math.hypot(wrench.fx, wrench.fy)).toBeGreaterThan(0);
+      expect(desiredWrench(state, { ...desired, pivot: [0, 0] }, mass).fx).toBe(
+        0,
+      );
+      expect(solveFlight(state, desired, mass, [], true).motion).toEqual(state);
+    }
+    state = integrateWrench(state, mass, wrench);
+    const c = Math.cos(state.heading),
+      s = Math.sin(state.heading);
+    expect(state.x + c + 2 * s).toBeCloseTo(0, 7);
+    expect(state.y + s - 2 * c).toBeCloseTo(0, 7);
+  }
+});

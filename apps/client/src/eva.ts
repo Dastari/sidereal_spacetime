@@ -105,7 +105,7 @@ export function publishedExteriorModels(
   revision: bigint,
 ): PrefabModels | null {
   const id = prefabIdOfExterior(assetId);
-  const doc = id ? prefabById(id) : undefined;
+  const doc = id ? prefabById(id, revision) : undefined;
   if (!doc || BigInt(doc.revision) !== revision) return null;
   const key = `${id}@${revision}`;
   let result = publishedModels.get(key);

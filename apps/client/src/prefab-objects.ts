@@ -134,6 +134,50 @@ function furnitureName(designId: string) {
   return title(tail === "standard" ? (designId.split(".")[1] ?? tail) : tail);
 }
 
+function deckCrate(doc: ShipPrefabDocumentV1, object: PrefabShipObject) {
+  return (
+    object.kind === "furniture" &&
+    object.designId === "cargo.standard.medium" &&
+    (!isWayfarerGameplay(doc) || object.sourceId.startsWith("Cargo_crate_"))
+  );
+}
+
+function furnitureReach(
+  object: PrefabShipObject,
+  ox: number,
+  oy: number,
+  actor?: { localX: number; localY: number },
+) {
+  const px = (actor?.localY ?? Infinity) + ox,
+    py = -(actor?.localX ?? Infinity) + oy;
+  return Math.hypot(
+    Math.max(object.min[0] - px, 0, px - object.max[0]),
+    Math.max(object.min[1] - py, 0, py - object.max[1]),
+  );
+}
+
+// Build on layout changes. The press and drag paths need neither an
+// inspector model nor a second scene pick.
+export function deckCrates(ship: NonNullable<ReturnType<typeof prefabShipOf>>) {
+  const { doc, catalog, furnishings } = ship;
+  const [ox, oy] = prefabOrigin(doc);
+  return new Map(
+    prefabShipObjects(doc, catalog, furnishings)
+      .filter((o) => deckCrate(doc, o))
+      .map(
+        (o) =>
+          [
+            PREFAB_OBJECT_PREFIX + o.id,
+            {
+              name: furnitureName(o.designId!),
+              reachable: (actor?: { localX: number; localY: number }) =>
+                furnitureReach(o, ox, oy, actor) <= 3,
+            },
+          ] as const,
+      ),
+  );
+}
+
 /** Measured bounds for the inspector schematic (plan X is fore-aft). */
 function schematic(o: PrefabShipObject) {
   return {
@@ -240,21 +284,14 @@ export function prefabObjectDetails(
     };
   }
   if (object.kind === "furniture") {
-    const crate =
-      object.designId === "cargo.standard.medium" &&
-      (!isWayfarerGameplay(doc) || object.sourceId.startsWith("Cargo_crate_"));
+    const crate = deckCrate(doc, object);
     const restriction = crate
       ? undefined
       : isWayfarerGameplay(doc)
         ? furnishingRestriction(object.sourceId)
         : "Furniture editing is not available for this ship";
     const state = furnishings[object.sourceId] ?? FURNISHING_DEFAULT;
-    const px = (actor?.localY ?? Infinity) + ox,
-      py = -(actor?.localX ?? Infinity) + oy;
-    const reach = Math.hypot(
-      Math.max(object.min[0] - px, 0, px - object.max[0]),
-      Math.max(object.min[1] - py, 0, py - object.max[1]),
-    );
+    const reach = furnitureReach(object, ox, oy, actor);
     const editable = owner && !restriction;
     return {
       placementId: selectedId,

@@ -69,6 +69,8 @@ export interface ObjectDetailsState {
   distance?: number;
   reachable?: boolean;
   status?: string;
+  /** Compact text-only inspection with a contextual footer in place of a model preview. */
+  summary?: string;
   actions: readonly { id: string; label: string; enabled: boolean }[];
 }
 export interface ObjectDetailsActions {
@@ -130,6 +132,7 @@ export function objectDetailsLayout(
   stats: number,
   actions: number,
   placementFooter?: number,
+  compact = false,
 ) {
   const footer = Math.min(
     placementFooter ?? Math.max(46, 74 + actions * 38),
@@ -141,7 +144,7 @@ export function objectDetailsLayout(
     w: Math.max(1, r.w - 40),
     h: Math.max(1, r.h - 65 - footer),
   };
-  const imageHeight = Math.min(158, Math.max(84, r.h * 0.29));
+  const imageHeight = compact ? 0 : Math.min(158, Math.max(84, r.h * 0.29));
   const contentHeight = imageHeight + 50 + stats * 29;
   return {
     viewport,
@@ -219,7 +222,7 @@ export function createObjectDetailsUI(
           x: 8,
           y: 82,
           w: 326,
-          h: 494,
+          h: state.summary ? Math.min(494, 189 + 29 * state.stats.length) : 494,
         });
         stack.windows[0].scroll = 0;
       }
@@ -256,6 +259,7 @@ export function createObjectDetailsUI(
             : state.barrelMode
               ? 110
               : undefined,
+          Boolean(state.summary),
         ),
         v = layout.viewport,
         c = ui.ctx;
@@ -266,58 +270,60 @@ export function createObjectDetailsUI(
       c.rect(v.x, v.y, v.w, v.h);
       c.clip();
       const y = v.y - window.scroll;
-      c.fillStyle = palette.well;
-      c.fillRect(v.x, y, v.w, layout.imageHeight);
-      c.strokeStyle = "#6bdcff80";
-      c.lineWidth = 1;
-      c.strokeRect(v.x + 0.5, y + 0.5, v.w - 1, layout.imageHeight - 1);
-      const portrait =
-        y + layout.imageHeight > v.y
-          ? actions.preview?.(state.placementId, invalidate)
-          : undefined;
-      const bitmapImage =
-        !portrait && state.image ? bitmap(state.image) : undefined;
-      const image = portrait ?? bitmapImage;
-      if (image) {
-        const width = portrait?.width ?? bitmapImage!.naturalWidth;
-        const height = portrait?.height ?? bitmapImage!.naturalHeight;
-        const scale = Math.min(
-          (v.w - 24) / width,
-          (layout.imageHeight - 18) / height,
-        );
-        const w = width * scale,
-          h = height * scale;
-        c.drawImage(
-          image,
-          v.x + (v.w - w) / 2,
-          y + (layout.imageHeight - h) / 2,
-          w,
-          h,
-        );
-      } else if (state.image && !failedImages.has(state.image))
-        ui.text(
-          "Loading preview",
-          v.x + 12,
-          y + layout.imageHeight / 2 - 8,
-          13,
-          palette.muted,
-          v.w - 24,
-        );
-      else if (state.schematic)
-        drawSchematic(
-          ui,
-          { x: v.x, y, w: v.w, h: layout.imageHeight },
-          state.schematic,
-        );
-      else
-        ui.text(
-          "Preview unavailable",
-          v.x + 12,
-          y + layout.imageHeight / 2 - 8,
-          13,
-          palette.muted,
-          v.w - 24,
-        );
+      if (layout.imageHeight > 0) {
+        c.fillStyle = palette.well;
+        c.fillRect(v.x, y, v.w, layout.imageHeight);
+        c.strokeStyle = "#6bdcff80";
+        c.lineWidth = 1;
+        c.strokeRect(v.x + 0.5, y + 0.5, v.w - 1, layout.imageHeight - 1);
+        const portrait =
+          y + layout.imageHeight > v.y
+            ? actions.preview?.(state.placementId, invalidate)
+            : undefined;
+        const bitmapImage =
+          !portrait && state.image ? bitmap(state.image) : undefined;
+        const image = portrait ?? bitmapImage;
+        if (image) {
+          const width = portrait?.width ?? bitmapImage!.naturalWidth;
+          const height = portrait?.height ?? bitmapImage!.naturalHeight;
+          const scale = Math.min(
+            (v.w - 24) / width,
+            (layout.imageHeight - 18) / height,
+          );
+          const w = width * scale,
+            h = height * scale;
+          c.drawImage(
+            image,
+            v.x + (v.w - w) / 2,
+            y + (layout.imageHeight - h) / 2,
+            w,
+            h,
+          );
+        } else if (state.image && !failedImages.has(state.image))
+          ui.text(
+            "Loading preview",
+            v.x + 12,
+            y + layout.imageHeight / 2 - 8,
+            13,
+            palette.muted,
+            v.w - 24,
+          );
+        else if (state.schematic)
+          drawSchematic(
+            ui,
+            { x: v.x, y, w: v.w, h: layout.imageHeight },
+            state.schematic,
+          );
+        else
+          ui.text(
+            "Preview unavailable",
+            v.x + 12,
+            y + layout.imageHeight / 2 - 8,
+            13,
+            palette.muted,
+            v.w - 24,
+          );
+      }
       ui.text(
         state.category,
         v.x,
@@ -492,13 +498,14 @@ export function createObjectDetailsUI(
         r.w - 32,
       );
       const instruction =
-        state.reachable === false
+        state.summary ??
+        (state.reachable === false
           ? "Move closer to use this object."
           : finiteDistance
             ? `${Math.max(0, state.distance!).toFixed(1)} m away`
             : state.actions.length
               ? "Choose an action below."
-              : "No interaction available.";
+              : "No interaction available.");
       ui.text(
         instruction,
         r.x + 16,

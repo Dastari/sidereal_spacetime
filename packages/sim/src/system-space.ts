@@ -219,13 +219,16 @@ export function stepSystemSpace(
       if (!control) return { ...body };
       const flight = solveFlight(
         body,
-        pilotDesiredMotion(
-          body,
-          control.intent,
-          control.maxForwardSpeed,
-          control.maxReverseSpeed,
-          control.profile.maxAngularSpeed,
-        ),
+        {
+          ...pilotDesiredMotion(
+            body,
+            control.intent,
+            control.maxForwardSpeed,
+            control.maxReverseSpeed,
+            control.profile.maxAngularSpeed,
+          ),
+          pivot: [body.lateralOffset ?? 0, body.longitudinalOffset ?? 0],
+        },
         control.mass,
         control.actuators,
         control.enabled,

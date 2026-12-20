@@ -12,7 +12,7 @@ import {
   type FurnishingOverride,
 } from "@sidereal/content/wayfarer-furnishings";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
-import type { prefabShipOf } from "./prefab-objects";
+import { deckCrates, type prefabShipOf } from "./prefab-objects";
 
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -53,6 +53,8 @@ export function preparePlacement(
   const { doc, catalog, furnishings } = ship;
   return {
     ...ship,
+    crates: deckCrates(ship),
+    planCrate: crateDragPlanner(doc, catalog, furnishings),
     frame: prefabWalkFrame(doc, catalog, furnishings),
     zones: crateApproaches(doc, catalog),
   };
@@ -107,13 +109,7 @@ export function FurnishingPlacement({
     [binding, id],
   );
   const crate = !("object" in source) || id.startsWith("Cargo_crate_");
-  const planCrate = useMemo(
-    () =>
-      crate
-        ? crateDragPlanner(binding.doc, binding.catalog, overrides)
-        : undefined,
-    [crate, binding, overrides],
-  );
+  const planCrate = crate ? binding.planCrate : undefined;
   const dropIssue = useMemo(
     () =>
       crate
@@ -351,6 +347,7 @@ export function FurnishingPlacement({
     if (
       !view.previewFurnishing(id, current.current.pose, !current.current.issue)
     ) {
+      if (initialDrag) return latest.current.close();
       current.current.issue =
         "This object is no longer available. Cancel and select its current placement.";
       setIssue(current.current.issue);
@@ -551,6 +548,10 @@ export function FurnishingPlacement({
     ) {
       direct.current = undefined;
       down(initialDrag.press);
+      if (!grab.current) {
+        view.clearFurnishingPreview();
+        return latest.current.close();
+      }
       move(initialDrag.current);
       samples.flush();
     }

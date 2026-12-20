@@ -302,7 +302,14 @@ export async function loadPrefabShipPresentation(
       // Match the black-mask owner. Transparent non-emitters (decals,
       // lenses) must not re-enter as retained draws on the second list.
       glowBatches.set(
-        opaque.filter((m) => m.material && !m.material.needAlphaBlending()),
+        // Late-arriving panels have no mergeable placement. Keep them in
+        // the normal occluder list without invalidating either hull mask.
+        opaque.filter(
+          (m) =>
+            !m.name.startsWith("logic-panel:") &&
+            m.material &&
+            !m.material.needAlphaBlending(),
+        ),
         [...emissive],
       );
       // A previously hidden cohort can have been owned by the black-mask set.

@@ -34,7 +34,8 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { prefabById } from "@sidereal/content/prefabs";
+
+import { BASTION_REPAIR_FIT, prefabById } from "@sidereal/content/prefabs";
 import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay";
 import {
   isWayfarerAccessProfile,
@@ -98,6 +99,8 @@ import {
   effectivePrefabPin,
 } from "./component-catalog";
 import {
+  FED_BASTION_PIN,
+  FED_BASTION_REPAIR_PIN,
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
   type PinnedPrefabShip,
@@ -438,7 +441,10 @@ function qualifyFurnishingCarryOver(
   frame: DeckCollisionFrame,
   spawn: Point,
 ) {
-  if (doc.id === "fed.l.bastion" && doc.revision === 5) {
+  if (
+    doc.id === "fed.l.bastion" &&
+    (doc.revision === 5 || doc.revision === 6)
+  ) {
     const crates = prefabShipObjects(doc, catalog, overrides).filter(
       (o) => o.kind === "furniture" && o.designId === "cargo.standard.medium",
     );
@@ -565,9 +571,29 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
         effectivePrefabPin(p, sourceCatalog).blueprintSha256 ===
         instance.blueprintSha256,
     );
-  const registered = REGISTERED_PREFAB_PINS.find(
-    (p) => p.prefabId === args.targetPrefabId,
-  );
+  // Opt-in by exact target hash. Only the tested, unmodified r5 mount layout
+  // has clearance for this bay. Keep the ordinary fleet spawn pin unchanged.
+  const repairFit =
+    args.expectedTargetBlueprintSha256 ===
+    FED_BASTION_REPAIR_PIN.blueprintSha256;
+  if (repairFit) {
+    if (
+      args.targetPrefabId !== FED_BASTION_PIN.prefabId ||
+      instance.blueprintSha256 !== FED_BASTION_PIN.blueprintSha256 ||
+      currentComponentCatalog(ctx).revision !== FED_BASTION_PIN.catalogRevision
+    )
+      fail("Repair bay requires the pinned Bastion r5");
+    if ([...ctx.db.shipMountSlot.by_ship.filter(S)].length)
+      refuse("Custom mount slots require separate clearance review");
+    if (
+      [...ctx.db.shipComponentDamage.by_ship.filter(S)].length ||
+      [...ctx.db.shipVoxelDamage.by_ship.filter(S)].length
+    )
+      refuse("Repair existing damage before refitting");
+  }
+  const registered = repairFit
+    ? FED_BASTION_REPAIR_PIN
+    : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === args.targetPrefabId);
   const target =
     registered && effectivePrefabPin(registered, currentComponentCatalog(ctx));
   if (!source)
@@ -589,7 +615,10 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     );
   if (target.blueprintSha256 === instance.blueprintSha256)
     refuse("ship already has the target revision");
-  const baseTemplate = trustedPrefabTemplate(target.prefabId);
+  const standard = trustedPrefabTemplate(target.prefabId);
+  const baseTemplate = repairFit
+    ? trustedPrefabTemplateFor(BASTION_REPAIR_FIT, sourceCatalog)
+    : standard;
   if (
     baseTemplate.snapshot.sha256 !== registered!.blueprintSha256 ||
     baseTemplate.catalogRevision !== registered!.catalogRevision

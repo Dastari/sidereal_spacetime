@@ -557,15 +557,20 @@ export function shieldResponse(damage: number, kind: string, chargeHp: number) {
       : kind === "physical"
         ? 0.15
         : 0;
-  const cost = interference
-    ? 2
-    : kind === "plasma"
-      ? 1.25
-      : kind === "explosive"
-        ? 0.8
-        : kind === "thermal" || kind === "laser" || kind === "energy"
-          ? 1.5
-          : 1;
+  const cost =
+    kind === "pdc"
+      ? 0.12
+      : kind === "flak"
+        ? 0.2
+        : interference
+          ? 2
+          : kind === "plasma"
+            ? 1.25
+            : kind === "explosive"
+              ? 0.8
+              : kind === "thermal" || kind === "laser" || kind === "energy"
+                ? 1.5
+                : 1;
   const wanted = damage * (1 - bypass) * cost;
   const drained = Math.min(wanted, chargeHp);
   const absorbed = drained === wanted ? damage * (1 - bypass) : drained / cost;

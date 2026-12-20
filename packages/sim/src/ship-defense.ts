@@ -217,9 +217,12 @@ export function weaponCycle(
   const triple = component.id === "autocannon.lg";
   const salvo = triple && mode === "salvo";
   const count = salvo ? 3 : 1;
-  const cooldownMs = triple
-    ? 750 * count
-    : Math.max(400, Math.ceil(60000 / Math.max(1, weapon.shotsPerMinute)));
+  const pd = component.kind === "point-defense";
+  const cooldownMs = pd
+    ? 90
+    : triple
+      ? 750 * count
+      : Math.max(400, Math.ceil(60000 / Math.max(1, weapon.shotsPerMinute)));
   const energyPerShotJ = laserPulseJ(component);
   const thermalW = component.heat.activeKw * 1000;
   const heatPerShotJ = triple
@@ -236,10 +239,12 @@ export function weaponCycle(
     barrelMask: triple ? (salvo ? 7 : 1 << nextBarrel) : 0,
     nextBarrel: triple ? (nextBarrel + count) % 3 : 0,
     cooldownMs,
-    damagePerShot: triple
-      ? 240 * count
-      : weapon.damagePerShot * weapon.projectilesPerShot,
-    roundsPerShot: triple ? count : weapon.roundsPerShot,
+    damagePerShot: pd
+      ? weapon.damagePerShot * 0.5
+      : triple
+        ? 240 * count
+        : weapon.damagePerShot * weapon.projectilesPerShot,
+    roundsPerShot: pd ? 1 : triple ? count : weapon.roundsPerShot,
     energyPerShotJ,
     heatPerShotJ,
     heatCapacityJ,
@@ -266,4 +271,47 @@ export function remainingWeaponHeat(
     cycle.heatJ -
       (coolingW * Math.max(0, Number(now - cycle.updatedMicros))) / 1e6,
   );
+}
+
+/** A direct round cuts one track. A proximity shell fuses by the nearest
+ * track and throws fragments across the larger authored kill radius. */
+export function interceptOrdnance<T extends { x: number; y: number }>(
+  origin: P2,
+  angle: number,
+  limit: number,
+  radius: number,
+  tracks: readonly T[],
+  clear: (track: T) => boolean,
+) {
+  const dx = -Math.sin(angle),
+    dy = Math.cos(angle);
+  const fuse = radius > 0 ? radius * 0.5 : 0.85;
+  let distanceM = limit;
+  let first: T | undefined;
+  for (const track of tracks) {
+    const x = track.x - origin[0],
+      y = track.y - origin[1];
+    const along = x * dx + y * dy;
+    if (
+      along <= 0 ||
+      along >= distanceM ||
+      Math.abs(x * dy - y * dx) > fuse ||
+      !clear(track)
+    )
+      continue;
+    first = track;
+    distanceM = along;
+  }
+  if (!first) return;
+  const x = origin[0] + dx * distanceM,
+    y = origin[1] + dy * distanceM;
+  return {
+    distanceM,
+    hits:
+      radius > 0
+        ? tracks.filter(
+            (t) => Math.hypot(t.x - x, t.y - y) <= radius && clear(t),
+          )
+        : [first],
+  };
 }

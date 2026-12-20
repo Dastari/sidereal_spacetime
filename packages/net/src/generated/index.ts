@@ -300,6 +300,7 @@ import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
+import OwnTargetIntelRow from "./own_target_intel_table";
 import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
@@ -1040,6 +1041,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSystemMapsRow),
+  ownTargetIntel: __table({
+    name: 'own_target_intel',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnTargetIntelRow),
   ownTractorBeamLinks: __table({
     name: 'own_tractor_beam_links',
     indexes: [

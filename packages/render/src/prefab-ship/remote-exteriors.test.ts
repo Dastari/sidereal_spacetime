@@ -502,6 +502,9 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     expect(resolvePublishedExterior("prefab:fed.s.wren", 1n)?.exact).toBe(
       false,
     );
+    expect(
+      resolvePublishedExterior("prefab:fed.l.bastion", 6n)?.doc.mounts,
+    ).toHaveLength(prefabById("fed.l.bastion")!.mounts.length + 1);
     expect(resolvePublishedExterior("unpublished", 0n)).toBeUndefined();
     expect(resolvePublishedExterior("prefab:no.such.ship", 1n)).toBeUndefined();
     expect(

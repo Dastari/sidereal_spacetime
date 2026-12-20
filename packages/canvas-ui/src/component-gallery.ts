@@ -13,7 +13,7 @@ import {
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
-import { drawObjectActions } from "./object-details";
+import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
@@ -92,6 +92,7 @@ export const galleryPages = [
   "Chart",
   "Training",
   "Telemetry",
+  "Contact",
   "Factions",
   "Placement",
 ] as const;
@@ -131,6 +132,12 @@ export function createComponentGallery(
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false,
 ) {
+  const details = createObjectDetailsUI(ui, {
+    action: () => {},
+    close: () => {
+      page = 0;
+    },
+  });
   const training = {
     lane: "Range",
     lanes: ["Range", "Corridor", "Ramps"],
@@ -377,6 +384,22 @@ export function createComponentGallery(
         );
         return true;
       }
+      if (galleryPages[page] === "Contact") {
+        details.draw({
+          placementId: "contact",
+          name: "Sentinel",
+          category: "Defense station",
+          stats: [
+            { label: "Range", value: "1.78 km" },
+            { label: "Shields", value: "72%", meter: 0.72 },
+          ],
+          status: "Classified",
+          summary: "Large scanner unlocks telemetry.",
+          actions: [],
+        });
+        return true;
+      }
+      details.draw(undefined);
       if (galleryPages[page] === "Training") {
         if (content.h >= 260)
           drawTrainingSelectors(

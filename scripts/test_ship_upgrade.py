@@ -8,6 +8,14 @@ import ship_wipe
 
 
 class ChosenUpgradePlanTests(unittest.TestCase):
+    def test_other_ship_solver_clocks_are_table_specific(self):
+        clocks = ship_upgrade.SOLVER_CLOCKS
+        for table, clock in [('ship_power_installation', 'last_solved_tick'),
+                             ('ship_power_state', 'solved_micros'),
+                             ('prefab_compartment_atmosphere', 'updated_micros')]:
+            self.assertEqual(clocks[table], {clock})
+        self.assertNotIn('ship_power_device', clocks)
+
     def args(self):
         return SimpleNamespace(
             server='http://fixture.invalid', database='fixture', operation_id='upgrade-apply-0001',

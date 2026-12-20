@@ -9,6 +9,7 @@ import { CRY_SHARD, IND_MULE } from "./frontier";
 import { RJ_JACKAL, RJ_MARAUDER, RJ_MAW } from "./riftjack";
 import { HULL_ACCESS_SOURCE } from "../hull-access-profile";
 import { FEDERATION_FLEET } from "./federation-fleet";
+import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 export {
@@ -48,7 +49,21 @@ export const STARTER_CANDIDATES: readonly string[] = [
   "au.s.lumen",
 ];
 
-export function prefabById(id: string): ShipPrefabDocumentV1 | undefined {
+// Operator refit only. Unversioned callers and new spawns retain the stock ship.
+export const BASTION_REPAIR_FIT: ShipPrefabDocumentV1 = {
+  ...FED_BASTION,
+  revision: 6,
+  mounts: [...FED_BASTION.mounts, top("repair", "drone-bay.lg", [12, 1])],
+};
+export function prefabById(
+  id: string,
+  revision?: bigint,
+): ShipPrefabDocumentV1 | undefined {
+  if (
+    id === BASTION_REPAIR_FIT.id &&
+    revision === BigInt(BASTION_REPAIR_FIT.revision)
+  )
+    return BASTION_REPAIR_FIT;
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
   return PREFAB_SHIPS.find((p) => p.id === id);

@@ -3627,7 +3627,7 @@ const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;
-  if (doc.revision === 5) return BASTION_R5;
+  if (doc.revision === 5 || doc.revision === 6) return BASTION_R5;
 }
 
 export function prefabStats(

@@ -116,41 +116,68 @@ export function floorPreviewIssue(
   }
 }
 
-// Defer the pick until a real drag so clicks still reach ordinary selection.
+// The renderer resolves the occluded pick once on pointerdown. Hold that hit
+// until the primary gesture becomes either an inspection or a direct drag.
 export function observeCrateDrag(
   canvas: HTMLCanvasElement,
   allowed: () => boolean,
-  start: (press: PointerEvent, current: PointerEvent) => void,
+  start: (id: string, press: PointerEvent, current: PointerEvent) => void,
+  inspect: (id: string) => void,
 ) {
   let press: PointerEvent | undefined;
+  let candidate: string | undefined;
+  const moved = (a: PointerEvent, b: PointerEvent) =>
+    Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) >= 4;
   function clear() {
     press = undefined;
+    candidate = undefined;
   }
   function down(e: PointerEvent) {
-    if (e.isPrimary) press = e.button === 0 && allowed() ? e : undefined;
+    if (!e.isPrimary) return;
+    clear();
+    if (e.button === 0 && allowed()) press = e;
   }
   function move(e: PointerEvent) {
-    const p = press;
-    if (!p || e.pointerId !== p.pointerId) return;
+    const p = press,
+      id = candidate;
+    if (!p || !id || e.pointerId !== p.pointerId) return;
     if (!(e.buttons & 1) || !allowed()) {
       clear();
       return;
     }
-    if (Math.hypot(e.clientX - p.clientX, e.clientY - p.clientY) < 4) return;
+    if (!moved(e, p)) return;
     clear();
-    start(p, e);
+    start(id, p, e);
+  }
+  function up(e: PointerEvent) {
+    const p = press,
+      id = candidate;
+    if (!p || e.pointerId !== p.pointerId) return;
+    clear();
+    if (id && e.button === 0 && !moved(e, p) && allowed()) inspect(id);
+  }
+  function cancel(e: PointerEvent) {
+    if (e.pointerId === press?.pointerId) clear();
   }
   canvas.addEventListener("pointerdown", down, true);
   window.addEventListener("pointermove", move, true);
-  window.addEventListener("pointerup", clear, true);
-  window.addEventListener("pointercancel", clear, true);
+  window.addEventListener("pointerup", up, true);
+  window.addEventListener("pointercancel", cancel, true);
   window.addEventListener("blur", clear);
-  return () => {
-    canvas.removeEventListener("pointerdown", down, true);
-    window.removeEventListener("pointermove", move, true);
-    window.removeEventListener("pointerup", clear, true);
-    window.removeEventListener("pointercancel", clear, true);
-    window.removeEventListener("blur", clear);
+  return {
+    defer(id: string) {
+      if (!press) return false;
+      candidate = id;
+      return true;
+    },
+    dispose() {
+      clear();
+      canvas.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("blur", clear);
+    },
   };
 }
 export function crateTurn(code: string) {

@@ -4,7 +4,7 @@ import {
   type TransitFlight,
   type TransitRow,
 } from "./supercruise";
-import type { TransitObstacle } from "@sidereal/sim/supercruise";
+
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import type { Identity } from "spacetimedb";
@@ -179,7 +179,7 @@ export function stepSharedWorld(
   };
   const flights = new Map<string, TransitFlight>();
   const updates: TransitRow[] = [];
-  const fixed: TransitObstacle[] = [];
+
   const bodies: RigidBody[] = [],
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
@@ -289,22 +289,6 @@ export function stepSharedWorld(
         return rejectIsland("invalid-system-body");
       stars.push({ x: star.x, y: star.y, radius: body.radius });
     }
-    if (flights.size && body.kind !== "asteroid") {
-      const pos = ctx.db.bodyWorldMotion.bodyId.find(body.id);
-      if (
-        !pos ||
-        pos.systemId !== systemId ||
-        !Number.isFinite(pos.x + pos.y + body.radius)
-      )
-        return rejectIsland("invalid-system-body");
-      const star = body.kind === "star";
-      fixed.push({
-        x: pos.x,
-        y: pos.y,
-        radius: star ? body.radius * 1000 : body.radius + 100,
-        kind: star ? "Gravity well" : "Orbit",
-      });
-    }
     if (body.kind !== "asteroid") continue;
     const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
     if (!motion || motion.systemId !== systemId)
@@ -332,7 +316,7 @@ export function stepSharedWorld(
   if (flights.size && !result.exhausted) {
     if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)
       return rejectIsland("actuator-budget");
-    updates.push(...advanceTransit(flights, bodies, fixed, result));
+    updates.push(...advanceTransit(flights, bodies, [], result));
   }
   const consumed = result.consumption.some((s) =>
     s.actuators.some((a) => a.newtonSeconds > 0),

@@ -1,3 +1,4 @@
+import { isBackdrop } from "@sidereal/content/shared-system";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type { ShipWeaponStats } from "@sidereal/content/ship-components";
 import type {
@@ -123,7 +124,8 @@ function fieldFor(ctx: Context, systemId: string) {
   for (const row of ctx.db.bodyWorldMotion.by_system.filter(systemId)) {
     if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
     const body = ctx.db.systemBody.id.find(row.bodyId);
-    if (body) scenery.push({ ...row, id: body.id, radius: body.radius });
+    if (body && !isBackdrop(body.kind))
+      scenery.push({ ...row, id: body.id, radius: body.radius });
   }
   ships.sort((a, b) =>
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,

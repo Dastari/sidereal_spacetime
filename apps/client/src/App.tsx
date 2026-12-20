@@ -1,3 +1,4 @@
+import { observeIntel, spaceDetails } from "./space-selection";
 import { flushSync } from "react-dom";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -239,7 +240,9 @@ export default function App({
     getAdmission,
   )[0];
   const localShipId = useRef<string | undefined>(undefined);
-  const lastPicked = useRef<string | undefined>(undefined);
+  const crateGesture = useRef<ReturnType<typeof observeCrateDrag> | undefined>(
+    undefined,
+  );
   const [selectedObject, setSelectedObject] = useState<string>();
   const [objectMenuAt, setObjectMenuAt] =
     useState<GameUIState["objectMenuAt"]>();
@@ -904,6 +907,27 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const contactKey = selectedObject?.startsWith("space:")
+    ? selectedObject
+    : undefined;
+  const inspectingSpace = !!contactKey && ready && !!sharedAdmission && !!ship;
+  useEffect(() => {
+    if (c && inspectingSpace)
+      return observeIntel(c, () => refresh((v) => v + 1));
+  }, [c, inspectingSpace]);
+  const inspectedContact =
+    c && contactKey && ready && ship && sharedAdmission
+      ? spaceDetails(
+          c,
+          contactKey,
+          ship,
+          sharedAdmission.systemId,
+          navigationBodies,
+        )
+      : undefined;
+  useEffect(() => {
+    if (contactKey && !inspectedContact) setSelectedObject(undefined);
+  }, [contactKey, !!inspectedContact]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -1426,7 +1450,12 @@ export default function App({
     )?.map((m) => {
       const telemetry = weaponRows.find((r) => r.mountId === m.mount);
       return telemetry?.cooldownMs
-        ? { ...m, cadenceMs: telemetry.cooldownMs + 20 }
+        ? {
+            ...m,
+            cadenceMs:
+              telemetry.cooldownMs +
+              (m.component.startsWith("point-defense.") ? 5 : 20),
+          }
         : m;
     }) ?? [];
   const bindingsKey =
@@ -1804,9 +1833,10 @@ export default function App({
       : undefined,
     resting: !!couch || !!constructionSeat,
     objectMenuAt,
-    objectDetails:
-      selectedObject?.startsWith("ground:") ||
-      selectedObject?.startsWith("cargo:")
+    objectDetails: contactKey
+      ? inspectedContact
+      : selectedObject?.startsWith("ground:") ||
+          selectedObject?.startsWith("cargo:")
         ? {
             placementId: selectedObject,
             name: selectedObject.startsWith("ground:")
@@ -3035,7 +3065,12 @@ export default function App({
               !!servicePanelOpen.current,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
-              lastPicked.current = id;
+              if (id?.startsWith("space:")) {
+                setObjectMenuAt(undefined);
+                setSelectedObject(id);
+                return;
+              }
+              if (!menu && id && crateGesture.current?.defer(id)) return;
               const { helmMounts, bindings, uiState } = live.current;
               const selected = helmMounts.find(
                 (m) => id === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
@@ -4265,7 +4300,8 @@ export default function App({
       !constructionInstance
     )
       return;
-    return observeCrateDrag(
+    if (!placementBinding?.crates.size) return;
+    const gesture = observeCrateDrag(
       element,
       () =>
         !!live.current.actor?.connected &&
@@ -4274,35 +4310,42 @@ export default function App({
         !live.current.combatEnabled &&
         !servicePanelOpen.current &&
         !gui.current?.pointerBlocked(),
-      (press, current) => {
-        const id = lastPicked.current;
-        if (id !== view.current?.shipObjectAt(press)) return;
-        if (!id?.startsWith("prefab:socket:")) return;
-        const { prefabShip: ship, actor } = live.current;
-        const details = prefabObjectDetails(
-          id,
-          ship?.doc,
-          ship?.catalog,
-          "owner",
-          {},
-          actor,
-          ship?.furnishings,
-        );
-        if (!details?.draggableCrate) return;
+      (id, press, current) => {
+        const crate = placementBinding.crates.get(id);
+        if (!crate?.reachable(live.current.actor)) return;
         // Install pointer capture before another move or the release can arrive.
         flushSync(() => {
           setSelectedObject(undefined);
           setObjectMenuAt(undefined);
           setFurnishingEdit({
             placementId: id,
-            name: details.name,
+            name: crate.name,
             mode: "move",
             drag: { press, current },
           });
         });
       },
+      (id) => {
+        setObjectMenuAt(undefined);
+        setSelectedObject(id);
+      },
     );
-  }, [ownsCurrentShip, interior, seated, ready, constructionInstance?.id]);
+    crateGesture.current = {
+      ...gesture,
+      defer: (id) => placementBinding.crates.has(id) && gesture.defer(id),
+    };
+    return () => {
+      gesture.dispose();
+      crateGesture.current = undefined;
+    };
+  }, [
+    ownsCurrentShip,
+    interior,
+    seated,
+    ready,
+    constructionInstance?.id,
+    placementBinding,
+  ]);
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&
     c?.isActive &&

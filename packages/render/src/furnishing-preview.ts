@@ -148,6 +148,7 @@ export function createFurnishingPreview(
       ghost.material = mesh.material;
       ghost.sideOrientation = mesh.sideOrientation;
       ghost.receiveShadows = true;
+      ghost.layerMask = mesh.layerMask;
 
       setMeshRole(ghost, "effect");
       // Retain the mutable preview's material/occluder policy while letting the
@@ -157,9 +158,14 @@ export function createFurnishingPreview(
       for (const light of scene.lights) {
         for (const field of ["includedOnlyMeshes", "excludedMeshes"] as const) {
           if (light[field].includes(mesh)) {
-            light[field].push(ghost);
+            // Babylon wraps includedOnlyMeshes.push/splice and both setters
+            // with a scan of every scene mesh. The source remains in the list,
+            // so adding this one receiver cannot change any other receiver.
+            Array.prototype.push.call(light[field], ghost);
             restore.push(() => {
-              light[field] = light[field].filter((m) => m !== ghost);
+              const list = light[field],
+                index = list.indexOf(ghost);
+              if (index >= 0) Array.prototype.splice.call(list, index, 1);
             });
           }
         }
@@ -172,6 +178,7 @@ export function createFurnishingPreview(
           });
         }
       }
+      ghost._resyncLightSources();
       // The ship layer has an explicit emitter list; retain the selected emitter's grading.
       const layer = scene.effectLayers?.find(
         (layer) => layer.name === "prefab-ship-glow",

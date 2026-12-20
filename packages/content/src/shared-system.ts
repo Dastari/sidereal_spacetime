@@ -41,3 +41,45 @@ export const SHARED_SYSTEM_MAX_SHIPS = 60;
  * This identifies presentation only, never an account-private assembly or collision. */
 export const SHARED_STOCK_EXTERIOR_ID =
   "stock-wayfarer-exterior:6cd837094b61bb6d1e69aefe4629cd9fa7e0f51db02fee80d203a824af756589";
+
+// Scenic defaults for the original Helion chart. Keep the seed and persisted
+// survey coordinates stable. Explicit custom appearances take precedence.
+const moonSkins = new Map(
+  SOLAR_SYSTEM.bodies
+    .filter((b) => b.key.includes("-moon-"))
+    .map((b, i) => [
+      b.id,
+      {
+        original: b.appearance,
+        skin:
+          b.key === "amethyst-moon-3"
+            ? "crystal-moon-1-r010"
+            : b.key === "frost-ice-moon-1"
+              ? "ice-moon-1-r002"
+              : b.key === "cinder-volcanic-moon-2"
+                ? "volcanic-moon-2-r006"
+                : i % 2
+                  ? "rocky-moon-2-r001"
+                  : "rocky-moon-r002",
+      },
+    ]),
+);
+export function scenicBody(body: {
+  id: string;
+  kind: string;
+  appearance: string;
+  height: number;
+  radius: number;
+}) {
+  const moon = moonSkins.get(body.id);
+  return {
+    appearance:
+      moon?.original === body.appearance ? moon.skin : body.appearance,
+    height: isBackdrop(body.kind)
+      ? Math.min(body.height, -180 - 2 * body.radius)
+      : body.height,
+  };
+}
+export function isBackdrop(kind: string) {
+  return kind === "planet" || kind === "moon" || kind === "star";
+}

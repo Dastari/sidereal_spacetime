@@ -1,3 +1,4 @@
+import { shieldResponse } from "./combat-damage";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
 import { expect, test } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -149,5 +150,25 @@ test("triple salvo trades cadence for synchronized barrels at equal ammunition, 
     expect(cycle.energyPerShotJ > 0).toBe(component.kind === "laser-cannon");
     expect(cycle.heatPerShotJ).toBeGreaterThan(0);
     expect(cycle.heatPerShotJ).toBeLessThanOrEqual(cycle.heatCapacityJ);
+  }
+});
+
+test("PDCs spend one round and do little shield damage per second compared with large guns", () => {
+  const parts = shipComponentCatalogFor(catalog.revision).components;
+  const cycle = (id: string) => weaponCycle(parts.find((p) => p.id === id)!);
+  const heavy = cycle("autocannon.lg");
+  for (const id of ["point-defense.sm", "point-defense.md"]) {
+    const pd = cycle(id);
+    expect(pd.roundsPerShot).toBe(1);
+    expect(pd.cooldownMs).toBeLessThan(100);
+    expect(pd.damagePerShot / pd.cooldownMs).toBeLessThan(
+      heavy.damagePerShot / heavy.cooldownMs / 5,
+    );
+    const shield = shieldResponse(pd.damagePerShot, "pdc", 100);
+    expect(shield.physical).toBe(0);
+    expect(shield.drained).toBeLessThan(1);
+    expect(shieldResponse(pd.damagePerShot, "pdc", 0).physical).toBe(
+      pd.damagePerShot,
+    );
   }
 });

@@ -73,6 +73,12 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   lightNode.position.set(-cy + 0.2, 1.2, -cx - 0.4);
   light.parent = lightNode;
   const originalLightPosition = lightNode.position.clone();
+  const other = new Mesh("unrelated receiver", scene);
+  const ambient = new PointLight("cabin", Vector3.Zero(), scene);
+  ambient.includedOnlyMeshes = [batch];
+  const excluded = new PointLight("excluded", Vector3.Zero(), scene);
+  excluded.excludedMeshes = [batch];
+  const resync = vi.spyOn(other, "_resyncLightSource");
   const invalidate = vi.fn(),
     outline = vi.fn();
   const preview = createFurnishingPreview(
@@ -94,6 +100,11 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
     m.name.startsWith("furnishing-preview:"),
   )!;
   expect(ghost.renderOutline).toBeFalsy();
+  expect(ghost.lightSources).toContain(light);
+  expect(ghost.lightSources).toContain(ambient);
+  expect(ghost.lightSources).not.toContain(excluded);
+  // Reparenting the owned lamp can resync that lamp. Room lights must stay untouched.
+  expect(resync.mock.calls.every(([source]) => source === light)).toBe(true);
   expect(outline).toHaveBeenLastCalledWith([ghost], true);
   expect(preview.show(source.object, next, false)).toBe(true);
   expect(outline).toHaveBeenLastCalledWith([ghost], false);
@@ -118,8 +129,11 @@ test("moving a batched furnishing extracts its real geometry and restores unrela
   expect(lightNode.parent).toBe(root);
   expect(lightNode.position.equals(originalLightPosition)).toBe(true);
   expect([...light.includedOnlyMeshes]).toEqual([batch]);
+  expect([...excluded.excludedMeshes]).toEqual([batch]);
+  expect(resync.mock.calls.every(([source]) => source === light)).toBe(true);
+  expect([...ambient.includedOnlyMeshes]).toEqual([batch]);
   expect(Array.from(batch.getIndices()!)).toEqual([0, 1, 2, 3, 4, 5]);
-  expect(scene.meshes).toEqual([batch]);
+  expect(scene.meshes).toEqual([batch, other]);
   expect(preview.show("fixed-or-missing", next)).toBe(false);
   preview.dispose();
   scene.dispose();
