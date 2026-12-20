@@ -1,3 +1,4 @@
+import { isBackdrop } from "@sidereal/content/shared-system";
 import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
@@ -1359,6 +1360,7 @@ function safeHarborFallbackPoint(
     let count = 0;
     for (const body of db.systemBody.by_system.filter(systemId)) {
       if (++count > 64) break;
+      // Rescue spawn clearance also avoids gravity wells, even outside the collision plane.
       const motion = db.bodyWorldMotion?.bodyId.find(body.id);
       bodies.push({
         x: motion?.x ?? 0,
@@ -2071,7 +2073,7 @@ export function resolveEvaShot(
         if (++scanned > 256) break;
         if (motion.systemId !== body.systemId) continue;
         const def = ctx.db.systemBody.id.find(motion.bodyId);
-        if (def && def.radius > 0)
+        if (def && !isBackdrop(def.kind) && def.radius > 0)
           circles.push({
             id: motion.bodyId,
             x: motion.x,

@@ -1,3 +1,4 @@
+import { isBackdrop } from "@sidereal/content/shared-system";
 /**
  * Server-authoritative personal tractor beam (issue #186).
  *
@@ -616,6 +617,7 @@ function hitsSpaceBody(
   for (const bm of ctx.db.bodyWorldMotion.by_system.filter(systemId)) {
     if (++scanned > MAX_SPACE_OBSTACLE_SCAN) break;
     const body = ctx.db.systemBody.id.find(bm.bodyId);
+    if (body && isBackdrop(body.kind)) continue;
     const radius = body?.radius ?? 0;
     if (!(radius > 0)) continue;
     if (Math.hypot(x - bm.x, y - bm.y) < radius + 1) return true;

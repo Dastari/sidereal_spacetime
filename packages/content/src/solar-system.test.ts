@@ -7,6 +7,7 @@ import {
   LEGACY_SYSTEM_SEED,
   SOLAR_SYSTEM_BODY_LIMIT,
   solarBodyForLegacyKey,
+  scenicBody,
 } from "./shared-system";
 it("keeps owner scenic radii and separates 29 celestial bodies beneath the playable plane", () => {
   const bodies = SOLAR_SYSTEM.bodies,
@@ -68,5 +69,25 @@ it("maps every legacy celestial explicitly without retaining its old placement I
 });
 
 it("pins the exact complete authored seed, including reviewed appearance revisions", () => {
-  expect(createHash("sha256").update(JSON.stringify(SHARED_SYSTEM_SEED)).digest("hex")).toBe(SHARED_SYSTEM_SEED_SHA256);
+  expect(
+    createHash("sha256")
+      .update(JSON.stringify(SHARED_SYSTEM_SEED))
+      .digest("hex"),
+  ).toBe(SHARED_SYSTEM_SEED_SHA256);
+});
+it("gives Helion mostly rocky moons, one crystal satellite and a clear combat plane", () => {
+  const moons = SOLAR_SYSTEM.bodies
+    .filter((b) => b.key.includes("-moon-"))
+    .map(scenicBody);
+  expect(moons.filter((m) => m.appearance.startsWith("rocky-"))).toHaveLength(
+    16,
+  );
+  expect(moons.filter((m) => m.appearance.startsWith("crystal-"))).toHaveLength(
+    1,
+  );
+  for (const body of SOLAR_SYSTEM.bodies)
+    expect(scenicBody(body).height + body.radius).toBeLessThan(-180);
+  expect(
+    scenicBody({ ...SOLAR_SYSTEM.bodies[2], appearance: "custom" }).appearance,
+  ).toBe("custom");
 });

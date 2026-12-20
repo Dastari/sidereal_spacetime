@@ -704,6 +704,12 @@ export function createSpaceEnvironment(
     return entry;
   }
   return {
+    bodyPosition(id: string) {
+      const root = entries.get(id)?.node;
+      return root?.isEnabled()
+        ? root.position
+        : reviewedSystem.bodyPosition(id);
+    },
     get ready() {
       return Promise.all([nativeIceReady, nativeVolcanicReady]).then(
         () => undefined,
@@ -819,6 +825,7 @@ export function createSpaceEnvironment(
         rangePlane,
         age,
         options.planetsEnabled !== false,
+        rotationAge,
       );
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {

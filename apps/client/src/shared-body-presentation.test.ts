@@ -49,7 +49,7 @@ describe("accepted shared body presentation", () => {
       kind: "planet",
       appearance: "ice",
       radius: 81,
-      height: -91,
+      height: -342,
       seed: 22,
       x: 456,
       y: -321,

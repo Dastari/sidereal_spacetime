@@ -1,3 +1,4 @@
+import { isBackdrop } from "@sidereal/content/shared-system";
 import {
   SenderError,
   type ReducerCtx,
@@ -52,6 +53,7 @@ export function installSentinel(
       throw new SenderError("No safe platform berth");
   }
   for (const body of db.systemBody.by_system.filter(systemId)) {
+    if (isBackdrop(body.kind)) continue;
     const m = db.bodyWorldMotion.bodyId.find(body.id);
     if (m && Math.hypot(x - m.x, y - m.y) < body.radius + 80)
       throw new SenderError("Platform berth obstructed");
