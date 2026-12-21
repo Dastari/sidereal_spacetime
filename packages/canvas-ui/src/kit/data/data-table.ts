@@ -314,6 +314,29 @@ export function createDataTable<T>(
     return text;
   };
 
+  let all: { from: unknown[]; value: boolean | "mixed" } = {
+    from: [],
+    value: false,
+  };
+  const allSelected = (p: DataTableProps<T>) => {
+    const from = [sorted.rows, p.selected];
+    if (!same(all.from, from)) {
+      const { rows } = sorted;
+      all = {
+        from,
+        value:
+          !!p.selected?.size &&
+          selectionState(
+            p.selected,
+            (function* () {
+              for (const row of rows) if (!disabled(row)) yield keyOf(row);
+            })(),
+          ),
+      };
+    }
+    return all.value;
+  };
+
   // --- Row actions ------------------------------------------------------
   const lineAt = (i: number) => lines.list[i];
   const focusable = (i: number) => {
@@ -1244,14 +1267,7 @@ export function createDataTable<T>(
     if (lead.check && p.mode !== "single") {
       const box = { x: r.x + 4, y: r.y, w: lead.check - 6, h: r.h };
       const rows = sorted.rows;
-      const value = p.selected?.size
-        ? selectionState(
-            p.selected,
-            (function* () {
-              for (const row of rows) if (!disabled(row)) yield keyOf(row);
-            })(),
-          )
-        : false;
+      const value = allSelected(p);
       drawCheck(ui, box, value, { hovered: ui.hover === `${id}-all` });
       if (ui.focus === `${id}-all` && ui.keyboard)
         drawGlassFocusRing(ui, box, { inset: 3 });
