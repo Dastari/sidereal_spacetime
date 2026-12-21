@@ -81,6 +81,15 @@ describe("popover placement", () => {
     expect(placePopover(mid, 200, 380, 960, 640).h).toBeLessThan(380);
     expect(placePopover(mid, 200, 380, 960, 640, true).h).toBe(380);
   });
+  it("stays on screen when its field is not", () => {
+    for (const y of [-900, -60, 610, 680, 1500])
+      for (const rigid of [false, true]) {
+        const r = placePopover({ ...anchor, y }, 200, 520, 320, 640, rigid);
+        expect(r.y).toBeGreaterThanOrEqual(8);
+        expect(r.y + r.h).toBeLessThanOrEqual(632);
+        expect(r.h).toBe(520);
+      }
+  });
 });
 
 describe("select", () => {

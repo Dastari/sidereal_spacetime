@@ -6,7 +6,8 @@ const MARGIN = 8,
   GAP = 4;
 /** Prefer below the anchor, flip above when that has more room, then shrink.
  * An anchor with no useful room on either side gets the full screen height, and so
- * does a rigid panel, whose content cannot shrink or scroll. */
+ * does a rigid panel, whose content cannot shrink or scroll. The panel stays on
+ * screen even when its anchor does not, as after a rotation. */
 export function placePopover(
   anchor: Rect,
   width: number,
@@ -17,9 +18,10 @@ export function placePopover(
 ): Rect {
   const w = Math.max(0, Math.min(width, screenW - MARGIN * 2));
   const x = Math.max(MARGIN, Math.min(anchor.x, screenW - MARGIN - w));
-  const top = anchor.y + anchor.h + GAP;
+  const top = Math.max(MARGIN, anchor.y + anchor.h + GAP),
+    bottom = Math.min(screenH - MARGIN, anchor.y - GAP);
   const below = screenH - MARGIN - top,
-    above = anchor.y - GAP - MARGIN;
+    above = bottom - MARGIN;
   if (height <= below) return { x, y: top, w, h: height };
   const room = Math.max(above, below);
   if (room < (rigid ? height : Math.min(height, 150))) {
@@ -32,9 +34,7 @@ export function placePopover(
     };
   }
   const h = Math.min(height, room);
-  return above > below
-    ? { x, y: anchor.y - GAP - h, w, h }
-    : { x, y: top, w, h };
+  return above > below ? { x, y: bottom - h, w, h } : { x, y: top, w, h };
 }
 const union = (a: Rect, b: Rect): Rect => {
   const x = Math.min(a.x, b.x),
