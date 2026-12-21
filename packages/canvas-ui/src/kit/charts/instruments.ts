@@ -1,6 +1,13 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
-import { alpha, chartInk, drawMarker, toneColor, type Tone } from "./colors";
+import {
+  alpha,
+  chartInk,
+  drawMarker,
+  seriesColors,
+  toneColor,
+  type Tone,
+} from "./colors";
 import { label, textWidth } from "./frame";
 
 const wrap = (degrees: number) => ((degrees % 360) + 360) % 360;
@@ -180,9 +187,9 @@ export function drawAttitude(ui: CanvasUI, r: Rect, p: AttitudeProps) {
     c.translate(x, y);
     c.rotate((-roll * Math.PI) / 180);
     const horizon = Math.max(-face * 1.6, Math.min(face * 1.6, pitch * k));
-    c.fillStyle = "#123f6b";
+    c.fillStyle = alpha(seriesColors[7], 0.42);
     c.fillRect(-radius * 2, horizon - radius * 4, radius * 4, radius * 4);
-    c.fillStyle = "#3a2a24";
+    c.fillStyle = alpha(seriesColors[5], 0.22);
     c.fillRect(-radius * 2, horizon, radius * 4, radius * 4);
     c.fillStyle = chartInk.text;
     c.fillRect(-radius * 2, horizon - 1, radius * 4, 2);

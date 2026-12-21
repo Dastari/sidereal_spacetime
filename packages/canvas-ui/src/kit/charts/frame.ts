@@ -264,6 +264,10 @@ export function drawTip(
     capture: false,
     dismiss: () => {},
     draw: () => {
+      // Panels are translucent; marks showing through would hide the numbers.
+      ui.ctx.fillStyle = alpha(chartInk.dark, 0.86);
+      ui.ctx.fillRect(x + 8, y + 1, w - 16, h - 2);
+      ui.ctx.fillRect(x + 1, y + 8, w - 2, h - 16);
       ui.panel(rect);
       let line = y + 8;
       if (tip.title) {

@@ -254,7 +254,8 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
   let deps: unknown[] = [],
     plan: Plan | undefined;
   let overviewDeps: unknown[] = [],
-    overview: number[] = [];
+    overview: number[] = [],
+    overviewRange: Domain = [0, 1];
   let select: { from: number; to: number } | undefined;
   let grab: { start: Domain; moved: number } | undefined;
 
@@ -537,9 +538,11 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
           legend,
           toggles: true,
           table,
-          tool: zoomed
-            ? { id: "reset", label: "Reset zoom", run: () => setView(null) }
-            : undefined,
+          // Of several linked charts, the titled one carries the button.
+          tool:
+            zoomed && (!props.group || props.title)
+              ? { id: "reset", label: "Reset zoom", run: () => setView(null) }
+              : undefined,
           plot: (box) => {
             const c = ui.ctx;
             const touch = isTouch(ui);
@@ -1449,11 +1452,12 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
     if (!same(overviewDeps, next)) {
       overviewDeps = next;
       overview = downsample(xs, s.y, 0, xs.length - 1, Math.round(r.w));
+      overviewRange = extent(s.y) ?? [0, 1];
     }
     c.fillStyle = alpha(chartInk.well, 0.8);
     c.fillRect(r.x, r.y, r.w, r.h);
     const sx = makeScale(kind, full, r.x, r.x + r.w);
-    const range = extent(s.y) ?? [0, 1];
+    const range = overviewRange;
     const sy = makeScale(
       "linear",
       range[0] === range[1] ? [range[0] - 1, range[1] + 1] : range,
