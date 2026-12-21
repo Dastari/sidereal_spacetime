@@ -35,6 +35,7 @@ import {
   type SketchStroke,
 } from "./media";
 import { createRichTextReader } from "./rich-text";
+import { drawHoloFrame, drawNamePlate, drawPortrait } from "./stage";
 import { createTicker, drawStatusBar } from "./status";
 import {
   alpha,
@@ -1020,6 +1021,108 @@ const layout = page("layout", "Layout", (ui) => ({ area }) => {
   ]);
 });
 
+const stage = page("stage", "Character stage", (ui) => {
+  let chosen = 0;
+  const names = [
+    ["Nova", "Engineer", "engineer-helmet"],
+    ["Dastari", "Explorer", "recon-helmet"],
+    ["Rook", "Security", "security-helmet"],
+  ] as const;
+  const pick = (i: number) => () => {
+    chosen = i;
+    ui.invalidate();
+  };
+  const slot = (i: number, r: Rect) =>
+    drawCrewSlot(
+      ui,
+      `stage-slot-${Math.round(r.w)}-${i}`,
+      r,
+      {
+        number: i + 1,
+        name: names[i][0],
+        role: names[i][1],
+        portrait: componentImage(ui, names[i][2]),
+      },
+      chosen === i,
+      pick(i),
+    );
+  return ({ area }) =>
+    drawSpecimens(ui, area, [
+      {
+        label: "Frame and name plates",
+        height: 250,
+        draw: (r) => {
+          const w = Math.min(130, r.w * 0.4);
+          const x = r.x + (r.w - w) / 2;
+          drawHoloFrame(ui, { x, y: r.y + 4, w, h: 180 });
+          drawNamePlate(
+            ui,
+            { x: x + 5, y: r.y + 196, w: w - 10, h: 46 },
+            { name: names[chosen][0], detail: names[chosen][1], emphasis: 1 },
+          );
+          const side = Math.min(90, (r.w - w) / 2 - 14);
+          [r.x + 4, r.x + r.w - side - 4].forEach((left, n) =>
+            drawNamePlate(
+              ui,
+              { x: left, y: r.y + 176, w: side, h: 38 },
+              {
+                name: names[(chosen + n + 1) % 3][0],
+                detail: names[(chosen + n + 1) % 3][1],
+              },
+            ),
+          );
+        },
+      },
+      {
+        label: "Portraits: picture, none, loading",
+        height: 90,
+        draw: (r) =>
+          [0, 1, 2].forEach((i) =>
+            drawPortrait(
+              ui,
+              { x: r.x + i * 84, y: r.y, w: 74, h: 80 },
+              i ? undefined : componentImage(ui, names[chosen][2]),
+              { pending: i === 2 },
+            ),
+          ),
+      },
+      {
+        label: "Slots on a phone",
+        height: 96,
+        draw: (r) => {
+          const w = Math.min(87, (r.w - 18) / 4);
+          for (const i of [0, 1, 2])
+            slot(i, { x: r.x + i * (w + 6), y: r.y, w, h: 86 });
+          drawAddSlot(
+            ui,
+            "stage-add",
+            { x: r.x + 3 * (w + 6), y: r.y, w, h: 86 },
+            { label: "Create new crew", short: "Create", action: () => {} },
+          );
+        },
+      },
+      {
+        label: "Slots in a low window",
+        height: 210,
+        draw: (r) => {
+          const w = Math.min(224, r.w);
+          for (const i of [0, 1])
+            slot(i, { x: r.x, y: r.y + i * 67, w, h: 62 });
+          drawAddSlot(
+            ui,
+            "stage-add-low",
+            { x: r.x, y: r.y + 134, w, h: 62 },
+            {
+              label: "Create new crew",
+              detail: "1 free slot",
+              action: () => {},
+            },
+          );
+        },
+      },
+    ]);
+});
+
 const target = page("target", "Character select pieces", (ui) => {
   let slot = 0;
   const slots = [
@@ -1214,5 +1317,6 @@ export const displayPages: readonly KitPage[] = [
   media,
   status,
   layout,
+  stage,
   target,
 ];

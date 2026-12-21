@@ -1174,6 +1174,7 @@ export class CanvasUI {
     };
   }
   private down = (e: PointerEvent) => {
+    this.textInput?.countPress();
     this.inputModality = "pointer";
     this.pointerType =
       e.pointerType === "touch" || e.pointerType === "pen"

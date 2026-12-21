@@ -10,19 +10,24 @@ import {
 } from "@sidereal/render/character-stage-layout";
 import { uiTheme } from "@sidereal/ui/theme";
 import { createComponentGallery } from "./component-gallery";
+import { createScrollArea } from "./kit/data/scroll-area";
 import {
-  createEntryScroller,
-  drawEntryButton,
-  drawEntryControl,
-  drawEntryIcon,
-  drawEntryMeter,
-  drawEntryPanel,
-  drawEntryRule,
+  drawAddSlot,
+  drawButton,
+  drawCrewSlot,
   drawHoloFrame,
+  drawIcon,
+  drawIconButton,
   drawNamePlate,
-  drawSpaced,
-  tint,
-} from "./entry-chrome";
+  drawSeparator,
+  drawSurface,
+  drawText,
+  drawTextTip,
+  drawVital,
+  type KitButtonOptions,
+  type KitIcon,
+  type Vital,
+} from "./kit/display";
 import {
   CHARACTER_NAME_MAX,
   characterNameProblem,
@@ -30,12 +35,13 @@ import {
   randomLook,
 } from "./entry-editor";
 import { entryLayout, entryScale, type EntryLayout } from "./entry-layout";
+import type { GlassMediaSource } from "./glass-media";
+import { vitalColors } from "./kit/charts/colors";
 import { drawMasthead, drawStages } from "./glass-controls";
-import { drawHudIcon, type HudIcon } from "./hud-icons";
 import { drawInventoryIcon } from "./inventory";
 import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
-import { CanvasUI, palette } from "./toolkit";
+import { CanvasUI, palette, rgba } from "./toolkit";
 import type { GridNavigation } from "./toolkit";
 
 export type EntryItem = {
@@ -163,7 +169,9 @@ export function createCanvasEntryUI(
     false;
 
   const layout: StageLayout = createStageLayout();
-  const details = createEntryScroller(ui);
+  const details = createScrollArea(ui, "details", {
+    label: "Character details",
+  });
   const castChanged = () => {
     actions.stageChanged?.();
     ui.invalidate();
@@ -237,7 +245,7 @@ export function createCanvasEntryUI(
     mode = next;
     zoom = 0;
     editor.reset();
-    details.reset();
+    details.scrollTo({ y: 0 });
     ui.focus = "";
     castChanged();
   };
@@ -327,12 +335,10 @@ export function createCanvasEntryUI(
     }
     if (gallery.scroll(delta)) return;
     if (x < 0) {
-      if (mode === "select") details.by(delta);
+      if (mode === "select") details.scrollBy(0, delta);
       else editor.page(delta);
-    } else if (details.contains(x, y)) details.by(delta);
-    else if (mode !== "select" && !editor.scroll(delta, x, y)) {
-      if (stageArea && contains(stageArea, x, y)) zoomBy(-delta / 700);
-    }
+    } else if (mode !== "select" && stageArea && contains(stageArea, x, y))
+      zoomBy(-delta / 700);
   };
   ui.shortcut = (code) => {
     const state = read();
@@ -425,8 +431,8 @@ export function createCanvasEntryUI(
     }
     const shade = (y0: number, y1: number, from: number, to: number) => {
       const g = c.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, tint(colors.background, from));
-      g.addColorStop(1, tint(colors.background, to));
+      g.addColorStop(0, rgba(colors.background, from));
+      g.addColorStop(1, rgba(colors.background, to));
       c.fillStyle = g;
       c.fillRect(0, Math.min(y0, y1), w, Math.abs(y1 - y0));
     };
@@ -442,9 +448,9 @@ export function createCanvasEntryUI(
       const x = l.brand.x + l.brand.w * 0.4,
         r = l.brand.w * 0.95;
       const g = c.createRadialGradient(x, 0, 0, x, 0, r);
-      g.addColorStop(0, tint(colors.background, 0.7));
-      g.addColorStop(0.45, tint(colors.background, 0.5));
-      g.addColorStop(1, tint(colors.background, 0));
+      g.addColorStop(0, rgba(colors.background, 0.7));
+      g.addColorStop(0.45, rgba(colors.background, 0.5));
+      g.addColorStop(1, rgba(colors.background, 0));
       c.fillStyle = g;
       c.fillRect(0, 0, x + r, r);
     }
@@ -453,41 +459,35 @@ export function createCanvasEntryUI(
     const { x, y, size, w } = l.brand;
     drawMasthead(ui, x, y, size, w);
     if (l.shape === "wide")
-      drawSpaced(
-        ui,
-        title.toUpperCase(),
-        x + size * 1.2,
-        y + size + 8,
-        size * 0.3,
-        palette.blue,
-        { spacing: size * 0.09 },
-      );
+      drawText(ui, title.toUpperCase(), x + size * 1.2, y + size + 8, {
+        size: size * 0.3,
+        color: palette.blue,
+        tracking: size * 0.09,
+      });
     else if (l.shape === "short")
-      drawSpaced(
-        ui,
-        title.toUpperCase(),
-        x + size * 6.7,
-        y + 6,
-        15,
-        palette.blue,
-        { spacing: 2, width: l.right.x + l.right.w - x - size * 6.7 - 60 },
-      );
+      drawText(ui, title.toUpperCase(), x + size * 6.7, y + 6, {
+        size: 15,
+        color: palette.blue,
+        tracking: 2,
+        width: l.right.x + l.right.w - x - size * 6.7 - 60,
+      });
   }
   function drawBar(l: EntryLayout) {
     if (l.shape === "tall") return;
     const c = ui.ctx;
     const g = c.createLinearGradient(0, l.bar.y, 0, ui.height);
-    g.addColorStop(0, tint(colors.panel, 0.9));
-    g.addColorStop(1, tint(colors.background, 0.96));
+    g.addColorStop(0, rgba(colors.panel, 0.9));
+    g.addColorStop(1, rgba(colors.background, 0.96));
     c.fillStyle = g;
     c.fillRect(0, l.bar.y, ui.width, ui.height - l.bar.y);
-    drawEntryRule(ui, 0, l.bar.y, ui.width);
-    if (l.footer.h) drawEntryRule(ui, 0, l.footer.y, ui.width);
+    drawSeparator(ui, { x: 0, y: l.bar.y, w: ui.width, h: 1 });
+    if (l.footer.h)
+      drawSeparator(ui, { x: 0, y: l.footer.y, w: ui.width, h: 1 });
   }
   type BarButton = {
     id: string;
     label: string;
-    icon: Parameters<typeof drawEntryIcon>[2];
+    icon: KitIcon;
     run: () => void;
     primary?: boolean;
     disabled?: boolean;
@@ -509,7 +509,7 @@ export function createCanvasEntryUI(
       if (note) ui.text(message, l.margin + 2, bar.y - 4, 14, tone, width - 4);
       const rowHeight = 44;
       const mainHeight = bar.h - rowHeight - gap - 12 - note;
-      drawEntryButton(
+      drawButton(
         ui,
         main.id,
         main.label,
@@ -520,11 +520,12 @@ export function createCanvasEntryUI(
           variant: "primary",
           disabled: main.disabled,
           pending: main.pending,
+          uppercase: true,
         },
       );
       const w = (width - gap * (rest.length - 1)) / rest.length;
       rest.forEach((button, i) =>
-        drawEntryButton(
+        drawButton(
           ui,
           button.id,
           button.label,
@@ -535,7 +536,12 @@ export function createCanvasEntryUI(
             h: rowHeight,
           },
           button.run,
-          { size: 14, disabled: button.disabled, pending: button.pending },
+          {
+            fontSize: 14,
+            uppercase: true,
+            disabled: button.disabled,
+            pending: button.pending,
+          },
         ),
       );
       return;
@@ -575,7 +581,7 @@ export function createCanvasEntryUI(
     else if (message)
       ui.text(message, l.free.x + 6, bar.y - 20, 14, tone, l.free.w - 12, true);
     for (const button of buttons) {
-      drawEntryButton(
+      drawButton(
         ui,
         button.id,
         button.label,
@@ -586,7 +592,8 @@ export function createCanvasEntryUI(
           variant: button.primary ? "primary" : "secondary",
           disabled: button.disabled,
           pending: button.pending,
-          cut: 11,
+          uppercase: true,
+          align: wide ? "spread" : "center",
         },
       );
       x += w + gap;
@@ -596,17 +603,16 @@ export function createCanvasEntryUI(
     if (!l.footer.h) return;
     const y = l.footer.y + 11;
     if (account)
-      drawSpaced(
-        ui,
-        "Signed in as " + account,
-        l.margin + 8,
-        y,
-        14,
-        palette.muted,
-        { spacing: 0.6, width: l.footer.w * 0.35 },
-      );
-    drawSpaced(ui, hint, l.footer.w - l.margin - 8, y, 14, palette.muted, {
-      spacing: 0.6,
+      drawText(ui, "Signed in as " + account, l.margin + 8, y, {
+        size: 14,
+        color: palette.muted,
+        tracking: 0.6,
+        width: l.footer.w * 0.35,
+      });
+    drawText(ui, hint, l.footer.w - l.margin - 8, y, {
+      size: 14,
+      color: palette.muted,
+      tracking: 0.6,
       align: "right",
       width: l.footer.w * 0.55,
     });
@@ -672,15 +678,14 @@ export function createCanvasEntryUI(
               (r.w + layout.plateRect(other).w) / 2,
         );
         if (cover) continue;
-        drawNamePlate(
-          ui,
-          r,
-          label.name,
-          label.detail,
-          spot.focus,
+        drawNamePlate(ui, r, {
+          ...label,
+          emphasis: spot.focus,
           // Out of sight mid-move, where a plate would cross the arrow buttons.
-          live ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1) : 0,
-        );
+          opacity: live
+            ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
+            : 0,
+        });
       }
     ui.ctx.restore();
     if (state.kind !== "character") return;
@@ -716,24 +721,28 @@ export function createCanvasEntryUI(
         w,
         h: broken ? 118 : 62,
       };
-      drawEntryPanel(ui, box);
-      drawSpaced(
+      ui.panel(box, true);
+      drawText(
         ui,
         broken ? "3D view unavailable" : "Loading 3D view",
         middle,
         box.y + 22,
-        17,
-        broken ? palette.red : palette.text,
-        { align: "center", spacing: 0.5, width: w - 20 },
+        {
+          size: 17,
+          color: broken ? palette.red : palette.text,
+          tracking: 0.5,
+          align: "center",
+          width: w - 20,
+        },
       );
       if (broken)
-        drawEntryButton(
+        drawButton(
           ui,
           "retry-preview",
           "Retry",
           { x: box.x + 20, y: box.y + 56, w: w - 40, h: 44 },
           actions.retryPreview,
-          { icon: "undo", size: 16 },
+          { icon: "rotate-ccw", uppercase: true },
         );
       return;
     }
@@ -758,23 +767,17 @@ export function createCanvasEntryUI(
       mode === "select"
         ? Math.min(plate.y + plate.h / 2, l.free.y + l.free.h - 28) - size / 2
         : l.free.y + l.free.h - size - (l.shape === "wide" ? 16 : 6);
-    const controls: [
-      string,
-      string,
-      "left" | "right" | "minus" | "plus",
-      () => void,
-      boolean?,
-    ][] = [
+    const controls: [string, string, KitIcon, () => void, boolean?][] = [
       [
         "preview-left",
         "Rotate character left",
-        "left",
+        "chevron-left",
         () => spin(-Math.PI / 4),
       ],
       [
         "preview-right",
         "Rotate character right",
-        "right",
+        "chevron-right",
         () => spin(Math.PI / 4),
       ],
     ];
@@ -782,8 +785,8 @@ export function createCanvasEntryUI(
       controls.splice(
         1,
         0,
-        ["preview-out", "Zoom out", "minus", () => zoomBy(-0.25), zoom <= 0],
-        ["preview-in", "Zoom in", "plus", () => zoomBy(0.25), zoom >= 1],
+        ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
+        ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
       );
     const frame = layout.frameRect();
     const spread =
@@ -795,38 +798,37 @@ export function createCanvasEntryUI(
         mode === "select"
           ? frame.x + frame.w / 2 + (i ? spread : -spread) - size / 2
           : middle + (i - (controls.length - 1) / 2) * (size + 10) - size / 2;
-      drawEntryButton(ui, key, label, { x, y, w: size, h: size }, run, {
-        icon,
-        compact: true,
+      drawIconButton(ui, key, icon, label, { x, y, w: size, h: size }, run, {
+        variant: "secondary",
         disabled,
       });
     });
   }
 
-  function drawPortrait(r: Rect, id: string, dim = false) {
-    const c = ui.ctx;
-    c.fillStyle = tint(colors.background, 0.9);
-    c.fillRect(r.x, r.y, r.w, r.h);
-    const glow = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-    glow.addColorStop(0, tint("#1b2f7a", 0.55));
-    glow.addColorStop(1, tint(colors.glow, 0.3));
-    c.fillStyle = glow;
-    c.fillRect(r.x, r.y, r.w, r.h);
+  const portrait = (id: string): GlassMediaSource | undefined => {
     const picture = stage()?.portrait(id);
-    if (picture) {
-      const side = Math.min(picture.width, picture.height);
-      c.drawImage(picture, 0, 0, side, side, r.x, r.y, r.w, r.h);
-    } else
-      drawEntryIcon(
-        ui,
-        { x: r.x + r.w * 0.2, y: r.y + r.h * 0.2, w: r.w * 0.6, h: r.h * 0.6 },
-        "person",
-        tint(colors.primary, 0.5),
-      );
-    c.strokeStyle = tint(colors.primary, dim ? 0.3 : 0.5);
-    c.lineWidth = 1;
-    c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
-  }
+    if (!picture) return;
+    return {
+      draw(_, r) {
+        // Fill the well; what does not fit is cut at the sides.
+        const side = Math.min(picture.width, picture.height);
+        const k = Math.min(side / r.w, side / r.h);
+        const w = r.w * k,
+          h = r.h * k;
+        ui.ctx.drawImage(
+          picture,
+          (side - w) / 2,
+          (side - h) / 2,
+          w,
+          h,
+          r.x,
+          r.y,
+          r.w,
+          r.h,
+        );
+      },
+    };
+  };
 
   function drawSlots(
     l: EntryLayout,
@@ -837,6 +839,31 @@ export function createCanvasEntryUI(
     const r = l.left;
     const locked = state.busy === "create" || state.busy === "enter";
     const free = Math.max(0, limit - characters.length);
+    const slot = (character: CharacterEntry, i: number, box: Rect) =>
+      drawCrewSlot(
+        ui,
+        "slot-" + character.id,
+        box,
+        {
+          number: i + 1,
+          name: character.name,
+          role: character.shipName,
+          portrait: portrait(character.id),
+          disabled: locked,
+        },
+        character.id === id,
+        () => select(character.id),
+        { grid: slots },
+      );
+    const addSlot = (box: Rect) =>
+      drawAddSlot(ui, "slot-new", box, {
+        label: "Create new crew",
+        short: "Create",
+        detail: free === 1 ? "1 free slot" : `${free} free slots`,
+        disabled: !!state.busy,
+        grid: slots,
+        action: startCreate,
+      });
     if (l.shape === "tall") {
       const count = Math.max(limit, characters.length, 1);
       const gap = 6;
@@ -844,87 +871,29 @@ export function createCanvasEntryUI(
       for (let i = 0; i < count; i++) {
         const box = { x: r.x + i * (w + gap), y: r.y, w, h: r.h };
         const character = characters[i];
-        const side = Math.min(w - 14, r.h - 28);
-        if (!character) {
-          if (i > characters.length) {
-            ui.ctx.strokeStyle = tint(colors.primary, 0.16);
-            ui.ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
-            continue;
-          }
-          drawEntryControl(
-            ui,
-            "slot-new",
-            "Create new crew",
-            box,
-            startCreate,
-            { dashed: true, grid: slots, disabled: !!state.busy },
-            () => {
-              drawEntryIcon(
-                ui,
-                { x: box.x + w / 2 - 11, y: box.y + r.h * 0.22, w: 22, h: 22 },
-                "plus",
-              );
-              drawSpaced(
-                ui,
-                "Create",
-                box.x + w / 2,
-                box.y + r.h - 21,
-                13,
-                palette.text,
-                { align: "center", spacing: 0, width: w - 6 },
-              );
-            },
-          );
-          continue;
-        }
-        drawEntryControl(
-          ui,
-          "slot-" + character.id,
-          `Slot ${i + 1}: ${character.name}, ${character.shipName}`,
-          box,
-          () => select(character.id),
-          {
-            selected: character.id === id,
-            grid: slots,
-            disabled: locked,
-            cut: 7,
-          },
-          () => {
-            drawPortrait(
-              { x: box.x + (w - side) / 2, y: box.y + 6, w: side, h: side },
-              character.id,
-            );
-            drawSpaced(
-              ui,
-              character.name,
-              box.x + w / 2,
-              box.y + r.h - 19,
-              13,
-              palette.text,
-              { align: "center", spacing: 0, width: w - 8 },
-            );
-          },
-        );
+        if (character) slot(character, i, box);
+        else if (i === characters.length) addSlot(box);
+        else drawSurface(ui, box, { kind: "dashed", opacity: 0.2 });
       }
       return;
     }
     const wide = l.shape === "wide";
-    drawEntryPanel(ui, r);
+    ui.panel(r, true);
     const pad = wide ? 12 : 7;
     const head = wide ? 66 : 0;
     if (wide) {
-      drawSpaced(ui, "CREW SLOTS", r.x + 21, r.y + 16, 22, palette.blue, {
-        spacing: 1.2,
+      drawText(ui, "CREW SLOTS", r.x + 21, r.y + 16, {
+        size: 22,
+        color: palette.blue,
+        tracking: 1.2,
         width: r.w - 40,
       });
-      drawSpaced(
+      drawText(
         ui,
         `${characters.length} OF ${limit} IN USE`,
         r.x + 21,
         r.y + 41,
-        14,
-        palette.muted,
-        { width: r.w - 40 },
+        { size: 14, color: palette.muted, tracking: 1.68, width: r.w - 40 },
       );
     }
     const rows = characters.length + (free ? 1 : 0);
@@ -938,134 +907,14 @@ export function createCanvasEntryUI(
         gap * (Math.max(rows, limit) - 1)) /
         Math.max(rows, limit),
     );
-    characters.forEach((character, i) => {
-      const box = {
-        x: r.x + pad,
-        y: r.y + (head || pad) + i * (height + gap),
-        w: r.w - pad * 2,
-        h: height,
-      };
-      const selected = character.id === id;
-      drawEntryControl(
-        ui,
-        "slot-" + character.id,
-        `Slot ${i + 1}: ${character.name}, ${character.shipName}`,
-        box,
-        () => select(character.id),
-        { selected, grid: slots, disabled: locked, cut: 9 },
-        (control) => {
-          const narrow = box.w < 290;
-          const number = wide ? (narrow ? 25 : 31) : 0;
-          if (number) {
-            const badge = {
-              x: box.x + (narrow ? 7 : 12),
-              y: box.y + 10,
-              w: number,
-              h: number - 3,
-            };
-            ui.ctx.strokeStyle = selected
-              ? palette.blue
-              : tint(colors.primary, 0.42);
-            ui.ctx.lineWidth = 1;
-            ui.ctx.strokeRect(
-              badge.x + 0.5,
-              badge.y + 0.5,
-              badge.w - 1,
-              badge.h - 1,
-            );
-            drawSpaced(
-              ui,
-              "0" + (i + 1),
-              badge.x + badge.w / 2,
-              badge.y + 6,
-              17,
-              selected ? palette.blue : palette.text,
-              { align: "center", spacing: 0 },
-            );
-          }
-          const side = height - (wide ? (narrow ? 22 : 12) : 8);
-          const px = box.x + (number ? number + (narrow ? 13 : 25) : 5);
-          drawPortrait(
-            { x: px, y: box.y + (height - side) / 2, w: side, h: side },
-            character.id,
-          );
-          const tx = px + side + (wide && !narrow ? 16 : 9);
-          const room = box.x + box.w - tx - 8;
-          const size = wide ? (narrow ? 18 : 21) : 16;
-          const sub = wide ? 15 : 13;
-          const ty = box.y + (height - size - sub - 7) / 2;
-          drawSpaced(
-            ui,
-            character.name,
-            tx,
-            ty,
-            size,
-            selected || control.hovered
-              ? palette.text
-              : tint(colors.text, 0.92),
-            { spacing: 0, width: room },
-          );
-          drawSpaced(
-            ui,
-            character.shipName.toUpperCase(),
-            tx,
-            ty + size + 7,
-            sub,
-            palette.blue,
-            { spacing: 0.4, width: room },
-          );
-        },
-      );
-    });
-    if (!free) return;
-    const box = {
+    const box = (i: number) => ({
       x: r.x + pad,
-      y: r.y + (head || pad) + characters.length * (height + gap),
+      y: r.y + (head || pad) + i * (height + gap),
       w: r.w - pad * 2,
       h: height,
-    };
-    drawEntryControl(
-      ui,
-      "slot-new",
-      "Create new crew",
-      box,
-      startCreate,
-      { dashed: true, grid: slots, disabled: !!state.busy },
-      (control) => {
-        const side = wide ? 24 : 18;
-        drawEntryIcon(
-          ui,
-          {
-            x: box.x + (wide ? 25 : 12),
-            y: box.y + (height - side) / 2,
-            w: side,
-            h: side,
-          },
-          "plus",
-          palette.blue,
-        );
-        const tx = box.x + (wide ? 74 : 42);
-        const size = wide ? 16 : 13;
-        drawSpaced(
-          ui,
-          "CREATE NEW CREW",
-          tx,
-          box.y + height / 2 - (wide ? 19 : 15),
-          size,
-          control.hovered ? palette.text : tint(colors.text, 0.9),
-          { spacing: wide ? 1.4 : 0.3, width: box.x + box.w - tx - 8 },
-        );
-        drawSpaced(
-          ui,
-          free === 1 ? "1 free slot" : `${free} free slots`,
-          tx,
-          box.y + height / 2 + 4,
-          size - 1,
-          palette.muted,
-          { spacing: 0.4, width: box.x + box.w - tx - 8 },
-        );
-      },
-    );
+    });
+    characters.forEach((character, i) => slot(character, i, box(i)));
+    if (free) addSlot(box(characters.length));
   }
 
   function drawDetails(
@@ -1075,20 +924,18 @@ export function createCanvasEntryUI(
   ) {
     const r = l.right;
     const wide = l.shape === "wide";
-    drawEntryPanel(ui, character ? r : { ...r, h: Math.min(r.h, 132) });
+    ui.panel(character ? r : { ...r, h: Math.min(r.h, 132) }, true);
     const pad = wide ? 23 : 13;
     const x = r.x + pad,
       w = r.w - pad * 2;
     if (!character) {
       const empty = !state.characters.length;
-      drawSpaced(
+      drawText(
         ui,
         empty ? "No characters" : "Choose a character",
         x,
         r.y + pad,
-        wide ? 26 : 19,
-        palette.text,
-        { spacing: 0, width: w },
+        { size: wide ? 26 : 19, color: palette.text, width: w },
       );
       ui.paragraph(
         empty
@@ -1097,40 +944,35 @@ export function createCanvasEntryUI(
         { x, y: r.y + pad + (wide ? 42 : 30), w, h: 60 },
         15,
       );
-      details.clear();
       return;
     }
     if (shownSelection !== character.id) {
       shownSelection = character.id;
-      details.reset();
+      details.scrollTo({ y: 0 });
     }
     const active = character.id === state.activeId;
     const title = wide ? 30 : 21;
-    drawSpaced(
-      ui,
-      character.name,
-      x,
-      r.y + (wide ? 17 : 10),
-      title,
-      palette.text,
-      { spacing: 0, width: w },
-    );
+    drawText(ui, character.name, x, r.y + (wide ? 17 : 10), {
+      size: title,
+      color: palette.text,
+      width: w,
+    });
     let head = r.y + (wide ? 17 : 10) + title + 5;
     if (character.location) {
       ui.text(character.location, x, head, wide ? 16 : 14, palette.blue, w);
       head += wide ? 28 : 21;
     }
-    drawEntryRule(ui, x, head, w);
+    drawSeparator(ui, { x: x, y: head, w: w, h: 1 });
     const view = {
       x,
       y: head + 2,
       w: r.x + r.w - (wide ? 9 : 5) - x,
       h: r.y + r.h - head - 10,
     };
-    details.draw("details", view, (top, width) => {
+    details.draw(view, ({ y: top, w: width }) => {
       const inner = Math.min(w, width);
       let y = top + (wide ? 13 : 9);
-      const facts: [HudIcon, string, string][] = [
+      const facts: [KitIcon, string, string][] = [
         ["ship", "Ship", character.shipName],
       ];
       if (character.carried)
@@ -1146,8 +988,8 @@ export function createCanvasEntryUI(
         const fx = x + (paired ? i * column : 0);
         const fy = y + (paired ? 0 : i * factHeight);
         const size = wide ? 30 : 20;
-        drawHudIcon(ui, { x: fx, y: fy + 4, w: size, h: size }, icon, {
-          color: tint(colors.text, 0.86),
+        drawIcon(ui, { x: fx, y: fy + 4, w: size, h: size }, icon, {
+          color: rgba(colors.text, 0.86),
         });
         const room = (paired && facts.length > 1 ? column : inner) - size - 18;
         ui.text(label, fx + size + 11, fy + 1, 14, palette.muted, room);
@@ -1160,64 +1002,48 @@ export function createCanvasEntryUI(
           room,
         );
         if (i && paired) {
-          ui.ctx.fillStyle = tint(colors.primary, 0.3);
+          ui.ctx.fillStyle = rgba(colors.primary, 0.3);
           ui.ctx.fillRect(fx - 9, fy + 2, 1, 36);
         }
       });
       y += factHeight * (paired ? 1 : facts.length) + (wide ? 10 : 5);
+      const { suit } = character;
       const meters: [
-        HudIcon,
+        KitIcon,
         string,
         { value: number; max: number } | undefined,
         string,
-        string,
+        Partial<Vital>?,
       ][] = [
-        ["heart", "Health", character.health, colors.signalRed, ""],
-        ["oxygen", "Suit oxygen", character.suit?.oxygen, palette.blue, " L"],
-        ["bolt", "Suit power", character.suit?.power, colors.warning, " kJ"],
+        ["heart", "Health", character.health, vitalColors.health],
+        ["oxygen", "Suit oxygen", suit?.oxygen, palette.blue, { unit: "L" }],
+        ["bolt", "Suit power", suit?.power, vitalColors.energy, { unit: "kJ" }],
         [
           "flame",
           "Propellant",
-          character.suit?.propellant,
-          colors.success,
-          " kg",
+          suit?.propellant,
+          vitalColors.stamina,
+          { unit: "kg", decimals: 1 },
         ],
       ];
-      const rowHeight = wide ? 37 : 32;
-      for (const [icon, label, reading, color, unit] of meters) {
+      for (const [icon, label, reading, color, format] of meters) {
         if (!reading || !(reading.max > 0)) continue;
-        drawHudIcon(ui, { x, y: y + 2, w: 23, h: 23 }, icon, {
-          color,
-          filled: true,
-        });
-        const mx = x + 37,
-          mw = inner - 37;
-        const figure = (n: number) =>
-          unit === " kg" ? n.toFixed(1) : String(Math.round(n));
-        const value = `${figure(reading.value)} / ${figure(reading.max)}${unit}`;
-        const used = drawSpaced(ui, value, mx + mw, y, 16, palette.text, {
-          align: "right",
-          spacing: 0,
-        });
-        ui.text(label, mx, y, 16, tint(colors.text, 0.9), mw - used - 8);
-        drawEntryMeter(
-          ui,
-          { x: mx, y: y + 20, w: mw, h: 6 },
-          reading.value / reading.max,
-          color,
-        );
-        y += rowHeight;
+        const { value, max: maximum } = reading;
+        const vital = { label, icon, value, maximum, color, ...format };
+        y += drawVital(ui, { x, y, w: inner, h: 28 }, vital) + (wide ? 9 : 5);
       }
       const section = (text: string) => {
-        drawEntryRule(ui, x, y + 5, inner);
-        drawSpaced(ui, text, x, y + 18, wide ? 18 : 16, palette.blue, {
-          spacing: 0.8,
+        drawSeparator(ui, { x: x, y: y + 5, w: inner, h: 1 });
+        drawText(ui, text, x, y + 18, {
+          size: wide ? 18 : 16,
+          color: palette.blue,
+          tracking: 0.8,
           width: inner,
         });
         y += wide ? 45 : 41;
       };
       if (!character.equipment) {
-        drawEntryRule(ui, x, y + 5, inner);
+        drawSeparator(ui, { x: x, y: y + 5, w: inner, h: 1 });
         ui.paragraph(
           active || character.id === wanted
             ? "Loading vitals and equipment."
@@ -1230,11 +1056,7 @@ export function createCanvasEntryUI(
       const item = (entry: EntryItem, note: string) => {
         const side = wide ? 48 : 40;
         const box = { x, y, w: side + 8, h: side };
-        ui.ctx.fillStyle = tint(colors.background, 0.7);
-        ui.ctx.fillRect(box.x, box.y, box.w, box.h);
-        ui.ctx.strokeStyle = tint(colors.primary, 0.4);
-        ui.ctx.lineWidth = 1;
-        ui.ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+        drawSurface(ui, box, { kind: "inset" });
         if (entry.definition)
           drawInventoryIcon(
             ui,
@@ -1278,11 +1100,7 @@ export function createCanvasEntryUI(
           w: tw,
           h: th,
         };
-        ui.ctx.fillStyle = tint(colors.background, 0.62);
-        ui.ctx.fillRect(box.x, box.y, box.w, box.h);
-        ui.ctx.strokeStyle = tint(colors.primary, 0.4);
-        ui.ctx.lineWidth = 1;
-        ui.ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+        drawSurface(ui, box, { kind: "inset" });
         if (entry.definition)
           drawInventoryIcon(
             ui,
@@ -1290,42 +1108,20 @@ export function createCanvasEntryUI(
             { x: box.x + 9, y: box.y + 6, w: tw - 18, h: th - 34 },
             character.appearance,
           );
-        drawSpaced(
-          ui,
-          slotName(entry.slot),
-          box.x + tw / 2,
-          box.y + th - 21,
-          14,
-          palette.text,
-          { align: "center", spacing: 0, width: tw - 6 },
-        );
+        drawText(ui, slotName(entry.slot), box.x + tw / 2, box.y + th - 21, {
+          size: 14,
+          color: palette.text,
+          align: "center",
+          width: tw - 6,
+        });
         const hint = `${slotName(entry.slot)}: ${entry.name}`;
         if (ui.passiveHover(box) && ui.pointerType === "mouse")
-          tooltip = { text: hint, box };
+          drawTextTip(ui, "equipment-tip", box, hint);
       });
       y += Math.ceil(worn.length / columns) * (th + gap);
       return y + 4 - top;
     });
   }
-  let tooltip: { text: string; box: Rect } | undefined;
-  function drawTooltip() {
-    if (!tooltip) return;
-    const { text, box } = tooltip;
-    const w = Math.min(260, ui.measureWidth(ui.ctx.font, text) + 60);
-    const r = {
-      x: Math.max(6, Math.min(ui.width - w - 6, box.x + box.w / 2 - w / 2)),
-      y: box.y - 36,
-      w,
-      h: 30,
-    };
-    drawEntryPanel(ui, r);
-    drawSpaced(ui, text, r.x + w / 2, r.y + 8, 14, palette.text, {
-      align: "center",
-      spacing: 0,
-      width: w - 14,
-    });
-  }
-
   function drawName(
     r: Rect,
     state: EntryState & { kind: "character" },
@@ -1335,17 +1131,18 @@ export function createCanvasEntryUI(
     const shown = nameTouched && problem;
     const label = compact ? 0 : 28;
     if (!compact) {
-      drawSpaced(ui, "CHARACTER NAME", r.x, r.y, 15, palette.blue, {
+      drawText(ui, "CHARACTER NAME", r.x, r.y, {
+        size: 15,
+        color: palette.blue,
+        tracking: 1.8,
         width: r.w - 70,
       });
-      drawSpaced(
+      drawText(
         ui,
         `${name.trim().length} / ${CHARACTER_NAME_MAX}`,
         r.x + r.w,
         r.y,
-        14,
-        palette.muted,
-        { align: "right", spacing: 0 },
+        { size: 14, color: palette.muted, align: "right" },
       );
     }
     const box = { x: r.x, y: r.y + label, w: r.w, h: 44 };
@@ -1359,22 +1156,13 @@ export function createCanvasEntryUI(
         ui.invalidate();
       },
       CHARACTER_NAME_MAX,
-      { disabled: !!state.busy, submit: create },
+      {
+        disabled: !!state.busy,
+        submit: create,
+        placeholder: "Enter a name",
+        invalid: !!shown,
+      },
     );
-    if (!name && ui.focus !== "character-name")
-      ui.text(
-        "Enter a name",
-        box.x + 13,
-        box.y + 14,
-        16,
-        palette.muted,
-        box.w - 24,
-      );
-    if (shown) {
-      ui.ctx.strokeStyle = palette.red;
-      ui.ctx.lineWidth = 1.5;
-      ui.ctx.strokeRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2);
-    }
     if (compact) return box.h;
     ui.paragraph(
       shown || `2 to ${CHARACTER_NAME_MAX} characters.`,
@@ -1394,7 +1182,7 @@ export function createCanvasEntryUI(
     const wide = l.shape === "wide";
     const busy = !!state.busy;
     if (l.shape === "tall") {
-      drawEntryPanel(ui, l.left);
+      ui.panel(l.left, true);
       const pad = 11;
       const inner = {
         x: l.left.x + pad,
@@ -1412,19 +1200,15 @@ export function createCanvasEntryUI(
       );
       return;
     }
-    drawEntryPanel(ui, l.left);
+    ui.panel(l.left, true);
     const pad = wide ? 18 : 10;
     const head = wide ? 44 : 0;
     if (wide)
-      drawSpaced(
-        ui,
-        "APPEARANCE",
-        l.left.x + 21,
-        l.left.y + 16,
-        22,
-        palette.blue,
-        { spacing: 1.2 },
-      );
+      drawText(ui, "APPEARANCE", l.left.x + 21, l.left.y + 16, {
+        size: 22,
+        color: palette.blue,
+        tracking: 1.2,
+      });
     editor.draw(
       {
         x: l.left.x + pad,
@@ -1451,15 +1235,13 @@ export function createCanvasEntryUI(
             : l.right.h,
       ),
     };
-    drawEntryPanel(ui, r);
-    drawSpaced(
+    ui.panel(r, true);
+    drawText(
       ui,
       creating ? "New character" : (active?.name ?? "Character"),
       x,
       r.y + (wide ? 17 : 10),
-      wide ? 28 : 19,
-      palette.text,
-      { spacing: 0, width: w },
+      { size: wide ? 28 : 19, color: palette.text, width: w },
     );
     let y = r.y + (wide ? 62 : 38);
     if (creating) y += drawName({ x, y, w, h: 100 }, state, false);
@@ -1471,14 +1253,14 @@ export function createCanvasEntryUI(
     const button = (
       id: string,
       label: string,
-      icon: "dice" | "undo" | "transfer",
+      icon: KitIcon,
       run: () => void,
       disabled = false,
     ) => {
       if (y + 44 > r.y + r.h) return;
-      drawEntryButton(ui, id, label, { x, y, w, h: 44 }, run, {
+      drawButton(ui, id, label, { x, y, w, h: 44 }, run, {
         icon,
-        size: 16,
+        uppercase: true,
         disabled: disabled || busy,
       });
       y += wide ? 54 : 50;
@@ -1487,7 +1269,7 @@ export function createCanvasEntryUI(
     button(
       "reset-look",
       creating ? "Reset look" : "Undo changes",
-      "undo",
+      "rotate-ccw",
       () => {
         look = original;
         castChanged();
@@ -1528,7 +1310,7 @@ export function createCanvasEntryUI(
           ? Math.max(48, (ui.height - h) / 2 + 14)
           : Math.max(l.left.y, (ui.height - h) * 0.46);
     const r = { x, y, w, h };
-    drawEntryPanel(ui, r);
+    ui.panel(r, true);
     const ix = r.x + pad,
       iw = r.w - pad * 2;
     const title = login
@@ -1545,8 +1327,9 @@ export function createCanvasEntryUI(
         : state.awaitingShip
           ? "Loading your character"
           : (phases[state.stage] ?? "Loading game");
-    drawSpaced(ui, title, ix, r.y + pad - 4, 30, palette.text, {
-      spacing: 0,
+    drawText(ui, title, ix, r.y + pad - 4, {
+      size: 30,
+      color: palette.text,
       width: iw,
     });
     ui.text(message, ix, r.y + pad + 38, 17, palette.muted, iw);
@@ -1566,10 +1349,10 @@ export function createCanvasEntryUI(
       id: string,
       label: string,
       run: () => void,
-      options: Parameters<typeof drawEntryButton>[5] = {},
+      options: KitButtonOptions = {},
     ) => {
-      drawEntryButton(ui, id, label, { x: ix, y: cy, w: iw, h: 46 }, run, {
-        size: 17,
+      drawButton(ui, id, label, { x: ix, y: cy, w: iw, h: 46 }, run, {
+        uppercase: true,
         ...options,
       });
       cy += 54;
@@ -1592,7 +1375,6 @@ export function createCanvasEntryUI(
       if (state.development)
         button("development", "Development character", actions.development, {
           disabled: state.pending,
-          size: 15,
         });
       ui.paragraph(
         "New here? You can register on the sign-in page.",
@@ -1603,7 +1385,7 @@ export function createCanvasEntryUI(
       if (state.error)
         button("retry-loading", "Retry", actions.retry, {
           variant: "primary",
-          icon: "undo",
+          icon: "rotate-ccw",
         });
       else {
         const known = Object.keys(phases);
@@ -1627,7 +1409,7 @@ export function createCanvasEntryUI(
         cy += 40;
       }
       if (state.cancellable)
-        button("cancel-loading", "Back", back, { icon: "back", size: 15 });
+        button("cancel-loading", "Back", back, { icon: "chevron-left" });
     }
     canvas.setAttribute(
       "aria-description",
@@ -1730,7 +1512,6 @@ export function createCanvasEntryUI(
     if (gallery.draw()) return;
     const state = read();
     if (state.kind === "world") return;
-    tooltip = undefined;
     stageArea = undefined;
     sync(state);
     const l = entryLayout(
@@ -1769,7 +1550,6 @@ export function createCanvasEntryUI(
     drawStage(l, state, id);
     drawBar(l);
     if (mode === "select") {
-      details.clear();
       drawSlots(l, state, id);
       drawDetails(l, state, character);
       const ready =
@@ -1790,7 +1570,7 @@ export function createCanvasEntryUI(
         {
           id: "new-character",
           label: "New character",
-          icon: "plus",
+          icon: "add",
           run: startCreate,
           disabled: full || !!state.busy,
         },
@@ -1806,7 +1586,7 @@ export function createCanvasEntryUI(
         list.push({
           id: "sign-out",
           label: "Sign out",
-          icon: "exit",
+          icon: "sign-out",
           run: actions.signOut,
           disabled: state.busy === "enter",
         });
@@ -1871,7 +1651,7 @@ export function createCanvasEntryUI(
           {
             id: "reset-look",
             label: "Reset",
-            icon: "undo",
+            icon: "rotate-ccw",
             run: () => {
               look = original;
               castChanged();
@@ -1883,14 +1663,14 @@ export function createCanvasEntryUI(
         list.push({
           id: "character-transfer",
           label: l.shape === "tall" ? "Transfer" : "Transfer character",
-          icon: "transfer",
+          icon: "arrow-left-right",
           run: () => actions.account?.(),
           disabled: pending,
         });
       list.push({
         id: "entry-back",
         label: "Back",
-        icon: "back",
+        icon: "chevron-left",
         run: back,
         disabled: pending,
       });
@@ -1908,7 +1688,6 @@ export function createCanvasEntryUI(
         state.accountName,
       );
     }
-    drawTooltip();
     canvas.setAttribute(
       "aria-description",
       mode === "create"
@@ -1919,25 +1698,29 @@ export function createCanvasEntryUI(
     );
   };
   function drawSignOut(l: EntryLayout) {
-    const w = l.shape === "wide" ? 130 : 44;
-    drawEntryButton(
-      ui,
-      "sign-out",
-      "Sign out",
-      {
-        x: ui.width - l.margin - w,
-        y: l.shape === "wide" ? 30 : 3,
-        w,
-        h: l.shape === "wide" ? 40 : 42,
-      },
-      actions.signOut,
-      {
-        icon: "exit",
-        compact: l.shape !== "wide",
-        bare: l.shape !== "wide",
-        size: 15,
-      },
-    );
+    const wide = l.shape === "wide";
+    const w = wide ? 130 : 44;
+    const box = {
+      x: ui.width - l.margin - w,
+      y: wide ? 30 : 3,
+      w,
+      h: wide ? 40 : 42,
+    };
+    if (wide)
+      drawButton(ui, "sign-out", "Sign out", box, actions.signOut, {
+        icon: "sign-out",
+        uppercase: true,
+        fontSize: 15,
+      });
+    else
+      drawIconButton(
+        ui,
+        "sign-out",
+        "sign-out",
+        "Sign out",
+        box,
+        actions.signOut,
+      );
   }
   ui.paint();
   return {

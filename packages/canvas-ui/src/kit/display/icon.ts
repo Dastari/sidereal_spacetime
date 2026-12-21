@@ -79,7 +79,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Crew",
-    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan headphones equipment-helmet equipment-visor equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
+    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan hair shirt headphones equipment-helmet equipment-visor equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
   },
   {
     title: "Status and alerts",
@@ -87,7 +87,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Tools and settings",
-    icons: `gear settings toolbox repair hammer screwdriver weld flask code terminal keyboard remote-control command ladder door door-open room puzzle patch`,
+    icons: `gear settings toolbox repair hammer wrench screwdriver weld flask code terminal keyboard remote-control command ladder door door-open room puzzle dice patch`,
   },
   {
     title: "Media",
@@ -95,7 +95,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Editing and files",
-    icons: `add remove close check check-check edit copy cut trash save undo redo download upload share search filter sliders sort list-ordered task-list columns layers link pin bookmark tag eraser brush palette eyedropper crop zoom-in zoom-out rotate-cw rotate-ccw refresh mail mail-open chat book file-text folder clipboard`,
+    icons: `add remove close check check-check edit copy cut trash save undo redo sign-out download upload share search filter sliders sort list-ordered task-list columns layers link pin bookmark tag eraser brush palette eyedropper crop zoom-in zoom-out rotate-cw rotate-ccw refresh mail mail-open chat book file-text folder clipboard`,
   },
   {
     title: "Arrows and layout",

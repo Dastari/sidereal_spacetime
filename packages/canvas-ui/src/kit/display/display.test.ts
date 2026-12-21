@@ -20,10 +20,13 @@ import {
   drawEmptyState,
   drawEntity,
   drawFloatingAction,
+  drawHoloFrame,
   drawIconButton,
   drawImage,
   drawItemCard,
   drawLink,
+  drawNamePlate,
+  drawPortrait,
   drawSketchPad,
   drawStatusBar,
   drawTag,
@@ -736,4 +739,61 @@ it("measures stacks, rows, wraps and grids", () => {
     "N",
     "?",
   ]);
+});
+
+it("keeps crew slots usable on phones and in low windows", () => {
+  const used: string[] = [];
+  const keys: string[] = [];
+  const grid = {
+    hint: "Arrow keys move",
+    enter: () => {},
+    key: (code: string) => !!keys.push(code),
+  };
+  for (const [w, h] of [
+    [87, 86],
+    [224, 62],
+    [280, 84],
+  ]) {
+    show(() => {
+      drawCrewSlot(
+        kit.ui,
+        "s1",
+        { x: 20, y: 20, w, h },
+        { number: 1, name: "Nova", role: "Engineer" },
+        false,
+        () => used.push("s1"),
+        { grid },
+      );
+      drawAddSlot(
+        kit.ui,
+        "new",
+        { x: 20, y: 130, w, h },
+        {
+          label: "Create new crew",
+          short: "Create",
+          grid,
+          action: () => used.push("new"),
+        },
+      );
+    });
+    kit.click("s1");
+    kit.click("new");
+    expect(kit.find("s1").label).toBe("Slot 1, Nova, Engineer");
+    expect(kit.find("new").label).toBe("Create new crew");
+  }
+  expect(used).toHaveLength(6);
+  kit.ui.focus = "s1";
+  kit.key("ArrowRight");
+  expect(keys).toContain("ArrowRight");
+});
+
+it("draws stage marks without taking the pointer from the character", () => {
+  show(() => {
+    drawHoloFrame(kit.ui, { x: 20, y: 20, w: 200, h: 300 });
+    drawHoloFrame(kit.ui, { x: 20, y: 20, w: 0, h: 0 });
+    drawNamePlate(kit.ui, { x: 20, y: 330, w: 200, h: 50 }, { name: "Nova" });
+    drawPortrait(kit.ui, { x: 240, y: 20, w: 74, h: 80 });
+    drawPortrait(kit.ui, { x: 240, y: 20, w: 0, h: 0 });
+  });
+  expect(kit.ui.hits).toHaveLength(0);
 });

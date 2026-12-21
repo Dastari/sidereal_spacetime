@@ -19,13 +19,8 @@ import {
   hairLabel,
   SKIN_TONES,
 } from "./appearance-controls";
-import {
-  createEntryScroller,
-  drawEntryControl,
-  drawEntryIcon,
-  drawSpaced,
-  type EntryIcon,
-} from "./entry-chrome";
+import { createScrollArea } from "./kit/data/scroll-area";
+import { drawButton, drawIcon, drawText, type KitIcon } from "./kit/display";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette, type GridNavigation } from "./toolkit";
 import { canvasFont } from "./typography";
@@ -128,7 +123,14 @@ export const EDITOR_TABS = [
   ["hair", "Hair"],
   ["outfit", "Outfit"],
   ["colors", "Colors"],
-] as const satisfies readonly (readonly [EntryIcon, string])[];
+] as const;
+const TAB_ICONS: Record<EditorTab, KitIcon> = {
+  body: "user",
+  face: "face-scan",
+  hair: "hair",
+  outfit: "shirt",
+  colors: "palette",
+};
 export type EditorTab = (typeof EDITOR_TABS)[number][0];
 
 type Cell = { id: string; rect: Rect; run: () => void; selected: boolean };
@@ -137,7 +139,7 @@ type Cell = { id: string; rect: Rect; run: () => void; selected: boolean };
  * value removes that choice again. */
 export function createEntryEditor(ui: CanvasUI, changed: () => void) {
   let tab: EditorTab = "body";
-  const scroller = createEntryScroller(ui);
+  const scroller = createScrollArea(ui, "editor", { label: "Appearance" });
   let cells: Cell[] = [];
   const hex: Partial<Record<string, { accepted: string; draft: string }>> = {};
 
@@ -145,7 +147,9 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
   const focusCell = (cell?: Cell) => {
     if (!cell) return false;
     ui.focus = cell.id;
-    scroller.reveal(cell.rect.y - 26, cell.rect.h + 34);
+    const { x, y, w, h } = cell.rect;
+    // Keep the heading above the first row in sight.
+    scroller.scrollIntoView({ x, y: y - 26, w, h: h + 34 }, 0);
     return true;
   };
   const grid: GridNavigation = {
@@ -202,21 +206,16 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
     select(next: EditorTab) {
       if (next === tab) return;
       tab = next;
-      scroller.reset();
+      scroller.scrollTo({ y: 0 });
       changed();
       ui.invalidate();
     },
     reset() {
       tab = "body";
-      scroller.reset();
+      scroller.scrollTo({ y: 0 });
       for (const key in hex) delete hex[key];
     },
-    scroll(delta: number, x: number, y: number) {
-      if (!scroller.contains(x, y)) return false;
-      scroller.by(delta);
-      return true;
-    },
-    page: (delta: number) => scroller.by(delta),
+    page: (delta: number) => scroller.scrollBy(0, delta),
     draw(
       r: Rect,
       draft: Look,
@@ -235,22 +234,20 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
           w: tabWidth,
           h: tabHeight,
         };
-        drawEntryControl(
-          ui,
-          "editor-tab-" + id,
-          name,
-          box,
-          () => this.select(id),
-          { selected: id === tab, cut: 7, a11y: { role: "tab" } },
-          (state) => {
+        const selected = id === tab;
+        ui.button("editor-tab-" + id, name, box, () => this.select(id), {
+          variant: "secondary",
+          selected,
+          a11y: { role: "tab" },
+          content: (state) => {
             const size = Math.min(14, tabWidth * 0.23);
-            const color = state.selected
+            const color = selected
               ? palette.blue
               : state.hovered
                 ? palette.text
                 : palette.muted;
             const icon = compact ? 15 : 19;
-            drawEntryIcon(
+            drawIcon(
               ui,
               {
                 x: box.x + (box.w - icon) / 2,
@@ -258,20 +255,18 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
                 w: icon,
                 h: icon,
               },
-              id,
-              color,
+              TAB_ICONS[id],
+              { color },
             );
-            drawSpaced(
+            drawText(
               ui,
               name.toUpperCase(),
               box.x + box.w / 2,
               box.y + box.h - size - 5,
-              size,
-              color,
-              { align: "center", spacing: 0, width: box.w - 4 },
+              { size, color, align: "center", width: box.w - 4 },
             );
           },
-        );
+        });
       });
 
       const next: Cell[] = [];
@@ -281,7 +276,7 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
         w: r.w,
         h: Math.max(0, r.h - tabHeight - 10),
       };
-      scroller.draw("editor", body, (top, width) => {
+      scroller.draw(body, ({ y: top, w: width }) => {
         let y = top;
         const cell = (
           id: string,
@@ -289,7 +284,7 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
           box: Rect,
           run: () => void,
           selected: boolean,
-          content: (state: { selected: boolean; hovered: boolean }) => void,
+          content: (lit: boolean) => void,
         ) => {
           next.push({
             id,
@@ -301,33 +296,25 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
           });
           // Off-screen rows keep their place for keyboard travel but cost nothing.
           if (box.y + box.h < body.y || box.y > body.y + body.h) return;
-          drawEntryControl(
-            ui,
-            id,
-            label,
-            box,
-            run,
-            {
-              selected,
-              disabled,
-              cut: 6,
-              grid,
-              drag: (_, dy) => scroller.by(-dy),
-              a11y: { role: "option", checked: selected },
+          ui.button(id, label, box, run, {
+            variant: "secondary",
+            selected,
+            disabled,
+            grid,
+            a11y: { role: "option", checked: selected },
+            content: ({ hovered }) => {
+              if (disabled) ui.ctx.globalAlpha *= 0.5;
+              content(selected || hovered);
             },
-            content,
-          );
+          });
         };
         const heading = (title: string, value?: string, reset?: () => void) => {
-          const used = drawSpaced(
-            ui,
-            title.toUpperCase(),
-            r.x,
-            y + 2,
-            14,
-            palette.blue,
-            { width: width * 0.6 },
-          );
+          const used = drawText(ui, title.toUpperCase(), r.x, y + 2, {
+            size: 14,
+            color: palette.blue,
+            tracking: 1.68,
+            width: width * 0.6,
+          });
           if (value)
             ui.text(
               value,
@@ -339,22 +326,18 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
             );
           if (reset) {
             const box = { x: r.x + width - 54, y: y - 3, w: 54, h: 24 };
-            drawEntryControl(
+            drawButton(
               ui,
               "editor-reset-" + title.toLowerCase().replaceAll(" ", "-"),
-              "Default " + title.toLowerCase(),
+              "Default",
               box,
               reset,
-              { bare: true, disabled, cut: 5 },
-              (state) =>
-                ui.text(
-                  "Default",
-                  box.x + 5,
-                  box.y + 5,
-                  13,
-                  state.hovered ? palette.text : palette.muted,
-                  46,
-                ),
+              {
+                variant: "ghost",
+                disabled,
+                fontSize: 13,
+                description: "Default " + title.toLowerCase(),
+              },
             );
           }
           y += 26;
@@ -398,24 +381,19 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
               box,
               () => change({ [field]: value }),
               look[field] === value,
-              (state) => {
+              (lit) => {
                 let size = 15;
                 while (
                   size > 12 &&
                   ui.measureWidth(canvasFont(size), name) > w - 14
                 )
                   size--;
-                drawSpaced(
-                  ui,
-                  name,
-                  box.x + w / 2,
-                  box.y + (h - size) / 2 + 1,
-                  size,
-                  state.selected || state.hovered
-                    ? palette.text
-                    : palette.muted,
-                  { align: "center", spacing: 0, width: w - 10 },
-                );
+                drawText(ui, name, box.x + w / 2, box.y + (h - size) / 2 + 1, {
+                  size: size,
+                  color: lit ? palette.text : palette.muted,
+                  align: "center",
+                  width: w - 10,
+                });
               },
             );
           });
@@ -542,15 +520,13 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
                   ...scheme.paint,
                 }),
               selected,
-              (state) => {
+              (lit) => {
                 ui.text(
                   scheme.name,
                   box.x + 11,
                   box.y + 8,
                   15,
-                  state.selected || state.hovered
-                    ? palette.text
-                    : palette.muted,
+                  lit ? palette.text : palette.muted,
                   w - 20,
                 );
                 const base = resolveCrewAppearance({

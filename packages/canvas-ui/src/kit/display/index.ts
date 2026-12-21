@@ -34,3 +34,4 @@ export {
   type KitTone,
   type TextOptions,
 } from "./text";
+export * from "./stage";

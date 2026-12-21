@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import type { Rect } from "../../layout";
-import { palette, type CanvasUI } from "../../toolkit";
+import { palette, type CanvasUI, type GridNavigation } from "../../toolkit";
 import {
   drawActionTile,
   drawButton,
@@ -11,6 +11,7 @@ import {
 import { drawQuote, drawSurface } from "./card";
 import { drawIcon, type KitIcon } from "./icon";
 import { row } from "./layout";
+import { drawPortrait } from "./stage";
 import {
   alpha,
   chamfer,
@@ -32,7 +33,8 @@ export interface CrewSlot {
   readonly disabled?: boolean;
   readonly pending?: boolean;
 }
-/** Numbered crew member with a portrait. */
+/** Numbered crew member with a portrait. Narrow places stack the name under
+ * the portrait; low rows leave the number out. */
 export function drawCrewSlot(
   ui: CanvasUI,
   id: string,
@@ -40,13 +42,14 @@ export function drawCrewSlot(
   slot: CrewSlot,
   selected: boolean,
   action: () => void,
+  options: { readonly grid?: GridNavigation } = {},
 ) {
-  const number = String(slot.number).padStart(2, "0");
   ui.button(id, slot.name, r, action, {
     variant: "secondary",
     selected,
     disabled: slot.disabled,
     pending: slot.pending,
+    grid: options.grid,
     description: [`Slot ${slot.number}`, slot.name, slot.role, slot.level]
       .filter(Boolean)
       .join(", "),
@@ -59,73 +62,78 @@ export function drawCrewSlot(
     content: ({ style, offset }) => {
       const c = ui.ctx;
       const y = r.y + offset;
-      const pad = Math.max(8, Math.min(12, r.h * 0.13));
-      const chip = { x: r.x + pad, y: y + pad, w: 32, h: 30 };
-      c.save();
-      chamfer(ui, chip, 5);
-      c.fillStyle = uiTheme.surface.inset;
-      c.fill();
-      c.strokeStyle = selected ? palette.blue : alpha(palette.muted, 0.7);
-      c.stroke();
-      c.restore();
-      drawText(ui, number, chip.x + 16, chip.y + 7, {
-        size: 17,
-        align: "center",
-        color: selected ? palette.blue : style.text,
-      });
-      const size = r.h - 12;
-      const face = {
-        x: chip.x + chip.w + 12,
-        y: y + 6,
-        w: Math.min(size * 1.08, r.w * 0.24),
-        h: size,
-      };
-      drawSurface(ui, face, { kind: "inset", cut: 8 });
-      c.save();
-      chamfer(ui, face, 8, 1);
-      c.clip();
-      if (slot.pending)
-        ui.spinner(
-          {
-            x: face.x + face.w / 2 - 12,
-            y: face.y + face.h / 2 - 12,
-            w: 24,
-            h: 24,
-          },
-          style.rim,
-        );
-      else if (slot.portrait)
-        drawGlassMedia(ui, face, slot.portrait, { disabled: slot.disabled });
-      else
-        drawIcon(
+      const color = slot.disabled ? colors.textMuted : palette.text;
+      if (slot.disabled) c.globalAlpha *= 0.6;
+      if (r.w < 150) {
+        const side = Math.max(0, Math.min(r.w - 14, r.h - 28));
+        drawPortrait(
           ui,
-          {
-            x: face.x + face.w / 2 - 16,
-            y: face.y + face.h / 2 - 16,
-            w: 32,
-            h: 32,
-          },
-          "user",
-          { color: colors.textMuted },
+          { x: r.x + (r.w - side) / 2, y: y + 6, w: side, h: side },
+          slot.portrait,
+          slot,
         );
-      c.restore();
-      const x = face.x + face.w + 16;
-      const end = r.x + r.w - 20;
+        drawText(ui, slot.name, r.x + r.w / 2, y + r.h - 19, {
+          size: 13,
+          color,
+          align: "center",
+          width: r.w - 8,
+        });
+        return;
+      }
+      const low = r.h < 72,
+        narrow = r.w < 290;
+      const pad = low ? 5 : narrow ? 7 : Math.min(12, r.h * 0.13);
+      let x = r.x + pad;
+      if (!low) {
+        const chip = {
+          x,
+          y: y + pad,
+          w: narrow ? 26 : 32,
+          h: narrow ? 24 : 30,
+        };
+        c.save();
+        chamfer(ui, chip, 5);
+        c.fillStyle = uiTheme.surface.inset;
+        c.fill();
+        c.strokeStyle = selected ? palette.blue : alpha(palette.muted, 0.7);
+        c.stroke();
+        c.restore();
+        drawText(
+          ui,
+          String(slot.number).padStart(2, "0"),
+          chip.x + chip.w / 2,
+          chip.y + (chip.h - 16) / 2,
+          {
+            size: narrow ? 15 : 17,
+            align: "center",
+            color: selected ? palette.blue : style.text,
+          },
+        );
+        x += chip.w + (narrow ? 6 : 12);
+      }
+      const side = r.h - (low ? 8 : 12);
+      const face = {
+        x,
+        y: y + (r.h - side) / 2,
+        w: Math.min(side * 1.08, r.w * 0.28),
+        h: side,
+      };
+      drawPortrait(ui, face, slot.portrait, slot);
+      x += face.w + (low || narrow ? 9 : 16);
+      const end = r.x + r.w - (low || narrow ? 8 : 20);
+      const size = low ? 16 : narrow ? 18 : 21;
+      const sub = low ? 13 : narrow ? 14 : 16;
+      const top = y + (r.h - size - sub - 6) / 2;
       const level = slot.level
-        ? drawText(ui, slot.level, end, y + r.h - 36, {
-            size: 16,
+        ? drawText(ui, slot.level, end, top + size + 6, {
+            size: sub,
             align: "right",
             color: palette.muted,
           }) + 8
         : 0;
-      const top = y + Math.max(10, r.h * 0.2);
-      drawText(ui, slot.name, x, top, {
-        size: 21,
-        color: slot.disabled ? colors.textMuted : palette.text,
-        width: end - x,
-      });
-      drawText(ui, slot.role.toUpperCase(), x, top + 25, {
-        size: 16,
+      drawText(ui, slot.name, x, top, { size, color, width: end - x });
+      drawText(ui, slot.role.toUpperCase(), x, top + size + 6, {
+        size: sub,
         color: slot.disabled ? colors.textMuted : palette.blue,
         tracking: 0.6,
         width: end - level - x,
@@ -141,8 +149,11 @@ export function drawAddSlot(
   r: Rect,
   options: {
     readonly label: string;
+    /** Label for a narrow place, where the full one would be cut. */
+    readonly short?: string;
     readonly detail?: string;
     readonly disabled?: boolean;
+    readonly grid?: GridNavigation;
     readonly action: () => void;
   },
 ) {
@@ -153,23 +164,50 @@ export function drawAddSlot(
       ? palette.text
       : palette.muted;
   drawSurface(ui, r, { kind: "dashed", cut: 10, active });
-  drawIcon(ui, { x: r.x + 20, y: r.y + r.h / 2 - 15, w: 30, h: 30 }, "add", {
-    color,
-  });
-  const x = r.x + 70,
-    w = r.x + r.w - 14 - x;
-  const top = r.y + (r.h - (options.detail ? 36 : 16)) / 2;
-  drawText(ui, options.label.toUpperCase(), x, top, {
-    size: 16,
-    color,
-    tracking: 1.6,
-    width: w,
-  });
-  if (options.detail)
-    drawText(ui, options.detail, x, top + 22, { size: 14, color, width: w });
+  const stacked = r.w < 150,
+    low = r.h < 72;
+  const mark = stacked || low ? 20 : 30;
+  drawIcon(
+    ui,
+    {
+      x: stacked ? r.x + (r.w - mark) / 2 : r.x + (low ? 12 : 20),
+      y: stacked ? r.y + r.h * 0.24 : r.y + (r.h - mark) / 2,
+      w: mark,
+      h: mark,
+    },
+    "add",
+    { color },
+  );
+  if (stacked)
+    drawText(
+      ui,
+      options.short ?? options.label,
+      r.x + r.w / 2,
+      r.y + r.h - 21,
+      { size: 13, color, align: "center", width: r.w - 6 },
+    );
+  else {
+    const size = low ? 13 : 16;
+    const x = r.x + (low ? 42 : 70),
+      w = r.x + r.w - (low ? 8 : 14) - x;
+    const top = r.y + (r.h - (options.detail ? size * 2 + 4 : size)) / 2;
+    drawText(ui, options.label.toUpperCase(), x, top, {
+      size,
+      color,
+      tracking: low ? 0.3 : 1.6,
+      width: w,
+    });
+    if (options.detail)
+      drawText(ui, options.detail, x, top + size + 6, {
+        size: size - 2,
+        color,
+        width: w,
+      });
+  }
   ui.hits.push({
     id,
     rect: r,
+    grid: options.grid,
     label: [options.label, options.detail].filter(Boolean).join(". "),
     disabled: options.disabled,
     action: options.action,
@@ -182,6 +220,9 @@ export interface Vital {
   readonly value: number;
   readonly maximum: number;
   readonly color: string;
+  /** Unit after the maximum, such as "kg". */
+  readonly unit?: string;
+  readonly decimals?: number;
 }
 /** Icon, label, reading and bar. Returns the height used. */
 export function drawVital(ui: CanvasUI, r: Rect, vital: Vital) {
@@ -192,7 +233,9 @@ export function drawVital(ui: CanvasUI, r: Rect, vital: Vital) {
   const x = r.x + 36,
     w = r.w - 36;
   const reading = known
-    ? `${Math.round(vital.value)} / ${Math.round(vital.maximum)}`
+    ? [vital.value, vital.maximum]
+        .map((n) => n.toFixed(vital.decimals ?? 0))
+        .join(" / ") + (vital.unit ? " " + vital.unit : "")
     : "No reading";
   const right = drawText(ui, reading, r.x + r.w, r.y, {
     size: 16,

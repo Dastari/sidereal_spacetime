@@ -111,6 +111,15 @@ test("mouse drag, Shift+click and repeated clicks select", () => {
   expect(f.sel()).toEqual({ start: 0, end: 14 });
 });
 
+test("a press elsewhere between two clicks ends the double-click", () => {
+  const f = field("hold at marker");
+  const x = 12 + 7 * 6;
+  f.clickAt(x, 18);
+  f.clickAt(5, 300);
+  f.clickAt(x, 18);
+  expect(f.sel()).toEqual({ start: 6, end: 6 });
+});
+
 test("dragging from a double-click selects whole words", () => {
   const f = field("hold at marker");
   f.clickAt(12 + 7 * 6, 18);

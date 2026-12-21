@@ -121,7 +121,9 @@ export class TextInput {
   selectOnFocus = false;
   /** A field an on-screen keyboard types into while its keys hold focus. */
   target = "";
-  private click = { id: "", at: 0, x: 0, y: 0, count: 0 };
+  private click = { id: "", at: 0, x: 0, y: 0, count: 0, press: 0 };
+  /** Every pointer press on the canvas, so one elsewhere ends a double-click. */
+  private presses = 0;
   private dragging?: { id: string; start: number; end: number; unit: number };
   private seen = new WeakMap<TextEditor, string>();
   private proxy?: HTMLElement;
@@ -541,11 +543,15 @@ export class TextInput {
       ),
     );
   }
+  countPress() {
+    this.presses++;
+  }
   press(hit: EditHit, x: number, y: number, extend: boolean) {
     const now = performance.now();
     const { click } = this;
     const again =
       click.id === hit.id &&
+      this.presses - click.press <= 1 &&
       now - click.at < 420 &&
       Math.hypot(x - click.x, y - click.y) < 6;
     this.click = {
@@ -554,6 +560,7 @@ export class TextInput {
       x,
       y,
       count: again ? (click.count % 3) + 1 : 1,
+      press: this.presses,
     };
     this.current = hit.id;
     this.selectOnFocus = false;
