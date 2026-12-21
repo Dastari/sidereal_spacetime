@@ -151,3 +151,80 @@ it("reconnects development identities after socket failure and startup failure",
   expect(f.connections.at(-1).auth).toBeUndefined();
   f.session.dispose();
 });
+
+it("lets active connection handle SDK automatic reconnect without opening a duplicate socket", () => {
+  const f = fixture();
+  const active = f.connections[0];
+  active.status("ready");
+  expect(f.connections).toHaveLength(1);
+
+  // SDK automatic reconnect reports "connecting" on the existing connection.
+  active.status("connecting", "Reconnecting to your account…");
+  vi.advanceTimersByTime(60_000);
+  expect(f.connections).toHaveLength(1);
+  expect(active.disconnect).not.toHaveBeenCalled();
+  expect(f.selected()).toBe(active);
+  expect(f.statuses).toHaveBeenLastCalledWith(
+    "connecting",
+    "Reconnecting to your account…",
+  );
+
+  // SDK recovery reports "ready" on the same connection.
+  active.status("ready");
+  expect(f.connections).toHaveLength(1);
+  expect(f.selected()).toBe(active);
+  expect(f.statuses).toHaveBeenLastCalledWith("ready");
+  f.session.dispose();
+});
+
+it("stops retrying on terminal auth or identity failure until fresh credentials arrive", () => {
+  const f = fixture();
+  const first = f.connections[0];
+  first.status("ready");
+
+  first.status("offline", "Your session expired. Sign in again.", {
+    terminal: true,
+  });
+  expect(first.disconnect).toHaveBeenCalledOnce();
+  expect(f.selected()).toBe(null);
+  expect(f.statuses).toHaveBeenLastCalledWith(
+    "offline",
+    "Your session expired. Sign in again.",
+  );
+
+  // Must not retry with the expired token.
+  vi.advanceTimersByTime(120_000);
+  expect(f.connections).toHaveLength(1);
+
+  // Supplying the exact same dead token must not reconnect either.
+  f.session.authenticate({ kind: "oidc", token: "first" });
+  expect(f.connections).toHaveLength(1);
+
+  // Fresh credentials resume normally.
+  f.session.authenticate({ kind: "oidc", token: "fresh" });
+  expect(f.connections).toHaveLength(2);
+  f.connections[1].status("ready");
+  expect(f.selected()).toBe(f.connections[1]);
+  f.session.dispose();
+});
+
+it("terminates cleanly if a pending connection hits a terminal auth failure", () => {
+  const f = fixture();
+  const first = f.connections[0];
+  first.status("ready");
+  f.session.authenticate({ kind: "oidc", token: "revoked" });
+  const pending = f.connections[1];
+  pending.status("offline", "Account identity changed. Sign in again.", {
+    terminal: true,
+  });
+  expect(pending.disconnect).toHaveBeenCalledOnce();
+  expect(first.disconnect).toHaveBeenCalledOnce();
+  expect(f.selected()).toBe(null);
+  expect(f.statuses).toHaveBeenLastCalledWith(
+    "offline",
+    "Account identity changed. Sign in again.",
+  );
+  vi.advanceTimersByTime(120_000);
+  expect(f.connections).toHaveLength(2);
+  f.session.dispose();
+});

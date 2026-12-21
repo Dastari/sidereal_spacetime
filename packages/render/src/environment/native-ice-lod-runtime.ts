@@ -11,6 +11,7 @@ import type { createPlanetWorkerClient } from "./planet-worker-client";
 import { createPlanetLODCache } from "./planet-lod-cache";
 import { createNativeIceFinish } from "./native-ice-material";
 import { NATIVE_ICE_REVISION } from "./native-planet-assets";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 export function createNativeIceLODRuntime(
   scene: Scene,
   name: string,
@@ -89,6 +90,7 @@ export function createNativeIceLODRuntime(
           await worker.nextFrame();
           if (disposed) throw new Error("Planet removed");
           await mesh.material!.forceCompilationAsync(mesh);
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
         }
         return { root: level };
       } catch (error) {

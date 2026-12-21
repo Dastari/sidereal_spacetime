@@ -151,6 +151,13 @@ export function createCombatInput(options: {
       held = false;
       pendingPress = undefined;
     },
+    /** Clear held trigger, pending click and aim heartbeat on transport loss. */
+    reset() {
+      held = false;
+      pendingPress = undefined;
+      lastSentAim = undefined;
+      present(false);
+    },
     dispose() {
       disposed = true;
       present(false);

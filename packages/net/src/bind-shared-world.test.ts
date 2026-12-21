@@ -376,3 +376,242 @@ it("coalesces a 50-ship live tick into a single store and presentation flush wit
   presentation.dispose();
   f.dispose();
 });
+
+describe("shared world disconnect and reconnect replay/reconciliation", () => {
+  it("clears stale store state on disconnect, replays retained baseline without duplicates, and reconciles moved cells", async () => {
+    const f = fixture(true);
+    await flush();
+    expect(f.readiness.getSnapshot()).toBe(true);
+    expect(f.store.getSnapshot().shipMotion).toEqual([motion()]);
+    expect(f.queries).toHaveLength(3); // baseline, own, cells
+
+    // Keep references to the baseline applied trigger so we can simulate SDK replay.
+    const replayApplied = vi.fn();
+    const origSubscribe = f.queries[0];
+    expect(origSubscribe.unsubscribe).not.toHaveBeenCalled();
+
+    // Simulate transport drop with preserved baseline (dev/SDK-replay mode).
+    f.onDisconnect(true);
+    expect(f.readiness.getSnapshot()).toBe(false);
+    expect(f.store.getSnapshot().admission).toEqual([]);
+    expect(f.store.getSnapshot().shipMotion).toEqual([]);
+    expect(f.subscriptions.getState().running).toBe(false);
+    expect(f.subscriptions.getState().suspended).toBe(true);
+    // Own and cells scopes were retired; baseline stayed retained for SDK replay.
+    expect(f.queries[0].unsubscribe).not.toHaveBeenCalled();
+    expect(f.queries[1].unsubscribe).toHaveBeenCalledOnce();
+    expect(f.queries[2].unsubscribe).toHaveBeenCalledOnce();
+
+    // Pre-replay updates while suspended must not repopulate the store.
+    f.db.visibleShipMotion.put(motion(850, 10n));
+    await flush();
+    expect(f.store.getSnapshot().shipMotion).toEqual([]);
+
+    // Now test OIDC proof-gated disconnect (retires baseline too) and resume after proof.
+    f.onDisconnect(false);
+    expect(f.queries[0].unsubscribe).toHaveBeenCalledOnce();
+    expect(f.subscriptions.getState().handles).toBe(0);
+
+    // Server moved the ship to cell x=2 while offline.
+    f.db.visibleShipMotion.put(motion(850, 11n));
+    f.resumeAfterReconnect();
+    await flush();
+
+    expect(f.readiness.getSnapshot()).toBe(true);
+    expect(f.subscriptions.getState().running).toBe(true);
+    expect(f.store.getSnapshot().admission).toEqual([admission]);
+    expect(f.store.getSnapshot().shipMotion[0]?.x).toBe(850);
+    expect(f.subscriptions.getState().desiredCell).toBe(
+      `${admission.systemId}/2/0`,
+    );
+    // Exactly one new baseline + one new own + one new cells scope opened.
+    expect(f.queries).toHaveLength(6);
+    void replayApplied;
+    f.dispose();
+  });
+
+  it("reconciles SDK-replayed baseline without duplicating baseline queries and honors revoked admission", async () => {
+    const db = {
+      ownEvaBody: table<AcceptedEvaObserver>("characterId"),
+      ownWorldAdmission: table<SharedAdmission>("characterId", [admission]),
+      visibleShipMotion: table<SharedShipMotion>("shipId", [motion()]),
+      visibleShipDescriptions: table("shipId", [
+        {
+          shipId: admission.shipId,
+          displayName: "Wayfarer",
+          publishedExteriorAssetId: "ship.wayfarer",
+          appearanceRevision: 1n,
+        },
+      ]),
+      visibleBodyMotion: table<SharedShipMotion & { bodyId: string }>("bodyId"),
+      visibleBodyDescriptions: table("bodyId", []),
+    };
+    const handles: {
+      sql: string[];
+      fireApplied(): void;
+      unsubscribe: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const connection = {
+      isActive: true,
+      db,
+      subscriptionBuilder() {
+        let applied: (() => void) | undefined;
+        const builder = {
+          onApplied(fn: () => void) {
+            applied = fn;
+            return builder;
+          },
+          onError() {
+            return builder;
+          },
+          subscribe(sql: string[]) {
+            let ended = false;
+            const unsubscribe = vi.fn((cb?: () => void) => {
+              ended = true;
+              cb?.();
+            });
+            const entry = {
+              sql,
+              fireApplied: () => applied?.(),
+              unsubscribe,
+            };
+            handles.push(entry);
+            applied?.();
+            return {
+              isActive: () => !ended,
+              isEnded: () => ended,
+              unsubscribe,
+              unsubscribeThen: unsubscribe,
+            };
+          },
+        };
+        return builder;
+      },
+    } as unknown as DbConnection;
+    const resources = createConnectionResources();
+    const binding = bindSharedWorld({ connection, resources });
+    await flush();
+    expect(handles).toHaveLength(3);
+    expect(binding.readiness.getSnapshot()).toBe(true);
+
+    // Disconnect (preserving baseline for SDK SubscribeBatch replay).
+    (connection as { isActive: boolean }).isActive = false;
+    binding.onDisconnect(true);
+    expect(binding.readiness.getSnapshot()).toBe(false);
+    expect(binding.store.getSnapshot().admission).toEqual([]);
+
+    // Reconnect with unchanged admission row (SDK skipIdenticalUpdates emits no row event,
+    // only baseline onApplied fires) and updated ship position.
+    db.visibleShipMotion.put(motion(1250, 20n));
+    (connection as { isActive: boolean }).isActive = true;
+    handles[0].fireApplied();
+    await flush();
+
+    // Baseline was replayed in place (not re-subscribed); own + cells reconciled to new cell.
+    expect(
+      handles.filter((h) =>
+        h.sql.some((q) => q.includes("own_world_admission")),
+      ),
+    ).toHaveLength(1);
+    expect(binding.readiness.getSnapshot()).toBe(true);
+    expect(binding.store.getSnapshot().admission).toEqual([admission]);
+    expect(binding.subscriptions.getState().desiredCell).toBe(
+      `${admission.systemId}/3/0`,
+    );
+
+    // Second disconnect where server revoked admission while offline.
+    (connection as { isActive: boolean }).isActive = false;
+    binding.onDisconnect(true);
+    db.ownWorldAdmission.drop(admission);
+    (connection as { isActive: boolean }).isActive = true;
+    handles[0].fireApplied();
+    await flush();
+
+    expect(binding.readiness.getSnapshot()).toBe(true);
+    expect(binding.store.getSnapshot().admission).toEqual([]);
+    expect(binding.subscriptions.getState().handles).toBe(1); // baseline only, no own/cells
+    binding.dispose();
+  });
+
+  it("ignores a queued pre-disconnect baseline applied microtask so real reconnect replay still hydrates unchanged admission", async () => {
+    const db = {
+      ownEvaBody: table<AcceptedEvaObserver>("characterId"),
+      ownWorldAdmission: table<SharedAdmission>("characterId", [admission]),
+      visibleShipMotion: table<SharedShipMotion>("shipId", [motion()]),
+      visibleShipDescriptions: table("shipId", []),
+      visibleBodyMotion: table<SharedShipMotion & { bodyId: string }>("bodyId"),
+      visibleBodyDescriptions: table("bodyId", []),
+    };
+    const handles: {
+      sql: string[];
+      fireApplied(): void;
+      unsubscribe: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const connection = {
+      isActive: true,
+      db,
+      subscriptionBuilder() {
+        let applied: (() => void) | undefined;
+        const builder = {
+          onApplied(fn: () => void) {
+            applied = fn;
+            return builder;
+          },
+          onError() {
+            return builder;
+          },
+          subscribe(sql: string[]) {
+            let ended = false;
+            const unsubscribe = vi.fn((cb?: () => void) => {
+              ended = true;
+              cb?.();
+            });
+            const entry = {
+              sql,
+              fireApplied: () => applied?.(),
+              unsubscribe,
+            };
+            handles.push(entry);
+            applied?.();
+            return {
+              isActive: () => !ended,
+              isEnded: () => ended,
+              unsubscribe,
+              unsubscribeThen: unsubscribe,
+            };
+          },
+        };
+        return builder;
+      },
+    } as unknown as DbConnection;
+    const resources = createConnectionResources();
+    const binding = bindSharedWorld({ connection, resources });
+    await flush();
+    expect(binding.readiness.getSnapshot()).toBe(true);
+
+    // Same-turn race: baseline applied fires (queuing its microtask), then the
+    // socket immediately drops before microtasks drain.
+    handles[0].fireApplied();
+    (connection as { isActive: boolean }).isActive = false;
+    binding.onDisconnect(true);
+    await flush();
+
+    // The stale pre-disconnect microtask must NOT clear suspended/running state.
+    expect(binding.readiness.getSnapshot()).toBe(false);
+    expect(binding.subscriptions.getState().suspended).toBe(true);
+    expect(binding.subscriptions.getState().running).toBe(false);
+
+    // When the real reconnect SubscribeBatchApplied arrives later with unchanged admission,
+    // baseline replay must still see replayed=true, hydrate admission, and reopen own+cells.
+    (connection as { isActive: boolean }).isActive = true;
+    handles[0].fireApplied();
+    await flush();
+
+    expect(binding.readiness.getSnapshot()).toBe(true);
+    expect(binding.subscriptions.getState().suspended).toBe(false);
+    expect(binding.subscriptions.getState().running).toBe(true);
+    expect(binding.store.getSnapshot().admission).toEqual([admission]);
+    expect(binding.subscriptions.getState().handles).toBe(3);
+    binding.dispose();
+  });
+});

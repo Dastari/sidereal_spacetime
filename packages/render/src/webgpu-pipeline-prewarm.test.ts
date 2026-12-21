@@ -1,0 +1,801 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { IWebGPURenderPipelineAsyncCreationOptions } from "@babylonjs/core/Engines/webgpuEngine";
+import { WebGPUCacheRenderPipeline } from "@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline";
+import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
+import {
+  WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
+  buildMeshPipelineOptions,
+  createWebGPUPipelinePrewarm,
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+  readWebGPUAsyncPipelines,
+  resolveScenePassTarget,
+  resolveWebGPUPipelinePreferences,
+  writeWebGPUAsyncPipelines,
+} from "./webgpu-pipeline-prewarm";
+
+function createMemoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+  };
+}
+
+/** Lightweight mock WebGPU engine over NullEngine for deterministic unit tests. */
+function createMockWebGPUScene(options?: {
+  createRenderPipelineAsync?: (
+    entries: IWebGPURenderPipelineAsyncCreationOptions[],
+  ) => Promise<GPURenderPipeline>[];
+}) {
+  const engine = new NullEngine();
+  const calls: IWebGPURenderPipelineAsyncCreationOptions[][] = [];
+  const createRenderPipelineAsync = vi.fn(
+    (
+      arg:
+        | IWebGPURenderPipelineAsyncCreationOptions
+        | IWebGPURenderPipelineAsyncCreationOptions[],
+    ) => {
+      const entries = Array.isArray(arg) ? arg : [arg];
+      calls.push(entries);
+      if (options?.createRenderPipelineAsync) {
+        return options.createRenderPipelineAsync(entries);
+      }
+      return entries.map(() => Promise.resolve({} as GPURenderPipeline));
+    },
+  );
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(engine, "currentSampleCount", {
+    value: 1,
+    configurable: true,
+  });
+  Object.assign(engine, {
+    asynchronousPipelineCreation: false,
+    createRenderPipelineAsync,
+    _colorFormat: "bgra8unorm",
+    _depthTextureFormat: "depth24plus-stencil8",
+    _cacheRenderPipeline: { numAwaitedPipelines: 0 },
+  });
+  const scene = new Scene(engine);
+  const camera = new ArcRotateCamera("cam", 0, 1, 20, Vector3.Zero(), scene);
+  return { engine, scene, camera, calls, createRenderPipelineAsync };
+}
+
+function attachReadyEffect(
+  mesh: ReturnType<typeof CreateBox>,
+  uniqueId: number,
+) {
+  const effect = {
+    uniqueId,
+    isReady: () => true,
+    dispose: () => {},
+    _pipelineContext: {
+      shaderProcessingContext: {
+        attributeNamesFromEffect: ["position", "normal"],
+      },
+    },
+  };
+  for (const subMesh of mesh.subMeshes) {
+    subMesh.setEffect(effect as never);
+  }
+  return effect;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("webgpu pipeline prewarm preferences and WebGL parity", () => {
+  it("defaults asynchronousPipelineCreation to false and honors precedence", () => {
+    const storage = createMemoryStorage();
+    expect(readWebGPUAsyncPipelines(storage)).toBe(false);
+    expect(resolveWebGPUPipelinePreferences({ storage })).toEqual({
+      prewarmEnabled: true,
+      asyncPipelineCreation: false,
+    });
+
+    expect(writeWebGPUAsyncPipelines(storage, true)).toBe(true);
+    expect(storage.data.get(WEBGPU_ASYNC_PIPELINES_STORAGE_KEY)).toBe("1");
+    expect(readWebGPUAsyncPipelines(storage)).toBe(true);
+    expect(resolveWebGPUPipelinePreferences({ storage })).toEqual({
+      prewarmEnabled: true,
+      asyncPipelineCreation: true,
+    });
+
+    // Explicit option overrides storage; URL query overrides both.
+    expect(
+      resolveWebGPUPipelinePreferences({
+        storage,
+        asyncPipelineCreation: false,
+        prewarm: false,
+      }),
+    ).toEqual({
+      prewarmEnabled: false,
+      asyncPipelineCreation: false,
+    });
+    expect(
+      resolveWebGPUPipelinePreferences({
+        storage,
+        asyncPipelineCreation: false,
+        prewarm: false,
+        search: "?webgpuAsyncPipelines=1&webgpuPrewarm=on",
+      }),
+    ).toEqual({
+      prewarmEnabled: true,
+      asyncPipelineCreation: true,
+    });
+    expect(
+      resolveWebGPUPipelinePreferences({
+        storage,
+        asyncPipelineCreation: true,
+        search: "?webgpuAsyncPipelines=off&webgpuPrewarm=0",
+      }),
+    ).toEqual({
+      prewarmEnabled: false,
+      asyncPipelineCreation: false,
+    });
+  });
+
+  it("stays a clean no-op on WebGL2 / NullEngine without mutating engine state", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        asyncPipelineCreation: true,
+      });
+      const box = CreateBox("webgl-box", {}, scene);
+      expect(prewarm.supported).toBe(false);
+      expect(prewarm.enqueue(box, "ship-bank")).toBe(0);
+      expect(enqueueWebGPUPipelinePrewarm(scene, box, "eva")).toBe(0);
+      prewarm.markFirstFrameReady();
+      expect(prewarm.step()).toBe(0);
+      expect(prewarm.snapshot()).toMatchObject({
+        supported: false,
+        prewarmEnabled: false,
+        asyncCreationRequested: true,
+        asyncCreationActive: false,
+        firstFrameReady: true,
+        queued: 0,
+        pipelinesCreated: 0,
+      });
+      expect("asynchronousPipelineCreation" in engine).toBe(false);
+      prewarm.dispose();
+      expect(getWebGPUPipelinePrewarm(scene)).toBeUndefined();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+});
+
+describe("opt-in asynchronousPipelineCreation guard, fallback, and disposal", () => {
+  it("preserves first-frame readiness before activating opt-in async pipeline creation", () => {
+    const { engine, scene } = createMockWebGPUScene();
+    const webgpu = engine as unknown as {
+      asynchronousPipelineCreation: boolean;
+    };
+    try {
+      // Force initial dirty flag on engine to prove controller guards startup immediately.
+      webgpu.asynchronousPipelineCreation = true;
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        asyncPipelineCreation: true,
+      });
+      expect(webgpu.asynchronousPipelineCreation).toBe(false);
+      expect(prewarm.snapshot()).toMatchObject({
+        supported: true,
+        asyncCreationRequested: true,
+        asyncCreationActive: false,
+        firstFrameReady: false,
+      });
+
+      // Only activates after first-frame readiness completes.
+      prewarm.markFirstFrameReady();
+      expect(webgpu.asynchronousPipelineCreation).toBe(true);
+      expect(prewarm.snapshot().asyncCreationActive).toBe(true);
+
+      // Suspension pauses async creation cleanly and restores on resume.
+      prewarm.setSuspended(true);
+      expect(webgpu.asynchronousPipelineCreation).toBe(false);
+      prewarm.setSuspended(false);
+      expect(webgpu.asynchronousPipelineCreation).toBe(true);
+
+      // Disposal always resets engine flag to false.
+      prewarm.dispose();
+      expect(webgpu.asynchronousPipelineCreation).toBe(false);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("falls back to synchronous pipeline creation when async creation rejects", async () => {
+    let rejectPipeline!: (err: Error) => void;
+    const { engine, scene } = createMockWebGPUScene({
+      createRenderPipelineAsync: () => [
+        new Promise<GPURenderPipeline>((_resolve, reject) => {
+          rejectPipeline = reject;
+        }),
+      ],
+    });
+    const webgpu = engine as unknown as {
+      asynchronousPipelineCreation: boolean;
+    };
+    const onFallback = vi.fn();
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        asyncPipelineCreation: true,
+        onFallback,
+      });
+      prewarm.markFirstFrameReady();
+      expect(webgpu.asynchronousPipelineCreation).toBe(true);
+
+      const box = CreateBox("failing-bank", {}, scene);
+      box.material = new StandardMaterial("failing-mat", scene);
+      attachReadyEffect(box, 101);
+      prewarm.enqueue(box, "ship-bank");
+      expect(prewarm.step()).toBe(1);
+      expect(prewarm.snapshot().inFlight).toBe(1);
+
+      rejectPipeline(new Error("WGSL validation error"));
+      await vi.waitFor(() =>
+        expect(prewarm.snapshot().pipelinesFailed).toBe(1),
+      );
+      expect(webgpu.asynchronousPipelineCreation).toBe(false);
+      expect(onFallback).toHaveBeenCalledTimes(1);
+      expect(prewarm.snapshot()).toMatchObject({
+        asyncCreationActive: false,
+        inFlight: 0,
+        pipelinesFailed: 1,
+      });
+      expect(prewarm.snapshot().fallbackReason).toContain(
+        "WGSL validation error",
+      );
+      prewarm.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("ignores late pipeline rejections after disposal without mutating state", async () => {
+    let rejectPipeline!: (err: Error) => void;
+    const { engine, scene } = createMockWebGPUScene({
+      createRenderPipelineAsync: () => [
+        new Promise<GPURenderPipeline>((_resolve, reject) => {
+          rejectPipeline = reject;
+        }),
+      ],
+    });
+    const onFallback = vi.fn();
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        asyncPipelineCreation: true,
+        onFallback,
+      });
+      prewarm.markFirstFrameReady();
+      const box = CreateBox("disposed-bank", {}, scene);
+      box.material = new StandardMaterial("disposed-mat", scene);
+      attachReadyEffect(box, 102);
+      prewarm.enqueue(box, "eva");
+      expect(prewarm.step()).toBe(1);
+
+      prewarm.dispose();
+      rejectPipeline(new Error("device destroyed"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onFallback).not.toHaveBeenCalled();
+      expect(prewarm.snapshot().pipelinesFailed).toBe(0);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+});
+
+describe("bounded scheduling, priority, and render-target matching", () => {
+  it("respects per-frame mesh, pipeline, CPU, and in-flight bounds in priority order", async () => {
+    const resolvers: Array<() => void> = [];
+    let clock = 0;
+    const { engine, scene, calls } = createMockWebGPUScene({
+      createRenderPipelineAsync: (entries) =>
+        entries.map(
+          () =>
+            new Promise<GPURenderPipeline>((resolve) => {
+              resolvers.push(() => resolve({} as GPURenderPipeline));
+            }),
+        ),
+    });
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        budget: {
+          maxMeshesPerFrame: 4,
+          maxPipelinesPerFrame: 2,
+          maxInFlight: 3,
+          maxCpuMsPerFrame: 10,
+        },
+        now: () => (clock += 0.25),
+      });
+      prewarm.markFirstFrameReady();
+
+      const makeMesh = (name: string, id: number) => {
+        const m = CreateBox(name, {}, scene);
+        m.material = new StandardMaterial(`${name}-mat`, scene);
+        attachReadyEffect(m, id);
+        return m;
+      };
+
+      const sceneMesh = makeMesh("scene-mesh", 1);
+      const lodMesh = makeMesh("planet-lod-mesh", 2);
+      const arrivalMesh = makeMesh("planet-arrival-mesh", 3);
+      const bankMesh = makeMesh("ship-bank-mesh", 4);
+      const evaMesh = makeMesh("eva-mesh", 5);
+
+      // Enqueue in reverse priority order; controller must drain highest priority first.
+      prewarm.enqueue(sceneMesh, "scene");
+      prewarm.enqueue(lodMesh, "planet-lod");
+      prewarm.enqueue(arrivalMesh, "planet-arrival");
+      prewarm.enqueue(bankMesh, "ship-bank");
+      prewarm.enqueue(evaMesh, "eva");
+      expect(prewarm.snapshot().queued).toBe(5);
+
+      // Frame 1: capped by maxPipelinesPerFrame = 2 -> eva + ship-bank.
+      expect(prewarm.step()).toBe(2);
+      expect(calls.map((batch) => batch[0]!.mesh.name)).toEqual([
+        "eva-mesh",
+        "ship-bank-mesh",
+      ]);
+      expect(prewarm.snapshot().inFlight).toBe(2);
+
+      // Frame 2: capped by maxInFlight = 3 -> only 1 more (planet-arrival).
+      expect(prewarm.step()).toBe(1);
+      expect(calls[2]![0]!.mesh.name).toBe("planet-arrival-mesh");
+      expect(prewarm.snapshot().inFlight).toBe(3);
+
+      // Frame 3: inFlight === maxInFlight -> backpressure blocks new submissions.
+      expect(prewarm.step()).toBe(0);
+
+      // Resolve in-flight pipelines -> next frame drains planet-lod + scene.
+      for (const resolve of resolvers.splice(0)) resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(prewarm.snapshot().inFlight).toBe(0);
+
+      expect(prewarm.step()).toBe(2);
+      expect(calls.slice(3).map((batch) => batch[0]!.mesh.name)).toEqual([
+        "planet-lod-mesh",
+        "scene-mesh",
+      ]);
+      expect(prewarm.snapshot()).toMatchObject({
+        queued: 0,
+        meshesWarmed: 5,
+        pipelinesCreated: 5,
+        byTag: {
+          eva: { queued: 0, warmed: 1, created: 1 },
+          "ship-bank": { queued: 0, warmed: 1, created: 1 },
+          "planet-arrival": { queued: 0, warmed: 1, created: 1 },
+          "planet-lod": { queued: 0, warmed: 1, created: 1 },
+          scene: { queued: 0, warmed: 1, created: 1 },
+        },
+      });
+      prewarm.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("derives RTT MSAA formats, Y-flipped frontFace, transparency, and skips MRT/hardware instances", () => {
+    const { engine, scene, camera } = createMockWebGPUScene();
+    try {
+      const opaque = CreateBox("opaque-hull", {}, scene);
+      const opaqueMat = new PBRMaterial("opaque-mat", scene);
+      opaqueMat.backFaceCulling = true;
+      opaque.material = opaqueMat;
+      attachReadyEffect(opaque, 201);
+
+      const glass = CreateBox("canopy-glass", {}, scene);
+      const glassMat = new PBRMaterial("glass-mat", scene);
+      glassMat.alpha = 0.4;
+      glassMat.needDepthPrePass = true;
+      glassMat.backFaceCulling = false;
+      glass.material = glassMat;
+      attachReadyEffect(glass, 202);
+
+      const inst = opaque.createInstance("hw-instance");
+
+      // 1. Direct canvas target (no post-processes): invertY = false.
+      const directTarget = resolveScenePassTarget(scene);
+      expect(directTarget).toMatchObject({
+        ready: true,
+        mrt: false,
+        invertY: false,
+        colorFormat: "bgra8unorm",
+        depthStencilFormat: "depth24plus-stencil8",
+        sampleCount: 1,
+      });
+      const directOpaque = buildMeshPipelineOptions(
+        scene,
+        opaque,
+        directTarget,
+      );
+      expect(directOpaque.status).toBe("ready");
+      if (directOpaque.status === "ready") {
+        expect(directOpaque.entries).toHaveLength(1);
+        expect(directOpaque.entries[0]!).toMatchObject({
+          colorFormat: "bgra8unorm",
+          depthStencilFormat: "depth24plus-stencil8",
+          sampleCount: 1,
+          alphaMode: Constants.ALPHA_DISABLE,
+          depthWrite: true,
+          cullEnabled: true,
+        });
+      }
+
+      // Hardware InstancedMesh is skipped cleanly.
+      expect(buildMeshPipelineOptions(scene, inst, directTarget)).toEqual({
+        status: "skip",
+        reason: "instanced",
+      });
+
+      // 2. Unallocated post-process capture RT: waits (ready = false).
+      const fakePass = {
+        name: "sidereal-aa-scene",
+        samples: 4,
+        inputTexture: null as unknown,
+        dispose: () => {},
+      };
+      (camera as unknown as { _postProcesses: unknown[] })._postProcesses = [
+        fakePass,
+      ];
+      expect(resolveScenePassTarget(scene).ready).toBe(false);
+
+      // 3. Allocated MSAA 4x offscreen capture RT: invertY = true, frontFace flips!
+      // Mirrors Babylon's MSAA depth-stencil quirk where _hardwareTexture.format becomes "r32float"
+      // (resolve format) while format/originalFormat carry the true depth-stencil attachment format.
+      fakePass.inputTexture = {
+        samples: 4,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba8unorm" } },
+        _depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH24_STENCIL8,
+          _hardwareTexture: {
+            format: "r32float",
+            originalFormat: "depth24plus-stencil8",
+          },
+        },
+      };
+      const rtTarget = resolveScenePassTarget(scene);
+      expect(rtTarget).toMatchObject({
+        ready: true,
+        mrt: false,
+        invertY: true,
+        colorFormat: "rgba8unorm",
+        depthStencilFormat: "depth24plus-stencil8",
+        sampleCount: 4,
+      });
+
+      const rtOpaque = buildMeshPipelineOptions(scene, opaque, rtTarget);
+      expect(rtOpaque.status).toBe("ready");
+      if (directOpaque.status === "ready" && rtOpaque.status === "ready") {
+        // Y-flipped render target reverses front-face winding relative to canvas.
+        expect(rtOpaque.entries[0]!.frontFace).not.toBe(
+          directOpaque.entries[0]!.frontFace,
+        );
+        expect(rtOpaque.entries[0]!.sampleCount).toBe(4);
+        expect(rtOpaque.entries[0]!.colorFormat).toBe("rgba8unorm");
+      }
+
+      // Transparent mesh with needDepthPrePass emits both depth-only and blended entries.
+      const rtGlass = buildMeshPipelineOptions(scene, glass, rtTarget);
+      expect(rtGlass.status).toBe("ready");
+      if (rtGlass.status === "ready") {
+        expect(rtGlass.entries).toHaveLength(2);
+        expect(rtGlass.entries[0]!).toMatchObject({
+          writeMask: 0,
+          alphaMode: Constants.ALPHA_DISABLE,
+          depthWrite: true,
+          cullEnabled: false,
+        });
+        expect(rtGlass.entries[1]!).toMatchObject({
+          writeMask: 0xf,
+          alphaMode: glassMat.alphaMode,
+          depthWrite: false,
+          cullEnabled: false,
+        });
+      }
+
+      // 4. Active PrePassRenderer MRT is detected and skipped safely.
+      (scene as unknown as { prePassRenderer: unknown }).prePassRenderer = {
+        enabled: true,
+        defaultRT: {
+          enabled: true,
+          renderTarget: { samples: 1, _disableEngineYFlip: false },
+        },
+        dispose: () => {},
+      };
+      expect(resolveScenePassTarget(scene)).toMatchObject({
+        ready: true,
+        mrt: true,
+      });
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("stops within maxCpuMsPerFrame and defers meshes whose shaders are still compiling", () => {
+    let clock = 0;
+    const { engine, scene, calls } = createMockWebGPUScene();
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        budget: {
+          maxMeshesPerFrame: 10,
+          maxPipelinesPerFrame: 10,
+          maxCpuMsPerFrame: 0.9,
+          maxRetriesPerMesh: 2,
+        },
+        now: () => {
+          const current = clock;
+          clock += 1.0;
+          return current;
+        },
+      });
+      prewarm.markFirstFrameReady();
+
+      const pendingMesh = CreateBox("compiling-planet", {}, scene);
+      pendingMesh.material = new StandardMaterial("compiling-mat", scene);
+      let shaderReady = false;
+      vi.spyOn(pendingMesh, "isReady").mockImplementation(() => {
+        if (!shaderReady) return false;
+        attachReadyEffect(pendingMesh, 301);
+        return true;
+      });
+
+      const readyA = CreateBox("bank-a", {}, scene);
+      readyA.material = new StandardMaterial("bank-a-mat", scene);
+      attachReadyEffect(readyA, 302);
+
+      const readyB = CreateBox("bank-b", {}, scene);
+      readyB.material = new StandardMaterial("bank-b-mat", scene);
+      attachReadyEffect(readyB, 303);
+
+      prewarm.enqueue([pendingMesh, readyA, readyB], "planet-arrival");
+
+      // Frame 1: pendingMesh is deferred (not ready); clock advances past 0.9ms so readyA & readyB wait.
+      expect(prewarm.step()).toBe(0);
+      expect(calls).toHaveLength(0);
+      expect(prewarm.snapshot().queued).toBe(3);
+
+      // Frame 2: readyA runs; budget stops before readyB.
+      shaderReady = true;
+      expect(prewarm.step()).toBe(1);
+      expect(calls[0]![0]!.mesh.name).toBe("bank-a");
+      expect(prewarm.snapshot().queued).toBe(2);
+
+      // Frame 3 & Frame 4: readyB then deferred pendingMesh drain one per frame within budget.
+      expect(prewarm.step()).toBe(1);
+      expect(calls[1]![0]!.mesh.name).toBe("bank-b");
+      expect(prewarm.step()).toBe(1);
+      expect(calls[2]![0]!.mesh.name).toBe("compiling-planet");
+      expect(prewarm.snapshot()).toMatchObject({
+        queued: 0,
+        meshesWarmed: 3,
+        pipelinesCreated: 3,
+      });
+      prewarm.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+});
+
+describe("real Babylon 9.40 WebGPUEngine pipeline cache verification", () => {
+  it("prewarms real GPURenderPipelines into Babylon's cache and yields synchronous cache hits on draw", async () => {
+    vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+    vi.spyOn(BaseTexture.prototype, "isReadyOrNotBlocking").mockReturnValue(
+      true,
+    );
+    const harness = await createWebGPUShaderHarness();
+    const scene = new Scene(harness.engine);
+    // Avoid network XHR for Babylon's default BRDF LUT in Node tests.
+    scene.environmentBRDFTexture = new BaseTexture(scene);
+    new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
+    scene.useRightHandedSystem = true;
+
+    const internals = harness.engine as unknown as {
+      _cacheRenderPipeline: WebGPUCacheRenderPipeline;
+      _colorFormat: GPUTextureFormat;
+      _depthTextureFormat: GPUTextureFormat;
+    };
+    const preWarmSpy = vi.spyOn(
+      internals._cacheRenderPipeline,
+      "preWarmPipeline",
+    );
+    const syncSpy = vi.spyOn(
+      internals._cacheRenderPipeline,
+      "getRenderPipeline",
+    );
+
+    try {
+      const prewarm = createWebGPUPipelinePrewarm(scene, {
+        budget: {
+          maxMeshesPerFrame: 4,
+          maxPipelinesPerFrame: 4,
+          maxInFlight: 8,
+        },
+      });
+      prewarm.markFirstFrameReady();
+
+      // Inactive ship bank (disabled parent), thin-instanced hull bank, and upcoming planet shader.
+      const flightBank = new TransformNode(
+        "authored-template:wayfarer:flight",
+        scene,
+      );
+      flightBank.setEnabled(false);
+      const hullMesh = CreateBox("hull-flight-bank", { size: 2 }, scene);
+      hullMesh.parent = flightBank;
+      const hullMat = new PBRMaterial("hull-mat", scene);
+      hullMat.metallic = 0.2;
+      hullMat.roughness = 0.6;
+      hullMesh.material = hullMat;
+
+      const thinMesh = CreateBox("kit-thin-instanced", { size: 1 }, scene);
+      thinMesh.parent = flightBank;
+      thinMesh.material = hullMat;
+      thinMesh.thinInstanceSetBuffer(
+        "matrix",
+        new Float32Array(Matrix.Identity().toArray()),
+        16,
+        true,
+      );
+
+      const planetRoot = new TransformNode("arrival-planet", scene);
+      planetRoot.setEnabled(false);
+      const planetMesh = CreateSphere("planet-surface", { segments: 8 }, scene);
+      planetMesh.parent = planetRoot;
+      const planetMat = new ShaderMaterial(
+        "planet-shader",
+        scene,
+        {
+          vertexSource: `precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+void main() { gl_Position = worldViewProjection * vec4(position, 1.0); }`,
+          fragmentSource: `precision highp float;
+void main() { gl_FragColor = vec4(0.2, 0.5, 0.8, 1.0); }`,
+        },
+        {
+          attributes: ["position"],
+          uniforms: ["worldViewProjection"],
+        },
+      );
+      planetMesh.material = planetMat;
+
+      // Compile effects (shaders only — no render pipelines created yet).
+      await hullMat.forceCompilationAsync(hullMesh);
+      await hullMat.forceCompilationAsync(thinMesh, { useInstances: true });
+      await planetMat.forceCompilationAsync(planetMesh);
+      expect(preWarmSpy).not.toHaveBeenCalled();
+      expect(syncSpy).not.toHaveBeenCalled();
+
+      // Enqueue inactive ship bank + upcoming arrival planet and drain in bounded frame steps.
+      prewarm.enqueue([hullMesh, thinMesh], "ship-bank");
+      prewarm.enqueue(planetMesh, "planet-arrival");
+
+      const cacheMissBefore = WebGPUCacheRenderPipeline.NumCacheMiss;
+      let totalStarted = 0;
+      let frames = 0;
+      while (prewarm.snapshot().queued > 0 && frames < 16) {
+        totalStarted += prewarm.step({
+          maxMeshesPerFrame: 2,
+          maxPipelinesPerFrame: 2,
+          maxCpuMsPerFrame: 50,
+        });
+        frames++;
+        await Promise.resolve();
+      }
+      expect(frames).toBeGreaterThanOrEqual(2);
+      expect(totalStarted).toBe(3);
+      expect(preWarmSpy).toHaveBeenCalledTimes(3);
+      expect(syncSpy).not.toHaveBeenCalled();
+
+      // Wait for async pipeline compilation to land in Babylon's WebGPUCacheRenderPipeline.
+      await vi.waitFor(() => expect(prewarm.snapshot().inFlight).toBe(0));
+      expect(WebGPUCacheRenderPipeline.NumCacheMiss - cacheMissBefore).toBe(3);
+      expect(prewarm.snapshot()).toMatchObject({
+        supported: true,
+        meshesWarmed: 3,
+        pipelinesCreated: 3,
+        pipelinesFailed: 0,
+      });
+
+      // Verify exact cache hit via Babylon's real createRenderPipelineAsync + tryGetRenderPipeline
+      // for all three cohorts (opaque PBR, thin-instanced PBR, and custom planet ShaderMaterial).
+      const target = resolveScenePassTarget(scene);
+      for (const mesh of [hullMesh, thinMesh, planetMesh]) {
+        const built = buildMeshPipelineOptions(scene, mesh, target);
+        expect(built.status, mesh.name).toBe("ready");
+        if (built.status === "ready") {
+          expect(
+            harness.engine.createRenderPipelineAsync(built.entries),
+            mesh.name,
+          ).toHaveLength(0);
+          const entry = built.entries[0]!;
+          const cache = internals._cacheRenderPipeline;
+          cache.setColorFormat(entry.colorFormat ?? internals._colorFormat);
+          cache.setDepthStencilFormat(
+            entry.depthStencilFormat ?? internals._depthTextureFormat,
+          );
+          cache.setBuffers(
+            mesh.geometry!.getVertexBuffers(),
+            mesh.geometry!.getIndexBuffer(),
+            null,
+          );
+          cache.setAlphaBlendEnabled([false], 0);
+          cache.setDepthWriteEnabled(entry.depthWrite ?? true);
+          cache.setDepthTestEnabled(entry.depthTest ?? true);
+          cache.setDepthCompare(entry.depthCompare ?? Constants.LEQUAL);
+          cache.setCullEnabled(entry.cullEnabled ?? true);
+          cache.setCullFace(entry.cullFace ?? 1);
+          cache.setFrontFace(entry.frontFace!);
+          cache.setWriteMask(entry.writeMask ?? 0xf);
+          cache.setStencilEnabled(entry.stencilEnabled ?? false);
+          const hit = cache.tryGetRenderPipeline(
+            entry.fillMode ?? 0,
+            entry.effect,
+            entry.sampleCount ?? 1,
+            0,
+          );
+          expect(hit, `cache hit for ${mesh.name}`).not.toBeNull();
+        }
+      }
+
+      // Re-running prewarm after invalidateTarget records cache hits without recreating pipelines.
+      const beforeHitChecks = WebGPUCacheRenderPipeline.NumCacheMiss;
+      prewarm.invalidateTarget();
+      prewarm.enqueue([hullMesh, thinMesh, planetMesh], "ship-bank");
+      let hitCheckFrames = 0;
+      while (prewarm.snapshot().queued > 0 && hitCheckFrames < 10) {
+        expect(
+          prewarm.step({
+            maxMeshesPerFrame: 2,
+            maxPipelinesPerFrame: 2,
+            maxCpuMsPerFrame: 50,
+          }),
+        ).toBe(0);
+        hitCheckFrames++;
+      }
+      expect(prewarm.snapshot().pipelinesAlreadyCached).toBeGreaterThanOrEqual(
+        3,
+      );
+      expect(WebGPUCacheRenderPipeline.NumCacheMiss).toBe(beforeHitChecks);
+      expect(syncSpy).not.toHaveBeenCalled();
+      expect(harness.failures).toEqual([]);
+      prewarm.dispose();
+    } finally {
+      scene.dispose();
+      harness.dispose();
+    }
+  }, 60_000);
+});

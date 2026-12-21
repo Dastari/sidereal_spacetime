@@ -1,14 +1,84 @@
 import { SenderError } from "spacetimedb/server";
-/** The deployment identity that already owns the database and is the only
- * principal allowed to run ship maintenance. Game accounts, including
- * construction admins, can never invoke these reducers. */
-export const SHIP_OPERATOR =
+
+/** Persistent SpacetimeDB 2.19 database environment key overriding the deployment
+ * operator identity (optional 64-lowercase-hex non-zero SpacetimeDB identity). */
+export const OPERATOR_IDENTITY_ENV_KEY = "SIDEREAL_OPERATOR_IDENTITY" as const;
+
+/** The default production deployment identity that owns the database and is the
+ * only principal allowed to run ship maintenance when SIDEREAL_OPERATOR_IDENTITY
+ * is unset. Game accounts, including construction admins, can never invoke these
+ * reducers. */
+export const DEFAULT_SHIP_OPERATOR =
   "c2005c42b5bdfffcfba7f99d5313dc8b1a3a3db7b8ba5453cc010c39d50387be";
 
-export function requireShipOperator(ctx: {
+/** Backwards-compatible export for the default production operator identity. */
+export const SHIP_OPERATOR = DEFAULT_SHIP_OPERATOR;
+
+const CANONICAL_IDENTITY_HEX = /^[0-9a-f]{64}$/;
+const ZERO_IDENTITY_HEX = "0".repeat(64);
+const INVALID_OPERATOR_CONFIG_MESSAGE =
+  "Invalid SIDEREAL_OPERATOR_IDENTITY environment configuration";
+
+export type WorldOperatorEnv = {
+  readonly [OPERATOR_IDENTITY_ENV_KEY]?: string | null;
+};
+
+export type OperatorEnvContext = {
+  env?: WorldOperatorEnv;
+};
+
+export type OperatorContext = OperatorEnvContext & {
   sender: { toHexString(): string };
-}) {
-  if (ctx.sender.toHexString() !== SHIP_OPERATOR)
+};
+
+export type OperatorIdentityResolution =
+  | { ok: true; identity: string; source: "default" | "env" }
+  | { ok: false; reason: string };
+
+export function isCanonicalOperatorIdentity(value: string): boolean {
+  return CANONICAL_IDENTITY_HEX.test(value) && value !== ZERO_IDENTITY_HEX;
+}
+
+export function parseOperatorIdentity(
+  raw: unknown,
+): OperatorIdentityResolution {
+  if (raw === undefined || raw === null)
+    return { ok: true, identity: DEFAULT_SHIP_OPERATOR, source: "default" };
+  if (typeof raw !== "string" || !isCanonicalOperatorIdentity(raw))
+    return { ok: false, reason: INVALID_OPERATOR_CONFIG_MESSAGE };
+  return { ok: true, identity: raw, source: "env" };
+}
+
+function readOperatorIdentityEnv(ctx?: OperatorEnvContext): unknown {
+  if (!ctx?.env) return undefined;
+  return ctx.env[OPERATOR_IDENTITY_ENV_KEY];
+}
+
+export function resolveShipOperator(
+  ctx?: OperatorEnvContext,
+): OperatorIdentityResolution {
+  return parseOperatorIdentity(readOperatorIdentityEnv(ctx));
+}
+
+/** Validate the effective deployment operator configuration, throwing SenderError
+ * (failing closed) if SIDEREAL_OPERATOR_IDENTITY is set to an invalid value. */
+export function validateShipOperatorConfig(ctx?: OperatorEnvContext): string {
+  const resolved = resolveShipOperator(ctx);
+  if (!resolved.ok) throw new SenderError(resolved.reason);
+  return resolved.identity;
+}
+
+/** Returns true iff `ctx.sender` matches the active deployment operator identity.
+ * Fails closed (returns false) whenever SIDEREAL_OPERATOR_IDENTITY is invalid. */
+export function isShipOperator(ctx: OperatorContext): boolean {
+  const resolved = resolveShipOperator(ctx);
+  if (!resolved.ok) return false;
+  return ctx.sender.toHexString() === resolved.identity;
+}
+
+export function requireShipOperator(ctx: OperatorContext) {
+  const operatorIdentity = validateShipOperatorConfig(ctx);
+  if (ctx.sender.toHexString() !== operatorIdentity)
     throw new SenderError("Deployment operator required for ship maintenance");
 }
 

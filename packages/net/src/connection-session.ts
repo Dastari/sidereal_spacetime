@@ -1,13 +1,33 @@
-export type GameAuthentication = { token: string; kind: "oidc" };
-type Status = "connecting" | "ready" | "offline";
+export { tokenNeedsRefresh } from "spacetimedb";
+export type GameAuthentication = {
+  token: string;
+  kind: "oidc";
+  /** Supply a fresh non-expired ID token for SDK automatic reconnects.
+   * Returning undefined signals that authentication is no longer available. */
+  refreshToken?: (currentToken?: string) => Promise<string | undefined>;
+  /** Called when reconnect or session proof terminates on auth/identity failure. */
+  onAuthExpired?: (reason: string) => void;
+};
+export type ConnectionStatus = "connecting" | "ready" | "offline";
+export type ConnectionStatusOptions = {
+  /** Terminal auth/identity failure: stop retrying until fresh credentials arrive. */
+  terminal?: boolean;
+};
+type Status = ConnectionStatus;
 /** Replace a socket on token change or transport failure, never on a ticket timer.
  * The SDK exchanges credentials when opening the WebSocket; that handshake does
  * not establish a periodic renewal deadline. OIDC owns token renewal. Keep an old
- * usable subscription until its replacement is ready to preserve presence. */
+ * usable subscription until its replacement is ready to preserve presence.
+ * When the active socket reports "connecting", SDK automatic reconnect owns
+ * recovery on that connection without opening a duplicate socket. */
 export function createConnectionSession<T extends { disconnect(): void }>(
   open: (
     change: () => void,
-    status: (state: Status, error?: string) => void,
+    status: (
+      state: Status,
+      error?: string,
+      options?: ConnectionStatusOptions,
+    ) => void,
     auth?: GameAuthentication,
   ) => T,
   onConnection: (connection: T | null) => void,
@@ -35,6 +55,18 @@ export function createConnectionSession<T extends { disconnect(): void }>(
     schedule(retryDelay);
     retryDelay = Math.min(retryDelay * 2, 5_000);
   };
+  const terminate = (error?: string) => {
+    generation++;
+    clearTimers();
+    const oldPending = pending;
+    const oldCurrent = current;
+    pending = undefined;
+    current = undefined;
+    oldPending?.disconnect();
+    oldCurrent?.disconnect();
+    onConnection(null);
+    onStatus("offline", error);
+  };
   function replace() {
     if (disposed) return;
     clearTimers();
@@ -46,7 +78,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
       () => {
         if (!disposed && current === candidate) onChange();
       },
-      (state, error) => {
+      (state, error, options) => {
         if (disposed || (run !== generation && candidate !== current)) return;
         if (state === "ready" && pending === candidate) {
           clearTimeout(timeout);
@@ -60,18 +92,33 @@ export function createConnectionSession<T extends { disconnect(): void }>(
           old?.disconnect();
         } else if (candidate === current) {
           if (state === "offline") {
-            onStatus("connecting", "Reconnecting to your account…");
-            if (!pending) schedule(0);
-          } else onStatus(state, error);
+            if (options?.terminal) {
+              terminate(error);
+            } else {
+              onStatus("connecting", error ?? "Reconnecting to your account…");
+              if (!pending) schedule(0);
+            }
+          } else if (state === "ready") {
+            retryDelay = 1_000;
+            onStatus("ready");
+            onChange();
+          } else {
+            onStatus(state, error);
+          }
         } else if (state === "offline" && pending === candidate) {
           clearTimeout(timeout);
           pending = undefined;
-          candidate.disconnect();
-          onStatus(
-            current ? "connecting" : "offline",
-            "Account connection renewal failed; retrying.",
-          );
-          retry();
+          if (options?.terminal) {
+            candidate.disconnect();
+            terminate(error);
+          } else {
+            candidate.disconnect();
+            onStatus(
+              current ? "connecting" : "offline",
+              "Account connection renewal failed; retrying.",
+            );
+            retry();
+          }
         }
       },
       auth,
@@ -91,7 +138,10 @@ export function createConnectionSession<T extends { disconnect(): void }>(
   replace();
   return {
     authenticate(next?: GameAuthentication) {
-      if (next?.token === auth?.token) return;
+      if (next?.token === auth?.token) {
+        auth = next;
+        return;
+      }
       auth = next;
       replace();
     },

@@ -42,7 +42,9 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { setMeshRole } from "../mesh-roles";
 import { moldedLightRig } from "../molded-plastic";
 import {
@@ -1359,7 +1361,20 @@ export function createRemoteShipExteriors(
             mesh.material.allowShaderHotSwapping = false;
         if (scene.getEngine().getRenderingCanvas())
           await waitForRenderRoot(root, current, true);
+        if (current())
+          enqueueWebGPUPipelinePrewarm(
+            scene,
+            renderRootMeshes(root, true),
+            "eva",
+          );
       }
+    },
+    /** Hidden/warmed exterior meshes for the own ship (used for bounded WebGPU EVA pipeline prewarming). */
+    warmLocalMeshes(): AbstractMesh[] {
+      const id = options.warmShipId?.() ?? options.localShipId();
+      const entry = id ? entries.get(id) : undefined;
+      if (!entry?.full || entry.full.isDisposed()) return [];
+      return renderRootMeshes(entry.full, true);
     },
     /** Resolves when every requested prototype has settled (review harnesses). */
     async settled() {

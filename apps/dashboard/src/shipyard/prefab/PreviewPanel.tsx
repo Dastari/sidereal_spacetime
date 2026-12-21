@@ -48,6 +48,7 @@ import { bindOutfitInput, type OutfitTool } from "./outfit-input";
 import type { ShipDraftExtensions } from "@sidereal/sim/ship-draft-ops";
 import { bindServiceInput } from "./orbital-service-input";
 import { mountEditorCanvas } from "../../editor/mountEditorCanvas";
+import { configureOrbitScenePicking } from "../../editor/orbitScenePicking";
 
 type Doc = ShipPrefabDocumentV1;
 type ShipViewModule = typeof import("@sidereal/render/prefab-ship");
@@ -214,7 +215,7 @@ export default function PreviewPanel({
       camera.upperRadiusLimit = 400;
       camera.wheelDeltaPercentage = 0.01;
       camera.attachControl(false, false, 1);
-      scene.skipPointerMovePicking = true;
+      configureOrbitScenePicking(scene, { skipPointerMovePicking: true });
       const fill = new HemisphericLight(
         "prefab-fill",
         new Vector3(0.2, 1, 0.1),

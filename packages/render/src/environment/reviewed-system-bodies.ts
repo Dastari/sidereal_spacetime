@@ -20,6 +20,8 @@ import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
 import { bodyWithinRenderRange } from "./body-visibility";
 import type { SpaceBodyState } from "./index";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 type Runtime = {
   root: TransformNode;
@@ -261,6 +263,7 @@ export function createReviewedSystemBodies(
         await upload.wait(
           atmosphere.material.forceCompilationAsync(atmosphere.mesh),
         );
+        enqueueWebGPUPipelinePrewarm(scene, atmosphere.mesh, "planet-arrival");
       }
       if (disposed || signal.aborted || entry.pending !== pending) {
         created.dispose();
@@ -269,6 +272,11 @@ export function createReviewedSystemBodies(
       created.root.parent = root;
       created.root.setEnabled(false);
       pending.runtime = created;
+      enqueueWebGPUPipelinePrewarm(
+        scene,
+        created.root.getChildMeshes(),
+        "planet-arrival",
+      );
     } catch (error) {
       created?.dispose();
       if (!signal.aborted && entry.pending === pending) {
@@ -522,6 +530,29 @@ export function createReviewedSystemBodies(
       return root?.isEnabled() ? root.position : undefined;
     },
     activeGlowCount,
+    /** Staged/disabled planet and arrival meshes eligible for bounded WebGPU pipeline prewarming. */
+    prewarmMeshes(): AbstractMesh[] {
+      const meshes: AbstractMesh[] = [];
+      for (const entry of entries.values()) {
+        const pendingRoot = entry.pending?.runtime?.root;
+        if (
+          pendingRoot &&
+          !pendingRoot.isDisposed() &&
+          !pendingRoot.isEnabled(false)
+        ) {
+          meshes.push(...pendingRoot.getChildMeshes());
+        }
+        const activeRoot = entry.active?.runtime?.root;
+        if (
+          activeRoot &&
+          !activeRoot.isDisposed() &&
+          !activeRoot.isEnabled(false)
+        ) {
+          meshes.push(...activeRoot.getChildMeshes());
+        }
+      }
+      return meshes;
+    },
     shadowCandidates: () =>
       [...entries.values()].flatMap((e) =>
         e.active?.runtime

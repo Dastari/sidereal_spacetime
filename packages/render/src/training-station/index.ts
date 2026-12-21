@@ -1,4 +1,5 @@
 import { createRenderDiagnostics } from "../diagnostics";
+import { notifySceneViewTransition } from "../session-resources";
 import { afterStudioPrefilter } from "../studio-prefilter";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -294,6 +295,10 @@ export function createTrainingStation(
     },
     reset(full: boolean) {
       position = range.reset(full, position);
+      notifySceneViewTransition(
+        scene,
+        full ? "training:reset-full" : "training:reset",
+      );
     },
     wear(id: string) {
       range.wear(crew, look, id);
@@ -311,11 +316,18 @@ export function createTrainingStation(
     },
     configure(next: Settings, nextLook: CharacterPreviewAppearance) {
       if (controls?.revision !== next.revision || controls.lane !== next.lane) {
+        const laneChanged = controls?.lane !== next.lane;
         position = spawn(next.lane);
         yaw = travelYaw = next.lane === "Range" ? 0 : Math.PI;
         point = undefined;
         halfHeight = next.lane === "Range" ? 4.85 : defaultHalfHeight;
         blur();
+        if (laneChanged) {
+          notifySceneViewTransition(
+            scene,
+            `training:${next.lane.toLowerCase()}`,
+          );
+        }
       }
       controls = next;
       if (nextLook !== look) {

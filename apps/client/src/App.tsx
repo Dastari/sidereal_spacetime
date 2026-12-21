@@ -123,7 +123,10 @@ import {
   suitPropellantSource,
 } from "./suit-propellant";
 import { openFurnishingConfirmation } from "./furnishing-service";
-import { createConnectionSession } from "./connection-session";
+import {
+  createConnectionSession,
+  type GameAuthentication,
+} from "./connection-session";
 import React, {
   useCallback,
   useEffect,
@@ -238,7 +241,7 @@ export default function App({
   canvasElement: HTMLCanvasElement;
   onPresentation: (presentation: GamePresentation) => void;
   onCanvasInvalidate: () => void;
-  auth?: { token: string; kind: "oidc" };
+  auth?: GameAuthentication;
   accountName?: string;
   onSignOut?: () => void;
 }) {
@@ -360,6 +363,16 @@ export default function App({
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
+  const connectionEpoch = useRef(0);
+  const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
+    null,
+  );
+  const rejoinInFlight = useRef<{
+    conn: DbConnection;
+    connectionId: string;
+    actorId: string;
+  } | null>(null);
+  const clearControlsRef = useRef<() => void>(() => {});
   const fieldBodiesCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -469,18 +482,21 @@ export default function App({
           sessionAuth,
         ),
       (c) => {
+        if (connection.current !== c) clearControlsRef.current();
         connection.current = c;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
       },
       (s, e) => {
+        if (s !== "ready") clearControlsRef.current();
         setStatus(s);
         if (e) setError(e);
         else if (s === "ready")
           setError((previous) =>
             previous.startsWith("Account connection ") ||
-            previous === "Reconnecting to your account…"
+            previous === "Reconnecting to your account…" ||
+            previous === "Connection lost."
               ? ""
               : previous,
           );
@@ -977,11 +993,16 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   function saveAppearance(patch: CrewAppearance) {
+    const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
     appearanceWrites.current = appearanceWrites.current
       .then(async () => {
         const db = connection.current;
-        if (!db?.isActive)
+        if (
+          writeEpoch !== connectionEpoch.current ||
+          !db?.isActive ||
+          !live.current.ready
+        )
           throw new Error("Reconnect before changing appearance.");
         const row = [...db.db.ownAppearance.iter()][0];
         if (!row) throw new Error("Character appearance is not ready.");
@@ -994,7 +1015,9 @@ export default function App({
           operationId: createOperationId(),
         });
       })
-      .catch((error) => setError(String(error)));
+      .catch((error) => {
+        if (writeEpoch === connectionEpoch.current) setError(String(error));
+      });
   }
   const combat =
     c && ready && actor?.connected ? [...c.db.ownCombat.iter()][0] : undefined;
@@ -1103,11 +1126,12 @@ export default function App({
     )
       return;
     requestedCatalog.current = actor.id;
+    const epoch = connectionEpoch.current;
     // Request the server's idempotent lab seeding path. Client never submits
     // body positions or rows, and existing UUIDs/momentum remain untouched.
     c?.reducers.enterLab({ name: actor.name }).catch((e) => {
       requestedCatalog.current = "";
-      setError(String(e));
+      if (connectionEpoch.current === epoch && c.isActive) setError(String(e));
     });
   }, [
     actor?.id,
@@ -1121,10 +1145,33 @@ export default function App({
     localStorage.setItem("sidereal.vista", vistaId);
   }, [vistaId]);
   useEffect(() => {
-    if (actor && ready && !actor.connected)
-      c?.reducers
-        .enterLab({ name: actor.name })
-        .catch((e) => setError(String(e)));
+    if (!actor || !ready || actor.connected || !c?.isActive) return;
+    const connectionId = c.connectionId?.toHexString() ?? "";
+    const inFlight = rejoinInFlight.current;
+    if (
+      inFlight &&
+      inFlight.conn === c &&
+      inFlight.connectionId === connectionId &&
+      inFlight.actorId === actor.id
+    )
+      return;
+    const epoch = connectionEpoch.current;
+    const entry = { conn: c, connectionId, actorId: actor.id };
+    rejoinInFlight.current = entry;
+    c.reducers
+      .enterLab({ name: actor.name })
+      .catch((e) => {
+        if (
+          rejoinInFlight.current === entry &&
+          connection.current === c &&
+          connectionEpoch.current === epoch &&
+          c.isActive
+        )
+          setError(String(e));
+      })
+      .finally(() => {
+        if (rejoinInFlight.current === entry) rejoinInFlight.current = null;
+      });
   }, [actor?.connected, actor?.id, ready, c]);
   // Prefab ships: inspect placed objects from the visited document (owner: full stats and live
   // power/throttle; accepted passenger: what is visibly installed only).
@@ -2117,6 +2164,7 @@ export default function App({
     if (!goal) autopilot.cancel();
     cruise.cancel();
     const action = enabled ? "enter" : "exit";
+    const epoch = connectionEpoch.current;
     fieldRequest.current = action;
     void conn.reducers
       .setSupercruise({
@@ -2126,14 +2174,19 @@ export default function App({
         sequence: control.nextSequence(conn),
       })
       .catch((e) => {
-        if (conn !== connection.current) return;
+        if (conn !== connection.current || connectionEpoch.current !== epoch)
+          return;
         // Guidance keeps its route and asks again while the ship settles.
         if (goal && autopilot.transitRefused()) return;
         autopilot.cancel();
         setError(String(e));
       })
       .finally(() => {
-        if (fieldRequest.current === action) fieldRequest.current = undefined;
+        if (
+          connectionEpoch.current === epoch &&
+          fieldRequest.current === action
+        )
+          fieldRequest.current = undefined;
         refresh((v) => v + 1);
       });
     refresh((v) => v + 1);
@@ -2173,6 +2226,7 @@ export default function App({
     if (
       actionPending.current ||
       !live.current.ready ||
+      !connection.current?.isActive ||
       (entryBlocked.current && !allowDuringEntry)
     )
       return;
@@ -3697,6 +3751,20 @@ export default function App({
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
+  clearControlsRef.current = () => {
+    connectionEpoch.current++;
+    heldKeys.current.clear();
+    cruise.cancel();
+    autopilot.cancel();
+    burner.reset();
+    trigger.reset();
+    suitInput.reset();
+    combatInputRef.current?.reset();
+    fieldRequest.current = undefined;
+    movementControl.current?.reset();
+    rejoinInFlight.current = null;
+    requestedCatalog.current = "";
+  };
   const heldInput = useRef({
     render: 0,
     inEva,
@@ -3744,8 +3812,7 @@ export default function App({
         setError(String(e));
       },
       onStalled: (c) => {
-        cruise.cancel();
-        autopilot.cancel();
+        clearControlsRef.current();
         c.disconnect();
       },
     });
@@ -4210,11 +4277,14 @@ export default function App({
           ? worldAimAngle(local, live.current.shipHeading)
           : local;
       },
-      sendAim: (active, angle) =>
-        connection.current!.reducers.setCombatAim({
+      sendAim: (active, angle) => {
+        const current = connection.current;
+        if (!current?.isActive || !live.current.ready) return Promise.resolve();
+        return current.reducers.setCombatAim({
           active,
           angle,
-        }),
+        });
+      },
       fire: (itemId, expectedRevision, aimAngle) => {
         const reducers = connection.current!.reducers;
         const request = {
@@ -4237,6 +4307,7 @@ export default function App({
         }),
       error: (error) => setError(String(error)),
     });
+    combatInputRef.current = input;
     const move = (event: PointerEvent) =>
       view.current?.setAimPointer(event.clientX, event.clientY);
     const down = (event: PointerEvent) => {
@@ -4297,6 +4368,7 @@ export default function App({
     const timer = setInterval(() => void input.tick(), 100);
     return () => {
       clearInterval(timer);
+      if (combatInputRef.current === input) combatInputRef.current = null;
       input.dispose();
       window.removeEventListener("keydown", key);
       element.removeEventListener("pointermove", move);

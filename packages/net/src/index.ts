@@ -8,13 +8,17 @@ export type {
   SharedBodyDescription,
 } from "./shared-world-store";
 export { createSharedWorldPresentation } from "./shared-world-presentation";
-import { bindGameSessionProof } from "./game-session-proof";
 import { installItemPresentation } from "./item-definitions";
 import { installComponentSnapshots } from "./component-catalogs";
+import type {
+  ConnectionStatusOptions,
+  GameAuthentication,
+} from "./connection-session";
 import {
   createConnectionResources,
   subscriptionErrorMessage,
 } from "./connection-resources";
+import { buildReconnectingConnection, isDevelopmentToken } from "./reconnect";
 import { DbConnection, tables } from "./generated";
 export { DbConnection, tables };
 export type {
@@ -452,80 +456,82 @@ export function bindGameTableRevisions(options: {
 
 export function connect(
   onChange: (domains?: ReadonlySet<RevisionDomain>) => void,
-  onStatus: (status: NetworkState, error?: string) => void,
-  auth?: { token: string; kind: "oidc" },
+  onStatus: (
+    status: NetworkState,
+    error?: string,
+    options?: ConnectionStatusOptions,
+  ) => void,
+  auth?: GameAuthentication,
 ): GameConnection {
   const resources = createConnectionResources();
-  const proofAbort = new AbortController();
-  resources.listen(() => proofAbort.abort());
   const constructionReview = new URLSearchParams(location.search).has(
     "constructionReview",
   );
   const url = new URL(window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const requireProof = !!auth && !isDevelopmentToken(auth.token);
   let domainHandle: DomainRevisionHandle | undefined;
+  let sharedBinding: ReturnType<typeof bindSharedWorld> | undefined;
+  const subscribeGame = (connection: DbConnection) => {
+    const subscription = connection
+      .subscriptionBuilder()
+      .onApplied(() => {
+        if (!resources.applied(subscription) || !connection.isActive) return;
+        installComponentSnapshots(connection);
+        installItemPresentation(connection);
+        onStatus("ready");
+        domainHandle?.markAll();
+      })
+      .onError((e) => onStatus("offline", subscriptionErrorMessage(e)))
+      .subscribe(gameViewKeys(constructionReview).map((key) => tables[key]));
+    resources.retain("game", subscription);
+  };
   const builder = DbConnection.builder()
     .withUri(url.origin)
     .withDatabaseName(import.meta.env.VITE_DATABASE)
     .withToken(
       auth?.token ?? localStorage.getItem("sidereal.lab.token") ?? undefined,
-    )
-    .onConnect(async (connection, _identity, token) => {
+    );
+  const connection = buildReconnectingConnection({
+    builder,
+    origin: url.origin,
+    database: import.meta.env.VITE_DATABASE,
+    auth,
+    requireProof,
+    onStatus,
+    onTransportLost: (_conn, willReconnect) => {
+      sharedBinding?.onDisconnect(willReconnect && !requireProof);
+    },
+    onPrepareProofReconnect: () => {
+      resources.remove("game", true);
+      sharedBinding?.onDisconnect(false);
+    },
+    onSessionEstablished: (conn, { isReconnect, token }) => {
       // Preserve the original development credential: browser reconnects may
       // return only a short-lived host WebSocket ticket.
-      if (!auth && !localStorage.getItem("sidereal.lab.token"))
+      if (
+        !isReconnect &&
+        !auth &&
+        token &&
+        !localStorage.getItem("sidereal.lab.token")
+      )
         localStorage.setItem("sidereal.lab.token", token);
-      if (auth) {
-        const timeout = setTimeout(() => proofAbort.abort(), 10_000);
-        try {
-          await bindGameSessionProof({
-            origin: url.origin,
-            database: import.meta.env.VITE_DATABASE,
-            connectionId: connection.connectionId!.toHexString(),
-            token: auth.token,
-            signal: proofAbort.signal,
-          });
-        } catch (error) {
-          if (connection.isActive)
-            onStatus(
-              "offline",
-              error instanceof Error
-                ? error.message
-                : "Game session verification failed",
-            );
-          connection.disconnect();
-          return;
-        } finally {
-          clearTimeout(timeout);
-        }
+      if (!sharedBinding) {
+        sharedBinding = bindSharedWorld({
+          connection: conn,
+          resources,
+          onError: (message) => onStatus("offline", message),
+        });
+        sharedBindings.set(conn, sharedBinding);
+      } else {
+        sharedBinding.resumeAfterReconnect();
       }
-      if (proofAbort.signal.aborted || !connection.isActive) return;
-      {
-        sharedBindings.set(
-          connection,
-          bindSharedWorld({
-            connection,
-            resources,
-            onError: (message) => onStatus("offline", message),
-          }),
-        );
-      }
-      const subscription = connection
-        .subscriptionBuilder()
-        .onApplied(() => {
-          if (!resources.applied(subscription)) return;
-          installComponentSnapshots(connection);
-          installItemPresentation(connection);
-          onStatus("ready");
-          domainHandle?.markAll();
-        })
-        .onError((e) => onStatus("offline", subscriptionErrorMessage(e)))
-        .subscribe(gameViewKeys(constructionReview).map((key) => tables[key]));
-      resources.retain("game", subscription);
-    })
-    .onConnectError((_context, error) => onStatus("offline", String(error)))
-    .onDisconnect(() => onStatus("offline"));
-  const connection = builder.build();
+      subscribeGame(conn);
+    },
+    onDispose: () => {
+      resources.dispose();
+    },
+  });
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,
@@ -556,13 +562,5 @@ export function connect(
       ) => domainHandle!.subscribe(domains, listener),
     },
   });
-  const disconnect = connection.disconnect.bind(connection);
-  connection.disconnect = () => {
-    try {
-      resources.dispose();
-    } finally {
-      disconnect();
-    }
-  };
   return connection as GameConnection;
 }

@@ -81,8 +81,9 @@ export function createWorldSubscriptions(options: {
   /** Rebind current socket's aggregate listeners to the new store epoch; callbacks
    * from an old socket must retain their old generation and must remain rejected. */
   onEpoch?: (epoch: number) => void;
-  /** An empty applied admission view still establishes absence authoritatively. */
-  onBaselineApplied?: () => void;
+  /** An empty applied admission view still establishes absence authoritatively.
+   * `replayed` is true when SDK automatic reconnect replayed a retained baseline. */
+  onBaselineApplied?: (replayed?: boolean) => void;
   inTransit?: (shipId: string) => boolean;
 }) {
   const { store, resources, transport } = options;
@@ -90,8 +91,10 @@ export function createWorldSubscriptions(options: {
   const scopes = new Set<Scope>();
   let serial = 0,
     running = true,
+    suspended = false,
     disposed = false,
-    pumping = false;
+    pumping = false,
+    transportGeneration = 0;
   let admission: SharedAdmission | undefined;
   let ownMotion: SharedShipMotion | undefined;
   let ownEva: AcceptedEvaObserver | undefined;
@@ -151,16 +154,27 @@ export function createWorldSubscriptions(options: {
       // SDK callbacks are asynchronous. Deferring also handles deterministic fake
       // transports and prevents a callback racing assignment of the retained handle.
       const raw = transport.subscribe(queries, {
-        applied: () =>
+        applied: () => {
+          const appliedGeneration = transportGeneration;
           queueMicrotask(() => {
+            if (appliedGeneration !== transportGeneration) return;
             if (!scopes.has(scope)) return;
             if (!resources.applied(scope.handle!)) return;
-            if (!running || disposed || scope.retireRequested) {
+            if (disposed || scope.retireRequested) {
+              retire(scope);
+              return;
+            }
+            const replayed = kind === "baseline" && suspended;
+            if (replayed) {
+              suspended = false;
+              running = true;
+            }
+            if (!running || suspended) {
               retire(scope);
               return;
             }
             scope.phase = "active";
-            if (kind === "baseline") options.onBaselineApplied?.();
+            if (kind === "baseline") options.onBaselineApplied?.(replayed);
             if (kind === "cells") {
               // Preserve the previous coverage until the replacement is applied.
               for (const old of scopes)
@@ -172,17 +186,22 @@ export function createWorldSubscriptions(options: {
                   retire(old);
             }
             pump();
-          }),
-        error: (context) =>
+          });
+        },
+        error: (context) => {
+          const errorGeneration = transportGeneration;
           queueMicrotask(() => {
+            if (errorGeneration !== transportGeneration) return;
             if (!scopes.has(scope)) return;
             const wasRetired = scope.retireRequested;
             scopes.delete(scope);
             resources.remove(scope.name);
-            if (!wasRetired && running && !disposed)
+            if (!wasRetired && (running || suspended) && !disposed) {
+              suspended = false;
               halt(subscriptionErrorMessage(context));
-            else pump();
-          }),
+            } else pump();
+          });
+        },
       });
       scope.handle = {
         isActive: () => raw.isActive(),
@@ -198,7 +217,7 @@ export function createWorldSubscriptions(options: {
     }
   }
   function pump() {
-    if (!running || disposed || pumping) return;
+    if (!running || suspended || disposed || pumping) return;
     pumping = true;
     try {
       // At most one baseline and one own-motion handle, including pending release.
@@ -271,9 +290,41 @@ export function createWorldSubscriptions(options: {
       options.onBaselineApplied?.();
     return epoch;
   };
+  /** Clear cached state and dynamic scopes on transport loss. When `preserveBaseline`
+   * is true, retain the baseline handle for SDK replay; otherwise retire all scopes so
+   * proof-gated OIDC reconnects re-subscribe only after session proof binds. */
+  const suspendForReconnect = (preserveBaseline: boolean) => {
+    if (disposed) return store.getEpoch();
+    transportGeneration++;
+    suspended = true;
+    running = false;
+    admission = undefined;
+    ownMotion = undefined;
+    ownEva = undefined;
+    desiredCell = undefined;
+    for (const scope of [...scopes]) {
+      if (preserveBaseline && scope.kind === "baseline") {
+        scope.phase = "pending";
+      } else {
+        scope.retireRequested = true;
+        scope.phase = "retiring";
+        scopes.delete(scope);
+        resources.remove(scope.name, true);
+      }
+    }
+    return clearStore();
+  };
+  /** Resume subscriptions after a proof-gated reconnect has verified the socket. */
+  const resumeAfterReconnect = () => {
+    if (disposed) return;
+    suspended = false;
+    running = true;
+    pump();
+  };
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    suspended = false;
     halt();
   };
   resources.listen(dispose);
@@ -287,7 +338,8 @@ export function createWorldSubscriptions(options: {
       motion?: SharedShipMotion,
       epoch = store.getEpoch(),
     ): boolean {
-      if (disposed || !running || epoch !== store.getEpoch()) return false;
+      if (disposed || !running || suspended || epoch !== store.getEpoch())
+        return false;
       if (!next) {
         halt();
         return true;
@@ -356,7 +408,13 @@ export function createWorldSubscriptions(options: {
       next: AcceptedEvaObserver | undefined,
       epoch = store.getEpoch(),
     ): boolean {
-      if (disposed || !running || epoch !== store.getEpoch() || !admission)
+      if (
+        disposed ||
+        !running ||
+        suspended ||
+        epoch !== store.getEpoch() ||
+        !admission
+      )
         return false;
       if (next) {
         if (
@@ -384,12 +442,18 @@ export function createWorldSubscriptions(options: {
       return true;
     },
     reset,
+    suspendForReconnect,
+    resumeAfterReconnect,
     revoke: () => {
-      if (!disposed) halt();
+      if (!disposed) {
+        suspended = false;
+        halt();
+      }
     },
     dispose,
     getState: () => ({
-      running: running && !disposed,
+      running: running && !suspended && !disposed,
+      suspended: suspended && !disposed,
       epoch: store.getEpoch(),
       handles: scopes.size,
       pending: [...scopes].filter((s) => s.phase === "pending").length,

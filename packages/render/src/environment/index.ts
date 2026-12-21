@@ -1,4 +1,5 @@
 import { createFogVolume } from "./fog-volume";
+import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
 import {
   prepareSpaceBackground,
@@ -44,6 +45,7 @@ import {
 } from "./native-planet";
 import type { NativePlanetKit } from "./native-planet-composition";
 import { createGlowOccluders } from "../glow-occluders";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { createPlanetRotationClock, planetAxialAngle } from "./planet-rotation";
 import { createPlanetShadows } from "./planet-shadows";
@@ -738,6 +740,16 @@ export function createSpaceEnvironment(
       primaryLight = light;
       heroShadows.setPrimaryLight(light);
     },
+    /** Disabled/arrival celestial body meshes ready for bounded WebGPU pipeline prewarming. */
+    prewarmMeshes(): AbstractMesh[] {
+      const meshes = reviewedSystem.prewarmMeshes();
+      for (const entry of entries.values()) {
+        if (!entry.node.isDisposed() && !entry.node.isEnabled(false)) {
+          meshes.push(...entry.node.getChildMeshes());
+        }
+      }
+      return meshes;
+    },
     update(options: {
       id: string;
       region?: SpaceRegion;
@@ -776,6 +788,7 @@ export function createSpaceEnvironment(
         region = options.region;
         resolve = prepareSpaceBackground(region);
         fog?.setRegion(region);
+        notifySceneViewTransition(scene, "environment:region");
       }
       const weights = options.region
         ? resolve({
@@ -882,6 +895,11 @@ export function createSpaceEnvironment(
                 entry.x = body.x;
                 entry.y = body.y;
                 entry.heading = body.heading;
+                enqueueWebGPUPipelinePrewarm(
+                  scene,
+                  entry.node.getChildMeshes(),
+                  "planet-arrival",
+                );
               }
             }
           }

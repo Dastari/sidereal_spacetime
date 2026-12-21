@@ -1,6 +1,7 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Light } from "@babylonjs/core/Lights/light";
+import { notifySceneViewTransition } from "./session-resources";
 
 export function cabinIsVisible(
   deckRequested: boolean,
@@ -52,6 +53,10 @@ export function createCabinVisibility(
         visible = next;
         for (const [node, original] of enabled)
           if (!node.isDisposed()) node.setEnabled(next && original);
+        notifySceneViewTransition(
+          actor.getScene(),
+          next ? "cabin:visible" : "cabin:hidden",
+        );
       }
       for (const placement of fixtureLights) {
         const id = placement.node.metadata?.partId as string;

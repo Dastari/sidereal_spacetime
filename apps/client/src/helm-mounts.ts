@@ -138,7 +138,8 @@ export function helmTrigger() {
   const busy = new Map<string, number>();
   let mouse = false,
     key = false,
-    scope = "";
+    scope = "",
+    generation = 0;
   return {
     hold(source: "mouse" | "key", held: boolean) {
       if (source === "mouse") mouse = held;
@@ -146,6 +147,13 @@ export function helmTrigger() {
     },
     cancel() {
       mouse = key = false;
+    },
+    reset() {
+      generation++;
+      mouse = key = false;
+      due.clear();
+      busy.clear();
+      scope = "";
     },
     get held() {
       return mouse || key;
@@ -184,10 +192,11 @@ export function helmTrigger() {
           : now;
         due.set(token, from + m.cadenceMs);
         busy.set(token, (busy.get(token) ?? 0) + 1);
+        const gen = generation;
         void fire(m, heading)
           .then(() => {
             // A rail mount alternates a charge and a discharge command.
-            if (scope !== id || !m.chargeMs) return;
+            if (gen !== generation || scope !== id || !m.chargeMs) return;
             due.set(
               token,
               now +
@@ -196,7 +205,7 @@ export function helmTrigger() {
             );
           })
           .catch((err) => {
-            if (scope !== id) return;
+            if (gen !== generation || scope !== id) return;
             if (
               /rail charging/i.test(String(err)) ||
               ((m.chargeMs || m.rotary) && /cooling down/i.test(String(err)))
@@ -215,7 +224,10 @@ export function helmTrigger() {
             mouse = key = false;
             fail(err);
           })
-          .finally(() => busy.set(token, (busy.get(token) ?? 1) - 1));
+          .finally(() => {
+            if (gen === generation)
+              busy.set(token, Math.max(0, (busy.get(token) ?? 1) - 1));
+          });
       }
       return inside;
     },

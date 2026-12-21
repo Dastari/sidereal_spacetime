@@ -43,7 +43,11 @@ import { packArmorIssue } from "@sidereal/sim/armor-issue";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { compileLayout } from "@sidereal/sim/layout-compiler";
 import type { ConstructionDocument } from "@sidereal/content/construction";
-import { SHIP_OPERATOR, requireShipOperator } from "./ship-operator";
+import {
+  isShipOperator,
+  requireShipOperator,
+  type OperatorContext,
+} from "./ship-operator";
 import { requireGame } from "./auth";
 import { requireAlive } from "./combat-damage";
 import { syncComponentSnapshots } from "./component-catalog-sync";
@@ -131,8 +135,8 @@ export function writeStationReceipt(
   });
 }
 
-function isDeploymentOperator(ctx: Pick<ReadContext, "sender">): boolean {
-  return ctx.sender.toHexString() === SHIP_OPERATOR;
+function isDeploymentOperator(ctx: OperatorContext): boolean {
+  return isShipOperator(ctx);
 }
 
 /**

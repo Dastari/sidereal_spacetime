@@ -12,6 +12,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import "../gltf2-loader";
 
 export const YELLOW_STAR_ASSET = REVIEWED_YELLOW_STAR.url;
@@ -159,8 +160,10 @@ export async function createYellowStarRuntime(
             bounds.boundingBox.maximum.add(padding),
           );
         }
-        if (node.material && !legacyEffect)
+        if (node.material && !legacyEffect) {
           await lifetime.wait(node.material.forceCompilationAsync(node));
+          enqueueWebGPUPipelinePrewarm(scene, node, "planet-arrival");
+        }
         if (disposed || options.signal.aborted)
           throw new Error("Star load cancelled");
       }
@@ -168,6 +171,7 @@ export async function createYellowStarRuntime(
     corona = createStellarCorona(scene, options.bodyId);
     corona.mesh.parent = root;
     await lifetime.wait(corona.material.forceCompilationAsync(corona.mesh));
+    enqueueWebGPUPipelinePrewarm(scene, corona.mesh, "planet-arrival");
     if (disposed || options.signal.aborted)
       throw new Error("Star load cancelled");
     return {

@@ -1,4 +1,27 @@
 import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
+import { tokenNeedsRefresh } from "@sidereal/net/connection-session";
+
+export function usableAuthoringSession(user: User | null): user is User {
+  return Boolean(user && !user.expired && user.id_token);
+}
+
+export async function refreshAuthoringToken(
+  manager: Pick<UserManager, "getUser" | "signinSilent"> = authoringAuth(),
+  currentToken?: string,
+  nowMs: number = Date.now(),
+): Promise<string | undefined> {
+  const existing = await manager.getUser();
+  if (!existing) return undefined;
+  if (
+    usableAuthoringSession(existing) &&
+    existing.id_token !== currentToken &&
+    !tokenNeedsRefresh(existing.id_token, nowMs)
+  ) {
+    return existing.id_token;
+  }
+  const renewed = await manager.signinSilent();
+  return usableAuthoringSession(renewed) ? renewed.id_token : undefined;
+}
 let manager: UserManager | undefined;
 export function authoringAuth() {
   return (manager ??= new UserManager({

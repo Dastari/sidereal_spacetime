@@ -77,6 +77,27 @@ import {
   createRenderBackendPreference,
   type RenderBackendChoice,
 } from "./render-backend";
+import {
+  createWebGPUPipelinePrewarm,
+  WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
+  readWebGPUAsyncPipelines,
+  writeWebGPUAsyncPipelines,
+  resolveWebGPUPipelinePreferences,
+  type WebGPUPipelinePreferences,
+  type WebGPUPipelinePrewarmBudget,
+  type WebGPUPipelinePrewarmSnapshot,
+  type WebGPUPipelinePrewarmTag,
+} from "./webgpu-pipeline-prewarm";
+export {
+  WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
+  readWebGPUAsyncPipelines,
+  writeWebGPUAsyncPipelines,
+  resolveWebGPUPipelinePreferences,
+  type WebGPUPipelinePreferences,
+  type WebGPUPipelinePrewarmBudget,
+  type WebGPUPipelinePrewarmSnapshot,
+  type WebGPUPipelinePrewarmTag,
+};
 import { invalidatesTemporalHistory } from "./antialiasing-history";
 import type { AntialiasingSettings } from "./antialiasing-settings";
 import { configureShipGlass } from "./prefab-ship/ship-glass";
@@ -382,6 +403,11 @@ export interface WorldOptions {
   /** Skip hidden world frames only after first usable-frame readiness completes.
    * Does not pause subscriptions, authoritative simulation, or another preview engine. */
   isPresentationSuspended?: () => boolean;
+  /** Prewarm real WebGPU GPURenderPipelines in bounded background work (default true on WebGPU). */
+  webgpuPrewarm?: boolean;
+  /** Opt-in Babylon 9.40 WebGPUEngine.asynchronousPipelineCreation (default false).
+   * Always stays off during initial first-frame readiness and falls back to synchronous on error. */
+  webgpuAsyncPipelines?: boolean;
   onLoadError?: (message: string) => void;
   onLoadStage?: (
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
@@ -449,8 +475,11 @@ async function buildWorld(
   // device) are remembered on this device; Auto then reloads straight into WebGL2 instead
   // of leaving a broken scene. An explicit WebGPU choice keeps running and reports it.
   let backend: ReturnType<typeof createRenderBackendPreference> | undefined;
+  let pipelinePrewarm:
+    ReturnType<typeof createWebGPUPipelinePrewarm> | undefined;
   const onWebGPUFailure = (reason: string) => {
     console.warn(`WebGPU failure: ${reason}`);
+    pipelinePrewarm?.fallback(reason);
     recordWebGPUFailure(backendStorage, reason);
     backend?.fail(
       requestedBackend === "auto"
@@ -482,6 +511,17 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
+  pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
+    prewarm: options.webgpuPrewarm,
+    asyncPipelineCreation: options.webgpuAsyncPipelines,
+    storage: backendStorage,
+    search: pageUrl?.search,
+  });
+  const worldPipelinePrewarm = pipelinePrewarm;
+  let lastPipelineTargetRevision = -1;
+  let evaPrewarmDirty = true;
+  let arrivalFeedTick = 0;
+  let parkedEvaRoot: TransformNode | undefined;
   configureShipGlass(scene, pageUrl?.searchParams);
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
@@ -706,6 +746,7 @@ async function buildWorld(
   } catch (error) {
     const message = "Ship model could not load: " + String(error);
     if (!options.onLoadError) {
+      worldPipelinePrewarm.dispose();
       environment.dispose();
       scene.dispose();
       engine.dispose();
@@ -1055,6 +1096,7 @@ async function buildWorld(
     flightActiveSet.invalidate();
     invalidateStaticMaterials(scene);
     antialiasing.resetHistory();
+    worldPipelinePrewarm.invalidateTarget();
   }
   if (!renderQuality.glow) debugFeatures.toggle("glow");
   // A reconstructed scene starts with fresh history. Newly loaded geometry also
@@ -1766,6 +1808,33 @@ async function buildWorld(
     prefabView?.setInterior(state.interior);
     if (vesselPresented && !state.awaitingInterior)
       prefabView?.warmInactiveBank?.(2);
+    if (!firstFrame && worldPipelinePrewarm.supported) {
+      const targetRev = worldPipelinePrewarm.targetRevision();
+      if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
+        lastPipelineTargetRevision = targetRev;
+        evaPrewarmDirty = false;
+        if (remoteShips) {
+          worldPipelinePrewarm.enqueue(remoteShips.warmLocalMeshes(), "eva");
+        }
+        const evaPack = scene.getTransformNodeByName("eva-pack");
+        if (evaPack && !evaPack.isDisposed()) {
+          worldPipelinePrewarm.enqueueRoot(evaPack, "eva");
+        }
+        if (parkedEvaRoot && !parkedEvaRoot.isDisposed()) {
+          worldPipelinePrewarm.enqueueRoot(parkedEvaRoot, "eva");
+        }
+        worldPipelinePrewarm.enqueue(
+          environment.prewarmMeshes(),
+          "planet-arrival",
+        );
+      } else if (state.transitArrival && ++arrivalFeedTick % 30 === 0) {
+        worldPipelinePrewarm.enqueue(
+          environment.prewarmMeshes(),
+          "planet-arrival",
+        );
+      }
+      worldPipelinePrewarm.step();
+    }
     if (
       prefabView?.updateSystems(
         state.shipSystems,
@@ -1969,12 +2038,20 @@ async function buildWorld(
       !assetFailure
     ) {
       firstFrame = false;
+      worldPipelinePrewarm.markFirstFrameReady();
+      evaPrewarmDirty = true;
       onReady("Vessel ready");
       presentationFrames.ready();
     }
   };
   await remoteShips?.warmLocal();
-  engine.runRenderLoop(presentationFrames.wrap(renderWorldFrame));
+  const gatedRenderFrame = presentationFrames.wrap(renderWorldFrame);
+  engine.runRenderLoop(() => {
+    worldPipelinePrewarm.setSuspended(
+      !firstFrame && !!options.isPresentationSuspended?.(),
+    );
+    gatedRenderFrame();
+  });
   resize();
   const withSettings = (snapshot: ReturnType<typeof diagnostics.read>) => {
     return snapshot
@@ -1987,6 +2064,7 @@ async function buildWorld(
           antialiasing: antialiasing.snapshot(),
           ...fastSnapshot?.activeStats(),
           renderBackend: createdEngine.active,
+          webgpuPipelines: worldPipelinePrewarm.snapshot(),
           snapshotRendering: fastSnapshot?.snapshot(),
           debugFeatures: debugFeatures.snapshot(),
           debugOverlays: debugFeatures.overlaySnapshot(),
@@ -2149,6 +2227,8 @@ async function buildWorld(
         input.ownedVesselId,
       );
       if (cached) {
+        parkedEvaRoot = undefined;
+        evaPrewarmDirty = true;
         const { root, loaded, prefab, cabin } = cached;
         // The existing lifecycle checks the generation again before installation.
         return {
@@ -2390,12 +2470,15 @@ async function buildWorld(
           prefab,
           cabin,
           dispose() {
+            if (parkedEvaRoot === root) parkedEvaRoot = undefined;
             cabin.dispose();
             prefab.dispose();
             loaded.dispose?.();
             root.dispose();
           },
         });
+        parkedEvaRoot = root;
+        evaPrewarmDirty = true;
         vesselRoot = new TransformNode("empty-vessel", scene);
         vesselRoot.parent = shipRoot;
         prefabView = undefined;
@@ -2459,11 +2542,16 @@ async function buildWorld(
     getRenderBackend: () => backendPreference.snapshot(),
     setRenderBackend: (value: RenderBackendChoice) =>
       backendPreference.set(value),
+    webgpuPipelines: () => worldPipelinePrewarm.snapshot(),
+    setWebGPUAsyncPipelines(enabled: boolean) {
+      worldPipelinePrewarm.setAsyncPipelineCreation(enabled);
+    },
     setAntialiasing(patch: Partial<AntialiasingSettings>) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
       invalidateStaticMaterials(scene);
       antialiasing.set(patch);
+      worldPipelinePrewarm.invalidateTarget();
     },
     getGraphicsSettings() {
       return graphics.snapshot();
@@ -2478,6 +2566,7 @@ async function buildWorld(
       invalidateStaticMaterials(scene);
       graphics.reset();
       antialiasing.reset();
+      worldPipelinePrewarm.invalidateTarget();
       localLights.reset();
       if (backendPreference.snapshot().requested !== "auto")
         backendPreference.set("auto");
@@ -2825,6 +2914,8 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      parkedEvaRoot = undefined;
+      worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselLifecycle.dispose();
       shipCargo?.dispose();

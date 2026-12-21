@@ -26,6 +26,8 @@
     "./chart-hull": "./src/prefab-ship/chart-hull.ts",
     "./local-light-budget": "./src/local-light-budget.ts",
     "./diagnostics": "./src/diagnostics.ts",
+    "./effect-errors": "./src/effect-errors.ts",
+    "./session-resources": "./src/session-resources.ts",
     "./mesh-roles": "./src/mesh-roles.ts",
     "./ground-items": "./src/ground-items.ts",
     "./render-backend": "./src/render-backend.ts",

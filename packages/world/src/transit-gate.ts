@@ -55,7 +55,11 @@ import {
   type TransitStructureSpec,
 } from "@sidereal/sim/transit-gate";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
-import { SHIP_OPERATOR, requireShipOperator } from "./ship-operator";
+import {
+  isShipOperator,
+  requireShipOperator,
+  type OperatorContext,
+} from "./ship-operator";
 import { requireGame } from "./auth";
 import { isDead, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
@@ -107,8 +111,8 @@ function normalizeAngleRad(rad: number): number {
   return result === 0 ? 0 : result;
 }
 
-function isDeploymentOperator(ctx: Pick<ReadContext, "sender">): boolean {
-  return ctx.sender.toHexString() === SHIP_OPERATOR;
+function isDeploymentOperator(ctx: OperatorContext): boolean {
+  return isShipOperator(ctx);
 }
 
 function actorFor(ctx: ReadContext) {

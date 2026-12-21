@@ -3,10 +3,12 @@
 from contextlib import contextmanager
 from pathlib import Path
 import argparse
+import base64
 import errno
 import fcntl
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -34,14 +36,93 @@ DEFAULT_READY_TIMEOUT = 110
 # Exit status for "already running elsewhere / port taken"; units list it in
 # RestartPreventExitStatus so a conflict fails once instead of restart-looping.
 CONFLICT_EXIT = 3
+OPERATOR_IDENTITY_ENV_KEY = 'SIDEREAL_OPERATOR_IDENTITY'
+MODULE_ENV_KEYS = (OPERATOR_IDENTITY_ENV_KEY,)
+OPERATOR_IDENTITY_RE = re.compile(r'^[0-9a-f]{64}$')
+ZERO_OPERATOR_IDENTITY = '0' * 64
+DATABASE_NAME_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
+
+
+def validate_operator_identity(value):
+    if not isinstance(value, str) or not OPERATOR_IDENTITY_RE.fullmatch(value) or value == ZERO_OPERATOR_IDENTITY:
+        raise ValueError('Operator identity must be 64 lowercase hexadecimal characters and non-zero')
+    return value
+
+
+def is_isolated_smoke_database(database):
+    live = CFG['project']['database']
+    return bool(database) and database != live and database.endswith('-smoke')
+
+
+def cli_env(module_env=None):
+    """Return a subprocess env with declared module env vars stripped unless explicitly provided."""
+    env = os.environ.copy()
+    for key in MODULE_ENV_KEYS:
+        env.pop(key, None)
+    if module_env:
+        for key, value in module_env.items():
+            if key not in MODULE_ENV_KEYS:
+                raise ValueError(f'Unknown module environment key: {key}')
+            if key == OPERATOR_IDENTITY_ENV_KEY:
+                value = validate_operator_identity(value)
+            env[key] = value
+    return env
+
+
+def read_cli_identity():
+    """Read the logged-in local SpacetimeDB CLI identity from .tools/spacetime/config/cli.toml, or None."""
+    config = TOOLS / 'config/cli.toml'
+    if not config.is_file():
+        return None
+    token = tomllib.loads(config.read_text()).get('spacetimedb_token')
+    if not isinstance(token, str) or token.count('.') != 2:
+        return None
+    payload_b64 = token.split('.')[1]
+    payload_b64 += '=' * (-len(payload_b64) % 4)
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64).decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    identity = payload.get('hex_identity')
+    if isinstance(identity, str) and OPERATOR_IDENTITY_RE.fullmatch(identity) and identity != ZERO_OPERATOR_IDENTITY:
+        return identity
+    return None
+
+
+def cli_login_identity():
+    result = subprocess.run(CLI + ['login', 'show'], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    match = re.search(r'\b([0-9a-f]{64})\b', result.stdout)
+    if not match or match.group(1) == ZERO_OPERATOR_IDENTITY:
+        return None
+    return match.group(1)
+
+
+def ensure_local_cli_identity(server_url=None):
+    """Return the local CLI identity, provisioning a server-issued identity if needed for isolated smoke."""
+    identity = read_cli_identity() or cli_login_identity()
+    if identity is not None:
+        return identity
+    run(CLI + ['list', '--server', server_url or DB_URL, '--yes', '--no-config'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    identity = read_cli_identity() or cli_login_identity()
+    if identity is None:
+        raise RuntimeError('Unable to determine local SpacetimeDB CLI identity for isolated smoke database')
+    return identity
 
 
 def run(command, **kwargs):
     return subprocess.run(command, cwd=ROOT, check=True, **kwargs)
 
 
-def cli(*arguments):
-    return run(CLI + list(arguments))
+def cli(*arguments, env=None):
+    if env is None and arguments and arguments[0] == 'publish':
+        if len(arguments) >= 2 and '--env-only' not in arguments and is_isolated_smoke_database(arguments[1]):
+            env = cli_env({OPERATOR_IDENTITY_ENV_KEY: ensure_local_cli_identity(DB_URL)})
+        else:
+            env = cli_env()
+    return run(CLI + list(arguments), **({} if env is None else {'env': env}))
 
 
 def load():
@@ -361,12 +442,37 @@ def require_development():
         raise RuntimeError("This scaffold has no production authentication adapter yet; M1 must pass before enabling another auth mode.")
 
 
-def publish(database=None, reset=False):
+def publish(database=None, reset=False, *, operator_identity=None):
     require_development()
     run(["npm", "run", "typecheck", "--workspace", "@sidereal/world"])
-    arguments = ['publish', database or CFG['project']['database'], '--server', DB_URL, '--module-path', 'packages/world', '--yes', '--no-config']
+    target = database or CFG['project']['database']
+    if operator_identity is not None:
+        env = cli_env({OPERATOR_IDENTITY_ENV_KEY: validate_operator_identity(operator_identity)})
+    elif is_isolated_smoke_database(target):
+        env = cli_env({OPERATOR_IDENTITY_ENV_KEY: ensure_local_cli_identity(DB_URL)})
+    else:
+        env = cli_env()
+    arguments = ['publish', target, '--server', DB_URL, '--module-path', 'packages/world', '--yes', '--no-config']
     arguments.append('--delete-data=always' if reset else '--delete-data=never')
-    cli(*arguments)
+    cli(*arguments, env=env)
+
+
+def env_list(database):
+    require_development()
+    cli('env', 'list', '--server', DB_URL, '--yes', '--no-config', database)
+
+
+def env_set(database, *, operator_identity=None, unset_operator_identity=False):
+    require_development()
+    if (operator_identity is not None) == bool(unset_operator_identity):
+        raise ValueError('Specify exactly one of operator_identity or unset_operator_identity')
+    arguments = ['publish', database, '--server', DB_URL, '--yes', '--no-config', '--env-only']
+    if unset_operator_identity:
+        arguments.extend(['--unset-env', OPERATOR_IDENTITY_ENV_KEY])
+        cli(*arguments, env=cli_env())
+    else:
+        validated = validate_operator_identity(operator_identity)
+        cli(*arguments, env=cli_env({OPERATOR_IDENTITY_ENV_KEY: validated}))
 
 
 def database_up(publish_module=True, data_dir=None):
@@ -446,7 +552,7 @@ def status():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['database-up', 'restore-review-prepare', 'restore-review-up', 'restore-review-restart', 'restore-review-stop', 'backup-database', 'public-client-delivery-stage', 'public-client-delivery-activate', 'public-client-delivery-rollback', 'public-client-stage', 'public-client-activate', 'public-client-deploy', 'public-client-up', 'public-client-stop', 'public-client-proxy', 'auth-https-setup', 'auth-https-status', 'auth-https-stop', 'keycloak-theme-status', 'keycloak-theme-stage', 'keycloak-theme-activate', 'keycloak-theme-rollback', 'keycloak-setup', 'keycloak-start', 'keycloak-stop', 'keycloak-status', 'keycloak-bootstrap', 'keycloak-authoring', 'keycloak-game-origin', 'keycloak-repair-cache', 'keycloak-review-grant', 'keycloak-review-revoke', 'keycloak-rotate-review-password', 'keycloak-shared-review-account', 'keycloak-native-public-review-account', 'keycloak-development-review-account', 'keycloak-development-review-grant', 'keycloak-development-review-revoke', 'setup', 'up', 'up-client', 'up-dashboard', 'down', 'stop-client', 'stop-dashboard', 'status', 'build-world', 'generate', 'publish', 'publish-review', 'export-equipment', 'export-materials', 'export-crew-items', 'export-inventory-icons', 'mcp', 'smoke-prepare', 'smoke-update', 'smoke', 'smoke-restart', 'smoke-auth-admission', 'restart-database', 'backup', *(f'{name}-serve' for name in SERVE)])
+    parser.add_argument('command', choices=['database-up', 'restore-review-prepare', 'restore-review-up', 'restore-review-restart', 'restore-review-stop', 'backup-database', 'public-client-delivery-stage', 'public-client-delivery-activate', 'public-client-delivery-rollback', 'public-client-stage', 'public-client-activate', 'public-client-deploy', 'public-client-up', 'public-client-stop', 'public-client-proxy', 'auth-https-setup', 'auth-https-status', 'auth-https-stop', 'keycloak-theme-status', 'keycloak-theme-stage', 'keycloak-theme-activate', 'keycloak-theme-rollback', 'keycloak-setup', 'keycloak-start', 'keycloak-stop', 'keycloak-status', 'keycloak-bootstrap', 'keycloak-authoring', 'keycloak-game-origin', 'keycloak-repair-cache', 'keycloak-review-grant', 'keycloak-review-revoke', 'keycloak-rotate-review-password', 'keycloak-shared-review-account', 'keycloak-native-public-review-account', 'keycloak-development-review-account', 'keycloak-development-review-grant', 'keycloak-development-review-revoke', 'setup', 'up', 'up-client', 'up-dashboard', 'down', 'stop-client', 'stop-dashboard', 'status', 'build-world', 'generate', 'publish', 'publish-review', 'env-list', 'env-set', 'export-equipment', 'export-materials', 'export-crew-items', 'export-inventory-icons', 'mcp', 'smoke-prepare', 'smoke-update', 'smoke', 'smoke-restart', 'smoke-auth-admission', 'restart-database', 'backup', *(f'{name}-serve' for name in SERVE)])
     parser.add_argument('--theme-revision', help='Immutable installed theme name; keycloak-theme-activate/rollback only')
     parser.add_argument('--theme-artifact-sha256', help='Reviewed complete theme archive digest')
     parser.add_argument('--expected-client-theme', help='Current sidereal-game login theme, or __realm_default__')
@@ -465,6 +571,9 @@ def main():
     parser.add_argument('--fresh-smoke', action='store_true', help='Reserve an unused numbered fixture for a named smoke run; never reset')
     parser.add_argument('--archive', help='Private cold archive; restore-review-prepare only')
     parser.add_argument('--expected-sha256', help='Pinned cold archive digest; restore-review-prepare only')
+    parser.add_argument('--database', help='Explicit database name; env-list and env-set only')
+    parser.add_argument('--operator-identity', help='64-lowercase-hex non-zero deployment operator identity; env-set only')
+    parser.add_argument('--unset-operator-identity', action='store_true', help='Remove stored SIDEREAL_OPERATOR_IDENTITY override; env-set only')
     args = parser.parse_args()
     command = args.command
     theme_args = (args.theme_revision, args.theme_artifact_sha256, args.expected_client_theme, args.theme_operation_id)
@@ -485,9 +594,8 @@ def main():
         validate_target(sys.modules[__name__])
     smoke_database = CFG['project']['database'] + '-smoke'
     if args.smoke_name is not None:
-        import re
-        if command not in ('smoke', 'smoke-restart', 'smoke-auth-admission', 'smoke-update') or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', args.smoke_name):
-            parser.error('--smoke-name requires a smoke command and lowercase name of at most40 characters')
+        if command not in ('smoke', 'smoke-restart', 'smoke-auth-admission', 'smoke-update', 'env-list', 'env-set') or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', args.smoke_name):
+            parser.error('--smoke-name requires a smoke or env command and lowercase name of at most 40 characters')
         smoke_database = CFG['project']['database'] + '-' + args.smoke_name + '-smoke'
     if args.fresh_smoke and (command != 'smoke' or not args.smoke_name or len(args.smoke_name) > 32):
         parser.error('--fresh-smoke requires smoke --smoke-name with a label of at most32 characters; restart reuses the printed name')
@@ -500,8 +608,30 @@ def main():
     if args.expected_live_client_sha256 is not None or args.expected_staged_client_sha256 is not None:
         if command != 'public-client-activate' or not args.expected_live_client_sha256 or not args.expected_staged_client_sha256:
             parser.error('Expected live and staged digests are paired public-client-activate-only arguments')
-    if args.review_name is not None and command != 'publish-review':
-        parser.error('--review-name is valid only for publish-review')
+    if args.review_name is not None and command not in ('publish-review', 'env-list', 'env-set'):
+        parser.error('--review-name is valid only for publish-review, env-list or env-set')
+    if args.review_name is not None and command in ('env-list', 'env-set') and not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', args.review_name):
+        parser.error('--review-name requires a lowercase name of at most 40 characters')
+    if args.database is not None and command not in ('env-list', 'env-set'):
+        parser.error('--database is valid only for env-list or env-set')
+    if args.database is not None and not DATABASE_NAME_RE.fullmatch(args.database):
+        parser.error('--database requires a lowercase database name of at most 63 characters')
+    if (args.operator_identity is not None or args.unset_operator_identity) and command != 'env-set':
+        parser.error('--operator-identity and --unset-operator-identity are valid only for env-set')
+    if command in ('env-list', 'env-set'):
+        selectors = [x for x in (args.database, args.smoke_name, args.review_name) if x is not None]
+        if len(selectors) > 1:
+            parser.error('Specify at most one of --database, --smoke-name or --review-name')
+        if command == 'env-set':
+            if not selectors:
+                parser.error('env-set requires an explicit target (--smoke-name, --review-name or --database)')
+            if (args.operator_identity is not None) == bool(args.unset_operator_identity):
+                parser.error('env-set requires exactly one of --operator-identity or --unset-operator-identity')
+            if args.operator_identity is not None:
+                try:
+                    validate_operator_identity(args.operator_identity)
+                except ValueError as error:
+                    parser.error(str(error))
     if command.endswith('-serve'):
         return serve(command.removesuffix('-serve'))
     if command.startswith('restore-review-'):
@@ -538,7 +668,6 @@ def main():
     elif command == 'publish':
         publish()
     elif command == 'publish-review':
-        import re
         if not args.review_name or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', args.review_name):
             parser.error('publish-review requires a lowercase --review-name of at most40 characters')
         if args.module_artifact:
@@ -546,6 +675,12 @@ def main():
             print(json.dumps(publish_artifact(sys.modules[__name__], args.review_name, args.module_artifact, args.artifact_sha256)))
         else:
             publish(CFG['project']['database'] + '-review-' + args.review_name, reset=False)
+    elif command == 'env-list':
+        target = args.database or (smoke_database if args.smoke_name else (CFG['project']['database'] + '-review-' + args.review_name if args.review_name else CFG['project']['database']))
+        env_list(target)
+    elif command == 'env-set':
+        target = args.database or (smoke_database if args.smoke_name else CFG['project']['database'] + '-review-' + args.review_name)
+        env_set(target, operator_identity=args.operator_identity, unset_operator_identity=args.unset_operator_identity)
     elif command == 'smoke-update':
         publish(smoke_database, reset=False)
     elif command == 'smoke-prepare':

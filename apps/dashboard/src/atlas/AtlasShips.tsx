@@ -21,6 +21,7 @@ import type { Finish, MachineryState } from "@sidereal/render/atlas";
 import { OutputSlider } from "./OutputSlider";
 import { styles, withPalette } from "./finishes";
 import type { Source } from "./library";
+import { configureOrbitScenePicking } from "../editor/orbitScenePicking";
 
 const catalog = defaultPrefabComponentCatalog();
 export default function AtlasShips({
@@ -82,6 +83,7 @@ export default function AtlasShips({
     camera.lowerRadiusLimit = 2;
     camera.wheelDeltaPercentage = 0.03;
     camera.attachControl(element, false);
+    configureOrbitScenePicking(scene);
     const stats = prefabStats(ship, catalog);
     const size = () =>
       Math.max(

@@ -7,7 +7,10 @@ own character and the real component damage adapter on the caller's own ship. Ne
 packages/world or publishes to a shared database.
 """
 from pathlib import Path
+import re
 import shutil
+
+SCHEMA_MARKER = re.compile(r'const db = schema\(\s*\{')
 
 ACCESS_TABLE = '''
 const wayfarerAccessSmokeCrew = table({name:"wayfarer_access_smoke_crew",public:false},{
@@ -273,11 +276,13 @@ def publish(dev, database, evidence):
         stage_access_dependencies(dev.ROOT, stage, packages)
     index = world / 'src/index.ts'
     text = index.read_text()
-    if text.count('const db = schema({') != 1:
+    matches = list(SCHEMA_MARKER.finditer(text))
+    if len(matches) != 1:
         raise RuntimeError('World schema integration marker changed')
-    if access_review:
-        text = text.replace('const db = schema({', ACCESS_TABLE + '\nconst db = schema({\n  wayfarerAccessSmokeCrew,', 1)
-    text = text.replace('const db = schema({', VISIBILITY_TABLE + '\nconst db = schema({\n  observerVisibilitySmokeSnapshot,', 1)
+    match = matches[0]
+    extra_tables = (ACCESS_TABLE + '\n' if access_review else '') + VISIBILITY_TABLE + '\n'
+    extra_entries = ('\n  wayfarerAccessSmokeCrew,' if access_review else '') + '\n  observerVisibilitySmokeSnapshot,'
+    text = text[:match.start()] + extra_tables + match.group(0) + extra_entries + text[match.end():]
     index.write_text(text + '\n' + ADDON + '\n' + VISIBILITY_ADDON + ('\n' + ACCESS_ADDON if access_review else ''))
     dev.cli('publish', database, '--server', dev.DB_URL, '--module-path', str(world), '--yes', '--no-config', '--delete-data=never')
     bindings = stage / 'generated'

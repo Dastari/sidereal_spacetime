@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 from urllib.parse import urlsplit
 
@@ -9,7 +10,7 @@ import fresh_smoke
 
 WREN_SHA256 = 'd7edc7f62636b1d2a780bdd30eac67bff16cf8527db7d66c426a8cc42be0c3d2'
 PACKAGES = ('world', 'content', 'sim', 'scripting')
-SCHEMA_MARKER = 'const db = schema({'
+SCHEMA_MARKER = re.compile(r'const db = schema\(\s*\{')
 TABLES = '''
 // Private fixture metadata. These tables are absent from the production schema.
 const capacityHost = table({name:"capacity_host",public:false}, {
@@ -211,9 +212,19 @@ def validate_target(dev, database=None, evidence=None, *, public_port=3100):
 
 
 def integrate_index(source):
-    if source.count(SCHEMA_MARKER) != 1 or 'capacityHost' in source or 'ownCapacityInput' in source:
+    matches = list(SCHEMA_MARKER.finditer(source))
+    if len(matches) != 1 or 'capacityHost' in source or 'ownCapacityInput' in source:
         raise ValueError('Capacity schema integration marker changed')
-    return source.replace(SCHEMA_MARKER, TABLES + SCHEMA_MARKER + '\n  capacityHost, capacityMember,', 1) + '\n' + ADDON
+    match = matches[0]
+    return (
+        source[:match.start()]
+        + TABLES
+        + match.group(0)
+        + '\n  capacityHost, capacityMember,'
+        + source[match.end():]
+        + '\n'
+        + ADDON
+    )
 
 
 def qualify_passengers(source):
