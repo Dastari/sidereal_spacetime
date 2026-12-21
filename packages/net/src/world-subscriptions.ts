@@ -46,7 +46,7 @@ export function sharedCellQueries(
       `SELECT * FROM ${SHARED_VIEW_SQL.ships} WHERE system_id = ${system} AND cell_x = ${cellX} AND cell_y = ${cellY}`,
   );
 }
-/** SDK 2.10 SubscriptionHandle has unsubscribeThen. Waiting for its acknowledgement
+/** SDK 2.10+/2.19.0 SubscriptionHandle has unsubscribeThen. Waiting for its acknowledgement
  * bounds retiring scopes too, rather than accumulating unsubscribe requests. */
 export interface WorldSubscriptionHandle extends RetainedSubscription {
   unsubscribeThen(onEnd: () => void): void;

@@ -4,7 +4,7 @@ type Factory = Parameters<
   ReturnType<typeof DbConnection.builder>["withWSFn"]
 >[0];
 
-/** SDK2.10.2 gzip tag handling. Delivery uses the shipped FIFO promise
+/** SDK 2.19.0 gzip tag handling. Delivery uses the shipped FIFO promise
  * reservation while inflates run concurrently. Meter payloads without rewriting
  * the generated SDK, auth exchange or production transport. */
 export async function decodeCapacityFrame(frame: Uint8Array<ArrayBuffer>) {
@@ -48,11 +48,15 @@ export function meteredWebSocket(counters: ByteCounters): Factory {
     compression,
     lightMode,
     confirmedReads,
+    connectionId,
+    sessionId,
   }) => {
     if (compression !== "gzip") throw new Error("CAPACITY_COMPRESSION");
-    const endpoint = new URL(`v1/database/${nameOrAddress}/subscribe`, url);
+    const base = new URL(url.toString());
+    if (!base.pathname.endsWith("/")) base.pathname += "/";
+    const endpoint = new URL(`v1/database/${nameOrAddress}/subscribe`, base);
     if (authToken) {
-      const exchange = new URL("v1/identity/websocket-token", url);
+      const exchange = new URL("v1/identity/websocket-token", base);
       exchange.protocol = url.protocol === "wss:" ? "https:" : "http:";
       let response: Response;
       try {
@@ -78,6 +82,8 @@ export function meteredWebSocket(counters: ByteCounters): Factory {
     if (lightMode) endpoint.searchParams.set("light", "true");
     if (confirmedReads !== undefined)
       endpoint.searchParams.set("confirmed", String(confirmedReads));
+    if (connectionId) endpoint.searchParams.set("connection_id", connectionId);
+    if (sessionId) endpoint.searchParams.set("session_id", sessionId);
     const socket = new WebSocket(endpoint, wsProtocol);
     socket.binaryType = "arraybuffer";
     let serial = 0,

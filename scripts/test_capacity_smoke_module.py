@@ -26,7 +26,7 @@ class CapacityModuleTests(unittest.TestCase):
         (root / 'node_modules' / 'third-party' / 'package.json').write_text('{"version":"1"}')
         sdk = root / 'node_modules/spacetimedb'
         sdk.mkdir()
-        (sdk / 'package.json').write_text('{"name":"spacetimedb","version":"2.10.2"}')
+        (sdk / 'package.json').write_text('{"name":"spacetimedb","version":"2.19.0"}')
         (sdk / 'adapter.ts').write_text('export const ordered = true;')
         for name in capacity.PACKAGES:
             package = root / 'packages' / name
@@ -121,7 +121,7 @@ class CapacityModuleTests(unittest.TestCase):
             self.assertEqual(manifest['sourceFiles'], original)
             self.assertEqual(manifest['stagedFiles'], capacity.source_hashes(stage))
             self.assertEqual(manifest['fixturePassengerQualification'], 'exact-wren-only')
-            self.assertEqual(manifest['sdkVersion'], '2.10.2')
+            self.assertEqual(manifest['sdkVersion'], '2.19.0')
             self.assertEqual(manifest['sdkFiles'], capacity.sdk_hashes(stage / 'node_modules/spacetimedb'))
             self.assertFalse((stage / 'node_modules/spacetimedb').is_symlink())
             (dev.ROOT / 'node_modules/spacetimedb/adapter.ts').write_text('export const ordered = false;')

@@ -59,7 +59,7 @@ export function createConnectionResources() {
   };
 }
 export function subscriptionErrorMessage(context: { event?: unknown }) {
-  // SDK 2.10 actually puts Error in context.event (db_connection_impl.ts).
+  // SDK 2.10+/2.19.0 actually puts Error in context.event (db_connection_impl.ts).
   // A missing event must still produce a useful message, not "undefined".
   const error = context.event;
   if (error instanceof Error) return error.message;

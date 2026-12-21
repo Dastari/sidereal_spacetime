@@ -29,7 +29,7 @@ class RestoreReviewTests(unittest.TestCase):
         calls = []
         lifecycle = SimpleNamespace(STATE=root, TOOLS=root / 'tools',
             CFG={'restore_review': {'host': '127.0.0.1', 'port': 3190},
-                 'server': {'port': 3100}, 'project': {'spacetime_version': '2.10.0'}},
+                 'server': {'port': 3100}, 'project': {'spacetime_version': '2.19.0'}},
             load=lambda: {}, alive=lambda _: False,
             down=lambda name: calls.append(('stop', name)),
             port_free=lambda host, port: calls.append(('port', host, port)),

@@ -1,6 +1,6 @@
 import { distribution } from "./capacity-metrics";
 
-// Pinned server 2.10.0 names. Values/labels outside these allowlists never enter
+// Pinned server 2.19.0 names. Values/labels outside these allowlists never enter
 // a receipt; the managed harness starts one fresh database per owned process.
 const histograms = {
   spacetime_reducer_wait_time_sec: "reducer",
@@ -322,7 +322,7 @@ export function createServerMetrics(
         const unavailableCounters = requiredCounters.filter(
           (key) => !(key in counterChanges),
         );
-        // In 2.10.0 enqueue_main_operation emits reducer wait timers only
+        // In 2.10.0–2.19.0 enqueue_main_operation emits reducer wait timers only
         // for WASM. The TypeScript/V8 path exposes execution and sampled queue
         // depth; never turn an absent timer into a measured zero wait.
         const required = [
