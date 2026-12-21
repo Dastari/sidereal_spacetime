@@ -68,7 +68,11 @@ import {
   isRoomNameVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
-import { SHIP_OPERATOR, requireShipOperator } from "./ship-operator";
+import {
+  isShipOperator,
+  requireShipOperator,
+  type OperatorContext,
+} from "./ship-operator";
 import { currentShipPower, prefabPowerReady } from "./ship-power";
 import { prefabBindingOf } from "./combat-damage";
 import { itemDefinitions } from "./item-definitions";
@@ -135,8 +139,8 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-function isDeploymentOperator(ctx: Pick<ReadContext, "sender">): boolean {
-  return ctx.sender.toHexString() === SHIP_OPERATOR;
+function isDeploymentOperator(ctx: OperatorContext): boolean {
+  return isShipOperator(ctx);
 }
 
 function qualifySim<T>(fn: () => T): T {

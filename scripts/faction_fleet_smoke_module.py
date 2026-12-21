@@ -38,7 +38,7 @@ def publish(dev, database, evidence):
     if not evidence_path.is_relative_to(runs):
         raise RuntimeError('Fleet fixture requires reserved smoke evidence directory')
 
-    def isolated_cli(*args):
+    def isolated_cli(*args, **kwargs):
         if args and args[0] == 'publish':
             module = Path(args[args.index('--module-path') + 1])
             index = module / 'src/index.ts'
@@ -66,7 +66,7 @@ def publish(dev, database, evidence):
             workspace.mkdir()
             for package in packages.iterdir():
                 (workspace / package.name).symlink_to(package, target_is_directory=True)
-        return dev.cli(*args)
+        return dev.cli(*args, **kwargs)
 
     wrapper = SimpleNamespace(ROOT=dev.ROOT, CFG=dev.CFG, DB_URL=dev.DB_URL,
                               run=dev.run, cli=isolated_cli)
