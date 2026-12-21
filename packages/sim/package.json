@@ -124,6 +124,7 @@
     "./ship-defense": "./src/ship-defense.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",
+    "./machine-inventory": "./src/machine-inventory.ts",
     "./repair-drones": "./src/repair-drones.ts",
     "./structure-strike": "./src/structure-strike.ts",
     "./sensor-signature": "./src/sensor-signature.ts",

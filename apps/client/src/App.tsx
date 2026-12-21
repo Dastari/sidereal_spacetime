@@ -187,7 +187,7 @@ import {
   exteriorButtonAction,
   exteriorHatches,
   doorReadings,
-  doorPanelAction,
+  doorPanelCommands,
   exteriorLogicPresentation,
   evaScene,
   evaReserves,
@@ -1219,7 +1219,7 @@ export default function App({
     }
     const handle = window.setTimeout(() => {
       setOpening(undefined);
-      setError("Storage unavailable. Check access and distance.");
+      setError("Storage unavailable.");
     }, 5000);
     const frame = storageSelection.containerId
       ? requestAnimationFrame(() => {
@@ -1264,15 +1264,13 @@ export default function App({
     !seated &&
     !couch
   ) {
-    const panel = doorPanelAction(
+    prefabDetails.actions = doorPanelCommands(
       logicModel,
       evaAction,
       selectedObject.slice((PREFAB_OBJECT_PREFIX + "door:").length),
+      logicShipId,
+      logicRows,
     );
-    if (panel)
-      prefabDetails.actions = [
-        { id: "panel:" + panel.deviceId, label: panel.label, enabled: true },
-      ];
   }
   if (prefabDetails && selectedObject === PREFAB_OBJECT_PREFIX + "mount:helm") {
     prefabDetails.actions = [
@@ -1311,9 +1309,7 @@ export default function App({
                 item.equipmentSlot === "back" || item.equipmentSlot === "belt",
             )
           ? "Stow back gear and equipment belt before sitting on a bed"
-          : inspectedSeat.reachable
-            ? "Available"
-            : "Move closer to sit";
+          : undefined;
   }
   const combatImpactRow =
     c && ready && actor?.connected
@@ -2331,6 +2327,7 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
+          row.reachable &&
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
@@ -2449,10 +2446,7 @@ export default function App({
           );
           setOpening({ id: placementId, ship: instance.id });
         });
-      } else
-        setError(
-          "Move closer to this storage. Its inventory must be available to open it.",
-        );
+      } else setSelectedObject(placementId);
       return;
     }
     if (

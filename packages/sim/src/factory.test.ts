@@ -1,12 +1,25 @@
-import { canSnapProduct, placedPort } from "./factory-connections";
-import { machineLayout } from "@sidereal/content/factory";
+import {
+  canConnectProductRun,
+  canSnapProduct,
+  canSnapService,
+  placedMachinePorts,
+  placedPort,
+  underfloorServiceStatus,
+  type MachinePlacement,
+} from "./factory-connections";
+import { machineLayout, type MachinePort } from "@sidereal/content/factory";
 import { expect, test } from "vitest";
 import {
   manufacturingCatalog,
   FACILITIES,
 } from "@sidereal/content/manufacturing";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
-import { stepFactory, type Plant, type Link } from "./factory";
+import {
+  stepFactory,
+  unloadManualBatch,
+  type Plant,
+  type Link,
+} from "./factory";
 
 const catalog = manufacturingCatalog();
 function machine(target: string): Plant {
@@ -171,4 +184,464 @@ test("only opposed and coincident transport endpoints snap, including after turn
   expect(
     canSnapProduct(manual[0], { ...manual[1], position: manual[0].position }),
   ).toBe(false);
+  // Diagonal, vertical (across-deck), and zero normals never snap for products.
+  expect(
+    canSnapProduct(
+      { ...a, normal: [1, 1, 0] },
+      { ...b, position: a.position, normal: [-1, -1, 0] },
+    ),
+  ).toBe(false);
+  expect(
+    canSnapProduct(
+      { ...a, normal: [0, 0, 1] },
+      { ...b, position: a.position, normal: [0, 0, -1] },
+    ),
+  ).toBe(false);
+  expect(
+    canSnapProduct(
+      { ...a, normal: [0, 0, 0] },
+      { ...b, position: a.position, normal: [0, 0, 0] },
+    ),
+  ).toBe(false);
+  // Rotations never emit negative zero.
+  const rotatedTap = placedPort(
+    machineLayout("smelter", "sm").ports.find((p) => p.name === "power")!,
+    0,
+    0,
+    0,
+    1,
+  );
+  expect(Object.is(rotatedTap.normal[0], -0)).toBe(false);
+  expect(rotatedTap.normal).toEqual([0, 0, -1]);
+});
+
+function risersFor(
+  facility: Plant["facility"],
+  size: Plant["size"],
+  placement: MachinePlacement,
+): MachinePort[] {
+  return placedMachinePorts(facility, size, placement)
+    .filter(
+      (p) => p.kind === "power" || p.kind === "coolant" || p.kind === "fuel",
+    )
+    .map((p) => ({
+      ...p,
+      name: "riser:" + p.name,
+      direction: p.direction === "in" ? "out" : "in",
+      normal: [0, 0, 1],
+    }));
+}
+
+test("SM enforces manual-only stacks for fluids too, avoids empty staged leaks, and unloads cleanly", () => {
+  const gasMine = machine("hydrogen-gas");
+  const refinery = machine("liquid-hydrogen");
+  const fluidLink: Link = {
+    from: "gasMine",
+    to: "refinery",
+    product: "hydrogen-gas",
+    via: "gas",
+  };
+  gasMine.output = { "hydrogen-gas": 10 };
+  for (const size of ["md", "sm"] as const) {
+    gasMine.size = size;
+    refinery.size = size === "sm" ? "md" : "sm";
+    expect(() =>
+      stepFactory(catalog, { gasMine, refinery }, [fluidLink], {
+        gasMine: tap(),
+        refinery: tap(),
+      }),
+    ).toThrow("Missing transport port");
+  }
+
+  // Two stacks in SM output reject.
+  const sm = machine("steel");
+  sm.size = "sm";
+  sm.output = { steel: 1, glass: 1 };
+  expect(() => stepFactory(catalog, { sm }, [], { sm: tap() })).toThrow(
+    "Only one stack fits",
+  );
+  sm.output = {};
+
+  // Starving an empty multi-input SM plant does not allocate an empty staged batch.
+  expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");
+  expect(sm.staged).toBeUndefined();
+  sm.target = "iron-ingot";
+  expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");
+
+  // Unload partial manual batch to switch orders without losing materials.
+  sm.target = "steel";
+  sm.input = { "iron-ingot": 10 };
+  expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");
+  expect(sm.staged).toEqual({ target: "steel", inputs: { "iron-ingot": 8 } });
+  expect(sm.input).toEqual({ "iron-ingot": 2 });
+  sm.input = {};
+  sm.target = "iron-ingot";
+  expect(() => stepFactory(catalog, { sm }, [], { sm: tap() })).toThrow(
+    "Finish or unload the current batch",
+  );
+  sm.target = "steel";
+  expect(unloadManualBatch(sm)).toEqual({ "iron-ingot": 8 });
+  expect(sm.staged).toBeUndefined();
+  sm.target = "iron-ingot";
+  expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");
+
+  // Single-input SM recipe rejects unexpected staged payload instead of silently dropping it.
+  sm.staged = { target: "iron-ingot", inputs: { "iron-ore": 5 } };
+  expect(() => stepFactory(catalog, { sm }, [], { sm: tap() })).toThrow(
+    "Unexpected manual batch",
+  );
+  delete sm.staged;
+
+  // Invalid machine size is rejected even when no links are connected.
+  const bad = machine("iron-ingot");
+  bad.size = "xxl" as Plant["size"];
+  expect(() => stepFactory(catalog, { bad }, [], { bad: tap() })).toThrow(
+    "Invalid machine size",
+  );
+  // Unload rejects non-SM or active-job plants.
+  expect(() => unloadManualBatch(machine("steel"))).toThrow("Cannot unload");
+});
+
+test("MD+ links support independent fromLane/toLane routing and strict fluid/solid typing", () => {
+  const iron = machine("iron-ingot");
+  const chrome = machine("chromium-metal");
+  const nickel = machine("nickel-ingot");
+  const alloy = machine("stainless-steel");
+  alloy.size = "lg"; // 3 solid input lanes for 3 distinct ingredients
+  iron.output = { "iron-ingot": 4 };
+  chrome.output = { "chromium-metal": 3 };
+  nickel.output = { "nickel-ingot": 3 };
+  const links: Link[] = [
+    {
+      from: "iron",
+      to: "alloy",
+      product: "iron-ingot",
+      via: "belt",
+      fromLane: 0,
+      toLane: 0,
+    },
+    {
+      from: "chrome",
+      to: "alloy",
+      product: "chromium-metal",
+      via: "belt",
+      fromLane: 0,
+      toLane: 1,
+    },
+    {
+      from: "nickel",
+      to: "alloy",
+      product: "nickel-ingot",
+      via: "belt",
+      fromLane: 0,
+      toLane: 2,
+    },
+  ];
+  const taps = { iron: tap(), chrome: tap(), nickel: tap(), alloy: tap() };
+  expect(
+    stepFactory(catalog, { iron, chrome, nickel, alloy }, links, taps).alloy,
+  ).toBe("working");
+  expect(alloy.job?.escrow).toEqual({
+    "iron-ingot": 4,
+    "chromium-metal": 3,
+    "nickel-ingot": 3,
+  });
+
+  // One MD producer can fan out on both of its solid output lanes.
+  const src = machine("iron-ore");
+  const dst1 = machine("iron-ingot");
+  const dst2 = machine("iron-ingot");
+  src.output = { "iron-ore": 8 };
+  const fanout: Link[] = [
+    {
+      from: "src",
+      to: "dst1",
+      product: "iron-ore",
+      via: "belt",
+      fromLane: 0,
+      toLane: 0,
+    },
+    {
+      from: "src",
+      to: "dst2",
+      product: "iron-ore",
+      via: "belt",
+      fromLane: 1,
+      toLane: 0,
+    },
+  ];
+  stepFactory(catalog, { src, dst1, dst2 }, fanout, {
+    src: tap(),
+    dst1: tap(),
+    dst2: tap(),
+  });
+  expect(dst1.input["iron-ore"]).toBe(4);
+  expect(dst2.input["iron-ore"]).toBe(4);
+
+  // Liquid vs gas and belt vs gantry cannot substitute.
+  const gas = machine("hydrogen-gas");
+  const lh2 = machine("liquid-hydrogen");
+  expect(() =>
+    stepFactory(
+      catalog,
+      { gas, lh2 },
+      [{ from: "gas", to: "lh2", product: "hydrogen-gas", via: "liquid" }],
+      { gas: tap(), lh2: tap() },
+    ),
+  ).toThrow("Incompatible transport");
+  const thrust = machine("component:thrust-block.sm");
+  const ship = machine("ship:fed.s.wren");
+  expect(() =>
+    stepFactory(
+      catalog,
+      { thrust, ship },
+      [{ from: "thrust", to: "ship", product: thrust.target, via: "belt" }],
+      { thrust: tap(), ship: tap() },
+    ),
+  ).toThrow("Incompatible transport");
+});
+
+test("placed MD+ conveyors and fluid pipes enforce orthogonal same-deck snapping", () => {
+  const mine = machine("iron-ore");
+  const cast = machine("iron-ingot");
+  mine.placement = { x: 0, y: 0, z: 0, turns: 0 };
+  cast.placement = { x: 6, y: 2, z: 0, turns: 0 };
+  mine.output = { "iron-ore": 10 };
+
+  const mineOut = placedMachinePorts("extractor", "md", mine.placement).find(
+    (p) => p.name === "solid_out",
+  )!;
+  const castIn2 = placedMachinePorts("smelter", "md", cast.placement).find(
+    (p) => p.name === "solid_in_2",
+  )!;
+
+  // Orthogonal Z-shaped conveyor belt on same deck snaps cleanly.
+  const validBelt: [number, number, number][] = [
+    mineOut.position,
+    [3, mineOut.position[1], mineOut.position[2]],
+    [3, castIn2.position[1], castIn2.position[2]],
+    castIn2.position,
+  ];
+  expect(canConnectProductRun(mineOut, castIn2, validBelt)).toBe(true);
+
+  // Diagonal and across-deck conveyor paths reject before moving any stock.
+  const diagonalBelt: [number, number, number][] = [
+    mineOut.position,
+    castIn2.position,
+  ];
+  const crossDeckBelt: [number, number, number][] = [
+    mineOut.position,
+    [mineOut.position[0], mineOut.position[1], 3],
+    [castIn2.position[0], castIn2.position[1], 3],
+    castIn2.position,
+  ];
+  expect(canConnectProductRun(mineOut, castIn2, diagonalBelt)).toBe(false);
+  expect(canConnectProductRun(mineOut, castIn2, crossDeckBelt)).toBe(false);
+  expect(() =>
+    stepFactory(
+      catalog,
+      { mine, cast },
+      [
+        {
+          from: "mine",
+          to: "cast",
+          product: "iron-ore",
+          via: "belt",
+          fromLane: 0,
+          toLane: 1,
+          path: diagonalBelt,
+        },
+      ],
+      { mine: tap(), cast: tap() },
+    ),
+  ).toThrow("Unsnapped transport route");
+  expect(mine.output["iron-ore"]).toBe(10);
+
+  stepFactory(
+    catalog,
+    { mine, cast },
+    [
+      {
+        from: "mine",
+        to: "cast",
+        product: "iron-ore",
+        via: "belt",
+        fromLane: 0,
+        toLane: 1,
+        path: validBelt,
+      },
+    ],
+    { mine: tap(), cast: tap() },
+  );
+  expect(cast.input["iron-ore"]).toBe(4);
+
+  // Rear fluid ports snap directly back-to-back (turns=2) or via orthogonal U-pipe side-by-side.
+  const brine = machine("lithium-brine");
+  const salts = machine("lithium-salts");
+  brine.output = { "lithium-brine": 8 };
+  brine.placement = { x: 0, y: 0, z: 0, turns: 0 };
+  salts.placement = { x: 4, y: 0, z: 0, turns: 0 };
+  const fluidOut = placedMachinePorts("extractor", "md", brine.placement).find(
+    (p) => p.name === "fluid_out",
+  )!;
+  const fluidIn = placedMachinePorts(
+    "chemical_refinery",
+    "md",
+    salts.placement,
+  ).find((p) => p.name === "fluid_in")!;
+  const uPipe: [number, number, number][] = [
+    fluidOut.position,
+    [fluidOut.position[0], fluidOut.position[1] + 1, fluidOut.position[2]],
+    [fluidIn.position[0], fluidIn.position[1] + 1, fluidIn.position[2]],
+    fluidIn.position,
+  ];
+  expect(canConnectProductRun(fluidOut, fluidIn, uPipe)).toBe(true);
+  stepFactory(
+    catalog,
+    { brine, salts },
+    [
+      {
+        from: "brine",
+        to: "salts",
+        product: "lithium-brine",
+        via: "liquid",
+        path: uPipe,
+      },
+    ],
+    { brine: tap(), salts: tap() },
+  );
+  expect(salts.input["lithium-brine"]).toBe(8);
+});
+
+test("underfloor power, closed coolant loop and fuel risers gate machine execution", () => {
+  const furnace = machine("iron-ingot");
+  furnace.size = "sm";
+  furnace.input = { "iron-ore": 10 };
+  furnace.placement = { x: 2, y: -1, z: 0, turns: 1 };
+  const allRisers = risersFor("smelter", "sm", furnace.placement);
+  const powerTap = placedMachinePorts("smelter", "sm", furnace.placement).find(
+    (p) => p.name === "power",
+  )!;
+
+  expect(canSnapService(powerTap, allRisers[0])).toBe(true);
+  expect(canSnapService(powerTap, { ...allRisers[0], kind: "fuel" })).toBe(
+    false,
+  );
+  expect(canSnapService(powerTap, { ...allRisers[0], direction: "in" })).toBe(
+    false,
+  );
+  expect(canSnapService(powerTap, { ...allRisers[0], normal: [1, 0, 0] })).toBe(
+    false,
+  );
+
+  // Missing coolant return (coolant_out) breaks the coolant loop even when coolant_in is snapped.
+  const noReturn = allRisers.filter((r) => r.name !== "riser:coolant_out");
+  expect(
+    underfloorServiceStatus("smelter", "sm", furnace.placement, noReturn),
+  ).toEqual({
+    power: true,
+    coolant: false,
+    fuel: true,
+    missing: ["coolant_out"],
+  });
+
+  for (const [omit, expected] of [
+    ["riser:power", "power"],
+    ["riser:coolant_out", "cooling"],
+    ["riser:fuel_in", "fuel"],
+  ] as const) {
+    const supply = { furnace: tap() };
+    const before = { ...supply.furnace };
+    expect(
+      stepFactory(catalog, { furnace }, [], supply, {
+        risers: allRisers.filter((r) => r.name !== omit),
+      }).furnace,
+    ).toBe(expected);
+    expect(supply.furnace).toEqual(before);
+    expect(furnace.job).toBeUndefined();
+  }
+
+  // Cross-deck risers at wrong Z do not satisfy floor taps.
+  const wrongDeck = allRisers.map((r) => ({
+    ...r,
+    position: [r.position[0], r.position[1], 3] as [number, number, number],
+  }));
+  expect(
+    stepFactory(
+      catalog,
+      { furnace },
+      [],
+      { furnace: tap() },
+      { risers: wrongDeck },
+    ).furnace,
+  ).toBe("power");
+
+  // Full underfloor riser set lets the rotated furnace run.
+  expect(
+    stepFactory(
+      catalog,
+      { furnace },
+      [],
+      { furnace: tap() },
+      { risers: allRisers },
+    ).furnace,
+  ).toBe("working");
+
+  // Electric-only machines require no fuel riser, but MD requires both lanes' taps.
+  const mine = machine("iron-ore");
+  mine.placement = { x: 0, y: 0, z: 0, turns: 0 };
+  const mineRisers = risersFor("extractor", "md", mine.placement);
+  expect(mineRisers.some((r) => r.kind === "fuel")).toBe(false);
+  expect(
+    underfloorServiceStatus("extractor", "md", mine.placement, mineRisers),
+  ).toEqual({ power: true, coolant: true, fuel: true, missing: [] });
+  expect(
+    underfloorServiceStatus(
+      "extractor",
+      "md",
+      mine.placement,
+      mineRisers.filter((r) => r.name !== "riser:power_2"),
+    ),
+  ).toEqual({ power: false, coolant: true, fuel: true, missing: ["power_2"] });
+});
+
+test("stepFactory validates job state atomically and keeps sub-second finish taps integer-safe", () => {
+  const mine = machine("iron-ore");
+  const cast = machine("iron-ingot");
+  mine.output = { "iron-ore": 10 };
+  cast.job = {
+    revision: 999,
+    product: "iron-ingot",
+    remainingMs: 1000,
+    escrow: { "iron-ore": 10 },
+    output: 8,
+  };
+  expect(() =>
+    stepFactory(
+      catalog,
+      { mine, cast },
+      [{ from: "mine", to: "cast", product: "iron-ore", via: "belt" }],
+      { mine: tap(), cast: tap() },
+    ),
+  ).toThrow("Unrecognised recipe revision");
+  // No stock moved on failed transaction.
+  expect(mine.output["iron-ore"]).toBe(10);
+  expect(cast.input["iron-ore"]).toBeUndefined();
+
+  // Sub-second remaining job finishes cleanly with integer tap deductions.
+  const sub = machine("iron-ingot");
+  sub.job = {
+    revision: 1,
+    product: "iron-ingot",
+    remainingMs: 500,
+    escrow: { "iron-ore": 10 },
+    output: 8,
+  };
+  const supply = { sub: tap() };
+  expect(stepFactory(catalog, { sub }, [], supply).sub).toBe("completed");
+  expect(Number.isSafeInteger(supply.sub.powerKj)).toBe(true);
+  expect(Number.isSafeInteger(supply.sub.coolingKj)).toBe(true);
+  expect(Number.isSafeInteger(supply.sub.fuelKj)).toBe(true);
+  // Follow-up tick does not crash tap validation.
+  expect(stepFactory(catalog, { sub }, [], supply).sub).toBe("starved");
 });

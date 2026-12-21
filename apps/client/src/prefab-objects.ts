@@ -89,6 +89,7 @@ export interface PrefabLiveState {
     shipId: string;
     mountId: string;
     deviceId: string;
+    reachable: boolean;
     enabled: boolean;
     revision: bigint;
   }[];
@@ -142,7 +143,7 @@ function deckCrate(doc: ShipPrefabDocumentV1, object: PrefabShipObject) {
   );
 }
 
-function furnitureReach(
+function distanceToCasing(
   object: PrefabShipObject,
   ox: number,
   oy: number,
@@ -171,7 +172,7 @@ export function deckCrates(ship: NonNullable<ReturnType<typeof prefabShipOf>>) {
             {
               name: furnitureName(o.designId!),
               reachable: (actor?: { localX: number; localY: number }) =>
-                furnitureReach(o, ox, oy, actor) <= 3,
+                distanceToCasing(o, ox, oy, actor) <= 3,
             },
           ] as const,
       ),
@@ -291,7 +292,7 @@ export function prefabObjectDetails(
         ? furnishingRestriction(object.sourceId)
         : "Furniture editing is not available for this ship";
     const state = furnishings[object.sourceId] ?? FURNISHING_DEFAULT;
-    const reach = furnitureReach(object, ox, oy, actor);
+    const reach = distanceToCasing(object, ox, oy, actor);
     const editable = owner && !restriction;
     return {
       placementId: selectedId,
@@ -321,9 +322,7 @@ export function prefabObjectDetails(
         : (restriction ??
           (!owner
             ? "Only the ship owner can arrange furniture"
-            : reach > 3
-              ? "Move within 3 m to arrange this furniture"
-              : "Arrange this furnishing")),
+            : "Arrange this furnishing")),
       actions:
         editable && !crate
           ? [
@@ -388,6 +387,14 @@ export function prefabObjectDetails(
     live.switches?.find(
       (row) => row.shipId === live.shipId && row.mountId === object.sourceId,
     );
+  // The server grants the action. Distance alone cannot establish a clear path or access.
+  const casing =
+    owner &&
+    actor &&
+    object.attach === "interior" &&
+    object.componentId?.startsWith("reactor.")
+      ? distanceToCasing(object, ox, oy, actor)
+      : undefined;
   const sourceDeviceId = `mount-${object.sourceId}`;
   const power = live.powerFittings?.find(
     (f) => f.sourceDeviceId === sourceDeviceId,
@@ -539,7 +546,7 @@ export function prefabObjectDetails(
     category,
     stats,
     relativePosition,
-    distance,
+    distance: casing ?? distance,
     status: bay
       ? bay.enabled
         ? "Automatic repairs enabled"
@@ -566,7 +573,7 @@ export function prefabObjectDetails(
             {
               id: deviceSwitchAction(control),
               label: control.enabled ? "Switch off" : "Switch on",
-              enabled: true,
+              enabled: control.reachable,
             },
           ]
         : []),

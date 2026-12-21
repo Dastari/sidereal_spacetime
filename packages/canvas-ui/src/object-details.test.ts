@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   createObjectDetailsUI,
+  drawObjectActions,
   objectActionEnabled,
   objectDetailsLayout,
   type ObjectDetailsState,
@@ -240,4 +241,29 @@ it("keeps the group assignment independent from authorized barrel control", () =
   panel.draw(state);
   salvo.action();
   expect(fireMode).toHaveBeenCalledTimes(1);
+});
+
+it("retains disabled object commands in the menu without a click handler or range warning", () => {
+  const { ui } = fixture();
+  const text = vi.fn();
+  Object.assign(ui, {
+    scale: 1,
+    panels: [],
+    hits: [],
+    captureActionMenu: vi.fn(),
+    text,
+  });
+  const actions = { close: vi.fn(), action: vi.fn(), inspect: vi.fn() };
+  const far = { ...state, reachable: false };
+  drawObjectActions(ui, far, { x: 60, y: 100 }, false, actions);
+  const row = ui.hits.find((h) => h.id === "object-context-sit");
+  expect(row).toMatchObject({ label: "Sit", disabled: true });
+  expect(row?.action).toBeUndefined();
+  expect(ui.hits.find((h) => h.id === "object-context-inspect")?.disabled).toBe(
+    false,
+  );
+  createObjectDetailsUI(ui, actions).draw(far);
+  expect(text.mock.calls.map(([label]) => label).join(" ")).not.toMatch(
+    /move closer|out of reach|not in range/i,
+  );
 });

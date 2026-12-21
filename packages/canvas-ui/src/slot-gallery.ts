@@ -1,3 +1,16 @@
+import {
+  moveMachineStack,
+  stepManualInventory,
+  type ManualInventory,
+  type ManualWork,
+} from "@sidereal/sim/machine-inventory";
+import {
+  type InventorySnapshot,
+  type GridContainer,
+} from "@sidereal/sim/inventory";
+import { FACTORY_PROFILES } from "@sidereal/content/factory";
+import { FACILITIES } from "@sidereal/content/industry-core";
+import { sampleIron } from "./smelter-gallery";
 import { requestImage } from "./service-window";
 import { drawGlassMedia } from "./glass-media";
 import { drawStackBadge } from "./inventory-controls";
@@ -13,7 +26,6 @@ import { palette, type CanvasUI } from "./toolkit";
 
 /** Isolated kit example. The host owns every stack and can reject a stale command. */
 export function createSlotGallery(ui: CanvasUI, art: ProcessorArt) {
-  const slots = new Map<string, SlotStack>();
   const names: Record<string, string> = {
     "iron-ore": "Iron ore",
     "nickel-ore": "Nickel ore",
@@ -32,19 +44,117 @@ export function createSlotGallery(ui: CanvasUI, art: ProcessorArt) {
           fit: "contain" as const,
         }
       : art[id];
-  let zoom = 1;
-  function reset() {
-    slots.clear();
-    slots.set("bag-5", { id: "scanner", definitionId: "scanner", height: 2 });
-    ["iron-ore", "nickel-ore", "iron-ingot", "copper-ore", "raw-scrap"].forEach(
-      (definitionId, i) => {
-        const id = i === 2 ? "output" : "bag-" + i;
-        slots.set(id, { id, definitionId, quantity: [24, 15, 6, 8, 11][i] });
-      },
-    );
+  const definitions = Object.keys(names).map((id) => ({
+    id,
+    width: 1,
+    height: id === "scanner" ? 2 : 1,
+    massKg: 1,
+    maxStack: id === "scanner" ? 1 : 64,
+  }));
+  const model: ManualInventory = {
+    inputId: "input",
+    outputId: "output",
+    pocketsId: "bag",
+    carryLimitKg: 128,
+    density: {},
+    definitions,
+    product: sampleIron,
+  };
+  const container = (id: string, width = 1, height = 1): GridContainer => ({
+    id,
+    width,
+    height,
+    parentItemId: "",
+    kind: "grid",
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    maxMassKg: 128,
+  });
+  function position(slot: string) {
+    const index = slot.startsWith("bag-") ? Number(slot.slice(4)) : undefined;
+    return {
+      containerId: index === undefined ? slot : "bag",
+      x: (index ?? 0) % 4,
+      y: Math.floor((index ?? 0) / 4),
+      rotated: false,
+    };
   }
-  reset();
+  const initial = (): InventorySnapshot => ({
+    containers: [
+      container("bag", 4, 3),
+      container("input"),
+      container("output"),
+    ],
+    items: [
+      "iron-ore",
+      "nickel-ore",
+      "iron-ingot",
+      "copper-ore",
+      "raw-scrap",
+      "scanner",
+    ].map((definitionId, i) => ({
+      id: "stack-" + i,
+      definitionId,
+      quantity: [24, 15, 6, 8, 11, 1][i],
+      equipmentSlot: "",
+      ...position(i === 2 ? "output" : "bag-" + i),
+    })),
+  });
+  let zoom = 1,
+    serial = 0,
+    inventory = initial(),
+    work: ManualWork = {},
+    last = 0;
+  function reset() {
+    inventory = initial();
+    work = {};
+    last = 0;
+  }
   return (r: Rect) => {
+    const now = performance.now();
+    const recipe = sampleIron.recipe!;
+    const running = () =>
+      !!work.job ||
+      inventory.items.some(
+        (i) =>
+          i.containerId === "input" &&
+          (i.quantity ?? 1) >= recipe.inputs["iron-ore"],
+      );
+    if (!running()) last = 0;
+    else {
+      last = Math.max(last || now, now - 60000);
+      const profile = FACTORY_PROFILES.smelter;
+      while (now - last >= 1000 && running()) {
+        const next = stepManualInventory(
+          inventory,
+          model,
+          work,
+          {
+            powerKj: FACILITIES.smelter[0],
+            fuelKj: profile.fuelKw,
+            coolingKj: profile.heatKw,
+          },
+          () => "cast-" + serial++,
+        );
+        inventory = next.snapshot;
+        work = next.work;
+        last += 1000;
+      }
+      if (running()) ui.invalidate();
+    }
+    const slots = new Map<string, SlotStack>();
+    for (const item of inventory.items) {
+      slots.set(
+        item.containerId === "bag"
+          ? "bag-" + (item.y * 4 + item.x)
+          : item.containerId,
+        {
+          ...item,
+          height: definitions.find((d) => d.id === item.definitionId)!.height,
+        },
+      );
+    }
     const { x, y, w, h } = r;
     const stacked = w < 480;
     const area = stacked ? w : (w - 16) * 0.58;
@@ -68,12 +178,12 @@ export function createSlotGallery(ui: CanvasUI, art: ProcessorArt) {
         draggable: !!stack,
 
         receive: (source) => {
-          const previous = [...slots].find(
-            ([, value]) => value.id === source.id,
-          )?.[0];
-          if (!previous || slots.has(id)) return;
-          slots.delete(previous);
-          slots.set(id, source);
+          inventory = moveMachineStack(
+            inventory,
+            model,
+            source.id,
+            position(id),
+          );
         },
         ...filter,
       };
@@ -200,7 +310,13 @@ export function createSlotGallery(ui: CanvasUI, art: ProcessorArt) {
     const stack = heldStack(ui);
     const note = stack
       ? names[stack.definitionId] + "  ·  Gold fits    Red refuses"
-      : "Drag iron ore into the smelter or collect the ingots.";
+      : running()
+        ? "Casting · " +
+          Math.ceil((work.job?.remainingMs ?? recipe.seconds * 1000) / 1000) +
+          " s · " +
+          recipe.output +
+          " ingots"
+        : "Drag 10 iron ore into the smelter for 8 ingots.";
     ui.text(
       note,
       x,

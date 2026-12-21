@@ -1283,7 +1283,9 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   f.stand(-1.25, -2.5);
   expect(() => f.toggle("reactor", false)).toThrow();
   f.stand(0, -1);
-  expect(ownShipSwitches(f.ctx)).toEqual([]);
+  expect(
+    ownShipSwitches(f.ctx).find((s) => s.mountId === "reactor")?.reachable,
+  ).toBe(false);
   expect(() => f.toggle("reactor", false)).toThrow();
   f.stand(0, -4.6);
   f.db.constructionPilotSeat.insert({ characterId: "pilot" });
@@ -1299,16 +1301,49 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(() => f.toggle("reactor", false)).toThrow();
   expect(f.db.shipDeviceSwitch.rows).toEqual([]);
 });
+test("Bastion exposes each reactor independently within reach of its own casing", () => {
+  const f = physicalSwitchFixture("fed.l.bastion");
+  f.stand(0.22, -12.85);
+  expect(
+    ownShipSwitches(f.ctx)
+      .filter((s) => s.reachable)
+      .map((s) => s.mountId),
+  ).toEqual(["reactor"]);
+  expect(() => f.toggle("reactor-2", false)).toThrow(/within reach/);
+  f.stand(-0.6, -13.5);
+  expect(
+    ownShipSwitches(f.ctx)
+      .filter((s) => s.reachable)
+      .map((s) => s.mountId),
+  ).toEqual(["reactor-2"]);
+  f.toggle("reactor-2", false);
+  f.tick();
+  expect(f.device("reactor-2").running).toBe(false);
+  f.stand(0.22, -12.85);
+  expect(
+    ownShipSwitches(f.ctx).find((s) => s.mountId === "reactor-2"),
+  ).toMatchObject({ reachable: false, enabled: false });
+  expect(() => f.toggle("reactor-2", true, 1n)).toThrow(/within reach/);
+  expect(f.device("reactor").running).toBe(true);
+});
 test("Bastion uses the casing edge rather than its distant centre and exposes the pod drive inside the hull", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   f.stand(2, -13.5);
-  expect(ownShipSwitches(f.ctx).map((s) => s.mountId)).toEqual(["reactor"]);
+  expect(
+    ownShipSwitches(f.ctx)
+      .filter((s) => s.reachable)
+      .map((s) => s.mountId),
+  ).toEqual(["reactor"]);
   f.toggle("reactor", false);
   f.tick();
   expect(f.device("reactor").running).toBe(false);
   expect(f.device("reactor-2").running).toBe(true);
   f.stand(8, -11.25);
-  expect(ownShipSwitches(f.ctx).map((s) => s.mountId)).toEqual(["pod-s-drive"]);
+  expect(
+    ownShipSwitches(f.ctx)
+      .filter((s) => s.reachable)
+      .map((s) => s.mountId),
+  ).toEqual(["pod-s-drive"]);
 });
 
 import { ownRepairBays, supplyRepairBay, setRepairBay } from "./repair-bay";

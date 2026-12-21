@@ -14,6 +14,7 @@ export default __t.row({
   shipId: __t.string().name("ship_id"),
   mountId: __t.string().name("mount_id"),
   deviceId: __t.string().primaryKey().name("device_id"),
+  reachable: __t.bool(),
   enabled: __t.bool(),
   revision: __t.u64(),
 });

@@ -410,9 +410,18 @@ export function logicButtonAction(input: {
     input.aboard ? "interior" : "exterior",
   );
   if (!panel) return;
-  const wire = logic.graph.wires.get(`${panel.deviceId}.pressed`)?.[0];
+  return panelAction(logic, shipId, panel.deviceId, input.rows);
+}
+
+function panelAction(
+  logic: ShipLogicModel,
+  shipId: string,
+  deviceId: string,
+  rows?: readonly ShipLogicRow[],
+): EvaAction {
+  const wire = logic.graph.wires.get(`${deviceId}.pressed`)?.[0];
   const port = wire?.port;
-  const controller = input.rows?.find(
+  const controller = rows?.find(
     (r) =>
       r.shipId === shipId &&
       r.deviceId === wire?.device &&
@@ -430,7 +439,7 @@ export function logicButtonAction(input: {
       `${controller.deviceId}.${port === "open_inner" ? "inner" : "outer"}`,
     )?.[0]?.device;
     if (
-      input.rows?.some(
+      rows?.some(
         (row) => row.shipId === shipId && row.deviceId === target && row.open,
       )
     )
@@ -446,7 +455,7 @@ export function logicButtonAction(input: {
   return {
     kind: "button",
     shipId,
-    deviceId: panel.deviceId,
+    deviceId,
     ...(port === "cycle"
       ? {
           cycle: true,
@@ -465,11 +474,42 @@ export function logicButtonAction(input: {
         ?.device,
       controllerLight: !!logic.graph.wires
         .get(`${chamber.controllerId}.light`)
-        ?.some(
-          (link) => link.device === panel.deviceId && link.port === "light",
-        ),
+        ?.some((link) => link.device === deviceId && link.port === "light"),
     },
   };
+}
+
+/** Keep the wired operation visible on approach. Only the actual nearby
+ * button can be pressed. Duplicate labels on opposite panels share one row. */
+export function doorPanelCommands(
+  logic: ShipLogicModel | null,
+  nearby: EvaAction,
+  doorId: string,
+  shipId: string | undefined,
+  rows: readonly ShipLogicRow[],
+) {
+  const entries = new Map<
+    string,
+    { id: string; label: string; enabled: boolean }
+  >();
+  if (!logic || !shipId) return [];
+  for (const panel of logic.panels) {
+    if (panel.side !== "interior") continue;
+    const active =
+      nearby?.shipId === shipId && nearby.deviceId === panel.deviceId;
+    const command = doorPanelAction(
+      logic,
+      active ? nearby : panelAction(logic, shipId, panel.deviceId, rows),
+      doorId,
+    );
+    if (!command || entries.get(command.label)?.enabled) continue;
+    entries.set(command.label, {
+      id: "panel:" + panel.deviceId,
+      label: command.label,
+      enabled: active,
+    });
+  }
+  return [...entries.values()];
 }
 
 /** Report the actual interlock state until the actor walks through the hatch,

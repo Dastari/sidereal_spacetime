@@ -3,18 +3,44 @@
 import {
   FACTORY_PROFILES,
   machineLayout,
+  type MachinePort,
   type MachineSize,
   transportFor,
 } from "@sidereal/content/factory";
 import {
   FACILITIES,
+  INDUSTRY_REVISION,
   type Product,
   type Bill,
 } from "@sidereal/content/industry-core";
+import {
+  canConnectProductRun,
+  placedMachinePorts,
+  placedPort,
+  underfloorServiceStatus,
+  type MachinePlacement,
+  type Point3,
+  type UnderfloorServiceStatus,
+} from "./factory-connections";
 import { queueBatch, runBatch, type Workcell } from "./manufacturing";
 
-type Transport = ReturnType<typeof transportFor>;
-type Services = { powerKj: number; coolingKj: number; fuelKj: number };
+export {
+  canConnectProductRun,
+  canSnapProduct,
+  canSnapService,
+  placedMachinePorts,
+  placedPort,
+  underfloorServiceStatus,
+  type MachinePlacement,
+  type Point3,
+  type UnderfloorServiceStatus,
+} from "./factory-connections";
+
+export type Transport = ReturnType<typeof transportFor>;
+export type Services = { powerKj: number; coolingKj: number; fuelKj: number };
+export type StepFactoryOptions = {
+  risers?: readonly MachinePort[];
+};
 type Catalog = ReadonlyMap<string, Product>;
 export type Plant = Workcell & {
   size: MachineSize;
@@ -24,6 +50,7 @@ export type Plant = Workcell & {
   input: Bill;
   output: Bill;
   deposit?: { source: string; remaining: number };
+  placement?: MachinePlacement;
 };
 export type Link = {
   from: string;
@@ -31,6 +58,9 @@ export type Link = {
   product: string;
   via: Transport;
   lane?: number;
+  fromLane?: number;
+  toLane?: number;
+  path?: readonly Point3[];
 };
 const throughput = { belt: 4, gantry: 1, gas: 12, liquid: 8 };
 
@@ -55,6 +85,18 @@ function cycle(catalog: Catalog, plant: Plant) {
     (!plant.deposit || plant.deposit.source !== product.source)
   )
     throw Error("Wrong resource deposit");
+  if (plant.job) {
+    if (plant.job.revision !== INDUSTRY_REVISION)
+      throw Error("Unrecognised recipe revision");
+    if (
+      !Number.isSafeInteger(plant.job.remainingMs) ||
+      plant.job.remainingMs <= 0 ||
+      !Number.isSafeInteger(plant.job.output) ||
+      plant.job.output <= 0
+    )
+      throw Error("Invalid manufacturing step");
+    used(plant.job.escrow);
+  }
   return product;
 }
 
@@ -70,6 +112,8 @@ function checkManual(p: Plant, order: Product) {
   if (p.staged) {
     if (p.staged.target !== p.target || p.job || !order.recipe)
       throw Error("Finish or unload the current batch");
+    if (Object.keys(order.recipe.inputs).length <= 1)
+      throw Error("Unexpected manual batch");
     for (const [part, n] of Object.entries(p.staged.inputs)) {
       if (!order.recipe.inputs[part] || count(n) > order.recipe.inputs[part])
         throw Error("Invalid staged quantity");
@@ -81,30 +125,38 @@ function checkManual(p: Plant, order: Product) {
  * Changing orders requires returning staged materials to the caller. */
 export function unloadManualBatch(p: Plant): Bill {
   if (p.size !== "sm" || p.job) throw Error("Cannot unload");
-  const stock = p.staged?.inputs ?? {};
+  const stock = { ...p.staged?.inputs };
   delete p.staged;
   return stock;
 }
 function stageManual(p: Plant, inputs: Bill) {
   const id = singleStack(p.input);
-  const staged = (p.staged ??= { target: p.target, inputs: {} }).inputs;
   if (id) {
-    const n = Math.min(inputs[id] - (staged[id] ?? 0), p.input[id]);
-    staged[id] = (staged[id] ?? 0) + n;
-    p.input[id] -= n;
-    if (!p.input[id]) delete p.input[id];
+    const have = p.staged?.inputs[id] ?? 0;
+    const n = Math.min(inputs[id] - have, p.input[id]);
+    if (n > 0) {
+      const staged = (p.staged ??= { target: p.target, inputs: {} }).inputs;
+      staged[id] = have + n;
+      p.input[id] -= n;
+      if (!p.input[id]) delete p.input[id];
+    }
   }
-  return staged;
+  return p.staged?.inputs ?? {};
 }
 
-function operate(plant: Plant, product: Product, supply: Services) {
+function operate(
+  plant: Plant,
+  product: Product,
+  supply: Services,
+  serviceStatus?: UnderfloorServiceStatus,
+) {
   const profile = FACTORY_PROFILES[plant.facility];
   const [power, seconds] = FACILITIES[plant.facility];
   const r = product.recipe;
+  const yieldCount = plant.job?.output ?? r?.output ?? 1;
   if (plant.size === "sm" && used(plant.output) && !plant.output[product.id])
     return "blocked";
-  if (used(plant.output) + (r?.output ?? 1) > profile.bufferUnits)
-    return "blocked";
+  if (used(plant.output) + yieldCount > profile.bufferUnits) return "blocked";
   const stock =
     plant.size === "sm" && r && !plant.job && Object.keys(r.inputs).length > 1
       ? stageManual(plant, r.inputs)
@@ -116,9 +168,19 @@ function operate(plant: Plant, product: Product, supply: Services) {
       : !plant.deposit?.remaining)
   )
     return "starved";
-  if (supply.powerKj < power) return "power";
-  if (supply.coolingKj < profile.heatKw) return "cooling";
-  if (supply.fuelKj < profile.fuelKw) return "fuel";
+  const stepMs = Math.min(1000, plant.job?.remainingMs ?? 1000);
+  const needPower = Math.ceil((power * stepMs) / 1000);
+  const needCooling = Math.ceil((profile.heatKw * stepMs) / 1000);
+  const needFuel = Math.ceil((profile.fuelKw * stepMs) / 1000);
+  if ((serviceStatus && !serviceStatus.power) || supply.powerKj < needPower)
+    return "power";
+  if (
+    (serviceStatus && !serviceStatus.coolant) ||
+    supply.coolingKj < needCooling
+  )
+    return "cooling";
+  if ((serviceStatus && !serviceStatus.fuel) || supply.fuelKj < needFuel)
+    return "fuel";
   if (!plant.job) {
     if (r) {
       queueBatch(plant, stock, product);
@@ -144,9 +206,9 @@ function operate(plant: Plant, product: Product, supply: Services) {
     }
   }
   const energy = runBatch(plant, plant.output, 1000, power * 1000);
-  supply.powerKj -= energy / 1000;
-  supply.coolingKj -= profile.heatKw;
-  supply.fuelKj -= profile.fuelKw;
+  supply.powerKj -= Math.ceil(energy / 1000);
+  supply.coolingKj -= needCooling;
+  supply.fuelKj -= needFuel;
   return plant.job ? "working" : "completed";
 }
 
@@ -157,9 +219,12 @@ export function stepFactory(
   plants: Record<string, Plant>,
   links: readonly Link[],
   taps: Record<string, Services>,
+  options?: StepFactoryOptions,
 ) {
   const keys = Object.keys(plants).sort();
   const orders = new Map<string, Product>();
+  const layouts = new Map<string, ReturnType<typeof machineLayout>>();
+  const services = new Map<string, UnderfloorServiceStatus>();
   for (const key of keys) {
     const p = plants[key],
       tap = taps[key];
@@ -167,6 +232,9 @@ export function stepFactory(
     count(tap.powerKj);
     count(tap.fuelKj);
     count(tap.coolingKj);
+    if (!Object.hasOwn(FACTORY_PROFILES, p.facility))
+      throw Error("Invalid production order");
+    const layout = machineLayout(p.facility, p.size);
     if (p.deposit) count(p.deposit.remaining);
     if (
       Math.max(used(p.input), used(p.output)) >
@@ -176,7 +244,21 @@ export function stepFactory(
     const order = cycle(catalog, p);
     if (p.size === "sm") checkManual(p, order);
     else if (p.staged) throw Error("Unexpected manual batch");
+    if (p.placement) placedMachinePorts(p.facility, p.size, p.placement);
+    if (options?.risers !== undefined) {
+      if (!p.placement) throw Error("Missing machine placement");
+      services.set(
+        key,
+        underfloorServiceStatus(
+          p.facility,
+          p.size,
+          p.placement,
+          options.risers,
+        ),
+      );
+    }
     orders.set(key, order);
+    layouts.set(key, layout);
   }
   const channels = new Set<string>();
   for (const link of links) {
@@ -193,16 +275,16 @@ export function stepFactory(
       throw Error("Incompatible transport");
     const kind =
       link.via === "belt" || link.via === "gantry" ? "solid" : "fluid";
-    for (const [key, direction] of [
-      [link.from, "out"],
-      [link.to, "in"],
+    const endpoints: MachinePort[] = [];
+    for (const [key, direction, rawLane] of [
+      [link.from, "out", link.fromLane ?? link.lane ?? 0],
+      [link.to, "in", link.toLane ?? link.lane ?? 0],
     ] as const) {
-      const p = plants[key];
-      const lane = count(link.lane ?? 0);
-      const port = kind + "_" + direction + (lane ? "_" + (lane + 1) : "");
-      if (!machineLayout(p.facility, p.size).ports.some((s) => s.name === port))
-        throw Error("Missing transport port");
-      const channel = key + ":" + port;
+      const lane = count(rawLane);
+      const portName = kind + "_" + direction + (lane ? "_" + (lane + 1) : "");
+      const port = layouts.get(key)!.ports.find((s) => s.name === portName);
+      if (!port) throw Error("Missing transport port");
+      const channel = key + ":" + portName;
       if (channels.has(channel))
         throw Error(
           direction === "out"
@@ -210,6 +292,32 @@ export function stepFactory(
             : "Input already connected",
         );
       channels.add(channel);
+      endpoints.push(port);
+    }
+    const fromPlace = plants[link.from].placement;
+    const toPlace = plants[link.to].placement;
+    if (
+      link.path !== undefined ||
+      fromPlace !== undefined ||
+      toPlace !== undefined
+    ) {
+      if (!fromPlace || !toPlace) throw Error("Missing machine placement");
+      const fromPort = placedPort(
+        endpoints[0],
+        fromPlace.x,
+        fromPlace.y,
+        fromPlace.z,
+        fromPlace.turns,
+      );
+      const toPort = placedPort(
+        endpoints[1],
+        toPlace.x,
+        toPlace.y,
+        toPlace.z,
+        toPlace.turns,
+      );
+      if (!canConnectProductRun(fromPort, toPort, link.path))
+        throw Error("Unsnapped transport route");
     }
   }
   // Stable priority, with each input limited to its next recipe so an
@@ -232,6 +340,9 @@ export function stepFactory(
     }
   }
   return Object.fromEntries(
-    keys.map((key) => [key, operate(plants[key], orders.get(key)!, taps[key])]),
+    keys.map((key) => [
+      key,
+      operate(plants[key], orders.get(key)!, taps[key], services.get(key)),
+    ]),
   );
 }
