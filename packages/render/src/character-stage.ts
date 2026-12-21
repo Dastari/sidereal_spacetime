@@ -1,0 +1,677 @@
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
+import { Engine } from "@babylonjs/core/Engines/engine";
+import { Scene } from "@babylonjs/core/scene";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Camera } from "@babylonjs/core/Cameras/camera";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
+import { CREW_OUTFITS, type CrewAppearance } from "./crew/appearance";
+import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import { equipVoxelCrewItem } from "./crew/voxel-crew-kit";
+import {
+  createVoxelCrewOutfit,
+  toneCrewEmissive,
+} from "./crew/voxel-crew-outfit";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { CharacterPreviewAppearance } from "./character-preview";
+import { afterStudioPrefilter } from "./studio-prefilter";
+import { withSceneCoordinateContext } from "./scene-coordinate-context";
+import {
+  FRAME,
+  HANGAR_PLATE,
+  PLATFORM,
+  plateProjection,
+  type StageLayout,
+} from "./character-stage-layout";
+import {
+  createHangarPlate,
+  createStageSet,
+  type StagePlatform,
+} from "./character-stage-set";
+
+export type StageCharacter = {
+  id: string;
+  /** Base outfit, as for the portrait preview. */
+  preset: string;
+  appearance: CharacterPreviewAppearance;
+};
+export type StageStatus = "loading" | "ready" | "error" | "disposed";
+export type StageOptions = {
+  layout: StageLayout;
+  /** Something visible changed outside a paint: loading, failure or a portrait. */
+  onInvalidate?: () => void;
+  reducedMotion?: () => boolean;
+  /** Lower the resolution when frames are slow. Off for fixed captures. */
+  adaptive?: boolean;
+  /** Upper limit for drawn pixels. */
+  maxPixels?: number;
+};
+
+const PORTRAIT = 176;
+const DESKTOP_PIXELS = 3_700_000,
+  TOUCH_PIXELS = 1_300_000;
+
+/** The character screen: one engine and one scene for the painted hangar and every
+ * character in it. The layout is shared with the interface that draws over it. */
+export function createCharacterStage(options: StageOptions) {
+  return withSceneCoordinateContext(undefined, () => build(options));
+}
+export type CharacterStage = ReturnType<typeof createCharacterStage>;
+
+function build({
+  layout,
+  onInvalidate,
+  reducedMotion = () => false,
+  adaptive = true,
+  maxPixels,
+}: StageOptions) {
+  const canvas = document.createElement("canvas");
+  const coarse =
+    typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const pixelLimit = maxPixels ?? (coarse ? TOUCH_PIXELS : DESKTOP_PIXELS);
+  let disposed = false,
+    released = false,
+    dirty = true,
+    pending = 0,
+    subjectsDirty = true,
+    lost = false;
+  let plateState: "loading" | "ready" | "error" = "loading";
+  let error: string | undefined;
+  const invalidate = () => {
+    if (disposed) return;
+    dirty = true;
+    onInvalidate?.();
+  };
+
+  const engine = new Engine(canvas, true, {
+    alpha: false,
+    stencil: false,
+    powerPreference: "high-performance",
+    loseContextOnDispose: true,
+    // Matrix precision is process-wide, even though this screen has its own engine.
+    useHighPrecisionMatrix: true,
+  });
+  engine.onContextLostObservable.add(() => {
+    lost = true;
+    invalidate();
+  });
+  engine.onContextRestoredObservable.add(() => {
+    lost = false;
+    invalidate();
+  });
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  scene.clearColor = Color4.FromHexString("#070b22ff");
+  scene.skipPointerMovePicking =
+    scene.skipPointerDownPicking =
+    scene.skipPointerUpPicking =
+      true;
+
+  const camera = new FreeCamera(
+    "stage-camera",
+    new Vector3(0, HANGAR_PLATE.eyeHeight, 0),
+    scene,
+  );
+  camera.setTarget(new Vector3(0, HANGAR_PLATE.eyeHeight, -1));
+  camera.minZ = 0.2;
+  camera.maxZ = 60;
+  const portraitCamera = new FreeCamera(
+    "stage-portrait",
+    new Vector3(0, 1.5, 0),
+    scene,
+  );
+  portraitCamera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+  portraitCamera.minZ = 0.05;
+  portraitCamera.maxZ = 4;
+  portraitCamera.orthoLeft = portraitCamera.orthoBottom = -0.36;
+  portraitCamera.orthoRight = portraitCamera.orthoTop = 0.36;
+  scene.activeCamera = camera;
+
+  // Babylon keeps the source cube until its asynchronous prefilter has finished, so
+  // leaving the screen can precede this callback.
+  let environmentPending = true;
+  const settleEnvironment = () => {
+    environmentPending = false;
+    if (disposed) release();
+    else invalidate();
+  };
+  const environment = new HDRCubeTexture(
+    "/assets/materials/frontier-workshop.hdr",
+    scene,
+    64,
+    false,
+    true,
+    false,
+    true,
+    settleEnvironment,
+    () => {
+      if (!disposed) {
+        // The lights below still show the characters.
+        scene.environmentTexture = null;
+        environment.dispose();
+      }
+      settleEnvironment();
+    },
+  );
+  scene.environmentTexture = environment;
+  scene.environmentIntensity = 0.5;
+  // Match the painting's deep shadows and strong colour. The painting itself is
+  // exempt (see createHangarPlate).
+  const grade = scene.imageProcessingConfiguration;
+  grade.contrast = 1.27;
+  grade.exposure = 1.14;
+  grade.colorCurves = new ColorCurves();
+  grade.colorCurves.globalSaturation = 34;
+  grade.colorCurvesEnabled = true;
+
+  // The painting is lit by cool ceiling strips, amber wall lamps and a blue haze.
+  const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
+  ambient.diffuse = new Color3(0.5, 0.52, 1);
+  ambient.groundColor = new Color3(0.06, 0.3, 0.6);
+  ambient.intensity = 0.2;
+  const key = new DirectionalLight(
+    "stage-key",
+    new Vector3(0.38, -0.64, -0.8).normalize(),
+    scene,
+  );
+  key.diffuse = new Color3(0.86, 0.91, 1);
+  key.intensity = 4;
+  key.position = new Vector3(-2, 5, 0);
+  const rim = new DirectionalLight(
+    "stage-rim",
+    new Vector3(-0.9, -0.28, -0.14).normalize(),
+    scene,
+  );
+  rim.diffuse = new Color3(0.36, 0.42, 1);
+  rim.specular = new Color3(0.56, 0.66, 1);
+  rim.intensity = 5.5;
+  const amber = new DirectionalLight(
+    "stage-amber",
+    new Vector3(0.9, -0.06, -0.1).normalize(),
+    scene,
+  );
+  amber.diffuse = new Color3(1, 0.5, 0.17);
+  amber.intensity = 3.4;
+  const shadows = new ShadowGenerator(1024, key);
+  shadows.usePercentageCloserFiltering = true;
+  shadows.bias = 0.004;
+  shadows.normalBias = 0.012;
+  shadows.setDarkness(0.5);
+
+  const plate = createHangarPlate(scene, (failed) => {
+    plateState = failed ? "error" : "ready";
+    if (failed) error = `Hangar image unavailable: ${failed}`;
+    invalidate();
+  });
+  const mirror = new MirrorTexture(
+    "stage-floor-reflection",
+    { width: 480, height: 270 },
+    scene,
+    false,
+  );
+  mirror.mirrorPlane = new Plane(0, -1, 0, 0);
+  mirror.clearColor = new Color4(0, 0, 0, 0);
+  mirror.renderParticles = false;
+  mirror.renderList = [];
+  mirror.wrapU = mirror.wrapV = Texture.CLAMP_ADDRESSMODE;
+  mirror.activeCamera = camera;
+  scene.customRenderTargets.push(mirror);
+  const set = createStageSet(scene, mirror);
+  const glow = new GlowLayer("stage-glow", scene, {
+    mainTextureRatio: 0.5,
+    blurKernelSize: 30,
+    camera,
+  });
+  glow.intensity = 0.8;
+  // White-hot strips, deep blue spill.
+  glow.customEmissiveColorSelector = (_mesh, _sub, material, result) => {
+    const { b } = (material as StandardMaterial).emissiveColor;
+    result.set(0.02 * b, 0.32 * b, 0.95 * b, 1);
+  };
+
+  const portraits = new RenderTargetTexture("stage-portrait", PORTRAIT, scene, {
+    generateMipMaps: false,
+  });
+  portraits.samples = 4;
+  portraits.clearColor = new Color4(0, 0, 0, 0);
+  portraits.activeCamera = portraitCamera;
+  portraits.renderList = [];
+
+  const platforms: StagePlatform[] = [];
+  const actors = new Map<string, Actor>();
+  type Actor = ReturnType<typeof createActor>;
+
+  function createActor(id: string) {
+    const root = new TransformNode("stage-character-" + id, scene);
+    let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
+    let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
+    let gear: Awaited<ReturnType<typeof equipVoxelCrewItem>> | undefined;
+    let wanted: StageCharacter = { id, preset: "crew", appearance: {} },
+      wantedKey = "";
+    let status: "loading" | "ready" | "error" = "loading";
+    let problem: string | undefined;
+    let gone = false,
+      heldItem: string | undefined,
+      heldRevision = 0,
+      loadRevision = 0;
+    let portrait: HTMLCanvasElement | undefined;
+    let portraitDue = true,
+      shown = 1;
+
+    const changed = () => {
+      if (gone) return;
+      subjectsDirty = true;
+      portraitDue = true;
+      invalidate();
+    };
+    function apply() {
+      if (!crew || gone) return;
+      const {
+        equipmentAsset: _asset,
+        equipmentItem,
+        ...customization
+      } = wanted.appearance;
+      const preset = (
+        wanted.preset in CREW_OUTFITS ||
+        wanted.preset === "crew" ||
+        wanted.preset === "explorer"
+          ? wanted.preset
+          : "engineer"
+      ) as CrewAppearance["outfit"];
+      const look = { outfit: preset, ...customization };
+      crew.customize(look);
+      outfit?.apply(look);
+      changed();
+      if (equipmentItem === heldItem) return;
+      heldItem = equipmentItem;
+      const revision = ++heldRevision;
+      gear?.dispose();
+      gear = undefined;
+      if (!equipmentItem) return;
+      pending++;
+      equipVoxelCrewItem(
+        scene,
+        crew,
+        equipmentItem,
+        () => !gone && revision === heldRevision,
+      )
+        .then((loaded) => {
+          if (gone || revision !== heldRevision) return loaded.dispose();
+          gear = loaded;
+          toneCrewEmissive(root.getChildMeshes());
+          changed();
+        })
+        // The character stays on screen without the item.
+        .catch(() => changed())
+        .finally(() => {
+          pending--;
+          release();
+        });
+    }
+    async function load() {
+      const revision = ++loadRevision;
+      status = "loading";
+      problem = undefined;
+      pending++;
+      try {
+        const loaded = await createVoxelCrewVisual(scene, root, undefined, {
+          shared: true,
+        });
+        if (gone || revision !== loadRevision) return loaded.dispose();
+        crew = loaded;
+        outfit = createVoxelCrewOutfit(scene, loaded, { onChange: changed });
+        apply();
+        status = "ready";
+        changed();
+      } catch (reason) {
+        if (gone || revision !== loadRevision) return;
+        status = "error";
+        problem = String(reason);
+        invalidate();
+      } finally {
+        pending--;
+        release();
+      }
+    }
+    void load();
+    return {
+      root,
+      get status() {
+        return status;
+      },
+      get problem() {
+        return problem;
+      },
+      get portrait() {
+        return portrait;
+      },
+      get portraitDue() {
+        return portraitDue && status === "ready" && shown > 0.5;
+      },
+      set(next: StageCharacter) {
+        const key = JSON.stringify([next.preset, next.appearance]);
+        if (key === wantedKey) return;
+        wantedKey = key;
+        wanted = next;
+        apply();
+      },
+      retry() {
+        if (status === "error") void load();
+      },
+      animate(reduced: boolean) {
+        crew?.update({
+          moving: false,
+          seated: false,
+          // Weapons rest in the authored carry instead of pointing at the viewer.
+          combat: false,
+          reducedMotion: reduced,
+        });
+      },
+      place(x: number, z: number, yaw: number, visible: number) {
+        root.position.set(x, PLATFORM.height, z);
+        // Crew models face away from the viewer's side of the stage.
+        root.rotation.y = Math.PI + yaw;
+        const enabled = visible > 0.01;
+        if (root.isEnabled() !== enabled) root.setEnabled(enabled);
+        if (visible !== shown) {
+          shown = visible;
+          for (const mesh of root.getChildMeshes()) mesh.visibility = visible;
+        }
+      },
+      /** Head and shoulders, rendered once per look for the crew list. */
+      capture() {
+        portraitDue = false;
+        const head = root.position;
+        const facing = root.rotation.y + Math.PI - 0.32;
+        portraitCamera.position.set(
+          head.x + Math.sin(facing) * 1.6,
+          head.y + 1.5,
+          head.z + Math.cos(facing) * 1.6,
+        );
+        portraitCamera.setTarget(new Vector3(head.x, head.y + 1.4, head.z));
+        const held = new Set<AbstractMesh>(gear?.root.getChildMeshes());
+        portraits.renderList = root
+          .getChildMeshes()
+          .filter((mesh) => !held.has(mesh));
+        portraits.render();
+        pending++;
+        void Promise.resolve(portraits.readPixels())
+          .then((data) => {
+            if (!data || gone || disposed) return;
+            const target = document.createElement("canvas");
+            target.width = target.height = PORTRAIT;
+            const c = target.getContext("2d");
+            if (!c) return;
+            const image = c.createImageData(PORTRAIT, PORTRAIT);
+            const source = new Uint8Array(
+              data.buffer,
+              data.byteOffset,
+              data.byteLength,
+            );
+            const row = PORTRAIT * 4;
+            for (let y = 0; y < PORTRAIT; y++)
+              image.data.set(
+                source.subarray((PORTRAIT - 1 - y) * row, (PORTRAIT - y) * row),
+                y * row,
+              );
+            c.putImageData(image, 0, 0);
+            portrait = target;
+            onInvalidate?.();
+          })
+          .catch(() => {})
+          .finally(() => {
+            pending--;
+            release();
+          });
+      },
+      dispose() {
+        if (gone) return;
+        gone = true;
+        heldRevision++;
+        loadRevision++;
+        gear?.dispose();
+        outfit?.dispose();
+        crew?.dispose();
+        root.dispose();
+        subjectsDirty = true;
+      },
+    };
+  }
+
+  function release() {
+    if (!disposed || released || pending || environmentPending) return;
+    released = true;
+    afterStudioPrefilter(scene, () =>
+      withSceneCoordinateContext(scene, () => {
+        scene.dispose();
+        engine.dispose();
+      }),
+    );
+  }
+  function listSubjects() {
+    subjectsDirty = false;
+    const bodies = [...actors.values()].flatMap((actor) =>
+      actor.root.getChildMeshes(),
+    );
+    const metal = platforms.flatMap((p) => [...p.parts, p.light]);
+    const map = shadows.getShadowMap();
+    if (map) map.renderList = bodies;
+    for (const mesh of bodies) mesh.receiveShadows = true;
+    mirror.renderList = [...bodies, ...metal];
+  }
+
+  let quality = 1,
+    slowFrames = 0,
+    lastFrame = 0,
+    frames = 0,
+    appliedRevision = -1;
+  let raf = 0,
+    running = false;
+  function fit() {
+    const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
+      h = Math.max(1, canvas.clientHeight || layout.viewport.h);
+    const ratio =
+      Math.min(
+        globalThis.devicePixelRatio || 1,
+        2,
+        Math.sqrt(pixelLimit / (w * h)),
+      ) * quality;
+    const pw = Math.round(w * ratio),
+      ph = Math.round(h * ratio);
+    if (canvas.width === pw && canvas.height === ph) return;
+    engine.setSize(pw, ph, true);
+    dirty = true;
+  }
+  function frame(now: number) {
+    if (disposed || lost) return false;
+    const reduced = reducedMotion();
+    const moving = layout.step(now, reduced);
+    fit();
+    if (appliedRevision !== layout.revision) dirty = true;
+    if (reduced && !dirty && !moving) return false;
+    appliedRevision = layout.revision;
+    const { viewport, view, spots } = layout;
+    camera.freezeProjectionMatrix(
+      Matrix.FromArray(plateProjection(view, viewport.w, viewport.h)),
+    );
+    while (platforms.length < spots.length) {
+      const platform = set.createPlatform();
+      glow.addIncludedOnlyMesh(platform.light);
+      platforms.push(platform);
+      subjectsDirty = true;
+    }
+    const staged = new Set<string>();
+    platforms.forEach((platform, i) => {
+      const spot = spots[i];
+      if (!spot) return platform.set(0, 0, 0);
+      platform.root.position.set(spot.x, 0, spot.z);
+      platform.set(spot.focus, spot.id ? 1 : 0, spot.shown);
+      const actor = spot.id ? actors.get(spot.id) : undefined;
+      if (!spot.id || !actor) return;
+      staged.add(spot.id);
+      actor.place(
+        spot.x,
+        spot.z,
+        spot.yaw + layout.turnOf(spot.id),
+        spot.shown,
+      );
+    });
+    for (const [id, actor] of actors)
+      if (!staged.has(id)) actor.place(0, 4, 0, 0);
+    const centre = spots.find((spot) => spot.focus > 0.5);
+    const focus = centre ? Math.max(0, centre.focus * 2 - 1) * centre.shown : 0;
+    const home = spots[0];
+    set.screen.setEnabled(!!home && focus > 0.01);
+    if (home) {
+      // Just behind the shoulders, so the character stands inside the frame.
+      set.screen.position.set(
+        layout.centre.x,
+        (FRAME.bottom + FRAME.top) / 2,
+        layout.centre.z - 0.34,
+      );
+      set.glass.setFloat("shown", focus);
+      set.glass.setFloat("time", reduced ? 0 : (now / 1000) % 1000);
+    }
+    if (subjectsDirty) listSubjects();
+    for (const actor of actors.values()) actor.animate(reduced);
+    withSceneCoordinateContext(scene, () => {
+      engine.beginFrame();
+      scene.render();
+      const settled = scene.isReady();
+      dirty = !settled || moving;
+      if (settled && !moving) {
+        const due = [...actors.values()].find((actor) => actor.portraitDue);
+        if (due) {
+          due.capture();
+          dirty = true;
+        }
+      }
+      engine.endFrame();
+    });
+    frames++;
+    return true;
+  }
+  function loop(now: number) {
+    if (!running) return;
+    raf = requestAnimationFrame(loop);
+    if (document.hidden) {
+      lastFrame = 0;
+      return;
+    }
+    // Phones draw idle characters at half rate.
+    if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
+    const since = now - lastFrame;
+    if (!frame(performance.now())) return;
+    if (adaptive && lastFrame && since < 500 && !dirty) {
+      slowFrames =
+        since > (coarse ? 45 : 26)
+          ? slowFrames + 1
+          : Math.max(0, slowFrames - 2);
+      if (slowFrames > 45 && quality > 0.55) {
+        quality *= 0.8;
+        slowFrames = 0;
+      }
+    }
+    lastFrame = now;
+  }
+
+  return {
+    canvas,
+    /** For the review overlay and diagnostics only. */
+    scene,
+    engine,
+    camera,
+    get status(): StageStatus {
+      return disposed
+        ? "disposed"
+        : lost || plateState === "loading"
+          ? "loading"
+          : plateState;
+    },
+    get error() {
+      return error;
+    },
+    get stats() {
+      return {
+        frames,
+        quality,
+        width: canvas.width,
+        height: canvas.height,
+        characters: actors.size,
+        meshes: scene.meshes.length,
+        materials: scene.materials.length,
+        textures: scene.textures.length,
+        geometries: scene.geometries.length,
+        skeletons: scene.skeletons.length,
+      };
+    },
+    setCharacters(list: readonly StageCharacter[]) {
+      if (disposed) return;
+      withSceneCoordinateContext(scene, () => {
+        for (const [id, actor] of actors)
+          if (!list.some((entry) => entry.id === id)) {
+            actors.delete(id);
+            actor.dispose();
+            dirty = true;
+          }
+        for (const entry of list) {
+          let actor = actors.get(entry.id);
+          if (!actor) {
+            actor = createActor(entry.id);
+            actors.set(entry.id, actor);
+          }
+          actor.set(entry);
+        }
+      });
+    },
+    characterStatus(id: string) {
+      return actors.get(id)?.status ?? "loading";
+    },
+    characterError(id: string) {
+      return actors.get(id)?.problem;
+    },
+    retry(id: string) {
+      actors.get(id)?.retry();
+    },
+    /** A cached head-and-shoulders picture, once the character has been drawn. */
+    portrait(id: string) {
+      return actors.get(id)?.portrait;
+    },
+    /** Draw one frame at a time in milliseconds, for captures and tests. */
+    frame,
+    start() {
+      if (disposed || running) return;
+      running = true;
+      raf = requestAnimationFrame(loop);
+    },
+    stop() {
+      running = false;
+      cancelAnimationFrame(raf);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      running = false;
+      cancelAnimationFrame(raf);
+      withSceneCoordinateContext(scene, () => {
+        for (const actor of actors.values()) actor.dispose();
+        actors.clear();
+        for (const platform of platforms) platform.dispose();
+      });
+      canvas.remove();
+      release();
+    },
+  };
+}
