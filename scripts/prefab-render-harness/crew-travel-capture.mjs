@@ -40,7 +40,7 @@ const vite = await startHarness(port);
 const { chrome, endpoint, profile } = await launchChrome(W, H);
 const session = await cdp(endpoint);
 try {
-  for (const pass of opt("--passes", "before,after").split(",")) {
+  const record = async (pass) => {
     const { targetId } = await session.send("Target.createTarget", {
       url: "about:blank",
     });
@@ -115,6 +115,11 @@ try {
         const [data, row] = await js(
           `(()=>{window.__crew.travel(${every},${speed},${view});const v=window.__crew.visual();return [document.getElementById("view").toDataURL("image/png"),[v.playbackRate,v.activeClips.join("+"),-v.root.position.z]]})()`,
         );
+        // The renderer can keep the empty view of a skipped frame; never record it as a clip.
+        if (data.length < W * H * 0.08) {
+          await session.send("Target.closeTarget", { targetId });
+          return false;
+        }
         writeFileSync(
           join(dir, `${String(f).padStart(4, "0")}.png`),
           Buffer.from(data.split(",")[1], "base64"),
@@ -125,6 +130,13 @@ try {
     writeFileSync(join(out, `${pass}.json`), JSON.stringify(trace));
     console.log(pass, frames, "frames per view", trace[0], trace.at(-1));
     await session.send("Target.closeTarget", { targetId });
+    return true;
+  };
+  for (const pass of opt("--passes", "before,after").split(",")) {
+    let tries = 0;
+    while (!(await record(pass)))
+      if (++tries === 3) throw Error(`${pass}: the renderer drew nothing`);
+      else console.log(pass, "drew nothing, starting over");
   }
 } finally {
   session.close();
