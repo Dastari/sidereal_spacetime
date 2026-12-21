@@ -8,6 +8,12 @@ import { createPadInput, padKey, type PadCommand } from "./gamepad";
 import { gameCursors } from "./cursors";
 import { choiceIndex, choiceLayout, stepValue } from "./glass-controls";
 import {
+  TextInput,
+  type TextCommand,
+  type TextEdit,
+  type TextKeyboard,
+} from "./text-input";
+import {
   formatGlassAriaLabel,
   type GlassA11yMeta,
   type GlassInputModality,
@@ -176,14 +182,11 @@ type Hit = {
     selected: number;
     choose: (index: number) => void;
   };
-  edit?: {
-    value: string;
-    max: number;
-    change: (text: string) => void;
-    submit?: () => void;
-    clearOnEscape?: boolean;
-    step?: { min: number; max: number };
-  };
+  edit?: TextEdit;
+  /** A pointer press runs the control without moving keyboard focus to it. */
+  keepFocus?: boolean;
+  /** Which directions a controller sends as arrow keys instead of moving focus. */
+  pad?: "slider" | "choice" | "grid";
   drag?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
   cancel?: () => void;
@@ -239,6 +242,46 @@ export interface CanvasOverlay {
   readonly motion?:
     "fade" | { from: "top" | "right" | "bottom" | "left"; distance: number };
 }
+/** Options for a canvas text field. All text is drawn by the canvas. */
+export interface CanvasInputOptions {
+  submit?: () => void;
+  disabled?: boolean;
+  clearOnEscape?: boolean;
+  step?: { min: number; max: number };
+  placeholder?: string;
+  /** Focusable, selectable and copyable, but not editable. */
+  readOnly?: boolean;
+  /** Draw bullets, and keep the value away from the clipboard. */
+  masked?: boolean;
+  invalid?: boolean;
+  /** Draw the text only. The caller draws the frame around `rect`. */
+  frameless?: boolean;
+  /** Text area inside `rect`. Presses anywhere in `rect` still place the caret. */
+  content?: Rect;
+  multiline?: boolean;
+  /** Multi-line only: Enter submits and Shift+Enter adds a line. */
+  submitOnEnter?: boolean;
+  lineHeight?: number;
+  size?: number;
+  face?: CanvasTypeface;
+  color?: string;
+  align?: "left" | "center" | "right";
+  accept?: (text: string) => string;
+  literal?: (character: string) => boolean;
+  /** Keyboard a phone should open. */
+  keyboard?: TextKeyboard;
+  /** Keys the field wants before text editing sees them. */
+  key?: (event: CanvasKey) => boolean;
+  pad?: "slider" | "choice" | "grid";
+  a11y?: Partial<GlassA11yMeta>;
+}
+export type FieldFrameState = {
+  focused?: boolean;
+  hovered?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+  tone?: "danger" | "warning" | "success";
+};
 type LiveOverlay = CanvasOverlay & {
   returnFocus: string;
   returnKeyboard: boolean;
@@ -459,7 +502,13 @@ export class CanvasUI {
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
   pointerType: CanvasPointerType = "mouse";
-  private selectedText = "";
+  private textInput?: TextInput;
+  private get typing() {
+    return (this.textInput ??= new TextInput(this));
+  }
+  /** Opens an on-screen keyboard when a controller confirms a field.
+   * Return false to keep the field's ordinary Enter behaviour. */
+  textKeyboard?: (id: string) => boolean;
   private dialog?:
     | {
         kind: "confirmation";
@@ -799,7 +848,7 @@ export class CanvasUI {
     if (
       this.active ||
       this.canvas.closest("[inert]") ||
-      isEditableTarget(document.activeElement)
+      (isEditableTarget(document.activeElement) && !this.typing.owns())
     )
       return;
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
@@ -817,6 +866,18 @@ export class CanvasUI {
           this.invalidate();
         }
       }
+      return;
+    }
+    if (
+      command === "confirm" &&
+      hit?.edit &&
+      !this.dialog &&
+      !this.picker &&
+      !this.actionMenu &&
+      this.textKeyboard?.(hit.id)
+    ) {
+      this.inputModality = "gamepad";
+      this.invalidate();
       return;
     }
     // Route through this canvas only. The world never receives synthetic keys.
@@ -852,13 +913,14 @@ export class CanvasUI {
         ? "popup"
         : hit?.grid
           ? "grid"
-          : hit?.choices || hit?.edit?.step
-            ? "choice"
-            : hit?.change
-              ? "slider"
-              : hit?.edit
-                ? "field"
-                : "button",
+          : (hit?.pad ??
+            (hit?.choices || hit?.edit?.step
+              ? "choice"
+              : hit?.change
+                ? "slider"
+                : hit?.edit
+                  ? "field"
+                  : "button")),
       !!hit,
     );
     if (!code) return;
@@ -1055,12 +1117,15 @@ export class CanvasUI {
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.blur);
     window.addEventListener("paste", this.paste, true);
+    window.addEventListener("copy", this.copy, true);
+    window.addEventListener("cut", this.copy, true);
     // Scene hover (prefab object under the pointer) is decided by later canvas listeners;
     // re-evaluate once the move has finished propagating.
     window.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
     loadCanvasFonts().then(() => {
       this.measureCache?.clear();
+      this.textInput?.resetMetrics();
       this.invalidate();
     });
   }
@@ -1109,7 +1174,6 @@ export class CanvasUI {
     };
   }
   private down = (e: PointerEvent) => {
-    this.selectedText = "";
     this.inputModality = "pointer";
     this.pointerType =
       e.pointerType === "touch" || e.pointerType === "pen"
@@ -1201,8 +1265,18 @@ export class CanvasUI {
     }
     if (hit && !hit.disabled && e.button === 0) {
       hit.press?.();
-      this.focus = hit.id;
-      this.keyboard = !!hit.edit;
+      if (!hit.keepFocus) {
+        this.focus = hit.id;
+        this.keyboard = !!hit.edit;
+      }
+      if (hit.edit) {
+        this.typing.press(
+          hit as typeof hit & { edit: TextEdit },
+          this.pointer.x,
+          this.pointer.y,
+          e.shiftKey,
+        );
+      }
       this.active = {
         hit,
         ...this.pointer,
@@ -1213,6 +1287,7 @@ export class CanvasUI {
       this.canvas.setPointerCapture(e.pointerId);
       if (hit.change) this.setSlider(hit, this.pointer.x);
     }
+    this.textInput?.sync();
     this.invalidate();
   };
   private move = (e: PointerEvent) => {
@@ -1242,6 +1317,8 @@ export class CanvasUI {
           this.pointer.y - (wasMoved ? y : this.active.startY),
         );
       if (hit.change) this.setSlider(hit, this.pointer.x);
+      if (hit.edit && this.active.moved)
+        this.typing.drag(this.pointer.x, this.pointer.y);
       this.active.x = this.pointer.x;
       this.active.y = this.pointer.y;
     }
@@ -1269,6 +1346,7 @@ export class CanvasUI {
       p = this.point(e);
     const moved = this.active.moved;
     this.active = undefined;
+    this.textInput?.release();
     if (this.canvas.hasPointerCapture(e.pointerId))
       this.canvas.releasePointerCapture(e.pointerId);
     if (moved && hit.drop) hit.drop(p.x, p.y);
@@ -1284,6 +1362,8 @@ export class CanvasUI {
         run?.({ ...p, button: e.button, shiftKey: e.shiftKey });
       }
     }
+    // Phones open their keyboard only from inside the tap itself.
+    this.textInput?.sync();
     this.updateCursor();
     this.invalidate();
   };
@@ -1296,6 +1376,7 @@ export class CanvasUI {
   private cancel = () => {
     this.active?.hit.cancel?.();
     this.active = undefined;
+    this.textInput?.release();
     this.invalidate();
   };
   private blur = () => {
@@ -1371,7 +1452,6 @@ export class CanvasUI {
     text: string,
     original: Hit,
     value: string,
-    selected: boolean,
     request: number,
   ) {
     const current = this.hits.find(
@@ -1386,43 +1466,99 @@ export class CanvasUI {
       current.edit.value !== value
     )
       return;
-    const next = ((selected ? "" : value) + text.replace(/[\r\n]/g, "")).slice(
-      0,
-      current.edit.max,
+    this.typing.insert(original.id, text);
+  }
+  /** Clipboard events for canvas text, not for the page's own form fields. */
+  private ownsClipboard(event: ClipboardEvent) {
+    const typing = !!this.textInput?.owns(event.target);
+    return (
+      (!this.scopedInput || event.target === this.canvas || typing) &&
+      !this.canvas.closest("[inert]") &&
+      (typing || !isEditableTarget(event.target))
     );
-    current.edit.value = next;
-    current.edit.change(next);
-    this.selectedText = "";
-    this.invalidate();
   }
   private paste = (event: ClipboardEvent) => {
-    if (
-      (this.scopedInput && event.target !== this.canvas) ||
-      this.canvas.closest("[inert]") ||
-      isEditableTarget(event.target)
-    )
-      return;
+    if (!this.ownsClipboard(event)) return;
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
     if (!hit?.edit || !event.clipboardData) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    const request = ++this.clipboardRequest;
-    this.insertClipboard(
-      event.clipboardData.getData("text/plain"),
-      hit,
-      hit.edit.value,
-      this.selectedText === hit.id,
-      request,
-    );
+    this.clipboardRequest++;
+    this.typing.insert(hit.id, event.clipboardData.getData("text/plain"));
   };
+  private copy = (event: ClipboardEvent) => {
+    if (!this.ownsClipboard(event) || !event.clipboardData) return;
+    const text = this.typing.copy(this.focus, event.type === "cut");
+    if (!text) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.clipboardData.setData("text/plain", text);
+    this.invalidate();
+  };
+  /** Put text on the system clipboard. Resolves false when the browser refuses. */
+  async copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /** Type into a field at its caret, by default the focused one. */
+  insertText(text: string, id = this.focus) {
+    return this.typing.insert(id, text, true);
+  }
+  /** One editing step, for on-screen keys and format buttons. */
+  editText(command: TextCommand, id = this.focus) {
+    return this.typing.command(id, command);
+  }
+  selectText(id: string, start: number, end: number) {
+    this.typing.select(id, start, end);
+  }
+  textSelection(id: string) {
+    return this.textInput?.selection(id);
+  }
+  /** Where a character of a painted field sits. Defaults to the caret. */
+  textCaret(id: string, offset?: number) {
+    return this.textInput?.caretRect(id, offset);
+  }
+  /** Keep a field active while an on-screen keyboard holds focus. */
+  setTextTarget(id: string) {
+    this.typing.target = id;
+    this.invalidate();
+  }
+  textTarget() {
+    return this.textInput?.target ?? "";
+  }
+  /** Height a multi-line value needs at a width, before it is drawn. */
+  textHeight(
+    id: string,
+    value: string,
+    width: number,
+    size = 15,
+    lineHeight = size + 6,
+    face: CanvasTypeface = "label",
+  ) {
+    return (
+      this.typing.wrap(id, value, width, canvasFont(size, face)).length *
+      lineHeight
+    );
+  }
   private key = (e: KeyboardEvent) => {
-    if (this.scopedInput && document.activeElement !== this.canvas) return;
+    const typing = !!this.textInput?.owns(e.target);
+    if (this.scopedInput && !typing && document.activeElement !== this.canvas)
+      return;
     // The DOM loading/error layer owns input while the game surface is inert.
     // Window listeners still receive keys even when their canvas is inert.
     if (this.canvas.closest("[inert]")) return;
     // Typing into a DOM form field (account transfer code, service panels)
     // is text entry, not a game shortcut.
-    if (isEditableTarget(e.target)) return;
+    if (!typing && isEditableTarget(e.target)) return;
+    // An input method owns the key until it commits text.
+    if (typing && (e.isComposing || e.keyCode === 229)) {
+      e.stopImmediatePropagation();
+      return;
+    }
     if (this.actionMenu) {
       const { items, dismiss } = this.actionMenu;
       e.preventDefault();
@@ -1632,9 +1768,7 @@ export class CanvasUI {
       if (edit?.clearOnEscape && e.repeat) return;
       if (edit?.clearOnEscape && edit.value) {
         this.clipboardRequest++;
-        this.selectedText = "";
-        edit.value = "";
-        edit.change("");
+        this.typing.clear(this.focus);
         this.invalidate();
         return;
       }
@@ -1666,6 +1800,7 @@ export class CanvasUI {
         stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
       this.keyboard = true;
       if (this.inputModality === "pointer") this.inputModality = "keyboard";
+      this.typing.selectOnFocus = true;
       if (next?.grid) next.grid.enter(e.shiftKey);
       else this.focus = next?.id ?? "";
     } else if (hit?.choices && ["ArrowDown", "ArrowUp"].includes(e.key)) {
@@ -1675,75 +1810,47 @@ export class CanvasUI {
       e.preventDefault();
       this.scroll((e.code === "PageDown" ? 1 : -1) * 160);
     } else if (hit?.edit) {
-      const replace = (value: string) => {
-        this.clipboardRequest++;
-        // Input events can arrive faster than the HUD's paint cadence.
-        hit.edit!.value = value;
-        hit.edit!.change(value);
-        this.selectedText = "";
-      };
       if (
         hit.edit.step &&
         ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
       ) {
         e.preventDefault();
         const { min, max } = hit.edit.step;
-        if (max >= min)
-          replace(
-            String(
-              e.key === "Home"
-                ? min
-                : e.key === "End"
-                  ? max
-                  : stepValue(
-                      Number(hit.edit.value),
-                      e.key === "ArrowUp" ? 1 : -1,
-                      min,
-                      max,
-                    ),
-            ),
+        if (max >= min) {
+          const value = String(
+            e.key === "Home"
+              ? min
+              : e.key === "End"
+                ? max
+                : stepValue(
+                    Number(hit.edit.value),
+                    e.key === "ArrowUp" ? 1 : -1,
+                    min,
+                    max,
+                  ),
           );
-      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") {
+          this.clipboardRequest++;
+          hit.edit.value = value;
+          hit.edit.change(value);
+        }
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.code === "KeyV" &&
+        // The hidden text element receives a native paste, which needs no
+        // clipboard permission.
+        !typing
+      ) {
         if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
           e.preventDefault();
           const request = ++this.clipboardRequest;
-          const value = hit.edit.value,
-            selected = this.selectedText === hit.id;
+          const value = hit.edit.value;
           void navigator.clipboard
             .readText()
-            .then((text) =>
-              this.insertClipboard(text, hit, value, selected, request),
-            )
+            .then((text) => this.insertClipboard(text, hit, value, request))
             .catch(() => {});
         }
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (hit.edit.submit) hit.edit.submit();
-        else {
-          this.keyboard = false;
-          this.focus = "";
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
-        e.preventDefault();
-        this.selectedText = hit.id;
-      } else if (
-        e.key === "Backspace" ||
-        (e.key === "Delete" && this.selectedText === hit.id)
-      ) {
-        e.preventDefault();
-        replace(
-          this.selectedText === hit.id
-            ? ""
-            : Array.from(hit.edit.value).slice(0, -1).join(""),
-        );
-      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        replace(
-          ((this.selectedText === hit.id ? "" : hit.edit.value) + e.key).slice(
-            0,
-            hit.edit.max,
-          ),
-        );
+      } else {
+        this.typing.key(hit as typeof hit & { edit: TextEdit }, e);
       }
     } else if (
       hit?.change &&
@@ -1790,11 +1897,16 @@ export class CanvasUI {
         shiftKey: e.shiftKey,
       });
     }
+    this.textInput?.sync();
     this.invalidate();
   };
   paint() {
     if (this.disposed) return;
-    if (!this.scopedInput || document.activeElement === this.canvas)
+    if (
+      !this.scopedInput ||
+      document.activeElement === this.canvas ||
+      this.textInput?.owns()
+    )
       this.controller?.poll();
     if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
     const frameRevision = this.frameRevision();
@@ -1860,6 +1972,7 @@ export class CanvasUI {
     this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
+    this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;
     if (focused) {
@@ -2883,6 +2996,54 @@ export class CanvasUI {
       disabled,
     });
   }
+  /** The recessed frame shared by every field. A tone also adds an edge bar,
+   * so an invalid field does not rely on colour alone. */
+  fieldFrame(r: Rect, state: FieldFrameState = {}) {
+    const c = this.ctx;
+    const tone = state.tone && uiTheme.colors[state.tone];
+    const live = !state.disabled && !state.readOnly;
+    c.save();
+    this.framePath(r, 0.5);
+    c.globalAlpha = state.disabled ? 0.55 : state.readOnly ? 0.4 : 1;
+    c.fillStyle = uiTheme.colors.input;
+    c.fill();
+    c.globalAlpha = state.disabled ? 0.5 : 1;
+    const edge =
+      tone ??
+      (state.focused || (state.hovered && live) ? palette.blue : palette.line);
+    if (state.focused) {
+      c.shadowColor = edge;
+      c.shadowBlur = 7;
+    }
+    if (state.readOnly) c.setLineDash([4, 3]);
+    c.strokeStyle = edge;
+    c.lineWidth = state.focused ? 1.5 : uiTheme.frame.borderWidth;
+    c.stroke();
+    if (state.readOnly) c.setLineDash([]);
+    if (state.focused && r.w > 30) {
+      const cut = controlCornerCut(r.w, r.h, uiTheme.frame.cornerCut);
+      const arm = Math.min(16, r.w / 4);
+      c.lineWidth = uiTheme.frame.focusWidth;
+      c.beginPath();
+      c.moveTo(r.x + 1, r.y + cut + 5);
+      c.lineTo(r.x + 1, r.y + cut);
+      c.lineTo(r.x + cut, r.y + 1);
+      c.lineTo(r.x + cut + arm, r.y + 1);
+      c.moveTo(r.x + r.w - 1, r.y + r.h - cut - 5);
+      c.lineTo(r.x + r.w - 1, r.y + r.h - cut);
+      c.lineTo(r.x + r.w - cut, r.y + r.h - 1);
+      c.lineTo(r.x + r.w - cut - arm, r.y + r.h - 1);
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    if (tone && !state.disabled) {
+      c.fillStyle = tone;
+      c.fillRect(r.x + 2, r.y + 9, 3, Math.max(0, r.h - 18));
+    }
+    c.restore();
+  }
+  /** An editable text field with caret, selection, clipboard, undo and
+   * input-method support. Multi-line fields wrap and scroll inside `r`. */
   input(
     id: string,
     label: string,
@@ -2890,30 +3051,69 @@ export class CanvasUI {
     r: Rect,
     change: (v: string) => void,
     max = 40,
-    options: {
-      submit?: () => void;
-      disabled?: boolean;
-      clearOnEscape?: boolean;
-      step?: { min: number; max: number };
-    } = {},
+    options: CanvasInputOptions = {},
   ) {
-    this.button(id, value + (this.focus === id ? "│" : ""), r, () => {}, {
-      disabled: options.disabled,
+    const { multiline, disabled } = options;
+    const size =
+      options.size ?? (multiline ? 15 : r.h < 32 || r.w < 98 ? 14 : 16);
+    if (!options.frameless)
+      this.fieldFrame(r, {
+        focused: this.typing.isActive(id),
+        hovered: id === this.hover,
+        disabled,
+        readOnly: options.readOnly,
+        tone: options.invalid ? "danger" : undefined,
+      });
+    const pad = Math.min(12, r.w / 8),
+      content = options.content ?? {
+        x: r.x + pad,
+        y: r.y + (multiline ? 8 : 0),
+        w: Math.max(0, r.w - pad * 2),
+        h: Math.max(0, r.h - (multiline ? 16 : 0)),
+      };
+    const layout = this.typing.paint(id, value, content, {
+      size,
+      face: options.face,
+      color: options.color,
+      align: options.align,
+      placeholder: options.placeholder,
+      multiline,
+      masked: options.masked,
+      lineHeight: options.lineHeight,
+      disabled,
+      literal: options.literal,
     });
-    if (this.selectedText === id && this.focus === id) {
-      this.ctx.fillStyle = rgba(palette.blue, 0.2);
+    const overflow = multiline
+      ? Math.max(0, layout.lines.length * layout.lineHeight - content.h)
+      : 0;
+    if (overflow > 0) {
+      const h = Math.max(16, (content.h * content.h) / (content.h + overflow));
+      this.ctx.fillStyle = palette.line;
       this.ctx.fillRect(
-        r.x + 8,
-        r.y + 5,
-        Math.min(r.w - 16, this.measureWidth(this.ctx.font ?? "", value) + 3),
-        r.h - 10,
+        r.x + r.w - 6,
+        content.y + (this.typing.scrollTop(id) / overflow) * (content.h - h),
+        3,
+        h,
       );
     }
-    Object.assign(this.hits[this.hits.length - 1], {
+    this.hits.push({
+      id,
       label: options.step
         ? label + ", " + value + ". Up and Down adjust."
         : label,
-      action: undefined,
+      a11y: options.a11y && {
+        role: "input",
+        label,
+        disabled,
+        ...options.a11y,
+      },
+      rect: r,
+      disabled,
+      key: options.key,
+      pad: options.pad,
+      wheel: overflow
+        ? (dy) => this.typing.scroll(id, value, dy, overflow)
+        : undefined,
       edit: {
         value,
         max,
@@ -2921,6 +3121,15 @@ export class CanvasUI {
         submit: options.submit,
         clearOnEscape: options.clearOnEscape,
         step: options.step,
+        multiline,
+        submitOnEnter: options.submitOnEnter,
+        readOnly: options.readOnly,
+        masked: options.masked,
+        accept: options.accept,
+        literal: options.literal,
+        keyboard: options.keyboard,
+        invalid: options.invalid,
+        layout,
       },
     });
   }
@@ -2949,6 +3158,9 @@ export class CanvasUI {
     window.removeEventListener("keydown", this.key, true);
     window.removeEventListener("blur", this.blur);
     window.removeEventListener("paste", this.paste, true);
+    window.removeEventListener("copy", this.copy, true);
+    window.removeEventListener("cut", this.copy, true);
+    this.textInput?.dispose();
     window.removeEventListener("pointermove", this.afterMove);
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
