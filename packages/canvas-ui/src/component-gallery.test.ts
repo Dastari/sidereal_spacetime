@@ -48,10 +48,14 @@ function fixture() {
     keyboard: false,
     modal: false,
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
+    panels: [] as Rect[],
     invalidate: vi.fn(),
     ctx: {
       createLinearGradient() {
         return { addColorStop() {} };
+      },
+      measureText(value: string) {
+        return { width: value.length * 7 };
       },
       rotate() {},
       arcTo() {},
@@ -86,6 +90,23 @@ function fixture() {
     bar() {},
     input() {},
     slider() {},
+    listButton(
+      id: string,
+      label: string,
+      _description: string,
+      r: Rect,
+      action: () => void,
+      selected = false,
+    ) {
+      controls.set(id, { action, options: { selected } });
+      ui.hits.push({ id, label, rect: r, action });
+    },
+    openDialog: vi.fn(),
+    closeDialog: vi.fn(() => false),
+    hasDialog: () => false,
+    hasActionMenu: () => false,
+    captureActionMenu: vi.fn(),
+    releaseActionMenu: vi.fn(),
     button(
       id: string,
       _label: string,
@@ -380,4 +401,51 @@ test("machine specimens use the machine title and keep touch targets within the 
   ui.hits = [];
   gallery.draw();
   expect(ui.hits.find((h) => h.id === "line-jam")?.label).toBe("Clear jam");
+});
+
+test("Windows gallery exercises managed windows, compact context menus, dialogs, and desktop/touch sizes", () => {
+  const { ui, controls, gallery } = fixture();
+  gallery.open("Windows");
+  for (const [w, h] of [
+    [1280, 810],
+    [390, 844],
+    [844, 390],
+  ]) {
+    ui.width = w;
+    ui.height = h;
+    ui.hits = [];
+    controls.clear();
+    gallery.draw();
+    expect(controls.has("wm-toggle-smelter")).toBe(true);
+    expect(controls.has("wm-toggle-cargo")).toBe(true);
+    expect(controls.has("wm-open-dialog")).toBe(true);
+    if (w < 540) {
+      expect(controls.has("wm-tab-wm-smelter")).toBe(true);
+      expect(controls.has("wm-tab-wm-cargo")).toBe(true);
+      expect(
+        ui.hits.find((hit) => hit.id === "wm-tab-wm-smelter")!.rect.h,
+      ).toBeGreaterThanOrEqual(44);
+    }
+  }
+
+  // Open context menu from Cargo item overflow button and trigger dialog from top toolbar.
+  ui.width = 1280;
+  ui.height = 810;
+  ui.hits = [];
+  controls.clear();
+  gallery.draw();
+  controls.get("wm-cargo-more-iron-ore")!.action();
+  ui.hits = [];
+  gallery.draw();
+  expect(ui.hits.some((h) => h.id === "wm-menu-inspect-iron-ore")).toBe(true);
+  expect(ui.hits.some((h) => h.id === "wm-menu-jettison-iron-ore")).toBe(true);
+
+  controls.get("wm-open-dialog")!.action();
+  expect(ui.openDialog).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "purge-smelter",
+      title: "Purge smelter queue?",
+      tone: "danger",
+    }),
+  );
 });

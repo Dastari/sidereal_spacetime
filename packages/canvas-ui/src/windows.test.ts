@@ -62,3 +62,23 @@ test("shared floating windows tile in opening order independently of focus and p
   other.clamp(1600, 900);
   expect(other.windows[0].rect.x).toBe(8);
 });
+
+test("window stack helpers inspect, cycle focus, and clamp inside bounded workspaces", () => {
+  const stack = new WindowStack();
+  const bounds = { x: 40, y: 60, w: 720, h: 460 };
+  stack.open("a", { x: 0, y: 0, w: 300, h: 240 });
+  stack.open("b", { x: 0, y: 0, w: 300, h: 240 });
+  stack.open("c", { x: 0, y: 0, w: 300, h: 240 });
+  expect(stack.top()?.id).toBe("c");
+  expect(stack.has("b")).toBe(true);
+  expect(stack.isFocused("c")).toBe(true);
+  expect(stack.cycle(1)?.id).toBe("a");
+  expect(stack.cycle(-1)?.id).toBe("c");
+
+  stack.move("c", 2000, 2000, 1280, 720, bounds);
+  const c = stack.get("c")!;
+  expect(c.rect.x).toBeGreaterThanOrEqual(bounds.x + 8);
+  expect(c.rect.y).toBeGreaterThanOrEqual(bounds.y + 8);
+  expect(c.rect.x + c.rect.w).toBeLessThanOrEqual(bounds.x + bounds.w - 8);
+  expect(c.rect.y + c.rect.h).toBeLessThanOrEqual(bounds.y + bounds.h - 8);
+});
