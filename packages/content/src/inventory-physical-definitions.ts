@@ -1711,4 +1711,21 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     },
+    ...[
+      "drone-frame",
+      "flight-controller",
+      "microdrive",
+      "weld-head",
+      "battery-cell",
+      "alloy-sheet",
+      "pressure-seal",
+      "patch-kit",
+    ].map((id): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg: 1,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
   ];

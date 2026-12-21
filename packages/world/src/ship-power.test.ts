@@ -1381,6 +1381,11 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   tick(4);
   expect(report().manufacturing).toBe("repair-drone");
   expect(drones()).toHaveLength(0);
+  const midBatchRev = report().revision;
+  expect(midBatchRev).toBeGreaterThan(1n);
+  tick(3);
+  // Bay revision bumps when stock changes, never every frame while crafting.
+  expect(report().revision).toBe(midBatchRev);
   const before = report().remainingMs;
   db.shipDeviceSwitch.insert({
     deviceId: device.id,
@@ -1397,10 +1402,11 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   tick(2180);
   expect(drones()).toHaveLength(2);
   expect(report().patches).toBe(8);
+  const revBeforePause = report().revision;
   const settings = {
     deviceId: device.id,
     enabled: false,
-    expectedRevision: 1n,
+    expectedRevision: revBeforePause,
   };
   expect(() => setRepairBay({ ...ctx, sender: GUEST }, settings)).toThrow();
   setRepairBay(ctx, settings);
@@ -1422,7 +1428,11 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   db.shipVoxelDamage.insert(voxel(4));
   tick(12);
   expect(report().patches).toBe(8);
-  setRepairBay(ctx, { ...settings, enabled: true, expectedRevision: 2n });
+  setRepairBay(ctx, {
+    ...settings,
+    enabled: true,
+    expectedRevision: revBeforePause + 1n,
+  });
   tick(12);
   expect(report().patches).toBe(6);
   expect(drones().every((d: any) => d.carryingPatch)).toBe(true);
@@ -1467,7 +1477,20 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   expect(db.constructionFlightFitting.id.find("main-p").availability).toBe(0);
   expect(report().patches).toBe(6);
   replaceInstalledPowerDevice(ctx, "ship", "mount:rad-a", device.id);
-  expect(ownRepairBays(ctx)).toEqual([]);
+  const replaced = ownRepairBays(ctx);
+  expect(replaced).toHaveLength(1);
+  expect(replaced[0].deviceId).not.toBe(device.id);
+  expect(replaced[0]).toMatchObject({
+    mountId: "mount:rad-a",
+    revision: 0n,
+    enabled: true,
+    patches: 0,
+    manufacturing: "",
+    remainingMs: 0,
+    dronesJson: "[]",
+    stockJson: "{}",
+    canTransfer: false,
+  });
 }, 20000);
 
 test("a lit burner draws extra propellant and power per impulse, and braking bills every newton", () => {

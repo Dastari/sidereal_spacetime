@@ -2150,6 +2150,21 @@ export const setRepairBay = db.reducer(
   { deviceId: t.string(), enabled: t.bool(), expectedRevision: t.u64() },
   auth.gameAction(alive(repairBay.setRepairBay), true),
 );
+export const transferRepairStock = db.reducer(
+  {
+    deviceId: t.string(),
+    operationId: t.string(),
+    expectedRevision: t.u64(),
+    expectedInventoryRevision: t.u64(),
+    definitionId: t.string(),
+    itemId: t.string(),
+    quantity: t.u32(),
+    containerId: t.string(),
+    x: t.i32(),
+    y: t.i32(),
+  },
+  auth.gameAction(alive(repairBay.transferRepairStock), true),
+);
 export const ownRepairBays = db.view(
   { name: "own_repair_bays", public: true },
   t.array(repairBay.repairBayProjection),
