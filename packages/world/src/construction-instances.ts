@@ -948,6 +948,10 @@ export function stepActor(
   actor: NonNullable<ReturnType<typeof actorFor>>,
   command: { dx: number; dy: number; sprint: boolean },
   stairHooks: StairAuthorityHooks,
+  /** Server-derived walking time for this sweep; callers split longer intervals. */
+  seconds = 0.05,
+  /** World step whose power solve covers this time; a late step must not read as lost gravity. */
+  poweredAt = ctx.timestamp,
 ) {
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location) return false;
@@ -996,7 +1000,10 @@ export function stepActor(
   );
   // Never abort the world tick on an unsupported start: the actor simply does not move.
   if (!canOccupyDeck(frame, start, 0.3)) return true;
-  const gravity = shipDeckGravityOn(ctx, instance.id);
+  const gravity = shipDeckGravityOn(
+    { db: ctx.db, timestamp: poweredAt },
+    instance.id,
+  );
   const maglocked =
     !gravity &&
     maglockBootsActive({
@@ -1014,7 +1021,7 @@ export function stepActor(
       ? MAGLOCK_DECK_SPEED_MPS
       : FLOAT_DECK_SPEED_MPS;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
-    distance = speed * 0.05;
+    distance = speed * seconds;
   let next = sweepDeckCircle(
     frame,
     start,
