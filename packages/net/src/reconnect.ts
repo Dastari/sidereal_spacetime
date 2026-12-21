@@ -444,10 +444,11 @@ export function buildReconnectingConnection<
       onStatus("offline", sanitizeReconnectError(error));
     })
     .onDisconnect((ctx, error, nextReconnectAttempt) => {
+      if (disposed) return;
       generation++;
       abortProof();
       const willReconnect =
-        !disposed && !terminalReported && nextReconnectAttempt !== undefined;
+        !terminalReported && nextReconnectAttempt !== undefined;
       onTransportLost?.(
         builtConnection ?? (ctx as unknown as C),
         willReconnect,

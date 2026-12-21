@@ -619,4 +619,60 @@ describe("SpacetimeDB 2.19 automatic reconnect integration", () => {
     expect(onDispose).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
   });
+
+  it("does not emit post-dispose offline status or clobber transient proof failure messages on disconnect", async () => {
+    const token = makeJwt({ iss: "https://auth.example", sub: "alice" });
+    const fake = makeFakeBuilder();
+    const statuses: { state: string; error?: string }[] = [];
+    const transportLost: boolean[] = [];
+
+    const conn = buildReconnectingConnection({
+      builder: fake.builder,
+      origin: "wss://game.example.test",
+      database: "world",
+      auth: { kind: "oidc", token },
+      bindProof: vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error("Proof gateway unavailable (503)")),
+      onStatus: (state, error) => statuses.push({ state, error }),
+      onTransportLost: (_c, willReconnect) => transportLost.push(willReconnect),
+      onSessionEstablished: vi.fn(),
+    });
+
+    fake.emitConnect(IDENTITY_A, token, CONN_ID_1);
+    await flush();
+
+    // Transient proof error on reconnect reports the error once, then disconnects without a duplicate undefined offline status.
+    fake.emitDisconnect(new Error("dropped"), 1, 1000);
+    fake.emitAutoReconnect(IDENTITY_A, token, CONN_ID_2);
+    await flush();
+
+    expect(fake.conn.rawDisconnect).toHaveBeenCalledOnce();
+    expect(statuses).toEqual([
+      { state: "connecting", error: RECONNECTING_MESSAGE },
+      { state: "offline", error: "Proof gateway unavailable (503)" },
+    ]);
+    expect(transportLost).toEqual([true]);
+
+    // Explicit disconnect on an active connection also stays silent after disposal.
+    const fake2 = makeFakeBuilder();
+    const statuses2: { state: string; error?: string }[] = [];
+    const transportLost2: boolean[] = [];
+    const conn2 = buildReconnectingConnection({
+      builder: fake2.builder,
+      origin: "wss://game.example.test",
+      database: "world",
+      onStatus: (state, error) => statuses2.push({ state, error }),
+      onTransportLost: (_c, willReconnect) =>
+        transportLost2.push(willReconnect),
+      onSessionEstablished: vi.fn(),
+    });
+    fake2.emitConnect(IDENTITY_A, "dev-token", CONN_ID_1);
+    await flush();
+    conn2.disconnect();
+    expect(statuses2).toEqual([]);
+    expect(transportLost2).toEqual([]);
+    void conn;
+  });
 });

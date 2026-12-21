@@ -532,4 +532,86 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
     expect(binding.subscriptions.getState().handles).toBe(1); // baseline only, no own/cells
     binding.dispose();
   });
+
+  it("ignores a queued pre-disconnect baseline applied microtask so real reconnect replay still hydrates unchanged admission", async () => {
+    const db = {
+      ownEvaBody: table<AcceptedEvaObserver>("characterId"),
+      ownWorldAdmission: table<SharedAdmission>("characterId", [admission]),
+      visibleShipMotion: table<SharedShipMotion>("shipId", [motion()]),
+      visibleShipDescriptions: table("shipId", []),
+      visibleBodyMotion: table<SharedShipMotion & { bodyId: string }>("bodyId"),
+      visibleBodyDescriptions: table("bodyId", []),
+    };
+    const handles: {
+      sql: string[];
+      fireApplied(): void;
+      unsubscribe: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const connection = {
+      isActive: true,
+      db,
+      subscriptionBuilder() {
+        let applied: (() => void) | undefined;
+        const builder = {
+          onApplied(fn: () => void) {
+            applied = fn;
+            return builder;
+          },
+          onError() {
+            return builder;
+          },
+          subscribe(sql: string[]) {
+            let ended = false;
+            const unsubscribe = vi.fn((cb?: () => void) => {
+              ended = true;
+              cb?.();
+            });
+            const entry = {
+              sql,
+              fireApplied: () => applied?.(),
+              unsubscribe,
+            };
+            handles.push(entry);
+            applied?.();
+            return {
+              isActive: () => !ended,
+              isEnded: () => ended,
+              unsubscribe,
+              unsubscribeThen: unsubscribe,
+            };
+          },
+        };
+        return builder;
+      },
+    } as unknown as DbConnection;
+    const resources = createConnectionResources();
+    const binding = bindSharedWorld({ connection, resources });
+    await flush();
+    expect(binding.readiness.getSnapshot()).toBe(true);
+
+    // Same-turn race: baseline applied fires (queuing its microtask), then the
+    // socket immediately drops before microtasks drain.
+    handles[0].fireApplied();
+    (connection as { isActive: boolean }).isActive = false;
+    binding.onDisconnect(true);
+    await flush();
+
+    // The stale pre-disconnect microtask must NOT clear suspended/running state.
+    expect(binding.readiness.getSnapshot()).toBe(false);
+    expect(binding.subscriptions.getState().suspended).toBe(true);
+    expect(binding.subscriptions.getState().running).toBe(false);
+
+    // When the real reconnect SubscribeBatchApplied arrives later with unchanged admission,
+    // baseline replay must still see replayed=true, hydrate admission, and reopen own+cells.
+    (connection as { isActive: boolean }).isActive = true;
+    handles[0].fireApplied();
+    await flush();
+
+    expect(binding.readiness.getSnapshot()).toBe(true);
+    expect(binding.subscriptions.getState().suspended).toBe(false);
+    expect(binding.subscriptions.getState().running).toBe(true);
+    expect(binding.store.getSnapshot().admission).toEqual([admission]);
+    expect(binding.subscriptions.getState().handles).toBe(3);
+    binding.dispose();
+  });
 });

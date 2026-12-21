@@ -93,7 +93,8 @@ export function createWorldSubscriptions(options: {
     running = true,
     suspended = false,
     disposed = false,
-    pumping = false;
+    pumping = false,
+    transportGeneration = 0;
   let admission: SharedAdmission | undefined;
   let ownMotion: SharedShipMotion | undefined;
   let ownEva: AcceptedEvaObserver | undefined;
@@ -153,8 +154,10 @@ export function createWorldSubscriptions(options: {
       // SDK callbacks are asynchronous. Deferring also handles deterministic fake
       // transports and prevents a callback racing assignment of the retained handle.
       const raw = transport.subscribe(queries, {
-        applied: () =>
+        applied: () => {
+          const appliedGeneration = transportGeneration;
           queueMicrotask(() => {
+            if (appliedGeneration !== transportGeneration) return;
             if (!scopes.has(scope)) return;
             if (!resources.applied(scope.handle!)) return;
             if (disposed || scope.retireRequested) {
@@ -183,9 +186,12 @@ export function createWorldSubscriptions(options: {
                   retire(old);
             }
             pump();
-          }),
-        error: (context) =>
+          });
+        },
+        error: (context) => {
+          const errorGeneration = transportGeneration;
           queueMicrotask(() => {
+            if (errorGeneration !== transportGeneration) return;
             if (!scopes.has(scope)) return;
             const wasRetired = scope.retireRequested;
             scopes.delete(scope);
@@ -194,7 +200,8 @@ export function createWorldSubscriptions(options: {
               suspended = false;
               halt(subscriptionErrorMessage(context));
             } else pump();
-          }),
+          });
+        },
       });
       scope.handle = {
         isActive: () => raw.isActive(),
@@ -288,6 +295,7 @@ export function createWorldSubscriptions(options: {
    * proof-gated OIDC reconnects re-subscribe only after session proof binds. */
   const suspendForReconnect = (preserveBaseline: boolean) => {
     if (disposed) return store.getEpoch();
+    transportGeneration++;
     suspended = true;
     running = false;
     admission = undefined;
