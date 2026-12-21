@@ -388,9 +388,9 @@ export type StageLayout = ReturnType<typeof createStageLayout>;
 /** Plate areas the interface keeps clear of its panels. */
 export const STAGE_SUBJECTS = {
   /** All four characters and their platforms. */
-  crew: { x: 400, y: 246, w: 872, h: 534 },
+  crew: { x: 400, y: 246, w: 872, h: 560 },
   /** The centre character with its frame and platform. */
-  one: { x: 690, y: 246, w: 292, h: 534 },
+  one: { x: 690, y: 246, w: 292, h: 560 },
   /** Head and shoulders for face and hair editing. */
   head: { x: 736, y: 268, w: 200, h: 190 },
 } as const satisfies Record<string, StageRect>;

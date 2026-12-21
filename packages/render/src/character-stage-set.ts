@@ -38,8 +38,8 @@ export function createHangarPlate(
     eyeHeight + (horizonY - height / 2) * unit,
     -depth,
   );
-  // Babylon's plane faces -Z; turn it so the painting is not mirrored.
-  mesh.rotation.y = Math.PI;
+  // Seen from +Z in a right-handed scene the plane already reads left to right.
+  // Turning it to face the camera would mirror the painting.
   mesh.isPickable = false;
   const texture = new Texture(url, scene, {
     noMipmap: false,

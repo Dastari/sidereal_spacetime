@@ -13,6 +13,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -135,8 +136,8 @@ function build({
   portraitCamera.mode = Camera.ORTHOGRAPHIC_CAMERA;
   portraitCamera.minZ = 0.05;
   portraitCamera.maxZ = 4;
-  portraitCamera.orthoLeft = portraitCamera.orthoBottom = -0.36;
-  portraitCamera.orthoRight = portraitCamera.orthoTop = 0.36;
+  portraitCamera.orthoLeft = portraitCamera.orthoBottom = -0.42;
+  portraitCamera.orthoRight = portraitCamera.orthoTop = 0.42;
   scene.activeCamera = camera;
 
   // Babylon keeps the source cube until its asynchronous prefilter has finished, so
@@ -170,24 +171,28 @@ function build({
   // Match the painting's deep shadows and strong colour. The painting itself is
   // exempt (see createHangarPlate).
   const grade = scene.imageProcessingConfiguration;
-  grade.contrast = 1.27;
-  grade.exposure = 1.14;
+  grade.toneMappingEnabled = true;
+  // Keeps shading in white suits, and the hue of strong colours.
+  grade.toneMappingType =
+    ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+  grade.contrast = 1.22;
+  grade.exposure = 1.1;
   grade.colorCurves = new ColorCurves();
-  grade.colorCurves.globalSaturation = 34;
+  grade.colorCurves.globalSaturation = 26;
   grade.colorCurvesEnabled = true;
 
   // The painting is lit by cool ceiling strips, amber wall lamps and a blue haze.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
-  ambient.diffuse = new Color3(0.5, 0.52, 1);
+  ambient.diffuse = new Color3(0.72, 0.74, 1);
   ambient.groundColor = new Color3(0.06, 0.3, 0.6);
-  ambient.intensity = 0.2;
+  ambient.intensity = 0.42;
   const key = new DirectionalLight(
     "stage-key",
     new Vector3(0.38, -0.64, -0.8).normalize(),
     scene,
   );
   key.diffuse = new Color3(0.86, 0.91, 1);
-  key.intensity = 4;
+  key.intensity = 3.1;
   key.position = new Vector3(-2, 5, 0);
   const rim = new DirectionalLight(
     "stage-rim",
@@ -400,12 +405,20 @@ function build({
           head.y + 1.5,
           head.z + Math.cos(facing) * 1.6,
         );
-        portraitCamera.setTarget(new Vector3(head.x, head.y + 1.4, head.z));
+        portraitCamera.setTarget(new Vector3(head.x, head.y + 1.43, head.z));
         const held = new Set<AbstractMesh>(gear?.root.getChildMeshes());
         portraits.renderList = root
           .getChildMeshes()
           .filter((mesh) => !held.has(mesh));
+        // Faces have to be recognisable at thumbnail size, without the stage's mood.
+        const mood = [ambient.intensity, rim.intensity];
+        const ground = ambient.groundColor;
+        ambient.intensity = 2;
+        ambient.groundColor = new Color3(0.8, 0.72, 0.78);
+        rim.intensity = 2;
         portraits.render();
+        [ambient.intensity, rim.intensity] = mood;
+        ambient.groundColor = ground;
         pending++;
         void Promise.resolve(portraits.readPixels())
           .then((data) => {
@@ -533,7 +546,7 @@ function build({
     const centre = spots.find((spot) => spot.focus > 0.5);
     const focus = centre ? Math.max(0, centre.focus * 2 - 1) * centre.shown : 0;
     const home = spots[0];
-    set.screen.setEnabled(!!home && focus > 0.01);
+    set.screen.setEnabled(!!home?.id && focus > 0.01);
     if (home) {
       // Just behind the shoulders, so the character stands inside the frame.
       set.screen.position.set(
