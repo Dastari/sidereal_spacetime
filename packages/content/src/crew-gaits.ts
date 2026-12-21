@@ -2,7 +2,6 @@
 import raw from "./crew-gaits.catalog.json";
 
 export type CrewGaitClip = {
-  loop: boolean;
   frames: number;
   fps: number;
   tier: string;
@@ -19,6 +18,8 @@ export const CREW_GAITS = raw as unknown as {
   sha256: string;
   bytes: number;
   scale: number;
+  /** Joint order of the packed keys. */
+  joints: string[];
   clips: Record<string, CrewGaitClip>;
 };
 export const crewGaitUrl = (file: string) =>

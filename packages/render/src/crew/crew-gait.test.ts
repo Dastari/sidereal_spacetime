@@ -8,9 +8,9 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
-import { WALK_SPEED_MPS } from "@sidereal/sim";
-import { gaitTiers, parseGaitSet } from "./crew-gait";
-import { studyBootContact } from "./voxel-ik";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { bootProfiles } from "./crew-boot-profile";
+import { createGaitSpace, parseGaitSet } from "./crew-gait";
 import { createVoxelCrewVisual } from "./voxel-crew";
 
 const DT = 0.016;
@@ -28,27 +28,43 @@ it("ships the pinned gait set, each cycle closed and level at both ends", () => 
     CREW_GAITS.sha256,
   );
   const set = parseGaitSet(gaitBytes, CREW_GAITS);
-  expect([...set.keys()].sort()).toEqual(Object.keys(CREW_GAITS.clips).sort());
-  for (const clip of set.values()) {
-    const width = clip.joints.length * 4,
-      end = clip.frames * width;
+  expect([...set.clips.keys()]).toEqual(Object.keys(CREW_GAITS.clips));
+  const width = set.joints.length * 4;
+  for (const clip of set.clips.values()) {
+    const end = clip.frames * width;
     for (let i = 0; i < width; i += 4) {
       let dot = 0;
       for (let k = 0; k < 4; k++)
         dot += clip.rotations[i + k] * clip.rotations[end + i + k];
-      expect(Math.abs(dot)).toBeGreaterThan(0.99999);
+      expect(Math.abs(dot)).toBeGreaterThan(0.9999);
     }
   }
+  expect(() => parseGaitSet(gaitBytes.subarray(2), CREW_GAITS)).toThrow();
 });
 
-it("mixes neighbouring speeds and rests exactly on a cycle at its own speed", () => {
+it("mixes neighbouring speeds and directions and rests exactly on a cycle at its own speed", () => {
   const set = parseGaitSet(gaitBytes, CREW_GAITS);
-  const clips = [set.get("gait.walk.n")!, set.get("gait.jog.n")!];
-  expect(clips[1].speed).toBe(WALK_SPEED_MPS);
-  expect(gaitTiers(clips, 0.5).mix).toBe(0);
-  expect(gaitTiers(clips, 3.4).mix).toBeCloseTo(0.5, 5);
-  expect(gaitTiers(clips, WALK_SPEED_MPS * 0.9999).mix).toBe(1);
-  expect(gaitTiers(clips, 9).stride).toBeCloseTo(clips[1].stride, 6);
+  const at = createGaitSpace(set, "stand")!;
+  const names = (speed: number, heading = 0) =>
+    at(speed, heading).parts.map((p) => p.clip.name);
+  expect(set.clips.get("gait.jog.n")!.speed).toBe(WALK_SPEED_MPS);
+  expect(set.clips.get("gait.run.n")!.speed).toBeCloseTo(SPRINT_SPEED_MPS, 2);
+  expect(names(1.8)).toEqual(["gait.walk.n"]);
+  expect(names(WALK_SPEED_MPS * 0.999)).toEqual(["gait.jog.n"]);
+  expect(names(9)).toEqual(["gait.run.n"]);
+  expect(names(3.3)).toEqual(["gait.walk.n", "gait.jog.n"]);
+  expect(names(WALK_SPEED_MPS, Math.PI / 2)).toEqual(["gait.jog.e"]);
+  expect(names(WALK_SPEED_MPS, -Math.PI / 2)).toEqual(["gait.jog.w"]);
+  expect(names(WALK_SPEED_MPS, Math.PI)).toEqual(["gait.jog.s"]);
+  for (const speed of [0.4, 1, 1.8, 2.6, 3.3, 4.8, 5.7, 6.72])
+    for (const heading of [0, 0.3, 1.2, 2.4, 3.1, -0.8, -2]) {
+      const blend = at(speed, heading);
+      const sum = blend.parts.reduce((total, p) => total + p.weight, 0);
+      expect(sum).toBeCloseTo(1, 2);
+      // Smaller, slower steps below the walk, never frantic ones.
+      expect(blend.playback).toBeGreaterThan(0.4);
+      expect(blend.playback).toBeLessThan(1.2);
+    }
 });
 
 let engine: NullEngine, scene: Scene;
@@ -65,7 +81,18 @@ afterAll(() => {
   engine.dispose();
 });
 
-it("walks the real rig at deck speed with planted soles, a near 1x rate and no joint pops", async () => {
+type Leg = [seconds: number, vx: number, vy: number, more?: object];
+type Seen = {
+  t: number;
+  sole: number;
+  cuff: number;
+  jump: number;
+  playback: number;
+  speed: number;
+};
+
+/** Move the real rig over a deck and read its worn mesh, not the solver's own idea of the boot. */
+async function travel(legs: Leg[], turnRate = 22) {
   const ship = new TransformNode("ship", scene);
   const crew = await createVoxelCrewVisual(
     scene,
@@ -78,76 +105,297 @@ it("walks the real rig at deck speed with planted soles, a near 1x rate and no j
     },
   );
   try {
-    const sole = studyBootContact(crew.skeleton!);
-    const legs = (["L", "R"] as const).map((side) => ({
-      root: crew.root,
-      upper: crew.joints.get(`thigh.${side}`)!,
-      lower: crew.joints.get(`shin.${side}`)!,
-      end: crew.joints.get(`foot.${side}`)!,
-      effector: crew.joints.get(`foot.${side}`)!,
-    }));
-    const toes = ["toe.L", "toe.R"].map((n) => crew.joints.get(n)!);
-    const watched = ["thigh", "shin", "upper_arm", "forearm"]
-      .flatMap((n) => [`${n}.L`, `${n}.R`])
-      .concat("pelvis", "chest", "head")
-      .map((n) => crew.joints.get(n)!);
-    const last = watched.map(() => new Quaternion());
-    const lastRate = watched.map(() => Vector3.Zero());
-    const slide: number[] = [];
-    let was: { at: Vector3; low: number }[] | undefined;
-    let landings = 0,
-      lowest = 0,
-      jump = 0;
-    const aloft = [false, false];
-    const seconds = 3;
-    for (let i = 0; i < 40 + seconds / DT; i++) {
-      const moving = i > 5;
-      crew.update({ moving, seated: false, speed: 1 });
-      if (moving) crew.root.position.z -= WALK_SPEED_MPS * DT;
-      scene.render();
-      for (const n of crew.root.getChildTransformNodes(false))
-        n.computeWorldMatrix(true);
-      const inverse = crew.model.getWorldMatrix().clone().invert();
-      const now = legs.map((leg, k) => ({
-        at: toes[k].getWorldMatrix().getTranslation(),
-        low: sole(leg, inverse) * crew.modelScale,
-      }));
-      const settled = i >= 40;
-      now.forEach((foot, k) => {
-        if (settled) lowest = Math.min(lowest, foot.low);
-        if (foot.low > 0.03) aloft[k] = true;
-        else if (foot.low < 0.004 && aloft[k]) {
-          aloft[k] = false;
-          if (settled) landings++;
-        }
-        const before = was?.[k];
-        if (settled && before && Math.max(before.low, foot.low) < 0.0005)
-          slide.push(
-            Math.hypot(foot.at.x - before.at.x, foot.at.z - before.at.z) / DT,
+    const parts = ["L", "R"].flatMap((side, k) =>
+      ["foot", "toe", "shin"].map((part) => ({
+        name: `${part}.${side}`,
+        side: k,
+        cuff: part === "shin",
+        points: new Map<string, Vector3>(),
+      })),
+    );
+    for (const mesh of crew.root.getChildMeshes()) {
+      if (!mesh.isEnabled() || !mesh.skeleton) continue;
+      const at = mesh.getVerticesData("position"),
+        index = mesh.getVerticesData("matricesIndices"),
+        weight = mesh.getVerticesData("matricesWeights");
+      if (!at || !index || !weight) continue;
+      for (const v of new Set(mesh.getIndices() ?? []))
+        for (let k = 0; k < 4; k++) {
+          const part =
+            weight[v * 4 + k] > 0.5 &&
+            parts.find(
+              (p) => p.name === mesh.skeleton!.bones[index[v * 4 + k]]?.name,
+            );
+          if (!part || at[v * 3 + 1] > (part.cuff ? 5 : 1.5) / 32) continue;
+          const p = new Vector3(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
+          const bone = crew.skeleton!.bones.find((b) => b.name === part.name)!;
+          part.points.set(
+            `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}`,
+            Vector3.TransformCoordinates(
+              p,
+              bone.getAbsoluteInverseBindMatrix(),
+            ),
           );
-      });
-      was = now;
-      watched.forEach((joint, k) => {
-        const delta = last[k].conjugate().multiply(joint.rotationQuaternion!);
-        if (delta.w < 0) delta.scaleInPlace(-1);
-        const rate = new Vector3(delta.x, delta.y, delta.z).scale(2 / DT);
-        if (settled) jump = Math.max(jump, Vector3.Distance(rate, lastRate[k]));
-        lastRate[k] = rate;
-        last[k].copyFrom(joint.rotationQuaternion!);
-      });
-      if (settled) {
-        expect(crew.playbackRate).toBeGreaterThan(0.85);
-        expect(crew.playbackRate).toBeLessThan(1.2);
-      }
+        }
     }
-    slide.sort((a, b) => a - b);
-    expect(slide.length).toBeGreaterThan(30);
-    expect(slide[Math.floor(slide.length / 2)]).toBeLessThan(0.15);
-    expect(lowest).toBeGreaterThan(-0.006);
-    // About 230 steps a minute; the first library took more than 600.
-    expect((landings / seconds) * 60).toBeGreaterThan(200);
-    expect((landings / seconds) * 60).toBeLessThan(260);
-    expect(jump).toBeLessThan(28);
+    const watched = ["thigh", "shin", "foot", "upper_arm", "forearm"]
+      .flatMap((n) => [`${n}.L`, `${n}.R`])
+      .concat("chest", "head")
+      .map((n) => crew.joints.get(n)!);
+    const last = watched.map((n) => n.rotationQuaternion!.clone());
+    const lastRate = watched.map(() => Vector3.Zero());
+    const seen: Seen[] = [];
+    /** Metres each touching foot moved over the deck, per contact. */
+    const drags: number[] = [];
+    const contact = [-1, -1];
+    let landings = 0;
+    const aloft = [false, false];
+    let was: Vector3[][] | undefined;
+    let t = -0.4,
+      yaw = 0;
+    for (const [seconds, vx, vy, more] of [[0.4, 0, 0], ...legs] as Leg[])
+      for (let i = 0; i < Math.round(seconds / DT); i++) {
+        t += DT;
+        const speed = Math.hypot(vx, vy);
+        if (speed && !(more && "combat" in more)) {
+          const turn = -Math.atan2(vx, vy) - yaw;
+          yaw +=
+            Math.atan2(Math.sin(turn), Math.cos(turn)) *
+            -Math.expm1(-DT * turnRate);
+        }
+        crew.root.rotation.y = yaw;
+        crew.root.position.x += vx * DT;
+        crew.root.position.z -= vy * DT;
+        crew.update({
+          moving: speed > 0,
+          seated: false,
+          speed: speed / WALK_SPEED_MPS,
+          travelYaw: speed ? Math.atan2(vx, vy) + yaw : undefined,
+          ...more,
+        });
+        scene.render();
+        for (const n of crew.root.getChildTransformNodes(false))
+          n.computeWorldMatrix(true);
+        const now = parts.map((part) => {
+          const m = crew.joints.get(part.name)!.getWorldMatrix();
+          return [...part.points.values()].map((p) =>
+            Vector3.TransformCoordinates(p, m),
+          );
+        });
+        let sole = Infinity,
+          cuff = Infinity;
+        for (const side of [0, 1]) {
+          let low = Infinity,
+            moved = Infinity;
+          parts.forEach((part, k) => {
+            if (part.side !== side) return;
+            now[k].forEach((p, j) => {
+              if (part.cuff) cuff = Math.min(cuff, p.y);
+              else {
+                low = Math.min(low, p.y);
+                const before = was?.[k][j];
+                if (before && p.y < 0.003 && before.y < 0.003)
+                  moved = Math.min(
+                    moved,
+                    Math.hypot(p.x - before.x, p.z - before.z),
+                  );
+              }
+            });
+          });
+          sole = Math.min(sole, low);
+          if (moved < Infinity)
+            contact[side] = Math.max(0, contact[side]) + moved;
+          else if (contact[side] >= 0) {
+            drags.push(contact[side]);
+            contact[side] = -1;
+          }
+          if (low > 0.03) aloft[side] = true;
+          else if (low < 0.004 && aloft[side]) {
+            aloft[side] = false;
+            landings++;
+          }
+        }
+        was = now;
+        let jump = 0;
+        watched.forEach((joint, k) => {
+          const delta = last[k].conjugate().multiply(joint.rotationQuaternion!);
+          if (delta.w < 0) delta.scaleInPlace(-1);
+          const rate = new Vector3(delta.x, delta.y, delta.z).scale(2 / DT);
+          jump = Math.max(jump, Vector3.Distance(rate, lastRate[k]));
+          lastRate[k] = rate;
+          last[k].copyFrom(joint.rotationQuaternion!);
+        });
+        if (t > 0)
+          seen.push({
+            t,
+            sole,
+            cuff,
+            jump,
+            speed,
+            playback: crew.playbackRate,
+          });
+      }
+    return {
+      seen,
+      landings,
+      drags,
+      lowest: Math.min(...seen.map((s) => s.sole)),
+      cuff: Math.min(...seen.map((s) => s.cuff)),
+      jump: Math.max(...seen.map((s) => s.jump)),
+      drag: drags.reduce((a, b) => a + b, 0) / drags.length,
+    };
+  } finally {
+    crew.dispose();
+    ship.dispose();
+  }
+}
+
+it.each([
+  ["a true walk", 1.8, 195, 230],
+  ["the deck pace", WALK_SPEED_MPS, 215, 245],
+])(
+  "holds planted feet at %s from the first frame, at a natural rate",
+  async (_, speed, fewest, most) => {
+    const run = await travel([[3, 0, speed]]);
+    // Soles neither dip nor drag, including through the first strides.
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.cuff).toBeGreaterThan(-0.0015);
+    expect(run.drag).toBeLessThan(0.0037);
+    expect(run.jump).toBeLessThan(33);
+    const perMinute = (run.landings / 3) * 60;
+    expect(perMinute).toBeGreaterThan(fewest - 20);
+    expect(perMinute).toBeLessThan(most);
+    for (const s of run.seen.filter((s) => s.t > 0.4)) {
+      expect(s.playback).toBeGreaterThan(0.85);
+      expect(s.playback).toBeLessThan(1.2);
+    }
+  },
+);
+
+it("starts, stops and starts again without a joint snap and comes to rest square on both feet", async () => {
+  const run = await travel([
+    [0.9, 0, WALK_SPEED_MPS],
+    [0.8, 0, 0],
+    [0.25, 0, WALK_SPEED_MPS],
+    [1, 0, 0],
+  ]);
+  expect(run.lowest).toBeGreaterThan(-0.0015);
+  expect(run.drag).toBeLessThan(0.0037);
+  expect(run.jump).toBeLessThan(36);
+  // Stopped means still: nothing drifts or fidgets once the last step is down.
+  expect(Math.max(...run.seen.slice(-15).map((s) => s.jump))).toBeLessThan(0.5);
+});
+
+it("turns through a right angle and a reversal without wrenching a leg", async () => {
+  const w = WALK_SPEED_MPS;
+  const run = await travel([
+    [0.8, 0, w],
+    [0.8, w, 0],
+    [0.8, -w, 0],
+    [0.7, 0, 0],
+  ]);
+  expect(run.lowest).toBeGreaterThan(-0.0015);
+  expect(run.cuff).toBeGreaterThan(-0.004);
+  expect(run.jump).toBeLessThan(50);
+});
+
+it("sprints and strafes under an aim with soles on the deck", async () => {
+  const w = WALK_SPEED_MPS;
+  const [sprint, strafe] = [
+    await travel([[2, 0, SPRINT_SPEED_MPS, { sprinting: true, speed: 1 }]]),
+    await travel([
+      [1, w, 0, { combat: true }],
+      [1, -w, 0, { combat: true }],
+    ]),
+  ];
+  expect(sprint.lowest).toBeGreaterThan(-0.0015);
+  expect(sprint.jump).toBeLessThan(45);
+  expect(strafe.lowest).toBeGreaterThan(-0.0015);
+  expect(strafe.cuff).toBeGreaterThan(-0.004);
+  expect(strafe.drag).toBeLessThan(0.006);
+});
+
+it("steps round when turned on the spot instead of spinning on planted feet", async () => {
+  const ship = new TransformNode("ship", scene);
+  const crew = await createVoxelCrewVisual(
+    scene,
+    ship,
+    read(crewStudyUrl(CREW_STUDY.body.file)),
+    {
+      faceAtlas: false,
+      studyAnimation: read(crewStudyUrl(CREW_STUDY.animation.file)),
+      gaitAnimation: gaitBytes,
+    },
+  );
+  const toes = () =>
+    ["toe.L", "toe.R"].map((n) => {
+      const toe = crew.joints.get(n)!;
+      toe.computeWorldMatrix(true);
+      return toe.getAbsolutePosition().clone();
+    });
+  const run = (frames: number, turn = 0) => {
+    let lifted = 0;
+    for (let i = 0; i < frames; i++) {
+      crew.root.rotation.y += turn / frames;
+      crew.update({ moving: false, seated: false });
+      scene.render();
+      lifted = Math.max(lifted, ...toes().map((p) => p.y));
+    }
+    return lifted;
+  };
+  try {
+    run(40);
+    const still = toes();
+    // A glance is taken by the hips and trunk alone.
+    run(6, 0.08);
+    toes().forEach((p, i) =>
+      expect(Vector3.Distance(p, still[i])).toBeLessThan(0.004),
+    );
+    const height = Math.max(...still.map((p) => p.y));
+    expect(run(60, 1.4)).toBeGreaterThan(height + 0.015);
+    run(60);
+    const right = toes()[1].subtract(toes()[0]).normalize();
+    const facing = crew.root.rotation.y;
+    expect(
+      right.x * Math.cos(facing) - right.z * Math.sin(facing),
+    ).toBeGreaterThan(0.95);
+  } finally {
+    crew.dispose();
+  }
+});
+
+it("measures the footwear that is really worn", async () => {
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    read(crewStudyUrl(CREW_STUDY.body.file)),
+    {
+      faceAtlas: false,
+      studyAnimation: read(crewStudyUrl(CREW_STUDY.animation.file)),
+      gaitAnimation: gaitBytes,
+    },
+  );
+  try {
+    const body = crew.root.getChildMeshes().filter((m) => m.skeleton);
+    const span = (points: Vector3[], to: Vector3) => {
+      const along = points.map((p) => Vector3.Dot(p, to));
+      return Math.max(...along) - Math.min(...along);
+    };
+    const worn = bootProfiles(body, crew.skeleton!, crew.joints);
+    const boots = bootProfiles([], crew.skeleton!, crew.joints);
+    for (const side of ["L", "R"] as const) {
+      // Without a readable mesh the standard boot stands in; bare soles are a little wider.
+      expect(span(boots[side].foot, boots[side].forward)).toBeCloseTo(
+        5.5 / 32,
+        4,
+      );
+      expect(span(worn[side].foot, worn[side].forward)).toBeCloseTo(
+        5.58 / 32,
+        2,
+      );
+      expect(worn[side].foot.length).toBeGreaterThanOrEqual(4);
+      expect(worn[side].heel.length()).toBeGreaterThan(0.08);
+    }
   } finally {
     crew.dispose();
   }

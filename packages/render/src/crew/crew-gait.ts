@@ -1,281 +1,232 @@
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
 /**
- * Crew gaits, sampled directly from the authored gait set and written onto the rig after Babylon's
- * own clips. Every cycle is authored at a real ground speed with the right foot landing at phase 0
- * and the left at 0.5, so neighbouring speeds mix without doubling a step. The phase advances by
- * distance over the mixed stride length: the standing foot moves back exactly as fast as the body
- * moves forward, whatever the speed. Presentation only.
+ * Authored crew gaits and the speed and direction blend over them. Every cycle is authored at a
+ * real ground speed with the right foot landing at phase 0 and the left at 0.5, so neighbouring
+ * speeds and directions mix without doubling a step. Pure sampling: no scene, no simulation state.
  */
 export type GaitClip = {
+  name: string;
   frames: number;
-  /** Game metres covered by one full cycle (two steps). */
+  /** Game metres covered by one full cycle (two steps); 0 for a standing loop. */
   stride: number;
   /** Game metres per second the cycle was authored at. */
   speed: number;
-  /** Joint order of `rotations`. */
-  joints: readonly string[];
+  /** Seconds one loop lasts at 1x. */
+  seconds: number;
+  /** Share of the cycle each foot is down. */
+  duty: number;
   /** xyzw per joint per frame; frames + 1 samples, the last equal to the first. */
   rotations: Float32Array;
   /** Pelvis translation per frame. */
   pelvis: Float32Array;
 };
-export type GaitSet = ReadonlyMap<string, GaitClip>;
+export type GaitSet = {
+  joints: readonly string[];
+  clips: ReadonlyMap<string, GaitClip>;
+};
 export type GaitCatalog = {
-  clips: Record<string, { frames: number; fps: number; speed: number }>;
+  joints: string[];
+  clips: Record<
+    string,
+    { frames: number; fps: number; speed: number; duty: number }
+  >;
 };
+/** Pelvis keys are stored in 1/20000 m steps, rotations in 1/32767. */
+const METRE = 20000;
 
-type Gltf = {
-  nodes: { name: string }[];
-  accessors: {
-    bufferView: number;
-    byteOffset?: number;
-    count: number;
-    componentType: number;
-  }[];
-  bufferViews: { byteOffset?: number; byteLength: number }[];
-  animations?: {
-    name: string;
-    channels: { sampler: number; target: { node: number; path: string } }[];
-    samplers: { input: number; output: number }[];
-  }[];
-};
-
-/** Read the rotation and pelvis tracks of every `gait.*` clip; other channels are constant. */
+/** Decode the packed little-endian int16 keys: clips in catalogue order, joints then pelvis per frame. */
 export function parseGaitSet(bytes: Uint8Array, catalog: GaitCatalog): GaitSet {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67)
-    throw new Error("Crew gaits are not a GLB");
-  const jsonLength = view.getUint32(12, true);
-  const gltf = JSON.parse(
-    new TextDecoder().decode(bytes.subarray(20, 20 + jsonLength)),
-  ) as Gltf;
-  const bin = 20 + jsonLength + 8;
-  const floats = (index: number, width: number) => {
-    const a = gltf.accessors[index];
-    if (a.componentType !== 5126)
-      throw new Error("Crew gait keys must be float");
-    const at =
-      bin +
-      (gltf.bufferViews[a.bufferView].byteOffset ?? 0) +
-      (a.byteOffset ?? 0);
-    const out = new Float32Array(a.count * width);
-    for (let i = 0; i < out.length; i++)
-      out[i] = view.getFloat32(at + i * 4, true);
-    return out;
-  };
-  const set = new Map<string, GaitClip>();
-  for (const animation of gltf.animations ?? []) {
-    const meta = catalog.clips[animation.name];
-    if (!meta) continue;
-    const joints: string[] = [];
-    const tracks: Float32Array[] = [];
-    let pelvis: Float32Array | undefined;
+  const width = catalog.joints.length * 4;
+  const expected = Object.values(catalog.clips).reduce(
+    (sum, clip) => sum + (clip.frames + 1) * (width + 3) * 2,
+    0,
+  );
+  if (bytes.byteLength !== expected)
+    throw new Error("Crew gaits do not match their catalogue");
+  const clips = new Map<string, GaitClip>();
+  let at = 0;
+  for (const [name, meta] of Object.entries(catalog.clips)) {
     const samples = meta.frames + 1;
-    const spread = (keys: Float32Array, width: number) => {
-      // Constant channels may be exported as one or two keys.
-      if (keys.length === samples * width) return keys;
-      const out = new Float32Array(samples * width);
-      for (let i = 0; i < samples; i++)
-        out.set(keys.subarray(0, width), i * width);
-      return out;
-    };
-    for (const { sampler, target } of animation.channels) {
-      const joint = gltf.nodes[target.node].name;
-      const output = animation.samplers[sampler].output;
-      if (target.path === "rotation") {
-        joints.push(joint);
-        tracks.push(spread(floats(output, 4), 4));
-      } else if (target.path === "translation" && joint === "pelvis")
-        pelvis = spread(floats(output, 3), 3);
+    const rotations = new Float32Array(samples * width),
+      pelvis = new Float32Array(samples * 3);
+    for (let f = 0; f < samples; f++) {
+      for (let i = 0; i < width; i++, at += 2)
+        rotations[f * width + i] = view.getInt16(at, true) / 32767;
+      for (let i = 0; i < 3; i++, at += 2)
+        pelvis[f * 3 + i] = view.getInt16(at, true) / METRE;
     }
-    if (!pelvis) throw new Error(`${animation.name} has no pelvis track`);
-    const rotations = new Float32Array(samples * joints.length * 4);
-    for (let f = 0; f < samples; f++)
-      tracks.forEach((keys, j) =>
-        rotations.set(
-          keys.subarray(f * 4, f * 4 + 4),
-          (f * joints.length + j) * 4,
-        ),
-      );
-    set.set(animation.name, {
+    clips.set(name, {
+      name,
       frames: meta.frames,
       stride: (meta.speed * meta.frames) / meta.fps,
       speed: meta.speed,
-      joints,
+      seconds: meta.frames / meta.fps,
+      duty: meta.duty,
       rotations,
       pelvis,
     });
   }
-  return set;
+  return { joints: catalog.joints, clips };
 }
 
-const wrap = (n: number) => n - Math.floor(n);
+export type GaitStance = "stand" | "crouch" | "carry";
+const DIRECTIONS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
+const TIERS: Record<GaitStance, string[]> = {
+  stand: ["walk", "jog", "run"],
+  crouch: ["crouch"],
+  carry: ["carry"],
+};
 
-/** Two cycles that bracket `speed` and the share of the second one. */
-export function gaitTiers(clips: readonly GaitClip[], speed: number) {
-  let i = 0;
-  while (i < clips.length - 2 && speed > clips[i + 1].speed) i++;
-  const a = clips[i],
-    b = clips[Math.min(i + 1, clips.length - 1)];
-  let mix =
-    a === b
-      ? 0
-      : Math.max(0, Math.min(1, (speed - a.speed) / (b.speed - a.speed)));
-  // A steady pace sits exactly on its own cycle rather than a hair either side of it.
-  if (mix < 0.02) mix = 0;
-  else if (mix > 0.98) mix = 1;
-  return { a, b, mix, stride: a.stride + (b.stride - a.stride) * mix };
-}
+export type GaitBlend = {
+  parts: { clip: GaitClip; weight: number }[];
+  /** Share of full stride amplitude; the rest is the standing pose. */
+  amplitude: number;
+  /** Metres of travel per full cycle at this blend. */
+  stride: number;
+  duty: number;
+  /** Playback relative to the authored cycles at `speed`. */
+  playback: number;
+};
 
-/**
- * Forward gait layer for one crew member. Call `restore` before Babylon animates and `update`
- * straight after it, ahead of the look, hair and hand layers.
- */
-export function createCrewGait(
-  joints: ReadonlyMap<string, TransformNode>,
-  set: GaitSet,
-) {
-  const forward = ["gait.walk.n", "gait.jog.n"].flatMap(
-    (name) => set.get(name) ?? [],
-  );
-  const pelvisNode = joints.get("pelvis");
-  if (forward.length < 2 || !pelvisNode) return undefined;
-  const order = forward[0].joints;
-  if (forward.some((c) => c.joints.join() !== order.join())) return undefined;
-  const layer = order.flatMap((name, index) => {
-    const joint = joints.get(name);
-    return joint
-      ? [
-          {
-            joint,
-            index,
-            pose: new Quaternion(),
-            raw: null as Quaternion | null,
-          },
-        ]
-      : [];
+/** Build the travel blend for one stance; undefined when the set lacks its cycles. */
+export function createGaitSpace(set: GaitSet, stance: GaitStance) {
+  const tiers = TIERS[stance].flatMap((tier) => {
+    const forward = set.clips.get(`gait.${tier}.n`);
+    if (!forward) return [];
+    return [
+      {
+        speed: forward.speed,
+        // A tier authored forward only covers every direction with that cycle.
+        around: DIRECTIONS.map(
+          (d) => set.clips.get(`gait.${tier}.${d}`) ?? forward,
+        ),
+      },
+    ];
   });
-  const rawPelvis = Vector3.Zero(),
-    pelvisPose = Vector3.Zero();
-  const qa = new Quaternion(),
-    qb = new Quaternion();
-  const pa = Vector3.Zero(),
-    pb = Vector3.Zero();
-  let applied = false,
-    weight = 0,
-    phase = 0,
-    rate = 0,
-    steady = false;
+  if (!tiers.length) return undefined;
+  const parts = Array.from({ length: 4 }, () => ({
+    clip: tiers[0].around[0],
+    weight: 0,
+  }));
+  const blend: GaitBlend = {
+    parts: [],
+    amplitude: 0,
+    stride: 1,
+    duty: 0.5,
+    playback: 0,
+  };
+  /** `heading` is travel relative to the facing, radians, positive to the character's right. */
+  return (speed: number, heading: number): GaitBlend => {
+    let i = 0;
+    while (i < tiers.length - 2 && speed > tiers[i + 1].speed) i++;
+    const a = tiers[i],
+      b = tiers[Math.min(i + 1, tiers.length - 1)];
+    let mix =
+      a === b
+        ? 0
+        : Math.max(0, Math.min(1, (speed - a.speed) / (b.speed - a.speed)));
+    // A steady pace sits exactly on its own cycle rather than a hair either side of it.
+    if (mix < 0.02) mix = 0;
+    else if (mix > 0.98) mix = 1;
+    const turn = (heading / (Math.PI * 2)) * 8;
+    const octant = Math.floor(turn),
+      between = turn - octant;
+    // Hold the eight authored directions over most of each sector and pass quickly in between.
+    const side = Math.max(0, Math.min(1, (between - 0.2) / 0.6));
+    const across = side * side * (3 - 2 * side);
+    const d0 = ((octant % 8) + 8) % 8,
+      d1 = (d0 + 1) % 8;
+    blend.parts.length = 0;
+    let used = 0,
+      stride = 0,
+      duty = 0,
+      seconds = 0;
+    const add = (clip: GaitClip, weight: number) => {
+      if (weight <= 0.0005) return;
+      const part = parts[used++];
+      part.clip = clip;
+      part.weight = weight;
+      blend.parts.push(part);
+      stride += clip.stride * weight;
+      duty += clip.duty * weight;
+      seconds += clip.seconds * weight;
+    };
+    add(a.around[d0], (1 - mix) * (1 - across));
+    add(a.around[d1], (1 - mix) * across);
+    add(b.around[d0], mix * (1 - across));
+    add(b.around[d1], mix * across);
+    // Below the slowest cycle the steps get smaller as well as slower.
+    const slow = Math.min(1, speed / tiers[0].speed);
+    blend.amplitude = slow >= 0.98 ? 1 : slow ** 0.6;
+    blend.stride = Math.max(0.05, stride * blend.amplitude);
+    blend.duty = duty;
+    blend.playback = (speed / blend.stride) * seconds;
+    return blend;
+  };
+}
 
-  const rotation = (
-    c: GaitClip,
-    joint: number,
-    at: number,
-    out: Quaternion,
-  ) => {
-    const f = Math.min(c.frames - 1, Math.floor(at)),
-      t = at - f,
-      r = c.rotations,
-      n = c.joints.length * 4;
-    const i = f * n + joint * 4,
-      k = i + n;
-    // Keys are 1/48 s apart, so a normalised lerp is indistinguishable from a slerp.
-    const s =
-      r[i] * r[k] +
-        r[i + 1] * r[k + 1] +
-        r[i + 2] * r[k + 2] +
-        r[i + 3] * r[k + 3] <
-      0
-        ? -t
-        : t;
-    out.copyFromFloats(
-      r[i] * (1 - t) + r[k] * s,
-      r[i + 1] * (1 - t) + r[k + 1] * s,
-      r[i + 2] * (1 - t) + r[k + 2] * s,
-      r[i + 3] * (1 - t) + r[k + 3] * s,
-    );
-    out.normalize();
-  };
-  const translation = (c: GaitClip, at: number, out: Vector3) => {
-    const f = Math.min(c.frames - 1, Math.floor(at)),
-      t = at - f,
-      p = c.pelvis,
-      i = f * 3;
-    out.copyFromFloats(
-      p[i] * (1 - t) + p[i + 3] * t,
-      p[i + 1] * (1 - t) + p[i + 4] * t,
-      p[i + 2] * (1 - t) + p[i + 5] * t,
-    );
-  };
+/** Weighted sum of clip poses; call `begin`, `add` for each clip, then `finish`. */
+export function createPoseMix(joints: number) {
+  const rotations = new Float64Array(joints * 4);
+  const pelvis = new Float64Array(3);
+  let total = 0;
   return {
-    /** Share of the pose this layer owns, 0..1. */
-    get weight() {
-      return weight;
+    begin() {
+      rotations.fill(0);
+      pelvis.fill(0);
+      total = 0;
     },
-    /** Cycle position: 0 as the right foot lands, 0.5 as the left foot lands. */
-    get phase() {
-      return phase;
-    },
-    /** Playback rate relative to the authored cycle, and full cycles per second. */
-    get playback() {
-      return rate;
-    },
-    /** One authored cycle owns the pose, so its foot contacts are exact. */
-    get steady() {
-      return steady && weight === 1;
-    },
-    restore() {
-      if (!applied) return;
-      applied = false;
-      for (const l of layer) {
-        if (l.joint.rotationQuaternion === l.pose)
-          l.joint.rotationQuaternion = l.raw;
-        l.raw = null;
+    /** `phase` in [0, 1). */
+    add(clip: GaitClip, phase: number, weight: number) {
+      const at = phase * clip.frames,
+        f = Math.min(clip.frames - 1, Math.floor(at)),
+        t = at - f;
+      const r = clip.rotations,
+        width = joints * 4,
+        i0 = f * width,
+        i1 = i0 + width;
+      for (let j = 0; j < width; j += 4) {
+        const a = i0 + j,
+          b = i1 + j;
+        // Neighbouring keys are baked on the same side of the sphere.
+        const x = r[a] + (r[b] - r[a]) * t,
+          y = r[a + 1] + (r[b + 1] - r[a + 1]) * t,
+          z = r[a + 2] + (r[b + 2] - r[a + 2]) * t,
+          w = r[a + 3] + (r[b + 3] - r[a + 3]) * t;
+        const s =
+          x * rotations[j] +
+            y * rotations[j + 1] +
+            z * rotations[j + 2] +
+            w * rotations[j + 3] <
+          0
+            ? -weight
+            : weight;
+        rotations[j] += x * s;
+        rotations[j + 1] += y * s;
+        rotations[j + 2] += z * s;
+        rotations[j + 3] += w * s;
       }
-      pelvisNode.position.copyFrom(rawPelvis);
-    },
-    reset() {
-      weight = phase = rate = 0;
-    },
-    /** `speed` in game metres per second over the deck. */
-    update(dt: number, active: boolean, speed: number) {
-      const step = Math.min(0.1, Math.max(0, dt));
-      weight = active
-        ? Math.min(1, weight + step / 0.13)
-        : Math.max(0, weight - step / 0.16);
-      if (weight === 0) {
-        phase = rate = 0;
-        return;
+      for (let k = 0; k < 3; k++) {
+        const a = clip.pelvis[f * 3 + k];
+        pelvis[k] += (a + (clip.pelvis[f * 3 + 3 + k] - a) * t) * weight;
       }
-      const { a, b, mix, stride } = gaitTiers(forward, speed);
-      steady = active && (mix === 0 || mix === 1);
-      const cycles = active ? speed / stride : 0;
-      const seconds =
-        (a.stride / a.speed) * (1 - mix) + (b.stride / b.speed) * mix;
-      rate = cycles * seconds;
-      phase = wrap(phase + cycles * step);
-      const share = weight * weight * (3 - 2 * weight);
-      const fa = phase * a.frames,
-        fb = phase * b.frames;
-      for (const l of layer) {
-        l.raw = l.joint.rotationQuaternion;
-        rotation(a, l.index, fa, qa);
-        if (mix > 0) {
-          rotation(b, l.index, fb, qb);
-          Quaternion.SlerpToRef(qa, qb, mix, qa);
-        }
-        if (share < 1 && l.raw) Quaternion.SlerpToRef(l.raw, qa, share, l.pose);
-        else l.pose.copyFrom(qa);
-        l.joint.rotationQuaternion = l.pose;
-      }
-      rawPelvis.copyFrom(pelvisNode.position);
-      translation(a, fa, pa);
-      translation(b, fb, pb);
-      Vector3.LerpToRef(pa, pb, mix, pelvisPose);
-      Vector3.LerpToRef(rawPelvis, pelvisPose, share, pelvisNode.position);
-      applied = true;
+      total += weight;
+    },
+    rotation(joint: number, out: Quaternion) {
+      const i = joint * 4;
+      out.copyFromFloats(
+        rotations[i],
+        rotations[i + 1],
+        rotations[i + 2],
+        rotations[i + 3],
+      );
+      return out.normalize();
+    },
+    pelvis(out: Vector3) {
+      const k = total > 0 ? 1 / total : 0;
+      return out.copyFromFloats(pelvis[0] * k, pelvis[1] * k, pelvis[2] * k);
     },
   };
 }
