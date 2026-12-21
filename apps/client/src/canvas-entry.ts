@@ -1,8 +1,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
-import { equipmentAppearance } from "./inventory";
 import type { GamePresentation } from "./App";
+import { stageCharacters } from "./character-roster";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import {
   refreshGameToken,
@@ -12,9 +12,16 @@ import {
 import {
   createCanvasEntryUI,
   type EntryState,
-  type EntryPortrait,
+  type EntryStage,
 } from "@sidereal/canvas-ui/entry";
-import type { createCharacterPreview } from "@sidereal/render/character-preview";
+import type { CharacterStage } from "@sidereal/render/character-stage";
+/** A 3D load that takes longer than this is reported, with a retry. */
+const STAGE_TIMEOUT_MS = 30_000;
+const FAILED_STAGE: EntryStage = {
+  status: "error",
+  characterStatus: () => "error",
+  portrait: () => undefined,
+};
 /** The only React root owns nonvisual world/SDK lifecycles. It renders no player controls. */
 export function startCanvasClient(parent: HTMLElement) {
   const game = document.createElement("canvas");
@@ -58,97 +65,101 @@ export function startCanvasClient(parent: HTMLElement) {
     development: allowDevelopment,
   };
   let presentation: GamePresentation | undefined;
-  let preview: ReturnType<typeof createCharacterPreview> | undefined,
-    previewKey = "",
-    previewGeneration = 0;
-  let previewLoading = false,
-    previewFailed = false;
-  let previewTimer: ReturnType<typeof setTimeout> | undefined;
-  const disposePreview = () => {
-    clearTimeout(previewTimer);
-    previewTimer = undefined;
-    previewFailed = false;
-    previewGeneration++;
-    preview?.dispose();
-    preview = undefined;
-    previewLoading = false;
-    previewKey = "";
+  let stage: CharacterStage | undefined;
+  let stageGeneration = 0,
+    stageLoading = false,
+    stageFailed = false,
+    /** Characters still loading at the deadline count as failed. */
+    stalled = false;
+  let stageTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearStageTimer = () => {
+    clearTimeout(stageTimer);
+    stageTimer = undefined;
   };
-  const failPreview = () => {
-    clearTimeout(previewTimer);
-    previewTimer = undefined;
-    previewGeneration++;
-    previewFailed = true;
-    preview?.dispose();
-    preview = undefined;
-    previewLoading = false;
+  const disposeStage = () => {
+    clearStageTimer();
+    stageGeneration++;
+    stage?.dispose();
+    stage = undefined;
+    stageLoading = stageFailed = stalled = false;
+  };
+  const failStage = () => {
+    disposeStage();
+    stageFailed = true;
     ui.invalidate();
   };
-  const watchPreview = () => {
-    if (previewTimer !== undefined || previewFailed) return;
-    const generation = previewGeneration;
-    previewTimer = setTimeout(() => {
-      if (disposed || generation !== previewGeneration) return;
-      previewTimer = undefined;
-      // The last draw can become ready without requesting another paint.
-      if (preview?.presentationStatus !== "ready") failPreview();
-    }, 30000);
+  const isStageLoading = () =>
+    stageLoading ||
+    (!!stage &&
+      (stage.status === "loading" ||
+        ui.cast().some(({ id }) => stage!.characterStatus(id) === "loading")));
+  const watchStage = () => {
+    if (!isStageLoading()) {
+      stalled = false;
+      return clearStageTimer();
+    }
+    if (stageTimer !== undefined || stalled) return;
+    stageTimer = setTimeout(() => {
+      stageTimer = undefined;
+      if (disposed || !isStageLoading()) return;
+      if (stage?.status !== "ready") return failStage();
+      stalled = true;
+      ui.invalidate();
+    }, STAGE_TIMEOUT_MS);
   };
-  function updatePreview(): void {
-    if (state.kind !== "character") {
-      if (preview || previewLoading) disposePreview();
-      return;
+  const showCharacters = () => {
+    if (!stage) return;
+    try {
+      stage.setCharacters(stageCharacters(ui.cast()));
+      watchStage();
+    } catch {
+      failStage();
     }
-    const key = state.character?.id ?? "draft";
-    if (key !== previewKey) {
-      disposePreview();
-      previewKey = key;
-      previewLoading = true;
-      const generation = previewGeneration;
-      watchPreview();
-      import("@sidereal/render/character-preview")
-        .then((module) => {
-          if (
-            disposed ||
-            generation !== previewGeneration ||
-            state.kind !== "character" ||
-            (state.character?.id ?? "draft") !== previewKey
-          )
-            return;
-          // Equipment can change while the lazy renderer import is in flight.
-          const appearance =
-            state.character?.appearance ??
-            equipmentAppearance([], ui.getDraft()).crewAppearance;
-          preview = module.createCharacterPreview({
-            onInvalidate: () => ui.invalidate(),
-          });
-          preview.setAppearance(appearance.outfit ?? "engineer", appearance);
-          previewLoading = false;
-          ui.invalidate();
-          return preview.ready.then(() => {
-            if (!disposed && generation === previewGeneration) ui.invalidate();
-          });
-        })
-        .catch(() => {
-          if (!disposed && generation === previewGeneration) failPreview();
+  };
+  /** The hangar and its characters exist from sign-in until the world opens. */
+  function updateStage(): void {
+    if (!running || state.kind === "sign-in" || state.kind === "world")
+      return disposeStage();
+    if (stage) return showCharacters();
+    if (stageLoading || stageFailed) return;
+    stageLoading = true;
+    const generation = ++stageGeneration;
+    const current = () => !disposed && generation === stageGeneration;
+    watchStage();
+    import("@sidereal/render/character-stage")
+      .then(({ createCharacterStage }) => {
+        if (!current()) return;
+        stageLoading = false;
+        stage = createCharacterStage({
+          layout: ui.layout,
+          onInvalidate: invalidateEntry,
+          reducedMotion: () =>
+            matchMedia("(prefers-reduced-motion: reduce)").matches,
         });
-    } else if (preview) {
-      try {
-        const wasReady = preview.presentationStatus === "ready";
-        const appearance =
-          state.character?.appearance ??
-          equipmentAppearance([], ui.getDraft()).crewAppearance;
-        preview.setAppearance(appearance.outfit ?? "engineer", appearance);
-        if (wasReady && preview.presentationStatus !== "ready") {
-          clearTimeout(previewTimer);
-          previewTimer = undefined;
-          watchPreview();
-        }
-      } catch {
-        failPreview();
-      }
-    }
+        stage.canvas.style.cssText =
+          "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
+        parent.insertBefore(stage.canvas, entry);
+        showCharacters();
+        stage?.start();
+        ui.invalidate();
+      })
+      .catch(() => {
+        if (current()) failStage();
+      });
   }
+  const viewStage = (): EntryStage | undefined => {
+    if (stageFailed) return FAILED_STAGE;
+    if (!stage) return undefined;
+    watchStage();
+    if (!stalled) return stage;
+    const view = stage;
+    return {
+      status: view.status,
+      portrait: view.portrait,
+      characterStatus: (id) =>
+        view.characterStatus(id) === "ready" ? "ready" : "error",
+    };
+  };
   const update = () => {
     if (disposed) return;
     const authenticated = ready && (development || !!user);
@@ -163,14 +174,14 @@ export function startCanvasClient(parent: HTMLElement) {
       entry.hidden = false;
       entry.inert = false;
       game.inert = true;
-      disposePreview();
+      disposeStage();
     } else if (presentation) {
       const wasHidden = entry.hidden;
       state = presentation.state;
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       game.inert = !entry.hidden;
-      updatePreview();
+      updateStage();
       if (wasHidden && entry.hidden) return;
     } else {
       state = {
@@ -183,6 +194,7 @@ export function startCanvasClient(parent: HTMLElement) {
       entry.hidden = false;
       entry.inert = false;
       game.inert = true;
+      updateStage();
     }
     ui.invalidate();
   };
@@ -345,33 +357,41 @@ export function startCanvasClient(parent: HTMLElement) {
         development = true;
         start();
       },
+      // Read the state again: a press can arrive after the screen changed.
       enter: () => {
-        if (state.kind === "character" && state.character && !state.pending)
+        if (state.kind === "character" && state.activeId && !state.busy)
           presentation?.enter();
       },
-      create: (name, draft) => {
-        if (state.kind === "character" && !state.character && !state.pending)
-          void presentation?.create(name, draft);
+      cancel: () => {
+        if (state.kind === "loading") presentation?.cancel();
       },
-      previewDraft: updatePreview,
+      select: async (id) =>
+        state.kind === "character" &&
+        (!state.busy || state.busy === "select") &&
+        !!(await presentation?.select(id)),
+      create: async (name, look) =>
+        state.kind === "character" &&
+        !state.busy &&
+        !!(await presentation?.create(name, look)),
+      customize: async (look) =>
+        state.kind === "character" &&
+        !!state.activeId &&
+        !state.busy &&
+        !!(await presentation?.customize(look)),
+      // The interface reports this while it paints.
+      stageChanged: () => queueMicrotask(updateStage),
       retry: () => location.reload(),
       retryPreview: () => {
-        disposePreview();
-        updatePreview();
+        if (!stage || stalled) {
+          disposeStage();
+          updateStage();
+        } else
+          for (const { id } of ui.cast())
+            if (stage.characterStatus(id) === "error") stage.retry(id);
         ui.invalidate();
       },
     },
-    () => {
-      if (preview?.presentationStatus === "ready") {
-        clearTimeout(previewTimer);
-        previewTimer = undefined;
-      } else if (preview && preview.presentationStatus !== "error")
-        watchPreview();
-      return {
-        view: preview as EntryPortrait | undefined,
-        failed: previewFailed,
-      };
-    },
+    viewStage,
   );
   const manager = location.origin === authOrigin ? authManager() : undefined;
   const loaded = (next: User) => {
@@ -415,9 +435,9 @@ export function startCanvasClient(parent: HTMLElement) {
     snapshot: () => ui.snapshot(),
     dispose() {
       if (disposed) return;
+      disposeStage();
       disposed = true;
       lifetime.abort();
-      disposePreview();
       root.unmount();
       ui.dispose();
       manager?.events.removeUserLoaded(loaded);

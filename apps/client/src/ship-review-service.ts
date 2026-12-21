@@ -3,9 +3,10 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
+import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 export function testShipCount(connection: DbConnection | null) {
-  const actor = connection && [...connection.db.ownCharacters.iter()][0];
+  const actor = connection && activeCharacter(connection.db);
   if (!connection || !actor) return undefined;
   return [...connection.db.ownConstructionInstances.iter()].filter(
     (i) =>
@@ -40,7 +41,7 @@ export function openShipReviewService(
     }
   };
   const display = createServiceWindow(() => {
-    const actor = [...connection.db.ownCharacters.iter()][0];
+    const actor = activeCharacter(connection.db);
     if (!actor) return { title: "Test ships", rows: [], pending };
     const location = [...connection.db.ownConstructionLocation.iter()].find(
       (v) => v.characterId === actor.id,

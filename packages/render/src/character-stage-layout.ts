@@ -1,0 +1,396 @@
+/**
+ * Camera, crop and standing positions of the character screen. Pure maths, shared
+ * by the 3D stage and the canvas interface, so both follow one projection.
+ *
+ * Stage space is right-handed metres on the painted floor: X right, Y up, Z towards
+ * the viewer, origin under the camera. The camera looks along -Z with no roll or
+ * pitch, because the painting keeps its verticals parallel; the off-centre horizon
+ * is a lens shift.
+ */
+export const HANGAR_PLATE = {
+  url: "/assets/ui/hangar-r002.webp",
+  width: 1672,
+  height: 941,
+  /**
+   * Solved from the painted floor seams. The seams that run away from the viewer
+   * meet at (852.5, 475) within 3 px RMS. Square tiles then give the focal length
+   * from the rows (vertical field of view 56 degrees). One tile is 0.357 camera
+   * heights wide, so an eye 1.12 m up makes the tiles 0.40 m.
+   */
+  vanishX: 852.5,
+  horizonY: 475,
+  focal: 886,
+  eyeHeight: 1.12,
+  tile: 0.4,
+} as const;
+const P = HANGAR_PLATE;
+
+export type StageRect = { x: number; y: number; w: number; h: number };
+export type StagePoint = { x: number; y: number; z: number };
+/** Screen = (plate - origin) * scale, in interface units. */
+export type PlateView = { scale: number; x: number; y: number };
+
+export function platePoint(p: StagePoint) {
+  const depth = -p.z;
+  return {
+    x: P.vanishX + (P.focal * p.x) / depth,
+    y: P.horizonY - (P.focal * (p.y - P.eyeHeight)) / depth,
+  };
+}
+/** The floor point painted at a plate pixel. */
+export function floorPoint(px: number, py: number): StagePoint {
+  const depth = (P.focal * P.eyeHeight) / Math.max(1, py - P.horizonY);
+  return { x: ((px - P.vanishX) * depth) / P.focal, y: 0, z: -depth };
+}
+export function projectStage(p: StagePoint, view: PlateView) {
+  const at = platePoint(p);
+  return {
+    x: (at.x - view.x) * view.scale,
+    y: (at.y - view.y) * view.scale,
+    /** Interface units per metre at this depth. */
+    unit: (P.focal / -p.z) * view.scale,
+  };
+}
+
+/**
+ * Cover `region` with the painting and place `subject` (plate pixels) in the middle
+ * of `free`. Covering wins: the painting never shows an edge inside the region.
+ */
+export function fitPlate(
+  region: StageRect,
+  free: StageRect,
+  subject: StageRect,
+): PlateView {
+  const scale = Math.max(
+    region.w / P.width,
+    region.h / P.height,
+    Math.min(free.w / subject.w, free.h / subject.h),
+  );
+  const place = (
+    screen: number,
+    size: number,
+    freeAt: number,
+    freeSize: number,
+    subjectAt: number,
+    subjectSize: number,
+    plate: number,
+  ) => {
+    const wanted =
+      subjectAt + subjectSize / 2 - (freeAt + freeSize / 2) / scale;
+    const first = -screen / scale;
+    return Math.min(
+      Math.max(wanted, first),
+      first + Math.max(0, plate - size / scale),
+    );
+  };
+  return {
+    scale,
+    x: place(region.x, region.w, free.x, free.w, subject.x, subject.w, P.width),
+    y: place(
+      region.y,
+      region.h,
+      free.y,
+      free.h,
+      subject.y,
+      subject.h,
+      P.height,
+    ),
+  };
+}
+
+/** Column-major WebGL projection for exactly the part of the painting in view. */
+export function plateProjection(
+  view: PlateView,
+  width: number,
+  height: number,
+  near = 0.2,
+  far = 60,
+) {
+  const left = (view.x - P.vanishX) / P.focal;
+  const right = left + width / view.scale / P.focal;
+  const top = (P.horizonY - view.y) / P.focal;
+  const bottom = top - height / view.scale / P.focal;
+  return [
+    2 / (right - left),
+    0,
+    0,
+    0,
+    0,
+    2 / (top - bottom),
+    0,
+    0,
+    (right + left) / (right - left),
+    (top + bottom) / (top - bottom),
+    -(far + near) / (far - near),
+    -1,
+    0,
+    0,
+    (-2 * far * near) / (far - near),
+    0,
+  ];
+}
+
+export const PLATFORM = { radius: 0.68, height: 0.24 } as const;
+/** Height used for frames, name plates and selection areas. */
+export const CHARACTER_HEIGHT = 1.78;
+/** The holographic frame stands in the plane of the centre character. */
+export const FRAME = { width: 1.24, bottom: 0.12, top: 2.1 } as const;
+
+const CENTRE = floorPoint(836, 737);
+const SIDE = { left: floorPoint(535, 688), right: floorPoint(1131, 688) };
+/** Behind the right-hand gap, where a fourth character stays visible. */
+const REAR = floorPoint(985, 634);
+
+export type StageSpot = {
+  /** Character ID, or undefined for an empty platform. */
+  id?: string;
+  x: number;
+  z: number;
+  /** 1 in the centre, 0 elsewhere. */
+  focus: number;
+  yaw: number;
+  /** Presence, for characters entering or leaving the stage. */
+  shown: number;
+};
+export type StageArrangement = {
+  ids: readonly string[];
+  selected?: string;
+  /** Hide everyone else while a character is edited. */
+  solo?: boolean;
+  /** Pull side platforms in on narrow screens (1 = full width). */
+  spread?: number;
+  /** Total platforms to keep on stage, filled or not. */
+  platforms?: number;
+};
+
+const ease = (t: number) => t * t * (3 - 2 * t);
+const MOVE_MS = 720;
+type Moving = StageSpot & {
+  key: string;
+  from: StageSpot;
+  to: StageSpot;
+  start: number;
+};
+
+export function createStageLayout() {
+  let arrangement: StageArrangement = { ids: [] };
+  /** Characters by standing place: centre, left, right, rear. */
+  let places: (string | undefined)[] = [];
+  let spots: Moving[] = [];
+  let view: PlateView = { scale: 1, x: 0, y: 0 };
+  let viewFrom = view,
+    viewTo = view,
+    viewStart = -Infinity;
+  let viewport: { w: number; h: number } = { w: P.width, h: P.height };
+  let now = 0,
+    reduced = false,
+    placed = false;
+  let revision = 0;
+  const turns = new Map<string, number>();
+
+  const stand = (place: number): StageSpot => {
+    const spread = arrangement.spread ?? 1;
+    const at = [CENTRE, SIDE.left, SIDE.right, REAR][place] ?? REAR;
+    const x = place ? CENTRE.x + (at.x - CENTRE.x) * spread : at.x;
+    // Everyone faces the viewer, with the outer characters turned slightly inwards.
+    const inwards = place === 1 ? 0.2 : place === 2 ? -0.2 : 0;
+    return {
+      x,
+      z: at.z,
+      focus: place ? 0 : 1,
+      yaw: Math.atan2(x, -at.z) * -1 + inwards,
+      shown: arrangement.solo && place ? 0 : 1,
+    };
+  };
+  function assign() {
+    const { ids, selected, platforms = 0 } = arrangement;
+    const kept = places.map((id) => (id && ids.includes(id) ? id : undefined));
+    const current = selected && ids.includes(selected) ? selected : undefined;
+    const from = current ? kept.indexOf(current) : -1;
+    if (current && from !== 0) {
+      // The newcomer and the character in the centre trade places.
+      if (from > 0) kept[from] = kept[0];
+      const displaced = from > 0 ? undefined : kept[0];
+      kept[0] = current;
+      if (displaced) {
+        const gap = kept.findIndex((id, i) => i > 0 && !id);
+        if (gap > 0) kept[gap] = displaced;
+        else kept.push(displaced);
+      }
+    }
+    for (const id of ids)
+      if (!kept.includes(id)) {
+        const gap = kept.findIndex((entry, i) => !entry && i > 0);
+        if (gap > 0) kept[gap] = id;
+        else {
+          while (kept.length < 1) kept.push(undefined);
+          kept.push(id);
+        }
+      }
+    // Close gaps left by removed characters; the centre may stay empty.
+    const rest = kept.slice(1).filter((id) => !!id);
+    places = [kept[0], ...rest];
+    while (places.length < platforms) places.push(undefined);
+    const previous = spots;
+    spots = places.map((id, place) => {
+      const to = { id, ...stand(place) };
+      const key = id ?? "empty-" + place;
+      const old = previous.find((spot) => spot.key === key);
+      const start = old ?? { ...to, shown: placed ? 0 : 1 };
+      const from = {
+        id,
+        x: start.x,
+        z: start.z,
+        focus: start.focus,
+        yaw: start.yaw,
+        shown: start.shown,
+      };
+      const same =
+        !!old &&
+        old.to.x === to.x &&
+        old.to.z === to.z &&
+        old.to.shown === to.shown &&
+        old.to.focus === to.focus;
+      if (same) return old;
+      return { ...from, key, from, to, start: now };
+    });
+    placed = true;
+    revision++;
+  }
+  function advance() {
+    for (const spot of spots) {
+      const raw = reduced ? 1 : Math.min(1, (now - spot.start) / MOVE_MS);
+      const t = ease(Math.max(0, raw));
+      const { from, to } = spot;
+      const mix = (a: number, b: number) => a + (b - a) * t;
+      spot.x = mix(from.x, to.x);
+      // Whoever comes forward passes in front of whoever steps back.
+      const swing =
+        Math.sin(Math.PI * t) *
+        0.42 *
+        (to.focus - from.focus) *
+        Math.min(1, Math.abs(to.x - from.x));
+      spot.z = mix(from.z, to.z) + swing;
+      spot.focus = mix(from.focus, to.focus);
+      spot.yaw = mix(from.yaw, to.yaw);
+      spot.shown = mix(from.shown, to.shown);
+    }
+    const t = reduced
+      ? 1
+      : ease(Math.max(0, Math.min(1, (now - viewStart) / 560)));
+    view = {
+      // Zoom in proportion, so a close-up neither rushes nor stalls.
+      scale: viewFrom.scale * Math.pow(viewTo.scale / viewFrom.scale, t),
+      x: viewFrom.x + (viewTo.x - viewFrom.x) * t,
+      y: viewFrom.y + (viewTo.y - viewFrom.y) * t,
+    };
+  }
+  const moving = () =>
+    !reduced &&
+    (spots.some((spot) => now - spot.start < MOVE_MS) || now - viewStart < 560);
+
+  return {
+    get view() {
+      return view;
+    },
+    get viewport() {
+      return viewport;
+    },
+    get spots(): readonly StageSpot[] {
+      return spots;
+    },
+    get revision() {
+      return revision;
+    },
+    get moving() {
+      return moving();
+    },
+    arrange(next: StageArrangement) {
+      const key = JSON.stringify(next);
+      if (key === JSON.stringify(arrangement) && placed) return;
+      arrangement = { ...next, ids: [...next.ids] };
+      assign();
+      advance();
+    },
+    /** Resizing snaps. Changing what the view frames at one size glides. */
+    aim(size: { w: number; h: number }, next: PlateView) {
+      const resized = size.w !== viewport.w || size.h !== viewport.h;
+      viewport = { w: size.w, h: size.h };
+      if (
+        next.scale === viewTo.scale &&
+        next.x === viewTo.x &&
+        next.y === viewTo.y &&
+        !resized
+      )
+        return;
+      viewFrom = resized || viewStart === -Infinity ? next : view;
+      viewTo = next;
+      viewStart = viewFrom === next ? now - 1e6 : now;
+      revision++;
+      advance();
+    },
+    /** Advance to a time. Calling again with the same time changes nothing. */
+    step(timeMs: number, reducedMotion = false) {
+      now = timeMs;
+      reduced = reducedMotion;
+      advance();
+      return moving();
+    },
+    /** Where the selected character stands. */
+    centre: CENTRE,
+    turnOf: (id: string) => turns.get(id) ?? 0,
+    turn(id: string, delta: number) {
+      if (!Number.isFinite(delta) || !delta) return;
+      turns.set(id, ((turns.get(id) ?? 0) + delta) % (Math.PI * 2));
+      revision++;
+    },
+    resetTurn(id: string) {
+      if (turns.delete(id)) revision++;
+    },
+    project: (p: StagePoint) => projectStage(p, view),
+    /** Screen area of the character on a platform, for selection and dragging. */
+    characterRect(spot: Pick<StageSpot, "x" | "z">): StageRect {
+      const foot = projectStage(
+        { x: spot.x, y: PLATFORM.height, z: spot.z },
+        view,
+      );
+      const w = foot.unit * 0.86,
+        h = foot.unit * CHARACTER_HEIGHT;
+      return { x: foot.x - w / 2, y: foot.y - h, w, h };
+    },
+    /** Screen area of the plate on the platform's front face. */
+    plateRect(spot: Pick<StageSpot, "x" | "z">): StageRect {
+      const front = projectStage(
+        {
+          x: spot.x,
+          y: PLATFORM.height / 2 - 0.01,
+          z: spot.z + PLATFORM.radius * Math.cos(Math.PI / 8),
+        },
+        view,
+      );
+      const w = front.unit * 0.66,
+        h = front.unit * 0.2;
+      return { x: front.x - w / 2, y: front.y - h / 2, w, h };
+    },
+    frameRect(): StageRect {
+      const at = projectStage(
+        { x: CENTRE.x, y: FRAME.bottom, z: CENTRE.z },
+        view,
+      );
+      const h = at.unit * (FRAME.top - FRAME.bottom),
+        w = at.unit * FRAME.width;
+      return { x: at.x - w / 2, y: at.y - h, w, h };
+    },
+  };
+}
+export type StageLayout = ReturnType<typeof createStageLayout>;
+
+/** Plate areas the interface keeps clear of its panels. */
+export const STAGE_SUBJECTS = {
+  /** All four characters and their platforms. */
+  crew: { x: 400, y: 246, w: 872, h: 560 },
+  /** The centre character with its frame and platform. */
+  one: { x: 690, y: 246, w: 292, h: 560 },
+  /** Head and shoulders for face and hair editing. */
+  head: { x: 736, y: 268, w: 200, h: 190 },
+} as const satisfies Record<string, StageRect>;

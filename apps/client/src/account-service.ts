@@ -3,6 +3,7 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
+import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 export function accountSummary(
   connection: DbConnection | null,
@@ -55,7 +56,7 @@ export function openAccountService(
     options.invalidate();
   };
   const display = createServiceWindow(() => {
-    const actor = [...connection.db.ownCharacters.iter()][0],
+    const actor = activeCharacter(connection.db),
       links = [...connection.db.ownIdentityLinks.iter()];
     const rows: ServiceRow[] = [
       {
@@ -66,7 +67,7 @@ export function openAccountService(
       },
     ];
     if (error) rows.push({ kind: "text", text: error, tone: "error" });
-    if (options.oidc && !actor) {
+    if (options.oidc && ![...connection.db.ownCharacters.iter()].length) {
       rows.push(
         { kind: "text", text: "Bring your existing character", tone: "normal" },
         {
@@ -131,7 +132,7 @@ export function openAccountService(
           pending,
           run: () =>
             void perform(async () => {
-              const current = [...connection.db.ownCharacters.iter()][0];
+              const current = activeCharacter(connection.db);
               if (!connection.isActive || !current)
                 throw Error("Reconnect first.");
               await connection.reducers.requestIdentityLink({
