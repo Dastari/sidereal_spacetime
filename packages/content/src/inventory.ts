@@ -15,6 +15,7 @@ import {
 // is read here, so the server module does not pull in the presentation helpers of crew-items.ts.
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { REPAIR_RECIPES } from "./industry-core";
 /** Handheld item families (inventory filters, detail panels, HUD). */
 export type HandheldCategory = "weapon" | "medical" | "tool" | "utility";
 /** Versioned laboratory item definitions. Grid dimensions are storage footprints,
@@ -339,6 +340,47 @@ export const HANDHELD_DEFINITIONS: readonly InventoryDefinition[] =
         ...(handheldPose(item) ? { pose: handheldPose(item) } : {}),
       },
   );
+/** Repair bay fabricator stock items (1x1, maxStack 64, 1 kg/unit to match industry-core). */
+export const REPAIR_STOCK_MAX_STACK = 64;
+const REPAIR_STOCK_METADATA: Readonly<
+  Record<string, { name: string; role: string }>
+> = {
+  "drone-frame": { name: "Drone frame", role: "Repair drone stock" },
+  "flight-controller": {
+    name: "Flight controller",
+    role: "Repair drone stock",
+  },
+  microdrive: { name: "Microdrive", role: "Repair drone stock" },
+  "weld-head": { name: "Weld head", role: "Repair drone stock" },
+  "battery-cell": { name: "Battery cell", role: "Repair drone stock" },
+  "alloy-sheet": { name: "Alloy sheet", role: "Patch kit stock" },
+  "pressure-seal": { name: "Pressure seal", role: "Patch kit stock" },
+  "patch-kit": { name: "Patch kit", role: "Hull repair patch" },
+};
+export const REPAIR_STOCK_ITEM_IDS: readonly string[] = Object.freeze([
+  ...new Set([
+    ...Object.values(REPAIR_RECIPES).flatMap((r) => Object.keys(r.inputs)),
+    "patch-kit",
+  ]),
+]);
+export const REPAIR_STOCK_DEFINITIONS: readonly InventoryDefinition[] =
+  Object.freeze(
+    REPAIR_STOCK_ITEM_IDS.map((id) => {
+      const meta = REPAIR_STOCK_METADATA[id];
+      if (!meta) throw new Error("Missing repair stock metadata " + id);
+      return Object.freeze({
+        id,
+        name: meta.name,
+        width: 1,
+        height: 1,
+        massKg: 1,
+        assetId: id,
+        iconUrl: handheldGridIconUrl("cargo-box"),
+        role: meta.role,
+        maxStack: REPAIR_STOCK_MAX_STACK,
+      });
+    }),
+  );
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...LAB_DEFINITIONS,
   ...SHIP_AMMO_DEFINITIONS.map((d) => ({
@@ -349,6 +391,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
     (d) => !LAB_DEFINITIONS.some((lab) => lab.id === d.id),
   ),
   ...AMMO_ITEM_DEFINITIONS,
+  ...REPAIR_STOCK_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
 ];

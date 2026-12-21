@@ -1,5 +1,9 @@
 import { FACTORY_PROFILES, refineryRuns } from "./factory";
-import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import {
+  INVENTORY_DEFINITIONS,
+  REPAIR_STOCK_ITEM_IDS,
+  type InventoryDefinition,
+} from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
@@ -216,8 +220,10 @@ const parts: Record<string, string> = {
   "gravity-unit": "coil graviton-flakes",
   "crew-bunk": "reinforced-polymer pressure-bladder",
 };
+const REPAIR_STOCK_ITEM_ID_SET = new Set(REPAIR_STOCK_ITEM_IDS);
 function personalParts(item: InventoryDefinition) {
   const { id } = item;
+  if (REPAIR_STOCK_ITEM_ID_SET.has(id)) return id;
   if (/ammo|grenade/.test(id))
     return /missile|torpedo/.test(id)
       ? "missile-body warhead"

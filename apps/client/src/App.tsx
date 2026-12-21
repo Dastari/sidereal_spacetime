@@ -1999,7 +1999,10 @@ export default function App({
       !!evaBody,
     ),
     eva: evaHud,
-    inventory,
+    inventory: {
+      ...inventory,
+      repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
+    },
     status,
     error,
     modelStatus,
@@ -2343,7 +2346,7 @@ export default function App({
       setSelectedObject(placementId);
       return;
     }
-    if (action.startsWith("repair-bay:")) {
+    if (action === "repair-stock" || action.startsWith("repair-bay:")) {
       const details = live.current.uiState.objectDetails;
       if (
         !connectionNow?.isActive ||
@@ -2356,9 +2359,16 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + row.mountId === placementId &&
-          bayAction(row) === action,
+          (action === "repair-stock"
+            ? row.canTransfer
+            : bayAction(row) === action),
       );
       if (!bay) return;
+      if (action === "repair-stock") {
+        if (gui.current?.openRepairStock(bay.deviceId))
+          setSelectedObject(undefined);
+        return;
+      }
       void perform(() =>
         connectionNow.reducers.setRepairBay({
           deviceId: bay.deviceId,
@@ -3065,6 +3075,13 @@ export default function App({
                         connection.current!.reducers.claimCharacterArmory(
                           inventoryCommand(),
                         ),
+                      ),
+                    transferRepairStock: (input) =>
+                      void perform(() =>
+                        connection.current!.reducers.transferRepairStock({
+                          ...input,
+                          operationId: createOperationId(),
+                        }),
                       ),
                     moveItem: (input) =>
                       void perform(() =>

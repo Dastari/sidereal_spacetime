@@ -1,4 +1,12 @@
 import {
+  drawRepairStock,
+  stockSource,
+  stockWindow,
+  withdrawStock,
+  type RepairStock,
+  type RepairTransfer,
+} from "./repair-stock";
+import {
   drawSlot,
   drawForbidden,
   slotGrid,
@@ -119,6 +127,7 @@ export interface InventoryContainer {
   carried?: boolean;
 }
 export interface InventoryState {
+  repairBays?: readonly RepairStock[];
   revision: string;
   items: InventoryItem[];
   containers: InventoryContainer[];
@@ -127,6 +136,7 @@ export interface InventoryState {
   carryLimitKg: number;
 }
 export interface InventoryActions {
+  transferRepairStock?(input: RepairTransfer): void;
   /** Optional bridge for external stack sources such as a production output. */
   receiveStack?(
     stack: SlotStack,
@@ -908,12 +918,13 @@ export function createInventoryUI(
     },
   });
   function open(id: string) {
+    const repair = id.startsWith("repair-stock:");
     stack.open(
       id,
       {
-        x: 8,
+        x: repair && ui.width >= 1000 ? ui.width - 476 : 8,
         y: 64,
-        w: id === "inventory" ? 500 : 620,
+        w: repair ? 460 : id === "inventory" ? 500 : 620,
         h: Math.max(
           290,
           Math.min(
@@ -1617,7 +1628,11 @@ export function createInventoryUI(
       });
     }
     const visibleBottom = viewport.y + viewport.h;
-    if (f.view === "icons" && (!held || (!ui.keyboard && !policy))) {
+    if (
+      f.view === "icons" &&
+      (held || !heldStack(ui)) &&
+      (!held || (!ui.keyboard && !policy))
+    ) {
       const cols = Math.max(2, Math.floor(r.w / 77)),
         cell = (r.w - (cols - 1) * 7) / cols;
       const rank = Object.keys(ITEM_RARITY_PALETTES);
@@ -1950,13 +1965,33 @@ export function createInventoryUI(
       return target.rect.h + scrollHeight;
     }
     const drag = heldStack(ui);
+    // Compute mass once for the drag, not for every visible cell.
+    const fromBay = drag && !held && stockSource(state, drag);
+    const payloadKg =
+      fromBay && container.carried
+        ? inventoryPayloadKg(state, container)
+        : undefined;
     function externalReason(stack: SlotStack, x: number, y: number) {
       if (
-        !actions.receiveStack ||
+        (!actions.receiveStack && !actions.transferRepairStock) ||
         pending ||
         current?.status?.connected === false
       )
         return "Slot disabled";
+      if (stack === drag ? fromBay : stockSource(state, stack)) {
+        if (!actions.transferRepairStock || !container.carried)
+          return "Choose carried storage";
+        const d = itemDefinitionOf({ definitionId: stack.definitionId });
+        const used =
+          stack === drag ? payloadKg : inventoryPayloadKg(state, container);
+        if (!d || used === undefined) return "Missing inventory data";
+        const added = d.massKg * (stack.quantity ?? 1);
+        if (
+          used + added > container.maxMassKg ||
+          state.carriedMassKg + added > state.carryLimitKg
+        )
+          return "Too heavy";
+      } else if (!actions.receiveStack) return "Source unavailable";
       const { width = 1, height = 1 } = stack;
       if (
         !Number.isSafeInteger(width) ||
@@ -2026,15 +2061,18 @@ export function createInventoryUI(
             }
           },
         });
-        if (actions.receiveStack && !held) {
+        if ((actions.receiveStack || actions.transferRepairStock) && !held) {
           const hit = ui.hits.at(-1)!;
           registerGridReceiver(hit, {
             id: hit.id,
             label: hit.label,
             disabled,
             reason: (stack) => externalReason(stack, x, y),
-            receive: (stack) =>
-              actions.receiveStack?.(stack, container.id, x, y),
+            receive: (stack) => {
+              const request = withdrawStock(state, stack, container.id, x, y);
+              if (request) actions.transferRepairStock?.(request);
+              else actions.receiveStack?.(stack, container.id, x, y);
+            },
           });
           if (drag && disabled && ui.hover === hit.id) drawForbidden(ui, box);
         }
@@ -2638,8 +2676,15 @@ export function createInventoryUI(
       // Keep repainting until the authoritative revision arrives or the prediction lapses.
       invalidate();
     }
+    const stockFor = (id: string) =>
+      status?.connected !== false && actions.transferRepairStock
+        ? state.repairBays?.find(
+            (b) => b.canTransfer && stockWindow(b.deviceId) === id,
+          )
+        : undefined;
     for (const window of [...stack.windows])
       if (
+        !stockFor(window.id) &&
         !["inventory", "character"].includes(window.id) &&
         !state.containers.some((c) => c.id === window.id)
       )
@@ -2647,17 +2692,20 @@ export function createInventoryUI(
     stack.clamp(ui.width, windowHeight());
     let sheetNotice: Rect | undefined;
     for (const window of [...stack.windows]) {
+      const bay = stockFor(window.id);
       const r = window.rect,
         firstHit = ui.hits.length;
       ui.windowFrame(
         window.id,
-        window.id === "character"
-          ? name.toUpperCase()
-          : window.id === "inventory"
-            ? "INVENTORY"
-            : (state.containers
-                .find((c) => c.id === window.id)
-                ?.name.toUpperCase() ?? "STORAGE"),
+        bay
+          ? "REPAIR FABRICATOR"
+          : window.id === "character"
+            ? name.toUpperCase()
+            : window.id === "inventory"
+              ? "INVENTORY"
+              : (state.containers
+                  .find((c) => c.id === window.id)
+                  ?.name.toUpperCase() ?? "STORAGE"),
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
@@ -2706,8 +2754,19 @@ export function createInventoryUI(
       ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
       ui.ctx.clip();
       const content = { ...viewport, y: viewport.y - window.scroll };
-      const height =
-        window.id === "character"
+      const height = bay
+        ? drawRepairStock(
+            ui,
+            content,
+            state,
+            bay,
+            pending ? undefined : actions.transferRepairStock,
+            (definitionId, box) => {
+              const d = itemDefinitionOf({ definitionId });
+              if (d) icon(ui, d, box);
+            },
+          )
+        : window.id === "character"
           ? characterSheet.draw(state, content, name, pending, viewport, status)
           : storage(state, window, content, pending, viewport);
       window.limit = Math.max(0, height - viewport.h);
@@ -2827,6 +2886,15 @@ export function createInventoryUI(
       drawHeld(settle.d, box, settle.fade ? 0.92 * (1 - k) : 0.92 + 0.08 * k);
       if (t >= 1) settle = undefined;
       invalidate();
+      ui.fluid = true;
+    }
+    const external = !selected && heldStack(ui);
+    if (external && stockSource(state, external)) {
+      const d = itemDefinitionOf({ definitionId: external.definitionId });
+      const p = ui.pointerPosition();
+      const box = { x: p.x - 22, y: p.y - 50, w: 44, h: 44 };
+      if (d) drawHeld(d, box, 0.9);
+      drawStackBadge(ui, box, external.quantity);
       ui.fluid = true;
     }
     if (selected && ui.keyboard && !dragging) {
@@ -2995,6 +3063,16 @@ export function createInventoryUI(
       ui.pointerAction = () => false;
       for (const pane of [...stack.windows]) stack.close(pane.id);
       characterSheet.dispose();
+    },
+    openRepairStock(deviceId: string, state: InventoryState) {
+      if (
+        !actions.transferRepairStock ||
+        !state.repairBays?.some((b) => b.canTransfer && b.deviceId === deviceId)
+      )
+        return false;
+      if (ui.width >= 1000 && !stack.has("inventory")) open("inventory");
+      open(stockWindow(deviceId));
+      return true;
     },
     openContainer(id: string, state: InventoryState) {
       if (!state.containers.some((c) => c.id === id)) return false;

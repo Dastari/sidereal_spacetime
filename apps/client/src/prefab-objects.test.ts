@@ -219,6 +219,7 @@ it("only offers the current nearby isolator on the owning ship and pins its revi
 
 it("shows a refitted bay, work, supply and revision-bound recall only to its owner", () => {
   const bay = {
+    canTransfer: false,
     shipId: "ship",
     deviceId: "dev",
     mountId: "mount:rad-a",
@@ -244,6 +245,13 @@ it("shows a refitted bay, work, supply and revision-bound recall only to its own
   expect(stat(details, "Deployed")).toBe("1");
   expect(stat(details, "Patch kits")).toBe("4");
   expect(details.actions[0].label).toContain("Recall");
+  expect(details.actions[1]).toMatchObject({
+    id: "repair-stock",
+    enabled: false,
+  });
+  expect(read("owner", { ...bay, canTransfer: true }).actions[1].enabled).toBe(
+    true,
+  );
   expect(read("owner", { ...bay, revision: 2n }).actions[0].id).not.toBe(
     details.actions[0].id,
   );

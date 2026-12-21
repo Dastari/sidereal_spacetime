@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
+import {
+  INVENTORY_DEFINITIONS,
+  REPAIR_STOCK_ITEM_IDS,
+  REPAIR_STOCK_MAX_STACK,
+} from "@sidereal/content/inventory";
+import { BASTION_REPAIR_FIT } from "@sidereal/content/prefabs";
+import { planRectToShip } from "@sidereal/sim/prefab-deck-objects";
 import * as worldModule from "./index";
 import { FED_BASTION_PIN, FED_WREN_PIN } from "./prefab-ship-pins";
 import { createWorldTestContext } from "./module-test-harness";
@@ -204,13 +211,18 @@ describe("production world module: manufacturing & freight input, output, full c
       const viewQueued = readView();
       expect(viewQueued.manufacturing).toBe("repair-drone");
       expect(viewQueued.remainingMs).toBeGreaterThan(0);
+      // Stock debit on batch start bumped bay revision; non-stock crafting ticks must not bump it.
+      const revAfterQueue = viewQueued.revision;
+      expect(revAfterQueue).toBe(2n);
+      worldCtx.stepWorldTicks(3);
+      expect(readView().revision).toBe(revAfterQueue);
 
       // Pause manufacturing via owner reducer; stale expectedRevision must reject & roll back
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.setRepairBay(ctx, {
           deviceId: repairBayDeviceId,
           enabled: false,
-          expectedRevision: 1n,
+          expectedRevision: revAfterQueue,
         });
       });
       expect(() =>
@@ -218,7 +230,7 @@ describe("production world module: manufacturing & freight input, output, full c
           worldModule.setRepairBay(ctx, {
             deviceId: repairBayDeviceId,
             enabled: true,
-            expectedRevision: 1n,
+            expectedRevision: revAfterQueue,
           });
         }),
       ).toThrow(/Repair bay settings changed/);
@@ -239,7 +251,7 @@ describe("production world module: manufacturing & freight input, output, full c
         worldModule.setRepairBay(ctx, {
           deviceId: repairBayDeviceId,
           enabled: true,
-          expectedRevision: 2n,
+          expectedRevision: revAfterQueue + 1n,
         });
       });
       worldCtx.stepShipPowerTicks(845);
@@ -483,4 +495,735 @@ describe("production world module: manufacturing & freight input, output, full c
       revBeforeUnload + 1n,
     );
   });
+
+  test(
+    "integrates carried inventory with repair bay stock, enforcing reach/LOS, ownership, revisions, replay, stack cap 64, and escrow/drone isolation",
+    { timeout: 30_000 },
+    () => {
+      // Verify repair stock item definitions match REPAIR_RECIPES inputs + patch-kit (1x1, maxStack 64)
+      const expectedStockIds = [
+        ...new Set([
+          ...Object.values(REPAIR_RECIPES).flatMap((r) =>
+            Object.keys(r.inputs),
+          ),
+          "patch-kit",
+        ]),
+      ];
+      expect(REPAIR_STOCK_ITEM_IDS).toEqual(expectedStockIds);
+      expect(REPAIR_STOCK_MAX_STACK).toBe(64);
+      for (const id of expectedStockIds) {
+        const def = INVENTORY_DEFINITIONS.find((d) => d.id === id);
+        expect(def, id).toBeDefined();
+        expect(def!.width).toBe(1);
+        expect(def!.height).toBe(1);
+        expect(def!.maxStack).toBe(64);
+      }
+
+      const worldCtx = createWorldTestContext();
+      const { harness, operatorAuth } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice0 = worldCtx.connectDevPlayer("alice-repair-stock");
+      const bob = worldCtx.connectDevPlayer("bob-repair-stock");
+      const { characterId: aliceId, shipId } = worldCtx.enterPlayer(
+        alice0,
+        "Alice",
+      );
+      worldCtx.enterPlayer(bob, "Bob");
+
+      const { session: alice, repairBayDeviceId } =
+        worldCtx.upgradeBastionToRepairBay(
+          alice0,
+          shipId,
+          "repair-stock-refit",
+        );
+
+      const planPoint = (px: number, py: number) =>
+        planRectToShip(BASTION_REPAIR_FIT, [px, py, px, py])[0];
+      const stand = (px: number, py: number) => {
+        const [localX, localY] = planPoint(px, py);
+        const row = harness.db.character.id.find(aliceId)!;
+        harness.db.character.id.update({ ...row, localX, localY });
+      };
+      const readBay = () =>
+        worldModule.ownRepairBays(harness.viewContext(alice.auth))[0];
+      const invRev = () =>
+        harness.db.inventoryState.characterId.find(aliceId)!.revision;
+      const pockets = [
+        ...harness.db.inventoryContainer.by_character.filter(aliceId),
+      ].find((c) => c.carried && !c.parentItemId && c.kind === "grid")!;
+      const backpack = [
+        ...harness.db.inventoryContainer.by_character.filter(aliceId),
+      ].find((c) => c.name === "Field backpack")!;
+      const nonBayDevice = [
+        ...harness.db.shipPowerDevice.by_ship.filter(shipId),
+      ].find((d) => !d.definition.includes("/drone-bay."))!;
+      expect(pockets).toBeDefined();
+      expect(backpack).toBeDefined();
+      expect(nonBayDevice).toBeDefined();
+
+      // 1. Unstocked installed bay is exposed in ownRepairBays at revision 0n; stock/transfer gated by reach & LOS
+      // Far away (Bridge / default spawn) -> canTransfer=false, stockJson="{}"
+      stand(32, 6);
+      expect(readBay()).toMatchObject({
+        deviceId: repairBayDeviceId,
+        shipId,
+        mountId: "mount:repair",
+        componentId: "drone-bay.lg",
+        enabled: true,
+        revision: 0n,
+        patches: 0,
+        stockJson: "{}",
+        canTransfer: false,
+      });
+
+      // Corridor behind solid Cargo partition wall (within 1.8m Euclidean of [12..15, 1..4] at [12, 5.4], blocked by wall at y=5)
+      stand(12, 5.4);
+      expect(readBay().canTransfer).toBe(false);
+      expect(readBay().stockJson).toBe("{}");
+
+      // Inside Cargo room under/beside mount:repair ([12..15, 1..4]) -> canTransfer=true
+      stand(13.5, 2.5);
+      expect(readBay().canTransfer).toBe(true);
+      expect(readBay().stockJson).toBe("{}");
+
+      // Seated at pilot seat denies reach even at Cargo coordinates
+      harness.db.constructionPilotSeat.insert({
+        characterId: aliceId,
+        owner: alice.identity,
+        stationId: `${shipId}:mount:helm`,
+        shipId,
+        deckId:
+          harness.db.constructionLocation.characterId.find(aliceId)!.deckId,
+        instanceRevision:
+          harness.db.constructionInstance.id.find(shipId)!.revision,
+        revision: 1n,
+        recoveryRequested: false,
+        recoveryReason: "",
+      });
+      expect(readBay().canTransfer).toBe(false);
+      harness.db.constructionPilotSeat.characterId.delete(aliceId);
+      expect(readBay().canTransfer).toBe(true);
+
+      // 2. Operator supplies bay, verify stock hidden out of reach and visible in reach
+      harness.withReducerTx(operatorAuth, (ctx) => {
+        worldModule.operatorSupplyRepairBay(ctx, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-stock-supply-1",
+        });
+      });
+
+      stand(12, 5.4);
+      expect(readBay().canTransfer).toBe(false);
+      expect(readBay().stockJson).toBe("{}");
+      const transfer = (
+        auth: typeof alice.auth,
+        args: Parameters<typeof worldModule.transferRepairStock>[1],
+      ) =>
+        harness.withReducerTx(auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, args);
+        });
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-blocked-by-wall",
+          expectedRevision: readBay().revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "alloy-sheet",
+          itemId: "",
+          quantity: 1,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/within reach/i);
+
+      stand(13.5, 2.5);
+      const stockedView = readBay();
+      expect(stockedView.canTransfer).toBe(true);
+      const initialStock = JSON.parse(stockedView.stockJson) as Record<
+        string,
+        number
+      >;
+      expect(initialStock["alloy-sheet"]).toBe(8);
+      expect(initialStock["pressure-seal"]).toBe(8);
+      expect(initialStock["drone-frame"]).toBe(8);
+      expect(initialStock["repair-drone"]).toBeUndefined();
+
+      // Pause bay while testing deterministic stock transfers so bench doesn't consume mid-check
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.setRepairBay(ctx, {
+          deviceId: repairBayDeviceId,
+          enabled: false,
+          expectedRevision: stockedView.revision,
+        });
+      });
+
+      // 3. Non-owner Bob cannot view or transfer stock
+      expect(worldModule.ownRepairBays(harness.viewContext(bob.auth))).toEqual(
+        [],
+      );
+      const bayRevBeforeBob = readBay().revision;
+      const bobInvRev = harness.db.inventoryState.characterId.find(
+        harness.db.activeCharacterSession.owner.find(bob.identity)!.characterId,
+      )!.revision;
+      expect(() =>
+        transfer(bob.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "bob-steal-stock",
+          expectedRevision: bayRevBeforeBob,
+          expectedInventoryRevision: bobInvRev,
+          definitionId: "alloy-sheet",
+          itemId: "",
+          quantity: 1,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/owner aboard/i);
+      expect(readBay().revision).toBe(bayRevBeforeBob);
+
+      // 4. Withdraw to explicit carried grid cell (pockets 0,0) + exact replay + reuse conflict
+      const withdrawArgs = {
+        deviceId: repairBayDeviceId,
+        operationId: "op-withdraw-alloy-explicit",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "alloy-sheet",
+        itemId: "",
+        quantity: 3,
+        containerId: pockets.id,
+        x: 0,
+        y: 0,
+      };
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.transferRepairStock(ctx, withdrawArgs);
+      });
+
+      const withdrawnAlloy = [
+        ...harness.db.inventoryItem.by_character.filter(aliceId),
+      ].find(
+        (i) =>
+          i.definitionId === "alloy-sheet" &&
+          i.containerId === pockets.id &&
+          i.x === 0 &&
+          i.y === 0,
+      )!;
+      expect(withdrawnAlloy).toBeDefined();
+      expect(withdrawnAlloy.quantity).toBe(3);
+      expect(
+        harness.db.inventoryItemPin.itemId.find(withdrawnAlloy.id),
+      ).toBeDefined();
+      expect(
+        harness.db.inventoryItemMembership.itemId.find(withdrawnAlloy.id),
+      ).toMatchObject({
+        containerId: pockets.id,
+        rootContainerId: pockets.id,
+      });
+      expect(JSON.parse(readBay().stockJson)["alloy-sheet"]).toBe(5);
+      const revAfterExplicit = readBay().revision;
+      const invRevAfterExplicit = invRev();
+
+      // Exact replay is a clean idempotent no-op
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.transferRepairStock(ctx, withdrawArgs);
+      });
+      expect(readBay().revision).toBe(revAfterExplicit);
+      expect(invRev()).toBe(invRevAfterExplicit);
+      expect(JSON.parse(readBay().stockJson)["alloy-sheet"]).toBe(5);
+
+      // Reusing operationId with different payload rejects and rolls back
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            ...withdrawArgs,
+            quantity: 1,
+          });
+        }),
+      ).toThrow(/Operation ID reused/i);
+      expect(readBay().revision).toBe(revAfterExplicit);
+
+      // 5. Withdraw to auto-place (containerId="") places into carried inventory (backpack preferred)
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-withdraw-seal-auto",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "pressure-seal",
+        itemId: "",
+        quantity: 2,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      const withdrawnSeal = [
+        ...harness.db.inventoryItem.by_character.filter(aliceId),
+      ].find((i) => i.definitionId === "pressure-seal")!;
+      expect(withdrawnSeal).toBeDefined();
+      expect(withdrawnSeal.quantity).toBe(2);
+      expect(withdrawnSeal.containerId).toBe(backpack.id);
+      expect(JSON.parse(readBay().stockJson)["pressure-seal"]).toBe(6);
+
+      // Drop withdrawnSeal onto the ground, verify neither withdrawing into a ground container nor loading a ground item is allowed
+      const revBeforeDrop = invRev();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.dropInventoryItem(ctx, {
+          itemId: withdrawnSeal.id,
+          expectedRevision: revBeforeDrop,
+          operationId: "op-drop-seal-ground",
+        });
+      });
+      const groundContainerId = harness.db.inventoryItem.id.find(
+        withdrawnSeal.id,
+      )!.containerId;
+      expect(groundContainerId).not.toBe(backpack.id);
+      const bayRevSnapshot = readBay().revision;
+      const invRevSnapshot = invRev();
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-overlap",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "alloy-sheet",
+            itemId: "",
+            quantity: 1,
+            containerId: pockets.id,
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/overlap/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-non-carried",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "alloy-sheet",
+            itemId: "",
+            quantity: 1,
+            containerId: groundContainerId,
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/carried/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-load-ground-item-reject",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "pressure-seal",
+            itemId: withdrawnSeal.id,
+            quantity: 2,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/carried/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-stale-bay",
+            expectedRevision: bayRevSnapshot - 1n,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "alloy-sheet",
+            itemId: "",
+            quantity: 1,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/Repair bay state changed/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-stale-inv",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot - 1n,
+            definitionId: "alloy-sheet",
+            itemId: "",
+            quantity: 1,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/Inventory revision conflict/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-drone-denied",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "repair-drone",
+            itemId: "",
+            quantity: 1,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/Unsupported repair bay stock item/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: nonBayDevice.id,
+            operationId: "op-withdraw-wrong-device",
+            expectedRevision: 0n,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "alloy-sheet",
+            itemId: "",
+            quantity: 1,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/installed repair bay required/i);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-withdraw-over-pocket-mass",
+            expectedRevision: bayRevSnapshot,
+            expectedInventoryRevision: invRevSnapshot,
+            definitionId: "drone-frame",
+            itemId: "",
+            quantity: 7,
+            containerId: pockets.id,
+            x: 1,
+            y: 0,
+          });
+        }),
+      ).toThrow(/payload limit|carry limit/i);
+      expect(readBay().revision).toBe(bayRevSnapshot);
+      expect(invRev()).toBe(invRevSnapshot);
+
+      // Pick the ground pressure-seal stack back up into carried inventory before load tests
+      const revBeforePickup = invRev();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.transferInventoryItem(ctx, {
+          itemId: withdrawnSeal.id,
+          containerId: "",
+          expectedRevision: revBeforePickup,
+          operationId: "op-pickup-seal-carried",
+        });
+      });
+      expect(
+        harness.db.inventoryItem.id.find(withdrawnSeal.id)!.containerId,
+      ).toBe(backpack.id);
+
+      // 6. Load carried whole stack back into repair bay; reject partial quantity, wrong definition, non-repair item, or cap > 64
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-load-partial-reject",
+          expectedRevision: readBay().revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "alloy-sheet",
+          itemId: withdrawnAlloy.id,
+          quantity: 2,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/whole|match/i);
+
+      const medkit = [
+        ...harness.db.inventoryItem.by_character.filter(aliceId),
+      ].find((i) => i.definitionId === "medkit")!;
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-load-medkit-reject",
+          expectedRevision: readBay().revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "medkit",
+          itemId: medkit.id,
+          quantity: 1,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/Unsupported repair bay stock item/i);
+
+      // Load whole alloy-sheet stack (3) back into bay
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-load-alloy-whole",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "alloy-sheet",
+        itemId: withdrawnAlloy.id,
+        quantity: 3,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      expect(harness.db.inventoryItem.id.find(withdrawnAlloy.id)).toBeNull();
+      expect(
+        harness.db.inventoryItemPin.itemId.find(withdrawnAlloy.id),
+      ).toBeNull();
+      expect(
+        harness.db.inventoryItemMembership.itemId.find(withdrawnAlloy.id),
+      ).toBeNull();
+      expect(JSON.parse(readBay().stockJson)["alloy-sheet"]).toBe(8);
+
+      // Enforce stack cap 64: raise bay alloy-sheet stock to 63, then try loading a stack of 2 -> must reject & roll back
+      const bayRowForCap =
+        harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!;
+      const capState = JSON.parse(
+        bayRowForCap.stateJson,
+      ) as RepairBayPrivateState;
+      capState.stock["pressure-seal"] = 63;
+      harness.db.shipRepairBay.deviceId.update({
+        ...bayRowForCap,
+        stateJson: JSON.stringify(capState),
+      });
+      const revBeforeCap = readBay().revision;
+      const invRevBeforeCap = invRev();
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.transferRepairStock(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-load-over-64",
+            expectedRevision: revBeforeCap,
+            expectedInventoryRevision: invRevBeforeCap,
+            definitionId: "pressure-seal",
+            itemId: withdrawnSeal.id,
+            quantity: 2,
+            containerId: "",
+            x: 0,
+            y: 0,
+          });
+        }),
+      ).toThrow(/stock limit exceeded/i);
+      expect(harness.db.inventoryItem.id.find(withdrawnSeal.id)?.quantity).toBe(
+        2,
+      );
+      expect(JSON.parse(readBay().stockJson)["pressure-seal"]).toBe(63);
+      expect(readBay().revision).toBe(revBeforeCap);
+      expect(invRev()).toBe(invRevBeforeCap);
+
+      // Restore pressure-seal to 6 and load carried stack (2) back -> 8
+      capState.stock["pressure-seal"] = 6;
+      harness.db.shipRepairBay.deviceId.update({
+        ...bayRowForCap,
+        stateJson: JSON.stringify(capState),
+      });
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-load-seal-whole",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "pressure-seal",
+        itemId: withdrawnSeal.id,
+        quantity: 2,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      expect(JSON.parse(readBay().stockJson)["pressure-seal"]).toBe(8);
+
+      // 7. Withdraw 6 unused drone-frames (leaving 1 drone batch + patch-kit batches), re-enable bay,
+      // craft 1 drone (escrow & docked drone cannot be withdrawn) + 1 patch-kit batch (can be withdrawn and returned)
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-withdraw-extra-frames",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "drone-frame",
+        itemId: "",
+        quantity: 6,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      expect(JSON.parse(readBay().stockJson)["drone-frame"]).toBe(2);
+
+      const revBeforeReenable = readBay().revision;
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.setRepairBay(ctx, {
+          deviceId: repairBayDeviceId,
+          enabled: true,
+          expectedRevision: revBeforeReenable,
+        });
+      });
+      // Queue first (and only) repair-drone batch: all 2 drone-frames are now escrowed in bench.job.escrow
+      worldCtx.stepWorldTicks(4);
+      const midCraftView = readBay();
+      expect(midCraftView.manufacturing).toBe("repair-drone");
+      expect(JSON.parse(midCraftView.stockJson)["drone-frame"]).toBeUndefined();
+      // Attempting to withdraw escrowed drone-frame must reject
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-steal-escrow",
+          expectedRevision: midCraftView.revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "drone-frame",
+          itemId: "",
+          quantity: 1,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/Insufficient repair bay stock/i);
+
+      // Step 1 repair-drone (42s = 840 ticks) + 1 patch-kit batch (6s = 120 ticks)
+      worldCtx.stepShipPowerTicks(970);
+      worldCtx.stepWorldTicks(2);
+
+      const craftedView = readBay();
+      expect(JSON.parse(craftedView.dronesJson)).toHaveLength(1);
+      expect(craftedView.patches).toBeGreaterThanOrEqual(2);
+      const patchesBeforeWithdraw = craftedView.patches;
+      expect(JSON.parse(craftedView.stockJson)["patch-kit"]).toBe(
+        patchesBeforeWithdraw,
+      );
+      // Docked drones can never be withdrawn
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-withdraw-docked-drone",
+          expectedRevision: craftedView.revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "repair-drone",
+          itemId: "",
+          quantity: 1,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/Unsupported repair bay stock item/i);
+
+      // Pause bay, withdraw 2 completed patch-kits, then return them back to the repair bay
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.setRepairBay(ctx, {
+          deviceId: repairBayDeviceId,
+          enabled: false,
+          expectedRevision: craftedView.revision,
+        });
+      });
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-withdraw-patches",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "patch-kit",
+        itemId: "",
+        quantity: 2,
+        containerId: pockets.id,
+        x: 0,
+        y: 0,
+      });
+      const patchItem = [
+        ...harness.db.inventoryItem.by_character.filter(aliceId),
+      ].find((i) => i.definitionId === "patch-kit")!;
+      expect(patchItem).toBeDefined();
+      expect(patchItem.quantity).toBe(2);
+      expect(readBay().patches).toBe(patchesBeforeWithdraw - 2);
+      expect(JSON.parse(readBay().stockJson)["patch-kit"] ?? 0).toBe(
+        patchesBeforeWithdraw - 2,
+      );
+
+      const savedBay =
+        harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!;
+      const full = JSON.parse(savedBay.stateJson) as RepairBayPrivateState;
+      full.stock["patch-kit"] = 60;
+      full.bench.job = { product: "patch-kit", remainingMs: 4000, output: 2 };
+      full.bay = {
+        slots: 1,
+        drones: [{ slot: 0, phase: "return", carryingPatch: true }],
+      };
+      harness.db.shipRepairBay.deviceId.update({
+        ...savedBay,
+        stateJson: JSON.stringify(full),
+      });
+      expect(readBay().patchCapacity).toBe(61);
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-return-reserved",
+          expectedRevision: readBay().revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "patch-kit",
+          itemId: patchItem.id,
+          quantity: 2,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/stock limit exceeded/i);
+      expect(harness.db.inventoryItem.id.find(patchItem.id)?.quantity).toBe(2);
+      harness.db.shipRepairBay.deviceId.update(savedBay);
+
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-return-patches",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "patch-kit",
+        itemId: patchItem.id,
+        quantity: 2,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      expect(harness.db.inventoryItem.id.find(patchItem.id)).toBeNull();
+      expect(readBay().patches).toBe(patchesBeforeWithdraw);
+      expect(JSON.parse(readBay().stockJson)["patch-kit"]).toBe(
+        patchesBeforeWithdraw,
+      );
+
+      // 8. Also test loading real carried materials directly into a fresh unstocked installed bay (revision 0n -> 1n)
+      // Delete shipRepairBay row to simulate an untouched unstocked installed bay while Alice holds carried patch-kit materials
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-take-patch-for-fresh-bay",
+        expectedRevision: readBay().revision,
+        expectedInventoryRevision: invRev(),
+        definitionId: "patch-kit",
+        itemId: "",
+        quantity: 2,
+        containerId: pockets.id,
+        x: 0,
+        y: 0,
+      });
+      const carriedPatch = [
+        ...harness.db.inventoryItem.by_character.filter(aliceId),
+      ].find((i) => i.definitionId === "patch-kit")!;
+      harness.db.shipRepairBay.deviceId.delete(repairBayDeviceId);
+      expect(readBay().revision).toBe(0n);
+      expect(readBay().canTransfer).toBe(true);
+      expect(readBay().stockJson).toBe("{}");
+
+      transfer(alice.auth, {
+        deviceId: repairBayDeviceId,
+        operationId: "op-seed-unstocked-bay-from-carried",
+        expectedRevision: 0n,
+        expectedInventoryRevision: invRev(),
+        definitionId: "patch-kit",
+        itemId: carriedPatch.id,
+        quantity: 2,
+        containerId: "",
+        x: 0,
+        y: 0,
+      });
+      expect(readBay().revision).toBe(1n);
+      expect(readBay().patches).toBe(2);
+      expect(JSON.parse(readBay().stockJson)).toEqual({ "patch-kit": 2 });
+    },
+  );
 });

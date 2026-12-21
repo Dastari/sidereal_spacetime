@@ -192,6 +192,7 @@ import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
 import TransferLiquidReducer from "./transfer_liquid_reducer";
+import TransferRepairStockReducer from "./transfer_repair_stock_reducer";
 import TransferScopedCargoItemReducer from "./transfer_scoped_cargo_item_reducer";
 import UndockShipReducer from "./undock_ship_reducer";
 import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
@@ -1427,6 +1428,7 @@ const reducersSchema = __reducers(
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
   __reducerSchema("transfer_liquid", TransferLiquidReducer),
+  __reducerSchema("transfer_repair_stock", TransferRepairStockReducer),
   __reducerSchema("transfer_scoped_cargo_item", TransferScopedCargoItemReducer),
   __reducerSchema("undock_ship", UndockShipReducer),
   __reducerSchema("unequip_inventory_item", UnequipInventoryItemReducer),
