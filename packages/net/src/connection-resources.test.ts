@@ -75,3 +75,20 @@ it("unsubscribes a retired pending query when it eventually applies", () => {
   r.dispose();
   expect(a.unsubscribe).toHaveBeenCalledOnce();
 });
+
+it("force-releases pending subscriptions during offline reconnect prep without double-unsubscribing", () => {
+  const r = createConnectionResources();
+  let ended = false;
+  const pending = {
+    isActive: () => false,
+    isEnded: () => ended,
+    unsubscribe: vi.fn(() => {
+      ended = true;
+    }),
+  };
+  r.retain("game", pending);
+  r.remove("game", true);
+  expect(pending.unsubscribe).toHaveBeenCalledOnce();
+  r.dispose();
+  expect(pending.unsubscribe).toHaveBeenCalledOnce();
+});

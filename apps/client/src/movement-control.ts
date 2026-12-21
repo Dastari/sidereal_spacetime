@@ -10,6 +10,7 @@ export function createMovementControl<T extends object>(options: {
   let held: T | null = null;
   let queue = Promise.resolve();
   let disposed = false;
+  let epoch = 0;
   const now = options.now ?? Date.now;
   let retryAt = 0;
   let failedConnection: T | null = null;
@@ -57,13 +58,16 @@ export function createMovementControl<T extends object>(options: {
       }
     });
   const reconcile = () => {
+    const run = epoch;
     queue = queue.then(async () => {
+      if (run !== epoch && !disposed) return;
       let target = disposed ? null : desired;
       if (held && held !== target) {
         const previous = held;
         held = null;
         // Last-socket disconnect clears authority even if release cannot reach it.
         await releaseBestEffort(previous);
+        if (run !== epoch && !disposed) return;
         // Focus/disposal may have changed while the old socket was unresponsive.
         target = disposed ? null : desired;
       }
@@ -72,13 +76,16 @@ export function createMovementControl<T extends object>(options: {
         if (!(await claimAcknowledged(target))) {
           // The timed-out request may already have committed. Queue a conditional
           // release after it; a late acknowledgement never restores local held.
-          await releaseBestEffort(target);
+          if (run === epoch) await releaseBestEffort(target);
           throw new Error("Movement control claim timed out. Retrying.");
+        }
+        if (disposed || run !== epoch) {
+          return;
         }
         held = target;
         failedConnection = null;
       } catch (error) {
-        if (!disposed && desired === target) {
+        if (!disposed && run === epoch && desired === target) {
           desired = null;
           failedConnection = target;
           retryAt = now() + 1000;
@@ -94,6 +101,16 @@ export function createMovementControl<T extends object>(options: {
         return;
       desired = connection;
       reconcile();
+    },
+    /** Clear local lease immediately on transport disconnect so recovery must
+     * explicitly re-claim server authority on the new socket connectionId. */
+    reset() {
+      if (disposed) return;
+      epoch++;
+      desired = null;
+      held = null;
+      failedConnection = null;
+      retryAt = 0;
     },
     canSend(connection: T) {
       return !disposed && desired === connection && held === connection;

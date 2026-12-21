@@ -298,3 +298,50 @@ test("local stance survives a stalled heartbeat, a full turn, centre crossing an
   input.dispose();
   expect(presentStance.mock.calls).toEqual([[true], [false], [true], [false]]);
 });
+
+test("reset clears held trigger, pending click, stance and aim on disconnect without sending stale stop-aim", async () => {
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+    weapon: {
+      itemId: "rifle-1",
+      revision: 1n,
+      energy: 10,
+      shotCost: 1,
+      cooldownMs: 100,
+    },
+  };
+  const sendAim = vi.fn(async () => {});
+  const fire = vi.fn(async () => {});
+  const presentStance = vi.fn();
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => 0.4,
+    presentStance,
+    sendAim,
+    fire,
+    error: vi.fn(),
+  });
+  await input.tick();
+  expect(sendAim).toHaveBeenCalledTimes(1);
+  input.trigger(true);
+  await Promise.resolve();
+  expect(fire).toHaveBeenCalledTimes(1);
+
+  // Disconnect drops allowed state and resets combat input immediately.
+  state.allowed = false;
+  input.reset();
+  await input.tick();
+  // Must NOT send setCombatAim(false) on a disconnected socket.
+  expect(sendAim).toHaveBeenCalledTimes(1);
+  expect(presentStance).toHaveBeenLastCalledWith(false);
+
+  // Reconnect with trigger no longer held must NOT fire a stale shot.
+  state.allowed = true;
+  await input.tick();
+  expect(fire).toHaveBeenCalledTimes(1);
+  expect(sendAim).toHaveBeenCalledTimes(2);
+  expect(sendAim).toHaveBeenLastCalledWith(true, 0.4);
+  input.dispose();
+});

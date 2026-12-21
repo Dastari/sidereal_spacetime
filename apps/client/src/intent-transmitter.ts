@@ -157,6 +157,13 @@ export function createIntentTransmitter<T extends object>(options: {
         );
       return true;
     },
+    reset() {
+      previous = undefined;
+      pending = new Set();
+      failedUntil = 0;
+      stale = undefined;
+      stalled = false;
+    },
     dispose() {
       disposed = true;
       pending.clear();

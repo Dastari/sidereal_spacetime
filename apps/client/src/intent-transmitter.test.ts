@@ -323,3 +323,29 @@ it("keeps the current turn responsive across a damage rebuild with a temporarily
     expect(f.error).not.toHaveBeenCalled();
   }
 });
+
+it("clears pending intents on disconnect reset and ignores late rejections on the same connection object", async () => {
+  const f = setup();
+  const c = {};
+  let rejectOld!: (err: Error) => void;
+  f.send.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectOld = reject;
+      }),
+  );
+  expect(f.tx.offer(c, ahead, true, 1n)).toBe(true);
+  await flush();
+
+  // Disconnect resets transmitter without waiting for a new connection ref.
+  f.tx.reset();
+  rejectOld(new Error("UnknownCallResultError"));
+  await flush();
+  expect(f.error).not.toHaveBeenCalled();
+
+  // Recovery on the SAME connection object immediately accepts fresh intent.
+  expect(f.tx.offer(c, idle, true, 2n)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenCalledTimes(2);
+  expect(f.send).toHaveBeenLastCalledWith(c, idle);
+});

@@ -4,7 +4,11 @@ import type { User } from "oidc-client-ts";
 import { equipmentAppearance } from "./inventory";
 import type { GamePresentation } from "./App";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
-import { restoreGameSession, usableGameSession } from "./auth-session";
+import {
+  refreshGameToken,
+  restoreGameSession,
+  usableGameSession,
+} from "./auth-session";
 import {
   createCanvasEntryUI,
   type EntryState,
@@ -230,7 +234,21 @@ export function startCanvasClient(parent: HTMLElement) {
       }
       running = true;
       const gen = ++appGeneration;
-      const auth = user ? gameAuthentication(user) : undefined;
+      const auth = user
+        ? {
+            ...gameAuthentication(user),
+            refreshToken: manager
+              ? (currentToken?: string) =>
+                  refreshGameToken(manager, currentToken)
+              : undefined,
+            onAuthExpired: (reason: string) => {
+              if (disposed || !user) return;
+              user = null;
+              error = reason || "Your session expired. Sign in to continue.";
+              start();
+            },
+          }
+        : undefined;
       const accountName = user
         ? (user.profile.preferred_username ?? user.profile.name ?? "Player")
         : "Development character";
@@ -373,6 +391,7 @@ export function startCanvasClient(parent: HTMLElement) {
   manager?.events.addUserUnloaded(expired);
   manager?.events.addAccessTokenExpired(expired);
   manager?.events.addSilentRenewError(expired);
+  manager?.events.addUserSignedOut?.(expired);
   void (async () => {
     try {
       if (manager) {
@@ -405,6 +424,7 @@ export function startCanvasClient(parent: HTMLElement) {
       manager?.events.removeUserUnloaded(expired);
       manager?.events.removeAccessTokenExpired(expired);
       manager?.events.removeSilentRenewError(expired);
+      manager?.events.removeUserSignedOut?.(expired);
       game.remove();
       entry.remove();
       lifecycleHost.remove();

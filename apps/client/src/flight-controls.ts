@@ -144,5 +144,10 @@ export function createAfterburnerControl() {
       sent = wanted;
       void send(wanted).catch(() => {});
     },
+    reset() {
+      connection = undefined;
+      sent = false;
+      relation = undefined;
+    },
   };
 }

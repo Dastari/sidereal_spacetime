@@ -155,3 +155,23 @@ test("held walk keys survive an input re-run when only the deck view settles", (
   ).toBe(false);
   expect(retainsHeldInput(seated, { ...seated, render: 2 })).toBe(true);
 });
+
+test("afterburner control resets latched state across disconnect and reconnect on the same connection", () => {
+  const burner = createAfterburnerControl();
+  const c = {};
+  const send = vi.fn(async (_enabled: boolean) => {});
+  burner.offer(c, true, "pilot:1", send);
+  expect(send).toHaveBeenCalledExactlyOnceWith(true);
+
+  // Disconnect resets local edge state.
+  burner.reset();
+
+  // On recovery with the SAME connection object and unpressed key, no spurious off-edge fires.
+  burner.offer(c, false, "pilot:1", send);
+  expect(send).toHaveBeenCalledTimes(1);
+
+  // Pressing afterburner again after recovery sends a fresh enable edge.
+  burner.offer(c, true, "pilot:1", send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith(true);
+});

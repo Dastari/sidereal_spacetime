@@ -5,10 +5,18 @@ import { startCanvasClient } from "./canvas-entry";
 const harness = vi.hoisted(() => ({
   actions: undefined as EntryActions | undefined,
   read: undefined as undefined | (() => EntryState),
-  auth: undefined as { kind: string; token: string } | undefined,
+  auth: undefined as
+    | {
+        kind: string;
+        token: string;
+        refreshToken?: (currentToken?: string) => Promise<string | undefined>;
+        onAuthExpired?: (reason: string) => void;
+      }
+    | undefined,
   accountName: undefined as string | undefined,
   manager: {
     getUser: vi.fn(),
+    signinSilent: vi.fn(),
     signinRedirect: vi.fn(),
     signinRedirectCallback: vi.fn(),
     events: {
@@ -265,7 +273,12 @@ it.each(["/", "/auth/callback?code=example&state=fake"])(
     const client = mount(publicOrigin, path);
     try {
       await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
-      expect(harness.auth).toEqual({ kind: "oidc", token: player.id_token });
+      expect(harness.auth).toMatchObject({
+        kind: "oidc",
+        token: player.id_token,
+      });
+      expect(harness.auth?.refreshToken).toBeTypeOf("function");
+      expect(harness.auth?.onAuthExpired).toBeTypeOf("function");
       expect(harness.accountName).toBe("Casey");
       expect(harness.manager.getUser).toHaveBeenCalledTimes(
         path === "/" ? 1 : 0,
@@ -322,6 +335,23 @@ it("accepts only the current creation or returning-character action during a scr
     act();
     expect(create).toHaveBeenCalledOnce();
     expect(enter).toHaveBeenCalledOnce();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("returns to sign-in when reconnect auth expiry notifies onAuthExpired", async () => {
+  harness.manager.getUser.mockResolvedValue(player);
+  const client = mount(publicOrigin, "/");
+  try {
+    await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+    harness.auth!.onAuthExpired!("Account identity changed. Sign in again.");
+    expect(harness.receive).toBeUndefined();
+    expect(harness.read!()).toMatchObject({
+      kind: "sign-in",
+      error: "Account identity changed. Sign in again.",
+      development: false,
+    });
   } finally {
     client.dispose();
   }

@@ -156,6 +156,8 @@ export default function DefinitionsWorkspace() {
         .map((g) => g.capability as DefinitionCapability),
     );
   const can = (k: DefinitionKind, needed: DefinitionCapability) =>
+    status === "ready" &&
+    !!connection?.isActive &&
     [...capsFor(k)].some((c) => grantAllows(c, needed));
   const heads = connection
     ? [...connection.db.adminContentDefinitionHeads.iter()]
@@ -236,6 +238,10 @@ export default function DefinitionsWorkspace() {
     return pending.current.operationId;
   };
   const run = async (label: string, action: () => Promise<void>) => {
+    if (status !== "ready" || !connection?.isActive) {
+      setError("Connection is not ready. Wait for reconnection.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");

@@ -1,17 +1,14 @@
-import { bindGameSessionProof } from "./game-session-proof";
 import { DbConnection, tables } from "./generated";
-import type { GameAuthentication } from "./connection-session";
-
-/** Server-issued development tokens (issuer `localhost`) are game sessions already. */
-function developmentToken(token: string) {
-  try {
-    const part = token.split(".")[1] ?? "";
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-    return (JSON.parse(json) as { iss?: unknown }).iss === "localhost";
-  } catch {
-    return false;
-  }
-}
+import type {
+  ConnectionStatus,
+  ConnectionStatusOptions,
+  GameAuthentication,
+} from "./connection-session";
+import {
+  createConnectionResources,
+  subscriptionErrorMessage,
+} from "./connection-resources";
+import { buildReconnectingConnection, isDevelopmentToken } from "./reconnect";
 
 /**
  * Studio Definitions workspace (roadmap X-1): own grants plus the admin-scoped registry views.
@@ -19,47 +16,51 @@ function developmentToken(token: string) {
  */
 export function connectDefinitions(
   change: () => void,
-  status: (state: "connecting" | "ready" | "offline", error?: string) => void,
+  status: (
+    state: ConnectionStatus,
+    error?: string,
+    options?: ConnectionStatusOptions,
+  ) => void,
   auth?: GameAuthentication,
 ) {
   if (!auth) throw Error("Sign in to edit content definitions");
+  const resources = createConnectionResources();
   const url = new URL(location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const c = DbConnection.builder()
+  const subscribeDefinitions = (connection: DbConnection) => {
+    const subscription = connection
+      .subscriptionBuilder()
+      .onApplied(() => {
+        if (!resources.applied(subscription) || !connection.isActive) return;
+        status("ready");
+        change();
+      })
+      .onError((e) => status("offline", subscriptionErrorMessage(e)))
+      .subscribe([
+        tables.ownConstructionGrants,
+        tables.adminContentDefinitionHeads,
+        tables.adminContentDefinitions,
+        tables.adminContentDefinitionUsage,
+      ]);
+    resources.retain("definitions", subscription);
+  };
+  const builder = DbConnection.builder()
     .withUri(url.origin)
     .withDatabaseName(import.meta.env.VITE_DATABASE)
-    .withToken(auth.token)
-    .onConnect(async (c) => {
-      try {
-        if (!developmentToken(auth.token))
-          await bindGameSessionProof({
-            origin: url.origin,
-            database: import.meta.env.VITE_DATABASE,
-            connectionId: c.connectionId!.toHexString(),
-            token: auth.token,
-            signal: AbortSignal.timeout(10000),
-          });
-        if (!c.isActive) return;
-        c.subscriptionBuilder()
-          .onApplied(() => {
-            status("ready");
-            change();
-          })
-          .onError((e) => status("offline", String(e.event)))
-          .subscribe([
-            tables.ownConstructionGrants,
-            tables.adminContentDefinitionHeads,
-            tables.adminContentDefinitions,
-            tables.adminContentDefinitionUsage,
-          ]);
-      } catch (e) {
-        status("offline", String(e));
-        c.disconnect();
-      }
-    })
-    .onConnectError((_c, e) => status("offline", String(e)))
-    .onDisconnect(() => status("offline"))
-    .build();
+    .withToken(auth.token);
+  const c = buildReconnectingConnection({
+    builder,
+    origin: url.origin,
+    database: import.meta.env.VITE_DATABASE,
+    auth,
+    requireProof: !isDevelopmentToken(auth.token),
+    onStatus: status,
+    onPrepareProofReconnect: () => {
+      resources.remove("definitions", true);
+    },
+    onSessionEstablished: (conn) => subscribeDefinitions(conn),
+    onDispose: () => resources.dispose(),
+  });
   for (const table of [
     c.db.ownConstructionGrants,
     c.db.adminContentDefinitionHeads,
@@ -69,6 +70,11 @@ export function connectDefinitions(
     table.onInsert(change);
     table.onUpdate?.(change);
     table.onDelete(change);
+    resources.listen(() => {
+      table.removeOnInsert(change);
+      table.removeOnUpdate?.(change);
+      table.removeOnDelete(change);
+    });
   }
   return c;
 }

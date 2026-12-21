@@ -11,9 +11,9 @@ export function createConnectionResources() {
   let disposed = false;
   const awaitingRelease = new Set<RetainedSubscription>();
   const released = new WeakSet<RetainedSubscription>();
-  const release = (handle: RetainedSubscription) => {
+  const release = (handle: RetainedSubscription, force = false) => {
     if (handle.isEnded() || released.has(handle)) return;
-    if (handle.isActive()) {
+    if (force || handle.isActive()) {
       handle.unsubscribe();
       released.add(handle);
       awaitingRelease.delete(handle);
@@ -37,10 +37,10 @@ export function createConnectionResources() {
       if (previous) release(previous);
       subscriptions.set(name, handle);
     },
-    remove(name: string) {
+    remove(name: string, force = false) {
       const handle = subscriptions.get(name);
       subscriptions.delete(name);
-      if (handle) release(handle);
+      if (handle) release(handle, force);
     },
     listen(remove: () => void) {
       if (disposed) remove();

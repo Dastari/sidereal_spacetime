@@ -173,3 +173,37 @@ it("holds a railgun through charge, discharge and the next charge", async () => 
   expect(trigger.held).toBe(true);
   expect(fail).not.toHaveBeenCalled();
 });
+
+it("clears held fire, cadence and stale in-flight rejections on disconnect reset", async () => {
+  const gun = {
+    ...layout()[0],
+    rotary: false,
+    chargeMs: 0,
+    cadenceMs: 1000,
+  };
+  const trigger = helmTrigger();
+  let rejectOld!: (err: Error) => void;
+  const fire = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        rejectOld = reject;
+      }),
+  );
+  const fail = vi.fn();
+  trigger.hold("mouse", true);
+  trigger.offer("ship", 0, [gun], () => 0, fire, fail);
+  expect(fire).toHaveBeenCalledTimes(1);
+
+  // Disconnect clears held trigger and invalidates in-flight call.
+  trigger.reset();
+  expect(trigger.held).toBe(false);
+  rejectOld(new Error("UnknownCallResultError"));
+  await settle();
+  expect(fail).not.toHaveBeenCalled();
+
+  // Recovery starts fresh without waiting on old cadence or leaked busy count.
+  fire.mockResolvedValue(undefined);
+  trigger.hold("mouse", true);
+  trigger.offer("ship", 10, [gun], () => 0, fire, fail);
+  expect(fire).toHaveBeenCalledTimes(2);
+});

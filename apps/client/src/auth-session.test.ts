@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { User } from "oidc-client-ts";
-import { restoreGameSession, usableGameSession } from "./auth-session";
+import {
+  refreshGameToken,
+  restoreGameSession,
+  usableGameSession,
+} from "./auth-session";
 
 function session(
   expiresAt = Math.floor(Date.now() / 1000) + 60,
@@ -80,5 +84,47 @@ describe("game sign-in session restoration", () => {
     expect(usableGameSession(session(1))).toBe(false);
     expect(usableGameSession(session(undefined, ""))).toBe(false);
     expect(usableGameSession(session())).toBe(true);
+  });
+
+  it("refreshes OIDC tokens on reconnect, reuses fresh stored tokens, and returns undefined on logout", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const makeJwt = (exp: number) =>
+      `e30.${btoa(JSON.stringify({ iat: exp - 300, exp })).replace(/=+$/, "")}.sig`;
+    const oldToken = makeJwt(nowSec + 10);
+    const freshToken = makeJwt(nowSec + 300);
+    const silentToken = makeJwt(nowSec + 600);
+
+    // 1. Signed out -> undefined without attempting silent sign-in.
+    const loggedOut = {
+      getUser: vi.fn().mockResolvedValue(null),
+      signinSilent: vi.fn(),
+    };
+    expect(await refreshGameToken(loggedOut, oldToken)).toBeUndefined();
+    expect(loggedOut.signinSilent).not.toHaveBeenCalled();
+
+    // 2. Fresh renewed token already in storage -> reused directly.
+    const alreadyRenewed = {
+      getUser: vi.fn().mockResolvedValue(session(nowSec + 300, freshToken)),
+      signinSilent: vi.fn(),
+    };
+    expect(await refreshGameToken(alreadyRenewed, oldToken)).toBe(freshToken);
+    expect(alreadyRenewed.signinSilent).not.toHaveBeenCalled();
+
+    // 3. Stored token is near expiry or matches rejected token -> calls signinSilent.
+    const needsRenew = {
+      getUser: vi.fn().mockResolvedValue(session(nowSec + 10, oldToken)),
+      signinSilent: vi
+        .fn()
+        .mockResolvedValue(session(nowSec + 600, silentToken)),
+    };
+    expect(await refreshGameToken(needsRenew, oldToken)).toBe(silentToken);
+    expect(needsRenew.signinSilent).toHaveBeenCalledOnce();
+
+    // 4. Silent renew returns expired/null user -> undefined.
+    const failedRenew = {
+      getUser: vi.fn().mockResolvedValue(session(nowSec + 10, oldToken)),
+      signinSilent: vi.fn().mockResolvedValue(null),
+    };
+    expect(await refreshGameToken(failedRenew, oldToken)).toBeUndefined();
   });
 });

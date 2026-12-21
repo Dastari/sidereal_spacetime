@@ -29,7 +29,9 @@ interface AggregateTable<R> {
  * pending token renewal must not erase the still-active connection's presentation.
  * SDK aggregate events own row removal across overlapping cell subscriptions. */
 export function bindSharedWorld(options: {
-  connection: Pick<DbConnection, "db" | "subscriptionBuilder">;
+  connection: Pick<DbConnection, "db" | "subscriptionBuilder"> & {
+    isActive?: boolean;
+  };
   resources: ReturnType<typeof createConnectionResources>;
   onError?: (message: string) => void;
 }) {
@@ -71,7 +73,11 @@ export function bindSharedWorld(options: {
     store,
     resources,
     onError: options.onError,
-    onBaselineApplied: () => setReady(true),
+    onBaselineApplied: (replayed) => {
+      if (disposed || connection.isActive === false) return;
+      if (replayed) hydrate(store.getEpoch());
+      setReady(true);
+    },
     transport: {
       subscribe: (queries, callbacks) =>
         connection
@@ -233,6 +239,16 @@ export function bindSharedWorld(options: {
     });
     observe(epoch);
   }
+  function onDisconnect(preserveBaseline: boolean) {
+    if (disposed) return;
+    currentAdmission = undefined;
+    setReady(false);
+    subscriptions.suspendForReconnect(preserveBaseline);
+  }
+  function resumeAfterReconnect() {
+    if (disposed) return;
+    subscriptions.resumeAfterReconnect();
+  }
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -244,5 +260,12 @@ export function bindSharedWorld(options: {
   resources.listen(dispose);
   rebind(store.getEpoch());
   hydrate(store.getEpoch());
-  return { store, subscriptions, readiness, dispose };
+  return {
+    store,
+    subscriptions,
+    readiness,
+    onDisconnect,
+    resumeAfterReconnect,
+    dispose,
+  };
 }

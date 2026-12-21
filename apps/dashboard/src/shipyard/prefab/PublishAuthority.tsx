@@ -9,7 +9,12 @@ import { compileConstruction } from "@sidereal/sim/construction-transactions";
 import { createConnectionSession } from "@sidereal/net/connection-session";
 import { connectConstruction } from "@sidereal/net/construction";
 import type { DbConnection } from "@sidereal/net/generated";
-import { authoringAuth, loadAuthoringAccount } from "../../authoring/auth";
+import {
+  authoringAuth,
+  loadAuthoringAccount,
+  refreshAuthoringToken,
+  usableAuthoringSession,
+} from "../../authoring/auth";
 import { uuid } from "../../editor/uuid";
 import { workspaceDraft } from "./workspace-dressing";
 import type { PrefabPublication } from "./publish";
@@ -32,45 +37,85 @@ export default function PublishAuthority({
   const [busy, setBusy] = useState(false);
   const [serial, setSerial] = useState(0);
   const pending = useRef<{ request: string; operationId: string } | null>(null);
-  const authenticated = !!user?.id_token && !user.expired;
+  const session = useRef<ReturnType<
+    typeof createConnectionSession<DbConnection>
+  > | null>(null);
+  const authenticated = usableAuthoringSession(user);
 
   useEffect(() => {
     let live = true;
     const loaded = (u: User) => {
-      if (live) setUser(u);
+      if (live) setUser(usableAuthoringSession(u) ? u : null);
     };
     const removed = () => {
       if (live) setUser(null);
     };
     loadAuthoringAccount()
-      .then((u) => live && setUser(u))
+      .then((u) => live && setUser(usableAuthoringSession(u) ? u : null))
       .catch((e) => setError(String(e)));
-    authoringAuth().events.addUserLoaded(loaded);
-    authoringAuth().events.addUserUnloaded(removed);
+    const events = authoringAuth().events;
+    events.addUserLoaded(loaded);
+    events.addUserUnloaded(removed);
+    events.addAccessTokenExpired(removed);
+    events.addSilentRenewError(removed);
+    events.addUserSignedOut(removed);
     return () => {
       live = false;
-      authoringAuth().events.removeUserLoaded(loaded);
-      authoringAuth().events.removeUserUnloaded(removed);
+      events.removeUserLoaded(loaded);
+      events.removeUserUnloaded(removed);
+      events.removeAccessTokenExpired(removed);
+      events.removeSilentRenewError(removed);
+      events.removeUserSignedOut(removed);
     };
   }, []);
   useEffect(() => {
-    if (!user?.id_token || user.expired) {
+    if (!authenticated) {
       setConnection(null);
       setStatus("signed out");
       return;
     }
-    const session = createConnectionSession(
+    let live = true;
+    const active = createConnectionSession(
       connectConstruction,
       setConnection,
       (s, e) => {
         setStatus(s);
         if (e) setError(e);
+        else if (s === "ready") setError("");
       },
       () => setSerial((n) => n + 1),
-      { kind: "oidc", token: user.id_token },
+      {
+        kind: "oidc",
+        token: user!.id_token!,
+        refreshToken: (currentToken) =>
+          refreshAuthoringToken(authoringAuth(), currentToken),
+        onAuthExpired: (reason) => {
+          if (!live) return;
+          setError(reason);
+          setUser(null);
+        },
+      },
     );
-    return () => session.dispose();
+    session.current = active;
+    return () => {
+      live = false;
+      active.dispose();
+      session.current = null;
+    };
   }, [authenticated]);
+  useEffect(() => {
+    if (usableAuthoringSession(user))
+      session.current?.authenticate({
+        kind: "oidc",
+        token: user.id_token!,
+        refreshToken: (currentToken) =>
+          refreshAuthoringToken(authoringAuth(), currentToken),
+        onAuthExpired: (reason) => {
+          setError(reason);
+          setUser(null);
+        },
+      });
+  }, [user?.id_token]);
 
   void serial;
   const grants = connection
@@ -98,6 +143,7 @@ export default function PublishAuthority({
   );
   const allowed = (cap: string) =>
     status === "ready" &&
+    !!connection?.isActive &&
     grants.some(
       (g) => g.workspaceId === workspace && g.capability === cap && !g.revoked,
     );
@@ -116,6 +162,10 @@ export default function PublishAuthority({
     return pending.current.operationId;
   };
   const run = async (label: string, action: () => Promise<void>) => {
+    if (status !== "ready" || !connection?.isActive) {
+      setError("Connection is not ready. Wait for reconnection.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");

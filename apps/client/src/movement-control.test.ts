@@ -288,3 +288,51 @@ it("cleans up an uncertain timed-out same-socket claim before allowing retry", a
   c.dispose();
   await c.settled();
 });
+
+it("clears held lease on disconnect reset, ignores stale in-flight claims, and reclaims on same connection recovery", async () => {
+  let resolveOldClaim!: () => void;
+  let rejectOldClaim!: (err: Error) => void;
+  const a = {};
+  const error = vi.fn();
+  let calls = 0;
+  const claim = vi.fn(() => {
+    calls++;
+    if (calls === 1)
+      return new Promise<void>((resolve, reject) => {
+        resolveOldClaim = resolve;
+        rejectOldClaim = reject;
+      });
+    return Promise.resolve();
+  });
+  const release = vi.fn(async () => {});
+  const c = createMovementControl({ claim, release, onError: error });
+
+  // Disconnect while initial claim is still in flight.
+  c.activate(a);
+  await Promise.resolve();
+  c.reset();
+  expect(c.canSend(a)).toBe(false);
+  resolveOldClaim();
+  await c.settled();
+  expect(c.canSend(a)).toBe(false);
+  expect(error).not.toHaveBeenCalled();
+
+  // Recovery on the SAME connection instance must re-claim cleanly and keep sequences monotonic.
+  expect(c.nextSequence(a)).toBe(1n);
+  c.activate(a);
+  await c.settled();
+  expect(claim).toHaveBeenCalledTimes(2);
+  expect(c.canSend(a)).toBe(true);
+
+  // Second disconnect while held clears lease immediately without needing a new object ref.
+  c.reset();
+  expect(c.canSend(a)).toBe(false);
+  c.activate(a);
+  await c.settled();
+  expect(claim).toHaveBeenCalledTimes(3);
+  expect(c.canSend(a)).toBe(true);
+  expect(c.nextSequence(a)).toBe(2n);
+  void rejectOldClaim;
+  c.dispose();
+  await c.settled();
+});

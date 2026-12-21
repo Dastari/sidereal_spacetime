@@ -1,7 +1,31 @@
 import type { User } from "oidc-client-ts";
+import { tokenNeedsRefresh } from "@sidereal/net/connection-session";
 
 export function usableGameSession(user: User | null): user is User {
   return Boolean(user && !user.expired && user.id_token);
+}
+
+/** Return a fresh, non-expired OIDC ID token for automatic reconnects.
+ * Returns undefined when the user is signed out or the renewed session is unusable. */
+export async function refreshGameToken(
+  manager: Pick<
+    import("oidc-client-ts").UserManager,
+    "getUser" | "signinSilent"
+  >,
+  currentToken?: string,
+  nowMs: number = Date.now(),
+): Promise<string | undefined> {
+  const existing = await manager.getUser();
+  if (!existing) return undefined;
+  if (
+    usableGameSession(existing) &&
+    existing.id_token !== currentToken &&
+    !tokenNeedsRefresh(existing.id_token, nowMs)
+  ) {
+    return existing.id_token;
+  }
+  const renewed = await manager.signinSilent();
+  return usableGameSession(renewed) ? renewed.id_token : undefined;
 }
 
 /** Consume a provider callback once and remove its one-use code even on failure. */
