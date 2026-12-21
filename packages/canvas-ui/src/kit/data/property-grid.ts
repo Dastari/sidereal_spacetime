@@ -11,6 +11,7 @@ import {
   colors,
   drawDataIcon,
   drawGlyph,
+  framePath,
   drawGlyphButton,
   drawHeading,
   drawLevel,
@@ -317,7 +318,8 @@ export function createPropertyGrid(
     if (error && !flat) {
       c.strokeStyle = colors.danger;
       c.lineWidth = 1.5;
-      c.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+      framePath(ui, box);
+      c.stroke();
     }
     let used = h + (stacked ? 24 : 0);
     const note = error ?? f.description;

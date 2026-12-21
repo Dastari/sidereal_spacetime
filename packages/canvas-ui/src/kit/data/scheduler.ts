@@ -387,7 +387,8 @@ export function createScheduler(
       drawSpinner(ui, x, r.y + (r.h - 14) / 2, 14);
       x += 20;
     }
-    if (right - x > 16) {
+    // Below about three letters a name says nothing; the tooltip has it.
+    if (right - x > 28) {
       const lw = Math.min(right - x, textWidth(ui, task.label, 14) + 1);
       boxText(ui, task.label, { x, y: r.y, w: lw, h: r.h - 1 }, 14);
       if (task.detail && right - x - lw > 40)
@@ -808,6 +809,10 @@ export function createScheduler(
     const xAt = (t: number) => v.x - area.x + (t - p.from) * scale;
     const from = p.from + area.x / scale,
       to = p.from + (area.x + v.w) / scale;
+    const showNow = p.now !== undefined && p.now >= from && p.now <= to,
+      nowLabel = showNow ? format(p.now!) : "",
+      nowW = textWidth(ui, nowLabel, 12) + 12,
+      nowX = showNow ? clamp(xAt(p.now!) - nowW / 2, v.x, v.x + v.w - nowW) : 0;
     for (
       let t = origin + Math.floor((from - origin) / step) * step;
       t <= to;
@@ -815,37 +820,36 @@ export function createScheduler(
     ) {
       const x = xAt(t),
         midnight = (t - origin) % DAY === 0;
-      ui.text(
+      const label =
         midnight && step >= HOUR && t !== origin
           ? new Date(t).toLocaleDateString(undefined, {
               weekday: "short",
               day: "numeric",
             })
-          : format(t),
-        x + 4,
-        top + 9,
-        12,
-        midnight ? colors.text : colors.textMuted,
-        step * scale - 6,
-      );
+          : format(t);
+      // The current time takes the place of a mark it would cover.
+      if (
+        !showNow ||
+        x + 4 > nowX + nowW ||
+        x + 6 + textWidth(ui, label, 12) < nowX
+      )
+        ui.text(
+          label,
+          x + 4,
+          top + 9,
+          12,
+          midnight ? colors.text : colors.textMuted,
+          step * scale - 6,
+        );
       c.fillStyle = alpha(colors.border, 0.5);
       c.fillRect(Math.round(x), top + 8, 1, AXIS - 8);
     }
-    if (p.now !== undefined && p.now >= from && p.now <= to) {
-      const label = format(p.now),
-        w = textWidth(ui, label, 12) + 12,
-        x = clamp(xAt(p.now) - w / 2, v.x, v.x + v.w - w);
-      framePath(ui, { x, y: top + 5, w, h: 19 }, 0.5, 4);
+    if (showNow) {
+      const at = { x: nowX, y: top + 5, w: nowW, h: 19 };
+      framePath(ui, at, 0.5, 4);
       c.fillStyle = colors.warning;
       c.fill();
-      boxText(
-        ui,
-        label,
-        { x, y: top + 5, w, h: 19 },
-        12,
-        colors.input,
-        "center",
-      );
+      boxText(ui, nowLabel, at, 12, colors.input, "center");
     }
     c.restore();
     c.fillStyle = alpha(colors.border, 0.6);

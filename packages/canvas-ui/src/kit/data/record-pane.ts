@@ -74,7 +74,7 @@ export function createRecordPane(
         p.detail({ x: r.x, y: r.y + h + 8, w: r.w, h: r.h - h - 8 });
         return;
       }
-      const divider = 13,
+      const divider = 25,
         most = Math.max(minList, r.w - divider - minDetail);
       const w = Math.round(clamp(r.w * ratio, minList, most));
       p.list({ x: r.x, y: r.y, w, h: r.h });

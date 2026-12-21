@@ -83,7 +83,7 @@ export const kanbanPage: KitPage = {
     return ({ area }) =>
       drawSpecimens(ui, area, [
         {
-          label: "Drag, use the card menu, or press Space and the arrow keys",
+          label: "Drag, or press Space and the arrow keys",
           height: 500,
           wide: true,
           draw: (r) =>
@@ -204,8 +204,7 @@ export const schedulePage: KitPage = {
     return ({ area }) =>
       drawSpecimens(ui, area, [
         {
-          label:
-            "Drag to move, drag an end to resize, or press Space and the arrow keys",
+          label: "Drag, or press Space and the arrow keys",
           height: 420,
           wide: true,
           draw: (r) =>

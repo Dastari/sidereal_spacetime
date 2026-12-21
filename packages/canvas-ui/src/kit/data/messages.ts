@@ -863,7 +863,7 @@ export function createConversationList(
           let nameRight = right - tw - 8;
           for (const [on, glyph] of [
             [item.pinned, "pin"],
-            [item.muted, "minus"],
+            [item.muted, "muted"],
           ] as const)
             if (on) {
               nameRight -= 15;

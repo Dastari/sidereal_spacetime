@@ -191,12 +191,7 @@ test("milestones report progress and steps are pressed", () => {
       { x: 0, y: 0, w: 600, h: 0 },
       { ...track, milestones: [milestones[0], milestones[4]] },
     );
-    slim = drawMilestones(
-      f.ui,
-      "slim",
-      { x: 0, y: 120, w: 280, h: 0 },
-      track,
-    );
+    slim = drawMilestones(f.ui, "slim", { x: 0, y: 120, w: 280, h: 0 }, track);
     drawQuestSteps(
       f.ui,
       "quest",

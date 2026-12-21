@@ -392,13 +392,14 @@ export function createChangeList(
                   w: 11,
                   ...line,
                 },
-                item.better ? "up" : "down",
+                item.better ? "check" : "warning",
                 tone,
               );
           }
           const labelW = narrow
             ? right - deltaW - x - 20
-            : (right - deltaW - x) * 0.4;
+            : // Kept close together, so a wide row still reads across.
+              Math.min(260, (right - deltaW - x) * 0.4);
           boxText(
             ui,
             item.label,
@@ -406,7 +407,7 @@ export function createChangeList(
             15,
           );
           const vx = narrow ? x : x + labelW + 10,
-            vw = narrow ? right - x : right - deltaW - vx - 24,
+            vw = narrow ? right - x : Math.min(460, right - deltaW - vx - 24),
             vy = narrow ? at.y + 25 : at.y,
             vh = narrow ? 18 : h;
           const dash = "—";

@@ -262,7 +262,7 @@ export function createKanban(
   const cardHeight = (card: KanbanCard, w: number) =>
     18 +
     cardLines(card, w).length * 19 +
-    (card.detail ? 18 : 0) +
+    (card.detail ? 21 : 0) +
     (card.badge || card.meta ? 25 : 0) +
     (card.level === undefined ? 0 : 10);
   const drawCard = (
@@ -301,8 +301,8 @@ export function createKanban(
     );
     let y = r.y + 10 + lines.length * 19;
     if (card.detail) {
-      ui.text(card.detail, x, y, 13, colors.textSecondary, w);
-      y += 18;
+      ui.text(card.detail, x, y + 3, 13, colors.textSecondary, w);
+      y += 21;
     }
     if (card.badge || card.meta) {
       const bw = card.badge ? Math.min(w * 0.6, badgeWidth(ui, card.badge)) : 0;
@@ -637,7 +637,7 @@ export function createKanban(
           return false;
         },
       });
-    if (target && !refused && drag.active) {
+    if (target && !drag.over?.refused && drag.active) {
       const others = cards.filter((card) => card.id !== drag.active!.payload);
       const next = others[over!.index],
         before = others[over!.index - 1];
@@ -710,16 +710,16 @@ export function createKanban(
               (card) => card.id !== drag.active!.payload,
             ).length,
           };
-          if (at.strip)
-            drag.over = {
-              key: at.column.id,
-              place: "inside",
-              refused: check(p, {
-                id: drag.active.payload,
-                to: at.column.id,
-                index: over.index,
-              }),
-            };
+          // Known before the column paints, which then shows the refusal.
+          drag.over = {
+            key: at.column.id,
+            place: "inside",
+            refused: check(p, {
+              id: drag.active.payload,
+              to: at.column.id,
+              index: over.index,
+            }),
+          };
         }
       }
       columnRects = [];

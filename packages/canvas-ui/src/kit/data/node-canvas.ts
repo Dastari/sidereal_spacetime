@@ -95,6 +95,34 @@ const heightOf = (n: GraphNode) =>
   (n.level === undefined ? 0 : 8) +
   (n.ports?.length ? n.ports.length * ROW + 6 : 0);
 
+const endKey = (end: GraphLink["from"]) => `${end.node}/${end.port ?? ""}`;
+
+/** Links that leave different boxes of one layer turn at different places, so
+ * their runs do not merge into one line. */
+function turnShifts(
+  links: readonly GraphLink[],
+  at: ReadonlyMap<string, { x: number; y: number }>,
+  down: boolean,
+) {
+  const layers = new Map<number, string[]>();
+  for (const link of links) {
+    const place = at.get(link.from.node);
+    if (!place) continue;
+    const layer = Math.round(down ? place.y : place.x),
+      ends = layers.get(layer) ?? [],
+      key = endKey(link.from);
+    if (!ends.includes(key)) ends.push(key);
+    layers.set(layer, ends);
+  }
+  const shift = new Map<string, number>();
+  for (const ends of layers.values())
+    ends.forEach((key, i) => {
+      const wide = Math.min(ends.length, 5);
+      shift.set(key, ((i % 5) - (wide - 1) / 2) * 9);
+    });
+  return shift;
+}
+
 /** Linked boxes on a canvas that pans and zooms: a tech tree, a ship's
  * systems or a factory's connections. */
 export function createNodeCanvas(
@@ -126,6 +154,8 @@ export function createNodeCanvas(
         positions: unknown;
         at: Map<string, { x: number; y: number }>;
         byId: Map<string, GraphNode>;
+        /** Sideways shift of each link's turn, by the end it leaves from. */
+        shift: Map<string, number>;
       }
     | undefined;
 
@@ -385,6 +415,7 @@ export function createNodeCanvas(
       ey = b.y + b.dy * tip;
     let mx = (a.x + ex) / 2,
       my = (a.y + ey) / 2;
+    const shift = cache!.shift.get(endKey(link.from)) ?? 0;
     const facing = a.dx !== b.dx || a.dy !== b.dy;
     const forward = down
       ? a.dy !== 0 && b.dy !== 0 && (ey - a.y) * a.dy > 16
@@ -392,6 +423,7 @@ export function createNodeCanvas(
     if (facing && forward) {
       // Square run with the corners cut, as the frames have.
       if (down) {
+        my += clamp(shift, -Math.abs(ey - a.y) / 3, Math.abs(ey - a.y) / 3);
         const cut = Math.min(8, Math.abs(ex - a.x) / 2, Math.abs(ey - a.y) / 2),
           sx = Math.sign(ex - a.x),
           sy = Math.sign(ey - a.y);
@@ -400,6 +432,7 @@ export function createNodeCanvas(
         c.lineTo(ex - cut * sx, my);
         c.lineTo(ex, my + cut * sy);
       } else {
+        mx += clamp(shift, -Math.abs(ex - a.x) / 3, Math.abs(ex - a.x) / 3);
         const cut = Math.min(8, Math.abs(ex - a.x) / 2, Math.abs(ey - a.y) / 2),
           sx = Math.sign(ex - a.x),
           sy = Math.sign(ey - a.y);
@@ -619,7 +652,16 @@ export function createNodeCanvas(
         const auto = layerNodes(
           p.nodes.map((n) => ({ id: n.id, w: nodeW, h: heightOf(n) })),
           p.links.map((l) => ({ from: l.from.node, to: l.to.node })),
-          { direction: options.direction },
+          {
+            direction: options.direction,
+            // Room for a label between two boxes, clear of the other links.
+            layerGap: Math.max(
+              64,
+              ...p.links.map((l) =>
+                l.label ? (down ? 72 : textWidth(ui, l.label, 12) + 56) : 0,
+              ),
+            ),
+          },
         );
         // Placed nodes are respected; the rest go below them.
         let below = 0;
@@ -636,6 +678,7 @@ export function createNodeCanvas(
         positions: p.positions,
         at,
         byId: new Map(p.nodes.map((n) => [n.id, n])),
+        shift: turnShifts(p.links, at, down),
       };
       if (!cache.byId.has(cursor))
         cursor =

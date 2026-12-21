@@ -351,7 +351,7 @@ export const marketPage: KitPage = {
                       icon: "ship",
                       meta: credits(o.price),
                       metaDetail:
-                        o.price > wallet ? "Too expensive" : "Affordable",
+                        o.price > wallet ? "Too expensive" : undefined,
                       badge: at.w > 300 ? o.stock : undefined,
                     },
                     state,
@@ -437,7 +437,10 @@ export const marketPage: KitPage = {
               () => {
                 ordered = ordered === o.id ? "" : o.id;
               },
-              { disabled: blocked },
+              {
+                disabled: blocked,
+                variant: ordered === o.id ? "secondary" : "primary",
+              },
             );
           },
         },
@@ -664,6 +667,9 @@ export const missionPage: KitPage = {
                 m.group === "Offered" ? "Accept" : "Show on map",
                 { x: r.x + r.w - 150, y: r.y + r.h - 38, w: 150, h: 36 },
                 () => {},
+                {
+                  variant: m.group === "Offered" ? "primary" : "secondary",
+                },
               );
           },
         },
@@ -809,17 +815,18 @@ export const rosterPage: KitPage = {
                 ]) + 6;
               drawHeading(ui, "Skills", x, y, w, 14);
               y += 24;
+              const nameW = Math.min(150, w * 0.4);
               for (const [name, value] of skills[m.role] ?? skills.Engineer) {
                 boxText(
                   ui,
                   name,
-                  { x, y, w: w * 0.4, h: 20 },
+                  { x, y, w: nameW, h: 20 },
                   14,
                   colors.textSecondary,
                 );
                 drawLevel(
                   ui,
-                  { x: x + w * 0.4, y: y + 8, w: w * 0.6 - 44, h: 5 },
+                  { x: x + nameW, y: y + 8, w: w - nameW - 44, h: 5 },
                   value,
                 );
                 boxText(
@@ -1090,7 +1097,7 @@ export const techPage: KitPage = {
           } else active = item.id;
           shown = describe();
         },
-        { disabled: done || !!missing.length },
+        { disabled: done || !!missing.length, variant: "primary" },
       );
       return h;
     };

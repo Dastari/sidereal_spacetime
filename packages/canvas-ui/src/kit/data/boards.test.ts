@@ -102,6 +102,27 @@ test("cards drag between columns, up to the limit", () => {
   expect(f.layout()).toBe("b ad ec");
 });
 
+test("a column that refuses the dragged card shows no place for it", () => {
+  const f = boardFixture();
+  const { rect } = f.find("board/work:c");
+  const lines = (x: number, y: number) => {
+    f.pointer("pointermove", x, y);
+    f.paint();
+    let drawn = 0;
+    f.ui.ctx.fillRect = (_x, _y, w, h) => {
+      if (h === 3 && w > 100) drawn++;
+    };
+    f.paint();
+    return drawn;
+  };
+  const from = f.find("board/work:d").rect;
+  f.pointer("pointerdown", from.x + 20, from.y + 15);
+  expect(lines(rect.x + 40, rect.y + 4)).toBeGreaterThan(0);
+  // This card has to be tested before it is done.
+  const done = f.find("board/done:e").rect;
+  expect(lines(done.x + 40, done.y + 4)).toBe(0);
+});
+
 test("cards move from the keyboard, and Escape returns them", () => {
   const f = boardFixture();
   f.click("board/wait:a");
