@@ -1384,8 +1384,15 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       c.lineTo(from + 0.5, plot.y + 1);
       c.fill();
       const w = textWidth(ui, a.label, 12);
+      let end = plot.x + plot.w;
+      for (const b of props.annotations ?? []) {
+        const next = sx.at(b.x);
+        if (next > x) end = Math.min(end, next);
+      }
       // A label that would touch its neighbour stays in the tooltip.
-      if (from < clear || from + 8 + w > plot.x + plot.w) continue;
+      if (from < clear || from + 8 + w > end) continue;
+      c.fillStyle = alpha(chartInk.surface, 0.72);
+      c.fillRect(from + 3, plot.y + 1, w + 6, 14);
       label(ui, a.label, from + 6, plot.y + 2, 12, chartInk.label);
       clear = from + w + 16;
     }

@@ -333,6 +333,18 @@ describe("kinds and axes", () => {
     expect(f.says("Breach")).toBe(true);
     expect(f.find("c-plot").label).toContain("Limit 1,000 mSv");
   });
+  test("an event name that would cross the next event is left out", () => {
+    const at = (second: number) =>
+      chart({
+        annotations: [
+          { x: 0, label: "Raider destroyed" },
+          { x: second, label: "Hull breach" },
+        ],
+      });
+    expect(at(5).says("Raider destroyed")).toBe(false);
+    expect(at(5).says("Hull breach")).toBe(true);
+    expect(at(30).says("Raider destroyed")).toBe(true);
+  });
   test("a live window labels ages and freezes with reduced motion", () => {
     const x = Array.from({ length: 60 }, (_, i) => i * 1000);
     const y = x.map((v) => v / 1000);

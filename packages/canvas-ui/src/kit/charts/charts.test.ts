@@ -14,6 +14,7 @@ import {
   createSunburst,
 } from "./radial";
 import { createSignalScope, drawBullet, drawSparkline } from "./spark";
+import { drawTip } from "./frame";
 import { chartFixture } from "./test-chart";
 
 afterEach(() => {
@@ -116,6 +117,20 @@ test("scatter: arrows go to the neighbour in that direction", () => {
   expect(f.bad).toEqual([]);
 });
 
+test("a tooltip that flips at the screen edge clears the whole mark", () => {
+  const at = (span: number) =>
+    chartFixture((ui) => () => {
+      drawTip(
+        ui,
+        "x",
+        { x: 510, y: 100 },
+        { title: "Cell", rows: [] },
+        { span },
+      );
+    }).texts.find((t) => t.text === "Cell")!.x;
+  expect(at(0) - at(60)).toBe(60);
+});
+
 test("heatmap: cells read by row and column, totals add up, gaps are named", () => {
   const f = chartFixture((ui) => {
     const chart = createHeatmap(ui, "h");
@@ -137,6 +152,22 @@ test("heatmap: cells read by row and column, totals add up, gaps are named", () 
   expect(f.says("6")).toBe(true);
   expect(f.says("4")).toBe(true);
   expect(f.bad).toEqual([]);
+});
+
+test("timeline: a name beside a moment stays clear of the time marker", () => {
+  const m = 60_000;
+  const f = chartFixture((ui) => {
+    const chart = createTimeline(ui, "t");
+    return (r) =>
+      chart.draw(r, {
+        label: "Work log",
+        now: 40 * m,
+        domain: [0, 60 * m],
+        lanes: [{ key: "a", label: "Coolant" }],
+        spans: [{ key: "1", lane: "a", from: 38 * m, label: "Pump 2 tripped" }],
+      });
+  });
+  expect(f.texts.find((t) => t.text === "Pump 2 tripped")?.align).toBe("right");
 });
 
 test("timeline: spans, open spans and moments are read with their length", () => {

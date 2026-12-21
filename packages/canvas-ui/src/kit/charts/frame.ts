@@ -220,9 +220,11 @@ export function drawTip(
   id: string,
   at: { x: number; y: number },
   tip: Tip,
-  options: { above?: boolean } = {},
+  /** `span`: width of the mark that ends at `at.x`, kept clear on both sides. */
+  options: { above?: boolean; span?: number } = {},
 ) {
   const limit = 12;
+  const span = options.span ?? 0;
   const rows = tip.rows.slice(0, limit);
   const more = tip.rows.length - rows.length;
   const swatches = rows.some((r) => r.color);
@@ -251,9 +253,9 @@ export function drawTip(
     (tip.note ? 17 : 0);
   // Keep clear of the finger on touch, and of the cursor otherwise.
   const above = options.above || isTouch(ui);
-  let x = above ? at.x - w / 2 : at.x + 16,
+  let x = above ? at.x - span / 2 - w / 2 : at.x + 16,
     y = above ? at.y - h - 22 : at.y - h / 2;
-  if (!above && x + w > ui.width - 8) x = at.x - w - 16;
+  if (!above && x + w > ui.width - 8) x = at.x - span - w - 16;
   x = Math.max(8, Math.min(ui.width - w - 8, x));
   if (above && y < 8) y = at.y + 26;
   y = Math.max(8, Math.min(ui.height - h - 8, y));

@@ -1081,6 +1081,7 @@ export function createHeatmap(ui: CanvasUI, id: string) {
                     },
                   ],
                 },
+                { span: w },
               );
             }
           },
@@ -1275,6 +1276,10 @@ export function createTimeline(ui: CanvasUI, id: string) {
                 const d = side > 0 ? o.x - edge : edge - o.x - o.w;
                 if (d > -4) room = Math.min(room, d - 7);
               });
+              if (props.now !== undefined) {
+                const d = (sx.at(props.now) - edge) * side;
+                if (d > 0) room = Math.min(room, d);
+              }
               return room - 14;
             };
             spans.forEach((s, i) => {
