@@ -168,6 +168,8 @@ export function drawTooltip(
   }
   // A press has answered the question; stay quiet until the pointer returns.
   if (interaction(ui, target).pressed) s.muted = target;
+  // So does the menu or panel this control opened, for as long as it is up.
+  if (ui["overlays"]?.some((o) => o.returnFocus === target)) s.muted = target;
   if (s.muted === target) return false;
   const now = performance.now();
   if (s.target !== target) {

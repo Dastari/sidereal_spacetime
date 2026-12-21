@@ -701,29 +701,33 @@ const dialogs: KitPage = {
         draw: (r) => {
           const two = r.w > 480;
           const w = two ? (r.w - 16) / 2 : r.w;
+          const bx = two ? r.x + w + 16 : r.x,
+            by = two ? r.y : r.y + 90;
+          ui.text("Ship name", r.x, r.y, 13, colors.textSecondary, w);
+          ui.text("Berth", bx, by, 13, colors.textSecondary, w);
           ui.input(
             "ship-name",
             "Ship name",
             name,
-            { ...r, w, h: 40 },
+            { x: r.x, y: r.y + 20, w, h: 40 },
             (v) => (name = v),
           );
           ui.input(
             "ship-berth",
             "Berth",
             berth,
-            { x: two ? r.x + w + 16 : r.x, y: two ? r.y : r.y + 68, w, h: 40 },
+            { x: bx, y: by + 20, w, h: 40 },
             (v) => (berth = v),
           );
-          let y = r.y + (two ? 68 : 136);
+          let y = by + 66;
           if (missing)
             ui.text(
               "Enter a berth to register the ship.",
-              r.x,
+              bx,
               y,
               13,
               colors.danger,
-              r.w,
+              w,
             );
           y += 24;
           ui.toggle(
@@ -785,10 +789,9 @@ const dialogs: KitPage = {
         side: "right",
         size: 330,
         modal: false,
-        title: "Contact 14",
-        subtitle: "Bearing 214, 6.2 km",
-        icon: "scan",
-        tone: "warning",
+        title: "Docked alongside",
+        subtitle: "Bay 3, starboard clamp",
+        icon: "ship",
         draw: (r) => drawSummaryCard(ui, r, shipCard),
       });
       settings.draw();

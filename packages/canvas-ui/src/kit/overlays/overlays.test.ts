@@ -10,9 +10,12 @@ import { createLightbox } from "./lightbox";
 import {
   createRadialMenu,
   drawContextMenu,
+  drawMenu,
   drawMenubar,
   drawMenuButton,
   menuFromActions,
+  menuIsOpen,
+  toggleMenu,
   type MenuEntry,
 } from "./menu";
 import { createPopover, drawHoverCard, drawTooltip } from "./popover";
@@ -533,4 +536,25 @@ test("the lightbox pages through pictures and closes", () => {
   f.key("Escape");
   expect(light!.isOpen()).toBe(false);
   expect(drawn).toContain("two");
+});
+
+test("a tooltip gives way to the menu its control opened", () => {
+  vi.useFakeTimers();
+  let tip = false;
+  const f = page((ui) => {
+    ui.button("view", "View", box, () => toggleMenu(ui, "view-menu", "view"));
+    tip = drawTooltip(ui, "view", "Change the view");
+    drawMenu(ui, "view-menu", [{ id: "grid", label: "Grid", action() {} }]);
+  });
+  f.pointer("pointermove", 40, 30);
+  f.paint();
+  f.advance(500);
+  f.paint();
+  expect(tip).toBe(true);
+  f.click("view");
+  f.paint();
+  f.advance(500);
+  f.paint();
+  expect(menuIsOpen(f.ui, "view-menu")).toBe(true);
+  expect(tip).toBe(false);
 });

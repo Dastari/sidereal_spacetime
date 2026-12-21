@@ -513,9 +513,10 @@ export const proseHeight = (
   width: number,
   size = 14,
   lines = 99,
+  face: "body" | "label" = "body",
 ) =>
   text
-    ? Math.min(lines, ui.wrap(text, Math.max(1, width), size, "body").length) *
+    ? Math.min(lines, ui.wrap(text, Math.max(1, width), size, face).length) *
       (size + 6)
     : 0;
 /** Wrapped body text, cut to `lines` with an ellipsis. Returns the height used. */
@@ -528,9 +529,10 @@ export function prose(
   size = 14,
   color: string = colors.textSecondary,
   lines = 99,
+  face: "body" | "label" = "body",
 ) {
   if (!text) return 0;
-  const all = ui.wrap(text, Math.max(1, width), size, "body");
+  const all = ui.wrap(text, Math.max(1, width), size, face);
   all.slice(0, lines).forEach((line, i) => {
     const cut = i === lines - 1 && all.length > lines;
     ui.text(
@@ -541,16 +543,19 @@ export function prose(
       color,
       width,
       false,
-      "body",
+      face,
     );
   });
   return Math.min(lines, all.length) * (size + 6);
 }
 
 export function chamfer(ui: CanvasUI, r: Rect, cut = 6) {
-  const c = ui.ctx;
+  ui.ctx.beginPath();
+  chamferTo(ui.ctx, r, cut);
+}
+/** Add a chamfered outline to the current path, for example to cut a hole. */
+export function chamferTo(c: CanvasUI["ctx"], r: Rect, cut = 6) {
   const k = controlCornerCut(r.w, r.h, cut);
-  c.beginPath();
   c.moveTo(r.x + k, r.y);
   c.lineTo(r.x + r.w - k, r.y);
   c.lineTo(r.x + r.w, r.y + k);

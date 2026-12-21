@@ -4,6 +4,7 @@ import type { CanvasUI } from "../../toolkit";
 import {
   alpha,
   chamfer,
+  clamp,
   colors,
   drawIcon,
   iconButton,
@@ -197,7 +198,13 @@ export function drawDock(ui: CanvasUI, id: string, r: Rect, p: DockProps) {
 
 const describe = (i: DockItem) =>
   [
-    i.minimised ? "Minimised" : i.active ? "In front" : "Open",
+    i.minimised
+      ? "Minimised"
+      : i.active
+        ? "In front"
+        : i.pinned
+          ? "On top"
+          : "Open",
     i.busy && "working",
     i.unsaved && "not saved",
     i.status?.label,
@@ -389,25 +396,30 @@ function drawCard(
   chamfer(ui, map, 4);
   ui.ctx.fillStyle = alpha(colors.background, 0.55);
   ui.ctx.fill();
+  // The icon sits inside the window's outline, or in the middle without one.
+  let mark = map;
   const box = p.rect?.(item.id);
   if (box && !item.minimised) {
     const k = Math.min(map.w / desk.w, map.h / desk.h);
     const ox = map.x + (map.w - desk.w * k) / 2,
       oy = map.y + (map.h - desk.h * k) / 2;
-    chamfer(
-      ui,
-      { x: ox + box.x * k, y: oy + box.y * k, w: box.w * k, h: box.h * k },
-      3,
-    );
+    mark = { x: ox + box.x * k, y: oy + box.y * k, w: box.w * k, h: box.h * k };
+    chamfer(ui, mark, 3);
     ui.ctx.fillStyle = alpha(colors.primary, 0.16);
     ui.ctx.fill();
     ui.ctx.strokeStyle = colors.primary;
     ui.ctx.lineWidth = 1;
     ui.ctx.stroke();
   }
+  const m = clamp(Math.min(mark.w, mark.h) - 6, 12, 28);
   drawIcon(
     ui,
-    { x: map.x + map.w / 2 - 14, y: map.y + map.h / 2 - 14, w: 28, h: 28 },
+    {
+      x: mark.x + mark.w / 2 - m / 2,
+      y: mark.y + mark.h / 2 - m / 2,
+      w: m,
+      h: m,
+    },
     item.icon ?? "tile",
     item.minimised ? colors.textMuted : colors.primary,
   );

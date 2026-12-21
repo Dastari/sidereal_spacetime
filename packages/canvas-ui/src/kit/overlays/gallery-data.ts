@@ -299,7 +299,7 @@ export function createSettings(ui: CanvasUI, id: string) {
             y += level(row(), "scale", "Size");
             y += flag(row(), "glow", "Glow on active controls");
             y += flag(row(), "names", "Names above crew");
-            y += 8;
+            y += 18;
             title("Camera");
             y += flag(row(), "shake", "Shake on impact");
           } else if (section === "sound") {

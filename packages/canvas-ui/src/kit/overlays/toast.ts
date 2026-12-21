@@ -107,7 +107,7 @@ export function createToasts(ui: CanvasUI, id = "toasts") {
         const text = w - 86;
         return (
           22 +
-          proseHeight(ui, t.title, text, 15, 2) +
+          proseHeight(ui, t.title, text, 15, 2, "label") +
           proseHeight(ui, t.detail ?? "", text, 13, 3) +
           (t.progress !== undefined ? 14 : 0) +
           (t.action ? rowHeight(ui, 28) + 8 : 0)
@@ -184,7 +184,7 @@ export function createToasts(ui: CanvasUI, id = "toasts") {
             const tx = r.x + 44,
               tw = w - 86;
             let ty = r.y + 11;
-            ty += prose(ui, t.title, tx, ty, tw, 15, colors.text, 2);
+            ty += prose(ui, t.title, tx, ty, tw, 15, colors.text, 2, "label");
             ty += prose(
               ui,
               t.detail ?? "",

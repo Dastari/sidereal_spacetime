@@ -1,5 +1,7 @@
 import type { CanvasUI } from "../../toolkit";
 import {
+  chamfer,
+  chamferTo,
   colors,
   glide,
   iconButton,
@@ -112,15 +114,16 @@ export function createTour(
           c.save();
           c.beginPath();
           c.rect(0, 0, ui.width, ui.height);
-          if (target) c.rect(hole.x, hole.y, hole.w, hole.h);
+          if (target) chamferTo(c, hole, 8);
           c.fillStyle = "#010615c4";
           c.fill("evenodd");
           if (target) {
+            chamfer(ui, hole, 8);
             c.strokeStyle = colors.primary;
             c.shadowColor = colors.primary;
             c.shadowBlur = 10;
             c.lineWidth = 2;
-            c.strokeRect(hole.x, hole.y, hole.w, hole.h);
+            c.stroke();
           }
           c.restore();
           popupPanel(ui, r, { placed });
