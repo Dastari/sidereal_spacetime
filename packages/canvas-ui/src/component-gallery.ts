@@ -1,3 +1,4 @@
+import { drawRepairStock } from "./repair-stock";
 import { createSlotGallery } from "./slot-gallery";
 import { createWindowGallery } from "./window-gallery";
 import { createProcessorGallery } from "./processor-gallery";
@@ -101,6 +102,7 @@ export const galleryPages = [
   "Smelter",
   "Recycler",
   "Slots",
+  "Fabricator",
   "Windows",
   "Factions",
   "Placement",
@@ -238,6 +240,13 @@ export function createComponentGallery(
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
   const smelter = smelterGallery(ui, machineArt, reducedMotion);
+  const sampleParts: Record<string, number> = {
+    "alloy-sheet": 4,
+    "pressure-seal": 1,
+    "patch-kit": 2,
+    microdrive: 3,
+  };
+  let sampleRevision = 1n;
   const slotsDemo = createSlotGallery(ui, machineArt);
   const windowsDemo = createWindowGallery(ui);
   const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
@@ -330,13 +339,15 @@ export function createComponentGallery(
       );
       ui.windowFrame(
         "component-gallery",
-        galleryPages[page] === "Smelter"
-          ? "Small smelter"
-          : galleryPages[page] === "Recycler"
-            ? "Medium recycler"
-            : galleryPages[page] === "Slots"
-              ? "Inventory"
-              : "Interface components",
+        galleryPages[page] === "Fabricator"
+          ? "Repair fabricator"
+          : galleryPages[page] === "Smelter"
+            ? "Small smelter"
+            : galleryPages[page] === "Recycler"
+              ? "Medium recycler"
+              : galleryPages[page] === "Slots"
+                ? "Inventory"
+                : "Interface components",
         frame,
         true,
         () => {},
@@ -477,6 +488,73 @@ export function createComponentGallery(
             palette.muted,
             content.w,
           );
+        return true;
+      }
+      if (galleryPages[page] === "Fabricator") {
+        const w = Math.min(450, content.w);
+        ui.scrollRegion(content, () => {
+          const height = drawRepairStock(
+            ui,
+            {
+              ...content,
+              w,
+              x: content.x + (content.w - w) / 2,
+              y: content.y - scrollY,
+            },
+            {
+              revision: String(sampleRevision),
+              hotbar: [],
+              carriedMassKg: 0,
+              carryLimitKg: 32,
+              containers: [
+                {
+                  id: "demo",
+                  kind: "grid",
+                  parentItemId: "",
+                  name: "Bag",
+                  carried: true,
+                  width: 4,
+                  height: 2,
+                  maxMassKg: 24,
+                  capacityLitres: 0,
+                  amountLitres: 0,
+                  liquidType: "",
+                },
+              ],
+              items: Object.entries(sampleParts)
+                .filter(([, n]) => n < 5)
+                .map(([part, n], x) => ({
+                  id: part,
+                  definitionId: part,
+                  containerId: "demo",
+                  equipmentSlot: "",
+                  x,
+                  y: 0,
+                  rotated: false,
+                  quantity: 5 - n,
+                })),
+            },
+            {
+              deviceId: "example",
+              revision: sampleRevision,
+              canTransfer: true,
+              enabled: true,
+              stockJson: JSON.stringify(sampleParts),
+              manufacturing: "patch-kit",
+              remainingMs: 2200,
+            },
+            (input) => {
+              if (input.expectedRevision !== sampleRevision) return;
+              sampleParts[input.definitionId] += input.itemId
+                ? input.quantity
+                : -input.quantity;
+              sampleRevision++;
+              change();
+            },
+            (id, box) => drawInventoryIcon(ui, inventoryDefinition(id), box),
+          );
+          maximumScroll = Math.max(0, height - content.h);
+        });
         return true;
       }
       if (galleryPages[page] === "Slots") {

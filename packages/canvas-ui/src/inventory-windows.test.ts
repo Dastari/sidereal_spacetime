@@ -184,6 +184,7 @@ function fixture() {
   }) as CanvasUI;
   const actions = {
     receiveStack: vi.fn(),
+    transferRepairStock: vi.fn(),
     claimKit: vi.fn(),
     moveItem: vi.fn(),
     equipItem: vi.fn(),
@@ -2028,4 +2029,132 @@ test("a rotated backpack tool can be dropped into a filtered service window with
   );
   expect(actions.dropItem).not.toHaveBeenCalled();
   expect(ui.holding).toBe(false);
+});
+
+test("repair stock moves only between the live bay and a free carried cell", () => {
+  const { board, draw, hit, ui, state, actions } = fixture();
+  const bay = {
+    deviceId: "bench",
+    revision: 7n,
+    enabled: true,
+    canTransfer: true,
+    stockJson: '{"patch-kit":2}',
+    manufacturing: "",
+    remainingMs: 0,
+  };
+  state.repairBays = [bay];
+  expect(board.openRepairStock("bench", state)).toBe(true);
+  draw();
+  const slot = () => hit("repair-stock:bench-patch-kit");
+  const drop = (x: number, y: number, stale = false) => {
+    const origin = slot();
+    origin.drag!(7, 0);
+    if (stale) bay.revision++;
+    draw();
+    const cell = hit("slot-bag-" + x + "-" + y).rect;
+    origin.drop!(cell.x + 6, cell.y + 6);
+  };
+  drop(0, 0);
+  drop(6, 1, true);
+  expect(actions.transferRepairStock).not.toHaveBeenCalled();
+  drop(6, 1);
+  expect(actions.transferRepairStock).toHaveBeenCalledExactlyOnceWith({
+    deviceId: "bench",
+    expectedRevision: 8n,
+    expectedInventoryRevision: 1n,
+    definitionId: "patch-kit",
+    quantity: 2,
+    containerId: "bag",
+    itemId: "",
+    x: 6,
+    y: 1,
+  });
+  expect(actions.receiveStack).not.toHaveBeenCalled();
+  expect(bay.stockJson).toBe('{"patch-kit":2}');
+  bay.canTransfer = false;
+  draw();
+  expect(ui.hits.some((h) => h.id.startsWith("repair-stock:"))).toBe(false);
+  expect(board.openRepairStock("bench", state)).toBe(false);
+});
+
+test("one tap can feed or withdraw stock on a phone without opening a second pane", () => {
+  const { board, draw, hit, ui, state, actions } = fixture();
+  ui.width = 375;
+  state.repairBays = [
+    {
+      deviceId: "a",
+      revision: 1n,
+      enabled: true,
+      canTransfer: true,
+      stockJson: '{"alloy-sheet":3}',
+      manufacturing: "patch-kit",
+      remainingMs: 3000,
+    },
+  ];
+  state.items.push({
+    ...state.items[1],
+    id: "sheets",
+    definitionId: "alloy-sheet",
+    quantity: 4,
+    x: 5,
+  });
+  board.openRepairStock("a", state);
+  draw();
+  expect(board.isOpen("inventory")).toBe(false);
+  const load = hit("repair-stock:a-alloy-sheet-load");
+  expect(load.disabled).toBe(false);
+  load.action!();
+  expect(actions.transferRepairStock).toHaveBeenCalledWith(
+    expect.objectContaining({ itemId: "sheets", quantity: 4 }),
+  );
+  const take = hit("repair-stock:a-alloy-sheet-take");
+  expect(take.rect.x + take.rect.w).toBeLessThanOrEqual(375);
+  take.action!();
+  expect(actions.transferRepairStock).toHaveBeenCalledWith(
+    expect.objectContaining({ itemId: "", quantity: 1, containerId: "" }),
+  );
+});
+
+test("the fabricator only accepts a matching, carried stack that fits in its reserve", () => {
+  const { state, board, draw, actions, hit } = fixture();
+  const bay = {
+    deviceId: "a",
+    revision: 2n,
+    canTransfer: true,
+    enabled: true,
+    manufacturing: "",
+    remainingMs: 0,
+    stockJson: '{"alloy-sheet":62}',
+  };
+  state.repairBays = [bay];
+  state.items.push({
+    ...state.items[1],
+    id: "sheets",
+    definitionId: "alloy-sheet",
+    quantity: 3,
+    x: 5,
+  });
+  board.openRepairStock("a", state);
+  function drag(item: string, part: string) {
+    draw();
+    const origin = hit("item-inventory-" + item);
+    origin.drag!(6, 0);
+    draw();
+    const box = hit("repair-stock:a-" + part).rect;
+    origin.drop!(box.x + 2, box.y + 2);
+  }
+  drag("gun", "alloy-sheet");
+  drag("sheets", "pressure-seal");
+  drag("sheets", "alloy-sheet");
+  expect(actions.transferRepairStock).not.toHaveBeenCalled();
+  expect(actions.moveItem).not.toHaveBeenCalled();
+  bay.stockJson = '{"alloy-sheet":61}';
+  drag("sheets", "alloy-sheet");
+  expect(actions.transferRepairStock).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      itemId: "sheets",
+      quantity: 3,
+      definitionId: "alloy-sheet",
+    }),
+  );
 });

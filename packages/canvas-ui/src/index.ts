@@ -2360,6 +2360,17 @@ export function createGameUI(
       }
       change();
     },
+    openRepairStock(deviceId: string) {
+      if (
+        !state.connected ||
+        !state.inventory ||
+        !inventory?.openRepairStock(deviceId, state.inventory)
+      )
+        return false;
+      menu = false;
+      change();
+      return true;
+    },
     openContainer(id: string) {
       if (!state.connected || !state.inventory || !inventory) return false;
       const opened = inventory.openContainer(id, state.inventory);

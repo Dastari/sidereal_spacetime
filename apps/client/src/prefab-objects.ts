@@ -66,6 +66,7 @@ export function prefabShipOf(
 
 export type PrefabInspectAccess = "owner" | "passenger";
 type BayStatus = {
+  canTransfer: boolean;
   shipId: string;
   mountId: string;
   deviceId: string;
@@ -565,6 +566,11 @@ export function prefabObjectDetails(
                 ? "Recall and pause repairs"
                 : "Resume repairs",
               enabled: true,
+            },
+            {
+              id: "repair-stock",
+              label: "Open repair fabricator",
+              enabled: bay.canTransfer,
             },
           ]
         : []),
