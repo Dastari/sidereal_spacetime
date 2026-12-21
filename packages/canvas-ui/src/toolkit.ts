@@ -825,8 +825,15 @@ export class CanvasUI {
     }
     // Route through this canvas only. The world never receives synthetic keys.
     const own = this.dialog || this.picker || this.actionMenu;
-    if (!own && ["up", "down", "left", "right"].includes(command)) {
-      const code = "Arrow" + command[0].toUpperCase() + command.slice(1);
+    // Confirm belongs to the overlay when it tracks its own choice without focus.
+    const confirm = command === "confirm" && !hit;
+    if (
+      !own &&
+      (confirm || ["up", "down", "left", "right"].includes(command))
+    ) {
+      const code = confirm
+        ? "Enter"
+        : "Arrow" + command[0].toUpperCase() + command.slice(1);
       const event = {
         key: code,
         code,
@@ -909,19 +916,21 @@ export class CanvasUI {
         ? cursors.grab
         : hit?.disabled
           ? cursors["not-allowed"]
-          : hit?.cursor
-            ? hit.cursor
-            : hit?.edit
-              ? cursors.text
-              : hit
-                ? cursors.interact
-                : this.pointerBlocked()
-                  ? cursors.default
-                  : this.worldCursor !== "default"
-                    ? this.worldCursor
-                    : worldHover
-                      ? cursors.interact
-                      : cursors.default;
+          : hit?.surface && hit.skipTab
+            ? cursors.default
+            : hit?.cursor
+              ? hit.cursor
+              : hit?.edit
+                ? cursors.text
+                : hit
+                  ? cursors.interact
+                  : this.pointerBlocked()
+                    ? cursors.default
+                    : this.worldCursor !== "default"
+                      ? this.worldCursor
+                      : worldHover
+                        ? cursors.interact
+                        : cursors.default;
   }
   private passiveRegions?: Rect[];
   /** Hover-only information may react to entry or exit without consuming
