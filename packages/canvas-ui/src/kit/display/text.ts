@@ -304,7 +304,17 @@ export function drawTextTip(
     capture: false,
     dismiss: () => {},
     draw: () => {
-      ui.panel(rect, true, palette.line);
+      // Too small for panel brackets, which would meet in the middle.
+      ui.panels.push(rect);
+      const c = ui.ctx;
+      c.save();
+      chamfer(ui, rect, 5);
+      c.fillStyle = uiTheme.surface.panelTop;
+      c.fill();
+      c.strokeStyle = palette.blue;
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
       lines.forEach((l, i) =>
         drawText(ui, l, rect.x + 12, rect.y + 9 + i * 19, {
           size: type.small,

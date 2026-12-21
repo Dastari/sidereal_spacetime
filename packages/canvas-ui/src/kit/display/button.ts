@@ -41,9 +41,11 @@ export interface KitButtonOptions extends Pick<
   /** `spread` puts the icon in its own column and centres the label beside it. */
   readonly align?: "center" | "start" | "spread";
   readonly size?: ControlSize;
+  /** Label size, when a row of buttons must match. */
+  readonly fontSize?: number;
   /** Full accessible name when the label is short. */
   readonly description?: string;
-  /** Why it is disabled, shown on hover or focus. */
+  /** Why it is disabled, shown on hover and part of its spoken name. */
   readonly reason?: string;
   readonly confirmation?: Parameters<CanvasUI["button"]>[4] extends infer O
     ? O extends { confirmation?: infer C }
@@ -54,8 +56,13 @@ export interface KitButtonOptions extends Pick<
   readonly grid?: GridNavigation;
 }
 
-const labelSize = (h: number) =>
+/** Label height for a button of this height. */
+export const labelSize = (h: number) =>
   h >= 50 ? 20 : h >= 40 ? 17 : h < 32 ? 14 : 16;
+
+/** One tip at a time: focus wins while a key or controller moves it. */
+const showsTip = (ui: CanvasUI, id: string) =>
+  (ui.inputModality === "pointer" ? ui.hover : ui.focus) === id;
 
 /** Width that fits the label, icons and hint without truncating. */
 export function buttonWidth(
@@ -87,7 +94,7 @@ export function drawButton(
   action: () => void,
   options: KitButtonOptions = {},
 ) {
-  const size = labelSize(r.h);
+  const size = options.fontSize ?? labelSize(r.h);
   const mark = Math.min(size + 2, r.h - 6);
   const text = options.uppercase ? label.toUpperCase() : label;
   const spacing = options.uppercase ? 1 : 0;
@@ -245,11 +252,7 @@ export function drawIconButton(
       });
     c.restore();
   }
-  if (
-    !options.quiet &&
-    !options.reason &&
-    (ui.hover === id || (ui.focus === id && ui.keyboard))
-  )
+  if (!options.quiet && !options.reason && showsTip(ui, id))
     drawTextTip(ui, id + "-tip", r, label);
 }
 
@@ -398,7 +401,7 @@ export function createSplitButton(ui: CanvasUI) {
       const height = items.length * (h + 2) + 10;
       const below = r.y + r.h + 4;
       const rect = {
-        x: Math.max(8, Math.min(r.x + r.w - w, ui.width - w - 8)),
+        x: Math.max(8, Math.min(r.x, ui.width - w - 8)),
         y: below + height <= ui.height ? below : Math.max(8, r.y - height - 4),
         w,
         h: height,
@@ -669,6 +672,8 @@ export function drawCooldownButton(
   const remaining = Math.max(0, options.remaining ?? 0);
   const waiting = remaining > 0;
   const empty = options.charges === 0;
+  // Tenths of a second show below ten, so repaint at that rate.
+  if (waiting) ui.wake(100);
   const shown =
     remaining >= 10 ? String(Math.ceil(remaining)) : remaining.toFixed(1);
   ui.button(id, options.label, r, action, {

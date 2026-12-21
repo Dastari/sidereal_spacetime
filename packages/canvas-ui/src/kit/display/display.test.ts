@@ -212,6 +212,55 @@ it("blocks an ability during its cooldown and without charges", () => {
   expect(kit.find("a").label).toContain("no charges");
 });
 
+it("keeps a cooldown counting without other repaints", () => {
+  const until = 5000;
+  show(() =>
+    drawCooldownButton(kit.ui, "a", { ...r, w: 60, h: 60 }, () => {}, {
+      icon: "shield",
+      label: "Shield",
+      remaining: Math.max(0, (until - performance.now()) / 1000),
+      duration: 5,
+    }),
+  );
+  kit.advance(1000);
+  kit.ui.paint();
+  expect(kit.find("a").label).toContain("ready in 3.9");
+});
+
+it("shows one tip at a time, and the reason a control is disabled", () => {
+  show(() => {
+    drawIconButton(kit.ui, "one", "scan", "Scan", { ...r, w: 40 }, () => {});
+    drawIconButton(
+      kit.ui,
+      "two",
+      "repair",
+      "Repair",
+      { ...r, x: 100, w: 40 },
+      () => {},
+    );
+    drawButton(kit.ui, "off", "Jump", { ...r, y: 200 }, () => {}, {
+      disabled: true,
+      reason: "Needs fuel",
+    });
+  });
+  const written: string[] = [];
+  kit.ui.ctx.fillText = (value: string) => void written.push(value);
+  const seen = () => {
+    written.length = 0;
+    kit.paint();
+    return [...new Set(written)];
+  };
+  kit.pointer("pointermove", 40, 40);
+  expect(seen()).toContain("Scan");
+  kit.key("Tab");
+  kit.key("Tab");
+  expect(kit.ui.focus).toBe("two");
+  expect(seen()).toContain("Repair");
+  expect(seen()).not.toContain("Scan");
+  kit.pointer("pointermove", 100, 220);
+  expect(seen()).toContain("Needs fuel");
+});
+
 it("says whether a copy worked", async () => {
   const written: string[] = [];
   let fail = false;

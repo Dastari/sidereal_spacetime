@@ -2,7 +2,12 @@ import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
-import { drawActionTile, drawButton, type KitButtonOptions } from "./button";
+import {
+  drawActionTile,
+  drawButton,
+  labelSize,
+  type KitButtonOptions,
+} from "./button";
 import { drawQuote, drawSurface } from "./card";
 import { drawIcon, type KitIcon } from "./icon";
 import { row } from "./layout";
@@ -415,6 +420,18 @@ export function drawActionFooter(
   }
   const cell =
     (area.x + area.w - pad - left - gap * (columns - 1)) / Math.max(1, columns);
+  // The longest label sets the size, so the row reads as one set.
+  let fontSize = labelSize(h);
+  const mark = Math.min(26, h * 0.46);
+  while (
+    fontSize > 13 &&
+    actions.some(
+      (item) =>
+        textWidth(ui, item.label.toUpperCase(), fontSize, "label", 1) >
+        cell - mark - 36,
+    )
+  )
+    fontSize--;
   actions.forEach((item, i) =>
     drawButton(
       ui,
@@ -431,6 +448,7 @@ export function drawActionFooter(
         ...item,
         variant: item.variant ?? (item.primary ? "primary" : "secondary"),
         uppercase: true,
+        fontSize,
         align: "spread",
       },
     ),
