@@ -5,7 +5,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
-import { type InventoryDefinition } from "@sidereal/content/inventory";
+import {
+  type InventoryDefinition,
+  REPAIR_STOCK_ITEM_IDS,
+} from "@sidereal/content/inventory";
 import { crewArmorAssetUrl, crewArmorPart } from "@sidereal/content/crew-armor";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import { CREW_ITEMS, CREW_ITEM_CATALOG } from "@sidereal/content/crew-items";
@@ -25,8 +28,9 @@ export type GroundItem = {
 export type GroundItemLabel = GroundItem & { x: number; y: number };
 /** Runtime GLB drawn for a dropped item, or undefined for a label-only item. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
-  // Sealed refills share the authored supply case. Their labels carry the exact inventory identity.
-  if (AMMO_ITEM_IDS.includes(d.id)) return "/assets/equipment/supply-crate.glb";
+  // Sealed refills and repair materials share the authored supply case. Their labels carry the exact inventory identity.
+  if (AMMO_ITEM_IDS.includes(d.id) || REPAIR_STOCK_ITEM_IDS.includes(d.id))
+    return "/assets/equipment/supply-crate.glb";
   // Wardrobe armour shows its armour-v1 part; a folded uniform has no ground mesh (label only).
   if (d.wardrobeId) {
     const part = crewArmorPart(crewWardrobeItem(d.wardrobeId)?.part ?? "");
