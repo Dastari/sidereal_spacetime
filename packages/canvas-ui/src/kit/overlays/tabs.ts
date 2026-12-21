@@ -364,9 +364,13 @@ export function drawVerticalTabs(
         if (item.icon)
           drawIcon(ui, icon, item.icon, current ? colors.primary : tone);
         else textCentre(ui, item.label[0], r.x + r.w / 2, cy - 8, 16, tone);
-        if (item.count !== undefined || item.marker) {
-          c.fillStyle = item.marker ? markerTone[item.marker] : colors.primary;
-          c.fillRect(r.x + r.w - 12, y + 7, 5, 5);
+        // The full marks, so a problem and a count differ in shape as well.
+        const corner = r.x + r.w - 3;
+        if (item.marker)
+          badges(ui, { ...item, count: undefined }, corner, y + 10);
+        else if (item.count !== undefined) {
+          c.fillStyle = colors.primary;
+          c.fillRect(corner - 9, y + 7, 5, 5);
         }
       } else {
         if (item.icon)
@@ -453,13 +457,16 @@ export function drawBottomTabBar(
   ) => {
     const hit = `${id}-${item.id}`;
     const box = { x: r.x + n * w, y: r.y, w, h: r.h };
-    const s = interaction(ui, hit);
+    const off = !!item.disabledReason;
+    const s = interaction(ui, hit, off);
     plate(ui, inset(box, 4), { ...s, selected: false });
-    const tone = current
-      ? colors.primary
-      : s.hovered
-        ? colors.text
-        : colors.textSecondary;
+    const tone = off
+      ? alpha(colors.textMuted, 0.6)
+      : current
+        ? colors.primary
+        : s.hovered
+          ? colors.text
+          : colors.textSecondary;
     const mid = box.x + w / 2;
     if (item.icon)
       drawIcon(
@@ -477,13 +484,7 @@ export function drawBottomTabBar(
       current ? colors.text : tone,
       w - 8,
     );
-    if (item.count)
-      tag(
-        ui,
-        compactCount(item.count),
-        Math.min(mid + 30, box.x + w - 4),
-        r.y + 13,
-      );
+    badges(ui, item, Math.min(mid + 30, box.x + w - 4), r.y + 13);
     if (current) {
       ui.ctx.fillStyle = colors.primary;
       ui.ctx.fillRect(mid - 16, r.y + 2, 32, 3);
@@ -495,6 +496,8 @@ export function drawBottomTabBar(
       {
         role: "tab",
         label: item.label,
+        description: spoken(item),
+        disabled: off,
         selected: current,
         expanded,
         position: { index: n, total: cells },
@@ -526,6 +529,7 @@ export function drawBottomTabBar(
         id: item.id,
         label: item.label,
         checked: item.id === p.value,
+        disabledReason: item.disabledReason,
         change: () => p.change(item.id),
       })),
       { side: "top", align: "end" },

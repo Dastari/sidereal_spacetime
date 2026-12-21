@@ -131,12 +131,12 @@ const tabs: KitPage = {
           },
           {
             label: "Vertical",
-            height: 350,
+            height: 384,
             draw: (r) => {
               drawVerticalTabs(
                 ui,
                 "side",
-                { ...r, w: Math.min(230, r.w), h: 346 },
+                { ...r, w: Math.min(230, r.w), h: 380 },
                 { sections, value: side, change: (v) => (side = v) },
               );
             },

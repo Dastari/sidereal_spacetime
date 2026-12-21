@@ -166,6 +166,8 @@ export function createDesktop(host: Host) {
         stack.windows.splice(stack.windows.indexOf(win), 1);
         stack.windows.unshift(win);
       });
+      // Its own buttons are gone, so the keyboard continues at the dock.
+      if (ui.keyboard && host.dockId) ui.focus = `${host.dockId}-${id}`;
       ui.invalidate();
       return true;
     },
@@ -492,7 +494,6 @@ export function createDesktop(host: Host) {
           ui.ctx.stroke();
           if (!ui.still()) ui.invalidate();
         } else drawIcon(ui, at, "dot", colors.warning);
-        ui.passiveHover(at);
       }
       for (const t of tools) {
         const box = {
@@ -758,7 +759,8 @@ export function createDesktop(host: Host) {
         ArrowUp: [0, -1],
         ArrowDown: [0, 1],
       }[e.key];
-      if (!by || options.pip) return false;
+      // A gamepad uses the same directions to leave the title again.
+      if (!by || options.pip || ui.inputModality === "gamepad") return false;
       const p = place(win);
       if (e.ctrlKey || e.metaKey) {
         if (!options.resizable) return true;

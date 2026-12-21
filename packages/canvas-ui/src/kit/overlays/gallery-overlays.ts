@@ -803,7 +803,8 @@ const feedback: KitPage = {
   create(ui) {
     const toasts = createToasts(ui);
     const tour = createTour(ui, "first-flight");
-    let hidden = false,
+    let banners = 290,
+      hidden = false,
       job = 0;
     return ({ area, reducedMotion }) => {
       ui.reducedMotion = reducedMotion;
@@ -890,7 +891,7 @@ const feedback: KitPage = {
         },
         {
           label: "Banners",
-          height: 290,
+          height: banners,
           wide: true,
           draw: (r) => {
             let y = r.y;
@@ -935,12 +936,15 @@ const feedback: KitPage = {
                   ],
                 },
               ) + 10;
-            drawBanner(
+            y += drawBanner(
               ui,
               "b-good",
               { ...r, y },
               { title: "Blueprint published", tone: "success" },
             );
+            // Wrapped text decides the height, so the page follows it.
+            if (banners !== y - r.y + 8) ui.invalidate();
+            banners = y - r.y + 8;
           },
         },
         {

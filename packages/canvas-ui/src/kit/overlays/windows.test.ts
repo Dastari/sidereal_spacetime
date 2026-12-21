@@ -136,6 +136,33 @@ test("a minimised window leaves the desktop, keeps its state and returns from th
   expect(f.place.isMinimised("maker")).toBe(true);
 });
 
+test("minimising from the keyboard moves focus to the dock", () => {
+  const f = desk();
+  f.ui.focus = "cargo-minimise";
+  f.ui.keyboard = true;
+  f.key("Enter");
+  expect(f.ui.focus).toBe("dock-cargo");
+  f.key("Enter");
+  expect(f.place.isMinimised("cargo")).toBe(false);
+});
+
+test("gamepad directions leave a title instead of moving its window", () => {
+  const f = desk();
+  f.ui.inputModality = "gamepad";
+  expect(
+    f.find("cargo-title").key?.({
+      key: "ArrowRight",
+      code: "ArrowRight",
+      repeat: false,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+    }),
+  ).toBe(false);
+  expect(f.win()).toEqual(rect);
+});
+
 test("a smaller viewport moves windows in, and a larger one puts them back", () => {
   const f = desk();
   f.drag("cargo-title", 400, 100);
