@@ -4,7 +4,7 @@ import {
 } from "./planet_reference_direct_paths";
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { API, ModuleKind, ScriptTarget } from "typescript/sync";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -56,15 +56,21 @@ async function bindActualCandidate(
     }
   }
   const materials = roles.map((role) => referenceMaterial(scene, role));
-  const js = ts.transpileModule(
-    `async function bind(){${source.slice(start, end)}} return bind();`,
-    {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.None,
+  const tsApi = new API();
+  let js: string;
+  try {
+    js = tsApi.transpileModule(
+      `async function bind(){${source.slice(start, end)}} return bind();`,
+      {
+        compilerOptions: {
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.None,
+        },
       },
-    },
-  ).outputText;
+    ).outputText;
+  } finally {
+    tsApi.close();
+  }
   await new Function(
     "Texture",
     "scene",

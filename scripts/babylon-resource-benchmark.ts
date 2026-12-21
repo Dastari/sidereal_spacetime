@@ -5,7 +5,7 @@ import { readFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import { API, ModuleKind, ScriptTarget } from "typescript/sync";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -40,15 +40,20 @@ async function compile(source: string, name: string) {
       `from "${pathToFileURL(resolve(dirname(join(root, path)), relative + ".ts")).href}"`,
   );
   const file = join(scratch, name + ".mjs");
-  await writeFile(
-    file,
-    ts.transpileModule(rewritten, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-      },
-    }).outputText,
-  );
+  const tsApi = new API();
+  try {
+    await writeFile(
+      file,
+      tsApi.transpileModule(rewritten, {
+        compilerOptions: {
+          target: ScriptTarget.ES2022,
+          module: ModuleKind.ESNext,
+        },
+      }).outputText,
+    );
+  } finally {
+    tsApi.close();
+  }
   return (await import(pathToFileURL(file).href))
     .createVoxelFxPlayer as typeof Factory;
 }

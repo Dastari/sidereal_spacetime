@@ -133,7 +133,7 @@
     "./interior-visibility": "./src/interior-visibility.ts"
   },
   "dependencies": {
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.1",
     "@sidereal/content": "0.18.0",
     "@sidereal/scripting": "0.1.0"
   }

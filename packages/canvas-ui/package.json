@@ -15,7 +15,7 @@
     "./service-window": "./src/service-window.ts"
   },
   "dependencies": {
-    "@babylonjs/core": "9.25.0",
+    "@babylonjs/core": "9.40.0",
     "@sidereal/content": "0.18.0",
     "@sidereal/render": "0.22.0",
     "@sidereal/ui": "0.7.0",

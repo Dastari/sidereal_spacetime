@@ -1,14 +1,9 @@
-import ts from "typescript";
+import { API, formatDiagnosticsWithColorAndContext } from "typescript/sync";
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-const overrides: Record<string, string> = JSON.parse(
+const rawOverrides: Record<string, string> = JSON.parse(
   readFileSync(".runtime/airlock-shared-preview.json", "utf8"),
 );
-const c = ts.readConfigFile("tsconfig.json", ts.sys.readFile),
-  config = ts.parseJsonConfigFileContent(c.config, ts.sys, ".");
-const host = ts.createCompilerHost(config.options),
-  read = host.readFile.bind(host),
-  exists = host.fileExists.bind(host);
 const canonical = (name: string) => {
   try {
     return realpathSync(resolve(name));
@@ -16,20 +11,31 @@ const canonical = (name: string) => {
     return resolve(name);
   }
 };
-host.readFile = (name) => overrides[canonical(name)] ?? read(name);
-host.fileExists = (name) => canonical(name) in overrides || exists(name);
-const program = ts.createProgram(config.fileNames, config.options, host),
-  diagnostics = ts.getPreEmitDiagnostics(program);
-if (diagnostics.length) {
-  console.error(
-    ts.formatDiagnosticsWithColorAndContext(diagnostics, {
-      getCanonicalFileName: (f) => f,
-      getCurrentDirectory: ts.sys.getCurrentDirectory,
-      getNewLine: () => "\n",
-    }),
-  );
-  process.exitCode = 1;
-} else
-  console.log(
-    "Airlock shared registration typechecks in memory; source remains untouched.",
-  );
+const files = Object.fromEntries(
+  Object.entries(rawOverrides).map(([name, text]) => [canonical(name), text]),
+);
+const configPath = canonical("tsconfig.json");
+const api = new API();
+try {
+  const snapshot = api.createSnapshot({
+    openProjects: [configPath],
+    fileSystem: { kind: "layer", files },
+  });
+  const project = snapshot.getConfiguredProject(configPath);
+  if (!project) throw new Error(`Failed to open project ${configPath}`);
+  const diagnostics = [
+    ...project.program.getSyntacticDiagnostics(),
+    ...project.program.getBindDiagnostics(),
+    ...project.program.getSemanticDiagnostics(),
+  ];
+  if (diagnostics.length) {
+    console.error(formatDiagnosticsWithColorAndContext(diagnostics, api));
+    process.exitCode = 1;
+  } else {
+    console.log(
+      "Airlock shared registration typechecks in memory; source remains untouched.",
+    );
+  }
+} finally {
+  api.close();
+}
