@@ -306,6 +306,7 @@ const review = {
   /** Draw frames spread over `ms`, letting the interface paint between them. */
   async run(ms = 0, frames = 3) {
     for (let i = 0; i < frames; i++) {
+      clock += 16;
       if (!live) stage?.frame(performance.now());
       ui.invalidate();
       await new Promise(requestAnimationFrame);
