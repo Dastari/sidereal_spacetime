@@ -42,6 +42,8 @@ const rgba = (hex: string, alpha: number) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${Math.max(0, Math.min(1, alpha))})`;
 };
+/** Rim light falling off toward the middle of a lit control. */
+const INNER_GLOW = [0.34, 0.2, 0.11, 0.05];
 export type PointerAction = {
   x: number;
   y: number;
@@ -497,7 +499,7 @@ export class CanvasUI {
       }
       if (item.backdrop) {
         this.ctx.save();
-        this.ctx.fillStyle = "#010615aa";
+        this.ctx.fillStyle = rgba(uiTheme.surface.scrim, 0.67);
         this.ctx.fillRect(0, 0, this.width, this.height);
         this.ctx.restore();
       }
@@ -714,6 +716,17 @@ export class CanvasUI {
   /** Set during draw when the next frame must not wait for the 30 Hz HUD cadence
    * (a held item following the pointer, a release glide). Cleared before each draw. */
   fluid = false;
+  /** Motion preference. The game may replace it with its own setting. */
+  reducedMotion: () => boolean = () =>
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+    false;
+  private wakeAt = 0;
+  /** Repaint once after `ms`, unless something else repaints first. Slow
+   * animation and delays use this instead of holding the 30 Hz cadence. */
+  wake(ms: number) {
+    const at = performance.now() + ms;
+    if (!this.wakeAt || at < this.wakeAt) this.wakeAt = at;
+  }
   /** World cursor from the scene: a CSS value, or "default" for the themed arrow. */
   setWorldCursor(cursor: string) {
     this.worldCursor = cursor;
@@ -1592,6 +1605,7 @@ export class CanvasUI {
     if (this.disposed) return;
     if (!this.scopedInput || document.activeElement === this.canvas)
       this.controller?.poll();
+    if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
     const frameRevision = this.frameRevision();
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
@@ -1648,6 +1662,7 @@ export class CanvasUI {
     this.allowScenePointer = false;
     this.sceneKeyCodes = undefined;
     this.fluid = false;
+    this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
     this.draw();
@@ -1749,7 +1764,7 @@ export class CanvasUI {
     this.panels = [];
     const c = this.ctx;
     c.save();
-    c.fillStyle = "#010615aa";
+    c.fillStyle = rgba(uiTheme.surface.scrim, 0.67);
     c.fillRect(0, 0, this.width, this.height);
     const layout = dialogLayout(this.width, this.height, actions.length, touch);
     const r = layout.panel;
@@ -1893,13 +1908,14 @@ export class CanvasUI {
       hit.disabled ? tone : palette.blue,
     );
   }
+  /** The chamfered control outline. Insets stay parallel at the corners. */
   private framePath(r: Rect, inset = 0) {
     const c = this.ctx,
       x = r.x + inset,
       y = r.y + inset,
       w = Math.max(0, r.w - inset * 2),
       h = Math.max(0, r.h - inset * 2),
-      cut = controlCornerCut(w, h, uiTheme.frame.cornerCut);
+      cut = Math.max(0, this.controlCut(r) - inset * 0.586);
     c.beginPath();
     c.moveTo(x + cut, y);
     c.lineTo(x + w - cut, y);
@@ -1911,54 +1927,54 @@ export class CanvasUI {
     c.lineTo(x, y + cut);
     c.closePath();
   }
+  private controlCut(r: Rect) {
+    const { cornerCut } = uiTheme.frame;
+    return controlCornerCut(r.w, r.h, r.h >= 44 ? cornerCut + 2 : cornerCut);
+  }
+  private polylines(
+    r: Rect,
+    lines: readonly (readonly (readonly number[])[])[],
+  ) {
+    const c = this.ctx;
+    c.beginPath();
+    for (const line of lines)
+      line.forEach(([x, y], i) => {
+        if (i === 0) c.moveTo(r.x + x, r.y + y);
+        else c.lineTo(r.x + x, r.y + y);
+      });
+  }
   panel(r: Rect, strong = false, accent: string = palette.blue) {
     this.panels.push(r);
     const c = this.ctx;
+    const { surface, glow } = uiTheme;
+    const alpha = strong ? surface.windowOpacity : this.opacity;
     c.save();
     const frame = panelFrameGeometry(r.w, r.h);
-    c.beginPath();
-    frame.outline.forEach(([x, y], i) => {
-      if (i === 0) c.moveTo(r.x + x, r.y + y);
-      else c.lineTo(r.x + x, r.y + y);
-    });
+    this.polylines(r, [frame.outline]);
     c.closePath();
     const gradient = c.createLinearGradient(0, r.y, 0, r.y + r.h);
     gradient.addColorStop(
       0,
-      rgba(strong ? "#143669" : "#09284d", strong ? 0.99 : this.opacity),
+      rgba(strong ? surface.panelTop : surface.panel, alpha),
     );
     gradient.addColorStop(
-      Math.min(0.58, 52 / Math.max(1, r.h)),
-      rgba("#031b3c", strong ? 0.97 : this.opacity),
+      Math.min(0.6, 72 / Math.max(1, r.h)),
+      rgba(surface.panel, alpha),
     );
-    gradient.addColorStop(
-      1,
-      rgba("#020f28", strong ? 0.96 : this.opacity * 0.9),
-    );
+    gradient.addColorStop(1, rgba(surface.panelBottom, alpha));
     c.fillStyle = gradient;
     c.fill();
-    c.strokeStyle = strong ? rgba(accent, 0.75) : palette.line;
+    c.strokeStyle = rgba(strong ? accent : palette.line, 0.8);
     c.lineWidth = uiTheme.frame.borderWidth;
     c.stroke();
-    // Glow is confined to two small edge segments, never the whole window.
+    // Brackets carry the brightness. A plain panel gets two and never glows.
     c.strokeStyle = accent;
-    c.lineWidth = uiTheme.frame.focusWidth;
-    c.shadowColor = accent;
-    c.shadowBlur = strong ? 6 : 3;
-    c.beginPath();
-    frame.accents.forEach((vertices) =>
-      vertices.forEach(([x, y], i) => {
-        if (i === 0) c.moveTo(r.x + x, r.y + y);
-        else c.lineTo(r.x + x, r.y + y);
-      }),
-    );
-    c.stroke();
-    c.shadowBlur = 0;
-    c.strokeStyle = rgba(accent, 0.38);
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(r.x + 12, r.y + 3);
-    c.lineTo(r.x + Math.max(12, r.w - 14), r.y + 3);
+    c.lineWidth = strong ? uiTheme.frame.focusWidth : 1.5;
+    if (strong) {
+      c.shadowColor = accent;
+      c.shadowBlur = glow.soft + 2;
+    }
+    this.polylines(r, strong ? frame.accents : frame.accents.slice(0, 2));
     c.stroke();
     c.restore();
   }
@@ -2065,6 +2081,8 @@ export class CanvasUI {
     options: CanvasControlState & {
       confirmation?: Confirmation;
       description?: string;
+      /** A second, quieter line under the label. */
+      caption?: string;
       /** Opt-in leading icon or preview hook (raster image or custom canvas painter). */
       icon?:
         | GlassMediaSource
@@ -2088,6 +2106,7 @@ export class CanvasUI {
     const c = this.ctx,
       style = canvasControlState({
         ...options,
+        variant: options.variant ?? (options.accent ? "warning" : "secondary"),
         focused: options.focused || id === this.focus,
         hovered: options.hovered || id === this.hover,
         pressed: options.pressed || id === this.active?.hit.id,
@@ -2098,98 +2117,55 @@ export class CanvasUI {
       style.interactive && (options.pressed || id === this.active?.hit.id);
     const variant =
       options.variant ?? (options.accent ? "warning" : "secondary");
-    const prominent = options.selected || variant === "primary";
+    const lit = !!options.selected || variant === "primary";
     this.framePath(r, 0.5);
-    const background = !style.interactive
-      ? uiTheme.colors.input
-      : down
-        ? style.fill
-        : prominent
-          ? "#064cdb"
-          : variant === "danger"
-            ? "#a80f3d"
-            : variant === "success"
-              ? "#096943"
-              : variant === "warning"
-                ? "#55351a"
-                : active
-                  ? "#12416c"
-                  : variant === "ghost"
-                    ? "#061532"
-                    : "#0a2244";
-    c.fillStyle = background;
+    c.fillStyle = style.fill;
     c.fill();
-    const bright =
-      prominent ||
-      active ||
-      variant === "danger" ||
-      variant === "success" ||
-      variant === "warning";
-    const edge = prominent
-      ? palette.blue
-      : variant === "success"
-        ? uiTheme.colors.signalGreen
-        : variant === "danger"
-          ? "#ff516d"
-          : style.accent;
-    const rim = !style.interactive
-      ? "#275079"
-      : bright || down
-        ? edge
-        : variant === "secondary" || variant === "ghost"
-          ? palette.line
-          : style.border;
-    if (style.interactive && !down && (bright || variant === "secondary")) {
-      const glaze = c.createLinearGradient?.(0, r.y, 0, r.y + r.h);
-      if (glaze) {
-        glaze.addColorStop(0, rgba(edge, bright ? 0.44 : 0.13));
-        glaze.addColorStop(0.46, rgba(edge, 0));
-        glaze.addColorStop(1, rgba(edge, bright ? 0.21 : 0.04));
-        c.fillStyle = glaze;
-        c.fill();
-      }
+    if (style.inner)
+      INNER_GLOW.forEach((alpha, i) => {
+        if (r.h < 12 + i * 5) return;
+        this.framePath(r, 2 + i * 2);
+        c.strokeStyle = rgba(style.rim, alpha * style.inner);
+        c.lineWidth = 2;
+        c.stroke();
+      });
+    this.framePath(r, lit ? 1 : 0.5);
+    if (style.glow) {
+      c.shadowColor = style.rim;
+      c.shadowBlur = options.selected ? uiTheme.glow.active : style.glow;
     }
-    if (bright && style.interactive && !down) {
-      c.shadowColor = edge;
-      c.shadowBlur = active || options.selected ? 7 : 4;
-    }
-    c.strokeStyle = rim;
-    c.lineWidth = uiTheme.frame.borderWidth;
+    c.strokeStyle = rgba(style.rim, style.rimAlpha);
+    c.lineWidth =
+      lit && style.interactive
+        ? uiTheme.frame.focusWidth
+        : uiTheme.frame.borderWidth;
     c.stroke();
     c.shadowBlur = 0;
-    if (r.w > 29 && r.h > 23 && style.interactive) {
-      c.fillStyle = bright ? "#f2fbffb0" : "#b2daff35";
-      c.fillRect(r.x + 9, r.y + 2, r.w - 18, 1);
-      if (options.selected) {
-        c.fillStyle = palette.blue;
-        c.fillRect(r.x + 9, r.y + r.h - 3, r.w - 18, 2);
-      }
-    }
-    if (style.focus !== "transparent") {
-      this.framePath(r, 3);
-      c.strokeStyle = style.focus;
-      c.lineWidth = uiTheme.frame.focusWidth;
+    if (!options.disabled && r.w > 24 && r.h > 18)
+      this.controlCorners(r, style.rim, style.bracketed, lit);
+    // A pointer press already shows on the control; keys and pads need a ring.
+    if (
+      style.focus !== "transparent" &&
+      (options.focused || this.keyboard || this.inputModality !== "pointer")
+    ) {
+      this.framePath(r, 4);
+      c.strokeStyle = palette.text;
+      c.lineWidth = 1.5;
       c.stroke();
-    }
-    if (style.glow) {
-      c.strokeStyle = edge;
-      c.shadowColor = edge;
-      c.shadowBlur = style.glow;
-      c.beginPath();
-      c.moveTo(r.x + 12, r.y + 1);
-      c.lineTo(r.x + Math.min(36, r.w - 12), r.y + 1);
-      c.stroke();
-      c.shadowBlur = 0;
     }
     const keycap = /^(Esc|Tab|[A-Z])   (.+)$/.exec(label);
     let inset = 12;
     if (keycap) {
       const kw = keycap[1].length > 1 ? 35 : 24;
-      c.fillStyle = uiTheme.colors.input;
-      c.fillRect(r.x + 8, r.y + (r.h - 25) / 2, kw, 25);
-      c.strokeStyle = style.border;
-      c.strokeRect(r.x + 8.5, r.y + (r.h - 25) / 2 + 0.5, kw, 25);
-      this.text(keycap[1], r.x + 13, r.y + (r.h - 17) / 2, 15, style.text);
+      const ky = r.y + (r.h - 24) / 2;
+      c.fillStyle = uiTheme.surface.inset;
+      c.fillRect(r.x + 8, ky, kw, 24);
+      c.lineWidth = 1;
+      c.strokeStyle = style.rim;
+      c.strokeRect(r.x + 8.5, ky + 0.5, kw - 1, 23);
+      c.textAlign = "center";
+      this.text(keycap[1], r.x + 8 + kw / 2, ky + 5, 15, style.text);
+      c.textAlign = "start";
       inset = kw + 17;
     } else if (options.icon && r.w >= 20 && r.h >= 18) {
       const iconOnly = !label || r.w < 64;
@@ -2224,31 +2200,63 @@ export class CanvasUI {
       }
       inset = iconOnly ? r.w : iconSize + 16;
     }
-    const text =
-      (options.pending && !label.endsWith("…") ? "… " : "") +
-      (keycap?.[2] ?? label);
+    const text = keycap?.[2] ?? label;
+    const caption = r.h >= 36 ? options.caption : undefined;
     const size =
       r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
-    const buttonFont = canvasFont(size);
-    if (c.font !== buttonFont) c.font = buttonFont;
     const hasIcon = !!options.icon && !keycap;
+    // A label too long for the indent still fits when centred edge to edge.
     const centered =
       !keycap &&
       !hasIcon &&
+      !caption &&
       (r.w < 96 ||
-        prominent ||
+        this.measureWidth(canvasFont(size), text) > r.w - inset - 8 ||
+        variant === "primary" ||
         (options.variant !== undefined && !id.includes(":choice:")));
-    if (centered) c.textAlign = "center";
-    if (!hasIcon || r.w - inset - 8 > 8) {
+    const block = size + (caption ? 16 : 0);
+    const textY = r.y + (r.h - block) / 2 + (down ? 1 : 0);
+    if (options.pending) {
+      const mark = Math.min(16, r.h - 8);
+      const room = r.w - inset - 12;
+      const width = Math.min(
+        this.measureWidth(canvasFont(size), text),
+        Math.max(0, room - mark - 8),
+      );
+      // Too narrow for both: the turning mark stands in for the label.
+      const alone = width < 14;
+      const x = alone
+        ? r.x + (r.w - mark) / 2
+        : centered
+          ? r.x + (r.w - mark - 8 - width) / 2
+          : r.x + inset;
+      if (!hasIcon || !alone)
+        this.spinner(
+          { x, y: r.y + (r.h - mark) / 2, w: mark, h: mark },
+          style.rim,
+        );
+      if (!alone)
+        this.text(text, x + mark + 8, textY, size, style.text, width + 1);
+    } else if (!hasIcon || r.w - inset - 8 > 8) {
+      if (centered) c.textAlign = "center";
       this.text(
         text,
         r.x + (centered ? r.w / 2 : inset),
-        r.y + (r.h - size) / 2 + (down ? 1 : 0),
+        textY,
         size,
         style.text,
         centered ? r.w - 6 : r.w - inset - 8,
       );
     }
+    if (caption && r.w - inset - 12 > 12)
+      this.text(
+        caption,
+        r.x + inset,
+        textY + size + 3,
+        12,
+        options.disabled ? uiTheme.colors.textMuted : palette.muted,
+        r.w - inset - 12,
+      );
     c.restore();
     const resolvedAria: GlassA11yMeta | undefined = options.a11y
       ? {
@@ -2297,6 +2305,61 @@ export class CanvasUI {
       ),
       disabled: !style.interactive,
     });
+  }
+  /** Bright chamfers on lit controls; full brackets once selected. */
+  private controlCorners(
+    r: Rect,
+    tone: string,
+    bracketed: boolean,
+    lit: boolean,
+  ) {
+    const c = this.ctx,
+      cut = this.controlCut(r),
+      run = bracketed ? Math.min(12, r.w / 5, r.h / 4) : 0,
+      { w, h } = r,
+      i = lit ? 1 : 0.5;
+    const topLeft = [
+      [i, cut + run],
+      [i, cut],
+      [cut, i],
+      [cut + run, i],
+    ];
+    const bottomRight = [
+      [w - i, h - cut - run],
+      [w - i, h - cut],
+      [w - cut, h - i],
+      [w - cut - run, h - i],
+    ];
+    this.polylines(r, lit ? [topLeft, bottomRight] : [bottomRight]);
+    c.strokeStyle = rgba(lit ? palette.text : tone, 0.88);
+    c.lineWidth = bracketed ? 2.5 : 1.5;
+    c.stroke();
+  }
+  /** Indeterminate progress: eight ticks with a bright head. Repaints itself
+   * once per step, and holds still with reduced motion. */
+  spinner(r: Rect, color: string = palette.blue) {
+    const c = this.ctx,
+      radius = Math.min(r.w, r.h) / 2,
+      cx = r.x + r.w / 2,
+      cy = r.y + r.h / 2;
+    if (radius < 2) return;
+    const still = this.reducedMotion?.() ?? false;
+    const step = uiTheme.motion.spin / 8;
+    const head = still ? 0 : Math.floor(performance.now() / step) % 8;
+    c.save();
+    c.lineWidth = Math.max(1.5, radius * 0.26);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4,
+        dx = Math.sin(angle),
+        dy = -Math.cos(angle);
+      c.strokeStyle = rgba(color, 1 - ((head - i + 8) % 8) * 0.12);
+      c.beginPath();
+      c.moveTo(cx + dx * radius * 0.52, cy + dy * radius * 0.52);
+      c.lineTo(cx + dx * radius * 0.94, cy + dy * radius * 0.94);
+      c.stroke();
+    }
+    c.restore();
+    if (!still) this.wake(step);
   }
   /** Shared measured-value bar; callers provide real replicated quantities. */
   bar(r: Rect, fraction: number, color = palette.blue) {
@@ -2349,7 +2412,8 @@ export class CanvasUI {
     const extraReserve = Math.max(0, options.headerReserve ?? 0);
     const closeReserve =
       (closable ? (touch ? closeW + 6 : 48) : 12) + extraReserve;
-    this.panel(r, true);
+    // Only the front window has lit brackets.
+    this.panel(r, true, focused ? palette.blue : palette.line);
     this.hits.push({
       id: id + "-surface",
       label: title,
@@ -2364,18 +2428,17 @@ export class CanvasUI {
       r.w - closeReserve - 28;
     const edge = focused ? palette.blue : palette.line;
     c.save();
-    // Thin raised header, with a recessed seam and three short status lights.
-    const seam = Math.min(196, Math.floor(r.w * 0.38));
-    c.strokeStyle = edge;
-    c.beginPath();
-    c.moveTo(r.x + 1, r.y + headerH + 0.5);
-    c.lineTo(r.x + seam, r.y + headerH + 0.5);
-    c.lineTo(r.x + seam + 6, r.y + headerH - 5.5);
-    c.lineTo(r.x + Math.max(seam + 6, r.w - closeReserve), r.y + headerH - 5.5);
-    c.stroke();
+    // One hairline that fades toward the close control, as in section dividers.
+    const seam = Math.max(12, r.w - 28);
+    const line = c.createLinearGradient(r.x + 14, 0, r.x + 14 + seam, 0);
+    line.addColorStop(0, edge);
+    line.addColorStop(0.35, rgba(palette.line, 0.7));
+    line.addColorStop(1, rgba(palette.line, 0.25));
+    c.fillStyle = line;
+    c.fillRect(r.x + 14, r.y + headerH, seam, 1);
     for (let i = 0; i < 3; i++) {
       c.fillStyle = rgba(edge, 1 - i * 0.23);
-      c.fillRect(r.x + 9, r.y + 12 + i * 7, 4, 5);
+      c.fillRect(r.x + 11, r.y + 13 + i * 6.5, 3, 4.5);
     }
     c.restore();
     this.text(
@@ -2481,19 +2544,8 @@ export class CanvasUI {
       pending: options.pending,
       icon: options.icon,
       a11y: options.a11y,
+      caption: description,
     });
-    const textInset =
-      options.icon && r.w >= 64 ? Math.min(24, r.w * 0.32) + 16 : 12;
-    if (r.w - textInset - 12 > 12) {
-      this.text(
-        description,
-        r.x + textInset,
-        r.y + r.h - 17,
-        11,
-        options.disabled ? uiTheme.colors.textMuted : palette.muted,
-        r.w - textInset - 12,
-      );
-    }
   }
   toggle(
     id: string,
