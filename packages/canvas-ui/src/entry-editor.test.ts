@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
 import {
   characterNameProblem,
+  hairStyleName,
   OUTFIT_SCHEMES,
   PAINT_CHANNELS,
   randomLook,
 } from "./entry-editor";
+import { CHARACTER_HAIR_STYLES } from "@sidereal/content/character-components";
 import { resolveCrewAppearance } from "@sidereal/render/crew/appearance";
 
 it("explains names the server would refuse", () => {
@@ -41,4 +43,9 @@ it("offers colour schemes that change paint only", () => {
   const allowed = PAINT_CHANNELS.map(([key]) => key as string);
   for (const scheme of OUTFIT_SCHEMES)
     for (const key of Object.keys(scheme.paint)) expect(allowed).toContain(key);
+});
+
+it("names every hair style differently", () => {
+  const names = CHARACTER_HAIR_STYLES.map(hairStyleName);
+  expect(new Set(names).size).toBe(names.length);
 });

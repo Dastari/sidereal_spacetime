@@ -136,6 +136,9 @@ function create(
       return text;
     },
     shown: (value: string) => text.some((t) => t.value.includes(value)),
+    setUnpainted(next: EntryState) {
+      state = next;
+    },
     set(next: EntryState) {
       state = next;
       paint();
@@ -287,6 +290,15 @@ describe("choosing a character", () => {
     f.paint();
     f.press("enter-world");
     expect(f.actions.enter).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  });
+  it("gives the stage a new state before it is painted", () => {
+    let state = chosen(crew("a", "b"));
+    const f = create(1366, 768, state);
+    const dressed = person("b", { appearance: { backpack: true } });
+    state = chosen([person("a"), dressed], { activeId: "b" });
+    f.setUnpainted(state);
+    expect(f.ui.cast()[1].character).toBe(dressed);
     f.ui.dispose();
   });
   it("returns to the active character when the server refuses", async () => {

@@ -65,7 +65,7 @@ export type CharacterEntry = {
   };
   carried?: { massKg: number; limitKg: number };
   equipment?: readonly EntryItem[];
-  /** Assigned quick slots, in order. */
+  /** Items on the action bar, in order. */
   quickSlots?: readonly (EntryItem & { index: number })[];
 };
 export type EntryState =
@@ -436,7 +436,18 @@ export function createCanvasEntryUI(
       shade(edge - 60, edge, 0, 1);
       c.fillStyle = colors.background;
       c.fillRect(0, edge - 1, w, h - edge + 1);
-    } else if (state.kind !== "sign-in") shade(0, l.region.h * 0.2, 0.62, 0);
+    } else if (state.kind !== "sign-in") {
+      shade(0, l.region.h * 0.2, 0.62, 0);
+      // Keep the title clear of the lamps behind it.
+      const x = l.brand.x + l.brand.w * 0.4,
+        r = l.brand.w * 0.95;
+      const g = c.createRadialGradient(x, 0, 0, x, 0, r);
+      g.addColorStop(0, tint(colors.background, 0.7));
+      g.addColorStop(0.45, tint(colors.background, 0.5));
+      g.addColorStop(1, tint(colors.background, 0));
+      c.fillStyle = g;
+      c.fillRect(0, 0, x + r, r);
+    }
   }
   function drawBrand(l: EntryLayout, title: string) {
     const { x, y, size, w } = l.brand;
@@ -640,7 +651,13 @@ export function createCanvasEntryUI(
         // The crew strip names the others where the stage is narrow.
         if (!spot.id || (l.shape === "tall" && spot.focus < 0.5)) continue;
         const label = nameOf(spot.id);
-        const r = layout.plateRect(spot);
+        const r = { ...layout.plateRect(spot) };
+        // Keep the plates of the outer characters clear of the panels.
+        if (l.shape !== "tall")
+          r.x = Math.max(
+            visible.x + 6,
+            Math.min(visible.x + visible.w - r.w - 6, r.x),
+          );
         const cover = layout.spots.some(
           (other) =>
             other !== spot &&
@@ -936,10 +953,11 @@ export function createCanvasEntryUI(
         () => select(character.id),
         { selected, grid: slots, disabled: locked, cut: 9 },
         (control) => {
-          const number = wide ? 31 : 0;
+          const narrow = box.w < 290;
+          const number = wide ? (narrow ? 25 : 31) : 0;
           if (number) {
             const badge = {
-              x: box.x + 12,
+              x: box.x + (narrow ? 7 : 12),
               y: box.y + 10,
               w: number,
               h: number - 3,
@@ -964,15 +982,15 @@ export function createCanvasEntryUI(
               { align: "center", spacing: 0 },
             );
           }
-          const side = height - (wide ? 12 : 8);
-          const px = box.x + (number ? number + 25 : 5);
+          const side = height - (wide ? (narrow ? 22 : 12) : 8);
+          const px = box.x + (number ? number + (narrow ? 13 : 25) : 5);
           drawPortrait(
             { x: px, y: box.y + (height - side) / 2, w: side, h: side },
             character.id,
           );
-          const tx = px + side + (wide ? 16 : 9);
+          const tx = px + side + (wide && !narrow ? 16 : 9);
           const room = box.x + box.w - tx - 8;
-          const size = wide ? 21 : 16;
+          const size = wide ? (narrow ? 18 : 21) : 16;
           const sub = wide ? 15 : 13;
           const ty = box.y + (height - size - sub - 7) / 2;
           drawSpaced(
@@ -1056,7 +1074,7 @@ export function createCanvasEntryUI(
   ) {
     const r = l.right;
     const wide = l.shape === "wide";
-    drawEntryPanel(ui, r);
+    drawEntryPanel(ui, character ? r : { ...r, h: Math.min(r.h, 132) });
     const pad = wide ? 23 : 13;
     const x = r.x + pad,
       w = r.w - pad * 2;
@@ -1243,7 +1261,7 @@ export function createCanvasEntryUI(
         section("LOADOUT");
         if (held) item(held, "In hand");
         for (const entry of quick.slice(0, held ? 3 : 4))
-          item(entry, "Quick slot " + entry.index);
+          item(entry, "Action slot " + entry.index);
         y += 3;
       }
       const worn = character.equipment.filter((e) => e.slot !== "hand");
@@ -1522,7 +1540,7 @@ export function createCanvasEntryUI(
     const message = login
       ? "Continue with your Dastari account."
       : state.reconnecting && !state.error
-        ? "Your connection dropped. Reconnecting to the server."
+        ? "Connection lost. Trying again."
         : state.awaitingShip
           ? "Loading your character"
           : (phases[state.stage] ?? "Loading game");
@@ -1593,7 +1611,7 @@ export function createCanvasEntryUI(
           ui,
           { x: ix, y: cy + 2, w: iw, h: 7 },
           known,
-          state.awaitingShip ? "" : state.stage,
+          state.awaitingShip || state.reconnecting ? "" : state.stage,
           false,
         );
         if (!state.awaitingShip && !state.reconnecting && at >= 0)
@@ -1618,7 +1636,9 @@ export function createCanvasEntryUI(
 
   function castOf(state: EntryState): EntryCast[] {
     if (state.kind === "sign-in" || state.kind === "world") return [];
-    const list: EntryCast[] = roster.map((character) => ({
+    // The stage asks as soon as a state arrives, before it has been painted.
+    const people = state.kind === "character" ? state.characters : roster;
+    const list: EntryCast[] = people.map((character) => ({
       id: character.id,
       look:
         mode === "customize" && character.id === editing()

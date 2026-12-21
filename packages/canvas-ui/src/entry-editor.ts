@@ -81,6 +81,15 @@ const PAINT_SWATCHES = [
   "#6b4a35",
 ] as const;
 
+/** Two families of hair share some names; number the second of each pair. */
+export const hairStyleName = (id: string) => {
+  const name = hairLabel(id);
+  const first = CHARACTER_HAIR_STYLES.find(
+    (other) => hairLabel(other) === name,
+  );
+  return first === id ? name : name + " II";
+};
+
 const pick = <T>(random: () => number, list: readonly T[]) =>
   list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 /** A complete, always valid look. */
@@ -376,7 +385,7 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
           const h = compact ? 38 : 36;
           list.forEach((value, i) => {
             const name =
-              field === "hairStyle" ? hairLabel(value) : choiceLabel(value);
+              field === "hairStyle" ? hairStyleName(value) : choiceLabel(value);
             const box = {
               x: r.x + (i % columns) * (w + gap),
               y: y + Math.floor(i / columns) * (h + gap),
