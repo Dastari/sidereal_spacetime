@@ -29,6 +29,7 @@ type Switch = {
   shipId: string;
   mountId: string;
   deviceId: string;
+  reachable: boolean;
   enabled: boolean;
   revision: bigint;
 };
@@ -36,10 +37,11 @@ export const switchProjection = t.row("ShipDeviceSwitchStatus", {
   shipId: t.string(),
   mountId: t.string(),
   deviceId: t.string().primaryKey(),
+  reachable: t.bool(),
   enabled: t.bool(),
   revision: t.u64(),
 });
-const REACH = 1.8;
+const DEVICE_SWITCH_REACH_M = 1.8;
 const layouts = new WeakMap<Binding, ReturnType<typeof layout>>();
 // Only installed generators and main drive types have a physical isolator.
 // Drives expose the inside of their mounting bulkhead, never the exhaust side.
@@ -79,7 +81,7 @@ function layout({ doc, catalog }: Binding) {
   );
 }
 
-function nearby(ctx: Reader, now?: bigint): Switch[] {
+function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const { id, shipId } = actor;
@@ -119,8 +121,12 @@ function nearby(ctx: Reader, now?: bigint): Switch[] {
   if (!position.every(Number.isFinite)) return [];
   const from = { shipId, deckId: visit.deckId, position };
   let frame: ReturnType<typeof constructionCollision> | undefined;
-  let installed:
-    ReturnType<typeof ctx.db.shipPowerDevice.id.find>[] | undefined;
+  const installed = new Map(
+    [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map((d) => [
+      d.mountId,
+      d,
+    ]),
+  );
   const rows: Switch[] = [];
   for (const { mountId, componentId, min, max } of targets) {
     const x = Math.max(min[0], Math.min(max[0], position[0])),
@@ -128,25 +134,23 @@ function nearby(ctx: Reader, now?: bigint): Switch[] {
     const dx = position[0] - x,
       dy = position[1] - y,
       distance = Math.hypot(dx, dy);
-    if (distance > REACH) continue;
-    // Check the current door, furniture and cargo state only near a panel.
-    if (!frame) {
-      frame = constructionCollision(ctx, instance, visit.deckId);
-      if (!canOccupyDeck(frame, from, 0.3)) return [];
-      installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
-    }
-    // End just outside the casing, retaining all obstacle and wall tests.
-    const scale = distance > 0.005 ? 0.005 / distance : 1;
-    if (
-      !canReachOnDeck(
+    // Installed controls remain visible to the authorised owner. Only test
+    // collision and sight lines for casings close enough to operate.
+    let reachable = false;
+    if (distance <= DEVICE_SWITCH_REACH_M) {
+      if (!frame) {
+        frame = constructionCollision(ctx, instance, visit.deckId);
+        if (!canOccupyDeck(frame, from, 0.3)) return [];
+      }
+      const scale = distance > 0.005 ? 0.005 / distance : 1;
+      reachable = canReachOnDeck(
         frame,
         from,
         { ...from, position: [x + dx * scale, y + dy * scale] },
-        REACH,
-      )
-    )
-      continue;
-    const device = installed?.find((d) => d?.mountId === mountId);
+        DEVICE_SWITCH_REACH_M,
+      );
+    }
+    const device = installed.get(mountId);
     if (
       !device ||
       device.definition.split("/").at(-1)?.split("@")[0] !== componentId
@@ -157,6 +161,7 @@ function nearby(ctx: Reader, now?: bigint): Switch[] {
       shipId,
       mountId: mountId.slice(6),
       deviceId: device.id,
+      reachable,
       enabled: state?.enabled ?? true,
       revision: state?.revision ?? 0n,
     });
@@ -165,19 +170,22 @@ function nearby(ctx: Reader, now?: bigint): Switch[] {
 }
 
 export function ownShipSwitches(ctx: Reader) {
-  return nearby(ctx);
+  return installedSwitches(ctx);
 }
 export function setShipDeviceEnabled(
   ctx: Context,
-  args: Omit<Switch, "revision"> & { expectedRevision: bigint },
+  args: Omit<Switch, "revision" | "reachable"> & { expectedRevision: bigint },
 ) {
-  const target = nearby(ctx, ctx.timestamp.microsSinceUnixEpoch).find(
+  const target = installedSwitches(
+    ctx,
+    ctx.timestamp.microsSinceUnixEpoch,
+  ).find(
     (s) =>
       s.shipId === args.shipId &&
       s.deviceId === args.deviceId &&
       s.mountId === args.mountId,
   );
-  if (!target)
+  if (!target?.reachable)
     throw new SenderError("Stand within reach of an installed switch");
   if (target.revision !== args.expectedRevision)
     throw new SenderError("Switch state changed");

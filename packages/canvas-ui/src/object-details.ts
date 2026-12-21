@@ -112,14 +112,13 @@ export function drawObjectActions(
     close: actions.close,
     pending,
     entries: [
-      ...state.actions
-        .filter((row) => objectActionEnabled(state, row.id))
-        .map((entry) => ({
-          id: "object-context-" + entry.id,
-          label: entry.label,
-          danger: entry.id === "furnishing-delete",
-          action: () => actions.action(entry.id),
-        })),
+      ...state.actions.map((entry) => ({
+        id: "object-context-" + entry.id,
+        label: entry.label,
+        disabled: !objectActionEnabled(state, entry.id),
+        danger: entry.id === "furnishing-delete",
+        action: () => actions.action(entry.id),
+      })),
       {
         id: "object-context-inspect",
         label: "Inspect",
@@ -503,19 +502,19 @@ export function createObjectDetailsUI(
       );
       const instruction =
         state.summary ??
-        (state.reachable === false
-          ? "Move closer to use this object."
-          : finiteDistance
-            ? `${Math.max(0, state.distance!).toFixed(1)} m away`
-            : state.actions.length
-              ? "Choose an action below."
-              : "No interaction available.");
+        (finiteDistance
+          ? `${Math.max(0, state.distance!).toFixed(1)} m away`
+          : state.actions.some((action) =>
+                objectActionEnabled(state, action.id),
+              )
+            ? "Choose an action below."
+            : "");
       ui.text(
         instruction,
         r.x + 16,
         layout.footerY + 31,
         12,
-        state.reachable === false ? palette.gold : palette.muted,
+        palette.muted,
         r.w - 32,
       );
       state.actions.forEach((action, i) => {

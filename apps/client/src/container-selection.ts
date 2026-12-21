@@ -19,11 +19,6 @@ export function storageObjectDetails(
       (details.distance ?? Infinity) <= 1.8);
   return {
     ...details,
-    status: available
-      ? selection.containerId
-        ? details.status
-        : "Storage within reach"
-      : `Move within reach to open inventory. ${details.status ?? ""}`.trim(),
     actions: [
       {
         id: "open-storage",

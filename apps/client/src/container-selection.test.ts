@@ -112,7 +112,7 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
       expect(
         unavailable.actions.find((a) => a.id === "furnishing-move"),
       ).toMatchObject({ enabled: true });
-    expect(unavailable.status).toContain("Move within reach");
+    expect(unavailable.status).toBe(details.status);
     expect(unavailable.stats).toEqual(details.stats);
     const root = {
       id: "disclosed-root",

@@ -191,6 +191,7 @@ it("only offers the current nearby isolator on the owning ship and pins its revi
     shipId: "A",
     mountId: "reactor",
     deviceId: "D",
+    reachable: true,
     enabled: true,
     revision: 1n,
   };
@@ -248,4 +249,43 @@ it("shows a refitted bay, work, supply and revision-bound recall only to its own
   );
   expect(read("passenger").actions).toEqual([]);
   expect(read("owner", { ...bay, shipId: "other" }).actions).toEqual([]);
+});
+
+it("keeps both Bastion switches visible with independent permission and casing distance", () => {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!;
+  const device = {
+    shipId: "A",
+    mountId: "reactor",
+    deviceId: "D",
+    enabled: true,
+    reachable: true,
+    revision: 1n,
+  };
+  const inspect = (id: string) =>
+    prefabObjectDetails(
+      PREFAB_OBJECT_PREFIX + "mount:" + id,
+      doc,
+      catalog,
+      "owner",
+      {
+        shipId: "A",
+        switches: [
+          device,
+          {
+            ...device,
+            mountId: "reactor-2",
+            deviceId: "B",
+            enabled: false,
+            reachable: false,
+          },
+        ],
+      },
+      { localX: 0.22, localY: -12.85 },
+    )!;
+  const lg = inspect("reactor");
+  expect(lg.distance).toBeCloseTo(1.53, 2);
+  expect(lg.actions[0]).toMatchObject({ label: "Switch off", enabled: true });
+  const md = inspect("reactor-2");
+  expect(md.distance).toBeCloseTo(2.52, 2);
+  expect(md.actions[0]).toMatchObject({ label: "Switch on", enabled: false });
 });

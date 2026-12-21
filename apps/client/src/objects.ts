@@ -1,12 +1,9 @@
-import { LAB_STORAGE_FIXTURES } from "../../../packages/content/src/storage-fixtures";
-import type { InventoryState } from "../../../packages/canvas-ui/src";
-import { LAB_FLIGHT_ACTUATORS } from "../../../packages/content/src/flight";
+import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
+import type { InventoryState } from "@sidereal/canvas-ui";
+import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 import type { InteractionRow } from "@sidereal/net";
-import type {
-  PartAsset,
-  PartPlacement,
-} from "../../../packages/content/src/assembly";
-import type { ObjectDetailsState } from "../../../packages/canvas-ui/src";
+import type { PartAsset, PartPlacement } from "@sidereal/content/assembly";
+import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 
 export type EquipmentCatalog = {
   entries: { asset: PartAsset; placements: PartPlacement[] }[];
@@ -120,11 +117,11 @@ export function objectDetails(
     status: row
       ? row.seatedByYou
         ? "You are seated here"
-        : "Interact within 1.8 m"
+        : undefined
       : knownStorage
         ? storage
           ? "Storage available"
-          : "Move within 1.8 m to open storage"
+          : undefined
         : isHelm
           ? "Control station · Tab changes camera"
           : "Inspection only",

@@ -2818,6 +2818,7 @@ export const ShipDeviceSwitchStatus = __t.object("ShipDeviceSwitchStatus", {
   shipId: __t.string(),
   mountId: __t.string(),
   deviceId: __t.string(),
+  reachable: __t.bool(),
   enabled: __t.bool(),
   revision: __t.u64(),
 });

@@ -24,6 +24,7 @@ import {
   logicButtonAction,
   logicDoorStates,
   doorPanelAction,
+  doorPanelCommands,
   logicPanelLights,
   screenToShipTopDown,
   screenToWorldTopDown,
@@ -331,6 +332,16 @@ describe("wall buttons (E)", () => {
     expect(doorPanelAction(logic, action, "d-hold")?.deviceId).toBe("btn-hall");
     expect(doorPanelAction(logic, action, "d-bridge")).toBeUndefined();
     expect(doorPanelAction(logic, undefined, "d-hold")).toBeUndefined();
+    expect(
+      doorPanelCommands(logic, undefined, "d-hold", "wren", []),
+    ).toContainEqual(
+      expect.objectContaining({ id: "panel:btn-hall", enabled: false }),
+    );
+    expect(
+      doorPanelCommands(logic, action, "d-hold", "wren", []),
+    ).toContainEqual(
+      expect.objectContaining({ id: "panel:btn-hall", enabled: true }),
+    );
   });
   it("guides the player through an interlocked exit without offering repeated cycles", () => {
     const at = panel("btn-lock-in").front;
