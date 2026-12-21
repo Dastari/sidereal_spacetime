@@ -539,6 +539,7 @@ export function createComponentGallery(
               revision: sampleRevision,
               canTransfer: true,
               enabled: true,
+              patchCapacity: 64,
               stockJson: JSON.stringify(sampleParts),
               manufacturing: "patch-kit",
               remainingMs: 2200,

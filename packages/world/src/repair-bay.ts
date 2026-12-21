@@ -80,6 +80,14 @@ const componentIdOf = (definition: string) =>
   definition.split("/").at(-1)?.split("@")[0] ?? "";
 const unpack = (row: Row): State => JSON.parse(row.stateJson);
 
+// Leave space for every kit already promised by a job or refundable on recall.
+function patchCapacity({ bench, bay }: Pick<State, "bench" | "bay">) {
+  const inProcess = bench.job?.product === "patch-kit" ? bench.job.output : 0;
+  const carried =
+    bay?.drones.reduce((n, d) => n + Number(d.carryingPatch), 0) ?? 0;
+  return Math.max(0, REPAIR_STOCK_MAX_STACK - inProcess - carried);
+}
+
 function sanitizeRepairStock(stock: Bill | undefined): Bill {
   const out: Bill = {};
   if (!stock) return out;
@@ -397,7 +405,11 @@ export function transferRepairStock(
           throw new SenderError(
             "Load quantity must match the carried stack size",
           );
-        if (currentStock + itemQty > REPAIR_STOCK_MAX_STACK)
+        const capacity =
+          args.definitionId === "patch-kit"
+            ? patchCapacity(state)
+            : REPAIR_STOCK_MAX_STACK;
+        if (currentStock + itemQty > capacity)
           throw new SenderError("Repair bay stock limit exceeded");
         const candidateItems = a.data.items.filter((i) => i.id !== item.id);
         validateInventory(
@@ -581,6 +593,7 @@ export const repairBayProjection = t.row("RepairBayStatus", {
   remainingMs: t.u32(),
   patches: t.u32(),
   dronesJson: t.string(),
+  patchCapacity: t.u32(),
   stockJson: t.string(),
   canTransfer: t.bool(),
 });
@@ -626,6 +639,7 @@ export function ownRepairBays(ctx: Read) {
           carryingPatch,
         })) ?? [],
       ),
+      patchCapacity: canTransfer ? patchCapacity({ bench, bay }) : 0,
       stockJson: canTransfer ? canonicalStockJson(stock) : "{}",
       canTransfer,
     };
@@ -792,7 +806,7 @@ export function prepareRepairBays(
           (id !== "repair-drone" || bay.drones.length < bay.slots) &&
           (id !== "patch-kit" ||
             (stock["patch-kit"] ?? 0) + REPAIR_RECIPES["patch-kit"].output <=
-              REPAIR_STOCK_MAX_STACK) &&
+              patchCapacity(state)) &&
           Object.entries(REPAIR_RECIPES[id].inputs).every(
             ([key, n]) => stock[key] >= n,
           ),
@@ -816,6 +830,7 @@ export function prepareRepairBays(
     d.demandW = bay.activeKw * 1000;
     operations.push((supply) => {
       if (!((supply[d.id] ?? 0) >= 1)) return;
+      const capacityBefore = patchCapacity(state);
       const stockBefore = canonicalStockJson(stock);
       if (airborne || scan) {
         const { ship, finish } = (shared ??= targets(
@@ -853,7 +868,10 @@ export function prepareRepairBays(
         ctx.db.shipRepairBay.deviceId.update({
           ...row,
           revision:
-            stockAfter !== stockBefore ? row.revision + 1n : row.revision,
+            stockAfter !== stockBefore ||
+            capacityBefore !== patchCapacity(state)
+              ? row.revision + 1n
+              : row.revision,
           stateJson,
         });
     });

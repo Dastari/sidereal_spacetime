@@ -2382,6 +2382,9 @@ export const RepairBayStatus = __t.object("RepairBayStatus", {
   remainingMs: __t.u32(),
   patches: __t.u32(),
   dronesJson: __t.string(),
+  patchCapacity: __t.u32(),
+  stockJson: __t.string(),
+  canTransfer: __t.bool(),
 });
 export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
 

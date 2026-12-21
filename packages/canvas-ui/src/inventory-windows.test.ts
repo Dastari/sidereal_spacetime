@@ -2038,6 +2038,7 @@ test("repair stock moves only between the live bay and a free carried cell", () 
     revision: 7n,
     enabled: true,
     canTransfer: true,
+    patchCapacity: 64,
     stockJson: '{"patch-kit":2}',
     manufacturing: "",
     remainingMs: 0,
@@ -2086,6 +2087,7 @@ test("one tap can feed or withdraw stock on a phone without opening a second pan
       revision: 1n,
       enabled: true,
       canTransfer: true,
+      patchCapacity: 64,
       stockJson: '{"alloy-sheet":3}',
       manufacturing: "patch-kit",
       remainingMs: 3000,
@@ -2124,6 +2126,7 @@ test("the fabricator only accepts a matching, carried stack that fits in its res
     enabled: true,
     manufacturing: "",
     remainingMs: 0,
+    patchCapacity: 64,
     stockJson: '{"alloy-sheet":62}',
   };
   state.repairBays = [bay];

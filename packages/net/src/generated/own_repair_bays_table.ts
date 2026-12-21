@@ -21,4 +21,7 @@ export default __t.row({
   remainingMs: __t.u32().name("remaining_ms"),
   patches: __t.u32(),
   dronesJson: __t.string().name("drones_json"),
+  patchCapacity: __t.u32().name("patch_capacity"),
+  stockJson: __t.string().name("stock_json"),
+  canTransfer: __t.bool().name("can_transfer"),
 });

@@ -1138,6 +1138,37 @@ describe("production world module: manufacturing & freight input, output, full c
         patchesBeforeWithdraw - 2,
       );
 
+      const savedBay =
+        harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!;
+      const full = JSON.parse(savedBay.stateJson) as RepairBayPrivateState;
+      full.stock["patch-kit"] = 60;
+      full.bench.job = { product: "patch-kit", remainingMs: 4000, output: 2 };
+      full.bay = {
+        slots: 1,
+        drones: [{ slot: 0, phase: "return", carryingPatch: true }],
+      };
+      harness.db.shipRepairBay.deviceId.update({
+        ...savedBay,
+        stateJson: JSON.stringify(full),
+      });
+      expect(readBay().patchCapacity).toBe(61);
+      expect(() =>
+        transfer(alice.auth, {
+          deviceId: repairBayDeviceId,
+          operationId: "op-return-reserved",
+          expectedRevision: readBay().revision,
+          expectedInventoryRevision: invRev(),
+          definitionId: "patch-kit",
+          itemId: patchItem.id,
+          quantity: 2,
+          containerId: "",
+          x: 0,
+          y: 0,
+        }),
+      ).toThrow(/stock limit exceeded/i);
+      expect(harness.db.inventoryItem.id.find(patchItem.id)?.quantity).toBe(2);
+      harness.db.shipRepairBay.deviceId.update(savedBay);
+
       transfer(alice.auth, {
         deviceId: repairBayDeviceId,
         operationId: "op-return-patches",

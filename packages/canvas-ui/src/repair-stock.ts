@@ -12,6 +12,7 @@ export type RepairStock = {
   revision: bigint;
   canTransfer: boolean;
   stockJson: string;
+  patchCapacity: number;
   manufacturing: string;
   remainingMs: number;
   enabled: boolean;
@@ -139,7 +140,9 @@ export function drawRepairStock(
         carried.has(i.containerId) &&
         !i.equipmentSlot,
     );
-    const fits = (n: number) => n + count <= REPAIR_STOCK_MAX_STACK;
+    const capacity =
+      part === "patch-kit" ? bay.patchCapacity : REPAIR_STOCK_MAX_STACK;
+    const fits = (n: number) => n + count <= capacity;
     const load = items.find((i) => fits(i.quantity ?? 1));
     const input = (itemId: string, quantity: number) =>
       transfer?.({ ...command(state, bay, part, quantity), itemId });
@@ -183,7 +186,7 @@ export function drawRepairStock(
     const space = Math.max(1, left - x - 60);
     ui.text(name, x + 53, y + 3, compact ? 13 : 15, palette.text, space);
     ui.text(
-      count + " / " + REPAIR_STOCK_MAX_STACK + (needed ? "   × " + needed : ""),
+      count + " / " + capacity + (needed ? "   × " + needed : ""),
       x + 53,
       y + 23,
       13,
@@ -192,7 +195,7 @@ export function drawRepairStock(
     );
     ui.bar(
       { x: x + 53, y: y + 40, w: space, h: 3 },
-      Math.min(1, count / REPAIR_STOCK_MAX_STACK),
+      Math.min(1, count / Math.max(1, capacity)),
       palette.blue,
     );
     ui.button(

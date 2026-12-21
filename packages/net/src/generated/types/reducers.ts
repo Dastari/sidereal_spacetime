@@ -164,6 +164,7 @@ import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
 import TransferLiquidReducer from "../transfer_liquid_reducer";
+import TransferRepairStockReducer from "../transfer_repair_stock_reducer";
 import TransferScopedCargoItemReducer from "../transfer_scoped_cargo_item_reducer";
 import UndockShipReducer from "../undock_ship_reducer";
 import UnequipInventoryItemReducer from "../unequip_inventory_item_reducer";
@@ -331,6 +332,7 @@ export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsRe
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
 export type TransferLiquidParams = __Infer<typeof TransferLiquidReducer>;
+export type TransferRepairStockParams = __Infer<typeof TransferRepairStockReducer>;
 export type TransferScopedCargoItemParams = __Infer<typeof TransferScopedCargoItemReducer>;
 export type UndockShipParams = __Infer<typeof UndockShipReducer>;
 export type UnequipInventoryItemParams = __Infer<typeof UnequipInventoryItemReducer>;
