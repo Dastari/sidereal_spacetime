@@ -34,6 +34,8 @@ for (const [input, , id, name] of metals) {
   });
 }
 
+export const sampleIron = catalog.get("iron-ingot")!;
+
 export function createSmelterSample() {
   const plant: Plant = {
     facility: "smelter",
