@@ -23,8 +23,13 @@ describe("Shared UI contract", () => {
         expect(y).toBeLessThanOrEqual(height);
       }
     }
-    // The bottom-left remains square, unlike the rejected all-corner CSS approximation.
-    expect(panelFrameGeometry(480, 600).outline).toContainEqual([0, 600]);
+    // The owner's character select target cuts and brackets all four corners.
+    const { outline, accents } = panelFrameGeometry(480, 600);
+    const cut = uiTheme.frame.panelCut;
+    expect(outline).toHaveLength(8);
+    expect(outline).toContainEqual([cut, 600]);
+    expect(outline).toContainEqual([0, 600 - cut]);
+    expect(accents).toHaveLength(4);
   });
   it("blocks pending controls without losing selection/focus feedback", () => {
     const style = resolveControlStyle({
@@ -44,6 +49,19 @@ describe("Shared UI contract", () => {
     expect(resolveControlStyle({ variant: "primary" }).fill).not.toBe(
       resolveControlStyle({ variant: "secondary" }).fill,
     );
+  });
+  it("keeps each status hue through selection and pending", () => {
+    const rims = (state: object) =>
+      (["primary", "danger", "warning", "success"] as const).map(
+        (variant) => resolveControlStyle({ variant, ...state }).rim,
+      );
+    for (const state of [{ selected: true }, { pending: true }]) {
+      expect(rims(state)).toEqual(rims({}));
+      expect(new Set(rims(state)).size).toBe(4);
+    }
+    const ghost = resolveControlStyle({ variant: "ghost", selected: true });
+    expect(ghost.rim).toBe(uiTheme.colors.primary);
+    expect(ghost.bracketed).toBe(true);
   });
   it("generates provider variables from the same contract", () => {
     for (const [key, value] of Object.entries(uiThemeCss))
