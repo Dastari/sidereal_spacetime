@@ -101,6 +101,40 @@ export function createOidcJwtPayload(
   });
 }
 
+const TEST_ENV_STORE_SYMBOL = Symbol.for("sidereal.spacetimedbTestEnv");
+
+export type TestModuleEnvOverrides = Record<
+  string,
+  string | null | undefined | ((key: string) => string | null)
+>;
+
+/**
+ * Temporarily supply test-only `spacetime:sys` `env_get` overrides for Vitest
+ * module-harness transactions, always restoring the prior state on exit.
+ */
+export function withTestModuleEnv<T>(
+  overrides: TestModuleEnvOverrides | undefined,
+  fn: () => T,
+): T {
+  const store = globalThis as Record<symbol, unknown>;
+  const hadPrevious = TEST_ENV_STORE_SYMBOL in store;
+  const previous = store[TEST_ENV_STORE_SYMBOL];
+  if (overrides === undefined) {
+    delete store[TEST_ENV_STORE_SYMBOL];
+  } else {
+    store[TEST_ENV_STORE_SYMBOL] = overrides;
+  }
+  try {
+    return fn();
+  } finally {
+    if (hadPrevious) {
+      store[TEST_ENV_STORE_SYMBOL] = previous;
+    } else {
+      delete store[TEST_ENV_STORE_SYMBOL];
+    }
+  }
+}
+
 /**
  * Boot the production `@sidereal/world` SpacetimeDB module against the real
  * 2.19 WASM datastore (`spacetimedb/server/test-utils`) with deterministic
@@ -110,11 +144,14 @@ export function createWorldTestContext(opts?: {
   startMicros?: bigint;
   rngSeed?: bigint | number | Uint8Array;
   runInit?: boolean;
+  operatorIdentity?: string;
 }): WorldTestContext {
   const clock = new TestClock(
     new Timestamp(opts?.startMicros ?? DEFAULT_TEST_START_MICROS),
   );
-  const operatorIdentity = Identity.fromString(SHIP_OPERATOR);
+  const operatorIdentity = Identity.fromString(
+    opts?.operatorIdentity ?? SHIP_OPERATOR,
+  );
   const harness = createModuleTestHarness(world, worldModule, {
     moduleIdentity: operatorIdentity,
     clock,

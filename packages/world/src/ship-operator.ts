@@ -18,8 +18,6 @@ const CANONICAL_IDENTITY_HEX = /^[0-9a-f]{64}$/;
 const ZERO_IDENTITY_HEX = "0".repeat(64);
 const INVALID_OPERATOR_CONFIG_MESSAGE =
   "Invalid SIDEREAL_OPERATOR_IDENTITY environment configuration";
-const TEST_UTILS_UNSUPPORTED_ENV_GET =
-  "Unsupported SpacetimeDB host syscall in module unit test: env_get";
 
 export type WorldOperatorEnv = {
   readonly [OPERATOR_IDENTITY_ENV_KEY]?: string | null;
@@ -53,18 +51,7 @@ export function parseOperatorIdentity(
 
 function readOperatorIdentityEnv(ctx?: OperatorEnvContext): unknown {
   if (!ctx?.env) return undefined;
-  try {
-    return ctx.env[OPERATOR_IDENTITY_ENV_KEY];
-  } catch (error) {
-    // SpacetimeDB 2.19 spacetimedbModuleTestPlugin stubs `env_get` as unsupported
-    // in Vitest module-harness tests; real SpacetimeDB hosts never throw this.
-    if (
-      error instanceof Error &&
-      error.message === TEST_UTILS_UNSUPPORTED_ENV_GET
-    )
-      return undefined;
-    throw error;
-  }
+  return ctx.env[OPERATOR_IDENTITY_ENV_KEY];
 }
 
 export function resolveShipOperator(

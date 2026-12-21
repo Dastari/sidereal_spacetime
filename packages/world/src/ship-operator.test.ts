@@ -149,46 +149,23 @@ describe("typed persistent operator identity configuration", () => {
     }
   });
 
-  it("keeps module unit-test env_get stub compatible while failing closed on real host errors", () => {
-    const testStubEnv = Object.defineProperty({}, OPERATOR_IDENTITY_ENV_KEY, {
-      get() {
-        throw new Error(
-          "Unsupported SpacetimeDB host syscall in module unit test: env_get",
-        );
-      },
-    }) as OperatorContext["env"];
-
-    const stubDefaultCtx = ctxWith(DEFAULT_SHIP_OPERATOR, testStubEnv);
-    expect(resolveShipOperator(stubDefaultCtx)).toEqual({
-      ok: true,
-      identity: DEFAULT_SHIP_OPERATOR,
-      source: "default",
-    });
-    expect(isShipOperator(stubDefaultCtx)).toBe(true);
-    expect(() => requireShipOperator(stubDefaultCtx)).not.toThrow();
-    expect(isShipOperator(ctxWith(PLAYER_IDENTITY, testStubEnv))).toBe(false);
-
-    const hostFailureEnv = Object.defineProperty(
-      {},
-      OPERATOR_IDENTITY_ENV_KEY,
-      {
+  it("fails closed on any SDK or host env_get exception without falling back to default", () => {
+    for (const message of [
+      "Unsupported SpacetimeDB host syscall in module unit test: env_get",
+      "host env_get failed",
+    ]) {
+      const failingEnv = Object.defineProperty({}, OPERATOR_IDENTITY_ENV_KEY, {
         get() {
-          throw new Error("host env_get failed");
+          throw new Error(message);
         },
-      },
-    ) as OperatorContext["env"];
+      }) as OperatorContext["env"];
 
-    const hostErrCtx = ctxWith(DEFAULT_SHIP_OPERATOR, hostFailureEnv);
-    expect(() => resolveShipOperator(hostErrCtx)).toThrow(
-      "host env_get failed",
-    );
-    expect(() => validateShipOperatorConfig(hostErrCtx)).toThrow(
-      "host env_get failed",
-    );
-    expect(() => isShipOperator(hostErrCtx)).toThrow("host env_get failed");
-    expect(() => requireShipOperator(hostErrCtx)).toThrow(
-      "host env_get failed",
-    );
+      const errCtx = ctxWith(DEFAULT_SHIP_OPERATOR, failingEnv);
+      expect(() => resolveShipOperator(errCtx)).toThrow(message);
+      expect(() => validateShipOperatorConfig(errCtx)).toThrow(message);
+      expect(() => isShipOperator(errCtx)).toThrow(message);
+      expect(() => requireShipOperator(errCtx)).toThrow(message);
+    }
   });
 
   it("enforces configured operator authority in real operator reducers without mutating state on denial", () => {
