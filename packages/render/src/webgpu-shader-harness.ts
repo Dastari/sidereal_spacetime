@@ -116,7 +116,35 @@ function stub(overrides: Record<PropertyKey, unknown> = {}): unknown {
   });
 }
 
-function stubDevice(modules: string[]) {
+export interface WebGPUShaderHarnessOptions {
+  /** Optional hook to simulate `GPUShaderModule.getCompilationInfo()` messages in tests. */
+  getCompilationInfo?: (code: string) =>
+    | {
+        messages: readonly {
+          type: string;
+          message: string;
+          lineNum?: number;
+          linePos?: number;
+          offset?: number;
+          length?: number;
+        }[];
+      }
+    | Promise<{
+        messages: readonly {
+          type: string;
+          message: string;
+          lineNum?: number;
+          linePos?: number;
+          offset?: number;
+          length?: number;
+        }[];
+      }>;
+}
+
+function stubDevice(
+  modules: string[],
+  getCompilationInfo?: WebGPUShaderHarnessOptions["getCompilationInfo"],
+) {
   const buffer = (d: { size?: number }) =>
     stub({
       size: d?.size ?? 0,
@@ -133,7 +161,10 @@ function stubDevice(modules: string[]) {
     createShaderModule: (d: { code: string }) => {
       modules.push(d.code);
       return stub({
-        getCompilationInfo: () => Promise.resolve({ messages: [] }),
+        getCompilationInfo: () =>
+          Promise.resolve(
+            getCompilationInfo ? getCompilationInfo(d.code) : { messages: [] },
+          ),
       });
     },
     popErrorScope: () => Promise.resolve(null),
@@ -142,7 +173,9 @@ function stubDevice(modules: string[]) {
 }
 
 /** Creates a real WebGPUEngine over a stub device with the bundled compilers. */
-export async function createWebGPUShaderHarness(): Promise<WebGPUShaderHarness> {
+export async function createWebGPUShaderHarness(
+  options?: WebGPUShaderHarnessOptions,
+): Promise<WebGPUShaderHarness> {
   const failures: ShaderFailure[] = [];
   const modules: string[] = [];
   const glslStages = { count: 0 };
@@ -152,7 +185,7 @@ export async function createWebGPUShaderHarness(): Promise<WebGPUShaderHarness> 
     loadCompiler("glslang", log),
     loadCompiler("twgsl", log),
   ]);
-  const device = stubDevice(modules);
+  const device = stubDevice(modules, options?.getCompilationInfo);
   const adapter = stub({
     features: new Set<string>(),
     limits: LIMITS,

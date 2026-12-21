@@ -3,6 +3,14 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Tools } from "@babylonjs/core/Misc/tools";
 import type { RenderDiagnostics } from "./diagnostics";
+import {
+  sanitizeEffectErrorSnapshot,
+  type EffectErrorSnapshot,
+} from "./effect-errors";
+import {
+  sanitizeSessionResourceSnapshot,
+  type SessionResourceSnapshot,
+} from "./session-resources";
 
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
@@ -109,11 +117,22 @@ export function captureSettings(d: RenderDiagnostics | undefined) {
       lastBuildMs: d.planetBuild?.lastBuildMs,
       pending: d.planetBuild?.pendingBuilds,
     },
+    effectErrors: sanitizeEffectErrorSnapshot(d.effectErrors),
+    sessionResources: sanitizeSessionResourceSnapshot(d.sessionResources),
   };
 }
 
+export interface FrameCaptureExtras {
+  effectErrors?: () => EffectErrorSnapshot;
+  sessionResources?: () => SessionResourceSnapshot | undefined;
+}
+
 /** Completed frames only. No scene readback, uploads or synthetic movement. */
-export function createFrameCapture(scene: Scene, finish: () => void) {
+export function createFrameCapture(
+  scene: Scene,
+  finish: () => void,
+  extras?: FrameCaptureExtras,
+) {
   const engine = scene.getEngine();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let report: string | undefined;
@@ -159,6 +178,13 @@ export function createFrameCapture(scene: Scene, finish: () => void) {
           };
         }
       ).getInfo?.();
+      const endDiagnostics = read?.();
+      const effectErrors = sanitizeEffectErrorSnapshot(
+        extras?.effectErrors?.() ?? endDiagnostics?.effectErrors,
+      );
+      const sessionResources = sanitizeSessionResourceSnapshot(
+        extras?.sessionResources?.() ?? endDiagnostics?.sessionResources,
+      );
       report = JSON.stringify({
         schema: "sidereal.render-profile.v1",
         durationMs: CAPTURE_MS,
@@ -177,7 +203,9 @@ export function createFrameCapture(scene: Scene, finish: () => void) {
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
         start: before,
-        end: captureSettings(read?.()),
+        end: captureSettings(endDiagnostics),
+        ...(effectErrors ? { effectErrors } : {}),
+        ...(sessionResources ? { sessionResources } : {}),
       });
     } finally {
       stop();

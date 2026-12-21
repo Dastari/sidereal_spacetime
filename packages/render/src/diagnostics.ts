@@ -1,6 +1,78 @@
 import type { FlightMetrics } from "./flight-motion";
 import { createFrameCapture, type CaptureControls } from "./frame-capture";
 export type { CaptureControls };
+import {
+  createEffectErrorTracker,
+  getSceneEffectErrorTracker,
+  redactEffectName,
+  redactEffectText,
+  sanitizeEffectErrorSnapshot,
+  type EffectErrorLanguage,
+  type EffectErrorRecord,
+  type EffectErrorSnapshot,
+  type EffectErrorStage,
+  type EffectErrorTracker,
+  type EffectErrorTrackerOptions,
+} from "./effect-errors";
+export {
+  createEffectErrorTracker,
+  getSceneEffectErrorTracker,
+  redactEffectName,
+  redactEffectText,
+  sanitizeEffectErrorSnapshot,
+  type EffectErrorLanguage,
+  type EffectErrorRecord,
+  type EffectErrorSnapshot,
+  type EffectErrorStage,
+  type EffectErrorTracker,
+  type EffectErrorTrackerOptions,
+};
+import {
+  createSessionResourceTracker,
+  diffResourceCounts,
+  enableSceneSessionTracking,
+  getSceneSessionTracker,
+  notifySceneViewTransition,
+  readSceneResourceCounts,
+  readSessionTrackingQuery,
+  RESOURCE_COUNT_KEYS,
+  runRepeatedViewSwitchProbe,
+  sanitizeSessionResourceSnapshot,
+  SESSION_TRACKING_QUERY_PARAM,
+  type RepeatedViewSwitchProbeOptions,
+  type RepeatedViewSwitchReport,
+  type RepeatedViewSwitchStep,
+  type ResourceCountKey,
+  type ResourceCounts,
+  type SessionResourceSnapshot,
+  type SessionResourceTracker,
+  type SessionResourceTrackerOptions,
+  type ViewTransitionSample,
+  type ViewTransitionStats,
+} from "./session-resources";
+export {
+  createSessionResourceTracker,
+  diffResourceCounts,
+  enableSceneSessionTracking,
+  getSceneSessionTracker,
+  notifySceneViewTransition,
+  readSceneResourceCounts,
+  readSessionTrackingQuery,
+  RESOURCE_COUNT_KEYS,
+  runRepeatedViewSwitchProbe,
+  sanitizeSessionResourceSnapshot,
+  SESSION_TRACKING_QUERY_PARAM,
+  type RepeatedViewSwitchProbeOptions,
+  type RepeatedViewSwitchReport,
+  type RepeatedViewSwitchStep,
+  type ResourceCountKey,
+  type ResourceCounts,
+  type SessionResourceSnapshot,
+  type SessionResourceTracker,
+  type SessionResourceTrackerOptions,
+  type ViewTransitionSample,
+  type ViewTransitionStats,
+};
 import type { Scene } from "@babylonjs/core/scene";
 import {
   readSceneCapture,
@@ -9,6 +81,14 @@ import {
 import { meshesByRole, type MeshRoleCounts } from "./mesh-roles";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import type { Observer } from "@babylonjs/core/Misc/observable";
+
+export interface RenderDiagnosticsOptions {
+  effectErrors?: EffectErrorTrackerOptions;
+  /** Opt-in long-session resource tracking across view transitions. Defaults to `?renderSessionTrack=1` query check (false otherwise). */
+  sessionTracking?: boolean | SessionResourceTrackerOptions;
+  /** Optional URL search string override for deterministic query parsing in tests. */
+  querySearch?: string;
+}
 
 export type RenderDiagnostics = {
   sceneKind?: "world" | "world-preview" | "training";
@@ -27,6 +107,8 @@ export type RenderDiagnostics = {
   debugFeatures?: import("./debug-features").DebugFeatures;
   antialiasing?: import("./antialiasing-settings").AntialiasingSnapshot;
   renderQuality?: import("./render-quality").RenderQuality;
+  effectErrors?: EffectErrorSnapshot;
+  sessionResources?: SessionResourceSnapshot;
   fps: number;
   frameMs: number;
   renderCpuMs: number;
@@ -54,7 +136,10 @@ export type RenderDiagnostics = {
 };
 
 /** On-demand presentation counters; never reads or writes authoritative state. */
-export function createRenderDiagnostics(scene: Scene) {
+export function createRenderDiagnostics(
+  scene: Scene,
+  options?: RenderDiagnosticsOptions,
+) {
   let instrument: SceneInstrumentation | undefined;
   let snapshot: RenderDiagnostics | undefined;
   let sampledAt = -Infinity;
@@ -67,9 +152,48 @@ export function createRenderDiagnostics(scene: Scene) {
   };
   let gpuCapture = false;
   let open = false;
-  const capture = createFrameCapture(scene, () => {
-    if (!open) stop();
-  });
+  const effectErrors = createEffectErrorTracker(scene, options?.effectErrors);
+  let ownedSessionTracker: SessionResourceTracker | undefined;
+  const activeSessionTracker = () => {
+    if (ownedSessionTracker?.enabled) return ownedSessionTracker;
+    const external = getSceneSessionTracker(scene);
+    return external?.enabled ? external : undefined;
+  };
+  const enableSessionTracking = (
+    trackerOptions?: SessionResourceTrackerOptions,
+  ): SessionResourceTracker => {
+    if (ownedSessionTracker?.enabled) return ownedSessionTracker;
+    ownedSessionTracker?.dispose();
+    ownedSessionTracker = createSessionResourceTracker(scene, trackerOptions);
+    return ownedSessionTracker;
+  };
+  const disableSessionTracking = () => {
+    ownedSessionTracker?.dispose();
+    ownedSessionTracker = undefined;
+  };
+  if (options?.sessionTracking === true) {
+    enableSessionTracking();
+  } else if (
+    options?.sessionTracking &&
+    typeof options.sessionTracking === "object"
+  ) {
+    enableSessionTracking(options.sessionTracking);
+  } else if (
+    options?.sessionTracking === undefined &&
+    readSessionTrackingQuery(options?.querySearch)
+  ) {
+    enableSessionTracking();
+  }
+  const capture = createFrameCapture(
+    scene,
+    () => {
+      if (!open) stop();
+    },
+    {
+      effectErrors: () => effectErrors.snapshot(),
+      sessionResources: () => activeSessionTracker()?.snapshot(),
+    },
+  );
   function stop() {
     scene.onAfterRenderObservable.remove(afterFrame);
     afterFrame = null;
@@ -99,6 +223,7 @@ export function createRenderDiagnostics(scene: Scene) {
         radius?: number;
         beta?: number;
       };
+      const session = activeSessionTracker()?.snapshot();
       snapshot = {
         fps,
         frameCpuMs,
@@ -157,11 +282,19 @@ export function createRenderDiagnostics(scene: Scene) {
         renderWidth: engine.getRenderWidth(),
         renderHeight: engine.getRenderHeight(),
         hardwareScale: engine.getHardwareScalingLevel(),
+        effectErrors: effectErrors.snapshot(),
+        ...(session ? { sessionResources: session } : {}),
       };
     }
   }
   return {
     latest: () => snapshot,
+    effectErrors: () => effectErrors.snapshot(),
+    sessionResources: () => activeSessionTracker()?.snapshot(),
+    enableSessionTracking,
+    disableSessionTracking,
+    recordViewTransition: (view: string) =>
+      activeSessionTracker()?.recordTransition(view),
     get capturing() {
       return capture.active;
     },
@@ -218,6 +351,8 @@ export function createRenderDiagnostics(scene: Scene) {
     dispose() {
       capture.dispose();
       stop();
+      effectErrors.dispose();
+      disableSessionTracking();
     },
   };
 }

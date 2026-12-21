@@ -21,6 +21,7 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
+import { notifySceneViewTransition } from "./session-resources";
 import { moldedLightRig } from "./molded-plastic";
 import {
   applyShipGlowProfile,
@@ -399,7 +400,13 @@ export async function loadPrefabShipPresentation(
       setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
-        glow.isEnabled = !dormant;
+        const enabled = !dormant;
+        if (glow.isEnabled === enabled) return;
+        glow.isEnabled = enabled;
+        notifySceneViewTransition(
+          scene,
+          dormant ? "view:dormant" : "view:active",
+        );
       },
       warmInactiveBank(budget = 2) {
         if (disposed || scene.isDisposed || !shipRoot.isEnabled()) return false;
@@ -452,6 +459,7 @@ export async function loadPrefabShipPresentation(
         doors.setView(next ? "deck" : "flight");
         panels.setView(next ? "deck" : "flight");
         adapt();
+        notifySceneViewTransition(scene, next ? "view:deck" : "view:flight");
         logMetrics();
       },
       metrics: () => view.metrics(),

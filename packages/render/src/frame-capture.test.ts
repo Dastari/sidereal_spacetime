@@ -26,6 +26,43 @@ test("capture excludes unrelated projection and diagnostics fields", () => {
     planetBuild: { pendingBuilds: 1, details: "private" },
     debugOverlays: { collisionScopes: ["private"] },
     accountId: "private",
+    effectErrors: {
+      total: 1,
+      unique: 1,
+      wgslTotal: 0,
+      dropped: 0,
+      leak: "private",
+      recent: [
+        {
+          name: "pbr",
+          shaderLanguage: "glsl",
+          stage: "fragment",
+          wgsl: false,
+          message: "FRAGMENT SHADER ERROR: 0:5: fail",
+          count: 1,
+          firstAtMs: 10,
+          lastAtMs: 10,
+          secret: "private",
+        },
+      ],
+    },
+    sessionResources: {
+      enabled: true,
+      startedAtMs: 0,
+      lastSampleAtMs: 10,
+      sampleCount: 1,
+      transitionCount: 0,
+      droppedTransitions: 0,
+      baseline: {},
+      current: {},
+      deltaFromBaseline: {},
+      peaks: {},
+      peakDeltaFromBaseline: {},
+      lastTransitionDelta: null,
+      views: {},
+      recentTransitions: [],
+      secret: "private",
+    },
   } as unknown as RenderDiagnostics;
   expect(JSON.stringify(captureSettings(data))).not.toContain("private");
 });
@@ -113,6 +150,44 @@ test("GPU samples arrive asynchronously and are counted once, in milliseconds", 
     });
     expect(report.metrics.gpuMs).toMatchObject({ samples: 1, mean: 2 });
     expect(report.gpuTiming).toBe("asynchronous");
+    expect(report.schema).toBe("sidereal.render-profile.v1");
+    expect(report.effectErrors).toEqual({
+      total: 0,
+      unique: 0,
+      wgslTotal: 0,
+      dropped: 0,
+      recent: [],
+    });
+    expect("sessionResources" in report).toBe(false);
+  } finally {
+    d.dispose();
+    scene.dispose();
+    engine.dispose();
+    vi.useRealTimers();
+  }
+});
+
+test("render profile exports opt-in session resource deltas/peaks alongside effect errors", () => {
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const d = createRenderDiagnostics(scene, { sessionTracking: true });
+  const c = d.controls(d.latest);
+  try {
+    d.read(true);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    c.start();
+    d.recordViewTransition("view:flight");
+    d.recordViewTransition("view:deck");
+    vi.advanceTimersByTime(10000);
+    const report = JSON.parse(c.json()!);
+    expect(report.schema).toBe("sidereal.render-profile.v1");
+    expect(report.sessionResources).toMatchObject({
+      enabled: true,
+      transitionCount: 2,
+    });
+    expect(report.sessionResources.views["view:deck"]?.visits).toBe(1);
+    expect(report.sessionResources.views["view:flight"]?.visits).toBe(1);
   } finally {
     d.dispose();
     scene.dispose();

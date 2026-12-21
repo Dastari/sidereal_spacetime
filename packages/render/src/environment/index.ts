@@ -1,4 +1,5 @@
 import { createFogVolume } from "./fog-volume";
+import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
 import {
   prepareSpaceBackground,
@@ -776,6 +777,7 @@ export function createSpaceEnvironment(
         region = options.region;
         resolve = prepareSpaceBackground(region);
         fog?.setRegion(region);
+        notifySceneViewTransition(scene, "environment:region");
       }
       const weights = options.region
         ? resolve({
