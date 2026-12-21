@@ -60,6 +60,8 @@ function setup() {
     const ui = {
       width: 1024,
       height: 800,
+      hits: [],
+      invalidate() {},
       windowFrame() {},
       scrollRegion(_rect: unknown, draw: () => void) {
         draw();

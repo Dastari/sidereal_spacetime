@@ -135,6 +135,8 @@ function setup(
       width: host ? 320 : 980,
       panel() {},
       height: 780,
+      hits: [],
+      invalidate() {},
       windowFrame() {},
       text() {},
       paragraph(text: string) {

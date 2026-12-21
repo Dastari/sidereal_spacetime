@@ -183,6 +183,8 @@ function setup() {
     display.draw({
       width: 1000,
       height: 850,
+      hits: [],
+      invalidate() {},
       windowFrame() {},
       paragraph(text: string) {
         lines.push(text);

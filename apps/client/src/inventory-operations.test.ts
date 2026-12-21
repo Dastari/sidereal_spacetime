@@ -119,6 +119,8 @@ function setup(
     const ui = {
       width: 980,
       height: 780,
+      hits: [],
+      invalidate() {},
       windowFrame() {},
       scrollRegion(_r: unknown, draw: () => void) {
         draw();
