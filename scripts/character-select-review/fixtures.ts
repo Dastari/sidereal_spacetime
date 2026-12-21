@@ -176,7 +176,7 @@ export function fixtureEntry(
     appearance,
     ...(active
       ? {
-          location: "On deck",
+          location: "On board",
           health: { value: 86, max: 100 },
           suit: {
             oxygen: { value: 68, max: 100 },

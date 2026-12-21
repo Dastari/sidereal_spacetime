@@ -1,5 +1,8 @@
 /** Capture the character screen from fixture data.
  *
+ * With --fps=25 the script is a list such as `wait 1; press slot-b; wait 2` and every
+ * frame is saved to OUT/NAME/ for a video. Add `clock` to the query.
+ *
  *   node scripts/character-select-review/shoot.mjs [--out=output/select] [--port=5487] SHOT ...
  *
  * SHOT is `name|WIDTHxHEIGHT|query|script`. The script is optional, runs in the page
@@ -120,7 +123,33 @@ try {
       await sleep(100);
     }
     await evaluate("window.review.run(0, 4)");
-    if (script) {
+    /** Save the page as numbered pictures while a script moves the clock. */
+    if (flags.fps) {
+      mkdirSync(`${out}/${name}`, { recursive: true });
+      const ms = 1000 / Number(flags.fps);
+      let frame = 0;
+      // `wait 1.2; press slot-b; type Mara` and so on.
+      for (const step of script.split(";").map((v) => v.trim())) {
+        const [verb, ...rest] = step.split(" ");
+        const value = rest.join(" ");
+        if (verb !== "wait") {
+          await evaluate(`review.${verb}(${JSON.stringify(value)})`);
+          continue;
+        }
+        for (let left = Number(value) * 1000; left > 0; left -= ms) {
+          await evaluate(`review.step(${ms})`);
+          const { data } = await send("Page.captureScreenshot", {
+            format: "jpeg",
+            quality: 92,
+          });
+          writeFileSync(
+            `${out}/${name}/${String(frame++).padStart(4, "0")}.jpg`,
+            Buffer.from(data, "base64"),
+          );
+        }
+      }
+      console.log(name, frame, "frames");
+    } else if (script) {
       const value = await evaluate(`(async () => { ${script} })()`);
       if (value !== undefined) console.log(name, JSON.stringify(value));
     }

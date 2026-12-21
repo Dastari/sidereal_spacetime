@@ -1,10 +1,11 @@
 /** The real entry screen and 3D stage on invented data: no sign-in, server or world.
  *
  * ?state=select|sign-in|loading|reconnecting|failed  ?count=0..4  ?mode=create|customize
- * ?tab=body|face|hair|outfit|colors  ?fail=stage|character|reject  ?grid  ?live
+ * ?clock steps time by hand, for videos.  ?tab=body|face|hair|outfit|colors  ?fail=stage|character|reject  ?grid  ?live
  */
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { EngineStore } from "@babylonjs/core/Engines/engineStore";
 import { CreateLineSystem } from "@babylonjs/core/Meshes/Builders/linesBuilder";
 import {
   createCanvasEntryUI,
@@ -17,6 +18,9 @@ import { stageCharacters } from "../../apps/client/src/character-roster";
 import { fixtureEntry, ROSTER, type FixtureCharacter } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
+/** A clock the recorder moves, so slow software rendering still gives a smooth video. */
+let clock = 1000;
+if (query.has("clock")) performance.now = () => clock;
 const kind = query.get("state") ?? "select";
 const fail = query.get("fail");
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -153,7 +157,8 @@ const ui = createCanvasEntryUI(
           : stage),
 );
 const live = query.has("live");
-if (kind !== "sign-in" && fail !== "stage") {
+const wanted = kind !== "sign-in" && fail !== "stage";
+function mountStage() {
   stage = createCharacterStage({
     layout: ui.layout,
     adaptive: false,
@@ -166,6 +171,7 @@ if (kind !== "sign-in" && fail !== "stage") {
   changed();
   if (live) stage.start();
 }
+if (wanted) mountStage();
 
 /** Click a control by its ID through the canvas's own pointer handling. */
 function pointer(type: string, x: number, y: number) {
@@ -194,7 +200,8 @@ const find = (id: string) => {
 };
 if (query.has("grid") && stage) {
   const { tile, eyeHeight } = HANGAR_PLATE;
-  // Phase of the painted seams, from the same fit as the camera.
+  // Phase of the painted seams, measured in the image. `grid=clean` hides the interface.
+  if (query.get("grid") === "clean") canvas.style.opacity = "0";
   const phase = -0.038 * eyeHeight;
   const lines: Vector3[][] = [];
   for (let i = -30; i <= 30; i++)
@@ -204,12 +211,20 @@ if (query.has("grid") && stage) {
     ]);
   for (let i = 3; i <= 20; i++)
     lines.push([
-      new Vector3(-12, 0.003, -i * tile + 0.08),
-      new Vector3(12, 0.003, -i * tile + 0.08),
+      new Vector3(-12, 0.003, -i * tile + 0.15),
+      new Vector3(12, 0.003, -i * tile + 0.15),
     ]);
   const grid = CreateLineSystem("review-grid", { lines }, stage.scene);
   grid.color = new Color3(0.2, 1, 0.55);
 }
+const resources = () => ({
+  engines: EngineStore.Instances.length,
+  canvases: document.querySelectorAll("canvas").length,
+  heapMB: Math.round(
+    ((performance as { memory?: { usedJSHeapSize: number } }).memory
+      ?.usedJSHeapSize ?? 0) / 1e6,
+  ),
+});
 const review = {
   ui,
   log,
@@ -233,6 +248,61 @@ const review = {
                 !!stage!.portrait(id)),
           ))) &&
     document.fonts.status === "loaded",
+  /** One frame of the hand-moved clock. */
+  async step(ms: number) {
+    clock += ms;
+    stage?.frame(clock);
+    ui.invalidate();
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  },
+  /** Leave for the world and come back, `times` over. */
+  async reenter(times: number) {
+    const rows = [];
+    for (let i = 0; i <= times; i++) {
+      await this.settled();
+      const { meshes, materials, textures, geometries } = stage!.stats;
+      rows.push({ meshes, materials, textures, geometries, ...resources() });
+      stage!.dispose();
+      stage = undefined;
+      await delay(50);
+      if (i === times) rows.push({ left: true, ...resources() });
+      mountStage();
+    }
+    return rows;
+  },
+  async settled() {
+    for (let i = 0; i < 400 && !this.ready(); i++) {
+      stage?.frame(performance.now());
+      await delay(20);
+    }
+    if (!this.ready()) throw Error("The stage did not become ready");
+  },
+  /** Switch characters over and over, timing the page's own work per frame. */
+  async switching(times: number) {
+    await this.settled();
+    const before = { ...stage!.stats, ...resources() };
+    const work: number[] = [];
+    for (let i = 0; i < times; i++) {
+      activeId = people[i % people.length].id;
+      for (let f = 0; f < 5; f++) {
+        ui.invalidate();
+        await new Promise(requestAnimationFrame);
+        const start = performance.now();
+        stage!.frame(start);
+        work.push(performance.now() - start);
+      }
+    }
+    work.sort((a, b) => a - b);
+    return {
+      before,
+      after: { ...stage!.stats, ...resources() },
+      stageMs: {
+        median: work[work.length >> 1],
+        p95: work[Math.floor(work.length * 0.95)],
+      },
+    };
+  },
   /** Draw frames spread over `ms`, letting the interface paint between them. */
   async run(ms = 0, frames = 3) {
     for (let i = 0; i < frames; i++) {
