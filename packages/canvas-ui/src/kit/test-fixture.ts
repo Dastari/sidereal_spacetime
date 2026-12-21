@@ -136,6 +136,23 @@ export function kitFixture(width = 960, height = 640) {
       );
       paint();
     },
+    /** Fire a native clipboard event. Returns the text it placed or took. */
+    clipboard(type: "copy" | "cut" | "paste", text = "") {
+      let data = text;
+      onWindow.get(type)?.(
+        event({
+          type,
+          clipboardData: {
+            getData: () => data,
+            setData: (_: string, value: string) => {
+              data = value;
+            },
+          },
+        }),
+      );
+      paint();
+      return data;
+    },
     type(text: string) {
       for (const c of text) this.key(c);
     },
