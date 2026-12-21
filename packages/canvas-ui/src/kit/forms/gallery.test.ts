@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import type { Rect } from "../../layout";
 import { kitFixture } from "../test-fixture";
 import { pages } from "./gallery";
 
@@ -22,6 +23,25 @@ it.each(
   expect(used).toBeGreaterThan(100);
   const ids = f.ui.hits.map((h) => h.id);
   expect(ids.filter((v, i) => ids.indexOf(v) !== i)).toEqual([]);
+  // Two controls share space only when one sits inside the other.
+  const inside = (a: Rect, b: Rect) =>
+    a.x >= b.x - 1 &&
+    a.y >= b.y - 1 &&
+    a.x + a.w <= b.x + b.w + 1 &&
+    a.y + a.h <= b.y + b.h + 1;
+  f.ui.hits.forEach((a, i) =>
+    f.ui.hits.slice(i + 1).forEach((b) => {
+      const apart =
+        a.rect.x + a.rect.w <= b.rect.x + 6 ||
+        b.rect.x + b.rect.w <= a.rect.x + 6 ||
+        a.rect.y + a.rect.h <= b.rect.y ||
+        b.rect.y + b.rect.h <= a.rect.y;
+      expect(
+        apart || inside(a.rect, b.rect) || inside(b.rect, a.rect),
+        `${a.id} overlaps ${b.id}`,
+      ).toBe(true);
+    }),
+  );
   for (const { id: hit, label, rect } of f.ui.hits) {
     expect(label, hit).toBeTruthy();
     expect(rect.x, hit).toBeGreaterThanOrEqual(area.x - 1);

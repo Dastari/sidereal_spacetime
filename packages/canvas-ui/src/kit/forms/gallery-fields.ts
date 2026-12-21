@@ -198,7 +198,7 @@ export const fieldPages: readonly KitPage[] = [
           },
           {
             label: "Label beside the control",
-            height: 128,
+            height: area.w < 360 ? 168 : 128,
             wide: true,
             draw: (r) => {
               const w = Math.min(560, r.w);

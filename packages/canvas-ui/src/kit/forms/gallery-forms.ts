@@ -109,7 +109,8 @@ export const formPages: readonly KitPage[] = [
           [
             {
               label: "Section with fields in columns",
-              height: 220,
+              // One, two or three columns of fields.
+              height: area.w < 456 ? 335 : area.w < 692 ? 250 : 155,
               wide: true,
               draw: (r) =>
                 drawFormSection(
