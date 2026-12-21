@@ -67,6 +67,7 @@ import {
   type LocalLightLimit,
 } from "./local-light-budget";
 import { createAntialiasing } from "./antialiasing-pipeline";
+import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import {
@@ -1057,6 +1058,9 @@ async function buildWorld(
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
+  protectCameraTextures(scene, camera, (reason) =>
+    onWebGPUFailure(reason, true),
+  );
   const antialiasing = createAntialiasing(scene, camera, {
     initialMode: pageUrl?.searchParams.get("aa"),
     temporalResetIntegrated: true,
