@@ -74,6 +74,14 @@ export function compileDirtyFlights(
   return report;
 }
 
+/** Every column except the row revision. Columns are compared one by one, so the order a
+ * stored row was decoded in cannot look like a change. */
+function sameCompiledState(a: CompiledFlightRow, b: CompiledFlightRow) {
+  return (Object.keys(b) as (keyof CompiledFlightRow)[]).every(
+    (column) => column === "revision" || a[column] === b[column],
+  );
+}
+
 /** One explicitly requested installation/admission must have valid inertia before
  * it can join a contact island. This bounded one-ship operation is also reused by
  * the scheduled dirty queue; it does not grant activation or pilot authority. */
@@ -93,7 +101,7 @@ export function compileShipFlight(
       db.constructionFlightDirty.shipId.delete(shipId);
       return report;
     }
-    const compiled = compileFlightDefinition(input);
+    const compiled = compileFlightDefinition(input, inputHash);
     if (compiled.status !== "ready") throw Error(compiled.reason);
     row = {
       shipId: shipId,
@@ -134,9 +142,7 @@ export function compileShipFlight(
   }
   // Stable rejection and unchanged input are quiet, including malformed inputs
   // that cannot be hashed. The next real dirty event still retries compilation.
-  const { revision: _next, ...nextState } = row;
-  const { revision: _previous, ...oldState } = old ?? {};
-  if (JSON.stringify(nextState) !== JSON.stringify(oldState)) {
+  if (!old || !sameCompiledState(old, row)) {
     if (old) db.constructionFlightCompiled.shipId.update(row);
     else db.constructionFlightCompiled.insert(row);
     report.changed++;

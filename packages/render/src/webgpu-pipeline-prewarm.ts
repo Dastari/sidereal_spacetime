@@ -15,6 +15,14 @@ import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGener
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import {
+  canPrewarmIsolated,
+  createIsolatedPipelinesAsync,
+  hasPlainInstances,
+  resolvePrePassLayout,
+  usesInstanceBuffers,
+  type PrePassPipelineLayout,
+} from "./webgpu-pipeline-prewarm-mrt";
 
 /** Device preference key for opt-in Babylon 9.40 WebGPU asynchronous pipeline creation. */
 export const WEBGPU_ASYNC_PIPELINES_STORAGE_KEY =
@@ -31,6 +39,9 @@ const TAG_PRIORITY: Record<WebGPUPipelinePrewarmTag, number> = {
   "planet-lod": 15,
   scene: 10,
 };
+
+/** Steps between target checks while nothing is queued. */
+const IDLE_TARGET_CHECK_STEPS = 15;
 
 const ALL_TAGS: readonly WebGPUPipelinePrewarmTag[] = [
   "eva",
@@ -147,10 +158,12 @@ export function resolveWebGPUPipelinePreferences(
 }
 
 export interface WebGPUPipelineTargetDescriptor {
-  /** False while an attached camera post-process has not yet allocated its capture render target. */
+  /** False while the camera's capture target or the pre-pass target is not yet allocated. */
   ready: boolean;
-  /** True when the scene renders through an MRT PrePass target (Babylon 9.40 createRenderPipelineAsync only targets single-color pipelines). */
+  /** True when the scene renders through the pre-pass renderer's multi-target (SSAO). */
   mrt: boolean;
+  /** Attachment layout of that target, once it is allocated. */
+  prepass?: PrePassPipelineLayout;
   /** True when draws render into an inverted-Y offscreen render target (reverses frontFace winding). */
   invertY: boolean;
   colorFormat?: GPUTextureFormat;
@@ -180,6 +193,9 @@ export interface WebGPUPipelinePrewarmSnapshot {
   pipelinesCreated: number;
   pipelinesAlreadyCached: number;
   pipelinesFailed: number;
+  /** Pipelines created for the multi-target pre-pass (SSAO); included in pipelinesCreated. */
+  mrtPipelinesCreated: number;
+  /** Steps that could not warm the pre-pass because this engine build lacks the needed internals. */
   skippedMrt: number;
   skippedInstanced: number;
   lastStepMs: number;
@@ -284,6 +300,21 @@ function depthFormatFromBabylonConstant(
   }
 }
 
+/**
+ * Actual depth-stencil attachment format. For MSAA targets Babylon overwrites
+ * _hardwareTexture.format with the resolve texture format ("r32float"/"r16unorm") and keeps the
+ * real one in texture.format and _hardwareTexture.originalFormat.
+ */
+function depthStencilAttachmentFormat(
+  texture: InternalTextureWithHardware | null | undefined,
+): GPUTextureFormat | undefined {
+  const hardware = texture?._hardwareTexture;
+  return (
+    depthFormatFromBabylonConstant(texture?.format) ??
+    [hardware?.originalFormat, hardware?.format].find(isDepthStencilGPUFormat)
+  );
+}
+
 function colorFormatFromInternalTexture(
   texture: InternalTextureWithHardware | null | undefined,
 ): GPUTextureFormat | undefined {
@@ -314,12 +345,20 @@ export function resolveScenePassTarget(
       RenderTargetWrapperInternals | null | undefined;
     const sampleCount = rt?.samples || 1;
     const invertY = rt ? !rt._disableEngineYFlip : true;
+    const layout = rt ? resolvePrePassLayout(scene) : undefined;
+    const depthStencilFormat = depthStencilAttachmentFormat(
+      rt?._depthStencilTexture,
+    );
     return {
-      ready: !!rt,
+      ready: !!layout && !!depthStencilFormat,
       mrt: true,
+      ...(layout
+        ? { prepass: layout, colorFormat: layout.colorFormats[0] }
+        : {}),
+      depthStencilFormat,
       invertY,
       sampleCount,
-      signature: `mrt|s:${sampleCount}|y:${invertY ? 1 : 0}`,
+      signature: `mrt|c:${layout?.colorFormats.join(",") ?? "pending"}|d:${depthStencilFormat ?? "none"}|s:${sampleCount}|y:${invertY ? 1 : 0}`,
     };
   }
   const firstPass = scene.activeCamera?._postProcesses.find(
@@ -343,18 +382,8 @@ export function resolveScenePassTarget(
     const colorFormat = colorFormatFromInternalTexture(
       rt.texture as InternalTextureWithHardware,
     );
-    // For MSAA render targets, Babylon overwrites _depthStencilTexture._hardwareTexture.format
-    // with the resolve texture format ("r32float"/"r16unorm") while keeping the actual
-    // depth-stencil attachment format in texture.format and _hardwareTexture.originalFormat.
-    const depthTex = rt._depthStencilTexture;
     const depthStencilFormat =
-      depthFormatFromBabylonConstant(depthTex?.format) ??
-      (isDepthStencilGPUFormat(depthTex?._hardwareTexture?.originalFormat)
-        ? depthTex?._hardwareTexture?.originalFormat
-        : undefined) ??
-      (isDepthStencilGPUFormat(depthTex?._hardwareTexture?.format)
-        ? depthTex?._hardwareTexture?.format
-        : undefined) ??
+      depthStencilAttachmentFormat(rt._depthStencilTexture) ??
       engine._depthTextureFormat;
     const sampleCount = rt.samples || firstPass.samples || 1;
     const invertY = !rt._disableEngineYFlip;
@@ -448,6 +477,8 @@ export type BuildMeshPipelineOptionsResult =
       status: "ready";
       entries: IWebGPURenderPipelineAsyncCreationOptions[];
       effectSignature: string;
+      /** Drawn with a per-frame instance buffer: only the isolated path can describe it. */
+      instanced: boolean;
     }
   | { status: "not-ready" }
   | {
@@ -457,12 +488,14 @@ export type BuildMeshPipelineOptionsResult =
 
 /**
  * Derive exact Babylon 9.40 IWebGPURenderPipelineAsyncCreationOptions entries for every submesh
- * of a mesh against a resolved scene pass target.
+ * of a mesh against a resolved scene pass target. Sources of hardware instances are skipped unless
+ * the caller can describe their instance buffers (allowInstanced).
  */
 export function buildMeshPipelineOptions(
   scene: Scene,
   mesh: AbstractMesh,
   target: WebGPUPipelineTargetDescriptor,
+  allowInstanced = false,
 ): BuildMeshPipelineOptionsResult {
   if (mesh.isDisposed() || scene.isDisposed)
     return { status: "skip", reason: "disposed" };
@@ -473,11 +506,11 @@ export function buildMeshPipelineOptions(
     return { status: "skip", reason: "no-geometry" };
 
   const engine = scene.getEngine();
-  const vertexBuffers = geometry.getVertexBuffers();
   const entries: IWebGPURenderPipelineAsyncCreationOptions[] = [];
   const effectIds: string[] = [];
   let sawMaterial = false;
   let skippedInstancedOnly = false;
+  let instanced = false;
 
   for (let i = 0; i < mesh.subMeshes.length; i++) {
     const subMesh = mesh.subMeshes[i]!;
@@ -489,17 +522,14 @@ export function buildMeshPipelineOptions(
     if (!effect || !effect.isReady() || !effect._pipelineContext) {
       return { status: "not-ready" };
     }
-    // Hardware-instanced effects expect world0..3 via overrideVertexBuffers at draw time,
-    // which WebGPUEngine.createRenderPipelineAsync does not bind. Thin instances store
-    // world0..3 directly in geometry.getVertexBuffers() and are fully supported.
-    const requiredAttrs =
-      effect._pipelineContext.shaderProcessingContext?.attributeNamesFromEffect;
-    if (
-      requiredAttrs?.includes("world0") &&
-      !(vertexBuffers && vertexBuffers["world0"])
-    ) {
-      skippedInstancedOnly = true;
-      continue;
+    // WebGPUEngine.createRenderPipelineAsync does not bind the world0..3 override buffers of
+    // hardware instances; thin instances keep them in the geometry and are fully supported.
+    if (usesInstanceBuffers(mesh, effect)) {
+      if (!allowInstanced || !hasPlainInstances(scene, mesh)) {
+        skippedInstancedOnly = true;
+        continue;
+      }
+      instanced = true;
     }
 
     const transparent = material.needAlphaBlendingForMesh(mesh);
@@ -586,6 +616,7 @@ export function buildMeshPipelineOptions(
     status: "ready",
     entries,
     effectSignature: effectIds.join(";"),
+    instanced,
   };
 }
 
@@ -706,7 +737,10 @@ export function createWebGPUPipelinePrewarm(
   let pipelinesCreated = 0;
   let pipelinesAlreadyCached = 0;
   let pipelinesFailed = 0;
+  let mrtPipelinesCreated = 0;
   let skippedMrt = 0;
+  let idleSteps = 0;
+  let prePassSeen = false;
   let skippedInstanced = 0;
   let lastStepMs = 0;
   let totalStepMs = 0;
@@ -749,10 +783,17 @@ export function createWebGPUPipelinePrewarm(
   };
 
   const enqueueOne = (
-    mesh: AbstractMesh,
+    candidate: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
   ): boolean => {
     if (!supported || disposed || !prefs.prewarmEnabled) return false;
+    // Hardware instances are drawn by their source mesh, so that is what gets warmed (once).
+    const mesh =
+      candidate instanceof InstancedMesh &&
+      !candidate.isDisposed() &&
+      canPrewarmIsolated(webgpuEngine)
+        ? candidate.sourceMesh
+        : candidate;
     if (
       mesh.isDisposed() ||
       mesh instanceof InstancedMesh ||
@@ -829,11 +870,14 @@ export function createWebGPUPipelinePrewarm(
       ) {
         return 0;
       }
-      if (queue.length === 0) return 0;
+      // With nothing queued, still notice a changed target now and then: targetRevision() is what
+      // makes the owners of hidden banks queue them again (SSAO or MSAA switched live).
+      const idle = queue.length === 0;
+      if (idle && idleSteps++ % IDLE_TARGET_CHECK_STEPS !== 0) return 0;
       const budget: WebGPUPipelinePrewarmBudget = budgetOverride
         ? { ...baseBudget, ...budgetOverride }
         : baseBudget;
-      if (inFlight >= budget.maxInFlight) return 0;
+      if (!idle && inFlight >= budget.maxInFlight) return 0;
 
       const target = resolveScenePassTarget(scene);
       if (!target.ready) return 0;
@@ -842,7 +886,11 @@ export function createWebGPUPipelinePrewarm(
         targetRevision++;
         warmed = new WeakMap<AbstractMesh, string>();
       }
-      if (target.mrt) {
+      prePassSeen ||= target.mrt;
+      if (idle) return 0;
+      const isolated = canPrewarmIsolated(webgpuEngine);
+      // A single-target pipeline is never the one a pre-pass draw uses, so do not pretend.
+      if (target.mrt && !isolated) {
         skippedMrt++;
         return 0;
       }
@@ -869,11 +917,21 @@ export function createWebGPUPipelinePrewarm(
         inspected++;
         meshesInspected++;
 
-        let built = buildMeshPipelineOptions(scene, entry.mesh, target);
-        if (built.status === "not-ready") {
+        // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
+        // asked again, and warming that one would be useless, so refresh the effect first.
+        let built: BuildMeshPipelineOptionsResult =
+          prePassSeen && !entry.mesh.isReady(true)
+            ? { status: "not-ready" }
+            : buildMeshPipelineOptions(scene, entry.mesh, target, isolated);
+        if (built.status === "not-ready" && !prePassSeen) {
           // Trigger bounded shader readiness once; never spin in a blocking loop.
           if (entry.mesh.isReady(true)) {
-            built = buildMeshPipelineOptions(scene, entry.mesh, target);
+            built = buildMeshPipelineOptions(
+              scene,
+              entry.mesh,
+              target,
+              isolated,
+            );
           }
         }
         if (built.status === "not-ready") {
@@ -893,7 +951,14 @@ export function createWebGPUPipelinePrewarm(
 
         let promises: Promise<GPURenderPipeline>[];
         try {
-          promises = webgpuEngine.createRenderPipelineAsync(built.entries);
+          promises =
+            target.mrt || built.instanced
+              ? createIsolatedPipelinesAsync(
+                  webgpuEngine as unknown as WebGPUEngine,
+                  target.prepass,
+                  built.entries,
+                )
+              : webgpuEngine.createRenderPipelineAsync(built.entries);
         } catch (error) {
           pipelinesFailed++;
           if (prefs.asyncPipelineCreation) {
@@ -916,6 +981,7 @@ export function createWebGPUPipelinePrewarm(
           }
           startedPipelines += promises.length;
           pipelinesCreated += promises.length;
+          if (target.mrt) mrtPipelinesCreated += promises.length;
           byTag[entry.tag].created += promises.length;
           inFlight += promises.length;
           for (let p = 0; p < promises.length; p++) {
@@ -1027,6 +1093,7 @@ export function createWebGPUPipelinePrewarm(
         pipelinesCreated,
         pipelinesAlreadyCached,
         pipelinesFailed,
+        mrtPipelinesCreated,
         skippedMrt,
         skippedInstanced,
         lastStepMs,

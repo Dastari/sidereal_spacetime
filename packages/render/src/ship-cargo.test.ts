@@ -1,4 +1,8 @@
-import { CARGO_CONTAINER_SIZE_CLASSES } from "@sidereal/sim/cargo-containers";
+import {
+  CARGO_CONTAINER_SIZE_CLASSES,
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createObjectPresentation } from "./object-presentation";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -480,6 +484,79 @@ it("picks only the nearest installed cargo by stable ID after thin-instance comp
   cargo.update([other], "main", false);
   click();
   expect(onSelect).toHaveBeenLastCalledWith(undefined);
+});
+
+it("picks the upper of two stacked crates, follows a move and stays behind authored fixtures", async () => {
+  const { cargo, scene, meshes, bounds } = fixture();
+  const rect = { left: 0, top: 0, width: 800, height: 480 };
+  const canvas = Object.assign(new EventTarget(), {
+    getBoundingClientRect: () => rect,
+  }) as unknown as HTMLCanvasElement;
+  const camera = new FreeCamera("pick", new Vector3(3, 14, 2), scene);
+  const onSelect = vi.fn();
+  const visual = createObjectPresentation(
+    canvas,
+    scene,
+    [],
+    [],
+    () => false,
+    onSelect,
+    () => "prefab:console",
+  );
+  cleanup.unshift(() => visual.dispose());
+  const press = (type = "pointerdown") => {
+    scene.render();
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), {
+        button: 0,
+        clientX: rect.width / 2,
+        clientY: rect.height / 2,
+      }),
+    );
+  };
+  const upper = { ...row, id: "upper", baseZM: 1 };
+  cargo.update([row, upper], "main", true);
+  await vi.waitFor(() => expect(meshes().length).toBeGreaterThan(0));
+  const authored = CreateBox("fixture", { size: 0.4 }, scene);
+  authored.isPickable = false;
+  authored.metadata = { authoredStudy: { placementRanges: [] } };
+  const above = bounds(upper.id).center;
+  camera.setTarget(above);
+  // Behind the crates, then between the camera and the upper crate.
+  authored.position.copyFrom(above).y -= 6;
+  press();
+  expect(onSelect).toHaveBeenLastCalledWith("cargo:upper");
+  authored.position.copyFrom(Vector3.Lerp(camera.position, above, 0.5));
+  press();
+  expect(onSelect).toHaveBeenLastCalledWith("prefab:console");
+  authored.isVisible = false;
+  press();
+  // With no visible authored geometry the placed object volume still decides.
+  expect(onSelect).toHaveBeenLastCalledWith("prefab:console");
+  authored.isVisible = true;
+  authored.position.y -= 40;
+  const moved = { ...upper, baseZM: 0, x: 4, revision: 2n };
+  cargo.update([row, moved], "main", true);
+  press();
+  expect(onSelect).toHaveBeenLastCalledWith("cargo:alpha");
+  // Both crates share one instanced mesh, so aim from the row's own footprint.
+  const spec = cargoContainerSpec(moved.sizeClass)!;
+  const face = cargoFootprintForRotation(spec, moved.quarterTurns)!;
+  camera.setTarget(
+    new Vector3(
+      moved.x + face.width / 2,
+      3.1875 + spec.heightM / 2,
+      -moved.y - face.height / 2,
+    ),
+  );
+  press();
+  expect(onSelect).toHaveBeenLastCalledWith("cargo:upper");
+  // Only the press resolves geometry; a drag never picks again.
+  const calls = onSelect.mock.calls.length;
+  const pick = vi.spyOn(scene, "pickWithRay");
+  for (const type of ["pointermove", "pointermove", "pointerup"]) press(type);
+  expect(pick).not.toHaveBeenCalled();
+  expect(onSelect).toHaveBeenCalledTimes(calls);
 });
 
 it("fits the EVA dispenser facing the crew lane and keeps ordinary tanks on freight art", async () => {
