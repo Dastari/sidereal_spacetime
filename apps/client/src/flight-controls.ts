@@ -70,6 +70,38 @@ export function createHelmContinuity(now = () => performance.now()) {
   };
 }
 
+export type HeldInputContext = {
+  /** Increments on every render, so an unmount (no next render) is detectable. */
+  render: number;
+  inEva: boolean;
+  seated: boolean;
+  interior: boolean;
+  ready: boolean;
+  connected: boolean;
+};
+
+/** Whether keys physically held through an input-effect re-run still mean the
+ * same command. Re-running only because the deck view or scene settled after
+ * login must not drop a held walk key: the keyboard sends no new keydown until
+ * OS auto-repeat (~500 ms), which reads as a step, a pause, then a lurch. A
+ * seat change, an inactive session or an unmount still releases everything. */
+export function retainsHeldInput(
+  previous: HeldInputContext,
+  next: HeldInputContext,
+) {
+  return (
+    next.render !== previous.render &&
+    previous.ready &&
+    previous.connected &&
+    previous.inEva === next.inEva &&
+    next.ready &&
+    next.connected &&
+    next.seated === previous.seated &&
+    (next.interior === previous.interior ||
+      (!next.seated && !next.inEva && next.interior))
+  );
+}
+
 /** Keys already down when a flight mode engages are not a takeover. Forget them
  * until they are released and pressed again, including keyboard auto-repeat. */
 export function createKeyHandover(keys: Set<string>) {

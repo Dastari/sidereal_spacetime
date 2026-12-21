@@ -1,8 +1,9 @@
+import { drawSlot } from "./slot-grid";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import type { InventoryState } from "./inventory";
-import { drawItemFrame, itemRarity } from "./item-frame";
+import { itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -90,7 +91,7 @@ export function drawGearRow(
   const top = r.y + (stacked ? 20 : 0);
   const size = Math.min(52, r.y + r.h - top - 8);
   const frame = { x: r.x + 4, y: top + 4, w: size, h: size };
-  drawItemFrame(ui, frame, { rarity: itemRarity(d.id), hovered });
+  drawSlot(ui, frame, { rarity: itemRarity(d.id), hovered });
   icon(ui, d, { x: frame.x + 4, y: frame.y + 4, w: size - 8, h: size - 8 });
   const x = frame.x + size + 9;
   const stats = !stacked && r.w >= 440;

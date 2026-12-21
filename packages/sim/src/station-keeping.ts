@@ -1,13 +1,15 @@
-import { DT, type Motion } from "./index";
-import { SYSTEM_SPACE_LIMITS } from "./system-space";
+import type { DesiredMotion } from "./ifcs";
+import type { Motion } from "./index";
 
-/** Sealed keeper of an unmanned platform. It carries its own cell, so battle
- * damage, an empty tank or a dead bus cannot leave the hull spinning away.
- * The effective mass only applies to contacts and to the keeper itself. */
+/** Station-keeping guidance for an unmanned platform. It only requests motion:
+ * the ship's own installed computer, powered actuators and propellant (through
+ * the shared flight allocator) decide what is achieved. A missing computer, a
+ * dead bus or an empty tank leaves the hull coasting with its real inertia. */
 export const STATION_KEEPING = Object.freeze({
+  /** Effective ballast against ramming, independent of the propulsion budget. */
   massFactor: 100,
+  /** Requested approach acceleration used to shape the return speed. */
   accelerationMps2: 2,
-  angularAccelerationRadps2: 1.5,
   returnSpeedMps: 12,
   returnTurnRadps: 0.3,
   /** Beyond this the platform brakes and holds where it is. Never fly a heavy
@@ -22,18 +24,17 @@ export interface StationBerth {
 const clamp = (n: number, limit: number) =>
   Math.max(-limit, Math.min(limit, n));
 
-/** One bounded velocity kick per world tick, towards the berth pose. Position
- * stays with the contact solver. Motion and berth share one reference point. */
-export function stationKeepingKick(
+/** Desired velocity towards the berth pose. Motion and berth share one
+ * reference point. The allocator bounds the actual change by real thrust. */
+export function stationKeepingDesired(
   motion: Motion,
   berth: StationBerth,
-  seconds = DT * SYSTEM_SPACE_LIMITS.substeps,
-) {
+): DesiredMotion {
   const k = STATION_KEEPING;
   const dx = berth.x - motion.x,
     dy = berth.y - motion.y,
     distance = Math.hypot(dx, dy);
-  // sqrt(a * d) needs half the available braking, leaving reserve for a shove.
+  // sqrt(a * d) needs half the requested braking, leaving reserve for a shove.
   const speed =
     distance > 0.02 && distance <= k.leashM
       ? Math.min(
@@ -42,25 +43,14 @@ export function stationKeepingKick(
           Math.sqrt(k.accelerationMps2 * distance),
         )
       : 0;
-  let dvx = (speed && (dx / distance) * speed) - motion.vx,
-    dvy = (speed && (dy / distance) * speed) - motion.vy;
-  const change = Math.hypot(dvx, dvy),
-    available = k.accelerationMps2 * seconds;
-  if (change > available) {
-    dvx *= available / change;
-    dvy *= available / change;
-  }
   const error = Math.atan2(
     Math.sin(berth.heading - motion.heading),
     Math.cos(berth.heading - motion.heading),
   );
-  const turn =
-    Math.abs(error) > 0.001 ? clamp(error / 2, k.returnTurnRadps) : 0;
   return {
-    vx: motion.vx + dvx,
-    vy: motion.vy + dvy,
-    omega:
-      motion.omega +
-      clamp(turn - motion.omega, k.angularAccelerationRadps2 * seconds),
+    vx: speed && (dx / distance) * speed,
+    vy: speed && (dy / distance) * speed,
+    angularVelocity:
+      Math.abs(error) > 0.001 ? clamp(error / 2, k.returnTurnRadps) : 0,
   };
 }

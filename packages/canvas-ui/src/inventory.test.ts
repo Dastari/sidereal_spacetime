@@ -106,3 +106,27 @@ it("keeps painting through airlock cargo and definition churn, including nested 
     ),
   ).toBeUndefined();
 });
+it("checks the whole rotated footprint against per-cell rules at any display scale", () => {
+  const restricted = {
+    ...container,
+    scale: 0.75,
+    slotFilter: (x: number, y: number) =>
+      x === 3 && y === 1 ? { disabled: true } : undefined,
+  };
+  expect(
+    inventoryPlacement(state, item, restricted, 0, 0, false),
+  ).toBeUndefined();
+  expect(inventoryPlacement(state, item, restricted, 0, 0, true)).toBe(
+    "Slot disabled",
+  );
+  expect(
+    inventoryPlacement(
+      state,
+      item,
+      { ...restricted, filter: { deny: ["carbine"] } },
+      0,
+      0,
+      false,
+    ),
+  ).toMatch(/does not accept/);
+});

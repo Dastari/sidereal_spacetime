@@ -4,6 +4,7 @@ import {
   createCruiseControl,
   createHelmContinuity,
   createKeyHandover,
+  retainsHeldInput,
   HELM_GRACE_MS,
 } from "./flight-controls";
 import { createFlightTicker } from "./flight-ticker";
@@ -113,4 +114,44 @@ test("the background ticker runs only while needed", () => {
   });
   broken.sync(true);
   expect(broken.running).toBe(false);
+});
+
+test("held walk keys survive an input re-run when only the deck view settles", () => {
+  const walking = {
+    render: 1,
+    inEva: false,
+    seated: false,
+    interior: false,
+    ready: true,
+    connected: true,
+  };
+  // Scene restoration flips the deck view just after login while W is held.
+  expect(
+    retainsHeldInput(walking, { ...walking, render: 2, interior: true }),
+  ).toBe(true);
+  const deck = { ...walking, interior: true };
+  expect(retainsHeldInput(deck, { ...walking, render: 2 })).toBe(false);
+  expect(retainsHeldInput(deck, { ...deck, render: 2, inEva: true })).toBe(
+    false,
+  );
+  expect(
+    retainsHeldInput({ ...walking, ready: false }, { ...deck, render: 2 }),
+  ).toBe(false);
+  // Unmount releases the movement lease and drops keys.
+  expect(retainsHeldInput(walking, walking)).toBe(false);
+  // Sitting down, losing readiness or the actor's connection releases keys.
+  expect(
+    retainsHeldInput(walking, { ...walking, render: 2, seated: true }),
+  ).toBe(false);
+  expect(
+    retainsHeldInput(walking, { ...walking, render: 2, ready: false }),
+  ).toBe(false);
+  expect(
+    retainsHeldInput(walking, { ...walking, render: 2, connected: false }),
+  ).toBe(false);
+  const seated = { ...walking, seated: true };
+  expect(
+    retainsHeldInput(seated, { ...seated, render: 2, interior: true }),
+  ).toBe(false);
+  expect(retainsHeldInput(seated, { ...seated, render: 2 })).toBe(true);
 });

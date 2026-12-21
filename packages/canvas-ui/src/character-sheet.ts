@@ -1,3 +1,4 @@
+import { drawSlot, type SlotFeedback } from "./slot-grid";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
@@ -17,11 +18,7 @@ import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
 
 import { itemRarity } from "./character-data";
-import {
-  drawItemFrame,
-  ITEM_RARITY_PALETTES,
-  type ItemRarity,
-} from "./item-frame";
+import { ITEM_RARITY_PALETTES, type ItemRarity } from "./item-frame";
 import { drawHudIcon } from "./hud-icons";
 import { drawAppearanceIcon } from "./appearance-icons";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
@@ -132,6 +129,7 @@ export function createCharacterSheet(
     equip?: (id: string, revision: string) => void;
     onPageChange?: () => void;
     holdingItem?: () => boolean;
+    equipmentFeedback?: (slot: EquipmentSlot) => SlotFeedback | undefined;
     compatibleSlot?: () => EquipmentSlot | undefined;
     equipmentHit?: (slot: EquipmentSlot, box: Rect) => void;
   },
@@ -491,7 +489,8 @@ export function createCharacterSheet(
         const d = itemDefinitionOf(item);
         const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
         const compatible = slot === options.compatibleSlot?.();
-        drawItemFrame(ui, box, {
+        drawSlot(ui, box, {
+          feedback: options.equipmentFeedback?.(slot),
           rarity: d ? itemRarity(d.id) : rarity,
           compatible,
           hovered: ui.hover === id,

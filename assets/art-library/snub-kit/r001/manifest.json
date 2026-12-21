@@ -1,0 +1,910 @@
+{
+  "schemaVersion": 1,
+  "revision": "r001",
+  "status": "draft",
+  "units": "m",
+  "axes": {
+    "forward": "+Y",
+    "starboard": "+X",
+    "up": "+Z",
+    "glbFromAuthoring": [
+      "x",
+      "z",
+      "-y"
+    ]
+  },
+  "hinge": {
+    "part": "canopy",
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "closedDegrees": 0,
+    "openDegrees": 72
+  },
+  "parts": [
+    {
+      "id": "keel",
+      "file": "keel.glb",
+      "socket": "keel",
+      "positionM": [
+        0,
+        0,
+        0
+      ],
+      "interface": {
+        "type": "datum",
+        "faceM": [
+          3,
+          5.5
+        ]
+      },
+      "boundsM": [
+        [
+          -1.6125,
+          -2.5005,
+          -0.42
+        ],
+        [
+          1.6125,
+          3.0,
+          0.923
+        ]
+      ],
+      "triangles": 9088
+    },
+    {
+      "id": "service-hatch",
+      "file": "service-hatch.glb",
+      "socket": "service-hatch",
+      "positionM": [
+        0,
+        -0.625,
+        0.82
+      ],
+      "interface": {
+        "type": "hatch",
+        "faceM": [
+          1.75,
+          1.25
+        ]
+      },
+      "boundsM": [
+        [
+          -0.8695,
+          -0.5245,
+          -0.036
+        ],
+        [
+          0.8695,
+          0.4125,
+          0.14
+        ]
+      ],
+      "triangles": 452
+    },
+    {
+      "id": "flight-seat",
+      "file": "flight-seat.glb",
+      "socket": "flight-seat",
+      "positionM": [
+        0,
+        1.5,
+        0
+      ],
+      "interface": {
+        "type": "chair",
+        "faceM": [
+          1,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -0.43888,
+          -0.45361,
+          0.0
+        ],
+        [
+          0.43888,
+          0.41105,
+          1.317
+        ]
+      ],
+      "triangles": 1896
+    },
+    {
+      "id": "canopy",
+      "file": "canopy.glb",
+      "socket": "canopy",
+      "positionM": [
+        0,
+        0,
+        0.88
+      ],
+      "interface": {
+        "type": "hinge",
+        "faceM": [
+          1.86,
+          0.12
+        ]
+      },
+      "boundsM": [
+        [
+          -0.949,
+          -0.0725,
+          -0.0605
+        ],
+        [
+          0.949,
+          2.8905,
+          1.157
+        ]
+      ],
+      "triangles": 898
+    },
+    {
+      "id": "drive-port",
+      "file": "drive-port.glb",
+      "socket": "drive-port",
+      "positionM": [
+        -1,
+        -2.5,
+        0.25
+      ],
+      "interface": {
+        "type": "thruster",
+        "faceM": [
+          1,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -0.7035,
+          -1.9285,
+          -0.66163
+        ],
+        [
+          0.68263,
+          0.159,
+          0.727
+        ]
+      ],
+      "triangles": 3324
+    },
+    {
+      "id": "tank-port",
+      "file": "tank-port.glb",
+      "socket": "tank-port",
+      "positionM": [
+        -1,
+        -1.875,
+        -0.045
+      ],
+      "interface": {
+        "type": "propellant",
+        "faceM": [
+          1,
+          1.25
+        ]
+      },
+      "boundsM": [
+        [
+          -0.483,
+          -0.625,
+          -0.019
+        ],
+        [
+          0.483,
+          0.625,
+          0.9715
+        ]
+      ],
+      "triangles": 716
+    },
+    {
+      "id": "drive-starboard",
+      "file": "drive-starboard.glb",
+      "socket": "drive-starboard",
+      "positionM": [
+        1,
+        -2.5,
+        0.25
+      ],
+      "interface": {
+        "type": "thruster",
+        "faceM": [
+          1,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -0.68263,
+          -1.9285,
+          -0.66163
+        ],
+        [
+          0.7035,
+          0.159,
+          0.727
+        ]
+      ],
+      "triangles": 3324
+    },
+    {
+      "id": "tank-starboard",
+      "file": "tank-starboard.glb",
+      "socket": "tank-starboard",
+      "positionM": [
+        1,
+        -1.875,
+        -0.045
+      ],
+      "interface": {
+        "type": "propellant",
+        "faceM": [
+          1,
+          1.25
+        ]
+      },
+      "boundsM": [
+        [
+          -0.483,
+          -0.625,
+          -0.019
+        ],
+        [
+          0.483,
+          0.625,
+          0.9715
+        ]
+      ],
+      "triangles": 716
+    },
+    {
+      "id": "micro-reactor",
+      "file": "micro-reactor.glb",
+      "socket": "micro-reactor",
+      "positionM": [
+        0,
+        -1.75,
+        0
+      ],
+      "interface": {
+        "type": "power",
+        "faceM": [
+          1,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -0.4975,
+          -0.4975,
+          -0.045
+        ],
+        [
+          0.4975,
+          0.4975,
+          0.8905
+        ]
+      ],
+      "triangles": 1088
+    },
+    {
+      "id": "bus",
+      "file": "bus.glb",
+      "socket": "bus",
+      "positionM": [
+        0,
+        -2.375,
+        -0.045
+      ],
+      "interface": {
+        "type": "service",
+        "faceM": [
+          2.5,
+          0.25
+        ]
+      },
+      "boundsM": [
+        [
+          -1.2285,
+          -0.218,
+          0.0005
+        ],
+        [
+          1.2285,
+          0.208,
+          0.6315
+        ]
+      ],
+      "triangles": 420
+    },
+    {
+      "id": "bow-lance",
+      "file": "bow-lance.glb",
+      "socket": "bow",
+      "positionM": [
+        0,
+        3,
+        0.205
+      ],
+      "interface": {
+        "type": "bow",
+        "faceM": [
+          2.12,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -1.12167,
+          0.0,
+          -0.527
+        ],
+        [
+          1.12167,
+          1.5685,
+          0.6735
+        ]
+      ],
+      "triangles": 858
+    },
+    {
+      "id": "bow-hammer",
+      "file": "bow-hammer.glb",
+      "socket": "bow",
+      "positionM": [
+        0,
+        3,
+        0.205
+      ],
+      "interface": {
+        "type": "bow",
+        "faceM": [
+          2.12,
+          1
+        ]
+      },
+      "boundsM": [
+        [
+          -1.12316,
+          0.0,
+          -0.527
+        ],
+        [
+          1.12316,
+          1.5685,
+          0.7305
+        ]
+      ],
+      "triangles": 1338
+    },
+    {
+      "id": "wing-delta-port",
+      "file": "wing-delta-port.glb",
+      "socket": "wing-port",
+      "positionM": [
+        -1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          -2.06,
+          -1.5,
+          -0.239
+        ],
+        [
+          0.0,
+          1.47943,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    },
+    {
+      "id": "wing-delta-starboard",
+      "file": "wing-delta-starboard.glb",
+      "socket": "wing-starboard",
+      "positionM": [
+        1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          0.0,
+          -1.5,
+          -0.239
+        ],
+        [
+          2.06,
+          1.47943,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    },
+    {
+      "id": "wing-dart-port",
+      "file": "wing-dart-port.glb",
+      "socket": "wing-port",
+      "positionM": [
+        -1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          -1.554,
+          -2.02576,
+          -0.239
+        ],
+        [
+          0.0265,
+          1.46997,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    },
+    {
+      "id": "wing-dart-starboard",
+      "file": "wing-dart-starboard.glb",
+      "socket": "wing-starboard",
+      "positionM": [
+        1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          -0.0265,
+          -2.02576,
+          -0.239
+        ],
+        [
+          1.554,
+          1.46997,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    },
+    {
+      "id": "wing-kite-port",
+      "file": "wing-kite-port.glb",
+      "socket": "wing-port",
+      "positionM": [
+        -1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          -3.072,
+          -1.5,
+          -0.239
+        ],
+        [
+          0.0,
+          1.4912,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    },
+    {
+      "id": "wing-kite-starboard",
+      "file": "wing-kite-starboard.glb",
+      "socket": "wing-starboard",
+      "positionM": [
+        1.5,
+        -0.85,
+        0.155
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      },
+      "boundsM": [
+        [
+          0.0,
+          -1.5,
+          -0.239
+        ],
+        [
+          3.072,
+          1.4912,
+          0.578
+        ]
+      ],
+      "triangles": 2377
+    }
+  ],
+  "sockets": {
+    "keel": {
+      "positionM": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "datum",
+        "faceM": [
+          3,
+          5.5
+        ]
+      }
+    },
+    "service-hatch": {
+      "positionM": [
+        0,
+        -0.625,
+        0.82
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "hatch",
+        "faceM": [
+          1.75,
+          1.25
+        ]
+      }
+    },
+    "flight-seat": {
+      "positionM": [
+        0,
+        1.5,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "chair",
+        "faceM": [
+          1,
+          1
+        ]
+      }
+    },
+    "canopy": {
+      "positionM": [
+        0,
+        0,
+        0.88
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "hinge",
+        "faceM": [
+          1.86,
+          0.12
+        ]
+      }
+    },
+    "drive-port": {
+      "positionM": [
+        -1,
+        -2.5,
+        0.25
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "interface": {
+        "type": "thruster",
+        "faceM": [
+          1,
+          1
+        ]
+      }
+    },
+    "tank-port": {
+      "positionM": [
+        -1,
+        -1.875,
+        -0.045
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "propellant",
+        "faceM": [
+          1,
+          1.25
+        ]
+      }
+    },
+    "drive-starboard": {
+      "positionM": [
+        1,
+        -2.5,
+        0.25
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "interface": {
+        "type": "thruster",
+        "faceM": [
+          1,
+          1
+        ]
+      }
+    },
+    "tank-starboard": {
+      "positionM": [
+        1,
+        -1.875,
+        -0.045
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "propellant",
+        "faceM": [
+          1,
+          1.25
+        ]
+      }
+    },
+    "micro-reactor": {
+      "positionM": [
+        0,
+        -1.75,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "power",
+        "faceM": [
+          1,
+          1
+        ]
+      }
+    },
+    "bus": {
+      "positionM": [
+        0,
+        -2.375,
+        -0.045
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "interface": {
+        "type": "service",
+        "faceM": [
+          2.5,
+          0.25
+        ]
+      }
+    },
+    "bow": {
+      "positionM": [
+        0,
+        3,
+        0.205
+      ],
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "interface": {
+        "type": "bow",
+        "faceM": [
+          2.12,
+          1
+        ]
+      }
+    },
+    "wing-port": {
+      "positionM": [
+        -1.5,
+        -0.85,
+        0.155
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      }
+    },
+    "wing-starboard": {
+      "positionM": [
+        1.5,
+        -0.85,
+        0.155
+      ],
+      "normal": [
+        1,
+        0,
+        0
+      ],
+      "interface": {
+        "type": "wing",
+        "faceM": [
+          3,
+          0.45
+        ]
+      }
+    }
+  },
+  "assemblies": [
+    {
+      "id": "delta",
+      "parts": [
+        "keel",
+        "service-hatch",
+        "flight-seat",
+        "canopy",
+        "drive-port",
+        "tank-port",
+        "drive-starboard",
+        "tank-starboard",
+        "micro-reactor",
+        "bus",
+        "bow-lance",
+        "wing-delta-port",
+        "wing-delta-starboard"
+      ]
+    },
+    {
+      "id": "dart",
+      "parts": [
+        "keel",
+        "service-hatch",
+        "flight-seat",
+        "canopy",
+        "drive-port",
+        "tank-port",
+        "drive-starboard",
+        "tank-starboard",
+        "micro-reactor",
+        "bus",
+        "bow-hammer",
+        "wing-dart-port",
+        "wing-dart-starboard"
+      ]
+    },
+    {
+      "id": "kite",
+      "parts": [
+        "keel",
+        "service-hatch",
+        "flight-seat",
+        "canopy",
+        "drive-port",
+        "tank-port",
+        "drive-starboard",
+        "tank-starboard",
+        "micro-reactor",
+        "bus",
+        "bow-lance",
+        "wing-kite-port",
+        "wing-kite-starboard"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "micro-reactor",
+      "to": "bus",
+      "service": "power"
+    },
+    {
+      "from": "bus",
+      "to": "flight-seat",
+      "service": "power"
+    },
+    {
+      "from": "bus",
+      "to": "canopy",
+      "service": "power"
+    },
+    {
+      "from": "tank-port",
+      "to": "drive-port",
+      "service": "propellant"
+    },
+    {
+      "from": "bus",
+      "to": "drive-port",
+      "service": "power"
+    },
+    {
+      "from": "tank-starboard",
+      "to": "drive-starboard",
+      "service": "propellant"
+    },
+    {
+      "from": "bus",
+      "to": "drive-starboard",
+      "service": "power"
+    }
+  ]
+}

@@ -66,7 +66,15 @@ const equipHighlight = {
   glow: "rgba(255,215,36,0.85)",
   wash: "rgba(255,215,36,0.10)",
 };
+const rejectedHighlight = {
+  edge: "#ff5a7a",
+  bright: "#ffd7dc",
+  shade: "#92223c",
+  glow: "rgba(255,60,98,0.72)",
+  wash: "rgba(255,60,98,0.12)",
+};
 export interface ItemFrameOptions {
+  rejected?: boolean;
   /** A compatible drop temporarily lights the existing bevel, including on empty slots. */
   compatible?: boolean;
   rarity: ItemRarity;
@@ -182,8 +190,13 @@ function drawItemFrameDirect(
   rect: Rect,
   options: ItemFrameOptions,
 ) {
-  const compatible = options.compatible && !options.disabled;
-  const p = compatible ? equipHighlight : ITEM_RARITY_PALETTES[options.rarity];
+  const compatible =
+    (options.compatible || options.rejected) && !options.disabled;
+  const p = compatible
+    ? options.rejected
+      ? rejectedHighlight
+      : equipHighlight
+    : ITEM_RARITY_PALETTES[options.rarity];
   const unit = Math.min(1.35, Math.max(0.8, Math.min(rect.w, rect.h) / 50));
   const cut = Math.min(9, Math.max(4, Math.min(rect.w, rect.h) * 0.11));
   const x = rect.x + 0.5;
@@ -349,7 +362,8 @@ export function drawItemFrame(
     const focused = !!options.focused;
     const disabled = !!options.disabled;
     const compatible = !!options.compatible;
-    const key = `${compatible ? 1 : 0}|${rw}|${rh}|${rarity}|${empty ? 1 : 0}|${selected ? 1 : 0}|${hovered ? 1 : 0}|${focused ? 1 : 0}|${disabled ? 1 : 0}|${cutKey}|${dpr}`;
+    const rejected = !!options.rejected;
+    const key = `${rejected ? 2 : compatible ? 1 : 0}|${rw}|${rh}|${rarity}|${empty ? 1 : 0}|${selected ? 1 : 0}|${hovered ? 1 : 0}|${focused ? 1 : 0}|${disabled ? 1 : 0}|${cutKey}|${dpr}`;
 
     let stamp = itemFrameStampCache.get(key);
     if (stamp) {
@@ -372,7 +386,16 @@ export function drawItemFrame(
         drawItemFrameDirect(
           stampCtx,
           { x: STAMP_PAD, y: STAMP_PAD, w: rw, h: rh },
-          { rarity, empty, selected, hovered, focused, disabled, compatible },
+          {
+            rarity,
+            empty,
+            selected,
+            hovered,
+            focused,
+            disabled,
+            compatible,
+            rejected,
+          },
         );
         stamp = {
           surface,

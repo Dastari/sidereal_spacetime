@@ -3,12 +3,17 @@ import {
   normalizeCargoGridCoord,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  isPlayerCargoSizeClass,
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { createDeckPlacementToolbar } from "@sidereal/canvas-ui/service-window";
 import type { ShipCargoPlacement } from "@sidereal/render";
-import { furnishingPlanePoint, type FurnishingRay } from "./furnishing-drag";
+import {
+  crateTurn,
+  furnishingPlanePoint,
+  type FurnishingRay,
+} from "./furnishing-drag";
 
 export interface CargoPreviewRenderer {
   cargoRay(
@@ -75,6 +80,28 @@ export function snapCargoRay(
   };
 }
 
+/** The placed container a world-view pick may drag directly: one of the
+ * coloured player freight sizes, floor mounted, on the deck being viewed.
+ * Access and revision stay server checked when the move is submitted. */
+export function cargoDragTarget(
+  rows: readonly Pick<ShipCargoPlacement, "id" | "deckId" | "sizeClass">[],
+  pick: string,
+  deckId: string | undefined,
+) {
+  if (!deckId || !pick.startsWith("cargo:")) return;
+  const id = pick.slice("cargo:".length);
+  const row = rows.find((r) => r.id === id);
+  const spec = row && cargoContainerSpec(row.sizeClass);
+  if (
+    !row ||
+    row.deckId !== deckId ||
+    spec?.mountKind !== "floor" ||
+    !isPlayerCargoSizeClass(row.sizeClass)
+  )
+    return;
+  return id;
+}
+
 interface Session {
   read(): DeckCargoFrame | undefined;
   pending(): boolean;
@@ -94,12 +121,22 @@ function sameTarget(a: ShipCargoPlacement, b: ShipCargoPlacement) {
   );
 }
 
+/** A press already held on a placed container in the world view. */
+export interface DeckCargoDrag {
+  press: PointerEvent;
+  current: PointerEvent;
+}
+
 /** A short-lived interaction bound to one renderer, visit and manifest revision.
- * Pointer release never writes to the world. Only the toolbar can commit. */
+ * In the toolbar flow pointer release never writes to the world and only the
+ * toolbar commits. A direct drag adopts the held press instead: releasing it
+ * submits the same CAS-checked command when the preview is valid and snaps
+ * back (cancels) otherwise. */
 export function deckCargoEditor(
   host: DeckCargoHost,
   initial: DeckCargoFrame,
   session: Session,
+  direct?: DeckCargoDrag,
 ) {
   const { canvas } = host;
   const renderer = host.renderer();
@@ -123,11 +160,26 @@ export function deckCargoEditor(
   function cancel() {
     if (!disposed && !session.pending()) session.cancel();
   }
-  function rotate() {
+  function rotate(step = 1) {
     const frame = current();
     if (!frame || session.pending()) return;
-    release();
-    session.move(frame.row.x, frame.row.y, (frame.row.quarterTurns + 1) % 4);
+    // A held drag keeps its capture so the turn does not end the gesture.
+    if (!direct) release();
+    session.move(
+      frame.row.x,
+      frame.row.y,
+      (((frame.row.quarterTurns + step) % 4) + 4) % 4,
+    );
+  }
+  /** Ends a direct drag: commit a valid preview, otherwise snap back. */
+  function drop() {
+    if (disposed || session.pending()) return;
+    const frame = current();
+    if (frame?.stamp && !frame.problem && !paintProblem) {
+      session.submit(frame.stamp);
+      return;
+    }
+    session.cancel();
   }
   function position(e: PointerEvent) {
     const frame = current();
@@ -165,16 +217,20 @@ export function deckCargoEditor(
   };
   const end = (e: PointerEvent) => {
     if (pointer !== e.pointerId) return;
-    if (e.type === "pointerup") drag(e);
+    const onDeck = e.type === "pointerup" && position(e);
     release();
+    if (!direct) return;
+    e.stopImmediatePropagation?.();
+    if (onDeck) drop();
+    else cancel();
   };
   const key = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || session.pending()) return;
     const frame = current();
     if (!frame) return;
     const { x, y, quarterTurns } = frame.row;
-    if (e.code === "KeyR") {
-      if (!e.repeat) rotate();
+    if (e.code === "KeyR" || crateTurn(e.code)) {
+      if (!e.repeat) rotate(crateTurn(e.code) || 1);
     } else if (
       e.code === "KeyW" ||
       e.code === "KeyA" ||
@@ -211,7 +267,7 @@ export function deckCargoEditor(
       quarterTurns: row.quarterTurns,
       pending: session.pending(),
       problem,
-      rotate,
+      rotate: () => rotate(),
       cancel,
       confirm() {
         if (!stamp || problem || session.pending() || disposed) return;
@@ -251,7 +307,7 @@ export function deckCargoEditor(
           lastValid = valid;
         }
       }
-      toolbar.draw(ui);
+      if (!direct) toolbar.draw(ui);
     },
   };
   canvas.addEventListener("pointerdown", down, true);
@@ -259,8 +315,27 @@ export function deckCargoEditor(
   canvas.addEventListener("pointerup", end, true);
   canvas.addEventListener("pointercancel", end, true);
   canvas.addEventListener("lostpointercapture", end);
-  window.addEventListener("blur", release);
+  const blur = () => {
+    release();
+    if (direct) cancel();
+  };
+  window.addEventListener("blur", blur);
   window.addEventListener("keydown", key, true);
+  if (direct) {
+    // Adopt the press that started in the world view. If the button was
+    // released before the editor existed, the gesture already ended: snap back.
+    try {
+      canvas.setPointerCapture(direct.press.pointerId);
+      pointer = direct.press.pointerId;
+    } catch {
+      pointer = undefined;
+    }
+    if (pointer === undefined) queueMicrotask(cancel);
+    else {
+      canvas.focus({ preventScroll: true });
+      position(direct.current);
+    }
+  }
   return {
     display,
     dispose() {
@@ -273,7 +348,7 @@ export function deckCargoEditor(
       canvas.removeEventListener("pointercancel", end, true);
       canvas.removeEventListener("lostpointercapture", end);
       window.removeEventListener("keydown", key, true);
-      window.removeEventListener("blur", release);
+      window.removeEventListener("blur", blur);
       renderer.clearCargoPreview();
     },
   };

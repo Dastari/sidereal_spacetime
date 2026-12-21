@@ -45,6 +45,13 @@ import {
   visibleShipMountActivations,
   visibleShipMountTraces,
 } from "./ship-mount-activation";
+import { applyShipStrike } from "./ship-strike";
+import {
+  castEvaHullBeam,
+  hullSurfaceAt,
+  prefabEvaModel,
+} from "@sidereal/sim/eva";
+import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 
 vi.mock("spacetimedb/server", () => {
   const chain: any = new Proxy({}, { get: () => () => chain });
@@ -501,6 +508,83 @@ test("rotated helm salvo damages only the first admitted hull on the requested b
   expect(ctx.db.shipDefense.shipId.find("near").attacker).toBe(shipId);
   expect(ownShipDefense(ctx)[0].lastDamage).toBeGreaterThan(0);
   expect(ctx.db.lifecycleEvent.values.size).toBe(1);
+});
+
+test("a helm shot strikes the occupied hull cell it touched and records private repairable damage", () => {
+  const { ctx } = fixture();
+  ctx.db.shipVoxelDamage = rows("id");
+  ctx.db.ship = rows("id");
+  const source = {
+    shipId,
+    x: 20,
+    y: -50,
+    heading: Math.PI / 2,
+    systemId: "home",
+  };
+  ctx.db.contacts = [source, { ...source, shipId: "near", y: -130 }];
+  fireShipMountAt(ctx, { ...cmd, localHeading: Math.PI / 2 });
+  const cells = [...ctx.db.shipVoxelDamage.values.values()];
+  expect(cells).toEqual([
+    expect.objectContaining({ shipId: "near", deckIndex: 0, revision: 1n }),
+  ]);
+  const [cell] = cells;
+  expect(cell.integrity).toBeGreaterThan(0);
+  expect(cell.integrity).toBeLessThan(1);
+  const hull = prefabEvaModel(document, defaultPrefabComponentCatalog());
+  const centre = [(cell.vx + 0.5) / 16, (cell.vy + 0.5) / 16] as const;
+  expect(hullSurfaceAt(hull, centre)).toBeDefined();
+  // A fresh cell soaks a light round: no mount behind it is touched yet.
+  expect(ctx.db.shipComponentDamage.values.size).toBe(0);
+  expect(ctx.db.shipDefense.shipId.find("near").attacker).toBe(shipId);
+});
+
+test("post-shield structure absorbs at the surface cell, then a breach passes the full hit to the mount", () => {
+  const { ctx } = fixture();
+  ctx.db.shipVoxelDamage = rows("id");
+  ctx.db.ship = rows("id");
+  ctx.db.contacts = [
+    { shipId, x: 0, y: 0, heading: 0, systemId: "home" },
+    { shipId: "victim", x: 0, y: 200, heading: 0, systemId: "home" },
+  ];
+  const hull = prefabEvaModel(document, defaultPrefabComponentCatalog());
+  const r = hull.radiusM + 5;
+  const hit = castEvaHullBeam(
+    hull,
+    { x: 0, y: 0, heading: 0 },
+    [r, 0.3],
+    -Math.PI / 2,
+    r * 2,
+  )!;
+  const strike = (amount: number, id: string) =>
+    applyShipStrike(
+      ctx,
+      shipId,
+      "victim",
+      hit.point,
+      amount,
+      "kinetic",
+      id,
+      [1, 0],
+    );
+  const first = strike(ARMOUR_HP.hull + 60, "c1");
+  expect(first).toMatchObject({ structural: ARMOUR_HP.hull });
+  const [row] = [...ctx.db.shipVoxelDamage.values.values()];
+  expect(row).toMatchObject({ shipId: "victim", integrity: 0, revision: 1n });
+  expect(typeof first !== "string" && first.cell).toBe(row.id);
+  const after = [...ctx.db.shipComponentDamage.values.values()];
+  expect(after).toHaveLength(1);
+  const hpAfterFirst = after[0].hp;
+  // Breached: nothing left to absorb, the same contact goes straight through.
+  const second = strike(30, "c2");
+  expect(second).toMatchObject({ structural: 0, cell: row.id });
+  expect(ctx.db.shipVoxelDamage.values.size).toBe(1);
+  expect(ctx.db.shipVoxelDamage.id.find(row.id).revision).toBe(1n);
+  expect(ctx.db.shipComponentDamage.id.find(after[0].id).hp).toBeLessThan(
+    hpAfterFirst,
+  );
+  // Without the private table (older fixtures) strikes fall back to mount damage only.
+  delete ctx.db.shipVoxelDamage;
+  expect(strike(10, "c3")).toMatchObject({ structural: 0, cell: undefined });
 });
 
 test("Marauder spends eight missiles per salvo and observes its twelve-second cooldown", () => {

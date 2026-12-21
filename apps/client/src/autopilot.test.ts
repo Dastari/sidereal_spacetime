@@ -295,3 +295,18 @@ it("keeps the route through a brief reading gap and a refused transit", () => {
   expect(a.transitRefused()).toBe(false);
   expect(a.active).toBe(false);
 });
+
+it("suppresses walking during scene restore and resumes without keyboard repeat", () => {
+  const keys = new Set(["KeyW"]);
+  const before = flightInput(keys, false, true, false, false).intent;
+  expect(before.vertical).not.toBe(0);
+  expect(
+    flightInput(keys, false, true, false, false, true).intent.vertical,
+  ).toBe(0);
+  expect(flightInput(keys, false, true, false, false).intent).toEqual(before);
+  flightInput(keys, false, true, false, true, true);
+  expect(keys.size).toBe(0);
+  keys.add("KeyW");
+  flightInput(keys, true, false, false, false, true);
+  expect(keys.size).toBe(0);
+});

@@ -20,6 +20,9 @@ export interface RigidBody {
   heading: number;
   omega: number;
   massKg: number;
+  /** Server-authored ram resistance. Only contact impulses and separation
+   * use this multiplier, never flight commands or propellant accounting. */
+  contactMassFactor?: number;
   inertia: number;
   radius: number;
   halfLength: number;
@@ -239,26 +242,32 @@ function impulse(
     (b.vy + b.omega * rbX - a.vy - a.omega * raX) * c.ny;
   const torqueA = raX * c.ny - raY * c.nx,
     torqueB = rbX * c.ny - rbY * c.nx;
-  const inverse = 1 / a.massKg + 1 / b.massKg;
+  const factorA = a.contactMassFactor ?? 1,
+    factorB = b.contactMassFactor ?? 1;
+  const massA = a.massKg * factorA,
+    massB = b.massKg * factorB;
+  const inertiaA = a.inertia * factorA,
+    inertiaB = b.inertia * factorB;
+  const inverse = 1 / massA + 1 / massB;
   const j =
     relative < 0
       ? (-(1 + restitution) * relative) /
-        (inverse + torqueA ** 2 / a.inertia + torqueB ** 2 / b.inertia)
+        (inverse + torqueA ** 2 / inertiaA + torqueB ** 2 / inertiaB)
       : 0;
-  a.vx -= (j * c.nx) / a.massKg;
-  a.vy -= (j * c.ny) / a.massKg;
-  a.omega -= (j * torqueA) / a.inertia;
-  b.vx += (j * c.nx) / b.massKg;
-  b.vy += (j * c.ny) / b.massKg;
-  b.omega += (j * torqueB) / b.inertia;
+  a.vx -= (j * c.nx) / massA;
+  a.vy -= (j * c.ny) / massA;
+  a.omega -= (j * torqueA) / inertiaA;
+  b.vx += (j * c.nx) / massB;
+  b.vy += (j * c.ny) / massB;
+  b.omega += (j * torqueB) / inertiaB;
   // A 2 mm clearance keeps rotating flat contacts from chattering.
   const correction =
     Math.max(0, (a.outline || b.outline ? 0.002 : EPS * 4) - c.distance) /
     inverse;
-  a.x -= (correction * c.nx) / a.massKg;
-  a.y -= (correction * c.ny) / a.massKg;
-  b.x += (correction * c.nx) / b.massKg;
-  b.y += (correction * c.ny) / b.massKg;
+  a.x -= (correction * c.nx) / massA;
+  a.y -= (correction * c.ny) / massA;
+  b.x += (correction * c.nx) / massB;
+  b.y += (correction * c.ny) / massB;
   return j;
 }
 export interface MotionSegment {
@@ -310,6 +319,11 @@ export function stepContacts(
         b.authoredMidpointY ?? 0,
       ].every(Number.isFinite) ||
       Math.min(b.massKg, b.inertia, b.radius) <= 0 ||
+      (b.contactMassFactor !== undefined &&
+        (!(b.contactMassFactor >= 1) ||
+          !Number.isFinite(
+            Math.max(b.massKg, b.inertia) * b.contactMassFactor,
+          ))) ||
       b.halfLength < 0
     )
       throw new Error("Invalid collider");
