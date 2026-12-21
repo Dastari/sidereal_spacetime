@@ -386,7 +386,10 @@ export function createSignalScope(ui: CanvasUI, id: string) {
             }
           label(
             ui,
-            `±${formatValue(range, props)}`,
+            `±${formatValue(range, props)}` +
+              (limit === undefined
+                ? ""
+                : `, limit ${formatValue(limit, props)}`),
             area.x,
             area.y + area.h + 4,
             12,

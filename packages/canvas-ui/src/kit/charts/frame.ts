@@ -8,6 +8,7 @@ import {
   drawMarker,
   drawToneGlyph,
   NO_DASH,
+  toneColor,
   type MarkerShape,
 } from "./colors";
 
@@ -40,7 +41,7 @@ export interface LegendItem {
   readonly dash?: readonly number[];
   readonly marker?: MarkerShape;
   /** `line` draws the stroke and marker, `box` a filled swatch. */
-  readonly swatch?: "line" | "box";
+  readonly swatch?: "line" | "box" | "candle";
   readonly value?: string;
 }
 export interface TipRow {
@@ -71,6 +72,8 @@ export interface Track {
   readonly move: (index: number, key: string, fast: boolean) => number;
   /** First mark to read when focus arrives. */
   readonly start?: number;
+  /** Live data: a reader on the newest mark stays on the newest mark. */
+  readonly follow?: boolean;
   /** One mark in words. */
   readonly speak: (index: number) => string;
   readonly hint?: string;
@@ -176,9 +179,21 @@ export function drawSwatch(
   item: Pick<LegendItem, "color" | "dash" | "marker" | "swatch">,
   x: number,
   y: number,
-  width = 18,
+  width = 22,
 ) {
   const c = ui.ctx;
+  if (item.swatch === "candle") {
+    // One rising and one falling, as the plot draws them.
+    c.fillStyle = toneColor.good;
+    c.fillRect(x + 2, y - 7, 1, 14);
+    c.fillRect(x, y - 4, 5, 8);
+    c.fillStyle = chartInk.surface;
+    c.fillRect(x + 1, y - 3, 3, 6);
+    c.fillStyle = toneColor.critical;
+    c.fillRect(x + 10, y - 7, 1, 14);
+    c.fillRect(x + 8, y - 4, 5, 8);
+    return;
+  }
   if (item.swatch === "box") {
     if (item.marker) drawMarker(c, item.marker, x + 6, y, 5, item.color, null);
     else {
@@ -196,7 +211,7 @@ export function drawSwatch(
   c.stroke();
   c.setLineDash(NO_DASH as number[]);
   if (item.marker)
-    drawMarker(c, item.marker, x + width / 2, y, 3.2, item.color);
+    drawMarker(c, item.marker, x + width / 2, y, 3.6, item.color, null);
 }
 
 /** Values beside a mark. Never takes input and never leaves the screen. */
@@ -322,6 +337,7 @@ export function createChartShell(ui: CanvasUI, id: string) {
   let source: "pointer" | "key" = "pointer";
   let seen = { x: -1, y: -1 };
   let dragged = 0;
+  let marks = 0;
 
   const drawLegend = (
     items: readonly LegendItem[],
@@ -337,7 +353,8 @@ export function createChartShell(ui: CanvasUI, id: string) {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const off = hidden.has(item.key);
-      const lead = item.swatch === "box" ? 17 : 25;
+      const lead =
+        item.swatch === "box" ? 17 : item.swatch === "candle" ? 21 : 30;
       const value = item.value ? textWidth(ui, item.value, 13) + 7 : 0;
       const w = Math.min(
         r.w,
@@ -625,6 +642,7 @@ export function createChartShell(ui: CanvasUI, id: string) {
           "Retry",
           { x: middle - 48, y: top + 26, w: 96, h: isTouch(ui) ? 44 : 32 },
           base.retry!,
+          { variant: "secondary" },
         );
     }
     c.restore();
@@ -736,16 +754,7 @@ export function createChartShell(ui: CanvasUI, id: string) {
         right -= 6;
       }
       if (base.title) {
-        label(
-          ui,
-          base.title,
-          r.x,
-          y + (row1 - 15) / 2,
-          15,
-          chartInk.text,
-          "left",
-          right - r.x - 4,
-        );
+        drawHeading(ui, base.title, r.x, y + (row1 - 15) / 2, right - r.x - 4);
         y += row1;
       }
       if (legend) {
@@ -772,6 +781,8 @@ export function createChartShell(ui: CanvasUI, id: string) {
     },
     /** Register the plot's marks and return the one being read, or -1. */
     track(box: Rect, name: string, t: Track) {
+      if (t.follow && cursor >= 0 && cursor === marks - 1) cursor = t.count - 1;
+      marks = t.count;
       const p = ui.pointerPosition();
       if (p.x !== seen.x || p.y !== seen.y) {
         seen = { x: p.x, y: p.y };

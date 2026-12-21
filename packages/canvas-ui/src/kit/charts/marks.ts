@@ -39,6 +39,7 @@ import {
   logDomain,
   logTicks,
   makeScale,
+  niceAxis,
   niceDomain,
   timeTicks,
   type Domain,
@@ -143,7 +144,11 @@ export function createBarChart(ui: CanvasUI, id: string) {
               hi = Math.max(hi, -lo);
               lo = -hi;
             }
-            const domain = axis.domain ?? niceDomain([lo, hi], { count: 4 });
+            // About 76 pixels per tick keeps the values apart.
+            const nice = niceAxis([lo, hi], {
+              count: Math.max(2, Math.min(5, Math.floor((box.w * 0.7) / 76))),
+            });
+            const domain = axis.domain ?? nice.domain;
             let names = 0;
             for (const row of rows)
               names = Math.max(names, textWidth(ui, row.label, 13));
@@ -173,6 +178,8 @@ export function createBarChart(ui: CanvasUI, id: string) {
               const ticks = linearTicks(
                 domain,
                 Math.max(2, Math.floor(plot.w / 76)),
+                false,
+                axis.domain ? undefined : nice.step,
               );
               for (const v of ticks.values) {
                 const x = Math.round(sx.at(v));
@@ -329,7 +336,13 @@ export function createBarChart(ui: CanvasUI, id: string) {
                   c.fillRect(forward ? x0 + w - 1.5 : x0, top, 1.5, thick);
                 }
                 if (direct) {
-                  const end = forward ? x0 + w + 6 : zero + 6;
+                  let end = forward ? x0 + w + 6 : zero + 6;
+                  // Step past a target mark that would cross the number.
+                  if (row.target !== undefined) {
+                    const mark = sx.at(row.target);
+                    const wide = textWidth(ui, formatValue(v, axis), 13);
+                    if (mark > end - 5 && mark < end + wide + 4) end = mark + 7;
+                  }
                   label(
                     ui,
                     formatValue(v, axis),
@@ -1252,6 +1265,18 @@ export function createTimeline(ui: CanvasUI, id: string) {
               },
               activate: props.activate,
             });
+            /** Free pixels beside a span before its neighbour in the lane. */
+            const clear = (i: number, side: 1 | -1) => {
+              const q = rects[i];
+              const edge = side > 0 ? q.x + q.w : q.x;
+              let room = side > 0 ? plot.x + plot.w - edge : edge - plot.x;
+              rects.forEach((o, k) => {
+                if (k === i || spans[k].lane !== spans[i].lane) return;
+                const d = side > 0 ? o.x - edge : edge - o.x - o.w;
+                if (d > -4) room = Math.min(room, d - 7);
+              });
+              return room - 14;
+            };
             spans.forEach((s, i) => {
               const q = rects[i],
                 color = colorOf(s),
@@ -1259,6 +1284,18 @@ export function createTimeline(ui: CanvasUI, id: string) {
               if (s.to === undefined) {
                 const y = q.y + thick / 2;
                 drawMarker(c, "diamond", q.x, y, lit ? 7 : 5.5, color);
+                const wide = textWidth(ui, s.label, 12);
+                const side = clear(i, 1) >= wide ? 1 : -1;
+                if (clear(i, side) >= wide)
+                  label(
+                    ui,
+                    s.label,
+                    q.x + side * 11,
+                    y - 6,
+                    12,
+                    chartInk.text,
+                    side > 0 ? "left" : "right",
+                  );
                 return;
               }
               const w = Math.max(2, q.w - 2);

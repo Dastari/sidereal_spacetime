@@ -90,17 +90,31 @@ export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: StatProps) {
     p.selected ? chartInk.track : chartInk.well,
     hovered ? 1 : 0.72,
   );
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.fillStyle =
-    p.selected || hovered ? chartInk.focus : alpha(chartInk.axis, 0.6);
-  c.fillRect(r.x, r.y, r.w, 1);
-  c.fillRect(r.x, r.y + 1, p.selected ? 3 : 2, r.h - 1);
-  if (p.tone && p.tone !== "data" && p.tone !== "neutral") {
-    c.fillStyle = toneColor[p.tone];
-    c.fillRect(r.x, r.y + 1, 3, r.h - 1);
+  const cut = Math.min(9, r.h / 4);
+  const right = r.x + r.w - 0.5,
+    bottom = r.y + r.h - 0.5;
+  c.beginPath();
+  c.moveTo(r.x + 0.5, r.y + 0.5);
+  c.lineTo(right - cut, r.y + 0.5);
+  c.lineTo(right, r.y + cut + 0.5);
+  c.lineTo(right, bottom);
+  c.lineTo(r.x + cut + 0.5, bottom);
+  c.lineTo(r.x + 0.5, bottom - cut);
+  c.closePath();
+  c.fill();
+  c.strokeStyle =
+    p.selected || hovered ? chartInk.focus : alpha(chartInk.axis, 0.55);
+  c.lineWidth = 1;
+  c.stroke();
+  const alert = p.tone && p.tone !== "data" && p.tone !== "neutral";
+  if (alert || p.selected) {
+    c.fillStyle = p.selected ? chartInk.focus : toneColor[p.tone!];
+    c.fillRect(r.x, r.y, 3, r.h - cut);
   }
-  const text = p.pending ? "…" : formatValue(p.value, p);
-  const ink = p.value === null ? chartInk.muted : chartInk.text;
+  // While updating, the last reading stays, dimmed. Without one: an ellipsis.
+  const empty = p.value === null;
+  const text = p.pending && empty ? "…" : formatValue(p.value, p);
+  const ink = empty || p.pending ? chartInk.muted : chartInk.text;
   const color =
     p.spark?.color ??
     (p.tone && p.tone !== "data" ? toneColor[p.tone] : chartInk.focus);
@@ -158,6 +172,8 @@ export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: StatProps) {
     const below = r.y + r.h - y;
     const change = p.delta !== undefined && below >= 14 && !p.pending;
     if (change) drawDelta(ui, p, r.x + pad, y, r.w - pad * 2);
+    else if (p.pending && below >= 16)
+      label(ui, "Updating", r.x + pad, y, 13, chartInk.label);
     if (p.data) {
       const top = y + (change ? 20 : 2);
       const h = r.y + r.h - top - 7;
@@ -171,7 +187,7 @@ export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: StatProps) {
     }
   }
   const state = p.pending
-    ? "updating"
+    ? `${empty ? "" : `${text}, `}updating`
     : [
         formatValue(p.value, p),
         p.tone ? toneWord[p.tone] : "",

@@ -207,10 +207,12 @@ export function drawMeterBar(
   }
   for (const mark of options.marks ?? []) {
     if (!(mark > 0 && mark < 1)) continue;
+    // A notch in the bar and a tick below it. A light line on the bar itself
+    // reads as the end of the fill.
     c.fillStyle = chartInk.dark;
-    c.fillRect(Math.round(x + w * mark) - 1, y, 3, h);
-    c.fillStyle = chartInk.label;
     c.fillRect(Math.round(x + w * mark), y, 1, h);
+    c.fillStyle = chartInk.label;
+    c.fillRect(Math.round(x + w * mark), y + h, 1, 3);
   }
   if (options.target !== undefined && Number.isFinite(options.target)) {
     const t = Math.round(x + w * Math.max(0, Math.min(1, options.target)));

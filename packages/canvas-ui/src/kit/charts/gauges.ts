@@ -80,7 +80,7 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
     turn(p.max),
     mid,
     thick,
-    alpha(ok ? color : chartInk.muted, 0.18),
+    alpha(ok ? color : chartInk.muted, p.style === "needle" ? 0.32 : 0.18),
   );
   const filled = p.style !== "needle";
   for (const z of p.zones ?? [])
@@ -112,6 +112,16 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
     c.stroke();
   }
   const inner = radius - thick - 4;
+  const size = Math.max(13, Math.min(26, radius * 0.32));
+  const text = formatValue(p.value, p);
+  // Under a needle the reading moves below the hub.
+  const ty = half
+    ? y - size * (filled ? 0.95 : -0.02)
+    : filled
+      ? y - size / 2
+      : y + radius * 0.4;
+  const printed = !(half && !filled);
+  const wide = printed ? Math.min(textWidth(ui, text, size), inner * 1.7) : 0;
   if (radius > 34) {
     const ticks = linearTicks([min, p.max], radius > 70 ? 6 : 4);
     c.strokeStyle = alpha(chartInk.label, 0.75);
@@ -126,15 +136,20 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
     if (radius > 64)
       for (const v of ticks.values) {
         const a = turn(v);
-        label(
-          ui,
-          formatTick(v, ticks.step),
-          x + Math.cos(a) * (inner - 15),
-          y + Math.sin(a) * (inner - 15) - 6,
-          11,
-          chartInk.muted,
-          "center",
-        );
+        const name = formatTick(v, ticks.step);
+        const w = textWidth(ui, name, 11);
+        // Wide numbers sit further in at the sides than at the top.
+        const d = inner - 11 - (w / 2) * Math.abs(Math.cos(a));
+        const tx = x + Math.cos(a) * d,
+          tick = y + Math.sin(a) * d - 6;
+        if (
+          printed &&
+          Math.abs(tx - x) < (wide + w) / 2 + 4 &&
+          tick > ty - 13 &&
+          tick < ty + size
+        )
+          continue;
+        label(ui, name, tx, tick, 11, chartInk.muted, "center");
       }
   }
   if (p.target !== undefined) {
@@ -152,7 +167,6 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
     );
     c.fill();
   }
-  const size = Math.max(13, Math.min(26, radius * 0.32));
   if (!filled) {
     const a = turn(ok ? (p.value as number) : min);
     const hub = Math.max(4, radius * 0.07);
@@ -176,14 +190,7 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
     c.arc(x, y, hub * 0.45, 0, Math.PI * 2);
     c.fill();
   }
-  const text = formatValue(p.value, p);
-  // Under a needle the reading moves below the hub.
-  const ty = half
-    ? y - size * (filled ? 0.95 : -0.02)
-    : filled
-      ? y - size / 2
-      : y + radius * 0.34;
-  if (!(half && !filled)) {
+  if (printed) {
     label(
       ui,
       text,
@@ -194,8 +201,15 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
       "center",
       inner * 1.7,
     );
-    if (tone !== "data")
-      drawToneGlyph(c, tone, x, ty - 9, Math.min(13, size * 0.6));
+    if (ok && tone !== "data")
+      drawToneGlyph(
+        c,
+        tone,
+        ...(filled
+          ? ([x, ty - 9] as const)
+          : ([x - wide / 2 - 9, ty + size / 2] as const)),
+        Math.min(13, size * 0.6),
+      );
   }
   if (caption) {
     const both = half && !filled;
@@ -203,7 +217,7 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
       ui,
       both ? `${p.label}  ${text}` : p.label!,
       x,
-      r.y + r.h - 16,
+      Math.min(r.y + r.h - 16, y + radius * drop + (half ? 10 : 12)),
       14,
       both ? chartInk.text : chartInk.label,
       "center",

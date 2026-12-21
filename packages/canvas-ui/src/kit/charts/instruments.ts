@@ -1,7 +1,6 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { alpha, chartInk, drawMarker, toneColor, type Tone } from "./colors";
-import { MISSING } from "./format";
 import { label, textWidth } from "./frame";
 
 const wrap = (degrees: number) => ((degrees % 360) + 360) % 360;
@@ -46,9 +45,7 @@ export function drawCompassTape(ui: CanvasUI, r: Rect, p: CompassTapeProps) {
   c.fillStyle = alpha(chartInk.axis, 0.8);
   c.fillRect(r.x, top, r.w, 1);
   c.fillRect(r.x, top + h - 1, r.w, 1);
-  const reading = ok
-    ? `${String(Math.round(wrap(p.heading!)) % 360).padStart(3, "0")}°`
-    : MISSING;
+  const reading = `${String(Math.round(wrap(p.heading ?? 0)) % 360).padStart(3, "0")}°`;
   if (ok) {
     const heading = p.heading!;
     const k = r.w / span;
@@ -123,8 +120,10 @@ export function drawCompassTape(ui: CanvasUI, r: Rect, p: CompassTapeProps) {
       label(ui, text, left, y - 6, 12, chartInk.label, "left", w + 1);
     }
     c.restore();
-  } else
+  } else {
     label(ui, "No heading", x, top + h / 2 - 7, 13, chartInk.muted, "center");
+    return;
+  }
   c.fillStyle = chartInk.focus;
   c.fillRect(x - 1, top - 1, 2, h + 2);
   c.beginPath();
@@ -132,8 +131,8 @@ export function drawCompassTape(ui: CanvasUI, r: Rect, p: CompassTapeProps) {
   c.lineTo(x + 6, top - 5);
   c.lineTo(x, top + 2);
   c.fill();
-  label(ui, reading, x, r.y, 15, ok ? chartInk.text : chartInk.muted, "center");
-  if (ok && p.target !== undefined) {
+  label(ui, reading, x, r.y, 15, chartInk.text, "center");
+  if (p.target !== undefined) {
     const turn = Math.round(headingDelta(p.heading!, p.target));
     const words =
       turn === 0
@@ -238,7 +237,7 @@ export function drawAttitude(ui: CanvasUI, r: Rect, p: AttitudeProps) {
   } else label(ui, "No reading", x, y - 7, 13, chartInk.muted, "center");
   // The fixed ship symbol.
   c.strokeStyle = chartInk.dark;
-  for (const pass of [5, 2.5]) {
+  for (const pass of ok ? [5, 2.5] : []) {
     c.lineWidth = pass;
     if (pass < 5) c.strokeStyle = toneColor.warning;
     c.beginPath();
@@ -250,30 +249,30 @@ export function drawAttitude(ui: CanvasUI, r: Rect, p: AttitudeProps) {
     c.lineTo(x + radius * 0.2, y + 6);
     c.stroke();
   }
-  c.fillStyle = toneColor.warning;
-  c.fillRect(x - 2, y - 2, 4, 4);
+  if (ok) {
+    c.fillStyle = toneColor.warning;
+    c.fillRect(x - 2, y - 2, 4, 4);
+  }
   if (caption) {
     const say = (v: number, plus: string, minus: string) =>
       `${Math.abs(Math.round(v))}° ${Math.round(v) === 0 ? "" : v > 0 ? plus : minus}`.trim();
-    label(
-      ui,
-      ok ? `Pitch ${say(pitch, "up", "down")}` : "Pitch —",
-      r.x,
-      r.y + r.h - 15,
-      13,
-      chartInk.label,
-      "left",
-      r.w / 2 - 4,
-    );
-    label(
-      ui,
-      ok ? `Roll ${say(roll, "right", "left")}` : "Roll —",
-      r.x + r.w,
-      r.y + r.h - 15,
-      13,
-      chartInk.label,
-      "right",
-      r.w / 2 - 4,
-    );
+    const half = r.w / 2;
+    const write = (name: string, value: string, at: number) => {
+      const full = `${name} ${value}`;
+      // A narrow dial drops the word; "up" and "left" still tell them apart.
+      const text = ok && textWidth(ui, full, 13) > half - 6 ? value : full;
+      label(
+        ui,
+        text,
+        r.x + half * at,
+        r.y + r.h - 15,
+        13,
+        chartInk.label,
+        "center",
+        half - 4,
+      );
+    };
+    write("Pitch", ok ? say(pitch, "up", "down") : "—", 0.5);
+    write("Roll", ok ? say(roll, "right", "left") : "—", 1.5);
   }
 }

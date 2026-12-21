@@ -40,7 +40,7 @@ import {
   lowerBound,
   makeScale,
   nearestIndex,
-  niceDomain,
+  niceAxis,
   panDomain,
   timeTicks,
   zoomDomain,
@@ -108,16 +108,19 @@ export interface Annotation {
   readonly label: string;
   readonly tone?: Tone;
 }
-/** Charts that share one group share zoom and crosshair. */
+/** Charts that share one group share zoom, crosshair and plot edges. */
 export interface ChartGroup {
   domain: Domain | null;
   at: number | null;
   owner: string;
+  /** Room each chart needs left and right of its plot, and half a column. */
+  readonly edges: Map<string, readonly [number, number, number]>;
 }
 export const createChartGroup = (): ChartGroup => ({
   domain: null,
   at: null,
   owner: "",
+  edges: new Map(),
 });
 
 export interface CartesianProps extends ChartBase {
@@ -165,6 +168,8 @@ type Plan = {
   to: number;
   left: Domain;
   right: Domain;
+  /** Set when the left range was rounded to whole ticks. */
+  step?: number;
   totals?: Float64Array;
   columns: number;
   spacing: number;
@@ -198,6 +203,8 @@ function stack(
     for (let i = 0; i < length; i++) {
       const v = s.y[i];
       if (known(v)) totals[i] += percent ? Math.abs(v) : v;
+      // Counting a lost sample as zero would show a drop that never was.
+      else if (s.kind !== "column") totals[i] = NaN;
     }
   const edges = series.map((s) => {
     const name = `${s.axis ?? "left"}:${s.stack ?? ""}`;
@@ -213,9 +220,10 @@ function stack(
       const raw = s.y[i];
       if (!known(raw)) {
         top[i] = floor[i] = NaN;
+        if (s.kind !== "column") plus[i] = less[i] = NaN;
         continue;
       }
-      const v = percent ? (totals[i] ? (raw / totals[i]) * 100 : 0) : raw;
+      const v = percent ? (totals[i] === 0 ? 0 : (raw / totals[i]) * 100) : raw;
       const base = v < 0 ? less : plus;
       floor[i] = base[i];
       base[i] += v;
@@ -224,6 +232,18 @@ function stack(
     return { top, floor };
   });
   return { edges, totals };
+}
+
+/** Half the space of one column or candle, so the first and last fit whole. */
+function halfStep(
+  xs: ArrayLike<number>,
+  length: number,
+  series: readonly ChartSeries[],
+) {
+  if (length < 2) return 0;
+  return series.some((s) => s.kind === "column" || s.kind === "candle")
+    ? (xs[length - 1] - xs[0]) / (length - 1) / 2
+    : 0;
 }
 
 /** Lines, areas, steps, columns, candles and points on one pair of axes. */
@@ -243,6 +263,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
     xs: ArrayLike<number>,
     view: Domain,
     width: number,
+    rows: number,
   ): Plan => {
     const shown = props.series.filter((s) => !shell.hidden.has(s.key));
     const next: unknown[] = [
@@ -251,6 +272,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       view[0],
       view[1],
       width,
+      rows,
       props.stacked,
       props.version,
       props.yAxis?.domain?.[0],
@@ -348,6 +370,15 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       for (let i = Math.max(1, from); i <= to; i++)
         spacing = Math.min(spacing, xs[i] - xs[i - 1] || Infinity);
     const y = props.yAxis;
+    const count = Math.min(5, rows);
+    const nice =
+      y?.domain || log || props.stacked === "percent"
+        ? undefined
+        : niceAxis(left, {
+            zero: y?.zero ?? !candles,
+            integer: y?.integer,
+            count,
+          });
     plan = {
       drawn,
       from,
@@ -355,19 +386,14 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       totals: piles?.totals,
       columns: names.length,
       spacing,
+      step: nice?.step,
       left:
         y?.domain ??
-        (props.stacked === "percent"
-          ? [0, 100]
-          : log
-            ? logDomain(left)
-            : niceDomain(left, {
-                zero: y?.zero ?? !candles,
-                integer: y?.integer,
-              })),
+        nice?.domain ??
+        (props.stacked === "percent" ? [0, 100] : logDomain(left)),
       right:
         props.rightAxis?.domain ??
-        niceDomain(right, { zero: props.rightAxis?.zero }),
+        niceAxis(right, { zero: props.rightAxis?.zero, count }).domain,
     };
     return plan;
   };
@@ -395,6 +421,13 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       const last = length ? xs[length - 1] : 0;
       // Reduced motion: step with each sample instead of gliding.
       const now = props.reducedMotion && length ? last : (xAxis.now ?? last);
+      const linear = !band && !live && kind !== "log";
+      const half = Math.max(
+        linear ? halfStep(xs, length, props.series) : 0,
+        ...(linear && props.group
+          ? Array.from(group.edges.values(), (e) => e[2])
+          : []),
+      );
       const full: Domain = xAxis.domain
         ? xAxis.domain
         : live
@@ -402,7 +435,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
           : length
             ? kind === "log"
               ? (extent(xs, undefined, true) ?? [1, 10])
-              : [xs[0], last]
+              : [xs[0] - half, last + half]
             : [0, 1];
       const zoomable = (props.zoom || props.brush) && !live && length > 2;
       let view = (zoomable && group.domain) || full;
@@ -435,7 +468,12 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
           color: style.color,
           dash: strokes > 1 ? style.dash : NO_DASH,
           marker: boxed(s.kind) || strokes < 2 ? undefined : style.marker,
-          swatch: boxed(s.kind) || props.stacked ? "box" : "line",
+          swatch:
+            s.kind === "candle"
+              ? "candle"
+              : boxed(s.kind) || props.stacked
+                ? "box"
+                : "line",
         };
       });
       const axisOf = (s: ChartSeries): ValueFormat =>
@@ -519,8 +557,13 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
               strip -
               (axes ? (xAxis.label && box.h > 150 ? 35 : 20) : 3);
             const height = Math.max(1, bottom - top);
-            const prepared = prepare(props, xs, view, Math.round(box.w));
-            const rows = Math.max(1, Math.min(6, Math.floor(height / 34)));
+            const rows = Math.max(1, Math.min(6, Math.floor(height / 30)));
+            const prepared = prepare(props, xs, view, Math.round(box.w), rows);
+            // Shares read on a percent axis whatever the unit of the data.
+            const scaleAxis: ValueAxis | undefined =
+              props.stacked === "percent"
+                ? { label: props.yAxis?.label, unit: "%" }
+                : props.yAxis;
             let left = prepared.left,
               right = prepared.right;
             const settle = (name: string, d: Domain, on: boolean): Domain =>
@@ -545,7 +588,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
             const log = props.yAxis?.kind === "log";
             const leftTicks: Ticks = log
               ? logTicks(left, rows)
-              : linearTicks(left, rows, props.yAxis?.integer);
+              : linearTicks(left, rows, props.yAxis?.integer, prepared.step);
             let rightTicks: Ticks | undefined;
             if (props.rightAxis) {
               // One set of gridlines reads a round value on both sides.
@@ -569,7 +612,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
                 );
               return Math.ceil(w) + 8;
             };
-            const gutter = axes ? widest(leftTicks, props.yAxis) : 2;
+            let gutter = axes ? widest(leftTicks, scaleAxis) : 2;
             const ends = props.endLabels && box.w >= 300 && !props.rightAxis;
             let trail =
               axes && rightTicks ? widest(rightTicks, props.rightAxis) : 5;
@@ -583,6 +626,19 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
                   0,
                 ) + 14,
               );
+            if (props.group) {
+              // Linked charts share one x scale, so their plots must line up.
+              const need = [gutter, trail, halfStep(xs, length, props.series)];
+              const old = group.edges.get(id);
+              if (!old || need.some((v, i) => v !== old[i])) {
+                group.edges.set(id, need as [number, number, number]);
+                ui.invalidate();
+              }
+              for (const e of group.edges.values()) {
+                gutter = Math.max(gutter, e[0]);
+                trail = Math.max(trail, e[1]);
+              }
+            }
             const plot = {
               x: box.x + gutter,
               y: top,
@@ -641,7 +697,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
                 if (y >= top - 1 && y <= bottom + 1)
                   label(
                     ui,
-                    formatTick(v, leftTicks.step, props.yAxis),
+                    formatTick(v, leftTicks.step, scaleAxis),
                     plot.x - 6,
                     y - 6,
                     12,
@@ -661,11 +717,9 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
                   ),
                 );
               if (units) {
-                const name = (a?: ValueAxis) =>
-                  [a?.label, a?.unit].filter(Boolean).join(", ");
                 label(
                   ui,
-                  name(props.yAxis),
+                  axisName(scaleAxis),
                   box.x,
                   box.y - 1,
                   12,
@@ -676,7 +730,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
                 if (props.rightAxis)
                   label(
                     ui,
-                    name(props.rightAxis),
+                    axisName(props.rightAxis),
                     box.x + box.w,
                     box.y - 1,
                     12,
@@ -689,7 +743,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
               if (xAxis.label && box.h > 150)
                 label(
                   ui,
-                  xAxis.label,
+                  axisName(xAxis),
                   plot.x + plot.w / 2,
                   bottom + 20,
                   12,
@@ -712,6 +766,7 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
               shell.track(plot, describe(props), {
                 count,
                 start: Math.max(0, count - 1),
+                follow: live,
                 pick: (px) => {
                   const i = nearestIndex(xs, sx.invert(px));
                   return i < first || i > end ? -1 : i - first;
@@ -989,6 +1044,10 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
         `${l.label} ${formatValue(l.value, (l.axis === "right" ? props.rightAxis : props.yAxis) ?? {})}`,
     );
     return lines?.length ? `${props.label}. ${lines.join(", ")}` : props.label;
+  }
+
+  function axisName(a?: ValueFormat & { readonly label?: string }) {
+    return [a?.label, a?.unit].filter(Boolean).join(", ");
   }
 
   function drawXTicks(

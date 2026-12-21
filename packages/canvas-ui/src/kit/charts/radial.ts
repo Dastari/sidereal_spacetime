@@ -53,6 +53,30 @@ export interface PieProps extends ChartBase, ValueFormat {
   readonly hole?: number;
   readonly centre?: { readonly value: string; readonly label?: string };
 }
+/** Does upright text centred in a ring slice stay inside it? Tests its corners. */
+function fits(
+  width: number,
+  height: number,
+  distance: number,
+  middle: number,
+  sweep: number,
+  inner: number,
+  outer: number,
+) {
+  const x = Math.sin(middle) * distance,
+    y = -Math.cos(middle) * distance;
+  if (sweep >= TAU - 1e-6) return width < (outer - inner) * 0.9;
+  for (const dx of [-width / 2 - 2, 0, width / 2 + 2])
+    for (const dy of [-height / 2, height / 2]) {
+      const d = Math.hypot(x + dx, y + dy);
+      if (d < inner + 1 || d > outer - 2) return false;
+      const turn = Math.atan2(x + dx, -(y + dy)) - middle;
+      const off = Math.abs(turn - TAU * Math.round(turn / TAU));
+      if (off > sweep / 2) return false;
+    }
+  return true;
+}
+
 /** Parts of one whole. Six slices at most: fold the rest into "Other". */
 export function createPieChart(ui: CanvasUI, id: string) {
   const shell = createChartShell(ui, id);
@@ -143,12 +167,17 @@ export function createPieChart(ui: CanvasUI, id: string) {
                 c.lineWidth = 2.5;
                 c.stroke();
               }
-              if (!hole && b - a > 0.45 && radius > 50) {
-                const m = (a + b) / 2,
-                  d = radius * 0.64;
+              const share = formatPercent(s.value / total);
+              const m = (a + b) / 2,
+                d = radius * 0.68;
+              if (
+                !hole &&
+                radius > 50 &&
+                fits(textWidth(ui, share, 13), 13, d, m, b - a, 0, radius)
+              ) {
                 label(
                   ui,
-                  formatPercent(s.value / total),
+                  share,
                   x + Math.sin(m) * d,
                   y - Math.cos(m) * d - 7,
                   13,
@@ -159,15 +188,25 @@ export function createPieChart(ui: CanvasUI, id: string) {
             });
             if (hole > 24) {
               const lit = slices[active];
-              const value = lit
+              const size = Math.max(14, Math.min(28, hole * 0.42));
+              let value = lit
                 ? formatPercent(lit.value / total)
                 : (props.centre?.value ?? formatValue(total, props));
-              const name = lit
+              let name: string | undefined = lit
                 ? lit.label
                 : props.centre
                   ? props.centre.label
                   : "Total";
-              const size = Math.max(14, Math.min(28, hole * 0.42));
+              // A long amount hands its unit to the line below.
+              if (
+                !lit &&
+                !props.centre &&
+                props.unit &&
+                textWidth(ui, value, size) > hole * 1.7
+              ) {
+                value = formatValue(total, { ...props, unit: undefined });
+                name = `Total, ${props.unit}`;
+              }
               const caption = name && hole > 34;
               label(
                 ui,
@@ -179,7 +218,7 @@ export function createPieChart(ui: CanvasUI, id: string) {
                 "center",
                 hole * 1.7,
               );
-              if (caption)
+              if (caption && name)
                 label(
                   ui,
                   name,
@@ -610,7 +649,7 @@ export function createPolarPlot(ui: CanvasUI, id: string) {
       for (const s of series)
         for (const v of s.values) if (known(v)) top = Math.max(top, v);
       for (const m of props.marks ?? []) top = Math.max(top, m.value);
-      const max = props.max ?? niceDomain([0, top], { count: 4 })[1];
+      const max = props.max ?? niceDomain([0, top], { count: 5 })[1];
       const bearing = (i: number) =>
         `${String(Math.round((i / n) * 360)).padStart(3, "0")}°`;
       const styleOf = (i: number) => seriesStyle(series[i].slot ?? i);
@@ -893,6 +932,15 @@ export function createSunburst(ui: CanvasUI, id: string) {
         r,
         total > 0 || props.state ? props : { ...props, state: "empty" },
         {
+          // Slices too small for their name still need one for their colour.
+          legend: path.length
+            ? undefined
+            : root.children?.map((n, i) => ({
+                key: n.key,
+                label: n.label,
+                color: seriesStyle(n.slot ?? i).color,
+                swatch: "box",
+              })),
           tool: path.length
             ? { id: "up", label: "Back", run: () => go(path.slice(0, -1)) }
             : undefined,
@@ -994,11 +1042,16 @@ export function createSunburst(ui: CanvasUI, id: string) {
               }
               const m = (s.a + s.b) / 2,
                 d = (r0 + r1) / 2;
-              const room = Math.min(ring - 8, (s.b - s.a) * d * 1.1);
               if (
-                (s.b - s.a) * d > 18 &&
-                ring > 34 &&
-                textWidth(ui, s.node.label, 12) <= Math.max(room, ring - 6)
+                fits(
+                  textWidth(ui, s.node.label, 12),
+                  12,
+                  d,
+                  m,
+                  s.b - s.a,
+                  r0,
+                  r1,
+                )
               ) {
                 const ink = s.depth ? chartInk.text : inkOn(color);
                 label(

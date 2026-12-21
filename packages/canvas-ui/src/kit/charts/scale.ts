@@ -82,8 +82,12 @@ export interface Ticks {
   readonly values: readonly number[];
   readonly step: number;
 }
-export function linearTicks(domain: Domain, count: number, integer = false) {
-  const step = niceStep(domain[1] - domain[0], count, integer);
+export function linearTicks(
+  domain: Domain,
+  count: number,
+  integer = false,
+  step = niceStep(domain[1] - domain[0], count, integer),
+) {
   const values: number[] = [];
   const first = Math.ceil(domain[0] / step - 1e-9);
   const last = Math.floor(domain[1] / step + 1e-9);
@@ -91,12 +95,15 @@ export function linearTicks(domain: Domain, count: number, integer = false) {
     values.push(clean(i * step));
   return { values, step };
 }
-/** Round a data range outward to whole ticks. Bars and areas keep zero in view. */
-export function niceDomain(
-  range: Domain | null,
-  options: { zero?: boolean; count?: number; integer?: boolean } = {},
-): Domain {
-  if (!range) return [0, 1];
+interface NiceOptions {
+  readonly zero?: boolean;
+  readonly count?: number;
+  readonly integer?: boolean;
+}
+/** Round a data range outward to whole ticks, and give the step that ends on
+ * both edges. Bars and areas keep zero in view. */
+export function niceAxis(range: Domain | null, options: NiceOptions = {}) {
+  if (!range) return { domain: [0, 1] as Domain, step: 1 };
   let [lo, hi] = range;
   if (options.zero ?? true) {
     lo = Math.min(0, lo);
@@ -108,11 +115,14 @@ export function niceDomain(
     hi += pad;
   }
   const step = niceStep(hi - lo, options.count ?? 4, options.integer);
-  return [
+  const domain: Domain = [
     clean(Math.floor(lo / step + 1e-9) * step),
     clean(Math.ceil(hi / step - 1e-9) * step),
   ];
+  return { domain, step };
 }
+export const niceDomain = (range: Domain | null, options?: NiceOptions) =>
+  niceAxis(range, options).domain;
 export function logDomain(range: Domain | null): Domain {
   if (!range) return [1, 10];
   const lo = Math.max(Number.MIN_VALUE, range[0]);

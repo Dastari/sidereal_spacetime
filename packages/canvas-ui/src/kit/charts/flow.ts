@@ -228,12 +228,16 @@ export function createTreemap(ui: CanvasUI, id: string) {
         r,
         total > 0 || props.state ? props : { ...props, state: "empty" },
         {
-          legend: props.nodes.map((n, i) => ({
-            key: n.key,
-            label: n.label,
-            color: seriesStyle(n.slot ?? i).color,
-            swatch: "box",
-          })),
+          // Group headings name the colours; a small map has no room for them.
+          legend:
+            r.w < 420 || r.h < 180
+              ? props.nodes.map((n, i) => ({
+                  key: n.key,
+                  label: n.label,
+                  color: seriesStyle(n.slot ?? i).color,
+                  swatch: "box",
+                }))
+              : undefined,
           tool: opened
             ? { id: "all", label: "Show all", run: () => go() }
             : undefined,
@@ -611,26 +615,52 @@ export function createSankeyChart(ui: CanvasUI, id: string) {
               c.fillRect(x, y, node, h);
               c.fillStyle = alpha(chartInk.text, i === active ? 1 : 0.6);
               c.fillRect(x, y, node, 1.5);
-              const right = n.column === laid.columns - 1;
-              const tx = right ? x - 6 : x + node + 6,
-                align = right ? "right" : "left";
-              const two = h >= 30;
-              const text = nodes[n.index].label;
-              const amount = formatValue(n.value, props);
-              const ty = y + h / 2 - (two ? 15 : 7);
-              label(
-                ui,
-                two ? text : `${text}  ${amount}`,
-                tx,
-                ty,
-                13,
-                chartInk.text,
-                align,
-                room,
-              );
-              if (two)
-                label(ui, amount, tx, ty + 15, 12, chartInk.label, align, room);
             });
+            // Both ends name themselves first; a name in between that would cross
+            // another stays in the tooltip.
+            const placed: Rect[] = [];
+            const outer = (n: (typeof ns)[number]) =>
+              n.column === 0 || n.column === laid.columns - 1;
+            const order = [...ns].sort(
+              (p, q) => +outer(q) - +outer(p) || q.value - p.value,
+            );
+            for (const n of order) {
+              const right = n.column === laid.columns - 1;
+              const tx = box.x + n.x + (right ? -6 : node + 6),
+                align = right ? "right" : "left";
+              const middle = box.y + n.y + Math.max(2, n.h) / 2;
+              const name = nodes[n.index].label;
+              const amount = formatValue(n.value, props);
+              const wide = textWidth(ui, name, 13);
+              const both = Math.max(wide, textWidth(ui, amount, 12));
+              const line = `${name}  ${amount}`;
+              const place = (text: string, w: number, h: number) => {
+                if (w > room) return false;
+                const q = {
+                  x: right ? tx - w : tx,
+                  y: middle - h / 2,
+                  w,
+                  h,
+                };
+                if (
+                  placed.some(
+                    (o) =>
+                      q.x < o.x + o.w + 4 &&
+                      o.x < q.x + q.w + 4 &&
+                      q.y < o.y + o.h &&
+                      o.y < q.y + q.h,
+                  )
+                )
+                  return false;
+                placed.push(q);
+                label(ui, text, tx, q.y, 13, chartInk.text, align);
+                return true;
+              };
+              if (n.h >= 30 && place(name, both, 30))
+                label(ui, amount, tx, middle, 12, chartInk.label, align);
+              else if (n.h >= 30 || !place(line, textWidth(ui, line, 13), 15))
+                place(name, wide, 15);
+            }
             if (active >= ns.length) {
               const l = ls[active - ns.length];
               drawTip(
