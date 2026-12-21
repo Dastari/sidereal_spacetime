@@ -1391,7 +1391,8 @@ export function createCartesianChart(ui: CanvasUI, id: string) {
       }
       // A label that would touch its neighbour stays in the tooltip.
       if (from < clear || from + 8 + w > end) continue;
-      c.fillStyle = alpha(chartInk.surface, 0.72);
+      // Light enough that a line running behind the name can still be followed.
+      c.fillStyle = alpha(chartInk.surface, 0.45);
       c.fillRect(from + 3, plot.y + 1, w + 6, 14);
       label(ui, a.label, from + 6, plot.y + 2, 12, chartInk.label);
       clear = from + w + 16;
