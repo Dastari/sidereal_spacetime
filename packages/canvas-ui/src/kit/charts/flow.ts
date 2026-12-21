@@ -459,7 +459,8 @@ export function createTreemap(ui: CanvasUI, id: string) {
               drawTip(
                 ui,
                 id,
-                { x: t.x + t.w / 2, y: t.y },
+                // Low enough to leave the "Show all" button clear.
+                { x: t.x + t.w / 2, y: Math.max(box.y + 44, t.y + t.h / 2) },
                 {
                   title: t.node.label,
                   rows: [
@@ -475,7 +476,6 @@ export function createTreemap(ui: CanvasUI, id: string) {
                     },
                   ],
                 },
-                { above: true },
               );
             }
             shell.focusRing(box);
