@@ -130,3 +130,33 @@ export function createRenderBackendPreference(
     },
   };
 }
+
+/**
+ * A synchronous WebGPU bind failure bypasses GPUDevice.uncapturederror.
+ * The interrupted command encoder cannot safely be reused while navigating
+ * to a fresh canvas. Keep all other exceptions visible to the caller.
+ */
+export function guardTextureBindingFailure(
+  active: RenderBackend,
+  render: () => void,
+  recover: (error: TypeError) => void,
+) {
+  if (active !== "webgpu") return render;
+  let recovering = false;
+  return () => {
+    if (recovering) return;
+    try {
+      render();
+    } catch (error) {
+      if (
+        !(error instanceof TypeError) ||
+        !error.message.includes("_hardwareTexture") ||
+        !error.stack?.includes("getBindGroups") ||
+        !error.stack.includes("_finalizeFrame")
+      )
+        throw error;
+      recovering = true;
+      recover(error);
+    }
+  };
+}
