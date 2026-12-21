@@ -82,6 +82,9 @@ export function createCollection<T>(
     readonly reducedMotion?: () => boolean;
     readonly anchor?: "start" | "end";
     readonly shade?: boolean;
+    /** Hold what is on screen still when rows arrive above it. "scrolled"
+     * leaves a list at its very top there, so newest-first feeds show arrivals. */
+    readonly keepPlace?: "always" | "scrolled";
     readonly layout: (
       props: CollectionProps<T>,
       width: number,
@@ -97,6 +100,7 @@ export function createCollection<T>(
     shade: options.shade,
   });
   const focusId = `${id}-focus`;
+  let painted: CollectionProps<T> | undefined;
   let cursor = "",
     cursorAt = 0,
     anchor = "",
@@ -309,6 +313,24 @@ export function createCollection<T>(
     }
   };
 
+  /** The first whole row on screen, and how far it is from the top edge. */
+  const holdPlace = () => {
+    if (!layout || !painted) return;
+    if (options.keepPlace === "scrolled" && area.y < 1) return;
+    if (options.anchor === "end" && area.y >= area.limit.y - 2) return;
+    const [first, last] = layout.range(area.y, area.y + area.viewport.h);
+    for (let i = first; i < last; i++) {
+      // A heading may move to the arrivals, so it is no fixed point.
+      if (painted.isHeading?.(painted.items[i], i)) continue;
+      const y = layout.rect(i).y;
+      if (y >= area.y - 0.5 || i === last - 1)
+        return {
+          key: painted.keyOf(painted.items[i], i),
+          offset: area.y - y,
+        };
+    }
+  };
+
   function draw(r: Rect, p: CollectionProps<T>) {
     sync(p);
     grid.hint =
@@ -350,12 +372,21 @@ export function createCollection<T>(
       }
       return layout;
     };
+    const held = options.keepPlace && laidOut?.items !== p.items && holdPlace();
     let width = r.w;
     if (measure(width).height + footer > r.h + 0.5) {
       width = r.w - GUTTER;
       measure(width);
     }
     const size = layout!.height + footer;
+    if (held && wanted === undefined) {
+      const i = p.items.findIndex((item, n) => p.keyOf(item, n) === held.key);
+      const y = i < 0 ? area.y : layout!.rect(i).y + held.offset;
+      if (Math.abs(y - area.y) > 0.5) {
+        area.draw(r, () => {}, { h: size });
+        area.scrollTo({ y });
+      }
+    }
     if (wanted !== undefined) {
       const i = indexOf(wanted);
       wanted = undefined;
@@ -365,6 +396,7 @@ export function createCollection<T>(
         area.scrollIntoView(layout!.rect(i), 6);
       }
     }
+    painted = p;
     area.draw(
       r,
       (view) => {
@@ -552,6 +584,11 @@ export function createCollection<T>(
     area,
     focusId,
     rowRect,
+    /** Place of an item in the content, as of the last paint. */
+    itemRect(key: string) {
+      const i = indexOf(key);
+      return i < 0 ? undefined : layout?.rect(i);
+    },
     /** The row under keyboard focus, or the last one used. */
     get cursor() {
       return cursor;

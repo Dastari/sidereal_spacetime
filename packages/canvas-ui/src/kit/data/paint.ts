@@ -172,6 +172,39 @@ export function drawHeading(
   c.restore();
 }
 
+/** Wrapped lines without trailing spaces. Line breaks in the text are kept. */
+export const wrapLines = (
+  ui: CanvasUI,
+  text: string,
+  w: number,
+  size: number,
+  face: CanvasTypeface = "label",
+) =>
+  text
+    .split("\n")
+    .flatMap((part) => ui.wrap(part, w, size, face).map((l) => l.trimEnd()));
+
+export function drawLines(
+  ui: CanvasUI,
+  lines: readonly string[],
+  x: number,
+  y: number,
+  w: number,
+  size: number,
+  color: string = colors.text,
+  face: CanvasTypeface = "label",
+  pitch = size + 5,
+) {
+  lines.forEach((line, i) =>
+    ui.text(line, x, y + i * pitch, size, color, w, false, face),
+  );
+  return lines.length * pitch;
+}
+
+/** Changes when fonts finish loading, so wrapped rows are measured again. */
+export const fontKey = (ui: CanvasUI) =>
+  textWidth(ui, "Sidereal", 14) + textWidth(ui, "Sidereal", 14, "body");
+
 const glyphs = {
   right: [[0.38, 0.2, 0.68, 0.5, 0.38, 0.8]],
   left: [[0.62, 0.2, 0.32, 0.5, 0.62, 0.8]],

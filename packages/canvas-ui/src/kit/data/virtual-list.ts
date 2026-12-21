@@ -77,6 +77,8 @@ export function createVirtualList<T>(
     anchor?: "start" | "end";
     shade?: boolean;
     placeholder?: number;
+    /** Hold rows on screen still when others arrive above them. */
+    keepPlace?: "always" | "scrolled";
   },
 ) {
   const list = createCollection<T>(ui, id, {

@@ -1,6 +1,7 @@
 import type { KitPage } from "../gallery-page";
 import { gridPage, listPage } from "./gallery-lists";
 import { scrollPage } from "./gallery-scroll";
+import { feedPage, messagePage } from "./gallery-messages";
 import { tablePage } from "./gallery-table";
 import { factsPage, treePage } from "./gallery-tree";
 
@@ -12,4 +13,6 @@ export const pages: readonly KitPage[] = [
   tablePage,
   treePage,
   factsPage,
+  feedPage,
+  messagePage,
 ];
