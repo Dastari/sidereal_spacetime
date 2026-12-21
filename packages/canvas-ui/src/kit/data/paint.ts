@@ -18,6 +18,9 @@ export const toneColor = (tone: DataTone = "neutral"): string =>
       ? colors.textMuted
       : colors[tone];
 
+/** Fill of anything selected, shared with the buttons. */
+export const selectedFill = resolveControlStyle({ selected: true }).fill;
+
 export function alpha(hex: string, a: number) {
   const v = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
@@ -73,7 +76,7 @@ export function drawItemSurface(
   if (options.card || state.selected || hovered || pressed) {
     framePath(ui, r);
     c.fillStyle = state.selected
-      ? resolveControlStyle({ selected: true }).fill
+      ? selectedFill
       : pressed
         ? colors.raised
         : hovered
@@ -459,7 +462,7 @@ export function drawGlyphButton(
     c.save();
     framePath(ui, r, 0.5, 5);
     c.fillStyle = options.selected
-      ? resolveControlStyle({ selected: true }).fill
+      ? selectedFill
       : down
         ? colors.raised
         : hovered
