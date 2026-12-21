@@ -185,6 +185,40 @@ type Hit = {
   drag?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
   cancel?: () => void;
+  /** Keyboard behaviour while focused. Return true when the key was used. */
+  key?: (event: CanvasKey) => boolean;
+  /** Wheel behaviour under the pointer. Return true when the scroll was used. */
+  wheel?: (dy: number, dx: number) => boolean;
+};
+/** The part of a key press that a canvas control may act on. */
+export interface CanvasKey {
+  readonly key: string;
+  readonly code: string;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly repeat: boolean;
+}
+/** A panel painted above every window. The caller owns whether it is open and
+ * submits it again on each paint; leaving it out closes it. */
+export interface CanvasOverlay {
+  readonly id: string;
+  readonly rect: Rect;
+  readonly draw: () => void;
+  /** Escape, a press outside or lost window focus. Clear the caller's open state. */
+  readonly dismiss: () => void;
+  /** False for tooltips and toasts: they never take the pointer or keyboard. */
+  readonly capture?: boolean;
+  /** Dim and block everything underneath. */
+  readonly backdrop?: boolean;
+  /** Focus this control when the overlay first opens. */
+  readonly initialFocus?: string;
+}
+type LiveOverlay = CanvasOverlay & {
+  returnFocus: string;
+  returnKeyboard: boolean;
+  start: number;
 };
 /** Repaint and skip telemetry for CanvasUI performance verification. */
 export interface CanvasUIPaintMetrics {
@@ -423,7 +457,96 @@ export class CanvasUI {
     return !!this.actionMenu;
   }
   hasOverlay() {
-    return !!(this.dialog || this.actionMenu || this.picker);
+    return !!(
+      this.dialog ||
+      this.actionMenu ||
+      this.picker ||
+      this.topOverlay()
+    );
+  }
+  private overlayQueue: CanvasOverlay[] = [];
+  private overlays: LiveOverlay[] = [];
+  private topOverlay() {
+    return this.overlays?.at(-1);
+  }
+  /** Submit an open overlay during draw. Nested overlays may be submitted while
+   * another overlay draws, for example a list inside a sheet. */
+  overlay(options: CanvasOverlay) {
+    this.overlayQueue.push(options);
+  }
+  /** Controls that currently accept keyboard focus: those of the top overlay, if any. */
+  private reachableHits() {
+    const top = this.topOverlay();
+    return top ? this.hits.slice(top.start) : this.hits;
+  }
+  private paintOverlays() {
+    const previous = this.overlays ?? [];
+    const live: LiveOverlay[] = [];
+    // The queue grows while a parent overlay draws its children.
+    for (let i = 0; i < (this.overlayQueue?.length ?? 0); i++) {
+      const item = this.overlayQueue[i];
+      const start = this.hits.length;
+      if (item.capture === false) {
+        const panels = this.panels.length;
+        this.ctx.save();
+        item.draw();
+        this.ctx.restore();
+        this.hits.length = start;
+        this.panels.length = panels;
+        continue;
+      }
+      if (item.backdrop) {
+        this.ctx.save();
+        this.ctx.fillStyle = "#010615aa";
+        this.ctx.fillRect(0, 0, this.width, this.height);
+        this.ctx.restore();
+      }
+      const known = previous.find((o) => o.id === item.id);
+      const entry: LiveOverlay = {
+        ...item,
+        start,
+        returnFocus: known?.returnFocus ?? this.focus,
+        returnKeyboard: known?.returnKeyboard ?? this.keyboard,
+      };
+      live.push(entry);
+      // Its own surface stops presses between controls from reaching the window below.
+      this.panels.push(item.rect);
+      this.hits.push({
+        id: item.id + "-surface",
+        label: "",
+        rect: item.rect,
+        skipTab: true,
+        action: () => {},
+      });
+      this.ctx.save();
+      item.draw();
+      this.ctx.restore();
+      if (!known) {
+        this.focus =
+          item.initialFocus ??
+          (this.keyboard
+            ? (this.hits.slice(start).find((h) => !h.disabled && !h.skipTab)
+                ?.id ?? "")
+            : "");
+        // The focus ring belongs to this frame's controls; paint it next frame.
+        if (this.focus) this.dirty = true;
+      }
+    }
+    this.overlayQueue = [];
+    this.overlays = live;
+    const closed = previous.find((o) => !live.some((l) => l.id === o.id));
+    if (closed) {
+      if (!this.reachableHits().some((h) => h.id === this.focus)) {
+        this.focus = closed.returnFocus;
+        this.keyboard = closed.returnKeyboard;
+      }
+      this.dirty = true;
+    }
+  }
+  /** Close overlays above `keep` (all of them by default), topmost first. */
+  private dismissOverlays(keep = 0) {
+    for (const item of this.overlays.slice(keep).reverse()) item.dismiss();
+    this.invalidate();
   }
   /** Open a blocking canvas dialog above windows and menus; restores focus on close. */
   openDialog(options: CanvasDialogOptions) {
@@ -772,6 +895,7 @@ export class CanvasUI {
       !!this.actionMenu ||
       !!this.dialog ||
       !!this.picker ||
+      !!this.topOverlay() ||
       (this.modal && !allowModalWalking) ||
       this.keyboard ||
       !!this.hits.find((h) => h.id === this.focus)?.edit
@@ -782,6 +906,7 @@ export class CanvasUI {
       !!this.actionMenu ||
       !!this.dialog ||
       !!this.picker ||
+      !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y))
@@ -842,6 +967,19 @@ export class CanvasUI {
         }
         return;
       }
+    } else if (this.topOverlay()) {
+      let inside = this.overlays.length;
+      while (
+        inside > 0 &&
+        !contains(this.overlays[inside - 1].rect, event.x, event.y)
+      )
+        inside--;
+      if (inside < this.overlays.length) this.dismissOverlays(inside);
+      if (!inside) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
     } else if (this.pointerAction?.(event)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -862,7 +1000,7 @@ export class CanvasUI {
     e.stopImmediatePropagation();
     this.canvas.focus();
     if (hit && !hit.disabled && e.button === 2) {
-      this.focus = hit.id;
+      if (!hit.skipTab || hit.context) this.focus = hit.id;
       hit.context?.(event);
     }
     if (hit && !hit.disabled && e.button === 0) {
@@ -975,6 +1113,7 @@ export class CanvasUI {
       this.focus !== "" ||
       this.keyboard;
     this.actionMenu?.dismiss();
+    if (this.topOverlay()) this.dismissOverlays();
     this.dialog = undefined;
     this.picker = undefined;
     this.clipboardRequest++;
@@ -1001,6 +1140,21 @@ export class CanvasUI {
       const unit =
         (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1) /
         this.scale;
+      const target = [...this.reachableHits()]
+        .reverse()
+        .find(
+          (h) => h.wheel && contains(h.rect, this.pointer.x, this.pointer.y),
+        );
+      const used = target?.wheel?.(
+        e.shiftKey ? 0 : e.deltaY * unit,
+        (e.deltaX || 0 || (e.shiftKey ? e.deltaY : 0)) * unit,
+      );
+      if (used || this.topOverlay()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.invalidate();
+        return;
+      }
       this.scroll(
         e.shiftKey ? 0 : e.deltaY * unit,
         this.pointer.x,
@@ -1185,8 +1339,25 @@ export class CanvasUI {
       }
       return;
     }
+    const custom = this.reachableHits().find(
+      (h) => h.id === this.focus && !h.disabled,
+    )?.key;
+    if (custom?.(e)) {
+      if (this.inputModality === "pointer") this.inputModality = "keyboard";
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.invalidate();
+      return;
+    }
+    if (this.topOverlay() && ["Escape", "F6"].includes(e.code)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) this.dismissOverlays(this.overlays.length - 1);
+      return;
+    }
     if (
       !this.dialog &&
+      !this.topOverlay() &&
       !this.keyboard &&
       !e.repeat &&
       // Keep browser reload and find chords out of gameplay.
@@ -1272,8 +1443,8 @@ export class CanvasUI {
     if (!this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
-    const list = this.hits.filter(
-        (h) => !h.disabled && (!h.drag || !!h.action),
+    const list = this.reachableHits().filter(
+        (h) => !h.disabled && (!h.drag || !!h.action || !!h.key),
       ),
       hit = list.find((h) => h.id === this.focus);
     if (e.code === "Tab") {
@@ -1478,7 +1649,9 @@ export class CanvasUI {
     this.sceneKeyCodes = undefined;
     this.fluid = false;
     this.actionMenu = undefined;
+    this.overlayQueue = [];
     this.draw();
+    this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
     const focused = this.hits.find((h) => h.id === this.focus);

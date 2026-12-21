@@ -69,6 +69,8 @@
     "art:ship-kit": "python3 scripts/art_library/run_ship_kit.py",
     "atlas": "node scripts/build-private-atlas.mjs --serve",
     "build:atlas": "node scripts/build-private-atlas.mjs",
+    "ui:kit": "vite --config scripts/ui-kit-review/vite.config.ts --port 5480",
+    "ui:kit:shoot": "node scripts/ui-kit-review/shoot.mjs",
     "prefab:harness": "vite --config scripts/prefab-render-harness/vite.config.ts --port 5391 --strictPort",
     "prefab:capture": "node scripts/prefab-render-harness/capture.mjs",
     "art:study:hull": "python3 scripts/art_library/run_hull_voxel_study.py",
