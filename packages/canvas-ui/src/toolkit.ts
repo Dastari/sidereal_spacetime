@@ -2097,6 +2097,13 @@ export class CanvasUI {
               selected: boolean;
             },
           ) => void);
+      /** Paint the inside instead of the standard label, icon and pending mark. */
+      content?: (paint: {
+        readonly style: ReturnType<typeof canvasControlState>;
+        /** 1 while held down, so content moves with the control. */
+        readonly offset: number;
+        readonly hovered: boolean;
+      }) => void;
       /** Optional accessible role/state descriptor for canvas ARIA announcements. */
       a11y?: Partial<GlassA11yMeta>;
       /** Optional keyboard/gamepad focus group navigation. */
@@ -2153,7 +2160,9 @@ export class CanvasUI {
       c.lineWidth = 1.5;
       c.stroke();
     }
-    const keycap = /^(Esc|Tab|[A-Z])   (.+)$/.exec(label);
+    const keycap = options.content
+      ? null
+      : /^(Esc|Tab|[A-Z])   (.+)$/.exec(label);
     let inset = 12;
     if (keycap) {
       const kw = keycap[1].length > 1 ? 35 : 24;
@@ -2167,7 +2176,7 @@ export class CanvasUI {
       this.text(keycap[1], r.x + 8 + kw / 2, ky + 5, 15, style.text);
       c.textAlign = "start";
       inset = kw + 17;
-    } else if (options.icon && r.w >= 20 && r.h >= 18) {
+    } else if (options.icon && !options.content && r.w >= 20 && r.h >= 18) {
       const iconOnly = !label || r.w < 64;
       const iconSize = Math.max(
         14,
@@ -2200,7 +2209,7 @@ export class CanvasUI {
       }
       inset = iconOnly ? r.w : iconSize + 16;
     }
-    const text = keycap?.[2] ?? label;
+    const text = options.content ? "" : (keycap?.[2] ?? label);
     const caption = r.h >= 36 ? options.caption : undefined;
     const size =
       r.h < 32 || r.w < 98 ? 14 : r.h >= 46 && variant === "primary" ? 18 : 16;
@@ -2214,9 +2223,10 @@ export class CanvasUI {
         this.measureWidth(canvasFont(size), text) > r.w - inset - 8 ||
         variant === "primary" ||
         (options.variant !== undefined && !id.includes(":choice:")));
+    options.content?.({ style, offset: down ? 1 : 0, hovered: !!active });
     const block = size + (caption ? 16 : 0);
     const textY = r.y + (r.h - block) / 2 + (down ? 1 : 0);
-    if (options.pending) {
+    if (options.pending && !options.content) {
       const mark = Math.min(16, r.h - 8);
       const room = r.w - inset - 12;
       const width = Math.min(
@@ -2367,7 +2377,7 @@ export class CanvasUI {
     c.save();
     c.fillStyle = uiTheme.colors.input;
     c.fillRect(r.x, r.y, r.w, r.h);
-    c.strokeStyle = palette.line;
+    c.strokeStyle = rgba(palette.line, 0.55);
     c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
     const w =
       Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) *

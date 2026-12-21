@@ -139,8 +139,8 @@ const controlPaint: Record<
   readonly [string, string, string, string, string, string]
 > = {
   primary: ["#04306a", "#07478f", "#021d45", "#064590", "#2fe6ff", "#5cedff"],
-  secondary: ["#02183f", "#06306a", "#010f2b", "#053878", "#1c81c6", "#f4faff"],
-  ghost: ["#010f2d", "#052a5c", "#010b22", "#053878", "#175285", "#b9daf5"],
+  secondary: ["#02183f", "#06306a", "#010f2b", "#042c62", "#1c81c6", "#f4faff"],
+  ghost: ["#010f2d", "#052a5c", "#010b22", "#042c62", "#175285", "#b9daf5"],
   danger: ["#430a24", "#6a1033", "#2a0617", "#6d1236", "#ff5b78", "#ffe3e8"],
   warning: ["#3a2710", "#5c3f17", "#251808", "#614317", "#ffd26d", "#fff1cf"],
   success: ["#053a36", "#0a5a4e", "#03251f", "#0b5e50", "#48eba6", "#dcfff0"],
