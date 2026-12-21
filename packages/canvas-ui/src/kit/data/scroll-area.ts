@@ -36,7 +36,8 @@ export interface ScrollAreaOptions {
 }
 type Axis = "x" | "y";
 
-const GUTTER = 11;
+/** Width a scrollbar takes from the content when it is shown. */
+export const GUTTER = 11;
 const FLING_DECAY = 325;
 /** A wheel gesture that began in one area does not leak into its parent. */
 const WHEEL_LATCH = 220;
