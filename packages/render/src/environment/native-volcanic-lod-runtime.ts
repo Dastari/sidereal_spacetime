@@ -10,6 +10,7 @@ import type { createPlanetWorkerClient } from "./planet-worker-client";
 import { createPlanetLODCache } from "./planet-lod-cache";
 import { stageNativeVolcanicPlanet } from "./native-volcanic-planet";
 import { createPlanetSmoke } from "./planet-smoke";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 /** Same ready-only publication contract as layered planets; authored volcanic
  * geometry, UV/radiance attributes and molten texture are prepared in the worker. */
 export function createNativeVolcanicLODRuntime(
@@ -89,6 +90,7 @@ export function createNativeVolcanicLODRuntime(
             await worker.nextFrame();
             if (disposed) throw new Error("Planet removed");
             await mesh.material.forceCompilationAsync(mesh);
+            enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
           }
         return { ...value, smoke };
       } catch (error) {

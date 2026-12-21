@@ -20,6 +20,7 @@ import {
   createPlanetReferenceLocalLights,
   CRYSTAL_REFERENCE_HERO_IDS,
 } from "./planet_reference_local_lights";
+import { enqueueWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
 
 type WorkerClient = Pick<
   ReturnType<typeof createPlanetWorkerClient>,
@@ -207,6 +208,7 @@ export async function createReviewedPlanetRuntime(
           syncLights();
           await lifetime.yieldFrame(nextFrame);
           await lifetime.wait(prepare(mesh));
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
         }
         if (result.weather?.indices.length) {
           if (!ownedMaterials.weather)
@@ -242,6 +244,7 @@ export async function createReviewedPlanetRuntime(
           };
           await lifetime.yieldFrame(nextFrame);
           await lifetime.wait(prepare(mesh));
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
         }
         if (result.smoke) {
           await lifetime.yieldFrame(nextFrame);
@@ -250,6 +253,7 @@ export async function createReviewedPlanetRuntime(
             mesh.metadata.bodyId = bodyId;
             await lifetime.yieldFrame(nextFrame);
             await lifetime.wait(prepare(mesh));
+            enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
           }
         }
       });

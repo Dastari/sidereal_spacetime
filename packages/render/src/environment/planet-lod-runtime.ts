@@ -6,6 +6,7 @@ import type { PlanetRecipe } from "@sidereal/content/environment";
 import { stageLayeredPlanet, type PlanetLOD } from "./layered-planet";
 import { createPlanetLODCache } from "./planet-lod-cache";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 /** Each body owns its material pool and retained LOD nodes. GPU uploads/compiles
  * happen before publication, one mesh step per animation frame. */
@@ -71,6 +72,7 @@ export function createPlanetLODRuntime(
             candidate.dispose(false, true);
           } else pool.set(candidate.name, candidate);
           await mesh.material!.forceCompilationAsync(mesh);
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
           await nextFrame();
           if (disposed) throw new Error("Planet removed");
         }

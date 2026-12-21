@@ -22,6 +22,10 @@ import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
 import { notifySceneViewTransition } from "./session-resources";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "./webgpu-pipeline-prewarm";
 import { moldedLightRig } from "./molded-plastic";
 import {
   applyShipGlowProfile,
@@ -282,8 +286,20 @@ export async function loadPrefabShipPresentation(
     for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
     let adaptedMeshes: AbstractMesh[] = [];
     const warmedMeshes = new WeakSet<AbstractMesh>();
+    let warmedPipelineMeshes = new WeakSet<AbstractMesh>();
+    let lastPipelineTargetRevision = -1;
     let warmQueue: AbstractMesh[] | undefined;
     let warmCursor = 0;
+    const hasDisabledAncestorUnderView = (mesh: AbstractMesh) => {
+      if (!mesh.isEnabled(false)) return true;
+      for (
+        let node = mesh.parent;
+        node && node !== view.root;
+        node = node.parent
+      )
+        if (!node.isEnabled(false)) return true;
+      return false;
+    };
     const isAuthoredEmissive = (mesh: AbstractMesh) => {
       const m = mesh.material;
       return (
@@ -410,21 +426,29 @@ export async function loadPrefabShipPresentation(
       },
       warmInactiveBank(budget = 2) {
         if (disposed || scene.isDisposed || !shipRoot.isEnabled()) return false;
+        const prewarmer = getWebGPUPipelinePrewarm(scene);
+        const targetRev = prewarmer?.targetRevision() ?? -1;
+        if (targetRev !== lastPipelineTargetRevision) {
+          lastPipelineTargetRevision = targetRev;
+          warmedPipelineMeshes = new WeakSet<AbstractMesh>();
+          warmQueue = undefined;
+          warmCursor = 0;
+        }
         if (!warmQueue) {
           warmQueue = [];
+          const proxies = glowBatches.proxies;
           const children = view.root.getChildMeshes();
           for (let i = 0; i < children.length; i++) {
             const mesh = children[i];
-            const parent = mesh.parent;
             if (
-              parent &&
-              parent.parent === view.root &&
-              parent.name.startsWith("authored-template:") &&
-              !parent.isEnabled(false) &&
+              hasDisabledAncestorUnderView(mesh) &&
               mesh.isVisible &&
               mesh.visibility > 0 &&
               mesh.getTotalVertices() > 0 &&
-              !warmedMeshes.has(mesh)
+              !mesh.metadata?.drivePalette &&
+              !proxies.includes(mesh as Mesh) &&
+              (!warmedMeshes.has(mesh) ||
+                (!!prewarmer?.supported && !warmedPipelineMeshes.has(mesh)))
             )
               warmQueue.push(mesh);
           }
@@ -434,13 +458,21 @@ export async function loadPrefabShipPresentation(
         let pending = false;
         while (warmCursor < warmQueue.length && checked < budget) {
           const mesh = warmQueue[warmCursor];
-          if (mesh.isDisposed() || warmedMeshes.has(mesh)) {
+          if (
+            mesh.isDisposed() ||
+            (warmedMeshes.has(mesh) &&
+              (!prewarmer?.supported || warmedPipelineMeshes.has(mesh)))
+          ) {
             warmCursor++;
             continue;
           }
           checked++;
-          if (mesh.isReady(true)) {
+          if (warmedMeshes.has(mesh) || mesh.isReady(true)) {
             warmedMeshes.add(mesh);
+            if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {
+              enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
+              warmedPipelineMeshes.add(mesh);
+            }
             warmCursor++;
           } else {
             // Re-check on a later frame once async shader compilation advances.
