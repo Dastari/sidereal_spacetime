@@ -20,6 +20,7 @@
     "./character-components": "./src/character-components.ts",
     "./crew-voxel-bundle": "./src/crew-voxel-bundle.ts",
     "./crew-study": "./src/crew-study.ts",
+    "./crew-gaits": "./src/crew-gaits.ts",
     "./crew-study-equipment": "./src/crew-study-equipment.ts",
     "./crew-voxel-face": "./src/crew-voxel-face.ts",
     "./crew-heads": "./src/crew-heads.ts",

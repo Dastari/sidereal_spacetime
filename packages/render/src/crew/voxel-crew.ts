@@ -4,7 +4,10 @@ import {
   CREW_STUDY_SCALE,
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
-import { loadStudyAnimations } from "./crew-study-assets";
+import { WALK_SPEED_MPS } from "@sidereal/sim";
+import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
+import { createCrewGait, parseGaitSet, type GaitSet } from "./crew-gait";
+import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -180,6 +183,8 @@ export async function createVoxelCrewVisual(
     mannequin?: boolean;
     /** In-memory test/review animation bytes; URL loads share a scene cache. */
     studyAnimation?: ArrayBufferView;
+    /** In-memory gait set; `false` keeps the first library's strides. */
+    gaitAnimation?: Uint8Array | false;
   } = {},
 ) {
   const container: CrewBodyAssets =
@@ -253,6 +258,7 @@ export async function createVoxelCrewVisual(
   const studyHead = study ? joints.get("head") : undefined;
   studyHead?.scaling.set(0.86, 0.95, 0.9);
   let studyAnimationSource: AssetContainer | undefined;
+  let gaitSet: GaitSet | undefined;
   if (study) {
     visual.setEnabled(false);
     try {
@@ -265,6 +271,11 @@ export async function createVoxelCrewVisual(
             ".glb",
           )
         : await loadStudyAnimations(scene);
+      gaitSet = options.gaitAnimation
+        ? parseGaitSet(options.gaitAnimation, CREW_GAITS)
+        : options.gaitAnimation === false || options.studyAnimation
+          ? undefined
+          : await loadStudyGaits(scene);
     } catch (error) {
       container.dispose();
       root.dispose();
@@ -305,7 +316,9 @@ export async function createVoxelCrewVisual(
           maxDrift: 0.12 * modelScale,
           soleHeight: bootContact
             ? (leg, inv) =>
-                studyCovered.has("feet") ? bootContact(leg, inv) : undefined
+                studyCovered.has("feet") || crewGait?.weight
+                  ? bootContact(leg, inv)
+                  : undefined
             : undefined,
         })
       : undefined;
@@ -346,6 +359,8 @@ export async function createVoxelCrewVisual(
   const hairMotion =
     study && !options.mannequin ? createHairMotion(joints, root) : undefined;
   const followThrough = study ? flightlineMotion(joints) : undefined;
+  const crewGait =
+    gaitSet && !options.mannequin ? createCrewGait(joints, gaitSet) : undefined;
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
@@ -354,6 +369,7 @@ export async function createVoxelCrewVisual(
       heldMotion?.restore();
       hairMotion?.restore();
       followThrough?.restore();
+      crewGait?.restore();
       const spine = joints.get("spine");
       if (spine && seatSpineOriginal)
         spine.rotationQuaternion = seatSpineOriginal;
@@ -371,6 +387,16 @@ export async function createVoxelCrewVisual(
       return;
     }
     const m = lastMotion;
+    crewGait?.update(
+      scene.getEngine().getDeltaTime() / 1000,
+      m.moving &&
+        !m.reducedMotion &&
+        !oneShot &&
+        !!layers &&
+        "full" in layers &&
+        layers.full === "walk",
+      WALK_SPEED_MPS * (Number.isFinite(m.speed) ? m.speed! : 1),
+    );
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
       m,
@@ -418,11 +444,16 @@ export async function createVoxelCrewVisual(
         const dt = scene.getEngine().getDeltaTime() / 1000;
         footSettleS = Math.max(0, footSettleS - dt);
         if (m.reducedMotion) footPlanting.reset();
-        footPlanting.step(
-          dt,
-          !m.reducedMotion && footSettleS === 0,
-          study && !m.reducedMotion,
-        );
+        // The gait's own contact already travels with the deck, rolling from heel to toe. While
+        // it changes only the ground clamp and the start and stop transfer remain.
+        const gait = crewGait?.weight ?? 0;
+        if (crewGait?.steady) footPlanting.reset();
+        else
+          footPlanting.step(
+            dt,
+            !gait && !m.reducedMotion && footSettleS === 0,
+            study && !m.reducedMotion,
+          );
       } else footPlanting.reset();
     }
     heldMotion?.update(
@@ -1235,6 +1266,11 @@ export async function createVoxelCrewVisual(
       footIk = enabled;
     },
     /** Remaining planted-foot error (m) from the last solve. */
+    /** Playback rate of the travelling legs relative to their authored cycle. */
+    get playbackRate() {
+      if (crewGait?.weight) return crewGait.playback;
+      return tracks.get(footPoseKey)?.group.speedRatio ?? 0;
+    },
     get footError() {
       return footPlanting?.error ?? 0;
     },

@@ -1,0 +1,57 @@
+{
+  "revision": "gait-r001",
+  "file": "crew-gaits.glb",
+  "sha256": "509a4df2e63cb2002f5bacb3fb27704de8ef568263133ac0785626bee89ee6b1",
+  "bytes": 91800,
+  "scale": 0.9,
+  "clips": {
+    "gait.walk.n": {
+      "loop": true,
+      "frames": 50,
+      "fps": 96,
+      "tier": "walk",
+      "speed": 2.0,
+      "duty": 0.55,
+      "heading": 0,
+      "hipDrop": 0.94,
+      "cuff": 0.2,
+      "nominalSpeed": 2.2222,
+      "events": [
+        {
+          "frame": 0,
+          "type": "footstep",
+          "side": "R"
+        },
+        {
+          "frame": 25.0,
+          "type": "footstep",
+          "side": "L"
+        }
+      ]
+    },
+    "gait.jog.n": {
+      "loop": true,
+      "frames": 50,
+      "fps": 96,
+      "tier": "jog",
+      "speed": 4.8,
+      "duty": 0.2,
+      "heading": 0,
+      "hipDrop": 1.73,
+      "cuff": -0.16,
+      "nominalSpeed": 5.3333,
+      "events": [
+        {
+          "frame": 0,
+          "type": "footstep",
+          "side": "R"
+        },
+        {
+          "frame": 25.0,
+          "type": "footstep",
+          "side": "L"
+        }
+      ]
+    }
+  }
+}
