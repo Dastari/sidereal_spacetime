@@ -28,6 +28,7 @@ import {
   cargoTransferPreview,
   suggestCargoCell,
 } from "./cargo-service-layout";
+import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 
 // SpacetimeDB generates baseZm from base_zm. The shared simulation and
@@ -301,9 +302,7 @@ export function openCargoService(
       );
     }
     const actor =
-      connection.isActive && !disposed
-        ? [...db.ownCharacters.iter()][0]
-        : undefined;
+      connection.isActive && !disposed ? activeCharacter(db) : undefined;
     const visit = actor?.connected
       ? [...db.ownConstructionLocation.iter()].find(
           (v) => v.characterId === actor.id && v.instanceId === actor.shipId,
