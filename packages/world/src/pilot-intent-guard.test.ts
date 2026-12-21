@@ -26,6 +26,7 @@ import {
   classifyPilotIntentRejection,
   isPrefabPowerStale,
 } from "./pilot-intent-guard";
+import { prefabPowerReady } from "./ship-power";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 
 const OWNER = Identity.fromString("11".repeat(32));
@@ -321,7 +322,7 @@ describe("pilot-intent-guard (#230)", () => {
     );
   });
 
-  it("rejects missing clock, invalid clock admission, and future solves as occupy-station while classifying clock tick lag as stale-power", () => {
+  it("rejects missing clock, invalid clock admission, and future solves as occupy-station", () => {
     const missingClock = makeFixture(1_200_000n);
     missingClock.tables.shipPowerClock.rows.length = 0;
     expect(isPrefabPowerStale(missingClock.ctx, missingClock.shipId)).toBe(
@@ -362,15 +363,39 @@ describe("pilot-intent-guard (#230)", () => {
     expect(
       classifyPilotIntentRejection(futureTimestamp.ctx, futureTimestamp.charId),
     ).toBe("occupy-station");
+  });
 
-    // Genuine clock tick lag (clock.lastTick > row.tick + 2n) with valid clock & non-future timestamp.
-    const laggedTick = makeFixture(1_050_000n);
-    laggedTick.tables.shipPowerClock.rows[0]!.lastTick =
-      laggedTick.tables.shipPowerState.rows[0]!.tick + 3n;
-    expect(isPrefabPowerStale(laggedTick.ctx, laggedTick.shipId)).toBe(true);
-    expect(
-      classifyPilotIntentRejection(laggedTick.ctx, laggedTick.charId),
-    ).toBe("stale-power");
-    expect(laggedTick.totalWrites()).toBe(0);
+  // An idle ship's solve changes nothing, so its row keeps an older tick than the
+  // shared clock. Its age is that of the last fleet step, never that of the row.
+  it("ages an unchanged power row from the exact last fleet step", () => {
+    const at = (nowMicros: bigint, stepMicros: bigint) => {
+      const f = makeFixture(nowMicros);
+      f.tables.shipPowerClock.rows[0]!.lastTick = stepMicros / 50_000n;
+      (f.ctx.db as any).simulationWindow = makeTable("id", [
+        { id: 0, last: stepMicros },
+      ]);
+      return f;
+    };
+    const step = 5_037_000n;
+    const live = at(step + 100_000n, step);
+    expect(prefabPowerReady(live.ctx, live.shipId)).toBe(true);
+    expect(isPrefabPowerStale(live.ctx, live.shipId)).toBe(false);
+
+    const expired = at(step + 100_001n, step);
+    expect(prefabPowerReady(expired.ctx, expired.shipId)).toBe(false);
+    expect(classifyPilotIntentRejection(expired.ctx, expired.charId)).toBe(
+      "stale-power",
+    );
+    // An expired lease outranks the transient: the client must not retry it.
+    expired.tables.authSession.rows[0]!.expiresMicros = step;
+    expect(classifyPilotIntentRejection(expired.ctx, expired.charId)).toBe(
+      "occupy-station",
+    );
+
+    // Without the exact step time the tick boundary is used. It can only expire earlier.
+    const unknown = at(step + 63_001n, step);
+    unknown.ctx.db.simulationWindow.rows.length = 0;
+    expect(prefabPowerReady(unknown.ctx, unknown.shipId)).toBe(false);
+    for (const f of [live, expired, unknown]) expect(f.totalWrites()).toBe(0);
   });
 });

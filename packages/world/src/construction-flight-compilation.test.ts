@@ -139,3 +139,23 @@ test("invalid definitions preserve only last accepted coasting inertia and visib
     hullJson: "null",
   });
 });
+
+test("a stable rejection stays quiet whatever column order the stored row was decoded in", () => {
+  const f = fixture();
+  f.input.parts = [{ ...f.input.parts[0], revision: 2 }];
+  markFlightDirty(f.db, "ship", 1n);
+  compileDirtyFlights(f.db, () => f.input);
+  const stored = f.rows.get("ship")!;
+  f.rows.set(
+    "ship",
+    Object.fromEntries(Object.entries(stored).reverse()) as CompiledFlightRow,
+  );
+  markFlightDirty(f.db, "ship", 2n);
+  expect(compileDirtyFlights(f.db, () => f.input).changed).toBe(0);
+  expect(f.writes()).toBe(1);
+  // A changed reason is still a change.
+  f.input.parts = [{ ...f.input.parts[0], revision: 3 }];
+  markFlightDirty(f.db, "ship", 3n);
+  expect(compileDirtyFlights(f.db, () => f.input).changed).toBe(1);
+  expect(f.rows.get("ship")!.reason).toContain("hull@3");
+});
