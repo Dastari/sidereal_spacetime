@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import { API, ModuleKind, ScriptTarget } from "typescript/sync";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -31,15 +31,20 @@ const source = execFileSync("git", ["show", `${controlRef}:${path}`], {
 await mkdir(join(root, ".runtime"), { recursive: true });
 const scratch = await mkdtemp(join(root, ".runtime", "shadow-work-"));
 const modulePath = join(scratch, "control.mjs");
-await writeFile(
-  modulePath,
-  ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText,
-);
+const tsApi = new API();
+try {
+  await writeFile(
+    modulePath,
+    tsApi.transpileModule(source, {
+      compilerOptions: {
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+      },
+    }).outputText,
+  );
+} finally {
+  tsApi.close();
+}
 const control = await import(pathToFileURL(modulePath).href);
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 function run(candidate: boolean, groups: number, moving: boolean) {

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import { API, ModuleKind, ScriptTarget } from "typescript/sync";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -35,15 +35,20 @@ const rewritten = original.replace(
     `from "${pathToFileURL(resolve(dirname(join(root, path)), relative + ".ts")).href}"`,
 );
 const controlPath = join(scratch, "control.mjs");
-await writeFile(
-  controlPath,
-  ts.transpileModule(rewritten, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText,
-);
+const tsApi = new API();
+try {
+  await writeFile(
+    controlPath,
+    tsApi.transpileModule(rewritten, {
+      compilerOptions: {
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+      },
+    }).outputText,
+  );
+} finally {
+  tsApi.close();
+}
 const control = (await import(pathToFileURL(controlPath).href))
   .createShipExhaust as typeof createShipExhaust;
 const layout = prefabNozzleLayout(

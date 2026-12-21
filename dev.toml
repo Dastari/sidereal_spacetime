@@ -1,7 +1,7 @@
 [project]
 name = "sidereal-spacetime"
 database = "sidereal-spacetime-dev"
-spacetime_version = "2.10.0"
+spacetime_version = "2.19.0"
 [server]
 host = "127.0.0.1"
 port = 3100

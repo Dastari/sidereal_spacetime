@@ -154,7 +154,7 @@ const report: Record<string, unknown> = {
     availableParallelism: availableParallelism(),
     memoryBytes: totalmem(),
     node: process.version,
-    sdk: "2.10.2",
+    sdk: "2.19.0",
   },
   phases: [],
 };

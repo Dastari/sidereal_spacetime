@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, writeFile, rm, mkdir } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import { API, ModuleKind, ScriptTarget } from "typescript/sync";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { Light } from "@babylonjs/core/Lights/light";
@@ -53,12 +53,18 @@ async function compile(source: string, name: string) {
     (_match, relative: string) =>
       `from "${pathToFileURL(resolve(dirname(join(root, sourcePath)), relative + ".ts")).href}"`,
   );
-  const output = ts.transpileModule(instrumented, {
-    compilerOptions: {
-      module: ts.ModuleKind.ESNext,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
+  const tsApi = new API();
+  let output: string;
+  try {
+    output = tsApi.transpileModule(instrumented, {
+      compilerOptions: {
+        module: ModuleKind.ESNext,
+        target: ScriptTarget.ES2022,
+      },
+    }).outputText;
+  } finally {
+    tsApi.close();
+  }
   const file = join(scratch, name + ".mjs");
   await writeFile(file, output);
   return (await import(pathToFileURL(file).href)) as MeasuredController;

@@ -21,7 +21,7 @@ import { vi } from "vitest";
 import { byteCounters } from "./capacity-metrics";
 import { meteredWebSocket } from "./capacity-transport";
 
-it("matches SDK2.10.2 delivery order for large gzip followed by small uncompressed frames", async () => {
+it("matches SDK 2.19.0 delivery order for large gzip followed by small uncompressed frames", async () => {
   const sockets: FakeSocket[] = [];
   class FakeSocket {
     protocol = "v2.bsatn.spacetimedb";
@@ -31,7 +31,9 @@ it("matches SDK2.10.2 delivery order for large gzip followed by small uncompress
       null;
     send = vi.fn();
     close = vi.fn();
-    constructor() {
+    url: URL | string;
+    constructor(url: URL | string) {
+      this.url = url;
       sockets.push(this);
     }
   }
@@ -44,7 +46,12 @@ it("matches SDK2.10.2 delivery order for large gzip followed by small uncompress
       wsProtocol: ["v2.bsatn.spacetimedb"],
       compression: "gzip",
       lightMode: false,
+      connectionId: "deadbeef",
+      sessionId: "sess-1",
     });
+    const wsUrl = new URL(String(sockets[0].url));
+    expect(wsUrl.searchParams.get("connection_id")).toBe("deadbeef");
+    expect(wsUrl.searchParams.get("session_id")).toBe("sess-1");
     const plain = new Uint8Array(1_000_000).fill(7),
       compressed = gzipSync(plain);
     const large = new Uint8Array(compressed.length + 1);
