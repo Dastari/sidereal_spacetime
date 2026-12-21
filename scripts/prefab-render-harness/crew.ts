@@ -46,6 +46,12 @@ declare global {
       freeze(): void;
       advance(ms: number): void;
       thaw(): void;
+      travel(
+        ms: number,
+        speed: number,
+        view?: [alpha: number, beta: number, radius: number, height: number],
+        draw?: boolean,
+      ): void;
     };
   }
 }
@@ -259,6 +265,23 @@ async function main() {
   };
   let frozen: (() => void)[] | undefined;
   const deltaTime = engine.getDeltaTime.bind(engine);
+  // Frozen travel through the game's own frame function: accepted positions arrive at 20 Hz and
+  // the deck smoothing, gait filter, facing and camera all run as they do in play.
+  let accepted = 0;
+  let follow: [number, number, number, number] | undefined;
+  scene!.onBeforeRenderObservable.add(() => {
+    const body = follow && crew()?.root;
+    const c = scene!.activeCamera as unknown as {
+      alpha: number;
+      beta: number;
+      radius: number;
+      target: Vector3;
+    } | null;
+    if (!follow || !body || !c || !("alpha" in c)) return;
+    const at = body.getAbsolutePosition();
+    c.target = new Vector3(at.x, follow[3], at.z);
+    [c.alpha, c.beta, c.radius] = follow;
+  });
   window.__crew = {
     state,
     visual: crew,
@@ -287,6 +310,25 @@ async function main() {
           if (cam && cam.length >= 5) cam[4] += walkSpeed * 0.016;
         }
         scene!.render();
+      }
+    },
+    travel(ms, speed, view, draw = true) {
+      if (!frozen) throw Error("Freeze the review before stepping travel");
+      follow = view;
+      const steps = Math.max(1, Math.round(ms / 16));
+      for (let i = 0; i < steps; i++) {
+        accepted += 16;
+        while (accepted >= 50) {
+          accepted -= 50;
+          state.localY += speed * 0.05;
+          world.update({ ...state });
+        }
+        // Advance everything on every step, but only pay for pixels on the frame being kept.
+        const camera = scene!.activeCamera;
+        const mask = camera?.layerMask ?? 0x0fffffff;
+        if (camera && !(draw && i === steps - 1)) camera.layerMask = 0;
+        for (const frame of frozen) frame();
+        if (camera) camera.layerMask = mask;
       }
     },
     thaw() {

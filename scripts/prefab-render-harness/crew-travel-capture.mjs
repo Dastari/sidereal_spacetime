@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+/**
+ * Before/after travel clips from the real game renderer (crew.html: createWorld). The "before"
+ * pass blocks the gait set, so the crew fall back to the first library's strides; everything else
+ * (crew, outfit, deck, camera, speed and time step) is the same. Binds 127.0.0.1 only.
+ *
+ *   node scripts/prefab-render-harness/crew-travel-capture.mjs --out DIR [--port 5488]
+ *     [--passes before,after] [--views side,quarter,game] [--seconds 3.2] [--every 32] [--speed 4.8]
+ *     [--prefab fed.l.bastion] [--start x,y] [--equip ids] [--body male] [--size 720x720] [--zoom 3.5]
+ * Writes DIR/<view>-<pass>/NNNN.png one frame per --every ms and DIR/<pass>.json.
+ */
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
+
+const args = process.argv.slice(2);
+const opt = (n, d) => {
+  const i = args.indexOf(n);
+  return i < 0 ? d : args[i + 1];
+};
+const out = resolve(opt("--out"));
+const port = Number(opt("--port", 5488));
+const speed = Number(opt("--speed", 4.8));
+/** Milliseconds between kept frames (the game always steps 16 ms). */
+const every = Number(opt("--every", 32));
+const frames = Math.round((Number(opt("--seconds", 3.2)) * 1000) / every);
+const [W, H] = opt("--size", "720x720").split("x").map(Number);
+const [X, Y] = opt("--start", "0,-8").split(",").map(Number);
+// alpha, beta, radius, look-at height. The game view leaves the camera to the game.
+const VIEWS = {
+  side: [0, 1.5, 5.4, 0.72],
+  quarter: [0.9 - Math.PI / 2, 1.25, 5.4, 0.72],
+  game: undefined,
+};
+const equip = opt(
+  "--equip",
+  "crew-pilot-chest,crew-pilot-legs,crew-pilot-boots,crew-pilot-gloves,crew-pilot-belt",
+);
+const vite = await startHarness(port);
+const { chrome, endpoint, profile } = await launchChrome(W, H);
+const session = await cdp(endpoint);
+try {
+  for (const pass of opt("--passes", "before,after").split(",")) {
+    const { targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+    });
+    const { sessionId } = await session.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const page = (m, p) => session.send(m, p, sessionId);
+    const js = async (expression, awaitPromise = false) => {
+      const r = await page("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise,
+      });
+      if (r.exceptionDetails)
+        throw Error(r.exceptionDetails.exception?.description ?? expression);
+      return r.result.value;
+    };
+    await page("Page.enable");
+    await page("Emulation.setDeviceMetricsOverride", {
+      width: W,
+      height: H,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    if (pass === "before") {
+      await page("Network.enable");
+      await page("Network.setBlockedURLs", { urls: ["*/assets/crew/gait-*"] });
+    }
+    const url = new URL(`http://127.0.0.1:${port}/crew.html`);
+    for (const [k, v] of Object.entries({
+      prefab: opt("--prefab", "fed.l.bastion"),
+      body: opt("--body", "male"),
+      hair: opt("--hair", ""),
+      equip,
+      x: X,
+      y: Y,
+      w: W,
+      h: H,
+      clear: "stage",
+    }))
+      if (v !== "") url.searchParams.set(k, String(v));
+    await page("Page.navigate", { url: String(url) });
+    for (let i = 0; i < 900; i++) {
+      if (await js("!!window.__crewReady").catch(() => false)) break;
+      await sleep(200);
+    }
+    const error = await js("window.__crewError || ''");
+    if (error) throw Error(error);
+    for (let i = 0; i < 300 && !(await js("window.__crew.settled()")); i++)
+      await sleep(200);
+    await js(
+      "document.getElementById('hud').style.display='none';window.__crew.freeze()",
+    );
+    // The game view keeps the game's camera; wheel it in from the clamp to a known zoom.
+    const zoom = Number(opt("--zoom", 3.5));
+    await js(
+      `(()=>{const c=document.getElementById("view");const w=(d)=>c.dispatchEvent(new WheelEvent("wheel",{deltaY:d,cancelable:true}));for(let i=0;i<12;i++)w(-300);const d=${Math.log(zoom / 2) * 1000};for(let i=0;i<5;i++)w(d/5)})()`,
+    );
+    const trace = [];
+    for (const name of opt("--views", "side,quarter,game").split(",")) {
+      const dir = join(out, `${name}-${pass}`);
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      const view = JSON.stringify(VIEWS[name]) ?? "undefined";
+      // Every view starts from the same spot and settles into steady travel first.
+      await js(
+        `window.__crew.state.localY=${Y};window.__crew.travel(320,0,${view},false);window.__crew.travel(1056,${speed},${view},false)`,
+      );
+      for (let f = 0; f < frames; f++) {
+        // Rendering and reading the canvas in one task keeps the frame that was just drawn.
+        const [data, row] = await js(
+          `(()=>{window.__crew.travel(${every},${speed},${view});const v=window.__crew.visual();return [document.getElementById("view").toDataURL("image/png"),[v.playbackRate,v.activeClips.join("+"),-v.root.position.z]]})()`,
+        );
+        writeFileSync(
+          join(dir, `${String(f).padStart(4, "0")}.png`),
+          Buffer.from(data.split(",")[1], "base64"),
+        );
+        trace.push([name, f, ...row]);
+      }
+    }
+    writeFileSync(join(out, `${pass}.json`), JSON.stringify(trace));
+    console.log(pass, frames, "frames per view", trace[0], trace.at(-1));
+    await session.send("Target.closeTarget", { targetId });
+  }
+} finally {
+  session.close();
+  chrome.kill();
+  vite?.kill();
+  await sleep(300);
+  rmSync(profile, { recursive: true, force: true });
+}
