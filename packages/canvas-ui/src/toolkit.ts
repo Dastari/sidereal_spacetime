@@ -13,7 +13,11 @@ import {
   type GlassInputModality,
 } from "./glass-focus";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
-import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
+import {
+  panelFrameGeometry,
+  uiTheme,
+  type ControlVariant,
+} from "@sidereal/ui/theme";
 import {
   canvasControlState,
   controlAction,
@@ -44,6 +48,104 @@ export type PointerAction = {
   button: number;
   shiftKey: boolean;
 };
+export type CanvasPointerType = "mouse" | "touch" | "pen";
+export interface CanvasDialogAction {
+  readonly id: string;
+  readonly label: string;
+  readonly variant?: ControlVariant;
+  readonly disabled?: boolean;
+  readonly pending?: boolean;
+  /** Close the dialog before invoking `action` (default true). */
+  readonly dismiss?: boolean;
+  readonly action: () => void;
+}
+export interface CanvasDialogOptions {
+  readonly id?: string;
+  readonly title: string;
+  readonly message: string;
+  readonly tone?: "primary" | "danger" | "warning" | "success";
+  readonly actions?: readonly CanvasDialogAction[];
+  readonly acceptLabel?: string;
+  readonly cancelLabel?: string;
+  readonly acceptVariant?: ControlVariant;
+  readonly onAccept?: () => void;
+  readonly onCancel?: () => void;
+  /** Re-evaluated on each paint; returning undefined or `valid: false` closes the dialog safely. */
+  readonly read?: () =>
+    | {
+        title?: string;
+        message?: string;
+        pending?: boolean;
+        acceptDisabled?: boolean;
+        valid?: boolean;
+        actions?: readonly CanvasDialogAction[];
+      }
+    | undefined;
+  readonly dismissOnBackdrop?: boolean;
+  readonly dismissible?: boolean;
+  readonly touch?: boolean;
+  readonly returnFocus?: string;
+}
+export function dialogLayout(
+  width: number,
+  height: number,
+  actionCount: number,
+  touch = false,
+) {
+  const count = Math.max(1, actionCount);
+  const marginX = Math.min(12, Math.max(4, Math.floor(width * 0.03)));
+  const marginY = Math.min(9, Math.max(4, Math.floor(height * 0.03)));
+  const w = Math.max(1, Math.min(430, width - marginX * 2));
+  const stacked = count > 2 || (count > 1 && w < 316);
+  const desiredButtonH = touch || width < 480 ? 44 : 38;
+  const gap = stacked ? 8 : 10;
+  const desiredButtonsH = stacked
+    ? count * desiredButtonH + (count - 1) * gap
+    : desiredButtonH;
+  const preferredH = Math.max(184, 130 + desiredButtonsH);
+  const h = Math.max(1, Math.min(preferredH, height - marginY * 2));
+  const panel: Rect = {
+    x: (width - w) / 2,
+    y: (height - h) / 2,
+    w,
+    h,
+  };
+  const buttonH = Math.max(
+    24,
+    Math.min(
+      desiredButtonH,
+      Math.floor(
+        (h - 76 - (stacked ? (count - 1) * gap : 0)) / (stacked ? count : 1),
+      ),
+    ),
+  );
+  const buttonsH = stacked ? count * buttonH + (count - 1) * gap : buttonH;
+  const footerTop = panel.y + panel.h - 16 - buttonsH;
+  const body: Rect = {
+    x: panel.x + 17,
+    y: panel.y + 52,
+    w: Math.max(0, w - 34),
+    h: Math.max(0, footerTop - (panel.y + 52) - 12),
+  };
+  const innerW = Math.max(1, w - 32);
+  const buttons: Rect[] = stacked
+    ? Array.from({ length: count }, (_, i) => ({
+        x: panel.x + 16,
+        y: footerTop + i * (buttonH + gap),
+        w: innerW,
+        h: buttonH,
+      }))
+    : Array.from({ length: count }, (_, i) => {
+        const bw = (innerW - (count - 1) * gap) / count;
+        return {
+          x: panel.x + 16 + i * (bw + gap),
+          y: footerTop,
+          w: bw,
+          h: buttonH,
+        };
+      });
+  return { panel, body, buttons, stacked };
+}
 type Confirmation = { title: string; message: string; accept: string };
 /** A whole grid is one Tab stop. Its spatial order includes offscreen cells. */
 export interface GridNavigation {
@@ -294,9 +396,99 @@ export class CanvasUI {
   hover = "";
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
+  pointerType: CanvasPointerType = "mouse";
   private selectedText = "";
-  private dialog?: { trigger: string; keyboard: boolean };
+  private dialog?:
+    | {
+        kind: "confirmation";
+        trigger: string;
+        keyboard: boolean;
+        rect?: Rect;
+      }
+    | {
+        kind: "managed";
+        options: CanvasDialogOptions;
+        trigger: string;
+        keyboard: boolean;
+        rect?: Rect;
+        pending?: boolean;
+        dismissible?: boolean;
+        dismissOnBackdrop?: boolean;
+      };
   private actionMenu?: { rect: Rect; dismiss: () => void; items: Hit[] };
+  hasDialog() {
+    return !!this.dialog;
+  }
+  hasActionMenu() {
+    return !!this.actionMenu;
+  }
+  hasOverlay() {
+    return !!(this.dialog || this.actionMenu || this.picker);
+  }
+  /** Open a blocking canvas dialog above windows and menus; restores focus on close. */
+  openDialog(options: CanvasDialogOptions) {
+    if (this.actionMenu) {
+      const menu = this.actionMenu;
+      this.actionMenu = undefined;
+      menu.dismiss();
+    }
+    if (this.picker) this.picker = undefined;
+    const trigger = options.returnFocus ?? this.focus;
+    const keyboard = this.keyboard;
+    const actions = this.resolveDialogActions(options);
+    const preferred =
+      actions.find((a) => !a.disabled && !a.pending && a.id === "cancel") ??
+      actions.find(
+        (a) =>
+          !a.disabled &&
+          !a.pending &&
+          a.dismiss !== false &&
+          a.variant !== "danger",
+      ) ??
+      actions.find((a) => !a.disabled && !a.pending);
+    this.dialog = {
+      kind: "managed",
+      options,
+      trigger,
+      keyboard,
+      dismissOnBackdrop: !!options.dismissOnBackdrop,
+      dismissible: options.dismissible ?? true,
+    };
+    this.focus = preferred ? "dialog-" + preferred.id : "";
+    this.keyboard = true;
+    this.invalidate();
+  }
+  private resolveDialogActions(
+    options: CanvasDialogOptions,
+    live?: ReturnType<NonNullable<CanvasDialogOptions["read"]>>,
+  ): readonly CanvasDialogAction[] {
+    if (live?.actions) return live.actions;
+    if (options.actions) return options.actions;
+    const pending = !!live?.pending;
+    const list: CanvasDialogAction[] = [];
+    if (options.cancelLabel !== "" || !options.onAccept) {
+      list.push({
+        id: "cancel",
+        label: options.cancelLabel ?? (options.onAccept ? "Cancel" : "Close"),
+        variant: "secondary",
+        disabled: pending,
+        action: () => options.onCancel?.(),
+      });
+    }
+    if (options.onAccept) {
+      list.push({
+        id: "accept",
+        label: options.acceptLabel ?? "Confirm",
+        variant:
+          options.acceptVariant ??
+          (options.tone === "danger" ? "danger" : "primary"),
+        disabled: pending || !!live?.acceptDisabled,
+        pending,
+        action: options.onAccept,
+      });
+    }
+    return list;
+  }
   /** Limit input to an overlay until the next paint rebinds its current actions. */
   captureActionMenu(rect: Rect, start: number, dismiss: () => void) {
     const items = this.hits.slice(start).filter((h) => !h.disabled && h.action);
@@ -605,6 +797,10 @@ export class CanvasUI {
   private down = (e: PointerEvent) => {
     this.selectedText = "";
     this.inputModality = "pointer";
+    this.pointerType =
+      e.pointerType === "touch" || e.pointerType === "pen"
+        ? e.pointerType
+        : "mouse";
     this.pointer = this.point(e);
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
     if (this.actionMenu) {
@@ -636,6 +832,14 @@ export class CanvasUI {
       ) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (
+          this.dialog.kind === "managed" &&
+          this.dialog.dismissOnBackdrop &&
+          this.dialog.rect &&
+          !contains(this.dialog.rect, event.x, event.y)
+        ) {
+          this.closeDialog("dismiss");
+        }
         return;
       }
     } else if (this.pointerAction?.(event)) {
@@ -679,6 +883,9 @@ export class CanvasUI {
   };
   private move = (e: PointerEvent) => {
     const before = this.pointer;
+    if (e.pointerType === "touch" || e.pointerType === "pen")
+      this.pointerType = e.pointerType;
+    else if (e.pointerType === "mouse") this.pointerType = "mouse";
     this.pointer = this.point(e);
     const hit = [...this.hits]
       .reverse()
@@ -902,20 +1109,63 @@ export class CanvasUI {
       return;
     }
     if (this.dialog) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
       if (e.code === "Escape" || e.code === "F6") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.closeDialog();
+        if (!e.repeat) this.closeDialog("dismiss");
+        return;
+      }
+      const dialogHits = this.hits.filter(
+        (h) => h.id.startsWith("dialog-") && !h.disabled && !!h.action,
+      );
+      if (!dialogHits.length) return;
+      if (e.key === "Enter" || e.key === " ") {
+        if (!e.repeat) {
+          const active = dialogHits.find((h) => h.id === this.focus);
+          active?.action?.({
+            x: active.rect.x,
+            y: active.rect.y,
+            button: 0,
+            shiftKey: e.shiftKey,
+          });
+        }
         return;
       }
       if (
-        !this.hits.some((h) => h.id === "dialog-cancel") ||
-        (e.code !== "Tab" && (e.repeat || (e.key !== "Enter" && e.key !== " ")))
+        e.code === "Tab" ||
+        [
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowUp",
+          "ArrowDown",
+          "Home",
+          "End",
+        ].includes(e.key)
       ) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
+        this.keyboard = true;
+        if (this.inputModality === "pointer") this.inputModality = "keyboard";
+        if (e.key === "Home") {
+          this.focus = dialogHits[0].id;
+        } else if (e.key === "End") {
+          this.focus = dialogHits[dialogHits.length - 1].id;
+        } else {
+          const backward =
+            (e.code === "Tab" && e.shiftKey) ||
+            e.key === "ArrowLeft" ||
+            e.key === "ArrowUp";
+          const index = dialogHits.findIndex((h) => h.id === this.focus);
+          const next =
+            index < 0
+              ? backward
+                ? dialogHits.length - 1
+                : 0
+              : (index + (backward ? -1 : 1) + dialogHits.length) %
+                dialogHits.length;
+          this.focus = dialogHits[next].id;
+        }
+        this.invalidate();
       }
+      return;
     }
     if (this.picker) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1252,24 +1502,75 @@ export class CanvasUI {
     this.texture.update(true);
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
   }
-  private closeDialog() {
-    if (!this.dialog) return;
-    this.focus = this.dialog.trigger;
-    this.keyboard = this.dialog.keyboard;
+  closeDialog(reason: "dismiss" | "action" | "invalidated" = "dismiss") {
+    if (!this.dialog) return false;
+    if (
+      reason === "dismiss" &&
+      this.dialog.kind === "managed" &&
+      (this.dialog.pending || this.dialog.dismissible === false)
+    )
+      return false;
+    const current = this.dialog;
     this.dialog = undefined;
+    this.focus = current.trigger;
+    this.keyboard = current.keyboard;
     this.hits = [];
     this.invalidate();
+    if (reason === "dismiss" && current.kind === "managed")
+      current.options.onCancel?.();
+    return true;
   }
   private paintDialog() {
     const request = this.dialog!;
-    const choice = this.hits.find(
-      (h) => h.id === request.trigger && !h.disabled,
-    )?.confirmation;
-    // Rebind each paint. A disabled or vanished trigger cancels pending consent.
-    if (!choice) {
-      this.closeDialog();
-      this.focus = "";
-      return;
+    let title: string;
+    let message: string;
+    let accent: string = palette.blue;
+    let actions: readonly CanvasDialogAction[];
+    let touch = this.pointerType === "touch";
+    if (request.kind === "confirmation") {
+      const choice = this.hits.find(
+        (h) => h.id === request.trigger && !h.disabled,
+      )?.confirmation;
+      // Rebind each paint. A disabled or vanished trigger cancels pending consent.
+      if (!choice) {
+        this.closeDialog("invalidated");
+        this.focus = "";
+        return;
+      }
+      title = choice.title;
+      message = choice.message;
+      actions = [
+        {
+          id: "cancel",
+          label: "Cancel",
+          variant: "secondary",
+          action: () => {},
+        },
+        {
+          id: "accept",
+          label: choice.accept,
+          variant: "danger",
+          action: choice.run,
+        },
+      ];
+    } else {
+      const live = request.options.read?.();
+      if (request.options.read && (!live || live.valid === false)) {
+        this.closeDialog("invalidated");
+        return;
+      }
+      title = live?.title ?? request.options.title;
+      message = live?.message ?? request.options.message;
+      accent = request.options.tone
+        ? uiTheme.colors[request.options.tone]
+        : palette.blue;
+      touch = request.options.touch ?? touch;
+      request.pending = !!live?.pending;
+      actions = this.resolveDialogActions(request.options, live);
+      if (!actions.length) {
+        this.closeDialog("invalidated");
+        return;
+      }
     }
     this.hits = [];
     this.panels = [];
@@ -1277,41 +1578,56 @@ export class CanvasUI {
     c.save();
     c.fillStyle = "#010615aa";
     c.fillRect(0, 0, this.width, this.height);
-    const width = Math.min(430, this.width - 24),
-      height = Math.min(184, this.height - 18);
-    const r = {
-      x: (this.width - width) / 2,
-      y: (this.height - height) / 2,
-      w: width,
-      h: height,
-    };
-    this.panel(r, true);
-    this.text(choice.title, r.x + 17, r.y + 15, 23, palette.text, width - 34);
-    const body = { x: r.x + 17, y: r.y + 52, w: width - 34, h: height - 117 };
-    this.scrollRegion(body, () =>
-      this.paragraph(choice.message, body, 15, palette.muted),
+    const layout = dialogLayout(this.width, this.height, actions.length, touch);
+    const r = layout.panel;
+    request.rect = r;
+    this.panel(r, true, accent);
+    this.text(title, r.x + 17, r.y + 15, 23, palette.text, r.w - 34);
+    this.scrollRegion(layout.body, () =>
+      this.paragraph(message, layout.body, 15, palette.muted),
     );
-    const button = {
-      x: r.x + 16,
-      y: r.y + height - 54,
-      w: (width - 42) / 2,
-      h: 38,
-    };
-    this.button("dialog-cancel", "Cancel", button, () => this.closeDialog(), {
-      variant: "secondary",
+    const enabledIds: string[] = [];
+    actions.forEach((item, index) => {
+      const id = "dialog-" + item.id;
+      const disabled = !!item.disabled;
+      const pending = !!item.pending;
+      if (!disabled && !pending) enabledIds.push(id);
+      this.button(
+        id,
+        item.label,
+        layout.buttons[index],
+        () => {
+          if (this.dialog !== request) return;
+          if (item.dismiss !== false) {
+            this.closeDialog("action");
+          }
+          item.action();
+        },
+        {
+          variant: item.variant ?? "secondary",
+          disabled,
+          pending,
+          a11y: {
+            role: "button",
+            label:
+              index === 0 ? `${title}. ${message}. ${item.label}` : item.label,
+            disabled,
+            pending,
+            position: { index, total: actions.length },
+          },
+        },
+      );
     });
-    this.button(
-      "dialog-accept",
-      choice.accept,
-      { ...button, x: button.x + button.w + 10 },
-      () => {
-        if (this.dialog !== request) return;
-        this.closeDialog();
-        choice.run();
-      },
-      { variant: "danger" },
-    );
-    this.hits[0].label = choice.title + ". " + choice.message + ". Cancel";
+    if (this.hits[0]) {
+      this.hits[0].label = `${title}. ${message}. ${actions[0].label}`;
+    }
+    if (
+      enabledIds.length &&
+      !enabledIds.includes(this.focus) &&
+      this.keyboard
+    ) {
+      this.focus = enabledIds[0];
+    }
     c.restore();
   }
   private closePicker() {
@@ -1789,7 +2105,16 @@ export class CanvasUI {
       action: controlAction(
         options.confirmation
           ? () => {
-              this.dialog = { trigger: id, keyboard: this.keyboard };
+              if (this.actionMenu) {
+                const menu = this.actionMenu;
+                this.actionMenu = undefined;
+                menu.dismiss();
+              }
+              this.dialog = {
+                kind: "confirmation",
+                trigger: id,
+                keyboard: this.keyboard,
+              };
               this.focus = "dialog-cancel";
               this.keyboard = true;
               this.invalidate();
@@ -1833,28 +2158,47 @@ export class CanvasUI {
     focused: boolean,
     move: (dx: number, dy: number) => void,
     close: () => void,
+    options: {
+      touch?: boolean;
+      closable?: boolean;
+      closeDisabled?: boolean;
+      draggable?: boolean;
+      headerReserve?: number;
+      onFocus?: () => void;
+    } = {},
   ) {
+    const touch = !!options.touch;
+    const closable = options.closable !== false;
+    const draggable = options.draggable !== false;
+    const closeW = touch ? Math.min(44, Math.max(28, r.w - 16)) : 28;
+    const closeH = touch ? Math.min(44, Math.max(27, r.h)) : 27;
+    const headerH = touch ? 44 : 43;
+    const extraReserve = Math.max(0, options.headerReserve ?? 0);
+    const closeReserve =
+      (closable ? (touch ? closeW + 6 : 48) : 12) + extraReserve;
     this.panel(r, true);
     this.hits.push({
       id: id + "-surface",
       label: title,
       rect: r,
+      press: options.onFocus,
       action: () => {},
     });
     const c = this.ctx;
     const heading = title.toUpperCase();
     const lettered =
-      this.measureWidth(canvasFont(19, "title"), heading) <= r.w - 76;
+      this.measureWidth(canvasFont(19, "title"), heading) <=
+      r.w - closeReserve - 28;
     const edge = focused ? palette.blue : palette.line;
     c.save();
     // Thin raised header, with a recessed seam and three short status lights.
     const seam = Math.min(196, Math.floor(r.w * 0.38));
     c.strokeStyle = edge;
     c.beginPath();
-    c.moveTo(r.x + 1, r.y + 43.5);
-    c.lineTo(r.x + seam, r.y + 43.5);
-    c.lineTo(r.x + seam + 6, r.y + 37.5);
-    c.lineTo(r.x + r.w - 48, r.y + 37.5);
+    c.moveTo(r.x + 1, r.y + headerH + 0.5);
+    c.lineTo(r.x + seam, r.y + headerH + 0.5);
+    c.lineTo(r.x + seam + 6, r.y + headerH - 5.5);
+    c.lineTo(r.x + Math.max(seam + 6, r.w - closeReserve), r.y + headerH - 5.5);
     c.stroke();
     for (let i = 0; i < 3; i++) {
       c.fillStyle = rgba(edge, 1 - i * 0.23);
@@ -1867,24 +2211,31 @@ export class CanvasUI {
       r.y + (lettered ? 11 : 9),
       lettered ? 19 : 22,
       focused ? palette.text : palette.muted,
-      r.w - 70,
+      Math.max(0, r.w - closeReserve - 22),
       false,
       lettered ? "title" : "label",
     );
-    this.drag(
-      id + "-title",
-      "Move " + title,
-      { x: r.x, y: r.y, w: r.w - 48, h: 43 },
-      move,
-    );
-    this.button(
-      id + "-close",
-      "×",
-      { x: r.x + r.w - 38, y: r.y + 8, w: 28, h: 27 },
-      close,
-      { variant: this.hover === id + "-close" ? "danger" : "ghost" },
-    );
-    this.hits.at(-1)!.label = "Close " + title;
+    if (draggable) {
+      this.drag(
+        id + "-title",
+        "Move " + title,
+        { x: r.x, y: r.y, w: Math.max(0, r.w - closeReserve), h: headerH },
+        move,
+      );
+      if (options.onFocus) this.hits.at(-1)!.press = options.onFocus;
+    }
+    if (closable) {
+      const closeRect: Rect = touch
+        ? { x: r.x + r.w - closeW, y: r.y, w: closeW, h: closeH }
+        : { x: r.x + r.w - 38, y: r.y + 8, w: closeW, h: closeH };
+      this.button(id + "-close", "×", closeRect, close, {
+        variant: this.hover === id + "-close" ? "danger" : "ghost",
+        disabled: options.closeDisabled,
+      });
+      const closeHit = this.hits.at(-1)!;
+      closeHit.label = "Close " + title;
+      if (options.onFocus) closeHit.press = options.onFocus;
+    }
   }
   /** Standard frame with a transparent GPU viewport and chrome-only hit regions. */
   viewportWindow(

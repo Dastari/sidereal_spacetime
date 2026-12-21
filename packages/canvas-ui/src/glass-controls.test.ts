@@ -324,7 +324,7 @@ it("overflowing service rows remain reachable in a small window and shrink when 
   };
   draw();
   expect(ui.hits.some((h) => h.id === "row-7")).toBe(false);
-  const next = () => ui.hits.find((h) => h.id === "service-down");
+  const next = () => ui.hits.find((h) => h.id === "service-scroll-down");
   for (let i = 0; i < 8 && !next()?.disabled; i++) {
     next()!.action!();
     draw();
@@ -441,5 +441,38 @@ it("fits the complete entry masthead inside the card before fonts settle", () =>
     -67 * 0.035,
     426 - 67 * 1.2,
   );
+  ui.dispose();
+});
+
+it("service windows share touch sizing and block dismissal while pending", () => {
+  const { ui } = fixture();
+  let pending = true;
+  const close = vi.fn();
+  const view = createServiceWindow(
+    () => ({
+      title: "EVA suit",
+      pending,
+      rows: [{ kind: "button", id: "seal", text: "Seal helmet", run() {} }],
+    }),
+    close,
+  );
+  ui.pointerType = "touch";
+  const render = () => {
+    ui.hits = [];
+    ui.panels = [];
+    view.draw(ui);
+    return ui.hits.find((h) => h.id === "service-close")!;
+  };
+  const first = render();
+  expect(first.disabled).toBe(true);
+  expect(first.rect.h).toBeGreaterThanOrEqual(44);
+  expect(ui.hits.find((h) => h.id === "seal")!.rect.h).toBeGreaterThanOrEqual(
+    44,
+  );
+  view.close();
+  expect(close).not.toHaveBeenCalled();
+  pending = false;
+  render().action!();
+  expect(close).toHaveBeenCalledOnce();
   ui.dispose();
 });

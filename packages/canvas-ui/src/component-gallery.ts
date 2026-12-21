@@ -1,4 +1,5 @@
 import { createSlotGallery } from "./slot-gallery";
+import { createWindowGallery } from "./window-gallery";
 import { createProcessorGallery } from "./processor-gallery";
 import { smelterGallery } from "./smelter-gallery";
 import { drawSlot } from "./slot-grid";
@@ -100,6 +101,7 @@ export const galleryPages = [
   "Smelter",
   "Recycler",
   "Slots",
+  "Windows",
   "Factions",
   "Placement",
 ] as const;
@@ -237,11 +239,13 @@ export function createComponentGallery(
   const change = () => ui.invalidate();
   const smelter = smelterGallery(ui, machineArt, reducedMotion);
   const slotsDemo = createSlotGallery(ui, machineArt);
+  const windowsDemo = createWindowGallery(ui);
   const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
     visible = false;
+    windowsDemo.close();
     ui.focus = "";
     ui.keyboard = false;
     onClose?.();
@@ -295,6 +299,7 @@ export function createComponentGallery(
   return {
     isOpen: () => visible,
     open(initial?: (typeof galleryPages)[number]) {
+      windowsDemo.close();
       if (initial) page = galleryPages.indexOf(initial);
       visible = true;
       scrollY = 0;
@@ -302,11 +307,14 @@ export function createComponentGallery(
       change();
     },
     close,
-    scroll(delta: number) {
+    scroll(delta: number, x?: number, y?: number) {
       if (!visible) return false;
       if (galleryPages[page] === "Factions") {
         diplomacy.scroll(delta);
         return true;
+      }
+      if (galleryPages[page] === "Windows") {
+        return windowsDemo.scroll(delta, x, y);
       }
       scrollY = Math.max(0, Math.min(maximumScroll, scrollY + delta));
       ui.focus = "";
@@ -334,7 +342,7 @@ export function createComponentGallery(
         () => {},
         close,
       );
-      const machine = ["Smelter", "Recycler", "Slots"].includes(
+      const machine = ["Smelter", "Recycler", "Slots", "Windows"].includes(
         galleryPages[page],
       );
       const shortMachine = machine && frame.h < 362 && frame.w >= 500;
@@ -353,6 +361,7 @@ export function createComponentGallery(
         "‹",
         { ...selector, w: 44 },
         () => {
+          windowsDemo.close();
           page = (page + galleryPages.length - 1) % galleryPages.length;
           scrollY = 0;
           change();
@@ -390,6 +399,7 @@ export function createComponentGallery(
               h: selector.h,
             },
             () => {
+              windowsDemo.close();
               page = index;
               scrollY = 0;
               change();
@@ -402,6 +412,7 @@ export function createComponentGallery(
         "›",
         { ...selector, x: selector.x + selector.w - 44, w: 44 },
         () => {
+          windowsDemo.close();
           page = (page + 1) % galleryPages.length;
           scrollY = 0;
           change();
@@ -470,6 +481,10 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Slots") {
         slotsDemo(content);
+        return true;
+      }
+      if (galleryPages[page] === "Windows") {
+        windowsDemo.draw(content);
         return true;
       }
       if (galleryPages[page] === "Recycler") {

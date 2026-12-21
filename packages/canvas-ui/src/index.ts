@@ -163,11 +163,36 @@ import {
 } from "./layout";
 export { gameplayIntent } from "./layout";
 export {
+  dialogLayout,
   isEditableTarget,
   visualStateEqual,
+  type CanvasDialogAction,
+  type CanvasDialogOptions,
+  type CanvasPointerType,
   type CanvasUIPaintMetrics,
   type GridNavigation,
 } from "./toolkit";
+export {
+  contextMenuLayout,
+  createContextMenu,
+  drawItemActions,
+  itemActionLayout,
+  type ContextMenuLayoutOptions,
+  type ContextMenuOpenRequest,
+  type ContextMenuPlacement,
+  type DrawItemActionsOptions,
+  type ItemAction,
+} from "./item-actions";
+export { WindowStack, type FloatingWindow } from "./windows";
+export {
+  createWindowManager,
+  type ManagedContextMenuRequest,
+  type ManagedWindowHeaderAction,
+  type ManagedWindowRenderContext,
+  type ManagedWindowSpec,
+  type WindowManagerDrawOptions,
+  type WindowManagerOptions,
+} from "./window-manager";
 export {
   canvasControlState,
   controlAction,
@@ -765,7 +790,7 @@ export function createGameUI(
     if (tactical.open)
       return tactical.scroll(delta, x ?? ui.width / 2, y ?? ui.height / 2);
     if (actions.readService?.()?.scroll(delta, x, y)) return ui.invalidate();
-    if (componentGallery.scroll(delta)) return;
+    if (componentGallery.scroll(delta, x, y)) return;
     if (diagnostics.scroll(delta, x, y)) return;
     if (!menu && objectDetails?.scroll(delta, x, y)) return;
     if (!menu && inventory?.isOpen()) {
