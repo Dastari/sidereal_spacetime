@@ -1,5 +1,8 @@
 # Native geometry qualification; versions match recorded precision/CSG evidence.
-numpy==2.2.4
-Shapely==2.1.1
-trimesh==4.8.3
-manifold3d==3.2.1
+# manifold3d is held at 3.3.2 (latest 3.3.x): 3.4.0+ shifts CSG cavity bounds/volumes
+# from recorded audits, 4.0.0 removes cylinder(circular_segments=...), and 3.3.2 ships
+# prebuilt wheels through Python 3.13.
+numpy==2.5.5
+Shapely==2.2.0
+trimesh==5.2.5
+manifold3d==3.3.2
