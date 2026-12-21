@@ -7,6 +7,8 @@
  *   node scripts/prefab-render-harness/crew-travel-capture.mjs --out DIR [--port 5488]
  *     [--passes before,after] [--views side,quarter,game] [--seconds 3.2] [--every 32] [--speed 4.8]
  *     [--prefab fed.l.bastion] [--start x,y] [--equip ids] [--body male] [--size 720x720] [--zoom 3.5]
+ *     [--route start-walk-stop] [--hand definition-id]
+ * A route walks its own legs from a standstill; without one the crew travel straight ahead.
  * Writes DIR/<view>-<pass>/NNNN.png one frame per --every ms and DIR/<pass>.json.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +25,6 @@ const port = Number(opt("--port", 5488));
 const speed = Number(opt("--speed", 4.8));
 /** Milliseconds between kept frames (the game always steps 16 ms). */
 const every = Number(opt("--every", 32));
-const frames = Math.round((Number(opt("--seconds", 3.2)) * 1000) / every);
 const [W, H] = opt("--size", "720x720").split("x").map(Number);
 const [X, Y] = opt("--start", "0,-8").split(",").map(Number);
 // alpha, beta, radius, look-at height. The game view leaves the camera to the game.
@@ -32,6 +33,61 @@ const VIEWS = {
   quarter: [0.9 - Math.PI / 2, 1.25, 5.4, 0.72],
   game: undefined,
 };
+const W1 = 4.8,
+  S1 = 6.72,
+  D1 = 4.8 * Math.SQRT1_2,
+  T1 = 1.8;
+const rest = {};
+/** [seconds, leg] in ship-local metres per second; fore is +y. */
+const ROUTES = {
+  "start-stop": [
+    [0.5, rest],
+    [1.5, { vy: W1 }],
+    [1.2, rest],
+    [0.35, { vy: W1 }],
+    [1, rest],
+    [1.7, { vy: T1 }],
+    [0.9, rest],
+  ],
+  turns: [
+    [0.4, rest],
+    [0.9, { vy: W1 }],
+    [0.9, { vx: W1 }],
+    [0.9, { vy: -W1 }],
+    [0.9, { vx: -W1 }],
+    [1.1, { vx: W1 }],
+    [1.1, { vx: -W1 }],
+    [0.8, rest],
+  ],
+  strafe: [
+    [0.5, { aim: 0 }],
+    [1.1, { vx: W1, aim: 0 }],
+    [1.1, { vx: D1, vy: D1, aim: 0 }],
+    [1.1, { vx: -D1, vy: D1, aim: 0 }],
+    [1.1, { vx: -W1, aim: 0 }],
+    [1.1, { vy: -W1, aim: 0 }],
+    [0.8, { aim: 0 }],
+  ],
+  sprint: [
+    [0.4, rest],
+    [1, { vy: W1 }],
+    [1.8, { vy: S1, sprinting: true }],
+    [1.1, { vy: W1 }],
+    [0.9, rest],
+  ],
+};
+const route = opt("--route") && ROUTES[opt("--route")];
+const clock = route ? route.reduce((sum, [t]) => sum + t, 0) : 0;
+const leg = (t) => {
+  for (const [length, step] of route) {
+    if (t < length) return step;
+    t -= length;
+  }
+  return route.at(-1)[1];
+};
+const frames = Math.round(
+  (Number(opt("--seconds", clock || 3.2)) * 1000) / every,
+);
 const equip = opt(
   "--equip",
   "crew-pilot-chest,crew-pilot-legs,crew-pilot-boots,crew-pilot-gloves,crew-pilot-belt",
@@ -74,6 +130,7 @@ try {
     for (const [k, v] of Object.entries({
       prefab: opt("--prefab", "fed.l.bastion"),
       body: opt("--body", "male"),
+      hand: opt("--hand", ""),
       hair: opt("--hair", ""),
       equip,
       x: X,
@@ -108,12 +165,12 @@ try {
       const view = JSON.stringify(VIEWS[name]) ?? "undefined";
       // Every view starts from the same spot and settles into steady travel first.
       await js(
-        `window.__crew.state.localY=${Y};window.__crew.travel(320,0,${view},false);window.__crew.travel(1056,${speed},${view},false)`,
+        `Object.assign(window.__crew.state,{localX:${X},localY:${Y}});window.__crew.travel(640,${JSON.stringify(route ? leg(0) : 0)},${view},false);${route ? "" : `window.__crew.travel(1056,${speed},${view},false)`}`,
       );
       for (let f = 0; f < frames; f++) {
         // Rendering and reading the canvas in one task keeps the frame that was just drawn.
         const [data, row] = await js(
-          `(()=>{window.__crew.travel(${every},${speed},${view});const v=window.__crew.visual();return [document.getElementById("view").toDataURL("image/png"),[v.playbackRate,v.activeClips.join("+"),-v.root.position.z]]})()`,
+          `(()=>{window.__crew.travel(${every},${JSON.stringify(route ? leg((f * every) / 1000) : speed)},${view});const v=window.__crew.visual();return [document.getElementById("view").toDataURL("image/png"),[v.playbackRate,v.activeClips.join("+"),-v.root.position.z]]})()`,
         );
         // The renderer can keep the empty view of a skipped frame; never record it as a clip.
         if (data.length < W * H * 0.08) {

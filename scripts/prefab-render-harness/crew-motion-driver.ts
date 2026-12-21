@@ -6,6 +6,7 @@
  */
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { Scene } from "@babylonjs/core/scene";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { crewCursorYaw } from "../../packages/render/src/combat-aim";
@@ -65,6 +66,46 @@ export const SCENARIOS: Record<string, Scenario> = {
   stroll: { steps: [[4, { vy: 2.2 }]] },
   creep: { steps: [[4, { vy: 1 }]] },
   run: { steps: [[4, { vy: S, sprinting: true }]] },
+  "true-walk": { steps: [[4, { vy: 1.8 }]] },
+  "start-walk-stop": {
+    steps: [
+      [0.8, rest],
+      [1.7, { vy: W }],
+      [1.3, rest],
+      [0.4, { vy: W }],
+      [1.2, rest],
+      [1.6, { vy: 1.8 }],
+      [1.2, rest],
+    ],
+  },
+  "turn-90": {
+    steps: [
+      [0.6, rest],
+      [1, { vy: W }],
+      [1, { vx: W }],
+      [1, { vy: W }],
+      [1, { vx: -W }],
+      [1, rest],
+    ],
+  },
+  "turn-180": {
+    steps: [
+      [0.6, rest],
+      [1.2, { vy: W }],
+      [1.2, { vy: -W }],
+      [1.2, { vy: W }],
+      [1.2, rest],
+    ],
+  },
+  "sprint-in-out": {
+    steps: [
+      [0.6, rest],
+      [1.2, { vy: W }],
+      [1.8, { vy: S, sprinting: true }],
+      [1.2, { vy: W }],
+      [1.2, rest],
+    ],
+  },
   "start-stop": {
     steps: [
       [1, rest],
@@ -168,7 +209,13 @@ export type ReviewActor = Awaited<ReturnType<typeof createReviewActor>>;
 
 export async function createReviewActor(
   scene: Scene,
-  assets: { body: Uint8Array; animation: Uint8Array; gait?: Uint8Array },
+  assets: {
+    body: Uint8Array;
+    animation: Uint8Array;
+    gait?: Uint8Array;
+    /** A boot part to wear, and the body regions it replaces. */
+    boots?: { bytes: Uint8Array; covers: string[] };
+  },
 ) {
   const ship = new TransformNode("ship", scene);
   const crew = await createVoxelCrewVisual(scene, ship, assets.body, {
@@ -177,6 +224,18 @@ export async function createReviewActor(
     // Ignored by revisions before the gait set existed.
     gaitAnimation: assets.gait,
   } as never);
+  if (assets.boots) {
+    crew.attachPart(
+      await SceneLoader.LoadAssetContainerAsync(
+        "",
+        assets.boots.bytes,
+        scene,
+        undefined,
+        ".glb",
+      ),
+    );
+    crew.setStudyCoverage(assets.boots.covers);
+  }
   const locomotion = createCrewLocomotion();
   const deck = createDeckMotion();
   const shown = { localX: 0, localY: 0 };
@@ -270,25 +329,45 @@ export function commandAt(s: Scenario, t: number) {
 
 // ------------------------------------------------------------------ measurements
 const V = 1 / 32;
-/** Sole corners of the shared boot in the rig's rest frame (glTF axes, metres). */
-const SOLE: [string, [number, number, number][]][] = [
-  [
-    "foot",
-    [
-      [1.6, 0, 2.75],
-      [5.2, 0, 2.75],
-      [1.6, 0, -2.75],
-      [5.2, 0, -2.75],
-    ],
-  ],
-  [
-    "toe",
-    [
-      [1.6, 0, -4.85],
-      [5.2, 0, -4.85],
-    ],
-  ],
-];
+/** Every point of the worn meshes that could touch the deck, per rigid leg part, in joint space. */
+function wornPoints(actor: ReviewActor) {
+  const { skeleton } = actor.crew;
+  const found = new Map<string, Map<string, Vector3>>();
+  for (const mesh of actor.ship.getChildMeshes()) {
+    const at = mesh.isEnabled() && mesh.getVerticesData("position"),
+      index = mesh.getVerticesData("matricesIndices"),
+      weight = mesh.getVerticesData("matricesWeights");
+    if (!at || !index || !weight || !mesh.skeleton) continue;
+    for (const v of new Set(mesh.getIndices() ?? []))
+      for (let k = 0; k < 4; k++) {
+        const bone =
+          weight[v * 4 + k] > 0.5 &&
+          mesh.skeleton.bones[index[v * 4 + k]]?.name;
+        // Boots stand below three voxels; the shin only matters around its lower rim.
+        if (!bone || !/^(foot|toe|shin)\.[LR]$/.test(bone)) continue;
+        if (at[v * 3 + 1] > (bone[0] === "s" ? 5 : 1.5) * V) continue;
+        const p = new Vector3(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
+        const points = found.get(bone) ?? new Map<string, Vector3>();
+        found.set(
+          bone,
+          points.set([p.x, p.y, p.z].map((n) => Math.round(n * 800)).join(), p),
+        );
+      }
+  }
+  return (["L", "R"] as const).map((side) =>
+    ["foot", "toe", "shin"].flatMap((part) => {
+      const bone = `${part}.${side}`;
+      const inverse = skeleton.bones
+        .find((b) => b.name === bone)!
+        .getAbsoluteInverseBindMatrix();
+      return [...(found.get(bone)?.values() ?? [])].map((p) => ({
+        node: actor.crew.joints.get(bone)!,
+        cuff: part === "shin",
+        at: Vector3.TransformCoordinates(p, inverse),
+      }));
+    }),
+  );
+}
 const JOINTS = [
   "pelvis",
   "spine",
@@ -307,20 +386,7 @@ export type FrameSample = ReturnType<ReturnType<typeof createProbe>>;
 export function createProbe(actor: ReviewActor) {
   const { crew, ship } = actor;
   const scratch = new Matrix();
-  const bind = new Map(
-    crew.skeleton.bones.map((b) => [b.name, b.getAbsoluteInverseBindMatrix()]),
-  );
-  const soles = (["L", "R"] as const).map((side) =>
-    SOLE.flatMap(([bone, points]) =>
-      points.map(([x, y, z]) => ({
-        node: crew.joints.get(`${bone}.${side}`)!,
-        at: Vector3.TransformCoordinates(
-          new Vector3((side === "R" ? x : -x) * V, y * V, z * V),
-          bind.get(`${bone}.${side}`)!,
-        ),
-      })),
-    ),
-  );
+  const worn = wornPoints(actor);
   const nodes = JOINTS.map((name) => crew.joints.get(name)!);
   const last = nodes.map((n) => n.rotationQuaternion!.clone());
   const rate = nodes.map(() => 0);
@@ -331,7 +397,7 @@ export function createProbe(actor: ReviewActor) {
     ship.computeWorldMatrix(true).invertToRef(scratch);
     for (const n of crew.root.getChildTransformNodes(false))
       n.computeWorldMatrix(true);
-    const points = soles.map((side) =>
+    const points = worn.map((side) =>
       side.map(({ node, at }) =>
         Vector3.TransformCoordinates(
           Vector3.TransformCoordinates(at, node.getWorldMatrix()),
@@ -340,14 +406,35 @@ export function createProbe(actor: ReviewActor) {
       ),
     );
     const feet = points.map((side, i) => {
-      // The lowest sole corner is the real contact while the foot rolls.
-      let k = 0;
-      for (let j = 1; j < side.length; j++) if (side[j].y < side[k].y) k = j;
+      // The lowest sole point is the real contact while the foot rolls. Of several that touch,
+      // take the one that moved least: a planted foot is held by whichever does not slip.
+      let k = 0,
+        cuff = Infinity;
+      const moved = (j: number) =>
+        previous
+          ? Math.hypot(
+              side[j].x - previous[i][j].x,
+              side[j].z - previous[i][j].z,
+            )
+          : 0;
+      side.forEach((p, j) => {
+        if (worn[i][j].cuff) cuff = Math.min(cuff, p.y);
+        else if (
+          p.y < side[k].y - 0.0015 ||
+          (p.y < side[k].y + 0.0015 && moved(j) < moved(k))
+        )
+          k = j;
+      });
+      const sole = Math.min(
+        ...side.filter((_, j) => !worn[i][j].cuff).map((p) => p.y),
+      );
       const was = previous?.[i][k];
       return {
-        height: side[k].y,
+        height: sole,
+        cuff,
         slide: was ? Math.hypot(side[k].x - was.x, side[k].z - was.z) / dt : 0,
         wasDown: was ? was.y < 0.008 : false,
+        wasTouching: was ? was.y < 0.003 : false,
       };
     });
     previous = points;
@@ -356,7 +443,12 @@ export function createProbe(actor: ReviewActor) {
       fastest = 0,
       fastestJoint = "";
     nodes.forEach((n, i) => {
-      const q = n.rotationQuaternion!;
+      // The pelvis is read over the deck: the body turning under still feet is not a joint moving.
+      let q = n.rotationQuaternion!;
+      if (!i) {
+        q = new Quaternion();
+        n.getWorldMatrix().multiply(scratch).decompose(undefined, q);
+      }
       last[i].conjugateToRef(delta);
       delta.multiplyInPlace(q);
       if (delta.w < 0) delta.scaleInPlace(-1);

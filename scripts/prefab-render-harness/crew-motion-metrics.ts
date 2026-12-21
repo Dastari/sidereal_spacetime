@@ -24,6 +24,8 @@ const assets = opt("--assets");
 const only = opt("--only").split(",").filter(Boolean);
 const read = (f: string) => new Uint8Array(readFileSync(join(assets, f)));
 const gait = opt("--gait");
+/** Boot part to wear, e.g. boots.work@narrow; bare feet without it. */
+const boots = opt("--boots");
 // Babylon's constant animation step is 16 ms; keep the game step identical.
 const DT = 0.016;
 const q = (v: number[], p: number) =>
@@ -47,6 +49,12 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     animation: read("anim/crew-anims.glb"),
     gait:
       gait && existsSync(gait) ? new Uint8Array(readFileSync(gait)) : undefined,
+    boots: boots
+      ? {
+          bytes: read(`parts/outfits/${boots}.glb`),
+          covers: ["feet"],
+        }
+      : undefined,
   });
   if (scenario.item) actor.crew.setArmedClass(scenario.item);
   const probe = createProbe(actor);
@@ -55,13 +63,18 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     spikes: { v: number; t: number; joint: string }[] = [],
     pelvis: number[] = [],
     head: number[] = [],
-    fast: number[] = [];
+    fast: number[] = [],
+    rates: number[] = [];
   /** Seconds at which each foot first touches the deck after a swing. */
   const falls: number[][] = [[], []];
   const lifted = [false, false];
+  /** Metres each sole travels over the deck while it is within 3 mm of it, per contact. */
+  const drags: number[] = [];
+  const drag = [-1, -1];
   let contactFrames = 0,
     frames = 0,
     low = Infinity,
+    cuff = Infinity,
     ikError = 0,
     cost = 0;
   const series: unknown[] = [];
@@ -87,8 +100,17 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
         falls[k].push(t);
       }
     });
+    s.feet.forEach((f, k) => {
+      const touching = f.height < 0.003 && f.wasTouching;
+      if (touching) drag[k] = Math.max(0, drag[k]) + f.slide * DT;
+      else if (drag[k] >= 0) {
+        drags.push(drag[k]);
+        drag[k] = -1;
+      }
+    });
     for (const f of s.feet) {
       low = Math.min(low, f.height);
+      cuff = Math.min(cuff, f.cuff);
       if (f.height < 0.008 && f.wasDown) {
         slide.push(f.slide);
         down = true;
@@ -100,6 +122,7 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     head.push(s.head.y);
     fast.push(s.fastest);
     spikes.push({ v: s.spike, t, joint: s.spikeJoint });
+    if (actor.crew.playbackRate) rates.push(actor.crew.playbackRate);
     ikError = Math.max(ikError, actor.crew.footError);
     if (args.includes("--series"))
       series.push([
@@ -124,9 +147,16 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     slideMedian: +q(slide, 0.5).toFixed(3),
     slideP95: +q(slide, 0.95).toFixed(3),
     slideMax: +q(slide, 1).toFixed(3),
+    dragMmPerStep: drags.length
+      ? +((1000 * drags.reduce((a, b) => a + b, 0)) / drags.length).toFixed(1)
+      : 0,
+    dragMmMax: +(1000 * Math.max(0, ...drags)).toFixed(1),
+    playback: +q(rates, 0.5).toFixed(2),
+    playbackMax: +q(rates, 1).toFixed(2),
     stepsPerMin: Number.isFinite(cycle) ? Math.round(120 / cycle) : null,
     contactShare: +(contactFrames / frames).toFixed(2),
     lowestSoleMm: +(low * 1000).toFixed(1),
+    lowestCuffMm: +(cuff * 1000).toFixed(1),
     pelvisRangeMm: +(
       (Math.max(...pelvis) - Math.min(...pelvis)) *
       1000

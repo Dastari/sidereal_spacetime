@@ -28,6 +28,16 @@ import {
   characterEquipmentFromInventory,
 } from "@sidereal/content/inventory";
 
+/** One leg of a review route: accepted ship-local velocity, pace and where the crew aims. */
+type RouteStep = {
+  vx?: number;
+  vy?: number;
+  sprinting?: boolean;
+  /** Ship-frame angle the weapon points at, radians; omitted while not aiming. */
+  aim?: number;
+  /** Motion fields the harness forces, e.g. crouching or carrying. */
+  motion?: Record<string, unknown>;
+};
 declare global {
   interface Window {
     __crewReady?: boolean;
@@ -48,7 +58,7 @@ declare global {
       thaw(): void;
       travel(
         ms: number,
-        speed: number,
+        move: number | RouteStep,
         view?: [alpha: number, beta: number, radius: number, height: number],
         draw?: boolean,
       ): void;
@@ -312,15 +322,23 @@ async function main() {
         scene!.render();
       }
     },
-    travel(ms, speed, view, draw = true) {
+    travel(ms, move, view, draw = true) {
       if (!frozen) throw Error("Freeze the review before stepping travel");
       follow = view;
+      const step: RouteStep = typeof move === "number" ? { vy: move } : move;
+      state.sprinting = !!step.sprinting;
+      state.combat =
+        step.aim === undefined
+          ? undefined
+          : { active: true, drawn: true, angle: step.aim, range: 8 };
+      crew()?.setMotionOverride(step.motion);
       const steps = Math.max(1, Math.round(ms / 16));
       for (let i = 0; i < steps; i++) {
         accepted += 16;
         while (accepted >= 50) {
           accepted -= 50;
-          state.localY += speed * 0.05;
+          state.localX += (step.vx ?? 0) * 0.05;
+          state.localY += (step.vy ?? 0) * 0.05;
           world.update({ ...state });
         }
         // Advance everything on every step, but only pay for pixels on the frame being kept.
