@@ -149,6 +149,15 @@ export function drawArcGauge(ui: CanvasUI, r: Rect, p: ArcGaugeProps) {
           tick < ty + size
         )
           continue;
+        // A needle lying across a number makes both unreadable.
+        const off = a - turn(ok ? (p.value as number) : min);
+        if (
+          !filled &&
+          Math.cos(off) > 0 &&
+          Math.abs(Math.sin(off)) * d <
+            (w / 2) * Math.abs(Math.sin(a)) + 6 * Math.abs(Math.cos(a)) + 3
+        )
+          continue;
         label(ui, name, tx, tick, 11, chartInk.muted, "center");
       }
   }

@@ -2862,6 +2862,71 @@ export class CanvasUI {
       caption: description,
     });
   }
+  /** The one switch picture. A tick or a dash repeats the state without colour. */
+  switchTrack(
+    r: Rect,
+    p: {
+      on: boolean;
+      tone?: string;
+      disabled?: boolean;
+      hovered?: boolean;
+      invalid?: boolean;
+      pending?: boolean;
+    },
+  ) {
+    const c = this.ctx;
+    const { colors } = uiTheme;
+    const tone = p.tone ?? colors.primary;
+    const lit = p.on && !p.disabled;
+    const half = r.h / 2;
+    const x = r.x + (p.pending ? r.w / 2 : p.on ? r.w - half : half),
+      y = r.y + half;
+    c.save();
+    c.beginPath();
+    c.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, half);
+    c.fillStyle = lit ? rgba(tone, 0.34) : colors.input;
+    c.fill();
+    c.lineWidth = 1;
+    c.strokeStyle = p.disabled
+      ? rgba(colors.border, 0.5)
+      : p.invalid
+        ? colors.danger
+        : p.on || p.hovered
+          ? tone
+          : colors.border;
+    c.stroke();
+    if (lit) {
+      c.shadowBlur = 6;
+      c.shadowColor = tone;
+    }
+    c.beginPath();
+    c.arc(x, y, half - 3, 0, Math.PI * 2);
+    c.fillStyle = p.disabled
+      ? colors.textMuted
+      : p.on
+        ? tone
+        : colors.textSecondary;
+    c.fill();
+    c.shadowBlur = 0;
+    c.fillStyle = c.strokeStyle = colors.background;
+    if (p.pending)
+      for (const dx of [-3.5, 0, 3.5])
+        c.fillRect(x + dx - 0.75, y - 0.75, 1.5, 1.5);
+    else {
+      c.lineWidth = 1.8;
+      c.beginPath();
+      if (p.on) {
+        c.moveTo(x - 3, y);
+        c.lineTo(x - 1, y + 2.2);
+        c.lineTo(x + 3.2, y - 2.4);
+      } else {
+        c.moveTo(x - 3, y);
+        c.lineTo(x + 3, y);
+      }
+      c.stroke();
+    }
+    c.restore();
+  }
   toggle(
     id: string,
     label: string,
@@ -2899,32 +2964,10 @@ export class CanvasUI {
       disabled ? uiTheme.colors.textMuted : palette.text,
       Math.max(0, r.w - 62),
     );
-    c.beginPath();
-    c.roundRect(x + 0.5, y + 0.5, 35, 17, 9);
-    c.fillStyle = disabled
-      ? uiTheme.colors.input
-      : value
-        ? "#075eb2"
-        : uiTheme.colors.input;
-    c.fill();
-    c.strokeStyle = disabled
-      ? palette.line
-      : value
-        ? palette.blue
-        : palette.line;
-    c.stroke();
-    c.beginPath();
-    c.arc(x + (value ? 27 : 9), y + 9, 6.5, 0, 2 * Math.PI);
-    if (value && !disabled) {
-      c.shadowBlur = 6;
-      c.shadowColor = palette.blue;
-    }
-    c.fillStyle = disabled
-      ? uiTheme.colors.textMuted
-      : value
-        ? palette.blue
-        : palette.muted;
-    c.fill();
+    this.switchTrack(
+      { x, y, w: 36, h: 18 },
+      { on: value, disabled, hovered: id === this.hover },
+    );
     c.restore();
   }
   slider(

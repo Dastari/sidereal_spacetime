@@ -356,47 +356,17 @@ export function drawSwitch(ui: CanvasUI, id: string, r: Rect, p: SwitchProps) {
   const row = { ...r, h: choiceRowHeight(ui, p) };
   rowSurface(ui, id, row, p);
   const off = inactive(p);
-  const c = ui.ctx;
-  const tone = colors[p.tone ?? "primary"];
-  const t = { ...iconBox(row, 20, "right", 8), x: row.x + row.w - 50, w: 42 };
-  c.beginPath();
-  c.roundRect(t.x + 0.5, t.y + 0.5, t.w - 1, t.h - 1, t.h / 2);
-  c.fillStyle = p.on && !off ? fade(tone, 0.34) : colors.input;
-  c.fill();
-  c.lineWidth = 1;
-  c.strokeStyle = off
-    ? fade(colors.border, 0.5)
-    : p.invalid
-      ? colors.danger
-      : p.on || ui.hover === id
-        ? tone
-        : colors.border;
-  c.stroke();
-  const x = t.x + (p.pending ? t.w / 2 : p.on ? t.w - 10 : 10),
-    y = t.y + 10;
-  c.save();
-  if (p.on && !off) {
-    c.shadowBlur = 6;
-    c.shadowColor = tone;
-  }
-  c.beginPath();
-  c.arc(x, y, 7, 0, Math.PI * 2);
-  c.fillStyle = off ? colors.textMuted : p.on ? tone : colors.textSecondary;
-  c.fill();
-  c.restore();
-  if (p.pending)
-    for (const dx of [-3.5, 0, 3.5]) {
-      c.fillStyle = colors.background;
-      c.fillRect(x + dx - 0.75, y - 0.75, 1.5, 1.5);
-    }
-  else
-    glyph(
-      ui,
-      p.on ? "check" : "minus",
-      { x: x - 5, y: y - 5, w: 10, h: 10 },
-      colors.background,
-      1.8,
-    );
+  ui.switchTrack(
+    { ...iconBox(row, 20, "right", 8), x: row.x + row.w - 50, w: 42 },
+    {
+      on: p.on,
+      tone: colors[p.tone ?? "primary"],
+      disabled: off,
+      hovered: ui.hover === id,
+      invalid: p.invalid,
+      pending: p.pending,
+    },
+  );
   rowText(ui, { ...row, x: row.x + 8, w: row.w - 66 }, p);
   control(ui, id, row, {
     disabled: off,

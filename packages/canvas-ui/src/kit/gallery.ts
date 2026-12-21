@@ -55,6 +55,7 @@ export function createKitGallery(
     railScroll = 0,
     railLimit = 0;
   let rail: Rect | undefined;
+  let reveal = true;
   let opened = performance.now();
   const drawers = new Map<string, (frame: KitPageFrame) => number>();
 
@@ -62,6 +63,7 @@ export function createKitGallery(
     if (index === current) return;
     current = index;
     scroll = 0;
+    reveal = true;
     opened = performance.now();
     options.onPage?.(entries[index].path);
     ui.invalidate();
@@ -88,6 +90,24 @@ export function createKitGallery(
       }
       railLimit = Math.max(0, y + railScroll - r.y - r.h);
     });
+    if (reveal) {
+      // Show the open page in the list, after its height is known.
+      reveal = false;
+      let top = 0;
+      for (const section of sections) {
+        top += 30;
+        const i = section.pages.indexOf(entries[current].page);
+        if (i >= 0) {
+          top += i * 34;
+          break;
+        }
+        top += section.pages.length * 34 + 8;
+      }
+      if (top < railScroll || top + 34 > railScroll + r.h) {
+        railScroll = Math.max(0, Math.min(railLimit, top - r.h / 2));
+        ui.invalidate();
+      }
+    }
   };
   return {
     paths: entries.map((e) => e.path),
