@@ -678,7 +678,8 @@ export function createCanvasEntryUI(
           label.name,
           label.detail,
           spot.focus,
-          live ? spot.shown : 0,
+          // Out of sight mid-move, where a plate would cross the arrow buttons.
+          live ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1) : 0,
         );
       }
     ui.ctx.restore();
