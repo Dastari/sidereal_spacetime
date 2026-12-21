@@ -527,7 +527,11 @@ export function createMessageThread(
         draft = text;
       },
       p.maxLength ?? 280,
-      { submit: () => send(p), disabled: !!p.sendDisabled },
+      {
+        submit: () => send(p),
+        disabled: !!p.sendDisabled,
+        placeholder: p.sendDisabled ?? p.placeholder ?? "Message",
+      },
     );
     const own = ui.hits.at(-1)!;
     own.key = (e) => {
@@ -542,14 +546,6 @@ export function createMessageThread(
       }
       return false;
     };
-    if (!draft && ui.focus !== inputId)
-      boxText(
-        ui,
-        p.sendDisabled ?? p.placeholder ?? "Message",
-        { ...field, x: field.x + 12, w: field.w - 24 },
-        15,
-        colors.textMuted,
-      );
     drawGlyphButton(
       ui,
       `${id}-send`,

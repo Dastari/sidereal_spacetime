@@ -270,6 +270,7 @@ export function createCommandPalette(
               p.onQuery?.(v);
             },
             80,
+            { placeholder: p.placeholder ?? "Find a command" },
           );
           drawIcon(
             ui,
@@ -277,15 +278,6 @@ export function createCommandPalette(
             "search",
             colors.primary,
           );
-          if (!query)
-            ui.text(
-              p.placeholder ?? "Find a command",
-              field.x + 54,
-              field.y + 11,
-              15,
-              colors.textMuted,
-              field.w - 70,
-            );
           rule(ui, r.x + 1, r.y + head - 1, r.w - 2);
           const list = { x: r.x + 8, y: r.y + head, w: r.w - 16, h: listH };
           if (!rows.length)
@@ -486,18 +478,17 @@ export function createShortcutOverview(ui: CanvasUI, id: string) {
             w: Math.min(320, r.w),
             h: rowHeight(ui, 34),
           };
-          ui.input(`${id}-find`, "Find a shortcut", query, field, (v) => {
-            query = v;
-          });
-          if (!query)
-            ui.text(
-              "Find a shortcut",
-              field.x + 14,
-              field.y + field.h / 2 - 7,
-              14,
-              colors.textMuted,
-              field.w - 30,
-            );
+          ui.input(
+            `${id}-find`,
+            "Find a shortcut",
+            query,
+            field,
+            (v) => {
+              query = v;
+            },
+            60,
+            { placeholder: "Find a shortcut" },
+          );
           const top = r.y + field.h + 18;
           if (!found.length) {
             ui.text(

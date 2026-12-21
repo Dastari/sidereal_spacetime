@@ -96,7 +96,7 @@ export function setDraft(ui: CanvasUI, id: string, text?: string) {
 }
 
 /** A control under a finger needs at least 44 px. */
-export const controlHeight = (ui: CanvasUI) =>
+export const fieldControlHeight = (ui: CanvasUI) =>
   ui.pointerType === "touch" ? 44 : 36;
 export const isEditing = (ui: CanvasUI, id: string) =>
   ui.focus === id || ui.textTarget() === id;

@@ -315,16 +315,8 @@ export function createFilterBar(ui: CanvasUI, id: string) {
           box,
           props.onQuery,
           60,
-          { clearOnEscape: true },
+          { clearOnEscape: true, placeholder: props.placeholder ?? "Search" },
         );
-        if (!props.query && ui.focus !== `${id}-query`)
-          boxText(
-            ui,
-            props.placeholder ?? "Search",
-            { x: x + 12, y, w: w - 42, h },
-            15,
-            colors.textMuted,
-          );
         if (props.query)
           drawGlyphButton(
             ui,

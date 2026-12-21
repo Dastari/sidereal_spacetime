@@ -3,11 +3,11 @@ import {
   applyPattern,
   bindingKeys,
   distanceUnits,
-  formatDuration,
+  formatDurationField,
   formatNumber,
   formatPhone,
   formatQuantity,
-  formatTime,
+  formatTimeField,
   massUnits,
   parseCode,
   parseCredits,
@@ -21,7 +21,7 @@ import {
   parsePort,
   parsePosition,
   parseQuantity,
-  parseTime,
+  parseTimeField,
   parseUrl,
   passwordStrength,
   splitTags,
@@ -65,15 +65,15 @@ describe("reading typed values", () => {
     expect(parseDuration("90")).toEqual({ value: 5400 });
     expect(parseDuration("2 days")).toEqual({ value: 172800 });
     expect(parseDuration("soon")).toEqual(bad);
-    expect(formatDuration(93784)).toBe("1d 2h 3m 4s");
-    expect(formatDuration(0)).toBe("0s");
-    expect(parseTime("9:30 pm")).toEqual({ value: 1290 });
-    expect(parseTime("2130")).toEqual({ value: 1290 });
-    expect(parseTime("930")).toEqual({ value: 570 });
-    expect(parseTime("7")).toEqual({ value: 420 });
-    expect(parseTime("24:00")).toEqual(bad);
-    expect(parseTime("13 pm")).toEqual(bad);
-    expect(formatTime(-5)).toBe("23:55");
+    expect(formatDurationField(93784)).toBe("1d 2h 3m 4s");
+    expect(formatDurationField(0)).toBe("0s");
+    expect(parseTimeField("9:30 pm")).toEqual({ value: 1290 });
+    expect(parseTimeField("2130")).toEqual({ value: 1290 });
+    expect(parseTimeField("930")).toEqual({ value: 570 });
+    expect(parseTimeField("7")).toEqual({ value: 420 });
+    expect(parseTimeField("24:00")).toEqual(bad);
+    expect(parseTimeField("13 pm")).toEqual(bad);
+    expect(formatTimeField(-5)).toBe("23:55");
     expect(parseCredits("12.5k")).toEqual({ value: 12500 });
     expect(parseCredits("3m cr")).toEqual({ value: 3e6 });
     expect(parseCredits("lots")).toEqual(bad);

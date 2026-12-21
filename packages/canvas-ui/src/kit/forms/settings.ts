@@ -5,7 +5,7 @@ import { canvasFont } from "../../typography";
 import {
   boxProps,
   chamfer,
-  controlHeight,
+  fieldControlHeight,
   drawBoxAction,
   drawField,
   drawTextBox,
@@ -31,13 +31,13 @@ export function drawSettingRow(
     /** Offers a way back when the value differs from the default. */
     readonly reset?: () => void;
     readonly controlWidth?: number;
-    readonly controlHeight?: number;
+    readonly fieldControlHeight?: number;
     readonly control: (r: Rect) => void;
   },
 ) {
   const { label, reset, blocked } = props;
   const note = blocked ?? props.description;
-  const h = props.controlHeight ?? controlHeight(ui);
+  const h = props.fieldControlHeight ?? fieldControlHeight(ui);
   const wanted = props.controlWidth ?? 220;
   const beside = r.w >= wanted + 200;
   const slot = reset ? (ui.pointerType === "touch" ? 44 : 32) : 0;
@@ -178,7 +178,7 @@ export function drawFindBar(
     : none
       ? "No matches"
       : `${Math.min(current, total - 1) + 1} of ${total}`;
-  const h = controlHeight(ui);
+  const h = fieldControlHeight(ui);
   drawTextBox(
     ui,
     id,
@@ -363,7 +363,7 @@ export function drawKeybindField(
     }
     return true;
   };
-  return drawField(ui, id, r, props, controlHeight(ui), (box) => {
+  return drawField(ui, id, r, props, fieldControlHeight(ui), (box) => {
     const actions: BoxAction[] = locked
       ? []
       : live

@@ -3,7 +3,7 @@ import type { TextKeyboard } from "../../text-input";
 import { palette, type CanvasKey, type CanvasUI } from "../../toolkit";
 import {
   boxProps,
-  controlHeight,
+  fieldControlHeight,
   draftOf,
   drawField,
   drawTextBox,
@@ -15,10 +15,10 @@ import {
 import { drawFormIcon, type FormIcon } from "./icons";
 import {
   distanceUnits,
-  formatDuration,
+  formatDurationField,
   formatNumber,
   formatQuantity,
-  formatTime,
+  formatTimeField,
   isValue,
   massUnits,
   parseCredits,
@@ -28,7 +28,7 @@ import {
   parsePort,
   parsePosition,
   parseQuantity,
-  parseTime,
+  parseTimeField,
   tidy,
   volumeUnits,
   wrapHeading,
@@ -225,10 +225,17 @@ function drawValueField<T>(
   const live = { ...props } as {
     -readonly [K in keyof FieldProps]: FieldProps[K];
   };
-  return drawField(ui, id, r, live as FieldProps, controlHeight(ui), (box) => {
-    const problem = drawValueBox(ui, id, box, props, rules);
-    if (problem) live.error = problem;
-  });
+  return drawField(
+    ui,
+    id,
+    r,
+    live as FieldProps,
+    fieldControlHeight(ui),
+    (box) => {
+      const problem = drawValueBox(ui, id, box, props, rules);
+      if (problem) live.error = problem;
+    },
+  );
 }
 
 export interface NumberFieldProps extends ValueFieldProps<number> {
@@ -350,8 +357,8 @@ export function drawDurationField(
   const { min = 0, step = 300 } = props;
   return drawValueField(ui, id, r, props, {
     parse: (text) => parseDuration(text, props.defaultUnit),
-    format: formatDuration,
-    ...limits({ min, max: props.max }, formatDuration),
+    format: formatDurationField,
+    ...limits({ min, max: props.max }, formatDurationField),
     step: stepping(step, props.bigStep ?? 3600, min),
     keyboard: "text",
     stepper: props.stepper ?? true,
@@ -419,8 +426,8 @@ export function drawTimeField(
 ) {
   const step = stepping(props.step ?? 5, 60);
   return drawValueField(ui, id, r, props, {
-    parse: parseTime,
-    format: formatTime,
+    parse: parseTimeField,
+    format: formatTimeField,
     step: (v, d, big) => (((step(v, d, big) % 1440) + 1440) % 1440) as number,
     keyboard: "text",
     stepper: true,
@@ -524,7 +531,7 @@ export function drawCoordinatesField(
   },
 ) {
   const { value, change, extent = 1e12 } = props;
-  const height = controlHeight(ui);
+  const height = fieldControlHeight(ui);
   const narrow = r.w < (props.heading ? 430 : 250);
   const live = { ...props } as {
     -readonly [K in keyof FieldProps]: FieldProps[K];

@@ -112,7 +112,7 @@ export function parseDuration(
   );
   return !clean || /[^\s,]/.test(rest) ? error : { value: Math.round(total) };
 }
-export function formatDuration(seconds: number) {
+export function formatDurationField(seconds: number) {
   if (!Number.isFinite(seconds)) return "";
   let rest = Math.max(0, Math.round(seconds));
   const parts: string[] = [];
@@ -125,7 +125,7 @@ export function formatDuration(seconds: number) {
 }
 
 /** Minutes after midnight, from "930", "9:30", "21.30", "9:30 pm" or "noon". */
-export function parseTime(text: string): Parsed<number> {
+export function parseTimeField(text: string): Parsed<number> {
   const error = { error: "Enter a time such as 21:30" };
   const clean = text.trim().toLowerCase().replace(/\./g, ":");
   if (clean === "noon" || clean === "midday") return { value: 720 };
@@ -141,7 +141,7 @@ export function parseTime(text: string): Parsed<number> {
   }
   return hour > 23 ? error : { value: hour * 60 + Number(m[2] ?? 0) };
 }
-export function formatTime(minutes: number) {
+export function formatTimeField(minutes: number) {
   const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }

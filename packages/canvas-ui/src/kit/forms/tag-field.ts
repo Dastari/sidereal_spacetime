@@ -5,7 +5,7 @@ import { canvasFont } from "../../typography";
 import {
   boxProps,
   chamfer,
-  controlHeight,
+  fieldControlHeight,
   draftOf,
   drawBoxAction,
   drawField,
@@ -96,7 +96,7 @@ export function createTagField(ui: CanvasUI, id: string) {
           (Number.isFinite(max) ? { value: value.length, max } : undefined),
       };
       const chip = ui.pointerType === "touch" ? 34 : 24;
-      const base = controlHeight(ui);
+      const base = fieldControlHeight(ui);
       return drawField(ui, id, r, field, base, (box) => {
         const pad = 6,
           gap = 6;

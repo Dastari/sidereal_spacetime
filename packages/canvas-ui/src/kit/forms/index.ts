@@ -1,7 +1,7 @@
 /** Text fields, value fields, forms and text entry for the canvas kit. */
 export * from "./composer";
 export {
-  controlHeight,
+  fieldControlHeight,
   drawBoxAction,
   drawField,
   drawTextBox,

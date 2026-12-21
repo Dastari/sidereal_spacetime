@@ -5,7 +5,7 @@ import { palette, type CanvasKey, type CanvasUI } from "../../toolkit";
 import { canvasFont } from "../../typography";
 import {
   boxProps,
-  controlHeight,
+  fieldControlHeight,
   draftOf,
   drawField,
   drawTextBox,
@@ -115,7 +115,7 @@ export function drawTextField(
       : []),
     ...(props.actions ?? []),
   ];
-  return drawField(ui, id, r, field, controlHeight(ui), (box) =>
+  return drawField(ui, id, r, field, fieldControlHeight(ui), (box) =>
     drawTextBox(ui, id, box, {
       ...boxProps(props),
       value,
@@ -214,7 +214,7 @@ export function drawPasswordField(
     warning: props.warning ?? (caps ? "Caps Lock is on" : undefined),
     hint: strength === undefined ? props.hint : strengthNames[strength],
   };
-  return drawField(ui, id, r, field, controlHeight(ui), (box) => {
+  return drawField(ui, id, r, field, fieldControlHeight(ui), (box) => {
     drawTextBox(ui, id, box, {
       ...boxProps(field),
       value,
@@ -262,7 +262,7 @@ export function drawSearchBox(
     ...props,
     label: props.label ?? "Search",
   };
-  return drawField(ui, id, r, field, controlHeight(ui), (box) =>
+  return drawField(ui, id, r, field, fieldControlHeight(ui), (box) =>
     drawTextBox(ui, id, box, {
       ...boxProps(field),
       value,
@@ -391,7 +391,7 @@ export function drawAddressField(
     change({ host: both.value.host, port: String(both.value.port) });
     return true;
   };
-  return drawField(ui, id, r, field, controlHeight(ui), (box) => {
+  return drawField(ui, id, r, field, fieldControlHeight(ui), (box) => {
     const w = Math.min(104, box.w * 0.34);
     drawTextBox(
       ui,
@@ -439,7 +439,7 @@ export function drawPatternField(
   const { pattern, value } = props;
   const fixed = new Set(Array.from(pattern).filter((c) => !"A9*".includes(c)));
   const ghost = pattern.replace(/[A9*]/g, "·");
-  return drawField(ui, id, r, props, controlHeight(ui), (box) => {
+  return drawField(ui, id, r, props, fieldControlHeight(ui), (box) => {
     drawTextBox(ui, id, box, {
       ...boxProps(props),
       value,
@@ -484,7 +484,7 @@ export function drawCopyField(
   },
 ) {
   const masked = props.secret && !memoryOf(ui).revealed.has(id);
-  return drawField(ui, id, r, props, controlHeight(ui), (box) =>
+  return drawField(ui, id, r, props, fieldControlHeight(ui), (box) =>
     drawTextBox(ui, id, box, {
       ...boxProps(props),
       readOnly: true,

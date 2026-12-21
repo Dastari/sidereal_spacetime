@@ -170,6 +170,8 @@ export function drawPickerInput(
   ui.input(id, p.label, p.value, r, p.change, p.max ?? 60, {
     submit: p.submit ?? (() => {}),
     disabled: p.disabled,
+    placeholder: p.placeholder,
+    invalid: p.invalid,
   });
   const hit = ui.hits.at(-1)!;
   if (p.key) {
@@ -179,19 +181,6 @@ export function drawPickerInput(
   }
   if (p.valueText)
     hit.a11y = { role: "input", label: p.label, valueText: p.valueText };
-  if (!p.value && p.placeholder)
-    line(
-      ui,
-      p.placeholder,
-      { x: r.x + 18, y: r.y, w: r.w - 26, h: r.h },
-      { color: colors.textMuted, size: r.h < 32 ? 14 : 15 },
-    );
-  if (p.invalid) {
-    chamfer(ui.ctx, inset(r, 0.5));
-    ui.ctx.lineWidth = 2;
-    ui.ctx.strokeStyle = colors.danger;
-    ui.ctx.stroke();
-  }
 }
 
 interface ListState<T extends string> {

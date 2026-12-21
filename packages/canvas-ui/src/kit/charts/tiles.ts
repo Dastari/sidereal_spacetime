@@ -80,7 +80,12 @@ function drawDelta(
 }
 /** A number with its change and trend. It fits a table row, a small tile or a
  * large one: the box decides what is shown. */
-export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: MetricProps) {
+export function drawStatTile(
+  ui: CanvasUI,
+  id: string,
+  r: Rect,
+  p: MetricProps,
+) {
   const c = ui.ctx;
   const live = !!p.activate && !p.pending;
   const hovered = live && ui.hover === id;

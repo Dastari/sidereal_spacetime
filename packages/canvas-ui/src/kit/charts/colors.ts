@@ -93,10 +93,10 @@ export const toneWord: Readonly<Record<Tone, string>> = {
 
 /** Colours of the crew and ship vitals, matching the character select screen. */
 export const vitalColors = {
-  health: c.signalRed,
-  shield: c.glow,
-  energy: c.warning,
-  stamina: c.signalGreen,
+  health: c.health,
+  shield: c.shield,
+  energy: c.energy,
+  stamina: c.stamina,
   oxygen: c.primary,
   fuel: "#e76624",
 } as const;

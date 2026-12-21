@@ -2,7 +2,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, visualStateEqual, type CanvasUI } from "../../toolkit";
 import { canvasFont } from "../../typography";
-import { chamfer, controlHeight, drawPending, focusField } from "./field";
+import { chamfer, fieldControlHeight, drawPending, focusField } from "./field";
 import { drawFormIcon } from "./icons";
 
 type Row = Pick<Rect, "x" | "y" | "w">;
@@ -445,7 +445,7 @@ export function drawFormActions(
   },
 ) {
   const { submit, reset, note, tone } = props;
-  const h = Math.max(38, controlHeight(ui));
+  const h = Math.max(38, fieldControlHeight(ui));
   const width = (label: string) =>
     Math.max(104, ui.measureWidth(canvasFont(16), label) + 40);
   const wide = width(submit.label),

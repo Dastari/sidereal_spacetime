@@ -563,11 +563,11 @@ it("seeks, mutes and plays, and stays still without a duration", () => {
   kit.paint();
   kit.click("t-seek");
   expect(used).toHaveLength(4);
-  expect([formatPlayTime(NaN), formatPlayTime(65), formatPlayTime(3725)]).toEqual([
-    "0:00",
-    "1:05",
-    "1:02:05",
-  ]);
+  expect([
+    formatPlayTime(NaN),
+    formatPlayTime(65),
+    formatPlayTime(3725),
+  ]).toEqual(["0:00", "1:05", "1:02:05"]);
 });
 
 it("records, undoes and clears drawing strokes", () => {
