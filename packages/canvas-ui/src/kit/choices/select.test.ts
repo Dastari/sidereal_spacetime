@@ -76,6 +76,10 @@ describe("popover placement", () => {
     const low = placePopover({ ...anchor, y: 60 }, 200, 300, 960, 200);
     expect(low.y).toBeGreaterThanOrEqual(8);
     expect(low.y + low.h).toBeLessThanOrEqual(192);
+    // A calendar cannot shrink, so it covers its field on a short screen.
+    const mid = { ...anchor, y: 370 };
+    expect(placePopover(mid, 200, 380, 960, 640).h).toBeLessThan(380);
+    expect(placePopover(mid, 200, 380, 960, 640, true).h).toBe(380);
   });
 });
 
@@ -224,6 +228,18 @@ describe("combobox", () => {
     f.click("c");
     f.click("c-list-row-3");
     expect(s.value).toBe("3");
+  });
+  it("keeps every letter typed before the panel is painted", () => {
+    const { f } = setup();
+    f.focus("c");
+    const paint = f.ui.paint;
+    f.ui.paint = () => {};
+    f.type("004");
+    f.ui.paint = paint;
+    f.paint();
+    // "4" alone would also match lot 14.
+    expect(f.has("c-list-row-40")).toBe(true);
+    expect(f.has("c-list-row-14")).toBe(false);
   });
   it("offers to create only a new name", () => {
     const create = vi.fn();

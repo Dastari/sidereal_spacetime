@@ -5,13 +5,15 @@ import { chamfer, colors } from "./paint";
 const MARGIN = 8,
   GAP = 4;
 /** Prefer below the anchor, flip above when that has more room, then shrink.
- * An anchor with no useful room on either side gets the full screen height. */
+ * An anchor with no useful room on either side gets the full screen height, and so
+ * does a rigid panel, whose content cannot shrink or scroll. */
 export function placePopover(
   anchor: Rect,
   width: number,
   height: number,
   screenW: number,
   screenH: number,
+  rigid = false,
 ): Rect {
   const w = Math.max(0, Math.min(width, screenW - MARGIN * 2));
   const x = Math.max(MARGIN, Math.min(anchor.x, screenW - MARGIN - w));
@@ -20,7 +22,7 @@ export function placePopover(
     above = anchor.y - GAP - MARGIN;
   if (height <= below) return { x, y: top, w, h: height };
   const room = Math.max(above, below);
-  if (room < Math.min(height, 150)) {
+  if (room < (rigid ? height : Math.min(height, 150))) {
     const h = Math.max(0, Math.min(height, screenH - MARGIN * 2));
     return {
       x,
@@ -57,6 +59,8 @@ export function createPopover(ui: CanvasUI, id: string) {
       painted = ui.paintMetrics().repaints;
       return open;
     },
+    /** Open but perhaps not painted yet. For keys that arrive between paints. */
+    pending: () => open,
     show() {
       open = true;
       painted = ui.paintMetrics().repaints;
@@ -68,7 +72,7 @@ export function createPopover(ui: CanvasUI, id: string) {
     },
     draw(
       anchor: Rect,
-      size: { w: number; h: number },
+      size: { w: number; h: number; rigid?: boolean },
       o: {
         initialFocus?: string;
         /** The field itself is redrawn inside the panel, for typing in place. */
@@ -77,7 +81,14 @@ export function createPopover(ui: CanvasUI, id: string) {
         onDismiss?: () => void;
       },
     ) {
-      const r = placePopover(anchor, size.w, size.h, ui.width, ui.height);
+      const r = placePopover(
+        anchor,
+        size.w,
+        size.h,
+        ui.width,
+        ui.height,
+        size.rigid,
+      );
       ui.overlay({
         id: id + "-popover",
         rect: o.field ? union(anchor, r) : r,

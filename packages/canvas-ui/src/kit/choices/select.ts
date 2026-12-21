@@ -308,6 +308,8 @@ export function createCombobox<T extends string = string>(
         ui.invalidate();
       };
       const show = (text = "") => {
+        // A second key can arrive before the panel is painted and takes focus.
+        if (pop.pending()) return type(query + text);
         type(text);
         list.reset(p.value ?? undefined);
         pop.show();
@@ -505,6 +507,8 @@ export function createMultiSelect<T extends string = string>(
         ui.invalidate();
       };
       const show = (text = "") => {
+        // A second key can arrive before the panel is painted and takes focus.
+        if (pop.pending()) return type(query + text);
         type(text);
         list.reset();
         pop.show();

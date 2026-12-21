@@ -273,3 +273,31 @@ describe("duration", () => {
     expect(s.value).toBe(900);
   });
 });
+
+it.each([640, 390])(
+  "calendar weeks and times never overlap at %s px high",
+  (h) => {
+    const f = mount(
+      (ui) => {
+        const d = createDateTimeField(ui, "d");
+        return (r) =>
+          d.draw(
+            { ...r, h: 38 },
+            {
+              label: "Convoy",
+              value: "2412-03-18T14:15",
+              change: () => {},
+            },
+          );
+      },
+      { screenW: h === 640 ? 320 : 844, screenH: h, y: h * 0.5, w: 280 },
+    );
+    f.touch("d");
+    const weeks = f.ui.hits.filter((q) => q.id.startsWith("d-calendar-day-"));
+    const bottom = Math.max(...weeks.map((q) => q.rect.y + q.rect.h));
+    const times = f.find("d-times").rect;
+    if (h === 640) expect(bottom).toBeLessThanOrEqual(times.y);
+    expect(times.y + times.h).toBeLessThanOrEqual(h - 8);
+    expect(bottom).toBeLessThanOrEqual(h - 8);
+  },
+);

@@ -119,7 +119,8 @@ export function createCalendar(ui: CanvasUI, id: string) {
       };
       const { year, month } = dayParts(active);
       const head = targetHeight(ui, 34),
-        rowH = targetHeight(ui, 30);
+        // A short screen squeezes the weeks instead of cutting off the last one.
+        rowH = Math.min(targetHeight(ui, 30), (r.h - head - 24) / 6);
       const press = (key: string, run: () => void) => () => {
         run();
         ui.focus = id;
@@ -383,7 +384,7 @@ export function createDateField(ui: CanvasUI, id: string) {
       const today = dayNumber(p.today);
       pop.draw(
         r,
-        { w: CALENDAR_W + 20, h: calendarHeight(ui) + 20 + foot },
+        { w: CALENDAR_W + 20, h: calendarHeight(ui) + 20 + foot, rigid: true },
         {
           initialFocus: id + "-calendar",
           draw: (box) => {
@@ -464,7 +465,7 @@ export function createDateRangeField(ui: CanvasUI, id: string) {
       const chips = p.presets?.length ? targetHeight(ui, 28) + 10 : 0;
       pop.draw(
         r,
-        { w: CALENDAR_W + 20, h: calendarHeight(ui) + 42 + chips },
+        { w: CALENDAR_W + 20, h: calendarHeight(ui) + 42 + chips, rigid: true },
         {
           initialFocus: id + "-calendar",
           draw: (box) => {
@@ -480,7 +481,7 @@ export function createDateRangeField(ui: CanvasUI, id: string) {
                 },
               });
             calendar.draw(
-              { ...body, y: body.y + chips, h: calendarHeight(ui) },
+              { ...body, y: body.y + chips, h: body.h - chips - 22 },
               {
                 ...p,
                 value: draft,
@@ -560,6 +561,11 @@ export function createTimeField(ui: CanvasUI, id: string) {
       const allowed = (t: string | undefined) =>
         t !== undefined && t >= (p.min ?? "00:00") && t <= (p.max ?? "23:59");
       const show = (text = "") => {
+        // A second key can arrive before the panel is painted and takes focus.
+        if (pop.pending()) {
+          draft += text;
+          return ui.invalidate();
+        }
         draft = text;
         list.reset(nearest(options, p.value ?? "12:00"));
         pop.show();
@@ -671,13 +677,14 @@ export function createDateTimeField(ui: CanvasUI, id: string) {
         {
           w: CALENDAR_W + 20 + times,
           h: calendarHeight(ui) + 20 + under,
+          rigid: true,
         },
         {
           initialFocus: id + "-calendar",
           draw: (box) => {
             const body = inset(box, 10);
             calendar.draw(
-              { ...body, w: body.w - times, h: calendarHeight(ui) },
+              { ...body, w: body.w - times, h: body.h - under },
               {
                 ...p,
                 value: day,

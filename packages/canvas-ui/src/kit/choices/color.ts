@@ -603,13 +603,21 @@ export function createColorField(ui: CanvasUI, id: string) {
       });
       if (!open) return;
       const w = Math.min(ui.width - 16, Math.max(272, Math.min(r.w, 320)));
+      // A short screen has no room for every shelf. The picker itself always stays.
+      const fits = (q: ColorPickerProps) =>
+        picker.height(q, w - 24) + 20 <= ui.height - 16;
+      const shown = fits(p)
+        ? p
+        : fits({ ...p, recent: undefined })
+          ? { ...p, recent: undefined }
+          : { ...p, recent: undefined, swatches: undefined };
       pop.draw(
         r,
-        { w, h: picker.height(p, w - 24) + 20 },
+        { w, h: picker.height(shown, w - 24) + 20, rigid: true },
         {
           initialFocus: id + "-picker-area",
           draw: (box) => {
-            picker.draw(inset(box, 12), p);
+            picker.draw(inset(box, 12), shown);
           },
         },
       );
