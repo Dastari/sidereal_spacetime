@@ -25,7 +25,7 @@ import {
 import type { Selection, SelectionMode } from "./selection";
 import { createVirtualList } from "./virtual-list";
 
-export interface TreeNode {
+export interface TreeItem {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
@@ -33,7 +33,7 @@ export interface TreeNode {
   readonly tone?: DataTone;
   readonly badge?: DataBadge;
   readonly disabled?: boolean;
-  readonly children?: readonly TreeNode[];
+  readonly children?: readonly TreeItem[];
   /** A branch whose children have not been read yet. */
   readonly hasChildren?: boolean;
 }
@@ -44,26 +44,26 @@ export interface TreeMove {
 }
 export interface TreeProps {
   /** Pass a new array when the tree changes. */
-  readonly nodes: readonly TreeNode[];
+  readonly nodes: readonly TreeItem[];
   readonly expanded: ReadonlySet<string>;
   readonly onExpanded: (next: ReadonlySet<string>) => void;
   readonly mode?: SelectionMode;
   readonly selected?: Selection;
   readonly onSelect?: (next: Selection) => void;
-  readonly onActivate?: (node: TreeNode) => void;
-  readonly onContext?: (node: TreeNode, at: Rect) => void;
+  readonly onActivate?: (node: TreeItem) => void;
+  readonly onContext?: (node: TreeItem, at: Rect) => void;
   /** Called when a branch without `children` opens. A rejection offers a retry. */
-  readonly onLoad?: (node: TreeNode) => Promise<unknown>;
-  readonly onRename?: (node: TreeNode, label: string) => void;
-  readonly validateName?: (node: TreeNode, label: string) => string | undefined;
+  readonly onLoad?: (node: TreeItem) => Promise<unknown>;
+  readonly onRename?: (node: TreeItem, label: string) => void;
+  readonly validateName?: (node: TreeItem, label: string) => string | undefined;
   readonly onMove?: (move: TreeMove) => void;
   /** False or a reason refuses the drop. */
   readonly canMove?: (move: TreeMove) => boolean | string;
-  readonly actions?: (node: TreeNode) => readonly RowAction[];
+  readonly actions?: (node: TreeItem) => readonly RowAction[];
   readonly status?: CollectionStatus;
 }
 export interface TreeRow {
-  readonly node: TreeNode;
+  readonly node: TreeItem;
   readonly depth: number;
   readonly parent?: string;
   readonly branch: boolean;
@@ -73,12 +73,12 @@ export interface TreeRow {
 
 /** The rows of the open branches, in order. */
 export function treeRows(
-  nodes: readonly TreeNode[],
+  nodes: readonly TreeItem[],
   expanded: ReadonlySet<string>,
 ) {
   const rows: TreeRow[] = [];
   const walk = (
-    list: readonly TreeNode[],
+    list: readonly TreeItem[],
     depth: number,
     parent: string | undefined,
   ) =>
@@ -101,12 +101,12 @@ export function treeRows(
 
 /** Take nodes out and put them back beside or inside `target`. */
 export function moveTreeNodes(
-  nodes: readonly TreeNode[],
+  nodes: readonly TreeItem[],
   { ids, target, place }: TreeMove,
-): readonly TreeNode[] {
+): readonly TreeItem[] {
   const moving = new Set(ids),
-    taken: TreeNode[] = [];
-  const take = (list: readonly TreeNode[]): TreeNode[] =>
+    taken: TreeItem[] = [];
+  const take = (list: readonly TreeItem[]): TreeItem[] =>
     list.flatMap((node) => {
       if (moving.has(node.id)) {
         taken.push(node);
@@ -118,7 +118,7 @@ export function moveTreeNodes(
     });
   const rest = take(nodes);
   let found = false;
-  const put = (list: readonly TreeNode[]): TreeNode[] =>
+  const put = (list: readonly TreeItem[]): TreeItem[] =>
     list.flatMap((node) => {
       if (node.id === target) {
         found = true;
@@ -150,7 +150,7 @@ export function createTree(
   const loads = new Map<string, "loading" | "failed">();
   let props: TreeProps | undefined;
 
-  const load = (node: TreeNode) => {
+  const load = (node: TreeItem) => {
     if (!props?.onLoad || node.children || loads.get(node.id) === "loading")
       return;
     loads.set(node.id, "loading");
@@ -174,7 +174,7 @@ export function createTree(
     if (open) load(row.node);
     props.onExpanded(next);
   };
-  const rename = (node: TreeNode) => {
+  const rename = (node: TreeItem) => {
     if (!props?.onRename || node.disabled) return false;
     renaming = { id: node.id, text: node.label, live: false };
     list.reveal(node.id);

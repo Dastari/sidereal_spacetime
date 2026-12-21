@@ -9,7 +9,7 @@ import {
   moveTreeNodes,
   treeRows,
   type TreeMove,
-  type TreeNode,
+  type TreeItem,
 } from "./tree";
 
 afterEach(() => {
@@ -17,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ship: readonly TreeNode[] = [
+const ship: readonly TreeItem[] = [
   {
     id: "power",
     label: "Power",
@@ -31,7 +31,7 @@ const ship: readonly TreeNode[] = [
 ];
 
 test("moving nodes keeps every node", () => {
-  const ids = (nodes: readonly TreeNode[]) =>
+  const ids = (nodes: readonly TreeItem[]) =>
     treeRows(nodes, new Set(["power", "sensors"])).map(
       (r) => `${r.depth}${r.node.id}`,
     );
@@ -70,7 +70,7 @@ function treeFixture() {
     names: string[] = [];
   let settle = { done: () => {}, fail: () => {} };
   const load = vi.fn(
-    (node: TreeNode) =>
+    (node: TreeItem) =>
       new Promise<void>((done, fail) => {
         settle = {
           fail,

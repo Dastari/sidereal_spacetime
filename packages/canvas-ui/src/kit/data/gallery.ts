@@ -1,7 +1,22 @@
 import type { KitPage } from "../gallery-page";
+import { kanbanPage, schedulePage } from "./gallery-boards";
+import { graphPage } from "./gallery-graph";
+import {
+  changesPage,
+  pivotPage,
+  progressPage,
+  propertyPage,
+} from "./gallery-inspect";
 import { gridPage, listPage } from "./gallery-lists";
-import { scrollPage } from "./gallery-scroll";
 import { feedPage, messagePage } from "./gallery-messages";
+import { scrollPage } from "./gallery-scroll";
+import {
+  manifestPage,
+  marketPage,
+  missionPage,
+  rosterPage,
+  techPage,
+} from "./gallery-specimens";
 import { tablePage } from "./gallery-table";
 import { factsPage, treePage } from "./gallery-tree";
 
@@ -15,4 +30,16 @@ export const pages: readonly KitPage[] = [
   factsPage,
   feedPage,
   messagePage,
+  kanbanPage,
+  schedulePage,
+  changesPage,
+  pivotPage,
+  progressPage,
+  propertyPage,
+  graphPage,
+  manifestPage,
+  marketPage,
+  missionPage,
+  rosterPage,
+  techPage,
 ];

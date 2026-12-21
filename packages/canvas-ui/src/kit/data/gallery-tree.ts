@@ -5,9 +5,9 @@ import { crew, levelTone } from "./fixtures";
 import { colors, drawLevel } from "./paint";
 import type { Selection } from "./selection";
 import { createSortableList, moveItem } from "./sortable-list";
-import { createTree, moveTreeNodes, type TreeNode } from "./tree";
+import { createTree, moveTreeNodes, type TreeItem } from "./tree";
 
-const shipTree: readonly TreeNode[] = [
+const shipTree: readonly TreeItem[] = [
   {
     id: "power",
     label: "Power",
@@ -79,7 +79,7 @@ export const treePage: KitPage = {
       "Fabricator",
       "Hangar lights",
     ];
-    const children: Record<string, readonly TreeNode[]> = {
+    const children: Record<string, readonly TreeItem[]> = {
       sensors: [
         { id: "radar", label: "Long range array", detail: "40 km" },
         { id: "lidar", label: "Docking lidar", detail: "Idle" },
@@ -117,7 +117,7 @@ export const treePage: KitPage = {
                     }, 700),
                   ),
                 onRename: (node, label) => {
-                  const set = (list: readonly TreeNode[]): TreeNode[] =>
+                  const set = (list: readonly TreeItem[]): TreeItem[] =>
                     list.map((n) =>
                       n.id === node.id
                         ? { ...n, label }
