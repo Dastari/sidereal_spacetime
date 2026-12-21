@@ -91,7 +91,7 @@ export function splitDuration(seconds: number, use: readonly DurationUnit[]) {
     return n;
   });
 }
-export const formatDuration = (
+export const formatTimeSpan = (
   seconds: number,
   use: readonly DurationUnit[] = ["d", "h", "m"],
 ) => {

@@ -1,4 +1,5 @@
-import type { CanvasUI } from "../../toolkit";
+import { uiTheme } from "@sidereal/ui/theme";
+import { rgba, type CanvasUI } from "../../toolkit";
 import {
   chamfer,
   chamferTo,
@@ -115,7 +116,7 @@ export function createTour(
           c.beginPath();
           c.rect(0, 0, ui.width, ui.height);
           if (target) chamferTo(c, hole, 8);
-          c.fillStyle = "#010615c4";
+          c.fillStyle = rgba(uiTheme.surface.scrim, 0.77);
           c.fill("evenodd");
           if (target) {
             chamfer(ui, hole, 8);

@@ -140,7 +140,7 @@ export function createTicker(ui: CanvasUI) {
         });
         return;
       }
-      const reduced = ui.reducedMotion?.() ?? false;
+      const reduced = ui.still();
       const paint = (item: TickerItem, x: number, width?: number) => {
         const color = toneColor(item.tone ?? "neutral");
         drawIcon(

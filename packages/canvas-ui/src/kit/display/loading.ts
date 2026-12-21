@@ -6,7 +6,7 @@ import { alpha, chamfer, drawText } from "./text";
 /** 0 to 1 and back over a pulse, or a steady middle with reduced motion.
  * Repaints ten times a second rather than on every frame. */
 export function pulse(ui: CanvasUI, period: number = uiTheme.motion.pulse) {
-  if (ui.reducedMotion?.()) return 0.5;
+  if (ui.still()) return 0.5;
   ui.wake(100);
   return 0.5 - Math.cos((performance.now() / period) * Math.PI * 2) / 2;
 }
@@ -64,7 +64,7 @@ export function drawLoading(
   const c = ui.ctx;
   const color = options.color ?? palette.blue;
   const kind = options.kind ?? "spinner";
-  const still = ui.reducedMotion?.() ?? false;
+  const still = ui.still();
   const t = still ? 0 : performance.now();
   const label = (y: number) =>
     options.label &&

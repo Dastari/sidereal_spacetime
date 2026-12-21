@@ -15,7 +15,7 @@ import { drawHeading, label, textWidth } from "./frame";
 import type { Sampled } from "./sample";
 import { drawSparkline, type SparklineOptions } from "./spark";
 
-export interface StatProps extends ValueFormat {
+export interface MetricProps extends ValueFormat {
   readonly label: string;
   readonly value: number | null;
   /** Change since `deltaLabel`, in the same unit unless `deltaUnit` is set. */
@@ -33,7 +33,7 @@ export interface StatProps extends ValueFormat {
   readonly selected?: boolean;
   readonly pending?: boolean;
 }
-const deltaTone = (p: StatProps): Tone =>
+const deltaTone = (p: MetricProps): Tone =>
   !p.delta || p.better === "none"
     ? "neutral"
     : p.delta > 0 === (p.better !== "down")
@@ -42,7 +42,7 @@ const deltaTone = (p: StatProps): Tone =>
 /** Shape, sign and words carry the direction; colour only adds good or bad. */
 function drawDelta(
   ui: CanvasUI,
-  p: StatProps,
+  p: MetricProps,
   x: number,
   y: number,
   width: number,
@@ -80,7 +80,7 @@ function drawDelta(
 }
 /** A number with its change and trend. It fits a table row, a small tile or a
  * large one: the box decides what is shown. */
-export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: StatProps) {
+export function drawStatTile(ui: CanvasUI, id: string, r: Rect, p: MetricProps) {
   const c = ui.ctx;
   const live = !!p.activate && !p.pending;
   const hovered = live && ui.hover === id;
@@ -220,7 +220,7 @@ export function drawKpiRow(
   ui: CanvasUI,
   id: string,
   r: Rect,
-  stats: readonly (StatProps & { readonly key: string })[],
+  stats: readonly (MetricProps & { readonly key: string })[],
   height = 96,
   minimum = 148,
 ) {

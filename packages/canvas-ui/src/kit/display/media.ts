@@ -133,7 +133,7 @@ export function createCarousel(
       const n = slides.length;
       if (!n) return;
       index = Math.min(index, n - 1);
-      const reduced = ui.reducedMotion?.() ?? false;
+      const reduced = ui.still();
       const now = performance.now();
       const go = (next: number) => {
         const target = props.loop
@@ -426,7 +426,7 @@ export function drawCompareSlider(
   });
 }
 
-export function formatTime(seconds: number) {
+export function formatPlayTime(seconds: number) {
   const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
   const tail = `${Math.floor((s % 3600) / 60)}:${String(s % 60).padStart(2, "0")}`;
   return s >= 3600 ? `${Math.floor(s / 3600)}:${tail.padStart(5, "0")}` : tail;
@@ -521,7 +521,7 @@ export function drawTransport(
     });
     return;
   }
-  const time = `${formatTime(props.position)} / ${formatTime(props.duration)}`;
+  const time = `${formatPlayTime(props.position)} / ${formatPlayTime(props.duration)}`;
   const timeWidth = textWidth(ui, time, 13) + 6;
   if (right - x > timeWidth + 70) {
     drawText(ui, time, right, r.y + (r.h - 13) / 2, {
@@ -546,7 +546,7 @@ export function drawTransport(
     duration ? props.position / duration : 0,
     {
       label: "Position",
-      valueText: `${formatTime(props.position)} of ${formatTime(duration)}`,
+      valueText: `${formatPlayTime(props.position)} of ${formatPlayTime(duration)}`,
       buffered: props.buffered && duration ? props.buffered / duration : 0,
       change: (f) => props.seek(f * duration),
       step: duration ? 5 / duration : 0,

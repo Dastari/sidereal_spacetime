@@ -6,7 +6,7 @@ import {
   dayParts,
   type DurationUnit,
   formatDay,
-  formatDuration,
+  formatTimeSpan,
   isoDay,
   MONTHS,
   monthStart,
@@ -882,7 +882,7 @@ export function createDurationPicker(ui: CanvasUI, id: string) {
             disabled: p.disabled,
             items: p.presets.map((s) => ({
               value: String(s),
-              label: formatDuration(s, units),
+              label: formatTimeSpan(s, units),
             })),
             single: true,
             selected: [String(p.seconds)],

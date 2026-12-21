@@ -46,7 +46,7 @@ const tabs: KitPage = {
       open = ["Wren", "Hauler mk2", "Untitled 3"],
       sheet = "Wren";
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const sections: readonly NavSection[] = [
         { title: "Ship", items: systems.slice(0, 5) },
         { title: "People", items: systems.slice(5) },
@@ -228,7 +228,7 @@ const bars: KitPage = {
     ];
     const said = (text: string) => () => (last = text);
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const tools = (width: number, id: string) => ({
         label: width ? "The same toolbar in 300 pixels" : "Toolbar",
         height: 52,
@@ -458,7 +458,7 @@ const layouts: KitPage = {
       }
     };
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const small = area.w < 560;
       const h = drawSpecimens(ui, area, [
         {

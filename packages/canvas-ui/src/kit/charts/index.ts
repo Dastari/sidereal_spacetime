@@ -134,5 +134,5 @@ export {
   drawKpiRow,
   drawStatTile,
   type HeroProps,
-  type StatProps,
+  type MetricProps,
 } from "./tiles";

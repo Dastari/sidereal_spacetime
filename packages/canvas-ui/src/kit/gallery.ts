@@ -45,6 +45,7 @@ export function createKitGallery(
     (() =>
       globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
       false);
+  ui.reducedMotion = reducedMotion;
   let current = Math.max(
     0,
     entries.findIndex((e) => e.path === options.initial),

@@ -134,7 +134,7 @@ test("a sidebar collapses to icons that keep their names", () => {
   let side: ReturnType<typeof createSidebar> | undefined;
   const f = page((ui) => {
     side ??= createSidebar(ui, "s");
-    ui.reducedMotion = true;
+    ui.reducedMotion = () => true;
     used = side.draw(
       { x: 0, y: 0, w: 900, h: 500 },
       {

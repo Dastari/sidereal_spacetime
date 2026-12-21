@@ -238,7 +238,7 @@ const desktop: KitPage = {
       },
     ];
     return ({ viewport, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const small = viewport.w < 560;
       const closed = names.filter((n) => !manager.isOpen(n));
       const dockH = dockSize(ui);
@@ -415,7 +415,7 @@ const workspace: KitPage = {
       })),
     );
     return ({ viewport: v, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const small = v.w < 560;
       let y = v.y;
       const menus = [

@@ -484,6 +484,7 @@ export function createGameUI(
     () => currentActions.sharedEntry,
   );
   const ui = new CanvasUI(canvas, scene);
+  ui.reducedMotion = () => state.reducedMotion;
   const diagnostics = createDiagnosticsUI(
     ui,
     (enabled) => currentActions.diagnostics?.(enabled),

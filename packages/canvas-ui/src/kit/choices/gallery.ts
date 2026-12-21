@@ -16,7 +16,7 @@ import {
   createDurationPicker,
   createTimeField,
 } from "./dates";
-import { formatDuration } from "./date-math";
+import { formatTimeSpan } from "./date-math";
 import { drawAngleDial, drawKnob, drawPad2D, drawThrottle } from "./dials";
 import { compositionPages } from "./gallery-compositions";
 import {
@@ -1524,7 +1524,7 @@ const datesPage = page("dates", "Dates and durations", (ui) => {
         }),
     },
     {
-      label: `Duration: ${formatDuration(s.burn)}`,
+      label: `Duration: ${formatTimeSpan(s.burn)}`,
       height: 150,
       draw: (r) =>
         e.draw(r, {

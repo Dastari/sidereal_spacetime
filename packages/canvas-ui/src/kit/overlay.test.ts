@@ -311,7 +311,7 @@ test("a closing overlay fades out without keeping its controls", () => {
   expect(draws).toBe(0);
   open = true;
   f.paint();
-  f.ui.reducedMotion = true;
+  f.ui.reducedMotion = () => true;
   open = false;
   draws = 0;
   f.paint();

@@ -38,7 +38,7 @@ export const palette: Record<
   green: uiTheme.colors.success,
   well: uiTheme.colors.input,
 };
-const rgba = (hex: string, alpha: number) => {
+export const rgba = (hex: string, alpha: number) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${Math.max(0, Math.min(1, alpha))})`;
 };
@@ -502,15 +502,9 @@ export class CanvasUI {
   overlay(options: CanvasOverlay) {
     this.overlayQueue.push(options);
   }
-  /** Overrides the browser's reduced-motion preference when set. */
-  reducedMotion?: boolean;
   /** True when nothing should move on its own. */
   still() {
-    return (
-      this.reducedMotion ??
-      globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-      false
-    );
+    return this.reducedMotion?.() ?? false;
   }
   private floats: { rect: Rect; start: number; end: number }[] = [];
   private leaving: { overlay: LiveOverlay; at: number }[] = [];
@@ -2550,7 +2544,7 @@ export class CanvasUI {
       cx = r.x + r.w / 2,
       cy = r.y + r.h / 2;
     if (radius < 2) return;
-    const still = this.reducedMotion?.() ?? false;
+    const still = this.still();
     const step = uiTheme.motion.spin / 8;
     const head = still ? 0 : Math.floor(performance.now() / step) % 8;
     c.save();

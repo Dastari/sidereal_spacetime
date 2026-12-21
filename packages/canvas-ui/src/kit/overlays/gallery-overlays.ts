@@ -165,7 +165,7 @@ const menus: KitPage = {
     ];
     const radial = createRadialMenu(ui, "crew-radial");
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const height = drawSpecimens(ui, area, [
         {
           label: "Menu bar",
@@ -418,7 +418,7 @@ const popovers: KitPage = {
       note: "Needs a cell pack soon",
     };
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const h = drawSpecimens(ui, area, [
         {
           label: "Popover on each side",
@@ -603,7 +603,7 @@ const dialogs: KitPage = {
     const contact = createSheet(ui, "contact");
     const settings = createSettings(ui, "settings");
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const height = drawSpecimens(ui, area, [
         {
           label: "Dialog sizes with a form",
@@ -810,7 +810,7 @@ const feedback: KitPage = {
       hidden = false,
       job = 0;
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const h = drawSpecimens(ui, area, [
         {
           label: "Toasts",
@@ -1015,7 +1015,7 @@ const finders: KitPage = {
       last = "No command run yet";
     const run = (text: string) => () => (last = text);
     return ({ area, reducedMotion }) => {
-      ui.reducedMotion = reducedMotion;
+      ui.reducedMotion = () => reducedMotion;
       const h = drawSpecimens(
         ui,
         area,

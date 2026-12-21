@@ -109,7 +109,7 @@ export {
   type DurationPickerProps,
   type TimeFieldProps,
 } from "./dates";
-export { formatDay, formatDuration, parseTime } from "./date-math";
+export { formatDay, formatTimeSpan, parseTime } from "./date-math";
 export {
   factionIcon,
   type StationClock,

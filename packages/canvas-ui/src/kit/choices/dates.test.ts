@@ -3,7 +3,7 @@ import {
   addMonths,
   dayNumber,
   formatDay,
-  formatDuration,
+  formatTimeSpan,
   isoDay,
   monthStart,
   parseTime,
@@ -69,8 +69,8 @@ describe("calendar arithmetic", () => {
   });
   it("splits and writes durations", () => {
     expect(splitDuration(93_784, ["d", "h", "m", "s"])).toEqual([1, 2, 3, 4]);
-    expect(formatDuration(5400)).toBe("1h 30m");
-    expect(formatDuration(0)).toBe("0m");
+    expect(formatTimeSpan(5400)).toBe("1h 30m");
+    expect(formatTimeSpan(0)).toBe("0m");
   });
   it("builds a range from two presses in either order", () => {
     const half = extendRange(null, "2412-03-10");
@@ -256,7 +256,7 @@ describe("duration", () => {
     const { f, s } = setup();
     f.focus("u-m");
     for (let i = 0; i < 30; i++) f.key("ArrowUp");
-    expect(formatDuration(s.value)).toBe("2h");
+    expect(formatTimeSpan(s.value)).toBe("2h");
     f.focus("u-d");
     f.key("ArrowUp");
     f.key("ArrowUp");
@@ -268,7 +268,7 @@ describe("duration", () => {
     const { f, s } = setup();
     f.focus("u-m");
     f.type("45");
-    expect(formatDuration(s.value)).toBe("1h 45m");
+    expect(formatTimeSpan(s.value)).toBe("1h 45m");
     f.click("u-preset-900");
     expect(s.value).toBe(900);
   });
