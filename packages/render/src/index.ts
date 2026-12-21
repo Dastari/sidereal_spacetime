@@ -70,6 +70,7 @@ import { createAntialiasing } from "./antialiasing-pipeline";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import {
+  guardTextureBindingFailure,
   readRenderBackend,
   readWebGPUFailure,
   recordWebGPUFailure,
@@ -473,20 +474,21 @@ async function buildWorld(
   };
   // WebGPU failures after startup (a shader glslang rejects, an invalid pipeline, a lost
   // device) are remembered on this device; Auto then reloads straight into WebGL2 instead
-  // of leaving a broken scene. An explicit WebGPU choice keeps running and reports it.
+  // of leaving a broken scene. An explicit WebGPU choice stays active unless rendering itself has stopped.
   let backend: ReturnType<typeof createRenderBackendPreference> | undefined;
   let pipelinePrewarm:
     ReturnType<typeof createWebGPUPipelinePrewarm> | undefined;
-  const onWebGPUFailure = (reason: string) => {
+  const onWebGPUFailure = (reason: string, fatal = false) => {
+    const reload = requestedBackend === "auto" || fatal;
     console.warn(`WebGPU failure: ${reason}`);
     pipelinePrewarm?.fallback(reason);
     recordWebGPUFailure(backendStorage, reason);
     backend?.fail(
-      requestedBackend === "auto"
+      reload
         ? `WebGPU failed (${reason}). Reloading with WebGL2.`
         : `WebGPU failed (${reason}). Choose Auto or WebGL2 and reload.`,
     );
-    if (requestedBackend === "auto") reloadWithWebGL();
+    if (reload) reloadWithWebGL();
   };
   const createdEngine = await createRenderEngine(
     canvas,
@@ -2045,7 +2047,14 @@ async function buildWorld(
     }
   };
   await remoteShips?.warmLocal();
-  const gatedRenderFrame = presentationFrames.wrap(renderWorldFrame);
+  const gatedRenderFrame = guardTextureBindingFailure(
+    createdEngine.active,
+    presentationFrames.wrap(renderWorldFrame),
+    (error) => {
+      console.error("WebGPU camera pass lost its input texture", error);
+      onWebGPUFailure("Missing post-process texture", true);
+    },
+  );
   engine.runRenderLoop(() => {
     worldPipelinePrewarm.setSuspended(
       !firstFrame && !!options.isPresentationSuspended?.(),
