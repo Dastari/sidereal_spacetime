@@ -1,5 +1,6 @@
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import type { CanvasInputOptions } from "../../toolkit";
+import { fieldPages } from "./gallery-fields";
 
 /** Gallery pages for this section. Each component needs a specimen here. */
 export const pages: readonly KitPage[] = [
@@ -57,4 +58,5 @@ export const pages: readonly KitPage[] = [
         ]);
     },
   },
+  ...fieldPages,
 ];

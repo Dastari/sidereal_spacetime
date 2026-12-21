@@ -181,8 +181,11 @@ export class TextInput {
   ) {
     const { edit } = hit;
     if (edit.readOnly) return;
-    let insert = cleanText(text, !!edit.multiline);
-    if (edit.accept && insert) insert = edit.accept(insert);
+    // The field's own rule sees line breaks first, so a pasted list can become tags.
+    const insert = cleanText(
+      edit.accept && text ? edit.accept(text) : text,
+      !!edit.multiline,
+    );
     if (text && !insert) return;
     if (replaceRange(editor, start, end, insert, edit.max, run))
       this.report(hit, editor);
@@ -632,7 +635,8 @@ export class TextInput {
   paint(id: string, value: string, view: Rect, o: TextPaint): TextLayout {
     const { ui } = this,
       c = ui.ctx;
-    const size = o.size ?? 16,
+    // Bullets are small glyphs, so masked text is drawn larger.
+    const size = Math.round((o.size ?? 16) * (o.masked ? 1.4 : 1)),
       font = canvasFont(size, o.face ?? "label"),
       lineHeight = o.multiline ? (o.lineHeight ?? size + 6) : view.h;
     const active = this.isActive(id) && !o.disabled;
@@ -1013,6 +1017,7 @@ export class TextInput {
       mode,
       enter,
       hit.label,
+      hit.a11y?.description,
       edit.invalid,
       edit.readOnly,
     ].join("\0");
@@ -1023,6 +1028,7 @@ export class TextInput {
     el.inputMode = mode;
     el.enterKeyHint = enter;
     el.setAttribute("aria-label", hit.label);
+    el.setAttribute("aria-description", hit.a11y?.description ?? "");
     el.setAttribute("aria-multiline", String(!!edit.multiline));
     el.setAttribute("aria-invalid", String(!!edit.invalid));
     el.setAttribute("aria-readonly", String(!!edit.readOnly));
