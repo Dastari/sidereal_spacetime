@@ -1,3 +1,4 @@
+import { stationContact } from "./station-hull";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
@@ -1209,7 +1210,8 @@ function stepAboard(
   return true;
 }
 
-function commitAboard(
+/** The one write that puts a character on a ship's deck. */
+export function commitAboard(
   ctx: Context,
   actor: CharacterRow,
   body: EvaRow | undefined,
@@ -1740,6 +1742,12 @@ function stepLocal(
     contacted = true;
     applyImpact(ctx, actor.id, contact.impactSpeed);
   }
+  const wall = stationContact(ctx.db, actor.owner, body.systemId, worldState);
+  if (wall) {
+    worldState = { ...worldState, ...wall.body };
+    contacted = true;
+    applyImpact(ctx, actor.id, wall.impactSpeed);
+  }
   if (!ctx.db.evaBody.characterId.find(actor.id)) return;
   const captured = evaRecaptureShip(
     ships.map(({ motion, model }) => ({
@@ -1879,6 +1887,11 @@ function stepFree(
     if (!contact) continue;
     state = contact.body;
     applyImpact(ctx, actor.id, contact.impactSpeed);
+  }
+  const wall = stationContact(ctx.db, actor.owner, body.systemId, state);
+  if (wall) {
+    state = wall.body;
+    applyImpact(ctx, actor.id, wall.impactSpeed);
   }
   if (!ctx.db.evaBody.characterId.find(actor.id)) return;
   const shown = evaSuitPresentation(step.allocation);
