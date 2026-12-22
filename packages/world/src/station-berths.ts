@@ -2,7 +2,7 @@
  * Who has which berth of a station (issue #490), read from the private claim rows. Reads only: walking,
  * views, flight and door rules ask here. `station-docking.ts` changes the rows.
  */
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
   berthHoldsShip,
@@ -22,7 +22,7 @@ import {
 } from "./ship-logic";
 import { stationPeople } from "./station-visit";
 
-type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type BerthClaim = NonNullable<
   ReturnType<Db["stationBerthClaim"]["shipId"]["find"]>
 >;
@@ -83,14 +83,16 @@ export function shipDockingProfile(
 
 /** The held ships of a station, for `berthPassages` and `berthBoarding`. */
 export function berthedShips(
-  db: ClaimDb &
-    Parameters<typeof shipPrefabBinding>[0] &
-    Parameters<typeof openExteriorDoors>[0],
+  tables: ClaimDb &
+    Partial<Pick<Db, "constructionInstance" | "shipLogicState">>,
   stationId: string,
 ): BerthedShip[] {
   const ships: BerthedShip[] = [];
-  for (const claim of db.stationBerthClaim?.by_station?.filter(stationId) ??
-    []) {
+  const { constructionInstance, shipLogicState } = tables;
+  if (!tables.stationBerthClaim || !constructionInstance || !shipLogicState)
+    return ships;
+  const db = { constructionInstance, shipLogicState };
+  for (const claim of tables.stationBerthClaim.by_station.filter(stationId)) {
     if (!berthHoldsShip(claim.phase)) continue;
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!binding) continue;

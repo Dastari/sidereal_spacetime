@@ -18,7 +18,16 @@ import { stationPassages } from "./station-passages";
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type StationReadContext = {
   db: Pick<Db, "character"> &
-    Partial<Pick<Db, "stationPlanHost" | "stationVisit">>;
+    Partial<
+      Pick<
+        Db,
+        | "stationPlanHost"
+        | "stationVisit"
+        | "stationBerthClaim"
+        | "constructionInstance"
+        | "shipLogicState"
+      >
+    >;
 };
 type Actor = { id: string; shipId: string; localX: number; localY: number };
 
