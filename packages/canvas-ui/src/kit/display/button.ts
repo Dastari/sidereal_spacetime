@@ -60,9 +60,12 @@ export interface KitButtonOptions extends Pick<
 export const labelSize = (h: number) =>
   h >= 50 ? 20 : h >= 40 ? 17 : h < 32 ? 14 : 16;
 
-/** One tip at a time: focus wins while a key or controller moves it. */
+/** One tip at a time: focus wins while a key or controller moves it. A tap
+ * leaves nothing hovering, so its tip would stay and cover the next control. */
 const showsTip = (ui: CanvasUI, id: string) =>
-  (ui.inputModality === "pointer" ? ui.hover : ui.focus) === id;
+  ui.inputModality === "pointer"
+    ? ui.pointerType !== "touch" && ui.hover === id
+    : ui.focus === id;
 
 /** Width that fits the label, icons and hint without truncating. */
 export function buttonWidth(

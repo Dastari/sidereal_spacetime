@@ -453,6 +453,7 @@ export function createComponentGallery(
           stats: [
             { label: "Range", value: "1.78 km" },
             { label: "Shields", value: "72%", meter: 0.72 },
+            { label: "Speed", value: "Scan required", unknown: true },
           ],
           status: "Classified",
           summary: "Large scanner unlocks telemetry.",
@@ -1655,14 +1656,7 @@ export function createComponentGallery(
       } else if (galleryPages[page] === "Inventory") {
         add(124, (r) => {
           ui.panel(r);
-          ui.text(
-            "Display compartments",
-            r.x + 12,
-            r.y + 9,
-            14,
-            palette.blue,
-            r.w - 24,
-          );
+          ui.text("Rack bays", r.x + 12, r.y + 9, 14, palette.blue, r.w - 24);
           const boxes = grid(
             { x: r.x + 8, y: r.y + 30, w: r.w - 16, h: 86 },
             3,
@@ -1672,7 +1666,34 @@ export function createComponentGallery(
           (["Occupied", "Fits", "Incompatible"] as const).forEach(
             (status, i) => {
               const box = boxes[i];
-              drawCompartment(ui, box, i, i === 2 ? "long" : "compact", status);
+              drawCompartment(
+                ui,
+                box,
+                i,
+                i === 2 ? "long" : "compact",
+                status,
+                {
+                  slot: {
+                    slotId: "gallery-bay-" + i,
+                    x: 0,
+                    y: 0,
+                    width: 2,
+                    height: 2,
+                  },
+                  stock: i
+                    ? undefined
+                    : {
+                        id: "gallery-bay-scanner",
+                        definitionId: "scanner",
+                        containerId: "",
+                        x: 0,
+                        y: 0,
+                        rotated: false,
+                        equipmentSlot: "",
+                      },
+                  dim: false,
+                },
+              );
               if (i === 0)
                 drawInventoryIcon(
                   ui,

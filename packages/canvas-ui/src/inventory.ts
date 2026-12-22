@@ -954,11 +954,29 @@ export function createInventoryUI(
   const shortScreen = () => ui.height < 500;
   const windowBounds = () =>
     shortScreen() ? { x: 0, y: 0, w: ui.width, h: ui.height } : undefined;
+  /** Painted height of each storage window's content. */
+  const contentHeights = new Map<string, number>();
+  /** A storage window is as large as what it stores needs, up to the screen. */
+  function storageSize(id: string) {
+    const c = current?.state.containers.find((entry) => entry.id === id);
+    if (!c) return { w: 620, h: 640 };
+    if (c.kind === "liquid") return { w: 340, h: 68 + 78 };
+    return {
+      w: c.slotPolicy
+        ? 620
+        : Math.max(440, Math.min(620, c.width * INVENTORY_CELL_SIZE + 44)),
+      h: 68 + (contentHeights.get(id) ?? 140 + c.height * INVENTORY_CELL_SIZE),
+    };
+  }
   function windowSize(id: string) {
     const repair = id.startsWith("repair-stock:");
     const sheet = id === "character";
     if (shortScreen())
       return { w: repair ? 460 : 640, h: Math.max(200, ui.height - 16) };
+    if (!repair && !sheet && id !== "inventory") {
+      const { w, h } = storageSize(id);
+      return { w, h: Math.min(h, 640, Math.max(290, ui.height - 178)) };
+    }
     return {
       w: repair ? 460 : id === "inventory" ? 440 : 620,
       h: Math.max(
@@ -986,6 +1004,7 @@ export function createInventoryUI(
   }
   function closeWindow(id: string) {
     stack.close(id);
+    contentHeights.delete(id);
     context = undefined;
     inspecting = undefined;
     if (!stack.windows.length) cancelHeld();
@@ -1400,6 +1419,8 @@ export function createInventoryUI(
     dim = false,
     navigation?: GridNavigation,
     named = false,
+    /** The bay around the item is already its frame. */
+    framed = false,
   ) {
     const d = definition(item);
     if (!d) return;
@@ -1409,10 +1430,11 @@ export function createInventoryUI(
     // The held (or just released, awaiting the server) item leaves a ghost at its origin.
     else if (item.id === selected || item.id === inFlight?.itemId)
       ui.ctx.globalAlpha = 0.34;
-    drawSlot(ui, box, {
-      hovered: ui.hover === id && !pending,
-      selected: item.id === selected,
-    });
+    if (!framed)
+      drawSlot(ui, box, {
+        hovered: ui.hover === id && !pending,
+        selected: item.id === selected,
+      });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
     itemIcon(
@@ -1953,6 +1975,7 @@ export function createInventoryUI(
           slot,
           stock,
           dim: !!stock && !matches.has(stock.id),
+          hovered: !!stock && !pending && ui.hover === itemPrefix + stock.id,
         });
         const body = compartmentInterior(box);
         ui.hits.push({
@@ -1985,6 +2008,8 @@ export function createInventoryUI(
             pending,
             !matches.has(stock.id),
             navigation,
+            false,
+            true,
           );
           const hit = ui.hits.at(-1)!;
           hit.label = label + " · " + hit.label;
@@ -2197,7 +2222,8 @@ export function createInventoryUI(
     }
     if (!container) return 0;
     // A phone on its side has room for controls beside the grid, not above it.
-    const short = viewport.h < 330;
+    // The window fits its content, so its own height cannot decide this.
+    const short = ui.height < 576;
     const gridW = container.width * INVENTORY_CELL_SIZE;
     const beside =
       short && container.kind === "grid" && r.w - gridW - 16 >= 170;
@@ -2850,7 +2876,7 @@ export function createInventoryUI(
       )
         closeWindow(window.id);
     for (const window of stack.windows)
-      window.preferredSize = windowSize(window.id);
+      stack.resize(window.id, windowSize(window.id));
     stack.clamp(ui.width, windowHeight(), windowBounds());
     const touch = ui.pointerType === "touch";
     let dock: Rect | undefined;
@@ -2980,6 +3006,10 @@ export function createInventoryUI(
                   status,
                 )
               : storage(state, window, content, pending, viewport);
+          if (!bay && contentHeights.get(window.id) !== used) {
+            contentHeights.set(window.id, used);
+            invalidate();
+          }
           const end = viewport.x + viewport.w;
           for (const hit of ui.hits.slice(start))
             if (hit.rect.x + hit.rect.w > end)

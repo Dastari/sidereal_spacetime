@@ -1,5 +1,7 @@
 /** Invented belongings for review captures. Nothing here reaches a server. */
 import type { InventoryState } from "@sidereal/canvas-ui";
+import { HANDHELD_DEFINITIONS } from "@sidereal/content/inventory";
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { ROSTERS } from "../character-select-review/fixtures";
 
 type Item = InventoryState["items"][number];
@@ -43,6 +45,23 @@ const grid = (
   ...extra,
 });
 export const RHEA = ROSTERS.mixed[0];
+/** A display case, locker or cubby with fixed bays. */
+const bays = (
+  id: string,
+  name: string,
+  kind: Parameters<typeof buildHandheldDisplayPolicy>[0],
+) => {
+  const { width, height, maxMassKg, policy } = buildHandheldDisplayPolicy(
+    kind,
+    HANDHELD_DEFINITIONS.map((d) => d.id),
+  );
+  return grid(id, name, width, height, maxMassKg, {
+    placementId: "placement-" + id,
+    slotPolicy: policy,
+    scopedCargo: true,
+    carried: false,
+  });
+};
 
 export function fixtureInventory(kind: string): InventoryState {
   const bare = kind === "bare" || kind === "none";
@@ -84,6 +103,19 @@ export function fixtureInventory(kind: string): InventoryState {
             item("locker-canister", "resource-canister", "locker", 2, 2),
             item("locker-wrench", "wrench", "locker", 0, 4),
             item("locker-boots", "wardrobe-suit-boots", "locker", 4, 4),
+            item("crate-plates", "alloy-sheet", "crate", 0, 0, 60),
+            item("crate-patches", "patch-kit", "crate", 1, 0, 24),
+            item("crate-cell", "power-cell", "crate", 2, 0),
+            item("crate-medkit", "medkit", "crate", 4, 0),
+            item("crate-canister", "resource-canister", "crate", 7, 0),
+            item("crate-ammo", "ammo-mag-carbine", "crate", 3, 0, 4),
+            item("crate-rifle", "long-rifle", "crate", 10, 0),
+            item("case-carbine", "compact-carbine", "case", 0, 0),
+            item("case-scanner", "scanner", "case", 0, 2, 1, true),
+            item("rack-rifle", "rifle", "rack", 0, 0),
+            item("rack-carbine", "shotgun", "rack", 4, 0),
+            item("cubby-scanner", "scanner", "cubby", 0, 0),
+            item("cubby-tool", "multi-tool", "cubby", 2, 0),
           ]
         : []),
     ],
@@ -104,6 +136,21 @@ export function fixtureInventory(kind: string): InventoryState {
         scopedCargo: true,
         carried: false,
       }),
+      grid("crate", "Cargo crate 4", 12, 8, 400, {
+        placementId: "placement-crate",
+        scopedCargo: true,
+        carried: false,
+      }),
+      bays("case", "Weapon display", "display-case"),
+      bays("rack", "Rifle rack", "equipment-locker"),
+      bays("cubby", "Tool cubby", "equipment-cubby"),
+      {
+        ...grid("tank", "Fuel canister", 1, 1, 60),
+        kind: "liquid",
+        capacityLitres: 40,
+        amountLitres: 26.5,
+        liquidType: "Hydrogen",
+      },
     ],
     hotbar: full
       ? [
@@ -116,3 +163,122 @@ export function fixtureInventory(kind: string): InventoryState {
     carryLimitKg: 45,
   };
 }
+
+/** Dropped items around the player. The far one is out of reach. */
+export const LOOT = [
+  { id: "loot-medkit", definitionId: "medkit", dx: -90, dy: -40 },
+  { id: "loot-plates", definitionId: "alloy-sheet", dx: -60, dy: -26 },
+  { id: "loot-carbine", definitionId: "carbine", dx: 60, dy: 10 },
+  { id: "loot-helmet", definitionId: "crew-pilot-helmet", dx: 20, dy: 80 },
+  { id: "loot-cell", definitionId: "power-cell", dx: 120, dy: -150, far: true },
+];
+const engine = [
+  { label: "Integrity", value: "186 / 240 hp · armour 12", meter: 0.775 },
+  { label: "Fuel", value: "72 / 400 L", meter: 0.18 },
+  { label: "Size class", value: "Medium" },
+  { label: "Location", value: "Exterior · aft" },
+  { label: "Mass", value: "1,240 kg" },
+  { label: "Power draw", value: "42 kW (idle 6 kW)" },
+  { label: "Heat", value: "18 kW" },
+  { label: "Thrust", value: "86.0 kN" },
+  { label: "Signature grade", value: "Standard" },
+  { label: "Thermal / EM", value: "100% / 100%" },
+  { label: "Condition", value: "Damaged · 78% function" },
+  { label: "State", value: "Powered" },
+  { label: "Throttle", value: "35%" },
+];
+const placing = {
+  crate: true,
+  pending: false,
+  snap: true,
+  wall: false,
+  issue: "",
+  error: "",
+};
+const crate = {
+  placementId: "crate-4",
+  name: "Cargo crate 4",
+  image: "/assets/ship-objects/freight-r001/cargo-crate-medium.png",
+  category: "Storage",
+  stats: [
+    { label: "Item grid", value: "12 × 8" },
+    { label: "Payload limit", value: "400 kg" },
+    { label: "Size", value: "2.00 × 1.00 × 1.00 m" },
+  ],
+  distance: 1.2,
+  reachable: true,
+  actions: [],
+};
+/** One selected object of each kind the game describes. */
+export const OBJECTS: Record<
+  string,
+  NonNullable<import("@sidereal/canvas-ui").GameUIState["objectDetails"]>
+> = {
+  crate: {
+    ...crate,
+    status: "Storage available",
+    actions: [
+      { id: "open-storage", label: "Open inventory", enabled: true },
+      { id: "move-crate", label: "Move crate", enabled: true },
+    ],
+  },
+  couch: {
+    placementId: "couch-1",
+    name: "Crew couch",
+    category: "Seating",
+    schematic: { widthM: 2, depthM: 0.9, heightM: 0.85 },
+    stats: [{ label: "Seat", value: "Occupied" }],
+    distance: 3.4,
+    reachable: false,
+    actions: [{ id: "sit", label: "Sit on crew couch", enabled: false }],
+  },
+  engine: {
+    placementId: "engine-1",
+    name: "Kestrel main engine",
+    category: "Propulsion",
+    schematic: { widthM: 2, depthM: 3, heightM: 1.8 },
+    stats: engine,
+    distance: 6.1,
+    status: "Stats are proposals, not approved balance",
+    actions: [{ id: "switch", label: "Switch off", enabled: true }],
+  },
+  gun: {
+    placementId: "gun-1",
+    name: "Hailstorm rotary cannon",
+    category: "Weapon",
+    schematic: { widthM: 1.2, depthM: 2.6, heightM: 0.9 },
+    stats: [
+      { label: "Integrity", value: "120 / 120 hp", meter: 1 },
+      { label: "Damage", value: "14 kinetic x3" },
+      { label: "Rate", value: "80/min" },
+      { label: "Range", value: "900 m" },
+    ],
+    fireGroup: 2,
+    barrelMode: "rotating",
+    canChangeMode: true,
+    actions: [],
+  },
+  contact: {
+    placementId: "contact-1",
+    name: "Sentinel platform",
+    category: "Defense station",
+    stats: [
+      { label: "Range", value: "1.78 km" },
+      { label: "Hull", value: "91%", meter: 0.91 },
+      { label: "Shields", value: "38%", meter: 0.38 },
+      { label: "Speed", value: "Scan required", unknown: true },
+      { label: "Heading", value: "Scan required", unknown: true },
+    ],
+    status: "Classified",
+    summary: "Large scanner unlocks telemetry.",
+    actions: [],
+  },
+  placing: {
+    ...crate,
+    placement: { ...placing, issue: "Another container is here." },
+  },
+  failed: {
+    ...crate,
+    placement: { ...placing, crate: false, error: "Move crew clear first." },
+  },
+};

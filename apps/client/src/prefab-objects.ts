@@ -189,16 +189,6 @@ function schematic(o: PrefabShipObject) {
   };
 }
 
-function objectSize(o: PrefabShipObject) {
-  const [w, d, h] = [0, 1, 2].map((i) => o.max[i] - o.min[i]);
-  // Plan X is fore-aft: report width (across) x depth (fore-aft) x height.
-  return [
-    { label: "Width", value: metres(d) },
-    { label: "Depth", value: metres(w) },
-    { label: "Height", value: metres(h) },
-  ];
-}
-
 export function prefabObjectDetails(
   selectedId: string | undefined,
   doc: ShipPrefabDocumentV1 | undefined,
@@ -305,7 +295,6 @@ export function prefabObjectDetails(
         ...(room(object.room)
           ? [{ label: "Room", value: room(object.room)! }]
           : []),
-        ...objectSize(object),
         {
           label: "Collision",
           value: state.lift
@@ -321,9 +310,7 @@ export function prefabObjectDetails(
       status: crate
         ? undefined
         : (restriction ??
-          (!owner
-            ? "Only the ship owner can arrange furniture"
-            : "Arrange this furnishing")),
+          (!owner ? "Only the ship owner can arrange furniture" : undefined)),
       actions:
         editable && !crate
           ? [

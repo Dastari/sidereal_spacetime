@@ -230,6 +230,22 @@ it("keeps a cooldown counting without other repaints", () => {
   expect(kit.find("a").label).toContain("ready in 3.9");
 });
 
+it("leaves no tip behind after a tap", () => {
+  show(() =>
+    drawIconButton(kit.ui, "one", "scan", "Scan", { ...r, w: 40 }, () => {}),
+  );
+  const written: string[] = [];
+  kit.ui.ctx.fillText = (value: string) => void written.push(value);
+  const touch = { pointerType: "touch" };
+  kit.pointer("pointerdown", 40, 40, touch);
+  kit.pointer("pointerup", 40, 40, touch);
+  kit.paint();
+  expect(written).not.toContain("Scan");
+  kit.pointer("pointermove", 40, 40);
+  kit.paint();
+  expect(written).toContain("Scan");
+});
+
 it("shows one tip at a time, and the reason a control is disabled", () => {
   show(() => {
     drawIconButton(kit.ui, "one", "scan", "Scan", { ...r, w: 40 }, () => {});

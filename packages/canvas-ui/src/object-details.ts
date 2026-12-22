@@ -1,11 +1,29 @@
 import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
 import { drawGroupPicker } from "./fire-control";
+import { drawMeter } from "./kit/charts/meters";
+import { drawFactList, type Fact } from "./kit/data/facts";
+import { drawButton, type KitButtonOptions } from "./kit/display/button";
+import { drawCallout, drawSurface } from "./kit/display/card";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawImage } from "./kit/display/media";
+import {
+  alpha,
+  clampLines,
+  drawSeparator,
+  drawText,
+  textWidth,
+} from "./kit/display/text";
+import {
+  measureHeight,
+  scrollState,
+  scrollView,
+  type ScrollState,
+} from "./kit/overlays/parts";
 import { CanvasUI, palette } from "./toolkit";
 import { WindowStack } from "./windows";
 import type { Rect } from "./layout";
 
-import { drawSegments } from "./flight-readouts";
 export interface ObjectPlacementState {
   crate?: boolean;
   pending: boolean;
@@ -14,44 +32,79 @@ export interface ObjectPlacementState {
   issue: string;
   error: string;
 }
-export function placementActionRows(state: ObjectPlacementState) {
+interface Control {
+  id: string;
+  label: string;
+  enabled: boolean;
+  options?: KitButtonOptions;
+}
+/** The controls of a held object, by row. After a refusal only the ways out are left. */
+export function placementActionRows(
+  state: ObjectPlacementState,
+  touch = false,
+): Control[][] {
   const enabled = !state.pending;
-  const editable = enabled && !state.error;
-  const rows = [];
+  const hint = (key: string) => (touch ? undefined : { key });
+  const cancel: Control = {
+    id: "placement-cancel",
+    label: "Cancel",
+    enabled,
+    options: { hint: hint("Escape") },
+  };
+  if (state.error)
+    return [
+      [
+        {
+          id: "placement-retry",
+          label: "Try again",
+          enabled,
+          options: { variant: "primary" },
+        },
+        { id: "placement-reset", label: "Start over", enabled },
+      ],
+      [cancel],
+    ];
+  const rows: Control[][] = [];
   if (!state.wall)
     rows.push([
       {
         id: "placement-left",
-        label: state.crate ? "Q · Left" : "Rotate left",
-        enabled: editable,
+        label: "Turn left",
+        enabled,
+        options: {
+          icon: "rotate-ccw",
+          hint: state.crate ? hint("Q") : undefined,
+        },
       },
       {
         id: "placement-right",
-        label: state.crate ? "E · Right" : "Rotate right",
-        enabled: editable,
+        label: "Turn right",
+        enabled,
+        options: { icon: "rotate-cw", hint: hint(state.crate ? "E" : "R") },
       },
     ]);
   if (!state.crate)
     rows.push([
       {
         id: "placement-snap",
-        label: `Snapping: ${state.snap ? "on" : "off"}`,
-        enabled: editable,
+        label: `Snap to grid: ${state.snap ? "on" : "off"}`,
+        enabled,
+        options: {
+          selected: state.snap,
+          icon: state.snap ? "check" : undefined,
+          a11y: { role: "toggle", checked: state.snap },
+        },
       },
     ]);
   rows.push([
     {
       id: "placement-place",
-      label: state.pending ? "Placing…" : "Place",
-      enabled: editable && !state.issue,
+      label: state.pending ? "Placing" : "Place",
+      enabled: enabled && !state.issue,
+      options: { variant: "primary", pending: state.pending },
     },
-    { id: "placement-cancel", label: "Cancel", enabled },
+    cancel,
   ]);
-  if (state.error)
-    rows.push([
-      { id: "placement-retry", label: "Retry same", enabled },
-      { id: "placement-reset", label: "Use current", enabled },
-    ]);
   return rows;
 }
 export interface ObjectDetailsState {
@@ -65,7 +118,13 @@ export interface ObjectDetailsState {
   /** Measured bounds (metres) drawn as a schematic when there is no rendered image. */
   schematic?: { widthM: number; depthM: number; heightM: number };
   category: string;
-  stats: readonly { label: string; value: string; meter?: number }[];
+  stats: readonly {
+    label: string;
+    value: string;
+    meter?: number;
+    /** Not known yet: listed together instead of taking a row each. */
+    unknown?: boolean;
+  }[];
   relativePosition?: { x: number; y: number };
   /** World position of a space contact, for its on-screen reticle. */
   position?: { x: number; y: number };
@@ -129,34 +188,30 @@ export function drawObjectActions(
   });
 }
 
-/** Keep actions visible while long inspection data scrolls. */
-export function objectDetailsLayout(
-  r: Rect,
-  stats: number,
-  actions: number,
-  placementFooter?: number,
-  compact = false,
-) {
-  const footer = Math.min(
-    placementFooter ?? Math.max(46, 74 + actions * 38),
-    Math.max(46, r.h - (placementFooter ? 65 : 110)),
-  );
-  const viewport = {
-    x: r.x + 16,
-    y: r.y + 55,
-    w: Math.max(1, r.w - 40),
-    h: Math.max(1, r.h - 65 - footer),
-  };
-  const imageHeight = compact ? 0 : Math.min(158, Math.max(84, r.h * 0.29));
-  const contentHeight = imageHeight + 50 + stats * 29;
-  return {
-    viewport,
-    imageHeight,
-    contentHeight,
-    footerY: r.y + r.h - footer,
-    footer,
-  };
-}
+const actionIcons: Readonly<Record<string, KitIcon>> = {
+  "open-storage": "package",
+  "furnishing-move": "move",
+  "furnishing-delete": "trash",
+  "repair-stock": "wrench",
+};
+const actionIcon = (id: string): KitIcon | undefined =>
+  actionIcons[id] ??
+  (id.startsWith("switch:")
+    ? "power"
+    : id.startsWith("set-light-")
+      ? "lightbulb"
+      : undefined);
+const isMeter = (row: ObjectDetailsState["stats"][number]) =>
+  row.meter !== undefined && !row.unknown;
+const metres = ({
+  widthM,
+  depthM,
+  heightM,
+}: NonNullable<ObjectDetailsState["schematic"]>) =>
+  `${widthM.toFixed(2)} × ${depthM.toFixed(2)} × ${heightM.toFixed(2)} m`;
+/** Head of the window and the space under the last row. */
+const TOP = 52,
+  PAD = 14;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
 export function createObjectDetailsUI(
@@ -170,7 +225,8 @@ export function createObjectDetailsUI(
     dismissedId = "",
     current: ObjectDetailsState | undefined,
     pending = false,
-    disposed = false;
+    disposed = false,
+    scroll: ScrollState = scrollState();
   const invalidate = () => ui.invalidate();
   function close() {
     if (current?.placement?.pending) return;
@@ -194,16 +250,292 @@ export function createObjectDetailsUI(
     }
     return image.complete && image.naturalWidth ? image : undefined;
   }
+  function drawPicture(r: Rect, state: ObjectDetailsState) {
+    const image =
+      actions.preview?.(state.placementId, invalidate) ??
+      (state.image ? bitmap(state.image) : undefined);
+    const failed = !state.image || failedImages.has(state.image);
+    if (!image && failed && state.schematic) {
+      drawSurface(ui, r, { kind: "inset" });
+      drawSchematic(ui, r, state.schematic);
+      return;
+    }
+    drawImage(ui, "object-details-image", r, {
+      image,
+      status: image ? "ready" : failed ? "empty" : "pending",
+      alt: state.name,
+      statusLabel: failed ? "No picture" : undefined,
+    });
+  }
+  /** What it is, how far away, and what state it is in. */
+  function drawFacts(r: Rect, state: ObjectDetailsState, short: boolean) {
+    let y = r.y;
+    const away =
+      state.distance !== undefined && Number.isFinite(state.distance)
+        ? `${Math.max(0, state.distance).toFixed(1)} m away`
+        : "";
+    // A contact's state sits with its missing readings instead.
+    const status =
+      state.status && state.status !== state.category && !state.summary
+        ? state.status
+        : "";
+    const identity = (box: Rect) => {
+      const side = away && box.w >= 220 ? textWidth(ui, away, 14) + 12 : 0;
+      let at = box.y;
+      const line = (text: string, color: string, lines = 1) => {
+        for (const row of clampLines(ui, text, box.w - side, lines, 15).lines) {
+          drawText(ui, row, box.x, at, { size: 15, color });
+          at += 20;
+        }
+      };
+      line(state.category, palette.blue, 2);
+      if (side)
+        drawText(ui, away, box.x + box.w, box.y, {
+          size: 14,
+          color: palette.muted,
+          align: "right",
+        });
+      else if (away) line(away, palette.muted);
+      if (status)
+        for (const row of clampLines(ui, status, box.w, 2, 14).lines) {
+          drawText(ui, row, box.x, at, {
+            size: 14,
+            face: "body",
+            color: palette.muted,
+          });
+          at += 19;
+        }
+      return at - box.y;
+    };
+    if (state.summary) y += identity({ ...r, y }) + 6;
+    else if (short) {
+      // A low window keeps the picture small, beside the words.
+      const w = 104,
+        h = 72;
+      drawPicture({ x: r.x, y, w, h }, state);
+      y +=
+        Math.max(
+          h,
+          identity({ x: r.x + w + 12, y: y + 2, w: r.w - w - 12, h }),
+        ) + 10;
+    } else {
+      drawPicture({ x: r.x, y, w: r.w, h: 150 }, state);
+      y += 162;
+      y += identity({ ...r, y }) + 6;
+    }
+    for (const row of state.stats.filter(isMeter))
+      y +=
+        drawMeter(
+          ui,
+          { x: r.x, y, w: r.w, h: 28 },
+          {
+            label: row.label,
+            value: row.meter,
+            max: 1,
+            valueText: row.value,
+            warnAt: 0.45,
+            dangerAt: 0.2,
+            direction: "low-bad",
+          },
+        ) + 10;
+    const facts: Fact[] = state.stats.filter(
+      (row) => !isMeter(row) && !row.unknown,
+    );
+    if (state.schematic)
+      facts.push({ label: "Size", value: metres(state.schematic) });
+    if (facts.length) y += drawFactList(ui, { ...r, y }, facts);
+    if (state.summary) {
+      const unknown = state.stats.filter((row) => row.unknown);
+      y +=
+        drawCallout(
+          ui,
+          "object-details-scan",
+          { x: r.x, y: y + 10, w: r.w, h: 0 },
+          {
+            title: state.status ?? "Contact",
+            icon: unknown.length ? "lock" : "signal",
+            detail: [
+              state.summary,
+              unknown.length
+                ? `Not known yet: ${unknown.map((row) => row.label.toLowerCase()).join(", ")}.`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          },
+        ) + 10;
+    }
+    return y - r.y + 4;
+  }
+  function drawControls(
+    x: number,
+    y: number,
+    w: number,
+    rows: readonly (readonly Control[])[],
+    run: (id: string) => void,
+  ) {
+    const h = ui.pointerType === "touch" ? 44 : 34;
+    for (const row of rows) {
+      const each = (w - (row.length - 1) * 8) / row.length;
+      row.forEach((control, i) =>
+        drawButton(
+          ui,
+          "object-action-" + control.id,
+          control.label,
+          { x: x + i * (each + 8), y, w: each, h },
+          () => run(control.id),
+          { fontSize: 15, ...control.options, disabled: !control.enabled },
+        ),
+      );
+      y += h + 8;
+    }
+    return rows.length * (h + 8) - 8;
+  }
+  function drawPlacement(r: Rect, placement: ObjectPlacementState) {
+    const touch = ui.pointerType === "touch";
+    const message = (placement.error || placement.issue).replace(
+      /^(SenderError|Error):\s*/,
+      "",
+    );
+    let y = r.y;
+    if (message)
+      y += drawCallout(ui, "object-placement", r, {
+        tone: placement.error ? "danger" : "warning",
+        title: placement.error ? "Not placed" : "It does not fit here",
+        detail: message,
+      });
+    else {
+      const help = placement.wall
+        ? "Drag it onto a wall and let go."
+        : touch
+          ? "Drag it where you want it, then press Place."
+          : "Drag it where you want it.";
+      for (const line of clampLines(ui, help, r.w, 2, 14).lines) {
+        drawText(ui, line, r.x, y, {
+          size: 14,
+          face: "body",
+          color: palette.muted,
+        });
+        y += 20;
+      }
+    }
+    y += 12;
+    y += drawControls(
+      r.x,
+      y,
+      r.w,
+      placementActionRows(placement, touch),
+      (id) => {
+        const latest = current?.placement;
+        if (
+          latest &&
+          placementActionRows(latest)
+            .flat()
+            .some((a) => a.id === id && a.enabled)
+        )
+          actions.action(id);
+      },
+    );
+    return y - r.y;
+  }
+  function drawGun(r: Rect, state: ObjectDetailsState) {
+    const h = ui.pointerType === "touch" ? 44 : 34;
+    let y = r.y;
+    const heading = (label: string) => {
+      drawText(ui, label, r.x, y, { size: 14, color: palette.muted });
+      y += 21;
+    };
+    heading("Fire group");
+    drawGroupPicker(ui, { x: r.x, y, w: r.w, h }, state.fireGroup!, (n) => {
+      if (current?.placementId === state.placementId && current.fireGroup)
+        actions.assignGroup?.(state.placementId, n);
+    });
+    y += h;
+    if (!state.barrelMode) return y - r.y;
+    y += 12;
+    heading("Barrels");
+    const w = (r.w - 8) / 2;
+    (["rotating", "salvo"] as const).forEach((mode, i) =>
+      drawButton(
+        ui,
+        "fire-mode-" + mode,
+        i ? "Salvo ×3" : "Rotating",
+        { x: r.x + (w + 8) * i, y, w, h },
+        () => {
+          if (
+            current?.placementId === state.placementId &&
+            current.canChangeMode &&
+            current.barrelMode !== mode
+          )
+            actions.fireMode?.(state.placementId, mode);
+        },
+        {
+          fontSize: 15,
+          selected: state.barrelMode === mode,
+          disabled: !state.canChangeMode,
+          reason: state.canChangeMode
+            ? undefined
+            : "Take the helm to change this",
+          a11y: {
+            description: i
+              ? "Three rounds every 2.25 s"
+              : "One round every 0.75 s",
+          },
+        },
+      ),
+    );
+    return y + h - r.y;
+  }
+  function drawActions(r: Rect, state: ObjectDetailsState, busy: boolean) {
+    const touch = ui.pointerType === "touch";
+    const controls = state.actions.map((action, i): Control => {
+      const icon = actionIcon(action.id);
+      return {
+        ...action,
+        enabled: objectActionEnabled(state, action.id, busy),
+        options: {
+          icon,
+          variant:
+            action.id === "furnishing-delete"
+              ? "danger"
+              : i
+                ? "secondary"
+                : "primary",
+        },
+      };
+    });
+    // Two to a row while both labels fit whole.
+    const rows: Control[][] = [];
+    const half = (r.w - 8) / 2 - (touch ? 52 : 46);
+    const fits = (c?: Control) => !!c && textWidth(ui, c.label, 15) <= half;
+    for (let i = 0; i < controls.length;) {
+      const pair = fits(controls[i]) && fits(controls[i + 1]);
+      rows.push(controls.slice(i, (i += pair ? 2 : 1)));
+    }
+    return drawControls(r.x, r.y, r.w, rows, (id) => {
+      if (current && objectActionEnabled(current, id, pending))
+        actions.action(id);
+    });
+  }
+  function drawFooter(r: Rect, state: ObjectDetailsState, busy: boolean) {
+    if (state.placement) return drawPlacement(r, state.placement);
+    let h = 0;
+    if (state.fireGroup && actions.assignGroup) h = drawGun(r, state);
+    if (state.actions.length)
+      h += drawActions({ ...r, y: r.y + h + (h ? 12 : 0) }, state, busy);
+    return h;
+  }
   return {
     isOpen: () => stack.windows.length > 0,
     close,
+    /** The wheel over this window never reaches the world behind it. */
     scroll(delta: number, x?: number, y?: number) {
       const window =
         x !== undefined && y !== undefined ? stack.at(x, y) : undefined;
       if (!window) return false;
-      window.scroll = Math.max(
+      scroll.offset = Math.max(
         0,
-        Math.min(window.limit, window.scroll + delta),
+        Math.min(scroll.limit, scroll.offset + delta),
       );
       invalidate();
       return true;
@@ -221,17 +553,26 @@ export function createObjectDetailsUI(
       if (state.placementId !== selectedId) {
         selectedId = state.placementId;
         dismissedId = "";
-        stack.open("object-details", {
-          x: 8,
-          y: 82,
-          w: 326,
-          h: state.summary ? Math.min(494, 189 + 29 * state.stats.length) : 494,
-        });
-        stack.windows[0].scroll = 0;
+        scroll = scrollState();
+        stack.open("object-details", { x: 8, y: 82, w: 340, h: 300 });
       }
       if (dismissedId === selectedId) return;
       const window = stack.windows[0];
       if (!window) return;
+      // Everything that sets the height is known before painting, so the
+      // window opens at its size and does not grow while it is read.
+      const width = Math.min(340, ui.width - 16) - PAD * 2;
+      const short = ui.height < 560;
+      const footerH = measureHeight(ui, width, (box) =>
+        drawFooter(box, state, busy),
+      );
+      const content = (r: Rect) => drawFacts(r, state, short);
+      const contentH = state.placement ? 0 : measureHeight(ui, width, content);
+      const tail = footerH ? footerH + PAD + (contentH ? PAD : 0) : PAD;
+      stack.resize("object-details", {
+        w: 340,
+        h: Math.min(660, TOP + contentH + tail),
+      });
       stack.clamp(ui.width, ui.height);
       const r = window.rect;
       ui.windowFrame(
@@ -244,301 +585,34 @@ export function createObjectDetailsUI(
           invalidate();
         },
         close,
+        { touch: ui.pointerType === "touch" },
       );
-      const placementRows = state.placement
-        ? placementActionRows(state.placement)
-        : undefined;
-      const layout = objectDetailsLayout(
-          r,
-          state.stats.length,
-          placementRows
-            ? placementRows.length +
-                (state.placement!.issue || state.placement!.error ? 2 : 1)
-            : state.actions.length,
-          placementRows
-            ? 73 +
-                placementRows.length * 34 +
-                (state.placement!.issue || state.placement!.error ? 40 : 0)
-            : state.barrelMode
-              ? 110
-              : undefined,
-          Boolean(state.summary),
-        ),
-        v = layout.viewport,
-        c = ui.ctx;
-      window.limit = Math.max(0, layout.contentHeight - v.h);
-      window.scroll = Math.min(window.scroll, window.limit);
-      c.save();
-      c.beginPath();
-      c.rect(v.x, v.y, v.w, v.h);
-      c.clip();
-      const y = v.y - window.scroll;
-      if (layout.imageHeight > 0) {
-        c.fillStyle = palette.well;
-        c.fillRect(v.x, y, v.w, layout.imageHeight);
-        c.strokeStyle = "#6bdcff80";
-        c.lineWidth = 1;
-        c.strokeRect(v.x + 0.5, y + 0.5, v.w - 1, layout.imageHeight - 1);
-        const portrait =
-          y + layout.imageHeight > v.y
-            ? actions.preview?.(state.placementId, invalidate)
-            : undefined;
-        const bitmapImage =
-          !portrait && state.image ? bitmap(state.image) : undefined;
-        const image = portrait ?? bitmapImage;
-        if (image) {
-          const width = portrait?.width ?? bitmapImage!.naturalWidth;
-          const height = portrait?.height ?? bitmapImage!.naturalHeight;
-          const scale = Math.min(
-            (v.w - 24) / width,
-            (layout.imageHeight - 18) / height,
-          );
-          const w = width * scale,
-            h = height * scale;
-          c.drawImage(
-            image,
-            v.x + (v.w - w) / 2,
-            y + (layout.imageHeight - h) / 2,
-            w,
-            h,
-          );
-        } else if (state.image && !failedImages.has(state.image))
-          ui.text(
-            "Loading preview",
-            v.x + 12,
-            y + layout.imageHeight / 2 - 8,
-            13,
-            palette.muted,
-            v.w - 24,
-          );
-        else if (state.schematic)
-          drawSchematic(
-            ui,
-            { x: v.x, y, w: v.w, h: layout.imageHeight },
-            state.schematic,
-          );
-        else
-          ui.text(
-            "Preview unavailable",
-            v.x + 12,
-            y + layout.imageHeight / 2 - 8,
-            13,
-            palette.muted,
-            v.w - 24,
-          );
-      }
-      ui.text(
-        state.category,
-        v.x,
-        y + layout.imageHeight + 12,
-        14,
-        palette.blue,
-        v.w,
-      );
-      state.stats.forEach((row, i) => {
-        const top = y + layout.imageHeight + 43 + i * 29;
-        if (row.meter !== undefined)
-          drawSegments(
-            ui,
-            { x: v.x, y: top + 18, w: v.w, h: 6 },
-            row.meter,
-            row.meter < 0.2
-              ? "#ff6580"
-              : row.meter < 0.45
-                ? palette.gold
-                : palette.blue,
-          );
-        ui.text(row.label, v.x, top, 13, palette.muted, v.w * 0.48);
-        ui.text(row.value, v.x + v.w * 0.5, top, 14, palette.text, v.w * 0.5);
-      });
-      c.restore();
-      if (window.limit) {
-        const track = { x: r.x + r.w - 17, y: v.y, w: 3, h: v.h };
-        c.fillStyle = "#173554";
-        c.fillRect(track.x, track.y, track.w, track.h);
-        const thumb = Math.max(18, (track.h * v.h) / layout.contentHeight);
-        c.fillStyle = palette.blue;
-        c.fillRect(
-          track.x,
-          track.y + ((track.h - thumb) * window.scroll) / window.limit,
-          track.w,
-          thumb,
-        );
-        ui.button(
-          "object-details-up",
-          "↑",
-          { x: r.x + r.w - 27, y: v.y, w: 20, h: 22 },
-          () => {
-            window.scroll = Math.max(0, window.scroll - 90);
-            invalidate();
-          },
-        );
-        ui.button(
-          "object-details-down",
-          "↓",
-          { x: r.x + r.w - 27, y: v.y + v.h - 22, w: 20, h: 22 },
-          () => {
-            window.scroll = Math.min(window.limit, window.scroll + 90);
-            invalidate();
-          },
-        );
-      }
-      c.strokeStyle = "#277fbd80";
-      c.beginPath();
-      c.moveTo(r.x + 16, layout.footerY);
-      c.lineTo(r.x + r.w - 16, layout.footerY);
-      c.stroke();
-      if (state.placement && placementRows) {
-        const placement = state.placement;
-        const message = placement.error || placement.issue;
-        ui.text(
-          "Arrange this furnishing",
-          r.x + 16,
-          layout.footerY + 9,
-          14,
-          palette.text,
-          r.w - 32,
-        );
-        ui.paragraph(
-          placement.wall
-            ? "Drag onto a wall; release to place. Esc cancels."
-            : "Drag to place. R rotates; Esc cancels.",
-          { x: r.x + 16, y: layout.footerY + 31, w: r.w - 32, h: 30 },
-          12,
-          palette.muted,
-        );
-        if (message)
-          ui.paragraph(
-            message.replace(/^(SenderError|Error):\s*/, ""),
-            { x: r.x + 16, y: layout.footerY + 65, w: r.w - 32, h: 36 },
-            12,
-            palette.gold,
-          );
-        const top = layout.footerY + (message ? 104 : 64);
-        placementRows.forEach((row, i) =>
-          row.forEach((action, j) => {
-            const width = (r.w - 32 - (row.length - 1) * 8) / row.length;
-            ui.button(
-              "object-action-" + action.id,
-              action.label,
-              {
-                x: r.x + 16 + j * (width + 8),
-                y: top + i * 34,
-                w: width,
-                h: 29,
-              },
-              () => {
-                const latest = current?.placement;
-                if (
-                  latest &&
-                  placementActionRows(latest)
-                    .flat()
-                    .some((a) => a.id === action.id && a.enabled)
-                )
-                  actions.action(action.id);
-              },
-              { disabled: !action.enabled, selected: action.enabled },
-            );
-          }),
-        );
+      const body = { x: r.x + PAD, y: r.y + TOP, w: r.w - PAD * 2 };
+      const room = r.h - TOP - tail;
+      const footer = (y: number, w: number) =>
+        drawFooter({ x: body.x, y, w, h: footerH }, state, busy);
+      if (!contentH && room >= 0) {
+        footer(body.y, body.w);
         return;
       }
-      if (state.fireGroup && actions.assignGroup) {
-        ui.text(
-          "Fire group  ·  " + (state.status ?? state.category),
-          r.x + 16,
-          layout.footerY + 5,
-          13,
-          palette.blue,
-          r.w - 32,
-        );
-        if (state.barrelMode) {
-          const w = (r.w - 38) / 2;
-          (["rotating", "salvo"] as const).forEach((mode, i) => {
-            ui.button(
-              "fire-mode-" + mode,
-              i ? "Salvo ×3" : "Rotating",
-              { x: r.x + 16 + (w + 6) * i, y: layout.footerY + 66, w, h: 32 },
-              () => {
-                if (
-                  current?.placementId === state.placementId &&
-                  current.canChangeMode &&
-                  current.barrelMode !== mode
-                )
-                  actions.fireMode?.(state.placementId, mode);
-              },
-              {
-                selected: state.barrelMode === mode,
-                disabled: !state.canChangeMode,
-                description: state.canChangeMode
-                  ? i
-                    ? "Three rounds every 2.25 s"
-                    : "One round every 0.75 s"
-                  : "Take the helm to change firing mode",
-              },
-            );
-          });
-        }
-        drawGroupPicker(
-          ui,
-          { x: r.x + 16, y: layout.footerY + 27, w: r.w - 32, h: 32 },
-          state.fireGroup,
-          (n) => {
-            if (current?.placementId === state.placementId && current.fireGroup)
-              actions.assignGroup?.(state.placementId, n);
-          },
-        );
-        return;
-      }
-      const finiteDistance =
-        state.distance !== undefined && Number.isFinite(state.distance);
-      ui.text(
-        state.status || (state.actions.length ? "Interaction" : "Inspect only"),
-        r.x + 16,
-        layout.footerY + 9,
-        14,
-        palette.text,
-        r.w - 32,
+      // The controls stay in view while the facts scroll. In a window too low
+      // for both they follow the facts.
+      const pinned = footerH > 0 && room >= Math.min(90, contentH);
+      scrollView(
+        ui,
+        "object-details",
+        { ...body, h: pinned ? room : r.h - TOP - PAD },
+        scroll,
+        (view) => {
+          let h = contentH ? content(view) : 0;
+          if (footerH && !pinned) h += PAD + footer(view.y + h + PAD, view.w);
+          return h;
+        },
       );
-      const instruction =
-        state.summary ??
-        (finiteDistance
-          ? `${Math.max(0, state.distance!).toFixed(1)} m away`
-          : state.actions.some((action) =>
-                objectActionEnabled(state, action.id),
-              )
-            ? "Choose an action below."
-            : "");
-      ui.text(
-        instruction,
-        r.x + 16,
-        layout.footerY + 31,
-        12,
-        palette.muted,
-        r.w - 32,
-      );
-      state.actions.forEach((action, i) => {
-        const button = {
-          x: r.x + 16,
-          y: layout.footerY + 55 + i * 38,
-          w: r.w - 32,
-          h: 31,
-        };
-        if (button.y + button.h > r.y + r.h - 7) return;
-        ui.button(
-          "object-action-" + action.id,
-          action.label,
-          button,
-          () => {
-            if (current && objectActionEnabled(current, action.id, pending))
-              actions.action(action.id);
-          },
-          {
-            disabled: !objectActionEnabled(state, action.id, busy),
-            selected: objectActionEnabled(state, action.id, busy),
-          },
-        );
-      });
+      if (!pinned) return;
+      const line = body.y + room + PAD / 2;
+      drawSeparator(ui, { x: body.x, y: line - 1, w: body.w, h: 2 });
+      footer(body.y + room + PAD, body.w);
     },
     dispose() {
       disposed = true;
@@ -568,7 +642,7 @@ export function drawSchematic(
   const cos = Math.cos(Math.PI / 6),
     sin = Math.sin(Math.PI / 6);
   // World (x across, y deep, z up) to an isometric plane, then fit and centre the box in the
-  // frame above the caption.
+  // frame.
   const iso = (x: number, y: number, z: number) => ({
     x: (x - y) * cos,
     y: (x + y) * sin - z,
@@ -587,7 +661,13 @@ export function drawSchematic(
     maxX = Math.max(...corners.map((q) => q.x)),
     minY = Math.min(...corners.map((q) => q.y)),
     maxY = Math.max(...corners.map((q) => q.y));
-  const frame = { x: r.x + 24, y: r.y + 24, w: r.w - 48, h: r.h - 52 };
+  const pad = Math.min(20, r.h * 0.14);
+  const frame = {
+    x: r.x + pad,
+    y: r.y + pad,
+    w: r.w - pad * 2,
+    h: r.h - pad * 2,
+  };
   const scale = Math.min(frame.w / (maxX - minX), frame.h / (maxY - minY));
   const ox = frame.x + (frame.w - (maxX - minX) * scale) / 2 - minX * scale,
     oy = frame.y + (frame.h - (maxY - minY) * scale) / 2 - minY * scale;
@@ -603,8 +683,8 @@ export function drawSchematic(
   };
   c.save();
   // Hidden edges first, dashed and dim.
-  c.setLineDash?.([3, 3]);
-  c.strokeStyle = "#47dfff55";
+  c.setLineDash([3, 3]);
+  c.strokeStyle = alpha(palette.blue, 0.33);
   c.lineWidth = 1;
   c.beginPath();
   for (const [a, b] of [
@@ -616,14 +696,12 @@ export function drawSchematic(
     c.lineTo(v[b].x, v[b].y);
   }
   c.stroke();
-  c.setLineDash?.([]);
-  face([3, 2, 6, 7], "rgba(71,223,255,0.10)");
-  face([1, 2, 6, 5], "rgba(71,223,255,0.16)");
-  face([4, 5, 6, 7], "rgba(71,223,255,0.26)");
+  c.setLineDash([]);
+  face([3, 2, 6, 7], alpha(palette.blue, 0.1));
+  face([1, 2, 6, 5], alpha(palette.blue, 0.16));
+  face([4, 5, 6, 7], alpha(palette.blue, 0.26));
   c.strokeStyle = palette.blue;
   c.lineWidth = 1.5;
-  c.shadowColor = "#169bff";
-  c.shadowBlur = 6;
   c.beginPath();
   for (const [a, b] of [
     [1, 2],
@@ -641,13 +719,4 @@ export function drawSchematic(
   }
   c.stroke();
   c.restore();
-  ui.text("SCHEMATIC", r.x + 10, r.y + 8, 10, palette.blue, r.w - 20);
-  ui.text(
-    `${w.toFixed(2)} × ${d.toFixed(2)} × ${h.toFixed(2)} m`,
-    r.x + 10,
-    r.y + r.h - 20,
-    11,
-    palette.muted,
-    r.w - 20,
-  );
 }
