@@ -194,7 +194,9 @@ function save(
   for (const [sectionId, s] of solve.sections) {
     const id = keyOf(stationId, sectionId),
       old = db.stationSectionPower.id.find(id);
-    let was = old ?? { level: "mains", motion: true, sinceMicros: 0n };
+    let was: Pick<StationSectionState, "motion" | "sinceMicros"> & {
+      level: string;
+    } = old ?? { level: "mains", motion: true, sinceMicros: 0n };
     for (const { atMicros, sections } of path) {
       const { level, motion } = sections.get(sectionId)!;
       if (level === was.level && motion === was.motion) continue;
