@@ -61,6 +61,9 @@ const COVERED = 0x10000000;
 /** Even light of the deck on what stands and on what moves. Rooms keep 0.42 to
  * 0.62 beside their lamps (room-mesh); moving pieces have no lamp near them. */
 const AMBIENT = { still: 0.62, moving: 0.7 };
+/** Handrails have a lamp for every step or two, close to white paint: together
+ * they would wash the stair out. This much of each still counts. */
+const RAIL_LAMP = { flight: 0.15, well: 0.3 };
 /** Size a kit step is modelled at. */
 const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
@@ -305,7 +308,7 @@ function wayPieces(kit: StationKit) {
       upright = up === "n" || up === "s",
       broad = upright ? x1 - x0 : y1 - y0,
       whole = upright ? y1 - y0 : x1 - x0,
-      own = sink.at(x, y, 0, turn);
+      own = dimmed(sink, RAIL_LAMP.flight).at(x, y, 0, turn);
     const count = Math.ceil(stair.rise / 0.18),
       tread = stair.run / count,
       riser = stair.rise / count,
@@ -358,7 +361,11 @@ function wayPieces(kit: StationKit) {
       const middle = axis === 0 ? (y0 + y1) / 2 : (x0 + x1) / 2,
         out = line < middle ? -1 : 1;
       run(
-        side(sink, [axis, line, from, to], axis === 0 ? [0, out] : [out, 0]),
+        side(
+          dimmed(sink, RAIL_LAMP.well),
+          [axis, line, from, to],
+          axis === 0 ? [0, out] : [out, 0],
+        ),
         "rail",
         to - from,
         layer,
@@ -834,5 +841,13 @@ function withRow(sink: StationSink, row: number): StationSink {
     lamp: (at, watts, slot, palette = row) =>
       sink.lamp?.(at, watts, slot, palette),
     at: (...place) => withRow(sink.at(...place), row),
+  };
+}
+/** The same sink with weaker lamps. */
+function dimmed(sink: StationSink, share: number): StationSink {
+  return {
+    ...sink,
+    lamp: (at, watts, ...paint) => sink.lamp?.(at, watts * share, ...paint),
+    at: (...place) => dimmed(sink.at(...place), share),
   };
 }

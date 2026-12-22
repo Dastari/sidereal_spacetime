@@ -250,3 +250,34 @@ it("draws every stair, lift and hoist at rest for a view from outside", () => {
     }
   engine.dispose();
 });
+
+it("does not wash a stair out with the lamps of its own handrails", () => {
+  const { ways } = world(),
+    stair = ways.stairs.get("l1-stair-1")!,
+    [x0, y0, x1, y1] = stair.link.rect;
+  const drawn = () => {
+    const geometry = createStationGeometry(0);
+    stationKitLinks(kit).stair(geometry, {
+      w: x1 - x0,
+      d: y1 - y0,
+      from: 0,
+      to: 5,
+      at: 0,
+      of: { plan: ways.plan, id: stair.link.id, deck: stair.lower },
+    });
+    return geometry;
+  };
+  const plain = drawn().shades(),
+    lit = drawn();
+  lit.light(
+    lit.lamps.map(({ at, watts }) => ({ at, watts, color: [1, 1, 1] })),
+    0.62,
+  );
+  const gain = lit
+    .shades()
+    .map((v, i) => v / (plain[i] || 1))
+    .filter((_, i) => i % 4 === 0)
+    .sort((a, b) => a - b);
+  expect(gain[gain.length >> 1]).toBeGreaterThan(0.7);
+  expect(gain[Math.floor(gain.length * 0.9)]).toBeLessThan(1.5);
+});
