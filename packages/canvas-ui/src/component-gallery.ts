@@ -28,7 +28,7 @@ import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import type { GearPaint } from "./gear-paint";
 import { drawCrewPreview } from "./crew-preview";
 import { drawGearRow } from "./gear-list";
-import { drawSteeringControls } from "./controls-menu";
+import { drawControlsGuide } from "./controls-menu";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { grid, type Rect } from "./layout";
 import { drawRoutePlanner, routePlannerHeight } from "./route-planner";
@@ -1050,7 +1050,7 @@ export function createComponentGallery(
           );
         });
       } else if (page === 2) {
-        add(180, (r) => drawSteeringControls(ui, r));
+        add(cellWidth >= 560 ? 560 : 1060, (r) => drawControlsGuide(ui, r));
         add(72, (r) => {
           ui.text("Text field example", r.x, r.y, 14, palette.muted);
           ui.input(

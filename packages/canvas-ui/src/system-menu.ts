@@ -1,0 +1,531 @@
+import { drawAudioMenu, type AudioMix } from "./audio-menu";
+import { drawControlsGuide } from "./controls-menu";
+import { createEntryEditor } from "./entry-editor";
+import { drawGraphicsMenu } from "./graphics-menu";
+import { drawSegmented, drawSwitch } from "./kit/choices/toggles";
+import { drawSlider, sliderHeight } from "./kit/choices/sliders";
+import { drawFactList } from "./kit/data/facts";
+import { createScrollArea } from "./kit/data/scroll-area";
+import {
+  drawButton,
+  drawIcon,
+  drawSectionHeading,
+  drawSeparator,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
+import { drawSettingRow } from "./kit/forms/settings";
+import { drawVerticalTabs, type NavItem } from "./kit/overlays/tabs";
+import type { Rect } from "./layout";
+import { drawShipRearm, rearmHeight } from "./ship-rearm";
+import { palette, type CanvasUI } from "./toolkit";
+import { createWindowManager } from "./window-manager";
+
+export const MENU_TABS = [
+  "Controls",
+  "Display",
+  "Graphics",
+  "Audio",
+  "Vessel",
+  "Crew",
+  "Account",
+] as const;
+export type MenuTab = (typeof MENU_TABS)[number];
+const tabIcons: Record<MenuTab, KitIcon> = {
+  Controls: "keyboard",
+  Display: "eye",
+  Graphics: "sliders",
+  Audio: "volume",
+  Vessel: "ship",
+  Crew: "user",
+  Account: "key",
+};
+/** Icons of the window kit take a painter for names outside their own set. */
+const mark = (name: KitIcon) => (ui: CanvasUI, r: Rect, color: string) =>
+  drawIcon(ui, r, name, { color });
+const serviceIcons: Readonly<Record<string, KitIcon>> = {
+  "ship-systems": "gauge",
+  "inventory-operations": "backpack",
+  cargo: "crate",
+  atmosphere: "life-support",
+  "eva-links": "dock",
+  "eva-suit": "suit",
+  "test-ships": "fighter",
+  training: "crosshair",
+};
+
+type Row = Pick<Rect, "x" | "y" | "w">;
+export interface MenuCommand {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: KitIcon;
+  readonly hint: string;
+  readonly selected?: boolean;
+  readonly disabled?: boolean;
+  readonly run: () => void;
+}
+export interface SystemMenuProps {
+  readonly close: () => void;
+  readonly sound?: () => void;
+  /** Windows and modes, each also reached by its key. */
+  readonly commands: readonly MenuCommand[];
+  readonly resetCamera: () => void;
+  readonly display: {
+    readonly reducedMotion: boolean;
+    readonly motion: (reduced: boolean) => void;
+    readonly vistas: readonly { id: string; name: string }[];
+    readonly vista: string;
+    readonly setVista: (id: string) => void;
+    readonly scale: number;
+    readonly setScale: (scale: number) => void;
+    readonly openKit: () => void;
+  };
+  readonly graphics: Parameters<typeof drawGraphicsMenu> extends [
+    unknown,
+    unknown,
+    ...infer Rest,
+  ]
+    ? Rest
+    : never;
+  readonly audio?: {
+    readonly mix?: AudioMix;
+    readonly set?: (patch: Partial<AudioMix>) => void;
+  };
+  readonly vessel: {
+    readonly services: readonly { id: string; label: string }[];
+    readonly open?: (id: string) => void;
+    readonly rearm?: Parameters<typeof drawShipRearm>[2];
+    readonly sendRearm?: Parameters<typeof drawShipRearm>[3];
+    readonly name: string;
+    readonly draft: string;
+    readonly setDraft: (value: string) => void;
+    readonly rename: () => void;
+    readonly renameDisabled?: boolean;
+    readonly pending: boolean;
+    readonly facts: readonly { label: string; value?: string }[];
+  };
+  readonly crew: {
+    readonly look: Parameters<ReturnType<typeof createEntryEditor>["draw"]>[1];
+    readonly change: Parameters<
+      ReturnType<typeof createEntryEditor>["draw"]
+    >[2];
+    readonly disabled?: boolean;
+  };
+  readonly account: {
+    readonly name: string;
+    readonly kind: string;
+    readonly note: string;
+    readonly transfer?: () => void;
+    readonly transferShown: boolean;
+    readonly signOut?: () => void;
+  };
+}
+
+const WINDOW = { w: 880, h: 660 };
+const ID = "system-menu";
+
+/** The game menu: one movable window, a page list and scrolling pages. */
+export function createSystemMenu(ui: CanvasUI) {
+  let tab: MenuTab = "Controls";
+  const manager = createWindowManager(ui, { layout: "free" });
+  const pages = createScrollArea(ui, "menu-page", { label: "menu page" });
+  const list = createScrollArea(ui, "menu-list", { label: "menu tabs" });
+  const editor = createEntryEditor(ui, () => ui.invalidate(), {
+    tabs: ["body", "face", "hair"],
+    custom: true,
+  });
+  let home: Rect | undefined;
+
+  const select = (next: MenuTab, props: SystemMenuProps) => {
+    if (next === tab) return;
+    props.sound?.();
+    tab = next;
+    pages.scrollTo({ y: 0 });
+    ui.invalidate();
+  };
+  const heading = (r: Row, title: string, trailing?: string) =>
+    drawSectionHeading(ui, { ...r, h: 18 }, title, { trailing }) + 12;
+
+  const controls = (r: Row, p: SystemMenuProps) => {
+    let y = r.y + heading(r, "Open");
+    const columns = r.w >= 480 ? 3 : 2;
+    const gap = 8,
+      h = 40;
+    const w = (r.w - gap * (columns - 1)) / columns;
+    const commands: readonly MenuCommand[] = [
+      ...p.commands,
+      {
+        id: "camera",
+        label: "Reset camera",
+        icon: "camera",
+        hint: "",
+        run: p.resetCamera,
+      },
+    ];
+    commands.forEach((command, i) =>
+      drawButton(
+        ui,
+        command.id,
+        command.label,
+        {
+          x: r.x + (i % columns) * (w + gap),
+          y: y + Math.floor(i / columns) * (h + gap),
+          w,
+          h,
+        },
+        command.run,
+        {
+          icon: w >= 150 ? command.icon : undefined,
+          hint: command.hint || undefined,
+          align: "start",
+          fontSize: 15,
+          selected: command.selected,
+          disabled: command.disabled,
+        },
+      ),
+    );
+    y += Math.ceil(commands.length / columns) * (h + gap) + 14;
+    return y + drawControlsGuide(ui, { ...r, y }) - r.y;
+  };
+
+  const display = (r: Row, p: SystemMenuProps) => {
+    const d = p.display;
+    let y = r.y + heading(r, "Interface");
+    y += drawSettingRow(
+      ui,
+      "scale",
+      { ...r, y },
+      {
+        label: "Interface size",
+        controlWidth: 272,
+        control: (box) =>
+          drawSegmented(ui, "scale", box, {
+            label: "Interface size",
+            options: ["0.75", "1", "1.25", "1.5"].map((value) => ({
+              value,
+              label: Number(value) * 100 + "%",
+            })),
+            value: String(d.scale),
+            change: (value) => d.setScale(Number(value)),
+          }),
+      },
+    );
+    const opacity = {
+      label: "Panel opacity",
+      value: ui.opacity * 100,
+      min: 30,
+      max: 100,
+      step: 1,
+      format: (v: number) => Math.round(v) + "%",
+      change: (v: number) => {
+        ui.opacity = v / 100;
+        ui.invalidate();
+      },
+    };
+    y += 14;
+    drawSlider(
+      ui,
+      "opacity",
+      { ...r, y, h: sliderHeight(ui, opacity) },
+      opacity,
+    );
+    y += sliderHeight(ui, opacity) + 12;
+    y += drawSwitch(
+      ui,
+      "motion",
+      { ...r, y, h: 44 },
+      {
+        label: "Reduced motion",
+        description: "Stops movement in the interface.",
+        on: d.reducedMotion,
+        change: d.motion,
+      },
+    );
+    y += 22;
+    y += heading({ ...r, y }, "World");
+    y += drawSettingRow(
+      ui,
+      "vista",
+      { ...r, y },
+      {
+        label: "Space vista",
+        description: "The background sky.",
+        controlWidth: 240,
+        control: (box) =>
+          ui.select(
+            "vista",
+            "Space vista",
+            d.vistas.map((v) => v.id),
+            (d.vistas.find((v) => v.id === d.vista) ?? d.vistas[0])?.id ?? "",
+            box,
+            d.setVista,
+            {
+              format: (id) =>
+                d.vistas.find((v) => v.id === id)?.name ?? "Default",
+            },
+          ),
+      },
+    );
+    y += drawSettingRow(
+      ui,
+      "kit",
+      { ...r, y },
+      {
+        label: "Interface kit",
+        description: "Every component, with example data.",
+        controlWidth: 140,
+        control: (box) =>
+          drawButton(ui, "interface-kit", "Open", box, d.openKit),
+      },
+    );
+    return y - r.y;
+  };
+
+  const vessel = (r: Row, p: SystemMenuProps, height: number) => {
+    const v = p.vessel;
+    let y = r.y + heading(r, "Ship services");
+    if (!v.services.length) {
+      drawText(ui, "None available on this vessel.", r.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 28;
+    }
+    // All services stay in view, also on a short landscape phone.
+    const room = height - (y - r.y);
+    const count = v.services.length;
+    const columns = r.w >= 400 || (r.w >= 290 && count * 34 > room) ? 2 : 1;
+    const rows = Math.max(1, Math.ceil(count / columns));
+    const gap = 6;
+    const h = count ? Math.max(28, Math.min(42, room / rows - gap)) : 0;
+    const w = (r.w - gap * (columns - 1)) / columns;
+    v.services.forEach(({ id, label }, i) => {
+      const outside = label.endsWith("↗");
+      drawButton(
+        ui,
+        "service-" + id,
+        outside ? label.slice(0, -1).trimEnd() : label,
+        {
+          x: r.x + (i % columns) * (w + gap),
+          y: y + Math.floor(i / columns) * (h + gap),
+          w,
+          h,
+        },
+        () => v.open?.(id),
+        {
+          icon: serviceIcons[id] ?? "settings",
+          trailingIcon: outside ? "external-link" : undefined,
+          align: "start",
+          fontSize: Math.min(15, h * 0.5),
+          disabled: !v.open,
+        },
+      );
+    });
+    y += rows * (h + gap) + 10;
+    if (v.rearm) {
+      const h = rearmHeight(r.w);
+      drawShipRearm(ui, { ...r, y, h }, v.rearm, v.sendRearm);
+      y += h + 20;
+    }
+    y += heading({ ...r, y }, "Vessel");
+    const beside = r.w >= 380;
+    const save = beside ? 130 : r.w;
+    ui.input(
+      "ship-name",
+      "Vessel name",
+      v.draft,
+      { x: r.x, y, w: beside ? r.w - save - 8 : r.w, h: 40 },
+      v.setDraft,
+      48,
+    );
+    if (!beside) y += 48;
+    drawButton(
+      ui,
+      "rename",
+      "Save name",
+      { x: r.x + r.w - save, y, w: save, h: 40 },
+      v.rename,
+      {
+        variant: "primary",
+        pending: v.pending,
+        disabled: v.renameDisabled,
+      },
+    );
+    y += 58;
+    return y + drawFactList(ui, { ...r, y, h: 0 }, v.facts, { size: 15 }) - r.y;
+  };
+
+  const account = (r: Row, p: SystemMenuProps) => {
+    const a = p.account;
+    let y = r.y + heading(r, "Account");
+    drawText(ui, a.name || "Account", r.x, y, { size: 24, width: r.w });
+    drawText(ui, a.kind, r.x, y + 31, {
+      size: 14,
+      color: palette.blue,
+      width: r.w,
+    });
+    y += 60;
+    if (a.note) {
+      const lines = ui.wrap(a.note, r.w, 14, "body");
+      ui.paragraph(a.note, { ...r, y, h: lines.length * 20 }, 14);
+      y += lines.length * 20 + 14;
+    }
+    drawSeparator(ui, { ...r, y, h: 1 });
+    y += 18;
+    const w = Math.min(r.w, 280);
+    if (a.transferShown) {
+      drawButton(
+        ui,
+        "account-transfer",
+        "Character transfer",
+        { x: r.x, y, w, h: 42 },
+        () => a.transfer?.(),
+        { icon: "arrow-left-right", align: "start", disabled: !a.transfer },
+      );
+      y += 50;
+    }
+    drawButton(
+      ui,
+      "sign-out",
+      "Sign out",
+      { x: r.x, y, w, h: 42 },
+      () => a.signOut?.(),
+      { icon: "sign-out", align: "start", disabled: !a.signOut },
+    );
+    return y + 42 - r.y;
+  };
+
+  /** On a phone held upright the pages sit under two rows of icons. */
+  const drawTabGrid = (r: Rect, p: SystemMenuProps) => {
+    const columns = 4;
+    const gap = 5;
+    const w = (r.w - gap * (columns - 1)) / columns;
+    const h = (r.h - gap) / 2;
+    MENU_TABS.forEach((name, i) =>
+      drawButton(
+        ui,
+        "tab-" + name,
+        name,
+        {
+          x: r.x + (i % columns) * (w + gap),
+          y: r.y + Math.floor(i / columns) * (h + gap),
+          w,
+          h,
+        },
+        () => select(name, p),
+        {
+          selected: name === tab,
+          fontSize: 14,
+          a11y: { role: "tab" },
+        },
+      ),
+    );
+  };
+
+  const draw = (p: SystemMenuProps) => {
+    const centred = {
+      x: Math.max(8, (ui.width - WINDOW.w) / 2),
+      y: Math.max(8, (ui.height - WINDOW.h) / 2),
+      ...WINDOW,
+    };
+    const place = manager.desktop?.place(ID);
+    if (!manager.isOpen(ID)) manager.open(ID, centred);
+    // Follow the viewport until the player moves or resizes the window.
+    else if (
+      place &&
+      home &&
+      place.free.x === home.x &&
+      place.free.y === home.y &&
+      place.free.w === home.w &&
+      place.free.h === home.h
+    )
+      place.free = centred;
+    home = centred;
+    manager.draw([
+      {
+        id: ID,
+        title: "System menu",
+        rect: centred,
+        icon: mark("settings"),
+        minimumWidth: 340,
+        minimumHeight: 320,
+        minimizable: false,
+        onClose: p.close,
+        draw: ({ viewport }) => {
+          const upright = viewport.w < 400;
+          const side = upright ? 0 : Math.min(176, viewport.w * 0.26);
+          const top = upright ? 82 : 0;
+          if (upright) drawTabGrid({ ...viewport, h: 72 }, p);
+          else {
+            const items: NavItem[] = MENU_TABS.map((name) => ({
+              id: name,
+              label: name,
+              icon: mark(tabIcons[name]),
+            }));
+            list.draw({ ...viewport, w: side }, (view) =>
+              drawVerticalTabs(
+                ui,
+                "tab",
+                { x: view.x, y: view.y, w: view.w, h: 0 },
+                {
+                  sections: [{ items }],
+                  value: tab,
+                  change: (id) => select(id as MenuTab, p),
+                },
+              ),
+            );
+            drawSeparator(
+              ui,
+              { x: viewport.x + side + 10, y: viewport.y, w: 1, h: viewport.h },
+              { vertical: true },
+            );
+          }
+          const page = {
+            x: viewport.x + (side && side + 22),
+            y: viewport.y + top,
+            w: viewport.w - (side && side + 22),
+            h: viewport.h - top,
+          };
+          if (tab === "Crew") {
+            editor.draw(page, p.crew.look, p.crew.change, {
+              disabled: p.crew.disabled,
+              compact: page.h < 320,
+            });
+            return;
+          }
+          pages.draw(page, ({ x, y, w, viewport: seen }) => {
+            const r = { x, y, w: w - 2 };
+            if (tab === "Controls") return controls(r, p);
+            if (tab === "Display") return display(r, p);
+            if (tab === "Graphics")
+              return drawGraphicsMenu(ui, r, ...p.graphics);
+            if (tab === "Audio")
+              return (
+                heading(r, "Audio") +
+                drawAudioMenu(
+                  ui,
+                  { ...r, y: y + 30 },
+                  p.audio?.mix,
+                  p.audio?.set,
+                )
+              );
+            if (tab === "Vessel") return vessel(r, p, seen.h);
+            return account(r, p);
+          });
+        },
+      },
+    ]);
+  };
+  return {
+    draw,
+    get tab() {
+      return tab;
+    },
+    /** Page keys and wheel movement without a pointer position. */
+    scroll(delta: number) {
+      if (tab === "Crew") editor.page(delta);
+      else pages.scrollBy(0, delta);
+    },
+  };
+}

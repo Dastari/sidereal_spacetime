@@ -8,7 +8,11 @@ import {
   compatibleAmmoItemIds,
   weaponSupplySummary,
 } from "@sidereal/content/weapon-ammunition";
+import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
+import { drawPlate } from "./kit/display/hud";
+import { drawIcon } from "./kit/display/icon";
+import { drawText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
@@ -94,6 +98,8 @@ export function createCombatFeedback(
       vitals?: VitalsFeedback;
     },
     redraw: () => void,
+    /** Top of the player's own readings; the damage taken shows above it. */
+    readings = h - 190,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -143,7 +149,10 @@ export function createCombatFeedback(
       if (hurt > 0) {
         c.save();
         c.globalAlpha = 1 - hurtK;
-        ui.text(`-${Math.round(hurt)} health`, 28, h - 214, 18, palette.red);
+        drawText(ui, `-${Math.round(hurt)} health`, 28, readings - 28, {
+          size: 20,
+          color: palette.red,
+        });
         c.restore();
       }
     }
@@ -194,12 +203,31 @@ export function createCombatFeedback(
       c.fillRect(0, 0, w, h);
       c.restore();
       const text = deathText(vitals, wallMicros());
-      const width = Math.min(420, w - 32);
-      const r = { x: (w - width) / 2, y: h * 0.18, w: width, h: 96 };
-      ui.panel(r, true);
-      ui.text(text.title, r.x + 18, r.y + 10, 30, palette.red, r.w - 36);
-      ui.text(text.countdown, r.x + 18, r.y + 48, 15, palette.text, r.w - 36);
-      ui.text(text.note, r.x + 18, r.y + 70, 12, palette.muted, r.w - 36);
+      const width = Math.min(440, w - 32);
+      const r = {
+        x: (w - width) / 2,
+        y: Math.max(64, h * 0.16),
+        w: width,
+        h: 104,
+      };
+      drawPlate(ui, r, { accent: uiTheme.colors.signalRed });
+      drawIcon(ui, { x: r.x + 18, y: r.y + 28, w: 48, h: 48 }, "skull", {
+        color: uiTheme.colors.signalRed,
+      });
+      const x = r.x + 84,
+        room = r.w - 100;
+      drawText(ui, text.title.toUpperCase(), x, r.y + 15, {
+        size: 24,
+        color: palette.red,
+        tracking: 1,
+        width: room,
+      });
+      drawText(ui, text.countdown, x, r.y + 47, { size: 16, width: room });
+      drawText(ui, text.note, x, r.y + 71, {
+        size: 14,
+        color: palette.muted,
+        width: room,
+      });
       // Keep the countdown ticking until the server respawns the character.
       animating = true;
     }

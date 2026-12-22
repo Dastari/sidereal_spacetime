@@ -78,6 +78,31 @@ interface Host {
 const HEAD = 43;
 const RESTORED = { w: 420, h: 320 };
 
+/** Scroll a window's content, with the offset and limit kept on the window. */
+export function scrollWindow(
+  ui: CanvasUI,
+  win: FloatingWindow,
+  viewport: Rect,
+  draw: (content: Rect) => number,
+) {
+  // Bound to the window, so an event between two paints is not lost.
+  const scroll = {
+    get offset() {
+      return win.scroll;
+    },
+    set offset(value) {
+      win.scroll = value;
+    },
+    get limit() {
+      return win.limit;
+    },
+    set limit(value) {
+      win.limit = value;
+    },
+  };
+  scrollView(ui, win.id, viewport, scroll, draw);
+}
+
 export function createDesktop(host: Host) {
   const { ui, stack } = host;
   const places = new Map<string, WindowPlace>();
@@ -561,19 +586,7 @@ export function createDesktop(host: Host) {
         w: Math.max(1, r.w - pad * 2),
         h: Math.max(1, r.y + r.h - y - (pip ? 12 : 22)),
       };
-      const scroll = {
-        offset: win.scroll,
-        limit: win.limit,
-      };
-      scrollView(ui, id, viewport, scroll, (content) =>
-        body(viewport, content),
-      );
-      win.scroll = scroll.offset;
-      win.limit = scroll.limit;
-      // The next event may scroll before the next paint copies it back.
-      for (const hit of ui.hits)
-        if (hit.id === `${id}-scroll` || hit.id === `${id}-thumb`)
-          syncScroll(hit, win, scroll);
+      scrollWindow(ui, win, viewport, (content) => body(viewport, content));
       if (resizable) handles(win, touch);
     },
     /** Landing preview, snap bar and minimise movement, above the windows. */
@@ -625,27 +638,6 @@ export function createDesktop(host: Host) {
         },
       });
     },
-  };
-
-  const syncScroll = (
-    hit: CanvasUI["hits"][number],
-    win: FloatingWindow,
-    scroll: { offset: number },
-  ) => {
-    const { wheel, drag } = hit;
-    if (wheel)
-      hit.wheel = (dy, dx) => {
-        scroll.offset = win.scroll;
-        const used = wheel(dy, dx);
-        win.scroll = scroll.offset;
-        return used;
-      };
-    if (drag)
-      hit.drag = (dx, dy) => {
-        scroll.offset = win.scroll;
-        drag(dx, dy);
-        win.scroll = scroll.offset;
-      };
   };
 
   function drag(win: FloatingWindow) {

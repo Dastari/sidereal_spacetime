@@ -498,10 +498,18 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     f.renderFrame(40);
     expectedRepaints = f.game.paintMetrics().repaints;
 
-    // Click Graphics tab inside centered 620x560 menu (x=330..950, y=80..640; tab-Graphics is index 2 -> y = 80 + 66 + 2*45 = 236)
-    f.emitPointer("pointerdown", 380, 250);
-    f.emitPointer("pointerup", 380, 250);
+    const button = vi.spyOn(CanvasUI.prototype, "button");
+    f.game.invalidate();
     f.renderFrame(40);
+    const tab = (button.mock.contexts[0] as CanvasUI).hits.find(
+      (hit) => hit.id === "tab-Graphics",
+    )!.rect;
+    button.mockRestore();
+    f.emitPointer("pointerdown", tab.x + 20, tab.y + 10);
+    f.emitPointer("pointerup", tab.x + 20, tab.y + 10);
+    f.renderFrame(40);
+    // The page measures itself before its scrollbars settle, then stays still.
+    for (let i = 0; i < 8; i++) f.renderFrame(40);
     expectedRepaints = f.game.paintMetrics().repaints;
 
     // Unchanged update on Graphics tab skips repaint!
@@ -756,7 +764,8 @@ test("helm reload and station purchase respect focus, the displayed quote and se
   const f = createGameUIFixture(state, actions);
   const buttons = vi.spyOn(CanvasUI.prototype, "button");
   const click = (prefix: string, event?: string) => {
-    const [, , r] = buttons.mock.calls.find(([id]) => id.startsWith(prefix))!;
+    const ui = buttons.mock.contexts[0] as CanvasUI;
+    const r = ui.hits.find((hit) => hit.id.startsWith(prefix))!.rect;
     for (const type of event ? [event] : ["pointerdown", "pointerup"])
       f.emitPointer(type, r.x + r.w / 2, r.y + r.h / 2);
   };

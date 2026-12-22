@@ -323,18 +323,21 @@ it("overflowing service rows remain reachable in a small window and shrink when 
     display.draw(ui);
   };
   draw();
-  expect(ui.hits.some((h) => h.id === "row-7")).toBe(false);
-  const next = () => ui.hits.find((h) => h.id === "service-scroll-down");
-  for (let i = 0; i < 8 && !next()?.disabled; i++) {
-    next()!.action!();
-    draw();
-  }
-  expect(next()?.disabled).toBe(true);
-  expect(ui.hits.some((h) => h.id === "row-7")).toBe(true);
+  const visible = (id: string) =>
+    (ui.hits.find((h) => h.id === id)?.rect.h ?? 0) > 0;
+  const thumb = () => ui.hits.find((h) => h.id === "service-thumb");
+  draw();
+  expect(thumb()).toBeDefined();
+  expect(visible("row-7")).toBe(false);
+  // Over a row, the wheel still scrolls the list.
+  ui.hits.find((h) => h.id === "row-0")!.wheel!(4000, 0);
+  draw();
+  expect(visible("row-7")).toBe(true);
   count = 1;
   draw();
-  expect(next()).toBeUndefined();
-  expect(ui.hits.some((h) => h.id === "row-0")).toBe(true);
+  draw();
+  expect(thumb()).toBeUndefined();
+  expect(visible("row-0")).toBe(true);
   ui.dispose();
 });
 

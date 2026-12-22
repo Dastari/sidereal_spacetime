@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import {
   drawHudStatus,
   drawShipActions,
@@ -8,8 +8,14 @@ import {
   type ShipHudState,
 } from "./ship-hud";
 import { playerStatusRect, contextHudRects } from "./action-bar";
-import * as readouts from "./flight-readouts";
+import * as meters from "./kit/charts/meters";
+import { kitFixture } from "./kit/test-fixture";
 import type { CanvasUI } from "./toolkit";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 test("ship HUD follows view context while EVA retains character controls", () => {
   expect(shipHudContext(true, undefined, true)).toBe(false);
   expect(shipHudContext(false, undefined, true)).toBe(true);
@@ -30,20 +36,9 @@ function paint(
   actions: Parameters<typeof drawShipActions>[3],
   w = 710,
 ) {
-  const ctx = new Proxy(
-    { createLinearGradient: () => ({ addColorStop: vi.fn() }) },
-    { get: (target, key) => Reflect.get(target, key) ?? vi.fn() },
-  );
-  const text = vi.fn();
-  const ui = {
-    ctx,
-    hits: [],
-    panel: vi.fn(),
-    passiveHover: vi.fn(() => false),
-    text,
-    focus: "",
-    keyboard: true,
-  } as unknown as CanvasUI;
+  const { ui } = kitFixture(w + 24, 720);
+  ui.keyboard = true;
+  const text = vi.spyOn(ui, "text");
   const rects = shipActionRects(w + 24, 720);
   drawShipNavigation(ui, rects.navigation, "Bastion", state, actions);
   drawShipActions(ui, rects.weapons, state, actions);
@@ -160,9 +155,8 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
       { navigation: vi.fn(), selectGroup: vi.fn() },
       width - 24,
     );
-    expect(ui.panel).toHaveBeenCalledTimes(2);
-    expect(ui.panel).toHaveBeenCalledWith(rects.navigation, true);
-    expect(ui.panel).toHaveBeenCalledWith(rects.weapons, true);
+    // Both bars keep clicks from the world behind them.
+    expect(ui.panels).toEqual([rects.navigation, rects.weapons]);
     expect(rects.navigation.x + rects.navigation.w).toBeLessThan(
       width - 12 - 66,
     );
@@ -299,10 +293,9 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
       "Pilot",
       "Map",
       "Nav",
-      "Systems",
-      "Factions",
     ]),
   );
+  expect(hit("systems").label).toBe("Y · Systems");
   for (const [name, action] of Object.entries(actions)) {
     hit(name).action?.();
     expect(action).toHaveBeenCalledOnce();
@@ -335,53 +328,60 @@ test.each([
       ).toBe(true);
     }
     const { ui, text } = paint(ship, {});
-    vi.mocked(ui.panel).mockClear();
     text.mockClear();
-    const segments = vi.spyOn(readouts, "drawSegments");
-    try {
-      drawHudStatus(ui, r, {
-        name: "Aster",
-        mode: "Helm",
-        speed: 0,
-        heading: 359.9,
-        mass: 85000,
-        ship: {
-          ...ship,
-          integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
-          shields: [
-            { sector: 0, chargeHp: 80, capacityHp: 100, powered: true },
-            { sector: 1, chargeHp: 10, capacityHp: 40, powered: true },
-          ],
-          grid: { generationW: 200000, demandW: 150000, brownout: false },
-          propellant: { remainingL: 0, capacityL: 1200 },
-        },
-      });
-      expect(ui.panel).not.toHaveBeenCalled();
-      expect(text.mock.calls.every((args) => args[6] === true)).toBe(true);
-      expect(text.mock.calls.map((args) => args[0])).toEqual(
-        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
-      );
-      expect(segments.mock.calls.map((args) => args[2])).toEqual([
-        0.8, 0.25, 0.75, 0,
-      ]);
-      expect(text.mock.calls.map(([s]) => s)).not.toContain("Core powered");
-      let bottom = r.y;
-      for (const [, rect] of segments.mock.calls) {
-        expect(rect.w).toBeGreaterThanOrEqual(110);
-        expect(rect.y).toBeGreaterThan(bottom);
-        expect(rect.x + rect.w).toBeLessThanOrEqual(r.x + r.w);
-        bottom = rect.y + rect.h;
-      }
-      expect(bottom).toBeLessThanOrEqual(r.y + r.h);
-    } finally {
-      segments.mockRestore();
+    const before = ui.panels.length;
+    const bars = vi.spyOn(meters, "drawMeterBar");
+    const plate = drawHudStatus(ui, r, {
+      name: "Aster",
+      mode: "Helm",
+      speed: 0,
+      heading: 359.9,
+      mass: 85000,
+      ship: {
+        ...ship,
+        integrity: { hp: 400, maxHp: 500, count: 4, damaged: 1 },
+        shields: [
+          { sector: 0, chargeHp: 80, capacityHp: 100, powered: true },
+          { sector: 1, chargeHp: 10, capacityHp: 40, powered: true },
+        ],
+        grid: { generationW: 200000, demandW: 150000, brownout: false },
+        propellant: { remainingL: 0, capacityL: 1200 },
+      },
+    });
+    // A readout never takes a click meant for the world.
+    expect(ui.panels).toHaveLength(before);
+    expect(plate.x).toBe(r.x);
+    expect(plate.y).toBeGreaterThanOrEqual(r.y);
+    expect(plate.y + plate.h).toBe(r.y + r.h);
+    const labels = text.mock.calls.map((args) => args[0]);
+    expect(labels).toEqual(
+      expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
+    );
+    expect(labels).not.toContain("Core powered");
+    expect(bars.mock.calls.map((args) => args[2])).toEqual([
+      0.8, 0.25, 0.75, 0,
+    ]);
+    for (const [, x, y, size] of text.mock.calls) {
+      expect(size).toBeGreaterThanOrEqual(11);
+      expect(x).toBeGreaterThan(plate.x);
+      expect(y).toBeGreaterThan(plate.y);
+      expect(y + size!).toBeLessThan(plate.y + plate.h);
+    }
+    for (const [i, [, bar]] of bars.mock.calls.entries()) {
+      expect(bar.w).toBeGreaterThanOrEqual(60);
+      expect(bar.x + bar.w).toBeLessThan(plate.x + plate.w);
+      expect(bar.y + bar.h).toBeLessThan(plate.y + plate.h);
+      for (const [, other] of bars.mock.calls.slice(0, i))
+        expect(bar.y >= other.y + other.h || bar.x >= other.x + other.w).toBe(
+          true,
+        );
     }
   },
 );
 
 test("passive hover reveals exact units and weakest sector, including saturation", () => {
   const { ui, text } = paint(ship, {});
-  vi.mocked(ui.passiveHover).mockReturnValue(true);
+  vi.spyOn(ui, "passiveHover").mockReturnValue(true);
   text.mockClear();
   drawHudStatus(ui, playerStatusRect(1280, 720, true), {
     name: "Aster",
@@ -398,7 +398,7 @@ test("passive hover reveals exact units and weakest sector, including saturation
   expect(text.mock.calls.map(([s]) => s)).toEqual(
     expect.arrayContaining([
       "Core powered",
-      "Helm",
+      "HELM",
       "80% · 85.0 t",
       "Port bow · 25%",
       "150 / 100 kW",
@@ -408,25 +408,23 @@ test("passive hover reveals exact units and weakest sector, including saturation
 });
 test("an unknown reading stays undisclosed and a known offline shield has no charge", () => {
   const { ui, text } = paint(ship, {});
-  const segments = vi.spyOn(readouts, "drawSegments");
-  try {
-    drawHudStatus(ui, playerStatusRect(1280, 720, true), {
-      mode: "Helm",
-      name: "Pilot",
-      ship: {
-        ...ship,
-        shields: [{ sector: 2, chargeHp: 40, capacityHp: 40, powered: false }],
-        grid: { generationW: 100000, demandW: 150000, brownout: true },
-        propellant: { remainingL: 0, capacityL: 0 },
-      },
-    });
-    expect(segments.mock.calls.map((args) => args[2])).toEqual([0, 1]);
-    const labels = text.mock.calls.map(([s]) => s);
-    expect(labels).toEqual(expect.arrayContaining(["Offline", "150%", "—"]));
-    expect(labels.join(" ")).not.toMatch(/NaN|Infinity/);
-  } finally {
-    segments.mockRestore();
-  }
+  const bars = vi.spyOn(meters, "drawMeterBar");
+  text.mockClear();
+  drawHudStatus(ui, playerStatusRect(1280, 720, true), {
+    mode: "Helm",
+    name: "Pilot",
+    ship: {
+      ...ship,
+      shields: [{ sector: 2, chargeHp: 40, capacityHp: 40, powered: false }],
+      grid: { generationW: 100000, demandW: 150000, brownout: true },
+      propellant: { remainingL: 0, capacityL: 0 },
+    },
+  });
+  // Hull and fuel are unknown: hatched bars, never an invented level.
+  expect(bars.mock.calls.map((args) => args[2])).toEqual([NaN, 0, 1, NaN]);
+  const labels = text.mock.calls.map(([s]) => s);
+  expect(labels).toEqual(expect.arrayContaining(["Offline", "150%", "—"]));
+  expect(labels.join(" ")).not.toMatch(/NaN|Infinity/);
 });
 test("helm has a separate transit toggle and shows server field velocity", () => {
   const supercruise = vi.fn();
