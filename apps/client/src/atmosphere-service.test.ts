@@ -60,7 +60,7 @@ function setup() {
     >();
     const ui = serviceTestUi(
       {
-        paragraph(text: string) {
+        text(text: string) {
           messages.push(text);
         },
         button(
@@ -80,6 +80,14 @@ function setup() {
       { width: 1024, height: 800 },
     );
     display.draw(ui);
+    // Rooms are list rows, which put their own control on the canvas.
+    for (const hit of ui.hits)
+      if (hit.id.startsWith("atmosphere-room-"))
+        buttons.set(hit.id.replace("atmosphere-", ""), {
+          label: `${hit.label} ${hit.a11y?.description}`,
+          run: () => hit.action?.(),
+          disabled: !!hit.disabled,
+        });
     return { messages: messages.join(" "), buttons };
   }
   function press(id: string) {
@@ -107,7 +115,7 @@ it("shows live pressure, valve, power and server exposure independently", () => 
   const { bridge, paint } = setup();
   const initial = paint();
   expect(initial.messages).toMatch(
-    /Wayfarer.*1 unsafe compartment.*Breathable.*Vent closed.*Vacuum.*Vent open.*No power/,
+    /WAYFARER.*1 unsafe compartment.*Vent closed.*Breathable · Powered.*Vent open.*Vacuum · No power/,
   );
   Object.assign(bridge, {
     pressureKpa: 59.99,
@@ -243,5 +251,5 @@ it("identifies the current passenger ship in the confirmation", () => {
   actor.shipId = bridge.shipId = "visiting";
   bridge.id = "visiting:bridge";
   press("room-visiting:bridge");
-  expect(paint().messages).toMatch(/Traveller.*Bridge.*Current ship.*visiting/);
+  expect(paint().messages).toMatch(/BRIDGE.*Traveller.*Current ship.*visiting/);
 });
