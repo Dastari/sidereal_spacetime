@@ -149,7 +149,6 @@ def _(p):
         mix = lambda u, v, t: (u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t)
         p.face("metal", [(*a, 0.5), (*b, 0.5), (*c, 2.5), (*d, 2.5)], shade=GRAPHITE)
         q = [(*mix(a, b, 0.06), 0.62), (*mix(a, b, 0.94), 0.62), (*mix(d, c, 0.94), 2.38), (*mix(d, c, 0.06), 2.38)]
-        n = (-(b[0] - a[0]), 0)
         ox, oy = (b[1] - a[1]), -(b[0] - a[0])
         L = (ox * ox + oy * oy) ** 0.5
         out = [(x + ox / L * 0.10, y + oy / L * 0.10, z) for x, y, z in q]
@@ -157,7 +156,6 @@ def _(p):
         for u in range(4):
             v = (u + 1) % 4
             p.face("primary", [q[u], q[v], out[v], out[u]], shade=WEATHERED * 0.7)
-        assert n
     p.prism("secondary", octagon(0.80, 0.80, 5.2, 5.2, 1.2), 2.45, 2.75, "z", 0.06, 1, skip_ends="0")
     p.prism("emit_b", octagon(0.785, 0.785, 5.215, 5.215, 1.2), 2.56, 2.62, "z", 0, 1, 0.4, skip_ends="01")
     p.socket("mount.frame", 3, 3, 2.75, [4, 4])

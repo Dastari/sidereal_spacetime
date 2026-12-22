@@ -14,7 +14,7 @@ import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   floorTiles,
   glassRun,
-  hullRun,
+  hullRunWith,
   leafPanels,
   plainRun,
   portalFor,
@@ -30,6 +30,8 @@ export interface StationKitHints {
   style?: StationRoomStyle;
   /** Outer wall of a lounge or gallery: more window than plate. */
   glass?: boolean;
+  /** Starts of 3 m panels that hold a ship component, metres along the wall. */
+  emitters?: readonly number[];
 }
 type Kinds =
   | "floor"
@@ -183,10 +185,16 @@ export function stationKitPieces(
     },
     /** Hull pieces look to -Y like core's hull: outside is outside. */
     hull(sink, spec) {
-      const { length, seed, glass } = spec as typeof spec & StationKitHints;
-      for (const { id, at, stretch } of hullRun(
+      const {
+        length,
+        seed,
+        glass,
+        emitters = [],
+      } = spec as typeof spec & StationKitHints;
+      for (const { id, at, stretch } of hullRunWith(
         length,
         seed ?? Math.round(length * 8),
+        emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
         glass,
       ))
         kit.stamp(sink, id, at, 0, 0, 0, {

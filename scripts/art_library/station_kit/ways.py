@@ -19,7 +19,7 @@ for w in (1, 2, 3, 4):
             p.box("metal", x, (0.02, TREAD + 0.02), (-RISER - 0.03, -0.05), 0, skip="lrub", shade=GRAPHITE * 0.7)
             p.box("primary", (x[0] + 0.02, x[1] - 0.02), (-0.012, 0.035), (-0.004, 0.003), 0, skip="dlrb", shade=0.8)
             if lit:
-                p.box("emit_b", (x[0] + 0.12, x[1] - 0.12), (0.004, 0.02), (-0.105, -0.075), 0, skip="lrb")
+                p.box("emit_b", (x[0] + 0.12, x[1] - 0.12), (0.004, 0.02), (-0.105, -0.075), 0, skip="lrb", shade=0.4)
 
 
 def slanted(p, slot, y0, y1, lo, hi, x0, x1, shade=1.0, ends=False):

@@ -120,7 +120,7 @@ class Writer:
 
 def layers(piece, pinned=()):
     """Solid faces, see-through glass, lamps that change colour, and the lit panes that stand in for the glass from far away."""
-    out = {"": [], ".signal": [], ".clear": [], ".glow": [("emit_b", 0.4, pts, ns) for pts, ns in piece.panes]}
+    out = {"": [], ".signal": [], ".clear": [], ".glow": list(piece.panes)}
     for i, slot in enumerate(piece.slots):
         out[".clear" if slot == "glass" else "." + piece.parts[i] if piece.parts[i] else ""].append(
             (slot, piece.shades[i], [piece.verts[k] for k in piece.faces[i]], piece.normals[i], 1 + pinned.index(piece.paints[i]) if piece.paints[i] else 0))

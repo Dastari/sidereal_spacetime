@@ -1,15 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { createStationGeometry, type StationSink } from "../station/geometry";
+import {
+  STATION_SLOTS,
+  createStationGeometry,
+  type StationSink,
+} from "../station/geometry";
 import { stationRoofs } from "../station/exterior";
 import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
+import { stationKitTables } from "./paints";
 import {
   floorTiles,
   glassRun,
   hullRun,
+  hullRunWith,
   leafPanels,
   plainRun,
   portalFor,
@@ -204,6 +210,24 @@ describe("station hull", () => {
       expect(dome.z[1]).toBeGreaterThan(5);
     }
   });
+  it("leaves the place of an emitter free and closes the wall round it", () => {
+    const run = hullRunWith(60, 4, [
+      { id: "hull.emitter.3", at: 40, width: 3 },
+      { id: "hull.emitter.3", at: 12, width: 3 },
+    ]);
+    let at = 0;
+    for (const part of run) {
+      expect(part.at).toBeCloseTo(at, 6);
+      at += part.length;
+    }
+    expect(at).toBeCloseTo(60, 6);
+    expect(
+      run.filter(({ id }) => id === "hull.emitter.3").map((part) => part.at),
+    ).toEqual([12, 40]);
+    expect(kit.piece("hull.emitter.3")!.sockets![0]!.name).toBe(
+      "mount.hull.face.lg",
+    );
+  });
   it("starts and ends every panel in the shared frame", () => {
     for (const id of kit.ids().filter((name) => /^hull\..*\.\d$/.test(name))) {
       if (/lip|keel|corner|joint/.test(id)) continue;
@@ -335,5 +359,31 @@ describe("station kit in core's frame", () => {
       "roof triangles",
     );
     expect(geometry.triangles).toBeLessThan(400_000);
+  });
+});
+
+describe("station kit paints", () => {
+  it("keeps yellow yellow and dims lamps by state", () => {
+    const at = (row: number, slot: (typeof STATION_SLOTS)[number]) =>
+        (row * 16 + STATION_SLOTS.indexOf(slot)) * 4,
+      rows = ["federation", "riftjack", "safety"] as const,
+      lit = stationKitTables(rows),
+      off = stationKitTables(rows, "off"),
+      emergency = stationKitTables(rows, "emergency"),
+      yellow = at(2, "accent"),
+      lamp = at(0, "emit_b");
+    expect(lit.albedo[yellow]).toBeGreaterThan(200);
+    expect(lit.albedo[yellow + 2]).toBeLessThan(80);
+    expect(lit.emissive[lamp]).toBe(255);
+    expect(off.emissive[lamp]).toBe(0);
+    // Emergency light is red.
+    expect(emergency.emissive[lamp + 1]).toBeLessThan(
+      emergency.emissive[lamp]! / 2,
+    );
+    expect(lit.finish[at(0, "metal") + 2]).toBeGreaterThan(200);
+    // The accent is the faction's own.
+    expect([
+      ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),
+    ]).not.toEqual([...lit.albedo.slice(at(1, "accent"), at(1, "accent") + 3)]);
   });
 });

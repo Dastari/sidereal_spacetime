@@ -36,7 +36,7 @@ def main():
         crop = pieces.crop((x, c["r"] * cell, x + cell, (c["r"] + 1) * cell))
         sheet.paste(crop, (x, y), crop)
         lo, hi = c["bounds"]
-        size = " x ".join(f"{b - a:.1f}" for a, b in zip(lo, hi))
+        size = " x ".join(f"{round(b - a, 1):g}" for a, b in zip(lo, hi))
         s = 19
         while font(s).getlength(c["id"]) > cell - 20:
             s -= 1

@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+import docks  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
@@ -59,6 +60,7 @@ def main():
         if a.only and a.only not in name:
             continue
         p = make()
+        p.lit = name.startswith(("hull.", "roof.glass", "roof.dome.quarter"))
         m = p.mesh()
         m.use_fake_user = True
         meshes.add(m)

@@ -291,6 +291,33 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
   );
 }
 
+/** An outer wall that leaves room for given panels, such as emitter mounts. */
+export function hullRunWith(
+  length: number,
+  seed: number,
+  fixed: readonly { id: string; at: number; width: number }[],
+  glass = false,
+): KitRun[] {
+  const out: KitRun[] = [];
+  let from = 0;
+  const fill = (to: number, i: number) => {
+    if (to - from > 0.01)
+      for (const run of hullRun(to - from, seed + i * 101, glass))
+        out.push({ ...run, at: run.at + from });
+  };
+  [...fixed]
+    .sort((a, b) => a.at - b.at)
+    .forEach(({ id, at, width }, i) => {
+      if (at < from - 1e-6 || at + width > length + 1e-6)
+        throw new Error(`Hull panel ${id} at ${at} does not fit`);
+      fill(at, i);
+      out.push({ id, at, length: width, stretch: 1 });
+      from = at + width;
+    });
+  fill(length, fixed.length);
+  return out;
+}
+
 /** A wall of glass: panes of up to 4 m, with a rib after every second one. */
 export function glassRun(length: number): KitRun[] {
   const ids: [string, number][] = [];

@@ -387,7 +387,78 @@ def roofs():
             put("roof.glass.4x4", 42 + i * 4, 52 + j * 4, 0)
 
 
-SCENES = dict(structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
+def collar(x, y, reach, open_=1.0):
+    """A collar berth: porch of 4 m, a collar of `reach` metres, clamps beside it."""
+    for i in range(4):
+        put("dock.porch.floor.1", x - 2 + i, y)
+        put("dock.porch.lid.1", x - 2 + i, y)
+    put("dock.porch.side", x - 2, y)
+    put("dock.porch.side", x + 2, y)
+    put("dock.porch.mouth", x, y - 3)
+    n = reach - 3
+    for i in range(n):
+        put("dock.tube.1", x, y - 3 - i)
+        if i % 2 == 0:
+            put("dock.tube.ring", x, y - 3.5 - i)
+        if i < n / 2:
+            put("dock.tube.lid.1", x, y - 3 - i)
+    put("dock.tube.head", x, y - reach + 0.4)
+    for m in (-1, 1):
+        for i in range(reach - 1):
+            put("dock.clamp.arm.1", x + m * 3, y - i)
+        put("dock.clamp.hand", x + m * 3, y - reach + 1)
+
+
+def docks():
+    # One deck of dock front: a collar berth, a liner gate and a hangar with its door half open.
+    x = 0
+    for name in hull_run(8, 41):
+        put(name, x, 0)
+        x += length(name)
+    collar(12, 0, 9)
+    for i in range(2):
+        put("hull.plate.2", 8 + i * 6, 0)
+    put("hull.plate.4", 10, 0)
+    for name in ("hull.rib.1", "hull.box.2", "hull.rib.1"):
+        put(name, x + 8, 0)
+        x += length(name)
+    put("dock.gate.8", 20, 0)
+    for name, at in (("hull.rib.1", 28), ("hull.vent.2", 29), ("hull.rib.1", 31)):
+        put(name, at, 0)
+    put("dock.mouth.post.l", 32, 0)
+    put("dock.mouth.post.r", 56, 0)
+    for i in range(6):
+        put("dock.mouth.beam.4", 32 + i * 4, 0)
+        put("dock.mouth.sill.4", 32 + i * 4, 0)
+    for i, at in enumerate((33, 34.2, 50.8, 51)):
+        put("dock.door.4", at, 0.65 + (i % 2) * 0.24)
+    floor("hangar", 32, 1, 56, 13)
+    side(["face.wall.4"] * 6, 32, 13, 0)
+    side(["face.wall.4"] * 3, 56, 1, 3)
+    for i in range(14):
+        put("hull.lip.4", i * 4, 0, 4.5)
+        put("hull.keel.4", i * 4, 0)
+    roof(0, 0, 32, 16, 4.5, 77, lips="")
+    put("sign.frame.12", 14, 1.4, 4.9)
+    put("aerial.dish.6", 4, 11, 4.9)
+    put("aerial.array.4", 10, 9, 4.9)
+    for i in range(9):
+        for m in (-6, 6):
+            put("dock.pad.light", 12 + m, -10 - i * 2.4)
+    put("dock.mast", 25, -9)
+    put("dock.buoy", 20, -20)
+    put("dock.buoy", 34, -20)
+    put("dock.lane.post", 44, -20)
+    for i in range(3):
+        put("truss.4", -4, -4 - i * 4)
+    put("platform.gun", -4, -16.4)
+    put("roof.mount.turret.xl", -6, -18.4, 0.30)
+    put("platform.pylon", 62, -8)
+    for i in range(4):
+        put("joint.collar.4", 0, 16 - 4 * i, 4.9, turn=3)
+
+
+SCENES = dict(docks=docks, dockside=docks, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
 
 
 def build(scene):

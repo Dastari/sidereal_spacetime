@@ -8,6 +8,7 @@ shade, so one slot can hold several tones without another draw call.
 
 from math import cos, hypot, pi, sin
 from pathlib import Path
+from random import Random
 
 import bmesh
 import bpy
@@ -49,6 +50,7 @@ class Piece:
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
         self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
+        self.glazed, self.lit = set(), False  # `lit`: the preview shows the lit panes instead of clear glass
         self.matrix = Matrix.Identity(4)
 
     # ---- low level -----------------------------------------------------------------------------
@@ -331,11 +333,55 @@ class Piece:
         return width
 
     def pane(self, points):
-        """Glass seen from its front, with a lit and blurred twin that code can show instead."""
+        """Glass seen from its front, with a lit and blurred twin that code can show instead: a picture of a room in
+        a few flat tones, bright low down, with a lamp and the dark shapes of furniture."""
+        self.glazed.add(len(self.faces))
         self.face("glass", points)
         pts = [self.matrix @ Vector(p) for p in points]
-        n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalized()
-        self.panes.append((pts, [n] * len(pts)))
+        n = sum((p.cross(pts[(i + 1) % len(pts)]) for i, p in enumerate(pts)), Vector()).normalized()
+        roof = n.z > 0.6
+        up = Vector((0, 0, 1)) - n * n.z if not roof else Vector((0, 1, 0)) - n * n.y
+        up.normalize()
+        side = up.cross(n)
+        us, vs = [p.dot(side) for p in pts], [p.dot(up) for p in pts]
+        u0, v0, w, h = min(us), min(vs), max(us) - min(us), max(vs) - min(vs)
+        r = Random(f"{self.name} {len(self.panes)}")
+
+        def part(shade, a, b, c, d, lift):
+            """Rectangle a..b by c..d (shares of the pane), cut to the pane's outline."""
+            poly = [Vector(p) for p in pts]
+            for axis, limit, sign in ((side, u0 + a * w, 1), (side, u0 + b * w, -1), (up, v0 + c * h, 1), (up, v0 + d * h, -1)):
+                out = []
+                for i, p in enumerate(poly):
+                    q = poly[(i + 1) % len(poly)]
+                    s, t = (p.dot(axis) - limit) * sign, (q.dot(axis) - limit) * sign
+                    if s >= -1e-9:
+                        out.append(p)
+                    if (s < -1e-9) != (t < -1e-9) and abs(s - t) > 1e-9:
+                        out.append(p + (q - p) * (s / (s - t)))
+                poly = out
+                if len(poly) < 3:
+                    return
+            poly = [p + n * lift for i, p in enumerate(poly) if (p - poly[i - 1]).length > 1e-5]
+            if len(poly) > 2:
+                self.panes.append(("dark" if shade == 0 else "emit_b", shade or 1.0, poly, [n] * len(poly)))
+
+        if roof:
+            part(0.15, 0, 1, 0, 1, 0)
+            if not self.lod:
+                part(0.4, 0.2, 0.8, 0.12, 0.88, 0.004)
+            return
+        part(0.4, 0, 1, 0, 0.42, 0)
+        part(0.15, 0, 1, 0.42, 1, 0)
+        if self.lod or w < 0.3:
+            return
+        part(1.0, 0.12, 0.88, 0.80, 0.84, 0.004)
+        a = 0.04
+        while a < 0.9:
+            b = min(0.96, a + r.uniform(0.25, 0.6) / max(w, 0.6))
+            if r.random() < 0.7:
+                part(0, a, b, 0, r.uniform(0.12, 0.34), 0.004)
+            a = b + r.uniform(0.1, 0.5) / max(w, 0.6)
 
     def light(self, x, y, z, colour, watts, radius=0.3, kind="POINT", size=(1, 1), aim=(0, 0, -1)):
         """Fixture hint: `colour` is a slot name (follows the paint set) or a linear RGB."""
@@ -356,6 +402,14 @@ class Piece:
 
     # ---- output --------------------------------------------------------------------------------
     def mesh(self):
+        if self.lit:
+            keep = [i for i in range(len(self.faces)) if i not in self.glazed]
+            for name in ("faces", "normals", "slots", "shades", "parts", "paints"):
+                setattr(self, name, [getattr(self, name)[i] for i in keep])
+            at, self.matrix, self.glazed = self.matrix, Matrix.Identity(4), set()
+            for slot, shade, points, normals in self.panes:
+                self.face(slot, points, normals, shade)
+            self.matrix = at
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.verts, [], self.faces)
         named = [s + ("@" + k if k else "") for s, k in zip(self.slots, self.paints)]
