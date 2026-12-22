@@ -1,7 +1,7 @@
 {
   "revision": "gait-r003",
   "file": "crew-gaits.bin",
-  "sha256": "c4349dc0ef15e972498e95a9d2f2a1b139e4758e1afec9cd66e93704308fd8f8",
+  "sha256": "7ab27913d61f56d74028c2f2ddb11310c02c7fd2aa1c0731dbf715a8178f5bf1",
   "bytes": 465766,
   "scale": 0.9,
   "joints": [
