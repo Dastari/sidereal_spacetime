@@ -3,6 +3,7 @@
  * mesh drawn once for all drones of that type, so twenty drones cost no more
  * draw calls than one of each. Server rows decide; this only shows them.
  */
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -13,6 +14,7 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -60,11 +62,21 @@ const LIGHTS: Record<DroneLight, string> = {
   fire: "#ff0a04",
   off: "#1a1f27",
 };
+/** The warning a player reads first from the game's height: coloured light on
+ * the floor, this many times as wide as the drone, this bright. */
+const POOL_WIDE = 3.1;
+const POOL: Record<DroneLight, number> = {
+  calm: 0.3,
+  aim: 0.75,
+  fire: 0.9,
+  off: 0,
+};
 const linear = (hex: string) => {
   const c = Color3.FromHexString(hex).toLinearSpace();
   return [c.r, c.g, c.b] as const;
 };
 
+type BatchKind = "body" | "light" | "line" | "pool";
 interface Batch {
   mesh: Mesh;
   matrices: Float32Array;
@@ -89,7 +101,7 @@ export interface StationDronesOptions {
   modelUrl?: (type: DroneType) => string | undefined;
   /** Free length of the sniper's line in the station frame, metres. */
   reach?: (x: number, y: number, aim: number) => number;
-  onMesh?: (mesh: Mesh, kind: "body" | "light" | "line") => void;
+  onMesh?: (mesh: Mesh, kind: BatchKind) => void;
 }
 
 export function createStationDrones(
@@ -111,7 +123,8 @@ export function createStationDrones(
     far = false,
     glow: StandardMaterial | undefined,
     beam: StandardMaterial | undefined,
-    line: Batch | undefined;
+    line: Batch | undefined,
+    pool: Batch | undefined;
 
   const plain = (name: string, alpha = 1) => {
     const m = new StandardMaterial(name, scene);
@@ -158,7 +171,7 @@ export function createStationDrones(
     name: string,
     mesh: Mesh,
     material: Material,
-    kind: "body" | "light" | "line",
+    kind: BatchKind,
     /** How many times one drone has it. */
     each = 1,
   ): Batch {
@@ -330,6 +343,50 @@ export function createStationDrones(
     Matrix.TranslationToRef(...muzzle.at, turn);
     turn.multiplyToRef(kit.at[muzzle.part]!, node.muzzle);
     if (p.line) aimLine(p, node.muzzle);
+    if (!p.wreck && POOL[p.light]) lightPool(p);
+  }
+  /** Light falling on the floor under a drone, in the colour of its lamps. */
+  function lightPool(p: DronePose) {
+    if (!pool) {
+      const size = 64,
+        data = new Uint8Array(size * size * 4);
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const away = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2),
+            r = Math.min(1, away / (size / 2 - 1)),
+            // Soft in the middle, with a brighter band that marks the edge.
+            v =
+              (1 - r) ** 1.5 * 0.8 +
+              0.55 * Math.exp(-(((r - 0.8) / 0.07) ** 2)),
+            byte = Math.round(255 * Math.min(1, r < 1 ? v : 0));
+          data.set([byte, byte, byte, 255], (y * size + x) * 4);
+        }
+      const m = plain("station-drone-pool", 0.999);
+      m.emissiveColor = Color3.Black();
+      m.emissiveTexture = RawTexture.CreateRGBATexture(
+        data,
+        size,
+        size,
+        scene,
+        true,
+        false,
+        Texture.TRILINEAR_SAMPLINGMODE,
+      );
+      m.alphaMode = Constants.ALPHA_ADD;
+      m.disableDepthWrite = true;
+      pool = batch(
+        "station-drone:pool",
+        CreateGround("pool", { width: 2, height: 2 }, scene),
+        m,
+        "pool",
+      );
+    }
+    const wide = DRONES[p.type].radiusM * POOL_WIDE,
+      bright = POOL[p.light] * p.glow,
+      c = lights[p.light];
+    Matrix.ScalingToRef(wide, 1, wide, root);
+    root.setTranslationFromFloats(p.x, floorM + 0.03, -p.y);
+    put(pool, root, c[0] * bright, c[1] * bright, c[2] * bright);
   }
   /** The sniper's warning: thin and yellow, then red once the aim is locked. */
   function aimLine(p: DronePose, from: Matrix) {
@@ -367,6 +424,7 @@ export function createStationDrones(
       }
     }
     if (line) yield line;
+    if (pool) yield pool;
   };
 
   return {
@@ -454,6 +512,8 @@ export function createStationDrones(
       for (const { floor } of nodes.values()) floor.dispose();
       line?.mesh.dispose();
       beam?.dispose();
+      pool?.mesh.material?.dispose(false, true);
+      pool?.mesh.dispose();
       glow?.dispose();
       kits.clear();
       nodes.clear();

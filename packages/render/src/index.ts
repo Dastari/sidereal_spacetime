@@ -1116,12 +1116,7 @@ async function buildWorld(
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
-  const arenaDrones = createArenaDrones(
-    scene,
-    shipRoot,
-    () => stationVessel,
-    (mesh) => includeLocalGlowMesh(mesh),
-  );
+  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,

@@ -50,7 +50,7 @@ def scout():
     parts = [b, shell, fin, head]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.40, -0.09, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.170, -0.055, 0.055, 0.045, halo=0.030)
+        pod.duct(0, 0, 0.170, -0.055, 0.055, 0.045, halo=0.045)
         lamp_bar(pod, 0, 0.170, 0.0, 0.034, 0.010)
         pod.box("accent", (min(s * 0.150, s * 0.176), max(s * 0.150, s * 0.176)), (-0.05, 0.05), (-0.02, 0.02), 0.006)
         for k in range(3):
@@ -100,7 +100,7 @@ def trooper():
     parts = [b, chest, back, head]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.46, -0.02, 0.06), tags=("tilt",))
-        pod.duct(0, 0, 0.170, -0.12, 0.05, 0.045, halo=0.030)
+        pod.duct(0, 0, 0.170, -0.12, 0.05, 0.045, halo=0.045)
         pod.loft("primary", [(0.03, [(s * x, y) for x, y in cut(0.20, 0.30, 0.07)]), (0.085, [(s * x, y) for x, y in cut(0.15, 0.24, 0.06)])], bevel=0.014)
         pod.box("accent", (-0.03, 0.03), (-0.08, 0.08), (0.078, 0.092), 0.005)
         lamp_bar(pod, 0, 0.172, -0.045, 0.045)
@@ -130,7 +130,7 @@ def shield():
     parts = [b, top]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.30, -0.26, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.135, -0.10, 0.04, 0.042, halo=0.028)
+        pod.duct(0, 0, 0.135, -0.10, 0.04, 0.042, halo=0.042)
         pod.box("secondary", (min(-s * 0.18, -s * 0.10), max(-s * 0.18, -s * 0.10)), (-0.04, 0.04), (-0.05, 0.02), 0.01)
         parts += [pod, fan(f"fan.{n}", (0, 0, -0.04), pod.name, 0.095)]
 
@@ -206,7 +206,7 @@ def sniper():
     parts = [b, shell, scope, gun]
     for n, (x, y) in dict(l=(-0.40, -0.45), r=(0.40, -0.45), t=(0, -0.88)).items():
         pod = Part(f"pod.{n}", (x, y, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.155, -0.055, 0.050, 0.044, halo=0.030)
+        pod.duct(0, 0, 0.155, -0.055, 0.050, 0.044, halo=0.044)
         if n != "t":
             lamp_bar(pod, 0, 0.162, 0.0, 0.034, 0.010)
         parts += [pod, fan(f"fan.{n}", (0, 0, 0), pod.name, 0.112)]
@@ -260,7 +260,7 @@ def brute():
     for i, (s, t) in enumerate(((-1, 1), (1, 1), (-1, -1), (1, -1))):
         n = ("fl", "fr", "bl", "br")[i]
         pod = Part(f"pod.{n}", (s * 0.58, t * 0.56, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.240, -0.13, 0.10, 0.058, halo=0.040)
+        pod.duct(0, 0, 0.240, -0.13, 0.10, 0.058, halo=0.058)
         for k in range(4):
             with pod.at(turn=pi / 4 + k * pi / 2):
                 pod.box("secondary", (0, 0.19), (-0.013, 0.013), (0.055, 0.080), 0.004)

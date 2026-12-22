@@ -69,6 +69,12 @@ async function main() {
   canvas.style.cssText = `width:${canvas.width}px;height:${canvas.height}px;display:block`;
   const pump = setInterval(() => tick(16), 4);
 
+  // The room's own red on the plain stand-in blocks would drown the drones'
+  // red. The finished furniture has it as thin lines only.
+  const district = KEYSTONE_PLAN.districts.find(({ id }) => id === "proving")!;
+  Object.assign(district, { color: "#77829a" });
+
+  let zooming = false;
   const deck = 2,
     station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
     elevation = station.decks.get(deck)!.elevationM;
@@ -81,7 +87,7 @@ async function main() {
       planId: KEYSTONE_PLAN.id,
       planRevision: KEYSTONE_PLAN.revision,
     },
-    blocksCameraInput: () => true,
+    blocksCameraInput: () => !zooming,
     onLoadError: (m) => (failed = m),
     onScene: (scene) => {
       ui = new CanvasUI(canvas, scene);
@@ -220,6 +226,16 @@ async function main() {
   }
   world.update(sceneOf(row));
 
+  /** The player's wheel. 1 is the view a station opens with. */
+  function zoomTo(part: number) {
+    zooming = true;
+    for (let left = Math.log(part) * 1000; Math.abs(left) > 1;) {
+      const deltaY = Math.max(-300, Math.min(300, left));
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+      left -= deltaY;
+    }
+    zooming = false;
+  }
   async function shoot(clip: string, n: number) {
     const blob = await new Promise<Blob>((r) =>
       canvas.toBlob((b) => r(b!), "image/jpeg", 0.92),
@@ -240,7 +256,13 @@ async function main() {
     /** `take`: recorded milliseconds [from, to]; `lead`: seconds at the console first. */
     async play(
       clip: string,
-      take: { lead: number; to: number; presses: Press[]; close: number },
+      take: {
+        lead: number;
+        to: number;
+        presses: Press[];
+        close: number;
+        zoom?: number;
+      },
       _mode: string,
       options: { every?: number; from?: number; until?: number } = {},
     ) {
@@ -257,6 +279,7 @@ async function main() {
       row = frameAt((start * step - take.lead) * 1000);
       world.update(sceneOf(row));
       windowOn = start * step < take.close;
+      zoomTo(take.zoom ?? 1);
       await settle(6000);
       for (let i = start; i * step < last; i++) {
         const t = i * step;
@@ -317,19 +340,29 @@ async function main() {
       return { frames: shot, draws: counts!.drawCallsCounter.current };
     },
     /** The five types in a row at the arena's floor, one picture for each light. */
-    async stills(clip: string, take: { intents: string[]; health?: number }) {
+    async stills(
+      clip: string,
+      take: {
+        intents: string[];
+        health?: number;
+        zoom?: number;
+        /** Stand here instead, alone, with the numbers of the finished fight. */
+        board?: [number, number];
+      },
+    ) {
       clearInterval(pump);
-      const y = 30,
+      zoomTo(take.zoom ?? 1);
+      const y = 12.5,
         out: unknown[] = [];
       for (const [n, intent] of take.intents.entries()) {
         row = {
-          ...rec.frames[0]!,
-          at: [143, y - 4],
-          drones: DRONE_TYPES.map((droneType, i) => ({
+          ...(take.board ? rec.frames.at(-1)! : rec.frames[0]!),
+          at: take.board ?? [147, y - 2.5],
+          drones: (take.board ? [] : DRONE_TYPES).map((droneType, i) => ({
             id: `d${i}`,
             droneType,
             deck,
-            x: 137 + i * 3,
+            x: 141 + i * 3,
             y,
             yaw: 2.6,
             aim: 2.6,

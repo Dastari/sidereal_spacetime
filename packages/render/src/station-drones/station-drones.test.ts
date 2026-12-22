@@ -188,6 +188,32 @@ describe("view", () => {
     expect(scene.meshes).toHaveLength(0);
     expect(scene.materials).toHaveLength(0);
   });
+  test("throws its warning colour on the floor, and a wreck throws none", () => {
+    const { scene, view } = stage();
+    const pool = () =>
+      shown(scene).find((m) => m.name === "station-drone:pool");
+    const colour = () =>
+      [
+        ...(
+          pool() as unknown as {
+            _userThinInstanceBuffersStorage: {
+              data: Record<string, Float32Array>;
+            };
+          }
+        )._userThinInstanceBuffersStorage.data.instanceColor!,
+      ].slice(0, 3);
+    view.update([row(), row({ id: "b", droneType: "brute" })], 0, 0.016);
+    expect(pool()!.thinInstanceCount).toBe(2);
+    expect(matrix(pool()!).m[0]!).toBeLessThan(matrix(pool()!, 1).m[0]!);
+    const calm = colour();
+    expect(calm[2]!).toBeGreaterThan(calm[0]!);
+    view.update([row({ intent: "fire" })], 100, 0.1);
+    const fire = colour();
+    expect(fire[0]!).toBeGreaterThan(10 * fire[2]!);
+    expect(fire[0]!).toBeGreaterThan(2 * calm[2]!);
+    view.update([row({ intent: "dead", health: 0 })], 200, 0.1);
+    expect(pool()).toBeUndefined();
+  });
   test("a lift fan all rings share is drawn once, for every ring of 20 Brutes", () => {
     const { scene, view } = stage();
     view.update(
