@@ -1,5 +1,5 @@
 import type { ArsenalCatalogue, ArsenalPart } from "./crew-arsenal";
-import type { ShipThemeId } from "./ship-themes";
+import type { ShipThemeId } from "./ship-prefab";
 
 /**
  * Uniforms and armour that a faction issues to its people: released pieces in the faction's own
@@ -162,7 +162,99 @@ const COMMON_WATCH: FactionIssue = {
     },
   },
 };
-const ISSUES: readonly FactionIssue[] = [COMMON_WATCH];
+/** Released pieces in Carbon. The names say only the colour: players may meet these pieces, but no
+ * text for players names the people who wear them. */
+const COVERT: FactionIssue = {
+  faction: "covert",
+  revision: "arsenal-covert-r001",
+  suffix: "covert",
+  colours: {
+    shell: "#3b3e44",
+    core: "#1c1f24",
+    satin: "#555c68",
+    black: "#0b0c0f",
+    lens: "#101317",
+    buckle: "#6a2832",
+  },
+  // Steps of darkness instead of glow: every lamp is off, and the belt buckle is the only colour.
+  paint: {
+    "*": {
+      suit_primary: "shell",
+      suit_secondary: "core",
+      accent: "satin",
+      metal: "satin",
+      dark: "black",
+      emit: "black",
+      emit_b: "black",
+      visor: "lens",
+      glass: "lens",
+    },
+    uniform: {
+      suit_primary: "core",
+      suit_secondary: "black",
+      accent: "core",
+    },
+    legs: {
+      accent: "shell",
+    },
+    back: {
+      accent: "core",
+    },
+    shoulders: {
+      accent: "shell",
+    },
+    boots: {
+      accent: "core",
+    },
+    belt: {
+      suit_primary: "core",
+      accent: "buckle",
+    },
+  },
+  bands: {},
+  sets: {
+    "covert.plain": {
+      family: "carbon plain clothes",
+      pieces: {
+        "uniform.garrison.uncommon": "Carbon fatigues",
+        "wear.chest.garrison.uncommon": "Carbon field jacket",
+        "wear.legs.garrison.uncommon": "Carbon trousers",
+        "wear.belt.garrison.uncommon": "Carbon webbing belt",
+        "wear.boots.garrison.uncommon": "Carbon boots",
+        "wear.gloves.garrison.uncommon": "Carbon gloves",
+        "wear.back.garrison.uncommon": "Carbon haversack",
+        "wear.hat.dockhand.uncommon": "Carbon knit cap",
+      },
+    },
+    "covert.light": {
+      family: "carbon light suit",
+      pieces: {
+        "armor.helmet.kite.uncommon": "Carbon hood",
+        "armor.chest.orbit.uncommon": "Carbon light shell",
+        "armor.shoulders.strider.uncommon": "Carbon swept guards",
+        "armor.legs.orbit.uncommon": "Carbon light leg armour",
+        "armor.back.orbit.uncommon": "Carbon ring pack",
+        "belt.orbit.uncommon": "Carbon light belt",
+        "boots.orbit.uncommon": "Carbon light boots",
+        "gloves.orbit.uncommon": "Carbon light gauntlets",
+      },
+    },
+    "covert.heavy": {
+      family: "carbon heavy suit",
+      pieces: {
+        "armor.helmet.bulwark.uncommon": "Carbon great helm",
+        "armor.chest.bulwark.uncommon": "Carbon breast slabs",
+        "armor.shoulders.bulwark.uncommon": "Carbon tower slabs",
+        "armor.legs.bulwark.uncommon": "Carbon pillars",
+        "armor.back.bulwark.uncommon": "Carbon slab reactor",
+        "belt.bulwark.uncommon": "Carbon girdle",
+        "boots.bulwark.uncommon": "Carbon stompers",
+        "gloves.bulwark.uncommon": "Carbon box gauntlets",
+      },
+    },
+  },
+};
+const ISSUES: readonly FactionIssue[] = [COMMON_WATCH, COVERT];
 
 /** One catalogue for each faction, made from the released parts. */
 export function factionIssueCatalogues(

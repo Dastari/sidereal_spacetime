@@ -11,7 +11,7 @@ import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
 import { factionIssueCatalogues, type CheckBand } from "./faction-issue";
-import type { ShipThemeId } from "./ship-themes";
+import type { ShipThemeId } from "./ship-prefab";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with

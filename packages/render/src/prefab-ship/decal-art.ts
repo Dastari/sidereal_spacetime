@@ -1,6 +1,6 @@
 /**
  * Decal masks for prefab ships (docs/shipyard_player_builder_design.md §12.4): white alpha masks
- * drawn on a 2D canvas (text, and procedural emblems: planet ring, skull, crystal, gear, lamp). One mask
+ * drawn on a 2D canvas (text, and procedural emblems: planet ring, skull, crystal, gear, lamp, eclipse). One mask
  * serves every theme; the ink colour is applied by the material.
  */
 import type { EmblemId } from "@sidereal/content/ship-prefab";
@@ -154,6 +154,38 @@ function lamp(ctx: Ctx, cx: number, cy: number, r: number) {
     );
 }
 
+/** The planet and its ring, unlit: the lower half of the globe, a ring that is open at its high end
+ * and one mark straight below. */
+function eclipse(ctx: Ctx, cx: number, cy: number, r: number) {
+  const tilt = (-20 * Math.PI) / 180;
+  ctx.save();
+  ctx.translate(cx, cy - r * 0.1);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(tilt);
+  // Clear the upper half, down to a gap under the front of the ring.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 1.2);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.125, r, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineWidth = r * 0.12;
+  const gap = (24 * Math.PI) / 180;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.3, 0, gap, Math.PI * 2 - gap);
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.67);
+  ctx.lineTo(cx + r * 0.105, cy + r * 0.83);
+  ctx.lineTo(cx, cy + r * 0.99);
+  ctx.lineTo(cx - r * 0.105, cy + r * 0.83);
+  ctx.closePath();
+  ctx.fill();
+}
+
 /** Draw an emblem mask centred in the canvas. */
 export function drawEmblemMask(
   ctx: Ctx,
@@ -165,8 +197,14 @@ export function drawEmblemMask(
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#fff";
   const r = Math.min(w, h) * 0.42;
-  const draw = { planet, skull, crystal, gear, lamp, none: () => undefined }[
-    emblem
-  ];
+  const draw = {
+    planet,
+    skull,
+    crystal,
+    gear,
+    lamp,
+    eclipse,
+    none: () => undefined,
+  }[emblem];
   draw(ctx, w / 2, h / 2, r);
 }

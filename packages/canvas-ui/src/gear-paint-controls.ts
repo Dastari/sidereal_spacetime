@@ -43,17 +43,19 @@ function hex(rgb: number[], factor = 1) {
       .join("")
   );
 }
-const schemes = Object.values(SHIP_THEMES).map(({ label, slots: s }) => ({
-  name: label.split(" (")[0],
-  paint: {
-    suit: hex(s.primary.colour),
-    trim: hex(s.secondary.colour),
-    accent: hex(s.dark.colour),
-    insignia: hex(s.accent.colour),
-    visor: hex(s.glass.colour, 0.13),
-    light: hex(s.emit_a.colour),
-  },
-}));
+export const schemes = Object.values(SHIP_THEMES)
+  .filter((theme) => !theme.secret)
+  .map(({ label, slots: s }) => ({
+    name: label.split(" (")[0],
+    paint: {
+      suit: hex(s.primary.colour),
+      trim: hex(s.secondary.colour),
+      accent: hex(s.dark.colour),
+      insignia: hex(s.accent.colour),
+      visor: hex(s.glass.colour, 0.13),
+      light: hex(s.emit_a.colour),
+    },
+  }));
 const factory = Object.fromEntries(paintChannels.map((k) => [k, undefined]));
 
 function chip(color?: string) {

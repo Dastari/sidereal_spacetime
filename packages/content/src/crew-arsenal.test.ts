@@ -127,31 +127,53 @@ it("holds the 24 bespoke sets, each of eight pieces", () => {
   ]);
 });
 
-it("dresses the Common Watch in released pieces, with the same protection", () => {
-  const issued = Object.entries(ARSENAL_PARTS).filter(([, p]) => p.issue);
-  expect([...new Set(issued.map(([, p]) => p.set))]).toEqual([
-    "security.uniform",
-    "security.checkpoint",
-    "security.suit",
-    "security.riot",
-  ]);
-  for (const [id, part] of issued) {
-    const base = ARSENAL_PARTS[id.replace(/security$/, "uncommon")];
-    expect(part.issue).toBe("security");
-    expect(part.files).toBe(base.files);
-    expect([part.weight, part.visor, part.covers]).toEqual([
-      base.weight,
-      base.visor,
-      base.covers,
-    ]);
-    expect(Object.keys(part.palette)).toEqual(Object.keys(base.palette));
-    for (const colour of Object.values(part.palette))
-      expect(colour, id).toMatch(/^#[0-9a-f]{6}$/);
-    if (part.under) expect(ARSENAL_PARTS[part.under], id).toBeDefined();
-    // A checkered band on a cap or helmet belongs to real police forces.
-    if (part.slot === "helmet") expect(part.check, id).toBeUndefined();
-  }
-  expect(ARSENAL_PARTS["wear.chest.garrison.security"].under).toBe(
-    "uniform.garrison.security",
-  );
+it.each([
+  [
+    "security",
+    [
+      "security.uniform",
+      "security.checkpoint",
+      "security.suit",
+      "security.riot",
+    ],
+  ],
+  ["covert", ["covert.plain", "covert.light", "covert.heavy"]],
+])(
+  "dresses the %s faction in released pieces, with the same protection",
+  (faction, sets) => {
+    const issued = Object.entries(ARSENAL_PARTS).filter(
+      ([, p]) => p.issue === faction,
+    );
+    expect([...new Set(issued.map(([, p]) => p.set))]).toEqual(sets);
+    for (const [id, part] of issued) {
+      const base =
+        ARSENAL_PARTS[id.slice(0, id.lastIndexOf(".")) + ".uncommon"];
+      expect(id.endsWith("." + faction)).toBe(true);
+      expect(part.files).toBe(base.files);
+      expect([part.weight, part.visor, part.covers]).toEqual([
+        base.weight,
+        base.visor,
+        base.covers,
+      ]);
+      expect(Object.keys(part.palette)).toEqual(Object.keys(base.palette));
+      for (const colour of Object.values(part.palette))
+        expect(colour, id).toMatch(/^#[0-9a-f]{6}$/);
+      if (part.under) expect(ARSENAL_PARTS[part.under], id).toBeDefined();
+      // A checkered band on a cap or helmet belongs to real police forces.
+      if (part.slot === "helmet") expect(part.check, id).toBeUndefined();
+    }
+    expect(ARSENAL_PARTS[`wear.chest.garrison.${faction}`].under).toBe(
+      `uniform.garrison.${faction}`,
+    );
+  },
+);
+
+it("names covert gear by its colour only, without lamps or a pattern", () => {
+  for (const part of Object.values(ARSENAL_PARTS))
+    if (part.issue === "covert") {
+      expect(part.label).toMatch(/^Carbon /);
+      expect(part.family).toMatch(/^carbon /);
+      expect(part.check).toBeUndefined();
+      expect(part.palette.emit ?? "#0b0c0f").toBe("#0b0c0f");
+    }
 });
