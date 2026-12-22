@@ -18696,29 +18696,29 @@
     },
     {
       "path": "assets/ci/station-drones-r001-lfs.tar.xz",
-      "bytes": 203648,
-      "sha256": "11847e5704af0b0c9b0dceb201d65a44d578454ed919dd2f6e774d4b77b161e8",
+      "bytes": 202884,
+      "sha256": "61cdcd18227ca83bbb4e778997eb06e104c8d624b6f73c3bff5a7c5b194a2d7a",
       "status": "Arena drone models for #490; the five shapes approved by the owner on 2026-12-22; CI hydration only",
       "objects": [
         {
-          "sha256": "49f22beffe086542fc2c8932727a476352af340dd6479c16efafcb1c6699349c",
+          "sha256": "147827a0c479232c711bb4f50c9f041af8bbfffe7af0135d035fe864591894d7",
+          "bytes": 851784
+        },
+        {
+          "sha256": "16637b3b5be01bdd49e8aa53e33a2a28a5cb1dea535973055c67d31389f7eff5",
+          "bytes": 464764
+        },
+        {
+          "sha256": "237d50c50cfbd23bd1c3da3bf659f1a175402506fb4816a37679f4dc15085c75",
           "bytes": 552780
         },
         {
-          "sha256": "7df8212aa765f57fde03f849fe60e192f3aa66c1d75023e878bb2b7bc3b8632e",
-          "bytes": 539244
-        },
-        {
-          "sha256": "92fd149b814933346e2dd6f3d47ae6c6bd2720557ab010d8dff9113f2bad2ffb",
+          "sha256": "c1654f03ea198cf071cc2bdf9f0c91bf004678c240f283d35ee3f6f699a3a86b",
           "bytes": 366128
         },
         {
-          "sha256": "af03bc75fd165a75bc4a045c18210b06d43da7998cb8fb60babc8f9cd26336ef",
-          "bytes": 851792
-        },
-        {
-          "sha256": "f0968ef88082b7a8249ea48a1590b939dba46da49e844535e5a5bf5ab3e44937",
-          "bytes": 464780
+          "sha256": "dcd0296db681c4b3d9dc32ae2e26f94b80bc68cf3bce8241edc3701f1981b65d",
+          "bytes": 539244
         }
       ]
     }
