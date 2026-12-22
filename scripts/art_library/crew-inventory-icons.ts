@@ -8,6 +8,7 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { crewStudyPartFile } from "@sidereal/content/crew-study";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createStudyCrewOutfit } from "../../packages/render/src/crew/crew-study-outfit";
 import { paintChannels } from "../../packages/canvas-ui/src/gear-paint";
@@ -122,7 +123,11 @@ export async function bake(revision?: string) {
     while (outfit.pending)
       await new Promise((resolve) => setTimeout(resolve, 1));
     if (outfit.armour[slot] !== part) throw Error("Missing garment " + id);
-    const visible = Object.values(outfit.armour);
+    // Meshes carry the name of their model, which a faction's issue shares with a released piece.
+    const visible = Object.values(outfit.armour).map(
+      (name) =>
+        /([^/]+)@/.exec(crewStudyPartFile(name, false)!.file)?.[1] ?? name,
+    );
     const meshes = crew.root.getChildMeshes().filter((m) => {
       if (!m.getTotalVertices()) return false;
       m.isVisible = visible.some((name) =>
