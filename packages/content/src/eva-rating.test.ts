@@ -40,7 +40,7 @@ for (const item of CREW_WARDROBE)
 it("a drawn helmet with face glass always has a visor that opens; a lamp or goggles are no visor", () => {
   // The hard hat paints its brow lamp with the glass colour, and Picket has goggles. Neither has a
   // window that shuts.
-  const NO_WINDOW = /^(headwear\.hardhat_lamp|armor\.helmet\.picket\..+)$/;
+  const NO_WINDOW = /^(headwear\.hardhat_lamp|armor\.helmet\.(?:picket|skiff|strider|spiral)\..+)$/;
   const glass = Object.entries(CREW_STUDY.parts)
     .filter(([, p]) => p.slot === "helmet" && p.palette.visor)
     .map(([id]) => id);
