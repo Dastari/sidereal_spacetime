@@ -153,7 +153,8 @@ export function createDroneEffects(kit: EffectKit) {
       throwOff(some(half), METAL, speed, 1);
       throwOff(some(n - half), paint, speed, 1);
       // Never fewer: they say what was lost.
-      throwOff(Math.ceil(parts / 2), PLATE, speed * 0.8, 5 * k);
+      const wide = loss === "plates" ? 8 : 5;
+      throwOff(Math.ceil(parts / 2), PLATE, speed * 0.8, wide * k);
       throwOff(Math.floor(parts / 2), paint, speed * 0.8, 4 * k);
     };
     if (loss !== "down") {
