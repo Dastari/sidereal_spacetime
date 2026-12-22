@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import {
   mkdtemp,
   mkdir,
+  readdir,
   writeFile,
   rm,
   symlink,
   utimes,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createServer, request } from "node:http";
 import {
   brotliCompressSync,
@@ -90,6 +91,26 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
         }
       },
     );
+    await t.test("every fitted crew part in the game is served", async () => {
+      const crew = new URL("../assets/runtime/crew/", import.meta.url);
+      const packs = (await readdir(crew, { recursive: true })).filter((file) =>
+        file.endsWith(".glb.pack"),
+      );
+      assert.ok(packs.length > 0);
+      const missing = [];
+      for (const pack of packs) {
+        const file = join(folder, "assets/crew", pack);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, "pack");
+        const served = await get({}, "/assets/crew/" + pack);
+        if (
+          served.bytes.toString() !== "pack" ||
+          served.headers["cache-control"] !== IMMUTABLE
+        )
+          missing.push(pack);
+      }
+      assert.deepEqual(missing, []);
+    });
     const raw = await get();
     const compressed = await get({ "Accept-Encoding": "br, gzip" });
     await t.test(
