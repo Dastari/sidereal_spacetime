@@ -196,7 +196,7 @@ def shell(room):
 
 def people(rows, origin):
     if a.people and rows:
-        kitshow.props_from(a.people, [(n, origin[0] + x, origin[1] + y, 0, (0, 0, math.radians(f) + math.pi), 0.9) for n, x, y, f in rows])
+        kitshow.props_from(a.people, [(n, origin[0] + x, origin[1] + y, -0.12 if n.startswith("sit") else 0, (0, 0, math.radians(f) + math.pi), 0.9) for n, x, y, f in rows])
 
 
 def stock(room, of):
