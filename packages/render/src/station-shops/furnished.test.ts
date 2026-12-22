@@ -51,10 +51,12 @@ afterEach(() => {
   scene.dispose();
   engine.dispose();
 });
-const show = (id: string) =>
-  createShopGoods(scene).show(shopLayout(KEYSTONE, stationShop(id)!)!, wing, {
-    pieces: true,
-  });
+const show = (id: string) => {
+  const layout = shopLayout(KEYSTONE, stationShop(id)!)!;
+  const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+  shop.look(layout.desks[0]!.at, true);
+  return shop;
+};
 const named = (start: string) =>
   scene.meshes.filter((m) => m.name.startsWith(start));
 

@@ -178,6 +178,7 @@ export function createStationVessel(
         dt,
         rooms: look?.rooms,
       });
+      shops.look(look?.deck ?? deck, [at.x, at.y]);
       if (!live) return changed;
       const drawn = ways.draw(at, toCamera, view.rooms.visible);
       return view.addGlow(ways.glows()) || drawn || changed;

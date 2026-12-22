@@ -56,10 +56,11 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   }
 
   /** The face is a small picture; it keeps its own material. */
-  async function face(mesh: Mesh, node: TransformNode) {
-    const picture = textureOf(mesh)!;
-    const { width, height } = picture.getSize();
-    const pixels = await picture.readPixels();
+  function face(
+    mesh: Mesh,
+    node: TransformNode,
+    picture: { size: number; rgba: Uint8Array } | undefined,
+  ) {
     const data = still(mesh);
     data.transform(mesh.computeWorldMatrix(true).multiply(FACING));
     const copy = new Mesh("shop-keeper:face", scene);
@@ -69,11 +70,11 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     skin.metallic = 0;
     skin.roughness = 0.8;
     skin.backFaceCulling = false;
-    if (pixels) {
+    if (picture) {
       const own = RawTexture.CreateRGBATexture(
-        pixels,
-        width,
-        height,
+        picture.rgba,
+        picture.size,
+        picture.size,
         scene,
         false,
         false,
@@ -141,7 +142,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         part.isVisible = true;
       }
       if (!look.figure)
-        for (const mesh of body) if (textureOf(mesh)) await face(mesh, node);
+        for (const mesh of body)
+          if (textureOf(mesh)) face(mesh, node, features.pixels);
       return node;
     } catch (error) {
       // The shop still trades with nobody behind the counter.

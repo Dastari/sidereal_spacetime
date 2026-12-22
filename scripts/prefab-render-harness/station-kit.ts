@@ -129,6 +129,7 @@ void (async () => {
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
       });
+    if (!outside) shops?.look(deck, people[0]!);
     const hull = () =>
       exteriors.update(
         outside ? [{ ...input, x: 0, y: 0, heading: 0 }] : [],

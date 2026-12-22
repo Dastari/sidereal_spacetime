@@ -34,6 +34,7 @@ import type {
 import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
 import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
+import { stationFurnitureIsNear } from "../station/furniture";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { createShopKeepers } from "./keeper";
 import { foldedColors, standIn, wornPart } from "./stand-ins";
@@ -161,6 +162,9 @@ function seatNode(
   node.rotation.y = (rotationDeg * Math.PI) / 180;
 }
 
+/** How many models are read at the same time. */
+const LOADS_AT_ONCE = 3;
+
 export function createShopGoods(scene: Scene) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
@@ -184,8 +188,26 @@ export function createShopGoods(scene: Scene) {
 
   function model(d: InventoryDefinition) {
     let loading = models.get(d.id);
-    if (!loading) models.set(d.id, (loading = load(d)));
+    if (!loading) models.set(d.id, (loading = inTurn(() => load(d))));
     return loading;
+  }
+  // Reading a model and joining its parts takes the page some time. A few are
+  // fetched at once, and after each one the page gets its turn.
+  const waiting: (() => void)[] = [];
+  let busy = 0;
+  async function inTurn<T>(work: () => Promise<T>): Promise<T | undefined> {
+    if (busy >= LOADS_AT_ONCE)
+      await new Promise<void>((go) => waiting.push(go));
+    else busy++;
+    try {
+      return disposed ? undefined : await work();
+    } finally {
+      setTimeout(() => {
+        const next = waiting.shift();
+        if (next) next();
+        else busy--;
+      });
+    }
   }
   async function load(d: InventoryDefinition): Promise<Model | undefined> {
     const worn = foldedColors(d) ? undefined : wornPart(d);
@@ -257,30 +279,35 @@ export function createShopGoods(scene: Scene) {
       }
     const left = new Map<string, number>();
     const drawn = new Map<string, { count: number; node: TransformNode }>();
+    /** Displays the player is close enough to; the others are not drawn. */
+    const near = new Set<string>();
     let gone = false;
 
     /** A figure wears the good with the rest of its set, until it is sold out. */
     async function wear(display: ShopDisplay) {
-      const count = left.get(display.definitionId) === 0 ? 0 : 1;
+      const stands = () =>
+        near.has(display.id) && left.get(display.definitionId) !== 0;
       const now = drawn.get(display.id);
-      if (now) return now.node.setEnabled(count > 0);
-      if (!count) return;
+      if (now) return now.node.setEnabled(stands());
+      if (!stands()) return;
       const figure = await keepers.wear([
         display.definitionId,
         ...(display.outfit ?? []),
       ]);
       if (!figure) return;
-      if (gone) return figure.dispose();
+      if (gone || drawn.has(display.id)) return figure.dispose();
       figure.parent = groups.get(display.piece)!.node;
       seatNode(figure, display.at, display.rotationDeg, display.heightM);
       figure.scaling.setAll(FIGURE_SCALE);
-      drawn.set(display.id, { count, node: figure });
-      figure.setEnabled(left.get(display.definitionId) !== 0);
+      drawn.set(display.id, { count: 1, node: figure });
+      figure.setEnabled(stands());
     }
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
       if (!d) return;
       if (display.hold === "worn") return wear(display);
+      // The player walked on before it was this one's turn.
+      if (!near.has(display.id) && !drawn.has(display.id)) return;
       const goods = await model(d);
       if (!goods || gone) return;
       const seat = seatGood(goods.size, display.box, display.hold);
@@ -306,6 +333,7 @@ export function createShopGoods(scene: Scene) {
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
         }
+      node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
     }
     async function staff(piece: ShopPiece, shop: StationShop) {
@@ -315,7 +343,7 @@ export function createShopGoods(scene: Scene) {
       person.parent = groups.get(piece.id)!.node;
       seatNode(person, piece.at, piece.rotationDeg);
     }
-    let work = Promise.all(layout.displays.map(place));
+    let work: Promise<unknown> = Promise.resolve();
     const staffed = Promise.all(
       layout.pieces.flatMap((p) =>
         options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
@@ -325,6 +353,30 @@ export function createShopGoods(scene: Scene) {
       root,
       /** Resolves when everything asked for so far stands in its place. */
       ready: () => Promise.all([work, staffed]).then(() => {}),
+      /** Where the player stands, in the wing's frame, and whether that is in
+       * the shop's own room. Goods follow the station's furniture: all of them
+       * close by, only the nearest through a doorway or window. */
+      look([x, y]: StationPoint, own: boolean) {
+        const come: { display: ShopDisplay; distance: number }[] = [];
+        for (const display of layout.displays) {
+          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
+            was = near.has(display.id),
+            is = stationFurnitureIsNear(distance, own, was);
+          if (is === was) continue;
+          if (is) near.add(display.id);
+          else near.delete(display.id);
+          const now = drawn.get(display.id);
+          if (now)
+            now.node.setEnabled(is && left.get(display.definitionId) !== 0);
+          else if (is) come.push({ display, distance });
+        }
+        if (!come.length) return;
+        come.sort((a, b) => a.distance - b.distance);
+        work = Promise.all([
+          work,
+          ...come.map(({ display }) => place(display)),
+        ]);
+      },
       /** Units left by definition; whatever is not named is a full shelf. */
       stock(units: ReadonlyMap<string, number>) {
         const changed = layout.displays.filter(

@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
@@ -54,6 +55,8 @@ function fitting() {
 
 it("leaves one still, dressed person of a few draws and no rig", async () => {
   const { engine, scene, keepers } = fitting();
+  // It stops the page until the graphics card has drawn all it was given.
+  const readBack = vi.spyOn(BaseTexture.prototype, "readPixels");
   const turn = setInterval(() => scene.render(), 5);
   try {
     const person = await keepers.stand("general", "bright");
@@ -75,6 +78,7 @@ it("leaves one still, dressed person of a few draws and no rig", async () => {
     expect(scene.meshes.filter((m) => m.isVisible && m.isEnabled())).toEqual(
       meshes,
     );
+    expect(readBack).not.toHaveBeenCalled();
     // A shop figure has the goods on, and no face.
     const figure = await keepers.wear([
       "wardrobe-study-eva-pilot-chest",

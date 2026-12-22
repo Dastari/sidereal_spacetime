@@ -72,12 +72,27 @@ describe("a shop's goods in the scene", () => {
     scene.dispose();
     engine.dispose();
   });
+  /** In the middle of the shop, close to all its goods. */
+  const enter = <T extends { look(at: [number, number], own: boolean): void }>(
+    layout: ShopLayout,
+    shop: T,
+  ) => {
+    const n = layout.displays.length;
+    shop.look(
+      layout.displays.reduce<[number, number]>(
+        ([x, y], { at }) => [x + at[0] / n, y + at[1] / n],
+        [0, 0],
+      ),
+      true,
+    );
+    return shop;
+  };
   const copies = () =>
     scene.meshes.filter((m) => m instanceof InstancedMesh) as InstancedMesh[];
 
   it("stands long guns on end in a case and keeps every good in its box", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
-    const shop = createShopGoods(scene).show(layout, wing);
+    const shop = enter(layout, createShopGoods(scene).show(layout, wing));
     await shop.ready();
     const upright = layout.displays.filter((d) => d.hold === "upright");
     expect(upright.length).toBeGreaterThan(3);
@@ -106,7 +121,10 @@ describe("a shop's goods in the scene", () => {
   });
   it("stands ship parts on floor plates, models from the ship's own set", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("power")!)!;
-    const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+    const shop = enter(
+      layout,
+      createShopGoods(scene).show(layout, wing, { pieces: true }),
+    );
     await shop.ready();
     const plates = layout.displays.filter((d) => d.piece.includes("/plinth-"));
     expect(plates.length).toBeGreaterThan(2);
@@ -126,7 +144,7 @@ describe("a shop's goods in the scene", () => {
   it("loads each model once however often it stands there", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const goods = createShopGoods(scene);
-    const twice = [goods.show(layout, wing), goods.show(layout, wing)];
+    const twice = [0, 1].map(() => enter(layout, goods.show(layout, wing)));
     await Promise.all(twice.map((s) => s.ready()));
     const calls = loads.mock.calls.length;
     const loaded = new Set(layout.displays.map((d) => d.definitionId));
@@ -134,7 +152,10 @@ describe("a shop's goods in the scene", () => {
   });
   it("takes the furniture on a cut wall away with its goods", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
-    const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+    const shop = enter(
+      layout,
+      createShopGoods(scene).show(layout, wing, { pieces: true }),
+    );
     await shop.ready();
     const drawn = () => copies().filter((m) => m.isEnabled()).length;
     const all = drawn();
@@ -155,7 +176,7 @@ describe("a shop's goods in the scene", () => {
   });
   it("empties a place that sold out and fills it again", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
-    const shop = createShopGoods(scene).show(layout, wing);
+    const shop = enter(layout, createShopGoods(scene).show(layout, wing));
     await shop.ready();
     const full = copies().length;
     const id = layout.displays[0]!.definitionId;
@@ -171,11 +192,50 @@ describe("a shop's goods in the scene", () => {
     await shop.ready();
     expect(copies().length).toBe(full);
   });
+  it("shows a neighbour's goods only close by and keeps them for later", async () => {
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
+    const shop = createShopGoods(scene).show(layout, wing);
+    const [x, y] = layout.displays[0]!.at;
+    shop.look([x, y - 30], false);
+    await shop.ready();
+    expect(loads).not.toHaveBeenCalled();
+    shop.look([x, y], false);
+    await shop.ready();
+    const drawn = () => copies().filter((m) => m.isEnabled()).length;
+    const some = drawn();
+    expect(some).toBeGreaterThan(0);
+    enter(layout, shop);
+    await shop.ready();
+    const all = drawn(),
+      calls = loads.mock.calls.length;
+    expect(all).toBeGreaterThan(some);
+    shop.look([x, y - 60], false);
+    expect(drawn()).toBe(0);
+    enter(layout, shop);
+    await shop.ready();
+    expect(drawn()).toBe(all);
+    expect(loads.mock.calls.length).toBe(calls);
+  });
+  it("reads a few models at a time, the nearest first", async () => {
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
+    const read = loads.getMockImplementation()!;
+    let now = 0,
+      most = 0;
+    loads.mockImplementation(async (...args) => {
+      most = Math.max(most, ++now);
+      await new Promise((done) => setTimeout(done, 1));
+      now--;
+      return read(...args);
+    });
+    await enter(layout, createShopGoods(scene).show(layout, wing)).ready();
+    expect(loads.mock.calls.length).toBeGreaterThan(10);
+    expect(most).toBeLessThanOrEqual(3);
+  });
   it("leaves nothing behind when the room is left", async () => {
     const goods = createShopGoods(scene);
     for (const s of STATION_SHOPS) {
       const layout: ShopLayout = shopLayout(KEYSTONE, s)!;
-      const shop = goods.show(layout, wing, { pieces: true });
+      const shop = enter(layout, goods.show(layout, wing, { pieces: true }));
       await shop.ready();
       shop.dispose();
     }

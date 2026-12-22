@@ -43,9 +43,15 @@ it.each(STATION_SHOPS.filter((s) => s.kind !== "kiosk"))(
   "has a model for everything $id shows",
   async (shop) => {
     const layout = shopLayout(station, shop)!;
-    await createShopGoods(scene)
-      .show(layout, new TransformNode("wing", scene))
-      .ready();
+    const goods = createShopGoods(scene).show(
+      layout,
+      new TransformNode("wing", scene),
+    );
+    // A hall is wider than the reach of one look.
+    for (const { at } of layout.displays) {
+      goods.look(at, true);
+      await goods.ready();
+    }
     const bare = layout.displays.filter(
       (d) =>
         d.hold !== "worn" &&

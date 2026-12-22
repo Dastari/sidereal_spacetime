@@ -56,6 +56,7 @@ it("fills the shop the player looks into, and nothing they cannot see", async ()
       people: [{ deck: 2, x, y }],
       dt: Infinity,
     });
+    shops.look(2, [x, y]);
     await shops.ready();
   };
   const goods = (room: string) =>

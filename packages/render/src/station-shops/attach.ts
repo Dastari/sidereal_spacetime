@@ -3,6 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationView } from "../station/station-view";
 import { createShopGoods } from "./goods";
 
@@ -37,6 +38,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     { normal: readonly [number, number]; low: boolean }[]
   >();
   let stock: readonly ShopStock[] = [];
+  let own: string | undefined;
   const leftIn = (shopId: string) =>
     new Map(
       stock
@@ -84,6 +86,14 @@ export function attachStationShops(scene: Scene, view: StationView) {
     }),
   ];
   return {
+    /** After the view's own `update`: where the player stands now. */
+    look(deck: number, player: StationPoint) {
+      // In a doorway somebody still belongs to the room they come from.
+      own = view.station.roomAt(deck, ...player)?.id ?? own;
+      for (const { shop, wing, layout, room } of shops)
+        if (view.rooms.visible.has(room))
+          shown.get(shop.id)?.look(stationToWing(wing, player), own === room);
+    },
     /** Shelves that are not full, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
