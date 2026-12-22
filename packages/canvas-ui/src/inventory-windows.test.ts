@@ -1,4 +1,4 @@
-import { drawTransferSlot } from "./slot-grid";
+import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
@@ -359,7 +359,7 @@ test("equipped EVA gear projects compact, current suit actions without granting 
     });
   };
   inspect("helmet");
-  expect(hit("helmet-seal").label).toBe("Open visor   H");
+  expect(hit("helmet-seal").label).toBe("Open visor");
   const old = hit("helmet-seal").action!;
   suit.outside = true;
   draw();
@@ -368,7 +368,7 @@ test("equipped EVA gear projects compact, current suit actions without granting 
   expect(ui.hits.some((h) => h.id === "helmet-seal")).toBe(false);
   suit.helmetSealed = false;
   draw();
-  expect(hit("helmet-seal").label).toBe("Close visor   H");
+  expect(hit("helmet-seal").label).toBe("Close visor");
   hit("helmet-seal").action!();
   expect(actions.setSuitGear).toHaveBeenCalledWith("helmet", "helmet", true);
   expect(suit.helmetSealed).toBe(false);
@@ -477,7 +477,7 @@ test("inventory-first and character-first both find nonoverlapping space without
     expect(left.x).toBe(8);
     expect(right.x).toBe(left.x + left.w + 14);
     expect(left.y).toBe(right.y);
-    expect(a.w).toBe(500);
+    expect(a.w).toBe(440);
     expect(b.w).toBe(620);
   }
 });
@@ -611,7 +611,8 @@ test("backpacks and crates show different item footprints at their saved positio
     expect(hit(`item-${window}-cell`).rect).toEqual(cell);
     expect(hit(`item-${window}-cell`).disabled).toBe(true);
     expect(hit(`view-${window}`).label).toBe("Icons");
-    expect(hit(`sort-${window}`).disabled).toBe(true);
+    // Order means nothing in a grid that shows where items are.
+    expect(ui.hits.some((h) => h.id === `sort-${window}`)).toBe(false);
   }
 });
 test("held item outlines its full landing footprint and rotation changes fit without changing inventory", () => {
@@ -645,7 +646,7 @@ test("held item outlines its full landing footprint and rotation changes fit wit
     slot.w * 2 - 4,
     slot.h * 4 - 4,
   ]);
-  expect(strokes.at(-1)?.color).toBe(palette.gold);
+  expect(strokes.at(-1)?.color).toBe(SLOT_ACCEPT);
   board.rotate();
   draw();
   // The turned 4x2 footprint no longer fits at column 5; the outline stays inside the grid
@@ -656,7 +657,7 @@ test("held item outlines its full landing footprint and rotation changes fit wit
     slot.w * 4 - 4,
     slot.h * 2 - 4,
   ]);
-  expect(strokes.at(-1)?.color).toBe("#ff5a7a");
+  expect(strokes.at(-1)?.color).toBe(SLOT_REJECT);
   hit("slot-bag-5-1").action?.();
   expect(actions.moveItem).not.toHaveBeenCalled();
   expect(JSON.stringify(state)).toBe(before);
@@ -728,14 +729,14 @@ test("a compatible slot lights up in yellow before hover and equips through auth
   hit("item-inventory-gun").action?.();
   draw();
   // The hand, five available actions and two quick bindings accept the carried carbine.
-  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(8);
-  expect(colors).toContain("#ff5a7a");
+  expect(colors.filter((c) => c === SLOT_ACCEPT)).toHaveLength(8);
+  expect(colors).toContain(SLOT_REJECT);
   colors.length = 0;
   pointer.mockReturnValue({ x: hand.x + 10, y: hand.y + 10 });
   draw();
   // The hand, five available actions and two quick bindings accept the carried carbine.
-  expect(colors.filter((c) => c === "#ffe251")).toHaveLength(8);
-  expect(colors).toContain("#ff5a7a");
+  expect(colors.filter((c) => c === SLOT_ACCEPT)).toHaveLength(8);
+  expect(colors).toContain(SLOT_REJECT);
   expect(square).not.toHaveBeenCalledWith(hand.x, hand.y, hand.w, hand.h);
   expect(
     ui.pointerAction({
@@ -753,12 +754,11 @@ test("Icons remains optional and returning to Slots restores the physical layout
   draw();
   const footprint = { ...hit("item-inventory-gun").rect };
   const before = JSON.stringify(state);
-  expect(hit("sort-inventory").disabled).toBe(true);
+  expect(ui.hits.some((h) => h.id === "sort-inventory")).toBe(false);
   hit("view-inventory").action?.();
   draw();
   const icon = hit("item-inventory-gun").rect;
   expect(icon.w).toBeCloseTo(icon.h);
-  expect(hit("sort-inventory").disabled).toBe(false);
   hit("sort-inventory").action?.();
   draw();
   hit("view-inventory").action?.();
@@ -848,8 +848,11 @@ test("compact controls stay in bounds and stats are a separate tab", () => {
   ui.height = 600;
   board.open("inventory");
   draw();
-  for (const id of ["rarity-inventory", "search-inventory"])
-    expect(hit(id).rect.w).toBeGreaterThan(80);
+  expect(hit("search-inventory").rect.w).toBeGreaterThan(80);
+  expect(hit("filter-inventory-Storage").rect.x).toBeLessThan(390 - 40);
+  // A whole backpack fits a phone without panning sideways.
+  expect(hit("slot-bag-7-0").rect.w).toBeGreaterThanOrEqual(40);
+  expect(ui.hits.some((h) => h.id === "grid-pan-bag")).toBe(false);
   board.toggle("inventory");
   board.open("character");
   draw();
@@ -954,6 +957,45 @@ test.each([
     expect(JSON.stringify(state)).toBe(before);
   },
 );
+test("a medkit starts from its quick slot, hotbar slot and item menu, and shows its wait", () => {
+  const f = fixture();
+  const useSupply = vi.fn();
+  Object.assign(f.actions, { useSupply });
+  const { board, draw, hit, actions, state, ui } = f;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  state.items[1] = { ...state.items[1], id: "kit", definitionId: "medkit" };
+  state.hotbar = [{ slot: 2, itemId: "kit" }];
+  board.quickSlot(0, state);
+  expect(useSupply).toHaveBeenCalledExactlyOnceWith("kit");
+  board.open("inventory");
+  draw();
+  expect(hit("quick-slot-0").label).toContain("use now");
+  hit("tool-2").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(2);
+  expect(actions.activateHotbar).not.toHaveBeenCalled();
+  hit("item-inventory-kit").context?.({
+    x: 0,
+    y: 0,
+    button: 2,
+    shiftKey: false,
+  });
+  draw();
+  expect(hit("use-supply").label).toBe("Use medkit");
+  hit("use-supply").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(3);
+  expect(board.isOpen()).toBe(false);
+  expect(actions.openSupply).not.toHaveBeenCalled();
+
+  state.medkit = { wait: { startedAt: 1000, readyAt: 21000 } };
+  board.open("inventory");
+  draw();
+  for (const id of ["quick-slot-0", "tool-2"])
+    expect(hit(id).label).toContain("ready in 20 seconds");
+  ui.hits.length = 0;
+  vi.spyOn(performance, "now").mockReturnValue(21001);
+  draw();
+  expect(hit("quick-slot-0").label).not.toContain("ready in");
+});
 test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
   const { board, draw, hit, actions, state, ui } = fixture();
   const item = (state.items[1] = {
@@ -978,7 +1020,7 @@ test("storage cannot seed, bind or activate quick supplies, even after transfer"
   board.quickSlot(1, state, true);
   draw();
   expect(hit("quick-slot-1").label).toContain("empty quick slot");
-  hit("inventory-dismiss-error").action?.();
+  hit("inventory-error-dismiss").action?.();
   hit("item-crate-supply").context?.({
     x: 0,
     y: 0,
@@ -1011,7 +1053,7 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
   draw();
   const texts = vi.spyOn(ui, "text");
   const tooltip = () =>
-    texts.mock.calls.some(([t]) => String(t).includes("FRONTIER"));
+    texts.mock.calls.some(([t]) => String(t).includes("Frontier"));
   const source = hit("item-inventory-gun"),
     target = hit("slot-bag-4-1").rect,
     release = { x: target.x + 5, y: target.y + 5 };
@@ -1219,8 +1261,8 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
 });
 
-test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
-  const { ui } = fixture();
+/** Every canvas records the pixel it was last given, so a draw reports its colour. */
+function recordPaint() {
   class Loaded {
     src = "";
     complete = true;
@@ -1228,7 +1270,6 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
     naturalHeight = this.naturalWidth;
   }
   vi.stubGlobal("Image", Loaded);
-  // Every canvas records the pixel it was last given, so a draw reports its colour.
   const surface = () => {
     const canvas = { width: 0, height: 0, pixel: "factory" };
     const ctx = {
@@ -1251,6 +1292,11 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   };
   vi.stubGlobal("document", { createElement: surface });
   vi.stubGlobal("OffscreenCanvas", undefined);
+}
+
+test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
+  const { ui } = fixture();
+  recordPaint();
   let shown = "";
   ui.ctx.drawImage = ((source: { pixel?: string }) => {
     shown = source.pixel ?? "factory";
@@ -1275,6 +1321,42 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+});
+
+test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
+  const { ui, state, actions } = fixture();
+  recordPaint();
+  const look = { suit: "#e8e8f0", trim: "#902838", accent: "#282838" };
+  const board = createInventoryUI(ui, actions, {
+    presets: [],
+    selected: () => "crew",
+    select: () => {},
+    appearance: () => look,
+  });
+  Object.assign(state.items[0], { definitionId: "wardrobe-suit-pack" });
+  Object.assign(state.items[1], { definitionId: "wardrobe-suit-helmet" });
+  board.open("character");
+  board.open("inventory");
+  const colours = (hover: string) => {
+    ui.hits = [];
+    ui.panels = [];
+    ui.hover = hover;
+    const seen: string[] = [];
+    ui.ctx.drawImage = ((source: { pixel?: string }) => {
+      seen.push(source.pixel ?? "factory");
+    }) as typeof ui.ctx.drawImage;
+    board.draw(state, { x: 0, y: 0, w: 1280, h: 800 }, "Review", () => {});
+    return seen.sort();
+  };
+  colours("");
+  // The worn pack in its slot and the loose helmet in the bag.
+  expect(colours("")).toEqual([look.suit, "factory"]);
+  expect(colours("equip-slot-back")).toEqual([look.suit, look.suit, "factory"]);
+  expect(colours("item-inventory-gun")).toEqual([
+    look.suit,
+    "factory",
+    "factory",
+  ]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {
@@ -1339,7 +1421,7 @@ test("shrinking an open inventory keeps the last visible row clear of the action
   ui.width = 390;
   ui.height = 640;
   draw();
-  const down = hit("inventory-down").rect;
+  const down = hit("inventory-scroll").rect;
   expect(down.y + down.h).toBeLessThan(hit("tool-0").rect.y);
 });
 
@@ -1631,7 +1713,7 @@ test("keyboard details yield to the second grid without hiding the active item h
   ui.focus = "item-inventory-gun";
   const text = vi.spyOn(ui, "text");
   const hasDetails = () =>
-    text.mock.calls.some(([s]) => String(s).includes("FRONTIER"));
+    text.mock.calls.some(([s]) => String(s) === "Damage");
   draw();
   expect(hasDetails()).toBe(true);
   board.open("crate");
@@ -1763,12 +1845,10 @@ test.each([
         containerId: "crate",
         equipmentSlot: "",
       });
-    const dismiss = vi.fn(),
-      panel = vi.spyOn(ui, "panel");
+    const dismiss = vi.fn();
     const draw = (error = "") => {
       ui.hits = [];
       ui.panels = [];
-      panel.mockClear();
       board.draw(
         state,
         { x: 0, y: 0, w: width, h: height },
@@ -1791,23 +1871,21 @@ test.each([
     draw();
     const first = hit("gear-equip-body").rect;
     draw("Inventory changed. Check the current items before trying again.");
-    const close = hit("inventory-dismiss-error");
-    const notice = panel.mock.calls.find(
-      ([r]) => r.y + 9 === close.rect.y && r.x + r.w - 37 === close.rect.x,
-    )?.[0];
-    expect(notice).toBeDefined();
-    expect(notice!.y + notice!.h).toBeLessThanOrEqual(height);
+    const close = hit("inventory-error-dismiss");
+    const notice = { y: close.rect.y - 8 };
+    const sheet = hit("character-surface").rect;
+    expect(close.rect.y + close.rect.h).toBeLessThan(sheet.y + sheet.h);
     expect(hit("gear-equip-body").rect).toEqual(first);
     expect(hit("gear-equip-boots").confirmation).toBeDefined();
     for (const h of ui.hits.filter(
       (h) => h.id.startsWith("character-page-") || h.id.startsWith("gear-"),
     ))
-      expect(h.rect.y + h.rect.h).toBeLessThanOrEqual(notice!.y);
+      expect(h.rect.y + h.rect.h).toBeLessThanOrEqual(notice.y);
     close.action?.();
     expect(dismiss).toHaveBeenCalledOnce();
     expect(actions.equipItem).not.toHaveBeenCalled();
     draw();
-    expect(ui.hits.some((h) => h.id === "inventory-dismiss-error")).toBe(false);
+    expect(ui.hits.some((h) => h.id === "inventory-error-dismiss")).toBe(false);
   },
 );
 
@@ -1846,9 +1924,9 @@ test("off-screen scrolled grid cells and icon rows are culled while partially-vi
   );
   board.open("crate");
   draw();
-  const crateSurface = hit("crate-surface").rect;
-  const viewTop = crateSurface.y + 58;
-  const viewBottom = viewTop + crateSurface.h - 76;
+  const view = hit("crate-scroll").rect;
+  const viewTop = view.y;
+  const viewBottom = view.y + view.h;
 
   // Scroll into the middle of the 24-row grid with a partial-row offset so an edge row is partially visible.
   const firstRowY = hit("slot-crate-0-0").rect.y;
@@ -2008,19 +2086,33 @@ test("drawItemTooltip wraps title and description once without duplicate measure
   const textSpy = vi.spyOn(ui, "text");
   const carbine = INVENTORY_DEFINITIONS.find((d) => d.id === "carbine")!;
 
-  drawItemTooltip(ui, carbine, { x: 40, y: 40, w: 80, h: 80 }, () => {});
+  drawItemTooltip(
+    ui,
+    carbine,
+    { x: 40, y: 40, w: 80, h: 80 },
+    {
+      icon: () => {},
+    },
+  );
   const firstCalls = measureSpy.mock.calls.length;
   // Each unique prefix in title/description is measured once (never twice for height + render).
   const firstMeasuredStrings = measureSpy.mock.calls.map(([s]) => String(s));
   expect(firstCalls).toBeGreaterThan(0);
   expect(new Set(firstMeasuredStrings).size).toBe(firstMeasuredStrings.length);
-  expect(textSpy.mock.calls.some(([t]) => String(t).includes("CARBINE"))).toBe(
+  expect(textSpy.mock.calls.some(([t]) => /carbine/i.test(String(t)))).toBe(
     true,
   );
 
   // A second repaint of the same tooltip hits CanvasUI's text-metrics cache (0 measureText calls).
   measureSpy.mockClear();
-  drawItemTooltip(ui, carbine, { x: 40, y: 40, w: 80, h: 80 }, () => {});
+  drawItemTooltip(
+    ui,
+    carbine,
+    { x: 40, y: 40, w: 80, h: 80 },
+    {
+      icon: () => {},
+    },
+  );
   expect(measureSpy).not.toHaveBeenCalled();
 });
 
@@ -2222,4 +2314,67 @@ test("the fabricator only accepts a matching, carried stack that fits in its res
       definitionId: "alloy-sheet",
     }),
   );
+});
+
+test("a phone on its side keeps the whole grid in view beside the controls", () => {
+  const { board, draw, hit, ui } = fixture();
+  ui.width = 844;
+  ui.height = 390;
+  board.open("inventory");
+  draw();
+  const last = hit("slot-bag-7-5").rect;
+  expect(last.w).toBe(48);
+  expect(last.y + last.h).toBeLessThanOrEqual(390 - 16);
+  const search = hit("search-inventory").rect;
+  expect(search.x + search.w).toBeLessThan(hit("slot-bag-0-0").rect.x);
+});
+
+test("touch brings rotate, details and put back to a picked-up item instead of a hover card", () => {
+  const { board, draw, hit, ui, actions } = fixture();
+  ui.width = 390;
+  ui.height = 844;
+  ui.pointerType = "touch";
+  const text = vi.spyOn(ui, "text");
+  const says = (line: string) =>
+    text.mock.calls.some(([value]) => String(value) === line);
+  board.open("inventory");
+  ui.hover = "item-inventory-gun";
+  draw();
+  expect(says("Damage")).toBe(false);
+  hit("item-inventory-gun").action?.();
+  draw();
+  const surface = hit("inventory-surface").rect;
+  for (const id of ["held-rotate", "held-details", "held-cancel"]) {
+    const r = hit(id).rect;
+    expect(Math.min(r.w, r.h)).toBeGreaterThanOrEqual(44);
+    expect(r.y + r.h).toBeLessThan(surface.y + surface.h);
+  }
+  // With no finger down there is no place to preview yet.
+  expect(says("Tap where it goes")).toBe(true);
+  expect(
+    text.mock.calls.some(([value]) => String(value).startsWith("Store in")),
+  ).toBe(false);
+  hit("held-rotate").action?.();
+  draw();
+  hit("held-details").action?.();
+  draw();
+  expect(ui.holding).toBe(false);
+  expect(says("Damage")).toBe(true);
+  hit("item-details-close").action?.();
+  text.mockClear();
+  draw();
+  expect(says("Damage")).toBe(false);
+  expect(actions.moveItem).not.toHaveBeenCalled();
+});
+
+test("a filter that matches nothing says so and clears in one press", () => {
+  const { board, draw, hit, ui } = fixture();
+  board.open("inventory");
+  draw();
+  hit("search-inventory").edit?.change("zzz");
+  draw();
+  hit("reset-filters-inventory").action?.();
+  draw();
+  expect(ui.hits.some((h) => h.id === "reset-filters-inventory")).toBe(false);
+  expect(hit("item-inventory-gun").disabled).toBe(false);
 });

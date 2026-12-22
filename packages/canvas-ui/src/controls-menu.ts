@@ -1,12 +1,149 @@
-import { type CanvasUI, palette } from "./toolkit";
+import { drawSectionHeading, drawText, textWidth } from "./kit/display/text";
+import { drawKeyCaps } from "./kit/forms/settings";
+import { bindingKeys } from "./kit/forms/parse";
 import type { Rect } from "./layout";
-export const STEERING_CONTROLS_HEIGHT = 134;
-export function drawSteeringControls(ui: CanvasUI, rect: Rect) {
-  ui.text("Flight and EVA", rect.x, rect.y, 18, palette.text, rect.w);
-  ui.paragraph(
-    "W/S thrust. A/D turn. At the helm, 1 selects guns and 2 selects missiles. Aim with the cursor and fire with left click or Space. T toggles return fire. M opens the map. Right-click to mark. P flies to the mark. X cruises. Hold Shift with W for the afterburner. It burns extra fuel and heats the engines. WASD cancels. In EVA, hold Shift with A/D to strafe. X stabilizes. H opens or closes your helmet visor.",
-    { ...rect, y: rect.y + 30, h: STEERING_CONTROLS_HEIGHT - 30 },
-    14,
-    palette.muted,
-  );
+import { palette, type CanvasUI } from "./toolkit";
+import { canvasFont } from "./typography";
+
+type Row = Pick<Rect, "x" | "y" | "w">;
+/** What every key does, by situation. Joined keys such as "KeyW+KeyS" are drawn
+ * as separate caps. */
+export const CONTROL_GROUPS: readonly {
+  readonly title: string;
+  readonly keys: readonly (readonly [string, string])[];
+  readonly note?: string;
+}[] = [
+  {
+    title: "On foot",
+    keys: [
+      ["KeyW+KeyA+KeyS+KeyD", "Walk"],
+      ["Shift", "Sprint"],
+      ["KeyE", "Use, cycle an airlock, take or leave a seat"],
+      ["LMB", "Fire at the cursor"],
+      ["KeyR", "Reload"],
+      ["1–5", "Action bar"],
+      ["Digit9+Digit0", "Quick slots"],
+      ["KeyH", "Open or close the helmet visor"],
+    ],
+  },
+  {
+    title: "Helm",
+    keys: [
+      ["KeyW+KeyS", "Thrust"],
+      ["KeyA+KeyD", "Turn"],
+      ["Shift+KeyW", "Afterburner. Uses extra fuel and heats the engines"],
+      ["KeyX", "Cruise"],
+      ["KeyJ", "Supercruise. A and D trim, J drops out"],
+      ["KeyP", "Autopilot to the waypoint"],
+      ["1–6", "Select or clear a fire group"],
+      ["LMB+Space", "Fire at the cursor"],
+      ["KeyL", "Lock or release a missile target"],
+      ["KeyR", "Reload the selected group from ship storage"],
+      ["KeyT", "Return fire at recent attackers"],
+    ],
+    note: "W, A, S or D cancels cruise and autopilot.",
+  },
+  {
+    title: "EVA",
+    keys: [
+      ["KeyW+KeyS", "Thrust"],
+      ["KeyA+KeyD", "Turn"],
+      ["Shift+KeyA+KeyD", "Strafe"],
+      ["KeyX", "Stabilise"],
+      ["KeyB", "Rescue beacon when stranded"],
+    ],
+    note: "Tethers are in Docking & rescue and magnetic boots in EVA suit, both on the Vessel tab.",
+  },
+  {
+    title: "Windows and view",
+    keys: [
+      ["KeyC", "Character"],
+      ["KeyI", "Inventory"],
+      ["KeyM", "Tactical map. Right-click sets a waypoint"],
+      ["KeyN", "Navigation"],
+      ["KeyY", "Ship systems"],
+      ["KeyF", "Factions and war"],
+      ["KeyV", "Combat mode"],
+      ["Tab", "Deck or flight view"],
+      ["KeyZ", "Loot labels"],
+      ["Right-drag", "Orbit the camera"],
+      ["Wheel", "Zoom"],
+      ["Escape", "Menu, or close a window"],
+      ["F2", "Ship diagnostics"],
+      ["F3+F4", "Render and network diagnostics"],
+      ["F6", "Move keyboard focus to the interface"],
+    ],
+  },
+];
+const CAPS = CONTROL_GROUPS.map((group) =>
+  group.keys.map(([binding]) => bindingKeys(binding)),
+);
+const ROW = 30;
+const HEADING = 18;
+const TEXT = 14;
+
+/** The full key guide. Two columns when there is room. Rows outside `view`
+ * are measured, not painted. Returns its height. */
+export function drawControlsGuide(
+  ui: CanvasUI,
+  r: Row,
+  view?: Pick<Rect, "y" | "h">,
+) {
+  const seen = (y: number, h: number) =>
+    !view || (y < view.y + view.h && y + h > view.y);
+  const columns = r.w >= 560 ? 2 : 1;
+  const gap = 32;
+  const w = (r.w - gap * (columns - 1)) / columns;
+  const bottoms = Array.from({ length: columns }, () => r.y);
+  CONTROL_GROUPS.forEach((group, i) => {
+    // Reading order: down the first column, then the second.
+    const column = columns > 1 && i > 1 ? 1 : 0;
+    const x = r.x + column * (w + gap);
+    let y = bottoms[column];
+    if (y > r.y) y += 18;
+    if (seen(y, HEADING))
+      drawSectionHeading(ui, { x, y, w, h: HEADING }, group.title);
+    y += HEADING + 12;
+    const caps = Math.max(
+      ...CAPS[i].map((keys) =>
+        keys.reduce(
+          (sum, key) =>
+            sum + 5 + Math.max(24, ui.measureWidth(canvasFont(14), key) + 14),
+          -5,
+        ),
+      ),
+    );
+    for (const [binding, action] of group.keys) {
+      const left = caps + 14;
+      const lines =
+        textWidth(ui, action, TEXT) <= w - left
+          ? [action]
+          : ui.wrap(action, w - left, TEXT);
+      const height = ROW + (lines.length - 1) * 18;
+      if (seen(y, height)) {
+        drawKeyCaps(ui, x, y, binding);
+        lines.forEach((line, n) =>
+          drawText(ui, line.trimEnd(), x + left, y + 5 + n * 18, {
+            size: TEXT,
+            color: palette.text,
+            width: w - left,
+          }),
+        );
+      }
+      y += height;
+    }
+    if (group.note) {
+      const lines = ui.wrap(group.note, w, 13, "body");
+      lines.forEach((line, n) =>
+        drawText(ui, line.trimEnd(), x, y + 4 + n * 18, {
+          size: 13,
+          face: "body",
+          color: palette.muted,
+        }),
+      );
+      y += lines.length * 18 + 6;
+    }
+    bottoms[column] = y;
+  });
+  return Math.max(...bottoms) - r.y;
 }

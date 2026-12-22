@@ -16585,6 +16585,22 @@
       ]
     },
     {
+      "path": "assets/ci/crew-eva-pack-r001-lfs.tar.xz",
+      "bytes": 157788,
+      "sha256": "7b632e7ab0ae2891d890427d3df1ce12bf6e7db8aa340a0576b295a2fbd3a24e",
+      "status": "EVA jetpack worn model for #474; not owner-approved; CI hydration only",
+      "objects": [
+        {
+          "sha256": "1f34e03d2c14e752bb03d2d656f0b3ce1a72a45405649c7d2b58bc3dd4c4c990",
+          "bytes": 212944
+        },
+        {
+          "sha256": "b84a5a9f9a6089bc5604c6f0e2724a2ea23a7390e218e96551c4c13b0d0c2640",
+          "bytes": 145750
+        }
+      ]
+    },
+    {
       "path": "assets/ci/crew-visors-r001-lfs.tar.xz",
       "bytes": 499828,
       "sha256": "b238dd5ad38a7e2c3050d87ab25880e78ee8d68e5067485d2b77995184478e91",

@@ -1,5 +1,11 @@
-import { drawMarker, edgeLayout, type BearingMarker } from "./edge-markers";
 import {
+  drawMarker,
+  edgeLayout,
+  markerBounds,
+  type BearingMarker,
+} from "./edge-markers";
+import {
+  reticleLayout,
   drawTargetReticle,
   resolveMarkers,
   reticleRevision,
@@ -16,7 +22,9 @@ import {
 export type { NetworkReading, SimulationStats } from "./network-diagnostics";
 import type { FlightReading } from "./flight-diagnostics-model";
 export type { FlightReading } from "./flight-diagnostics-model";
-import { drawAudioMenu, type AudioMix } from "./audio-menu";
+import type { AudioMix } from "./audio-menu";
+import { createSystemMenu } from "./system-menu";
+export { MENU_TABS, type MenuTab } from "./system-menu";
 import {
   createFactionWindow,
   type Factions,
@@ -42,17 +50,7 @@ import {
   hatchRevision,
   type HatchCue,
 } from "./hatch-guidance";
-import {
-  drawReadout,
-  drawServiceAction,
-  drawNotice,
-  drawStepper,
-  drawBearing,
-} from "./glass-controls";
-import {
-  drawSteeringControls,
-  STEERING_CONTROLS_HEIGHT,
-} from "./controls-menu";
+import { drawNotice, drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
 import { createComponentGallery } from "./component-gallery";
@@ -64,10 +62,6 @@ import {
   type SharedEntryActions,
 } from "./shared-entry";
 import {
-  appearanceControlsHeight,
-  drawAppearanceControls,
-} from "./appearance-controls";
-import {
   dismissGroundLootMenu,
   drawGroundLoot,
   groundLootRevision,
@@ -75,7 +69,6 @@ import {
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
 import { topHudLayout } from "./system-menu-layout";
-import { drawGraphicsMenu, GRAPHICS_MENU_HEIGHT } from "./graphics-menu";
 import type {
   AntialiasingSettings,
   AntialiasingSnapshot,
@@ -126,7 +119,12 @@ export type { AirlockStatus } from "./airlock-status";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
-import { drawHudIcon } from "./hud-icons";
+import { drawMeterBar } from "./kit/charts/meters";
+import { drawStatusDot } from "./kit/display/badge";
+import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
+import { drawPlate } from "./kit/display/hud";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawText, textWidth } from "./kit/display/text";
 import {
   combatSupplyLine,
   createCombatFeedback,
@@ -135,13 +133,9 @@ import {
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
-import {
-  cargoReload,
-  drawShipRearm,
-  rearmHeight,
-  type RearmIntent,
-} from "./ship-rearm";
+import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawMedkitHud, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
   drawShipActions,
@@ -155,13 +149,7 @@ import {
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import {
-  clampWindow,
-  destinationBearing,
-  flex,
-  grid,
-  type Rect,
-} from "./layout";
+import { destinationBearing, type Rect } from "./layout";
 export { gameplayIntent } from "./layout";
 export {
   dialogLayout,
@@ -237,16 +225,6 @@ export {
 } from "./glass-controls";
 /** A canvas service window the system menu can open (account, ship systems…). */
 export type MenuService = { id: string; label: string };
-export const MENU_TABS = [
-  "Controls",
-  "Display",
-  "Graphics",
-  "Audio",
-  "Vessel",
-  "Crew",
-  "Account",
-] as const;
-export type MenuTab = (typeof MENU_TABS)[number];
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -370,6 +348,8 @@ export type GameUIActions = FireActions &
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
+    /** Stop the medkit in use. The medkit is kept. */
+    cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     cruise?: () => void;
@@ -402,34 +382,6 @@ export type GameUIActions = FireActions &
     dismiss: () => void;
     retry: () => void;
   };
-/** Key reference in the Controls tab; window/mode keys are the Open buttons. */
-export const CONTROL_KEYS: readonly (readonly [string, string])[] = [
-  ["WASD", "Walk (camera relative) · Shift sprint"],
-  ["E", "Use · airlock · take or leave seat"],
-  ["W S · A D", "Helm: thrust · turn"],
-  ["F", "Factions · standings and war"],
-  ["M", "Tactical map · right-click for waypoint"],
-  ["P", "Helm autopilot · WASD overrides"],
-  ["Y", "Ship systems"],
-  ["1–6", "Select or deselect helm fire group"],
-  ["L", "Acquire or release missile lock"],
-  ["R", "Reload selected bank from ship storage"],
-  ["LMB · Space", "Helm fire · aim with cursor"],
-  ["T", "Return fire · recent attackers in scanner view"],
-  ["X", "Helm cruise · WASD overrides"],
-  ["J", "Supercruise · A/D trim · J exits"],
-  ["Mouse", "Aim · left click fire · R reload"],
-  ["1–5 · 9 0", "Action bar · quick slots"],
-  ["Right-drag", "Orbit · wheel zooms"],
-  ["X · B", "EVA stabiliser · beacon when stranded"],
-  ["Esc → Vessel", "Docking & rescue · EVA tethers"],
-  ["Vessel → EVA suit", "Mag boots · aboard only"],
-  ["Esc", "Menu · close windows"],
-  ["F2", "Ship diagnostics"],
-  ["F3 · F4", "Render diagnostics · network diagnostics"],
-  ["F6", "Interface focus"],
-];
-const CONTROLS_TAB_HEIGHT = 198 + CONTROL_KEYS.length * 26 + 56;
 /**
  * Stable action proxy that dispatches every invocation through the latest
  * action object while preserving optional-method presence checks.
@@ -555,15 +507,13 @@ export function createGameUI(
       })
     : undefined;
   let state = initial,
-    menu = false,
-    tab: MenuTab = "Controls";
+    menu = false;
+  const systemMenu = createSystemMenu(ui);
   let inspectingDestination = false;
   let chosenDestination = "",
     selectedDestination = "",
     navExpanded = false,
-    destinationPage = 0,
-    scrollY = 0,
-    maxScroll = 0;
+    destinationPage = 0;
   let showGroundLabels = true;
   const flightInfo = createFlightDiagnostics(ui);
   const networkInfo = createNetworkDiagnostics(ui, (enabled) =>
@@ -594,7 +544,7 @@ export function createGameUI(
     state.hasActor &&
     state.status === "ready" &&
     shipHudContext(state.interior, state.eva, !!state.shipHud) &&
-    (!menu || tab === "Vessel") &&
+    (!menu || systemMenu.tab === "Vessel") &&
     !inventory?.isOpen() &&
     !tactical.open &&
     state.shipHud?.rearm;
@@ -805,14 +755,9 @@ export function createGameUI(
       inventory.scroll(delta, x, y, horizontalDelta);
       return;
     }
-    if (menu) {
-      scrollY = Math.max(0, Math.min(maxScroll, scrollY + delta));
-      ui.focus = "";
-      ui.invalidate();
-    }
+    if (menu) systemMenu.scroll(delta);
   };
-  let windowRect: Rect | undefined,
-    name = "Captain",
+  let name = "Captain",
     shipDraft = initial.shipName,
     draftSource = initial.shipName;
   let appearance: CrewAppearance = { ...initial.characterAppearance };
@@ -838,6 +783,8 @@ export function createGameUI(
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
+    else if (state.inventory?.medkit?.use && actions.cancelMedkit)
+      return actions.cancelMedkit();
     else menu = !menu;
     actions.sound?.(menu ? "open" : "close");
     change();
@@ -921,8 +868,10 @@ export function createGameUI(
       ui.width,
       ui.height,
     );
-    return { framed, edge: edgeLayout(ui.width, ui.height, edge) };
+    return { framed, edge: edgeLayout(ui.width, ui.height, edge, instruments) };
   };
+  /** Panels painted last. Edge markers keep clear of them. */
+  let instruments: Rect[] = [];
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -991,6 +940,188 @@ export function createGameUI(
     !inventory?.isOpen()
       ? state.airlock
       : undefined;
+  const drawSystemMenu = () => {
+    const antialiasing =
+      currentActions.readAntialiasing?.() ?? state.antialiasing;
+    const backend = currentActions.readRenderBackend?.();
+    lastGraphicsAntialiasing = antialiasing;
+    lastGraphicsBackend = backend;
+    const windows = !!inventory && !!state.inventory && state.connected;
+    const command = (
+      id: string,
+      label: string,
+      icon: KitIcon,
+      hint: string,
+      available: boolean,
+      run: () => void,
+      selected?: boolean,
+    ) => ({
+      id: "open-" + id,
+      label,
+      icon,
+      hint,
+      selected,
+      disabled: !state.hasActor || !available,
+      run: fromMenu(run),
+    });
+    systemMenu.draw({
+      close: setMenu,
+      sound: () => actions.sound?.("click"),
+      commands: [
+        command("character", "Character", "user", "C", windows, () =>
+          inventory?.toggle("character"),
+        ),
+        command("inventory", "Inventory", "backpack", "I", windows, () =>
+          inventory?.toggle("inventory"),
+        ),
+        command(
+          "map",
+          "Navigation",
+          "compass",
+          "N",
+          state.connected,
+          () => (navVisible = !navVisible),
+          navVisible,
+        ),
+        command(
+          "combat",
+          "Combat mode",
+          "crosshair",
+          "V",
+          !!actions.combat,
+          () => actions.combat?.(),
+          state.combat?.enabled,
+        ),
+        command(
+          "view",
+          state.interior ? "Flight view" : "Deck view",
+          state.interior ? "ship" : "layers",
+          "Tab",
+          !state.eva,
+          actions.view,
+        ),
+        command(
+          "labels",
+          "Loot labels",
+          "tag",
+          "Z",
+          true,
+          () => (showGroundLabels = !showGroundLabels),
+          showGroundLabels,
+        ),
+      ],
+      resetCamera() {
+        inspectingDestination = false;
+        actions.camera();
+        change();
+      },
+      display: {
+        reducedMotion: state.reducedMotion,
+        motion: actions.motion,
+        vistas,
+        vista: state.vistaId,
+        setVista: actions.vista,
+        scale: ui.scale,
+        setScale(value) {
+          ui.scale = logicalUiScale(value);
+          change();
+        },
+        openKit() {
+          menu = false;
+          componentGallery.open();
+          change();
+        },
+      },
+      graphics: [
+        state.graphics,
+        actions.graphics,
+        actions.graphicsReset,
+        state.localLightLimit,
+        actions.localLightLimit,
+        antialiasing && actions.antialiasing
+          ? { state: antialiasing, set: actions.antialiasing }
+          : undefined,
+        backend && actions.renderBackend && actions.applyRenderBackend
+          ? {
+              state: backend,
+              set: actions.renderBackend,
+              apply: actions.applyRenderBackend,
+            }
+          : undefined,
+      ],
+      audio: { mix: state.audio, set: actions.audio },
+      vessel: {
+        services: state.vesselServices ?? [],
+        open: actions.openService
+          ? (id: string) => openService(id)()
+          : undefined,
+        rearm: (systemMenu.tab === "Vessel" && rearmState()) || undefined,
+        sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
+        name: state.shipName,
+        draft: shipDraft,
+        setDraft(value) {
+          shipDraft = value;
+          change();
+        },
+        rename: () => actions.rename(shipDraft),
+        renameDisabled:
+          !state.hasActor ||
+          !state.connected ||
+          state.pending ||
+          shipDraft === state.shipName ||
+          shipDraft.trim().length < 2,
+        pending: state.pending,
+        // Read only while the Vessel page shows.
+        get facts() {
+          return [
+            {
+              label: "Mass",
+              value:
+                state.mass === undefined
+                  ? undefined
+                  : num(state.mass / 1000) + " t",
+            },
+            {
+              label: "Main engines",
+              value:
+                state.thrust === undefined
+                  ? undefined
+                  : num(state.thrust / 1000) + " kN",
+            },
+            {
+              label: "World position",
+              value:
+                state.x === undefined || state.y === undefined
+                  ? undefined
+                  : num(state.x) + ", " + num(state.y) + " m",
+            },
+            { label: "Revision", value: state.revision },
+            { label: "Saved edit receipts", value: String(state.receipts) },
+          ];
+        },
+      },
+      crew: {
+        look: appearance,
+        change(patch) {
+          appearance = { ...appearance, ...patch };
+          customize();
+        },
+      },
+      account: {
+        name: state.account?.name ?? "",
+        kind:
+          state.accountKind === "oidc"
+            ? "Dastari account"
+            : "Development identity (this browser only)",
+        note: state.account?.note ?? "",
+        transferShown: !!state.account?.transfer,
+        transfer: actions.openService ? openService("account") : undefined,
+        signOut: actions.signOut
+          ? fromMenu(() => actions.signOut?.())
+          : undefined,
+      },
+    });
+  };
   ui.draw = () => {
     if (
       inventory &&
@@ -1022,9 +1153,15 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
-    if (overlay && !menu && !inventory?.isOpen())
-      drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
     const { framed, edge } = bearings();
+    if (overlay && !menu && !inventory?.isOpen())
+      drawEnvelope(
+        ui,
+        overlay,
+        state.shipHud?.fire?.missile,
+        framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
+        [...instruments, ...edge.map(markerBounds)],
+      );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
     const w = ui.width,
@@ -1039,28 +1176,21 @@ export function createGameUI(
     if (state.contextNotice) {
       const r = {
         x: Math.max(12, (w - 430) / 2),
-        y: 42,
+        y: 64,
         w: Math.min(430, w - 24),
-        h: 58 + state.contextNotice.lines.length * 22,
+        h: 50 + state.contextNotice.lines.length * 22,
       };
-      ui.panel(r);
-      ui.text(
-        state.contextNotice.title,
-        r.x + 12,
-        r.y + 10,
-        20,
-        palette.text,
-        r.w - 24,
-      );
+      drawPlate(ui, r);
+      drawText(ui, state.contextNotice.title, r.x + 14, r.y + 11, {
+        size: 18,
+        width: r.w - 28,
+      });
       state.contextNotice.lines.forEach((line, index) =>
-        ui.text(
-          line,
-          r.x + 12,
-          r.y + 40 + index * 22,
-          14,
-          palette.muted,
-          r.w - 24,
-        ),
+        drawText(ui, line, r.x + 14, r.y + 38 + index * 22, {
+          size: 15,
+          color: palette.muted,
+          width: r.w - 28,
+        }),
       );
     }
     // Floating inventory/character windows own their panel bounds, not the
@@ -1083,13 +1213,8 @@ export function createGameUI(
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
-    const nav = [
-      { id: "menu", label: "Menu", width: 66, action: setMenu, selected: menu },
-    ];
-    const topHud = topHudLayout(
-      w,
-      nav.map((item) => item.width),
-    );
+    const topHud = topHudLayout(w, [narrow ? 44 : 104]);
+    const [menuButton] = topHud.buttons;
     const shipContext = shipHudContext(
       state.interior,
       state.eva,
@@ -1134,27 +1259,39 @@ export function createGameUI(
           navigation: toggleNavigation,
         },
       );
-    } else {
+    } else if (!menu || (!narrow && h >= 500)) {
+      // On a small screen the menu covers the name, which would show through.
       const { vessel } = topHud;
-      ui.panel(vessel);
-      drawHudIcon(
+      const zone = state.zones?.length ? state.zones.join(" / ") : "";
+      const x = vessel.x + 44,
+        room = vessel.w - 54;
+      drawPlate(ui, vessel);
+      drawIcon(
         ui,
-        { x: vessel.x + 10, y: vessel.y + 8, w: 26, h: 26 },
+        { x: vessel.x + 11, y: vessel.y + 10, w: 24, h: 24 },
         "ship",
-        { color: palette.blue, glow: true },
+        { color: palette.blue },
       );
-      ui.text(
+      drawText(
+        ui,
         state.shipName || "Sidereal",
-        vessel.x + 44,
-        vessel.y + 9,
-        24,
-        palette.text,
-        vessel.w - 54,
+        x,
+        vessel.y + (zone ? 5 : 12),
+        {
+          size: zone ? 18 : 20,
+          width: room,
+        },
       );
+      if (zone)
+        drawText(ui, zone, x, vessel.y + 26, {
+          size: 13,
+          color: palette.muted,
+          width: room,
+        });
     }
     const { vessel } = topHud;
     const zoneLeft = vessel.x + vessel.w + 12;
-    const zoneSpace = topHud.buttons[0].x - zoneLeft - 12;
+    const zoneSpace = menuButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
     const warning = state.suitWarning;
     if (
@@ -1191,38 +1328,40 @@ export function createGameUI(
         isVisoredHelmet(helmet.definitionId) &&
         !state.suit?.helmetSealed &&
         actions.inventory?.setSuitGear;
-      ui.button(
+      drawButton(
+        ui,
         "suit-warning",
         [warning.reason, text, seal ? "Close" : ""].filter(Boolean).join(" · "),
         {
           x: wide ? zoneLeft + (zoneSpace - width) / 2 : (w - width) / 2,
-          y: wide ? 10 : topHud.bottom + 4,
+          y: wide ? 14 : topHud.bottom + 6,
           w: width,
-          h: 34,
+          h: 40,
         },
         seal ? () => seal(helmet.id, "helmet", true) : openService("eva-suit"),
         {
-          variant: warning.danger ? "danger" : "secondary",
-          accent: !warning.danger,
+          variant: warning.danger ? "danger" : "warning",
+          icon: warning.danger ? "siren" : "warning",
+          fontSize: 16,
         },
       );
-    } else if (state.zones?.length && zoneSpace >= 70)
-      ui.text(
-        state.zones.join(" / "),
-        zoneLeft,
-        16,
-        14,
-        palette.muted,
-        zoneSpace,
-      );
-    nav.forEach((v, i) =>
-      ui.button(v.id, v.label, topHud.buttons[i], v.action, {
-        selected: v.selected,
-        disabled: !state.hasActor && v.id !== "menu",
-      }),
-    );
+    }
+    if (narrow)
+      drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
+        variant: "secondary",
+        selected: menu,
+        quiet: true,
+      });
+    else
+      drawButton(ui, "menu", "Menu", menuButton, setMenu, {
+        icon: "menu",
+        selected: menu,
+      });
     const showStatus = state.hasActor && !inventory?.isOpen() && !menu;
-    const showCombat = showStatus && !!state.combat?.enabled && !shipContext;
+    // A medkit in use takes the weapon panel's place: the hands are busy.
+    const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
+    const showCombat =
+      medkit || (showStatus && !!state.combat?.enabled && !shipContext);
     const showPrompt =
       showStatus &&
       state.vitals?.state !== "dead" &&
@@ -1254,13 +1393,40 @@ export function createGameUI(
           interaction.y = y - 5 - interaction.h;
         if (interaction.y < topHud.bottom + 4) {
           // A short landscape view only has space under Menu for the exit.
-          interaction.x = topHud.buttons[0].x;
-          interaction.y = topHud.buttons[0].y + topHud.buttons[0].h + 6;
-          interaction.w = topHud.buttons[0].w;
+          interaction.x = menuButton.x + menuButton.w - 66;
+          interaction.y = menuButton.y + menuButton.h + 6;
+          interaction.w = 66;
         }
       }
     }
     const lock = airlockStatus();
+    const prompt = !showPrompt
+      ? ""
+      : state.interactionPrompt ||
+        (state.seated
+          ? interaction.w < 100
+            ? "Exit"
+            : "Leave seat"
+          : "Control seat");
+    if (prompt && interaction.w >= 100) {
+      // A long prompt grows to the left, as far as its row is free.
+      const right = interaction.x + interaction.w;
+      const free = [status, bar, ...(showCombat ? [weapon] : [])]
+        .filter(
+          (r) =>
+            r.x < interaction.x &&
+            r.y < interaction.y + interaction.h + 6 &&
+            r.y + r.h + 6 > interaction.y,
+        )
+        .reduce((x, r) => Math.max(x, r.x + r.w + 8), 16);
+      interaction.w = Math.min(
+        360,
+        right - free,
+        Math.max(interaction.w, buttonWidth(ui, prompt, { hint: "E" })),
+      );
+      interaction.x = right - interaction.w;
+    }
+    let readings: Rect | undefined;
     if (showStatus) {
       const r = status;
       const locker =
@@ -1272,7 +1438,7 @@ export function createGameUI(
         !state.resting &&
         state.vitals?.state !== "dead" &&
         hasNearbyEvaGear(state.inventory);
-      drawHudStatus(ui, r, {
+      readings = drawHudStatus(ui, r, {
         name: state.actorName,
         mode: state.eva
           ? "EVA"
@@ -1290,92 +1456,105 @@ export function createGameUI(
         ship: shipContext ? state.shipHud : undefined,
         eva: state.eva,
         openLocker: locker ? () => inventory.toggle("character") : undefined,
+        beacon:
+          !state.eva || state.vitals?.state === "dead"
+            ? undefined
+            : state.eva.beacon
+              ? "Cancel rescue beacon"
+              : state.eva.stranded
+                ? "Emergency return"
+                : undefined,
       });
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      if (showPrompt)
-        ui.button(
+      if (prompt)
+        drawButton(
+          ui,
           "station",
-          state.interactionPrompt
-            ? "E   " + state.interactionPrompt
-            : state.seated
-              ? interaction.w < 100
-                ? "Exit"
-                : "E   Leave seat"
-              : "E   Control seat",
+          prompt,
           interaction,
           () => (currentActions.interact ?? currentActions.station)(),
           {
-            accent: true,
+            variant: "primary",
+            hint: "E",
+            align: "center",
+            fontSize: 16,
             disabled: !state.connected,
-            description:
-              state.seated && interaction.w < 100
-                ? "E · Leave seat"
-                : undefined,
+            reason: "Waiting for the connection.",
+            description: prompt === "Exit" ? "Leave seat" : undefined,
           },
         );
-      if (state.eva && state.vitals?.state !== "dead") {
-        const offer = state.eva.beacon
-          ? "B   Cancel rescue beacon"
-          : state.eva.stranded
-            ? "B   Emergency return (rescue beacon)"
-            : "";
-        if (offer) {
-          const hintX = r.x + r.w + 20;
-          const separate = w - hintX < 300 || showCombat || !!lock;
-          const top = Math.min(
-            status.y,
-            lock ? airlock.y : showPrompt ? interaction.y : h,
-            showCombat ? weapon.y : h,
-          );
-          ui.text(
-            offer,
-            separate ? 16 : hintX,
-            separate ? Math.max(topHud.bottom + 4, top - 22) : h - 140,
-            14,
-            palette.blue,
-            separate ? w - 32 : w - hintX - 30,
-          );
-        }
-      }
     }
-    if (showCombat && state.combat) {
+    if (medkit)
+      drawMedkitHud(ui, weapon, state.inventory?.medkit, {
+        cancel: actions.cancelMedkit,
+      });
+    else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      ui.panel(r, true);
-      ui.text(
+      const waiting =
+        reading.empty || state.combat.note?.startsWith("Reloading");
+      drawPlate(ui, r, { passive: true });
+      drawText(
+        ui,
         (state.combat.weaponName || "Equip a weapon") +
           (reading.suffix ? " · " + reading.suffix : ""),
-        r.x + 12,
+        r.x + 13,
         r.y + 8,
-        16,
-        palette.text,
-        r.w - 24,
+        { size: 16, width: r.w - 26 },
       );
-      ui.text(
+      drawText(
+        ui,
         state.combat.capacity
           ? reading.text
           : (state.combat.note ?? "Nothing to fire"),
-        r.x + 12,
-        r.y + 32,
-        12,
-        reading.empty || state.combat.note?.startsWith("Reloading")
-          ? palette.gold
-          : palette.muted,
-        r.w - 24,
+        r.x + 13,
+        r.y + 30,
+        {
+          size: 14,
+          color: waiting ? palette.gold : palette.muted,
+          width: r.w - 26,
+        },
       );
-      ui.ctx.fillStyle = "#173450";
-      ui.ctx.fillRect(r.x + 12, r.y + 51, r.w - 24, 5);
-      ui.ctx.fillStyle = palette.blue;
-      ui.ctx.fillRect(
-        r.x + 12,
-        r.y + 51,
-        (r.w - 24) * Math.max(0, Math.min(1, reading.ratio)),
-        5,
+      if (state.combat.capacity)
+        drawMeterBar(
+          ui,
+          { x: r.x + 13, y: r.y + 52, w: r.w - 26, h: 5 },
+          Math.max(0, Math.min(1, reading.ratio)),
+          waiting ? palette.gold : palette.blue,
+        );
+    }
+    if (state.hasActor && !menu)
+      drawFeedback(
+        ui,
+        w,
+        h,
+        state,
+        change,
+        readings?.y,
+        // On a phone the prompt sits above the weapon.
+        prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
+      );
+    if (state.status !== "ready" || !state.connected) {
+      const label = state.connected ? state.status : "No connection";
+      const r = {
+        x: 12,
+        y: topHud.bottom + 6,
+        w: textWidth(ui, label, 14) + 40,
+        h: 28,
+      };
+      drawPlate(ui, r, { accent: palette.gold, passive: true });
+      drawStatusDot(ui, r.x + 11, r.y + 9, "away", { color: palette.gold });
+      drawText(
+        ui,
+        label.charAt(0).toUpperCase() + label.slice(1),
+        r.x + 28,
+        r.y + 6,
+        {
+          size: 14,
+          color: palette.gold,
+        },
       );
     }
-    if (state.hasActor && !menu) drawFeedback(ui, w, h, state, change);
-    if (state.status !== "ready" || !state.connected)
-      ui.text("● " + state.status, 24, topHud.bottom + 8, 12, palette.gold);
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
     const navX = w >= status.x + status.w + 292 ? w - 280 : 18;
@@ -1389,6 +1568,7 @@ export function createGameUI(
       lock ? clearance(airlock) : showPrompt ? clearance(interaction) : h,
       showCombat ? clearance(weapon) : h,
     );
+    let destinationPanel: Rect | undefined;
     let navigationTop = Math.max(
       topHud.bottom + 14,
       Math.min(narrow ? 106 : 140, navBottom - 245),
@@ -1446,16 +1626,23 @@ export function createGameUI(
         w: navWidth,
         h: navExpanded ? pagination.panelHeight : 153,
       };
-      ui.panel(r);
-      ui.button(
+      drawPlate(ui, r);
+      destinationPanel = r;
+      drawButton(
+        ui,
         "destinations",
-        "◇  " + destination.name + (navExpanded ? "   −" : "   +"),
+        destination.name,
         { x: r.x + 10, y: r.y + 9, w: r.w - 20, h: 32 },
         () => {
           navExpanded = !navExpanded;
           change();
         },
-        { selected: navExpanded },
+        {
+          icon: "waypoint",
+          trailingIcon: navExpanded ? "chevron-up" : "chevron-down",
+          selected: navExpanded,
+          a11y: { expanded: navExpanded },
+        },
       );
       if (!navExpanded || !pagination.compact) {
         if (route) {
@@ -1465,15 +1652,15 @@ export function createGameUI(
             distance >= 1000
               ? num(distance / 1000, 2) + " km"
               : num(distance, 0) + " m";
-          ui.text(
+          drawText(
+            ui,
             range + "   /   " + num(Math.round(bearing) % 360, 0) + "°",
-            r.x + 75,
-            r.y + 49,
-            18,
-            palette.gold,
-            r.w - 85,
+            r.x + 76,
+            r.y + 50,
+            { size: 18, width: r.w - 88 },
           );
-          ui.text(
+          drawText(
+            ui,
             state.seated
               ? Math.abs(turn) < 3
                 ? "Aligned · W thrust"
@@ -1481,23 +1668,19 @@ export function createGameUI(
                   num(Math.abs(turn), 0) +
                   "°"
               : "Known destination",
-            r.x + 75,
+            r.x + 76,
             r.y + 78,
-            15,
-            palette.muted,
-            r.w - 85,
+            { size: 15, color: palette.muted, width: r.w - 88 },
           );
         } else {
-          ui.text(
-            "Ship position unavailable",
-            r.x + 12,
-            r.y + 66,
-            16,
-            palette.muted,
-            r.w - 24,
-          );
+          drawText(ui, "Ship position unavailable", r.x + 14, r.y + 66, {
+            size: 15,
+            color: palette.muted,
+            width: r.w - 28,
+          });
         }
-        ui.button(
+        drawButton(
+          ui,
           "look-destination",
           inspectingDestination ? "Return to ship" : "Observe destination",
           { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 },
@@ -1511,6 +1694,7 @@ export function createGameUI(
             );
             change();
           },
+          { icon: inspectingDestination ? "ship" : "eye", size: "sm" },
         );
       }
       if (navExpanded) {
@@ -1520,9 +1704,10 @@ export function createGameUI(
             (destinationPage + 1) * destinationRows,
           )
           .forEach((d, i) =>
-            ui.button(
+            drawButton(
+              ui,
               "destination-" + d.id,
-              "◇  " + d.name,
+              d.name,
               {
                 x: r.x + 12,
                 y: r.y + pagination.listTop + i * 34,
@@ -1535,7 +1720,11 @@ export function createGameUI(
                 navExpanded = false;
                 change();
               },
-              { selected: destination.id === d.id },
+              {
+                icon: "waypoint",
+                align: "start",
+                selected: destination.id === d.id,
+              },
             ),
           );
         const pageY = r.y + pagination.listTop + 4 + destinationRows * 34;
@@ -1555,10 +1744,21 @@ export function createGameUI(
       }
     }
     if (state.error && (!inventory?.isOpen() || state.status !== "ready")) {
+      const beside = topHud.vessel.x + topHud.vessel.w + 12;
+      const wide = w - beside >= 260;
+      const noticeX = wide ? beside : 12;
       drawNotice(
         ui,
         "dismiss",
-        { x: 18, y: Math.min(155, h - 108), w: Math.min(500, w - 36), h: 98 },
+        // A short screen has room only under the Menu button.
+        h < 500
+          ? {
+              x: noticeX,
+              y: (wide ? menuButton.y + menuButton.h : topHud.bottom) + 8,
+              w: Math.min(500, w - 12 - noticeX),
+              h: 72,
+            }
+          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 76 },
         "Action could not complete",
         state.error,
         "danger",
@@ -1570,579 +1770,152 @@ export function createGameUI(
       // A signed-in account without a character may receive a transfer.
       const transfer =
         state.status === "ready" && !!state.account?.transfer && !menu;
-      const panelH = transfer ? 404 : 360;
-      const r = clampWindow(
-        { x: (w - 420) / 2, y: (h - panelH) / 2, w: 420, h: panelH },
-        w,
-        h,
-      );
+      // A short screen puts the name and its button side by side.
+      const short = h < 430;
+      const ready = state.status === "ready";
+      const width = Math.min(short && ready ? 600 : 440, w - 24);
+      const pad = 24,
+        inner = width - 2 * pad;
+      const copy = ready
+        ? onboarding.description
+        : state.status === "offline"
+          ? "Your controls are inactive. Reconnect to resume your character."
+          : "Waiting for your permitted character and vessel data.";
+      const lines = ui.wrap(copy, inner, 15, "body");
+      const identity = ready
+        ? ui.wrap(onboarding.identity, inner, 13, "body")
+        : [];
+      const form = ready
+        ? 22 +
+          (short ? 44 : 100) +
+          12 +
+          identity.length * 19 +
+          (transfer ? 54 : 0)
+        : 44;
+      const height = 20 + 38 + lines.length * 21 + 16 + form + 22;
+      const r = {
+        x: (w - width) / 2,
+        y: Math.max(8, (h - height) / 2),
+        w: width,
+        h: height,
+      };
+      // Nothing under the panel may take its clicks.
+      for (let i = ui.hits.length - 1; i >= 0; i--) {
+        const { rect } = ui.hits[i];
+        if (
+          rect.x < r.x + r.w &&
+          rect.x + rect.w > r.x &&
+          rect.y < r.y + r.h &&
+          rect.y + rect.h > r.y
+        )
+          ui.hits.splice(i, 1);
+      }
       ui.panel(r, true);
-      ui.text(
-        state.status === "ready"
+      const x = r.x + pad;
+      let y = r.y + 20;
+      drawText(
+        ui,
+        ready
           ? onboarding.title
           : state.status === "offline"
             ? "Connection lost"
             : "Connecting to your world",
-        r.x + 24,
-        r.y + 22,
-        30,
-        palette.text,
-        r.w - 48,
+        x,
+        y,
+        { size: 26, width: inner },
       );
-      ui.paragraph(
-        state.status === "ready"
-          ? onboarding.description
-          : state.status === "offline"
-            ? "Your controls are inactive. Reconnect to resume your character."
-            : "Waiting for your permitted character and vessel data.",
-        { x: r.x + 24, y: r.y + 74, w: r.w - 48, h: 50 },
-      );
-      if (state.status === "ready") {
-        ui.text("Character name", r.x + 24, r.y + 140, 14, palette.muted);
+      y += 38;
+      ui.paragraph(copy, { x, y, w: inner, h: 0 });
+      y += lines.length * 21 + 16;
+      if (ready) {
+        drawText(ui, "Character name", x, y, {
+          size: 14,
+          color: palette.muted,
+        });
+        y += 22;
+        const enterWidth = short ? 190 : inner;
         ui.input(
           "character-name",
           "Character name",
           name,
-          { x: r.x + 24, y: r.y + 166, w: r.w - 48, h: 42 },
+          { x, y, w: short ? inner - enterWidth - 12 : inner, h: 44 },
           (v) => {
             name = v;
             change();
           },
         );
-        ui.button(
+        if (!short) y += 56;
+        drawButton(
+          ui,
           "enter",
           state.pending ? "Entering…" : onboarding.action,
-          { x: r.x + 24, y: r.y + 230, w: r.w - 48, h: 44 },
+          { x: r.x + r.w - pad - enterWidth, y, w: enterWidth, h: 44 },
           () => actions.enter(name),
-          { accent: true, disabled: state.pending || name.trim().length < 2 },
-        );
-        ui.paragraph(
-          onboarding.identity,
-          { x: r.x + 24, y: r.y + 290, w: r.w - 48, h: 44 },
-          13,
-        );
-        if (transfer)
-          ui.button(
-            "onboarding-transfer",
-            "Bring an existing character   ›",
-            { x: r.x + 24, y: r.y + 344, w: r.w - 48, h: 38 },
-            openService("account"),
-            { disabled: !actions.openService },
-          );
-      } else if (state.status === "offline")
-        ui.button(
-          "reconnect",
-          "Reconnect",
-          { x: r.x + 24, y: r.y + 178, w: r.w - 48, h: 44 },
-          actions.retry,
-          { accent: true },
-        );
-      else
-        ui.text(
-          state.modelStatus,
-          r.x + 24,
-          r.y + 188,
-          15,
-          palette.blue,
-          r.w - 48,
-        );
-    }
-    if (menu) {
-      // Clamp only the painted frame. A portrait resize must not permanently
-      // replace the preferred window size when the device rotates back.
-      const r = clampWindow(
-        windowRect ?? { x: (w - 620) / 2, y: (h - 560) / 2, w: 620, h: 560 },
-        w,
-        h,
-      );
-      ui.panel(r, true);
-      ui.text("System menu", r.x + 18, r.y + 14, 25);
-      ui.drag(
-        "window-drag",
-        "Move console",
-        { x: r.x, y: r.y, w: r.w - 60, h: 48 },
-        (dx, dy) => {
-          const previous = windowRect ?? r;
-          windowRect = clampWindow(
-            { ...previous, x: previous.x + dx, y: previous.y + dy },
-            w,
-            h,
-          );
-          change();
-        },
-      );
-      ui.button(
-        "close",
-        "×",
-        { x: r.x + r.w - 44, y: r.y + 10, w: 32, h: 32 },
-        setMenu,
-      );
-      const horizontalTabs = r.w < 440 && r.h >= 374;
-      const tabWidth = horizontalTabs ? (r.w - 36) / 3 : r.w < 440 ? 86 : 112;
-      const tabStride = horizontalTabs
-        ? 37
-        : Math.min(45, Math.floor((r.h - 107) / MENU_TABS.length));
-      MENU_TABS.forEach((value, i) =>
-        ui.button(
-          "tab-" + value,
-          value,
-          {
-            x: r.x + 12 + (horizontalTabs ? (i % 3) * (tabWidth + 6) : 0),
-            y:
-              r.y +
-              (horizontalTabs
-                ? 53 + Math.floor(i / 3) * tabStride
-                : 66 + i * tabStride),
-            w: tabWidth,
-            h: Math.min(38, tabStride - 4),
-          },
-          () => {
-            actions.sound?.("click");
-            tab = value;
-            scrollY = 0;
-            ui.focus = "";
-            change();
-          },
-          { selected: tab === value, variant: "ghost" },
-        ),
-      );
-      const left = horizontalTabs ? 14 : tabWidth + 28;
-      const top = horizontalTabs ? 174 : 70;
-      const viewport = {
-        x: r.x + left,
-        y: r.y + top,
-        w: r.w - left - 36,
-        h: Math.max(40, r.h - top - 60),
-      };
-      // Prioritise the service buttons above the name and diagnostic rows.
-      // Shrink the gap and button height on short landscape screens.
-      const services = state.vesselServices ?? [];
-      const short = services.length * 30 + 22 > viewport.h;
-      const columns = viewport.w >= 402 || (short && viewport.w >= 302) ? 2 : 1;
-      const rowCount = Math.max(1, Math.ceil(services.length / columns));
-      const step = Math.min(
-        44,
-        Math.max(30, Math.floor((viewport.h - 22) / rowCount)),
-      );
-      const serviceBottom = 34 + step * rowCount;
-      const rearm = tab === "Vessel" && rearmState();
-      const formTop =
-        serviceBottom + (rearm ? rearmHeight(viewport.w) + 12 : 0);
-      const contentHeight =
-        tab === "Graphics"
-          ? GRAPHICS_MENU_HEIGHT
-          : tab === "Crew"
-            ? appearanceControlsHeight(viewport.w)
-            : tab === "Controls"
-              ? CONTROLS_TAB_HEIGHT + STEERING_CONTROLS_HEIGHT
-              : tab === "Vessel"
-                ? formTop + 284
-                : tab === "Account"
-                  ? 260
-                  : 316;
-      maxScroll = Math.max(0, contentHeight - viewport.h);
-      scrollY = Math.min(scrollY, maxScroll);
-      const inner = { ...viewport, y: viewport.y - scrollY };
-      const contentStart = ui.hits.length;
-      ui.ctx.save();
-      ui.ctx.beginPath();
-      ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
-      ui.ctx.clip();
-      if (tab === "Graphics") {
-        const antialiasingState =
-          currentActions.readAntialiasing?.() ?? state.antialiasing;
-        const backendState = currentActions.readRenderBackend?.();
-        lastGraphicsAntialiasing = antialiasingState;
-        lastGraphicsBackend = backendState;
-        drawGraphicsMenu(
-          ui,
-          inner,
-          state.graphics,
-          actions.graphics,
-          actions.graphicsReset,
-          state.localLightLimit,
-          actions.localLightLimit,
-          antialiasingState && actions.antialiasing
-            ? { state: antialiasingState, set: actions.antialiasing }
-            : undefined,
-          backendState && actions.renderBackend && actions.applyRenderBackend
-            ? {
-                state: backendState,
-                set: actions.renderBackend,
-                apply: actions.applyRenderBackend,
-              }
-            : undefined,
-        );
-      } else if (tab === "Audio") {
-        drawAudioMenu(ui, inner, state.audio, actions.audio);
-      } else if (tab === "Display") {
-        ui.slider(
-          "opacity",
-          "Panel opacity",
-          ui.opacity,
-          { ...inner, h: 53 },
-          (v) => {
-            ui.opacity = Math.max(0.3, v);
-            change();
-          },
-        );
-        ui.toggle(
-          "motion",
-          "Reduced motion",
-          state.reducedMotion,
-          { ...inner, y: inner.y + 69, h: 38 },
-          actions.motion,
-        );
-        ui.text("Space vista", inner.x, inner.y + 126, 15, palette.muted);
-        const current = vistas.find((v) => v.id === state.vistaId) ?? vistas[0];
-        ui.select(
-          "vista",
-          "Space vista",
-          vistas.map((v) => v.id),
-          current?.id ?? "",
-          { ...inner, y: inner.y + 153, h: 40 },
-          actions.vista,
-          {
-            format: (id) => vistas.find((v) => v.id === id)?.name ?? "Default",
-          },
-        );
-        const sizes = flex({ ...inner, y: inner.y + 210, h: 36 }, [1, 1, 1, 1]);
-        [0.75, 1, 1.25, 1.5].forEach((value, i) =>
-          ui.button(
-            "scale-" + value,
-            `${Math.round(value * 100)}% UI`,
-            sizes[i],
-            () => {
-              ui.scale = logicalUiScale(value);
-              windowRect = undefined;
-              change();
-            },
-            { selected: ui.scale === value },
-          ),
-        );
-        ui.button(
-          "interface-kit",
-          "Interface kit   ›",
-          { ...inner, y: inner.y + 260, h: 44 },
-          () => {
-            menu = false;
-            componentGallery.open();
-            change();
-          },
-        );
-      } else if (tab === "Vessel") {
-        ui.text("Ship services", inner.x, inner.y, 15, palette.blue, inner.w);
-        const width = (inner.w - (columns - 1) * 8) / columns;
-        if (!services.length)
-          ui.text(
-            "None available on this vessel.",
-            inner.x,
-            inner.y + 25,
-            13,
-            palette.muted,
-            inner.w,
-          );
-        services.forEach((service, i) =>
-          drawServiceAction(
-            ui,
-            "service-" + service.id,
-            service.label,
-            {
-              x: inner.x + (i % columns) * (width + 8),
-              y: inner.y + 22 + Math.floor(i / columns) * step,
-              w: width,
-              h: step - 5,
-            },
-            openService(service.id),
-            {
-              disabled: !actions.openService,
-              compactLabel:
-                width >= 197
-                  ? undefined
-                  : service.id === "test-ships"
-                    ? "Test ships"
-                    : service.id === "inventory-operations"
-                      ? "Inventory"
-                      : undefined,
-            },
-          ),
-        );
-        if (rearm)
-          drawShipRearm(
-            ui,
-            { ...inner, y: inner.y + serviceBottom, h: rearmHeight(inner.w) },
-            rearm,
-            !state.pending && actions.rearmShip ? sendRearm : undefined,
-          );
-        const y = inner.y + formTop;
-        ui.text("Vessel name", inner.x, y, 14, palette.muted);
-        ui.input(
-          "ship-name",
-          "Vessel name",
-          shipDraft,
-          { ...inner, y: y + 25, h: 40 },
-          (v) => {
-            shipDraft = v;
-            change();
-          },
-          48,
-        );
-        ui.button(
-          "rename",
-          state.pending ? "Saving…" : "Save vessel name",
-          { ...inner, y: y + 76, h: 38 },
-          () => actions.rename(shipDraft),
           {
             variant: "primary",
-            disabled:
-              !state.hasActor ||
-              !state.connected ||
-              state.pending ||
-              shipDraft === state.shipName ||
-              shipDraft.trim().length < 2,
+            pending: state.pending,
+            disabled: name.trim().length < 2,
+            reason: "Enter a name of at least two characters.",
           },
         );
-        const rows = [
-          [
-            "Mass",
-            state.mass === undefined ? "—" : num(state.mass / 1000) + " t",
-          ],
-          [
-            "Main engines",
-            state.thrust === undefined ? "—" : num(state.thrust / 1000) + " kN",
-          ],
-          [
-            "World position",
-            state.x === undefined || state.y === undefined
-              ? "—"
-              : num(state.x) + ", " + num(state.y) + " m",
-          ],
-          ["Revision", String(state.revision ?? "—")],
-          ["Saved edit receipts", String(state.receipts)],
-        ];
-        rows.forEach(([label, value], i) =>
-          drawReadout(
+        y += 56;
+        ui.paragraph(onboarding.identity, { x, y, w: inner, h: 0 }, 13);
+        y += identity.length * 19 + 10;
+        if (transfer)
+          drawButton(
             ui,
-            { ...inner, y: y + 129 + i * 29, h: 27 },
-            label,
-            value,
-            i === 3 ? palette.blue : palette.text,
-          ),
-        );
-      } else if (tab === "Crew") {
-        const height = drawAppearanceControls(
-          ui,
-          inner,
-          appearance,
-          (patch) => {
-            appearance = { ...appearance, ...patch };
-            customize();
-          },
-        );
-        maxScroll = Math.max(0, height - viewport.h);
-      } else if (tab === "Account") {
-        const account = state.account;
-        ui.text(
-          account?.name || "Account",
-          inner.x,
-          inner.y,
-          20,
-          palette.text,
-          inner.w,
-        );
-        ui.text(
-          state.accountKind === "oidc"
-            ? "Dastari account"
-            : "Development identity (this browser only)",
-          inner.x,
-          inner.y + 30,
-          14,
-          palette.blue,
-          inner.w,
-        );
-        ui.paragraph(
-          account?.note ?? "",
-          { ...inner, y: inner.y + 58, h: 64 },
-          14,
-        );
-        if (account?.transfer)
-          ui.button(
-            "account-transfer",
-            "Character transfer   ›",
-            { ...inner, y: inner.y + 134, h: 38 },
+            "onboarding-transfer",
+            "Bring an existing character",
+            { x, y, w: inner, h: 40 },
             openService("account"),
-            { disabled: !actions.openService },
-          );
-        ui.button(
-          "sign-out",
-          "Sign out",
-          { ...inner, y: inner.y + (account?.transfer ? 184 : 134), h: 38 },
-          fromMenu(() => actions.signOut?.()),
-          { disabled: !actions.signOut },
-        );
-      } else {
-        const windows = [
-          {
-            id: "character",
-            label: "C   Character",
-            run: () => inventory?.toggle("character"),
-            ok: !!inventory && !!state.inventory && state.connected,
-          },
-          {
-            id: "inventory",
-            label: "I   Inventory",
-            run: () => inventory?.toggle("inventory"),
-            ok: !!inventory && !!state.inventory && state.connected,
-          },
-          {
-            id: "map",
-            label: "N   Map",
-            run: () => (navVisible = !navVisible),
-            ok: state.connected,
-            selected: navVisible,
-          },
-          {
-            id: "combat",
-            label: "V   Combat mode",
-            run: () => actions.combat?.(),
-            ok: !!actions.combat,
-            selected: state.combat?.enabled,
-          },
-          {
-            id: "view",
-            label: `Tab   ${state.interior ? "Flight" : "Deck"} view`,
-            run: actions.view,
-            ok: !state.eva,
-          },
-          {
-            id: "labels",
-            label: "Z   Loot labels",
-            run: () => (showGroundLabels = !showGroundLabels),
-            ok: true,
-            selected: showGroundLabels,
-          },
-        ];
-        ui.text("Open", inner.x, inner.y, 14, palette.muted);
-        const cells = grid(
-          { ...inner, y: inner.y + 24, h: 3 * 44 - 6 },
-          2,
-          windows.length,
-          6,
-        );
-        windows.forEach((item, i) =>
-          ui.button(
-            "open-" + item.id,
-            item.label,
-            cells[i],
-            fromMenu(item.run),
             {
-              selected: item.selected,
-              disabled: !state.hasActor || !item.ok,
+              icon: "user-plus",
+              trailingIcon: "chevron-right",
+              disabled: !actions.openService,
             },
-          ),
+          );
+      } else if (state.status === "offline")
+        drawButton(
+          ui,
+          "reconnect",
+          "Reconnect",
+          { x, y, w: inner, h: 44 },
+          actions.retry,
+          { variant: "primary", icon: "refresh" },
         );
-        drawSteeringControls(ui, { ...inner, y: inner.y + 168 });
-        ui.text(
-          "Keys",
-          inner.x,
-          inner.y + 172 + STEERING_CONTROLS_HEIGHT,
-          14,
-          palette.muted,
-        );
-        CONTROL_KEYS.forEach(([key, value], i) => {
-          const y = inner.y + 198 + STEERING_CONTROLS_HEIGHT + i * 26;
-          ui.text(key, inner.x, y, 14, palette.blue, 118);
-          ui.text(value, inner.x + 124, y, 14, palette.text, inner.w - 124);
+      else {
+        ui.spinner({ x, y: y + 8, w: 22, h: 22 });
+        drawText(ui, state.modelStatus, x + 34, y + 11, {
+          size: 15,
+          color: palette.blue,
+          width: inner - 34,
         });
-        ui.button(
-          "camera",
-          "Reset camera",
-          {
-            ...inner,
-            y:
-              inner.y +
-              198 +
-              STEERING_CONTROLS_HEIGHT +
-              CONTROL_KEYS.length * 26 +
-              10,
-            h: 38,
-          },
-          () => {
-            inspectingDestination = false;
-            actions.camera();
-            change();
-          },
-        );
       }
-      ui.ctx.restore();
-      // Remove every partially clipped content control from pointer/focus navigation.
-      ui.hits = ui.hits.filter(
-        (hit, i) =>
-          i < contentStart ||
-          (hit.rect.y >= viewport.y &&
-            hit.rect.y + hit.rect.h <= viewport.y + viewport.h),
-      );
-      if (maxScroll > 0) {
-        const sx = r.x + r.w - 29;
-        ui.button(
-          "scroll-up",
-          "↑",
-          { x: sx - 3, y: viewport.y, w: 25, h: 28 },
-          () => ui.scroll(-80),
-          { disabled: scrollY === 0 },
-        );
-        ui.button(
-          "scroll-down",
-          "↓",
-          { x: sx - 3, y: viewport.y + viewport.h - 28, w: 25, h: 28 },
-          () => ui.scroll(80),
-          { disabled: scrollY === maxScroll },
-        );
-        const track = viewport.h - 66;
-        ui.ctx.fillStyle = "#163d60";
-        ui.ctx.fillRect(sx + 7, viewport.y + 33, 4, track);
-        ui.ctx.fillStyle = palette.blue;
-        ui.ctx.fillRect(
-          sx + 5,
-          viewport.y + 33 + ((track - 16) * scrollY) / maxScroll,
-          8,
-          16,
-        );
-      }
-      ui.text(
-        maxScroll
-          ? r.w < 360
-            ? "PgUp / PgDn · Controls paused"
-            : "Wheel / PgUp / PgDn scroll · Controls paused"
-          : "Controls paused. The world continues.",
-        r.x + 20,
-        r.y + r.h - 36,
-        13,
-        palette.gold,
-        r.w - 50,
-      );
-      ui.text("◢", r.x + r.w - 22, r.y + r.h - 23, 17, palette.blue);
-      ui.drag(
-        "window-resize",
-        "Resize console",
-        { x: r.x + r.w - 28, y: r.y + r.h - 28, w: 28, h: 28 },
-        (dx, dy) => {
-          const previous = windowRect ?? r;
-          windowRect = clampWindow(
-            {
-              ...previous,
-              w: Math.max(340, previous.w + dx),
-              h: Math.max(470, previous.h + dy),
-            },
-            w,
-            h,
-          );
-          change();
-        },
-      );
-      // Modal console owns focus and pointer input; underlying HUD stays visible.
-      const start = ui.hits.findIndex((hit) => hit.id === "window-drag");
-      ui.hits = ui.hits.slice(start);
+    }
+    const placed = String(instruments.map((r) => Object.values(r)));
+    instruments = state.hasActor
+      ? [
+          topHud.vessel,
+          menuButton,
+          ...(readings ? [readings, bar] : []),
+          ...(prompt ? [interaction] : []),
+          ...(showCombat ? [weapon] : []),
+          ...(lock ? [airlock] : []),
+          ...(payload ? [payload] : []),
+          ...(destinationPanel ? [destinationPanel] : []),
+        ]
+      : [];
+    // The markers above were placed around the panels of the last frame.
+    if (
+      edge.length &&
+      placed !== String(instruments.map((r) => Object.values(r)))
+    )
+      ui.invalidate();
+    if (menu) {
+      const underneath = ui.hits.length;
+      drawSystemMenu();
+      // The menu owns focus and pointer input. The HUD below stays visible.
+      ui.hits.splice(0, underneath);
     }
     const inventoryStatus = (): CrewStatus => ({
       connected: state.connected,
@@ -2183,7 +1956,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
         });
-      else if (inventory && state.inventory)
+      else if (inventory && state.inventory && state.vitals?.state !== "dead")
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
@@ -2326,7 +2099,7 @@ export function createGameUI(
       const serviceChanged = activeActions.readService?.() !== lastService;
       const graphicsExternalChanged =
         menu &&
-        tab === "Graphics" &&
+        systemMenu.tab === "Graphics" &&
         (!visualStateEqual(
           lastGraphicsAntialiasing,
           activeActions.readAntialiasing?.() ?? next.antialiasing,

@@ -42,15 +42,17 @@ export function openAtmosphereService(
   let pending = false,
     disposed = false,
     generation = 0;
-  let error = "",
-    notice = "";
+  let error = "";
+  /** What the last command did, and what to do next. */
+  let notice: readonly [string, string] | undefined;
   const { db } = connection;
   const display = createServiceWindow(read, close);
 
   function change(target?: Target) {
     generation++;
     selected = target;
-    error = notice = "";
+    error = "";
+    notice = undefined;
     display.scroll(-Infinity);
     invalidate();
   }
@@ -89,7 +91,8 @@ export function openAtmosphereService(
     }
     generation++;
     pending = true;
-    error = notice = "";
+    error = "";
+    notice = undefined;
     invalidate();
     try {
       await connection.reducers.cycleShipVent({
@@ -100,8 +103,10 @@ export function openAtmosphereService(
         operationId: createOperationId(),
       });
       if (!disposed)
-        notice =
-          "Vent command accepted. Check pressure before removing helmets.";
+        notice = [
+          "Vent command accepted",
+          "Check pressure before removing helmets.",
+        ];
     } catch (reason) {
       if (!disposed)
         error =
@@ -115,12 +120,30 @@ export function openAtmosphereService(
 
   function read() {
     const rows: ServiceRow[] = [];
-    const view = { title: "Ship atmosphere", rows, pending };
-    const text = (
-      value: string,
-      tone: "normal" | "muted" | "warning" | "error" = "muted",
-    ) => rows.push({ kind: "text", text: value, tone });
+    const view = {
+      title: "Ship atmosphere",
+      icon: "life-support" as const,
+      rows,
+      pending,
+    };
+    const callout = (
+      id: string,
+      tone: "success" | "warning" | "danger",
+      title: string,
+      detail?: string,
+    ) =>
+      rows.push({
+        kind: "callout",
+        id: "atmosphere-" + id,
+        tone,
+        title,
+        detail,
+      });
     const epoch = generation;
+    // A control can outlive the readings it was drawn from.
+    const guarded = (run: () => void) => () => {
+      if (!disposed && !pending && generation === epoch) run();
+    };
     const button = (
       id: string,
       label: string,
@@ -128,28 +151,28 @@ export function openAtmosphereService(
       options: {
         danger?: boolean;
         primary?: boolean;
-        disabled?: boolean;
         pending?: boolean;
       } = {},
-    ) => {
-      const disabled = pending || !!options.disabled;
+    ) =>
       rows.push({
         kind: "button",
         id: "atmosphere-" + id,
         text: label,
+        beside: true,
         ...options,
-        disabled,
-        run: () => {
-          if (!disposed && !pending && !disabled && generation === epoch) run();
-        },
+        disabled: pending,
+        run: guarded(run),
       });
-    };
     const character = actor();
     if (!character) {
       if (selected) generation++;
       selected = undefined;
-      notice = error = "";
-      text("Waiting for a connected character…", "warning");
+      notice = undefined;
+      error = "";
+      rows.push({
+        kind: "loading",
+        text: "Waiting for a connected character…",
+      });
       return view;
     }
     const names = new Map([...db.ownShips.iter()].map((s) => [s.id, s.name]));
@@ -166,57 +189,84 @@ export function openAtmosphereService(
         ? name || "Current ship"
         : (name || "Ship") + " · " + shipId.slice(-8);
     };
-    if (error) text(error, "error");
-    if (notice) text(notice, "normal");
+    if (error) callout("error", "danger", error);
+    if (notice) callout("notice", "success", ...notice);
     if (selected) {
       const target = selected;
       const row = current(target);
       view.title = target.vented ? "Close vent?" : "Open vent?";
       if (!row) {
-        if (!pending && !error)
-          text("Compartment access or vent status changed.", "warning");
-        if (pending) text("Waiting for the vent command…");
+        if (pending)
+          rows.push({
+            kind: "loading",
+            text: "Waiting for the vent command…",
+          });
+        else if (!error)
+          callout(
+            "stale",
+            "warning",
+            "Compartment access or vent status changed.",
+          );
         button("back", "Back to compartments", () => change());
         return view;
       }
-      text(
-        (names.get(row.shipId) || "Ship") +
-          "   /   " +
-          roomName(row.compartmentId),
-        "normal",
-      );
-      const remote = row.shipId !== character.shipId;
-      text(
-        (remote ? "Remote ship" : "Current ship") + "   ·   " + row.shipId,
-        remote ? "warning" : "muted",
-      );
-      text(
-        pressure(row) + "   ·   " + condition(row),
-        row.breathable ? "normal" : "error",
-      );
-      text(
-        (row.vented ? "Vent open" : "Vent closed") +
-          "   ·   " +
-          (row.powered ? "Life support powered" : "Life support offline"),
-        row.powered ? "muted" : "warning",
-      );
-      if (row.vented) {
-        text(
-          row.powered
-            ? "Pressure can recover only when the compartment is sealed. Keep helmets on until the air is breathable."
-            : "Closing the vent stops manual venting. Pressure cannot recover without power and a sealed compartment.",
+      if (!row.vented)
+        callout(
+          "review",
+          "danger",
+          "Opening this vent releases cabin air",
+          "Move crew out or seal their helmets first.",
+        );
+      else if (row.powered)
+        callout(
+          "review",
           "warning",
+          "Keep helmets on until the air is breathable",
+          "Pressure can recover only when the compartment is sealed.",
         );
-      } else {
-        text(
-          "Opening this vent releases cabin air. Move crew out or seal their helmets first.",
-          "error",
+      else
+        callout(
+          "review",
+          "warning",
+          "Pressure cannot recover without power",
+          "Closing the vent stops manual venting. The compartment also needs power and a seal.",
         );
-      }
+      const remote = row.shipId !== character.shipId;
+      rows.push(
+        { kind: "heading", text: roomName(row.compartmentId) },
+        {
+          kind: "facts",
+          facts: [
+            { label: "Ship", value: names.get(row.shipId) || "Ship" },
+            {
+              label: "Location",
+              value: remote ? "Remote ship" : "Current ship",
+              tone: remote ? "warning" : undefined,
+            },
+            { label: "Ship ID", value: row.shipId },
+            { label: "Pressure", value: pressure(row) },
+            {
+              label: "Air",
+              value: condition(row),
+              tone: row.breathable ? "success" : "danger",
+            },
+            {
+              label: "Vent",
+              value: row.vented ? "Open" : "Closed",
+              tone: row.vented ? "warning" : undefined,
+            },
+            {
+              label: "Life support",
+              value: row.powered ? "Powered" : "Offline",
+              tone: row.powered ? undefined : "warning",
+            },
+          ],
+        },
+      );
       button("back", "Cancel", () => change());
       button(
         "confirm",
-        row.vented ? "Close vent" : "Open vent and release air",
+        row.vented ? "Close vent" : "Open vent",
         () => void submit(target),
         { danger: !row.vented, primary: row.vented, pending },
       );
@@ -229,25 +279,30 @@ export function openAtmosphereService(
       else groups.set(row.shipId, [row]);
     }
     if (!groups.get(character.shipId)?.length)
-      text("No compartment readings for the current ship.", "warning");
+      rows.push({
+        kind: "empty",
+        icon: "life-support",
+        title: "No compartment readings",
+        detail: "The current ship reports no compartments.",
+      });
     for (const [ship, compartments] of groups) {
       if (!compartments.length) continue;
-      text(
-        shipName(ship) +
-          "   ·   " +
+      rows.push({
+        kind: "heading",
+        text: shipName(ship),
+        trailing:
           compartments.length +
           (compartments.length === 1 ? " compartment" : " compartments"),
-        "normal",
-      );
+      });
       const unsafe = compartments.filter((r) => !r.breathable).length;
       if (unsafe)
-        text(
+        callout(
+          "unsafe-" + ship,
+          "danger",
           unsafe +
-            (unsafe === 1 ? " unsafe compartment." : " unsafe compartments.") +
-            " Keep helmets sealed.",
-          "error",
+            (unsafe === 1 ? " unsafe compartment" : " unsafe compartments"),
+          "Keep helmets sealed.",
         );
-      text("Select a compartment to review its vent.");
       for (const row of compartments) {
         const { shipId, compartmentId, revision, vented } = row;
         const target = {
@@ -258,24 +313,26 @@ export function openAtmosphereService(
           actor: character.id,
           currentShip: character.shipId,
         };
-        button(
-          "room-" + row.id,
-          roomName(compartmentId) + "   ·   " + pressure(row),
-          () => change(target),
-          { disabled: !/^[A-Za-z0-9:_-]{1,64}$/.test(compartmentId) },
-        );
-        text(
-          condition(row) +
-            "   ·   " +
-            (vented ? "Vent open" : "Vent closed") +
-            "   ·   " +
-            (row.powered ? "Powered" : "No power"),
-          !row.breathable
-            ? "error"
-            : vented || !row.powered
-              ? "warning"
-              : "muted",
-        );
+        const named = /^[A-Za-z0-9:_-]{1,64}$/.test(compartmentId);
+        const tone = !row.breathable
+          ? "danger"
+          : vented || !row.powered
+            ? "warning"
+            : undefined;
+        rows.push({
+          kind: "entry",
+          id: "atmosphere-room-" + row.id,
+          mark: "room",
+          title: roomName(compartmentId),
+          detail:
+            condition(row) + " · " + (row.powered ? "Powered" : "No power"),
+          meta: pressure(row),
+          metaDetail: vented ? "Vent open" : "Vent closed",
+          tone,
+          iconTone: tone,
+          disabled: pending || !named,
+          onPress: guarded(() => change(target)),
+        });
       }
     }
     return view;

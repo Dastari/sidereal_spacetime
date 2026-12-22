@@ -1,6 +1,11 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createDiplomacy, hostile, type FactionRow } from "./factions";
-import type { CanvasUI } from "./toolkit";
+import { kitFixture } from "./kit/test-fixture";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const neutral: FactionRow = {
   id: "fed",
@@ -11,49 +16,21 @@ const neutral: FactionRow = {
   yourWar: false,
 };
 const sentinel = { factionId: "fed", distanceM: 175, x: 175, y: 0 };
-const bounds = { x: 15, y: 8, w: 690, h: 420 };
-function fixture() {
-  const taps = new Map<
-    string,
-    {
-      label: string;
-      run: () => void;
-      options: Parameters<CanvasUI["button"]>[4];
-    }
-  >();
-  const slider = vi.fn<CanvasUI["slider"]>();
-  const text = vi.fn();
-  const ui = {
-    ctx: new Proxy({}, { get: () => vi.fn() }),
-    invalidate: vi.fn(),
-    scrollRegion: (_r: unknown, draw: () => void) => draw(),
-    text,
-    slider,
-    bar: vi.fn(),
-    panel: vi.fn(),
-    paragraph: vi.fn(),
-    button(
-      id: string,
-      label: string,
-      _r: unknown,
-      run: () => void,
-      options: Parameters<CanvasUI["button"]>[4],
-    ) {
-      taps.set(id, { label, run, options });
-    },
-  } as unknown as CanvasUI;
+function fixture(width = 740) {
+  const f = kitFixture(width, 700);
+  const text = vi.spyOn(f.ui, "text");
   const actions = {
     setWar: vi.fn(),
     setStanding: vi.fn(),
     sentinelWaypoint: vi.fn(),
   };
-  const panel = createDiplomacy(ui, actions);
-  const draw = (patch: Partial<FactionRow> = {}, pending = false) => {
-    taps.clear();
+  const panel = createDiplomacy(f.ui, actions);
+  let patch: Partial<FactionRow> = {},
+    pending = false;
+  f.ui.draw = () => {
     text.mockClear();
-    slider.mockClear();
     panel.draw(
-      bounds,
+      { x: 15, y: 8, w: width - 30, h: 680 },
       {
         rows: [
           { ...neutral, id: "ally", name: "Ally" },
@@ -63,9 +40,26 @@ function fixture() {
       },
       pending,
     );
+  };
+  const draw = (next: Partial<FactionRow> = {}, waiting = false) => {
+    patch = next;
+    pending = waiting;
+    f.paint();
     return text.mock.calls.map(([v]) => v);
   };
-  return { draw, taps, actions, slider };
+  draw();
+  /** Press the slider at a stance. */
+  const lean = (value: number, id = "stance-fed") => {
+    const { x, y, w, h } = f.find(id).rect;
+    f.clickAt(x + 8 + ((w - 16) * (value + 100)) / 200, y + h / 2);
+  };
+  return {
+    ...f,
+    draw,
+    lean,
+    actions,
+    stance: (id = "stance-fed") => f.find(id).a11y!.valueText,
+  };
 }
 
 test("either direction of war and the inclusive −75 boundary independently trigger fire", () => {
@@ -81,62 +75,63 @@ test("either direction of war and the inclusive −75 boundary independently tri
 });
 
 test("only the outbound stance can be drafted, and only Apply commits", () => {
-  const { draw, taps, actions, slider } = fixture();
-  expect(draw({ theirs: 36 })).toContain("+36");
-  expect(slider).toHaveBeenCalledTimes(1);
-  expect(slider.mock.calls[0][1]).toBe("You → Federation");
-  slider.mock.calls[0][4](0.125);
-  const messages = draw();
+  const f = fixture();
+  expect(f.draw({ theirs: 36 })).toContain("+36");
+  expect(f.has("stance-fed")).toBe(true);
+  f.lean(-75);
+  const messages = f.draw({ theirs: 36 });
+  expect(f.stance()).toBe("−75");
   expect(messages).toContain("Apply to enter hostile standing");
   expect(messages).toContain("Federation · Holding fire");
-  expect(actions.setStanding).not.toHaveBeenCalled();
-  expect(taps.get("stance-apply-fed")!.options?.confirmation?.accept).toBe(
-    "Apply -75",
-  );
-  taps.get("stance-apply-fed")!.run();
-  expect(actions.setStanding).toHaveBeenCalledExactlyOnceWith("fed", -75);
-  expect(actions.setWar).not.toHaveBeenCalled();
+  f.click("stance-apply-fed");
+  expect(f.actions.setStanding).not.toHaveBeenCalled();
+  expect(f.find("dialog-accept").label).toBe("Apply −75");
+  f.click("dialog-accept");
+  expect(f.actions.setStanding).toHaveBeenCalledExactlyOnceWith("fed", -75);
+  expect(f.actions.setWar).not.toHaveBeenCalled();
 });
 
-test("server updates and faction switches invalidate a stale draft", () => {
-  const { draw, taps, slider } = fixture();
-  draw();
-  slider.mock.calls[0][4](1);
-  draw({ yours: 17 });
-  expect(slider.mock.calls[0][5]).toBe("+17");
-  slider.mock.calls[0][4](0);
-  taps.get("faction-ally")!.run();
-  draw();
-  expect(taps.get("stance-apply-ally")!.options?.disabled).toBe(true);
-  expect(slider.mock.calls[0][5]).toBe("0");
-});
+test.each([740, 360])(
+  "server updates and faction switches invalidate a stale draft at %i px",
+  (width) => {
+    const f = fixture(width);
+    f.lean(100);
+    expect(f.stance()).toBe("+100");
+    f.draw({ yours: 17 });
+    expect(f.stance()).toBe("+17");
+    f.lean(-100);
+    f.click("faction-ally");
+    expect(f.find("stance-apply-ally").disabled).toBe(true);
+    expect(f.stance("stance-ally")).toBe("0");
+  },
+);
 
 test("war requires a separate confirmation and ceasefire never clears hostile standings", () => {
-  const { draw, taps, actions } = fixture();
-  draw();
-  const request = taps.get("declare-fed")!;
-  expect(request.options?.confirmation?.accept).toBe("Declare war");
-  request.run();
-  expect(actions.setWar).toHaveBeenCalledWith("fed", true);
-  const messages = draw({ yourWar: true, theirs: -75 });
+  const f = fixture();
+  f.click("declare-fed");
+  expect(f.actions.setWar).not.toHaveBeenCalled();
+  expect(f.find("dialog-accept").label).toBe("Declare war");
+  f.click("dialog-accept");
+  expect(f.actions.setWar).toHaveBeenCalledWith("fed", true);
+  const messages = f.draw({ yourWar: true, theirs: -75 });
   expect(messages).toContain("Hostile even after a ceasefire");
-  taps.get("cease-fed")!.run();
-  expect(actions.setWar).toHaveBeenLastCalledWith("fed", false);
-  expect(actions.setStanding).not.toHaveBeenCalled();
-  expect(draw({ theirWar: true })).toContain("Federation · Will fire in range");
+  f.click("cease-fed");
+  expect(f.actions.setWar).toHaveBeenLastCalledWith("fed", false);
+  expect(f.actions.setStanding).not.toHaveBeenCalled();
+  expect(f.draw({ theirWar: true })).toContain(
+    "Federation · Will fire in range",
+  );
 });
 
 test("live Sentinel range follows its own faction while viewing another", () => {
-  const { draw, taps, actions, slider } = fixture();
-  draw();
-  taps.get("faction-ally")!.run();
-  const labels = draw({ theirWar: true });
-  expect(labels).toContain("Sentinel · 175 m");
+  const f = fixture();
+  f.click("faction-ally");
+  const labels = f.draw({ theirWar: true });
+  expect(labels).toContain("175 m");
   expect(labels).toContain("Federation · Will fire in range");
-  taps.get("sentinel-waypoint")!.run();
-  expect(actions.sentinelWaypoint).toHaveBeenCalledOnce();
-  draw({}, true);
-  expect(slider.mock.calls[0][6]?.disabled).toBe(true);
-  expect(taps.get("sentinel-waypoint")!.options?.disabled).toBe(true);
-  expect(taps.get("declare-ally")!.options?.disabled).toBe(true);
+  f.click("sentinel-waypoint");
+  expect(f.actions.sentinelWaypoint).toHaveBeenCalledOnce();
+  f.draw({}, true);
+  for (const id of ["stance-ally", "sentinel-waypoint", "declare-ally"])
+    expect(f.find(id).disabled, id).toBe(true);
 });

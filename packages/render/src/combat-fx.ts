@@ -8,6 +8,17 @@ import {
 import type { VoxelFxPlayer, FxRay } from "./equipment/voxel-item-fx";
 import { createVoxelItemVisual } from "./equipment/voxel-items";
 import type { VoxelHeldItem } from "./crew/voxel-held-item";
+import {
+  weaponFeel,
+  weaponFeelId,
+  type WeaponFeel,
+} from "@sidereal/content/weapon-feel";
+import { createCameraKick } from "./weapon-feel/camera-kick";
+import {
+  createWeaponInHand,
+  type WeaponInHand,
+} from "./weapon-feel/weapon-in-hand";
+import { weaponFeelSettings } from "./weapon-feel/settings";
 
 /**
  * One body's latest accepted combat action (the `visible_combat_actions` row), with the weapon's
@@ -36,8 +47,17 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: Pick<VoxelHeldItem, "muzzle" | "itemId" | "playItem" | "reload">;
+  held?: Pick<VoxelHeldItem, "muzzle" | "itemId" | "playItem" | "reload"> &
+    Partial<Pick<VoxelHeldItem, "visual">>;
   play?: (clip: string) => void;
+  /** Rig joints, for recoil. Without them the shot still shows. */
+  joints?: ReadonlyMap<string, TransformNode>;
+}
+export interface CombatFxOptions {
+  /** Ship-local point on a character, so a hit there leaves no mark hanging in the air. */
+  onBody?: (x: number, y: number) => boolean;
+  /** Firing look (profile id) to show for an action, instead of its item's own. */
+  look?: (action: CombatActionState) => string | undefined;
 }
 interface Seen {
   shot: bigint;
@@ -62,9 +82,44 @@ export function createCombatFx(
   shipRoot: TransformNode,
   fx: VoxelFxPlayer,
   bodyOf: (characterId: string) => Body | undefined,
+  options: CombatFxOptions = {},
 ) {
   const seen = new Map<string, Seen>();
   let disposed = false;
+  let own: string | undefined;
+  const kick = createCameraKick();
+  // Recoil and weapon light for each body that has fired, rebuilt if its rig is replaced.
+  const armed = new Map<
+    string,
+    { hand: WeaponInHand; joints: Body["joints"]; held: Body["held"] }
+  >();
+  const inHand = (id: string, body: Body | undefined) => {
+    const old = armed.get(id);
+    if (!body?.held) return undefined;
+    if (
+      old &&
+      !old.hand.disposed &&
+      old.joints === body.joints &&
+      old.held === body.held
+    )
+      return old.hand;
+    old?.hand.dispose();
+    const { held, joints } = body;
+    const hand = createWeaponInHand(scene, {
+      joints,
+      visual: () => held.visual,
+    });
+    armed.set(id, { hand, joints, held });
+    return hand;
+  };
+  const feelOf = (
+    item: CrewItemDefinition,
+    action: CombatActionState,
+  ): WeaponFeel | undefined => {
+    const id =
+      options.look?.(action) ?? weaponFeelId(item, action.definitionId);
+    return id ? weaponFeel(id) : undefined;
+  };
   const toShip = (world: Vector3) =>
     Vector3.TransformCoordinates(
       world,
@@ -77,16 +132,16 @@ export function createCombatFx(
       return undefined;
     }
   };
+  const inShip = (world: { position: Vector3; direction: Vector3 }) => ({
+    position: toShip(world.position),
+    direction: Vector3.TransformNormal(
+      world.direction,
+      Matrix.Invert(shipRoot.computeWorldMatrix(true)),
+    ).normalize(),
+  });
   const socket = (body: Body | undefined) => {
     const world = body?.held?.muzzle();
-    if (world)
-      return {
-        position: toShip(world.position),
-        direction: Vector3.TransformNormal(
-          world.direction,
-          Matrix.Invert(shipRoot.computeWorldMatrix(true)),
-        ).normalize(),
-      };
+    return world && inShip(world);
   };
   const muzzleOf = (body: Body | undefined, action: CombatActionState) => {
     const initial = socket(body);
@@ -178,12 +233,34 @@ export function createCombatFx(
       if (rays[0]?.struck) fx.melee(item, muzzle.position, rays[0].end);
       return;
     }
-    fx.shot(item, muzzle, rays);
+    const feel = feelOf(item, action);
+    if (!feel) return fx.shot(item, muzzle, rays);
+    if (options.onBody)
+      rays.forEach((ray, i) => {
+        const [x, y] = action.points[i];
+        ray.surface = options.onBody!(x, y) ? "body" : "structure";
+      });
+    const hand = inHand(action.characterId, body);
+    // The flash starts from where the weapon is now; the recoil it causes follows.
+    fx.shot(item, muzzle, rays, {
+      shooterId: action.characterId,
+      profile: feel.id,
+      eject: hand
+        ? () => {
+            const pose = hand.eject();
+            return pose && inShip(pose);
+          }
+        : undefined,
+    });
+    hand?.fire(feel);
+    if (action.characterId === own && !weaponFeelSettings(scene).reducedMotion)
+      kick.push(feel.kick, muzzle.direction);
   };
 
   return {
     sync(actions: readonly CombatActionState[], ownId?: string) {
       if (disposed) return;
+      own = ownId;
       // A fresh character has no action row at all until the first shot.
       // Establish that empty baseline only for our admitted deck actor.
       if (
@@ -212,7 +289,14 @@ export function createCombatFx(
         }
         if (action.reloadSequence !== entry.reload) {
           entry.reload = action.reloadSequence;
-          bodyOf(action.characterId)?.held?.reload();
+          const body = bodyOf(action.characterId);
+          body?.held?.reload();
+          const item = itemOf(action.crewItemId);
+          const feel = item && feelOf(item, action);
+          if (feel && body)
+            fx.feel.reload(feel, action.characterId, () =>
+              body.root.isDisposed() ? undefined : body.root.position,
+            );
         }
         if (action.stunSequence !== entry.stun) {
           entry.stun = action.stunSequence;
@@ -234,8 +318,16 @@ export function createCombatFx(
         }
       }
     },
+    /** The shooter's own view nudge for this frame. False while at rest. */
+    cameraKick(dt: number, out: Vector3) {
+      if (!kick.step(dt, out)) return false;
+      Vector3.TransformNormalToRef(out, shipRoot.computeWorldMatrix(), out);
+      return true;
+    },
     dispose() {
       disposed = true;
+      for (const { hand } of armed.values()) hand.dispose();
+      armed.clear();
       for (const entry of seen.values()) entry.thrown?.dispose();
       seen.clear();
     },

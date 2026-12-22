@@ -45,7 +45,7 @@ function isManagedPublicAssetUrl(url: string): boolean {
 export async function publicCrewPart(publicDir: string, url: string) {
   const path = url.split("?", 1)[0].replace(/%40/g, "@").replace(/%23/g, "#");
   if (
-    !/^\/assets\/crew\/(?:study-v2-r\d+|refit-r\d+|visors-r\d+)\/parts\/(?:hair|groom|armor|outfits|headwear)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+@(?:wide|narrow|all)(?:#(?:full|cap|fringe))?(?:@(?:seated|lying|lying_r|lying_l))?\.glb$/.test(
+    !/^\/assets\/crew\/(?:study-v2-r\d+|refit-r\d+|eva-pack-r\d+|visors-r\d+)\/parts\/(?:hair|groom|armor|outfits|headwear)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+@(?:wide|narrow|all)(?:#(?:full|cap|fringe))?(?:@(?:seated|lying|lying_r|lying_l))?\.glb$/.test(
       path,
     )
   )
