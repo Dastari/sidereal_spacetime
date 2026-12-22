@@ -1,4 +1,5 @@
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
@@ -91,7 +92,10 @@ import {
 } from "./ship-logic";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
-import { isCharacterInVacuumInterior } from "./compartment-pressure";
+import {
+  isAirUnsafe,
+  isCharacterInVacuumInterior,
+} from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   activeDockedCollarPartner,
@@ -650,8 +654,9 @@ export function evaServiceSuit(
 }
 
 /**
- * Seal or unseal the suit helmet. Unsealing while outside exposes the wearer to vacuum on the
- * damage step. Idempotent via `eva_suit_receipt`, CAS on `eva_suit.revision`.
+ * Seal or unseal the suit helmet. While the air is unsafe the damage step keeps a visor shut
+ * (`closeVisor`), so opening is refused here. Idempotent via `eva_suit_receipt`, CAS on
+ * `eva_suit.revision`; a request to seal what the server has just sealed simply succeeds.
  */
 export function evaSetHelmetSeal(
   ctx: Context,
@@ -668,6 +673,12 @@ export function evaSetHelmetSeal(
   const base = existing
     ? normalizeSuit(existing)
     : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (args.sealed && base.helmetSealed) {
+    writeSuitReceipt(ctx, actor, op.id, op.request);
+    return;
+  }
+  if (!args.sealed && isAirUnsafe(ctx, actor.id))
+    throw new SenderError("No air here. The visor stays shut.");
   if (base.revision !== args.expectedRevision)
     throw new SenderError("Suit revision conflict");
   writeSuit(ctx, {
@@ -1017,10 +1028,10 @@ export function tryStepOut(
     commitFlightCharacter(
       ctx,
       { ...actor, shipId: visit.sourceShipId, sprinting: false },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   } else if (actor.sprinting) {
-    ctx.db.character.id.update({ ...actor, sprinting: false });
+    saveCharacter(ctx, { ...actor, sprinting: false });
   }
   writeBody(ctx, {
     characterId: actor.id,
@@ -1316,7 +1327,7 @@ function commitAboard(
       localY: point[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   markShipFlightDirty(ctx, shipId);
 }

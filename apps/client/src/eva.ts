@@ -7,6 +7,10 @@
  * Same-plane model: a spacewalker in the loaded ship's frame (`local`) is drawn on the deck plane
  * next to the ship in the ordinary deck view; far away (`free`) the top-down space view follows it.
  */
+import {
+  evaMissingNames,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import {
   EVA,
@@ -828,11 +832,19 @@ export function suitWarning(
       }
     | undefined,
   outside: boolean,
+  worn: readonly { slot: string; id: string }[] = [],
+  /** The server has just shut the visor (`visorClosedItself`). */
+  closedItself = false,
 ) {
   if (!suit) return;
   const exposed = suit.exposureDueMicros > 0n;
-  const reason = !suit.helmetSealed
-    ? "Visor open"
+  const danger = outside || exposed;
+  const missing = danger ? evaMissingNames(worn) : [];
+  const open =
+    !suit.helmetSealed &&
+    worn.some((i) => i.slot === "helmet" && isVisoredHelmet(i.id));
+  const reason = missing.length
+    ? `Missing ${missing[0]}${missing.length > 1 ? ` +${missing.length - 1}` : ""}`
     : suit.sealIntegrity < EVA_SUIT_RESOURCES.minSealIntegrity
       ? "Seal damaged"
       : suit.oxygenLitres <= 0
@@ -841,10 +853,39 @@ export function suitWarning(
           ? "Suit unpowered"
           : exposed
             ? "No breathable air"
-            : undefined;
+            : open
+              ? "Visor open"
+              : undefined;
+  const due = suit.exposureDueMicros;
+  if (closedItself)
+    return reason && danger
+      ? { reason: `Visor closed · ${reason}`, danger, due }
+      : {
+          reason: "No air · Visor closed by itself",
+          danger: false,
+          due,
+          note: true,
+        };
   if (!reason) return;
-  return { reason, danger: outside || exposed, due: suit.exposureDueMicros };
+  // An open visor in good air is no fault: it closes by itself when the air goes.
+  return { reason, danger, due, note: open && !danger };
 }
+
+/** The owner's own command raises the suit revision; the server's automatic closing does not. */
+export const visorClosedItself = (
+  before:
+    | { characterId: string; helmetSealed: boolean; revision: bigint }
+    | undefined,
+  now:
+    | { characterId: string; helmetSealed: boolean; revision: bigint }
+    | undefined,
+) =>
+  !!before &&
+  !!now &&
+  before.characterId === now.characterId &&
+  !before.helmetSealed &&
+  now.helmetSealed &&
+  before.revision === now.revision;
 
 export function evaStatusLabel(
   body: EvaBodyRow,
@@ -856,7 +897,7 @@ export function evaStatusLabel(
     const left = Number(body.returnEndsMicros - nowMicros) / 1e6;
     return `Rescue in ${Math.max(0, Math.ceil(left))} s`;
   }
-  if (suit && !suit.helmetSealed) return "EVA · Seal visor now";
+  if (suit && !suit.helmetSealed) return "EVA · Helmet not sealed";
   if (body.stranded) return "EVA · Stranded";
   if (
     suit &&

@@ -7,6 +7,7 @@ import {
   type ProjectileFeel,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
+import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
 import { createFeelBatch, Shape } from "./batch";
@@ -46,6 +47,8 @@ export interface FeelRay {
 export interface FeelShot {
   feel: WeaponFeel;
   shooterId?: string;
+  /** Inventory definition, passed on to listeners. */
+  weaponId?: string;
   muzzle: FeelPose & { follow?: () => FeelPose | undefined };
   /** Casing or vent exit. Falls back to a point beside the grip. */
   eject?: () => FeelPose | undefined;
@@ -123,6 +126,7 @@ interface Solid {
   chip: boolean;
   owner: string;
   profile: string;
+  weaponId?: string;
   x: number;
   y: number;
   z: number;
@@ -169,6 +173,7 @@ interface LiveShot {
   feel: WeaponFeel;
   color: Color3;
   shooterId: string;
+  weaponId?: string;
 }
 interface Shooter {
   heat: number;
@@ -389,6 +394,7 @@ export function createFeelPlayer(
     emit({
       characterId: s.shooterId,
       profile: s.feel.id,
+      weaponId: s.weaponId,
       kind: "eject",
       vent: e.kind === "vent",
       x: at.x,
@@ -443,6 +449,7 @@ export function createFeelPlayer(
     c.chip = false;
     c.owner = s.shooterId;
     c.profile = s.feel.id;
+    c.weaponId = s.weaponId;
     c.x = at.x;
     c.y = at.y;
     c.z = at.z;
@@ -642,6 +649,7 @@ export function createFeelPlayer(
       emit({
         characterId: s.shooterId,
         profile: s.feel.id,
+        weaponId: s.weaponId,
         kind: "impact",
         surface: body ? "body" : "metal",
         x: at.x,
@@ -993,6 +1001,7 @@ export function createFeelPlayer(
       emit({
         characterId: c.owner,
         profile: c.profile,
+        weaponId: c.weaponId,
         kind: "casing",
         x: c.x,
         y: -c.z,
@@ -1231,12 +1240,13 @@ export function createFeelPlayer(
 
   function shot(input: FeelShot) {
     if (disposed || parent.isDisposed() || scene.isDisposed) return;
-    const { feel, muzzle, rays } = input;
+    const { feel, muzzle, rays, weaponId } = input;
     const shooterId = input.shooterId ?? "";
     const s: LiveShot = {
       feel,
       color: Color3.FromHexString(feel.color),
       shooterId,
+      weaponId,
     };
     const who = shooters.get(shooterId) ?? { heat: 0, streak: 0, last: -9 };
     shooters.set(shooterId, who);
@@ -1267,6 +1277,7 @@ export function createFeelPlayer(
     emit({
       characterId: shooterId,
       profile: feel.id,
+      weaponId,
       kind: "shot",
       x: muzzle.position.x,
       y: -muzzle.position.z,
@@ -1379,6 +1390,7 @@ export function createFeelPlayer(
       emit({
         characterId: shooterId,
         profile: feel.id,
+        weaponId,
         kind: "charge",
         phase: "refill",
         durationMs: Math.round((keys[keys.length - 1]?.[0] ?? 0) * 1000),
@@ -1424,12 +1436,19 @@ export function createFeelPlayer(
   return {
     shot,
     /** Accepted reload: sends its moments at the clip's own times. `at` is read when each happens. */
-    reload(feel: WeaponFeel, shooterId: string, at: () => Vector3 | undefined) {
+    reload(
+      feel: WeaponFeel,
+      shooterId: string,
+      at: () => Vector3 | undefined,
+      weaponId?: string,
+    ) {
       if (disposed) return;
+      const { outS, inS, readyS } = feel.reload;
+      const own = weaponSound(weaponId)?.reload;
       const steps = [
-        ["out", feel.reload.outS],
-        ["in", feel.reload.inS],
-        ["ready", feel.reload.readyS],
+        ["out", own?.out ?? outS],
+        ["in", own?.in ?? inS],
+        ["ready", own?.ready ?? readyS],
       ] as const;
       for (const [step, seconds] of steps)
         pending.push({
@@ -1440,6 +1459,7 @@ export function createFeelPlayer(
               emit({
                 characterId: shooterId,
                 profile: feel.id,
+                weaponId,
                 kind: "reload",
                 step,
                 x: p.x,

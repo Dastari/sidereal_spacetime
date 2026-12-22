@@ -19,11 +19,11 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
-import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
-import { characterInteriorExposure } from "./compartment-pressure";
+import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -544,6 +544,23 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   });
 }
 
+/**
+ * Close an open visor (owner 2026-12-22: "yes, snap the visor shut when the air goes"). Only a worn
+ * helmet that has one; it helps even without a sealed body or a pack. It stays shut until the player
+ * opens it. The suit revision does not change, so a seal request on its way still fits, and the
+ * owner's client can tell this from its own command.
+ */
+function closeVisor(ctx: Context, characterId: string) {
+  const suit = ctx.db.evaSuit.characterId.find(characterId);
+  if (!suit || suit.helmetSealed) return;
+  for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
+    [])
+    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId)) {
+      ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
+      return;
+    }
+}
+
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const interior = characterInteriorExposure(ctx, characterId);
   if (interior === "none") return "none" as const;
@@ -590,7 +607,9 @@ export function stepDamage(ctx: Context) {
     owner: Context["sender"],
     outside: boolean,
   ) {
-    if (isDead(ctx, characterId)) return;
+    if (isDead(ctx, characterId) || !isAirUnsafe(ctx, characterId)) return;
+    // Before the exposure is read, so that a full suit never starts the breath reserve.
+    closeVisor(ctx, characterId);
     const exposure = outside
       ? suitExposureFor(ctx, characterId)
       : interiorExposureFor(ctx, characterId);

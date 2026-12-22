@@ -7,6 +7,7 @@ import {
   componentDirectory,
   type ComponentReadings,
 } from "./component-inspector";
+import { openShipSystemsService } from "./ship-systems-service";
 
 const catalogRevision = defaultPrefabComponentCatalog().revision;
 const doc = PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!;
@@ -121,7 +122,6 @@ test("group visible nozzle output by exact actuator source without cross-ship re
 });
 
 test("owner service handles live power ticks, access loss and listener disposal", async () => {
-  const { openShipSystemsService } = await import("./ship-systems-service");
   const power = {
     shipId,
     instanceRevision: 3n,

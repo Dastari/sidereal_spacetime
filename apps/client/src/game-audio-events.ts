@@ -1,8 +1,8 @@
 import type { CombatActionState, SceneState } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
-import { gunItem } from "@sidereal/content/gun-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
+import { weaponSound } from "@sidereal/content/weapon-sound";
 import {
   splitProfile,
   weaponProfileOf,
@@ -35,7 +35,7 @@ export function playReload(
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const own = gunItem(weaponId)?.reloadS;
+  const own = weaponSound(weaponId)?.reload;
   const steps = own
     ? ([
         ["out", own.out],
@@ -550,7 +550,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
   function weaponEvent(e: WeaponEvent) {
     const s = previous;
     if (!s || (e.ageMs ?? 0) > 150) return;
-    const { profile, characterId } = e;
+    const { characterId } = e;
+    // The weapon's own sound; the look alone cannot say that it is suppressed.
+    const profile = weaponSound(e.weaponId)
+      ? weaponProfileOf(e.weaponId)
+      : e.profile;
     const self = characterId === s.selfCharacterId;
     const place = self ? undefined : placeOf(s, e.x, e.y);
     const base = { profile, characterId };
