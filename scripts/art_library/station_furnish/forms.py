@@ -36,8 +36,8 @@ class Fitting(Piece):
     def __init__(self, name, size, note, group, lod):
         super().__init__(name, size, note)
         self.group, self.lod = group, lod
-        self.pins, self.parts, self.hinges, self.uses, self.solids = [], [], {}, [], None
-        self._pin, self._part, self._hide = "", "", 0
+        self.pins, self.hinges, self.uses, self.solids = [], {}, [], None
+        self._pin, self._hide = "", 0
 
     # ---- what a face belongs to ----------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
@@ -47,7 +47,6 @@ class Fitting(Piece):
         super().face(slot, points, normals, shade)
         if len(self.faces) > n:
             self.pins.append(self._pin)
-            self.parts.append(self._part)
 
     @contextmanager
     def pin(self, paint):
@@ -57,12 +56,12 @@ class Fitting(Piece):
         self._pin = old
 
     @contextmanager
-    def part(self, name, pivot):
+    def moving(self, name, pivot):
         """A moving part with its own node, for example a lid."""
-        old, self._part = self._part, name
+        old, self.part = self.part, name
         self.hinges[name] = [round(v, 3) for v in self.matrix @ Vector(pivot)]
         yield
-        self._part = old
+        self.part = old
 
     @contextmanager
     def fine(self):
@@ -70,31 +69,6 @@ class Fitting(Piece):
         self._hide += self.lod
         yield
         self._hide -= self.lod
-
-    # ---- cheaper solids for LOD1 ---------------------------------------------------------------
-    def _solid(self, bm, slot, bevel, segments, shade, keep=lambda n: True):
-        if self.lod:
-            size = [max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3)]
-            size.sort()
-            if size[2] < 0.13 or (size[1] < 0.045 and not slot.startswith("emit")):
-                bm.free()
-                return
-            bevel, segments = (bevel if size[0] > 0.3 else 0), 1
-        super()._solid(bm, slot, bevel, segments, shade, keep)
-
-    def lathe(self, slot, profile, centre=(0, 0), sides=16, start=0.0, sweep=2 * pi, shade=1.0, sharp=0.72):
-        if self.lod:
-            if max(r for r, _ in profile) < 0.03:
-                return
-            sides = max(6, sides // 2)
-        super().lathe(slot, profile, centre, sides, start, sweep, shade, sharp)
-
-    def tube(self, slot, points, radius, sides=6, closed=False, shade=1.0, caps=True):
-        super().tube(slot, points, radius, 4 if self.lod else sides, closed, shade, caps and not self.lod)
-
-    def text(self, slot, string, x, y, z, cap=0.3, *args, **kw):
-        if not self.lod or cap > 0.24:
-            return super().text(slot, string, x, y, z, cap, *args, **kw)
 
     # ---- more solids ---------------------------------------------------------------------------
     def loft(self, slot, levels, bevel=0.02, seg=1, shade=1.0, open_edges=(), skip=""):

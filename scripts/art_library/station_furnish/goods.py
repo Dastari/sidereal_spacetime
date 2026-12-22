@@ -8,17 +8,17 @@ from forms import fitting, rect, ring
 
 
 def can(p, x, y, z, slot, h=0.12, r=0.032):
-    p.lathe(slot, [(r * 0.9, z), (r, z + 0.008), (r, z + h - 0.012), (r * 0.82, z + h)], (x, y), 10, sharp=0.5)
-    p.lathe("metal", [(r * 0.82, z + h), (0, z + h - 0.004)], (x, y), 10)
+    p.lathe(slot, [(r * 0.9, z), (r, z + 0.008), (r, z + h - 0.012), (r * 0.82, z + h)], (x, y), 8, sharp=0.5)
+    p.lathe("metal", [(r * 0.82, z + h), (0, z + h - 0.004)], (x, y), 8)
     with p.fine():
-        p.lathe("metal", [(r + 0.001, z + h * 0.42), (r + 0.001, z + h * 0.62)], (x, y), 10)
+        p.lathe("metal", [(r + 0.001, z + h * 0.42), (r + 0.001, z + h * 0.62)], (x, y), 8)
 
 
 def bottle(p, x, y, z, slot, h=0.24, r=0.037, cap="dark"):
-    p.lathe(slot, [(r * 0.9, z), (r, z + 0.01), (r, z + h * 0.60), (r * 0.40, z + h * 0.80), (r * 0.38, z + h * 0.92)], (x, y), 10, sharp=0.6)
-    p.lathe(cap, [(r * 0.46, z + h * 0.90), (r * 0.46, z + h), (0, z + h)], (x, y), 8)
+    p.lathe(slot, [(r * 0.9, z), (r, z + 0.01), (r, z + h * 0.60), (r * 0.40, z + h * 0.80), (r * 0.38, z + h * 0.92)], (x, y), 8, sharp=0.6)
+    p.lathe(cap, [(r * 0.46, z + h * 0.90), (r * 0.46, z + h), (0, z + h)], (x, y), 6)
     with p.fine(), p.pin("paper"):
-        p.lathe("primary", [(r + 0.001, z + h * 0.18), (r + 0.001, z + h * 0.48)], (x, y), 10)
+        p.lathe("primary", [(r + 0.001, z + h * 0.18), (r + 0.001, z + h * 0.48)], (x, y), 8)
 
 
 def carton(p, x, y, z, slot, w=0.12, d=0.08, h=0.18):
@@ -43,10 +43,10 @@ def bowl(p, x, y, z, slot, r=0.09):
     p.lathe("primary", [(r, z + 0.068), (r, z + 0.080), (r * 0.80, z + 0.092), (0, z + 0.096)], (x, y), 14, sharp=0.5)
 
 
-def fold(p, x, y, z, slot, w=0.30, d=0.26, h=0.06, shade=1.0):
-    p.box(slot, (x - w / 2, x + w / 2), (y - d / 2, y + d / 2), (z, z + h), 0.02, 2, shade)
+def fold(p, x, y, z, slot, w=0.30, d=0.26, h=0.06, shade=1.0, seg=2):
+    p.box(slot, (x - w / 2, x + w / 2), (y - d / 2, y + d / 2), (z, z + h), 0.02, seg, shade)
     with p.fine():
-        p.box(slot, (x - w / 2 + 0.004, x + w / 2 - 0.004), (y - d / 2 - 0.004, y - d / 2 + 0.02), (z + h * 0.30, z + h * 0.62), 0.004, 1, shade * 0.7)
+        p.box(slot, (x - w / 2 + 0.004, x + w / 2 - 0.004), (y - d / 2 - 0.004, y - d / 2 + 0.02), (z + h * 0.30, z + h * 0.62), 0, 1, shade * 0.7)
 
 
 SHAPES = {
@@ -94,7 +94,10 @@ def row(p, seed, kinds, depth=2, gap=0.012, w=W):
                     if k and p.lod:
                         continue
                     c = x + pw / 2
-                    if kind == "can":
+                    if k:  # the back row shows only between the front ones and from above
+                        s = 0.5 * pw - 0.012
+                        p.box(slot, (c - s, c + s), (y - s, y + s), (0, ph * (0.7 if kind == "bottle" else 1)), 0, skip="db")
+                    elif kind == "can":
                         can(p, c, y, 0, slot, ph)
                     elif kind == "bottle":
                         bottle(p, c, y, 0, slot, ph)
@@ -166,7 +169,7 @@ def _(p):
         x = -W / 2 + 0.17 + i * 0.36
         for k in range(r.choice((3, 4, 4))):
             with p.pin(r.choice(("pack:b", "paper", "cargo:dark", "cargo:blue"))):
-                fold(p, x + r.uniform(-0.008, 0.008), 0, k * 0.064, r.choice(("primary", "secondary", "trim")), shade=r.uniform(0.7, 1.0))
+                fold(p, x + r.uniform(-0.008, 0.008), 0, k * 0.064, r.choice(("primary", "secondary", "trim")), shade=r.uniform(0.7, 1.0), seg=1)
     p.solid()
 
 

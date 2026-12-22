@@ -64,6 +64,44 @@ def _(p):
     p.solid((-1, -0.45, -0.55, 0.45, 2.7), (0.55, -0.45, 1, 0.45, 2.7))
 
 
+@fitting("gate.scan.wide", (4.4, 1, 3.2), "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head", "security")
+def _(p):
+    d, foot, inner = 0.44, 2.2, 1.70
+    for s in (-1, 1):
+        o = [(s * foot, 0.0), (s * foot, 2.70), (s * (foot - 0.34), 3.12), (s * 1.30, 3.12), (s * 1.30, 2.82), (s * 1.44, 2.82), (s * inner, 2.52), (s * inner, 0.0)]
+        p.prism("primary", o, -d, d, "y", 0.04, 2)
+        p.box("dark", (min(s * (inner - 0.02), s * (foot + 0.01)), max(s * (inner - 0.02), s * (foot + 0.01))), (-d - 0.02, d + 0.02), (0, 0.10), 0.01)
+        a, b = sorted((s * (inner - 0.012), s * (inner + 0.02)))
+        p.box("metal", (a, b), (-d + 0.05, d - 0.05), (0.10, 2.46), 0.006, shade=GRAPHITE)
+        for y in (-0.33, 0.29):
+            a, b = sorted((s * (inner - 0.012), s * (inner - 0.026)))
+            lamp(p, (a, b), (y, y + 0.04), (0.16, 2.42))
+    p.box("secondary", (-1.32, 1.32), (-d + 0.02, d - 0.02), (2.80, 3.08), 0.03, 2, 1.2)
+    for side in (0, 1):
+        with p.at(0, 0, 0, pi * side):
+            for s in (-1, 1):
+                a, b = sorted((s * 1.77, s * 2.14))
+                panel(p, "secondary", a, 0.16, b, 1.10, -d, 0.07, 0.022, 0.012, 1.5)
+                panel(p, "primary", a, 1.14, b, 2.56, -d, 0.07, 0.022, 0.012, 1.03)
+                studs(p, [((a + b) / 2, 0.24), ((a + b) / 2, 1.02), ((a + b) / 2, 1.22), ((a + b) / 2, 2.48)], -d - 0.022)
+                ticks(p, a + 0.04, 0.32, 0.28, 0.10, -d - 0.0235)
+                a, b = sorted((s * 1.712, s * 1.728))
+                lamp(p, (a, b), (-d - 0.012, -d + 0.01), (0.14, 2.50))
+                arrow(p, s * 0.98, 2.94, 0.17, -d - 0.052, up=True)
+            p.prism("secondary", octagon(-1.24, 2.80, 1.24, 3.08, 0.08), -d - 0.05, -d + 0.02, "y", 0.014, 1, 1.3)
+            lamp(p, (-1.05, 1.05), (-d - 0.012, -d + 0.01), (2.745, 2.785))
+            p.socket("sign.header" + (".back" if side else ""), 0, -d - 0.053, 2.94, [1.5, 0.2])
+    # The scan line across the head, seen from below and from behind.
+    lamp(p, (-1.40, 1.40), (-0.03, 0.03), (2.785, 2.80))
+    p.box("metal", (-1.68, 1.68), (-d, d), (0, 0.012), 0.004, shade=STEEL)
+    with p.pin("safety"):
+        for y in (-d + 0.03, d - 0.08):
+            p.plate("primary", -1.66, y, 1.66, y + 0.05, 0.0135, 0, "top")
+    p.light(0, 0, 2.6, "cool", 20, 0.5)
+    p.use(0, 0, 0, "pass")
+    p.solid((-2.2, -0.45, -1.68, 0.45, 3.1), (1.68, -0.45, 2.2, 0.45, 3.1))
+
+
 BELT = 0.72
 
 

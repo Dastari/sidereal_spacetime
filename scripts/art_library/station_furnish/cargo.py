@@ -5,15 +5,17 @@ from math import atan2, cos, pi, radians, sin
 from forms import GRAPHITE, STEEL, bar_lamp, bolts, cut_rect, feet, fillet, fitting, handle, inset, octagon, panel, ring, slashes, structure, studs, ticks
 
 
-def crate(p, w, d, h, marks=True, lid_slot="primary"):
-    """Tough moulded case: chamfered body, dark frame straps, corner blocks, lid seam, latches, code plate."""
+def crate(p, w, d, h, marks=True, lid_slot="primary", plain=False):
+    """Tough moulded case: chamfered body, dark frame straps, corner blocks, lid seam, latches, code plate.
+    `plain` crates stand in stacks and racks: one bevel step, panels front and back only."""
+    seg = 1 if plain else 2
     c = min(w, d) * 0.12
     o = lambda by: inset(cut_rect((-w / 2, w / 2), (-d / 2, d / 2), c), by)
     seam = h * 0.70
     p.loft("dark", [(0, o(0.05)), (0.05, o(0.05))], 0, 1, 1, (), "du")
-    p.loft("primary", [(0.04, o(0.035)), (seam - 0.012, o(0.02))], 0.02, 2, 0.92, (), "u")
+    p.loft("primary", [(0.04, o(0.035)), (seam - 0.012, o(0.02))], 0.02, seg, 0.92, (), "u")
     p.loft("dark", [(seam - 0.02, o(0.045)), (seam + 0.02, o(0.045))], 0, 1, 1, (), "du")
-    p.loft(lid_slot, [(seam + 0.012, o(0.015)), (h - 0.07, o(0.02)), (h - 0.02, o(0.075))], 0.02, 2, 1.0)
+    p.loft(lid_slot, [(seam + 0.012, o(0.015)), (h - 0.07, o(0.02)), (h - 0.02, o(0.075))], 0.02, seg, 1.0)
     # Raised lid field with ribs.
     q = inset(cut_rect((-w / 2, w / 2), (-d / 2, d / 2), c), 0.14)
     p.loft("secondary", [(h - 0.03, q), (h, inset(q, 0.015))], 0.008, 1, 1.5)
@@ -29,10 +31,10 @@ def crate(p, w, d, h, marks=True, lid_slot="primary"):
             y = -D / 2 + 0.02
             for s in (-1, 1):
                 x = s * (L / 2 - c - 0.055)
-                p.box("secondary", (x - 0.045, x + 0.045), (y - 0.022, y + 0.03), (0.02, h - 0.045), 0.012, 1, 1.5, skip="b")
+                p.box("secondary", (x - 0.045, x + 0.045), (y - 0.022, y + 0.03), (0.02, h - 0.045), 0 if plain else 0.012, 1, 1.5, skip="b")
             m = L / 2 - c - 0.13
-            if m > 0.10:
-                panel(p, "secondary", -m, 0.10, m, seam - 0.06, y + 0.008, 0.05, 0.02, 0.01, 1.5)
+            if m > 0.10 and not (plain and a):
+                panel(p, "secondary", -m, 0.10, m, seam - 0.06, y + 0.008, 0.05, 0.02, 0 if plain else 0.01, 1.5)
                 if marks:
                     ticks(p, -m + 0.05, 0.14, min(0.34, m * 0.9), 0.06, y - 0.0135)
                     if i == 0:
@@ -41,13 +43,16 @@ def crate(p, w, d, h, marks=True, lid_slot="primary"):
                 for s in (-1, 1):
                     x = s * min(m * 0.62, 0.42)
                     p.box("accent", (x - 0.05, x + 0.05), (y - 0.03, y + 0.02), (seam - 0.07, seam + 0.07), 0.01, skip="b")
-            if i % 2 and D > 0.5:
+            if i % 2 and D > 0.5 and not plain:
                 with p.fine():
                     p.tube("metal", fillet([(-0.12, y - 0.004, seam - 0.13), (-0.12, y - 0.045, seam - 0.13), (0.12, y - 0.045, seam - 0.13), (0.12, y - 0.004, seam - 0.13)], 0.02, steps=2), 0.012, 5)
 
 
 for size, (w, d, h), note in (("s", (0.7, 0.7, 0.55), "Small case"), ("m", (0.96, 0.96, 0.85), "Medium crate, one cell"), ("l", (1.92, 0.96, 0.95), "Long crate, two cells")):
     fitting("crate." + size, (w, d, h), note + "; crates stack", "cargo", "cargo:dark")(lambda p, w=w, d=d, h=h: (crate(p, w, d, h), p.socket("top.1", 0, 0, h)))
+
+
+fitting("crate.store", (0.96, 0.96, 0.85), "Medium crate for racks and big piles", "cargo", "cargo:dark")(lambda p: crate(p, 0.96, 0.96, 0.85, plain=True))
 
 
 @fitting("pallet", (1.2, 1.2, 0.16), "Steel pallet with fork slots", "cargo", "cargo:amber")
@@ -64,7 +69,7 @@ def stack(p, rows):
     """rows: (paint, w, d, h, x, y, z, turn)."""
     for paint, w, d, h, x, y, z, turn in rows:
         with p.pin(paint), p.at(x, y, z, radians(turn)):
-            crate(p, w, d, h)
+            crate(p, w, d, h, plain=True)
     p.sockets = [s for s in p.sockets if s["name"] != "sign.code"]
 
 
@@ -275,7 +280,7 @@ def _(p):
             elif i % 2:
                 p.tube("metal", fillet([(-0.14, y - 0.01, 0.40), (-0.14, y - 0.07, 0.40), (0.14, y - 0.07, 0.40), (0.14, y - 0.01, 0.40)], 0.03, steps=2), 0.016, 6)
                 ticks(p, -0.14, 0.17, 0.28, 0.07, y - 0.0215)
-    with p.part("lid", (0, D2 / 2 - 0.05, seam)):
+    with p.moving("lid", (0, D2 / 2 - 0.05, seam)):
         p.loft("dark", [(seam + 0.004, o(0.05)), (seam + 0.03, o(0.05))], 0, 1, 1, (), "u")
         p.loft("primary", [(seam + 0.02, o(0.012)), (H - 0.16, o(0.012)), (H - 0.03, o(0.12))], 0.028, 2)
         q = inset(o(0.0), 0.19)

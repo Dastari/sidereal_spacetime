@@ -352,7 +352,7 @@ def _(p):
     p.box("secondary", (-0.43, 0.43), (-0.03, 0.03), (1.90, 1.98), 0.008, shade=1.4)
     with p.pin("paper"):
         p.prism("primary", octagon(-0.34, 0.55, 0.34, 1.86, 0.10), -0.02, 0.02, "y", 0.006)
-    with p.part("board", (0, 0, 0.55)):
+    with p.moving("board", (0, 0, 0.55)):
         with p.pin("pack:a"):
             for k, (r, slot) in enumerate(((0.27, "dark"), (0.20, "secondary"), (0.13, "accent"), (0.06, "primary"))):
                 if slot == "secondary":
