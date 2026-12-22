@@ -153,6 +153,8 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { weaponFeelSettings } from "./weapon-feel/settings";
+import type { WeaponEventListener } from "./weapon-events";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export type { CombatActionState } from "./combat-fx";
 import {
@@ -306,6 +308,8 @@ export type SceneState = {
   heldItem?: string | null;
   /** The local character's id (combat actions of this body drive the local crew). */
   selfCharacterId?: string;
+  /** Moments of handheld weapon effects, for sound. */
+  weaponAudio?: WeaponEventListener;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   heading: number;
@@ -1214,25 +1218,43 @@ async function buildWorld(
     ? createVoxelFxPlayer(scene, shipRoot, {
         onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
+        onEvent: (event) => state.weaponAudio?.(event),
       })
     : undefined;
+  const feelSettings = weaponFeelSettings(scene);
+  const viewKick = new Vector3();
   const combatFx = fxPlayer
-    ? createCombatFx(scene, shipRoot, fxPlayer, (id) => {
-        if (id === state.selfCharacterId && crew && "bundle" in crew)
-          return {
-            root: avatar,
-            held: heldItem,
-            play: (clip) => crew && "play" in crew && crew.play(clip as never),
-          };
-        const body = remoteCrew?.body(id);
-        return body
-          ? {
-              root: body.crew.root,
-              held: body.held,
-              play: (clip) => body.crew.play(clip as never),
-            }
-          : undefined;
-      })
+    ? createCombatFx(
+        scene,
+        shipRoot,
+        fxPlayer,
+        (id) => {
+          if (id === state.selfCharacterId && crew && "bundle" in crew)
+            return {
+              root: avatar,
+              held: heldItem,
+              joints: "joints" in crew ? crew.joints : undefined,
+              play: (clip) =>
+                crew && "play" in crew && crew.play(clip as never),
+            };
+          const body = remoteCrew?.body(id);
+          return body
+            ? {
+                root: body.crew.root,
+                held: body.held,
+                joints: body.crew.joints,
+                play: (clip) => body.crew.play(clip as never),
+              }
+            : undefined;
+        },
+        {
+          // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
+          onBody: (x, y) =>
+            [state, ...(state.crewmates ?? [])].some(
+              (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
+            ),
+        },
+      )
     : undefined;
   let state: SceneState = {
     heading: 0,
@@ -1858,6 +1880,11 @@ async function buildWorld(
       camera.radius = observed.radius;
     }
     options.onFrameCamera?.(camera);
+    // Drawn only: undone right after the render, so picking and the aim sent never see it.
+    feelSettings.reducedMotion = state.reducedMotion ?? false;
+    const kicked =
+      !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
+    if (kicked) camera.target.addInPlace(viewKick);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
@@ -2095,6 +2122,10 @@ async function buildWorld(
         ? performance.now()
         : 0;
     scene.render();
+    if (kicked) {
+      camera.target.subtractInPlace(viewKick);
+      camera.getViewMatrix(true);
+    }
     const frameCpuMs = performance.now() - frameStarted;
     diagnostics.recordFrameCpu(
       frameCpuMs,
