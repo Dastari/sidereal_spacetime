@@ -20,10 +20,12 @@ import {
   ownStationVisit,
   placeInStationRoom,
   placeOnStation,
+  stationToWorld,
   stepStationActor,
   visibleStations,
   wakeOnStation,
 } from "./station-plan-host";
+import { stationContact } from "./station-hull";
 import { stationPlaceOf, stationReach, stationSight } from "./station-visit";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -242,4 +244,20 @@ test("hides a station until its stage allows it, and measures the way to it", ()
   expect(distanceToStation(host, { x: 1000, y: 500 })).toBeCloseTo(0);
   expect(distanceToStation(host, { x: 1000, y: 490 })).toBeCloseTo(10);
   expect(distanceToStation(host, { x: 900, y: 600 })).toBe(0);
+});
+
+test("is a wall to a spacewalker who knows it and nothing to a stranger", () => {
+  db.stationTester.insert({ owner: owners[0] });
+  const host = db.stationPlanHost.stationId.find("keystone"),
+    // Drifting west into the outer wall of the station hall.
+    [x, y] = stationToWorld(host, { x: 220.1, y: 80 }),
+    [toX, toY] = stationToWorld(host, { x: 218.1, y: 80 }),
+    body = { x, y, vx: toX - x, vy: toY - y, heading: 0, omega: 0 };
+  const contact = stationContact(db, owners[0]!, "sol", body)!;
+  expect(contact.impactSpeed).toBeCloseTo(2);
+  expect(
+    Math.hypot(contact.body.x - host.x, contact.body.y - host.y),
+  ).toBeGreaterThan(Math.hypot(x - host.x, y - host.y));
+  expect(stationContact(db, owners[1]!, "sol", body)).toBeUndefined();
+  expect(stationContact(db, owners[0]!, "vega", body)).toBeUndefined();
 });

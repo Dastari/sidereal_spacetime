@@ -452,6 +452,7 @@ import {
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
+import * as stationHull from "./station-hull";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import {
@@ -1624,6 +1625,8 @@ export const stepWorld = db.reducer(
           return !!power?.corePowered && !power.brownout;
         },
       },
+      fixedBodies: (systemId, ships) =>
+        stationHull.stationBodies(ctx.db, systemId, ships),
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       stationKeeping: (shipId) =>
         ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
