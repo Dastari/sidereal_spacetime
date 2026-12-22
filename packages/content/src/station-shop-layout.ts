@@ -376,10 +376,16 @@ export function buildShopLayout(
   let counter: ShopPiece;
   const wanted = (kind: ReturnType<typeof showsIn>) =>
     offers.filter((o) => showsIn(o.definitionId) === kind).length;
-  /** Cases first, shelves in what is left of the width. */
-  const wallRow = (middle: number, v: number, width: number) => {
-    const cases = Math.min(wanted("wall-case"), Math.floor(width));
-    const shelves = Math.floor((width - cases) / 2);
+  /**
+   * Cases first, shelves in what is left of the width. Cases make room for
+   * shelves until the row has a place for `goods`.
+   */
+  const wallRow = (middle: number, v: number, width: number, goods = 0) => {
+    const shelvesBeside = (cases: number) => Math.floor((width - cases) / 2);
+    const onShelf = SHOP_PIECE_SLOTS.shelf!.slots.length;
+    let cases = Math.min(wanted("wall-case"), Math.floor(width));
+    while (cases > 0 && cases + shelvesBeside(cases) * onShelf < goods) cases--;
+    const shelves = shelvesBeside(cases);
     // Whole metres from the corner, like the bays of the wall behind.
     let u = Math.round(middle - (cases + shelves * 2) / 2 + W / 2) - W / 2;
     for (let i = 0; i < cases; i++, u += 1)
@@ -412,6 +418,7 @@ export function buildShopLayout(
         Math.max(-most, Math.min(most, doorAt)),
         Math.min(D - 0.4, 3.6),
         wide,
+        offers.length,
       );
   } else {
     // Long guns and shelves on the walls, islands in the middle, the counter at
