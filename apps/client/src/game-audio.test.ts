@@ -299,6 +299,53 @@ it("steps a reload with the motion, and hands over to renderer events without do
     ],
   ]);
 });
+it("hears a draw, holster and empty click once, from the renderer where it sends them", () => {
+  const weapon = vi.fn(),
+    play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), weapon, play });
+  const parts = () =>
+    weapon.mock.calls
+      .map(([c]) => c)
+      .filter((c) => c.kind === "part")
+      .map((c) => c.part);
+  const state = { ...deck, selfCharacterId: "me", localX: 0 };
+  const swap = (more: object, id: string) => {
+    weapon.mockClear();
+    const s = { ...state, ...more };
+    tick({ ...s, heldItem: "medkit" }, { cruise: false });
+    weapon.mockClear();
+    tick(
+      { ...s, heldItem: id },
+      { cruise: false, weaponDefinitionId: id, error: "Weapon is empty" },
+    );
+    const drawn = parts();
+    weapon.mockClear();
+    tick({ ...s, heldItem: undefined }, { cruise: false });
+    return [...drawn, ...parts()];
+  };
+  const old = ["dry", "equip", "holster"];
+  expect(swap({}, "rifle")).toEqual(old);
+  const weaponAudio = () => undefined;
+  expect(swap({ weaponAudio }, "rifle")).toEqual([]);
+  expect(swap({ weaponAudio }, "bastion-ballistic")).toEqual([]);
+  // The baton has no draw event, and there is no renderer body to watch outside.
+  expect(swap({ weaponAudio }, "baton")).toEqual(old);
+  expect(swap({ weaponAudio, interior: false }, "rifle")).not.toEqual([]);
+  weapon.mockClear();
+  const at = { characterId: "me", x: 0, y: 0 };
+  tick.weaponEvent({ ...at, kind: "holster", profile: "laser.smg" });
+  expect(parts()).toEqual(["holster"]);
+  weapon.mockClear();
+  // Close weapons are heard from their accepted action, never twice.
+  tick.weaponEvent({ ...at, kind: "swing", profile: "close.baton" });
+  tick.weaponEvent({
+    ...at,
+    kind: "blast",
+    radiusM: 4,
+    profile: "close.grenade",
+  });
+  expect(weapon).not.toHaveBeenCalled();
+});
 it("takes a weapon's own sound and reload times over those of its look", () => {
   const rows = WEAPON_SOUNDS as Record<string, WeaponSound>;
   rows["test-revolver"] = {

@@ -6,6 +6,7 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import type { HitSurfaceQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
@@ -179,6 +180,10 @@ export function createStationVessel(
       return deck === undefined
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
+    },
+    surface(deckId: string | undefined, ...hit: Parameters<HitSurfaceQuery>) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined ? undefined : view.surface(deck, ...hit);
     },
     /** `dt` Infinity: the first look, with doors already where they belong. */
     update(

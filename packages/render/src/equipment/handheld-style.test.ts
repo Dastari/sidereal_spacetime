@@ -7,7 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { CREW_ITEM_CATALOG, crewItem } from "@sidereal/content/crew-items";
-import { STUN_COLOR } from "@sidereal/content/weapon-feel";
+import { SHOCK_COLOR } from "@sidereal/content/weapon-feel";
 import { expect, test } from "vitest";
 import { handheldStyle, handheldPalette } from "./handheld-style";
 import { createVoxelItemVisual } from "./voxel-items";
@@ -93,6 +93,6 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
   });
   const authored = { emit: "#bcde7c" };
   expect(handheldPalette(crewItem("stun-gun"), authored)).toBe(authored);
-  expect(handheldStyle(crewItem("stun-gun"))!.light).toBe(STUN_COLOR);
+  expect(handheldStyle(crewItem("stun-gun"))!.light).toBe(SHOCK_COLOR);
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
 });

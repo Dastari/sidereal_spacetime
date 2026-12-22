@@ -7,6 +7,9 @@
  * row of data, never new code: a damage type gives the look, a family gives the weight and rhythm,
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
+export * from "./weapon-feel-surface";
+export * from "./weapon-feel-close";
+
 export type WeaponDamage = "ballistic" | "laser" | "plasma";
 export const WEAPON_DAMAGE: readonly WeaponDamage[] = [
   "ballistic",
@@ -23,8 +26,6 @@ export const ENERGY_COLOR: Readonly<Record<WeaponDamage, string>> = {
   laser: "#2fdcff",
   plasma: "#ff3fd0",
 };
-/** Shock light of the stun gun and the baton. Cyan, magenta and mint already mean laser, plasma and medical. */
-export const STUN_COLOR = "#8d78ff";
 export type WeaponFamily =
   | "pistol"
   | "heavy-pistol"
@@ -173,8 +174,9 @@ interface FamilyRow {
   reload: WeaponFeel["reload"];
 }
 
-const LONG_RELOAD = { outS: 0.21, inS: 1.29, readyS: 1.58 };
-const SHORT_RELOAD = { outS: 0.17, inS: 0.96, readyS: 1.25 };
+/** The left hand brings the magazine home at frame 25 of every body reload clip. */
+const LONG_RELOAD = { outS: 0.21, inS: 1.04, readyS: 1.58 };
+const SHORT_RELOAD = { outS: 0.17, inS: 1.04, readyS: 1.25 };
 
 /** Weight and rhythm. A sniper shot is an event; an SMG is a stream. */
 const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
@@ -245,7 +247,7 @@ const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
     kick: { metres: 0.005, settleS: 0.08 },
     casing: [0.02, 0.042],
     clipRate: 3,
-    reload: LONG_RELOAD,
+    reload: SHORT_RELOAD,
   },
   carbine: {
     scale: 0.85,

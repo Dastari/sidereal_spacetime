@@ -54,7 +54,6 @@ import {
 } from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
 
-import { createHandheldFeedback } from "./equipment/handheld-impact";
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
 import { createFogVolume } from "./environment/fog-volume";
@@ -172,10 +171,9 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     feel.dispose();
     scene.dispose();
   });
-  it("compiles handheld radiance, missile smoke and spatial fog", async () => {
+  it("compiles missile smoke and spatial fog", async () => {
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);
-    const feedback = createHandheldFeedback(scene, root);
     createCombatBatch(scene);
     const fog = createFogVolume(scene, root);
     fog.setRegion({
@@ -200,8 +198,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     fog.update(0, 0, 0);
     const { failures, glsl } = await compileScene(scene);
     expectClean(failures, "combat and fog shaders");
-    expect(glsl).toBeGreaterThanOrEqual(4);
-    feedback.dispose();
+    expect(glsl).toBeGreaterThanOrEqual(2);
     fog.dispose();
     scene.dispose();
   });

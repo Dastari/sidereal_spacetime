@@ -4771,6 +4771,7 @@ export default function App({
           expectedRevision,
           operationId: createOperationId(),
         }),
+      empty: () => view.current?.emptyTrigger(),
       error: (error) => setError(String(error)),
     });
     combatInputRef.current = input;
