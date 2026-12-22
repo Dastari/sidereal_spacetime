@@ -25,6 +25,7 @@ import {
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
 import { stationSignShadows } from "./station-sign-shadow";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
 
 /**
@@ -200,7 +201,11 @@ export function floorPrintSize(
   return [width, depth];
 }
 
-export function stationFloor(plan: StationPlan): StationFloor {
+/** Lines, words and bands. Words also keep off the furniture, if it is given. */
+export function stationFloor(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): StationFloor {
   const { lines, rings } = stationFloorLines(plan);
   const rooms = plan.rooms.filter((r) => r.kind !== "void");
   const roomById = new Map(plan.rooms.map((r) => [r.id, r]));
@@ -565,6 +570,23 @@ export function stationFloor(plan: StationPlan): StationFloor {
         deck: room.deck,
         rect: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
       });
+  }
+  // Only now: the plan holds the posts, and they do not follow the furniture.
+  for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
+    const room = roomById.get(id);
+    if (room)
+      for (const [x, y, w, d, , turnDeg = 0] of boxes) {
+        const turn = (turnDeg * Math.PI) / 180,
+          c = Math.abs(Math.cos(turn)),
+          s = Math.abs(Math.sin(turn)),
+          hw = (w * c + d * s) / 2,
+          hd = (w * s + d * c) / 2;
+        take({
+          wing: room.wing,
+          deck: room.deck,
+          rect: [x - hw, y - hd, x + hw, y + hd],
+        });
+      }
   }
   // What a sign hides from the camera when a player arrives.
   const shadows = stationSignShadows(plan);

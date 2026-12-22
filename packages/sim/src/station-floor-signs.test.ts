@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import {
   KEYSTONE_PLAN as plan,
   stationPlanErrors,
@@ -22,7 +23,7 @@ import { stationSignShadows } from "./station-sign-shadow";
 import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
-const floor = stationFloor(plan);
+const floor = stationFloor(plan, KEYSTONE_FURNISH);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
 const box = (p: FloorPrint): StationRect => {
   const [w, d] = p.facing % 2 ? [p.depth, p.width] : [p.width, p.depth];

@@ -2838,6 +2838,13 @@ export const ScannerEcho = __t.object("ScannerEcho", {
 });
 export type ScannerEcho = __Infer<typeof ScannerEcho>;
 
+export const ScannerMarkKey = __t.object("ScannerMarkKey", {
+  id: __t.u8(),
+  value: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type ScannerMarkKey = __Infer<typeof ScannerMarkKey>;
+
 export const ScannerPlot = __t.object("ScannerPlot", {
   sourceId: __t.string(),
   systemId: __t.string(),
