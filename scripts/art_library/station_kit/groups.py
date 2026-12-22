@@ -218,13 +218,13 @@ FAR = [("number", 8), ("alcove", 6)]
 COVERED = ("window", "glass", "strip", "lean", "control", "emitter", "number", "alcove", "ladder", "rib")
 
 
-def hull_run(length_, seed, glass=False):
+def hull_run(length_, seed, glass=False, number=True):
     """The same choice as `hullRun` in runs.ts."""
     random = rng(seed)
     left, out = length_, []
     # Every 20 to 30 m something for the eye from afar.
-    due = None if glass or length_ < 14 else 3 + int(random() * 8)
-    far = int(random() * 2)
+    due = None if length_ < 14 else 3 + int(random() * 8)
+    far = 0 if number else 1
 
     def pick(options):
         free = [o for o in options if o[1] <= left and o not in out[-3:]]
@@ -236,7 +236,7 @@ def hull_run(length_, seed, glass=False):
             due = length_ - left + 20 + int(random() * 10)
             out += [FAR[far], ("rib", 1)]
             left -= FAR[far][1] + 1
-            far = 1 - far
+            far = 1
         for _ in range(2 + int(random() * 2)):
             if left > 0:
                 out.append(pick(BUSY if busy else GLASS if glass else CALM))
@@ -300,13 +300,13 @@ def hull():
     # A two-deck outer wall 64 m long with a glass lounge, a control room and a mount, its corner, and the roof behind the lip.
     lower = ["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(55, 7)
     middle = ["hull.lean.4"] * 3 + ["hull.rib.1"]
-    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + middle + hull_run(12, 21) + ["hull.control.4"] * 2 + hull_run(18, 33)
+    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + middle + hull_run(12, 21) + ["hull.control.4"] * 2 + hull_run(18, 33, number=False)
     for z, names, seed, skip in ((0, lower, 7, 9), (5, upper, 21, 9)):
         at = 0
         for name in names:
             put(name, at, 0, z)
             if name == "hull.number.8":
-                section("21" if z else "11", at, 0, z)
+                section("F1", at, 0, z)
             at += length(name)
         for name, x in hull_stripe(names) if not z else ():
             if x > skip:
@@ -327,7 +327,7 @@ def hull():
     roof(0, 0, 64, 16, 9.5, 5, lips="se")
 
 
-ROOF_BUSY = ["roof.machine.4x4", "roof.radiator.4x4", "roof.tanks.4x4", "roof.skylight.4x4"]
+ROOF_PLANT = ["roof.machine.4x4", "roof.radiator.4x4", "vents", "roof.tanks.4x4", "pipes", "roof.radiator.4x4"]
 
 
 def roof_tiles(w, d, seed, bay=False, clear=()):
@@ -357,37 +357,41 @@ def roof_tiles(w, d, seed, bay=False, clear=()):
             if any(a < x + 4 and c > x and b < y + 4 and e > y for a, b, c, e in clear):
                 take(i, j, 1, 1)
                 put_("roof.bay.4x4", x, y)
-    last = ""
+    cells = columns * rows
+    first = int(random() * 4)
+    for k in range(0 if cells < 6 else 1 if cells < 48 else 2):
+        lights = random() < 0.35
+        cw = min(columns, 2 + int(random() * 2))
+        ch = 1 if lights else min(max(1, rows - 1), 1 + int(random() * 2))
+        corner = (first + 2 * k) % 4
+        ci, cj = (columns - cw if corner in (1, 2) else 0), (rows - ch if corner > 1 else 0)
+        start = int(random() * len(ROOF_PLANT))
+        if not take(ci, cj, cw, ch):
+            continue
+        for n in range(cw * ch):
+            x, y = x0 + (ci + n % cw) * 4, y0 + (cj + n // cw) * 4
+            kind = "roof.skylight.4x4" if lights else ROOF_PLANT[(start + n) % len(ROOF_PLANT)]
+            if kind == "vents":
+                put_("roof.deck.4", x, y)
+                for a, b, name in ((0, 0, "roof.vent.2"), (2, 0, "roof.vent.2"), (0, 2, "roof.vent.2"), (2, 2, "roof.hatch.2")):
+                    put_(name, x + a, y + b, 0.02)
+            elif kind == "pipes":
+                put_("roof.deck.4", x, y)
+                put_("roof.trench.4", x, y + 1.0)
+                put_("roof.pipe.4", x, y + 2.2)
+            else:
+                put_(kind, x, y)
+    # The rest stays calm: the largest plates first, small ones only where nothing else fits.
+    for name, n, m in (("roof.armour.8x8", 2, 2), ("roof.armour.8x4", 2, 1), ("roof.armour.4x8", 1, 2)):
+        for j in range(rows):
+            for i in range(columns):
+                if (i, j) not in used and take(i, j, n, m):
+                    put_(name, x0 + i * 4, y0 + j * 4)
     for j in range(rows):
         for i in range(columns):
-            if (i, j) in used:
-                continue
-            x, y = x0 + i * 4, y0 + j * 4
-            field = rng(seed + 7919 * (i // 3) + 104729 * (j // 2))()
-            roll = random()
-            if field < 0.3:
-                take(i, j, 1, 1)
-                if roll < 0.62:
-                    free = [n for n in ROOF_BUSY if n != last]
-                    last = free[int(random() * len(free))]
-                    put_(last, x, y)
-                elif roll < 0.8:
-                    put_("roof.deck.4", x, y)
-                    for a, b in ((0, 0), (2, 2)):
-                        put_("roof.vent.2" if random() < 0.6 else "roof.hatch.2", x + a, y + b, 0.02)
-                else:
-                    put_("roof.deck.4", x, y)
-                    put_("roof.trench.4", x, y + 1.5)
-                    put_("roof.pipe.4", x, y + 2.6)
-            elif field > 0.55 and take(i, j, 2, 2):
-                put_("roof.armour.8x8", x, y)
-            elif roll < 0.3 and take(i, j, 2, 1):
-                put_("roof.armour.8x4", x, y)
-            elif roll < 0.45 and take(i, j, 1, 2):
-                put_("roof.armour.4x8", x, y)
-            else:
-                take(i, j, 1, 1)
-                put_("roof.armour.4x4" if roll < 0.62 else "roof.sheet.4x4" if roll < 0.78 else "roof.armour.split.4x4" if roll < 0.9 else "roof.repair.4x4", x, y)
+            if take(i, j, 1, 1):
+                roll = random()
+                put_("roof.armour.4x4" if roll < 0.5 else "roof.sheet.4x4" if roll < 0.75 else "roof.armour.split.4x4" if roll < 0.9 else "roof.repair.4x4", x0 + i * 4, y0 + j * 4)
     return out
 
 
@@ -416,7 +420,7 @@ def roof(x, y, w, d, z, seed, bay=False, lips="snwe", clear=()):
 
 def face(x, y, n, z, seed, turn=0, glass=False):
     dx, dy = ((1, 0), (0, 1))[turn]
-    names = hull_run(n, seed, glass)
+    names = hull_run(n, seed, glass, False)
     for name, at in hull_decals(names, seed):
         put(name, x + dx * at, y + dy * at, z, turn=turn)
     for name in names:

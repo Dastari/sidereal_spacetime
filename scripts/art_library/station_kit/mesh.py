@@ -387,7 +387,7 @@ class Piece:
             return
         part(0.4, 0, 1, 0, 0.42, 0)
         part(0.15, 0, 1, 0.42, 1, 0)
-        if self.lod or w < 0.3:
+        if w < 0.3:
             return
         part(1.0, 0.12, 0.88, 0.80, 0.84, 0.004)
         a = 0.04
@@ -396,8 +396,9 @@ class Piece:
             if r.random() < 0.7:
                 # Out of focus: a dim halo with rounded shoulders round a smaller dark core.
                 top, soft, lip = r.uniform(0.12, 0.34), 0.07 / max(w, 0.6), 0.07 / max(h, 0.6)
-                part(0.15, a - soft, b + soft, 0, top, 0.003)
-                part(0.15, a, b, top, top + lip, 0.003)
+                if not self.lod:
+                    part(0.15, a - soft, b + soft, 0, top, 0.003)
+                    part(0.15, a, b, top, top + lip, 0.003)
                 part(0, a + soft * 0.4, b - soft * 0.4, 0, top - lip * 0.6, 0.006)
             a = b + r.uniform(0.1, 0.5) / max(w, 0.6)
 

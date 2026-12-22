@@ -28,6 +28,7 @@ import {
   STATION_CUT_M,
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
+  type StationFloorSpec,
 } from "./pieces";
 
 /** Same bit as cabin-lighting: lit by the deck's own light, not by the sun. */
@@ -50,8 +51,25 @@ const AMBIENT: Record<StationRoomStyle, number> = {
   medical: 0.62,
   garden: 0.55,
   bay: 0.42,
-  works: 0.34,
+  works: 0.42,
 };
+/**
+ * The ceiling is not drawn, but its lamps are felt: pools of light in rows, this
+ * far apart and this strong. `tint` is the share of the room's own lamp colour.
+ */
+const CEILING: Record<
+  StationRoomStyle,
+  { step: number; watts: number; tint: number }
+> = {
+  public: { step: 8, watts: 26, tint: 0.35 },
+  medical: { step: 6, watts: 12, tint: 0.2 },
+  garden: { step: 8, watts: 16, tint: 0.3 },
+  bay: { step: 12, watts: 34, tint: 0.4 },
+  works: { step: 8, watts: 34, tint: 0.45 },
+};
+
+/** Height of the lamps that are not drawn. */
+const CEILING_M = 3.5;
 
 export interface StationRoomView {
   id: string;
@@ -67,6 +85,54 @@ export interface StationRoomView {
 
 const wingOf = (plan: StationPlan, id: string) =>
   plan.wings.find((wing) => wing.id === id)!;
+
+/** Walls and doors on the edges of one floor, in the floor's own metres. */
+function wallsOfFloor(
+  sides: readonly StationSide[],
+  a: StationPoint,
+  b: StationPoint,
+  d: StationPoint,
+) {
+  const w = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    h = Math.hypot(d[0] - a[0], d[1] - a[1]),
+    ux = [(b[0] - a[0]) / w, (b[1] - a[1]) / w] as const,
+    uy = [(d[0] - a[0]) / h, (d[1] - a[1]) / h] as const,
+    out: NonNullable<StationFloorSpec["walls"]>[number][] = [];
+  for (const { turn, walls, openings } of sides)
+    for (const { from, length, door } of [
+      ...walls
+        .filter(({ wall }) => /^(wall|hull|glass)$/.test(wall.kind))
+        .map(({ from, length }) => ({ from, length, door: false })),
+      ...openings.map(({ at, width }) => ({
+        from: [
+          at[0] - (Math.cos(turn) * width) / 2,
+          at[1] - (Math.sin(turn) * width) / 2,
+        ],
+        length: width,
+        door: true,
+      })),
+    ]) {
+      const local = (at: number): [number, number] => {
+          const x = from[0]! + Math.cos(turn) * at - a[0],
+            y = from[1]! + Math.sin(turn) * at - a[1];
+          return [x * ux[0] + y * ux[1], x * uy[0] + y * uy[1]];
+        },
+        [p, q] = [local(0), local(length)],
+        on = (v: number, line: number) => Math.abs(v - line) < 0.02,
+        add = (side: 0 | 1 | 2 | 3, s: number, t: number, most: number) => {
+          const [lo, hi] = [
+            Math.max(0, Math.min(s, t)),
+            Math.min(most, Math.max(s, t)),
+          ];
+          if (hi - lo > 0.5) out.push({ side, from: lo, to: hi, door });
+        };
+      if (on(p[1], 0) && on(q[1], 0)) add(0, p[0], q[0], w);
+      if (on(p[0], w) && on(q[0], w)) add(1, p[1], q[1], h);
+      if (on(p[1], h) && on(q[1], h)) add(2, w - p[0], w - q[0], w);
+      if (on(p[0], 0) && on(q[0], 0)) add(3, h - p[1], h - q[1], h);
+    }
+  return out;
+}
 
 export function createStationRoom(
   scene: Scene,
@@ -130,12 +196,40 @@ export function createStationRoom(
       base.plate("metal", floor, 0, 0.7);
       continue;
     }
-    pieces.floor(base.at(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0])), {
-      w: Math.hypot(b[0] - a[0], b[1] - a[1]),
-      d: Math.hypot(d[0] - a[0], d[1] - a[1]),
+    const sink = base.at(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0])),
+      size = {
+        w: Math.hypot(b[0] - a[0], b[1] - a[1]),
+        d: Math.hypot(d[0] - a[0], d[1] - a[1]),
+      };
+    pieces.floor(sink, {
+      ...size,
       bay: room.kind === "bay",
+      walls: wallsOfFloor(layout.sides, a, b, d),
+      // Many doors: people pass through here on their way.
+      street:
+        deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length > 3,
       ...look(a),
     });
+    if (fromSpace) continue;
+    const { step, watts, tint } = CEILING[stationRoomStyle(room)],
+      own = materials.lampColor("emit_b", row),
+      color = own.map((v) => 1 + (v - 1) * tint) as [number, number, number],
+      [nx, ny] = [size.w, size.d].map((n) =>
+        Math.max(1, Math.round(n / step)),
+      ) as [number, number];
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++) {
+        const [u, v] = [(i + 0.5) / nx, (j + 0.5) / ny];
+        lights.push({
+          at: [
+            a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v,
+            CEILING_M,
+            -(a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v),
+          ],
+          watts,
+          color,
+        });
+      }
   }
   const curtains = createStationGeometry(row);
   for (const side of layout.sides)

@@ -30,7 +30,7 @@ from structure import CUT, PIECES  # noqa: E402
 GROUPS = {
     "structure": ("face.", "bay.", "post.", "rail.", "edge.", "leaf.sliding", "leaf.glass.", "leaf.staff", "leaf.cargo", "leaf.blast", "leaf.airlock",
                   "leaf.low", "desk.front", "floor.deck", "floor.medical",
-                  "floor.works", "floor.hangar", "floor.garden", "floor.field.dark", "floor.grate.run", "floor.glass.run",
+                  "floor.works", "floor.hangar", "floor.garden", "floor.field.dark", "floor.edge", "floor.mark", "floor.grate.run", "floor.glass.run",
                   "floor.hatch"),
     "ways": ("stair.step", "stair.side", "stair.newel", "lift.post", "lift.pane", "lift.door", "leaf.lift", "cab.", "hoist.", "gate.", "button.post",
              "airlock.side"),

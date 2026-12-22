@@ -135,11 +135,16 @@ export function floorTiles(
   d: number,
   style: StationRoomStyle,
   seed = 1,
+  /** Cells that something else fills, and where the large plates start. */
+  taken: (x: number, y: number) => boolean = () => false,
+  from = 0,
 ): KitTile[] {
   const random = kitRandom(seed),
     out: KitTile[] = [],
-    free = new Uint8Array(w * d).fill(1),
+    free = new Uint8Array(w * d),
     sizes = style === "garden" ? [2] : [4, 2, 1];
+  for (let y = 0; y < d; y++)
+    for (let x = 0; x < w; x++) free[y * w + x] = taken(x, y) ? 0 : 1;
   const open = (x: number, y: number, n: number) => {
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) if (!free[(y + j) * w + x + i]) return false;
@@ -151,8 +156,8 @@ export function floorTiles(
     out.push({ id, x, y, size: n });
   };
   for (const n of sizes)
-    for (let y = 0; y + n <= d; y += n)
-      for (let x = 0; x + n <= w; x += n)
+    for (let y = from % n; y + n <= d; y += n)
+      for (let x = from % n; x + n <= w; x += n)
         if (open(x, y, n))
           lay(
             style === "public" && n === 4 && random() < 0.12
@@ -168,6 +173,123 @@ export function floorTiles(
       for (let x = 0; x < w; x++)
         if (open(x, y, 1)) lay("floor.deck.1", x, y, 1);
   return out;
+}
+
+/** Metres of a floor's edge with a wall on them, or with a door. Side 0 is
+ * y = 0, then x = w, y = d and x = 0; each runs with the floor to its left. */
+export interface KitFloorWall {
+  side: 0 | 1 | 2 | 3;
+  from: number;
+  to: number;
+  door?: boolean;
+}
+export interface KitFloorPart extends KitRun {
+  y: number;
+  /** Quarter turns about Z. */
+  turn: 0 | 1 | 2 | 3;
+}
+/**
+ * What borders a floor. A street has a drain and a light line along its walls,
+ * gratings beside them here and there and a yellow line round the walkway; a
+ * shop only the light line; a works floor only gratings and the yellow line.
+ * In front of a door the floor is plain and the line becomes a keep-clear band.
+ */
+export function floorBorder(
+  w: number,
+  d: number,
+  kind: "street" | "shop" | "works",
+  walls: readonly KitFloorWall[],
+  seed: number,
+): { parts: KitFloorPart[]; taken: (x: number, y: number) => boolean } {
+  const random = kitRandom(seed + 4_111),
+    parts: KitFloorPart[] = [],
+    used = new Set<number>(),
+    band = kind !== "works",
+    // The yellow line runs this far from the wall.
+    line = kind === "street" ? 2 : kind === "works" ? 1 : 0,
+    long = (side: number) => (side % 2 ? d : w),
+    /** Metres along a side and away from it, as metres of the floor. */
+    at = (side: number, u: number, v: number): [number, number] =>
+      side === 0
+        ? [u, v]
+        : side === 1
+          ? [w - v, u]
+          : side === 2
+            ? [w - u, d - v]
+            : [v, d - u],
+    cell = (side: number, u: number, v: number) => {
+      const [x, y] = at(side, u + 0.5, v + 0.5);
+      return Math.floor(y) * w + Math.floor(x);
+    },
+    whole = walls
+      .map(({ side, from, to, door }) => ({
+        side,
+        door,
+        from: Math.max(0, Math.ceil(from - 0.01)),
+        to: Math.min(long(side), Math.floor(to + 0.01)),
+      }))
+      .filter(({ from, to }) => to > from),
+    /** Does another wall start where this one ends? */
+    meets = (side: number, end: boolean) => {
+      const next = (side + (end ? 1 : 3)) % 4;
+      return whole.some(
+        (wall) =>
+          wall.side === next &&
+          (end ? wall.from === 0 : wall.to === long(next)),
+      );
+    },
+    put = (
+      prefix: string,
+      side: number,
+      from: number,
+      to: number,
+      away: number,
+    ) => {
+      if (to > from)
+        for (const run of plainRun(prefix, to - from)) {
+          const [x, y] = at(side, from + run.at, away);
+          parts.push({ ...run, at: x, y, turn: side as 0 });
+        }
+    };
+  for (const { side, from, to, door } of whole) {
+    const first = from === 0 && meets(side, false),
+      last = to === long(side) && meets(side, true);
+    if (band && !door) {
+      const start = from + (first ? 1 : 0),
+        end = to - (last ? 1 : 0);
+      put("floor.edge", side, start, end, 0);
+      for (let u = start; u < end; u++) used.add(cell(side, u, 0));
+      if (first) {
+        const [x, y] = at(side, 0, 0);
+        used.add(cell(side, 0, 0));
+        parts.push({
+          id: "floor.edge.corner",
+          at: x,
+          y,
+          length: 1,
+          stretch: 1,
+          turn: side,
+        });
+      }
+    }
+    if (line)
+      put(
+        door ? "floor.mark.hazard" : "floor.mark.line",
+        side,
+        from + (first ? line : 0),
+        to - (last ? line : 0),
+        line,
+      );
+    // Gratings of 4 m, never at the end of a wall: a door may follow.
+    if (kind !== "shop" && !door)
+      for (let u = from + 3; u + 7 <= to; u += 4)
+        if (random() < (kind === "street" ? 0.5 : 0.35)) {
+          put("floor.grate.run", side, u, u + 4, 1);
+          for (let k = 0; k < 4; k++) used.add(cell(side, u + k, 1));
+          u += 4;
+        }
+  }
+  return { parts, taken: (x, y) => used.has(y * w + x) };
 }
 
 /** Openings of the plan that have no frame of their own. */
@@ -261,7 +383,7 @@ const GLASS: HullPanel[] = [
   ["glass", 2],
 ];
 
-/** Seen from afar: a section number and a deep bay, one every 20 to 30 m. */
+/** Seen from afar: one section number, then deep bays every 20 to 30 m. */
 const FAR: HullPanel[] = [
   ["number", 8],
   ["alcove", 6],
@@ -270,15 +392,21 @@ const FAR: HullPanel[] = [
 /**
  * An outer wall: calm plates, then a short busy stretch, a rib between them.
  * No panel comes back within three places. `glass` turns the calm stretches
- * into windows, for a lounge or a gallery.
+ * into windows, for rooms open to the public. `number` keeps one field for a
+ * section number.
  */
-export function hullRun(length: number, seed: number, glass = false): KitRun[] {
+export function hullRun(
+  length: number,
+  seed: number,
+  glass = false,
+  number = true,
+): KitRun[] {
   const random = kitRandom(seed),
     out: HullPanel[] = [],
     whole = metres(length);
   let left = whole,
-    due = glass || whole < 14 ? Infinity : 3 + Math.floor(random() * 8),
-    far = Math.floor(random() * 2);
+    due = whole < 14 ? Infinity : 3 + Math.floor(random() * 8),
+    far = number ? 0 : 1;
   const pick = (options: HullPanel[]): HullPanel => {
     const free = options.filter(
       (option) =>
@@ -296,7 +424,7 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
       due = whole - left + 20 + Math.floor(random() * 10);
       out.push(FAR[far]!, ["rib", 1]);
       left -= FAR[far]![1] + 1;
-      far = 1 - far;
+      far = 1;
     }
     const count = 2 + Math.floor(random() * 2);
     for (let i = 0; i < count && left > 0; i++) {
@@ -366,12 +494,18 @@ export function hullRunWith(
   seed: number,
   fixed: readonly { id: string; at: number; width: number }[],
   glass = false,
+  number = true,
 ): KitRun[] {
   const out: KitRun[] = [];
   let from = 0;
   const fill = (to: number, i: number) => {
     if (to - from > 0.01)
-      for (const run of hullRun(to - from, seed + i * 101, glass))
+      for (const run of hullRun(
+        to - from,
+        seed + i * 101,
+        glass,
+        number && !out.some(({ id }) => id === "hull.number.8"),
+      ))
         out.push({ ...run, at: run.at + from });
   };
   [...fixed]
@@ -427,9 +561,9 @@ export function glassRun(length: number): KitRun[] {
 }
 
 /**
- * A roof of w by d metres, deck at 0: groups of 8 m, each either calm (large
- * plates) or busy (machines, vents, skylights), with service trenches between
- * them. What is left over at the far edges is bare deck, stretched to fit.
+ * A roof of w by d metres, deck at 0: large calm plates, and one or two compact
+ * groups of machines or skylights in its corners. What is left over at the far
+ * edges is bare deck.
  * `bay` gives the broad low plates of a hangar, clear for a number.
  */
 export interface KitRoofTile {
@@ -439,11 +573,13 @@ export interface KitRoofTile {
   z: number;
   stretch: [number, number, number];
 }
-const ROOF_BUSY = [
+const ROOF_PLANT = [
   "roof.machine.4x4",
   "roof.radiator.4x4",
+  "vents",
   "roof.tanks.4x4",
-  "roof.skylight.4x4",
+  "pipes",
+  "roof.radiator.4x4",
 ];
 export function roofTiles(
   w: number,
@@ -511,57 +647,64 @@ export function roofTiles(
         put("roof.bay.4x4", x, y);
       }
     }
-  let last = "";
+  const cells = columns * rows,
+    first = Math.floor(random() * 4),
+    groups = cells < 6 ? 0 : cells < 48 ? 1 : 2;
+  for (let k = 0; k < groups; k++) {
+    const lights = random() < 0.35,
+      cw = Math.min(columns, 2 + Math.floor(random() * 2)),
+      ch = lights
+        ? 1
+        : Math.min(Math.max(1, rows - 1), 1 + Math.floor(random() * 2)),
+      corner = (first + 2 * k) % 4,
+      ci = corner === 1 || corner === 2 ? columns - cw : 0,
+      cj = corner > 1 ? rows - ch : 0,
+      start = Math.floor(random() * ROOF_PLANT.length);
+    if (!take(ci, cj, cw, ch)) continue;
+    for (let n = 0; n < cw * ch; n++) {
+      const x = x0 + (ci + (n % cw)) * 4,
+        y = y0 + (cj + Math.floor(n / cw)) * 4,
+        kind = lights
+          ? "roof.skylight.4x4"
+          : ROOF_PLANT[(start + n) % ROOF_PLANT.length]!;
+      if (kind === "vents") {
+        put("roof.deck.4", x, y);
+        put("roof.vent.2", x, y, 0.02);
+        put("roof.vent.2", x + 2, y, 0.02);
+        put("roof.vent.2", x, y + 2, 0.02);
+        put("roof.hatch.2", x + 2, y + 2, 0.02);
+      } else if (kind === "pipes") {
+        put("roof.deck.4", x, y);
+        put("roof.trench.4", x, y + 1);
+        put("roof.pipe.4", x, y + 2.2);
+      } else put(kind, x, y);
+    }
+  }
+  // The rest stays calm: the largest plates first, small ones only where
+  // nothing else fits.
+  for (const [id, n, m] of [
+    ["roof.armour.8x8", 2, 2],
+    ["roof.armour.8x4", 2, 1],
+    ["roof.armour.4x8", 1, 2],
+  ] as const)
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++)
+        if (take(i, j, n, m)) put(id, x0 + i * 4, y0 + j * 4);
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < columns; i++) {
-      if (used.has(j * columns + i)) continue;
-      const x = x0 + i * 4,
-        y = y0 + j * 4,
-        // One field in four is busy; its cells hold different machines.
-        field = kitRandom(
-          seed + 7919 * Math.floor(i / 3) + 104_729 * Math.floor(j / 2),
-        )(),
-        roll = random();
-      if (field < 0.3) {
-        take(i, j, 1, 1);
-        if (roll < 0.62) {
-          const free = ROOF_BUSY.filter((id) => id !== last);
-          last = free[Math.floor(random() * free.length)]!;
-          put(last, x, y);
-        } else if (roll < 0.8) {
-          put("roof.deck.4", x, y);
-          for (const [a, b] of [
-            [0, 0],
-            [2, 2],
-          ] as const)
-            put(
-              random() < 0.6 ? "roof.vent.2" : "roof.hatch.2",
-              x + a,
-              y + b,
-              0.02,
-            );
-        } else {
-          put("roof.deck.4", x, y);
-          put("roof.trench.4", x, y + 1.5);
-          put("roof.pipe.4", x, y + 2.6);
-        }
-      } else if (field > 0.55 && take(i, j, 2, 2)) put("roof.armour.8x8", x, y);
-      else if (roll < 0.3 && take(i, j, 2, 1)) put("roof.armour.8x4", x, y);
-      else if (roll < 0.45 && take(i, j, 1, 2)) put("roof.armour.4x8", x, y);
-      else {
-        take(i, j, 1, 1);
-        put(
-          roll < 0.62
-            ? "roof.armour.4x4"
-            : roll < 0.78
-              ? "roof.sheet.4x4"
-              : roll < 0.9
-                ? "roof.armour.split.4x4"
-                : "roof.repair.4x4",
-          x,
-          y,
-        );
-      }
+      if (!take(i, j, 1, 1)) continue;
+      const roll = random();
+      put(
+        roll < 0.5
+          ? "roof.armour.4x4"
+          : roll < 0.75
+            ? "roof.sheet.4x4"
+            : roll < 0.9
+              ? "roof.armour.split.4x4"
+              : "roof.repair.4x4",
+        x0 + i * 4,
+        y0 + j * 4,
+      );
     }
   return out;
 }

@@ -69,9 +69,22 @@ export interface StationFixtureSpec {
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
-const floor: StationPiece<
-  { w: number; d: number; bay: boolean } & StationLookSpec
-> = (sink, { w, d, bay }) => {
+export interface StationFloorSpec extends StationLookSpec {
+  w: number;
+  d: number;
+  bay: boolean;
+  /** Metres of its edges with a wall on them, or with a door. Side 0 is y = 0,
+   * then x = w, y = d and x = 0; each runs with the floor to its left. */
+  walls?: readonly {
+    side: 0 | 1 | 2 | 3;
+    from: number;
+    to: number;
+    door?: boolean;
+  }[];
+  /** A street or a hall that many rooms open to. */
+  street?: boolean;
+}
+const floor: StationPiece<StationFloorSpec> = (sink, { w, d, bay }) => {
   sink.plate(
     "dark",
     [
@@ -475,7 +488,10 @@ const hull: StationPiece<
     length: number;
     height: number;
     /** Two digits painted large on long walls. */
-    section?: number;
+    /** Painted large on one panel; without it no panel is kept for it. */
+    section?: string;
+    /** Rooms open to the public behind it: lit windows. */
+    glass?: boolean;
     /** Carries the long stripe that runs round the station. */
     stripe?: boolean;
   } & StationLookSpec

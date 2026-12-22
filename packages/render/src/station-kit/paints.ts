@@ -52,6 +52,17 @@ interface Paint {
  * than white; cut off channel by channel an orange lamp would turn yellow.
  */
 const LAMP_PEAK = 1.15;
+/** Rooms behind glass, as shares of a lamp at its peak: large faces, so they
+ * stay well under the lamps themselves. */
+const ROOM_GLOW: Partial<Record<StationSlot, number>> = {
+  emit_b_mid: 0.27,
+  emit_b_low: 0.13,
+};
+/**
+ * Metal shows what it mirrors. In the kit's pictures that is a studio; in the
+ * game it is a dark sky and would leave it black, so here it is mostly painted.
+ */
+const METAL_SHARE = 0.4;
 const byte = (linear: number) => {
   const v = Math.min(1, Math.max(0, linear));
   return Math.round(
@@ -93,13 +104,18 @@ export function stationKitTables(
         lamp = (works && slot.startsWith("emit_b") ? amber : lamps)[slot] ?? [
           0, 0, 0,
         ],
-        glow = LAMP_PEAK / Math.max(LAMP_PEAK, ...lamp) / STATION_LAMP_GAIN;
+        share = ROOM_GLOW[slot],
+        peak = Math.max(...lamp),
+        glow =
+          (share ? LAMP_PEAK * share : Math.min(LAMP_PEAK, peak)) /
+          Math.max(peak, 1e-6) /
+          STATION_LAMP_GAIN;
       for (let k = 0; k < 3; k++) {
         albedo[at + k] = byte(color[k]! * (slot === "primary" ? plate : 1));
         emissive[at + k] = byte(lamp[k]! * glow);
       }
       finish[at + 1] = Math.round(roughness * 255);
-      finish[at + 2] = Math.round(metallic * 255);
+      finish[at + 2] = Math.round(metallic * METAL_SHARE * 255);
     });
   });
   return { albedo, emissive, finish };

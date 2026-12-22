@@ -13,11 +13,13 @@ import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
+  floorBorder,
   floorTiles,
   glassRun,
   hullDecals,
   hullRunWith,
   hullStripe,
+  kitRandom,
   leafPanels,
   lowRun,
   plainRun,
@@ -29,8 +31,6 @@ import {
 
 /** Optional facts about an outer wall; without them it is still valid. */
 export interface StationKitHints {
-  /** Outer wall of a lounge or gallery: more window than plate. */
-  glass?: boolean;
   /** Starts of 3 m panels that hold a ship component, metres along the wall. */
   emitters?: readonly number[];
 }
@@ -72,42 +72,69 @@ export function stationKitPieces(
         layer,
       });
   };
-  /** Digits 3.1 m high, their middle at the origin of the sink. */
-  const sectionNumber = (sink: StationSink, section: number) => {
-    const size = 1.35,
-      gap = 0.22,
-      text = [...String(section)],
-      width = (digit: string) => (digit === "1" ? 0.95 : 1.42) + gap;
-    let x = (gap - text.reduce((sum, digit) => sum + width(digit), 0)) / 2;
-    for (const digit of text) {
+  /** Letters up to 3.1 m high, their middle at the origin of the sink. */
+  const sectionNumber = (sink: StationSink, section: string) => {
+    const gap = 0.22,
+      text = [...section],
+      width = (letter: string) => (LETTER_WIDTH[letter] ?? 1.42) + gap,
+      total = text.reduce((sum, letter) => sum + width(letter), 0) - gap,
+      size = Math.min(1.35, 5.2 / total);
+    let x = -total / 2;
+    for (const letter of text) {
       kit.stamp(
         sink,
-        `decal.char.${digit}`,
+        `decal.char.${letter.toLowerCase()}`,
         x * size,
         0,
-        0.45 - 0.86 * size,
+        2.45 - 2 * size,
         0,
         {
           stretch: [size, 1, size],
           lod: options.hullLod,
         },
       );
-      x += width(digit);
+      x += width(letter);
     }
   };
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style } = spec,
+      const { w, d, bay, seed, style, walls = [], street } = spec,
         columns = Math.max(1, Math.round(w)),
-        rows = Math.max(1, Math.round(d));
+        rows = Math.max(1, Math.round(d)),
+        look = style ?? (bay ? "bay" : "public"),
+        from = seed ?? columns * 31 + rows,
+        shade = FLOOR_LIGHT[look],
+        kind =
+          Math.min(columns, rows) < 6
+            ? undefined
+            : look === "works" || look === "bay"
+              ? "works"
+              : look === "public"
+                ? street && Math.min(columns, rows) >= 8
+                  ? "street"
+                  : "shop"
+                : undefined,
+        border = kind && floorBorder(columns, rows, kind, walls, from);
+      for (const { id, at, y, stretch, turn } of border?.parts ?? [])
+        kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
+          stretch: [stretch, 1, 1],
+          shade: id.startsWith("floor.mark") ? undefined : shade,
+        });
+      const tone = kitRandom(from + 23);
       for (const tile of floorTiles(
         columns,
         rows,
-        style ?? (bay ? "bay" : "public"),
-        seed ?? columns * 31 + rows,
+        look,
+        from,
+        border?.taken,
+        kind === "street" ? 2 : kind === "shop" ? 1 : 0,
       ))
         kit.stamp(sink, tile.id, tile.x, tile.y, 0, 0, {
-          shade: FLOOR_LIGHT[style ?? (bay ? "bay" : "public")],
+          // Here and there a dark field, so that a street is no plain sheet.
+          shade:
+            kind === "street" && tile.size === 4 && tone() < 0.14
+              ? shade * 0.72
+              : shade,
         });
     },
     floorGrate(sink, { w, d }) {
@@ -225,18 +252,22 @@ export function stationKitPieces(
           from,
           emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
           glass,
+          spec.section !== undefined,
         );
       for (const { id, at, stretch } of [
         ...run,
         ...hullDecals(run, from),
         ...(spec.stripe ? hullStripe(run) : []),
       ]) {
-        kit.stamp(sink, id, at, 0, 0, 0, {
-          stretch: [stretch, 1, 1],
-          lod: options.hullLod,
-        });
-        if (id === "hull.number.8")
-          sectionNumber(sink.at(at + 5 * stretch, 0), spec.section ?? 11);
+        // Windows show a lit room; pieces without glass have no such layer.
+        for (const layer of ["solid", "glow"] as const)
+          kit.stamp(sink, id, at, 0, 0, 0, {
+            stretch: [stretch, 1, 1],
+            lod: options.hullLod,
+            layer,
+          });
+        if (id === "hull.number.8" && spec.section)
+          sectionNumber(sink.at(at + 5 * stretch, 0), spec.section);
       }
     },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
@@ -249,12 +280,43 @@ export function stationKitPieces(
         });
     },
     roof(sink, { w, d, room, bay, clear }) {
-      // One dark slab closes the roof; the plates lie on it.
-      sink.box("metal", [0, 0, -0.5], [w, d, 0], { skip: "d", shade: 0.17 });
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
+      // A slab closes the roof and shows as seams between sheets of 4 m, small
+      // enough for lamp light to fade over them. The plates lie on those.
+      sink.box("metal", [0, 0, -0.5], [w, d, -0.03], {
+        skip: "d",
+        shade: ROOF_DECK * 0.35,
+      });
+      const tone = kitRandom(seed + 17),
+        columns = Math.max(1, Math.round(w / 4)),
+        rows = Math.max(1, Math.round(d / 4));
+      for (let i = 0; i < columns; i++)
+        for (let j = 0; j < rows; j++) {
+          const x = (i * w) / columns,
+            y = (j * d) / rows;
+          sink.plate(
+            "metal",
+            [
+              [x + 0.03, y + 0.03],
+              [x + w / columns - 0.03, y + 0.03],
+              [x + w / columns - 0.03, y + d / rows - 0.03],
+              [x + 0.03, y + d / rows - 0.03],
+            ],
+            0,
+            ROOF_DECK * (0.85 + 0.3 * tone()),
+          );
+        }
       for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay, clear))
-        kit.stamp(sink, id, x, y, z, 0, { stretch, lod: options.hullLod });
+        for (const layer of ["solid", "glow"] as const)
+          kit.stamp(sink, id, x, y, z, 0, {
+            stretch,
+            lod: options.hullLod,
+            layer,
+            shade: id.startsWith("roof.armour")
+              ? 0.84 + 0.2 * tone()
+              : undefined,
+          });
       if (bay && Math.min(w, d) >= 6)
         for (const [x, y, turn, length] of [
           [1, 1, 0, w - 2],
@@ -310,14 +372,22 @@ export function stationKitPieces(
     },
   };
 }
-/** Floors are dark metal, which the deck's soft light hardly shows. */
+/** How light the floors lie under the deck's soft light. */
 const FLOOR_LIGHT = {
-  public: 4,
+  public: 1.25,
   medical: 1.4,
   garden: 1.6,
-  bay: 2.8,
-  works: 2.8,
+  bay: 1.15,
+  works: 1.5,
 } as const satisfies Record<StationRoomStyle, number>;
+/** Shade of the bare roof between the plates: dark grey, never black. */
+const ROOF_DECK = 0.3;
+const LETTER_WIDTH: Record<string, number> = {
+  1: 0.95,
+  I: 0.62,
+  M: 2.05,
+  W: 2.45,
+};
 const GLASS_LAYER = {
   frame: "solid",
   glow: "glow",

@@ -15,8 +15,8 @@ SOFT = 0.05
 
 @piece("roof.armour.8x8", (8, 8, 1), "Very large armour plate: room for a name or a number")
 def _(p):
-    slab(p, "metal", 0.10, 0.10, 7.9, 7.9, 0.9, 0, 0.16, 0.04, GRAPHITE * 1.3)
-    slab(p, "primary", 0.26, 0.26, 7.74, 7.74, 0.85, 0.14, 0.44, 0.09, WEATHERED)
+    slab(p, "metal", 0.06, 0.06, 7.94, 7.94, 0.52, 0, 0.16, 0.04, GRAPHITE * 1.5)
+    slab(p, "primary", 0.18, 0.18, 7.82, 7.82, 0.50, 0.14, 0.44, 0.09, WEATHERED)
     rivets(p, [(x, y) for x in (0.7, 7.3) for y in (1.5, 4, 6.5)], 0.442)
 
 
@@ -34,8 +34,8 @@ def _(p):
 
 @piece("roof.repair.4x4", (4, 4, 1), "Armour plate with newer and older patches")
 def _(p):
-    slab(p, "metal", 0.10, 0.10, 3.9, 3.9, 0.62, 0, 0.16, 0.05, GRAPHITE * 1.3)
-    slab(p, "primary", 0.24, 0.24, 3.76, 3.76, 0.58, 0.14, 0.40, 0.09, WEATHERED * 0.78)
+    slab(p, "metal", 0.06, 0.06, 3.94, 3.94, 0.42, 0, 0.16, 0.05, GRAPHITE * 1.5)
+    slab(p, "primary", 0.18, 0.18, 3.82, 3.82, 0.40, 0.14, 0.40, 0.09, WEATHERED * 0.78)
     for x0, y0, x1, y1, slot, shade in ((0.5, 0.9, 1.9, 2.3, "primary", WEATHERED * 1.15), (2.1, 0.6, 3.4, 1.5, "metal", STEEL), (1.6, 2.5, 3.2, 3.4, "primary", WEATHERED * 0.95)):
         p.prism(slot, octagon(x0, y0, x1, y1, 0.12), 0.38, 0.43, "z", 0.012, 1, shade, skip_ends="0")
         rivets(p, [(x, y) for x in (x0 + 0.16, x1 - 0.16) for y in (y0 + 0.16, y1 - 0.16)], 0.432, 0.035)

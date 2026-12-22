@@ -6,13 +6,14 @@ import {
   createStationGeometry,
   type StationSink,
 } from "../station/geometry";
-import { stationRoofs } from "../station/exterior";
+import { stationRoofs, stationSections } from "../station/exterior";
 import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
 import { cargoBay } from "./cargo-bay";
 import { STATION_LAMP_GAIN, stationKitTables } from "./paints";
 import {
+  floorBorder,
   floorTiles,
   glassRun,
   hullDecals,
@@ -162,6 +163,59 @@ describe("station kit runs", () => {
   });
 });
 
+describe("station floor border", () => {
+  const walls = [
+    { side: 0, from: 0, to: 10 },
+    { side: 0, from: 10, to: 14, door: true },
+    { side: 0, from: 14, to: 24 },
+    { side: 1, from: 0, to: 12 },
+    { side: 3, from: 0, to: 12 },
+  ] as const;
+  it("stays on the floor and shares no cell with a plate", () => {
+    for (const kind of ["street", "shop", "works"] as const)
+      for (let seed = 1; seed < 9; seed++) {
+        const { parts, taken } = floorBorder(24, 12, kind, walls, seed),
+          cells = new Set<string>();
+        for (const { id, at, y, turn, stretch } of parts) {
+          expect(kit.has(id), id).toBe(true);
+          const box = measure((sink) =>
+            kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
+              stretch: [stretch, 1, 1],
+            }),
+          );
+          expect(box.x[0]).toBeGreaterThan(-0.02);
+          expect(box.x[1]).toBeLessThan(24.02);
+          expect(box.y[0]).toBeGreaterThan(-0.02);
+          expect(box.y[1]).toBeLessThan(12.02);
+          if (/mark/.test(id)) continue;
+          for (let x = Math.round(box.x[0]!); x < Math.round(box.x[1]!); x++)
+            for (
+              let y = Math.round(box.y[0]!);
+              y < Math.round(box.y[1]!);
+              y++
+            ) {
+              expect(taken(x, y), `${id} ${x} ${y}`).toBe(true);
+              expect(cells.has(`${x} ${y}`), `${id} ${x} ${y}`).toBe(false);
+              cells.add(`${x} ${y}`);
+            }
+        }
+        const tiles = floorTiles(24, 12, "public", seed, taken, 2);
+        expect(
+          tiles.reduce((sum, { size }) => sum + size * size, cells.size),
+        ).toBe(24 * 12);
+      }
+  });
+  it("keeps a door free of drains and marks it", () => {
+    const { parts, taken } = floorBorder(24, 12, "street", walls, 3);
+    for (let x = 10; x < 14; x++) expect(taken(x, 0)).toBe(false);
+    expect(
+      parts
+        .filter(({ id }) => /hazard/.test(id))
+        .reduce((sum, { length }) => sum + length, 0),
+    ).toBe(4);
+  });
+});
+
 describe("station hull", () => {
   it("fills any wall with panels the kit has and does not repeat itself", () => {
     for (const length of [4, 10, 38.5, 144, 220])
@@ -242,21 +296,33 @@ describe("station hull", () => {
       expect(dome.z[1]).toBeGreaterThan(5);
     }
   });
-  it("shows something large every 20 to 30 m of a long wall", () => {
-    for (const seed of [1, 2, 3, 4, 5]) {
-      const far = hullRun(120, seed).filter(({ id }) =>
-        /number|alcove/.test(id),
-      );
-      expect(far.length).toBeGreaterThanOrEqual(3);
-      far.slice(1).forEach(({ id, at }, i) => {
-        expect(at - far[i]!.at).toBeGreaterThanOrEqual(20);
-        expect(at - far[i]!.at).toBeLessThan(42);
-        expect(id).not.toBe(far[i]!.id);
-      });
-    }
-    expect(
-      hullRun(120, 3, true).some(({ id }) => /number|alcove/.test(id)),
-    ).toBe(false);
+  it("shows something large every 20 to 30 m, but one number at most", () => {
+    for (const glass of [false, true])
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const far = (number: boolean) =>
+          hullRun(120, seed, glass, number).filter(({ id }) =>
+            /number|alcove/.test(id),
+          );
+        expect(far(true).length).toBeGreaterThanOrEqual(3);
+        far(true)
+          .slice(1)
+          .forEach(({ at }, i) => {
+            expect(at - far(true)[i]!.at).toBeGreaterThanOrEqual(20);
+            expect(at - far(true)[i]!.at).toBeLessThan(42);
+          });
+        expect(
+          far(true).filter(({ id }) => id === "hull.number.8"),
+        ).toHaveLength(1);
+        expect(far(false).some(({ id }) => id === "hull.number.8")).toBe(false);
+      }
+  });
+  it("paints a section code once on Keystone, and not on every section", () => {
+    const codes = [
+      ...stationSections(stationStructure("keystone", 1)!).values(),
+    ];
+    expect(codes.length).toBeGreaterThan(8);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const code of codes) expect(code).toMatch(/^[A-Z0-9]{1,3}$/);
   });
   it("runs the stripe along the wall, but not over windows and ribs", () => {
     const run = hullRun(90, 6),
@@ -543,7 +609,10 @@ describe("station kit paints", () => {
     expect(emergency.emissive[lamp + 1]).toBeLessThan(
       emergency.emissive[lamp]! / 2,
     );
-    expect(lit.finish[at(0, "metal") + 2]).toBeGreaterThan(200);
+    // Metal still mirrors more than paint, though not so much that it is black.
+    const mirror = (slot: "metal" | "primary") => lit.finish[at(0, slot) + 2]!;
+    expect(mirror("metal")).toBeGreaterThan(mirror("primary") + 30);
+    expect(mirror("metal")).toBeLessThan(128);
     // Works rooms burn amber whatever the faction; public rooms do not.
     const works = stationKitTables(["works:federation", "works:riftjack"]),
       lampOf = (table: typeof lit, row: number) => [

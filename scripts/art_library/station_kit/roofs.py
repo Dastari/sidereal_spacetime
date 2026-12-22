@@ -45,8 +45,8 @@ def _(p):
 for w, d in ((4, 4), (8, 4), (4, 8)):
 
     def _armour(p, w=w, d=d):
-        slab(p, "metal", 0.10, 0.10, w - 0.10, d - 0.10, 0.62, 0, 0.16, 0.05, GRAPHITE * 1.3)
-        slab(p, "primary", 0.24, 0.24, w - 0.24, d - 0.24, 0.58, 0.14, 0.44, 0.09, WEATHERED)
+        slab(p, "metal", 0.06, 0.06, w - 0.06, d - 0.06, 0.42, 0, 0.16, 0.05, GRAPHITE * 1.5)
+        slab(p, "primary", 0.18, 0.18, w - 0.18, d - 0.18, 0.40, 0.14, 0.44, 0.09, WEATHERED)
         rivets(p, [(x, y) for x in (0.62, w - 0.62) for y in (1.05, d - 1.05)] + [(x, y) for x in (1.05, w - 1.05) for y in (0.62, d - 0.62)], 0.442)
 
     piece(f"roof.armour.{w}x{d}", (w, d, 1), "Raised armour plate on a graphite tray, calm enough for a huge number")(_armour)
@@ -175,19 +175,19 @@ def _(p):
         p.tube("accent", fillet([(x, 0.6, 0.1), (x, 0.6, 0.42), (x, 1.4, 0.42), (x, 1.4, 0.1)], 0.1), 0.03, 6)
 
 
-@piece("roof.skylight.4x4", (4, 4, 2), "Raised skylight: a glass ridge in a pale frame, lit from the room below", ("light",))
+@piece("roof.skylight.4x4", (4, 4, 2), "Raised skylight: a glass ridge in a pale frame, the lit room dim behind it", ("light",))
 def _(p):
-    slab(p, "metal", 0.10, 0.10, 3.90, 3.90, 0.5, 0, 0.18, 0.05, GRAPHITE * 1.2)
+    slab(p, "metal", 0.06, 0.06, 3.94, 3.94, 0.42, 0, 0.18, 0.05, GRAPHITE * 1.5)
     for x, y in (((0.3, 3.7), (0.3, 0.72)), ((0.3, 3.7), (3.28, 3.7)), ((0.3, 0.72), (0.72, 3.28)), ((3.28, 3.7), (0.72, 3.28))):
-        p.box("primary", x, y, (0.15, 0.62), 0.09, 2, skip="d")
-    p.plate("emit_b", 0.72, 0.72, 3.28, 3.28, 0.2, 0, "top", 0.05)
+        p.box("primary", x, y, (0.15, 0.62), 0.09, 2, skip="d", shade=WEATHERED)
     for y0, z0, y1, z1 in ((0.70, 0.60, 2.0, 1.12), (3.30, 0.60, 2.0, 1.12)):
-        q = [(0.7, y0, z0), (3.3, y0, z0), (3.3, y1, z1), (0.7, y1, z1)]
-        p.face("glass", q if y0 < y1 else q[::-1])
+        at = lambda x, t, up=0.0: (x, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + up)
+        turn = lambda q: q if y0 < y1 else q[::-1]
+        p.pane(turn([at(0.7, 0), at(3.3, 0), at(3.3, 1), at(0.7, 1)]))
         for x in (0.72, 1.36, 2.0, 2.64, 3.28):
             p.tube("metal", [(x, y0, z0), (x, y1, z1)], 0.045, 6, shade=GRAPHITE * 1.6)
     p.tube("metal", [(0.65, 2, 1.13), (3.35, 2, 1.13)], 0.07, 8, shade=GRAPHITE * 1.6)
-    p.light(2, 2, 0.5, "emit_b", 50, 0.8)
+    p.light(2, 2, 2.0, "emit_b", 8, 0.8)
 
 
 @piece("roof.dome.6", (6, 6, 4), "Quarter of the Atrium dome: glass between ribs on an armoured ring", ("light",))
