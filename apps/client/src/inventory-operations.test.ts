@@ -4,6 +4,7 @@ import { setItemPresentationSource } from "@sidereal/content/item-presentation";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import type { DbConnection } from "@sidereal/net";
 import { openInventoryOperations } from "./inventory-operations";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 import type { OwnMedkitRow } from "./medkit-use";
 
 afterEach(() => setItemPresentationSource(null));
@@ -118,16 +119,7 @@ function setup(
     >();
     const messages: string[] = [];
     let input: ((value: string) => void) | undefined;
-    const ui = {
-      width: 980,
-      height: 780,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      scrollRegion(_r: unknown, draw: () => void) {
-        draw();
-      },
-      text() {},
+    const ui = serviceTestUi({
       paragraph(text: string) {
         messages.push(text);
       },
@@ -154,8 +146,8 @@ function setup(
       ) {
         input = change;
       },
-    };
-    display.draw(ui as unknown as Parameters<typeof display.draw>[0]);
+    });
+    display.draw(ui);
     return { buttons, messages, input };
   }
   const press = (id: string) => {

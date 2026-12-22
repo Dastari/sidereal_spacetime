@@ -92,19 +92,16 @@ test.each([false, true])(
   (valid) => {
     const ui = fixture(),
       dash = vi.fn(),
-      outline = vi.fn(),
-      move = vi.fn();
+      outline = vi.fn();
     ui.ctx.setLineDash = dash;
     ui.ctx.strokeRect = outline;
-    ui.ctx.moveTo = move;
     drawPlacementTarget(ui, { x: 3, y: 5, w: 140, h: 92 }, valid);
     expect(outline).toHaveBeenCalledWith(3, 5, 140, 92);
     expect(dash.mock.calls.some(([pattern]) => pattern.length > 0)).toBe(
       !valid,
     );
     expect(dash).toHaveBeenLastCalledWith([]);
-    // The tick is a single stroke, the X has two separate diagonals.
-    expect(move).toHaveBeenCalledTimes(valid ? 2 : 3);
+    // The refused outline is broken, so the two never differ by colour alone.
     expect(ui.hits).toHaveLength(0);
   },
 );

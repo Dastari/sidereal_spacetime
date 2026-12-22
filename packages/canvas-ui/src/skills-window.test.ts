@@ -56,7 +56,7 @@ test("a node with an effect can be learned; a waiting one has no button and says
   for (const node of TALENTS)
     expect(ids.includes("learn-" + node.id), node.id).toBe(!!node.effect);
   const words = read();
-  expect(words).toContain("Not in the game yet.");
+  expect(words).toContain("Not in the game yet");
   for (const node of TALENTS) expect(words).toContain(node.name);
   expect(words).toContain("1 point to spend");
 });
@@ -65,7 +65,7 @@ test("without points nothing more can be learned, and taking back asks first", (
   const { actions, read, view } = mount({ ...fresh, owned: ["patch-up"] });
   expect(read()).toContain("No points to spend");
   kit.click("learn-cool-hands");
-  kit.click("learn-patch-up");
+  expect(kit.ui.hits.some((hit) => hit.id === "learn-patch-up")).toBe(false);
   expect(actions.learnTalent).not.toHaveBeenCalled();
   kit.click("skills-reset");
   expect(actions.resetTalents).not.toHaveBeenCalled();
@@ -89,6 +89,7 @@ test("waits while a request is on its way, and shows why the server refused", ()
 
 test.each([
   [390, 844],
+  [360, 640],
   [844, 390],
   [1280, 720],
 ])("stays on a %i x %i screen, with 44 pixel buttons", (w, h) => {

@@ -1,9 +1,43 @@
-import { expect, test, vi } from "vitest";
-import { drawRenderBackendMenu } from "./render-backend-menu";
+import { afterEach, expect, test, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
+import {
+  drawRenderBackendMenu,
+  drawRendererSetting,
+} from "./render-backend-menu";
 import { createRenderBackendPreference } from "@sidereal/render/render-backend";
 import type { CanvasUI } from "./toolkit";
 
-test("renderer selection saves a preference before an explicit reload action", () => {
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+test("the menu setting names the active backend and reloads only on request", () => {
+  const preference = createRenderBackendPreference("webgl", "auto", {
+    getItem: () => null,
+    setItem: vi.fn(),
+  });
+  const apply = vi.fn();
+  const f = kitFixture(700, 300);
+  const text = vi.spyOn(f.ui, "text");
+  f.ui.draw = () => {
+    drawRendererSetting(
+      f.ui,
+      { x: 10, y: 10, w: 660 },
+      { state: preference.snapshot(), set: preference.set, apply },
+    );
+  };
+  f.paint();
+  expect(text.mock.calls.map(([s]) => s).join(" ")).toContain(
+    "Active: WebGL2 (Auto).",
+  );
+  expect(f.has("graphics-renderer-apply")).toBe(false);
+  f.click("graphics-renderer-webgpu");
+  expect(preference.snapshot().active).toBe("webgl");
+  expect(apply).not.toHaveBeenCalled();
+  f.click("graphics-renderer-apply");
+  expect(apply).toHaveBeenCalledOnce();
+});
+test("the F3 renderer selection saves a preference before an explicit reload action", () => {
   const store = { getItem: () => null, setItem: vi.fn() };
   // Auto on a browser without WebGPU renders WebGL2.
   const preference = createRenderBackendPreference("webgl", "auto", store);
@@ -40,7 +74,7 @@ test("renderer selection saves a preference before an explicit reload action", (
   expect(apply).toHaveBeenCalledOnce();
 });
 
-test("the compact F3 renderer group registers only controls inside the scroll viewport", () => {
+test("the F3 renderer group registers only controls inside the scroll viewport", () => {
   const preference = createRenderBackendPreference("webgpu", "auto", {
     getItem: () => null,
     setItem: vi.fn(),
@@ -56,7 +90,7 @@ test("the compact F3 renderer group registers only controls inside the scroll vi
     ui,
     { x: 0, y: 0, w: 320, h: 158 },
     { state: preference.snapshot(), set: preference.set, apply: vi.fn() },
-    { compact: true, visible: (b) => b.y >= 30 },
+    { visible: (b) => b.y >= 30 },
   );
   expect(ids).toEqual([]);
   expect(texts).toContain("Active: WebGPU (Auto)");

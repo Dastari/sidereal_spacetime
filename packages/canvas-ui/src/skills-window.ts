@@ -17,10 +17,21 @@ import {
   skillProgress,
   talentRefusal,
 } from "@sidereal/sim/progression";
-import { drawHudIcon, type HudIcon } from "./hud-icons";
+import { drawMeterBar } from "./kit/charts/meters";
 import { createScrollArea } from "./kit/data/scroll-area";
-import { clampWindow, type Rect } from "./layout";
-import { palette, rgba, type CanvasUI } from "./toolkit";
+import {
+  drawBadge,
+  drawButton,
+  drawCallout,
+  drawIcon,
+  drawSeparator,
+  drawSurface,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
+import type { Rect } from "./layout";
+import { palette, type CanvasUI } from "./toolkit";
+import { createWindowManager } from "./window-manager";
 
 /** Accepted progress of the player's character, as the client reads it. */
 export interface ProgressState {
@@ -40,14 +51,14 @@ export interface ProgressActions {
 }
 
 const number = new Intl.NumberFormat("en-US");
-const ICONS: Record<SkillId, HudIcon> = {
+const ICONS: Record<SkillId, KitIcon> = {
   combat: "crosshair",
   medicine: "medkit",
-  exploration: "scan",
-  piloting: "ship",
+  exploration: "compass",
+  piloting: "helm",
   gunnery: "guns",
-  engineering: "repair",
-  industry: "cargo",
+  engineering: "wrench",
+  industry: "crate",
 };
 /** Skills a player can use today come first. */
 const ready = (skill: SkillDefinition) =>
@@ -70,26 +81,28 @@ export function progressSummary(state: ProgressState) {
 }
 const points = (n: number) => n + (n === 1 ? " point" : " points");
 
+const ID = "skills";
 export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
-  const area = createScrollArea(ui, "skills", { label: "Skills" });
-  let open = false,
-    position: Rect | undefined;
+  const area = createScrollArea(ui, "skills-page", { label: "skills" });
+  const manager = createWindowManager(ui, { layout: "free" });
+  let open = false;
   const close = () => {
     open = false;
+    manager.close(ID, true);
     ui.focus = "";
     ui.keyboard = false;
     ui.invalidate();
   };
-  /** Draws from `y` down and returns where it ended. */
-  function paragraph(
-    value: string,
-    r: { x: number; y: number; w: number },
-    size: number,
-    color: string,
-  ) {
-    ui.paragraph(value, { ...r, h: 0 }, size, color);
-    return r.y + ui.wrap(value, r.w, size, "body").length * (size + 6);
+  const LINE = 6;
+  const tall = (value: string, width: number, size: number) =>
+    ui.wrap(value, width, size, "body").length * (size + LINE);
+  /** Returns its height. */
+  function prose(value: string, r: Rect, size: number, color: string) {
+    ui.paragraph(value, r, size, color);
+    return tall(value, r.w, size);
   }
+
+  /** One skill with its ranks and its nodes. Without `paint` it only measures. */
   function card(
     skill: SkillDefinition,
     r: Rect,
@@ -100,106 +113,209 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
   ): number {
     const live = ready(skill);
     const rank = skillProgress(state.skills[skill.id] ?? 0);
-    const x = r.x + 14,
-      w = r.w - 28;
+    const x = r.x + 16,
+      w = r.w - 32;
+    let y = r.y + 14;
+    const say = (value: string, size: number, color: string, width = w) => {
+      y += paint
+        ? prose(value, { x, y, w: width, h: 0 }, size, color)
+        : tall(value, width, size);
+    };
     if (paint) {
-      ui.panel(r, false, live ? palette.blue : palette.line);
-      drawHudIcon(ui, { x, y: r.y + 11, w: 22, h: 22 }, ICONS[skill.id], {
+      drawSurface(ui, r, { kind: live ? "raised" : "inset" });
+      drawIcon(ui, { x, y, w: 24, h: 24 }, ICONS[skill.id], {
         color: live ? palette.blue : palette.muted,
-        glow: live,
       });
-      ui.text(
-        skill.name,
-        x + 31,
-        r.y + 11,
-        19,
-        live ? palette.text : palette.muted,
-        w - 125,
-      );
-      ui.ctx.save();
-      ui.ctx.textAlign = "right";
-      ui.text(
+      drawText(ui, skill.name, x + 34, y + 1, {
+        size: 20,
+        color: live ? palette.text : palette.muted,
+        width: w - 150,
+      });
+      drawText(
+        ui,
         skill.trainedBy
           ? `Rank ${rank.rank} of ${SKILL_RANKS.max}`
           : "No ranks yet",
         x + w,
-        r.y + 14,
-        14,
-        palette.muted,
-        115,
+        y + 5,
+        { size: 14, color: palette.muted, align: "right", width: 110 },
       );
-      ui.ctx.restore();
     }
-    let y = r.y + 42;
-    const say = (value: string, size: number, color: string, width = w) => {
-      if (paint)
-        return void (y = paragraph(value, { x, y, w: width }, size, color));
-      y += ui.wrap(value, width, size, "body").length * (size + 6);
-    };
+    y += 36;
     if (skill.trainedBy) {
       if (paint)
-        ui.bar(
-          { x, y, w, h: 9 },
+        drawMeterBar(
+          ui,
+          { x, y, w, h: 8 },
           rank.step ? rank.into / rank.step : 1,
           palette.blue,
         );
-      y += 17;
-      say(
-        (rank.step
-          ? `${number.format(rank.into)} / ${number.format(rank.step)}. `
-          : "Highest rank. ") + `Train it: ${skill.trainedBy}.`,
-        13,
-        palette.muted,
-      );
-      say(`Each rank: ${skill.perRank}.`, 13, palette.muted);
+      y += 16;
+      if (rank.step)
+        say(
+          `${number.format(rank.into)} of ${number.format(rank.step)} to rank ${rank.rank + 1}`,
+          14,
+          palette.text,
+        );
+      say(`Train it: ${skill.trainedBy}.`, 14, palette.muted);
+      say(`Each rank: ${skill.perRank}.`, 14, palette.muted);
       y += 6;
     }
     for (const node of TALENTS.filter((n) => n.branch === skill.id)) {
       const have = state.owned.includes(node.id);
-      const refusal = talentRefusal(node.id, new Set(state.owned), level);
+      const refusal = have
+        ? undefined
+        : talentRefusal(node.id, new Set(state.owned), level);
+      if (paint) drawSeparator(ui, { x, y, w, h: 1 });
+      y += 12;
+      const side = node.effect ? 118 : 0;
+      const top = y;
       if (paint) {
-        ui.ctx.save();
-        ui.ctx.fillStyle = rgba(palette.line, 0.6);
-        ui.ctx.fillRect(x, y, w, 1);
-        ui.ctx.restore();
-      }
-      y += 10;
-      const button = node.effect ? 104 : 0;
-      if (paint) {
-        ui.text(
-          node.name,
-          x,
-          y,
-          17,
-          have ? palette.green : node.effect ? palette.text : palette.muted,
-          w - button - 10,
-        );
-        if (button)
-          ui.button(
+        drawText(ui, node.name, x, y, {
+          size: 18,
+          color: node.effect ? palette.text : palette.muted,
+          width: w - (side || 130) - 12,
+        });
+        if (have)
+          drawBadge(ui, x + w, y, "Learned", {
+            tone: "success",
+            icon: "check",
+            align: "right",
+          });
+        else if (!node.effect)
+          drawBadge(ui, x + w, y, "Not in the game yet", {
+            tone: "warning",
+            align: "right",
+          });
+        else
+          drawButton(
+            ui,
             "learn-" + node.id,
-            have ? "Learned" : "Learn",
-            { x: x + w - button, y: y - 2, w: button, h: 44 },
+            node.cost === 1 ? "Learn" : `Learn · ${node.cost}`,
+            { x: x + w - side, y, w: side, h: 44 },
             () => actions.learnTalent?.(node.id),
             {
-              variant: have ? "success" : refusal ? "secondary" : "primary",
-              caption: have ? undefined : points(node.cost),
-              disabled: have || !!refusal || pending || !actions.learnTalent,
-              description:
-                (have ? `${node.name} learned. ` : `Learn ${node.name}. `) +
-                node.text +
-                (refusal && !have ? ` ${refusal}.` : ""),
+              variant: refusal ? "secondary" : "primary",
+              disabled: !!refusal || pending || !actions.learnTalent,
+              reason: refusal,
+              description: `Learn ${node.name} for ${points(node.cost)}. ${node.text}`,
             },
           );
       }
-      const top = y;
-      y += 24;
-      say(node.text, 14, palette.text, w - (button && button + 12));
-      say(node.why, 13, palette.muted, w - (button && button + 12));
-      y = Math.max(y, top + (button ? 48 : 0));
-      if (!node.effect) say("Not in the game yet.", 13, palette.gold);
-      y += 4;
+      y += 26;
+      say(node.text, 15, palette.text, w - (side && side + 14));
+      say(node.why, 14, palette.muted, w - (side && side + 14));
+      y = Math.max(y, top + (side ? 50 : 0)) + 4;
     }
     return y + 8 - r.y;
+  }
+
+  function draw(r: Rect, state: ProgressState, pending = false, error = "") {
+    const { level, into, step, free, spent } = progressSummary(state);
+    area.draw(r, (view) => {
+      const { x, w } = view;
+      let y = view.y + 2;
+      const name = drawText(ui, `Level ${level}`, x, y, { size: 28 });
+      drawText(
+        ui,
+        step
+          ? `${number.format(into)} of ${number.format(step)} to level ${level + 1}`
+          : "Highest level",
+        x + w,
+        y + 11,
+        {
+          size: 15,
+          color: palette.muted,
+          align: "right",
+          width: w - name - 12,
+        },
+      );
+      y += 38;
+      drawMeterBar(
+        ui,
+        { x, y, w, h: 12 },
+        step ? into / step : 1,
+        palette.green,
+      );
+      y += 22;
+      y += prose(
+        state.dayBonusLeft > 0
+          ? `The next ${number.format(state.dayBonusLeft)} experience you earn today counts double.`
+          : "You have had today's double experience. It returns at 00:00 UTC.",
+        { x, y, w, h: 0 },
+        14,
+        palette.muted,
+      );
+      y += 8;
+      if (error)
+        y +=
+          drawCallout(
+            ui,
+            "skills-error",
+            { x, y, w, h: 0 },
+            { tone: "danger", title: error },
+          ) + 10;
+      drawText(
+        ui,
+        free ? `${points(free)} to spend` : "No points to spend",
+        x,
+        y + 12,
+        {
+          size: 20,
+          color: free ? palette.gold : palette.muted,
+          width: w - 176,
+        },
+      );
+      const back = `Take back ${points(spent)}`;
+      drawButton(
+        ui,
+        "skills-reset",
+        spent ? back : "Take back points",
+        { x: x + w - 164, y, w: 164, h: 44 },
+        () => actions.resetTalents?.(),
+        {
+          fontSize: 16,
+          disabled: !spent || pending || !actions.resetTalents,
+          reason: spent ? undefined : "You have no spent points",
+          confirmation: {
+            title: "Take back your points?",
+            message:
+              "You forget every skill you bought and can spend the points again. It is free. Level and ranks stay.",
+            accept: back,
+          },
+        },
+      );
+      y += 58;
+      const columns = w >= 640 ? 2 : 1,
+        gap = 12,
+        width = (w - gap * (columns - 1)) / columns;
+      for (let i = 0; i < ORDER.length; i += columns) {
+        const row = ORDER.slice(i, i + columns);
+        const height = Math.max(
+          ...row.map((skill) =>
+            card(skill, { x, y, w: width, h: 0 }, state, level, pending, false),
+          ),
+        );
+        row.forEach((skill, n) =>
+          card(
+            skill,
+            { x: x + n * (width + gap), y, w: width, h: height },
+            state,
+            level,
+            pending,
+            true,
+          ),
+        );
+        y += height + gap;
+      }
+      y += prose(
+        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the Sentinel (${EXPERIENCE.sentinel}) and enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}).`,
+        { x, y: y + 2, w, h: 0 },
+        14,
+        palette.muted,
+      );
+      return y - view.y + 6;
+    });
   }
   return {
     get open() {
@@ -213,127 +329,33 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     },
     close,
     scroll: (delta: number) => void area.scrollBy(0, delta),
+    /** The page alone, for the gallery. */
+    page: draw,
     draw(state: ProgressState, pending: boolean, error: string) {
       ui.modal = true;
       ui.setWorldCursor("default");
-      const r = clampWindow(
+      const w = Math.min(880, ui.width - 16),
+        h = Math.min(700, ui.height - 16);
+      const rect = {
+        x: Math.max(8, (ui.width - w) / 2),
+        y: Math.max(8, (ui.height - h) / 2),
+        w,
+        h,
+      };
+      if (!manager.isOpen(ID)) manager.open(ID, rect);
+      manager.draw([
         {
-          x: position?.x ?? (ui.width - 860) / 2,
-          y: position?.y ?? (ui.height - 660) / 2,
-          w: 860,
-          h: 660,
+          id: ID,
+          title: "Skills",
+          icon: (ui, r, color) => drawIcon(ui, r, "star", { color }),
+          rect,
+          minimumWidth: 320,
+          minimumHeight: 300,
+          minimizable: false,
+          onClose: () => open && close(),
+          draw: ({ viewport }) => draw(viewport, state, pending, error),
         },
-        ui.width,
-        ui.height,
-      );
-      ui.windowFrame(
-        "skills",
-        "Skills",
-        r,
-        true,
-        (dx, dy) => {
-          position = { ...r, x: r.x + dx, y: r.y + dy };
-          ui.invalidate();
-        },
-        close,
-        { touch: ui.width < 700 || ui.height < 500 },
-      );
-      const { level, into, step, free, spent } = progressSummary(state);
-      const inner = { x: r.x + 14, y: r.y + 52, w: r.w - 28, h: r.h - 62 };
-      area.draw(inner, (view) => {
-        const { x, w } = view;
-        let y = view.y;
-        const c = ui.ctx;
-        ui.text(`Level ${level}`, x, y, 28, palette.text, w * 0.4);
-        c.save();
-        c.textAlign = "right";
-        ui.text(
-          step
-            ? `${number.format(into)} / ${number.format(step)} to level ${level + 1}`
-            : "Highest level",
-          x + w,
-          y + 10,
-          15,
-          palette.muted,
-          w * 0.6 - 8,
-        );
-        c.restore();
-        y += 38;
-        ui.bar({ x, y, w, h: 12 }, step ? into / step : 1, palette.green);
-        y += 21;
-        y = paragraph(
-          state.dayBonusLeft > 0
-            ? `The next ${number.format(state.dayBonusLeft)} experience you earn today counts double.`
-            : `You have had today's double experience. It returns at 00:00 UTC.`,
-          { x, y, w },
-          13,
-          palette.muted,
-        );
-        y += 8;
-        if (error) y = paragraph(error, { x, y, w }, 14, palette.red) + 6;
-        ui.text(
-          free ? `${points(free)} to spend` : "No points to spend",
-          x,
-          y + 12,
-          19,
-          free ? palette.gold : palette.muted,
-          w - 140,
-        );
-        ui.button(
-          "skills-reset",
-          "Take back",
-          { x: x + w - 128, y, w: 128, h: 44 },
-          () => actions.resetTalents?.(),
-          {
-            disabled: !spent || pending || !actions.resetTalents,
-            caption: spent ? points(spent) : undefined,
-            description: "Take back every point you have spent",
-            confirmation: {
-              title: "Take back your points?",
-              message:
-                "You forget every skill you bought and can spend the points again. It is free. Level and ranks stay.",
-              accept: "Take back " + points(spent),
-            },
-          },
-        );
-        y += 56;
-        const columns = w >= 640 ? 2 : 1,
-          gap = 10,
-          width = (w - gap * (columns - 1)) / columns;
-        for (let i = 0; i < ORDER.length; i += columns) {
-          const row = ORDER.slice(i, i + columns);
-          const height = Math.max(
-            ...row.map((skill) =>
-              card(
-                skill,
-                { x, y, w: width, h: 0 },
-                state,
-                level,
-                pending,
-                false,
-              ),
-            ),
-          );
-          row.forEach((skill, n) =>
-            card(
-              skill,
-              { x: x + n * (width + gap), y, w: width, h: height },
-              state,
-              level,
-              pending,
-              true,
-            ),
-          );
-          y += height + gap;
-        }
-        y = paragraph(
-          `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the Sentinel (${EXPERIENCE.sentinel}) and enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}).`,
-          { x, y: y + 2, w },
-          13,
-          palette.muted,
-        );
-        return y - view.y + 4;
-      });
+      ]);
     },
   };
 }
@@ -378,10 +400,17 @@ export function drawGainMessage(
   message: { title: string; detail: string; until: number },
 ) {
   const w = Math.min(380, ui.width - 24);
-  const r = { x: (ui.width - w) / 2, y: top, w, h: 58 };
-  ui.panel(r, true, palette.gold);
-  ui.text(message.title, r.x + 14, r.y + 9, 17, palette.text, w - 28);
-  ui.text(message.detail, r.x + 14, r.y + 33, 14, palette.gold, w - 28);
+  const r = { x: (ui.width - w) / 2, y: top, w, h: 60 };
+  drawSurface(ui, r, { tone: "warning" });
+  drawIcon(ui, { x: r.x + 14, y: r.y + 17, w: 26, h: 26 }, "star", {
+    color: palette.gold,
+  });
+  drawText(ui, message.title, r.x + 52, r.y + 10, { size: 17, width: w - 64 });
+  drawText(ui, message.detail, r.x + 52, r.y + 34, {
+    size: 14,
+    color: palette.gold,
+    width: w - 64,
+  });
   ui.wake(Math.max(50, message.until - performance.now()));
   return r;
 }
