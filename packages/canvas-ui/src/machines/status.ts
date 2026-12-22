@@ -180,8 +180,11 @@ function full(v: MachineView): MachineStop {
   }
   return {
     tone,
-    title: "The output is full",
-    advice: `It holds ${kept.count} × ${name}. Move some out by ${line}.`,
+    title:
+      v.buffer.output < v.buffer.capacity
+        ? "No room for the next batch"
+        : "The output is full",
+    advice: `It holds ${number(kept.count)} × ${name}. Move some out by ${line}.`,
   };
 }
 

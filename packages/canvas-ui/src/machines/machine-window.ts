@@ -177,6 +177,17 @@ export function createMachineWindow(
       );
       right -= w + 10;
     }
+    if (a.showLine && !picking) {
+      const h = controlHeight(ui, "md");
+      const label = "Production line";
+      const y = r.y + (size - h) / 2;
+      const w = mode === "wide" ? buttonWidth(ui, label, { icon: "split" }) : h;
+      const box = { x: right - w, y, w, h };
+      if (mode === "wide")
+        drawButton(ui, `${id}-line`, label, box, a.showLine, { icon: "split" });
+      else drawIconButton(ui, `${id}-line`, "split", label, box, a.showLine);
+      right -= w + 10;
+    }
     const x = r.x + size + 12;
     drawText(ui, v.output.item.name, x, r.y + (mode === "short" ? 2 : 4), {
       size: 21,

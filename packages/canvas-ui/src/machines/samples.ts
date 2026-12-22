@@ -50,6 +50,14 @@ const RECIPES: readonly (readonly [
   ["titanium-sponge", "Titanium Sponge", "smelter", 18, 6, "titanium-ore:12"],
   ["chromium-metal", "Chromium Metal", "smelter", 16, 6, "chromite-ore:10"],
   ["glass", "Glass", "smelter", 9, 9, "silica:10"],
+  [
+    "rare-earth-oxides",
+    "Rare Earth Oxides",
+    "smelter",
+    22,
+    4,
+    "rare-earth-concentrate:12",
+  ],
   ["carbon-powder", "Carbon Powder", "smelter", 8, 9, "carbonaceous-rock:10"],
   ["graphite", "Graphite", "smelter", 14, 8, "carbon-powder:10"],
   ["steel", "Steel", "smelter", 8, 9, "iron-ingot:8 carbon-powder:2"],
@@ -112,6 +120,7 @@ const RECIPES: readonly (readonly [
   ],
   ["reclaimed-alloy", "Reclaimed Alloy", "recycler", 10, 6, "raw-scrap:10"],
   ["alloy-sheet", "Alloy Sheet", "fabricator_sm", 6, 1, "reclaimed-alloy:1"],
+  ["optics", "Optics", "fabricator_sm", 6, 2, "glass:1 rare-earth-oxides:1"],
   ["bearing", "Bearing", "fabricator_sm", 6, 2, "stainless-steel:1 graphite:1"],
   ["coil", "Coil", "fabricator_sm", 6, 2, "wire:1 alnico:1"],
   [
@@ -137,6 +146,7 @@ const RESOURCES: readonly (readonly [string, string, string])[] = [
   ["nickel-ore", "Nickel Ore", "ferric asteroid"],
   ["copper-ore", "Copper Ore", "rocky asteroid"],
   ["silica", "Silica", "rocky asteroid"],
+  ["rare-earth-concentrate", "Rare Earth Concentrate", "rocky asteroid"],
   ["water-ice", "Water Ice", "comet core"],
   ["raw-scrap", "Raw Scrap", "recovered wreckage"],
 ];

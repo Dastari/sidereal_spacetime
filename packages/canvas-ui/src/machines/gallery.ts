@@ -1,17 +1,25 @@
 /** Machine windows on local stock. No server, order or inventory is involved. */
 import type { Rect } from "../layout";
 import type { CanvasUI } from "../toolkit";
+import { firstChain } from "@sidereal/sim/factory-floor-demo";
+import { stepFloor, type Floor } from "@sidereal/sim/factory-floor";
+import { buttonWidth, drawButton } from "../kit/display/button";
+import { controlHeight } from "../kit/display/layout";
+import { createFloorLine } from "./floor-line";
+import { createLineOverview } from "./line-overview";
 import { drawSpecimens, type KitPage } from "../kit/gallery-page";
+import { drawMachineCard, MACHINE_CARD } from "./card";
 import { createMachineWindow, machineWindowSize } from "./machine-window";
 import { drawStateStrip, type MachineArt } from "./parts";
 import {
   createMachineBench,
   MACHINE_BENCHES,
+  sampleCatalog,
   type BenchOptions,
   type MachineBenchId,
 } from "./samples";
 import { MACHINE_STATES } from "./status";
-import type { MachineSnapshot } from "./view";
+import type { MachineSample, MachineSnapshot } from "./view";
 
 /** A bench that runs in real time behind one machine window. */
 export function createMachineDemo(
@@ -41,6 +49,137 @@ export function createMachineDemo(
         bench.view({ elapsedMs: ui.still() ? 0 : now - last, ...over }),
         bench.actions,
       );
+    },
+  };
+}
+
+export const LINE_NAMES: Readonly<Record<string, string>> = {
+  ore: "Ore store",
+  sand: "Silica store",
+  goods: "Goods store",
+  "oxide-1": "Oxide smelter 1",
+  "oxide-2": "Oxide smelter 2",
+  glass: "Glass smelter",
+  lens: "Lens fabricator",
+};
+/** What can go wrong on the line, each set up on the running floor. */
+export const LINE_SAMPLES: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly seconds: number;
+  readonly setup?: (floor: Floor) => void;
+}[] = [
+  { id: "running", label: "Running", seconds: 150 },
+  {
+    id: "dry",
+    label: "A store runs out",
+    seconds: 260,
+    setup: ({ state }) => {
+      state.bins.sand.stock = { silica: 20 };
+    },
+  },
+  {
+    id: "closed",
+    label: "The last store is closed",
+    seconds: 420,
+    setup: ({ state }) => {
+      state.bins.goods.closed = true;
+    },
+  },
+  {
+    id: "broken",
+    label: "A belt is broken",
+    seconds: 90,
+    setup: ({ state }) => {
+      state.faults["glass.4"] = "damaged";
+    },
+  },
+  {
+    id: "power",
+    label: "No power",
+    seconds: 90,
+    setup: () => {},
+  },
+];
+/** The conveyor lane's first test chain behind the overview, in real time. */
+export function createLineDemo(
+  ui: CanvasUI,
+  art: MachineArt = {},
+  sample = LINE_SAMPLES[0].id,
+) {
+  const { seconds, setup } = LINE_SAMPLES.find((s) => s.id === sample)!;
+  const floor = firstChain(sampleCatalog);
+  setup?.(floor);
+  const line = createFloorLine(floor, LINE_NAMES);
+  const overview = createLineOverview(ui, "line", { art });
+  const window = createMachineWindow(ui, "line-machine", { art });
+  const history = new Map<string, MachineSample[]>();
+  let last = 0,
+    ticks = 0,
+    open: string | undefined;
+  function step() {
+    stepFloor(floor);
+    if (++ticks % 20) return;
+    for (const [id, status] of Object.entries(floor.state.status)) {
+      const { target } = floor.state.plants[id];
+      const list = history.get(id) ?? [];
+      list.push({
+        made:
+          status === "completed"
+            ? sampleCatalog.get(target)!.recipe!.output
+            : 0,
+      });
+      history.set(id, list.slice(-60));
+    }
+  }
+  for (let i = 0; i < seconds * 20; i++) step();
+  if (sample === "power") {
+    floor.state.powered = false;
+    for (let i = 0; i < 40; i++) step();
+  }
+  const read = () =>
+    line.read(
+      Object.fromEntries(
+        [...history].map(([id, list]) => [
+          id,
+          {
+            history: list,
+            elapsedMs: ui.still() ? 0 : (ticks % 20) * 50,
+            ...(sample === "power" && {
+              taps: { power: false, coolant: true, fuel: true },
+            }),
+          },
+        ]),
+      ),
+    );
+  return {
+    floor,
+    read,
+    overview,
+    window,
+    get open() {
+      return open;
+    },
+    show(id: string | undefined) {
+      open = id;
+      ui.invalidate();
+    },
+    advance() {
+      const now = performance.now();
+      if (!last || now - last > 5000) last = now;
+      while (now - last >= 50) {
+        step();
+        last += 50;
+      }
+      ui.wake(100);
+    },
+    /** The overview, or the window of the machine that was opened from it. */
+    draw(r: Rect) {
+      const view = read();
+      const stop = view.stops.find((s) => s.id === open);
+      if (stop?.kind === "machine")
+        window.draw(r, stop.view, { showLine: () => this.show(undefined) });
+      else overview.draw(r, view, { open: (id) => this.show(id) });
     },
   };
 }
@@ -238,4 +377,67 @@ const states: KitPage = {
       );
   },
 };
-export const pages: readonly KitPage[] = [...benchPages, states];
+const cards: KitPage = {
+  id: "cards",
+  title: "Status card",
+  create(ui) {
+    const samples = STATE_SAMPLES.map(({ id }) => ({ id, ...stateSample(id) }));
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        samples.map(({ id, label, view }, i) => ({
+          label: i ? label : `${label}, on a touch screen`,
+          height: MACHINE_CARD.h,
+          draw: (r) =>
+            drawMachineCard(
+              ui,
+              `card-${id}`,
+              { ...r, w: Math.min(r.w, MACHINE_CARD.w) },
+              view,
+              i ? { hint: "E" } : { open: () => {} },
+            ),
+        })),
+        Math.min(area.w, MACHINE_CARD.w),
+      );
+  },
+};
+const line: KitPage = {
+  id: "line",
+  title: "Production line",
+  create(ui) {
+    let sample = LINE_SAMPLES[0].id;
+    let demo = createLineDemo(ui, {}, sample);
+    return ({ area, viewport }) => {
+      const h = controlHeight(ui, "md");
+      let x = area.x,
+        y = area.y;
+      for (const { id, label } of LINE_SAMPLES) {
+        const w = buttonWidth(ui, label);
+        if (x > area.x && x + w > area.x + area.w) {
+          x = area.x;
+          y += h + 6;
+        }
+        drawButton(
+          ui,
+          `line-sample-${id}`,
+          label,
+          { x, y, w: Math.min(w, area.w), h },
+          () => {
+            sample = id;
+            demo = createLineDemo(ui, {}, id);
+            ui.invalidate();
+          },
+          { selected: id === sample, variant: "ghost" },
+        );
+        x += w + 6;
+      }
+      y += h + 14;
+      demo.advance();
+      const height = Math.max(420, viewport.h - (y - area.y) - 8);
+      demo.draw({ x: area.x, y, w: area.w, h: height });
+      return y + height - area.y;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [...benchPages, states, cards, line];

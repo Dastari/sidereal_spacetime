@@ -186,6 +186,8 @@ export interface MachineActions {
   /** Stop the order and return its materials. */
   readonly cancel?: () => void;
   readonly dismissRefusal?: () => void;
+  /** Show the machines and belts this one is linked to. */
+  readonly showLine?: () => void;
 }
 
 export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
