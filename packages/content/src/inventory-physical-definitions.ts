@@ -1755,7 +1755,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
-    // Military guns, v1 unit masses (military-guns.ts).
+    // Military and legendary guns, v1 unit masses (military-guns.ts, legendary-guns.ts).
     ...Object.entries({
       "postern-ballistic": 1.1,
       "mandrel-ballistic": 1.8,
@@ -1767,6 +1767,12 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "palisade-ballistic": 4.4,
       "bulkhead-ballistic": 3.6,
       "bastion-ballistic": 9.5,
+      "legend-hr12-bailiff": 1.8,
+      "legend-sx5-stillwater": 2.6,
+      "legend-pa21-mainstay": 3.8,
+      "legend-br71-treeline": 4.4,
+      "legend-bs12-hatchway": 3.6,
+      "legend-hg30-drumfire": 9.5,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

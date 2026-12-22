@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import * as worldModule from "./index";
+import { saveCharacter } from "./character-place";
 import { damageCharacter } from "./combat-damage";
 import { respawnCharacter } from "./character-death";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
@@ -115,7 +116,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
     operator(
       `${who} at ${localX.toFixed(1)},${localY.toFixed(1)}`,
       (ctx) =>
-        void ctx.db.character.id.update({
+        void saveCharacter(ctx, {
           ...ctx.db.character.id.find(ids[who])!,
           localX,
           localY,
