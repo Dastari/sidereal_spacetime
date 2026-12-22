@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -25,6 +26,9 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       tables.ownStationVisit,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
+      tables.visibleStationDoors,
+      tables.visibleStationLifts,
+      tables.visibleStationGates,
     ]);
   await wait(
     () =>
@@ -221,24 +225,32 @@ export async function stationSmoke(
       walkable.find(
         (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
       )!.at as [number, number];
-    const wharf = between("wharf", "eva");
+    // Into the EVA room, five metres past its door: the reach of a door grows
+    // with its width. A solid wall and a shut door hide Two in the Wharf.
+    const eva = between("wharf", "eva"),
+      wharf = between("wharf", "arrivals");
     await a!.walkTo([
-      [a!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
-      [wharf[0], wharf[1] - 3],
+      [a!.at()[0], eva[1] + 2],
+      [eva[0], eva[1] + 2],
+      [eva[0], eva[1] - 5],
     ]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
-    // The door shuts behind One: Two in the Wharf is no longer sent.
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
+    await a!.walkTo([
+      [eva[0], eva[1] + 2],
+      [wharf[0], wharf[1] + 2],
+    ]);
+    await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
-    // Back in view together, then home.
-    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
+    // On to the Arrivals hall together.
+    await a!.walkTo([[wharf[0], wharf[1] - 5]]);
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
-    await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
+    const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
       await wait(
@@ -249,7 +261,12 @@ export async function stationSmoke(
         p.name + " back on their ship",
       );
     }
-    return { entered: 2, hiddenFromStrangers: true, doorHidesRoom: true };
+    return {
+      entered: 2,
+      hiddenFromStrangers: true,
+      doorHidesRoom: true,
+      ...ways,
+    };
   } finally {
     for (const p of players) p.c.disconnect();
   }

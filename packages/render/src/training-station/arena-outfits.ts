@@ -68,6 +68,20 @@ function role(id: CrewLook): Choice {
   };
 }
 
+const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
+  "arsenal-armor-r001": "Military gear",
+  "arsenal-standard-r001": "Standard armour",
+  "arsenal-looks-r001": "Themed armour",
+  "arsenal-clothing-r001": "New clothing",
+  "arsenal-epics-r001": "Epic armour",
+};
+/** "Drifter", "Garrison beret", or "Drifter neck" for a piece that is a set of its own. */
+const setName = (set: string, family: string) =>
+  capital(set.startsWith(family + "_") ? set.split(".")[0] : family).replaceAll(
+    "_",
+    " ",
+  );
+
 const tiers = CREW_WARDROBE_KITS["uniforms-and-tiers"];
 const roles = Object.keys(CREW_OUTFITS) as CrewLook[];
 export const arenaOutfits: readonly Choice[] = [
@@ -105,16 +119,16 @@ export const arenaOutfits: readonly Choice[] = [
     );
   }),
   ...roles.filter((id) => id !== "marine").map(role),
-  ...ARSENAL_CATALOGUES.flatMap(({ parts }) =>
+  ...ARSENAL_CATALOGUES.flatMap(({ parts, revision }) =>
     [...new Set(Object.values(parts).map((part) => part.set))].map((set) => {
       const { family, quality } = Object.values(parts).find(
         (part) => part.set === set,
       )!;
       const id = `arsenal-${set.replaceAll(".", "-")}`;
       return kit(
-        "New armour",
+        ARSENAL_GROUPS[revision] ?? "New armour",
         id,
-        `${capital(family)} · ${capital(quality)}`,
+        `${setName(set, family)} · ${capital(quality)}`,
         ARSENAL_KITS[id],
       );
     }),

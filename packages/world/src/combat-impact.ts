@@ -35,6 +35,7 @@ import { impactedMount } from "@sidereal/sim/ship-defense";
 import { shipPrefabBinding, logicDoorOpen } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { stationShotModel } from "./station-visit";
+import { droneInRay } from "./drones";
 import type { LifecycleCause } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -72,9 +73,9 @@ function beamModelFor(
 /** Other ships further than this from the shooter's ship are never tested. */
 const OTHER_SHIP_REACH_M = 200;
 
-/** A beam hit, a character body (`kind: "character"`), or a space obstacle (`kind: "asteroid"`). */
+/** A beam hit, a body (`character`, `drone`), or a space obstacle (`asteroid`). */
 export type ShotHit = Omit<BeamHit, "kind"> & {
-  kind: BeamHit["kind"] | "character" | "asteroid";
+  kind: BeamHit["kind"] | "character" | "drone" | "asteroid";
 };
 
 /** The structure hit, unless a character body on the same ship and deck is reached first. */
@@ -92,6 +93,20 @@ export function resolveShotImpact(
     structure.distanceM,
     characterTargets(ctx, actor),
   );
+  const drone = droneInRay(
+    ctx,
+    actor,
+    angle,
+    (body ?? structure).distanceM,
+    slope,
+  );
+  if (drone)
+    return {
+      kind: "drone",
+      targetId: drone.droneId,
+      distanceM: drone.distanceM,
+      point: drone.point,
+    };
   return body
     ? {
         kind: "character",
