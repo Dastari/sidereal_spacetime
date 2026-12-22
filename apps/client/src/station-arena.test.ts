@@ -5,7 +5,7 @@ import type { DbConnection } from "@sidereal/net";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { serviceTestUi } from "../../../packages/canvas-ui/src/kit/test-ui";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 import {
   DRONE_ARMOUR_CHOICES,
   openArmouryService,
