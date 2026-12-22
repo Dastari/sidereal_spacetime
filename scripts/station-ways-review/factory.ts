@@ -70,6 +70,8 @@ export function factoryReview(
         connection,
         () => {},
         () => `${row.id}#smelter`,
+        // The review has a time of its own, and the scene draws by it too.
+        () => Number(now()) / 1000,
       )
     : undefined;
   let steps = 0;

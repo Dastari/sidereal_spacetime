@@ -83,3 +83,25 @@ it("draws the window, and closes it when the line is out of view", () => {
   paint();
   expect(close).toHaveBeenCalled();
 });
+
+it("reads the same clock as the picture of the line, whatever that is", () => {
+  // A review page has a time of its own, far from this computer's.
+  const row = { ...lineRow(), savedMicros: 5_000_000n };
+  const service = openMachineService(
+    {
+      isActive: true,
+      db: { visibleFactoryLines: { id: { find: () => row } } },
+    } as unknown as DbConnection,
+    vi.fn(),
+    () => "s/keystone-iron#smelter",
+    () => 6000,
+  );
+  const { ui, paint } = kitFixture(1280, 800);
+  const words: string[] = [];
+  ui.canvas.getContext("2d")!.fillText = (text) => void words.push(text);
+  ui.draw = () => service.display.draw(ui);
+  paint();
+  expect(words).toContain("Iron ore");
+  // By this computer's clock the ore would have run out years ago.
+  expect(words).not.toContain("No iron ore is arriving");
+});
