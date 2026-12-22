@@ -1,3 +1,4 @@
+import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { beltMix } from "./ship-sound";
@@ -388,12 +389,10 @@ it("thins a whole belt beat to two distinct near details and ignores repeats", (
   ]);
 });
 
-it("uses all facility keys at four sizes and handles every phase without replaying snapshots", async () => {
-  const { FACTORY_PROFILES, MACHINE_SIZES } =
-    await import("@sidereal/content/factory");
-  for (const facility of Object.keys(
-    FACTORY_PROFILES,
-  ) as (keyof typeof FACTORY_PROFILES)[]) {
+it.each(Object.keys(FACTORY_PROFILES))(
+  "plays %s at four sizes and handles every phase without replaying snapshots",
+  (name) => {
+    const facility = name as keyof typeof FACTORY_PROFILES;
     for (const size of MACHINE_SIZES) {
       const { sound, ctx, voices, starts } = graph();
       for (const state of [
@@ -432,5 +431,5 @@ it("uses all facility keys at four sizes and handles every phase without replayi
       expect(voices()).toHaveLength(6);
       sound.dispose();
     }
-  }
-});
+  },
+);
