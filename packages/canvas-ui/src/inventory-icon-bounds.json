@@ -188,27 +188,27 @@
   "/assets/crew/field-items-r001/icons/ammo_box.png?v=e17e1132": [
     45, 9, 243, 183
   ],
-  "/assets/crew/field-items-r001/icons/baton.png?v=0a11ed82": [14, 8, 274, 88],
+  "/assets/crew/field-items-r001/icons/baton.png?v=2747a84f": [14, 11, 274, 85],
   "/assets/crew/field-items-r001/icons/beam_rifle.png?v=10e50e01": [
     72, 9, 312, 183
   ],
-  "/assets/crew/field-items-r001/icons/cargo_box.png?v=3bcf0fc4": [
-    9, 23, 183, 169
+  "/assets/crew/field-items-r001/icons/cargo_box.png?v=8b9f2655": [
+    9, 28, 183, 164
   ],
   "/assets/crew/field-items-r001/icons/compact_carbine.png?v=7c4253b5": [
     91, 9, 293, 183
   ],
-  "/assets/crew/field-items-r001/icons/data_pad.png?v=fc4c2ca9": [
+  "/assets/crew/field-items-r001/icons/data_pad.png?v=98faf95a": [
     60, 4, 132, 92
   ],
-  "/assets/crew/field-items-r001/icons/drone.png?v=65c8379b": [5, 4, 91, 92],
-  "/assets/crew/field-items-r001/icons/flashlight.png?v=6d61389d": [
-    9, 18, 183, 78
+  "/assets/crew/field-items-r001/icons/drone.png?v=ec9079d1": [4, 18, 92, 78],
+  "/assets/crew/field-items-r001/icons/flashlight.png?v=3e82332e": [
+    9, 11, 183, 85
   ],
-  "/assets/crew/field-items-r001/icons/grapple.png?v=0b4635a1": [
-    9, 54, 183, 138
+  "/assets/crew/field-items-r001/icons/grapple.png?v=cb22f25e": [
+    9, 50, 183, 142
   ],
-  "/assets/crew/field-items-r001/icons/grenade.png?v=9e6c3972": [23, 4, 73, 92],
+  "/assets/crew/field-items-r001/icons/grenade.png?v=e544bf33": [21, 4, 75, 92],
   "/assets/crew/field-items-r001/icons/heavy_gun.png?v=8baf5744": [
     80, 9, 304, 183
   ],
@@ -236,8 +236,8 @@
   "/assets/crew/field-items-r001/icons/medkit_cuff.png?v=fe898fa1": [
     34, 9, 254, 183
   ],
-  "/assets/crew/field-items-r001/icons/mining_drill.png?v=e9bd9d63": [
-    14, 13, 274, 179
+  "/assets/crew/field-items-r001/icons/mining_drill.png?v=929a381d": [
+    14, 9, 274, 183
   ],
   "/assets/crew/field-items-r001/icons/multi_tool.png?v=5d5447fb": [
     9, 19, 183, 173
@@ -254,22 +254,22 @@
   "/assets/crew/field-items-r001/icons/rail_rifle.png?v=18e5bbc0": [
     62, 9, 322, 183
   ],
-  "/assets/crew/field-items-r001/icons/repair_tool.png?v=e7cac070": [
-    9, 14, 183, 178
+  "/assets/crew/field-items-r001/icons/repair_tool.png?v=bff0eb72": [
+    9, 20, 183, 172
   ],
   "/assets/crew/field-items-r001/icons/resource_canister.png?v=0929db39": [
     4, 24, 92, 168
   ],
   "/assets/crew/field-items-r001/icons/rifle.png?v=66e27c02": [44, 9, 340, 183],
-  "/assets/crew/field-items-r001/icons/sample_scanner.png?v=059e9111": [
-    22, 9, 170, 183
+  "/assets/crew/field-items-r001/icons/sample_scanner.png?v=7fa69a40": [
+    14, 9, 178, 183
   ],
   "/assets/crew/field-items-r001/icons/scanner.png?v=c602880c": [7, 9, 89, 183],
-  "/assets/crew/field-items-r001/icons/shield_emitter.png?v=cf329597": [
-    4, 26, 92, 166
+  "/assets/crew/field-items-r001/icons/shield_emitter.png?v=084e59b8": [
+    5, 26, 92, 166
   ],
-  "/assets/crew/field-items-r001/icons/shield_pack.png?v=257b7ec6": [
-    9, 39, 183, 153
+  "/assets/crew/field-items-r001/icons/shield_pack.png?v=11eff492": [
+    9, 41, 183, 151
   ],
   "/assets/crew/field-items-r001/icons/ship_cannon.png?v=8d79f250": [
     14, 15, 274, 177
@@ -293,18 +293,16 @@
     27, 9, 357, 183
   ],
   "/assets/crew/field-items-r001/icons/smg.png?v=a808ca99": [46, 9, 242, 183],
-  "/assets/crew/field-items-r001/icons/stun_gun.png?v=3b3999f7": [
-    9, 14, 183, 178
+  "/assets/crew/field-items-r001/icons/stun_gun.png?v=ba7e63c8": [
+    9, 11, 183, 181
   ],
-  "/assets/crew/field-items-r001/icons/utility_cutter.png?v=0d64eebe": [
-    31, 4, 257, 92
+  "/assets/crew/field-items-r001/icons/utility_cutter.png?v=c92ea7f8": [
+    14, 8, 274, 88
   ],
-  "/assets/crew/field-items-r001/icons/welder.png?v=fb139e3b": [
+  "/assets/crew/field-items-r001/icons/welder.png?v=4f6c78c8": [
     9, 40, 183, 152
   ],
-  "/assets/crew/field-items-r001/icons/wrench.png?v=6e27174c": [
-    14, 15, 274, 81
-  ],
+  "/assets/crew/field-items-r001/icons/wrench.png?v=c35064da": [38, 4, 250, 92],
   "/assets/crew/legendary-guns-r001/icons/legend-br71-treeline.png": [
     44, 7, 356, 180
   ],

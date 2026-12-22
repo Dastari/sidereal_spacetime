@@ -23,6 +23,8 @@ export const ENERGY_COLOR: Readonly<Record<WeaponDamage, string>> = {
   laser: "#2fdcff",
   plasma: "#ff3fd0",
 };
+/** Shock light of the stun gun and the baton. Cyan, magenta and mint already mean laser, plasma and medical. */
+export const STUN_COLOR = "#8d78ff";
 export type WeaponFamily =
   | "pistol"
   | "heavy-pistol"

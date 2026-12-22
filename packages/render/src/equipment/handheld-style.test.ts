@@ -7,6 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { CREW_ITEM_CATALOG, crewItem } from "@sidereal/content/crew-items";
+import { STUN_COLOR } from "@sidereal/content/weapon-feel";
 import { expect, test } from "vitest";
 import { handheldStyle, handheldPalette } from "./handheld-style";
 import { createVoxelItemVisual } from "./voxel-items";
@@ -26,6 +27,7 @@ test("all ranged prop families keep authored geometry and enamel bands across bo
         continue;
       const style = handheldStyle(item)!;
       expect(style, item.id).toBeDefined();
+      if (style.family === "arc") continue; // The stun gun keeps the colours of its own model.
       const study = CREW_STUDY.items["item." + item.id.replaceAll("-", "_")];
       for (const lod of ["lod0", "lod1"] as const) {
         const file = study.files[lod];
@@ -75,7 +77,7 @@ test("all ranged prop families keep authored geometry and enamel bands across bo
       }
       count++;
     }
-    expect(count).toBe(9);
+    expect(count).toBe(8);
   } finally {
     engine.dispose();
   }
@@ -90,5 +92,7 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
     suit_secondary: handheldStyle(item)!.inset,
   });
   const authored = { emit: "#bcde7c" };
+  expect(handheldPalette(crewItem("stun-gun"), authored)).toBe(authored);
+  expect(handheldStyle(crewItem("stun-gun"))!.light).toBe(STUN_COLOR);
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
 });

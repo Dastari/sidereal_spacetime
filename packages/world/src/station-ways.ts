@@ -1,0 +1,609 @@
+/**
+ * Station doors, stairs, lifts and scanner gates on the server (#490). The rules
+ * are pure (`station-door`, `station-lift`, `station-checkpoint`, `station-ways`
+ * in sim); this file reads and writes their rows. Every rule asks where a person
+ * really stands. Tables may be missing in the small databases of older tests.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import {
+  readGroundPlacement,
+  writeGroundPlacement,
+} from "@sidereal/sim/ground-placement";
+import {
+  checkpointReasons,
+  OPEN_CHECKPOINT,
+  type StationGateState,
+} from "@sidereal/sim/station-checkpoint";
+import type { StationDoorState } from "@sidereal/sim/station-door";
+import {
+  callStationLift,
+  sendStationLift,
+  type StationLiftState,
+} from "@sidereal/sim/station-lift";
+import {
+  readStationDeckId,
+  stationDeckElevation,
+  stationDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import {
+  liftOf,
+  stationLiftInReach,
+  stationPlaceRooms,
+  type StationLive,
+  type StationPlace as WingPlace,
+  type StationWalker,
+} from "@sidereal/sim/station-ways";
+import {
+  settleStationWalk,
+  stationWaysOf,
+  stationWaysPassages,
+  wingPlace,
+} from "@sidereal/sim/station-ways-passages";
+import {
+  stationDoorOfRow,
+  stationGateOfRow,
+  stationLiftOfRow,
+  type StationDoorRow,
+} from "@sidereal/sim/station-ways-client";
+import { stepStationWays } from "@sidereal/sim/station-ways-step";
+import { activeCharacterFor } from "./active-character";
+import {
+  stationPeople,
+  stationPlaceOf,
+  stationStructureOf,
+  type StationPlace,
+  type StationReadContext,
+} from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = ViewContext["db"];
+type WaysContext = StationReadContext & {
+  db: Partial<
+    Pick<Db, "stationDoorState" | "stationLiftState" | "stationGateState">
+  >;
+};
+const keyOf = (stationId: string, id: string) => `${stationId}/${id}`;
+
+const doorOf = (row: StationDoorRow & { clearedMicros: bigint }) => ({
+  ...stationDoorOfRow(row),
+  clearedAt: row.clearedMicros,
+});
+
+/** The rows of one station, each read at most once. */
+export function stationLive(ctx: WaysContext, stationId: string): StationLive {
+  const once = <T>(read: (id: string) => T | undefined) => {
+    const known = new Map<string, T | undefined>();
+    return (id: string) => {
+      if (!known.has(id)) known.set(id, read(id));
+      return known.get(id);
+    };
+  };
+  const { db } = ctx;
+  return {
+    door: once((id) => {
+      const row = db.stationDoorState?.id.find(keyOf(stationId, id));
+      return row ? doorOf(row) : undefined;
+    }),
+    lift: once((id) => {
+      const row = db.stationLiftState?.id.find(keyOf(stationId, id));
+      return row ? stationLiftOfRow(row) : undefined;
+    }),
+    gate: once((id) => {
+      const row = db.stationGateState?.id.find(keyOf(stationId, id));
+      return row ? stationGateOfRow(row) : undefined;
+    }),
+  };
+}
+const nowOf = (ctx: object): bigint | undefined =>
+  (ctx as { timestamp?: { microsSinceUnixEpoch: bigint } }).timestamp
+    ?.microsSinceUnixEpoch;
+
+/** What `stationPassages` answers. Views have no clock and ask only for `doors`. */
+export function stationWaysNow(
+  ctx: WaysContext,
+  stationId: string,
+  station: CompiledStation,
+) {
+  const open = [
+    ...(ctx.db.stationDoorState?.by_station.filter(stationId) ?? []),
+  ].map((row) => row.wayId);
+  return stationWaysPassages(
+    station,
+    stationLive(ctx, stationId),
+    open,
+    nowOf(ctx),
+  );
+}
+/** What `settleOnStation` answers. In a moving cabin the stored height waits for
+ * the arrival: clients work it out from the lift's own row. */
+export function settleOnWays(
+  ctx: WaysContext,
+  place: StationPlace,
+  to: { x: number; y: number },
+): { deck: number; z: number; linkId: string } {
+  const live = stationLive(ctx, place.stationId);
+  const next = settleStationWalk(
+    place.station,
+    live,
+    { deck: place.deck, ...to },
+    nowOf(ctx) ?? 0n,
+  );
+  return next.linkId &&
+    next.linkId === place.visit.linkId &&
+    live.lift(next.linkId)?.phase === "moving"
+    ? { ...next, z: place.visit.z }
+    : next;
+}
+
+/** Where a person of a station is in the wing's own terms. */
+const wingPlaceOf = (
+  station: CompiledStation,
+  at: { deck: number; x: number; y: number; visit: { linkId: string } },
+): WingPlace | undefined => wingPlace(station, at, at.visit.linkId);
+
+/** Rooms a person can see: on a stair those of both decks, in a shut cabin none. */
+export function stationRoomsInView(
+  ctx: WaysContext,
+  place: StationPlace,
+): ReadonlySet<string> {
+  const { station, stationId, x, y } = place;
+  const { doors } = stationWaysNow(ctx, stationId, station);
+  const ways = stationWaysOf(station),
+    link = place.visit.linkId;
+  const stair = ways.stairs.get(link);
+  if (stair)
+    return new Set(
+      stair.link.stops.flatMap(({ deck }) => [
+        ...visibleStationRooms(station, deck, x, y, doors),
+      ]),
+    );
+  if (ways.shafts.has(link)) {
+    const at = wingPlaceOf(station, place);
+    if (!at || !stationPlaceRooms(ways, stationLive(ctx, stationId), at).length)
+      return new Set();
+  }
+  return visibleStationRooms(station, place.deck, x, y, doors);
+}
+/** Rooms in which a person can be seen. A rider of a shut cabin is in none. */
+export function stationPersonRooms(
+  ctx: WaysContext,
+  place: Pick<StationPlace, "station" | "stationId" | "deck" | "x" | "y"> & {
+    visit: { linkId: string };
+  },
+): string[] {
+  const { station, stationId } = place;
+  if (!place.visit.linkId) {
+    const room = station.roomAt(place.deck, place.x, place.y);
+    return room ? [room.id] : [];
+  }
+  const at = wingPlaceOf(station, place);
+  return at
+    ? stationPlaceRooms(stationWaysOf(station), stationLive(ctx, stationId), at)
+    : [];
+}
+
+// -------------------------------------------------------------------- the step
+
+/** Testers count as staff until stations have staff. */
+const isStaff = (ctx: Context, owner: Context["sender"]) =>
+  !!ctx.db.stationTester.owner.find(owner);
+function walkersOf(ctx: Context, stationId: string, station: CompiledStation) {
+  const walkers: StationWalker[] = [];
+  for (const person of stationPeople(ctx, stationId)) {
+    const at = wingPlaceOf(station, person);
+    if (at)
+      walkers.push({
+        ...at,
+        id: person.body.id,
+        staff: isStaff(ctx, person.body.owner),
+      });
+  }
+  return walkers;
+}
+/** The rules of a station's checkpoint. Nothing is forbidden on this one. */
+const checkpointRules = (_station: CompiledStation) => OPEN_CHECKPOINT;
+
+/** Doors, lifts and gates of one station look at the people on it. Runs once each
+ * world step while anybody is there, and at once when somebody presses a button. */
+export function stepStationWaysFor(
+  ctx: Context,
+  stationId: string,
+  pressed?: ReadonlySet<string>,
+) {
+  const station = stationStructureOf(ctx, stationId);
+  if (!station) return;
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    ways = stationWaysOf(station);
+  const fights = new Set<string>();
+  for (const fight of [...db.stationRoomFight.by_station.filter(stationId)])
+    if (fight.untilMicros > now) fights.add(fight.roomId);
+    else db.stationRoomFight.id.delete(fight.id);
+  const rules = checkpointRules(station);
+  const changes = stepStationWays(
+    ways,
+    stationLive(ctx, stationId),
+    {
+      people: walkersOf(ctx, stationId, station),
+      doors: [...db.stationDoorState.by_station.filter(stationId)].map(
+        (row) => row.wayId,
+      ),
+      lifts: [...db.stationLiftState.by_station.filter(stationId)].map(
+        (row) => row.liftId,
+      ),
+      gates: [...db.stationGateState.by_station.filter(stationId)].map(
+        (row) => row.gateId,
+      ),
+      mayPass: (person) =>
+        !rules.length ||
+        !checkpointReasons(rules, {
+          weaponDrawn: !!db.combatAim.characterId.find(person.id)?.active,
+          wanted: false,
+          permits: [],
+        }).length,
+      pressed,
+      fights,
+    },
+    now,
+  );
+  for (const [wayId, state] of changes.doors) {
+    const id = keyOf(stationId, wayId);
+    if (state) saveDoor(ctx, stationId, wayId, state);
+    else db.stationDoorState.id.delete(id);
+  }
+  for (const [liftId, state] of changes.lifts)
+    saveLift(ctx, stationId, liftId, state);
+  for (const [gateId, state] of changes.gates)
+    if (state) saveGate(ctx, stationId, gateId, state);
+    else db.stationGateState.id.delete(keyOf(stationId, gateId));
+  for (const { lift, deck } of changes.arrivals)
+    arrive(ctx, stationId, station, lift, deck);
+}
+function saveDoor(
+  ctx: Context,
+  stationId: string,
+  wayId: string,
+  state: StationDoorState,
+) {
+  const table = ctx.db.stationDoorState,
+    id = keyOf(stationId, wayId);
+  const row = {
+    id,
+    stationId,
+    wayId,
+    open: state.open,
+    fromOpen: state.from,
+    sinceMicros: state.since,
+    clearedMicros: state.clearedAt,
+    locked: state.locked,
+    refused: state.refused,
+  };
+  if (table.id.find(id)) table.id.update(row);
+  else table.insert(row);
+}
+function saveLift(
+  ctx: Context,
+  stationId: string,
+  liftId: string,
+  state: StationLiftState,
+) {
+  const table = ctx.db.stationLiftState,
+    id = keyOf(stationId, liftId);
+  const row = {
+    id,
+    stationId,
+    liftId,
+    phase: state.phase,
+    sinceMicros: state.since,
+    fromDeck: state.from,
+    toDeck: state.to,
+    goingUp: state.up,
+    calls: state.calls,
+  };
+  if (table.id.find(id)) table.id.update(row);
+  else table.insert(row);
+}
+function saveGate(
+  ctx: Context,
+  stationId: string,
+  gateId: string,
+  state: StationGateState,
+) {
+  const table = ctx.db.stationGateState,
+    id = keyOf(stationId, gateId);
+  const row = {
+    id,
+    stationId,
+    gateId,
+    closed: state.closed,
+    shows: state.shows,
+    sinceMicros: state.since,
+  };
+  if (table.id.find(id)) table.id.update(row);
+  else table.insert(row);
+}
+/** The cabin has arrived: everybody and everything in it is on this deck now. */
+function arrive(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  liftId: string,
+  deck: number,
+) {
+  const { db } = ctx,
+    shaft = stationWaysOf(station).shafts.get(liftId)!,
+    z = stationDeckElevation(station.plan, deck);
+  for (const visit of [...db.stationVisit.by_station.filter(stationId)])
+    if (visit.linkId === liftId && (visit.deck !== deck || visit.z !== z))
+      db.stationVisit.characterId.update({
+        ...visit,
+        deck,
+        z,
+        revision: visit.revision + 1n,
+      });
+  // Loose things on the cabin floor. They are few: only what lies on this station.
+  const [x0, y0, x1, y1] = shaft.link.rect;
+  for (const container of [
+    ...db.inventoryContainer.by_ship.filter(stationId),
+  ]) {
+    if (container.parentItemId || container.carried) continue;
+    const binding = db.storageBinding.containerId.find(container.id),
+      placement = binding && readGroundPlacement(binding.placementId);
+    if (!binding || placement?.version !== 2) continue;
+    const from = readStationDeckId(placement.deckId)?.deck;
+    if (from === undefined || from === deck) continue;
+    const at = wingPlace(
+      station,
+      { deck: from, x: container.localX, y: container.localY },
+      liftId,
+    );
+    if (
+      !at ||
+      at.wing !== shaft.link.wing ||
+      !shaft.spec.decks.includes(from) ||
+      at.x < x0 ||
+      at.x > x1 ||
+      at.y < y0 ||
+      at.y > y1
+    )
+      continue;
+    db.storageBinding.id.update({
+      ...binding,
+      placementId: writeGroundPlacement({
+        ...placement,
+        deckId: stationDeckId(stationId, deck),
+        elevationM: z,
+      }),
+    });
+  }
+}
+
+// ------------------------------------------------------------------- requests
+
+function standing(ctx: Context) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
+  if (!actor || !place) throw new SenderError("You are not on a station");
+  const at = wingPlaceOf(place.station, place);
+  if (!at) throw new SenderError("You are not on a station");
+  return { actor, place, at, ways: stationWaysOf(place.station) };
+}
+/** Press the call button of this deck, or a deck on the panel in the cabin. */
+export function callLift(
+  ctx: Context,
+  { liftId, deck }: { liftId: string; deck: number },
+) {
+  const { place, at, ways } = standing(ctx);
+  const shaft = ways.shafts.get(liftId),
+    reach = shaft && stationLiftInReach(shaft, at);
+  if (!shaft || !reach) throw new SenderError("Go to the lift first");
+  if (reach === "landing" && deck !== place.deck)
+    throw new SenderError("Choose a deck in the lift");
+  if (!shaft.spec.decks.includes(deck))
+    throw new SenderError("The lift does not stop there");
+  const state = liftOf(shaft, stationLive(ctx, place.stationId));
+  const next = callStationLift(
+    shaft.spec,
+    state,
+    deck,
+    reach === "cabin",
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  if (next !== state) saveLift(ctx, place.stationId, liftId, next);
+}
+/** For shops, stores and cargo: fetch what lies in a hoist or goods lift on one deck
+ * and bring it to another. Whatever is put down in it travels like loose things in a
+ * lift. The caller has checked who asks. False when no such lift goes there. */
+export function sendGoods(
+  ctx: Context,
+  stationId: string,
+  liftId: string,
+  fromDeck: number,
+  toDeck: number,
+): boolean {
+  const station = stationStructureOf(ctx, stationId),
+    shaft = station && stationWaysOf(station).shafts.get(liftId);
+  if (!shaft || shaft.link.kind === "lift") return false;
+  const state = liftOf(shaft, stationLive(ctx, stationId));
+  const next = sendStationLift(
+    shaft.spec,
+    state,
+    fromDeck,
+    toDeck,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  if (!next) return false;
+  if (next !== state) saveLift(ctx, stationId, liftId, next);
+  return true;
+}
+const DOOR_BUTTON_REACH_M = 2.2;
+/** The door and how far the person stands from it, whatever side they are on. */
+function doorInReach(ctx: Context, doorId: string, reachM: number) {
+  const here = standing(ctx),
+    way = here.ways.doorways.get(doorId);
+  const { at } = here;
+  if (way && way.door.wing === at.wing && way.door.deck === at.deck) {
+    const along = way.axis === 0 ? at.x : at.y,
+      across = way.axis === 0 ? at.y : at.x,
+      from = way.a[way.axis],
+      to = way.b[way.axis];
+    const off = Math.hypot(
+      Math.max(from - along, 0, along - to),
+      across - way.a[way.axis === 0 ? 1 : 0],
+    );
+    if (off <= reachM) return { ...here, way };
+  }
+  throw new SenderError("Go to the door first");
+}
+/** The button beside a blast door. */
+export function pressDoor(ctx: Context, { doorId }: { doorId: string }) {
+  const { actor, place, at, way } = doorInReach(
+    ctx,
+    doorId,
+    DOOR_BUTTON_REACH_M,
+  );
+  if (way.timing.mode !== "button")
+    throw new SenderError("This door opens by itself");
+  const inner = stationWaysOf(place.station).rooms.get(way.inner)!.rect;
+  const leaving =
+    at.x >= inner[0] &&
+    at.x <= inner[2] &&
+    at.y >= inner[1] &&
+    at.y <= inner[3];
+  const state = stationLive(ctx, place.stationId).door(doorId);
+  if (
+    !leaving &&
+    !isStaff(ctx, actor.owner) &&
+    (way.staffOnly || state?.locked)
+  )
+    throw new SenderError(state?.locked ? "Locked" : "Staff only");
+  stepStationWaysFor(ctx, place.stationId, new Set([doorId]));
+}
+/** Staff shut a door for visitors, or give it free. Nobody is ever locked in. */
+export function lockDoor(
+  ctx: Context,
+  { doorId, locked }: { doorId: string; locked: boolean },
+) {
+  const { actor, place, way } = doorInReach(ctx, doorId, 4);
+  if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
+  const live = stationLive(ctx, place.stationId);
+  for (const id of way.pair ? [doorId, way.pair] : [doorId]) {
+    const state = live.door(id);
+    if (!!state?.locked === locked) continue;
+    saveDoor(ctx, place.stationId, id, {
+      open: false,
+      from: 0,
+      since: ctx.timestamp.microsSinceUnixEpoch,
+      clearedAt: 0n,
+      refused: false,
+      ...state,
+      locked,
+    });
+  }
+}
+/** Staff close a scanner gate, or open it again. */
+export function closeGate(
+  ctx: Context,
+  { gateId, closed }: { gateId: string; closed: boolean },
+) {
+  const { actor, place, at, ways } = standing(ctx),
+    gate = ways.gates.get(gateId);
+  if (
+    !gate ||
+    gate.wing !== at.wing ||
+    gate.deck !== at.deck ||
+    Math.hypot(at.x - gate.a[0], at.y - gate.a[1]) > 4
+  )
+    throw new SenderError("Go to the gate first");
+  if (!isStaff(ctx, actor.owner)) throw new SenderError("Staff only");
+  const state = stationLive(ctx, place.stationId).gate(gateId);
+  if (!!state?.closed === closed) return;
+  if (!closed && state?.shows === "ready")
+    ctx.db.stationGateState.id.delete(keyOf(place.stationId, gateId));
+  else
+    saveGate(ctx, place.stationId, gateId, {
+      shows: "ready",
+      since: ctx.timestamp.microsSinceUnixEpoch,
+      ...state,
+      closed,
+    });
+}
+
+/** How long after the last shot a room still counts as a fight. */
+export const STATION_FIGHT_MICROS = 15_000_000n;
+/** Somebody fired or was hit here: blast doors of this room shut and stay shut. */
+export function noteStationFight(ctx: Context, characterId: string) {
+  const place = stationPlaceOf(ctx, characterId);
+  if (!place?.room) return;
+  const table = ctx.db.stationRoomFight,
+    id = keyOf(place.stationId, place.room),
+    old = table.id.find(id),
+    untilMicros = ctx.timestamp.microsSinceUnixEpoch + STATION_FIGHT_MICROS;
+  // Automatic fire: a row each shot would tell nothing new.
+  if (old && untilMicros - old.untilMicros < 1_000_000n) return;
+  const row = {
+    id,
+    stationId: place.stationId,
+    roomId: place.room,
+    untilMicros,
+  };
+  if (old) table.id.update(row);
+  else table.insert(row);
+}
+
+// --------------------------------------------------------------------- views
+
+function viewer(ctx: ViewContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    place = actor && stationPlaceOf(ctx, actor.id);
+  return (
+    place && {
+      place,
+      ways: stationWaysOf(place.station),
+      rooms: stationRoomsInView(ctx, place),
+    }
+  );
+}
+export function visibleStationDoors(ctx: ViewContext) {
+  const me = viewer(ctx);
+  if (!me) return [];
+  return [...ctx.db.stationDoorState.by_station.filter(me.place.stationId)]
+    .filter(({ wayId }) => {
+      const door = me.ways.doorways.get(wayId)?.door;
+      return !!door && (me.rooms.has(door.a) || me.rooms.has(door.b));
+    })
+    .map(({ clearedMicros: _, ...row }) => row);
+}
+/** Lifts with a landing in view, and always the one the person is in. */
+export function visibleStationLifts(ctx: ViewContext) {
+  const me = viewer(ctx);
+  if (!me) return [];
+  return [
+    ...ctx.db.stationLiftState.by_station.filter(me.place.stationId),
+  ].filter(
+    ({ liftId }) =>
+      liftId === me.place.visit.linkId ||
+      !!me.ways.shafts
+        .get(liftId)
+        ?.link.stops.some(({ room }) => me.rooms.has(room)),
+  );
+}
+export function visibleStationGates(ctx: ViewContext) {
+  const me = viewer(ctx);
+  if (!me) return [];
+  const rooms = new Map(
+    me.place.station.plan.fixtures.map(({ id, room }) => [id, room]),
+  );
+  return [
+    ...ctx.db.stationGateState.by_station.filter(me.place.stationId),
+  ].filter(({ gateId }) => me.rooms.has(rooms.get(gateId) ?? ""));
+}

@@ -1676,7 +1676,15 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(currentShipPower(f.ctx, id)!.tick).toBe(now / 50_000n);
       expect(prefabPowerReady(f.ctx, id)).toBe(true);
     }
-    expect(ownShipPower(f.ctx)[0]!.tick).toBe(now / 50_000n);
+    // Only the pilot sees the last solve. The others see the last solve that changed something.
+    const beside = ownShipPower(f.ctx)[0]!;
+    expect(beside.tick).toBe(f.db.shipPowerState.shipId.find("ship").tick);
+    f.db.constructionPilotSeat.insert({ characterId: "pilot", shipId: "ship" });
+    expect(ownShipPower(f.ctx)[0]).toEqual({
+      ...beside,
+      tick: now / 50_000n,
+    });
+    f.db.constructionPilotSeat.characterId.delete("pilot");
     // Only the ship whose load changed writes again.
     f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
     m.take();

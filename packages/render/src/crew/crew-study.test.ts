@@ -199,8 +199,10 @@ describe("immutable provisional crew study", () => {
       loadVisual: (s, parent, id, options) =>
         createVoxelItemVisual(s, parent, id, {
           ...options,
-          source: bytes(
-            CREW_STUDY.items["item.data_pad"].files[options!.lod!].file,
+          source: urlBytes(
+            crewStudyUrl(
+              CREW_STUDY.items["item.data_pad"].files[options!.lod!].file,
+            ),
           ),
         }),
     });
@@ -228,14 +230,15 @@ describe("immutable provisional crew study", () => {
         ),
       ).toBe(true);
     };
-    check("#54e1ff");
+    // The screen says what the pad shows, so an outfit's light colour does not change it.
+    check("#35c4ff");
     crew.customize({ light: "#68eff3" });
     held.step();
-    check("#68eff3");
+    check("#35c4ff");
     distance = 25;
     scene.onBeforeRenderObservable.notifyObservers(scene);
     await vi.waitFor(() => expect(held.lod).toBe("lod1"));
-    check("#68eff3");
+    check("#35c4ff");
     held.dispose();
     crew.dispose();
     scene.dispose();

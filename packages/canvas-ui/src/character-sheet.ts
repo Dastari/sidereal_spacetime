@@ -26,6 +26,7 @@ import { drawSeparator, drawText, drawTextTip } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import { vitalColors } from "./kit/charts/colors";
 import { CanvasUI, palette } from "./toolkit";
+import { itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
 import { drawCountTabs } from "./inventory-controls";
@@ -645,11 +646,12 @@ export function createCharacterSheet(
           hovered: ui.hover === id,
           focused: ui.focus === id,
           empty: !item,
+          rarity: item && itemRarity(item.definitionId),
         });
         ui.hits.push({
           id,
           rect: box,
-          label: `${label}: ${d?.name ?? "empty"}`,
+          label: `${label}: ${d?.name ?? "empty"}${d ? rarityLabel(d.id, ", ") : ""}`,
           disabled: pending,
           action: () =>
             item ? options.equipment(slot) : navigate("Gear", slot),

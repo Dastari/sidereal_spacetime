@@ -20,7 +20,11 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { handheldStyle } from "./handheld-style";
 import { createHandheldFeedback } from "./handheld-impact";
-import { weaponFeel, weaponFeelId } from "@sidereal/content/weapon-feel";
+import {
+  STUN_COLOR,
+  weaponFeel,
+  weaponFeelId,
+} from "@sidereal/content/weapon-feel";
 import { createFeelPlayer } from "../weapon-feel/player";
 import type { WeaponEventListener } from "../weapon-events";
 
@@ -123,6 +127,8 @@ export interface FxSpawnOptions {
   holdS?: number;
   onEnd?: () => void;
 }
+
+const STUN_GLOW = Color3.FromHexString(STUN_COLOR).toLinearSpace();
 
 /**
  * Presentation-only player for the r001 effects library (muzzle flash, tracer, beam lance, stun arc,
@@ -572,12 +578,14 @@ export function createVoxelFxPlayer(
     /** A melee swing that struck: the item's `hit` effect (stun arc) and an impact spark. */
     melee(item: CrewItemDefinition, from: Vector3, point: Vector3) {
       if (disposed) return;
+      const glow = item.fx.hit === "stun-arc" ? STUN_GLOW : undefined;
       fire(item.fx.hit, {
         at: from,
         direction: point.subtract(from),
         lengthM: Math.max(0.2, Vector3.Distance(from, point)),
+        glow,
       });
-      fire(item.fx.impact, { at: point });
+      fire(item.fx.impact, { at: point, glow });
     },
     /** A detonation of `radiusM` at `at`: a large spark burst and smoke. */
     blast(item: CrewItemDefinition, at: Vector3, radiusM: number) {
@@ -596,6 +604,7 @@ export function createVoxelFxPlayer(
         at: at.add(new Vector3(0, 0.6, 0)),
         direction: new Vector3(0, 1, 0),
         lengthM: 0.9,
+        glow: STUN_GLOW,
       });
     },
     getLocalLightSources: (allowed = true) => [

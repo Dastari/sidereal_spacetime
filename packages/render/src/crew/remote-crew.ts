@@ -622,13 +622,29 @@ export function createRemoteCrew(
       }
     },
     /** Per render frame: place, pose and animate every loaded body. */
-    frame(show: boolean, options: { reducedMotion?: boolean } = {}) {
+    frame(
+      show: boolean,
+      options: {
+        reducedMotion?: boolean;
+        /** The floor under a walker where it is drawn: stairs and lift cabins.
+         * Undefined while that floor itself is not drawn. */
+        heightOf?: (x: number, y: number, z: number) => number | undefined;
+      } = {},
+    ) {
       if (disposed) return;
       visible = show;
       reducedMotion = !!options.reducedMotion;
       const t = now();
       const dt = Math.min(0.1, Math.max(0, (t - (lastFrameAt ?? t)) / 1000));
       lastFrameAt = t;
+      const { heightOf } = options;
+      const grounded = <T extends { x: number; y: number; z: number }>(
+        at: T,
+      ): T | undefined => {
+        if (!heightOf) return at;
+        const z = heightOf(at.x, at.y, at.z);
+        return z === undefined ? undefined : { ...at, z };
+      };
       for (const entry of entries.values()) {
         const { crew } = entry;
         const accepted = entry.operator?.stationary
@@ -660,7 +676,11 @@ export function createRemoteCrew(
           // Marker tier: position and facing only; lying down when dead.
           marker.setEnabled(visible && entry.motion.ready);
           if (!visible || !entry.motion.ready) continue;
-          const sampled = entry.motion.sample(t, pose);
+          const sampled = grounded(entry.motion.sample(t, pose));
+          if (!sampled) {
+            marker.setEnabled(false);
+            continue;
+          }
           const d = accepted
             ? {
                 ...sampled,
@@ -688,7 +708,12 @@ export function createRemoteCrew(
         crew.root.setEnabled(visible);
         entry.label?.setEnabled(visible);
         if (!visible) continue;
-        const sampled = entry.motion.sample(t, pose);
+        const sampled = grounded(entry.motion.sample(t, pose));
+        if (!sampled) {
+          crew.root.setEnabled(false);
+          entry.label?.setEnabled(false);
+          continue;
+        }
         const d = accepted
           ? {
               ...sampled,

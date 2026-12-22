@@ -1,0 +1,63 @@
+"""Plain Python checks of the declared pieces and the sample layout; no Blender needed."""
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent / "station_kit"
+sys.path.insert(0, str(HERE))
+
+import corner  # noqa: E402
+
+SLOTS = {"primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass"}
+PIECES = {p["id"]: p for p in json.loads((HERE / "pieces.json").read_text())["pieces"]}
+PRINT = ("floor.code", "floor.name", "route.")
+STANDING = ("planter.box", "bin.", "bench", "kiosk.stall", "kiosk.map", "stool", "counter.bar", "frame.sign", "trolley", "robot", "crate")
+
+
+def footprint(row):
+    """World rectangle of a placement (quarter turns only)."""
+    name, x, y, _, turn, _, scale, _, _ = row
+    (x0, y0, _), (x1, y1, _) = PIECES[name]["bounds"]
+    pts = [(a * scale, b * scale) for a in (x0, x1) for b in (y0, y1)]
+    for _ in range(turn % 4):
+        pts = [(-b, a) for a, b in pts]
+    return x + min(p[0] for p in pts), y + min(p[1] for p in pts), x + max(p[0] for p in pts), y + max(p[1] for p in pts)
+
+
+class Kit(unittest.TestCase):
+    def test_pieces_use_only_the_nine_slots(self):
+        for p in PIECES.values():
+            self.assertLessEqual(set(p["slots"]), SLOTS, p["id"])
+            self.assertEqual(len(p["slots"]), len(set(p["slots"])), p["id"])
+            self.assertGreater(p["triangles"], 0, p["id"])
+
+    def test_layouts_use_declared_pieces(self):
+        for scene in ("corner", "roof"):
+            for row in corner.build(scene):
+                if row[0] != "badge":
+                    self.assertIn(row[0], PIECES)
+
+    def test_walls_floors_and_doors_sit_on_the_grid(self):
+        for row in corner.build():
+            if row[0].startswith(("wall.bay", "wall.low", "floor.street", "floor.field", "door.", "portal.", "shop.window")):
+                self.assertEqual((row[1] % 1, row[2] % 1), (0, 0), row[0])
+
+    def test_full_walls_and_doors_share_one_height(self):
+        for name in ("wall.bay.1", "wall.bay.2", "wall.bay.4", "door.slide.1", "door.slide.2", "column.rib.1"):
+            self.assertAlmostEqual(PIECES[name]["bounds"][1][2], 4.0, delta=0.02, msg=name)
+
+    def test_nothing_stands_on_floor_print(self):
+        rows = corner.build()
+        prints = [(r[0], footprint(r)) for r in rows if r[0].startswith(PRINT)]
+        for r in rows:
+            if r[3] > 0.1 or not r[0].startswith(STANDING):
+                continue
+            a = footprint(r)
+            for name, b in prints:
+                self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], f"{r[0]} stands on {name}")
+
+
+if __name__ == "__main__":
+    unittest.main()

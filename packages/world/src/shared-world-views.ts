@@ -1,4 +1,9 @@
 import {
+  measuredJets,
+  shownJets,
+  type ExhaustReadDatabase,
+} from "./shown-figures";
+import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
 } from "./active-character";
@@ -18,6 +23,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
   prefabExteriorAssetId,
@@ -253,6 +259,9 @@ const visitingFrom = (
  * The admitted viewer's discovery centre: their EVA body while outside a ship (EVA milestone 1),
  * otherwise their ship. `center` stays the admitted ship's motion row (always visible to its own
  * character); `point` is where discovery is measured from.
+ *
+ * In a view `point` reads the ship's exact position when it is used, and `cells` only its map cell.
+ * Use `point` as late as possible: a view that used it runs again at every step of a flight.
  */
 export function spaceObserver(ctx: SharedViewContext) {
   const admitted = admission(ctx);
@@ -262,16 +271,35 @@ export function spaceObserver(ctx: SharedViewContext) {
   const eva = ctx.db.evaBody?.characterId.find(admitted.characterId);
   const visit = ctx.db.stationVisit?.characterId.find(admitted.characterId),
     host = visit && ctx.db.stationPlanHost?.stationId.find(visit.stationId);
-  const point =
-    eva && eva.systemId === admitted.systemId
-      ? { x: eva.x, y: eva.y }
-      : host?.systemId === admitted.systemId
-        ? { x: host.x, y: host.y }
-        : { x: center.x, y: center.y };
+  const outside = eva && eva.systemId === admitted.systemId ? eva : undefined,
+    aboard = host?.systemId === admitted.systemId ? host : undefined,
+    from = outside ?? aboard;
+  /** Whose contacts the world step remembers. Nobody's while outside. */
+  const observerId = outside
+    ? undefined
+    : aboard
+      ? visit!.stationId
+      : admitted.shipId;
+  const cell = from ? undefined : placedCellOf(center);
+  if (cell)
+    return {
+      admitted,
+      center,
+      observerId,
+      get point() {
+        return { x: center.x, y: center.y };
+      },
+      get cells() {
+        return neighboringSpatialCells(cell());
+      },
+    };
+  const { x, y } = from ?? center,
+    point = { x, y };
   try {
     return {
       admitted,
       center,
+      observerId,
       point,
       cells: neighboringSpatialCells(spatialCell(point)),
     };
@@ -315,17 +343,75 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
   );
 }
-function bodyContacts(
+const contactsFrom = (
   ctx: SharedViewContext,
-): { body: SystemBodyRow; motion: BodyMotionRow }[] {
+  origin: NonNullable<ReturnType<typeof spaceObserver>>,
+) =>
+  origin.observerId === undefined
+    ? undefined
+    : rememberedContacts(ctx.db, origin.observerId, origin.admitted.systemId);
+/**
+ * Ids of the ships in `visible_ship_motion`, in the same order. Views that show something about
+ * these ships other than their motion ask this: it changes only when a ship comes or goes.
+ */
+export function visibleShipIds(ctx: SharedViewContext): string[] {
+  const origin = observer(ctx),
+    ids = origin && contactsFrom(ctx, origin)?.ships();
+  if (!origin || !ids) return shipContacts(ctx).map((m) => m.shipId);
+  const own = origin.center.shipId;
+  return ids.includes(own)
+    ? ids
+    : [...ids, own].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+/** Of these, the ships whose public hatch state can be read. */
+export function hatchShipIds(ctx: SharedViewContext): string[] {
   const origin = observer(ctx);
   if (!origin) return [];
-  const found = new Map<
-    string,
-    { body: SystemBodyRow; motion: BodyMotionRow }
-  >();
+  const near = contactsFrom(ctx, origin)?.near();
+  if (near && near.length <= HATCH_SHIP_LIMIT) return near;
+  return shipContacts(ctx)
+    .map((motion) => ({
+      motion,
+      distance: Math.hypot(
+        motion.x - origin.point.x,
+        motion.y - origin.point.y,
+      ),
+    }))
+    .filter(
+      (contact) =>
+        Number.isFinite(contact.distance) && contact.distance <= HATCH_RANGE_M,
+    )
+    .sort(
+      (a, b) =>
+        a.distance - b.distance ||
+        a.motion.shipId.localeCompare(b.motion.shipId),
+    )
+    .slice(0, HATCH_SHIP_LIMIT)
+    .map((contact) => contact.motion.shipId);
+}
+const HATCH_SHIP_LIMIT = 128;
+type BodyContact = {
+  readonly body: SystemBodyRow;
+  readonly motion: BodyMotionRow | null | undefined;
+};
+function bodyContacts(ctx: SharedViewContext): BodyContact[] {
+  const origin = observer(ctx);
+  if (!origin) return [];
+  const remembered = contactsFrom(ctx, origin)?.bodies();
+  const found = new Map<string, BodyContact>();
   let examined = 0;
-  for (const cell of origin.cells)
+  for (const id of remembered ?? []) {
+    const body = ctx.db.systemBody.id.find(id);
+    // A drifting rock moves at every step, and its description does not need to know.
+    if (body)
+      found.set(id, {
+        body,
+        get motion() {
+          return ctx.db.bodyWorldMotion.bodyId.find(id);
+        },
+      });
+  }
+  for (const cell of remembered ? [] : origin.cells)
     for (const motion of ctx.db.bodyWorldMotion.by_cell.filter([
       origin.admitted.systemId,
       BigInt(cell.cellX),
@@ -385,13 +471,13 @@ export function visibleShipDescriptions(
   ctx: SharedViewContext,
   resolve: PublishedExteriorResolver,
 ) {
-  return shipContacts(ctx).flatMap((m) => {
-    const ship = ctx.db.ship.id.find(m.shipId),
-      asset = resolve(m.shipId);
+  return visibleShipIds(ctx).flatMap((shipId) => {
+    const ship = ctx.db.ship.id.find(shipId),
+      asset = resolve(shipId);
     return ship && asset
       ? [
           {
-            shipId: m.shipId,
+            shipId,
             publishedExteriorAssetId: asset.publishedExteriorAssetId,
             appearanceRevision: asset.appearanceRevision,
             displayName: ship.name,
@@ -412,57 +498,6 @@ export const visibleActuatorExhaustProjection = t.row(
     throttle: t.f64(),
   },
 );
-export const EXHAUST_THROTTLE_STEPS = 16;
-export interface ExhaustReadDatabase {
-  constructionFlightCompiled: {
-    shipId: {
-      find(
-        id: string,
-      ): { status: string; actuatorsJson: string } | null | undefined;
-    };
-  };
-  constructionFlightDirty: { shipId: { find(id: string): unknown } };
-  actuatorOutput: {
-    id: { find(id: string): { throttle: number } | null | undefined };
-  };
-}
-/** Prefab flight source ids only (published blueprint mounts); anything else is withheld. */
-const PREFAB_FLIGHT_SOURCE =
-  /^mount-[A-Za-z0-9][A-Za-z0-9._-]{0,63}(#[A-Za-z0-9._-]{1,32})?$/;
-const EXHAUST_SOURCES = new Map<
-  string,
-  { json: string; sources: { id: string; sourceId: string }[] }
->();
-export function exhaustSources(shipId: string, json: string) {
-  const cached = EXHAUST_SOURCES.get(shipId);
-  if (cached?.json === json) return cached.sources;
-  let sources: { id: string; sourceId: string }[] = [];
-  try {
-    const parsed = JSON.parse(json) as unknown;
-    // Prefab placed objects are `<shipId>:<sourceId>`; only the blueprint source id is disclosed.
-    const prefix = shipId + ":";
-    if (Array.isArray(parsed) && parsed.length <= 256)
-      sources = parsed.flatMap(
-        (a: { id?: unknown; placedObjectId?: unknown }) => {
-          if (
-            typeof a?.id !== "string" ||
-            typeof a.placedObjectId !== "string" ||
-            !a.placedObjectId.startsWith(prefix)
-          )
-            return [];
-          const sourceId = a.placedObjectId.slice(prefix.length);
-          return PREFAB_FLIGHT_SOURCE.test(sourceId)
-            ? [{ id: a.id, sourceId }]
-            : [];
-        },
-      );
-  } catch {
-    sources = [];
-  }
-  if (EXHAUST_SOURCES.size >= 256) EXHAUST_SOURCES.clear();
-  EXHAUST_SOURCES.set(shipId, { json, sources });
-  return sources;
-}
 /**
  * Firing thrusters of every perceived ship, for remote plumes and RCS puffs (exterior only): the
  * ship, the blueprint mount the jet belongs to and a coarse achieved throttle. No fitting UUID,
@@ -477,34 +512,17 @@ export function visibleActuatorExhaust(
     sourceId: string;
     throttle: number;
   }[] = [];
-  for (const m of shipContacts(ctx)) {
-    if (ctx.db.constructionFlightDirty.shipId.find(m.shipId)) continue;
-    const compiled = ctx.db.constructionFlightCompiled.shipId.find(m.shipId);
-    if (compiled?.status !== "ready") continue;
-    for (const s of exhaustSources(m.shipId, compiled.actuatorsJson)) {
-      const raw =
-        ctx.db.actuatorOutput.id.find(`${m.shipId}:${s.id}`)?.throttle ?? 0;
-      const throttle =
-        Math.round(
-          Math.max(0, Math.min(1, Number.isFinite(raw) ? raw : 0)) *
-            EXHAUST_THROTTLE_STEPS,
-        ) / EXHAUST_THROTTLE_STEPS;
-      if (throttle > 0)
-        out.push({
-          key: `${m.shipId}/${s.sourceId}`,
-          shipId: m.shipId,
-          sourceId: s.sourceId,
-          throttle,
-        });
-    }
+  for (const shipId of visibleShipIds(ctx)) {
+    if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
+    for (const jet of shownJets(ctx.db, shipId) ?? measuredJets(ctx.db, shipId))
+      out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
   }
   return out;
 }
 export function visibleBodyMotion(ctx: SharedViewContext) {
-  return bodyContacts(ctx).map(({ body, motion }) => ({
-    bodyId: body.id,
-    ...projectMotion(motion),
-  }));
+  return bodyContacts(ctx).flatMap(({ body, motion }) =>
+    motion ? [{ bodyId: body.id, ...projectMotion(motion) }] : [],
+  );
 }
 export function visibleBodyDescriptions(ctx: SharedViewContext) {
   return bodyContacts(ctx).map(({ body }) => ({
