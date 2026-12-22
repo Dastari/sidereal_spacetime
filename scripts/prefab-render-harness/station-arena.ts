@@ -247,9 +247,10 @@ async function main() {
     await paint(blob, clip, n);
   }
   /** Textures and shaders arrive in real time while the clock runs. */
-  async function settle(ms: number) {
+  /** At least this long and this many frames: a busy machine draws only a few a second. */
+  async function settle(ms: number, frames = 0) {
     const end = Date.now() + ms;
-    while (Date.now() < end) {
+    for (let n = 0; n < frames || Date.now() < end; n++) {
       tick(16);
       await new Promise((r) => setTimeout(r, 5));
     }
@@ -431,7 +432,7 @@ async function main() {
         } as never;
         warning = moment.notice;
         world.update(sceneOf(row));
-        await settle(n ? 1500 : 6000);
+        await settle(n ? 1500 : 6000, n ? 10 : 60);
         await shoot(clip, n);
       }
       warning = undefined;
