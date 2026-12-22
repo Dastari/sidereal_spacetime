@@ -474,7 +474,6 @@ def vault():
 def flift():
     r = Room("flift")
     r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
-    r.wall("n", 3.6, ["barrel.4"])
     r.person("crew.a", 12.0, 9.0, 0)
     return r
 
