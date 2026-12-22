@@ -21,6 +21,7 @@ import {
   placeInStationRoom,
   placeOnStation,
   stepStationActor,
+  stepStations,
   visibleStations,
   wakeOnStation,
 } from "./station-plan-host";
@@ -58,6 +59,10 @@ beforeEach(() => {
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationTester: table("owner"),
+    stationDoorState: table("id", { by_station: "stationId" }),
+    stationLiftState: table("id", { by_station: "stationId" }),
+    stationGateState: table("id", { by_station: "stationId" }),
+    stationRoomFight: table("id", { by_station: "stationId" }),
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),
@@ -109,14 +114,21 @@ beforeEach(() => {
 });
 const put = (n: number, x: number, y: number, deck = 2) =>
   placeOnStation(ctx, "c" + n, "keystone", { deck, x, y });
+/** One world step: doors look at the people before anybody walks. */
+const tick = () => {
+  ctx.timestamp.microsSinceUnixEpoch += 50_000n;
+  stepStations(ctx);
+};
 const walk = (n: number, dx: number, dy: number, steps: number) => {
-  for (let i = 0; i < steps; i++)
+  for (let i = 0; i < steps; i++) {
+    tick();
     stepStationActor(
       ctx,
       db.character.id.find("c" + n),
       { dx, dy, sprint: false },
       0.05,
     );
+  }
   const { localX, localY } = db.character.id.find("c" + n);
   return [localX, localY];
 };
@@ -189,6 +201,7 @@ test("shows people only in rooms in view", () => {
   // At the lobby door it opens, and both sides see each other.
   const [x, y] = door("atrium--lobby");
   put(2, x, y - 1);
+  tick();
   expect(seenBy(2)).toContain("c0");
   // From the gallery you look down into the Atrium, with the right deck.
   put(2, 134, 57, 3);

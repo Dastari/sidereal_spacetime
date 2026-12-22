@@ -233,6 +233,7 @@ const steps: Step[] = [
   { go: [118, 74] },
   { go: [113.4, 74] },
   { go: [113.4, 91.4] },
+  { go: [114.2, 91.4] },
   { call: lift, deck: 3 },
   { go: [114.4, 92] },
   { until: landed(3) },
@@ -283,7 +284,7 @@ function nextMove(): [number, number] | undefined {
 function ask(id: string, deck: number) {
   const shaft = ways.shafts.get(id)!,
     where = stationLiftInReach(shaft, world.people.get("walker")!);
-  if (!where) return;
+  if (!where) throw Error(`No reach to ${id}`);
   const state = liftOf(shaft, world.live);
   world.lifts.set(
     id,

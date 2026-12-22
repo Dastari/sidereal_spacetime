@@ -12,13 +12,22 @@ import {
 } from "@sidereal/sim/station-structure";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { stationPassages } from "./station-passages";
+import { stationPersonRooms, stationRoomsInView } from "./station-ways";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type StationReadContext = {
   db: Pick<Db, "character"> &
-    Partial<Pick<Db, "stationPlanHost" | "stationVisit">>;
+    Partial<
+      Pick<
+        Db,
+        | "stationPlanHost"
+        | "stationVisit"
+        | "stationDoorState"
+        | "stationLiftState"
+        | "stationGateState"
+      >
+    >;
 };
 type Actor = { id: string; shipId: string; localX: number; localY: number };
 
@@ -97,13 +106,7 @@ export function stationDeckOf(ctx: StationReadContext, characterId: string) {
  * must ask this for each row.
  */
 export function stationSight(ctx: StationReadContext, place: StationPlace) {
-  const rooms = visibleStationRooms(
-    place.station,
-    place.deck,
-    place.x,
-    place.y,
-    stationPassages(ctx, place.stationId).doors,
-  );
+  const rooms = stationRoomsInView(ctx, place);
   return {
     rooms,
     seesRoom: (roomId: string) => rooms.has(roomId),
@@ -111,6 +114,18 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
       const room = place.station.roomAt(at.deck, at.x, at.y);
       return !!room && rooms.has(room.id);
     },
+    /** For people instead of `sees`: on a stair they are seen from both decks, in
+     * a lift with shut doors only by who rides with them. */
+    seesPerson: (other: {
+      deck: number;
+      x: number;
+      y: number;
+      visit: { linkId: string };
+    }) =>
+      (!!place.visit.linkId && other.visit.linkId === place.visit.linkId) ||
+      stationPersonRooms(ctx, { ...place, ...other }).some((id) =>
+        rooms.has(id),
+      ),
   };
 }
 /** The place in the shape of a ship's `construction_location` row. */
