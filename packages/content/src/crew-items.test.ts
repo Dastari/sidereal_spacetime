@@ -232,7 +232,7 @@ describe("crew voxel items r001", () => {
   });
 
   it("ships one grid icon per item at its footprint aspect", () => {
-    for (const item of CREW_ITEMS) {
+    for (const item of CREW_ITEM_CATALOG.items) {
       const url = crewItemGridIconUrl(item);
       expect(url).toContain(`/icons/grid/${item.id}.png?revision=r001`);
       const png = readFileSync(join(ASSETS, "icons/grid", item.id + ".png"));
@@ -269,7 +269,7 @@ describe("crew voxel items r001", () => {
         .update(readFileSync(join(HERE, "crew-items-r001.json")))
         .digest("hex"),
     );
-    for (const item of CREW_ITEMS) {
+    for (const item of CREW_ITEM_CATALOG.items) {
       const entry = manifest.items.find(
         (e: { id: string }) => e.id === item.id,
       );
@@ -309,7 +309,9 @@ describe("crew voxel items r001", () => {
       handErrorM: Record<string, number | number[]>;
       rotationWXYZ: number[];
     };
-    for (const item of CREW_ITEMS.filter((i) => i.animationSet !== "worn")) {
+    for (const item of CREW_ITEM_CATALOG.items.filter(
+      (i) => i.animationSet !== "worn",
+    )) {
       const hold = (holds.items as Record<string, Hold>)[item.id];
       expect(hold, item.id).toBeDefined();
       expect(

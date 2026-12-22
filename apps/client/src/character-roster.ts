@@ -167,7 +167,7 @@ export function createRosterReader() {
           ...entry,
           appearance: {
             ...dressed(look, worn),
-            visorOpen: extra.helmetOpen ?? false,
+            visorOpen: extra.helmetOpen,
           },
           location: extra.location,
           health: vitals && { value: vitals.health, max: vitals.maxHealth },
