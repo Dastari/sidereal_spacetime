@@ -16,7 +16,7 @@ export type SignIcon =
   | "eye"
   | "people"
   | "info"
-  | "cross"
+  | "medical"
   | "case"
   | "ship"
   | "key"
@@ -42,7 +42,7 @@ const WORDS: readonly [RegExp, SignIcon][] = [
   [/vacuum|EVA|suits|armour(?! )/i, "helmet"],
   [/armoury|weapons|gunsmith/i, "pistol"],
   [/range|arena|proving|ready/i, "target"],
-  [/medical/i, "cross"],
+  [/medical/i, "medical"],
   [/hotel|quarters/i, "bed"],
   [/noodle|mess|food/i, "bowl"],
   [/bar$/i, "glass"],

@@ -31,7 +31,7 @@ it("gives rooms the picture people expect", () => {
     mounts: "turret",
     eva: "helmet",
     hotel: "bed",
-    medical: "cross",
+    medical: "medical",
     range: "target",
     h1: "ship",
     zenith: "glass",

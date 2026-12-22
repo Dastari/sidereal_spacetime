@@ -1,3 +1,4 @@
+import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 import type { Scene } from "@babylonjs/core/scene";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -35,6 +36,7 @@ export type SignMark =
   | "no-entry"
   | "up"
   | "badge"
+  | "medical"
   | "glow";
 /** "stencil" is the label font with bridges cut in it, for codes in paint. */
 export type SignFace = SignFont | "stencil";
@@ -48,7 +50,7 @@ export interface SignAtlas {
 const SIZE = 2048;
 const LABEL = (px: number) =>
   `700 ${px}px Rajdhani, "Arial Narrow", sans-serif`;
-const EM = { label: 148, stencil: 210 } as const;
+const EM = { label: 148, stencil: 196 } as const;
 const STENCIL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 /** Letters with a closed middle: a stencil needs a bridge to hold it. */
 const BRIDGED = new Set("ABDOPQR046890");
@@ -155,6 +157,10 @@ const marks: Record<SignMark, (c: Paint) => void> = {
     c.rect(20, 40, 60, 20);
     c.fill("evenodd");
   },
+  medical: (c) => {
+    for (const shape of MEDICAL_MARK)
+      polygon(c, ...shape.flatMap(([x, y]) => [50 + 50 * x, 50 - 50 * y]));
+  },
   up: (c) => polygon(c, 50, 12, 94, 84, 6, 84),
   // The station's own badge: a keystone with a star of light in it.
   badge: (c) => {
@@ -239,6 +245,8 @@ export function drawSignAtlas(c: Paint): SignAtlas {
   }
   // Pictures: the same bent strokes as the neon, printed.
   for (const name of neonPictures) {
+    // Printed, the medical mark is filled: it is one of the marks above.
+    if (name === "medical") continue;
     const { width, strokes } = pictureStrokes(name)!;
     const at = cell(ICON, ICON);
     c.save();

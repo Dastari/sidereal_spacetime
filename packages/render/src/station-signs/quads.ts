@@ -1,3 +1,8 @@
+import {
+  isMedicalLetter,
+  MEDICAL_MARK_SHARE,
+  MEDICAL_MINT,
+} from "@sidereal/content/station-medical-mark";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import type { SignAtlas, SignFace, UvRect } from "./atlas";
 
@@ -203,4 +208,32 @@ export class SignPage {
     }
     return width;
   }
+}
+
+const TILE_INK = signColor("#0b0e13"),
+  MINT = signColor(MEDICAL_MINT);
+/** An area's tile: its letter on its colour, or the medical mark on dark. */
+export function areaTile(
+  page: SignPage,
+  { letter, color }: { letter: string; color: string },
+  x: number,
+  y: number,
+  [w, h]: readonly [number, number],
+  cap: number,
+  { layer = 0, stretch = 1 } = {},
+) {
+  if (isMedicalLetter(letter)) {
+    const rim = Math.min(w, h) * 0.07,
+      size = Math.min(w, h) * MEDICAL_MARK_SHARE;
+    page.mark("round", x, y, w, h, MINT, layer);
+    page.mark("round", x, y, w - rim * 2, h - rim * 2, TILE_INK, layer);
+    page.mark("medical", x, y, size, size, MINT, layer + 1);
+    return;
+  }
+  page.mark("round", x, y, w, h, signColor(color), layer);
+  page.text(letter, x, y - cap / 2, cap, TILE_INK, {
+    align: "center",
+    stretch,
+    layer: layer + 1,
+  });
 }

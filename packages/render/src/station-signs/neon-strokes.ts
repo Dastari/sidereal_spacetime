@@ -1,3 +1,4 @@
+import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 /**
  * Letters and pictures as bent glass tubes: a few strokes each, on a grid 6
  * high, y up. Corners are rounded by `neonStrokes`, the way a tube is bent.
@@ -71,9 +72,14 @@ const PICTURES: Record<string, Glyph> = {
     "0,4 10,4 8.4,0.6 6.6,0 3.4,0 1.6,0.6 0,4; 2.6,5 2.6,6.2 3.6,7 3.6,8.4; 5,5 5,6.2 6,7 6,8.4; 6.6,4.6 10,8.6; 7.8,4.6 10.8,7.8",
   ),
   glass: g(7, "0,8 7,8 3.5,4 0,8; 3.5,3.6 3.5,0.3; 1.4,0 5.6,0; 4.4,6.4 6.6,9"),
-  cross: g(
-    7,
-    "3.5,7.5 2.3,7.5 2.3,5.2 0,5.2 0,2.8 2.3,2.8 2.3,0.5 4.7,0.5 4.7,2.8 7,2.8 7,5.2 4.7,5.2 4.7,7.5 3.5,7.5",
+  // The outline of the owner's approved mark, see station-medical-mark.
+  medical: g(
+    9,
+    MEDICAL_MARK.map((shape) =>
+      [...shape, shape[0]]
+        .map(([x, y]) => `${4.5 + 4.5 * x},${4.2 + 4.5 * y}`)
+        .join(" "),
+    ).join("; "),
   ),
   wrench: g(
     9,

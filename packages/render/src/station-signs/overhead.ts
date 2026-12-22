@@ -8,6 +8,7 @@ import {
   signTextScale,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
+import { MEDICAL_LETTER } from "@sidereal/content/station-medical-mark";
 import {
   BERTH_BOARD,
   berthLine,
@@ -29,6 +30,7 @@ import {
   type SignFrame,
 } from "@sidereal/sim/station-floor-signs";
 import {
+  areaTile,
   SignPage,
   signColor,
   type Rgba,
@@ -136,10 +138,20 @@ function tile(
   size: number,
   icon?: string,
 ) {
-  page.mark("round", x, y, size, size, signColor(color), 1);
-  if (icon) return page.icon(icon, x, y, size * 0.92, INK, 2);
-  const cap = size * 0.62;
-  page.text(letter, x, y - cap / 2, cap, INK, { align: "center", layer: 2 });
+  if (icon && icon !== "medical") {
+    page.mark("round", x, y, size, size, signColor(color), 1);
+    page.icon(icon, x, y, size * 0.92, INK, 2);
+    return;
+  }
+  areaTile(
+    page,
+    { letter: icon ? MEDICAL_LETTER : letter, color },
+    x,
+    y,
+    [size, size],
+    size * 0.62,
+    { layer: 1 },
+  );
 }
 
 /** One line: arrow, picture or letter, name, and the code at the right. */

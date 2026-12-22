@@ -15,7 +15,13 @@ import {
   type FloorPrint,
   type FloorRun,
 } from "@sidereal/sim/station-floor-signs";
-import { SignPage, signColor, type Rgba, type SignQuads } from "./quads";
+import {
+  areaTile,
+  SignPage,
+  signColor,
+  type Rgba,
+  type SignQuads,
+} from "./quads";
 
 const PAINT = signColor("#e9edf1"),
   FIELD = signColor("#12151a", 0.92),
@@ -218,18 +224,15 @@ export function floorPrint(
   }
   if (!print.name && print.kind === "way") {
     const bottom = line(c.way);
-    page.mark(
-      "round",
+    areaTile(
+      page,
+      print.tile,
       0,
       bottom + (c.way / 2) * scale,
-      0.8 * scale,
-      (c.way + 0.26) * scale,
-      tint,
+      [0.8 * scale, (c.way + 0.26) * scale],
+      c.way * scale,
+      { stretch: k },
     );
-    page.text(print.tile.letter, 0, bottom, c.way * scale, BLACK, {
-      align: "center",
-      stretch: k,
-    });
   }
   if (print.name) {
     const cap = print.kind === "way" ? c.way : c.name;
@@ -239,21 +242,14 @@ export function floorPrint(
       // The area's own letter and colour, then its name.
       const width = printWidth(name, cap * k) * scale;
       const x = -(width + 0.95 * scale) / 2;
-      page.mark(
-        "round",
+      areaTile(
+        page,
+        print.tile,
         x + 0.4 * scale,
         bottom + (cap / 2) * scale,
-        0.8 * scale,
-        (cap + 0.26) * scale,
-        tint,
-      );
-      page.text(
-        print.tile.letter,
-        x + 0.4 * scale,
-        bottom,
+        [0.8 * scale, (cap + 0.26) * scale],
         cap * scale,
-        BLACK,
-        { align: "center", stretch: k },
+        { stretch: k },
       );
       page.text(name, x + 0.95 * scale, bottom, cap * scale, PAINT, {
         stretch: k,
@@ -291,24 +287,14 @@ export function floorPrint(
     );
     x += 1.5 * scale;
     for (const tile of stop.tiles) {
-      page.mark(
-        "round",
+      areaTile(
+        page,
+        tile,
         x + 0.3 * scale,
         mid,
-        0.62 * scale,
-        0.85 * scale,
-        signColor(tile.color),
-      );
-      page.text(
-        tile.letter,
-        x + 0.3 * scale,
-        mid - 0.28 * scale,
+        [0.62 * scale, 0.85 * scale],
         0.56 * scale,
-        BLACK,
-        {
-          align: "center",
-          stretch: k,
-        },
+        { stretch: k },
       );
       x += 0.72 * scale;
     }

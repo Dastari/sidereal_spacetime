@@ -1,3 +1,9 @@
+import {
+  isMedicalLetter,
+  MEDICAL_MARK,
+  MEDICAL_MARK_SHARE,
+  MEDICAL_MINT,
+} from "@sidereal/content/station-medical-mark";
 import type {
   StationPlan,
   StationPoint,
@@ -200,7 +206,12 @@ export function createStationMap(
           const own = found.filter((p) => p.district === d.id);
           if (own.length)
             items.push(
-              { heading: `${d.letter}  ${d.name}`, district: d.id },
+              {
+                heading: isMedicalLetter(d.letter)
+                  ? d.name
+                  : `${d.letter}  ${d.name}`,
+                district: d.id,
+              },
               ...own,
             );
         }
@@ -639,16 +650,36 @@ export function createStationMap(
                     ? "No way"
                     : walkingDistance(item.distance),
               icon: (_, at) => {
-                c.fillStyle = color.get(item.district)!;
+                const { letter } = plan.districts.find(
+                  (d) => d.id === item.district,
+                )!;
+                const medical = isMedicalLetter(letter);
+                c.fillStyle = medical ? "#0b1018" : color.get(item.district)!;
                 chamfer(ui, at, 4);
                 c.fill();
-                drawText(
-                  ui,
-                  plan.districts.find((d) => d.id === item.district)!.letter,
-                  at.x + at.w / 2,
-                  at.y + at.h / 2 - 9,
-                  { size: 15, color: "#0b1018", align: "center" },
-                );
+                if (medical) {
+                  const half = (at.w * MEDICAL_MARK_SHARE) / 2;
+                  c.fillStyle = MEDICAL_MINT;
+                  c.beginPath();
+                  for (const shape of MEDICAL_MARK) {
+                    for (const [i, [x, y]] of shape.entries()) {
+                      const p = [
+                        at.x + at.w / 2 + x * half,
+                        at.y + at.h / 2 - y * half,
+                      ] as const;
+                      if (i) c.lineTo(...p);
+                      else c.moveTo(...p);
+                    }
+                    c.closePath();
+                  }
+                  c.fill();
+                  return;
+                }
+                drawText(ui, letter, at.x + at.w / 2, at.y + at.h / 2 - 9, {
+                  size: 15,
+                  color: "#0b1018",
+                  align: "center",
+                });
               },
             },
             look,

@@ -9,7 +9,7 @@ import type {
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import { board, boardFacing, boardLegs, type SignCover } from "./overhead";
-import { signColor, type SignPage, type SignQuads } from "./quads";
+import { areaTile, signColor, type SignPage, type SignQuads } from "./quads";
 
 /** Frame, heading and foot of the map board, in metres. */
 export const ROUTE_MAP = { foot: 0.45, head: 0.72, pad: 0.3 } as const;
@@ -141,11 +141,7 @@ export function routeMap(
       (room.rect[0] + room.rect[2]) / 2,
       (room.rect[1] + room.rect[3]) / 2,
     ]);
-    page.mark("round", px, py + 0.06, 0.28, 0.28, signColor(d.color), 3);
-    page.text(d.letter, px, py - 0.03, 0.18, signColor("#0b0e13"), {
-      align: "center",
-      layer: 4,
-    });
+    areaTile(page, d, px, py + 0.06, [0.28, 0.28], 0.18, { layer: 3 });
     page.text(d.name, px, py - 0.27, 0.13, TEXT, { align: "center", layer: 4 });
   }
   for (const berth of plan.berths) {
