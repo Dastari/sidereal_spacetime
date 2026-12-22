@@ -71,14 +71,15 @@ export interface CaptureBox {
   spinRadS: number;
 }
 const deg = Math.PI / 180;
+/** A ship at a collar has room to turn, so the clamps finish that for the pilot; in a bay it must fit. */
 export const CAPTURE: Record<"collar" | "gate" | "bay", CaptureBox> = {
   collar: {
     outM: 18,
     inM: 2,
     sideM: 8,
-    headingRad: 35 * deg,
+    headingRad: 60 * deg,
     speedMs: 4,
-    spinRadS: 0.25,
+    spinRadS: 0.5,
   },
   gate: {
     outM: 24,

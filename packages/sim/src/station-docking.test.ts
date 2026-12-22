@@ -220,7 +220,7 @@ describe("clamps", () => {
     ["sideways", { x: fit.pose.x + 9 }],
     ["turn", { heading: fit.pose.heading + Math.PI }],
     ["fast", { vx: 3, vy: 3 }],
-    ["spin", { omega: 0.4 }],
+    ["spin", { omega: 0.6 }],
   ])("refuse: %s", (problem, change) => {
     expect(captureProblem(f, fit, near(change))).toBe(problem);
   });

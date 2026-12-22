@@ -31,31 +31,29 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
 const operation = () => `dock-smoke-${Date.now()}-${++serial}`;
 
-/** What a pilot does by hand: turn towards a point ahead on the line, slow down near its end. */
+/** What a pilot does by hand: nose towards a point ahead on the line and against the drift, slower near the end. */
 export function steer(
-  ship: { x: number; y: number; heading: number },
+  ship: ReturnType<typeof motionInStation>,
   line: readonly StationPoint[],
   cruise: number,
-  align?: number,
+  align: number,
 ) {
   const at: StationPoint = [ship.x, ship.y],
-    near = nearestAlong(line, at),
     end = line.at(-1)!,
-    left = Math.hypot(end[0] - at[0], end[1] - at[1]);
-  const { at: aim } = pointAlong(line, near.along + 16);
+    left = Math.hypot(end[0] - at[0], end[1] - at[1]),
+    speed = Math.min(cruise, Math.max(2, left / 5));
+  const { at: aim } = pointAlong(line, nearestAlong(line, at).along + 14);
+  const far = Math.hypot(aim[0] - at[0], aim[1] - at[1]) || 1,
+    x = (aim[0] - at[0]) / far - (0.5 * ship.vx) / speed,
+    y = (aim[1] - at[1]) / far - (0.5 * ship.vy) / speed;
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  const want =
-    align !== undefined && left < 6
-      ? align
-      : Math.atan2(-(aim[0] - at[0]), aim[1] - at[1]);
-  const error = wrap(want - ship.heading);
+  // Where the nose will point once the turn is stopped.
+  const error = wrap(
+    (left < 6 ? align : Math.atan2(-x, y)) - ship.heading - ship.omega * 0.4,
+  );
   return {
-    left,
-    turn: Math.max(-1, Math.min(1, error * 1.6)),
-    throttle:
-      (Math.min(cruise, Math.max(2.4, left / 4)) *
-        Math.max(0.1, Math.cos(error))) /
-      30,
+    turn: Math.max(-1, Math.min(1, error * 1.8)),
+    throttle: (speed * Math.max(0, Math.cos(error))) / 30,
   };
 }
 
@@ -116,7 +114,7 @@ export async function flyIn(
       Date.now() < end,
       `not at the berth in time: ${JSON.stringify(ship)}`,
     );
-    const { turn, throttle } = steer(ship, line, 22, align);
+    const { turn, throttle } = steer(ship, line, 16, align);
     await fly(p, throttle, turn);
     await sleep(80);
   }
