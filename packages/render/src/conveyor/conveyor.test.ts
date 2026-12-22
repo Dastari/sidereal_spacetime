@@ -282,7 +282,7 @@ test("machine heights used for clearance cover the exported machines", () => {
   const wrong: string[] = [];
   for (const [facility, height] of Object.entries(MACHINE_HEIGHT_M)) {
     const tops = MACHINE_SIZES.flatMap((size) => {
-      const file = `industry/r003/${facility}/federation-${size}.glb`;
+      const file = `industry/r004/${facility}/federation-${size}.glb`;
       return existsSync(library + file) ? [heightOf(read(file))] : [];
     });
     const top = Math.max(...tops);

@@ -1,6 +1,10 @@
-"""Assemble animated R003 drafts from the Blender R002 factory meshes.
+"""Assemble animated R004 drafts from the Blender R002 factory meshes.
 
-Run python3 scripts/art_library/industry/variants_r003.py from the project root.
+R004 gives medium and larger machines one pipe inlet per lane, beside the belt
+inlet, in place of the single one at the rear (#492). Small machines and those
+that never take a fluid are the same as in R003.
+
+Run python3 scripts/art_library/industry/variants_r004.py from the project root.
 Pass one or more machine IDs to regenerate only those families. Coordinates in
 this authoring file are Blender XYZ metres. The export rotates to glTF Y up.
 """
@@ -56,6 +60,8 @@ PALETTES = {
     ),
 }
 SIZES = ("sm", "md", "lg", "xl")
+# Same place as the pipe inlets of `machineLayout`.
+PIPE_OFFSET, PIPE_HEIGHT = 0.84, 0.41
 DURATIONS = {"off": 1.0, "on": 1.4, "idle": 3.0, "processing": 4.0, "error": 1.2}
 ZERO = (0.0, 0.0, 0.0)
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -161,7 +167,10 @@ class Lane:
         self.w, self.d = PLANTS[name]
         self.name = name
         self.manual = manual
-        self.sockets, self.materials, pieces = source
+        sockets, self.materials, pieces = source
+        self.sockets = dict(sockets)
+        if "fluid_in" in sockets:
+            self.sockets["fluid_in"] = (-self.w / 2, PIPE_HEIGHT, -PIPE_OFFSET)
         self.drives = {}
         self.parts = defaultdict(lambda: defaultdict(Geometry))
         for mat, position, verts, ns, ids in pieces:
@@ -188,7 +197,8 @@ class Lane:
         ):
             return None
         if a == 0.34 and z == 0.41 and y > 0:
-            if self.manual:
+            # Inlets moved to the intake face, one per lane.
+            if self.manual or x < 0:
                 return None
             if y > self.d / 2 - 0.22:
                 return "couplers"
@@ -341,6 +351,18 @@ class Lane:
                 self.box(key, "Brushed steel", (x, 0, 0.779), (0.071, 0.608, 0.381))
                 for z in (0.675, 0.762, 0.849):
                     self.box(key, "Gunmetal", (x + side * 0.035, 0, z), (0.026, 0.563, 0.037))
+        if not self.manual and "fluid_in" in self.sockets:
+            # A short flanged pipe that turns down into the chassis.
+            face, y, z = -w / 2, PIPE_OFFSET, PIPE_HEIGHT
+            self.cylinder(body, "Brushed steel", (face + 0.24, y, z), 0.112, 0.4, 12, X)
+            self.cylinder(body, "Brushed steel", (face + 0.44, y, z - 0.066), 0.112, 0.18, 12)
+            self.cylinder(body, "Gunmetal", (face + 0.44, y, z + 0.034), 0.124, 0.13, 12)
+            for dx, radius, length, m in [
+                (0.18, 0.142, 0.15, "Gunmetal"),
+                (0.072, 0.155, 0.095, "Hazard"),
+                (0.022, 0.105, 0.044, "Carbon"),
+            ]:
+                self.cylinder(body, m, (face + dx, y, z), radius, length, 12, X)
         # Status mast stays inside the front right mounting foot.
         x, y = w / 2 - 0.25, -d / 2 + 0.25
         self.cylinder(body, "Gunmetal", (x, y, 0.603), 0.088, 0.47)
@@ -467,19 +489,18 @@ class Lane:
                     (u, self.d / 2 + side * 0.165, 1.373),
                     (0.172, 0.078, 0.164),
                 )
-            for socket in ("fluid_in", "fluid_out"):
-                if socket in self.sockets:
-                    u = self.sockets[socket][0]
-                    self.cylinder(
-                        "tie",
-                        "Brushed steel",
-                        (u, self.d * 0.75 - 0.015, 0.41),
-                        0.105,
-                        self.d * 0.5 + 0.065,
-                        12,
-                        Y,
-                    )
-                    self.cylinder("tie", "Trim", (u, self.d * 0.5, 0.41), 0.145, 0.177, 12, Y)
+            if "fluid_out" in self.sockets:
+                u = self.sockets["fluid_out"][0]
+                self.cylinder(
+                    "tie",
+                    "Brushed steel",
+                    (u, self.d * 0.75 - 0.015, 0.41),
+                    0.105,
+                    self.d * 0.5 + 0.065,
+                    12,
+                    Y,
+                )
+                self.cylinder("tie", "Trim", (u, self.d * 0.5, 0.41), 0.145, 0.177, 12, Y)
 
 
 def motion(clip, key, drive):
@@ -590,6 +611,7 @@ class GLB:
         self.doc = {
             "asset": {
                 "version": "2.0",
+                # Unchanged label, so files that R004 did not touch stay byte-identical.
                 "generator": "Sidereal · Blender R002 / parallel assembly R003",
             },
             "scene": 0,
@@ -730,10 +752,10 @@ def build(lane, theme, size, n):
         suffix = "" if i == 0 else "_" + str(i + 1)
         offset = (i - (n - 1) / 2) * lane.d
         for port, (x, y, z) in lane.sockets.items():
-            if port.startswith("fluid_"):
+            if port == "fluid_out":
                 if not lane.manual and i == n - 1:
                     glb.node(port, (x, y, -lane.d * n / 2))
-            elif not (lane.manual and port.startswith("solid_")):
+            elif not (lane.manual and port.startswith(("solid_", "fluid_"))):
                 glb.node(port + suffix, (x, y, z - offset))
         if lane.manual:
             for port, sign in [("manual_in", -1), ("manual_out", 1)]:
@@ -751,7 +773,7 @@ def build(lane, theme, size, n):
                 targets.append((node, key, drive, i))
     for clip in DURATIONS:
         glb.animate(clip, targets)
-    glb.write(ROOT / "r003" / lane.name / (theme + "-" + size + ".glb"))
+    glb.write(ROOT / "r004" / lane.name / (theme + "-" + size + ".glb"))
 
 
 def generate(name):

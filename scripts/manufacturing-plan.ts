@@ -45,7 +45,7 @@ if (!target) {
               models: Object.fromEntries(
                 SHIP_THEME_IDS.map((theme) => [
                   theme,
-                  "assets/art-library/industry/r003/" +
+                  "assets/art-library/industry/r004/" +
                     id +
                     "/" +
                     theme +
