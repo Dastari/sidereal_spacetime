@@ -686,3 +686,35 @@ const insideConvex = (p: StationPoint, polygon: readonly StationPoint[]) =>
       (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= -1e-9
     );
   });
+
+/** How near a ship must be to send someone over, until docking replaces it. */
+export const STATION_ENTRY_RANGE_M = 250;
+/** Metres from a world point to a placed station, 0 when over its rooms. */
+export function stationDistanceM(
+  host: {
+    planId: string;
+    planRevision: number;
+    x: number;
+    y: number;
+    heading: number;
+  },
+  point: { x: number; y: number },
+) {
+  const station = stationStructure(host.planId, host.planRevision);
+  if (!station) return Infinity;
+  const c = Math.cos(host.heading),
+    s = Math.sin(host.heading),
+    dx = point.x - host.x,
+    dy = point.y - host.y,
+    at: StationPoint = [dx * c + dy * s, dy * c - dx * s];
+  return Math.min(
+    ...station.plan.wings.map((wing) => {
+      const [x, y] = stationToWing(wing, at),
+        [x0, y0, x1, y1] = wing.bounds;
+      return Math.hypot(
+        Math.max(x0 - x, 0, x - x1),
+        Math.max(y0 - y, 0, y - y1),
+      );
+    }),
+  );
+}
