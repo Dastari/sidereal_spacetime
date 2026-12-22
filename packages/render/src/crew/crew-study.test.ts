@@ -856,7 +856,7 @@ describe("immutable provisional crew study", () => {
       outfit.apply(look);
       await settle(outfit);
       crew.root.setEnabled(true);
-      for (const id of ["uniform.pilot", "armor.back.t3"]) {
+      for (const id of ["uniform.pilot", "back.eva_jetpack"]) {
         const part = crew.root
           .getChildMeshes()
           .filter((m) => m.name.includes("GEO-" + id));

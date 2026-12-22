@@ -1,0 +1,46 @@
+{
+  "schema": "sidereal.crew-addition.v1",
+  "revision": "eva-pack-r001",
+  "status": "provisional, not owner-approved",
+  "studyRevision": "study-v2-r003",
+  "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
+  "sourceBlendSha256": "b84a5a9f9a6089bc5604c6f0e2724a2ea23a7390e218e96551c4c13b0d0c2640",
+  "parts": {
+    "back.eva_jetpack": {
+      "slot": "back",
+      "palette": {
+        "suit_primary": "#edf4ff",
+        "suit_secondary": "#304577",
+        "accent": "#ff9425",
+        "metal": "#cfddf8",
+        "dark": "#171c36",
+        "emit": "#12bfff",
+        "emit_b": "#ff9425"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "plastic_dark"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.eva_jetpack@all.glb",
+          "sha256": "1f34e03d2c14e752bb03d2d656f0b3ce1a72a45405649c7d2b58bc3dd4c4c990",
+          "bytes": 212944,
+          "tris": 2696
+        }
+      }
+    }
+  },
+  "packs": {
+    "parts/armor/back.eva_jetpack@all.glb": {
+      "source": "1f34e03d2c14e752bb03d2d656f0b3ce1a72a45405649c7d2b58bc3dd4c4c990",
+      "sha256": "5388d272110ce970ae37ab7902df191458cfb454f1b622c1daf8cb72569edaf6",
+      "bytes": 28686
+    }
+  }
+}
