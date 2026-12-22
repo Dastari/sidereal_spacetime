@@ -680,7 +680,7 @@ async function createPrefabShipViewImpl(
           d,
           options.catalog,
           publishedShipAccessBytes,
-          { exteriorOnly: true },
+          { exteriorOnly: true, theme: options.theme },
         );
       }
       if (previewAccess && !out.separateAccess) {

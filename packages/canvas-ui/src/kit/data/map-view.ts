@@ -178,8 +178,9 @@ export function createMapView(
     readonly label: string;
     /** Metres per pixel at the closest and the furthest view. */
     readonly limits: readonly [min: number, max: number];
-    /** Pixels kept free around the scene when it is fitted. */
-    readonly margin?: number;
+    /** Pixels kept free around the scene when it is fitted, or beside it and
+     * above and below it. */
+    readonly margin?: number | readonly [x: number, y: number];
     /** More of them on the right, where the zoom buttons stand. */
     readonly side?: number;
     /** Ids of the controls for places. Left out, they start with `id`. */
@@ -202,12 +203,13 @@ export function createMapView(
 
   const whole = (): MapCamera => {
     const [x0, y0, x1, y1] = bounds,
-      pad = 2 * (options.margin ?? 24),
+      margin = options.margin ?? 24,
+      [padX, padY] = typeof margin === "number" ? [margin, margin] : margin,
       side = options.side ?? 0;
     const scale = clamp(
       Math.max(
-        (x1 - x0) / Math.max(1, box.w - pad - side),
-        (y1 - y0) / Math.max(1, box.h - pad),
+        (x1 - x0) / Math.max(1, box.w - 2 * padX - side),
+        (y1 - y0) / Math.max(1, box.h - 2 * padY),
       ),
       closest,
       furthest,
@@ -525,7 +527,7 @@ export function createMapView(
     c.fillStyle = palette.red;
     chamfer(ui, b, 6);
     c.fill();
-    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: "#ffffff" });
+    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: MAP_PAPER });
   }
 
   let props: MapViewProps | undefined;
@@ -536,6 +538,10 @@ export function createMapView(
   return {
     get camera(): Readonly<MapCamera> {
       return camera;
+    },
+    /** It shows the whole scene, and nobody moved it since. */
+    get fitted() {
+      return fitted;
     },
     /** A move is under way, so every frame must be painted. */
     get moving() {

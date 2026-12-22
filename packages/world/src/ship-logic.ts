@@ -47,6 +47,7 @@ import {
   resolveInteriorVisibility,
 } from "./interior-visibility";
 import { hatchShipIds } from "./shared-world-views";
+import { stationWalkerInDoor } from "./station-berths";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -217,7 +218,8 @@ function doorObstructed(
     if (b.phase === "local" && inDoorway(door, [b.localX, b.localY]))
       return true;
   }
-  return false;
+  const entry = binding.eva.entries.find(({ id }) => id === door.doorId);
+  return !!entry && stationWalkerInDoor({ db }, binding.shipId, entry);
 }
 
 function writeStates(
@@ -290,6 +292,15 @@ export function fireShipLogic(ctx: Context, shipId: string, event: LogicEvent) {
   writeStates(ctx, binding, result.states);
   return { applied: true, evaluation: result } as const;
 }
+
+/** A signal from outside the ship's own wiring: a station works the airlock at its collar. */
+export const signalShipLogic = (
+  ctx: Context,
+  shipId: string,
+  device: string,
+  port: string,
+  value?: string,
+) => fireShipLogic(ctx, shipId, { kind: "signal", device, port, value });
 
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);

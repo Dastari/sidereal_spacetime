@@ -429,3 +429,45 @@ export function createFootPlanting(
     },
   };
 }
+
+const shoulderAt = new Vector3(),
+  elbowAt = new Vector3(),
+  wristAt = new Vector3(),
+  wristGoal = new Matrix(),
+  gripInverse = new Matrix();
+/**
+ * Slides a hand's goal along a direction, in the world, just far enough for a short arm to reach it,
+ * and no further than `most` metres. A hand does the same on a fore-end that is too far away.
+ */
+export function slideWithinReach(
+  chain: TwoBoneChain,
+  goal: Matrix,
+  along: Vector3,
+  most: number,
+) {
+  chain.upper.computeWorldMatrix(true).getTranslationToRef(shoulderAt);
+  chain.lower.computeWorldMatrix(true).getTranslationToRef(elbowAt);
+  const end = chain.end.computeWorldMatrix(true);
+  end.getTranslationToRef(wristAt);
+  const reach =
+    (Vector3.Distance(shoulderAt, elbowAt) +
+      Vector3.Distance(elbowAt, wristAt)) *
+    0.9995;
+  // Where the wrist would be with the hand on its goal.
+  chain.effector.computeWorldMatrix(true).invertToRef(gripInverse);
+  end.multiplyToRef(gripInverse, wristGoal);
+  wristGoal.multiplyToRef(goal, wristGoal);
+  wristGoal.getTranslationToRef(wristAt);
+  wristAt.subtractInPlace(shoulderAt);
+  const over = wristAt.lengthSquared() - reach * reach;
+  if (over <= 0) return 0;
+  const near = -Vector3.Dot(wristAt, along);
+  const slid = Math.min(
+    most,
+    Math.max(0, near - Math.sqrt(Math.max(0, near * near - over))),
+  );
+  goal.addAtIndex(12, along.x * slid);
+  goal.addAtIndex(13, along.y * slid);
+  goal.addAtIndex(14, along.z * slid);
+  return slid;
+}

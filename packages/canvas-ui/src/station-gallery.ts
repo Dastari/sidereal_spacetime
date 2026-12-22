@@ -1,5 +1,6 @@
 /** Gallery samples of the station screens. Nothing is sent. */
 import { MAX_DRONES } from "@sidereal/sim/drones";
+import { createDockingPanel, type DockingPanelState } from "./docking-panel";
 import {
   createDroneBoard,
   createDroneSetup,
@@ -157,4 +158,87 @@ const lift: KitPage = {
   },
 };
 
-export const pages: readonly KitPage[] = [drones, lift];
+const cargo = { aboard: 0, waiting: 0, flying: 0, stored: 2 };
+const DOCKING: readonly [
+  label: string,
+  height: number,
+  state: Partial<DockingPanelState>,
+][] = [
+  ["Near a station", 290, {}],
+  [
+    "A berth is ready",
+    290,
+    {
+      phase: "assigned",
+      berthId: "N2",
+      approach: {
+        text: "Fly down the lane to N2.",
+        distanceM: 212,
+        speedMs: 24,
+        offsetM: 3,
+      },
+    },
+  ],
+  ["Every berth is taken", 152, { phase: "hold" }],
+  ["Docked", 152, { phase: "docked", berthId: "N2" }],
+  [
+    "At a cargo bay, with crates aboard",
+    240,
+    { phase: "docked", berthId: "C1", cargo: { ...cargo, aboard: 6 } },
+  ],
+  [
+    "At a cargo bay, unloading",
+    240,
+    {
+      phase: "docked",
+      berthId: "C1",
+      cargo: { ...cargo, waiting: 4, flying: 2, wait: "Landing zone full" },
+    },
+  ],
+];
+const docking: KitPage = {
+  id: "docking",
+  title: "Docking",
+  create: (ui) => {
+    const panels = DOCKING.map(createDockingPanel);
+    const nothing = () => {};
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        DOCKING.map(([label, height, state], i) => ({
+          label,
+          height,
+          draw: (r) =>
+            panels[i].draw(
+              ui,
+              r,
+              {
+                station: "Keystone",
+                phase: "",
+                rangeM: 640,
+                free: ["N1", "N2", "H2"].map((id) => ({
+                  id,
+                  place: id === "H2" ? "Hangars" : "The Wharf",
+                })),
+                berthId: "",
+                queue: 2,
+                pending: false,
+                ...state,
+              },
+              {
+                requestBerth: nothing,
+                cancelBerth: nothing,
+                leaveBerth: nothing,
+                moveCargo: nothing,
+                stopCargo: nothing,
+              },
+              () => ui.invalidate(),
+            ),
+        })),
+        292,
+      );
+  },
+};
+
+export const pages: readonly KitPage[] = [drones, lift, docking];

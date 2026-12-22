@@ -9,6 +9,7 @@ import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
+  ShipThemeId,
 } from "@sidereal/content/ship-prefab";
 import {
   loadAuthoredAccessDoors,
@@ -29,7 +30,7 @@ export async function createFederationFleetAccessDoors(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   fetchBytes: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
-  options: { exteriorOnly?: boolean } = {},
+  options: { exteriorOnly?: boolean; theme?: ShipThemeId } = {},
 ) {
   if (!usesFleetAccessDoors(doc))
     throw Error("Unregistered fleet access document");
@@ -56,6 +57,7 @@ export async function createFederationFleetAccessDoors(
   const inboardFinish = !options.exteriorOnly && !isFederationFleet(doc);
   const authored = await loadAuthoredAccessDoors(scene, root, placements, {
     pack: WAYFARER_ACCESS_DOORS,
+    theme: options.theme ?? doc.theme,
     fetchBytes,
     instanceMeshes: options.exteriorOnly,
     inboardFinish,
@@ -73,7 +75,7 @@ export async function createFederationFleetAccessDoors(
         root,
         doc,
         catalog,
-        doc.theme,
+        options.theme ?? doc.theme,
         true,
         new Set(placements.map((p) => p.id)),
       );

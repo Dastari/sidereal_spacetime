@@ -128,7 +128,8 @@ function pointSegmentDistance(p: Point, a: Point, b: Point) {
     : 0;
   return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y);
 }
-function segmentDistance(a: Point, b: Point, c: Point, d: Point) {
+/** Shortest distance between two lines; 0 where they cross. */
+export function segmentDistance(a: Point, b: Point, c: Point, d: Point) {
   if (properCross(a, b, c, d)) return 0;
   return Math.min(
     pointSegmentDistance(a, c, d),

@@ -7,6 +7,7 @@ import {
   cargoOutOfReach,
   withCargoCarrierApproaches,
 } from "./construction-cargo-access";
+import { crateInStationBeam } from "./cargo-in-beam";
 import { assertCargoStackMass } from "./construction-cargo-carriers";
 import {
   ownedGameShipAccess,
@@ -245,7 +246,10 @@ export function readCargoBase(
     return {
       ...row,
       revision: effectivePlacedCargoRevision(id, m.revision),
-      lifecycle: m.lifecycle === "active" ? "active" : "removed",
+      lifecycle:
+        m.lifecycle === "active" && !crateInStationBeam(ctx.db, id)
+          ? "active"
+          : "removed",
       scope,
       ...(slotPolicy ? { slotPolicy } : {}),
     };

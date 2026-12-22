@@ -72,6 +72,8 @@ export interface SystemMenuProps {
   readonly display: {
     readonly reducedMotion: boolean;
     readonly motion: (reduced: boolean) => void;
+    readonly reducedFlash: boolean;
+    readonly flash: (reduced: boolean) => void;
     readonly vistas: readonly { id: string; name: string }[];
     readonly vista: string;
     readonly setVista: (id: string) => void;
@@ -240,6 +242,17 @@ export function createSystemMenu(ui: CanvasUI) {
         description: "Stops movement in the interface.",
         on: d.reducedMotion,
         change: d.motion,
+      },
+    );
+    y += drawSwitch(
+      ui,
+      "flash",
+      { x: r.x - 8, y, w: r.w + 16, h: 44 },
+      {
+        label: "Reduced flashing",
+        description: "Signal lights stay on instead of flashing.",
+        on: d.reducedFlash,
+        change: d.flash,
       },
     );
     y += 22;

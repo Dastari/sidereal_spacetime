@@ -24,6 +24,7 @@ const surface = () => document.querySelector("canvas:last-of-type")!;
 let state: GameUIState = {
   ...states.foot,
   reducedMotion: query.has("still"),
+  reducedFlash: query.has("still"),
 };
 const calls: [string, unknown][] = [];
 const actions = fixtureActions(
@@ -117,7 +118,8 @@ const review = {
   async show(name: string) {
     if (!states[name]) throw new Error("No state " + name);
     // Keep the menu, focus and windows; change only what the server would send.
-    state = { ...states[name], reducedMotion: state.reducedMotion };
+    const { reducedMotion, reducedFlash } = state;
+    state = { ...states[name], reducedMotion, reducedFlash };
     game.update(state);
     await settle(120);
   },

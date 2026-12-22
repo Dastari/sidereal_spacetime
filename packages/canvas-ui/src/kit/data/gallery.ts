@@ -1,3 +1,4 @@
+import { stationMapPage } from "../../station-map-gallery";
 import type { KitPage } from "../gallery-page";
 import { kanbanPage, schedulePage } from "./gallery-boards";
 import { graphPage } from "./gallery-graph";
@@ -39,6 +40,7 @@ export const pages: readonly KitPage[] = [
   propertyPage,
   graphPage,
   mapPage,
+  stationMapPage,
   manifestPage,
   marketPage,
   missionPage,
