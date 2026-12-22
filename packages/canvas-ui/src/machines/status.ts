@@ -1,12 +1,13 @@
 /** Why a machine stopped, and what the player can do about it. */
 import type { KitIcon } from "../kit/display/icon";
 import type { KitTone } from "../kit/display/text";
-import type {
-  MachineItem,
-  MachineService,
-  MachineState,
-  MachineStop,
-  MachineView,
+import {
+  linkFor,
+  type MachineItem,
+  type MachineService,
+  type MachineState,
+  type MachineStop,
+  type MachineView,
 } from "./view";
 
 export const MACHINE_STATES: Readonly<
@@ -83,9 +84,7 @@ function starved(v: MachineView): MachineStop {
   }
   const line = lineWord(need.item);
   if (v.linked) {
-    const link = v.ports.find(
-      (p) => p.direction === "in" && p.link?.item.id === need.item.id,
-    )?.link;
+    const link = linkFor(v, "in", need.item.id);
     if (!link)
       return {
         tone,
@@ -137,9 +136,7 @@ function full(v: MachineView): MachineStop {
         };
   const line = lineWord(kept.item);
   if (v.linked) {
-    const link = v.ports.find(
-      (p) => p.direction === "out" && p.link?.item.id === kept.item.id,
-    )?.link;
+    const link = linkFor(v, "out", kept.item.id);
     if (!link)
       return {
         tone,

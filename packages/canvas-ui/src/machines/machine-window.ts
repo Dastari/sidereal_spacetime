@@ -37,6 +37,7 @@ import {
 import { inSentence, lineWord, MACHINE_STATES } from "./status";
 import {
   connectionLimit,
+  linkFor,
   machineProgress,
   madeLastMinute,
   productName,
@@ -94,7 +95,7 @@ const atHand = (v: MachineView, id: string) =>
     0,
   );
 const arrives = (v: MachineView, id: string) =>
-  v.ports.some((p) => p.direction === "in" && p.link?.item.id === id);
+  linkFor(v, "in", id) !== undefined;
 
 const LINK_LINE: Readonly<Record<LinkState, FlowLineState>> = {
   moving: "moving",
@@ -477,7 +478,12 @@ export function createMachineWindow(
   type Wired = {
     used: number;
     /** Where each line meets its row, for the belts and pipes. */
-    lines: { y: number; kind: "belt" | "pipe"; state: FlowLineState }[];
+    lines: {
+      y: number;
+      kind: "belt" | "pipe";
+      state: FlowLineState;
+      port?: string;
+    }[];
   };
   function portRow(
     r: Rect,
@@ -517,9 +523,7 @@ export function createMachineWindow(
     const lines: Wired["lines"] = [];
     const h = r.w < 200 ? 68 : 54;
     for (const stock of v.inputs) {
-      const link = v.ports.find(
-        (p) => p.direction === "in" && p.link?.item.id === stock.item.id,
-      )?.link;
+      const link = linkFor(v, "in", stock.item.id);
       const word = lineWord(stock.item);
       const lacking = v.state === "starved" && stock.count < stock.batch;
       const bad =
@@ -540,6 +544,7 @@ export function createMachineWindow(
       if (link || !v.linked)
         lines.push({
           y: y + h / 2,
+          port: link?.port,
           kind: word === "pipe" ? "pipe" : "belt",
           // A full input is the normal rest between two batches, not a jam.
           state: !link
@@ -739,11 +744,19 @@ export function createMachineWindow(
       const ends = (n: number, i: number) =>
         cy +
         (i - (n - 1) / 2) * Math.min(26, (picture.h * 0.5) / Math.max(1, n));
+      // Mixed goods share a belt, so their lines meet at the same port.
+      const doors =
+        input && "lines" in input
+          ? [...new Set(input.lines.map((l, i) => l.port ?? `${i}`))]
+          : [];
       if (input && "lines" in input)
         input.lines.forEach((l, i) =>
           side(
             { x: a1.x + col + 5, y: l.y },
-            { x: picture.x + edge, y: ends(input.lines.length, i) },
+            {
+              x: picture.x + edge,
+              y: ends(doors.length, doors.indexOf(l.port ?? `${i}`)),
+            },
             l.kind,
             l.state,
           ),

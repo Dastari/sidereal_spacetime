@@ -12,6 +12,7 @@ import {
 import { inSentence, MACHINE_STATES } from "./status";
 import {
   connectionLimit,
+  linkFor,
   madeLastMinute,
   machineName,
   machineProgress,
@@ -233,6 +234,23 @@ test("a recipe with more goods than ports says so", () => {
       sampleCatalog.get("servo")!,
     ),
   ).toBe(undefined);
+});
+
+test("one belt can bring several goods", () => {
+  const b = bench("medium-smelter");
+  const belt = b.view().ports.find((p) => p.name === "solid_in")!.link!;
+  const items = b.view().inputs.map((i) => i.item);
+  const mixed = b.view({ links: [{ ...belt, items }], mixedBelts: true });
+  for (const { id } of items)
+    expect(linkFor(mixed, "in", id)?.port).toBe("solid_in");
+  // The rules today give each belt input one product.
+  const three = { "iron-ingot": 1, steel: 1, "carbon-powder": 1 };
+  const steel = sampleCatalog.get("steel")!;
+  const product = { ...steel, recipe: { ...steel.recipe!, inputs: three } };
+  expect(connectionLimit(b.view(), product)).toBe(
+    "Needs 3 belt inputs. This machine has 2.",
+  );
+  expect(connectionLimit(mixed, product)).toBe(undefined);
 });
 
 test("names keep their capitals inside a sentence", () => {

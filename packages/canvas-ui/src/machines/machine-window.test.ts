@@ -151,3 +151,24 @@ test("a refusal takes the strip until the player has read it", () => {
   m.click("m-load");
   expect(m.bench.plant.input["iron-ore"]).toBe(64);
 });
+
+test("a mixed belt is not reported as a missing one", () => {
+  const items = createMachineBench(
+    MACHINE_BENCHES["medium-smelter"] as BenchOptions,
+  )
+    .view()
+    .inputs.map((i) => i.item);
+  const link = {
+    port: "solid_in",
+    items,
+    via: "belt" as const,
+    state: "moving" as const,
+    other: { id: "floor", name: "Sorting belt" },
+  };
+  const m = mount("medium-smelter", 1200, 900, {
+    links: [link],
+    mixedBelts: true,
+  });
+  expect(m.ui.hits.some((h) => h.id === "m-power")).toBe(true);
+  expect(m.bench.view(m.state.over).stop?.title).not.toMatch(/^No belt/);
+});

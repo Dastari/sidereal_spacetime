@@ -56,7 +56,8 @@ export type LinkState = "moving" | "empty" | "held" | "broken";
 export interface MachineLink {
   /** Port name in the machine layout, for example `solid_in_2`. */
   readonly port: string;
-  readonly item: MachineItem;
+  /** Usually one. A belt can carry mixed goods. */
+  readonly items: readonly MachineItem[];
   readonly via: Transport;
   /** `held`: the far end has no room. `empty`: nothing left to send. */
   readonly state: LinkState;
@@ -127,6 +128,7 @@ export interface MachineView {
   readonly ports: readonly MachinePortView[];
   /** False when the caller did not say what the ports connect to. */
   readonly linked: boolean;
+  readonly mixedBelts?: boolean;
   readonly services: readonly MachineService[];
   readonly on?: boolean;
   readonly order?: MachineOrder;
@@ -155,6 +157,8 @@ export interface MachineSnapshot {
     readonly fuel: boolean;
   };
   readonly links?: readonly MachineLink[];
+  /** One belt may carry several goods, so belt inputs do not limit a recipe. */
+  readonly mixedBelts?: boolean;
   readonly on?: boolean;
   readonly damaged?: boolean;
   readonly access?: boolean;
@@ -342,6 +346,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     deposit: plant.deposit && { remaining: plant.deposit.remaining },
     ports,
     linked: s.links !== undefined,
+    mixedBelts: s.mixedBelts,
     services: [
       ...service("power", powerKw, s.supplied?.powerKj, s.taps?.power),
       ...service(
@@ -400,11 +405,13 @@ export function factoryLinks(
     return [
       {
         port: `${kind}_${out ? "out" : "in"}${lane ? "_" + (lane + 1) : ""}`,
-        item: {
-          id: link.product,
-          name: product ? productName(product) : readable(link.product),
-          via: link.via,
-        },
+        items: [
+          {
+            id: link.product,
+            name: product ? productName(product) : readable(link.product),
+            via: link.via,
+          },
+        ],
         via: link.via,
         state: !room
           ? ("held" as const)
@@ -422,8 +429,19 @@ export function factoryLinks(
 
 /** Why this size of machine cannot be connected for a product: each belt or pipe
  * port carries one product. Undefined when it can. */
+/** The line at one of the machine's ports that carries this item. */
+export const linkFor = (
+  v: Pick<MachineView, "ports">,
+  direction: "in" | "out",
+  id: string,
+) =>
+  v.ports.find(
+    (p) =>
+      p.direction === direction && p.link?.items.some((item) => item.id === id),
+  )?.link;
+
 export function connectionLimit(
-  v: Pick<MachineView, "size" | "ports" | "itemOf">,
+  v: Pick<MachineView, "size" | "ports" | "itemOf" | "mixedBelts">,
   product: Product,
 ) {
   if (v.size === "sm") return undefined;
@@ -437,8 +455,10 @@ export function connectionLimit(
       (p) => p.kind === kind && p.direction === "in",
     ).length;
     const line = kind === "solid" ? "belt" : "pipe";
-    if (count[kind] > has)
-      return `Needs ${count[kind]} ${line} inputs. This machine has ${has || "none"}.`;
+    const needs =
+      kind === "solid" && v.mixedBelts ? Math.min(1, count[kind]) : count[kind];
+    if (needs > has)
+      return `Needs ${needs} ${line} ${needs === 1 ? "input" : "inputs"}. This machine has ${has || "none"}.`;
   }
   return undefined;
 }
