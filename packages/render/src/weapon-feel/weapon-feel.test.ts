@@ -18,6 +18,11 @@ import {
 import { createLocalLightBudget } from "../local-light-budget";
 import type { WeaponEvent } from "../weapon-events";
 import { createCameraKick, MAX_KICK_M } from "./camera-kick";
+import {
+  createDroneHits,
+  type DroneLoss,
+  type SeenDrone,
+} from "./drone-effects";
 import { createImpulse } from "./impulse";
 import { createItemLight } from "./item-light";
 import { createFeelPlayer, FEEL_CAPS, type FeelShot } from "./player";
@@ -612,4 +617,87 @@ it("handling a gun is told but never looks like a shot", () => {
   tick();
   expect(player.stats()).toMatchObject({ rounds: 0, solids: 0 });
   expect(player.stats().core).toBeLessThanOrEqual(1);
+});
+
+describe("arena drones", () => {
+  const drone: SeenDrone = {
+    id: "d1",
+    type: "shield",
+    x: 2,
+    y: 3,
+    z: 1.2,
+    yaw: 0,
+    guarded: true,
+    open: 0,
+    hurt: false,
+    wreck: false,
+  };
+  const build = { radiusM: 0.5, guardHalfAngle: 1.05, color: "#9ad53a" };
+  it("lose plates, shell and life once each, and nothing on first sight", () => {
+    const lost: string[] = [];
+    const hits = createDroneHits(
+      (e) => lost.push(`${e.loss} ${e.at()?.asArray()}`),
+      () => build,
+    );
+    const see = (over: Partial<SeenDrone>) =>
+      hits.step([{ ...drone, ...over }], 1);
+    see({ hurt: true });
+    hits.step([], 1);
+    expect(lost).toEqual([]);
+    see({});
+    see({ guarded: false });
+    see({ guarded: false });
+    see({ guarded: false, hurt: true });
+    see({ guarded: false, hurt: true, wreck: true, x: 4 });
+    see({ guarded: false, hurt: true, wreck: true });
+    expect(lost).toEqual([
+      "plates 2,2.2,-3",
+      "shell 2,2.2,-3",
+      "down 4,2.2,-3",
+    ]);
+  });
+  it("stop a round with their plates only from the front and while shut", () => {
+    const hits = createDroneHits(vi.fn(), (type) => ({
+      ...build,
+      guardHalfAngle: type === "shield" ? 1.05 : undefined,
+    }));
+    const at = (over: Partial<SeenDrone>, x: number, y: number) => {
+      hits.step([{ ...drone, ...over }], 0);
+      return hits.material(x, y);
+    };
+    expect(at({}, 2, 3.5)).toBe("armor");
+    expect(at({}, 2, 2.5)).toBe("drone");
+    expect(at({ yaw: Math.PI }, 2, 2.5)).toBe("armor");
+    expect(at({ yaw: 6.2 }, 2, 3.5)).toBe("armor");
+    expect(at({ open: 1 }, 2, 3.5)).toBe("drone");
+    expect(at({ guarded: false }, 2, 3.5)).toBe("drone");
+    expect(at({ type: "scout" }, 2, 3.5)).toBe("drone");
+    expect(at({}, 2, 5)).toBeUndefined();
+  });
+  it("fall apart inside the caps and leave nothing behind", () => {
+    const player = createFeelPlayer(scene, ship);
+    const lose = (loss: DroneLoss) =>
+      player.droneLoss({
+        loss,
+        at: () => new Vector3(0, 1.2, 0),
+        away: new Vector3(0, 0, -1),
+        radiusM: 0.5,
+        color: "#9ad53a",
+        deck: 0,
+      });
+    lose("plates");
+    const meshes = scene.meshes.length;
+    const { solids } = player.stats();
+    expect(solids).toBeGreaterThan(5);
+    for (let i = 0; i < 40; i++) lose("down");
+    tick(4);
+    const now = player.stats();
+    expect(now.core).toBeLessThanOrEqual(FEEL_CAPS.core);
+    expect(now.ambient).toBeLessThanOrEqual(FEEL_CAPS.ambient);
+    expect(now.solids).toBeLessThanOrEqual(FEEL_CAPS.solids);
+    expect(scene.meshes.length).toBe(meshes);
+    tick(400);
+    expect(player.stats()).toMatchObject({ core: 0, ambient: 0, solids: 0 });
+    player.dispose();
+  });
 });

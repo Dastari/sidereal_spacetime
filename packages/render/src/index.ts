@@ -1179,7 +1179,9 @@ async function buildWorld(
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
-  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
+  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
+    onLoss: (event) => fxPlayer?.feel.droneLoss(event),
+  });
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1370,11 +1372,10 @@ async function buildWorld(
               shooterId !== state.selfCharacterId && near(state)
                 ? { appearance: state.crewAppearance }
                 : state.crewmates?.find((c) => c.id !== shooterId && near(c));
-            if (hit)
-              return isPlateArmor(hit.appearance?.equippedComponents?.chest)
-                ? "armor"
-                : "body";
-            return arenaDrones.at(x, y) ? "drone" : undefined;
+            if (!hit) return arenaDrones.material(x, y);
+            return isPlateArmor(hit.appearance?.equippedComponents?.chest)
+              ? "armor"
+              : "body";
           },
           surface: (from, end, height) =>
             stationVessel
