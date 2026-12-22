@@ -3593,7 +3593,9 @@ export default function App({
             }),
           )
         : [];
-    const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
+    const medkitUsers = new Map(
+      medkitUses.map((use) => [use.characterId, use.definitionId]),
+    );
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
       shipSystems:
@@ -3733,7 +3735,7 @@ export default function App({
             ),
       ...medkitInHand(
         inventoryAppearance(inventory, wornLook),
-        !!actor && medkitUsers.has(actor.id),
+        actor && medkitUsers.get(actor.id),
       ),
       // Keep the same world clock while walking on a moving deck. The
       // passenger projection names the identical motion bucket serverTick.

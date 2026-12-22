@@ -2,12 +2,12 @@ import type { MedkitHudState } from "@sidereal/canvas-ui/medkit-hud";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 
-/** While a medkit is in use the body holds it, whatever is really in hand. Looks only. */
+/** While a medkit (`using`, its definition) is in use the body holds it, whatever is really in hand. Looks only. */
 export function medkitInHand<
   T extends { crewAppearance: CrewAppearance; heldItem: string | null },
->(look: T, using: boolean): T {
+>(look: T, using: string | undefined): T {
   if (!using) return look;
-  const medkit = itemDefinitionOf({ definitionId: "medkit" });
+  const medkit = itemDefinitionOf({ definitionId: using });
   return {
     ...look,
     heldItem: medkit?.crewItemId ?? null,
@@ -18,11 +18,12 @@ export function medkitInHand<
 /** The same for another character the renderer draws. */
 export function crewWithMedkit<
   T extends { id: string; appearance: CrewAppearance; heldItem: string | null },
->(mate: T, users: ReadonlySet<string>): T {
-  if (!users.has(mate.id)) return mate;
+>(mate: T, users: ReadonlyMap<string, string>): T {
+  const using = users.get(mate.id);
+  if (!using) return mate;
   const { crewAppearance, heldItem } = medkitInHand(
     { crewAppearance: mate.appearance, heldItem: mate.heldItem },
-    true,
+    using,
   );
   return { ...mate, appearance: crewAppearance, heldItem };
 }

@@ -240,6 +240,8 @@ function personalParts(item: InventoryDefinition) {
       : "armor-liner pressure-seal";
   }
   if (id === "medgun") return "med-gel valve receiver";
+  if (id === "medkit-ampoule") return "med-gel valve";
+  if (id === "medkit-cuff") return "med-gel polymer-resin servo";
   if (id === "medkit") return "med-gel polymer-resin";
   if (id === "grapple") return "servo wire receiver";
   if (/rail/.test(id)) return "receiver magnetic-rail";

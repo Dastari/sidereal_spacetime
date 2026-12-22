@@ -281,6 +281,80 @@
       },
       "fixedGlow": true
     },
+    "item.medkit_ampoule": {
+      "class": "carry",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/medkit_ampoule.glb",
+          "sha256": "f46d12da661e910ad85f1a83f31f279088cb3c48426d011d9126aa502ace0127",
+          "bytes": 85288,
+          "tris": 1012
+        },
+        "lod1": {
+          "file": "field/medkit_ampoule.lod1.glb",
+          "sha256": "5ff75b474e07c00839ab3ef4a9b1a377feb8544cfc630b345a86064590ba02f3",
+          "bytes": 41156,
+          "tris": 348
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#dcdad2",
+        "accent": "#1c7f72",
+        "emit": "#2ff0a4",
+        "emit_b": "#2ff0a4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.medkit_cuff": {
+      "class": "carry",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/medkit_cuff.glb",
+          "sha256": "59109f2130b1c71ead599fc8fd2c5dcd0285fc4b1ad4f2c00d052e684e5a1383",
+          "bytes": 103928,
+          "tris": 1216
+        },
+        "lod1": {
+          "file": "field/medkit_cuff.lod1.glb",
+          "sha256": "7c9d2b68859d638b496c95aed9358e81f6d954c6808309ba41750118a513ae80",
+          "bytes": 67412,
+          "tris": 680
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#dcdad2",
+        "accent": "#1c7f72",
+        "emit": "#2ff0a4",
+        "emit_b": "#2ff0a4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
     "item.multi_tool": {
       "class": "tool",
       "two_handed": false,

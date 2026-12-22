@@ -3,57 +3,90 @@
     "item.ammo_box": {
       "sha256": "e17e113296068c130643382aec4c5e604ac4adb83d148633c6cd47433a2a970d",
       "model": "bf87fbc22ea6e6534e887208c323e37d3274470156ed5959d51c9c99efe78b5f",
-      "cells": [3, 2]
+      "cells": [
+        3,
+        2
+      ]
     },
     "item.baton": {
       "sha256": "0a11ed82c190a013b3bb001ec27e706c1b838d53a5cf319dce872bf78def2d39",
       "model": "8391c8bb79e37964fca63d1418b541016e371a0148bcd9d947c6774834a16a1c",
-      "cells": [3, 1]
+      "cells": [
+        3,
+        1
+      ]
     },
     "item.beam_rifle": {
       "sha256": "10e50e01263bc74f2a180a1676981100c23413f0aac285bac9d635bec2b0c377",
       "model": "bb1fe90fa36aff8b2b80d36ccb4c2490e5c8d880d7e0118e27a3c6099d5713d9",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.cargo_box": {
       "sha256": "3bcf0fc44a6376ec5a70bd97aeb20827c3fa0ed4512048795901183383294b5a",
       "model": "21398389903cdfab78614aabe413c854c9934734f7d61b275a54cb0dfb2c9dbf",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.compact_carbine": {
       "sha256": "7c4253b538c2d9c1432d0434aa0ee652a505873ae7fee26fb9150444e764febd",
       "model": "0326eabab477d7eb3a42eee58d154352700b56533c271d2221826b770aa9dd09",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.data_pad": {
       "sha256": "fc4c2ca99eeb6f81e1510d334a63de9276fd091f6bd538b5e06b6a74b5715a99",
       "model": "3de397a95d68b596ff4ca6c421655f83f028b73e9accc24857e32fed270cc7b5",
-      "cells": [2, 1]
+      "cells": [
+        2,
+        1
+      ]
     },
     "item.drone": {
       "sha256": "65c8379b27fa102dfe5a7c7336517ae3a86f89985dbe58b31578e9fab8d9c19e",
       "model": "1b3d3e1a2f77c265641c4b6771a6bb5731e0917a5fcc9e223730c67d51cce6bb",
-      "cells": [1, 1]
+      "cells": [
+        1,
+        1
+      ]
     },
     "item.flashlight": {
       "sha256": "6d61389d4f1bbcb639868f59dcddd841873feaf291f2eb4448ad0afa056d509e",
       "model": "a5b56a0bc10e4ebdabaac1b12ef3cd7334367c0e4dafd4f23bb0636fc1b50838",
-      "cells": [2, 1]
+      "cells": [
+        2,
+        1
+      ]
     },
     "item.grapple": {
       "sha256": "0b4635a13002921281e0a8259db54093d216498a593cc296ed1f4e7b77554f64",
       "model": "50715167e540e34aa6aef92b6efa48736ec9929ebfee6ba1d4b853375fedda88",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.grenade": {
       "sha256": "9e6c3972f5a934bbfa3cf527357dd185d0b835855767c0f5d0b47b281a9b61fb",
       "model": "68d8284989f7c771979d7f85c3468e14cedca9b6e8002561b3cadc9f9da26b43",
-      "cells": [1, 1]
+      "cells": [
+        1,
+        1
+      ]
     },
     "item.heavy_gun": {
       "sha256": "8baf5744a017f828a29e235c68dc2cc0ff7dfb2f597d81eeefd9d01bc30312ce",
       "model": "e3f6c84595762ef81b3d8d73a589c783fdf8343b1907c2de2b285522ee902334",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.mag_carbine": {
       "sha256": "ede4cdd303f0d2232158f742ba821dc248df70078618c8449a750f76c75cfa54",
@@ -78,22 +111,50 @@
     "item.med_kit": {
       "sha256": "1ce174f62ab9a488ffa450be415024b1418717febb1fd8e1152491f870f53008",
       "model": "97011df67a85fa88154054cd50da6ede76db0df3e613f8e1a070d439075226e1",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.medgun": {
       "sha256": "a5be373611fda9f8ae8ef445bdaaf17fb95ece677a5156ccdc8c78f262a85314",
       "model": "5b7102147159dea16f0de50a04ef0def01562c0c5f5c1d701722eaa0de4618a6",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
+    },
+    "item.medkit_ampoule": {
+      "sha256": "8d90641622de6601e5cf22c23da46e192d705099db2b90e7671aa758d2fe56a4",
+      "model": "f46d12da661e910ad85f1a83f31f279088cb3c48426d011d9126aa502ace0127",
+      "cells": [
+        1,
+        2
+      ]
+    },
+    "item.medkit_cuff": {
+      "sha256": "fe898fa1b162c60cfb61456c21fe483aa425449a360bc01b4f94da536413d756",
+      "model": "59109f2130b1c71ead599fc8fd2c5dcd0285fc4b1ad4f2c00d052e684e5a1383",
+      "cells": [
+        3,
+        2
+      ]
     },
     "item.mining_drill": {
       "sha256": "e9bd9d63bd0860f50f23bd1f5c363b911c1439ceebca4d0976cacba1ed8c4fbe",
       "model": "bf91e4dbd920fd157a43b53efdbeb13714a15f70b2abab8c78acba875c1b0a95",
-      "cells": [3, 2]
+      "cells": [
+        3,
+        2
+      ]
     },
     "item.multi_tool": {
       "sha256": "5d5447fb440a0a0e5d368964be5c311142dd2e62f605e4b28e839a9984568c8c",
       "model": "e5a16a018e2c6b916f94104034e7a9f9a163aa4d408dda7ec1896fd0b5fcfd78",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.pack_scatter": {
       "sha256": "0adbac28e4e9fa4f5237693781f2c3671070f156b09c0a433730e1f95971b1ae",
@@ -103,52 +164,82 @@
     "item.pistol": {
       "sha256": "9d41d1c859199686e35fc6efda5d3bb88d5f5facca01bb03eb1b0d353ef3e8a9",
       "model": "9198a5fdb560f70b20458cddbc5d944632325644ef8976eee34a8c6316d0b3d2",
-      "cells": [3, 2]
+      "cells": [
+        3,
+        2
+      ]
     },
     "item.power_cell": {
       "sha256": "a093121a32325140730cfbbbfae1ebdab90ac543008c7ff8b158c8dcfbc76ac4",
       "model": "1e208fff28e16facb6b2b7c6185a774088e63648c17bc8a4ee8971d718e3cbad",
-      "cells": [1, 2]
+      "cells": [
+        1,
+        2
+      ]
     },
     "item.rail_rifle": {
       "sha256": "18e5bbc0c6c06f7e752abdfa6e01c0a5fac8b456ce432b29b8c0208a0e955293",
       "model": "24be5817ab71d4bae4aceec3bdc7a50d4a37f2e1aeaf774e3f99e92d7768211f",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.repair_tool": {
       "sha256": "e7cac070e6970e25a08f82769b780265358fa265dd055fedeefbe31e85589d4a",
       "model": "b4a08187791ff03ce700b88faac22da9642981d8c2b23ec46b691fd5bdaf1dc2",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.resource_canister": {
       "sha256": "0929db39d8e57c2bc76c8df65887a7a66e511c04279df17cf75d0d2d55ae2d23",
       "model": "8e82c016c130c35fcac7adf25430f02d2386fbfcda67fa84bf7c590299979e4e",
-      "cells": [1, 2]
+      "cells": [
+        1,
+        2
+      ]
     },
     "item.rifle": {
       "sha256": "66e27c02fda5e5d8d24ad3edfb79a65889349c3dac3a5d4bb578960e8e83ba3c",
       "model": "48c65805b19115c0d4df46b7c312c94e4e4a706a48fc3486e9ad1008aa37a0c3",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.sample_scanner": {
       "sha256": "059e91115af1bda611605b4cf84f18f3e152e6c422789abef5c95b902041e195",
       "model": "2e6f5b8e7ae9d6dadb47c927bcbdca03307cabf08dc21243c09cfd993fc078aa",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.scanner": {
       "sha256": "c602880cae64c76e3c28234ce36f9c6a48788a385eaba28298ba6ed8613458a4",
       "model": "51c5f4a2788dabb7211dc108b12064e495038559ba31794a84233e066d2068c9",
-      "cells": [1, 2]
+      "cells": [
+        1,
+        2
+      ]
     },
     "item.shield_emitter": {
       "sha256": "cf329597c1c7b32899c601bc291af2a2b88b87956f94c29d949cb3cf5a34ad1a",
       "model": "c2faeb87808d79064bb79df7104ff1430e97d48f45222d68e0d054e5ec91b71a",
-      "cells": [1, 2]
+      "cells": [
+        1,
+        2
+      ]
     },
     "item.shield_pack": {
       "sha256": "257b7ec60ee743ebaedaba01ca1dad64adb1258d44d530e0105f0c634d0103ba",
       "model": "b3ad9901c014e72fcd047d5d736c28268a9c0813b9a71e35b6ca2e10819b0070",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.ship_cannon": {
       "sha256": "8d79f250b20326aaea3243c33bb835ecb83e560ffe2ecb5ea81481e9d5efd871",
@@ -183,32 +274,50 @@
     "item.shotgun": {
       "sha256": "674c99fe6b098b368235795408f659747b4064a62170fb6480657c7b3ed13eb6",
       "model": "3c0222f0dc9e36c4f0717b91448e6a79af8d9c4909550d1881ba4134237e6bb0",
-      "cells": [4, 2]
+      "cells": [
+        4,
+        2
+      ]
     },
     "item.smg": {
       "sha256": "a808ca99b818f11bca038a5c3042e414b40f95ffa3744b681b4b3940fbbfb322",
       "model": "c32858e86ab971327c8f132605ee1a3f86d433b76e2e4a8f727a46471453dadb",
-      "cells": [3, 2]
+      "cells": [
+        3,
+        2
+      ]
     },
     "item.stun_gun": {
       "sha256": "3b3999f733504a673b47edc78d0cdc58ed9669ea3f9e31e18820c2447d467625",
       "model": "337a7e6c835623ca26fc0b303908c1d9dd77f0f2d481818128f09e788473feaa",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.utility_cutter": {
       "sha256": "0d64eebef8cc9c98638269f6d5bede604b451ec8b85d339082e93816d2b0a951",
       "model": "92f10919b20107c45cfb1f1229a7cdb07a1961e025481475126cef995dad35aa",
-      "cells": [3, 1]
+      "cells": [
+        3,
+        1
+      ]
     },
     "item.welder": {
       "sha256": "fb139e3b9603914e14d9cecc74c1540b80bf9664a83e0f4cb48c2ccfff8bcac1",
       "model": "b9743bc765b79c490bfdf1b20f6374938f283c567403631dd6c6acee6540c699",
-      "cells": [2, 2]
+      "cells": [
+        2,
+        2
+      ]
     },
     "item.wrench": {
       "sha256": "6e27174c3170db46f87ed47d26a7c7feec8498d29ed96fd3abf58e4b3e95ca7a",
       "model": "bf30b75014125a4cd37ef3f8c39b5991b82be1be770b7b75ea1553b8dfdd4153",
-      "cells": [3, 1]
+      "cells": [
+        3,
+        1
+      ]
     }
   }
 }

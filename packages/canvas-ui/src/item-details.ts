@@ -49,7 +49,11 @@ const descriptions: Record<string, string> = {
   "plasma-cutter":
     "A rugged industrial cutter that concentrates energy at its working tip. A salvage crew's essential workshop tool.",
   medkit:
-    "A sealed field kit containing dressings, diagnostic patches and emergency medical supplies.",
+    "A palm-sized treatment plate. Its two wings part and a warm gel lens closes wounds through clothing.",
+  "medkit-ampoule":
+    "A single dose in a palm injector. Press it against a leg or an arm and carry on.",
+  "medkit-cuff":
+    "A treatment band that closes round the forearm. It takes longer than the plate and restores more.",
   "power-cell":
     "A replaceable energy cell with protected contacts and a durable transport shell.",
   "field-pack":
