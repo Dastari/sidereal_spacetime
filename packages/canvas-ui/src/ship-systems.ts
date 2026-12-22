@@ -157,7 +157,8 @@ export function createShipSystemsWindow(
           { tone: "danger", title: state.error },
         ) + 10;
     // The budget is what the ship was built for; a brownout is happening now.
-    if (state.power?.startsWith("Brownout"))
+    const brownout = state.power?.startsWith("Brownout");
+    if (brownout)
       y +=
         drawCallout(
           ui,
@@ -169,9 +170,11 @@ export function createShipSystemsWindow(
             title: "Brownout",
             detail: "Equipment asks for more power than the ship generates.",
           },
-        ) + 10;
+        ) + 16;
     const [title, ...rest] = state.status.split(": ");
-    if (state.status)
+    const sound = !rest.length && !state.issues.length;
+    // "Within budget" would read as "all is well" under a brownout.
+    if (state.status && !(brownout && sound))
       y +=
         drawCallout(
           ui,
@@ -179,7 +182,7 @@ export function createShipSystemsWindow(
           { ...r, y, h: 0 },
           {
             // The report names its own problems; none means it is in budget.
-            tone: rest.length || state.issues.length ? "warning" : "primary",
+            tone: sound ? "primary" : "warning",
             title: rest.length ? `${title}: ${rest.join(": ")}` : title,
             detail: state.issues.join("\n") || undefined,
           },
