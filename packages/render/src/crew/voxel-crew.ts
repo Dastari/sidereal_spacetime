@@ -7,6 +7,8 @@ import {
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
 import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
+import { headProfile, type HeadProfile } from "./crew-worn-profile";
+import { wornBack, type WornBack } from "./crew-sling";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createCrewStride, type StrideInput } from "./crew-stride";
@@ -352,16 +354,33 @@ export async function createVoxelCrewVisual(
         >;
       }
     | undefined;
+  // Footwear, headgear and packs are measured from the meshes being worn, once per outfit.
+  let boots: Record<"L" | "R", BootProfile> | undefined;
+  let headgear: HeadProfile | undefined;
+  let back: WornBack | undefined,
+    backStale = true;
+  const forgetWorn = () => {
+    boots = undefined;
+    headgear = undefined;
+    backStale = true;
+  };
   const heldMotion = study
-    ? createHeldMotion(joints, rigRoot, visual)
+    ? createHeldMotion(
+        joints,
+        rigRoot,
+        visual,
+        gaitSet && !options.mannequin
+          ? () => (headgear ??= headProfile(root.getChildMeshes()))
+          : undefined,
+        () => gaze?.sight ?? 0,
+        () => gaze?.braced ?? 0,
+      )
     : undefined;
   let gripWeight = 0,
     proneWeight = 0;
   const hairMotion =
     study && !options.mannequin ? createHairMotion(joints, root) : undefined;
   const followThrough = study ? flightlineMotion(joints) : undefined;
-  // Footwear is measured from the meshes being worn, once per outfit.
-  let boots: Record<"L" | "R", BootProfile> | undefined;
   const stride =
     gaitSet && !options.mannequin
       ? createCrewStride(
@@ -404,6 +423,21 @@ export async function createVoxelCrewVisual(
       );
     return uprightHips.get(clip);
   };
+  const blendedHips = new Quaternion();
+  /** The same for the trunk being shown, which between two clips is part one and part the other. */
+  const shownHips = () => {
+    let total = 0;
+    for (const [key, { weight }] of tracks) {
+      if (weight <= 0 || key.endsWith("|lower")) continue;
+      const hips = authoredHips(key.slice(0, key.indexOf("|")));
+      if (!hips) continue;
+      total += weight;
+      if (total === weight) blendedHips.copyFrom(hips);
+      else
+        Quaternion.SlerpToRef(blendedHips, hips, weight / total, blendedHips);
+    }
+    return total > 0 ? blendedHips : undefined;
+  };
   const readStride = (m: VoxelCrewMotion, dt: number, onDeck: boolean) => {
     const base = layers && ("full" in layers ? layers.full : layers.lower);
     const stance: GaitStance | undefined =
@@ -416,9 +450,6 @@ export async function createVoxelCrewVisual(
             : /^(idle|walk|run|strafe)/.test(base) || base.endsWith(".aim")
               ? "stand"
               : undefined;
-    const upperClip =
-      oneShot?.clip ??
-      (layers && ("full" in layers ? layers.full : layers.upper));
     const input = strideInput;
     input.dt = dt;
     input.onDeck = onDeck && !m.reducedMotion;
@@ -429,8 +460,7 @@ export async function createVoxelCrewVisual(
       !oneShot &&
       stance !== "carry" &&
       !base?.endsWith(".aim");
-    input.upperHips =
-      input.upper || !upperClip ? undefined : authoredHips(upperClip);
+    input.upperHips = input.upper ? undefined : shownHips();
     input.aiming = !!m.combat;
     input.moving = m.moving;
     input.speed =
@@ -499,6 +529,14 @@ export async function createVoxelCrewVisual(
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
         point: m.lookPoint,
+        level: onDeck && (!!m.combat || (!oneShot && !m.crouching)),
+        aiming: !!m.combat,
+        aim: m.aimPoint,
+        stock: /^(smg|carbine|rifle|shotgun|beam|rail)$/.test(armedClass ?? "")
+          ? 1
+          : armedClass === "heavy"
+            ? 0.3
+            : 0,
       });
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
@@ -613,10 +651,10 @@ export async function createVoxelCrewVisual(
     for (const rootNode of part.rootNodes)
       rootNode.parent = socket ? (socketNodes[socket] ?? visual) : visual;
     attached.add(part);
-    boots = undefined;
+    forgetWorn();
     return () => {
       if (!attached.delete(part)) return;
-      boots = undefined;
+      forgetWorn();
       part.dispose();
     };
   };
@@ -893,7 +931,7 @@ export async function createVoxelCrewVisual(
       ...voxelCrewOutfitFor(appearance.equippedComponents),
       ...outfitOverride,
     };
-    boots = undefined;
+    forgetWorn();
     const hairHidden = r.hairStyle === "none" || !!r.equippedComponents?.helmet;
     refreshRegions(hairHidden);
   };
@@ -1228,10 +1266,20 @@ export async function createVoxelCrewVisual(
     itemSockets,
     joints,
     attachPart,
+    /** The back or pack a slung weapon lies on; a new object only when its shape changes. */
+    get wornBack() {
+      if (backStale || !back) back = wornBack(root.getChildMeshes(), back);
+      backStale = false;
+      return back;
+    },
+    /** In a seat, with its back rest right behind the spine. */
+    get seated() {
+      return lastMotion.seated;
+    },
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
     setStudyCoverage(regions: Iterable<string>) {
       studyCovered = new Set(regions);
-      boots = undefined;
+      forgetWorn();
       refreshRegions();
     },
     setHiddenRegions(regions: Iterable<VoxelCrewBodyRegion>) {
