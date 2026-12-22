@@ -56,6 +56,16 @@ export async function stationWaysSmoke(
     ] as [number, number][];
   };
   const [gateOne, gateTwo] = [...ways.gates.values()];
+  /** From the Wharf's door to the gates, past the end of the berth board. */
+  const hall = (p: StationPlayer) => {
+    const [x, y] = p.at(),
+      inside = Math.min(y, 122);
+    return [
+      [x, inside],
+      [128.5, inside],
+      [128.5, 112],
+    ] as [number, number][];
+  };
 
   // The light stays on for 1.5 s after the scan began. A busy server may need longer to
   // bring One through, so watch for it on the way instead of looking afterwards.
@@ -66,7 +76,7 @@ export async function stationWaysSmoke(
   };
   one.c.db.visibleStationGates.onInsert((_ctx, g) => watch(g));
   one.c.db.visibleStationGates.onUpdate((_ctx, _old, g) => watch(g));
-  await one.walkTo([[one.at()[0], 112], ...through(gateOne!)]);
+  await one.walkTo([...hall(one), ...through(gateOne!)]);
   await wait(() => scanned, "the gate scans and lets One through");
 
   // Up the stair: every accepted height lies between the decks, never backwards.
@@ -89,7 +99,7 @@ export async function stationWaysSmoke(
       [sx0 - 2.6, sy1 - 1],
     ]),
     two.walkTo([
-      [two.at()[0], 112],
+      ...hall(two),
       ...through(gateTwo!),
       [x1 + 4, y1 + 4],
       landing(2),
