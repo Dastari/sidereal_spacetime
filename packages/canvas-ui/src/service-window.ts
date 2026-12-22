@@ -322,8 +322,9 @@ export function createServiceWindow(
       const touch = ui.pointerType === "touch" || ui.width < 540;
       const controlHeight = touch ? 44 : 36;
       const w = 460;
+      // A tall screen shows more of a long list, clear of the readings below.
       const h = Math.min(
-        650,
+        Math.max(650, ui.height * 0.8),
         Math.max(170, measureRows(ui, state.rows, w - 38, controlHeight) + 74),
       );
       const rect = { x: 12, y: 64, w, h };

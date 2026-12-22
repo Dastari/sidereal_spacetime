@@ -6,6 +6,7 @@ import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { publishedExteriorModels } from "./eva";
 import { openEvaLinksService } from "./eva-links-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
 function setup() {
   const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
@@ -180,28 +181,25 @@ function setup() {
   function paint() {
     const buttons = new Map<string, () => Promise<void>>();
     const lines: string[] = [];
-    display.draw({
-      width: 1000,
-      height: 850,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      paragraph(text: string) {
-        lines.push(text);
-      },
-      scrollRegion(_: unknown, draw: () => void) {
-        draw();
-      },
-      button(
-        _id: string,
-        label: string,
-        _r: unknown,
-        run: () => Promise<void>,
-        options: { disabled?: boolean },
-      ) {
-        if (!options.disabled) buttons.set(label, run);
-      },
-    } as unknown as Parameters<typeof display.draw>[0]);
+    display.draw(
+      serviceTestUi(
+        {
+          paragraph(text: string) {
+            lines.push(text);
+          },
+          button(
+            _id: string,
+            label: string,
+            _r: unknown,
+            run: () => Promise<void>,
+            options: { disabled?: boolean },
+          ) {
+            if (!options.disabled) buttons.set(label, run);
+          },
+        },
+        { width: 1000, height: 850 },
+      ),
+    );
     return {
       text: lines.join(" "),
       buttons: [...buttons.keys()],

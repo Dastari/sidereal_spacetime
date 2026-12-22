@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { openEvaSuitService, suitRows } from "./eva-suit-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 const equipment = {
   ready: true,
   boots: true,
@@ -109,28 +110,22 @@ function setup() {
   function paint() {
     const buttons = new Map<string, () => void>();
     const messages: string[] = [];
-    display.draw({
-      width: 980,
-      height: 780,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      paragraph(text: string) {
-        messages.push(text);
-      },
-      scrollRegion(_: unknown, draw: () => void) {
-        draw();
-      },
-      button(
-        id: string,
-        _label: string,
-        _rect: unknown,
-        run: () => void,
-        options: { disabled?: boolean },
-      ) {
-        if (!options.disabled) buttons.set(id, run);
-      },
-    } as unknown as Parameters<typeof display.draw>[0]);
+    display.draw(
+      serviceTestUi({
+        paragraph(text: string) {
+          messages.push(text);
+        },
+        button(
+          id: string,
+          _label: string,
+          _rect: unknown,
+          run: () => void,
+          options: { disabled?: boolean },
+        ) {
+          if (!options.disabled) buttons.set(id, run);
+        },
+      }),
+    );
     return { buttons, text: messages.join(" ") };
   }
   return { data, status, reducers, paint };

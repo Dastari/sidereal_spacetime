@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { openAtmosphereService } from "./atmosphere-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
 function setup() {
   const actor = { id: "pilot", shipId: "crest", connected: true };
@@ -57,29 +58,28 @@ function setup() {
       string,
       { label: string; run: () => void; disabled: boolean; variant?: string }
     >();
-    const ui = {
-      width: 1024,
-      height: 800,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      scrollRegion(_rect: unknown, draw: () => void) {
-        draw();
+    const ui = serviceTestUi(
+      {
+        paragraph(text: string) {
+          messages.push(text);
+        },
+        button(
+          id: string,
+          label: string,
+          _rect: unknown,
+          run: () => void,
+          options: { disabled: boolean; variant?: string },
+        ) {
+          buttons.set(id.replace("atmosphere-", ""), {
+            label,
+            run,
+            ...options,
+          });
+        },
       },
-      paragraph(text: string) {
-        messages.push(text);
-      },
-      button(
-        id: string,
-        label: string,
-        _rect: unknown,
-        run: () => void,
-        options: { disabled: boolean; variant?: string },
-      ) {
-        buttons.set(id.replace("atmosphere-", ""), { label, run, ...options });
-      },
-    };
-    display.draw(ui as unknown as Parameters<typeof display.draw>[0]);
+      { width: 1024, height: 800 },
+    );
+    display.draw(ui);
     return { messages: messages.join(" "), buttons };
   }
   function press(id: string) {
