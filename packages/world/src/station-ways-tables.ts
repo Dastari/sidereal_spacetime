@@ -47,7 +47,7 @@ const liftColumns = {
   fromDeck: t.i32(),
   toDeck: t.i32(),
   goingUp: t.bool(),
-  /** One bit for each deck that was asked for. */
+  /** One bit for each deck that was asked for; above bit 8 goods errands. */
   calls: t.u32(),
 };
 export const stationLiftState = table(
